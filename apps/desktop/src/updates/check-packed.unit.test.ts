@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkFuses, checkPublisher, isSigned, PUBLISHER } from "../../scripts/check-packed.mjs";
+import { buildersFolders, checkFuses, checkPublisher, isSigned, PUBLISHER } from "../../scripts/check-packed.mjs";
 import { madeUpInstaller } from "../../../../tools/made-up-installer.mjs";
 import { namesPublisher } from "./policy.js";
 
@@ -40,6 +40,13 @@ describe("a signed release", () => {
     const program = saved(madeUpInstaller("1.0.0"));
     expect(isSigned(program)).toBe(false);
     expect(checkPublisher(program, FEED)).toEqual([]);
+  });
+});
+
+describe("the folder of whoever built it", () => {
+  it("is looked for on somebody's own computer, and not on GitHub's, whose shared account names nobody", () => {
+    expect(buildersFolders({}, ["C:\\Users\\somebody"])).toEqual(["C:\\Users\\somebody"]);
+    expect(buildersFolders({ GITHUB_ACTIONS: "true" }, ["/Users/runner"])).toEqual([]);
   });
 });
 

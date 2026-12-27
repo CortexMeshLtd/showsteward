@@ -36,7 +36,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { checkFuses, checkPacked, checkPublisher } from "./check-packed.mjs";
+import { buildersFolders, checkFuses, checkPacked, checkPublisher } from "./check-packed.mjs";
 import { ensureFfmpeg, FetchError, stagedDir } from "./fetch-ffmpeg.mjs";
 import { ensurePocketTts, POCKET_TTS_FILES, pocketTtsDir } from "./fetch-pocket-tts.mjs";
 
@@ -243,7 +243,7 @@ for (const arch of arches) {
   const electron = platform === "win32" ? program : path.join(inside, "Frameworks", "Electron Framework.framework", "Electron Framework");
   const feed = path.join(resources, "app-update.yml");
   const wrong = [
-    ...checkPacked(resources, [homedir(), cargoHome]),
+    ...checkPacked(resources, buildersFolders(process.env, [homedir(), cargoHome])),
     ...checkFuses(electron),
     ...(platform === "win32" ? checkPublisher(program, existsSync(feed) ? readFileSync(feed, "utf8") : "") : []),
   ];

@@ -3,6 +3,7 @@
  * And what must be: every file of ours that another of ours imports, as leaving one out shows only when somebody opens that page.
  *
  *   checkPacked(resources, homes)   the faults found, in words; none: []
+ *   buildersFolders(env, homes)     the homes to look for on this computer
  *   checkFuses(program)             the same for the switches in Electron's program (electronFuses in electron-builder.config.mjs)
  *   checkPublisher(program, appUpdateYml)   the same for a signed Windows app that wouldn't check who signed its updates
  */
@@ -91,6 +92,12 @@ export function checkPublisher(program, appUpdateYml) {
     ? []
     : [`app-update.yml doesn't name ${PUBLISHER} as the publisher, so this signed copy would install an update signed by nobody`];
 }
+
+/**
+ * GitHub's own computers share one account (/Users/runner, C:\Users\runneradmin), which names nobody, and
+ * ready-made parts that ship in the app (the password store, the Mac's FFmpeg) were built there too.
+ */
+export const buildersFolders = (env, homes) => (env.GITHUB_ACTIONS === "true" ? [] : homes);
 
 export function checkPacked(resources, homes) {
   const faults = [];

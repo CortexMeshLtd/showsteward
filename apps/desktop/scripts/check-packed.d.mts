@@ -1,5 +1,7 @@
 /** The publisher every signed update must come from, as in the signing certificate. */
 export const PUBLISHER: string;
+/** The homes to look for on this computer: none on GitHub's, whose shared account names nobody. */
+export function buildersFolders(env: Readonly<Record<string, string | undefined>>, homes: readonly string[]): readonly string[];
 /** What is wrong with a packed app's files, in words; none: []. */
 export function checkPacked(resources: string, homes: readonly string[]): string[];
 /** What is wrong with the switches in Electron's program, in words; none: []. */

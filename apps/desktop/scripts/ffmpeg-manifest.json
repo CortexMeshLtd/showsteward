@@ -61,7 +61,69 @@
       },
       "configure": "--prefix=/ffbuild/prefix --pkg-config-flags=--static --pkg-config=pkg-config --cross-prefix=x86_64-w64-mingw32- --arch=x86_64 --target-os=mingw32 --enable-version3 --disable-debug --enable-shared --disable-static --disable-w32threads --enable-pthreads --enable-iconv --enable-zlib --enable-libxml2 --enable-libvmaf --enable-fontconfig --enable-libharfbuzz --enable-libfreetype --enable-libfribidi --enable-lcms2 --enable-vulkan --enable-libdav1d --enable-libvorbis --enable-librav1e --enable-librsvg --disable-libxcb --disable-xlib --disable-libpulse --enable-gmp --enable-lzma --enable-liblcevc-dec --enable-opencl --enable-amf --enable-libaom --disable-avisynth --enable-chromaprint --disable-libdavs2 --disable-libdvdread --disable-libdvdnav --disable-libfdk-aac --enable-ffnvcodec --enable-cuda-llvm --disable-frei0r --enable-libgme --enable-libkvazaar --enable-libaribb24 --enable-libaribcaption --enable-libass --enable-libbluray --enable-libcurl --enable-libjxl --enable-libmp3lame --enable-libopus --enable-libplacebo --enable-librist --enable-libssh --enable-libtheora --enable-libvpx --enable-libwebp --enable-libzmq --enable-lv2 --enable-libvpl --enable-openal --enable-liboapv --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-libopenh264 --enable-libopenjpeg --enable-libopenmpt --disable-librubberband --enable-schannel --enable-sdl2 --enable-libsnappy --enable-libsoxr --enable-libsrt --enable-libsvtav1 --enable-libtwolame --enable-libuavs3d --disable-libdrm --enable-vaapi --enable-vapoursynth --disable-libvidstab --enable-libvvenc --disable-whisper --disable-libx264 --disable-libx265 --disable-libxavs2 --disable-libxvid --enable-libzimg --disable-libzvbi --extra-cflags=-DLIBTWOLAME_STATIC --extra-cxxflags= --extra-libs=-lgomp --extra-ldflags=-pthread --extra-ldexeflags= --cc=x86_64-w64-mingw32-gcc --cxx=x86_64-w64-mingw32-g++ --ar=x86_64-w64-mingw32-gcc-ar --ranlib=x86_64-w64-mingw32-gcc-ranlib --nm=x86_64-w64-mingw32-gcc-nm --extra-version=20261130"
     },
-    "darwin-arm64": null,
-    "darwin-x64": null
+    "darwin-arm64": {
+      "version": "9.1-7-gb19b76de55-showsteward",
+      "licence": "LGPL-2.1-or-later",
+      "url": "https://dl.showsteward.com/ffmpeg/ffmpeg-9.1-7-gb19b76de55-lgpl-macos-arm64.tar.xz",
+      "sha256": "b7e5828f745d73a93788f05df739a24f2b9d053d4c5cac633c90e26bcb5fc25f",
+      "bytes": 17173984,
+      "format": "tar.xz",
+      "files": {
+        "ffmpeg-9.1-7-gb19b76de55-lgpl-macos-arm64/ffmpeg": {
+          "as": "ffmpeg",
+          "sha256": "76f23aabebf8f1391c5dfef7798c7857033a26888595c758f2fbdd4a6eafcd9d"
+        },
+        "ffmpeg-9.1-7-gb19b76de55-lgpl-macos-arm64/ffprobe": {
+          "as": "ffprobe",
+          "sha256": "fd3c2e12372cf9e2760f1e14b82a67218a4d896206f4b55355e0e739a8aab6fd"
+        },
+        "ffmpeg-9.1-7-gb19b76de55-lgpl-macos-arm64/LICENSE.txt": {
+          "as": "LICENSE.txt",
+          "sha256": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30"
+        }
+      },
+      "source": {
+        "ffmpeg": "https://github.com/FFmpeg/FFmpeg.git, commit b19b76de5528db185d0887a931957afbb16d3194",
+        "build": "ShowSteward .github/workflows/ffmpeg-macos.yml, run 52166997014 (commit 999461eb7d093f56a67c02ad302b28d26a6aff9c); libvpx 6df3ec34557879fff673706f4a1d9fbd0f3a6f0e, opus 22244de5a79bd1d6d623c32e72bf1954b56235be, dav1d 6c7bee685677fd997a431302be4fea8ea4017606; source archive https://dl.showsteward.com/ffmpeg/ffmpeg-9.1-7-gb19b76de55-lgpl-macos-arm64-source.tar.xz",
+        "builtBy": "ShowSteward, on GitHub Actions",
+        "archive": {
+          "url": "https://dl.showsteward.com/ffmpeg/ffmpeg-9.1-7-gb19b76de55-lgpl-macos-arm64-source.tar.xz",
+          "sha256": "a8262d80555487cf8b69b9ba40545a21991f6426f87ca1b9cb80c9169d9c4307"
+        }
+      },
+      "configure": "--prefix=/Users/runner/work/showsteward/showsteward/out --pkg-config-flags=--static --disable-autodetect --enable-zlib --enable-libvpx --enable-libopus --enable-libdav1d --disable-shared --enable-static --enable-pic --disable-debug --disable-doc --disable-ffplay --enable-ffmpeg --enable-ffprobe --disable-network --disable-devices --extra-version=showsteward"
+    },
+    "darwin-x64": {
+      "version": "9.1-7-gb19b76de55-showsteward",
+      "licence": "LGPL-2.1-or-later",
+      "url": "https://dl.showsteward.com/ffmpeg/ffmpeg-9.1-7-gb19b76de55-lgpl-macos-x64.tar.xz",
+      "sha256": "9e1f2a19f3f486068469328dcab201739c434b396057a93ee56174b0b832b651",
+      "bytes": 20367584,
+      "format": "tar.xz",
+      "files": {
+        "ffmpeg-9.1-7-gb19b76de55-lgpl-macos-x64/ffmpeg": {
+          "as": "ffmpeg",
+          "sha256": "4dc81036c47f62a8af47ea7ba4cbde601b58b5e46ecf3e18843578bcf7e6b031"
+        },
+        "ffmpeg-9.1-7-gb19b76de55-lgpl-macos-x64/ffprobe": {
+          "as": "ffprobe",
+          "sha256": "b4cec2a1ca71500722f41646dd8dd72f145d70f48075269a9675c28ac0bc97de"
+        },
+        "ffmpeg-9.1-7-gb19b76de55-lgpl-macos-x64/LICENSE.txt": {
+          "as": "LICENSE.txt",
+          "sha256": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30"
+        }
+      },
+      "source": {
+        "ffmpeg": "https://github.com/FFmpeg/FFmpeg.git, commit b19b76de5528db185d0887a931957afbb16d3194",
+        "build": "ShowSteward .github/workflows/ffmpeg-macos.yml, run 52166997014 (commit 999461eb7d093f56a67c02ad302b28d26a6aff9c); libvpx 6df3ec34557879fff673706f4a1d9fbd0f3a6f0e, opus 22244de5a79bd1d6d623c32e72bf1954b56235be, dav1d 6c7bee685677fd997a431302be4fea8ea4017606; source archive https://dl.showsteward.com/ffmpeg/ffmpeg-9.1-7-gb19b76de55-lgpl-macos-x64-source.tar.xz",
+        "builtBy": "ShowSteward, on GitHub Actions",
+        "archive": {
+          "url": "https://dl.showsteward.com/ffmpeg/ffmpeg-9.1-7-gb19b76de55-lgpl-macos-x64-source.tar.xz",
+          "sha256": "2a8471992d11f99904d53249376b00ec8ca0c84ce61a5d8b6d44003d0e2943e4"
+        }
+      },
+      "configure": "--prefix=/Users/runner/work/showsteward/showsteward/out --pkg-config-flags=--static --disable-autodetect --enable-zlib --enable-libvpx --enable-libopus --enable-libdav1d --disable-shared --enable-static --enable-pic --disable-debug --disable-doc --disable-ffplay --enable-ffmpeg --enable-ffprobe --disable-network --disable-devices --extra-version=showsteward"
+    }
   }
 }
