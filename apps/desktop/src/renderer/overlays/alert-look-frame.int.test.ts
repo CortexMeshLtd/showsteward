@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium, type Browser, type BrowserContext, type BrowserServer, type Frame, type Page } from "@playwright/test";
 import {
   ALERT_LOOK_SETS,
+  ALERT_REPORTS_MAX,
   builtInThemeParts,
   LOOK_LIMITS,
   oneLine,
@@ -544,8 +545,10 @@ describe("an alert nobody can see in its look (decision 72)", () => {
       ...ALERT_LOOK_SETS.map((set) => ({ name: `the ${set} card`, ...ALERT_CARDS[set]! })),
     ].map((l, i) => ({ ...l, id: `f${i}` }));
     for (const { id, html, css } of all) give(id, html, css);
-    for (let from = 0; from < all.length; from += LOOK_LIMITS.alerts.ready) {
-      const some = all.slice(from, from + LOOK_LIMITS.alerts.ready);
+    // No more on a slow computer than are reported, so that each built-in card there has its reason to show.
+    const atOnce = SLOW_PC ? Math.min(LOOK_LIMITS.alerts.ready, ALERT_REPORTS_MAX.cards) : LOOK_LIMITS.alerts.ready;
+    for (let from = 0; from < all.length; from += atOnce) {
+      const some = all.slice(from, from + atOnce);
       show(...some.map(({ id }) => id));
       for (const { id } of some) await ready(id);
       await page.evaluate(() => {
