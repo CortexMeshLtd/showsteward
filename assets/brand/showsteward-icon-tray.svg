@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<!-- Simplified mark for 16 to 64 pixel sizes: no spotlight, no armrests, heavier strokes. -->
+<defs>
+  <clipPath id="sq"><rect x="0" y="0" width="1024" height="1024" rx="210"/></clipPath>
+  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#150B33"/><stop offset="1" stop-color="#2A1560"/></linearGradient>
+  <linearGradient id="cv" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF3D81"/><stop offset=".5" stop-color="#FF8A00"/><stop offset="1" stop-color="#FFD23F"/></linearGradient>
+  <linearGradient id="pud" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#00C2A8"/><stop offset=".5" stop-color="#3B6BFF"/><stop offset="1" stop-color="#B13DFF"/></linearGradient>
+</defs>
+<g clip-path="url(#sq)">
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <path d="M0,900 C260,820 760,820 1024,900 L1024,1024 L0,1024 Z" fill="url(#pud)"/>
+</g>
+<!-- Posts stop level with the top of the backrest (posts that stick up read as ears at this size),
+     the seat is a thin slat well below a tall backrest, and the legs splay wider than the seat. -->
+<g fill="none" stroke="#FFE9C7" stroke-linecap="round">
+  <path d="M330,300 L330,590 M694,300 L694,590" stroke-width="84"/>
+  <path d="M300,640 L724,900" stroke-width="96"/>
+  <path d="M724,640 L300,900" stroke-width="96"/>
+</g>
+<rect x="250" y="150" width="524" height="250" rx="44" fill="url(#cv)"/>
+<rect x="214" y="540" width="596" height="100" rx="44" fill="url(#cv)"/>
+</svg>

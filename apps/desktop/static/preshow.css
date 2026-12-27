@@ -1,0 +1,325 @@
+/* The pre-show check (D-41, D-43, S-39), ported from the mock-ups' own styles (dashboard.html .ckr and .verdict, studio.html .chk and .doit). */
+
+/* ---------- the verdict (D-41) ---------- */
+.ck-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding: 12px var(--pad);
+}
+
+.ck-verdict > .grow {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.ck-verdict b {
+  display: block;
+  font-size: 16px;
+}
+
+.ck-big {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bg-4);
+  color: var(--text-2);
+}
+
+.ck-verdict.ready .ck-big {
+  background: var(--good-soft);
+  color: var(--good);
+}
+
+.ck-verdict.look .ck-big {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.ck-verdict.not-ready .ck-big {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+
+/* Before the first check its button has a row of its own. */
+.ck-first {
+  flex: 1 0 100%;
+}
+
+/* ---------- the lines ---------- */
+.ck-card {
+  container-type: inline-size;
+}
+
+.ck-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ck-line,
+.ck-fold {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px var(--pad);
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.ck-asked .ck-line:first-child {
+  border-top: 0;
+}
+
+.ck-st {
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.ck-st .i {
+  width: 12px;
+  height: 12px;
+}
+
+.ck-st.ok {
+  background: var(--good-soft);
+  color: var(--good);
+}
+
+.ck-st.look {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.ck-st.bad {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+
+.ck-why {
+  display: block;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.ck-fold {
+  width: 100%;
+  border-width: 1px 0 0;
+  background: none;
+  color: var(--text);
+  font: 13px var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ck-fold:hover {
+  background: var(--bg-3);
+}
+
+.ck-meter {
+  height: 8px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--bg-4);
+}
+
+.ck-meter > i {
+  display: block;
+  width: var(--v, 0%);
+  height: 100%;
+  border-radius: 4px;
+  background: var(--good);
+  transition: width 90ms linear;
+}
+
+/* A narrow panel: a line's button goes under its words. */
+@container (max-width: 320px) {
+  .ck-line {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+
+  .ck-line > .btn {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+/* ---------- the reminders, to tick off ---------- */
+.ck-rems {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px var(--pad);
+  border: 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.ck-rems legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  font-size: var(--fs-label);
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.ck-rems .check > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ck-rems .done {
+  color: var(--text-3);
+}
+
+/* ---------- S-39 ---------- */
+/* Sections, each a heading above its list (decision 62, UX-099). */
+.ck-page .ed > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.ck-kind {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto 38px;
+  gap: 14px;
+  align-items: center;
+  padding: 12px var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+
+.ck-kind:last-child {
+  border-bottom: 0;
+}
+
+.ck-kind > .i {
+  color: var(--text-2);
+}
+
+.ck-kind > .switch {
+  grid-column: 4;
+}
+
+.ck-kind > .select {
+  width: 200px;
+}
+
+.ck-kind b {
+  display: block;
+}
+
+.ck-kind .s {
+  display: block;
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+
+.ck-reminders {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* UX-132: 40 px rows, and the words in a box of at most 520 px; short reminders look short. */
+.ck-reminders > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 520px) auto;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 40px;
+  padding: var(--space-1) var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+
+.ck-reminders .input {
+  height: calc(var(--ctl) - 4px);
+}
+
+.ck-reminders > li > .btn {
+  justify-self: start;
+}
+
+.ck-reminders > li:last-child {
+  border-bottom: 0;
+}
+
+/* Where a dragged reminder lands. */
+.ck-reminders > li[data-over]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+}
+
+.ck-reminders > li[data-over="above"]::after {
+  top: -1px;
+}
+
+.ck-reminders > li[data-over="below"]::after {
+  bottom: -1px;
+}
+
+.ck-add .input {
+  max-width: 320px;
+}
+
+.ck-mic {
+  gap: 10px;
+}
+
+.ck-mic .ck-meter {
+  height: 14px;
+  margin-top: 0;
+  border-radius: 7px;
+}
+
+.ck-good {
+  color: var(--good);
+}
+
+.ck-warn {
+  color: var(--warn);
+}
+
+.ck-bad {
+  color: var(--bad);
+}
+
+/* A narrow page (by its own width, not the window's: UX-002): the microphone list goes under the words. */
+@container page (max-width: 760px) {
+  .ck-kind {
+    grid-template-columns: 20px minmax(0, 1fr) 38px;
+  }
+
+  .ck-kind > .switch {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .ck-kind > .select {
+    grid-column: 2;
+    grid-row: 2;
+    width: 100%;
+  }
+}

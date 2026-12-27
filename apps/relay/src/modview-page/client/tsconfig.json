@@ -1,0 +1,15 @@
+{
+  "extends": "../../../../../tsconfig.base.json",
+  "compilerOptions": {
+    // One up: page.unit.test.ts here checks the page's shell (../page.ts) under Node.
+    "rootDir": "..",
+    // Type-checking only: scripts/modview-page.mjs bundles the page's script with esbuild. It runs in a browser;
+    // its tests run under Node.
+    "outDir": "../../../dist/modview-client",
+    "emitDeclarationOnly": true,
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": ["node"]
+  },
+  "include": [".", "../page.ts", "../style.ts", "../client.generated.ts"],
+  "references": [{ "path": "../../../../../packages/protocol" }]
+}

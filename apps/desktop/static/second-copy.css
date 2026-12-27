@@ -1,0 +1,53 @@
+/*
+ * X-13: the dialog a second copy of ShowSteward shows when the copy that is running does not answer
+ * (src/renderer/second-copy.tsx, mock-up docs/v2/mockups/states.html#X-13). Its own small window,
+ * with the app's title bar; the window process sizes it to this.
+ */
+
+.x13-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6);
+  overflow: auto;
+  background: var(--bg-2);
+}
+
+.x13-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.x13-head > .i {
+  color: var(--info);
+  flex: none;
+}
+
+.x13-head > h1 {
+  margin: 0;
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-heading);
+}
+
+.x13-body > p {
+  margin: 0;
+}
+
+.x13-note {
+  color: var(--text-2);
+  font-size: var(--fs-label);
+}
+
+.x13-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.x13-said {
+  color: var(--warn);
+  font-size: var(--fs-label);
+}

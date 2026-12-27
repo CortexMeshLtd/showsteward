@@ -1,0 +1,341 @@
+/*
+ * The dashboard's compact strip (mock-up D-03; src/renderer/dashboard/compact-view.tsx). The window
+ * process makes the window small and keeps it on top; this lays out what is in it: a 30 px title
+ * bar, then status, the newest chat lines, the message box, counters and music, 10 px in and 6 px
+ * apart. The chat card takes whatever height is left, newest line at the bottom, so a taller strip
+ * shows more chat.
+ *
+ * UX-011 (mock-up docs/v2/audit/mockups/dashboard-compact.html): chat keeps three whole lines. At the
+ * strip's own size (data-form="chips") the warning is a chip in the status row and the counters are
+ * chips beside the music on one row; taller (data-form="rows"), the warning has its own row and the
+ * counters are full rows. The heights here are the ones compact-format.ts counts with. Only when
+ * something else takes the room (panic's details) does the strip scroll rather than cut it off.
+ */
+
+.app-frame > .titlebar.compact-bar {
+  height: 30px;
+}
+
+.compact-bar .brand {
+  font-size: 10px;
+}
+
+.compact-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  overflow: hidden auto;
+}
+
+/* Data from before the connection dropped stays visible but reads as old. */
+.compact-body[data-stale="true"] > :not(.compact-why, .compact-notes) {
+  opacity: 0.6;
+}
+
+/* The background service not answering, and test mode: one line each, above the rest. */
+.compact-notes {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.compact-notes:empty {
+  display: none;
+}
+
+.compact-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.compact-note.warn > .i {
+  color: var(--warn);
+}
+
+.compact-note.bad > .i {
+  color: var(--bad);
+}
+
+.compact-status,
+.compact-send,
+.compact-music,
+.compact-counter,
+.compact-warning-wrap,
+.compact-music-wrap,
+.compact-foot {
+  flex: none;
+}
+
+.compact-status {
+  gap: 8px;
+  min-height: 30px;
+  min-width: 0;
+}
+
+.compact-send > .input,
+.compact-send > .btn {
+  height: 32px;
+}
+
+/* Chat gets the room first: never less than three whole lines (compact-format.ts CHAT_KEEPS_PX). */
+.compact-chat {
+  flex: 1 1 auto;
+  min-height: 84px;
+  padding: 4px 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+}
+
+.compact-chat > .chat-line {
+  flex: none;
+  padding: 2px 10px;
+  line-height: 1.45;
+}
+
+/* The warning as a chip in the status row (UX-011): a few words and its button; the whole sentence on hover. */
+.compact-warning-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 26px;
+  padding: 0 3px 0 9px;
+  border-radius: 13px;
+}
+
+.compact-warning-chip > .truncate {
+  min-width: 0;
+}
+
+.compact-warning-chip > .btn.sm {
+  flex: none;
+  height: 20px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.compact-warning-chip.good {
+  padding-right: 9px;
+}
+
+/* Its own row in a taller strip. */
+.compact-warning-wrap > .compact-warning {
+  min-height: 34px;
+  padding: 0 6px 0 12px;
+}
+
+.compact-chat-empty {
+  padding: 0 var(--pad);
+}
+
+.compact-why {
+  flex: none;
+  margin-top: -4px;
+}
+
+.compact-counters {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.compact-counters > .compact-counter {
+  height: 28px;
+  gap: 8px;
+}
+
+.compact-counters .compact-count {
+  font-size: 17px;
+  min-width: 30px;
+  text-align: center;
+}
+
+/* "N more": the rest of the counters as rows, over the strip, from its left edge. */
+.compact-more-pop {
+  left: 8px !important;
+  right: auto !important;
+  width: min(320px, calc(100vw - 16px));
+  padding: 4px 8px;
+}
+
+/* At the strip's own size: the counter chips and the music on one row (UX-011). */
+.compact-foot {
+  position: relative;
+  gap: 6px;
+  height: 28px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.compact-chips {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.compact-chip,
+.compact-more {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 13px;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.compact-chip .compact-chip-name {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.compact-chip .compact-count {
+  font-size: 12.5px;
+  min-width: 0;
+}
+
+/* − and + when the chip is pointed at or has the focus; they keep their place in the tab order. */
+.compact-chip > .btn.icon.sm {
+  width: 0;
+  height: 20px;
+  min-width: 0;
+  padding: 0;
+  margin: 0 -3px;
+  border: 0;
+  opacity: 0;
+  overflow: hidden;
+}
+
+.compact-chip:hover,
+.compact-chip:focus-within {
+  padding-right: 4px;
+}
+
+.compact-chip:hover > .btn.icon.sm,
+.compact-chip:focus-within > .btn.icon.sm {
+  width: 20px;
+  margin: 0;
+  opacity: 1;
+}
+
+.compact-more {
+  cursor: pointer;
+  color: var(--text-2);
+}
+
+.compact-more:hover,
+.compact-more[aria-expanded="true"] {
+  color: var(--text);
+  background: var(--bg-4);
+}
+
+/* The chips as they would be drawn, for measuring how many fit; nobody sees it. */
+.compact-chips-copy {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  gap: 6px;
+  width: max-content;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.compact-chips-copy > .compact-chip {
+  flex: none;
+}
+
+/* The music beside the chips: the title gives way first. */
+.compact-music.inline {
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 4px;
+}
+
+.compact-music.inline > .grow,
+.compact-music.inline.playing > .grow {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.compact-music.inline > .btn {
+  width: 24px;
+  height: 24px;
+}
+
+.compact-music.inline > .compact-art {
+  width: 24px;
+  height: 24px;
+}
+
+.compact-art {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--bg-3);
+  color: var(--text-3);
+}
+
+.compact-music .grow {
+  flex: 0 1 auto;
+}
+
+.compact-music.playing > .grow {
+  flex: 1;
+}
+
+.compact-music > .music-level {
+  flex: none;
+  width: 120px;
+}
+
+.compact-music .small {
+  min-width: 0;
+}
+
+/* Panic is on (D-38): its head, Undo and Drop everything held, as one card under the status row. */
+.panicbar.compact {
+  border: 0;
+  border-radius: 6px;
+}
+
+.panicbar.compact > .head {
+  padding: 6px 6px 6px 10px;
+}
+
+.panicbar.compact .psteps {
+  padding: 0 10px 8px;
+}
+
+.panicbar.compact .plist {
+  padding: 0 6px 6px 10px;
+}
+
+/* Why a step wasn't done: one line here, so chat keeps some room; all of it on hover. */
+.panicbar.compact .prow .s {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panicbar.compact .pdrop {
+  padding: 8px 10px;
+}

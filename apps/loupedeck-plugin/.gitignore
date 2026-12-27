@@ -1,0 +1,4 @@
+# dotnet build output and the packed plugin (scripts/build.mjs)
+bin/
+obj/
+build/

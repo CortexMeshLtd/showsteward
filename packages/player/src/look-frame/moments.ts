@@ -1,0 +1,146 @@
+/**
+ * An alert in its look's frame (decision 72, S-O68): the three moments as classes on the body, and the times the CSS reads.
+ * It is played from the top each time, so nothing of the alert before it is left, and it can be put at any moment of itself
+ * for the Studio's time line: every animation is set to where it would be by then, counted from the moment it began in.
+ *
+ * An exported theme page plays its look for alerts with this too (../theme-page/widget-looks.ts).
+ */
+import type { AlertMoment, LookPlay, LookType } from "@showsteward/protocol/widget-look-rules";
+
+/** The page of a look for alerts, after BASE_CSS: the card's box, with what is in it in the middle. */
+export const ALERT_CSS = "body{display:grid;place-items:center;place-content:center}*,::before,::after{box-sizing:border-box}";
+/**
+ * And of one for a sound's small alert: what is in it is put in the corner it shows in, one part under another, with room
+ * round it for a glow (SOUND_ALERT_BOX). In a layer, so whatever the look's own CSS says of the page wins.
+ */
+export const SOUND_ALERT_CSS =
+  "@layer ss{body{display:grid;grid-template-columns:minmax(0,max-content);place-content:start var(--ss-align);box-sizing:border-box;padding:46px}.at-bottom{align-content:end}}";
+/** What a kind's page starts with, after BASE_CSS. */
+export const playedCss = (type: LookType): string => (type === "alert" ? ALERT_CSS : type === "sound-alert" ? SOUND_ALERT_CSS : "");
+
+type Times = Pick<LookPlay, "lengthMs" | "inMs" | "outMs" | "stays">;
+
+export interface Moments {
+  play(times: Times, at: number, held: boolean): void;
+  /** To this moment of the alert it has. */
+  seek(at: number, held: boolean): void;
+  /** One that stays until it is hidden goes out now. */
+  leave(): void;
+  /** What `read` makes of it half-way through, before anything of that is seen: it is back where it was straight after. */
+  halfWay<T>(read: () => T): T | null;
+  /** Nothing is on show, and nothing in it is drawn or moves. */
+  rest(): void;
+}
+
+export function createMoments(
+  doc: Document,
+  /** Its timers and clock: the page's own where the frame may run none. */
+  win: Pick<Window, "setTimeout" | "clearTimeout" | "performance">,
+  setMoment: (moment: AlertMoment | null) => void,
+  /** Round a change that comes by itself: before it, and once it is laid out. */
+  busy: (on: boolean) => void = () => undefined,
+): Moments {
+  const root = doc.documentElement;
+  let times: Times | null = null;
+  let timer = 0;
+  /** When it began, by the clock. */
+  let began = 0;
+  /** Where it was stopped. */
+  let stopped: number | null = null;
+
+  const seconds = (ms: number): string => `${Math.round(ms) / 1000}s`;
+  /** Nothing in it can undo this, whatever its own CSS says. */
+  const draw = (on: boolean): void => {
+    if (on) root.style.removeProperty("display");
+    else root.style.setProperty("display", "none", "important");
+  };
+  /** What each moment starts at. One that stays has no way out until it is told. */
+  const starts = ({ lengthMs, inMs, outMs, stays }: Times): readonly (readonly [AlertMoment, number])[] => [
+    ["coming-in", 0],
+    ["on-show", inMs],
+    ...(stays ? [] : [["going-out", Math.max(inMs, lengthMs - outMs)] as const]),
+  ];
+
+  const wait = (after: number): void => {
+    win.clearTimeout(timer);
+    if (!times) return;
+    const next = starts(times).find(([, at]) => at > after);
+    if (!next) return;
+    const [moment, at] = next;
+    timer = win.setTimeout(
+      () => {
+        busy(true);
+        setMoment(moment);
+        void root.offsetHeight;
+        busy(false);
+        wait(at);
+      },
+      Math.max(0, began + at - win.performance.now()),
+    );
+  };
+
+  const seek = (at: number, held: boolean): void => {
+    if (!times) return;
+    win.clearTimeout(timer);
+    // Not drawn and drawn again: every animation is gone, and starts from the top.
+    draw(false);
+    void root.offsetHeight;
+    setMoment("coming-in");
+    draw(true);
+    began = win.performance.now() - at;
+    stopped = held ? at : null;
+    if (at > 0 || held) {
+      const since = new Map<Animation, number>();
+      const put = (to: number): void => {
+        for (const [animation, from] of since) if (animation.playState !== "idle") animation.currentTime = Math.max(0, to - from);
+      };
+      for (const [moment, from] of starts(times)) {
+        if (from > at) break;
+        put(from);
+        setMoment(moment);
+        for (const animation of doc.getAnimations()) {
+          if (since.has(animation)) continue;
+          since.set(animation, from);
+          animation.pause();
+        }
+      }
+      put(at);
+      // One that is over would start again from the top.
+      if (!held)
+        for (const animation of since.keys())
+          if (animation.playState === "paused" && Number(animation.currentTime) < Number(animation.effect?.getComputedTiming().endTime ?? 0)) animation.play();
+    }
+    if (!held) wait(at);
+  };
+
+  draw(false);
+  return {
+    play(next, at, held) {
+      times = next;
+      root.style.setProperty("--alert-length", seconds(next.lengthMs));
+      root.style.setProperty("--alert-in", seconds(next.inMs));
+      root.style.setProperty("--alert-out", seconds(next.outMs));
+      seek(at, held);
+    },
+    seek,
+    halfWay(read) {
+      if (!times) return null;
+      const [at, held] = [stopped ?? win.performance.now() - began, stopped !== null];
+      seek(times.lengthMs / 2, true);
+      const found = read();
+      seek(at, held);
+      return found;
+    },
+    leave() {
+      if (!times) return;
+      win.clearTimeout(timer);
+      setMoment("going-out");
+    },
+    rest() {
+      times = null;
+      win.clearTimeout(timer);
+      draw(false);
+      setMoment(null);
+    },
+  };
+}

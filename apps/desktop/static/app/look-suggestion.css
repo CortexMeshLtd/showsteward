@@ -1,0 +1,187 @@
+/* ---------- S-O36 and S-O37: HTML an AI assistant suggests (decision 72): classes look-sug*, look-cmp, look-diff ---------- */
+
+/* Wider than the three widths dialogs have: two widgets are compared side by side, as drawn. */
+dialog.dialog.xwide.look-sug {
+  --dialog-pad: 22px;
+  max-width: 1060px;
+  overflow: hidden;
+  padding: var(--dialog-pad);
+}
+
+.look-sug[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.look-sug > * {
+  flex: none;
+}
+
+/* Who suggests what, and the buttons, stay in view; the middle scrolls. As wide as the dialog, so rings and the scroll bar are clear. */
+dialog.dialog.look-sug > .look-sug-body {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  flex: 0 1 auto;
+  max-width: none;
+  min-height: 0;
+  margin: 0 calc(-1 * var(--dialog-pad));
+  padding: 4px var(--dialog-pad);
+  overflow: auto;
+}
+
+.look-sug-body > * {
+  flex: none;
+}
+
+.look-sug h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.look-sug-head {
+  align-items: flex-start;
+}
+
+.look-sug-head > .i {
+  color: var(--accent-fg);
+}
+
+.look-sug-head p {
+  margin: 0;
+}
+
+.look-sug .ovs-cap {
+  margin: 0;
+}
+
+/* An assistant's own words: plain text, with its line ends. */
+.look-said {
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--line-strong);
+  color: var(--text-2);
+}
+
+.look-said p {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.look-sug-news {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.look-sug-news:empty {
+  display: none;
+}
+
+.look-cmp {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.look-cmp > .col {
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.look-stage {
+  position: relative;
+  height: 210px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-1);
+}
+
+.look-try {
+  gap: var(--space-2);
+}
+
+.look-try > .chip {
+  flex: none;
+}
+
+.look-diff {
+  height: 190px;
+  overflow: auto;
+  padding: 6px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-1);
+  font: 12.5px/20px var(--mono);
+}
+
+.look-diff > div {
+  width: max-content;
+  min-width: 100%;
+}
+
+.look-diff .d {
+  display: block;
+  padding: 0 14px 0 8px;
+  color: var(--text-2);
+  white-space: pre;
+  tab-size: 2;
+  /* A line in letters that run right to left stays where it is, and can't reach over its neighbours. */
+  unicode-bidi: isolate;
+}
+
+.look-diff .d::before {
+  content: "  ";
+}
+
+.look-diff .d.add {
+  background: var(--good-soft);
+  color: var(--text);
+}
+
+.look-diff .d.add::before {
+  content: "+ ";
+  color: var(--good);
+}
+
+.look-diff .d.del {
+  background: var(--bad-soft);
+  color: var(--text);
+}
+
+.look-diff .d.del::before {
+  content: "- ";
+  color: var(--bad);
+}
+
+.look-diff .d.gap {
+  color: var(--text-3);
+}
+
+.look-notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.look-notices:empty {
+  display: none;
+}
+
+.look-notices > .banner {
+  align-items: center;
+}
+
+@media (max-width: 720px) {
+  .look-cmp {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .look-sug-foot {
+    flex-wrap: wrap;
+  }
+}
+
+/* ---------- end of S-O36 and S-O37 ---------- */

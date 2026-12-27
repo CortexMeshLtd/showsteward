@@ -1,0 +1,12 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "..",
+    // Type-checking only: scripts/build.mjs bundles the property inspector into ui/inspector.js.
+    "outDir": "../../dist/inspector-types",
+    "emitDeclarationOnly": true,
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": []
+  },
+  "include": [".", "../inspector-messages.ts"]
+}

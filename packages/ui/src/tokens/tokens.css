@@ -1,0 +1,265 @@
+/*
+ * ShowSteward design tokens: "Marquee, grown up" (docs/v2/08-design-brief.md).
+ *
+ * Source: the approved mock-ups, docs/v2/mockups/assets/ds.css. Names are kept so mock-up
+ * markup carries over. Where a mock-up value failed WCAG 2.2 AA it was adjusted, keeping the
+ * hue; each change is marked "AA:" with the mock-up value. tokens.unit.test.ts checks the pairs.
+ *
+ * Themes apply to any element: <html data-theme="dark"> for a window, or a nested
+ * [data-theme] box (the gallery shows both side by side). Dark is the default.
+ */
+
+/* ---------- colour: dark (default) ---------- */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* surfaces: warm near-black with a faint plum cast */
+  --bg-0: #0f0d12; /* window backdrop, rails, sidebars, title bar */
+  --bg-1: #16131a; /* app background, inputs */
+  --bg-2: #1d1a22; /* panels, cards, dialogs */
+  --bg-3: #26222d; /* raised: rows on hover, default buttons */
+  --bg-4: #312c3a; /* pressed, selected, toasts */
+  --line: #332e3c; /* dividers and panel edges */
+  --line-strong: #463f52; /* button edges, floating layers */
+  --control-edge: #746988; /* AA (new): edges of inputs, checkboxes, switches, sliders; 3:1 on bg-1..bg-3 */
+
+  --text: #ece8f1;
+  --text-2: #b4adbf;
+  --text-3: #9d97a9; /* AA: mock-up #857e92 was 4.0:1 on bg-3; 4.5:1 on bg-4 and on a tinted row too */
+
+  --accent: #ff5fa8; /* marquee pink: primary action, live, selection, brand */
+  --accent-ink: #1a0a12; /* text on an accent fill */
+  --accent-fg: #ff5fa8; /* pink used as text or icon on a surface */
+  --info: #6fd8ee; /* cyan: links, information, focus */
+  --info-ink: #06242b; /* text on an info fill (coach tips) */
+  --good: #5fd38d;
+  --warn: #f2b84b;
+  --bad: #ff6b6b;
+  --focus: #6fd8ee;
+
+  --scrim: rgb(8 6 12 / 0.62);
+  --shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+  --shadow-sm: 0 1px 4px rgb(0 0 0 / 0.4);
+  --window-close: #c42b3a;
+
+  /* strength of the -soft tints below */
+  --tint-accent: 14%;
+  --tint-info: 12%;
+  --tint-good: 13%;
+  --tint-warn: 14%;
+  --tint-bad: 14%;
+}
+
+/* ---------- colour: light ---------- */
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-0: #e9e5ee;
+  --bg-1: #f5f3f8;
+  --bg-2: #ffffff;
+  --bg-3: #f1eef5;
+  --bg-4: #e6e1ed;
+  --line: #e0dbe8;
+  --line-strong: #cbc4d6;
+  --control-edge: #9182a8; /* AA (new) */
+
+  --text: #1d1823;
+  --text-2: #564e63;
+  --text-3: #686174; /* AA: mock-up #867e93 was 3.5:1 on bg-1; 4.5:1 on bg-4 and on a red-tinted row too */
+
+  --accent: #d6307d;
+  --accent-ink: #ffffff;
+  --accent-fg: #a8215f; /* AA: mock-up used #d6307d as text, 4.0:1 on bg-3 */
+  --info: #096b81; /* AA: mock-up #0b7f99 */
+  --info-ink: #ffffff; /* AA: the mock-up kept #06242b, 3.5:1 on the light cyan */
+  --good: #17703e; /* AA: mock-up #1c8a4c */
+  --warn: #825200; /* AA: mock-up #a86a00; 4.5:1 in a chip on a chosen row too */
+  --bad: #ad2b2b; /* AA: mock-up #c93434; 4.5:1 on a red button over bg-4 too */
+  --focus: #096b81;
+
+  --scrim: rgb(40 20 60 / 0.38);
+  --shadow: 0 12px 40px rgb(40 20 60 / 0.18);
+  --shadow-sm: 0 1px 4px rgb(40 20 60 / 0.25);
+  --window-close: #c42b3a;
+
+  --tint-accent: 10%;
+  --tint-info: 10%;
+  --tint-good: 10%;
+  --tint-warn: 12%;
+  --tint-bad: 10%;
+}
+
+/*
+ * Accent colour (S-19 Appearance): <html data-accent="cyan">. Pink is the theme's own, above. Each
+ * colour has a value for each theme that keeps the same contrast as pink (tokens.unit.test.ts checks
+ * them): dark text on the bright dark-theme fills, white text on the deeper light-theme ones.
+ */
+[data-accent="cyan"] {
+  --accent: #6fd8ee;
+  --accent-fg: #6fd8ee;
+  --accent-ink: #06242b;
+}
+
+[data-accent="violet"] {
+  --accent: #9d7bff;
+  --accent-fg: #a88bff;
+  --accent-ink: #14082e;
+}
+
+[data-accent="green"] {
+  --accent: #5fd38d;
+  --accent-fg: #5fd38d;
+  --accent-ink: #062314;
+}
+
+[data-accent="amber"] {
+  --accent: #f2b84b;
+  --accent-fg: #f2b84b;
+  --accent-ink: #2b1a00;
+}
+
+[data-theme="light"][data-accent="cyan"] {
+  --accent: #096b81;
+  --accent-fg: #075a6d;
+  --accent-ink: #ffffff;
+}
+
+[data-theme="light"][data-accent="violet"] {
+  --accent: #6a45d4;
+  --accent-fg: #5634b8;
+  --accent-ink: #ffffff;
+}
+
+[data-theme="light"][data-accent="green"] {
+  --accent: #17703e;
+  --accent-fg: #135f34;
+  --accent-ink: #ffffff;
+}
+
+[data-theme="light"][data-accent="amber"] {
+  --accent: #875500;
+  --accent-fg: #744900;
+  --accent-ink: #ffffff;
+}
+
+/*
+ * Tints, derived per element so a nested [data-theme] box gets its own (a custom property
+ * holding var() is computed where it is declared, then inherited as is).
+ */
+:root,
+[data-theme] {
+  --accent-soft: color-mix(in srgb, var(--accent) var(--tint-accent), transparent);
+  --info-soft: color-mix(in srgb, var(--info) var(--tint-info), transparent);
+  --good-soft: color-mix(in srgb, var(--good) var(--tint-good), transparent);
+  --warn-soft: color-mix(in srgb, var(--warn) var(--tint-warn), transparent);
+  --bad-soft: color-mix(in srgb, var(--bad) var(--tint-bad), transparent);
+  --bad-edge: color-mix(in srgb, var(--bad) 45%, transparent);
+}
+
+/* Chat role badges: same in both themes (mock-up values). */
+:root {
+  --badge-mod-bg: #1f6f43;
+  --badge-mod-fg: #d8ffe8;
+  --badge-vip-bg: #8a2c6b;
+  --badge-vip-fg: #ffe1f3;
+  --badge-sub-bg: #4b3a9a;
+  --badge-sub-fg: #e7e1ff;
+}
+
+/* ---------- type ---------- */
+:root {
+  --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --mono: "Cascadia Mono", "SF Mono", Consolas, monospace;
+  --lh: 1.45;
+  --fs-xs: 11px; /* tile labels, timestamps */
+  --fs-sm: 12px; /* small print, chips, h4 */
+  --fs-label: 12.5px; /* field labels, help, secondary lines */
+  --fs-nav: 13.5px; /* sidebar, tabs, menus */
+  --fs-lg: 15px; /* large buttons, lead text */
+  --fs-h3: 14px;
+  --fs-h2: 17px;
+  --fs-h1: 24px;
+  /*
+   * The type scale (decision 62, UX-152): nine sizes, and new CSS uses only these. --fs-xs 11,
+   * --fs-sm 12, --fs-label 12.5, --fs-panel 13, --fs-nav 13.5, --fs (body) 14, --fs-section 15,
+   * --fs-h2 17, --fs-h1 24. --fs-lg and --fs-h3 are older names, kept.
+   */
+  --fs-panel: 13px; /* dashboard panel heads and the Studio's side panels */
+  --fs-section: 15px; /* a section heading above its card */
+  --fw-strong: 600;
+  --fw-heading: 650;
+  --fw-brand: 700;
+}
+
+/* ---------- space, size, shape ---------- */
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+
+  --r-xs: 4px; /* badges, keys */
+  --r-sm: 6px; /* menu items, thumbnails */
+  --r: 8px; /* panels and controls */
+  --r-lg: 12px; /* dialogs */
+  --r-pill: 999px;
+
+  --rail-w: 52px;
+  --sidebar-w: 232px;
+  --titlebar-h: 38px;
+
+  /* Added by decision 62 (the usability audit); no value above changes, as the web deck shares them. */
+  --ctl-lg: 44px; /* the one big action of a first-run page */
+  --target-min: 24px; /* the smallest area a pointer can hit (WCAG 2.5.8) */
+  --shadow-pop: 0 8px 28px rgb(0 0 0 / 0.45); /* menus and pop-overs */
+  --page-w: 1040px; /* the page box of every settings and list page */
+  --page-w-wide: 1400px; /* a page with a side column: Home, Chat filters, Viewer points, the editors */
+  --dialog-w: 460px;
+  --dialog-w-wide: 680px;
+  --dialog-w-xwide: 900px;
+  /*
+   * Breakpoints, by name (a media query can't read a custom property, so use the number and name
+   * it in a comment): --bp-narrow 900px, --bp-side 880px of page. A side column folds under the
+   * page by the room the page has (a container query on .page), never by the window's width.
+   */
+}
+
+/* density: comfortable by default, compact on request */
+:root,
+[data-density="comfortable"] {
+  --ctl: 36px; /* control height */
+  --pad: 16px; /* panel padding */
+  --gap: 12px;
+  --fs: 14px;
+  /* a small control: 28 px, and never under the 24 px a pointer needs in compact density (UX-039) */
+  --ctl-sm: max(var(--target-min), calc(var(--ctl) - 8px));
+}
+
+[data-density="compact"] {
+  --ctl: 28px;
+  --pad: 10px;
+  --gap: 8px;
+  --fs: 13px;
+  --ctl-sm: max(var(--target-min), calc(var(--ctl) - 8px));
+}
+
+/* ---------- motion ---------- */
+:root {
+  --dur-fast: 120ms;
+  --dur: 150ms;
+  --dur-slow: 180ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* ---------- layers ---------- */
+:root {
+  --z-tooltip: 30;
+  --z-popover: 40;
+  --z-drawer: 45;
+  --z-dialog: 50;
+  --z-toast: 60;
+}

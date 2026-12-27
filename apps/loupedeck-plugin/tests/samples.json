@@ -1,0 +1,87 @@
+{
+  "state": {
+    "type": "state",
+    "state": {
+      "at": 1,
+      "stream": { "live": true, "startedAt": 1, "viewers": 143, "nextAdAt": 600000 },
+      "alerts": { "paused": true, "held": true, "heldCount": 3, "soundsMuted": false },
+      "music": {
+        "playing": true,
+        "title": "Night Drive",
+        "artist": "Someone",
+        "streamVolume": 40,
+        "listenVolume": 70,
+        "lowered": false,
+        "positionSec": 12,
+        "durationSec": 180,
+        "onStream": true,
+        "playlist": "pl1"
+      },
+      "obs": {
+        "scene": "Just Chatting | Q&A",
+        "scenes": ["Starting Soon", "Just Chatting | Q&A"],
+        "mics": [{ "name": "Mic/Aux", "muted": true }],
+        "recording": false
+      },
+      "chat": { "slowSeconds": 30, "followersOnly": false, "subsOnly": false, "emotesOnly": false, "unique": false },
+      "shield": false,
+      "poll": { "running": true, "question": "What next?" },
+      "prediction": { "status": "open", "question": "Will we win?" },
+      "readingAloud": false,
+      "readAloudPaused": false,
+      "panic": { "phase": "off", "since": null, "press": "hold", "scene": null, "steps": [], "dropHeld": false, "held": 2, "heldCommands": 0 },
+      "show": {
+        "name": "Friday",
+        "part": "Gameplay",
+        "number": 2,
+        "parts": 4,
+        "startedAt": 0,
+        "partStartedAt": 0,
+        "partEndsAt": 600000,
+        "movesOn": false
+      },
+      "counters": [{ "id": "deaths", "name": "Deaths", "value": 1234 }],
+      "overlay": { "hiddenBy": null, "order": ["main", "brb"], "widgets": [{ "id": "chat", "on": ["main"], "off": ["brb"] }] },
+      "giveaway": { "giveaway": "gv-elden01", "phase": "open", "count": 214, "endsAt": 600000, "claimUntil": null },
+      "mixer": {
+        "on": true,
+        "channels": [
+          { "id": "mic", "name": "Microphone", "icon": "mic", "volume": 82, "muted": true, "ears": { "volume": 60, "muted": true } },
+          { "id": "game", "name": "Game", "icon": "monitor", "volume": 64, "muted": false, "ears": { "volume": 85, "muted": false } }
+        ]
+      },
+      "warnings": { "count": 1, "first": { "code": "mic-silent", "short": "Mic silent", "icon": "micoff" } }
+    }
+  },
+  "choices": {
+    "commands": [{ "id": "cmd1", "name": "!hype" }],
+    "rules": [{ "id": "rule1", "name": "Raid lights" }],
+    "animations": [{ "id": "confetti", "name": "Confetti" }],
+    "scenes": ["Starting Soon", "Just Chatting | Q&A"],
+    "inputs": ["Mic/Aux"],
+    "counters": [
+      { "id": "deaths", "name": "Deaths", "step": 1, "min": 0 },
+      { "id": "wins", "name": "Wins", "step": 5, "min": null }
+    ],
+    "playlists": [{ "id": "pl1", "name": "Chill" }],
+    "wheels": [{ "id": "wheel1", "name": "Dares" }],
+    "giveaways": [{ "id": "gv-elden01", "name": "Elden Ring key" }],
+    "gameLayouts": [
+      { "id": "default", "name": "Default" },
+      { "id": "game-1", "name": "Minecraft" }
+    ],
+    "mixerChannels": [
+      { "id": "mic", "name": "Microphone" },
+      { "id": "game", "name": "Game" }
+    ],
+    "layouts": [
+      { "id": "main", "name": "Main" },
+      { "id": "brb", "name": "Be right back" }
+    ],
+    "widgets": [
+      { "id": "chat", "name": "Chat", "layouts": ["main", "brb"] },
+      { "id": "socials", "name": "Text: Socials", "layouts": ["main"] }
+    ]
+  },
+  "press": { "ok": true, "done": "Alerts resumed" }
+}

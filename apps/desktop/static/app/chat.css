@@ -1,0 +1,366 @@
+/* ---------- Chat moderation: D-05 header and reply, D-06 message menu, D-07 chat modes, D-08 commands, D-09 user card, D-10 chatters ---------- */
+/* Sizes are the mock-up's (docs/v2/mockups/dashboard.html and assets/ds.css). The drawers (D-09, D-10)
+   sit over the right of the window body, as in the mock-up. */
+
+.chat-head {
+  border-bottom: 1px solid var(--line);
+}
+
+/* UX-045: while a raid counts down, the Raid button names it, in pink. */
+.chat-head .btn.chat-raiding {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+.chat-raiding-name {
+  max-width: 16em;
+}
+
+/* UX-012: two or more of shield mode, shared chat, a pin and a message on stream, as one strip of chips. */
+.chat-strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 32px;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--pad);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-1);
+  overflow: hidden;
+}
+
+.chat-strip-item {
+  display: flex;
+  flex: none;
+  min-width: 0;
+}
+
+/* The pinned message's words give way first, down to a few words. */
+.chat-strip-item[data-key="pinned"] {
+  flex: 0 1 auto;
+  min-width: 9em;
+}
+
+.chat-strip[data-short] > .chat-strip-item[data-key="pinned"] {
+  min-width: 0;
+}
+
+.chat-strip-item > .pop-wrap {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.chat-strip-chip {
+  min-width: 0;
+  max-width: 100%;
+  font-family: var(--font);
+  cursor: pointer;
+}
+
+.chat-strip-face {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+}
+
+.chat-strip-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-strip-face > .i:last-child {
+  color: var(--text-3);
+}
+
+/* A chip's pop-over holds its bar as it shows on its own: the bar's words and its buttons. */
+.menu.chat-strip-pop {
+  width: 440px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.chat-strip-pop > div {
+  border: 0;
+}
+
+.chat-strip-pop .chat-onstream {
+  padding: var(--space-3);
+}
+
+.chat-strip-pop .btn {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: auto;
+  height: var(--ctl-sm);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--bg-3);
+  font: var(--fw-strong) var(--fs-label) / 1 var(--font);
+}
+
+.chat-strip-pop .btn:hover {
+  background: var(--bg-4);
+}
+
+.chat-strip-pop .btn.ghost {
+  border-color: transparent;
+  background: transparent;
+}
+
+/* UX-103: the note under the message box is one line at every width, the whole of it in its tip. */
+.chat-sentas {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.chat-sentas-words {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-sentas > button {
+  flex: none;
+}
+
+.chat-sentas-info {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: help;
+}
+
+.chat-sentas-hide {
+  margin-left: auto;
+}
+
+/* D-06 (gap fixes 2026-12-22): on a test or pretend line the menu says first that nothing reaches Twitch. */
+.menu > p.chat-test-why {
+  max-width: 260px;
+  margin: 0;
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+/* UX-107: a person's name heads their menu as they write it, on one line. */
+.menu > h4.chat-menu-name {
+  overflow: hidden;
+  color: var(--text-2);
+  font-weight: normal;
+  letter-spacing: normal;
+  text-overflow: ellipsis;
+  text-transform: none;
+}
+
+/* UX-044: the card's actions, under the name. */
+.chat-user-acts {
+  gap: var(--space-2);
+}
+
+.chat-line.has-menu {
+  cursor: pointer;
+}
+
+.chat-line.has-menu:focus {
+  outline: none;
+}
+
+.chat-line.has-menu:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  background: var(--bg-3);
+}
+
+.chat-reply > .i {
+  vertical-align: -2px;
+}
+
+.chat-filter,
+.chat-replying {
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+}
+
+.chat-replying {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+}
+
+/* The chat's menus are placed in the window's top layer by useFloating (chat-tools.tsx, UX-004). */
+.chat-log-wrap > .chat-msg-menu {
+  width: 250px;
+}
+
+.chat-menu-row {
+  gap: 6px;
+  padding: 4px 10px;
+  height: auto;
+}
+
+.menu .chat-menu-row > .btn {
+  width: auto;
+  height: 26px;
+  padding: 0 10px;
+}
+
+.menu .chat-menu-row > .btn:focus-visible,
+.chat-msg-menu > button:focus-visible,
+.chat-modes-menu > button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.chat-modes-menu {
+  width: 290px;
+}
+
+.chat-modes-menu .chat-mode {
+  padding: 8px 10px;
+  gap: 10px;
+}
+
+.chat-modes-why {
+  padding: 4px 10px;
+  white-space: normal;
+}
+
+.chat-slash {
+  left: 10px;
+  bottom: calc(100% + 6px);
+  width: 420px;
+  max-width: calc(100% - 20px);
+  max-height: 340px;
+  overflow-y: auto;
+  z-index: var(--z-popover);
+}
+
+.chat-slash button {
+  gap: 8px;
+}
+
+.chat-slash button.on {
+  background: var(--bg-4);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.chat-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 13px;
+  color: #fff;
+  background: #6a4fd6;
+}
+
+.chat-avatar.sm {
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+}
+
+.chat-avatar.lg {
+  width: 56px;
+  height: 56px;
+  font-size: 20px;
+}
+
+.chat-avatar[data-tone="1"] {
+  background: #1f6f43;
+}
+
+.chat-avatar[data-tone="2"] {
+  background: #3c6f8f;
+}
+
+.chat-avatar[data-tone="3"] {
+  background: #8a2c6b;
+}
+
+.chat-avatar[data-tone="4"] {
+  background: #8a5a1f;
+}
+
+.chat-avatar[data-tone="5"] {
+  background: #555;
+}
+
+.chat-people > .item {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-people > .item:last-child {
+  border-bottom: 0;
+}
+
+.chat-people > .item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.chat-people .t,
+.chat-people .s {
+  display: block;
+}
+
+.chat-people-when {
+  text-align: right;
+  flex: none;
+}
+
+.chat-user-head {
+  gap: 12px;
+}
+
+.chat-user-name {
+  font-size: 16px;
+}
+
+.chat-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+}
+
+.chat-tiles > .tile > b {
+  font-size: 14px;
+}
+
+.chat-user-lines {
+  padding: 4px 0;
+}
+
+.chat-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ---------- end of Chat moderation ---------- */

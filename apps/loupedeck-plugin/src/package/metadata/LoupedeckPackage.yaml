@@ -1,0 +1,41 @@
+# The ShowSteward plugin's package file (Logi Actions SDK, plugin4). Decision 43.
+
+# Package type. Must be plugin4 for plugins.
+type: plugin4
+
+# The plugin's permanent id: letters, digits, underscores and dashes, not ending in "Plugin".
+name: ShowSteward
+
+# Shown in the Loupedeck app, Logi Options+ and the Marketplace.
+displayName: ShowSteward
+
+# At most 120 characters, plain text.
+description: Run ShowSteward from your keys and dials, with live lights, counts and every sound's volume. Needs the ShowSteward app.
+
+# The plugin library in the bin folder.
+pluginFileName: ShowStewardPlugin.dll
+
+version: 1.4.0
+
+author: Cortex Mesh Ltd
+
+copyright: Copyright © 2026 Cortex Mesh Ltd
+
+# Built with .NET 10, so Logi Plugin Service 6.4 or later.
+minimumLoupedeckVersion: 6.4
+
+# The same managed library runs on Windows and macOS (ShowSteward's first release is for both).
+pluginFolderWin: bin
+pluginFolderMac: bin
+
+supportedDevices:
+  # Loupedeck CT, Live and Live S, Razer Stream Controller and Razer Stream Controller X.
+  - LoupedeckCtFamily
+  # Logitech MX Creative Console (keypad and dialpad), through Logi Options+.
+  - LoupedeckExtendedFamily
+
+license: MIT
+licenseUrl: https://opensource.org/licenses/MIT
+
+supportPageUrl: https://showsteward.com/report/
+homePageUrl: https://showsteward.com

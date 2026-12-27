@@ -1,0 +1,99 @@
+/* Private warnings and the scene for ad breaks (D-45, S-42, S-48; decision record 58), from the mock-ups' own styles. */
+
+/* ---------- S-42 Warnings, and S-48's card on the Twitch page ---------- */
+/* The rows are the shared setting rows (decision 62, UX-033, UX-100). */
+.wn-card {
+  padding: var(--space-1) var(--pad);
+}
+
+.wn-card > :is(h2, h3) {
+  padding: var(--space-3) 0 var(--space-1);
+}
+
+.wn-minutes {
+  flex: none;
+  gap: var(--space-2);
+}
+
+.wn-minutes > .input {
+  width: 64px;
+}
+
+.wn-chips {
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.wn-chips > .chip {
+  gap: 4px;
+  padding-right: 4px;
+}
+
+.wn-from {
+  justify-content: flex-end;
+  margin-top: 0;
+  max-width: 60%;
+}
+
+.wn-ad-scene {
+  width: 200px;
+}
+
+.wn-tell {
+  width: 170px;
+}
+
+/* S-42 (UX-130): the microphone the two microphone rows listen to, on its own line, with Change. */
+.wn-card > .setting .wn-mic {
+  display: block;
+  margin-top: var(--space-1);
+}
+
+/* S-48 opened from S-42's Ad breaks row (#twitch/ad-breaks, UX-070): its heading is not hidden under the page's top. */
+.wn-ads {
+  scroll-margin-top: var(--space-4);
+}
+
+/* S-42: what stops the voice from being heard, in the warning colour. */
+.wn-card > .setting .wn-missing {
+  color: var(--warn);
+}
+
+/* A narrow page (by its own width, UX-002): the controls go under the words. */
+@container page (max-width: 640px) {
+  .wn-card > .setting {
+    flex-wrap: wrap;
+  }
+
+  .wn-from {
+    max-width: none;
+    justify-content: flex-start;
+  }
+}
+
+/* ---------- D-45 in compact mode ---------- */
+.compact-warning {
+  flex: none;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius, 8px);
+  background: var(--bg-2);
+}
+
+.compact-warning.bad {
+  background: var(--bad-soft);
+}
+
+.compact-warning.warn {
+  background: var(--warn-soft);
+}
+
+.compact-warning.bad > .i {
+  color: var(--bad);
+}
+
+.compact-warning.warn > .i {
+  color: var(--warn);
+}

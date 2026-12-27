@@ -1,0 +1,377 @@
+/*
+ * Form controls. All are native elements, so keyboard use, labels and forms work as usual:
+ *   text      <input class="input">, <textarea class="input">, <select class="select">
+ *   search    <div class="search"> icon + input </div>
+ *   checkbox  <input type="checkbox" class="box">      (mock-up: span.box)
+ *   radio     <input type="radio" class="radio">
+ *   switch    <input type="checkbox" role="switch" class="switch">  (mock-up: div.switch)
+ *   slider    <input type="range" class="slider">      (mock-up: div.slider; bindSlider paints the fill)
+ * Edges use --control-edge (3:1, WCAG 1.4.11), a step lighter than the mock-ups' --line-strong.
+ */
+
+/* ---------- field: label, control, help or error ---------- */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field > label,
+.label {
+  font-size: var(--fs-label);
+  font-weight: var(--fw-strong);
+  color: var(--text-2);
+}
+
+.field .help {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+
+.field .error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-strong);
+  color: var(--bad);
+}
+
+/* ---------- text input, textarea, select ---------- */
+.input,
+.select {
+  height: var(--ctl);
+  width: 100%;
+  min-width: 0;
+  padding: 0 12px;
+  border-radius: var(--r);
+  border: 1px solid var(--control-edge);
+  background: var(--bg-1);
+  color: var(--text);
+  font: var(--fs) var(--font);
+  transition: border-color var(--dur-fast) var(--ease);
+}
+
+/* a command word or a code ("!hype"): the input's own font would hide .mono */
+.input.mono {
+  font-family: var(--mono);
+}
+
+textarea.input {
+  height: auto;
+  min-height: calc(var(--ctl) * 2);
+  padding: 8px 12px;
+  line-height: var(--lh);
+  resize: vertical;
+}
+
+.input::placeholder {
+  color: var(--text-3);
+  opacity: 1;
+}
+
+.input:hover:not(:disabled, :focus),
+.select:hover:not(:disabled, :focus) {
+  border-color: var(--text-3);
+}
+
+/* The mock-ups mark focus with a cyan edge; the ring is added so it reads at 3:1 too. */
+.input:focus-visible,
+.select:focus-visible,
+.input:focus,
+.select:focus,
+.input[data-preview="focus"],
+.select[data-preview="focus"] {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+  border-color: var(--focus);
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+
+.input[aria-invalid="true"]:focus {
+  outline-color: var(--bad);
+}
+
+.input:disabled,
+.select:disabled,
+.input[readonly] {
+  background: var(--bg-3);
+}
+
+.input:disabled,
+.select:disabled {
+  border-color: var(--line-strong);
+}
+
+.input:disabled,
+.select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* select: native list, drawn caret (two gradients, so it follows the theme) */
+.select {
+  appearance: none;
+  padding-right: 34px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-2) 50%), linear-gradient(135deg, var(--text-2) 50%, transparent 50%);
+  background-position:
+    right 17px center,
+    right 12px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+.select option {
+  background: var(--bg-2);
+  color: var(--text);
+}
+
+/* search: icon inside the input */
+.search {
+  position: relative;
+  min-width: 0;
+}
+
+.search > .i {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+.search > .input {
+  padding-left: 34px;
+}
+
+/* ---------- checkbox and radio ---------- */
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.check:has(:disabled) {
+  cursor: not-allowed;
+  color: var(--text-3);
+}
+
+.box,
+.radio {
+  appearance: none;
+  position: relative;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border: 1.5px solid var(--control-edge);
+  background: var(--bg-1);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+
+/* A 24 px hit area round the 18 px tick and choice (UX-038), with no change in look. */
+.box::before,
+.radio::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+
+.box {
+  border-radius: 5px;
+}
+
+.radio {
+  border-radius: 50%;
+}
+
+.box:hover:not(:disabled),
+.radio:hover:not(:disabled) {
+  border-color: var(--text-2);
+}
+
+.box:checked,
+.box:indeterminate {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* tick drawn with two borders; no image needed */
+.box:checked::after {
+  content: "";
+  width: 5px;
+  height: 9px;
+  margin-top: -2px;
+  border: solid var(--accent-ink);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.box:indeterminate::after {
+  content: "";
+  width: 9px;
+  height: 2px;
+  background: var(--accent-ink);
+}
+
+.radio:checked {
+  border-color: var(--accent);
+}
+
+.radio:checked::after {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.box:disabled,
+.radio:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.box[data-preview="focus"],
+.radio[data-preview="focus"],
+.switch[data-preview="focus"],
+.slider[data-preview="focus"] {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---------- switch ---------- */
+.switch {
+  appearance: none;
+  position: relative;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  flex: none;
+  border-radius: 11px;
+  background: var(--bg-4);
+  border: 1px solid var(--control-edge);
+  cursor: pointer;
+  transition:
+    background-color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text-2);
+  transition:
+    transform var(--dur) var(--ease),
+    background-color var(--dur) var(--ease);
+}
+
+.switch:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.switch:checked::after {
+  transform: translateX(16px);
+  background: #fff;
+}
+
+/* A 24 px tall hit area round the 22 px switch, the same in both densities (UX-039); the look is unchanged. */
+.switch::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+}
+
+.switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---------- slider ---------- */
+.slider {
+  --v: 50%;
+  appearance: none;
+  flex: 1;
+  min-width: 60px;
+  /* 28 px a pointer can hit, laid out as the 18 px it is drawn (UX-102) */
+  height: 28px;
+  margin: -5px 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--slider-fill, var(--text-2)) var(--v), var(--control-edge) var(--v));
+}
+
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.slider:hover:not(:disabled)::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+
+.slider:focus-visible {
+  outline-offset: 3px;
+}
+
+.slider.accent {
+  --slider-fill: var(--accent);
+}
+
+.slider:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---------- setting row: title and description, control on the right ---------- */
+.setting {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--gap) 0; /* 12 px, 8 px in compact density (UX-039) */
+  border-bottom: 1px solid var(--line);
+}
+
+.setting:last-child {
+  border-bottom: 0;
+}
+
+.setting .grow > b,
+.setting .grow > label {
+  display: block;
+  font-weight: var(--fw-strong);
+}
+
+.setting .grow > span {
+  color: var(--text-2);
+  font-size: var(--fs-label);
+}

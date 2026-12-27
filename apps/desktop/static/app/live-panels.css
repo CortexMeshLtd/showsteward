@@ -1,0 +1,610 @@
+/* ---------- live panels and stream warnings (D-17 OBS, D-20 alert queue, D-18 warnings) ---------- */
+/* In the head (a column, where OBS is only its head) the scene's name is cut short; in the summary (UX-042) it is whole. */
+.obs-panel .obs-scene-btn {
+  max-width: 100%;
+}
+
+.obs-panel .dash-head .obs-scene-btn > span {
+  max-width: 18ch;
+  min-width: 0;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.obs-panel .chip .num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* UX-042: beside another panel, the scene, recording, the stream's figures and a muted mic under the head. */
+.obs-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.obs-summary-top {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.obs-summary-line {
+  margin: 0;
+}
+
+.obs-summary-warn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--bad);
+}
+
+.obs-panel .obs-detail:focus {
+  outline: none;
+}
+
+.obs-panel .obs-detail:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+  border-radius: var(--r-sm);
+}
+
+.obs-panel .obs-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-self: stretch;
+}
+
+.obs-panel .obs-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.obs-panel .obs-lines {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.obs-panel .obs-lines > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.obs-panel .obs-lines > .bad {
+  color: var(--bad);
+}
+
+.obs-panel .obs-lines > .warn {
+  color: var(--warn);
+}
+
+/* D-31 (decision record 38): a rule's recording question. What happened afterwards is in Activity (D-19). */
+.rec-question .rec-ico {
+  color: var(--bad);
+}
+
+/* ---------- D-19 to D-22, D-25, D-28: the Activity panel ---------- */
+.activity-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The head is the shared one-row PanelHead (UX-009): Run and Test become their icons, then move into More, as it says.
+   The tabs are a panel head's small ones, as D-19 draws them. */
+.activity-tabs > button {
+  height: 26px;
+  padding: 0 9px;
+}
+
+/* Their narrow form, taken before anything moves into More. */
+.activity-tabs.short > button {
+  padding: 0 var(--space-1);
+  font-size: var(--fs-sm);
+}
+
+.activity-panel > .panel-head h2 {
+  margin: 0;
+}
+
+/* The Alerts strip (D-20) sits on the panel's lighter band, as in the mock-up: one row at every width (UX-009). What
+   gives way when it does not fit is in alert-queue-panel.tsx (STRIP_STEPS). */
+.activity-panel .alert-queue-strip-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--pad);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-1);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.activity-panel .alert-queue-strip-row > * {
+  flex: none;
+}
+
+.activity-panel .alert-queue-strip-row > .spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.activity-panel .alert-queue-label {
+  white-space: nowrap;
+}
+
+/* The first step: the playing chip is cut shorter. */
+.activity-panel .alert-queue-strip-row:not([data-fit-step="0"]) .alert-queue-now .ellipsis {
+  max-width: 14ch;
+}
+
+/* The last: the chips are cut to fit what is left. */
+.activity-panel .alert-queue-strip-row[data-squeezed] > .alert-queue-now {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.activity-panel .alert-queue-strip-row[data-squeezed] .alert-queue-now .chip.accent {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.activity-panel .alert-queue-list {
+  border-bottom: 1px solid var(--line);
+}
+
+.activity-feed {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  position: relative;
+}
+
+.activity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.activity-list .ev {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 6px var(--pad);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.activity-list .ev:last-child {
+  border-bottom: 0;
+}
+
+.activity-list .ev time {
+  color: var(--text-3);
+  font-size: 11px;
+  width: 38px;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-list .ev > .i {
+  color: var(--text-3);
+  flex: none;
+}
+
+.activity-list .ev.alert > .i {
+  color: var(--accent-fg);
+}
+
+.activity-list .ev.don > .i {
+  color: var(--good);
+}
+
+.activity-list .ev.err > .i,
+.activity-list .ev.rec > .i {
+  color: var(--bad);
+}
+
+.activity-list .ev.warn > .i {
+  color: var(--warn);
+}
+
+.activity-list .ev .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.activity-list .ev .chip {
+  flex: none;
+}
+
+/* Replay and the line's own button show on hover or focus, as in the mock-up; always for touch. */
+.activity-list .ev .btn {
+  flex: none;
+  opacity: 0;
+}
+
+.activity-list .ev:hover .btn,
+.activity-list .ev:focus-within .btn,
+.activity-list .ev .btn[aria-busy="true"] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .activity-list .ev .btn {
+    opacity: 1;
+  }
+}
+
+/* "and 4 more in the catch-up" (D-28): its button is what the line is for. */
+.activity-list .ev-more .btn {
+  opacity: 1;
+}
+
+.activity-empty {
+  margin: 0;
+  padding: 18px var(--pad);
+  text-align: center;
+}
+
+.run-now-menu {
+  width: 280px; /* fits "Find a command, rule or timer" */
+}
+
+.run-now-menu .search {
+  margin: 4px;
+}
+
+.run-now-note {
+  margin: 0;
+  padding: 6px 10px 8px;
+  white-space: normal;
+}
+
+/* D-20: the queue row and the sounds row sit on the panel's lighter strip, as in the Activity panel. */
+:is(.alert-queue-panel, .activity-panel) .alert-queue-row {
+  background: var(--bg-1);
+  gap: 8px;
+}
+
+:is(.alert-queue-panel, .activity-panel) .alert-queue-now {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+}
+
+:is(.alert-queue-panel, .activity-panel) .alert-queue-now .chip {
+  flex: none;
+  max-width: 100%;
+}
+
+:is(.alert-queue-panel, .activity-panel) .alert-queue-now .chip.accent {
+  overflow: hidden;
+}
+
+:is(.alert-queue-panel, .activity-panel) .alert-queue-now .ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 28ch;
+  min-width: 0;
+}
+
+/* The sounds: one row (UX-009); when the names do not fit they become their icons (alert-queue-panel.tsx). */
+:is(.alert-queue-panel, .activity-panel) .alert-sounds-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--pad);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-1);
+}
+
+.alert-sounds-row > .btn {
+  flex: none;
+}
+
+/* Never narrower than its name, slider and figure, so a row that has no room is seen and the names shortened. */
+:is(.alert-queue-panel, .activity-panel) .alert-volume {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 0;
+}
+
+:is(.alert-queue-panel, .activity-panel) .alert-volume > .muted {
+  white-space: nowrap;
+}
+
+.alert-volume-name > .i {
+  display: block;
+}
+
+/* Short, the last way it has of getting narrower: the sliders give way rather than run off the side. */
+.alert-sounds-row[data-short] {
+  column-gap: var(--space-2);
+}
+
+.alert-sounds-row[data-short] .alert-volume {
+  min-width: 0;
+}
+
+.alert-sounds-row[data-short] .alert-volume > .slider {
+  min-width: 24px;
+}
+
+:is(.alert-queue-panel, .activity-panel) .alert-volume > .slider {
+  flex: 1;
+  min-width: 60px;
+}
+
+:is(.alert-queue-panel, .activity-panel) .alert-volume > .num {
+  width: 24px;
+  text-align: right;
+}
+
+:is(.alert-queue-panel, .activity-panel) .alert-queue-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+:is(.alert-queue-panel, .activity-panel) .alert-queue-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px var(--pad);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+:is(.alert-queue-panel, .activity-panel) .alert-queue-list:last-child > .alert-queue-item:last-child {
+  border-bottom: none;
+}
+
+:is(.alert-queue-panel, .activity-panel) .alert-queue-item > time {
+  color: var(--text-3);
+  font-size: 11px;
+  width: 38px;
+  flex: none;
+}
+
+:is(.alert-queue-panel, .activity-panel) .alert-queue-item > .i {
+  color: var(--text-3);
+  flex: none;
+}
+
+:is(.alert-queue-panel, .activity-panel) .alert-queue-item.held {
+  background: var(--warn-soft);
+}
+
+:is(.alert-queue-panel, .activity-panel) .alert-queue-item.held > .i {
+  color: var(--warn);
+}
+
+:is(.alert-queue-panel, .activity-panel) .alert-queue-item.approval > .i {
+  color: var(--accent-fg);
+}
+
+/* D-54 (decision record 66): the count of what waits is a button that opens "Waiting, in turn". */
+.alert-queue-waiting-wrap {
+  display: inline-flex;
+  flex: none;
+  min-width: 0;
+}
+
+button.chip.alert-queue-waiting {
+  font-family: var(--font);
+  cursor: pointer;
+  gap: 4px;
+}
+
+button.chip.alert-queue-waiting:hover,
+button.chip.alert-queue-waiting[aria-expanded="true"] {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.alert-waiting-pop {
+  width: 330px;
+  max-width: calc(100vw - 16px);
+}
+
+.alert-waiting-list {
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.alert-waiting-list > li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 32px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-panel);
+  white-space: normal;
+}
+
+.alert-waiting-list > li:last-child {
+  border-bottom: 0;
+}
+
+.alert-waiting-list .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.alert-waiting-list .n {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--bg-4);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.alert-waiting-list .now .n {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.alert-waiting-list > li > .i {
+  flex: none;
+  color: var(--text-3);
+}
+
+.alert-waiting-list .s {
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+/* Take out keeps its own small icon button look inside the pop-over (lesson 189). */
+.menu .alert-waiting-list .btn {
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  padding: 0;
+  flex: none;
+  justify-content: center;
+  margin: -4px -4px -4px 0;
+}
+
+.menu .alert-waiting-list .btn:hover {
+  background: var(--bg-4);
+}
+
+.alert-waiting-more {
+  margin: 0;
+  padding: 6px 10px 8px;
+}
+
+/* D-18: one strip under the top bar. Many warnings scroll inside it rather than pushing the screen away.
+   UX-040 (decision 62): one dense 36 px row each, red first, in one rounded block; after two rows the rest fold
+   behind "Show 2 more". Four warnings at 1366 x 768 take 100 px: 4 + two rows + the 24 px fold line. */
+.warnings-strip {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1) var(--space-3);
+  flex: none;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+/* The fold line closes the strip; the board's own padding is the space under it. */
+.warnings-strip.folds {
+  padding-bottom: 0;
+}
+
+.warn-rows {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  border-radius: var(--r);
+  overflow: hidden;
+}
+
+/* A row (also a connection card once it has folded): icon, title, the explanation in grey, actions at the right.
+   The words are cut short with the whole sentence on hover; when the actions don't fit beside the title they go
+   under it. 36 px tall: the 28 px buttons and 4 px above and below. */
+.banner.warn-row {
+  min-height: 36px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border: 0;
+}
+
+.warn-rows .banner.warn-row {
+  border-radius: 0;
+}
+
+/* Rows in one block are parted by a line of the window's own colour. */
+.warn-rows > .warn-row + .warn-row,
+.warn-rows > .warn-row + .warn-more-rows > .warn-row,
+.warn-more-rows > .warn-row + .warn-row {
+  box-shadow: inset 0 1px 0 var(--bg-1);
+}
+
+.warn-row > .i {
+  margin-top: 0;
+}
+
+.warn-row-words {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+
+.banner .warn-row-words > b {
+  display: inline;
+  margin-right: var(--space-2);
+}
+
+.warn-row > .actions {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+.warn-more-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.warn-more-rows[hidden] {
+  display: none;
+}
+
+/* "Show 2 more: …": a quiet line under the block that names what it opens. */
+.btn.sm.warn-more {
+  align-self: flex-start;
+  max-width: 100%;
+  min-width: 0;
+  height: var(--target-min);
+  padding: 0 var(--space-2);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  gap: var(--space-1);
+}
+
+.warn-more > .truncate {
+  min-width: 0;
+}
+
+/* In portrait a long explanation goes onto a second line rather than being cut short. */
+@media (orientation: portrait) {
+  .banner .warn-row-words {
+    white-space: normal;
+  }
+}
+
+/* A narrow window has room for the title and the actions only; the explanation is the title's tooltip, and a
+   long title goes onto a second line rather than being cut short. */
+@media (max-width: 760px) {
+  .banner .warn-row-words {
+    white-space: normal;
+  }
+
+  .warn-row-words > span {
+    display: none;
+  }
+}
+
+/* ---------- end of live panels and stream warnings ---------- */

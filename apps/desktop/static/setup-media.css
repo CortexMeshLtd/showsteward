@@ -1,0 +1,111 @@
+/* W-11 to W-13 and W-15: music and donations. */
+
+/* W-11: a card to tick, in one row. */
+.card.pick.setup-pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.setup-pick > .grow > span {
+  display: block;
+}
+.setup-pick > .chip {
+  flex: none;
+}
+.setup-pick-more {
+  margin-top: 4px;
+}
+.card.pick.setup-pick.is-off {
+  cursor: default;
+  color: var(--text-3);
+  --text: var(--text-3);
+  --text-2: var(--text-3);
+}
+
+/* W-12: a long path loses its beginning, not the folder's own name. */
+.setup-path {
+  direction: rtl;
+  text-align: left;
+}
+[data-folder] .progress {
+  margin-top: 6px;
+}
+
+/* W-13. */
+.setup-plex-code {
+  gap: 18px;
+}
+.card.setup-settings {
+  padding: 4px var(--pad);
+}
+.setup-settings > .setting {
+  cursor: pointer;
+}
+
+/* W-15: the four services in one card. */
+.card.setup-dons {
+  padding: 4px var(--pad);
+}
+.setup-don + .setup-don {
+  border-top: 1px solid var(--line);
+}
+.setup-don-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+}
+.setup-don-row:focus,
+.setup-don-open:focus {
+  outline: none;
+}
+.setup-don-row > :not(.grow) {
+  flex: none;
+}
+/* What is wrong and what opens under a row start below its name. */
+.setup-don > :not(.setup-don-row):not(dialog) {
+  margin-left: 48px;
+  margin-bottom: 14px;
+}
+.setup-don-open {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 4px;
+}
+.setup-don-words {
+  flex-basis: 260px;
+  margin: 0;
+}
+.setup-numbered {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.setup-numbered > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  counter-increment: step;
+}
+.setup-numbered > li::before {
+  content: counter(step);
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--bg-4);
+  color: var(--text);
+  font-weight: 700;
+  font-size: 12px;
+}
+.setup-numbered .col {
+  gap: 6px;
+  min-width: 0;
+}

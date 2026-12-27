@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Questions about ShowSteward</title>
+  <meta name="description" content="Straight answers: what it costs, the Twitch sign-in, StreamElements and Streamlabs, bringing settings from Firebot, music and copyright, family-friendly mode, which OBS, Macs, your own overlay, and what it keeps about viewers.">
+  <link rel="canonical" href="https://showsteward.com/questions/">
+  <meta name="theme-color" content="#150B33">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ShowSteward">
+  <meta property="og:title" content="Questions about ShowSteward">
+  <meta property="og:description" content="Straight answers: what it costs, the Twitch sign-in, StreamElements and Streamlabs, bringing settings from Firebot, music and copyright, family-friendly mode, which OBS, Macs, your own overlay, and what it keeps about viewers.">
+  <meta property="og:url" content="https://showsteward.com/questions/">
+  <meta property="og:image" content="https://showsteward.com/img/share/questions.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The ShowSteward director's chair beside the words: questions, answered.">
+  <meta property="og:locale" content="en_GB">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../img/icon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="../img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../img/icon-256.png">
+  <link rel="preload" href="../fonts/fraunces-latin-full.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../fonts/instrument-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../styles.css">
+  <script src="../main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="beam" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="../">
+      <img src="../img/icon.svg" width="40" height="40" alt="">
+      <span>ShowSteward</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>
+      <span class="nav-toggle-lines" aria-hidden="true"><span></span><span></span></span> Menu
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Site">
+      <ul role="list">
+        <li><a href="../features/">Features</a></li>
+        <li><a href="../mixer/">Mixer</a></li>
+        <li><a href="../alerts/">Alerts</a></li>
+        <li><a href="../chat/">Chat</a></li>
+        <li><a href="../mod-view/">Mod view</a></li>
+        <li><a href="../viewers/">Viewers</a></li>
+        <li><a href="../show/">Your show</a></li>
+        <li><a href="../obs/">OBS and music</a></li>
+        <li><a href="../automation/">Automation</a></li>
+        <li><a href="../assistants/">AI</a></li>
+        <li><a href="../questions/" aria-current="page">Questions</a></li>
+        <li class="nav-download"><a href="../download/">Download</a></li>
+      </ul>
+    </nav>
+  </header>
+
+<main id="main" class="page">
+    <div class="page-head">
+      <h1><span class="lead-in">ShowSteward</span> Questions</h1>
+      <p class="lede">What streamers ask about ShowSteward, answered from what it does.</p>
+    </div>
+    <div class="qa">
+      <nav class="toc" aria-label="Questions on this page">
+        <ul role="list">
+          <li><a href="#free">Is it really free?</a></li>
+          <li><a href="#twitch">How does the Twitch sign-in work, and where is my login kept?</a></li>
+          <li><a href="#donations">Which donation services does it work with?</a></li>
+          <li><a href="#streamelements">Does it work with StreamElements or Streamlabs?</a></li>
+          <li><a href="#import">Can I bring my settings from another app?</a></li>
+          <li><a href="#backups">Can I go back to an earlier set-up, or move mine to another computer?</a></li>
+          <li><a href="#profiles">Can I keep a different set-up for each kind of stream?</a></li>
+          <li><a href="#music">Can I play music on stream? What about copyright and DMCA?</a></li>
+          <li><a href="#family">Is there a family-friendly mode?</a></li>
+          <li><a href="#obs">Which OBS do I need, and how does ShowSteward connect to it?</a></li>
+          <li><a href="#mac">Does it work on a Mac?</a></li>
+          <li><a href="#decks">Does it work with a Stream Deck or a Loupedeck?</a></li>
+          <li><a href="#viewers">What does ShowSteward keep about my viewers?</a></li>
+          <li><a href="#data">What leaves my computer?</a></li>
+          <li><a href="#own-files">Can I use my own pictures, sounds and fonts?</a></li>
+          <li><a href="#themes">Can I design my own overlay?</a></li>
+          <li><a href="#code">Is ShowSteward open source?</a></li>
+          <li><a href="#when">When is it out?</a></li>
+        </ul>
+      </nav>
+      <div class="prose">
+        <h2 id="free">Is it really free?</h2>
+      <p>Yes. There is no paid tier, no subscription, no adverts and no licence key. The <a href="../licence/">licence</a> lets you use ShowSteward on streams, videos and other content that earn you money.</p>
+      <p>If you want to support it, there is a <a href="https://ko-fi.com/comedymonkey" rel="noopener">Ko-fi page</a>. That is the only place money comes into it.</p>
+
+        <h2 id="twitch">How does the Twitch sign-in work, and where is my login kept?</h2>
+      <p>You approve ShowSteward on Twitch's own website. ShowSteward shows a short code, you type it in at twitch.tv/activate, and Twitch connects the two. ShowSteward never sees your Twitch password.</p>
+      <p>What Twitch gives back, the sign-in tokens, is stored locally, in your system's own secure store: Windows Credential Manager, or the Keychain on a Mac. We have no access to it. It is never written to ShowSteward's settings, backups or exports. Signing out deletes the tokens and asks Twitch to cancel them.</p>
+      <p>Twitch lists everything ShowSteward can use and you approve it once. If you would rather start with chat and alerts, connect with the basics only: ShowSteward then asks when a feature needs more.</p>
+
+        <h2 id="donations">Which donation services does it work with?</h2>
+      <p>Ko-fi, StreamElements, DonorDrive and Twitch's own charity tool. A Ko-fi donation, a new membership, a shop order and a commission each have an alert of their own, and charity donations and StreamElements tips play the donation alert. A charity campaign's total can fill the goal bar on your overlay.</p>
+      <p>The money never goes through ShowSteward, and ShowSteward takes nothing from it. You can set the smallest amount that plays an alert.</p>
+      <p>Ko-fi can only send news of a donation to an address on the internet, so it goes by way of a small server of ours, which locks it so only your ShowSteward can read it, passes it to your computer and then deletes it. The <a href="../privacy/#donations">privacy policy</a> says what that server holds and for how long.</p>
+
+        <h2 id="streamelements">Does it work with StreamElements or Streamlabs?</h2>
+      <p>ShowSteward gets follows, subs, gifted subs, cheers, raids and channel point redemptions straight from Twitch, so it needs neither service for those. It can't bring your set-up across from either: <a href="#import">bringing your settings</a> says why.</p>
+      <p>Tips made through StreamElements play your donation alert. You copy one token, called a JWT, from your StreamElements dashboard and paste it into ShowSteward, which stores it locally, in your system's secure store, where we have no access to it, and listens for tips and nothing else. Tips made through Streamlabs don't reach ShowSteward, so keep its own alert for those. <a href="#donations">Which donation services it works with</a> has the full list.</p>
+      <p>If you keep another tool's alerts in OBS while you try ShowSteward, switch off the alerts you have in both, or each follow will show twice.</p>
+
+        <h2 id="import">Can I bring my settings from another app?</h2>
+      <p>From Firebot, yes. ShowSteward can bring across your commands, timed messages, counters and quotes, and your viewers' points along with the currencies they are counted in. Your alerts are matched to ShowSteward's own: which ones were on, and their words, come across, and they play with ShowSteward's animations and sounds. No pictures, sounds or other files are copied from Firebot.</p>
+      <p>You choose what it reads: a Setup file you make in Firebot, and the quotes file Firebot exports. Viewer points, and quotes if you prefer, come from Firebot itself while it is running. Before anything is saved, a preview lists every item, with a plain reason for anything that can't come across. Variables are translated, so Firebot's $user becomes {user}. A permission with no exact match goes to the stricter level, so nothing becomes more open than it was, and if a name is already taken, ShowSteward asks what to do.</p>
+      <p>StreamElements, Streamer.bot and Streamlabs can't be imported. None of them offers a way to export these settings that ShowSteward could use.</p>
+
+        <h2 id="backups">Can I go back to an earlier set-up, or move mine to another computer?</h2>
+      <p>Yes. ShowSteward backs up your settings by itself as they change: for each part, the 10 newest and one from each of the last 7 days. The backups are stored locally on your computer, and we have no access to them. In the Studio, under App, General, pick one to see what restoring it would change. Restoring asks first, backs up what is there now, and can be undone.</p>
+      <p>Automatic backups live on the same computer, so they can't help if it is lost or replaced. For that, switch on <b>Scheduled backups</b> in General and pick a folder: another drive, a USB drive, or your OneDrive, Dropbox or Google Drive folder, whose own app copies it to the cloud. ShowSteward makes one whole backup after each stream, every day or every week, with everything except your sign-ins, and keeps the newest ones it made (10 unless you choose). It goes only where you put it, and we have no access to it. You can lock backups with a password; if you forget it, nobody can open them, us included.</p>
+      <p>To get going again on a new computer, choose <b>Restore a backup</b> on ShowSteward's first screen, or <b>Restore a whole backup</b> in General. It checks the whole file and says once that it replaces everything in ShowSteward. ShowSteward saves a whole backup of what is there first, so you can undo it, then starts again with your backup in place and walks you through getting back on air: signing in again, Twitch first, and checking your scenes and overlay sources in OBS, putting back any that are missing.</p>
+      <p>To move to another computer, <b>Import and export</b> saves the parts you tick, from the profile you choose, as one set-up file, with the pictures, sounds, videos and fonts of your own that they use if you want them. Your sign-ins, passwords and keys never go in it. Importing the file backs up everything first and adds it as a new <a href="#profiles">profile</a>, leaving the one in use as it is; the settings every profile shares come in only if you tick them.</p>
+
+        <h2 id="profiles">Can I keep a different set-up for each kind of stream?</h2>
+      <p>Yes, with profiles, in the Studio under App, General. A profile is a whole set-up: alerts, commands, overlays, layouts, game layouts and hotkeys. <b>New profile</b> copies the one in use and switches to the copy, so you can change it for a charity weekend and switch back afterwards. Your Twitch sign-in and other connections, your music and media libraries, your viewers, points and quotes, chat filters and backups are the same in every profile.</p>
+      <p>Switching backs up the set-up in use first. While you are live, or a running order, giveaway or heist is going, it asks before it switches and names what stops; during a rehearsal it waits until the rehearsal ends. Profiles stay on your computer, and go in your scheduled backups.</p>
+
+        <h2 id="music">Can I play music on stream? What about copyright and DMCA?</h2>
+      <p>Yes. ShowSteward plays music from folders on your computer and from your Plex server, or from a music website you open in its web player, through its own OBS source, with one volume for the stream and another for your headphones. It also comes with about three hours of lo-fi that its makers gave away under CC0, so that is free to play on stream. <a href="../obs/#music">Music</a> has the detail. If one of those songs is ever flagged, <a href="../song-licences/">Song and sound licences</a> has the proof for each, and what to do.</p>
+      <p>ShowSteward plays what you choose and does not check who owns the rights to it. What you put on stream is up to you. Twitch's own rules say what you may play there, and this page cannot give legal advice.</p>
+
+        <h2 id="family">Is there a family-friendly mode?</h2>
+      <p>Yes. The setup wizard asks whether your stream is family friendly. Say yes and it switches on four things, each of which you can change or turn off later in the Studio:</p>
+      <ul>
+        <li>The chat filters: swearing, at a strength you choose in the wizard, links, capitals and walls of emotes. A caught message is deleted, and someone who keeps going is timed out.</li>
+        <li>Clean words on stream: swear words become stars in chat on your overlay, in the messages alerts show and read out, and in ShowSteward's own chat replies. A name with a swear word in it becomes "A viewer". Alerts still play straight away.</li>
+        <li>Stricter Twitch AutoMod, set on Twitch through its official API.</li>
+        <li>The strongest swear words, added to your channel's blocked terms on Twitch, so they are stopped before anyone sees them, even when ShowSteward is closed.</li>
+      </ul>
+      <p>Turn it off again and each part goes back to how it was, apart from anything you changed since. Say no and nothing changes. The same settings are there in the Studio whenever you want them. <a href="../chat/#filters">Chat filters</a> covers the rest.</p>
+
+        <h2 id="obs">Which OBS do I need, and how does ShowSteward connect to it?</h2>
+      <p>OBS 33 or later, on the same computer as ShowSteward. OBS 32 works, with a warning that some things may not; older versions are refused.</p>
+      <p>ShowSteward connects through OBS's WebSocket server, which is built into OBS: switch it on under Tools, WebSocket Server Settings, or let ShowSteward do it, in setup or from the Studio's OBS page. ShowSteward reads the port and password from OBS's own settings file, so usually there is nothing to type, and it changes that file only if you ask it to switch the server on.</p>
+      <p>It then adds its sources to your scene, where you can see and move them like any other. ShowSteward is made for OBS Studio: it cannot set up Streamlabs Desktop, Meld or XSplit for you. For the music, the Studio's OBS page has the address to copy into a browser source there by hand.</p>
+
+        <h2 id="mac">Does it work on a Mac?</h2>
+      <p>Yes. ShowSteward is made for Windows and Mac. On a Mac it needs macOS 13 Ventura or later, and runs on both Apple Silicon and Intel. Your Twitch sign-in is stored locally, in the Mac's Keychain, and we have no access to it.</p>
+
+        <h2 id="decks">Does it work with a Stream Deck or a Loupedeck?</h2>
+      <p>Yes. ShowSteward has its own plugins for both, and they connect by themselves when ShowSteward is running on the same computer, with nothing to paste. Each deck action, from Pause alerts to Next part, is there to put on a key.</p>
+      <p>There is also a web deck for a phone or tablet on your home network, and hotkeys of your own. Bitfocus Companion and your own scripts can get a key of their own. <a href="../automation/#buttons">Buttons where your hands are</a> has the detail.</p>
+
+        <h2 id="viewers">What does ShowSteward keep about my viewers?</h2>
+      <p>Only what its features use. All of it is stored locally on your computer, and we have no access to it:</p>
+      <ul>
+        <li>A record for each viewer Twitch lists in your chat, the ones who only watch included: first and last seen, how many of your streams they were in, watch time, how many messages they have sent (never what they said), and any roles and notes you give them. Your notes never go on the overlay or into a support bundle.</li>
+        <li>Each viewer's points balance, in each currency you make.</li>
+        <li>Your quote book.</li>
+        <li>The Twitch ID of everyone it has seen chat in your channel, and nothing else about them, for “First time in your chat”.</li>
+        <li>Your counters, with who changed each one and when.</li>
+        <li>Donations from the last 30 days, with each donor's name and message.</li>
+      </ul>
+      <p>A viewer's record can be deleted whole, and <b>Forget who has chatted</b> clears the list of chatters. The <a href="../privacy/">privacy policy</a> has the detail.</p>
+
+        <h2 id="data">What leaves my computer?</h2>
+      <p>Only what a feature needs, and nothing for analytics. Everything ShowSteward keeps is stored locally on your computer, and we have no access to it: there is no ShowSteward account. It has no tracking, no crash reporting and no adverts, and nothing is sold.</p>
+      <ul>
+        <li>Twitch: your sign-in, your channel's chat and events, the messages you, your commands and your timers post, the messages your filters delete and the timeouts they give, the AutoMod level and blocked terms you set, and the changes you ask for, such as a new title, a clip, a stream marker or a pinned message.</li>
+        <li>Twitch's image server, for the emotes in chat on your overlay.</li>
+        <li>Update checks to dl.showsteward.com, which you can turn off.</li>
+        <li>Discord, only if you connect it and only the posts you switch on, to the webhook address you pasted in.</li>
+        <li>Your Philips Hue bridge, on your home network, only if you pair one. If ShowSteward can't find it there, it asks Signify's bridge finder for its address.</li>
+        <li>Your Home Assistant, only if you connect it.</li>
+        <li>Plex, only if you sign in to it: your Plex sign-in, the changes you make to Plex playlists, and, unless you turn it off, which Plex tracks you played.</li>
+        <li>A music website, only if you open it in the web player. It is the site's own page, with your own sign-in.</li>
+        <li>Donation services, only if you connect them. Ko-fi's messages come through a small server of ours, locked so that only your ShowSteward can read them: we can't.</li>
+        <li>The names of your sounds and your channel's name, to the same server, only if you switch on the public page that lists them.</li>
+        <li>Web addresses you put in a rule or command, with what you set it to send, and programs you tell one to run.</li>
+        <li>An AI assistant, only if you connect one.</li>
+        <li>A support bundle, only if you send it to someone.</li>
+      </ul>
+      <p>The <a href="../privacy/">privacy policy</a> has the full list and what stays on your computer.</p>
+
+        <h2 id="own-files">Can I use my own pictures, sounds and fonts?</h2>
+      <p>Yes. Add pictures, animated images, videos, sounds and fonts to the Animation Studio's Assets, then use them in your own animations, alerts and commands. Files OBS cannot play well, such as MOV videos and FLAC sounds, are converted as they come in, and videos can wait until your stream has ended.</p>
+      <p>A picture and a font can also go into an <a href="../obs/#themes">overlay theme of your own</a>.</p>
+
+        <h2 id="themes">Can I design my own overlay?</h2>
+      <p>Yes. Make a copy of one of the four themes, or start from scratch, then style each part of the overlay on its own: alerts, chat, the now-playing card, widgets and name tags, each with its own colours, font, corners, border, shadow and background. A theme can have a background picture and a font of your own, and you can export it as a web page to share, or to use on another computer. <a href="../obs/#themes">Overlay themes</a> has the detail.</p>
+      <p>If you know HTML and CSS, a theme of your own can have its own for every widget, for your alerts and for the small alert a sound plays with. You see it beside the code as you type, and it is checked before it can go on stream. It can't hold scripts or load anything from the internet, and if it fails or slows your stream, the built-in one takes its place. HTML in a theme someone sends you is checked too, and drawn for you to look at before you add it.</p>
+
+        <h2 id="code">Is ShowSteward open source?</h2>
+      <p>Its code will be public on GitHub from the first beta, for anyone to read, build and change for their own use. It is source-available rather than open source: the licence does not allow sharing copies or putting it out under another name. The <a href="../licence/">licence page</a> puts it in plain words.</p>
+
+        <h2 id="when">When is it out?</h2>
+      <p>There is no date yet. Downloads will be on the <a href="../download/">download page</a>, and each version's notes on <a href="../whats-new/">What's new</a>.</p>
+      </div>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-wave" aria-hidden="true"><span></span><span></span></div>
+    <div class="foot-inner">
+      <div class="foot-lead">
+        <p class="foot-status"><strong>ShowSteward for Windows and Mac</strong> Coming soon</p>
+        <p class="foot-small">ShowSteward is not released yet. These pages describe its first release.</p>
+      </div>
+      <nav class="foot-links" aria-label="More about ShowSteward">
+        <div>
+          <p class="foot-head">What it does</p>
+          <ul role="list">
+            <li><a href="../features/">Every feature</a></li>
+            <li><a href="../alerts/">Alerts</a></li>
+            <li><a href="../chat/">Chat and commands</a></li>
+            <li><a href="../mod-view/">The mod view</a></li>
+            <li><a href="../viewers/">Viewers and games</a></li>
+            <li><a href="../show/">Running the show</a></li>
+            <li><a href="../obs/">OBS and music</a></li>
+            <li><a href="../mixer/">The mixer</a></li>
+            <li><a href="../automation/">Rules, lights and buttons</a></li>
+            <li><a href="../assistants/">AI assistants</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Help</p>
+          <ul role="list">
+            <li><a href="../questions/" aria-current="page">Questions</a></li>
+            <li><a href="../guides/">Guides</a></li>
+            <li><a href="../report/">Report a problem</a></li>
+            <li><a href="../whats-new/">What's new</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Small print</p>
+          <ul role="list">
+            <li><a href="../download/">Download</a></li>
+            <li><a href="../licence/">Licence</a></li>
+            <li><a href="../song-licences/">Song and sound licences</a></li>
+            <li><a href="../privacy/">Privacy</a></li>
+            <li><a href="https://ko-fi.com/comedymonkey" rel="noopener">Ko-fi</a></li>
+          </ul>
+        </div>
+      </nav>
+      <p class="foot-small foot-base">ShowSteward is an independent project by Cortex Mesh Ltd. It is not affiliated with Twitch, OBS, Discord, Philips Hue, Signify, Home Assistant, Elgato, Logitech, Ko-fi, StreamElements, DonorDrive, Streamlabs, Patreon, Fourthwall, Tiltify, Plex, Epidemic Sound, Firebot, Anthropic or any other maker of AI assistants.</p>
+    </div>
+  </footer>
+</body>
+</html>

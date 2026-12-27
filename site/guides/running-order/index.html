@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Make a running order · ShowSteward guides</title>
+  <meta name="description" content="Plan your stream in parts with ShowSteward, check everything before you start, then move through the show with one button.">
+  <link rel="canonical" href="https://showsteward.com/guides/running-order/">
+  <meta name="theme-color" content="#150B33">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ShowSteward">
+  <meta property="og:title" content="Make a running order · ShowSteward guides">
+  <meta property="og:description" content="Plan your stream in parts with ShowSteward, check everything before you start, then move through the show with one button.">
+  <meta property="og:url" content="https://showsteward.com/guides/running-order/">
+  <meta property="og:image" content="https://showsteward.com/img/share/guides.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The ShowSteward director's chair beside the words: guides.">
+  <meta property="og:locale" content="en_GB">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../../img/icon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="../../img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../../img/icon-256.png">
+  <link rel="preload" href="../../fonts/fraunces-latin-full.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../../fonts/instrument-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../styles.css">
+  <script src="../../main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="beam" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="../../">
+      <img src="../../img/icon.svg" width="40" height="40" alt="">
+      <span>ShowSteward</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>
+      <span class="nav-toggle-lines" aria-hidden="true"><span></span><span></span></span> Menu
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Site">
+      <ul role="list">
+        <li><a href="../../features/">Features</a></li>
+        <li><a href="../../mixer/">Mixer</a></li>
+        <li><a href="../../alerts/">Alerts</a></li>
+        <li><a href="../../chat/">Chat</a></li>
+        <li><a href="../../mod-view/">Mod view</a></li>
+        <li><a href="../../viewers/">Viewers</a></li>
+        <li><a href="../../show/">Your show</a></li>
+        <li><a href="../../obs/">OBS and music</a></li>
+        <li><a href="../../automation/">Automation</a></li>
+        <li><a href="../../assistants/">AI</a></li>
+        <li><a href="../../questions/">Questions</a></li>
+        <li class="nav-download"><a href="../../download/">Download</a></li>
+      </ul>
+    </nav>
+  </header>
+
+<main id="main" class="page">
+    <div class="page-head">
+      <h1><span class="lead-in">ShowSteward guides</span> Make a running order</h1>
+      <p class="lede">Plan your stream in parts, then move from one to the next with a single button.</p>
+      <nav class="toc" aria-label="On this page">
+        <ul role="list">
+          <li><a href="#make">Make the running order</a></li>
+          <li><a href="#check">Check before you start</a></li>
+          <li><a href="#show">Run the show</a></li>
+          <li><a href="#rehearse">Rehearse first</a></li>
+        </ul>
+      </nav>
+    </div>
+
+    <div class="prose">
+      <p>A running order is a list of parts, such as Starting soon, Gameplay and Ending. Each part can switch the OBS scene, start music and post in chat for you.</p>
+
+      <h2 id="make">Make the running order</h2>
+      <ol class="steps">
+        <li>On the dashboard, press the cog at the bottom left to open the Studio. Press <b>Add features</b> at the foot of its menu and switch <b>Running order</b> on.</li>
+        <li>Choose <b>Running order</b> under Your show. Pick a starting point: <b>A normal stream</b>, <b>Just chatting</b>, <b>With a break</b> or <b>Empty</b>.</li>
+        <li>Look down the parts. If one says <b>Choose a scene</b>, press it and pick the OBS scene. A part with the same name as a scene has it already.</li>
+        <li>Press <b>Open</b> on a part to change it. <b>Add something</b> adds what happens when the part starts. <b>Planned length</b> is how long you want it to last.</li>
+        <li>Drag parts to put them in order, and press <b>Add a part</b> for more. Changes save by themselves.</li>
+        <li>If the page says the running order isn't on your dashboard, press <b>Put it on the dashboard</b>.</li>
+      </ol>
+      <figure class="shot">
+        <div class="frame"><img src="../../img/shots/running-order-800.webp" srcset="../../img/shots/running-order-800.webp 800w, ../../img/shots/running-order-1600.webp 1600w" sizes="(max-width: 48rem) 100vw, 42rem" width="1600" height="900" loading="lazy" decoding="async" alt="The Running order page in the Studio. The show Friday build night has four parts, each with its OBS scene: Starting soon, 5 minutes, moves on by itself; Chat, 20 minutes; Gameplay, 2 hours; Ending, 5 minutes. Beside them are the Pre-show check, two Going live switches that are both off, and hotkeys for Next part, Back and Start or end the show."></div>
+        <figcaption>A running order in the Studio. Development build, sample data.</figcaption>
+      </figure>
+
+      <h2 id="check">Check before you start</h2>
+      <ol class="steps">
+        <li>In the <b>Running order</b> panel on the dashboard, press <b>Check everything</b>. It looks at OBS, your microphone, Twitch, alerts and music, and takes about five seconds.</li>
+        <li>When it asks, say something, so it can hear your microphone.</li>
+        <li>If something needs fixing, press the button beside it, then <b>Check again</b>. When all is well it says <b>You are ready</b>.</li>
+      </ol>
+      <figure class="shot">
+        <div class="frame"><img src="../../img/shots/show-check-560.webp" srcset="../../img/shots/show-check-560.webp 560w, ../../img/shots/show-check-690.webp 690w" sizes="(max-width: 48rem) 100vw, 42rem" width="690" height="441" loading="lazy" decoding="async" alt="The Running order panel before a show: Ready to check? Looks at OBS, your microphone, Twitch, alerts and music. Takes about 5 seconds. A Check everything button, the four parts with their lengths, and a wide Start show button."></div>
+        <figcaption>The check before the show. Development build, sample data.</figcaption>
+      </figure>
+
+      <h2 id="show">Run the show</h2>
+      <ol class="steps">
+        <li>Press <b>Start show</b>. The first part begins, and the panel shows its name and the time left.</li>
+        <li>Press the big <b>Next</b> button to move on. It names the part that comes next. <b>Back</b> returns to the part before.</li>
+        <li>To jump to another part, press it in the list, then choose <b>Go to</b> in the menu that opens.</li>
+        <li>In the last part, the big button becomes <b>End show</b>.</li>
+      </ol>
+      <p>Parts move on when you say so. For one that should move on by itself, such as a five-minute countdown, open the part and switch on <b>Move on by itself when the time is up</b>.</p>
+      <p class="note">Starting the show does not start your stream, and ending it does not stop your stream. If you want that, switch on <b>Start show also goes live in OBS</b> and <b>Ending the show also ends the stream</b> on the Running order page. ShowSteward asks before it does either.</p>
+
+      <h2 id="rehearse">Rehearse first</h2>
+      <p>Before you go live, press <b>Rehearse</b> beside Start show and choose how busy the audience is. Pretend viewers chat, follow and subscribe while you go through your parts, and nothing is sent to Twitch. Scenes and alerts do play in OBS, so do not stream or record until you press <b>End rehearsal</b>.</p>
+
+      <p>Next: <a href="../overlay-look/">change how your overlay looks</a>, or <a href="../decks/">put Next on a deck button</a>. <a href="../">All guides</a>.</p>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-wave" aria-hidden="true"><span></span><span></span></div>
+    <div class="foot-inner">
+      <div class="foot-lead">
+        <p class="foot-status"><strong>ShowSteward for Windows and Mac</strong> Coming soon</p>
+        <p class="foot-small">ShowSteward is not released yet. These pages describe its first release.</p>
+      </div>
+      <nav class="foot-links" aria-label="More about ShowSteward">
+        <div>
+          <p class="foot-head">What it does</p>
+          <ul role="list">
+            <li><a href="../../features/">Every feature</a></li>
+            <li><a href="../../alerts/">Alerts</a></li>
+            <li><a href="../../chat/">Chat and commands</a></li>
+            <li><a href="../../mod-view/">The mod view</a></li>
+            <li><a href="../../viewers/">Viewers and games</a></li>
+            <li><a href="../../show/">Running the show</a></li>
+            <li><a href="../../obs/">OBS and music</a></li>
+            <li><a href="../../mixer/">The mixer</a></li>
+            <li><a href="../../automation/">Rules, lights and buttons</a></li>
+            <li><a href="../../assistants/">AI assistants</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Help</p>
+          <ul role="list">
+            <li><a href="../../questions/">Questions</a></li>
+            <li><a href="../../guides/">Guides</a></li>
+            <li><a href="../../report/">Report a problem</a></li>
+            <li><a href="../../whats-new/">What's new</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Small print</p>
+          <ul role="list">
+            <li><a href="../../download/">Download</a></li>
+            <li><a href="../../licence/">Licence</a></li>
+            <li><a href="../../song-licences/">Song and sound licences</a></li>
+            <li><a href="../../privacy/">Privacy</a></li>
+            <li><a href="https://ko-fi.com/comedymonkey" rel="noopener">Ko-fi</a></li>
+          </ul>
+        </div>
+      </nav>
+      <p class="foot-small foot-base">ShowSteward is an independent project by Cortex Mesh Ltd. It is not affiliated with Twitch, OBS, Discord, Philips Hue, Signify, Home Assistant, Elgato, Logitech, Ko-fi, StreamElements, DonorDrive, Streamlabs, Patreon, Fourthwall, Tiltify, Plex, Epidemic Sound, Firebot, Anthropic or any other maker of AI assistants.</p>
+    </div>
+  </footer>
+</body>
+</html>

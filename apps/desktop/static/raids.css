@@ -1,0 +1,130 @@
+/* The raid drawer (D-11 to D-13 and "Raids you sent"), ported from the mock-up's own styles (dashboard.html .raid-card). */
+
+#raid .drawer-head .raid-me {
+  min-width: 0;
+}
+
+.raid-find .search {
+  min-width: 0;
+}
+
+.raid-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.raid-card {
+  display: flex;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  min-width: 0;
+}
+
+.raid-card .row {
+  gap: 8px;
+  min-width: 0;
+}
+
+.raid-card .row > b {
+  min-width: 0;
+}
+
+.raid-card .chip {
+  flex: none;
+}
+
+.raid-card-text {
+  min-width: 0;
+}
+
+.raid-card-title {
+  margin: 4px 0;
+}
+
+.raid-sent-line {
+  margin-top: 4px;
+}
+
+.raid-card-side {
+  flex: none;
+  gap: 6px;
+  align-items: flex-end;
+}
+
+/* The stream's place: Twitch's preview pictures aren't loaded (the window loads nothing from the internet), so each
+   channel has its own colour, as the drawing's are. */
+.raid-card .thumb {
+  width: 120px;
+  min-height: 64px;
+  flex: none;
+  border-radius: calc(var(--r) - 2px);
+  background: linear-gradient(135deg, #1d3147, #4a2d5e);
+}
+
+.raid-card .thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.raid-card .thumb[data-tone="1"] {
+  background: linear-gradient(135deg, #3b1f2b, #a34a3a);
+}
+
+.raid-card .thumb[data-tone="2"] {
+  background: linear-gradient(135deg, #17352b, #3e8d62);
+}
+
+.raid-card .thumb[data-tone="3"] {
+  background: linear-gradient(135deg, #2b2a4f, #6a63c9);
+}
+
+.raid-card .thumb[data-tone="4"] {
+  background: linear-gradient(135deg, #3a2f17, #a3823a);
+}
+
+.raid-card .thumb[data-tone="5"] {
+  background: linear-gradient(135deg, #16343a, #3a8fa3);
+}
+
+.raid-star[aria-pressed="true"] {
+  color: var(--warn);
+}
+
+.raid-star[aria-pressed="true"] .i {
+  fill: currentColor;
+}
+
+.raid-count {
+  padding: 18px;
+}
+
+/* D-13: the raid counting down, in the accent colour as drawn. */
+.raid-progress {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.raid-progress-buttons {
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+/* On the strip's pink its own red tint would be too faint to read through: it sits on the panel's colour instead. */
+.raid-progress-buttons > .btn.danger:not(:hover, :active) {
+  background: color-mix(in srgb, var(--bad) var(--tint-bad), var(--bg-2));
+}
+
+/* A narrow window: the picture goes first, then the side buttons sit under the words. */
+@media (max-width: 760px) {
+  .raid-card .thumb {
+    display: none;
+  }
+}

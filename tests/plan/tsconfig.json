@@ -1,0 +1,23 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    // Type-checking only: Playwright runs these files itself. tsc writes the declarations a
+    // project reference needs out of the way, in the (ignored) output folder.
+    "outDir": "./output/types",
+    "emitDeclarationOnly": true,
+    // Page functions (page.evaluate) run in a browser.
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": ["node"]
+  },
+  "include": ["."],
+  "exclude": ["output"],
+  // Every project whose dist the suite imports, so they are built before it is checked. The native compiler checks
+  // projects side by side, not in the order they are listed.
+  "references": [
+    { "path": "../../packages/protocol" },
+    { "path": "../../packages/core" },
+    { "path": "../../apps/desktop" },
+    { "path": "../../apps/relay/src/local" }
+  ]
+}

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <title>ShowSteward</title>
+    <link rel="stylesheet" href="inspector.css" />
+    <script src="inspector.js" defer></script>
+  </head>
+  <body>
+    <h1 id="title">ShowSteward</h1>
+
+    <section class="card" aria-label="ShowSteward">
+      <p id="status" class="status" role="status" aria-live="polite">Connecting to ShowSteward…</p>
+    </section>
+
+    <section class="card" aria-label="What this button does">
+      <div id="target-row" class="row" hidden>
+        <label id="target-label" for="target">Choose</label>
+        <div class="field">
+          <select id="target"></select>
+          <p id="target-offline" class="hint" hidden>Start ShowSteward to see the list.</p>
+        </div>
+      </div>
+
+      <div id="filter-rows" hidden>
+        <div class="row">
+          <label for="filter">Filter</label>
+          <div class="field"><input id="filter" type="text" maxlength="256" placeholder="The filter's name in OBS" /></div>
+        </div>
+        <div class="row">
+          <label for="source">On</label>
+          <div class="field"><select id="source"></select></div>
+        </div>
+      </div>
+
+      <div id="poll-rows" hidden>
+        <div class="row">
+          <label for="question">Question</label>
+          <div class="field"><input id="question" type="text" maxlength="200" /></div>
+        </div>
+        <div class="row">
+          <label id="draft-options-label" for="options">Choices, one per line</label>
+          <div class="field"><textarea id="options" rows="4"></textarea></div>
+        </div>
+        <div class="row">
+          <label for="seconds">Seconds</label>
+          <div class="field"><input id="seconds" type="number" min="0" max="86400" step="1" /></div>
+        </div>
+      </div>
+
+      <div id="layout-row" class="row" hidden>
+        <label for="layout">In</label>
+        <div class="field"><select id="layout"></select></div>
+      </div>
+
+      <div id="show-row" class="row" hidden>
+        <label for="show">Each press</label>
+        <div class="field"><select id="show"></select></div>
+      </div>
+
+      <div id="value-row" class="row" hidden>
+        <label id="value-label" for="value">Value</label>
+        <div class="field">
+          <input id="value" type="number" step="1" />
+          <p id="value-hint" class="hint"></p>
+        </div>
+      </div>
+
+      <div id="step-row" class="row" hidden>
+        <label for="step">Each dial click</label>
+        <div class="field">
+          <select id="step">
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="5">5</option>
+            <option value="10">10</option>
+          </select>
+        </div>
+      </div>
+
+      <p id="ask-note" class="hint" hidden>Press the key twice: the first press asks, and a second press within 3 seconds runs the ad.</p>
+      <p id="hold-note" class="hint" hidden>Works while you hold the key down.</p>
+      <p id="problem" class="warning" role="status" hidden></p>
+    </section>
+  </body>
+</html>

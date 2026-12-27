@@ -1,0 +1,543 @@
+/* ---------- Connections: Twitch (S-03), OBS (S-04, S-05) and the connection states (X-01, X-02, X-03, X-05, X-13) ---------- */
+/* The page box (1,040 px, UX-005) sets the width; PageHeader the head. */
+.conn-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.conn-stack,
+.conn-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.conn-body {
+  gap: var(--space-6);
+}
+
+.conn-page > .content-head,
+.conn-stack > .content-head {
+  margin-bottom: 0;
+}
+
+.conn-page[data-stale="true"] {
+  opacity: 0.6;
+}
+
+.conn-lead {
+  margin: 0 0 var(--space-1);
+}
+
+.conn-foot {
+  margin: 0;
+}
+
+.conn-account-row {
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.conn-name {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.conn-name > b {
+  font-size: 17px;
+}
+
+.conn-account[data-slot="bot"] .conn-name > b {
+  font-size: 15px;
+}
+
+.avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 13px;
+  color: #fff;
+  background: linear-gradient(135deg, #7759f7, #c44981); /* white on it: 4.5:1 */
+}
+
+.avatar.lg {
+  width: 56px;
+  height: 56px;
+  font-size: 20px;
+}
+
+.conn-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.conn-code > code {
+  font-size: 20px;
+  letter-spacing: 0.08em;
+  padding: 4px 10px;
+  border-radius: var(--r);
+  background: var(--bg-3);
+}
+
+.conn-good {
+  color: var(--good);
+}
+
+.conn-info {
+  color: var(--info);
+}
+
+.conn-warn {
+  color: var(--warn);
+}
+
+.conn-warn-text {
+  color: var(--warn);
+  margin: 6px 0 0;
+}
+
+.conn-can {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.conn-can > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.conn-state .conn-countdown,
+.conn-countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* X-16: an OBS older than ShowSteward is tested with */
+.obs-version-points {
+  gap: 6px;
+}
+
+/* In the dashboard's narrow OBS panel the buttons go under the words. */
+.obs-panel .banner {
+  flex-wrap: wrap;
+}
+
+.obs-panel .banner .grow {
+  flex-basis: calc(100% - 60px);
+}
+
+.obs-panel .banner .actions {
+  margin-left: auto;
+}
+
+#X-16 svg.warn {
+  color: var(--warn);
+}
+
+#X-16 svg.good {
+  color: var(--good);
+}
+
+#X-16 svg.bad {
+  color: var(--bad);
+}
+
+.conn-settings .setting {
+  flex-wrap: wrap;
+}
+
+.conn-password {
+  gap: 8px;
+}
+
+.conn-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.conn-guide ol {
+  margin: 0;
+  padding-left: 20px;
+}
+
+/* Switching OBS's WebSocket server on (W-05 and S-04's "Run the OBS helper"): its three steps. */
+.obs-switch-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.obs-switch-steps > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.obs-switch-steps > li:last-child {
+  border-bottom: 0;
+}
+.obs-switch-steps > li > svg,
+.obs-switch-todo {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--good);
+}
+.obs-switch-steps > li[data-state="todo"] {
+  color: var(--text-2);
+}
+.obs-switch-todo {
+  border-radius: 50%;
+  border: 2px solid var(--line-strong);
+}
+.conn-helper {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.conn-sources {
+  gap: var(--space-2);
+}
+
+.conn-source.attention {
+  border-color: var(--warn);
+}
+
+.conn-source .divider {
+  margin: 12px 0;
+}
+
+.conn-source-name {
+  font-size: 15px;
+}
+
+.conn-scenes {
+  gap: 8px;
+  align-items: center;
+}
+
+.conn-changes {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+
+/* S-05 a source for each overlay layout, and X-20 (decision 61) */
+.conn-layout-sources .divider {
+  margin: 12px 0 2px;
+}
+
+.lsrc {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.lsrc:last-of-type {
+  border-bottom: 0;
+}
+
+.lsrc .t {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.lsrc .row {
+  gap: 6px;
+  margin-top: 5px;
+  flex-wrap: wrap;
+}
+
+.lsrc .row.lsrc-item {
+  margin-top: 0;
+}
+
+/* S-05's music card: the note, and the music page's address under it (gap fixes 2026-12-22). */
+.conn-music-note {
+  margin-top: 10px;
+}
+
+.conn-music-address {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+}
+
+/* S-M13: OBS's six tracks as six small buttons. */
+.music-tracks {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.music-tracks .btn {
+  min-width: 32px;
+  justify-content: center;
+}
+
+.addr {
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--bg-1);
+  border: 1px solid var(--line-strong);
+  white-space: nowrap;
+}
+
+.conn-layout-foot {
+  margin-top: 10px;
+  gap: 8px;
+  align-items: center;
+}
+
+.x20-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.x20-list:empty {
+  display: none;
+}
+
+.x20-card,
+.x20-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.x20-body > p {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.x20-body h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.x20-err {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.x20-err > .i {
+  margin-top: 2px;
+}
+
+.x20-err-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.x20-err-body > h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.x20-err-body > p {
+  margin: 0;
+  color: var(--text-2);
+  max-width: 620px;
+}
+
+.x20-details {
+  margin: 0;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: var(--text-3);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+.x20-banner .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.x20-dialog {
+  max-width: var(--dialog-w-wide);
+}
+
+.x20-in-dialog {
+  gap: 12px;
+}
+
+.conn-banners {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.conn-banners:empty {
+  display: none;
+}
+
+.conn-banners > .card.conn-card {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  margin: 10px 16px 0;
+}
+
+.conn-banners > .banner.strip + .card.conn-card,
+.conn-banners > .card.conn-card + .banner.strip {
+  margin-top: 8px;
+}
+
+/* UX-040: a card folded into a row, as the warnings' rows; Details opens the rest under it. */
+.conn-banners > .banner.conn-row {
+  margin: var(--space-1) var(--space-3) 0;
+}
+
+.banner.conn-row > .i {
+  margin-top: 0;
+}
+
+.conn-row-details {
+  flex: 1 0 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 0 var(--space-2) calc(var(--space-3) + 16px);
+  white-space: normal;
+}
+
+.conn-row-details > p {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.conn-card-details {
+  gap: var(--space-2);
+}
+
+.conn-card > .i {
+  margin-top: 2px;
+}
+
+.conn-card-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.conn-card-body > h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.conn-card-body > p {
+  margin: 0;
+  color: var(--text-2);
+  max-width: 680px;
+}
+
+.conn-works {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.conn-actions {
+  gap: 8px;
+  align-items: center;
+}
+
+/* X-04: "Remove this server" is quiet, in the colour of what it takes away. */
+.btn.conn-danger {
+  color: var(--bad);
+}
+
+/* X-04 Plex: what plays now and the tracks skipped, in a panel of their own. */
+.conn-plex {
+  margin: 0;
+  padding: 4px 10px;
+  list-style: none;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  max-width: 680px;
+}
+
+.conn-plex > .item {
+  padding: 6px 0;
+}
+
+.conn-plex-skipped > ol {
+  margin: 0 0 6px;
+  padding-left: 28px;
+  font-size: 12.5px;
+}
+
+.conn-details {
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: var(--text-3);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+.conn-moved .conn-details {
+  margin-top: 8px;
+}
+
+.conn-steps ol {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text-2);
+}
+
+.conn-placed {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+
+@media (max-width: 900px) {
+  .conn-banners > .card.conn-card {
+    margin: 8px 10px 0;
+  }
+}
+
+/* ---------- end of Connections ---------- */

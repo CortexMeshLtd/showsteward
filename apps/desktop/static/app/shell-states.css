@@ -1,0 +1,407 @@
+/* ---------- Main window shared states: status pop-over (D-04), test menu and banner (D-21), start-up screen (X-06), notifications (X-08), What's new (X-09), tips (X-11) ---------- */
+.pop-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+/* the top bar's pill is the trigger: no button look of its own */
+.pill-button {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  border-radius: 15px;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pill-button:hover .health {
+  border-color: var(--line-strong);
+}
+
+.status-pop {
+  width: 340px;
+  max-width: calc(100vw - 24px);
+}
+
+.status-pop-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.status-pop-list > .item {
+  padding: 8px 10px;
+  white-space: normal;
+}
+
+.status-pop-list .s {
+  overflow-wrap: anywhere;
+}
+
+/* the Fix button keeps its button look inside the menu */
+.menu .status-pop-list .btn {
+  width: auto;
+  height: calc(var(--ctl) - 8px);
+  padding: 0 10px;
+  flex: none;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  font: var(--fw-strong) var(--fs-label) / 1 var(--font);
+}
+
+.menu .status-pop-list .btn:hover {
+  background: var(--bg-4);
+}
+
+.status-pop-note {
+  padding: 6px 10px 8px;
+  white-space: normal;
+}
+
+/* D-01's ad chip, which opens Advertisements (D-14). */
+.adchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 15px;
+  border: 1px solid var(--line);
+  background: var(--bg-3);
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.adchip:hover {
+  border-color: var(--line-strong);
+}
+
+.adchip .num,
+#compact-ad .num,
+.ads-pop .num {
+  font-variant-numeric: tabular-nums;
+}
+
+.ads-pop {
+  width: 300px;
+}
+
+.ads-pop-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 6px 10px;
+}
+
+.ads-pop-rows dt,
+.ads-pop-rows dd {
+  margin: 0;
+}
+
+.ads-pop-note {
+  padding: 0 10px 6px;
+  white-space: normal;
+}
+
+/* "Run an ad now": the five lengths side by side on one line (UX-111), drawn as D-14 draws them (no border until hovered) */
+.menu .ads-run.row {
+  display: grid;
+  grid-template-columns: repeat(5, auto);
+  justify-content: space-between;
+  gap: var(--space-1);
+  padding: 4px 10px 8px;
+}
+
+.menu .ads-run .btn {
+  width: auto;
+  height: calc(var(--ctl) - 8px);
+  padding: 0 var(--space-1);
+  justify-content: center;
+  border: 0;
+  background: none;
+  font: var(--fs-label) / 1 var(--font);
+}
+
+.menu .ads-run .btn:hover:not(:disabled) {
+  background: var(--bg-4);
+}
+.test-menu {
+  width: 240px;
+}
+
+.menu .test-mode-row {
+  padding: 8px 10px;
+  border-bottom: 0;
+}
+
+.test-trigger.on {
+  color: var(--warn);
+  box-shadow: inset 0 0 0 1px var(--warn);
+}
+
+.test-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+/* X-06 start-up screen, in place of the dashboard */
+.startup-screen {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 36px 22px;
+}
+
+.startup-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 620px;
+  width: 100%;
+}
+
+.startup-icon {
+  color: var(--good);
+  flex: none;
+}
+
+.startup-head {
+  gap: 6px;
+}
+
+.startup-choices {
+  gap: 10px;
+}
+
+.startup-choices > .card.pick {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.startup-choices > .card.pick > .radio {
+  flex: none;
+}
+
+.startup-actions {
+  flex-wrap: wrap;
+}
+
+.works {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.startup-details {
+  margin: 0;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* X-08 notification preferences */
+.notice-table th[scope="row"] {
+  font-size: var(--fs);
+  font-weight: 400;
+  color: var(--text);
+  white-space: normal;
+}
+
+.notice-table tr:last-child th {
+  border-bottom: 0;
+}
+
+.notice-table td {
+  width: 96px;
+}
+
+/* X-09 after an update */
+.whats-new-icon {
+  color: var(--good);
+}
+
+/* X-11 tips: a ring round what the tip points at, and the tip beside it */
+.coach-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-tooltip);
+  pointer-events: none;
+}
+
+.coach-ring {
+  position: fixed;
+  border: 2px solid var(--info);
+  border-radius: 18px;
+  box-shadow: 0 0 0 4px var(--info-soft);
+}
+
+.tip.coachtip {
+  position: fixed;
+  pointer-events: auto;
+  max-width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-weight: 500;
+  padding: 12px 14px;
+}
+
+.tip.coachtip b {
+  font-size: 13.5px;
+}
+
+.tip.coachtip .n {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--info-ink);
+  color: var(--info);
+  font-size: 11px;
+  font-weight: 700;
+  margin-right: 6px;
+}
+
+.tip.coachtip .acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.tip.coachtip button {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--info-ink) 70%, transparent);
+  background: transparent;
+  color: var(--info-ink);
+  font: 600 12.5px var(--font);
+  cursor: pointer;
+}
+
+.tip.coachtip button.go {
+  background: var(--info-ink);
+  color: var(--info);
+  border-color: var(--info-ink);
+}
+
+.tip.coachtip button:focus-visible {
+  outline: 2px solid var(--info-ink);
+  outline-offset: 2px;
+}
+
+/* ---------- end of Main window shared states ---------- */
+
+/* ---------- Hold alerts, then catch up (D-28, decision record 36) ---------- */
+
+:is(.alert-queue-panel, .activity-panel) .alert-held-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px var(--pad);
+  border-bottom: 1px solid var(--line);
+  background: var(--warn-soft);
+}
+
+:is(.alert-queue-panel, .activity-panel) .alert-held-what {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+:is(.alert-queue-panel, .activity-panel) .alert-held-what > .i {
+  color: var(--warn);
+  margin-top: 2px;
+}
+
+:is(.alert-queue-panel, .activity-panel) .alert-held-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+:is(.alert-queue-panel, .activity-panel) .alert-queue-item .chip {
+  flex: none;
+}
+
+.cmd-menu .desc {
+  padding: 0 10px 8px 34px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* ---------- end of Hold alerts, then catch up ---------- */
+
+/* ---------- S-26 "Ask me first" (ai-question*, in every window) and the assistant apps in "Connect an assistant" (ai-apps) ---------- */
+
+.ai-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: var(--dialog-w);
+}
+
+.ai-question:not([open]) {
+  display: none;
+}
+
+.ai-question h2 {
+  margin: 0;
+}
+
+.ai-question p {
+  margin: 0;
+}
+
+.ai-question-what {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+/* Ten apps: they wrap onto more lines, each its own pill. */
+.seg.ai-apps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.seg.ai-apps > button,
+.seg.ai-apps > button:last-child {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+}
+
+/* ---------- end of S-26 "Ask me first" and the assistant apps ---------- */

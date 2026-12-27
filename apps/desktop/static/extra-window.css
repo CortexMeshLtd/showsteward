@@ -1,0 +1,37 @@
+/* An extra window (D-61, decision 83): its title bar, the bar that edits it, and the dashboard's board under them. */
+
+/* A drawer starts under the title bar and the rehearsal's stripe, as it starts under the dashboard's top bar (UX-013). */
+.extra-frame > .titlebar {
+  anchor-name: --ss-dash-topbar;
+}
+
+.extra-frame > .rehbar {
+  anchor-name: --ss-dash-panicbar;
+}
+
+.extra-edit {
+  flex: none;
+  margin-left: auto;
+}
+
+.extra-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.extra-name > .input {
+  width: 170px;
+  height: 30px;
+}
+
+.cmd-menu.extra-add {
+  width: 220px;
+}
+
+/* With little room the window's own name counts for more than the app's. */
+@media (max-width: 420px) {
+  .extra-frame > .titlebar > .brand {
+    display: none;
+  }
+}

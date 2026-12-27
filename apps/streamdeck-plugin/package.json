@@ -1,0 +1,14 @@
+{
+  "name": "@showsteward/streamdeck-plugin",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node --conditions=@showsteward/source --import tsx scripts/build.mjs",
+    "pack-plugin": "node --conditions=@showsteward/source --import tsx scripts/build.mjs --pack"
+  },
+  "dependencies": {
+    "@elgato/streamdeck": "3.0.9",
+    "@showsteward/protocol": "workspace:*"
+  }
+}

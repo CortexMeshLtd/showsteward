@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OBS, the overlay and music · ShowSteward</title>
+  <meta name="description" content="ShowSteward finds OBS on the same computer, adds its sources for you, watches the stream's health, warns you when something goes wrong and plays your music. Dress the overlay in one of four themes, or one you make.">
+  <link rel="canonical" href="https://showsteward.com/obs/">
+  <meta name="theme-color" content="#150B33">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ShowSteward">
+  <meta property="og:title" content="OBS, the overlay and music · ShowSteward">
+  <meta property="og:description" content="ShowSteward finds OBS on the same computer, adds its sources for you, watches the stream's health, warns you when something goes wrong and plays your music. Dress the overlay in one of four themes, or one you make.">
+  <meta property="og:url" content="https://showsteward.com/obs/">
+  <meta property="og:image" content="https://showsteward.com/img/share/obs.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The ShowSteward director's chair beside the words: OBS, the overlay and music.">
+  <meta property="og:locale" content="en_GB">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../img/icon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="../img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../img/icon-256.png">
+  <link rel="preload" href="../fonts/fraunces-latin-full.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../fonts/instrument-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../styles.css">
+  <script src="../main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="beam" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="../">
+      <img src="../img/icon.svg" width="40" height="40" alt="">
+      <span>ShowSteward</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>
+      <span class="nav-toggle-lines" aria-hidden="true"><span></span><span></span></span> Menu
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Site">
+      <ul role="list">
+        <li><a href="../features/">Features</a></li>
+        <li><a href="../mixer/">Mixer</a></li>
+        <li><a href="../alerts/">Alerts</a></li>
+        <li><a href="../chat/">Chat</a></li>
+        <li><a href="../mod-view/">Mod view</a></li>
+        <li><a href="../viewers/">Viewers</a></li>
+        <li><a href="../show/">Your show</a></li>
+        <li><a href="../obs/" aria-current="page">OBS and music</a></li>
+        <li><a href="../automation/">Automation</a></li>
+        <li><a href="../assistants/">AI</a></li>
+        <li><a href="../questions/">Questions</a></li>
+        <li class="nav-download"><a href="../download/">Download</a></li>
+      </ul>
+    </nav>
+  </header>
+
+<main id="main">
+  <header class="cue-head">
+    <div>
+      <p class="cue-call"><span class="tag">Before the show</span> Setting the stage</p>
+      <h1>OBS, the overlay and music</h1>
+      <p class="lede">Setting up takes a few clicks, not an afternoon of browser sources. Once you are live, ShowSteward keeps an eye on OBS, so you can keep yours on the show.</p>
+    </div>
+    <dl class="cue-sheet" aria-label="The cue">
+      <div><dt>On stream</dt><dd>You open OBS to go live.</dd></div>
+      <div><dt>ShowSteward</dt><dd>Finds OBS on the same computer, reads the connection details from OBS's own settings, and connects.</dd></div>
+      <div><dt>Viewers see</dt><dd>Alerts, chat and music, arriving through ShowSteward's own OBS sources.</dd></div>
+    </dl>
+  </header>
+
+  <section class="feature" id="setup" aria-labelledby="setup-title">
+    <div class="feature-head">
+      <h2 id="setup-title">Set up in a few clicks</h2>
+      <div>
+        <ol class="steps">
+          <li>In OBS, switch on the WebSocket server: Tools, then WebSocket Server Settings. It is built into OBS, and ShowSteward can switch it on for you, in setup or from the Studio's OBS page.</li>
+          <li>ShowSteward finds OBS by itself and reads the port and password from OBS's own settings, so usually there is nothing to type.</li>
+          <li>The setup wizard adds ShowSteward's sources to your scene, full size, and plays a test alert so you can see it work.</li>
+        </ol>
+        <p>You need OBS 33 or later, on the same computer. OBS 32 works with a warning; older versions are refused.</p>
+        <p>ShowSteward keeps a list of the sources it made. If one goes missing or is changed by mistake, it tells you, and puts it back when you say so.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="health" aria-labelledby="health-title">
+    <div class="feature-head">
+      <h2 id="health-title">OBS's health at a glance</h2>
+      <div>
+        <p>The OBS panel on the dashboard shows the scene on air, with a menu to switch it, and whether you are recording. Its details add bitrate, dropped frames, frames per second, CPU, encoder and render lag, your microphone, the overlay and music sources, free disk space and the OBS version.</p>
+        <p>Switch scenes from the dashboard, a hotkey, a rule, or the deck on your phone.</p>
+      </div>
+    </div>
+    <figure class="shot">
+      <div class="frame"><img src="../img/shots/obs-panel-560.webp" srcset="../img/shots/obs-panel-560.webp 560w, ../img/shots/obs-panel-1000.webp 1000w" sizes="(max-width: 82rem) 100vw, 78rem" width="1000" height="255" loading="lazy" decoding="async" alt="The OBS panel: Healthy, REC 0:58:14, the scene Gameplay with a menu, and six figures: bitrate 5,980 kbps, dropped 0.1%, 60 frames per second, CPU 6.2%, encoder lag 0% and render lag 1.8%. Below: the mic is live, the overlay and music sources are connected, streaming for 1:42:09, 207 GB free, OBS 33.0.3."></div>
+      <figcaption>The OBS panel with its details open. Development build, sample data.</figcaption>
+    </figure>
+  </section>
+
+  <section class="feature" id="warnings" aria-labelledby="warn-title">
+    <div class="feature-head">
+      <h2 id="warn-title">Warnings in plain words</h2>
+      <div>
+        <p>When something goes wrong, a strip across the top of the dashboard says what and why: your microphone muted in OBS or gone silent, a Be right back scene up too long, frames being dropped, the encoder falling behind, OBS skipping frames while drawing, the processor overloaded, disk space running low, or the connection to OBS dropping. The worst come first, one line each, and where there is a fix, the button is right there.</p>
+        <p>On Warnings, in the Studio, you choose which of these you are told about, and how: a Windows message with a sound, a voice in your headphones that never goes to OBS, or a deck button that turns red. Viewers never see or hear any of it.</p>
+        <p>Diagnostics, in the Studio, runs ShowSteward's health checks whenever you like. One of them checks that the overlay is in the scene on air. Where ShowSteward can put a problem right itself, a Fix button does it: <b>Add the overlay to this scene</b>, <b>Connect to OBS again</b>, or <b>Sign in to Twitch again</b>.</p>
+      </div>
+    </div>
+    <figure class="shot">
+      <div class="frame"><picture><source media="(max-width: 40rem)" srcset="../img/shots/warnings-phone-800.webp" width="800" height="360"><img src="../img/shots/warnings-800.webp" srcset="../img/shots/warnings-800.webp 800w, ../img/shots/warnings-1400.webp 1400w" sizes="(max-width: 82rem) 100vw, 78rem" width="1400" height="352" loading="lazy" decoding="async" alt="The top of the dashboard while live, with 2 problems in the top bar and four warnings stacked beneath it: Your microphone is muted in OBS, with an Unmute button; Frames are being dropped (6.4%); The encoder is falling behind (2.1% in the last minute); OBS is skipping frames while drawing (1.8% in the last minute). Each has a short reason, and all but the first have a Details button."></picture></div>
+      <figcaption>The warnings strip, with four problems at once. Development build, sample data.</figcaption>
+    </figure>
+  </section>
+
+  <section class="feature" id="overlay" aria-labelledby="overlay-title">
+    <div class="feature-head">
+      <h2 id="overlay-title">An overlay for each scene</h2>
+      <div>
+        <p>What viewers see is laid out on a live preview of your stream, instead of typed into OBS as sizes. Make a layout for each kind of scene: big chat on your break screen, only alerts while you play. Each layout has its own browser source, named ShowSteward Overlay with the layout's name, and ShowSteward puts it in the scenes you give it.</p>
+        <p>Because each scene holds its own layout, OBS's transitions work as they should: as one scene fades into the next, each side shows its own overlay. Alerts and their sounds play only in the scene on air, so nothing plays twice. A layout shared by several scenes is one source, so it doesn't reload as you switch between them.</p>
+        <p>A new layout starts with just alerts, and you add what you want. Its sounds play through OBS, so they go out on stream and show on OBS's audio mixer.</p>
+      </div>
+    </div>
+    <figure class="shot">
+      <div class="frame"><img src="../img/shots/layout-editor-800.webp" srcset="../img/shots/layout-editor-800.webp 800w, ../img/shots/layout-editor-1600.webp 1600w" sizes="(max-width: 82rem) 100vw, 78rem" width="1600" height="1000" loading="lazy" decoding="async" alt="The Overlay layouts page in the Studio. The layout Main shows on the scenes Starting Soon, Live Scene and BRB, through the OBS source ShowSteward Overlay: Main, which is in all three scenes. A canvas shows where each widget sits: latest follower, a goal, a line of text, the event list, a leaderboard, chat, a countdown and now playing. The chat is selected, with its position, size and anchor on the right."></div>
+      <figcaption>Laying out an overlay. Development build, sample data.</figcaption>
+    </figure>
+    <ul class="points" role="list">
+      <li><b>One look for all of it</b> Choose an overlay theme, and alerts, chat, widgets and name tags match. Change its accent colour and font, or <a href="#themes">make a theme of your own</a>.</li>
+      <li><b>Show and hide by rule</b> A command, rule, hotkey or deck button can show or hide one widget or the whole overlay, for good or for a while.</li>
+      <li><b>Alerts your way</b> For each layout, choose how long alerts stay up, from 1 to 60 seconds or as long as their animation, and whether they come in from the left, the right or the top.</li>
+      <li><b>Layouts for each game</b> Give a game its own set of layouts and its own theme, then pick it from a list at the top of the dashboard, with a hotkey or with a deck button. Everything moves and changes style at once, and nothing in OBS is touched, so it's safe while you're live.</li>
+      <li><b>Share a game with a friend</b> Export a game's layouts, their pictures and sounds, and its theme as one file. Your friend imports it, says which scene each layout shows on, and it's added beside what they have. Counters and goals go by name and target only, and nothing about your viewers or donations is in it.</li>
+      <li><b>Copy between layouts</b> Copy a widget into other layouts in one go. Counters, goals and chat show the same in every layout.</li>
+      <li><b>Kept on this computer</b> The overlay comes from a small server inside ShowSteward that only this computer can reach. After an update, the page in OBS refreshes itself.</li>
+    </ul>
+  </section>
+
+  <section class="feature" id="widgets" aria-labelledby="widgets-title">
+    <div class="feature-head">
+      <h2 id="widgets-title">Widgets to put on stream</h2>
+      <div>
+        <p>Besides alerts and chat, the overlay has widgets you place on the same preview. They take on your theme like everything else, and each has its own settings.</p>
+      </div>
+    </div>
+    <ul class="points" role="list">
+      <li><b>Goals as they fill</b> A goal bar that follows a goal you set on Twitch, or a charity campaign's total.</li>
+      <li><b>The hype train bar</b> Twitch's Hype Train, level by level, while one is running.</li>
+      <li><b>Polls and predictions</b> Twitch polls and predictions as they run, whoever started them.</li>
+      <li><b>An event list</b> The latest follows, subs, cheers and raids, newest first, with the latest follower and the latest donation as widgets of their own.</li>
+      <li><b>This stream's tops</b> The top cheerer, the top gifter and the biggest donation so far this stream.</li>
+      <li><b>Countdowns and counters</b> A countdown that can start a rule at zero, and your <a href="../alerts/#counters">counters</a>, such as the death count.</li>
+      <li><b>Now playing</b> The track that is playing, from ShowSteward's music, or on Windows from Spotify or another player.</li>
+      <li><b>Your next stream</b> The day and time from your <a href="../show/#schedule">Twitch schedule</a>, for the end of a stream.</li>
+      <li><b>An emote wall</b> The emotes chat sends burst or rain across the screen.</li>
+      <li><b>Text, pictures and chat highlights</b> Words of your own, which can fill in details such as the top cheerer; a picture; and a chat message you picked out.</li>
+      <li><b>For the games and the show</b> A <a href="../viewers/#wheels">wheel</a>, the <a href="../viewers/#games">heist card and leaderboard</a>, and <a href="../show/#curtain">end credits</a>.</li>
+    </ul>
+  </section>
+
+  <section class="feature" id="themes" aria-labelledby="themes-title">
+    <div class="feature-head">
+      <h2 id="themes-title">An overlay theme of your own</h2>
+      <div>
+        <p>The four themes are a place to start. Make a copy of one, or start from scratch with plain defaults, and style each part of the overlay on its own: alerts (the card they appear on), chat, the now-playing card, widgets and name tags.</p>
+        <p>Each part has its own colours, font, text size, corners, border, shadow and background, and a live preview shows each change as you make it. A row of the colours already in the theme keeps them easy to reuse, and any part can copy another part's look or go back to where it started.</p>
+        <p>A copy keeps the alerts of the theme it came from. A theme started from scratch uses Clean's.</p>
+      </div>
+    </div>
+    <ul class="points" role="list">
+      <li><b>Your own picture and font</b> Give a theme a background picture and a font file from your computer. ShowSteward keeps its own copy, stored locally on your computer, and we have no access to it, and the overlay shows them, so there is nothing to point OBS at. A picture bigger than 1920 × 1080 is scaled down so OBS stays smooth.</li>
+      <li><b>Share it as a web page</b> Export a theme as one web page with its picture and font inside. Anyone can open it in a browser and play with it, no ShowSteward needed. Import it on another computer, and ShowSteward takes only the theme's settings, picture, font and any HTML it has for widgets, which you see first, and leaves the rest of the page behind.</li>
+      <li><b>The four stay as they are</b> On a built-in theme you can change the accent colour and font. For anything more, make a copy, and the original stays as it was.</li>
+      <li><b>No code needed</b> Themes are made with colour pickers and settings, not CSS. If you know HTML and CSS and want to go further, a theme of your own can have its own for every widget, for alerts and for the small alert a sound plays with.</li>
+    </ul>
+  </section>
+
+  <section class="feature" id="music" aria-labelledby="music-title">
+    <div class="feature-head">
+      <h2 id="music-title">Music under the chat</h2>
+      <div>
+        <p>Play music from folders on your computer, sorted by artist and album, with artwork and search, or from your Plex server. Queue tracks, make playlists that mix both, shuffle and repeat. Viewers can ask what is playing with <b>!song</b>.</p>
+        <p>No music of your own yet? ShowSteward comes with 61 lo-fi tracks, about three hours, that their makers gave away under CC0, so they are free to play on stream, and <a href="../song-licences/">the licence for each is here</a>. They sit in your library as one album, and one switch on Sources takes them out.</p>
+        <p>Give each folder or Plex library a label: "Play on stream", or "Do not stream" for music that is only for you. Music marked "Do not stream" never goes to OBS, and it is skipped while you are live.</p>
+        <p>Heard a track you never want again? <b>Exclude</b> takes it out of everything ShowSteward plays by itself and goes on to the next, in one press. The file stays where it is, and you can put it back.</p>
+        <p>Use a music website instead? The web player opens it inside ShowSteward, signed in to your own account, and sends its sound the same way. Epidemic Sound is ready to open, and you can add others.</p>
+        <p>Music plays through its own OBS source. One volume sets what the stream hears and another what you hear, so you can listen quietly while viewers get the right level. It dips under alerts by itself, and a now-playing card can show the track on stream.</p>
+        <p>When you make a new scene in OBS, ShowSteward asks whether the music should be heard in it, one scene at a time, and changes nothing in OBS until you answer. Say no and it never asks about that scene again. If the music source goes missing from a scene, <b>Put it back</b> makes it again with its volume and tracks as they were.</p>
+        <p>One switch, <b>Exclude music from VODs</b>, keeps music out of your past broadcasts. ShowSteward sets up Twitch's VOD track in OBS for you, so viewers hear the music live and the saved VOD goes without. If your microphone or game would be missing from the VOD too, it tells you and puts it in with one press. Switch it off and OBS goes back to how it was. Clips are cut from the live sound, so they keep the music.</p>
+        <p>If your Plex server goes offline or a music folder can't be reached, its tracks are skipped and Activity says so once, with a button to fix it, and again when it is back.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="mixer" aria-labelledby="mixer-title">
+    <div class="feature-head">
+      <h2 id="mixer-title">A mixer, so you don't need another app</h2>
+      <div>
+        <p>Your microphone, game, voice chat, alerts and music in one place, each with a volume for the stream and another for your headphones. Four voices for your microphone, game and music that drop while you talk, and what is heard in each scene. It is optional: leave it off and your sound in OBS stays exactly as it is.</p>
+        <p><a href="../mixer/">See everything the mixer does</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="obs-actions" aria-labelledby="obs-actions-title">
+    <div class="feature-head">
+      <h2 id="obs-actions-title">More of OBS, from a rule or a button</h2>
+      <div>
+        <p>Switching scenes is only the start. A <a href="../automation/">rule</a> can work much more of OBS for you, and an OBS filter can be switched from a hotkey or a <a href="../automation/#buttons">deck button</a> as well.</p>
+      </div>
+    </div>
+    <ul class="points" role="list">
+      <li><b>Filters on and off</b> Turn an OBS filter on or off: a blur while you type a password, a colour change for a raid.</li>
+      <li><b>Instant replay</b> Save OBS's replay buffer and play the last replay on stream, for the moment chat missed.</li>
+      <li><b>Recording and chapters</b> Start and stop recording, and add chapters to the recording as you go. ShowSteward asks before it starts or stops one. Chapters need OBS's Hybrid MP4 recording format.</li>
+      <li><b>Text, pictures, media and volume</b> Put new words in an OBS text source, swap the picture or video a source shows, play a media source, or set a source's volume.</li>
+    </ul>
+  </section>
+
+  <nav class="next-cue" aria-label="Next page">
+    <a href="../mixer/"><span class="next-label">Stand by for the next cue</span><span class="next-title">The mixer</span><span class="next-arrow" aria-hidden="true">→</span></a>
+  </nav>
+</main>
+
+  <footer class="foot">
+    <div class="foot-wave" aria-hidden="true"><span></span><span></span></div>
+    <div class="foot-inner">
+      <div class="foot-lead">
+        <p class="foot-status"><strong>ShowSteward for Windows and Mac</strong> Coming soon</p>
+        <p class="foot-small">ShowSteward is not released yet. These pages describe its first release.</p>
+      </div>
+      <nav class="foot-links" aria-label="More about ShowSteward">
+        <div>
+          <p class="foot-head">What it does</p>
+          <ul role="list">
+            <li><a href="../features/">Every feature</a></li>
+            <li><a href="../alerts/">Alerts</a></li>
+            <li><a href="../chat/">Chat and commands</a></li>
+            <li><a href="../mod-view/">The mod view</a></li>
+            <li><a href="../viewers/">Viewers and games</a></li>
+            <li><a href="../show/">Running the show</a></li>
+            <li><a href="../obs/" aria-current="page">OBS and music</a></li>
+            <li><a href="../mixer/">The mixer</a></li>
+            <li><a href="../automation/">Rules, lights and buttons</a></li>
+            <li><a href="../assistants/">AI assistants</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Help</p>
+          <ul role="list">
+            <li><a href="../questions/">Questions</a></li>
+            <li><a href="../guides/">Guides</a></li>
+            <li><a href="../report/">Report a problem</a></li>
+            <li><a href="../whats-new/">What's new</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Small print</p>
+          <ul role="list">
+            <li><a href="../download/">Download</a></li>
+            <li><a href="../licence/">Licence</a></li>
+            <li><a href="../song-licences/">Song and sound licences</a></li>
+            <li><a href="../privacy/">Privacy</a></li>
+            <li><a href="https://ko-fi.com/comedymonkey" rel="noopener">Ko-fi</a></li>
+          </ul>
+        </div>
+      </nav>
+      <p class="foot-small foot-base">ShowSteward is an independent project by Cortex Mesh Ltd. It is not affiliated with Twitch, OBS, Discord, Philips Hue, Signify, Home Assistant, Elgato, Logitech, Ko-fi, StreamElements, DonorDrive, Streamlabs, Patreon, Fourthwall, Tiltify, Plex, Epidemic Sound, Firebot, Anthropic or any other maker of AI assistants.</p>
+    </div>
+  </footer>
+</body>
+</html>

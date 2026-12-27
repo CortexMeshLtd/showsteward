@@ -1,0 +1,874 @@
+/*
+ * The dashboard window's own layout. Everything visual comes from the design system
+ * (js/ui/showsteward-ui.css); this file arranges the dashboard and the Studio's pages.
+ */
+
+#content:focus {
+  outline: none;
+}
+
+/* ---------- the dashboard (D-01, D-02, D-24, decision 42): rows and columns of panels, in the streamer's layout ---------- */
+.content.dash-content {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.dash-board {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 0;
+  padding: 10px;
+  overflow: auto;
+}
+
+/* UX-013 (decision 45): a drawer on the dashboard (a viewer's card, Chatters, Raid) starts under the top bar, so
+   Panic, the ad timer and the live state stay in view and in reach; while panic is on, under its bar too. The top
+   bar can wrap to two rows in a narrow window, so the drawer is placed against the bar itself, not a fixed height.
+   The Studio's drawers, and the shared Drawer's own look, are left as they are. */
+.main-col > #topbar {
+  anchor-name: --ss-dash-topbar;
+}
+
+.main-col > .panicbar {
+  anchor-name: --ss-dash-panicbar;
+}
+
+.dash-board .drawer {
+  top: max(anchor(--ss-dash-topbar bottom, 0px), anchor(--ss-dash-panicbar bottom, 0px));
+}
+
+/* A split: its children side by side (row) or stacked (column). Sizes and smallest sizes are set
+   on each child by the board (dashboard-board.tsx). */
+.dash-split {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dash-split[data-direction="row"] {
+  flex-direction: row;
+}
+
+.dash-split[data-direction="column"] {
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* Room for the dashed outline while editing. */
+  padding: 3px;
+  margin: -3px;
+}
+
+/* A column whose height follows its content has nothing to scroll. */
+.dash-split[data-direction="column"][data-fit] {
+  overflow: visible;
+}
+
+.dash-cell {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dash-cell > .panel {
+  flex: 1;
+}
+
+/* A panel that shares out height scrolls inside, under its header. It never shrinks out of sight
+   (the board sets its smallest height): past that, its column scrolls. */
+.dash-cell[data-size="share"] > .panel {
+  overflow: auto;
+}
+
+.dash-cell[data-size="share"] > .panel > .panel-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-2);
+}
+
+/* A panel as tall as what it shows lets its menus out (the OBS scene menu opens over what is below). */
+.dash-cell[data-size="auto"] > .panel {
+  overflow: visible;
+}
+
+/* Chat fills what it is given; only the line list scrolls. */
+.dash-cell[data-size="share"] > .chat-panel {
+  overflow: hidden;
+}
+
+/* A folded panel keeps only its header. */
+.dash-cell[data-collapsed] > .panel {
+  flex: none;
+  min-height: 0;
+}
+
+.dash-cell[data-collapsed] > .panel > :not(.panel-head) {
+  display: none;
+}
+
+.dash-cell[data-collapsed] > .panel > .panel-head {
+  border-bottom: 0;
+}
+
+/* Folded inside a row, a panel folds sideways: a narrow strip, full height, with its grip, its
+   name running down and its options; the panels beside it take the width. */
+.dash-cell[data-fold="side"] > .panel {
+  flex: 1;
+  /* As wide as its head: a container has no width of its own, and the strip was a few pixels wide. */
+  container-type: normal;
+}
+
+.dash-cell[data-fold="side"] > .panel > .panel-head {
+  flex: 1;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 6px 4px;
+}
+
+.dash-cell[data-fold="side"] > .panel > .panel-head > :not(.dash-grip, .grip, h2, .dash-take, .cmd-menu-wrap:has(.dash-options)) {
+  display: none;
+}
+
+/* D-61: Remove, on a panel folded to a strip, is its cross alone. */
+.dash-cell[data-fold="side"] .dash-take > span {
+  display: none;
+}
+
+.dash-cell[data-fold="side"] > .panel > .panel-head > .dash-grip {
+  margin-left: 0;
+}
+
+.dash-cell[data-fold="side"] > .panel > .panel-head > h2 {
+  writing-mode: vertical-rl;
+  white-space: nowrap;
+}
+
+.dash-cell[data-fold="side"] .cmd-menu.right {
+  right: auto;
+  left: 0;
+}
+
+.dash-board .panel-head h2 {
+  margin: 0;
+}
+
+/* UX-009: every panel's head is one row of one height (44 px, 36 px when compact), its title and chip on the left and
+   its controls on the right; what does not fit is in its More menu (panel-frame.tsx PanelHead). */
+.panel-head.dash-head {
+  flex-wrap: nowrap;
+  height: calc(var(--ctl) + 8px);
+  min-height: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.dash-head > * {
+  flex: none;
+}
+
+.dash-head > .spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.dash-head-chips,
+.dash-head-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Only once nothing else can give way are the chips cut short. */
+.dash-head[data-squeezed] > .dash-head-chips {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.dash-head[data-squeezed] > .dash-head-chips > :last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dash-cell[data-fold="side"] > .panel > .panel-head.dash-head {
+  height: auto;
+}
+
+.dash-board .panel-head .grip {
+  color: var(--text-3);
+}
+
+/* The edges between two things side by side (left and right) and between two stacked (up and down). */
+.dash-edge {
+  flex: none;
+}
+
+.dash-edge[data-axis="row"] {
+  width: 6px;
+  margin: 0 2px;
+  border-radius: 3px;
+}
+
+.dash-edge[data-axis="column"] {
+  height: 10px;
+}
+
+.dash-edge[data-resizable] {
+  border-radius: 3px;
+}
+
+.dash-edge[data-axis="row"][data-resizable] {
+  cursor: col-resize;
+}
+
+.dash-edge[data-axis="column"][data-resizable] {
+  cursor: row-resize;
+}
+
+.dash-edge[data-resizable]:hover,
+.dash-board[data-editing] .dash-edge[data-resizable] {
+  background: var(--accent-soft);
+}
+
+.dash-edge:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* Editing (D-24): every panel outlined, and moved by its header. */
+.dash-board[data-editing] .dash-cell > .panel {
+  outline: 1.5px dashed var(--accent);
+  outline-offset: 2px;
+}
+
+.dash-board[data-editing] .dash-cell > .panel > .panel-head {
+  cursor: grab;
+}
+
+.dash-board[data-editing] .dash-cell[data-dragging] {
+  opacity: 0.45;
+}
+
+.dash-board[data-dragging],
+.dash-board[data-dragging] .dash-cell > .panel > .panel-head {
+  cursor: grabbing;
+}
+
+.dash-grip {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-left: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-2);
+  cursor: grab;
+}
+
+.dash-grip:hover {
+  background: var(--bg-3);
+}
+
+.dash-grip:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+.dash-board[data-editing] .dash-grip .grip {
+  color: var(--accent-fg);
+}
+
+/* ---------- dragging a panel (decision 42): drop zones on every other panel and on the board's edges ---------- */
+.dash-drag {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+}
+
+/* Each other panel, tinted, with a zone on each of its four sides. */
+.dash-target {
+  position: fixed;
+  border-radius: var(--r);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.dash-zone {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed var(--accent);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg-2));
+  color: var(--accent-fg);
+  box-shadow: var(--shadow-sm);
+}
+
+.dash-zone[data-side="left"],
+.dash-zone[data-side="right"] {
+  top: 50%;
+  width: clamp(14px, 18%, 40px);
+  height: clamp(20px, 46%, 120px);
+  transform: translateY(-50%);
+}
+
+.dash-zone[data-side="left"] {
+  left: 6px;
+}
+
+.dash-zone[data-side="right"] {
+  right: 6px;
+}
+
+.dash-zone[data-side="top"],
+.dash-zone[data-side="bottom"] {
+  left: 50%;
+  height: clamp(12px, 18%, 40px);
+  width: clamp(24px, 46%, 160px);
+  transform: translateX(-50%);
+}
+
+.dash-zone[data-side="top"] {
+  top: 6px;
+}
+
+.dash-zone[data-side="bottom"] {
+  bottom: 6px;
+}
+
+.dash-zone[data-active] {
+  border-style: solid;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* The board's own edges: a bar along each, for a full-height or full-width area. */
+.dash-board-zone {
+  position: fixed;
+  border-radius: 3px;
+  border: 1.5px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg-1));
+}
+
+.dash-board-zone[data-active] {
+  border-style: solid;
+  background: var(--accent);
+}
+
+/* Where the panel will land: a box the size of its new place, with its name. */
+.dash-drop {
+  position: fixed;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--accent);
+  border-radius: var(--r);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  transition:
+    left 0.08s ease-out,
+    top 0.08s ease-out,
+    width 0.08s ease-out,
+    height 0.08s ease-out;
+}
+
+.dash-drop-label,
+.dash-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 650;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+/* The panel's name, following the pointer. */
+.dash-ghost {
+  position: fixed;
+  background: var(--bg-3);
+  color: var(--text);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .dash-drop {
+    transition: none;
+  }
+}
+
+:root[data-motion="reduce"] .dash-drop {
+  transition: none;
+}
+
+/* Data from before the connection dropped stays visible but reads as old. */
+.dash-board[data-stale="true"] .live-data,
+.dash-board[data-stale="true"] .chat-log-wrap {
+  opacity: 0.6;
+}
+
+.dash-board.dash-none {
+  align-items: center;
+  justify-content: center;
+}
+
+.dash-board.dash-none > .empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: center;
+  color: var(--text-2);
+}
+
+/* D-24's bar under the top bar. */
+.edit-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  padding: 8px 14px;
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--line);
+}
+
+.edit-bar > .i {
+  color: var(--accent-fg);
+}
+
+/* The hint gives way first: the bar stays on one line as long as its controls fit. */
+.edit-bar-hint {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.edit-bar .seg > button {
+  padding: 0 10px;
+}
+
+/* The top bar's LIVE chip and counts (D-01). */
+#live-chip .num {
+  font-variant-numeric: tabular-nums;
+}
+
+.topbar .stat .num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* UX-010: the dashboard's top bar is one row at every size, and Panic stays last at its right end. What gives way
+   first when it does not fit is in top-bar.tsx (FOLDS); each step is a word in data-fold. */
+#topbar {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+#topbar > * {
+  flex: none;
+}
+
+#topbar > .spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+#topbar[data-fold] {
+  column-gap: var(--space-3);
+}
+
+#topbar[data-fold~="close"] {
+  column-gap: var(--space-2);
+}
+
+/* D-60: Windows, Edit layout and the question mark sit together. */
+.topbar-icons {
+  display: flex;
+  gap: 4px;
+}
+
+#topbar[data-fold~="info"] .topbar-words,
+#topbar[data-fold~="ads"] .adchip-words,
+#topbar[data-fold~="game"] .game-words,
+#topbar[data-fold~="pill"] .pill-words,
+#topbar[data-fold~="live"] .live-word,
+#topbar[data-fold~="label"] .stat-label,
+#topbar[data-fold~="divider"] .tsep {
+  display: none;
+}
+
+#topbar .pill-count {
+  display: none;
+}
+
+#topbar[data-fold~="pill"] .pill-count {
+  display: inline;
+}
+
+#topbar[data-fold~="info"] #stream-info-button {
+  padding-inline: var(--space-2);
+}
+
+#edit-layout-button.on,
+#windows-button[aria-expanded="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+/* D-60: the extra windows' menu. */
+.cmd-menu.win-menu {
+  width: 290px;
+}
+
+/* X-09's card from the rail's Update ready, beside the rail: placed by useFloating (update-ready.tsx, UX-004). */
+.update-pop {
+  width: min(380px, calc(100vw - var(--rail-w) - 24px));
+  padding: 14px;
+}
+
+.update-pop-icon {
+  flex: none;
+  color: var(--accent-fg);
+}
+
+/* The OBS panel (D-17): state, scene on air and a compact row of scene buttons, then warnings. */
+.obs-panel .obs-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.obs-panel .obs-body > .banner {
+  align-self: stretch;
+}
+
+.obs-panel .obs-title,
+.obs-panel .obs-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.obs-panel .obs-title.good > .i {
+  color: var(--good);
+}
+
+.obs-panel .obs-title.warn > .i {
+  color: var(--warn);
+}
+
+.obs-panel .obs-password {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.obs-panel .obs-password .field {
+  max-width: 360px;
+}
+
+/* The Chat panel (D-05). */
+.chat-notice {
+  padding: 8px var(--pad) 0;
+}
+
+.chat-panel {
+  flex: 1;
+}
+
+.chat-log-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.chat-scroller {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-2) 0;
+}
+
+.chat-scroller:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.chat-scroller > .empty {
+  margin: var(--space-5) var(--pad);
+}
+
+.chat-line {
+  display: flex;
+  gap: var(--space-2);
+  padding: 3px var(--pad);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.chat-line:hover {
+  background: var(--bg-3);
+}
+
+/* S-19 "Chat text size": what people say, larger than the rest (the dashboard, the compact strip, S-19's preview). */
+:root[data-chat-text="larger"] .chat-line {
+  font-size: calc(var(--fs) * 1.15);
+}
+
+:root[data-chat-text="largest"] .chat-line {
+  font-size: calc(var(--fs) * 1.3);
+}
+
+/* ShowSteward's own automatic messages: a blue edge as well as the "ShowSteward" label. */
+.chat-line.auto {
+  box-shadow: inset 3px 0 0 var(--info);
+}
+
+.chat-line.failed {
+  box-shadow: inset 3px 0 0 var(--bad);
+}
+
+/*
+ * D-05 (gap fixes 2026-12-22): a viewer's first message in the channel in blue, highlighted lines (subs, gifts,
+ * raids, announcements, channel-points highlights) in the accent, as the mock-up draws them (ds.css).
+ */
+.chat-line.first,
+.chat-line.first:hover {
+  box-shadow: inset 2px 0 0 var(--info);
+  background: var(--info-soft);
+}
+
+.chat-line.hl,
+.chat-line.hl:hover {
+  box-shadow: inset 2px 0 0 var(--accent);
+  background: var(--accent-soft);
+}
+
+/* An announcement keeps the colour its sender picked, as Twitch draws it; "primary" is the accent above. */
+.chat-line.hl[data-announce="blue"] {
+  box-shadow: inset 2px 0 0 var(--info);
+  background: var(--info-soft);
+}
+
+.chat-line.hl[data-announce="green"] {
+  box-shadow: inset 2px 0 0 var(--good);
+  background: var(--good-soft);
+}
+
+.chat-line.hl[data-announce="orange"] {
+  box-shadow: inset 2px 0 0 var(--warn);
+  background: var(--warn-soft);
+}
+
+.chat-line.hl[data-announce="purple"] {
+  box-shadow: inset 2px 0 0 #9146ff;
+  background: color-mix(in srgb, #9146ff 16%, transparent);
+}
+
+.chat-hl-chip {
+  margin-right: 4px;
+  vertical-align: 1px;
+}
+
+/* A resub's own message, under the line that says how long they have subscribed. */
+.chat-event-says {
+  display: block;
+  color: var(--text);
+}
+
+.chat-line.sys.event .chat-event-words {
+  font-style: italic;
+}
+
+.chat-time {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  line-height: inherit;
+}
+
+.chat-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-body > .badge {
+  margin-right: 4px;
+  vertical-align: 1px;
+}
+
+.chat-who {
+  font-weight: var(--fw-strong);
+}
+
+.chat-reply {
+  display: block;
+  color: var(--text-3);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * Twitch's pictures (gap fixes 2026-12-22): the Core fetches them and hands them over as data: URLs, because the
+ * window loads nothing from the internet (chat-pictures.tsx). Emotes and cheermotes are as tall as Twitch draws
+ * them beside its text (28 px by 13 px), badges 18 px; all in em, so they grow with the chat text size.
+ */
+.chat-emote-pic,
+.chat-cheer-pic {
+  display: inline-block;
+  height: 1.75em;
+  width: auto;
+  max-width: 5.25em;
+  margin: -0.3em 1px;
+  vertical-align: middle;
+}
+
+.chat-badge-pic {
+  display: inline-block;
+  width: 1.375em;
+  height: 1.375em;
+  margin-right: 4px;
+  border-radius: 3px;
+  vertical-align: -0.3em;
+}
+
+.chat-cheer {
+  white-space: nowrap;
+}
+
+.chat-cheer-bits {
+  font-weight: var(--fw-strong);
+}
+
+/* Until an emote's picture has come, or when Twitch has none to give, its name in a chip. */
+.chat-emote {
+  padding: 0 4px;
+  border-radius: var(--r-xs);
+  background: var(--bg-4);
+  color: var(--text);
+}
+
+.chat-mention {
+  padding: 0 2px;
+  border-radius: var(--r-xs);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: var(--fw-strong);
+}
+
+.chat-line.deleted .chat-text {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+.chat-note {
+  margin-left: var(--space-2);
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.chat-note.bad {
+  color: var(--bad);
+}
+
+/* D-54 (decision record 66): what became of the sound a message named, after its words. */
+.chat-sound-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 6px;
+  margin-left: 6px;
+  border-radius: 4px;
+  background: var(--bg-4);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+.chat-sound-mark > .i {
+  width: 12px;
+  height: 12px;
+}
+
+.chat-sound-mark.played {
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+.chat-jump {
+  position: absolute;
+  bottom: var(--space-3);
+  left: 50%;
+  transform: translateX(-50%);
+  box-shadow: var(--shadow-sm);
+}
+
+.chat-jump[hidden] {
+  display: none;
+}
+
+.chat-composer {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--pad) var(--space-2);
+  border-top: 1px solid var(--line);
+}
+
+/* In a narrow panel (side by side with others) the button goes under the message box. */
+.chat-composer .input {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.chat-composer .btn {
+  flex: none;
+  margin-left: auto;
+}
+
+.chat-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 var(--pad) var(--space-3);
+}
+
+.chat-foot > p:empty {
+  display: none;
+}
+
+.chat-reason {
+  color: var(--text-2);
+}
+
+.chat-failure {
+  color: var(--bad);
+}

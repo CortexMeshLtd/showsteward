@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs><clipPath id="sq"><rect x="32" y="32" width="960" height="960" rx="228"/></clipPath><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF4E0"/><stop offset="1" stop-color="#FFE0EC"/></linearGradient><linearGradient id="ln" gradientUnits="userSpaceOnUse" x1="280" y1="250" x2="740" y2="870"><stop offset="0" stop-color="#7A2CF5"/><stop offset=".3" stop-color="#FF3D81"/><stop offset=".6" stop-color="#FF8A00"/><stop offset="1" stop-color="#00C2A8"/></linearGradient></defs>
+<g clip-path="url(#sq)">
+      <rect width="1024" height="1024" fill="url(#bg)"/>
+      <path d="M-40,850 C200,760 360,930 580,860 S900,790 1080,860 L1080,1080 L-40,1080 Z" fill="#FFD23F" opacity=".7"/>
+    </g>
+    
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="54">
+    <path d="M350,655 L690,850" stroke="url(#ln)"/>
+    <path d="M674,655 L334,850" stroke="url(#ln)"/>
+    <path d="M296,856 L392,856" stroke="url(#ln)"/>
+    <path d="M632,856 L728,856" stroke="url(#ln)"/>
+    <path d="M340,262 L340,590 M684,262 L684,590" stroke="url(#ln)"/>
+    <path d="M286,500 L392,500 M632,500 L738,500" stroke="url(#ln)"/>
+  </g>
+  <path d="M340,286 Q512,322 684,286 L684,412 Q512,448 340,412 Z" fill="url(#ln)"/>
+  <path d="M318,588 Q512,632 706,588 L706,652 Q512,696 318,652 Z" fill="url(#ln)"/>
+  
+</svg>

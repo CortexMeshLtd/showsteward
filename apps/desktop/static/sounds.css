@@ -1,0 +1,1039 @@
+/*
+ * Sounds: S-56 to S-59 in the Studio (decision record 66), and the notes it leaves on Commands, Alerts and Channel
+ * rewards. Ported from the mock-up's own styles (studio.html, ".snd66" and the rest), as sn- classes.
+ * Widths go by the page (the "page" container, the Studio's <main>), never the window (lesson 188).
+ */
+
+.sn-banner {
+  margin-bottom: var(--space-4);
+}
+
+/* ---------- the tabs: Your sounds and Settings ---------- */
+.sn-tabs {
+  padding: 0;
+  margin: 0 0 16px;
+}
+
+/* ---------- the list (S-56) ---------- */
+.sn-tools {
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.sn-search {
+  flex: none;
+  width: 260px;
+  max-width: 100%;
+}
+
+.sn-order {
+  flex: none;
+  width: 190px;
+}
+
+.sn-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.sn-table td {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sn-table td:first-child,
+.sn-table td:last-child {
+  overflow: visible;
+}
+
+.sn-col-on {
+  width: 58px;
+}
+
+.sn-col-kind {
+  width: 118px;
+}
+
+.sn-col-wait {
+  width: 84px;
+}
+
+.sn-col-chat {
+  width: 110px;
+}
+
+.sn-col-reward {
+  width: 190px;
+}
+
+.sn-col-plays {
+  width: 70px;
+}
+
+.sn-col-acts {
+  width: 136px;
+}
+
+.sn-table tr.off td,
+.sn-table tr.off .sn-nm {
+  color: var(--text-3);
+}
+
+.sn-table tr.sn-now td {
+  background: var(--accent-soft);
+}
+
+.sn-table tr.sn-now td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.sn-snd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sn-snd-text {
+  min-width: 0;
+}
+
+.sn-nm {
+  font: 700 13.5px var(--mono);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.sn-nm:hover {
+  text-decoration: underline;
+}
+
+.sn-f {
+  display: block;
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sn-f.sn-problem {
+  color: var(--warn);
+}
+
+.sn-playing {
+  color: var(--accent-fg);
+}
+
+.sn-now .sn-at-bars {
+  fill: var(--accent);
+}
+
+.sn-now .sn-f {
+  color: var(--accent-fg);
+}
+
+/* A sound's small waveform, and a video's first frame. */
+.sn-at {
+  width: 52px;
+  flex: none;
+  height: 29px;
+  border-radius: 4px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  position: relative;
+  overflow: hidden;
+}
+
+.sn-at-bars {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 5px;
+  height: 18px;
+  fill: var(--text-2);
+}
+
+.sn-vt {
+  width: 52px;
+  flex: none;
+  aspect-ratio: 16 / 9;
+  border-radius: 4px;
+  background: var(--bg-3);
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+}
+
+.sn-unsent {
+  color: var(--warn);
+}
+
+.sn-acts {
+  gap: var(--space-1);
+  flex-wrap: nowrap;
+}
+
+.sn-more {
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.sn-foot {
+  margin-top: var(--space-3);
+}
+
+.sn-empty-actions {
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+/*
+ * Under 1,200 px of page the kind, the plays and the thumbnails go, and the other columns narrow (the mock-up's
+ * own sizes). The columns stay in the table at no width, so the header still lines up (lesson 201).
+ */
+@container page (max-width: 1199px) {
+  .sn-table .sn-c-kind,
+  .sn-table .sn-c-plays {
+    width: 0;
+    padding: 0;
+    border-inline: 0;
+    visibility: hidden;
+  }
+
+  .sn-table .sn-col-kind,
+  .sn-table .sn-col-plays {
+    width: 0;
+  }
+
+  .sn-snd .sn-at,
+  .sn-snd .sn-vt {
+    display: none;
+  }
+
+  .sn-col-reward {
+    width: 160px;
+  }
+
+  .sn-col-wait {
+    width: 64px;
+  }
+
+  .sn-col-chat {
+    width: 92px;
+  }
+
+  .sn-col-acts {
+    width: 122px;
+  }
+}
+
+/* Under 900 px, Test and Edit are in the row's menu (and the name opens the sound). */
+@container page (max-width: 899px) {
+  .sn-acts .sn-wide {
+    display: none;
+  }
+
+  .sn-col-acts {
+    width: 46px;
+  }
+
+  .sn-col-reward {
+    width: 130px;
+  }
+
+  .sn-list .panel {
+    overflow-x: auto;
+  }
+}
+
+/* ---------- Settings (S-58) ---------- */
+.sn-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 24px;
+  align-items: start;
+}
+
+.sn-settings {
+  min-width: 0;
+}
+
+.sn-side {
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.sn-side-h {
+  font-size: 15px;
+  margin: 0;
+}
+
+.sn-side-card {
+  gap: var(--space-2);
+}
+
+.sn-self-start {
+  align-self: flex-start;
+}
+
+.sn-unavailable {
+  color: var(--text-3);
+  --text: var(--text-3);
+  --text-2: var(--text-3);
+}
+
+.sn-page-ctl {
+  gap: var(--space-3);
+  flex-wrap: nowrap;
+}
+
+.sn-addr {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.sn-page-row {
+  gap: var(--space-2);
+}
+
+.sn-num {
+  gap: var(--space-2);
+  flex-wrap: nowrap;
+}
+
+.sn-num .input {
+  width: 76px;
+}
+
+.sn-words {
+  width: 340px;
+  max-width: 100%;
+}
+
+@container page (max-width: 1199px) {
+  .sn-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- the small alert and a sound's video, as the previews draw them (the overlay's own are O-30, O-31) ---------- */
+.sn-stage {
+  container-type: inline-size;
+}
+
+/* On the Sounds widget's page it is laid over the player, which is a stage of its own. */
+.ovs-sounds-stage {
+  position: relative;
+}
+
+.sn-sal {
+  position: absolute;
+  left: 2.5%;
+  top: 6%;
+  display: flex;
+  gap: 0.9cqw;
+  align-items: center;
+  padding: 0.9cqw 1.8cqw 0.9cqw 1.3cqw;
+  border-radius: 1cqw;
+  font-size: 2.3cqw;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(180deg, rgba(32, 12, 34, 0.94), rgba(16, 7, 19, 0.94));
+  border: 0.25cqw solid #ff5fa8;
+  box-shadow: 0 0 2cqw rgba(255, 95, 168, 0.4);
+  white-space: nowrap;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sn-sal > svg {
+  width: 2.4cqw;
+  height: 2.4cqw;
+  color: #6fd8ee;
+  flex: none;
+}
+
+.sn-sal > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sn-sal .s {
+  color: #6fd8ee;
+  font-family: var(--mono);
+}
+
+.sn-sal.t {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.sn-sal.tr {
+  left: auto;
+  right: 2.5%;
+}
+
+.sn-sal.bl,
+.sn-sal.br {
+  top: auto;
+  bottom: 6%;
+}
+
+.sn-sal.br {
+  left: auto;
+  right: 2.5%;
+}
+
+/* The same with the theme's own HTML: the box it has on a 1920 px stream, 46 px of it round the card for a glow. */
+.sn-stage > .stage.sn-look {
+  position: absolute;
+  top: 0.75%;
+  left: 0.1%;
+  width: 50.8%;
+  aspect-ratio: 975 / 300;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.sn-stage > .stage.wl-stage.sn-look::before {
+  display: none;
+}
+
+.sn-stage > .stage.sn-look.t {
+  left: 24.6%;
+}
+
+.sn-stage > .stage.sn-look:is(.tr, .br) {
+  right: 0.1%;
+  left: auto;
+}
+
+.sn-stage > .stage.sn-look:is(.bl, .br) {
+  top: auto;
+  bottom: 0.75%;
+}
+
+.sn-stage > .stage.sn-look.br:has(~ .sn-vid) {
+  bottom: 36%;
+}
+
+.sn-how {
+  margin-top: var(--space-3);
+}
+
+.sn-vid {
+  position: absolute;
+  right: 3%;
+  bottom: 8%;
+  width: 32%;
+  border-radius: 1.1cqw;
+  border: 0.25cqw solid #ff5fa8;
+  background: rgba(16, 7, 19, 0.94);
+  overflow: hidden;
+  box-shadow: 0 0 2cqw rgba(255, 95, 168, 0.35);
+}
+
+/* The small alert at the bottom right moves up over the video. */
+.sn-sal.br:has(~ .sn-vid) {
+  bottom: 40%;
+}
+
+.sn-vid .v {
+  aspect-ratio: 16 / 9;
+  background: #000;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 1.8cqw;
+}
+
+.sn-vid .v > video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sn-vid.empty {
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.4);
+  box-shadow: none;
+  background: rgba(16, 7, 19, 0.6);
+}
+
+.sn-vid.empty .v {
+  background: none;
+  color: rgba(255, 255, 255, 0.75);
+  padding: 1cqw;
+  text-align: center;
+}
+
+.sn-vid .cap {
+  font-size: 1.6cqw;
+  padding: 0.5cqw 1cqw;
+  color: #fff;
+  font-weight: 700;
+  display: flex;
+  justify-content: space-between;
+  gap: 1cqw;
+}
+
+.sn-vid .cap span {
+  color: #6fd8ee;
+  font-family: var(--mono);
+}
+
+/* ---------- the editor (S-57) ---------- */
+#content:has(> .sn-host > .cmd-editor),
+.sn-host:has(> .cmd-editor) {
+  display: flex;
+  flex-direction: column;
+}
+
+.sn-host:has(> .cmd-editor),
+.sn-editor {
+  flex: 1 0 auto;
+}
+
+.sn-host:has(> .cmd-editor) {
+  max-width: none;
+}
+
+.sn-ed-head {
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.sn-ed-head h1.mono {
+  font-family: var(--mono);
+}
+
+.sn-ed-main {
+  min-width: 0;
+}
+
+.sn-ed-main > .sect:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.sn-file {
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.sn-file-wave svg {
+  fill: var(--text-2);
+}
+
+.sn-file-wave {
+  width: 124px;
+  height: 40px;
+  flex: none;
+  border-radius: 4px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  padding: 7px 4px;
+  overflow: hidden;
+}
+
+.sn-file-vid {
+  width: 124px;
+  flex: none;
+  aspect-ratio: 16 / 9;
+  border-radius: 4px;
+  background: #000;
+  object-fit: cover;
+}
+
+.sn-file-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sn-file-acts {
+  gap: var(--space-1);
+  align-items: stretch;
+}
+
+/* The part that plays: the whole file's waveform, what is left out shaded, and two handles. */
+.sn-bigwave {
+  position: relative;
+  height: 96px;
+  border-radius: var(--r);
+  background: var(--bg-1);
+  border: 1px solid var(--line-strong);
+  overflow: hidden;
+  touch-action: none;
+}
+
+.sn-bigwave-bars {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 12px;
+  height: 72px;
+  fill: var(--text-2);
+}
+
+.sn-bigwave.vid {
+  background: repeating-linear-gradient(90deg, #3a2a55 0 46px, #a13d75 46px 92px);
+}
+
+.sn-bigwave.vid .sn-bigwave-bars {
+  top: 60px;
+  height: 30px;
+}
+
+.sn-cut {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(8, 6, 12, 0.72);
+  pointer-events: none;
+}
+
+.sn-trim {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  background: var(--accent);
+  border-radius: 3px;
+  cursor: ew-resize;
+}
+
+.sn-trim:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+.sn-trim[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.sn-part-words {
+  margin-top: var(--space-1);
+  gap: var(--space-2);
+}
+
+.sn-volume {
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.sn-volume-slider {
+  width: 240px;
+  max-width: 100%;
+}
+
+.sn-volume-text {
+  width: 40px;
+}
+
+/* The name, after its #. */
+.sn-hashin {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--bg-1);
+  height: var(--ctl);
+  max-width: 340px;
+}
+
+.sn-hashin > span {
+  padding: 0 1px 0 11px;
+  font: 700 14px var(--mono);
+  color: var(--text-2);
+}
+
+.sn-hashin > input {
+  border: 0;
+  background: none;
+  flex: 1;
+  min-width: 0;
+  font: 600 14px var(--mono);
+  color: var(--text);
+  outline: 0;
+  height: 100%;
+  padding: 0 10px 0 0;
+}
+
+.sn-hashin:focus-within {
+  border-color: var(--accent);
+}
+
+.sn-hashin.bad {
+  border-color: var(--bad);
+  box-shadow: 0 0 0 1px var(--bad);
+}
+
+.sn-hashin.ok {
+  border-color: var(--good);
+}
+
+.sn-err {
+  color: var(--bad);
+  font-size: 12.5px;
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  line-height: 1.45;
+}
+
+.sn-err > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.sn-err a,
+.sn-suggest {
+  color: inherit;
+  font-family: var(--mono);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.sn-swrow {
+  gap: var(--space-4);
+  align-items: center;
+}
+
+.sn-swrow-text {
+  display: block;
+  margin-top: 2px;
+}
+
+.sn-swrow.is-unavailable {
+  color: var(--text-3);
+  --text: var(--text-3);
+  --text-2: var(--text-3);
+}
+
+.sn-runs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.sn-lab,
+.sn-label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  margin-bottom: var(--space-1);
+}
+
+.sn-line {
+  gap: var(--space-2);
+  flex-wrap: nowrap;
+}
+
+.sn-line .sn-num,
+.sn-line .input.num {
+  width: 84px;
+}
+
+.sn-currency {
+  width: 130px;
+}
+
+.sn-note {
+  margin: 0;
+}
+
+.sn-reward-fields {
+  gap: var(--space-4);
+}
+
+.sn-reward-state {
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* Where the video shows: one line a layout. */
+.sn-lay {
+  display: flex;
+  flex-direction: column;
+}
+
+.sn-lay > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.sn-lay > div:last-child {
+  border-bottom: 0;
+}
+
+.sn-lay .s {
+  color: var(--text-3);
+  font-size: 12px;
+  min-width: 0;
+}
+
+/* The preview beside the form. */
+.sn-side-preview .sn-stage {
+  width: 100%;
+}
+
+.sn-chatp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: 13px;
+}
+
+.sn-viewer {
+  color: #6fd8ee;
+  font-weight: 700;
+}
+
+.sn-ra {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.sn-ra > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* "Add a sound: first, the file" */
+.sn-picks {
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+}
+
+.sn-pick {
+  gap: var(--space-2);
+  align-items: flex-start;
+  text-align: left;
+  cursor: pointer;
+  padding: var(--space-4);
+}
+
+.sn-pick:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.sn-limits {
+  margin: 0 0 var(--space-3);
+}
+
+@container page (max-width: 899px) {
+  .sn-runs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- the starter sounds (S-59) ---------- */
+.sn-starters-lead {
+  margin-top: 0;
+}
+
+.sn-starters-tools {
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-3);
+}
+
+.sn-starters-search {
+  width: 220px;
+  max-width: 100%;
+}
+
+.sn-starters-list {
+  max-height: min(56vh, 520px);
+  overflow-y: auto;
+  padding-right: var(--space-1);
+}
+
+.sn-grp {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-2);
+  margin: 12px 0 6px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.sn-starters-list > :first-child .sn-grp,
+.sn-grp:first-child {
+  margin-top: 0;
+}
+
+.sn-st {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+
+.sn-si {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 5px 10px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  font-size: 13px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.sn-si .nm {
+  font: 700 13px var(--mono);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sn-si .len {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.sn-si.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.sn-si.have {
+  color: var(--text-3);
+  --text: var(--text-3);
+  --text-2: var(--text-3);
+  cursor: default;
+}
+
+.sn-si .btn {
+  flex: none;
+}
+
+.sn-starters-foot {
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 1199px) {
+  .sn-st {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .sn-st {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- S-56-moved and S-12: the sounds that were commands ---------- */
+.sn-moved {
+  margin-bottom: var(--space-4);
+  border-color: var(--accent);
+}
+
+.sn-moved > .row {
+  gap: var(--space-3);
+}
+
+.sn-moved-icon {
+  color: var(--accent-fg);
+  flex: none;
+}
+
+.sn-moved-text {
+  margin: 2px 0 var(--space-3);
+}
+
+.sn-moved-list {
+  padding: 4px 12px;
+  margin-bottom: var(--space-3);
+}
+
+.sn-cmd {
+  display: grid;
+  grid-template-columns: 110px 22px 110px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.sn-cmd:last-child {
+  border-bottom: 0;
+}
+
+.sn-cmd .mono {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sn-cmd-note {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.sn-cmd-note.warn {
+  color: var(--warn);
+}
+
+/* S-13: "This command only plays a sound". */
+.sn-make {
+  margin-bottom: var(--space-3);
+}
+
+/* S-09: the Sounds row in the alerts list. */
+.sn-alerts-count {
+  color: var(--text-2);
+}
+.sn-alerts-end {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* S-14: "Plays the sound #airhorn". */
+.sn-reward-cell .mono {
+  font-weight: 700;
+}
+
+/* S-58: how far "Lower the music" dips it, under its switch. */
+.sn-dip {
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}

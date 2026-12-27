@@ -1,0 +1,207 @@
+/* ---------- Donations: Integrations (S-06), the charity services (S-07) and Ko-fi (S-08) ----------
+   renderer/donations, sized as docs/v2/mockups/studio.html draws them. */
+/* Two side by side, as drawn, however many services are connected; one in a narrow window. */
+.don-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(300px, calc((100% - var(--gap)) / 2))), 1fr));
+}
+
+/* The page box (1,040 px, UX-005) sets the width; PageHeader the head and its crumbs. */
+.don-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.don-page > .content-head {
+  margin-bottom: 0;
+}
+
+/* Data from before the connection dropped stays visible but reads as old. */
+.don-page[data-stale="true"] > :not(.content-head, .crumbs) {
+  opacity: 0.6;
+}
+
+.don-page.don-service {
+  gap: var(--space-4);
+}
+
+.don-page > .crumbs {
+  margin-bottom: calc(var(--space-2) * -1);
+}
+
+/* Names, messages and titles that strangers typed, often without a space to break at. */
+.don-words {
+  overflow-wrap: anywhere;
+}
+
+.don-good {
+  color: var(--good);
+}
+
+.mus-art.plain {
+  border-radius: var(--r-sm);
+}
+
+.mus-art.don-planned {
+  background: var(--bg-4);
+}
+
+.don-promise {
+  margin-top: 12px;
+}
+
+.don-card {
+  gap: 12px;
+}
+
+/* Discord's card has the donation services' 40 px picture (UX-147). */
+.mus-art.dsc-int-art {
+  width: 40px;
+}
+
+/* Cards side by side keep their buttons on one line, however long the words above are. */
+.don-card-line {
+  flex: 1;
+}
+
+.select.don-currency {
+  width: 190px;
+}
+
+.select.don-kind {
+  width: 140px;
+}
+
+.don-amount {
+  flex: none;
+  width: 100px;
+  position: relative;
+}
+
+.don-amount > .input {
+  width: 100%;
+}
+
+.don-wrong {
+  display: block;
+  margin-top: 4px;
+  color: var(--bad);
+  font-size: var(--fs-label);
+  line-height: 1.3;
+}
+
+.don-connect {
+  gap: 12px;
+}
+
+.don-waiting {
+  flex-basis: 260px;
+}
+
+/* Ko-fi and Tiltify until the relay is online: a line of its own under a row's words, or beside its button. */
+.don-relay-waits {
+  display: block;
+}
+
+/* Decision 65: a service that is "Coming soon" is greyed, wherever it is offered. */
+.don-soon .t,
+.don-soon b,
+.don-connect.don-soon .sec-title,
+.don-connect.don-soon > p {
+  color: var(--text-3);
+}
+
+.don-soon .mus-art,
+.don-service:has(.don-soon) .don-head .mus-art {
+  opacity: 0.55;
+}
+
+.don-campaign {
+  gap: 12px;
+}
+
+.don-campaign > .row:first-child > .grow {
+  flex-basis: 220px;
+}
+
+.don-raised {
+  align-items: baseline;
+  margin-bottom: 6px;
+}
+
+.don-raised > b {
+  font-size: 20px;
+}
+
+.don-campaign .progress {
+  height: 10px;
+  border-radius: 5px;
+}
+
+.don-campaign .progress > i {
+  background: var(--good);
+  border-radius: 5px;
+}
+
+.don-milestones {
+  gap: 6px;
+}
+
+.don-note {
+  margin: 0;
+}
+
+.don-campaign + .don-note {
+  margin-top: 10px;
+}
+
+.don-choice {
+  cursor: pointer;
+}
+
+.don-choice .t,
+.don-choice .s {
+  display: block;
+}
+
+.don-more {
+  justify-content: center;
+  margin-top: 8px;
+}
+
+.don-foot {
+  margin-top: 6px;
+}
+
+.don-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.don-relay {
+  gap: 10px;
+}
+
+/* S-07-streamelements: where the JWT is, as a numbered list inside the connect card. */
+.don-se-where {
+  margin: 0;
+  padding-left: 1.4em;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* S-08-patreon and S-08-fourthwall (decision record 65): the campaign or shop, and the line under Recent events. */
+.don-place > .grow {
+  flex-basis: 220px;
+}
+
+.don-foot-note {
+  margin: 8px 0 0;
+}
+
+/* ---------- end of donations ---------- */

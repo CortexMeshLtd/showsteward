@@ -1,0 +1,76 @@
+{
+  "commands": [
+    {
+      "kind": "set",
+      "channels": [
+        {
+          "id": "mic",
+          "kind": "mic",
+          "volume01": 0.8,
+          "heard": true,
+          "duck01": 0,
+          "even01": 0.5,
+          "ears01": 0,
+          "apps": [],
+          "device": { "id": "{0}", "name": "Shure MV7+" },
+          "voice": { "lowCutHz": 90, "bassDb": -1.5, "midDb": 1.5, "trebleDb": 3, "gateDb": -55, "richness": 20, "softenS": 40, "noise": true, "breaths": true }
+        },
+        {
+          "id": "game",
+          "kind": "game",
+          "volume01": 0.65,
+          "heard": true,
+          "duck01": 0.35,
+          "even01": 0,
+          "ears01": 0.7,
+          "apps": ["javaw.exe"],
+          "device": null,
+          "voice": null
+        }
+      ],
+      "mixing": true,
+      "splitMusic": true,
+      "dipMusic01": 0.6,
+      "headphones": { "id": "{1}", "name": "Arctis Nova 7" },
+      "earsBefore": { "javaw.exe": 0.5 },
+      "fadeMs": 400,
+      "overlayPort": 8317,
+      "never": ["obs64.exe"],
+      "levels": true
+    },
+    { "kind": "choices" },
+    { "kind": "sample", "what": "again" },
+    { "kind": "stop" }
+  ],
+  "messages": [
+    { "kind": "hello", "version": 2, "pid": 42, "build": "2219520-1798216008" },
+    { "kind": "levels", "levels": { "mic": 0.5 }, "inputs": { "mic": 0.25 }, "talking": true },
+    {
+      "kind": "status",
+      "channels": { "game": { "state": "waiting", "why": null, "open": ["javaw.exe"], "ears01": 0.5 } },
+      "headphonesMissing": false,
+      "earsBefore": { "javaw.exe": 0.5 },
+      "pages": { "mix": 1, "alerts": 2, "music": 0 }
+    },
+    {
+      "kind": "choices",
+      "devices": [{ "id": "{0}", "name": "Shure MV7+" }],
+      "outputs": [{ "id": "{1}", "name": "Arctis Nova 7" }],
+      "apps": [{ "exe": "discord.exe", "name": "Discord", "playing": true }]
+    },
+    { "kind": "sample", "what": "mic", "state": "recording", "kept": false }
+  ],
+  "handshake": {
+    "key": "control-key-of-an-example-0123456789-abcdef",
+    "port": 8319,
+    "knocks": [
+      { "kind": "prove", "nonce": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f" },
+      { "kind": "proof", "proof": "de0f06ce913935924b696ffaea3806a139f2b935a71304661a322701b0742fab" }
+    ],
+    "answer": {
+      "kind": "proof",
+      "nonce": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "proof": "3184d072e0106ac76cc15e1ed5315c9092dd8c61d5ae2d1dc5607da440a12321"
+    }
+  }
+}

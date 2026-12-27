@@ -1,0 +1,65 @@
+name: CI
+
+# Not on pushes to main: the full checks run locally before each push, and each run here
+# costs a Windows and a Mac runner. Runs on pull requests, and by hand.
+on:
+  pull_request:
+  workflow_dispatch:
+
+# A newer push to the same branch or pull request cancels the run still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Uses the pnpm version in package.json "packageManager".
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Type-check and build
+        run: pnpm build
+
+      - name: Unit tests
+        run: pnpm test
+
+      # The pinned LGPL FFmpeg, so the real-conversion tests run (they are skipped without it).
+      # Only Windows has a pinned build until the macOS one is made by ffmpeg-macos.yml.
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: runner.os == 'Windows'
+        with:
+          path: apps/desktop/out/ffmpeg/downloads
+          key: ffmpeg-${{ runner.os }}-${{ hashFiles('apps/desktop/scripts/ffmpeg-manifest.json') }}
+
+      - name: FFmpeg
+        if: runner.os == 'Windows'
+        run: node apps/desktop/scripts/fetch-ffmpeg.mjs
+
+      # The Core launcher's tests start the Core with Electron's program, found by its files (lesson 204).
+      # Its install script is not allowed to run in pnpm install (pnpm-workspace.yaml), so it is put in here.
+      - name: Electron's program
+        run: node apps/desktop/node_modules/electron/install.js
+
+      - name: Integration tests
+        run: pnpm test:int
+
+      - name: Build tray helper
+        run: cargo build --locked --manifest-path apps/tray-helper/Cargo.toml

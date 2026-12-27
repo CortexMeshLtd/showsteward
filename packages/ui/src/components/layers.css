@@ -1,0 +1,292 @@
+/* Floating layers: dialogs, drawers, toasts, tooltips, coach tips, menus. */
+
+/* ---------- dialog (native <dialog>) ---------- */
+dialog.dialog {
+  width: calc(100% - 48px);
+  max-width: 460px;
+  max-height: calc(100% - 48px);
+  overflow: auto;
+  margin: auto;
+  background: var(--bg-2);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow);
+  padding: 22px;
+  flex-direction: column;
+  gap: 14px;
+}
+
+dialog.dialog[open] {
+  display: flex;
+  animation: ss-dialog-in var(--dur-slow) var(--ease);
+}
+
+dialog.dialog.wide {
+  max-width: 680px;
+}
+
+dialog.dialog p {
+  color: var(--text-2);
+}
+
+/* A question that has just opened takes no press yet (dialog.tsx). */
+dialog[data-settling] :is(button, a, input, label) {
+  pointer-events: none;
+}
+
+dialog.dialog::backdrop {
+  background: var(--scrim);
+}
+
+/* a dialog drawn in place (gallery, mock-ups) */
+.dialog.static {
+  display: flex;
+  position: static;
+  margin: 0;
+  width: 100%;
+  max-width: 460px;
+  background: var(--bg-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow);
+  padding: 22px;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dialog.static p {
+  color: var(--text-2);
+}
+
+@keyframes ss-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+/* ---------- drawer (a panel over the right of a screen; mock-up .drawer) ---------- */
+.drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 420px;
+  max-width: 92%;
+  background: var(--bg-2);
+  border-left: 1px solid var(--line-strong);
+  box-shadow: var(--shadow);
+  z-index: var(--z-drawer);
+  display: flex;
+  flex-direction: column;
+  animation: ss-drawer-in var(--dur-slow) var(--ease);
+}
+
+.drawer.wide {
+  width: 620px;
+}
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px 0 var(--pad);
+  height: 48px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+  min-width: 0;
+}
+
+.drawer-head > h3 {
+  min-width: 0;
+}
+
+.drawer-head > h3:focus {
+  outline: none;
+}
+
+.drawer-body {
+  padding: var(--pad);
+  overflow: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+@keyframes ss-drawer-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+/* ---------- toasts ---------- */
+.toasts {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-end;
+  max-width: calc(100vw - 2 * var(--space-4));
+  pointer-events: none;
+}
+
+.toasts > * {
+  pointer-events: auto;
+}
+
+/* One with nothing to press lets the mouse through: resting on it neither keeps it there nor blocks what is underneath. */
+.toast:not(:has(button)) {
+  pointer-events: none;
+}
+
+/* in place, as the gallery shows it */
+.toasts.static {
+  position: static;
+  max-width: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg-4);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  padding: 10px 14px;
+  box-shadow: var(--shadow);
+  width: max-content;
+  max-width: min(380px, 100%);
+  animation: ss-toast-in var(--dur-slow) var(--ease);
+}
+
+.toast > .grow > b {
+  display: block;
+  font-weight: var(--fw-strong);
+}
+
+.toast > .grow > span {
+  display: block;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+}
+
+.toast.good > .i {
+  color: var(--good);
+}
+
+.toast.info > .i {
+  color: var(--info);
+}
+
+.toast.warn > .i {
+  color: var(--warn);
+}
+
+.toast.bad > .i {
+  color: var(--bad);
+}
+
+@keyframes ss-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* ---------- tooltip (hover and focus label) ---------- */
+.tooltip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  z-index: var(--z-tooltip);
+  max-width: 240px;
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--bg-4);
+  color: var(--text);
+  font: var(--fw-strong) var(--fs-label) / 1.35 var(--font);
+  box-shadow: var(--shadow);
+  overflow: visible;
+}
+
+/* drawn in place (gallery) */
+.tooltip.static {
+  position: static;
+  display: inline-block;
+}
+
+/* ---------- coach tip (first-use guidance; mock-up .tip) ---------- */
+.tip {
+  position: absolute;
+  z-index: var(--z-tooltip);
+  max-width: 240px;
+  padding: 8px 12px;
+  border-radius: var(--r);
+  background: var(--info);
+  color: var(--info-ink);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-strong);
+  box-shadow: var(--shadow);
+}
+
+.tip.static {
+  position: static;
+  display: inline-block;
+}
+
+/* ---------- menu (drop-down list of actions; markup and look only for now) ---------- */
+.menu {
+  min-width: 200px;
+  background: var(--bg-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  padding: 4px;
+  box-shadow: var(--shadow);
+}
+
+.menu button,
+.menu a {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  background: none;
+  border: 0;
+  color: var(--text);
+  font: var(--fs-nav) var(--font);
+  cursor: pointer;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.menu button:hover,
+.menu a:hover {
+  background: var(--bg-4);
+}
+
+.menu .danger {
+  color: var(--bad);
+}
+
+.menu hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 4px 0;
+}
+
+.menu h4 {
+  padding: 6px 10px 2px;
+  white-space: nowrap;
+}

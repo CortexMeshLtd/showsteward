@@ -1,0 +1,8 @@
+/** The cover of the made-up track in the Studio's preview of a now-playing look: three lanterns, drawn for ShowSteward. A PNG. */
+export const SAMPLE_COVER: Uint8Array = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAMAAAD04JH5AAAAD1BMVEUrOmf/s0f/eln/2XodJ0phS7lZAAABMUlEQVR42u3Z0Q6CQBBD0c7A/3+zT0aiILs4nYbY+2zSE6" +
+    "KIK+Ccc84555xz7g7FNvF8PyH2Uu/3CeI49X6LIEIsUAMitIIIsUANiBAL1ICIi4Lc1g7IzzoBuV8XII9rAWTWCiYBeRYZkFkumAJk1gtmAJkEwZ0AmQzBOCCTIpADQNgn" +
+    "XAImAIT98kvABaD2M0i4F1zYr70EfADK7sKMryS0AE7PB/iAkxOSBsD3M6IWwLdTsibAcQYYIAdAvW8A85nwLgCo97sBy6tpQe38hiDbfwq6AMtetBOSwf1xAagA6PbH3o" +
+    "kg7o8I0AIoPise398IwLv9DgIK/y+4DCBlgAEGGAD1vh4A9f7JE9FfAKDeP/5d8FvrTG/7a0GYfH3x/DygPAMMMMAAAwwwwAADDHgACPFJy+EyO8sAAAAASUVORK5CYII=",
+  "base64",
+);

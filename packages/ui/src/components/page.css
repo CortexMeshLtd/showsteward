@@ -1,0 +1,313 @@
+/*
+ * The page frame (decision 62): the page box, the page header and crumbs, sections, setting rows that
+ * tighten with density, the editor footer, the skip link, the menu in the top layer, dialog widths and
+ * 24 px hit areas. All new classes; the web deck uses none of them (it shares this design system, so
+ * nothing here changes a class or token the deck uses).
+ */
+
+/* ---------- page box: one width for every page (UX-005) ---------- */
+
+/*
+ * .page-box caps what it holds at the settings width, left-aligned at the content's padding;
+ * .wide for a page with a side column; .full for a canvas or an editor that sets its own widths.
+ * The Studio puts it on <main class="content"> (data-page), so each page's own root keeps its place.
+ * Its width is also the container a side column folds by (container "page").
+ */
+.page-box > *,
+.content[data-page="settings"] > * {
+  max-width: var(--page-w);
+}
+
+.page-box.wide > *,
+.content[data-page="wide"] > * {
+  max-width: var(--page-w-wide);
+}
+
+/* positioned, so a screen-reader-only caption inside a page never makes the window frame scroll */
+.content[data-page] {
+  container: page / inline-size;
+  position: relative;
+}
+
+/* ---------- page header (UX-032) ---------- */
+.crumbs .crumb-sep {
+  margin: 0 var(--space-1);
+  color: var(--text-3);
+}
+
+.crumbs a {
+  color: var(--text-2);
+}
+
+.crumbs a:hover {
+  color: var(--text);
+}
+
+nav.crumbs b {
+  color: var(--text-2);
+  font-weight: var(--fw-strong);
+}
+
+.page-head {
+  align-items: flex-start;
+}
+
+/* On a narrow page the title keeps a readable width and the actions go under it, rather than squeezing it. */
+.page-head > .grow {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.page-head > .page-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* A title that takes the focus when its page opens shows no ring for it (SYS-16): one rule, not one per page. */
+h1[tabindex="-1"]:focus {
+  outline: none;
+}
+
+/* A page's own on switch, with its state in words beside it (SHW-11). */
+.switch-with-words {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.switch-words {
+  font-size: var(--fs-label);
+  font-weight: var(--fw-strong);
+  color: var(--text-2);
+  min-width: 2.2em;
+}
+
+/* ---------- section: a heading above its card (UX-099) ---------- */
+.sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.sec > h2,
+.sec > .sec-head > h2,
+h2.sec-title {
+  font-size: var(--fs-section);
+  font-weight: var(--fw-heading);
+  line-height: 1.3;
+}
+
+/* a section heading with its actions on the right: <div class="sec-head"><h2>…</h2><Button …/></div> */
+.sec-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.sec-head > h2 {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A card of setting rows: the rows bring their own 12 px (8 px compact), so the card adds little above and below. */
+.card.setting-list {
+  padding: var(--space-1) var(--pad);
+}
+
+.card.setting-list > :is(p, .banner) {
+  margin: var(--space-2) 0;
+}
+
+/* the heading of a dashboard panel or a Studio side panel */
+.panel-title {
+  font-size: var(--fs-panel);
+  font-weight: var(--fw-heading);
+}
+
+/* ---------- setting row: more under it, words at most 640 px (UX-033) ---------- */
+.setting > .grow,
+.setting-main > .grow {
+  max-width: 640px;
+}
+
+.setting > .grow + *,
+.setting-main > .grow + * {
+  margin-left: auto;
+}
+
+/* A narrow page (by its own width, UX-002) puts a row's controls under its words, not the words one to a line. */
+@container page (max-width: 640px) {
+  .setting,
+  .setting > .setting-main {
+    flex-wrap: wrap;
+  }
+
+  .setting > .grow,
+  .setting-main > .grow {
+    flex: 1 1 14em;
+  }
+}
+
+/* the row's words and control, as a label, when the row also opens more (SettingRow toggles) */
+.setting > .setting-main {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.setting.has-more {
+  flex-wrap: wrap;
+}
+
+.setting > .setting-more {
+  flex: 1 0 100%;
+  min-width: 0; /* never wider than the row, whatever a box inside asks for */
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+/* ---------- editor footer (UX-035) ---------- */
+.editor-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap);
+}
+
+.editor-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-2);
+}
+
+.editor-status.saved {
+  color: var(--text-2);
+}
+
+.editor-status.warn {
+  color: var(--warn);
+}
+
+.editor-status.bad {
+  color: var(--bad);
+}
+
+.editor-status:empty {
+  display: none;
+}
+
+/* ---------- skip link (UX-037): seen only while it has the focus ---------- */
+.skip-link {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: var(--z-toast);
+  height: var(--ctl);
+  padding: 0 var(--space-4);
+  border-radius: var(--r);
+  border: 1px solid var(--focus);
+  background: var(--bg-2);
+  color: var(--text);
+  font: var(--fw-strong) var(--fs) var(--font);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+/* ---------- menus and pop-overs in the top layer (menu.tsx, UX-004) ---------- */
+.menu[popover] {
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+  overscroll-behavior: contain;
+}
+
+/* ---------- dialogs: three widths (UX-104): .dialog (460), .dialog.wide (680), .dialog.xwide (900) ---------- */
+dialog.dialog.xwide {
+  max-width: var(--dialog-w-xwide);
+}
+
+/* ---------- 24 px targets (UX-102) ---------- */
+
+/*
+ * .hit grows what a pointer can hit to 24 px without changing what is drawn: for small remove,
+ * drag, colour and position buttons. The control needs position (relative is set here).
+ */
+.hit {
+  position: relative;
+}
+
+.hit::before {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: max(100%, var(--target-min));
+  height: max(100%, var(--target-min));
+  transform: translate(-50%, -50%);
+}
+
+/* The "Click to insert" chip (InsertChips, UX-033): 24 px tall in every editor, the value in monospace. */
+.var {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-min);
+  font: var(--fw-strong) var(--fs-sm) var(--mono);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: 5px;
+  background: var(--info-soft);
+  color: var(--info);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.var:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.insert-chips {
+  gap: var(--space-2);
+  align-items: center;
+}
+/* "14 more" after the first chips (InsertChips first, UX-122) */
+.insert-more {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--target-min);
+  padding: 0 var(--space-1);
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.insert-more:hover {
+  color: var(--text);
+}
+
+/* a way past a long list (SkipPast, UX-037): seen only while it has the focus */
+.skip-past {
+  align-self: flex-start;
+}
+
+.skip-past:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

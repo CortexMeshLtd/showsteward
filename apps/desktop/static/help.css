@@ -1,0 +1,154 @@
+/*
+ * X-10, the troubleshooting guide (src/renderer/help/help-panel.tsx): the Help panel, a side sheet
+ * over the right of the window. It starts under the Studio's title bar, and on the dashboard under the
+ * top bar, so Panic stays in reach (decision 45); help-panel.tsx sets its top. Under 900 px it takes
+ * the whole width. Drawing: docs/v2/mockups/states.html#X-10.
+ */
+
+/* The sheet's place. The screen behind stays usable: only the sheet takes clicks. */
+.help-layer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: var(--z-drawer);
+}
+
+.help-layer > .drawer {
+  pointer-events: auto;
+  width: 520px;
+  max-width: 100%;
+}
+
+@media (max-width: 899.98px) {
+  .help-layer > .drawer {
+    width: 100%;
+    border-left: 0;
+  }
+}
+
+/* The question mark in the Studio's title bar sits at its right end, before the window's own controls. */
+.titlebar > #help-button {
+  margin-left: auto;
+}
+
+.help-intro > h4 {
+  margin: 0;
+  font-size: var(--fs-h2);
+  color: var(--text);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.help-intro > p {
+  margin: 4px 0 0;
+}
+
+/* The drawer's body scrolls as one: nothing in it shrinks to fit. */
+.help-layer .drawer-body > * {
+  flex: none;
+}
+
+/* the problems */
+.help-list {
+  overflow: hidden;
+}
+
+.help-list > li {
+  border-bottom: 1px solid var(--line);
+}
+
+.help-list > li:last-child {
+  border-bottom: 0;
+}
+
+.help-list > li > .item,
+.help-list > li.item {
+  border-bottom: 0;
+}
+
+.help-q .lead,
+.help-q-plain .lead,
+.help-chev {
+  color: var(--text-3);
+  flex: none;
+}
+
+.help-a {
+  padding: 4px var(--pad) 16px 46px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.help-a[hidden] {
+  display: none;
+}
+
+.help-steps {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text-2);
+}
+
+.help-steps b {
+  color: var(--text);
+}
+
+.help-actions {
+  gap: 8px;
+}
+
+.help-none {
+  gap: 8px;
+}
+
+/* Still stuck? */
+.help-stuck {
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.help-stuck-icon {
+  color: var(--text-3);
+  flex: none;
+}
+
+/* the result of Run the check for me */
+.help-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.help-lines > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.help-lines > li > .chip {
+  flex: none;
+}
+
+.help-line-icon {
+  flex: none;
+  margin-top: 3px;
+  color: var(--text-3);
+}
+
+.help-line-icon.working {
+  color: var(--good);
+}
+
+.help-line-icon.look {
+  color: var(--warn);
+}

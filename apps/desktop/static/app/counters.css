@@ -1,0 +1,536 @@
+/* ---------- Counters (S-27 list, S-28 editor, D-27 panel) ---------- */
+/* S-27: −, the count and + in one cell. */
+.ctr-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ctr-step .v {
+  min-width: 48px;
+  text-align: center;
+  font-size: var(--fs-h2);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ctr-table td .i {
+  vertical-align: -3px;
+}
+
+.ctr-name {
+  color: inherit;
+  text-decoration: none;
+}
+
+.ctr-name:hover {
+  text-decoration: underline;
+}
+
+.ctr-foot {
+  margin-top: var(--space-3);
+}
+
+.ctr-page .page-actions > .btn[aria-disabled="true"] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* S-28: the editor's own parts; the frame is the command editor's (.cmd-editor, .ed). */
+.ctr-num {
+  width: 84px;
+}
+
+.ctr-num-row {
+  gap: var(--space-2);
+}
+
+.ctr-num-row .ctr-num:first-child,
+.ctr-num-row > .btn + .ctr-num {
+  text-align: center;
+}
+
+/* "Start each stream at": a switch row, its number under it; Reset on its own line below */
+.ctr-start.setting {
+  border-bottom: 0;
+}
+
+.ctr-count-row {
+  gap: var(--space-2);
+}
+
+.ctr-command {
+  max-width: 220px;
+}
+
+/* A table's hidden caption (.sr-only, absolute) stays inside its panel; otherwise it lengthens the window's frame, which a scroll into view then moves. */
+.ctr-forms-panel,
+.ctr-list-panel {
+  position: relative;
+}
+
+.ctr-forms td:first-child {
+  white-space: nowrap;
+}
+
+.ctr-forms .badge {
+  margin-right: 4px;
+}
+
+.ctr-who,
+.ctr-align {
+  align-self: flex-start;
+}
+
+.ctr-vars {
+  margin-top: var(--space-1);
+}
+
+/* UX-018: a counter's hotkey rows wrap instead of being clipped by the panel; under 560 px of
+   panel each is two lines, the name and keys, then the status and Change and Clear. */
+.ctr-hk-panel {
+  container: ctr-hk / inline-size;
+}
+
+.ctr-hk {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ctr-hk-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) auto auto;
+  grid-template-areas: "name keys stat acts";
+  gap: 6px 12px;
+  align-items: center;
+  padding: 10px var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+
+.ctr-hk-row:last-child {
+  border-bottom: 0;
+}
+
+.ctr-hk-name {
+  grid-area: name;
+  overflow-wrap: break-word;
+}
+
+.ctr-hk-keys {
+  grid-area: keys;
+  min-width: 0;
+}
+
+.ctr-hk-keys .hk-caps {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ctr-hk-stat {
+  grid-area: stat;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.ctr-hk-stat.good {
+  color: var(--good);
+}
+
+.ctr-hk-stat.warn {
+  color: var(--warn);
+}
+
+.ctr-hk-acts {
+  grid-area: acts;
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+@container ctr-hk (max-width: 559.98px) {
+  .ctr-hk-row {
+    grid-template-columns: 110px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name keys keys"
+      ". stat acts";
+  }
+
+  .ctr-hk-stat {
+    white-space: normal;
+  }
+}
+
+.ctr-deck {
+  gap: 16px;
+}
+
+.ctr-key {
+  width: 120px;
+  aspect-ratio: 1;
+  flex: none;
+  border-radius: 14px;
+  background: var(--bg-3);
+  border: 1px solid var(--line-strong);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  text-align: center;
+  padding: 4px;
+}
+
+.ctr-key .i {
+  width: 26px;
+  height: 26px;
+  color: var(--text);
+}
+
+.ctr-deck-text {
+  gap: 6px;
+}
+
+.ctr-where {
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.ctr-where > .grow {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.ctr-where-select {
+  width: auto;
+  min-width: 160px;
+}
+
+.ctr-size {
+  gap: 10px;
+}
+
+.ctr-size .slider {
+  flex: 1;
+  min-width: 0;
+}
+
+.ctr-size-text {
+  width: 52px;
+  flex: none;
+}
+
+/* S-28's preview: the card on a game picture, at the place chosen, and a close-up. Marquee's look. */
+.ctr-stage {
+  container-type: inline-size;
+}
+
+.ctr-stage-at {
+  position: absolute;
+  display: flex;
+  inset: 5% 2.5%;
+  pointer-events: none;
+}
+
+.ctr-stage-at[data-position="top-left"],
+.ctr-stage-at[data-position="left"],
+.ctr-stage-at[data-position="bottom-left"] {
+  justify-content: flex-start;
+}
+
+.ctr-stage-at[data-position="top"],
+.ctr-stage-at[data-position="middle"],
+.ctr-stage-at[data-position="bottom"] {
+  justify-content: center;
+}
+
+.ctr-stage-at[data-position="top-right"],
+.ctr-stage-at[data-position="right"],
+.ctr-stage-at[data-position="bottom-right"],
+.ctr-stage-at[data-position="custom"] {
+  justify-content: flex-end;
+}
+
+.ctr-stage-at[data-position^="top"],
+.ctr-stage-at[data-position="custom"] {
+  align-items: flex-start;
+}
+
+.ctr-stage-at[data-position="left"],
+.ctr-stage-at[data-position="middle"],
+.ctr-stage-at[data-position="right"] {
+  align-items: center;
+}
+
+.ctr-stage-at[data-position^="bottom"] {
+  align-items: flex-end;
+}
+
+.ctr-w,
+/* Over a stage that is dark in both themes. */
+.ctr-close-label {
+  color: #b8b2c4;
+}
+
+.ctr-close {
+  text-align: center;
+  color: #fff;
+  border-style: solid;
+  border-color: #ff5fa8;
+}
+
+.ctr-w[data-align="left"],
+.ctr-close[data-align="left"] {
+  text-align: left;
+}
+
+.ctr-w[data-align="right"],
+.ctr-close[data-align="right"] {
+  text-align: right;
+}
+
+.ctr-w {
+  padding: 0.9cqw 2.6cqw 1.2cqw;
+  border-radius: 1.1cqw;
+  border-width: 0.2cqw;
+  background: linear-gradient(180deg, rgba(32, 12, 34, 0.94), rgba(16, 7, 19, 0.94));
+  box-shadow: 0 0 2.4cqw rgba(255, 95, 168, 0.45);
+}
+
+.ctr-w .lab,
+.ctr-close .lab {
+  display: block;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: #6fd8ee;
+}
+
+.ctr-w .lab {
+  font-size: 1.4cqw;
+}
+
+.ctr-w b,
+.ctr-close b {
+  display: block;
+  line-height: 1.05;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.ctr-w b {
+  font-size: 5cqw;
+}
+
+.ctr-close-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  background: #0e0d12;
+}
+
+.ctr-close-card > .small {
+  align-self: flex-start;
+}
+
+.ctr-close {
+  padding: 8px 30px 12px;
+  border-radius: 12px;
+  border-width: 3px;
+  background: linear-gradient(180deg, rgba(32, 12, 34, 0.96), rgba(16, 7, 19, 0.96));
+  box-shadow: 0 0 22px rgba(255, 95, 168, 0.4);
+}
+
+.ctr-close .lab {
+  font-size: 13px;
+}
+
+.ctr-close b {
+  font-size: 48px;
+}
+
+.ctr-chat .chat-line.sys {
+  color: var(--text-3);
+  font-style: italic;
+}
+
+.ctr-chat .ctr-mod {
+  color: #8ef6ff;
+}
+
+.ctr-chat .ctr-viewer {
+  color: #ffd27a;
+}
+
+.ctr-chat .ctr-asker {
+  color: #b8ffcf;
+}
+
+/* D-27: the Counters panel. */
+.ctr-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ctr-li {
+  border-bottom: 1px solid var(--line);
+}
+
+.ctr-li:last-child {
+  border-bottom: 0;
+}
+
+.ctr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px var(--pad);
+}
+
+/* The name, then who changed it last beside it; under it when there is no room for both. */
+.ctr .nm {
+  flex: 1 1 110px;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 22px;
+  /* Hides the dash before the second part once it starts a line of its own. */
+  overflow: hidden;
+}
+
+/* In a narrow panel (side by side with others) the buttons go under the name, together, on the right. */
+.ctr-ctl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.ctr .nm b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+.ctr .nm .ctr-last {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.ctr .nm .ctr-last::before {
+  content: "–" / "";
+  position: absolute;
+  left: -22px;
+  width: 22px;
+  text-align: center;
+}
+
+.ctr .nm .ctr-last > span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ctr .nm .ctr-last .i {
+  width: 12px;
+  height: 12px;
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+
+.ctr .v {
+  min-width: 64px;
+  height: 36px;
+  padding: 0 6px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: text;
+}
+
+.ctr .v:hover {
+  background: var(--bg-3);
+}
+
+.ctr.dimmed .nm b,
+.ctr.dimmed .v {
+  color: var(--text-2);
+}
+
+.ctr-set {
+  flex-wrap: wrap;
+  background: var(--bg-1);
+  border-top: 1px solid var(--line);
+}
+
+.ctr-set-n {
+  width: 84px;
+  text-align: center;
+}
+
+.ctr-set-err {
+  flex-basis: 100%;
+  text-align: right;
+}
+
+.ctr-panel {
+  overflow: visible;
+}
+
+.ctr-panel .panel-head h2 {
+  margin: 0;
+}
+
+.ctr-panel-note {
+  margin: 0;
+  padding: 10px var(--pad);
+}
+
+/* A counter's menu: the shared one, in the window's top layer (counters-panel.tsx, UX-105). */
+.ctr-menu {
+  width: 260px;
+}
+
+/* A long counter name wraps to two lines, then ends with "…": the menu never grows sideways. */
+.ctr-menu.cmd-menu > h4 {
+  min-width: 0;
+  line-height: 1.35;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+@media (max-width: 560px) {
+  .ctr-g2,
+  .ctr-g3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* ---------- end of Counters ---------- */

@@ -1,0 +1,368 @@
+/*
+ * Decision record 63: S-53 Philips Hue lights and S-54 Home Assistant (src/renderer/lights/), their cards on S-06
+ * Integrations, and their steps in the rule and command editors (src/renderer/rules/lights-fields.tsx, S-17-lights,
+ * S-17-ha, S-13-lights). Drawing: docs/v2/mockups/studio.html. Tokens only; every class starts lt-.
+ */
+
+/* ---------------------------------------------------------------- the pages */
+
+/* The settings, with "Used by" beside them (mock-up .two63); one column when the page is narrow. */
+.lt-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.lt-main,
+.lt-sect,
+.lt-used {
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.lt-main {
+  gap: var(--space-6);
+}
+
+.lt-h {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: var(--fw-heading);
+}
+
+.lt-sect-head {
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.lt-card {
+  padding: var(--space-1) var(--pad);
+}
+
+.lt-note {
+  margin: 0;
+}
+
+.lt-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+.lt-addr {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.lt-try {
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.lt-try-select {
+  width: 152px;
+  max-width: 100%;
+}
+
+/* The first time: finding the bridge, signing in, the note about light effects. */
+.lt-connect {
+  gap: var(--space-3);
+  max-width: 560px;
+}
+
+.lt-connect + .lt-connect,
+.banner + .lt-connect,
+.banner + .lt-two,
+.banner + .lt-pair {
+  margin-top: var(--space-4);
+}
+
+.lt-wrap {
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.lt-divider {
+  margin: var(--space-1) 0;
+}
+
+.lt-typed {
+  gap: var(--space-2);
+}
+
+.lt-typed > .row {
+  gap: var(--space-2);
+}
+
+.lt-start {
+  align-self: flex-start;
+}
+
+/* S-54: a plain http address isn't encrypted (HA5-1); waiting for the browser to come back. */
+.lt-plain {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  color: var(--warn);
+}
+
+/* S-54: a Home Assistant certificate to trust (HA5-1), inside the Connect card. */
+.lt-trust {
+  gap: var(--space-2);
+  border-color: var(--warn);
+}
+
+.lt-trust > b {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.lt-fingerprint {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.lt-waiting {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+}
+
+/* Press the button: the ring empties as the 30 seconds run out (mock-up .ring63). --lt-ring is set by the page. */
+.lt-pair {
+  gap: var(--space-3);
+  align-items: center;
+  text-align: center;
+  max-width: 560px;
+}
+
+.lt-ring {
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: conic-gradient(var(--accent) 0 var(--lt-ring, 100%), var(--bg-4) var(--lt-ring, 100%) 100%);
+}
+
+.lt-ring > span {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: var(--bg-2);
+  display: grid;
+  place-items: center;
+  font-size: var(--fs-h1);
+  font-weight: var(--fw-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Their cards on Integrations, as Discord's. */
+.mus-art.lt-int-art {
+  width: 40px;
+}
+
+@container page (max-width: 900px) {
+  .lt-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------------------------------------------------------------- the steps */
+
+.lt-step {
+  container: lt-step / inline-size;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* Label and value in two columns (mock-up .f63). */
+.lt-f {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+}
+
+.lt-lb {
+  font-size: var(--fs-label);
+  color: var(--text-2);
+}
+
+.lt-lb.top {
+  align-self: start;
+  padding-top: var(--space-2);
+}
+
+.lt-v {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* A short choice (seconds or minutes) sits beside its number, not on a line of its own. */
+.lt-v > .re-select:not(.wide) {
+  width: auto;
+  max-width: 100%;
+}
+
+.lt-v .seg {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.lt-v .seg button {
+  white-space: nowrap;
+}
+
+.lt-target {
+  min-width: 0;
+  max-width: 320px;
+}
+
+.lt-sws {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.lt-sws .sw {
+  width: 24px;
+  height: 24px;
+}
+
+.lt-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+  border: 1px solid var(--line-strong);
+}
+
+/* The native colour picker, opened by its label drawn as a button; it keeps the focus but takes no room. */
+.lt-pick-colour {
+  position: relative;
+}
+
+.lt-pick-colour:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.lt-colour-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.lt-slider {
+  flex: 1 1 160px;
+  max-width: 280px;
+}
+
+.lt-pct {
+  min-width: 40px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Home Assistant: the action picker's button (mock-up .pick63), its targets and its details. */
+.lt-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--ctl);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--bg-1);
+  color: var(--text);
+  font-size: var(--fs-panel);
+  max-width: 100%;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.lt-pick .mono {
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.lt-pick:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.lt-action-menu {
+  width: 360px;
+}
+
+.lt-chip {
+  gap: var(--space-1);
+}
+
+.lt-chip-x {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+  min-width: 20px;
+  min-height: 20px;
+}
+
+.lt-chip-x:hover {
+  color: var(--text);
+}
+
+.lt-details {
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.lt-details-head {
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.lt-fields {
+  padding: var(--space-1) var(--space-3);
+}
+
+.lt-code {
+  width: 100%;
+  height: auto;
+  resize: vertical;
+  font: var(--fs-sm) / 1.6 var(--mono);
+  color: var(--text-2);
+  padding: var(--space-2) var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+/* A narrow step puts each label above its value. */
+@container lt-step (max-width: 520px) {
+  .lt-f {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  .lt-lb.top {
+    padding-top: 0;
+  }
+
+  .lt-f > .lt-v + .lt-lb {
+    margin-top: var(--space-2);
+  }
+}

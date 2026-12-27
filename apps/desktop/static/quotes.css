@@ -1,0 +1,299 @@
+/* The quote book: S-52 in the Studio (decision record 63), ported from the mock-up's own styles (studio.html). */
+
+.qt-banner,
+.qt-whose {
+  margin-bottom: var(--space-4);
+}
+
+/* ---------- the list ---------- */
+.qt-tools {
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.qt-search {
+  flex: none;
+  width: 300px;
+  max-width: 100%;
+}
+
+.qt-order {
+  flex: none;
+  width: 190px;
+}
+
+.qt-wrap.long-wrap {
+  overflow: clip;
+}
+
+.qt-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.qt-table td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qt-table td:last-child {
+  overflow: visible;
+  text-overflow: clip;
+  padding-left: 0;
+  padding-right: var(--space-1);
+}
+
+.qt-c-no {
+  width: 58px;
+}
+
+.qt-c-by,
+.qt-c-game {
+  width: 140px;
+}
+
+.qt-c-date {
+  width: 116px;
+}
+
+.qt-c-added {
+  width: 120px;
+}
+
+.qt-c-more {
+  width: 46px;
+}
+
+.qt-table td.qt-w {
+  white-space: normal;
+}
+
+/* The words: two lines at most. */
+.qt-table td.qt-w > span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.qt-no {
+  font-weight: var(--fw-heading);
+  font-size: var(--fs-panel);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+.qt-row {
+  cursor: default;
+}
+
+.qt-row:focus-visible {
+  outline: 2px solid var(--focus, var(--accent));
+  outline-offset: -2px;
+}
+
+/* Under 1,100 px of page, the game and who added it go under who said it. */
+.qt-sub2 {
+  display: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+
+/*
+ * The two columns stay in the table at no width, so a quote being changed (one cell across six columns) still lines
+ * up with the header; hidden, they are not read out twice.
+ */
+@container page (max-width: 1099px) {
+  .qt-table .qt-by2 {
+    width: 0;
+    padding: 0;
+    border-inline: 0;
+    visibility: hidden;
+  }
+
+  .qt-table .qt-c-by {
+    width: 180px;
+  }
+
+  .qt-sub2 {
+    display: block;
+  }
+
+  .qt-e {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .qt-rep {
+    grid-template-columns: 160px minmax(0, 1fr);
+  }
+}
+
+@container page (max-width: 699px) {
+  .qt-wrap.long-wrap {
+    overflow-x: auto;
+  }
+
+  .qt-table {
+    min-width: 560px;
+  }
+}
+
+/* A quote changed in its row. */
+.qt-edit td {
+  background: var(--accent-soft);
+  white-space: normal;
+}
+
+.qt-e {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px 190px 130px;
+  gap: var(--space-2) var(--space-3);
+  align-items: end;
+}
+
+.qt-e .field {
+  gap: var(--space-1);
+}
+
+.qt-e .field > label {
+  font-size: var(--fs-xs);
+}
+
+.qt-words {
+  grid-column: 1 / -1;
+  min-height: 52px;
+  height: auto;
+  padding: var(--space-2) var(--space-3);
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.qt-e-actions {
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+.qt-e-note {
+  margin-top: var(--space-2);
+}
+
+.qt-none {
+  margin-top: var(--space-3);
+}
+
+/* ---------- no quotes yet ---------- */
+.qt-empty-actions {
+  margin-top: var(--space-3);
+}
+
+/* ---------- in chat, the settings and what it says ---------- */
+.qt-sec {
+  margin-top: var(--space-7);
+  margin-bottom: var(--space-2);
+}
+
+.qt-forms .qt-c-typed {
+  width: 240px;
+}
+
+.qt-forms .qt-c-who {
+  width: 200px;
+}
+
+.qt-forms td:first-child {
+  white-space: nowrap;
+}
+
+.qt-forms td.qt-wrapcell {
+  white-space: normal;
+}
+
+.qt-note {
+  margin-top: var(--space-2);
+}
+
+.qt-settings {
+  margin-top: var(--space-3);
+}
+
+/* Who can add quotes: the five buttons, and "Or anyone with" under them, as wide as the buttons and to the right. */
+.qt-who {
+  display: grid;
+  grid-template-columns: min-content;
+  justify-items: end;
+  gap: var(--space-2);
+}
+
+.qt-who .own-roles {
+  justify-content: flex-end;
+  padding: 0;
+}
+
+.qt-wait {
+  gap: var(--space-2);
+}
+
+.qt-wait .input {
+  width: 64px;
+}
+
+.qt-settings .error {
+  display: block;
+}
+
+.qt-aliases {
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+.qt-replies {
+  padding: var(--space-1) var(--pad) var(--space-3);
+}
+
+.qt-rep {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.qt-rep b {
+  display: block;
+  font-size: var(--fs-panel);
+}
+
+.qt-rep-sub {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.qt-chips {
+  padding-top: var(--space-3);
+}
+
+/* ---------- Add a quote ---------- */
+.qt-add-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.qt-add-words {
+  grid-column: 1 / -1;
+}
+
+.qt-add .qt-words {
+  min-height: 74px;
+}
+
+.qt-rep:has(+ .qt-chips) {
+  border-bottom: 0;
+}

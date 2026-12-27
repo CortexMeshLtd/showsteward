@@ -1,0 +1,295 @@
+/* ---------- the panic button and its bar: D-36 to D-39 (decision record 45) ---------- */
+/* Sizes and colours are the mock-up's (docs/v2/mockups/dashboard.html .panic, .panicbar, .pstep, .prow, .pdrop). */
+.tsep {
+  width: 1px;
+  height: 24px;
+  flex: none;
+  background: var(--line-strong);
+}
+
+.panic-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.panic {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 13px 0 11px;
+  flex: none;
+  border-radius: 15px;
+  border: 1px solid color-mix(in srgb, var(--bad) 55%, transparent);
+  background: var(--bad-soft);
+  color: var(--bad);
+  font: 650 12.5px var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+}
+
+.panic::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--v, 0%);
+  background: color-mix(in srgb, var(--bad) 40%, transparent);
+}
+
+.panic > * {
+  position: relative;
+}
+
+/* AUD-1 (lesson 175): both of the button's labels lie in the same cell, so the widest sets its width and holding it
+   never changes how wide it is. Only the one in the span is seen and read. */
+.panic-label {
+  display: inline-grid;
+  justify-items: start;
+}
+
+.panic-label > span,
+.panic-label::before,
+.panic-label::after {
+  grid-area: 1 / 1;
+}
+
+.panic-label::before,
+.panic-label::after {
+  visibility: hidden;
+  content: attr(data-a);
+}
+
+.panic-label::after {
+  content: attr(data-b);
+}
+
+.panic:hover {
+  border-color: var(--bad);
+}
+
+.panic.on {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: var(--accent-ink);
+}
+
+.panic.busy {
+  cursor: progress;
+}
+
+.panic.sm {
+  height: 26px;
+  padding: 0 10px 0 8px;
+  font-size: 12px;
+}
+
+.holdtip {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 6px);
+  right: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--bg-4);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.panicbar {
+  /* The usual edge is under 3:1 on the strip's red. */
+  --control-edge: var(--text-3);
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  background: var(--bad-soft);
+}
+
+.panicbar.undone {
+  background: var(--good-soft);
+}
+
+.panicbar.part {
+  background: var(--warn-soft);
+}
+
+.panicbar > .head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  font-size: 13px;
+}
+
+.panicbar .hi {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--bad);
+}
+
+.panicbar.undone .hi {
+  color: var(--good);
+}
+
+.panicbar.part .hi {
+  color: var(--warn);
+}
+
+.panicbar :is(ol, ul) {
+  margin: 0;
+  list-style: none;
+}
+
+.psteps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 18px;
+  padding: 0 14px 10px 40px;
+}
+
+.psteps.c2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.psteps.c1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pstep {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 3px 0;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.pstep > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:is(.pstep, .prow) > .st {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--bg-4);
+  color: var(--text-3);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+:is(.pstep, .prow) > .st .i {
+  width: 12px;
+  height: 12px;
+}
+
+.pstep:is(.run, .done, .back, .fail) {
+  color: var(--text);
+}
+
+.pstep.same {
+  color: var(--text-2);
+}
+
+.pstep.run > .st {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.pstep:is(.done, .back) > .st,
+.prow > .st {
+  background: var(--good-soft);
+  color: var(--good);
+}
+
+:is(.pstep, .prow).same > .st {
+  background: var(--bg-4);
+  color: var(--text-2);
+}
+
+:is(.pstep, .prow).fail > .st {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.plist {
+  display: flex;
+  flex-direction: column;
+  padding: 0 10px 10px 14px;
+}
+
+/* UX-049: the details keep to 980 px, so a step, what Undo puts back and its button read together on a wide screen. */
+.panicbar .plist {
+  box-sizing: border-box;
+  max-width: 980px;
+}
+
+.prow {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1.1fr) minmax(0, 1fr) 96px;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 0;
+  border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  font-size: 12.5px;
+}
+
+.prow.headrow {
+  padding-top: 0;
+  border-top: 0;
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+}
+
+.prow .s {
+  display: block;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.prow > :last-child {
+  justify-self: end;
+}
+
+.plist.fails .prow {
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+}
+
+.pdrop {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 8px 14px 10px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  font-size: 12.5px;
+}
+
+.pdrop .check {
+  font-weight: 600;
+}
+
+/* A long list never pushes the dashboard off the screen: it scrolls inside the bar. */
+.panicbar :is(.plist, .psteps) {
+  max-height: 45vh;
+  overflow-y: auto;
+}

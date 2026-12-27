@@ -1,0 +1,647 @@
+/* ---------- Mixer (decision 81): the Studio's page (S-64) and the Dashboard's panel (D-59), as docs/v2/mockups/mixer.html draws them ---------- */
+
+.mx-page {
+  display: flex;
+  flex-direction: column;
+}
+
+.mx-page > .banner,
+.mx-page > [role="alert"] {
+  margin-bottom: var(--space-3);
+}
+
+/* ---------- the level under a slider: the colours belong to its whole length, and it is uncovered as far as the sound goes ---------- */
+.mx-meter {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--bg-4);
+  overflow: hidden;
+}
+
+.mx-meter > i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--good) 0 70%, var(--warn) 85%, var(--bad));
+  clip-path: inset(0 100% 0 0);
+}
+
+.mx-fader {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* In a row the shared slider takes the room there is; here it is stacked on its level. */
+.mx-fader > .slider {
+  flex: none;
+  width: 100%;
+  min-width: 0;
+}
+
+.mx-quiet .mx-fader {
+  --slider-fill: var(--control-edge);
+}
+
+.mx-quiet .mx-fader > .mx-meter {
+  opacity: 0.45;
+}
+
+.mx-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn.mx-muted {
+  color: var(--bad);
+}
+
+.mx-low {
+  color: var(--info);
+}
+
+.mx-warn {
+  color: var(--warn);
+}
+
+/* ---------- Sounds: the rows, and the chosen one beside them ---------- */
+.mx-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.mx-air {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mx-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.mx-card {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-2);
+  overflow: hidden;
+}
+
+.mx-rows,
+.mx-panel-rows,
+.mx-picks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Two sides: Stream (its slider, value and mute), then Your headphones. */
+.mx-row,
+.mx-row-head {
+  display: grid;
+  grid-template-columns: 20px minmax(96px, 150px) minmax(0, 1fr) 28px var(--ctl-sm) minmax(0, 0.8fr) 28px var(--ctl-sm);
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--gap) var(--space-4);
+}
+
+.mx-row-head {
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-strong);
+}
+
+.mx-row-head > span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mx-row-head > :first-child {
+  grid-column: 3 / 6;
+}
+
+.mx-row-head > :last-child {
+  grid-column: 6 / 9;
+}
+
+.mx-row > .mx-side-icon {
+  display: none;
+  color: var(--text-3);
+}
+
+.mx-row {
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.mx-ears {
+  display: flex;
+  min-width: 0;
+}
+
+.mx-ears > .slider {
+  width: 100%;
+  min-width: 0;
+}
+
+.slider.mx-ear-slider {
+  --slider-fill: var(--info);
+}
+
+.mx-row > .mx-ears {
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--line);
+}
+
+.mx-ears.mx-silent {
+  color: var(--text-3);
+  --text: var(--text-3);
+  --text-2: var(--text-3);
+  --slider-fill: var(--control-edge);
+}
+
+.btn.mx-ear-off {
+  color: var(--text-3);
+}
+
+/* No room for both: the chosen sound goes under the list, and a sound's two sides one above the other. */
+@container page (max-width: 859px) {
+  .mx-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mx-row-head {
+    display: none;
+  }
+
+  .mx-row {
+    grid-template-columns: 20px minmax(96px, 170px) 18px minmax(0, 1fr) 28px var(--ctl-sm);
+  }
+
+  .mx-row > .mx-side-icon {
+    display: block;
+  }
+
+  .mx-row > .mx-ear-icon {
+    grid-column: 3;
+  }
+
+  .mx-row > .mx-ears {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+.mx-row:hover {
+  background: var(--bg-3);
+}
+
+.mx-row.mx-chosen {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* The name is the button that chooses the row, for the keyboard; the rest of the row does the same for a pointer. */
+.mx-name {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mx-name > b,
+.mx-name > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mx-name > b {
+  font-weight: var(--fw-strong);
+}
+
+.mx-name > span {
+  font-size: var(--fs-sm);
+}
+
+.mx-name > span:not(.mx-low, .mx-warn) {
+  color: var(--text-2);
+}
+
+.mx-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.mx-listen {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-left: auto;
+}
+
+.mx-listen > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mx-listen > .select {
+  width: 230px;
+}
+
+.mx-add > .mx-missing {
+  justify-content: flex-end;
+  width: 100%;
+  margin: 0;
+}
+
+/* A long program or microphone name is cut short; the whole of it is its tip. */
+.cmd-menu.mx-menu {
+  width: 320px;
+}
+
+.mx-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-2);
+}
+
+.mx-side-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--ctl-sm);
+  margin: 0 0 var(--space-1);
+  font-size: var(--fs-h3);
+}
+
+.mx-side-head > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mx-why {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  color: var(--warn);
+  font-size: var(--fs-label);
+}
+
+.mx-why > .i {
+  flex: none;
+  margin-top: var(--space-1);
+}
+
+.mx-label {
+  display: block;
+  margin-bottom: var(--space-1);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.mx-from {
+  margin-bottom: var(--space-2);
+}
+
+.mx-note {
+  margin: 0 0 var(--space-1);
+}
+
+.mx-picks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.mx-picks > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 34px;
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border-radius: var(--r);
+  background: var(--bg-3);
+  font-size: var(--fs-panel);
+}
+
+.mx-picks > li > .muted {
+  flex: none;
+}
+
+.mx-picks > li > .muted:last-child {
+  padding-right: var(--space-2);
+}
+
+.mx-from > .cmd-menu-wrap {
+  display: block;
+  width: fit-content;
+  margin-bottom: var(--space-2);
+}
+
+.mx-voices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.mx-voice {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--r);
+  background: var(--bg-3);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mx-voice:hover:not(:disabled) {
+  background: var(--bg-4);
+}
+
+.mx-voice.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.mx-voice:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.mx-voice > b,
+.mx-voice > span {
+  display: block;
+}
+
+.mx-voice > b {
+  font-size: var(--fs-panel);
+  font-weight: var(--fw-strong);
+}
+
+.mx-voice > span {
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+
+/* Beside its words there is no room for a slider: it goes under them, as wide as the panel. */
+.mx-side .setting.mx-stacked {
+  display: block;
+}
+
+.mx-stacked > .slider,
+.mx-duck > .slider {
+  display: block;
+  width: 100%;
+}
+
+.mx-stacked > .slider {
+  margin-top: var(--space-1);
+}
+
+.mx-side .setting.mx-joined {
+  border-bottom: 0;
+}
+
+.mx-duck {
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.mx-side-foot {
+  padding-top: var(--space-2);
+}
+
+.mx-side-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.mx-side-foot > .mx-note {
+  margin: var(--space-2) 0 0;
+}
+
+/* ---------- Fine-tune… ---------- */
+.mx-fine {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: var(--space-4);
+}
+
+.mx-fine-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 68px;
+  gap: var(--space-4);
+  align-items: center;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.mx-fine-row:last-child {
+  border-bottom: 0;
+}
+
+.mx-fine-row > div > b,
+.mx-fine-row > div > span {
+  display: block;
+}
+
+.mx-fine-row > div > b {
+  font-weight: var(--fw-strong);
+}
+
+.mx-fine-row > div > span {
+  color: var(--text-2);
+  font-size: var(--fs-label);
+}
+
+/* ---------- Scenes ---------- */
+.mx-scroll {
+  overflow-x: auto;
+}
+
+.mx-scenes {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.mx-scenes :is(th, td) {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+}
+
+.mx-scenes thead th {
+  padding-block: var(--space-3);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
+}
+
+.mx-scenes thead th.mx-on-air {
+  color: var(--accent-fg);
+}
+
+.mx-scenes tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+/* The sound's name stays while the scenes scroll past it. */
+.mx-scenes :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  max-width: 190px;
+  padding-left: var(--space-4);
+  overflow: hidden;
+  background: var(--bg-2);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mx-scenes tbody :is(th, td) {
+  height: 40px;
+  vertical-align: middle;
+}
+
+.mx-scenes .box {
+  vertical-align: middle;
+}
+
+.mx-scenes tbody th {
+  font-weight: var(--fw-strong);
+}
+
+.mx-under {
+  margin: var(--space-3) 0 0;
+}
+
+/* ---------- What OBS gets ---------- */
+.mx-output {
+  margin-top: var(--space-6);
+}
+
+.mx-output > h2 {
+  margin-bottom: var(--space-2);
+}
+
+.mx-goes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+}
+
+/* ---------- the set-up ---------- */
+.mx-setup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 640px;
+}
+
+.mx-setup > .card {
+  padding: var(--space-4);
+}
+
+.mx-setup > .card > h2 {
+  font-size: var(--fs);
+  font-weight: var(--fw-strong);
+}
+
+.mx-setup > .card > .select,
+.mx-setup > .card > .mx-meter,
+.mx-setup > .card > .mx-note {
+  margin-top: var(--space-3);
+}
+
+.mx-go {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.mx-go > .btn {
+  flex: none;
+}
+
+/* ---------- D-59 on the Dashboard ---------- */
+.mx-panel-row {
+  display: grid;
+  grid-template-columns: 34px 64px minmax(0, 1fr) 34px;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+}
+
+.mx-panel-name {
+  overflow: hidden;
+  font-size: var(--fs-panel);
+  font-weight: var(--fw-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mx-panel-row > .mx-value {
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.mx-panel-note {
+  margin: 0;
+  padding: var(--space-3);
+}
+
+.mx-panel-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.mx-panel-body > .mx-panel-foot:first-child {
+  border-top: 0;
+}

@@ -1,0 +1,376 @@
+/* ---------- Sharing a theme (decision 73: S-O43 to S-O49; the mock-up is docs/v2/mockups/theme-page.html) ---------- */
+/* S-O49: the title and the buttons stay in view, and the middle scrolls. */
+dialog.dialog.tsh {
+  --dialog-pad: 22px;
+  overflow: hidden;
+  padding: var(--dialog-pad);
+}
+
+.tsh > * {
+  flex: none;
+}
+
+/* As wide as the dialog, so the scroll bar and the focus ring are clear of what is in it. */
+dialog.dialog.tsh > .tsh-body {
+  max-width: none;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+  gap: inherit;
+  margin: 0 calc(-1 * var(--dialog-pad));
+  padding: 4px var(--dialog-pad);
+}
+
+.tsh-body:focus-visible {
+  outline-offset: -2px;
+}
+
+.tsh-inner {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+
+.tsh > .row.end {
+  flex-wrap: wrap;
+}
+
+dialog.dialog.tsh-export {
+  max-width: 740px;
+}
+
+dialog.dialog.tsh-exported {
+  max-width: 540px;
+}
+
+dialog.dialog.tsh-import {
+  max-width: 760px;
+}
+
+dialog.dialog.tsh-refused {
+  max-width: 700px;
+}
+
+dialog.dialog.tsh-hand {
+  max-width: 780px;
+}
+
+.tsh-lead {
+  margin-top: 4px;
+}
+
+/* The file's name, where it is, and its button */
+.tsh-file {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.ot-file-icon.tsh-quiet {
+  color: var(--text-2);
+}
+
+/* S-O43: a page or a file */
+.grid.tsh-kinds {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.card.pick:is(.tsh-kind, .tsh-start) {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.card.pick.tsh-kind:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.tsh-kind-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The picture of the page, at the shape it is drawn in (theme-page-picture.ts), or a sign for the file */
+.tsh-pic {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1280 / 800;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--bg-1);
+  color: var(--text-3);
+}
+
+.tsh-pic > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tsh-pic.tsh-filepic {
+  display: grid;
+  place-items: center;
+}
+
+/* A sign and a line each */
+.tsh-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: var(--fs-label);
+}
+
+.tsh-list > div {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.tsh-list > div > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tsh-list .i {
+  flex: none;
+  position: relative;
+  top: 2px;
+}
+
+/* An h3 under "Import a theme", drawn as the mock-up's section label. */
+h3.tsh-h4 {
+  font-size: var(--fs-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+}
+
+/* S-O45 and S-O48: two columns */
+.tsh-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.tsh-look {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tsh-sort {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  font-size: var(--fs-label);
+}
+
+.tsh-sort > div {
+  padding: 12px 16px;
+}
+
+.tsh-sort > div + div {
+  border-left: 1px solid var(--line-strong);
+  background: var(--bg-1);
+  color: var(--text-2);
+}
+
+.tsh-sort b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.tsh-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tsh-checks > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tsh-checks > div > span {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.tsh-checks > .wait {
+  color: var(--text-3);
+}
+
+.tsh-aside {
+  margin-left: 8px;
+}
+
+/* S-O46 and S-O48: lines of a page, by their numbers */
+.tsh-lines {
+  overflow: auto;
+  padding: 8px 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--bg-1);
+  font-family: var(--mono);
+  font-size: var(--fs-panel);
+  line-height: 22px;
+}
+
+.tsh-lines > div {
+  display: grid;
+  grid-template-columns: 44px max-content minmax(0, 1fr);
+  min-width: min-content;
+  padding-right: 16px;
+  white-space: pre;
+}
+
+.tsh-lines > div > span:first-child {
+  padding-right: 12px;
+  color: var(--text-3);
+  text-align: right;
+}
+
+.tsh-lines > .bad {
+  background: var(--bad-soft);
+  box-shadow: inset 3px 0 0 var(--bad);
+}
+
+.tsh-lines > .bad > span:first-child {
+  color: var(--bad);
+  font-weight: 800;
+}
+
+/* A long list of what a value may be is cut short, so only a long value makes the box scroll. */
+.tsh-lines i {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-left: 24px;
+  color: var(--text-3);
+}
+
+.tsh-lines .tsh-heading {
+  color: var(--info);
+  font-weight: 700;
+}
+
+.tsh-lines .tsh-comment {
+  color: var(--text-3);
+}
+
+.tsh-others > ul {
+  margin: 4px 0;
+  padding-left: 20px;
+  color: var(--text-2);
+}
+
+/* S-O47: the starting points, and a picture and font */
+.tsh-starts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.card.pick.tsh-start {
+  padding: 8px;
+  font-size: var(--fs-label);
+}
+
+/* The alert is drawn larger than on a stage, or it can't be read at this size. */
+.tsh-start .ovs-alert {
+  scale: 1.4;
+  transform-origin: 50% 0;
+}
+
+.tsh-own {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.tsh-own-file {
+  overflow-wrap: anywhere;
+}
+
+.tsh-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--info);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tsh-link:hover {
+  text-decoration: underline;
+}
+
+/* S-O48: three steps */
+.tsh-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: tsh-step;
+}
+
+.tsh-steps > li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  counter-increment: tsh-step;
+}
+
+.tsh-steps > li::before {
+  content: counter(tsh-step);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+  font-size: var(--fs-panel);
+  font-weight: 700;
+}
+
+.tsh-steps span {
+  display: block;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+}
+
+/* S-O49: 720 × 512, the smallest window with text at 125% */
+@media (max-width: 800px) {
+  dialog.dialog.tsh {
+    width: calc(100% - 40px);
+    max-height: calc(100% - 28px);
+  }
+
+  .tsh-two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* A short window: the file's name is in view under the picture. */
+@media (max-height: 600px) {
+  .tsh-exported .tsh-pic {
+    width: min(100%, 60vh);
+    margin: 0 auto;
+  }
+}
+/* ---------- end of Sharing a theme ---------- */

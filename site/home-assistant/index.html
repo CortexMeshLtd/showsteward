@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <!--
+    ShowSteward's client_id for signing in with Home Assistant (S-54, decision record 63, research 19).
+    Home Assistant fetches this page when somebody signs in to it from ShowSteward, and reads the
+    redirect_uri link below from its first 10 KB: that is where it may send the browser back to, the
+    ShowSteward app on the same computer. Home Assistant 2026.10.1 and newer let a loopback address like
+    this one take any port when the sign-in uses PKCE (RFC 8252), and ShowSteward always does.
+    Keep the link tag near the top, and don't change its address without changing HA_RETURN_PATH in
+    packages/protocol/src/lights.ts: every sign-in would be refused.
+  -->
+  <link rel="redirect_uri" href="http://127.0.0.1/home-assistant/signed-in">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>ShowSteward and Home Assistant</title>
+  <link rel="icon" href="../img/icon-32.png" sizes="32x32" type="image/png">
+  <style>
+    @font-face {
+      font-family: "Instrument Sans";
+      src: url("../fonts/instrument-sans-latin-wght.woff2") format("woff2");
+      font-weight: 400 700;
+      font-display: swap;
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #150b33;
+      color: #f2eff7;
+      font: 17px/1.55 "Instrument Sans", system-ui, sans-serif;
+    }
+    main {
+      max-width: 34rem;
+      padding: 2rem;
+    }
+    h1 {
+      font-size: 1.6rem;
+      margin: 0 0 0.75rem;
+    }
+    p {
+      margin: 0 0 0.9rem;
+      color: #c9c2d9;
+    }
+    a {
+      color: #b9a6ff;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>ShowSteward and Home Assistant</h1>
+    <p>This page is how your Home Assistant knows ShowSteward when you sign in to it from ShowSteward's Home Assistant page. Your Home Assistant reads it, and sends you back to ShowSteward on your own computer.</p>
+    <p>You sign in on Home Assistant's own page: ShowSteward never sees your name or password. All this website learns is that a Home Assistant fetched this page, from its internet address, as with any visit. Your sign-in never comes here: Home Assistant sends you straight back to your own computer.</p>
+    <p>To sign ShowSteward out, press Disconnect on its Home Assistant page, or remove it under your profile's Security tab in Home Assistant.</p>
+    <p><a href="../">ShowSteward</a> is a free desktop app for streamers. It isn't made by the Home Assistant project.</p>
+  </main>
+</body>
+</html>

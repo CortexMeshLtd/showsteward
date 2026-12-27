@@ -1,0 +1,526 @@
+/* ---------- S-21 Decks: the web deck, pairing by QR, paired devices (M11) ---------- */
+.dk-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.dk-page > .content-head {
+  margin-bottom: 0;
+}
+
+/* The web deck card's heading, beside its own switch: a section heading's size (UX-099). */
+.dk-web h2 {
+  font-size: var(--fs-section);
+}
+
+.dk-pair {
+  gap: 24px;
+  margin-top: 14px;
+}
+
+.dk-qr-col {
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+/* The QR stays black on white in both themes, with its quiet zone, so any camera reads it. */
+.dk-qr {
+  display: block;
+  width: 168px;
+  height: 168px;
+  flex: none;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.dk-qr-wait {
+  background: var(--bg-3);
+}
+
+.dk-pair-text {
+  gap: 10px;
+  min-width: 0;
+}
+
+.dk-pair-text h3,
+.dk-pair-text p {
+  margin: 0;
+}
+
+.dk-typed {
+  letter-spacing: 0.08em;
+  color: var(--text);
+}
+
+.dk-off {
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.dk-device .s {
+  overflow-wrap: anywhere;
+}
+
+.dk-foot {
+  margin: var(--space-1) 0 0;
+}
+
+.dk-scopes {
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+/* The phone asking to pair: its check code, large, to compare with the phone's. */
+.dk-allow .dk-allow-icon {
+  width: 32px;
+  height: 32px;
+  color: var(--accent-fg);
+}
+
+.dk-check {
+  display: inline-block;
+  font-size: 30px;
+  letter-spacing: 0.2em;
+  padding: 6px 14px;
+  border-radius: var(--r-sm);
+  background: var(--bg-3);
+  color: var(--text);
+}
+
+/* ---------- S-22 Deck layout editor ---------- */
+/* The editor spans the page, so its footer's buttons line up with the page's right edge (UX-035). */
+.dke-page {
+  display: flex;
+  flex-direction: column;
+  --editor-w: 100%;
+}
+
+.deck-edit {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr) 290px;
+  gap: 20px;
+  align-items: start;
+}
+
+.dke-search {
+  padding: 8px;
+}
+
+.dke-action-list {
+  max-height: calc(100vh - 290px);
+  min-height: 240px;
+  overflow-y: auto;
+}
+
+.dke-group-h {
+  background: var(--bg-1);
+  min-height: 0;
+  margin: 0;
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+}
+
+.dke-action {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: grab;
+}
+
+.dke-action:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.dke-note {
+  padding: 8px 12px;
+  margin: 0;
+}
+
+.dke-preview {
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.dke-tabs {
+  align-self: stretch;
+  padding: 0;
+}
+
+.dke-swipe {
+  align-self: center;
+}
+
+.dke-add-page {
+  align-self: stretch;
+  gap: 8px;
+}
+
+.dke-phone {
+  width: 320px;
+  max-width: 100%;
+  border: 10px solid #000;
+  border-radius: 34px;
+  overflow: hidden;
+  background: var(--bg-1);
+  box-shadow: var(--shadow);
+}
+
+.dke-phone.tablet {
+  width: 100%;
+  max-width: 560px;
+  border-radius: 24px;
+}
+
+.dke-top {
+  padding: 10px 14px 0;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dke-phone .dk-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr;
+  gap: 10px;
+  padding: 12px 12px 0;
+}
+
+.dke-phone .deck-grid {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+
+.dke-phone .deck-grid > * {
+  min-width: 0;
+  text-align: center;
+}
+
+.dke-phone .key-btn {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 14px;
+  background: var(--bg-3);
+  border: 1px solid var(--line-strong);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font: 600 11.5px / 1.25 var(--font);
+  color: var(--text-2);
+  cursor: pointer;
+  text-align: center;
+  padding: 4px;
+}
+
+.dke-phone .key-btn .i {
+  width: 26px;
+  height: 26px;
+  color: var(--text);
+}
+
+.dke-phone .key-label {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.dke-phone .key-btn small {
+  font-size: 10px;
+  opacity: 0.85;
+  margin-top: -4px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dke-phone .key-btn.empty {
+  border-style: dashed;
+  background: none;
+  color: var(--text-3);
+}
+
+.dke-phone .key-btn.empty .i {
+  color: var(--text-3);
+}
+
+.dke-phone .key-btn.c-pink {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+}
+.dke-phone .key-btn.c-pink .i {
+  color: var(--accent-fg);
+}
+.dke-phone .key-btn.c-cyan {
+  border-color: color-mix(in srgb, var(--info) 45%, var(--line-strong));
+}
+.dke-phone .key-btn.c-cyan .i {
+  color: var(--info);
+}
+.dke-phone .key-btn.c-amber {
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--line-strong));
+}
+.dke-phone .key-btn.c-amber .i {
+  color: var(--warn);
+}
+.dke-phone .key-btn.c-green {
+  border-color: color-mix(in srgb, var(--good) 45%, var(--line-strong));
+}
+.dke-phone .key-btn.c-green .i {
+  color: var(--good);
+}
+
+.dke-phone .key-btn.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+.dke-phone .key-btn.on .i {
+  color: var(--accent-fg);
+}
+
+.dke-phone .key-btn.warn {
+  background: var(--warn-soft);
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.dke-phone .key-btn.warn .i {
+  color: var(--warn);
+}
+
+/* The place being edited. */
+.dke-phone .key-btn.sel {
+  outline: 2px solid var(--info);
+  outline-offset: 2px;
+}
+
+.dke-phone .key-btn:focus-visible {
+  outline: 2px solid var(--info);
+  outline-offset: 2px;
+}
+
+.dke-sliders,
+.dke-music {
+  gap: 10px;
+  padding: 0 12px 16px;
+}
+
+.dke-music {
+  padding-top: 14px;
+}
+
+.dke-music p {
+  margin: 0;
+}
+
+.dke-art {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-sm);
+  background: var(--bg-3);
+}
+
+.dke-transport {
+  justify-content: center;
+  gap: 28px;
+}
+
+.dke-phone .tslider {
+  position: relative;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--bg-3);
+  border: 1px solid var(--line-strong);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  font-weight: 600;
+}
+
+.dke-phone .tslider::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--v, 50%);
+  background: var(--accent-soft);
+  border-right: 3px solid var(--accent);
+}
+
+.dke-phone .tslider > * {
+  position: relative;
+}
+
+.dke-columns {
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.dke-does {
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--bg-3);
+  overflow-wrap: anywhere;
+}
+
+.dke-icons {
+  gap: 6px;
+}
+
+.dke-colours {
+  gap: 8px;
+}
+
+/* 28 px round swatches, a full target (UX-102). */
+.dke-colours > .sw {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  padding: 0;
+}
+
+.sw.c-plain {
+  background: var(--bg-4);
+}
+.sw.c-pink {
+  background: var(--accent);
+}
+.sw.c-cyan {
+  background: var(--info);
+}
+.sw.c-amber {
+  background: var(--warn);
+}
+.sw.c-green {
+  background: var(--good);
+}
+
+.dke-colours > .sw:focus-visible {
+  outline: 2px solid var(--info);
+  outline-offset: 2px;
+}
+
+.dke-saved {
+  gap: 10px;
+}
+
+.dke-warn {
+  color: var(--warn);
+}
+
+.dke-inspector .setting {
+  padding-bottom: 0;
+}
+
+/*
+ * By the page's width, not the window's (UX-002). In portrait and any window under about 1,300 px (UX-029, UX-151):
+ * the Actions list stays on the left with its own scroll, the height of the window, and the chosen button's or the
+ * page's settings sit in the middle column straight under the preview. The second row takes what the Actions list
+ * needs beyond the preview, so the settings stay right under it.
+ */
+@container page (max-width: 1199px) {
+  .deck-edit {
+    grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      "actions preview"
+      "actions inspector";
+    column-gap: var(--space-4);
+    row-gap: var(--space-4);
+  }
+
+  .deck-edit > .dke-actions {
+    grid-area: actions;
+    position: sticky;
+    top: 0;
+  }
+
+  .deck-edit > .dke-preview {
+    grid-area: preview;
+  }
+
+  .deck-edit > .dke-inspector {
+    grid-area: inspector;
+    align-self: start;
+    width: 100%;
+    max-width: 560px;
+    justify-self: center;
+  }
+
+  .dke-swipe {
+    display: none;
+  }
+}
+
+/* The smallest windows: one column, the preview first, then its settings, then the Actions list with its own scroll. */
+@container page (max-width: 599px) {
+  .deck-edit {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    grid-template-areas:
+      "preview"
+      "inspector"
+      "actions";
+  }
+
+  .deck-edit > .dke-actions {
+    position: static;
+  }
+
+  .deck-edit .dke-action-list {
+    max-height: 50vh;
+  }
+}
+
+/* The page tabs scroll sideways, with arrows, when they don't fit (UX-151); the page itself never does. */
+.tabs.dke-tabbar {
+  align-items: center;
+  align-self: stretch;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.dke-tabbar > .dke-tabs {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.dke-tabbar > .dke-tabs > button {
+  flex: none;
+}
+
+.tabs.dke-tabbar > .dke-tab-arrow {
+  flex: none;
+  padding: 0 var(--space-1);
+}
+
+/* A slider button spans the row, as the deck draws it. */
+.dke-phone .key-btn.wide {
+  grid-column: 1 / -1;
+  aspect-ratio: auto;
+  height: 44px;
+  flex-direction: row;
+  justify-content: flex-start;
+  padding: 0 14px;
+}

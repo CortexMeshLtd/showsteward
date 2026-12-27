@@ -1,0 +1,157 @@
+/* ---------- The Chatters list (D-10) and the Chatters, Ads and Stream info panels (D-24-panels) ---------- */
+/* The list as the Chatters drawer and the Chatters panel draw it (chat/chatters-list.tsx). */
+.chatters-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+}
+
+/* Ads and Stream info: their figures side by side as tiles, one to a row (label and value) in a narrow panel (lesson 188). */
+.ads-panel {
+  container: ads-panel / inline-size;
+}
+
+.sinfo-panel {
+  container: sinfo-panel / inline-size;
+}
+
+.ads-panel-body,
+.sinfo-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--pad);
+}
+
+.ads-panel-figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.sinfo-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.ads-panel-figure,
+.sinfo-fact {
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-sm);
+  background: var(--bg-3);
+}
+
+.ads-panel-figure dt,
+.sinfo-fact dt {
+  font-size: var(--fs-xs);
+}
+
+.ads-panel-figure dd,
+.sinfo-fact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ads-panel-figure b,
+.sinfo-fact b {
+  font-size: var(--fs-section);
+}
+
+.ads-panel .num,
+.sinfo-panel .num {
+  font-variant-numeric: tabular-nums;
+}
+
+.ads-panel-run {
+  gap: var(--space-2);
+}
+
+.ads-panel > .ads-panel-note,
+.sinfo-note {
+  margin: 0;
+  padding: var(--space-3) var(--pad);
+}
+
+.ads-panel-ask {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--pad);
+}
+
+.sinfo-title {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: var(--fw-heading);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.sinfo-title.muted {
+  font-weight: 400;
+}
+
+@container ads-panel (max-width: 559.98px) {
+  .ads-panel-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container ads-panel (max-width: 379.98px) {
+  .ads-panel-figures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container sinfo-panel (max-width: 379.98px) {
+  .sinfo-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container ads-panel (max-width: 379.98px) {
+  .ads-panel-figure {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--space-3);
+    padding: 0;
+    background: none;
+  }
+
+  .ads-panel-figure dt,
+  .ads-panel-figure b {
+    font-size: inherit;
+  }
+
+  .ads-panel-figure dd {
+    text-align: right;
+  }
+}
+
+@container sinfo-panel (max-width: 379.98px) {
+  .sinfo-fact {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--space-3);
+    padding: 0;
+    background: none;
+  }
+
+  .sinfo-fact dt,
+  .sinfo-fact b {
+    font-size: inherit;
+  }
+
+  .sinfo-fact dd {
+    text-align: right;
+  }
+}
+/* ---------- end of the Chatters list and the D-24-panels ---------- */

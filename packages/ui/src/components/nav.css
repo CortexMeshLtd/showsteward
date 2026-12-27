@@ -1,0 +1,229 @@
+/*
+ * Navigation: the dashboard's slim icon rail, the Studio's grouped sidebar, and tabs.
+ * The current item is marked with aria-current="page" (mock-up: .on). Items for screens that
+ * do not exist yet use aria-disabled="true" so they stay discoverable by keyboard.
+ */
+
+/* ---------- rail ---------- */
+.rail {
+  width: var(--rail-w);
+  flex: none;
+  background: var(--bg-0);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 0;
+  gap: 4px;
+  overflow-y: auto;
+}
+
+.rail > ul {
+  display: contents;
+}
+
+.rail li {
+  list-style: none;
+  display: contents;
+}
+
+.rail-item {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: var(--r);
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  position: relative;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.rail-item:hover,
+.rail-item[data-preview="hover"] {
+  background: var(--bg-3);
+  color: var(--text);
+}
+
+.rail-item.on,
+.rail-item[aria-current="page"] {
+  color: var(--accent-fg);
+  background: var(--accent-soft);
+}
+
+.rail-item[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.rail-item[aria-disabled="true"]:hover {
+  background: none;
+  color: var(--text-3);
+}
+
+/* attention dot (an update is ready, something needs a look) */
+.rail-item > .pip {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+/* ---------- sidebar ---------- */
+.sidebar {
+  width: var(--sidebar-w);
+  flex: none;
+  background: var(--bg-0);
+  border-right: 1px solid var(--line);
+  padding: 12px 8px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar > h4 {
+  padding: 14px 10px 6px;
+}
+
+.sidebar > h4:first-child {
+  padding-top: 4px;
+}
+
+.sidebar ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: var(--r);
+  color: var(--text-2);
+  font-weight: var(--fw-strong);
+  font-size: var(--fs-nav);
+  cursor: pointer;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  width: 100%;
+  text-align: left;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.nav-item:hover,
+.nav-item[data-preview="hover"] {
+  background: var(--bg-3);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.nav-item.on,
+.nav-item[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+.nav-item[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.nav-item[aria-disabled="true"]:hover {
+  background: none;
+  color: var(--text-2);
+}
+
+.nav-item > .chip {
+  margin-left: auto;
+  height: 18px;
+  font-size: 10.5px;
+  padding: 0 6px;
+}
+
+.nav-item > .ext {
+  margin-left: auto;
+  color: var(--text-3);
+}
+
+/* ---------- tabs ---------- */
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  padding: 0 var(--pad);
+  flex: none;
+  overflow-x: auto;
+  /* Never a vertical scroll bar: overflow-x alone makes the row scroll both ways, and the 38 px tabs
+     come out a pixel taller than the row on some screens (S-A01, S-A03), which drew a scroll bar at
+     its end in the real window. Headless screenshots hide scroll bars, so only the window showed it. */
+  overflow-y: hidden;
+}
+
+.tabs > button,
+.tabs > [role="tablist"] > button {
+  height: 38px;
+  padding: 0 12px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--text-2);
+  font: var(--fw-strong) var(--fs-nav) var(--font);
+  cursor: pointer;
+  margin-bottom: -1px;
+  white-space: nowrap;
+  transition:
+    color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+
+.tabs > button:hover,
+.tabs > [role="tablist"] > button:hover {
+  color: var(--text);
+}
+
+.tabs > button:focus-visible,
+.tabs > [role="tablist"] > button:focus-visible {
+  outline-offset: -4px;
+}
+
+.tabs > button.on,
+.tabs > button[aria-selected="true"],
+.tabs > [role="tablist"] > button[aria-selected="true"] {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.tabs > button:disabled,
+.tabs > [role="tablist"] > button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* a tab list that shares its row with other controls (S-A01: Assets at the end of the tabs) */
+.tabs > [role="tablist"] {
+  display: flex;
+  gap: 4px;
+}
+
+[role="tabpanel"]:focus-visible {
+  outline-offset: -2px;
+}

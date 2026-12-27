@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Let viewers play sounds · ShowSteward guides</title>
+  <meta name="description" content="Let viewers play sounds from Twitch chat with ShowSteward, share a list of them, charge points or a channel point reward, and read messages aloud.">
+  <link rel="canonical" href="https://showsteward.com/guides/sounds/">
+  <meta name="theme-color" content="#150B33">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ShowSteward">
+  <meta property="og:title" content="Let viewers play sounds · ShowSteward guides">
+  <meta property="og:description" content="Let viewers play sounds from Twitch chat with ShowSteward, share a list of them, charge points or a channel point reward, and read messages aloud.">
+  <meta property="og:url" content="https://showsteward.com/guides/sounds/">
+  <meta property="og:image" content="https://showsteward.com/img/share/guides.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The ShowSteward director's chair beside the words: guides.">
+  <meta property="og:locale" content="en_GB">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../../img/icon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="../../img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../../img/icon-256.png">
+  <link rel="preload" href="../../fonts/fraunces-latin-full.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../../fonts/instrument-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../styles.css">
+  <script src="../../main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="beam" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="../../">
+      <img src="../../img/icon.svg" width="40" height="40" alt="">
+      <span>ShowSteward</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>
+      <span class="nav-toggle-lines" aria-hidden="true"><span></span><span></span></span> Menu
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Site">
+      <ul role="list">
+        <li><a href="../../features/">Features</a></li>
+        <li><a href="../../mixer/">Mixer</a></li>
+        <li><a href="../../alerts/">Alerts</a></li>
+        <li><a href="../../chat/">Chat</a></li>
+        <li><a href="../../mod-view/">Mod view</a></li>
+        <li><a href="../../viewers/">Viewers</a></li>
+        <li><a href="../../show/">Your show</a></li>
+        <li><a href="../../obs/">OBS and music</a></li>
+        <li><a href="../../automation/">Automation</a></li>
+        <li><a href="../../assistants/">AI</a></li>
+        <li><a href="../../questions/">Questions</a></li>
+        <li class="nav-download"><a href="../../download/">Download</a></li>
+      </ul>
+    </nav>
+  </header>
+
+<main id="main" class="page">
+    <div class="page-head">
+      <h1><span class="lead-in">ShowSteward guides</span> Let viewers play sounds</h1>
+      <p class="lede">Viewers type a name such as #airhorn in chat, and the sound plays on your stream.</p>
+      <nav class="toc" aria-label="On this page">
+        <ul role="list">
+          <li><a href="#add">Add sounds</a></li>
+          <li><a href="#list">Give viewers the list</a></li>
+          <li><a href="#price">Ask for points or a reward</a></li>
+          <li><a href="#read-aloud">Read messages aloud</a></li>
+        </ul>
+      </nav>
+    </div>
+
+    <div class="prose">
+      <p>You need <a href="../#twitch">Twitch connected</a> and <a href="../#overlay">the overlay in OBS</a>.</p>
+
+      <h2 id="add">Add sounds</h2>
+      <ol class="steps">
+        <li>On the dashboard, press the cog at the bottom left to open the Studio. Choose <b>Sounds</b> under Stream. If it is not in the menu, press <b>Add features</b> at the foot of the menu and switch <b>Sounds</b> on.</li>
+        <li>Make sure <b>Sounds on</b> is switched on.</li>
+        <li>Press <b>Add the starter sounds</b>. Listen, tick the ones you like, then press the button at the bottom, such as <b>Add 9 sounds</b>. They are free to play.</li>
+        <li>For your own, press <b>Add a sound</b> and choose a file. Drag to choose the part that plays, give it a <b>Name</b>, and press <b>Add</b>.</li>
+        <li>Press <b>Test</b> beside a sound. It plays in OBS.</li>
+      </ol>
+      <p>Viewers play it by starting a chat message with its name, such as <code>#airhorn</code>. <b>Wait between plays</b> stops one sound being played over and over.</p>
+      <p class="note">At first, viewers can only play sounds while you are live. To try it from chat before then, open the <b>Settings</b> tab and switch off <b>Only while I'm live</b>.</p>
+      <p>A sound can also be a short video. Its picture shows only if the layout on air has the <b>Sounds</b> widget: add it with <b>Add widget</b> in Overlay layouts.</p>
+      <figure class="shot">
+        <div class="frame"><img src="../../img/shots/sounds-800.webp" srcset="../../img/shots/sounds-800.webp 800w, ../../img/shots/sounds-1600.webp 1600w" sizes="(max-width: 48rem) 100vw, 42rem" width="1600" height="900" loading="lazy" decoding="async" alt="The Sounds page in the Studio, with Add the starter sounds, Add a sound and the switch for Sounds at the top, and filters for videos, rewards, prices and sounds that are off. Starter sounds from #airhorn to #ta-da are listed, each switched on, with a play button, its length, a 30 second wait, Free in chat, no channel point reward, its plays, and Test and Edit buttons."></div>
+        <figcaption>The Sounds page. Development build, sample data.</figcaption>
+      </figure>
+
+      <h2 id="list">Give viewers the list</h2>
+      <ol class="steps">
+        <li>In Sounds, open the <b>Settings</b> tab.</li>
+        <li>Switch on <b>A page listing your sounds</b>. Its address appears, with <b>Copy</b> and <b>Open</b>.</li>
+        <li>Type <code>#sounds</code> in chat. The reply is the link.</li>
+      </ol>
+      <p>The page lists the sounds that are on, free, and played from chat. While it is switched on, your channel's name and those sounds' names and waits are kept on ShowSteward's server, so that viewers can open it. The sounds themselves are stored locally on your computer, and we have no access to them.</p>
+
+      <h2 id="price">Ask for points or a reward</h2>
+      <p>Open a sound to change these. You can use either or both.</p>
+      <ul>
+        <li><b>Costs points</b> takes viewer points, which people earn by watching and chatting. <a href="../giveaways/#points">Viewer points</a> must be on.</li>
+        <li><b>A channel point reward for it</b> makes a reward on Twitch. Type its name and cost, then press <b>Done</b>. The sound says <b>On Twitch</b> when it is ready. Twitch gives channel points to Affiliates and Partners only.</li>
+      </ul>
+      <p>If a sound cannot play, the viewer's channel points are given back.</p>
+
+      <h2 id="read-aloud">Read messages aloud</h2>
+      <p>Nothing is read until you choose what should be.</p>
+      <ol class="steps">
+        <li>Choose <b>Read aloud</b> under Stream and pick a voice. <b>Test</b> plays it to you.</li>
+        <li>To read a kind of alert, such as cheers, open it in <b>Alerts</b> and switch on <b>Read aloud</b>. You can set a smallest amount.</li>
+        <li>To let viewers use a command, <a href="../#command">make one</a> such as <code>!tts</code>, press <b>Add a step</b> and choose <b>Read aloud</b>.</li>
+      </ol>
+      <p>Links are left out and your blocked words are never read. To stop a message part way through, press <b>Skip</b> on the dashboard.</p>
+
+      <p>Next: <a href="../giveaways/">run a giveaway</a>, or <a href="../chat-safety/">keep chat safe</a>. <a href="../">All guides</a>.</p>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-wave" aria-hidden="true"><span></span><span></span></div>
+    <div class="foot-inner">
+      <div class="foot-lead">
+        <p class="foot-status"><strong>ShowSteward for Windows and Mac</strong> Coming soon</p>
+        <p class="foot-small">ShowSteward is not released yet. These pages describe its first release.</p>
+      </div>
+      <nav class="foot-links" aria-label="More about ShowSteward">
+        <div>
+          <p class="foot-head">What it does</p>
+          <ul role="list">
+            <li><a href="../../features/">Every feature</a></li>
+            <li><a href="../../alerts/">Alerts</a></li>
+            <li><a href="../../chat/">Chat and commands</a></li>
+            <li><a href="../../mod-view/">The mod view</a></li>
+            <li><a href="../../viewers/">Viewers and games</a></li>
+            <li><a href="../../show/">Running the show</a></li>
+            <li><a href="../../obs/">OBS and music</a></li>
+            <li><a href="../../mixer/">The mixer</a></li>
+            <li><a href="../../automation/">Rules, lights and buttons</a></li>
+            <li><a href="../../assistants/">AI assistants</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Help</p>
+          <ul role="list">
+            <li><a href="../../questions/">Questions</a></li>
+            <li><a href="../../guides/">Guides</a></li>
+            <li><a href="../../report/">Report a problem</a></li>
+            <li><a href="../../whats-new/">What's new</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Small print</p>
+          <ul role="list">
+            <li><a href="../../download/">Download</a></li>
+            <li><a href="../../licence/">Licence</a></li>
+            <li><a href="../../song-licences/">Song and sound licences</a></li>
+            <li><a href="../../privacy/">Privacy</a></li>
+            <li><a href="https://ko-fi.com/comedymonkey" rel="noopener">Ko-fi</a></li>
+          </ul>
+        </div>
+      </nav>
+      <p class="foot-small foot-base">ShowSteward is an independent project by Cortex Mesh Ltd. It is not affiliated with Twitch, OBS, Discord, Philips Hue, Signify, Home Assistant, Elgato, Logitech, Ko-fi, StreamElements, DonorDrive, Streamlabs, Patreon, Fourthwall, Tiltify, Plex, Epidemic Sound, Firebot, Anthropic or any other maker of AI assistants.</p>
+    </div>
+  </footer>
+</body>
+</html>

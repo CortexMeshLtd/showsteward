@@ -1,0 +1,61 @@
+/* ---------- Command packs: S-12 "Add from a pack" and the setup wizard's W-10 (commands/command-packs.tsx) ---------- */
+.pack-card .grow > b,
+.pack-card .grow > .small {
+  display: block;
+}
+.pack-card.is-full {
+  cursor: default;
+}
+.pack-card.is-full:hover {
+  border-color: var(--line);
+  background: var(--bg-2);
+}
+.pack-chips {
+  gap: 6px;
+  margin-top: 10px;
+}
+.pack-there {
+  color: var(--text-3);
+}
+.pack-there-line {
+  display: block;
+  margin-top: 8px;
+}
+.card.pick.pack-import {
+  border-style: dashed;
+}
+/* The live region for problems takes no room while it is empty. */
+.pack-dialog > [role="alert"]:empty {
+  margin-top: -14px;
+}
+/* Command pack files (commands/pack-file.tsx): Import a pack file's contents, and Export a pack. */
+.pack-file-dialog > [role="alert"]:empty {
+  margin-top: -14px;
+}
+.pack-file-from {
+  gap: 10px;
+}
+.pack-file-note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pack-file-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.pack-file-cmd {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+.pack-file-cmd.is-taken {
+  background: var(--bg-2);
+}
+.pack-file-warn {
+  color: var(--warn);
+}

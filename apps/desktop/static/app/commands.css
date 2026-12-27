@@ -1,0 +1,1329 @@
+/* ---------- Commands screens: mock-ups S-12 (list), S-13 (editor) and S-16 (Automation) ---------- */
+/* Sizes and spacing are the mock-up's (docs/v2/mockups/studio.html, its page-local styles). */
+
+/* The page box (decision 62, UX-005) sets the width of the lists; the editors set their own (.cmd-editor). */
+
+.cmd-host[data-stale="true"] .cmd-table,
+.cmd-page[data-stale="true"] .cmd-table {
+  opacity: 0.6;
+}
+
+/* Parts of a mock-up whose feature is not built yet: visible, focusable, inert (commands-ui later()). */
+.seg > button.is-later,
+.box.is-later,
+.switch.is-later,
+.var.is-later,
+.btn.is-later {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cmd-page .error,
+.cmd-editor .error {
+  display: block;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-strong);
+  color: var(--bad);
+}
+
+/* list (S-12) */
+.cmd-toolbar {
+  margin-bottom: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.cmd-toolbar > .search {
+  min-width: 200px;
+}
+
+.cmd-col-on {
+  width: 54px;
+}
+
+.cmd-table td > .switch {
+  display: block;
+}
+
+.cmd-table a.cmd-name {
+  color: inherit;
+}
+
+.cmd-table .i.sm {
+  vertical-align: -2px;
+}
+
+.cmd-row-actions {
+  flex-wrap: nowrap;
+}
+
+.cmd-uses,
+.cmd-cooldown {
+  white-space: nowrap;
+}
+
+.cmd-foot {
+  margin-top: var(--space-3);
+}
+
+/* Command groups (mock-up #S-12-groups): a heading row for each group, then "Not in a group". */
+.cmd-group-row > td {
+  background: var(--bg-3);
+}
+
+.cmd-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.cmd-group-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cmd-group-row.is-off .cmd-group-title,
+.cmd-group-row.is-off :is(.cmd-who, .cmd-cooldown) {
+  color: var(--text-3);
+}
+
+.cmd-group-off {
+  flex: none;
+}
+
+.cmd-from-group {
+  font-size: var(--fs-sm);
+}
+
+.cmd-group-ticks {
+  gap: var(--space-1);
+  max-height: 180px;
+  overflow: auto;
+}
+
+.cmd-group-tick {
+  gap: var(--space-2);
+}
+
+.cmd-group-members {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.cmd-group-members > legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font-weight: var(--fw-strong);
+}
+
+.cmd-group-name {
+  max-width: 320px;
+}
+
+/* S-13 "Group" (mock-up #S-13-groups): first in When it runs, across the card. */
+.cmd-when-group {
+  grid-column: 1 / -1;
+  gap: var(--space-2);
+}
+
+.cmd-use-group {
+  gap: var(--space-2);
+  min-height: var(--ctl);
+  cursor: pointer;
+}
+
+/*
+ * UX-015 (docs/v2/audit/mockups/commands-list.html): the list and the Built in table fit their
+ * panel at every size. Fixed columns, so one long name can't widen the table past the panel that
+ * hides what spills; one line a cell, cut with "…" (whole in the cell's title); Test and Edit in
+ * a column of their own, always whole. The list uses the page's width (only the list: the editors
+ * keep 1,040 px, and Phase 2's page widths may replace this).
+ */
+.cmd-host:has(> .cmd-list-page),
+.cmd-page.cmd-list-page {
+  max-width: none;
+}
+
+.cmd-list-page {
+  container: cmd-list / inline-size;
+}
+
+.cmd-list {
+  table-layout: fixed;
+}
+
+.cmd-list th,
+.cmd-list td {
+  height: 48px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.cmd-list .cmd-col-on {
+  width: 64px;
+}
+
+.cmd-list .cmd-col-name {
+  width: 300px;
+}
+
+.cmd-list .cmd-col-cost {
+  width: 110px;
+}
+
+.cmd-list .cmd-col-who {
+  width: 130px;
+}
+
+.cmd-list .cmd-col-cooldown {
+  width: 140px;
+}
+
+.cmd-list .cmd-col-uses {
+  width: 72px;
+}
+
+.cmd-list .cmd-col-acts {
+  width: 156px;
+}
+
+.cmd-list .bi-col-who {
+  width: 186px;
+}
+
+.cmd-list .bi-col-acts {
+  width: 120px;
+}
+
+.cmd-list :is(.cmd-cost, .cmd-who, .cmd-cooldown, .cmd-uses) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cmd-list .bi-who {
+  max-width: 100%;
+}
+
+/* The name and its other names on one line. */
+.cmd-nm {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.cmd-nm > .cmd-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cmd-nm > .cmd-als {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cmd-does-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.cmd-does-line > :is(.thumb, .i) {
+  flex: none;
+}
+
+.cmd-cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Who and the cooldown, shown only when their columns have folded away. */
+.cmd-sub {
+  display: none;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+
+.cmd-sub-cost {
+  display: none;
+}
+
+/* UX-056: "Built in" by !commands, a step count in bold, the sort's "(none yet: A to Z)". */
+.cmd-nm > .cmd-builtin {
+  flex: none;
+  align-self: center;
+}
+
+.cmd-steps {
+  font-weight: var(--fw-strong);
+}
+
+.cmd-sort-note {
+  font-weight: normal;
+}
+
+/* The filters are tabs; in a narrow page, the same choice as a drop-down. */
+.cmd-filter-pick {
+  display: none;
+  width: auto;
+}
+
+.cmd-test > .i {
+  display: none;
+}
+
+/* Just above the fold, the name gives "What it does" some of its room. */
+@container cmd-list (max-width: 1399.98px) {
+  .cmd-list .cmd-col-name {
+    width: 220px;
+  }
+}
+
+/* Under 1,100 px of page: who and the cooldown fold under "What it does", Uses leaves the row. */
+@container cmd-list (max-width: 1099.98px) {
+  .cmd-list th,
+  .cmd-list td {
+    height: 56px;
+  }
+
+  .cmd-list .cmd-col-on {
+    width: 56px;
+  }
+
+  .cmd-list .cmd-col-name {
+    width: 196px;
+  }
+
+  .cmd-list .cmd-col-cost {
+    width: 96px;
+  }
+
+  .cmd-list .cmd-col-acts {
+    width: 128px;
+  }
+
+  .cmd-list :is(.cmd-col-who, .cmd-who, .cmd-col-cooldown, .cmd-cooldown, .cmd-col-uses, .cmd-uses) {
+    display: none;
+  }
+
+  .cmd-list .cmd-sub {
+    display: block;
+  }
+
+  .cmd-toolbar > .cmd-filter-tabs {
+    display: none;
+  }
+
+  .cmd-toolbar > .cmd-filter-pick {
+    display: block;
+  }
+
+  /* Other names under the name, cut with "…". */
+  .cmd-list .cmd-nm {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+  }
+
+  .cmd-list .cmd-nm > :is(.cmd-name, .cmd-als) {
+    display: block;
+  }
+
+  .cmd-list .cmd-nm > .cmd-builtin {
+    align-self: flex-start;
+  }
+}
+
+/* Under 700 px: Costs folds under too, and Test is its play icon. */
+@container cmd-list (max-width: 699.98px) {
+  .cmd-list .cmd-col-name {
+    width: 150px;
+  }
+
+  .cmd-list .cmd-col-acts {
+    width: 104px;
+  }
+
+  .cmd-list .bi-col-who {
+    width: 150px;
+  }
+
+  .cmd-list :is(.cmd-col-cost, .cmd-cost) {
+    display: none;
+  }
+
+  .cmd-list .cmd-sub-cost {
+    display: inline;
+  }
+
+  .cmd-test > .i {
+    display: inline-block;
+  }
+
+  .cmd-test > span:not(.spinner) {
+    display: none;
+  }
+}
+
+/* drop-down menus (sort, a timer's More) */
+.cmd-menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.cmd-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  z-index: var(--z-popover);
+  min-width: 220px;
+}
+
+.cmd-menu.right {
+  right: 0;
+}
+
+.cmd-menu.left {
+  left: 0;
+}
+
+.cmd-menu-tick {
+  width: 14px;
+  display: inline-flex;
+  flex: none;
+}
+
+/* A viewer role's colour before its name in a menu (decision record 63). */
+.cmd-menu-dot {
+  width: var(--space-2);
+  height: var(--space-2);
+  flex: none;
+  border-radius: 50%;
+}
+
+.cmd-menu .hint {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.cmd-menu-item[aria-disabled="true"] {
+  color: var(--text-3);
+  cursor: not-allowed;
+}
+
+/* An item with a second line in it (D-60's windows: the name, then its panels). */
+.menu .cmd-menu-item.two {
+  height: auto;
+  min-height: 48px;
+}
+
+.cmd-menu-lines {
+  min-width: 0;
+}
+
+.cmd-menu-lines > :is(b, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cmd-menu-lines > b {
+  font-weight: 600;
+}
+
+.cmd-menu-lines > small {
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.cmd-menu-item:focus-visible {
+  outline-offset: -2px;
+}
+
+/* A box that narrows a long menu as you type (Add to playlist, UX-090). */
+.cmd-menu-filter {
+  padding: 4px 6px;
+}
+
+.cmd-menu-filter > .input {
+  width: 100%;
+  height: 30px;
+}
+
+/* Add to playlist and a track's menu: never wider than 320 px; a long name is cut, and whole on hover (UX-090). */
+.cmd-menu.mus-playlist-menu {
+  max-width: 320px;
+}
+
+/* editor (S-13): the body scrolls, the bar with Delete and Done stays at the bottom */
+#content:has(> .cmd-host > .cmd-editor),
+.cmd-host:has(> .cmd-editor) {
+  display: flex;
+  flex-direction: column;
+}
+
+.cmd-host:has(> .cmd-editor),
+.cmd-editor {
+  flex: 1 0 auto;
+}
+
+/* the editor's bar runs the full width of the window; everything else keeps the page width */
+.cmd-host:has(> .cmd-editor) {
+  max-width: none;
+}
+
+.cmd-editor > :not(.editor-foot) {
+  width: 100%;
+  max-width: var(--editor-w, var(--page-w));
+}
+
+/* A screen reader's line stays 1 px wide: at the page's width it made the page scroll sideways. */
+.cmd-editor > .sr-only {
+  width: 1px;
+}
+
+.cmd-editor {
+  display: flex;
+  flex-direction: column;
+}
+
+.cmd-ed-body {
+  flex: 1;
+}
+
+.ed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.ed-side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.sect {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+
+.cmd-ed-main > .sect:nth-child(2) {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.cmd-problem:empty {
+  display: none;
+}
+
+.cmd-problem {
+  margin-bottom: var(--space-3);
+}
+
+/* The mock-up's two columns, side by side down to a narrow window (the design system's g2 wraps at 300 px). */
+.cmd-g2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cmd-anim-card {
+  gap: var(--gap);
+}
+
+.cmd-anim-actions {
+  gap: 6px;
+}
+
+/* .var (the "Click to insert" chip) is in packages/ui page.css, with InsertChips. */
+
+/* The one text box that takes variables (shell/var-text.tsx, UX-122): it grows with its text. */
+.var-text {
+  gap: var(--space-2);
+  min-width: 0;
+}
+.var-text-box {
+  field-sizing: content;
+  min-height: calc(2lh + var(--space-4));
+  max-height: calc(12lh + var(--space-4));
+  resize: vertical;
+}
+
+.cmd-aliases {
+  min-height: var(--ctl);
+  gap: var(--space-2);
+}
+
+.cmd-aliases > .chip {
+  gap: 4px;
+  padding-right: 4px;
+}
+
+.cmd-chip-x {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cmd-chip-x:hover {
+  background: var(--bg-4);
+  color: var(--text);
+}
+
+.cmd-alias-input {
+  width: 150px;
+  height: calc(var(--ctl) - 8px);
+}
+
+.cmd-who {
+  align-self: flex-start;
+  flex-wrap: wrap;
+}
+
+.cmd-num {
+  width: 80px;
+  flex: none;
+}
+
+.sect .setting {
+  padding-bottom: 0;
+}
+
+.sect .setting:last-child {
+  border-bottom: 0;
+}
+
+/* S-13, S-15, S-29: a SettingRow keeps its own space above its line, so the line never touches the words (UX-033). */
+:is(.cmd-ed-main, .bi-editor) .sect .setting {
+  padding-bottom: var(--gap);
+}
+
+.cmd-adv-toggle {
+  align-self: flex-start;
+}
+
+.rule {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.rule-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.rule-col > .row {
+  gap: var(--space-2);
+}
+
+.rule-col > .row h3 {
+  font-size: var(--fs-panel);
+}
+
+.rule-col > .btn {
+  align-self: flex-start;
+}
+
+.blk {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-2);
+}
+
+.blk .n {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bg-4);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.cmd-chat {
+  padding: 6px 0;
+}
+
+.cmd-chat .chat-who {
+  margin-left: 4px;
+}
+
+.cmd-chat .cmd-viewer {
+  margin-left: 0;
+  color: var(--warn);
+}
+
+.cmd-chat .cmd-speaker {
+  color: var(--accent-fg);
+}
+
+/*
+ * S-13 as one list of steps (decision 62, UX-001 and UX-016; audit mock-up commands-editor-steps). Up to 1,560 px,
+ * as the rule editor. By the page's width (container "page"): from 1,280 px the 380 px preview stays beside the
+ * card and the steps; below, one column, the preview a strip above the steps (picture beside the chat) that folds.
+ */
+.cmd-editor-steps {
+  --editor-w: 1560px;
+}
+
+.cmd-ed-page-head > .grow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.cmd-ed-page-head h1 {
+  margin: 0;
+}
+
+.cmd-title-name {
+  height: auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 var(--space-1);
+  /* A line under it, so it is seen to be a box to type in */
+  border-color: transparent transparent var(--control-edge);
+  background: transparent;
+  font: var(--fw-brand) var(--fs-h1) var(--mono);
+}
+
+.cmd-title-name:hover,
+.cmd-title-name:focus-visible {
+  border-color: var(--control-edge);
+}
+
+.cmd-ed-page-head .page-actions {
+  align-items: center;
+}
+
+.cmd-ed-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  grid-template-areas:
+    "when side"
+    "steps side";
+  grid-template-rows: auto 1fr;
+  gap: var(--space-4) var(--space-6);
+  align-items: start;
+}
+
+.cmd-when {
+  grid-area: when;
+  padding: var(--space-3) var(--space-4);
+}
+
+.cmd-preview {
+  grid-area: side;
+}
+
+.cmd-steps {
+  grid-area: steps;
+  min-width: 0;
+}
+
+.cmd-when-grid,
+.cmd-steps-list {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.cmd-when-grid {
+  display: grid;
+  /* The first column is never narrower than Who can use it's five buttons, so Mods does not wrap on its own. */
+  grid-template-columns: minmax(min-content, 1fr) repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-6);
+}
+
+.cmd-when-grid .cmd-who {
+  flex-wrap: nowrap;
+}
+
+.cmd-when-cell {
+  min-width: 0;
+}
+
+.cmd-when-label {
+  display: block;
+  margin-bottom: var(--space-1);
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-strong);
+}
+
+.cmd-when-line {
+  gap: var(--space-2);
+  min-height: var(--ctl);
+}
+
+.cmd-when-toggle {
+  cursor: pointer;
+}
+
+.cmd-shared-link {
+  color: var(--info);
+}
+
+.cmd-when-more {
+  margin-top: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+}
+
+.cmd-when-row {
+  gap: var(--space-1) var(--space-2);
+  min-height: var(--ctl);
+}
+
+.cmd-when-row > .cmd-when-label {
+  width: 112px;
+  margin: 0;
+}
+
+.cmd-when-chip {
+  gap: var(--space-1);
+  padding-right: var(--space-1);
+}
+
+.cmd-when-chip-words {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cmd-more-toggle {
+  margin-left: auto;
+}
+
+.cmd-more-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+
+.cmd-more-cols[hidden] {
+  display: none;
+}
+
+/* Its chat command is always a trigger, so the columns never say there is none. */
+.cmd-more-cols .re-empty {
+  display: none;
+}
+
+.cmd-steps-head {
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.cmd-steps-head > h2 {
+  margin: 0;
+}
+
+.cmd-preview-head {
+  gap: var(--space-2);
+}
+
+.cmd-preview-head > h2 {
+  margin: 0;
+}
+
+/* The fold is for the strip only: beside the steps the preview is always shown. */
+.cmd-preview-fold {
+  display: none;
+}
+
+.cmd-preview-acts {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.cmd-chat-wait {
+  margin: var(--space-1) 0;
+  text-align: center;
+}
+
+.cmd-chat-read {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+}
+
+@container page (max-width: 1279.98px) {
+  .cmd-ed-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "when"
+      "side"
+      "steps";
+    grid-template-rows: none;
+  }
+
+  .cmd-preview.ed-side {
+    position: static;
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  /* the picture and its buttons on the left, the chat lines beside them */
+  .cmd-preview > .cmd-preview-head {
+    grid-column: 1 / -1;
+  }
+
+  .cmd-preview > .cmd-preview-body:nth-child(2) {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .cmd-preview > .cmd-preview-acts {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .cmd-preview > .cmd-preview-body:not(:nth-child(2)) {
+    grid-column: 2;
+  }
+
+  .cmd-preview-fold {
+    display: inline;
+  }
+
+  .cmd-preview[data-folded] > :not(.cmd-preview-head) {
+    display: none;
+  }
+}
+
+@container page (max-width: 899.98px) {
+  .cmd-when-grid {
+    grid-template-columns: minmax(min-content, 1fr) minmax(0, 1fr);
+  }
+
+  .cmd-more-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container page (max-width: 639.98px) {
+  .cmd-when-grid,
+  .cmd-preview.ed-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cmd-when-grid .cmd-who {
+    flex-wrap: wrap;
+  }
+
+  .cmd-preview > .cmd-preview-body:not(:nth-child(2)),
+  .cmd-preview > .cmd-preview-body:nth-child(2),
+  .cmd-preview > .cmd-preview-acts {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}
+
+/*
+ * The one editor footer (decision 62, UX-035; packages/ui EditorFooter): it stays at the foot of the window, runs its
+ * full width, and lines its buttons up with the editor's body (--editor-w, 1,040 px unless the editor says).
+ */
+.editor-foot {
+  position: sticky;
+  bottom: calc(-1 * var(--space-6));
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  margin: var(--space-6) calc(-1 * var(--space-7)) calc(-1 * var(--space-6));
+  padding: var(--space-3) max(var(--space-7), calc(100% + var(--space-7) - var(--editor-w, var(--page-w)))) var(--space-3) var(--space-7);
+  border-top: 1px solid var(--line);
+  background: var(--bg-0);
+}
+
+/*
+ * A side column (Try it, Used by, the preview) stays only while the page has room for both: by the page's own width
+ * (the "page" container, the Studio's <main>), never the window's, so the sidebar counts (decision 62, UX-002).
+ * Below 1,040 px of page it goes under the form, at full width.
+ */
+@container page (max-width: 1039px) {
+  .ed,
+  .rule {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ed-side {
+    position: static;
+  }
+}
+
+/* The same in the dashboard window, which has no page container: by the window. */
+@media (max-width: 900px) {
+  .ed,
+  .rule {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ed-side {
+    position: static;
+  }
+}
+
+@media (max-width: 560px) {
+  .cmd-g2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Automation (S-16): two sections, Timers and Your rules (.sec, UX-099) */
+.cmd-rules {
+  margin-top: var(--space-7);
+}
+
+.cmd-cell-row {
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.cmd-cell-num {
+  width: 56px;
+  flex: none;
+}
+
+.cmd-timer-dialog form {
+  gap: var(--space-4);
+}
+
+.cmd-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.cmd-fieldset > p {
+  margin: 0;
+}
+
+.cmd-message {
+  gap: var(--space-2);
+}
+
+.cmd-message > .cmd-remove[hidden] {
+  display: none;
+}
+
+.cmd-problem-line:empty {
+  display: none;
+}
+
+/*
+ * UX-059 (docs/v2/audit/mockups/commands-automation.html): the page uses its width; the timers fold
+ * to one line; the rules have a toolbar and run in a numbered order with a grip on each row.
+ */
+.content[data-page] > .cmd-page.auto-page {
+  max-width: none;
+}
+
+.auto-timers-head > h2,
+.cmd-rules-head > h2 {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.auto-head-count {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Folded, the timers are one line in a card: count, how many are on, which is next. */
+.auto-timers[data-folded] > .auto-timers-head {
+  min-height: 48px;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+
+.auto-timers[data-folded] > .auto-timers-head > h2 {
+  font-size: var(--fs);
+}
+
+.cmd-timers {
+  table-layout: fixed;
+}
+
+/* 44 px rows (UX-059). */
+.cmd-timers td {
+  height: 44px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.cmd-timers .auto-col-timer {
+  width: 200px;
+}
+
+.cmd-timers .auto-col-num {
+  width: 112px;
+}
+
+.cmd-timers .auto-col-next {
+  width: 96px;
+}
+
+.cmd-timers .auto-col-more {
+  width: 56px;
+}
+
+.cmd-timers :is(.auto-cut, .auto-next),
+.auto-msg > :is(.auto-cut-line, .auto-more) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auto-msg > :is(.auto-cut-line, .auto-more) {
+  display: block;
+}
+
+.auto-more {
+  color: var(--text-3);
+}
+
+/* Search, "Starts on", the filters and the running-order note. */
+.auto-tools {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.auto-tools > .search {
+  flex: 1 1 280px;
+  min-width: 200px;
+  max-width: 480px;
+}
+
+.auto-tools > .select {
+  flex: none;
+  width: auto;
+  max-width: 240px;
+}
+
+.auto-tools > .auto-filter-pick {
+  display: none;
+}
+
+.auto-order-note {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+/* One row a rule: order and grip, on, name, what it does, how it ran, Edit, ⋯. */
+.auto-rule {
+  position: relative;
+  display: grid;
+  grid-template-columns: 48px 52px minmax(0, 360px) minmax(0, 1fr) minmax(0, 200px) auto auto;
+  grid-template-areas: "order on name line state edit more";
+  align-items: center;
+  column-gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-1) var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+
+.auto-rules .list > .auto-rule:last-child {
+  border-bottom: 0;
+}
+
+.auto-rule > :nth-child(1) {
+  grid-area: order;
+}
+
+.auto-rule > :nth-child(2) {
+  grid-area: on;
+}
+
+.auto-rule > :nth-child(3) {
+  grid-area: name;
+}
+
+.auto-rule > :nth-child(4) {
+  grid-area: line;
+}
+
+.auto-rule > :nth-child(5) {
+  grid-area: state;
+}
+
+.auto-rule > :nth-child(6) {
+  grid-area: edit;
+}
+
+.auto-rule > :nth-child(7) {
+  grid-area: more;
+}
+
+.auto-rule-head {
+  min-height: 36px;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-strong);
+  color: var(--text-3);
+}
+
+.auto-rule-order {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.auto-rule-n {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+
+.auto-rule-name,
+.auto-rule-line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auto-rule-name {
+  font-weight: var(--fw-strong);
+}
+
+.auto-rule-state {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.auto-rule-state > .chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Where a dragged rule lands. */
+.auto-rule[data-over]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+}
+
+.auto-rule[data-over="above"]::after {
+  top: -1px;
+}
+
+.auto-rule[data-over="below"]::after {
+  bottom: -1px;
+}
+
+/* Under 1,100 px of page: what a rule does goes under its name, and the filters are a drop-down. */
+@container page (max-width: 1099.98px) {
+  .auto-tools > .auto-filter-tabs {
+    display: none;
+  }
+
+  .auto-tools > .auto-filter-pick {
+    display: block;
+  }
+
+  .auto-rule {
+    grid-template-columns: 48px 52px minmax(0, 1fr) auto auto auto;
+    grid-template-areas:
+      "order on name state edit more"
+      "order on line line line line";
+    row-gap: 0;
+  }
+
+  .auto-rule-head {
+    display: none;
+  }
+
+  .cmd-timers .auto-col-timer {
+    width: 140px;
+  }
+}
+
+/* Under 700 px: the grip without its number, and how it ran under what it does. */
+@container page (max-width: 699.98px) {
+  .auto-rule-n {
+    display: none;
+  }
+
+  .auto-rule {
+    grid-template-columns: 24px 52px minmax(0, 1fr) auto auto auto;
+    grid-template-areas:
+      "order on name name edit more"
+      "order on line line line line"
+      "order on state state state state";
+  }
+
+  .auto-rule-state:has(> .small) {
+    display: none;
+  }
+
+  .cmd-timers :is(.auto-col-next, .auto-next) {
+    display: none;
+  }
+}

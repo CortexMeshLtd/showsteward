@@ -1,0 +1,90 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "showsteward-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-16",
+  // Wrangler itself sends nothing about this project to Cloudflare.
+  "send_metrics": false,
+
+  // Its own address. Links pasted into Ko-fi are permanent, so the relay never has a workers.dev one.
+  // The list pages of sounds (decision record 66) are on the website's own address, showsteward.com/sounds/<channel>:
+  // these two routes send only that path to the relay, in front of the website (Cloudflare Pages) on the same names.
+  "routes": [
+    { "pattern": "relay.showsteward.com", "custom_domain": true },
+    { "pattern": "showsteward.com/sounds/*", "zone_name": "showsteward.com" },
+    { "pattern": "www.showsteward.com/sounds/*", "zone_name": "showsteward.com" },
+    // The mod view (decision record 64): its page and the addresses the page talks to, so it stays on its own origin.
+    { "pattern": "showsteward.com/mods*", "zone_name": "showsteward.com" },
+    { "pattern": "www.showsteward.com/mods*", "zone_name": "showsteward.com" },
+    { "pattern": "showsteward.com/v1/mods/*", "zone_name": "showsteward.com" },
+    { "pattern": "www.showsteward.com/v1/mods/*", "zone_name": "showsteward.com" },
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+
+  // One small SQLite object for each install of ShowSteward, and one for each channel with a list page of sounds.
+  "durable_objects": {
+    "bindings": [
+      { "name": "INSTALLS", "class_name": "Install" },
+      // One for each Twitch account with an install: what all of its installs may store in a day.
+      { "name": "DONATION_ACCOUNTS", "class_name": "DonationAccount" },
+      { "name": "SOUNDS", "class_name": "SoundsPage" },
+      // The mod view: one for each channel, one for each mod.
+      { "name": "MOD_CHANNELS", "class_name": "ModChannel" },
+      { "name": "MOD_PEOPLE", "class_name": "ModPerson" },
+      // One in all: the random key the relay made itself and signs tickets with (D-53). Nobody has to set it.
+      { "name": "TICKET_KEY", "class_name": "TicketKey" },
+    ],
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Install"] },
+    { "tag": "v2", "new_sqlite_classes": ["SoundsPage"] },
+    { "tag": "v3", "new_sqlite_classes": ["ModChannel", "ModPerson"] },
+    { "tag": "v4", "new_sqlite_classes": ["TicketKey"] },
+    { "tag": "v5", "new_sqlite_classes": ["DonationAccount"] },
+  ],
+
+  // ShowSteward's own Twitch client ID, the same as packages/core/src/twitch-auth/client-id.ts. Public: it is in
+  // every copy of the app. A list page is claimed, and an install made, only with a Twitch sign-in made by this client (twitch.ts).
+  "vars": {
+    "TWITCH_CLIENT_ID": "cpei0aofcrv2u5y66i86ohbovu4rbw",
+    // Ko-fi, Patreon, Fourthwall and every sign-in through the relay. Only "on" is on: anything else answers one plain
+    // refusal before an object is woken or anything stored. The sounds pages and the mod view don't need it. On
+    // since 2026-12-27 (README.md, "Donations are on").
+    "DONATIONS": "on",
+  },
+
+  // Counted by Cloudflare in each of its locations, without waking or storing anything of ours.
+  "ratelimits": [
+    // Everything, for each internet address, before any object is woken. Ko-fi's own few addresses send for everybody, so it is a high one.
+    { "name": "ADDRESS_LIMIT", "namespace_id": "8304", "simple": { "limit": 600, "period": 60 } },
+    // New installs, for each internet address. Each asks Twitch whose it is.
+    { "name": "REGISTER_LIMIT", "namespace_id": "8301", "simple": { "limit": 5, "period": 60 } },
+    // Messages to one link from one internet address: somebody else who has the link uses up their own share, not Ko-fi's.
+    { "name": "WEBHOOK_LIMIT", "namespace_id": "8302", "simple": { "limit": 120, "period": 60 } },
+    // Tiltify and Streamlabs sign-ins and renewals, claims of a list page of sounds or a mod view, keys that list a mod's channels, and mods' sign-ins (each asks Twitch); and, counted apart, new Ko-fi links and webhooks' keys. For each internet address.
+    { "name": "SIGN_IN_LIMIT", "namespace_id": "8303", "simple": { "limit": 20, "period": 60 } },
+    // Patreon and Fourthwall sign-ins and renewals, for each internet address. Fourthwall's keys last minutes, so ShowSteward renews often.
+    { "name": "TOKEN_LIMIT", "namespace_id": "8305", "simple": { "limit": 120, "period": 60 } },
+    // Reading a list of sounds, for each internet address, unknown and badly written names too. A visit is one request and the browser keeps the page for a day.
+    { "name": "SOUNDS_READ_LIMIT", "namespace_id": "8306", "simple": { "limit": 20, "period": 60 } },
+    // Sending or removing a list of sounds with its key, for each internet address. ShowSteward keeps itself to 9 a minute (page-client.ts).
+    { "name": "SOUNDS_SEND_LIMIT", "namespace_id": "8307", "simple": { "limit": 10, "period": 60 } },
+  ],
+
+  // Nothing is logged. Cloudflare's invocation logs record the whole address of each request, and the
+  // address Ko-fi sends to holds the write key, so they stay off, and so do traces. Do not turn these on.
+  "observability": {
+    "enabled": false,
+    "redact_query_string": true,
+    "issues": { "enabled": false },
+    "logs": { "enabled": false, "invocation_logs": false, "persist": false },
+    "traces": { "enabled": false, "persist": false },
+  },
+  "logpush": false,
+
+  // TILTIFY_CLIENT_ID, TILTIFY_CLIENT_SECRET, STREAMLABS_CLIENT_ID, STREAMLABS_CLIENT_SECRET, PATREON_CLIENT_ID,
+  // PATREON_CLIENT_SECRET, FOURTHWALL_CLIENT_ID, FOURTHWALL_CLIENT_SECRET and, if Fourthwall signs with one key for the
+  // whole app, FOURTHWALL_WEBHOOK_KEY are put in
+  // with `wrangler secret put`, never here.
+}

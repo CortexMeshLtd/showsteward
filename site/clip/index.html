@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Clip · ShowSteward</title>
+  <!--
+    The raider's clip (O-27, decision record 58). ShowSteward's OBS source "ShowSteward Clip" opens this page with
+    the clip after the # (c: Twitch's clip id, n: their name, l: their login, t: the clip's title, s: its seconds,
+    a: the overlay's main colour). What is after the # stays in OBS: it is never sent to this website.
+    Twitch's player only plays on a page with a secure address, which is why this is here and not in the app.
+    Nothing may cover the player, and it must be at least 400 by 300. The card is drawn at once, so its picture
+    says nothing about the player: ShowSteward listens for the clip's sound in OBS instead, and takes it off if
+    none comes within 8 seconds. The player is never hidden meanwhile: Twitch doesn't start a player it can't see.
+    The player's parent is this page's own host name, so it works on whichever name serves the site. If nobody
+    takes the page off (ShowSteward closed while it played), it goes blank by itself a while after the clip's end.
+  -->
+  <style>
+    @font-face {
+      font-family: "Instrument Sans";
+      src: url("/fonts/instrument-sans-latin-wght.woff2") format("woff2");
+      font-weight: 400 700;
+      font-display: swap;
+    }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+    }
+    body {
+      display: grid;
+      place-items: center;
+      font-family: "Instrument Sans", system-ui, sans-serif;
+      color: #fff;
+    }
+    .card {
+      --accent: #7c5cff;
+      width: min(720px, 90vw);
+      min-width: 400px;
+      border: 2px solid var(--accent);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #16121f;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+    }
+    .player {
+      position: relative;
+      width: 100%;
+      min-height: 300px;
+      aspect-ratio: 16 / 9;
+      background: #000;
+    }
+    .player iframe {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+    .bar {
+      height: 3px;
+      background: rgba(255, 255, 255, 0.12);
+    }
+    .bar i {
+      display: block;
+      height: 100%;
+      width: 0;
+      background: var(--accent);
+    }
+    .ready .bar i {
+      animation: fill var(--seconds, 30s) linear forwards;
+    }
+    @keyframes fill {
+      to { width: 100%; }
+    }
+    .who {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 12px 16px;
+    }
+    .who div {
+      flex: 1;
+      min-width: 0;
+    }
+    .who b,
+    .who span {
+      display: block;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .who b {
+      font-size: 22px;
+    }
+    .who span {
+      font-size: 16px;
+      opacity: 0.85;
+    }
+    .who small {
+      font-size: 16px;
+      opacity: 0.85;
+    }
+  </style>
+</head>
+<body>
+  <div class="card" id="card" hidden>
+    <div class="player" id="player"></div>
+    <div class="bar"><i></i></div>
+    <div class="who"><div><b id="name"></b><span id="title"></span></div><small id="channel"></small></div>
+  </div>
+  <script>
+    (function () {
+      var told = new URLSearchParams(location.hash.slice(1));
+      var clip = told.get("c") || "";
+      // Nothing to play: the page stays empty, as when the source is hidden.
+      if (!/^[A-Za-z0-9_-]{1,100}$/.test(clip)) return;
+      var login = (told.get("l") || "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 25);
+      var seconds = Math.min(120, Math.max(1, Number(told.get("s")) || 30));
+      var accent = told.get("a") || "";
+      var card = document.getElementById("card");
+      if (/^[0-9a-f]{6}$/i.test(accent)) card.style.setProperty("--accent", "#" + accent);
+      card.style.setProperty("--seconds", seconds + "s");
+      document.getElementById("name").textContent = (told.get("n") || login).slice(0, 64);
+      document.getElementById("title").textContent = (told.get("t") || "").slice(0, 140);
+      document.getElementById("channel").textContent = login ? "twitch.tv/" + login : "";
+      var frame = document.createElement("iframe");
+      frame.title = "Twitch clip";
+      frame.allow = "autoplay; fullscreen";
+      frame.src =
+        "https://clips.twitch.tv/embed?clip=" + encodeURIComponent(clip) + "&parent=" + encodeURIComponent(location.hostname) + "&autoplay=true&muted=false";
+      frame.addEventListener("load", function () {
+        card.classList.add("ready");
+        // A second line of defence: ShowSteward takes it off after its length, and this blanks it if nobody does.
+        setTimeout(function () {
+          card.hidden = true;
+          frame.remove();
+        }, (seconds + 15) * 1000);
+      });
+      document.getElementById("player").appendChild(frame);
+      card.hidden = false;
+    })();
+  </script>
+</body>
+</html>

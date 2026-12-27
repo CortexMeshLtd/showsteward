@@ -1,0 +1,11 @@
+* text=auto eol=lf
+
+# Windows scripts keep CRLF so cmd.exe parses labels correctly
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Two branches that each add a lesson keep both. A lesson both changed is then there twice: `pnpm docs:check` says so.
+docs/v2/lessons/*.md merge=union
+
+# The same for two branches that each add a step to one group of the test plan: 00-coverage finds a step that is then there twice.
+docs/v2/plan/[0-9]*.md merge=union

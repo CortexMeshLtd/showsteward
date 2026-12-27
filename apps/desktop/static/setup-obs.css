@@ -1,0 +1,166 @@
+/* W-04 to W-07: OBS. */
+
+/* W-04: the picture above the heading, and what is found below it. */
+.so-card h1 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+.so-card h1 svg,
+.so-quiet {
+  color: var(--text-2);
+}
+.so-warn {
+  color: var(--warn);
+}
+.so-live,
+.so-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+}
+.so-view .lead {
+  color: var(--text-2);
+  font-size: 15.5px;
+  max-width: 620px;
+}
+.so-found,
+.so-banner {
+  text-align: left;
+  max-width: 100%;
+}
+.so-found {
+  min-width: min(380px, 100%);
+}
+.so-banner {
+  width: 560px;
+}
+
+/* W-05: one card, with one thing to do. */
+.so-help {
+  width: 100%;
+  max-width: 460px;
+  text-align: left;
+}
+.so-help > .row {
+  align-items: flex-start;
+}
+.so-help > .btn {
+  align-self: stretch;
+  justify-content: center;
+}
+.so-view > .dialog.static {
+  text-align: left;
+}
+.so-guide ol {
+  color: var(--text-2);
+  font-size: var(--fs-label);
+}
+/* W-06 and W-07: two columns, one under the other in a narrow window. */
+.so-two {
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 760px) {
+  .so-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.so-scenes {
+  padding: 4px var(--pad);
+}
+.so-scenes:not(.so-have) > .setting {
+  cursor: pointer;
+}
+.so-scenes:not(.so-have) > .setting:has(:disabled) {
+  cursor: default;
+}
+.so-scenes .grow > b {
+  overflow-wrap: anywhere;
+}
+.stage .ph.so-game {
+  left: 6%;
+  top: 30%;
+  width: 34%;
+  height: 40%;
+  white-space: normal;
+  text-align: center;
+}
+.stage .ph.so-cover {
+  inset: 3%;
+}
+.so-cover > span {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  right: 10px;
+  white-space: normal;
+}
+.item.so-item {
+  padding: 8px 0;
+}
+.so-numbered {
+  list-style: none;
+  counter-reset: so;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.so-numbered > li {
+  position: relative;
+  padding-left: 36px;
+  counter-increment: so;
+}
+.so-numbered > li::before {
+  content: counter(so);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--bg-4);
+  color: var(--text);
+  font-weight: 700;
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+}
+.so-numbered > li > * {
+  display: block;
+}
+
+/* W-27 with OBS not connected: W-05's fix inside the "Connect OBS now" card, without a card of its own. */
+.so-fix,
+.so-help-in {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+.so-help-in > .row {
+  align-items: flex-start;
+}
+.so-help-in > p {
+  margin: 0;
+}
+.so-help-in > .btn {
+  align-self: flex-start;
+}
+
+/* W-06: the scenes that already have the overlay (UX-054), under the ones that can be ticked. */
+.so-have-head {
+  margin-top: 18px;
+}
+.so-have-tick {
+  flex: none;
+  color: var(--good);
+}
+.so-have-more .grow {
+  color: var(--text-2);
+}

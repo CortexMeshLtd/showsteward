@@ -1,0 +1,851 @@
+/* ---------- Music part G: Now-playing display (S-M11), and the widget's page in Widgets ---------- */
+.npd-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 16px;
+}
+
+/* By the page's own width, not the window's (UX-002): the preview goes above the settings. */
+@container page (max-width: 1039px) {
+  .npd-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* With the widget in no layout the warning comes first (UX-091). */
+  .npd-split.npd-missing > .npd-card {
+    order: -1;
+  }
+}
+
+/* UX-091: the widget is in no layout. The layout is named even when there is only one. */
+.chip.npd-layout-name {
+  height: var(--ctl);
+}
+
+.npd-card > .banner.npd-missing-line {
+  margin: var(--space-3) 0 var(--space-1);
+}
+
+.npd-missing .op-player {
+  opacity: 0.45;
+}
+
+.chip.npd-off {
+  position: absolute;
+  left: var(--space-3);
+  top: var(--space-3);
+  z-index: 1;
+}
+
+.npd-split > .col > .row {
+  flex-wrap: wrap;
+}
+
+.npd-layout {
+  width: auto;
+}
+
+.npd-game {
+  left: 36%;
+  top: 40%;
+  width: 28%;
+  height: 20%;
+}
+
+.npd-card > .setting:first-child {
+  padding-top: 0;
+}
+
+.npd-card > .setting:last-child {
+  padding-bottom: 0;
+}
+
+.npd-position {
+  flex-wrap: wrap;
+}
+
+.npd-position > .grow {
+  min-width: 180px;
+}
+
+.npd-tall {
+  align-items: flex-start;
+}
+
+.npd-when {
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.input.npd-seconds {
+  display: inline-block;
+  width: 56px;
+  height: 28px;
+  padding: 0 8px;
+}
+
+/* ---------- Music, part F: set-up screens and the dashboard ----------
+   S-M08, S-M09, S-M10, S-M12, S-M13 and S-M16 (renderer/music/setup) and the Music panel D-15 and D-16
+   (renderer/dashboard/music-*.tsx), from music.html's and dashboard.html's page-local styles. */
+/* Data from before the connection dropped stays visible but reads as old. */
+.music-setup[data-stale="true"] > :not(.content-head, .crumbs) {
+  opacity: 0.6;
+}
+
+.music-setup.stack-lg > .content-head {
+  margin-bottom: 0;
+}
+
+.music-setup h4 {
+  margin-bottom: 4px;
+}
+
+.music-cards {
+  gap: 16px;
+}
+
+.music-server {
+  gap: var(--space-3);
+}
+
+/* Too narrow for the words and the buttons side by side: the buttons go under. */
+.music-server > .grow {
+  flex-basis: 240px;
+}
+
+.music-name {
+  font-size: var(--fs-section);
+}
+
+.music-know {
+  gap: 8px;
+}
+
+.music-checks:focus-visible {
+  outline-offset: 2px;
+}
+
+.music-sync {
+  max-width: 320px;
+  margin-top: var(--space-2);
+}
+
+.music-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  color: var(--info);
+  cursor: pointer;
+}
+
+.music-link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.music-link:disabled {
+  color: var(--text-3);
+  cursor: default;
+}
+
+.music-good {
+  color: var(--good);
+}
+
+.music-setup .setting > :not(.grow),
+.setting > .btn {
+  flex: none;
+}
+
+.music-select {
+  width: 220px;
+}
+
+.music-slider {
+  width: 220px;
+}
+
+.music-slider-200 {
+  width: 200px;
+}
+
+:is(.music-slider, .music-slider-200) .num {
+  width: 36px;
+  text-align: right;
+}
+
+.music-play-to {
+  padding-top: var(--space-2);
+}
+
+.music-reply {
+  padding: var(--space-3) 0;
+}
+
+.music-test-alert,
+.music-sliders-note {
+  padding: var(--space-2) 0 var(--space-3);
+}
+
+/* A setting's control goes under its words when the page has no room beside them. */
+@container page (max-width: 559px) {
+  .music-setup .setting:has(> :is(.music-select, .music-slider, .music-slider-200)) {
+    flex-wrap: wrap;
+  }
+
+  .music-setup .setting:has(> :is(.music-select, .music-slider, .music-slider-200)) > .grow {
+    flex: 1 1 100%;
+  }
+}
+
+/* S-M10 */
+/* UX-092: one row grid in all three cards, so every label control starts at the same x
+   (mock-up music-folders.html .srcrow): name, tracks 110 px, label control 200 px, actions. The
+   actions column holds a site's Sign out and its remove button side by side. */
+.item.music-src-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px 200px 108px;
+  gap: 0 var(--space-4);
+}
+
+.music-src-name {
+  min-width: 0;
+}
+
+.music-src-count {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.music-src-label {
+  display: flex;
+  min-width: 0;
+}
+
+/* The label control fills its column, its arrow at the end, so the column reads as one. */
+.music-src-label > .pop-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.music-src-label :is(.mus-label-btn, .chip) {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.music-src-label .mus-label-btn > .i:last-child {
+  margin-left: auto;
+}
+
+.music-src-acts {
+  justify-content: flex-end;
+  gap: var(--space-1);
+  flex-wrap: nowrap;
+}
+
+.music-src-acts > .btn {
+  white-space: nowrap;
+}
+
+/* The words in a card's header give way first, so its buttons keep the line. */
+.music-setup .panel-head > .music-src-who {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* A narrow page (P864): the count goes under the name; the label column keeps its one edge. */
+@container mus-content (max-width: 719.98px) {
+  .item.music-src-row {
+    grid-template-columns: minmax(0, 1fr) 200px 108px;
+  }
+
+  .music-src-name {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .music-src-count {
+    grid-column: 1;
+    grid-row: 2;
+    text-align: left;
+  }
+
+  .music-src-label {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .music-src-acts {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+
+  .music-src-count:empty {
+    display: none;
+  }
+}
+
+/* Narrower still: the label control goes under the name too, still on one edge. */
+@container mus-content (max-width: 479.98px) {
+  .item.music-src-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-1);
+  }
+
+  .music-src-label {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .music-src-acts {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+}
+
+.music-chip-x {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.music-apps-none {
+  padding: var(--space-1) var(--space-3) var(--space-2);
+}
+
+.music-setup .panel-head {
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+/* S-M16 */
+.music-label-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.music-label-row .chip {
+  width: 124px;
+  flex: none;
+  justify-content: center;
+}
+
+/* S-M09: a wizard inside Studio */
+.music-wizard {
+  min-height: 0;
+}
+
+.wizard-card.center {
+  text-align: center;
+  align-items: center;
+}
+
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.steps i {
+  width: 28px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bg-4);
+}
+
+.steps i.done {
+  background: var(--accent);
+  opacity: 0.55;
+}
+
+.steps i.now {
+  background: var(--accent);
+}
+
+.music-narrow-text {
+  max-width: 520px;
+}
+
+.music-centre {
+  justify-content: center;
+}
+
+.music-code {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  max-width: 100%;
+  font: 700 22px var(--mono);
+  letter-spacing: 0.06em;
+  padding: 12px 20px;
+  border-radius: var(--r);
+  background: var(--bg-3);
+  border: 1px solid var(--line-strong);
+}
+
+.music-code-time {
+  width: 260px;
+  max-width: 100%;
+}
+
+.card.pick.music-server-pick {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.music-server-pick > .grow > * {
+  display: block;
+}
+
+.music-server-pick:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.music-server-pick:focus-within:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.card.music-flush {
+  padding: 0;
+}
+
+.music-flush .item .t,
+.music-flush .item .s {
+  display: block;
+}
+
+.music-label-select {
+  width: 170px;
+  flex: none;
+}
+
+/* S-M13: where the music goes */
+.music-route {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.music-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.music-lane {
+  display: flex;
+  align-items: center;
+}
+
+.music-node {
+  min-width: 150px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--bg-3);
+}
+
+.music-node b,
+.music-node span {
+  display: block;
+}
+
+.music-node span {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.music-node-me {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.music-node-end {
+  border-style: dashed;
+}
+
+.music-wire {
+  flex: 1;
+  min-width: 28px;
+  height: 2px;
+  margin-right: 10px;
+  background: var(--line-strong);
+  position: relative;
+}
+
+.music-wire::after {
+  content: "";
+  position: absolute;
+  right: -2px;
+  top: -4px;
+  border-left: 8px solid var(--line-strong);
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+}
+
+.music-wire-first {
+  flex: 0 0 42px;
+}
+
+.music-wire-after {
+  margin-left: 10px;
+}
+
+.music-wire-label {
+  flex: none;
+  margin-right: 10px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-1);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* No room for the wires: each lane reads downwards. */
+.music-route-card {
+  container-type: inline-size;
+}
+
+@container (max-width: 760px) {
+  .music-route {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .music-lanes {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .music-lane {
+    flex: 1 1 200px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .music-wire {
+    display: none;
+  }
+
+  .music-wire-label {
+    align-self: flex-start;
+    margin-right: 0;
+  }
+}
+
+/* D-15 and D-16, in the dashboard */
+.music-from {
+  min-width: 0;
+}
+
+.music-small-buttons {
+  gap: var(--space-1);
+}
+
+.music-now {
+  gap: 12px;
+}
+
+.music-title {
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.btn.music-play {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+.grid.music-levels {
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+}
+
+.music-level {
+  min-width: 0;
+}
+
+.music-level-word {
+  width: 44px;
+  flex: none;
+}
+
+.music-percent {
+  min-width: 22px;
+  text-align: right;
+}
+
+.music-small-title {
+  min-width: 80px;
+}
+
+.music-small-title > b {
+  display: block;
+}
+
+.music-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.music-notes:empty {
+  display: none;
+}
+
+.music-notes > span {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.music-notes .i {
+  align-self: center;
+  flex: none;
+}
+
+.music-problem {
+  color: var(--warn);
+}
+
+/* Repeat one: the same button, with a 1 on it. */
+.music-repeat-one {
+  position: relative;
+}
+
+.music-repeat-one::after {
+  content: "1";
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.music-queue {
+  max-height: 240px;
+}
+
+.dash-cell[data-size="share"] .music-queue {
+  max-height: none;
+}
+
+.music-queue-head {
+  padding: 8px var(--pad);
+  gap: 4px;
+}
+
+.music-queue-none {
+  padding: 0 var(--pad) 12px;
+}
+
+.music-skip :is(.t, .s) {
+  color: var(--text-3);
+}
+
+.music-length {
+  flex: none;
+}
+
+/* D-15's small form (decision record 42, UX-041): the track and its buttons, a thin position bar, then the two
+   volumes side by side; under 260 px the buttons go under the track. "Queue 4" in the head opens the queue. */
+.music-small {
+  container: music-small / inline-size;
+}
+
+.music-small > .panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.music-small-buttons {
+  flex: none;
+}
+
+.music-position-thin {
+  min-height: 0;
+}
+
+.music-position-thin > .slider {
+  flex: 1;
+}
+
+.music-small-levels {
+  gap: var(--space-4);
+}
+
+.music-small-levels > .music-level {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.music-queue-button .dim {
+  margin-left: calc(-1 * var(--space-1));
+}
+
+.music-queue-pop {
+  width: 360px;
+  padding: 0;
+}
+
+/* The queue keeps its own buttons in the pop-over, not the menu's full-width rows (lesson: a pop-over's .menu button
+   rules reach whatever is put in it). */
+.menu.music-queue-pop :is(.btn, .mus-grip) {
+  flex: none;
+  width: auto;
+}
+
+.menu.music-queue-pop .btn {
+  display: inline-flex;
+}
+
+.menu.music-queue-pop .mus-grip {
+  display: grid;
+  height: auto;
+  padding: 0;
+}
+
+@container music-small (max-width: 260px) {
+  .music-small-row {
+    flex-wrap: wrap;
+  }
+
+  .music-small-row > .music-small-title {
+    flex: 1 1 calc(100% - 56px);
+  }
+
+  .music-small-levels {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-1);
+  }
+}
+
+/* ---------- Music, part A: the rule editor's music steps (S-17) ---------- */
+
+.re-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.re-track {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.re-track:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.re-track > * {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- Music, part H: the web player (S-M17) ---- */
+
+.wp-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* The page's one heading, smaller than other pages' as drawn, so the site has the room (MUS-16). */
+.wp-title {
+  font-size: var(--fs-h2);
+}
+
+.wp-page > .crumbs {
+  margin-bottom: calc(var(--space-2) * -1);
+}
+
+/* Many sites of your own go onto more lines. */
+.wp-sites {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.wp-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+/* In a narrow window the buttons go onto a second line rather than off the card's edge. */
+.wp-bar {
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-1);
+}
+
+.wp-bar > .chip {
+  flex: none;
+}
+
+.wp-address {
+  gap: 8px;
+  height: 30px;
+  min-width: 120px;
+}
+
+/* The site itself is laid over this by the window process. */
+.wp-panel {
+  display: grid;
+  height: max(330px, calc(100vh - 500px));
+}
+
+.wp-enter {
+  border: 0;
+  background: var(--bg-1);
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--fs-label);
+  cursor: default;
+}
+
+.wp-enter:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}

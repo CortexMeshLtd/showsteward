@@ -1,0 +1,92 @@
+/*
+ * S-01's sidebar groups fold (decision 62, UX-028; studio/studio-sidebar.tsx). A heading is a button with a
+ * chevron; a folded one shows its page count and any badge of its pages. Compact density brings the entries to
+ * --ctl (28 px) and the headings closer. The music frame's own sidebar is not .sb-folds.
+ */
+.studio-app .sidebar.sb-folds {
+  gap: 0;
+  padding-bottom: 0;
+}
+.studio-app .sidebar.sb-folds > .nav-group-box + .nav-group-box {
+  margin-top: var(--space-2);
+}
+.studio-app .sidebar.sb-folds .nav-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: var(--text-3);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-heading);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+}
+.studio-app .sidebar.sb-folds .nav-group:hover {
+  background: var(--bg-3);
+  color: var(--text-2);
+}
+.studio-app .sidebar.sb-folds .nav-group[aria-expanded="true"] {
+  color: var(--text-2);
+}
+.studio-app .sidebar.sb-folds .nav-group-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.studio-app .sidebar.sb-folds .nav-group > .chip {
+  height: 18px;
+  padding: 0 6px;
+  font-size: var(--fs-xs);
+  letter-spacing: 0;
+}
+.studio-app .sidebar.sb-folds .nav-group-n {
+  font-size: var(--fs-xs);
+  letter-spacing: 0;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+}
+.studio-app .sidebar.sb-folds ul {
+  margin-top: 2px;
+}
+[data-density="compact"] .studio-app .sidebar.sb-folds .nav-item {
+  min-height: var(--ctl);
+}
+[data-density="compact"] .studio-app .sidebar.sb-folds .nav-group {
+  min-height: var(--ctl-sm);
+}
+[data-density="compact"] .studio-app .sidebar.sb-folds > .nav-group-box + .nav-group-box {
+  margin-top: var(--space-1);
+}
+/* A short window (1,366 by 768) keeps every group heading in view with Stream open, Quotes, Sounds and Giveaways
+   included, and Add features at the foot (UX-028, decisions 66, 68 and 85): the headings and the pages come closer and
+   a little shorter. */
+@media (max-height: 820px) {
+  .studio-app .sidebar.sb-folds {
+    padding-top: var(--space-1);
+  }
+  .studio-app .sidebar.sb-folds > .nav-group-box + .nav-group-box {
+    margin-top: 2px;
+  }
+  .studio-app .sidebar.sb-folds .nav-group {
+    min-height: 24px;
+  }
+  .studio-app .sidebar.sb-folds ul {
+    gap: 1px;
+  }
+  :root:not([data-density="compact"]) .studio-app .sidebar.sb-folds .nav-item {
+    min-height: 32px;
+  }
+  .studio-app .sidebar.sb-folds > .sb-foot {
+    padding-block: var(--space-1);
+  }
+  .studio-app .sidebar.sb-folds > .nav-group-box:has(+ .sb-foot) {
+    padding-bottom: 0;
+  }
+}

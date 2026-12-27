@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Something isn't working · ShowSteward guides</title>
+  <meta name="description" content="Quick fixes for ShowSteward: no alerts in OBS, no sound, Twitch signed out, music not heard, a deck that won't pair, and how to send a support bundle.">
+  <link rel="canonical" href="https://showsteward.com/guides/problems/">
+  <meta name="theme-color" content="#150B33">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ShowSteward">
+  <meta property="og:title" content="Something isn't working · ShowSteward guides">
+  <meta property="og:description" content="Quick fixes for ShowSteward: no alerts in OBS, no sound, Twitch signed out, music not heard, a deck that won't pair, and how to send a support bundle.">
+  <meta property="og:url" content="https://showsteward.com/guides/problems/">
+  <meta property="og:image" content="https://showsteward.com/img/share/guides.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The ShowSteward director's chair beside the words: guides.">
+  <meta property="og:locale" content="en_GB">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../../img/icon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="../../img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../../img/icon-256.png">
+  <link rel="preload" href="../../fonts/fraunces-latin-full.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../../fonts/instrument-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../styles.css">
+  <script src="../../main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="beam" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="../../">
+      <img src="../../img/icon.svg" width="40" height="40" alt="">
+      <span>ShowSteward</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>
+      <span class="nav-toggle-lines" aria-hidden="true"><span></span><span></span></span> Menu
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Site">
+      <ul role="list">
+        <li><a href="../../features/">Features</a></li>
+        <li><a href="../../mixer/">Mixer</a></li>
+        <li><a href="../../alerts/">Alerts</a></li>
+        <li><a href="../../chat/">Chat</a></li>
+        <li><a href="../../mod-view/">Mod view</a></li>
+        <li><a href="../../viewers/">Viewers</a></li>
+        <li><a href="../../show/">Your show</a></li>
+        <li><a href="../../obs/">OBS and music</a></li>
+        <li><a href="../../automation/">Automation</a></li>
+        <li><a href="../../assistants/">AI</a></li>
+        <li><a href="../../questions/">Questions</a></li>
+        <li class="nav-download"><a href="../../download/">Download</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main" class="page">
+    <div class="page-head">
+      <h1><span class="lead-in">ShowSteward guides</span> Something isn't working</h1>
+      <p class="lede">Find what is wrong in the list, and follow the steps under it.</p>
+      <nav class="toc toc-cols" aria-label="On this page">
+        <ul role="list">
+          <li><a href="#first">Two things to try first</a></li>
+          <li><a href="#alerts">No alerts in OBS</a></li>
+          <li><a href="#silent">An alert plays with no sound</a></li>
+          <li><a href="#obs">OBS isn't connected</a></li>
+          <li><a href="#twitch">Twitch is signed out, or a permission is missing</a></li>
+          <li><a href="#music">Viewers can't hear the music</a></li>
+          <li><a href="#mixer">The mixer stopped</a></li>
+          <li><a href="#deck">A phone won't pair as a deck</a></li>
+          <li><a href="#command">A command doesn't answer</a></li>
+          <li><a href="#sounds">#sounds doesn't answer, or gives no link</a></li>
+          <li><a href="#links">A viewer's link vanished from chat</a></li>
+          <li><a href="#ko-fi">Ko-fi tips don't appear</a></li>
+          <li><a href="#diagnostics">Still stuck: run the checks</a></li>
+          <li><a href="#bundle">Send a support bundle</a></li>
+        </ul>
+      </nav>
+    </div>
+
+    <div class="prose">
+      <h2 id="first">Two things to try first</h2>
+      <ul>
+        <li>Look at the top right of the dashboard. If it doesn't say <b>All good</b>, click it. You see each connection, with <b>Fix</b> beside what ShowSteward can help with.</li>
+        <li>Press <b>F1</b> for Help. Choose what is wrong and press <b>Run the check for me</b>.</li>
+      </ul>
+
+      <h2 id="alerts">No alerts in OBS</h2>
+      <p>Most often, the scene viewers are watching has no overlay in it, or alerts are paused.</p>
+      <ol class="steps">
+        <li>On the dashboard, look for a warning that says <b>No overlay in</b> and the scene's name. Press <b>Put it back</b>, or <b>Give it a layout</b> and choose one.</li>
+        <li>In OBS, check that the scene has a source whose name starts with ShowSteward Overlay, that its eye is on, and that it is above your game in the list.</li>
+        <li>On the Activity panel, make sure it doesn't say <b>Paused</b> or <b>Held</b>. Then press <b>Test</b> and choose <b>Follow</b>. The alert should play in OBS.</li>
+      </ol>
+      <p>If the top bar says <b>Panic on</b>, alerts wait until you press <b>Undo</b>. If OBS is in Studio Mode, look at Program, not Preview.</p>
+
+      <h2 id="silent">An alert plays with no sound</h2>
+      <p>Something is muted or turned down.</p>
+      <ol class="steps">
+        <li>On the Activity panel, check that <b>Mute alert sounds</b> isn't pressed in and that <b>Alert sounds</b> is turned up.</li>
+        <li>In OBS's Audio Mixer, check that the ShowSteward Overlay source isn't muted. If you use ShowSteward's mixer, check ShowSteward Mix instead, and the <b>Alerts</b> row in the mixer.</li>
+        <li>If only one alert is silent, open it under <b>Alerts</b> in the Studio and check that it has a sound.</li>
+      </ol>
+
+      <h2 id="obs">OBS isn't connected</h2>
+      <p>OBS is closed, or its WebSocket server is off. That is the part of OBS that lets other programs talk to it.</p>
+      <ol class="steps">
+        <li>Open OBS, wait a few seconds, and press <b>Try now</b> in ShowSteward.</li>
+        <li>If OBS is open and still isn't found, open the Studio with the cog at the bottom left, choose <b>OBS</b>, and press <b>Run the OBS helper</b>. It switches the WebSocket server on for you.</li>
+        <li>If ShowSteward asks for a password, open Tools in OBS, then WebSocket Server Settings, then Show Connect Info. Copy the password into ShowSteward and press <b>Save and connect</b>.</li>
+      </ol>
+      <p>OBS 33 or later is best. OBS 32 works, with a warning. Older versions don't.</p>
+
+      <h2 id="twitch">Twitch is signed out, or a permission is missing</h2>
+      <p>Twitch signs ShowSteward out if you change your password, or if you haven't opened ShowSteward for 30 days.</p>
+      <ol class="steps">
+        <li>If the dashboard says Twitch needs you to sign in again, press <b>Sign in to Twitch</b> and approve it in your browser.</li>
+        <li>If one feature says it isn't allowed, open <b>Twitch</b> in the Studio and look under <b>Permissions</b>. Press <b>Ask now</b> beside anything that says <b>Not asked yet</b>, or <b>Allow everything</b>. It then says <b>Granted</b>.</li>
+      </ol>
+      <p>If ShowSteward says it can't reach Twitch, check that twitch.tv opens in your browser, then press <b>Try now</b>.</p>
+
+      <h2 id="music">Viewers can't hear the music</h2>
+      <p>The scene has no music source, or it is muted in OBS.</p>
+      <ol class="steps">
+        <li>Play a song. In OBS's Audio Mixer, look for ShowSteward Music. Its meter should move, and it shouldn't be muted.</li>
+        <li>If it isn't there, open <b>OBS</b> in the Studio and find <b>ShowSteward Music</b>. The page offers to put it back, or to add it to the scene that hasn't got it.</li>
+      </ol>
+      <p>If you use ShowSteward's mixer with <b>Split music channel</b> off, music is part of ShowSteward Mix instead. Check that one.</p>
+
+      <h2 id="mixer">The mixer stopped</h2>
+      <p>ShowSteward's mixer is for Windows. If it stops by itself, OBS goes back to using your microphone directly, so viewers can still hear you.</p>
+      <ol class="steps">
+        <li>In the Studio, under Sound, open <b>Mixer</b>. A banner says the mixer stopped.</li>
+        <li>Press <b>Start it again</b>. The banner goes when it is running.</li>
+      </ol>
+      <p><a href="../mixer/">The mixer guide</a> has more about setting it up.</p>
+
+      <h2 id="deck">A phone won't pair as a deck</h2>
+      <p>The phone is on a different network, or the code ran out.</p>
+      <ol class="steps">
+        <li>Put the phone on the same Wi-Fi as your computer. A guest network or mobile data won't work.</li>
+        <li>On your computer, open <b>Decks</b> in the Studio, check that <b>Web deck</b> is on, and press <b>New code</b>. Scan it within two minutes.</li>
+        <li>Press <b>Allow</b> on your computer when it asks. If Windows Firewall asks about ShowSteward, allow it on private networks.</li>
+      </ol>
+      <p>If the phone was paired before and now says it can't reach ShowSteward, check that the computer is awake and ShowSteward is running.</p>
+
+      <h2 id="command">A command doesn't answer</h2>
+      <ol class="steps">
+        <li>In the Studio, open <b>Commands</b>. Check that the command is on, and that its group is too.</li>
+        <li>Press <b>Test</b> beside it. You see its reply in ShowSteward, and nothing is sent to Twitch. If that works, the command itself is fine.</li>
+        <li>Open the command and check <b>Who can use it</b>. Viewers also have to wait between uses, though mods don't unless you changed that.</li>
+      </ol>
+      <p>Commands also wait while the panic button is on, and they need Twitch to be signed in.</p>
+
+      <h2 id="sounds">#sounds doesn't answer, or gives no link</h2>
+      <p>Typing <code>#sounds</code> in chat answers with the names of your sounds. It gives a link instead only when your list page is on.</p>
+      <ol class="steps">
+        <li>In the Studio, open <b>Sounds</b> and check that <b>Sounds on</b> is on. While it is off, <code>#sounds</code> gets no answer.</li>
+        <li>For the link, press <b>Settings</b> on that page and switch on <b>A page listing your sounds</b>. <b>Open</b> shows you the page.</li>
+        <li>If the page is out of date, press <b>Try now</b> there.</li>
+      </ol>
+      <p>A sound is on the page only if it is switched on, is free, and is played by typing #. If you ask twice quickly, the second may get no answer.</p>
+
+      <h2 id="links">A viewer's link vanished from chat</h2>
+      <p>The Links filter caught it. In the Chat panel, press <b>Let them post it</b>, or choose to always allow that website. <a href="../chat-safety/#filters">More about the filters</a>.</p>
+
+      <h2 id="ko-fi">Ko-fi tips don't appear</h2>
+      <ol class="steps">
+        <li>In the Studio, open <b>Integrations</b>, then Ko-fi. If it says <b>Waiting for Ko-fi</b>, your link isn't in Ko-fi yet. <a href="../ko-fi/#paste">See how to paste it in</a>.</li>
+        <li>Send <a href="../ko-fi/#test">Ko-fi's own test</a>. An alert should play within a few seconds.</li>
+      </ol>
+
+      <h2 id="diagnostics">Still stuck: run the checks</h2>
+      <ol class="steps">
+        <li>In the Studio, under App, choose <b>Diagnostics</b>. It lists what is wrong, with <b>Fix</b> beside what it can put right.</li>
+        <li>Press <b>Run checks again</b> to see whether the problem has gone.</li>
+      </ol>
+
+      <h2 id="bundle">Send a support bundle</h2>
+      <p>A support bundle is one file that tells us how your copy is set up and what went wrong.</p>
+      <ol class="steps">
+        <li>In <b>Diagnostics</b>, press <b>Create a support bundle</b>.</li>
+        <li>Press <b>Create bundle</b> and choose where to save it. <b>Show it</b> opens the folder it is in.</li>
+        <li>Read it before you send it. Passwords and keys are taken out, but it can hold chat messages, and names and messages from donations.</li>
+        <li>Follow <a href="../../report/">Report a problem</a> to send it. <a href="../../report/#bundle">What is in a bundle</a> is explained there.</li>
+      </ol>
+      <p class="note">The bundle is stored locally on your computer. ShowSteward never sends it anywhere, and we have no access to it unless you send it to us.</p>
+      <figure class="shot">
+        <div class="frame"><img src="../../img/shots/diagnostics-760.webp" srcset="../../img/shots/diagnostics-760.webp 760w, ../../img/shots/diagnostics-1400.webp 1400w" sizes="(max-width: 48rem) 100vw, 42rem" width="1400" height="900" loading="lazy" decoding="async" alt="The Diagnostics page: no problems, 1 warning, 10 things not set up and 22 checks passed. The warning, Overlay in OBS, says the scene on air has no overlay, with a Fix button beside it. At the top right: Create a support bundle and Run checks again."></div>
+        <figcaption>Diagnostics, with a warning it can fix. Development build, sample data.</figcaption>
+      </figure>
+      <p>See <a href="../">all guides</a>, or go back to <a href="../#overlay">adding the overlay to OBS</a> and <a href="../backups/">backups</a>.</p>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-wave" aria-hidden="true"><span></span><span></span></div>
+    <div class="foot-inner">
+      <div class="foot-lead">
+        <p class="foot-status"><strong>ShowSteward for Windows and Mac</strong> Coming soon</p>
+        <p class="foot-small">ShowSteward is not released yet. These pages describe its first release.</p>
+      </div>
+      <nav class="foot-links" aria-label="More about ShowSteward">
+        <div>
+          <p class="foot-head">What it does</p>
+          <ul role="list">
+            <li><a href="../../features/">Every feature</a></li>
+            <li><a href="../../alerts/">Alerts</a></li>
+            <li><a href="../../chat/">Chat and commands</a></li>
+            <li><a href="../../mod-view/">The mod view</a></li>
+            <li><a href="../../viewers/">Viewers and games</a></li>
+            <li><a href="../../show/">Running the show</a></li>
+            <li><a href="../../obs/">OBS and music</a></li>
+            <li><a href="../../mixer/">The mixer</a></li>
+            <li><a href="../../automation/">Rules, lights and buttons</a></li>
+            <li><a href="../../assistants/">AI assistants</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Help</p>
+          <ul role="list">
+            <li><a href="../../questions/">Questions</a></li>
+            <li><a href="../../guides/">Guides</a></li>
+            <li><a href="../../report/">Report a problem</a></li>
+            <li><a href="../../whats-new/">What's new</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Small print</p>
+          <ul role="list">
+            <li><a href="../../download/">Download</a></li>
+            <li><a href="../../licence/">Licence</a></li>
+            <li><a href="../../song-licences/">Song and sound licences</a></li>
+            <li><a href="../../privacy/">Privacy</a></li>
+            <li><a href="https://ko-fi.com/comedymonkey" rel="noopener">Ko-fi</a></li>
+          </ul>
+        </div>
+      </nav>
+      <p class="foot-small foot-base">ShowSteward is an independent project by Cortex Mesh Ltd. It is not affiliated with Twitch, OBS, Discord, Philips Hue, Signify, Home Assistant, Elgato, Logitech, Ko-fi, StreamElements, DonorDrive, Streamlabs, Patreon, Fourthwall, Tiltify, Plex, Epidemic Sound, Firebot, Anthropic or any other maker of AI assistants.</p>
+    </div>
+  </footer>
+</body>
+</html>

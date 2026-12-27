@@ -1,0 +1,93 @@
+import { LOOK_PICTURE_LIMITS } from "@showsteward/protocol";
+import { describe, expect, it, vi } from "vitest";
+import { fakeTimers } from "../testing/fakes.js";
+import { createLookPictures, PICTURES, pictureType } from "./pictures.js";
+
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+const settled = () => new Promise((done) => setTimeout(done, 5));
+
+function setup(answer: (path: string, init?: RequestInit) => Promise<Response>) {
+  const timers = fakeTimers();
+  const asked: string[] = [];
+  const pictures = createLookPictures({
+    timers,
+    fit: (picture) => Promise.resolve(picture),
+    fetch: ((path: string, init?: RequestInit) => (asked.push(path), answer(path, init))) as typeof fetch,
+  });
+  const heard: [string, string | null][] = [];
+  const get = (path: string) => pictures.get(path, (picture) => void heard.push([path, picture?.type ?? null]))?.type;
+  return { timers, asked, get, heard };
+}
+
+describe("Twitch's pictures for chat looks", () => {
+  it("asks for each once, however many messages want it, and has it at once after that", async () => {
+    const p = setup(() => Promise.resolve(new Response(PNG)));
+    expect([p.get("a"), p.get("a")]).toEqual([undefined, undefined]);
+    await settled();
+    expect(p.heard).toEqual([
+      ["a", "image/png"],
+      ["a", "image/png"],
+    ]);
+    expect([p.get("a"), p.asked]).toEqual(["image/png", ["a"]]);
+  });
+
+  it("gives up on one that is missing, too big, not a picture or too slow, and asks again only after a minute", async () => {
+    const stopped = vi.fn();
+    const p = setup((path, init) => {
+      if (path === "slow") {
+        init?.signal?.addEventListener("abort", stopped);
+        return new Promise(() => undefined);
+      }
+      if (path === "huge") {
+        // It never says how long it is, and would go on for ever.
+        const body = new ReadableStream({ pull: (c) => void c.enqueue(new Uint8Array(256 * 1024)) });
+        return Promise.resolve(new Response(body));
+      }
+      if (path === "page") return Promise.resolve(new Response("<svg onload=alert(1)>", { headers: { "Content-Type": "image/png" } }));
+      return path === "gone" ? Promise.resolve(new Response(null, { status: 404 })) : Promise.reject(new Error("no"));
+    });
+    const all = ["gone", "huge", "page", "broken", "slow"];
+    for (const path of all) p.get(path);
+    await settled();
+    expect(p.heard.map(([path]) => path).sort()).toEqual(["broken", "gone", "huge", "page"]);
+    p.timers.advance(PICTURES.timeMs);
+    await settled();
+    expect(stopped).toHaveBeenCalledOnce();
+    expect(p.heard).toHaveLength(5);
+    expect(p.heard.every(([, type]) => type === null)).toBe(true);
+    for (const path of all) p.get(path);
+    expect(p.asked).toHaveLength(5);
+    p.timers.advance(PICTURES.againMs);
+    p.get("gone");
+    expect(p.asked).toHaveLength(6);
+  });
+
+  it("asks for a few at once, lets only so many wait, and keeps a bounded number", async () => {
+    let open: (() => void)[] = [];
+    const p = setup(() => new Promise((done) => open.push(() => done(new Response(PNG)))));
+    for (let i = 0; i < PICTURES.atOnce + PICTURES.waiting + 5; i++) p.get(`p${i}`);
+    expect(p.asked).toHaveLength(PICTURES.atOnce);
+    expect(p.heard).toHaveLength(5);
+    while (open.length > 0) {
+      const now = open;
+      open = [];
+      for (const go of now) go();
+      await settled();
+    }
+    expect(p.asked).toHaveLength(PICTURES.atOnce + PICTURES.waiting);
+    expect(p.get("p0")).toBe("image/png");
+    expect(LOOK_PICTURE_LIMITS.bytes).toBeLessThan(PICTURES.bytesKept);
+  });
+
+  it("knows a picture by its own bytes", () => {
+    const of = (text: string) => pictureType(Uint8Array.from(text, (c) => c.charCodeAt(0)));
+    expect([of("GIF89a.."), of("RIFF....WEBP"), of("\xff\xd8\xff"), of("<svg>"), of("RIFF....WAVE"), of("")]).toEqual([
+      "image/gif",
+      "image/webp",
+      "image/jpeg",
+      null,
+      null,
+      null,
+    ]);
+  });
+});

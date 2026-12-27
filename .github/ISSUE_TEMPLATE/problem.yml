@@ -1,0 +1,40 @@
+name: Something is wrong
+description: ShowSteward did something it shouldn't, or didn't do something it should.
+labels: ["problem"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everybody can read this. Don't put passwords, stream keys, donation links or viewers' details in it.
+        For a security problem, email help@cortexmesh.com instead.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead. A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: version
+    attributes:
+      label: Version details
+      description: In the Studio, choose About and support under App, press Copy version details, and paste them here.
+    validations:
+      required: true
+  - type: dropdown
+    id: again
+    attributes:
+      label: Does it happen again?
+      options:
+        - Every time
+        - Sometimes
+        - Only once so far
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: >-
+        If you made a support bundle (Diagnostics, Create bundle), read it before you add it here.
+        Chat messages and donors' names that were logged are still in it.

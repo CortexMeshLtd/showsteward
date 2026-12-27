@@ -1,0 +1,281 @@
+/* ---------- Channel rewards: S-14 list, S-15 editor, X-12 and Reward requests (renderer/rewards) ---------- */
+/* Sizes are the mock-up's (docs/v2/mockups/studio.html S-14 and S-15, states.html X-12). The editor
+   shares the Commands editor's frame (.cmd-editor, .ed, .sect) and the one editor footer (.editor-foot).
+   The page box sets the list's width (UX-005). */
+
+.rewards-h {
+  margin: 0 0 var(--space-2);
+}
+
+.rewards-h-gap {
+  margin-top: var(--space-6);
+}
+
+.rewards-banner {
+  margin-bottom: var(--space-3);
+}
+
+.rewards-col-on {
+  width: 54px;
+}
+
+.rewards-table td > .switch {
+  display: block;
+}
+
+.rewards-table .sw,
+.rewards-sw {
+  cursor: default;
+}
+
+/* S-14 and S-15 draw a reward's colour as a round swatch (the Studio mock-up's .sw) */
+.rewards-sw,
+.rewards-colours > .sw {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+}
+
+.rewards-colours > .sw.on:not(:focus-visible, :has(:focus-visible)) {
+  outline: 0;
+}
+
+.rewards-colours > .sw.on {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--bg-2) inset;
+}
+
+.rewards-table a.rewards-name {
+  color: inherit;
+}
+
+/* S-14's rows (UX-064): one line at 1920; the reward's colour as a small square, its state as a chip */
+.rewards-table .rewards-sw {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border: 0;
+  border-radius: 3px;
+}
+
+.rewards-name-row {
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+}
+
+.rewards-status {
+  flex: none;
+}
+
+.rewards-col-cost {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rewards-col-done {
+  width: 92px;
+}
+
+.rewards-row-actions {
+  flex-wrap: nowrap;
+}
+
+.rewards-sub {
+  display: none;
+  margin-top: var(--space-1);
+}
+
+.rewards-find {
+  flex-wrap: nowrap;
+  margin-bottom: var(--space-3);
+  gap: var(--space-2);
+}
+
+.rewards-find-box {
+  flex: 0 1 320px;
+  min-width: 0;
+}
+
+.rewards-find > label {
+  white-space: nowrap;
+}
+
+.rewards-sort {
+  flex: none;
+  width: auto;
+}
+
+/* In a narrow page, Limits and What plays fold into a line under the name (the mock-up's portrait frame). */
+@container page (max-width: 899px) {
+  .rewards-table .rewards-col-wide {
+    display: none;
+  }
+
+  .rewards-sub {
+    display: block;
+  }
+}
+
+/* Narrower still: Test above Edit, and closer cells, so Edit stays in view. */
+@container page (max-width: 599px) {
+  .rewards-table th,
+  .rewards-table td {
+    padding-inline: var(--space-2);
+  }
+
+  .rewards-table .rewards-col-done {
+    width: auto;
+  }
+
+  .rewards-row-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-1);
+  }
+}
+
+.rewards-foot {
+  margin-top: var(--space-3);
+}
+
+.rewards-dialog {
+  gap: var(--space-4);
+}
+
+.rewards-dialog h2,
+.rewards-dialog p {
+  margin: 0;
+}
+
+.rewards-x12 {
+  gap: var(--space-4);
+  max-width: 820px;
+}
+
+.rewards-x12 h2,
+.rewards-x12 h4 {
+  margin: 0;
+}
+
+.rewards-x12 > .card > .col {
+  gap: var(--space-2);
+}
+
+/* S-15: the editor fills the page, its bar runs the full width of the window */
+#content:has(> .rewards-editor) {
+  display: flex;
+  flex-direction: column;
+}
+
+.rewards-editor {
+  flex: 1 0 auto;
+}
+
+.rewards-editor .sect .setting.rewards-flat {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+/* "Shown to viewers" and its switch, at the right of the editor's header */
+.rewards-shown {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+/* Shown to viewers above Paused, both ending at the header's right edge (UX-063) */
+.rewards-shown-col {
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.rewards-editor .sect > .setting:first-of-type,
+.rewards-limit:first-of-type {
+  padding-top: 0;
+}
+
+/* A limit's number and unit sit left of its switch, which ends the row like every other switch */
+.rewards-limit-control {
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+}
+
+.rewards-cost {
+  width: 120px;
+}
+
+.rewards-num {
+  width: 70px;
+  flex: none;
+}
+
+.rewards-unit {
+  width: 60px;
+  flex: none;
+}
+
+.rewards-colours {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rewards-colours > .sw:focus-visible {
+  outline: 2px solid var(--info);
+  outline-offset: 2px;
+}
+
+.rewards-hex {
+  width: 110px;
+}
+
+.rewards-choice {
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.rewards-choice > input {
+  margin-top: 3px;
+  flex: none;
+}
+
+.rewards-tile {
+  width: 84px;
+  height: 84px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: #06242b;
+  flex: none;
+  overflow: hidden;
+}
+
+.rewards-tile > img {
+  width: 56px;
+  height: 56px;
+}
+
+.rewards-cost-chip {
+  margin-top: 8px;
+}
+
+.rewards-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+/* Reward requests, a dashboard panel (its head is the shared PanelHead, UX-009) */
+.reward-requests-note {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.reward-requests-input {
+  margin-left: 6px;
+  color: var(--text-2);
+}
+
+/* ---------- end of Channel rewards ---------- */

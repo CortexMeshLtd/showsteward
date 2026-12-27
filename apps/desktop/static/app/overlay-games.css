@@ -1,0 +1,242 @@
+/* ---------- Game layouts (decision 77): the drop-down of workspaces on Overlay layouts (S-O81), the Game layouts page (S-O80) and the Dashboard's drop-down (D-58) ---------- */
+
+/* S-O81: beside the page's name, before Undo and Redo. */
+.ol-groups {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+  min-width: 0;
+  margin-left: var(--space-2);
+}
+
+/* A long name is cut short; the whole of it is the button's tip. */
+.gl-pick {
+  max-width: 260px;
+}
+
+.gl-pick > b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 650;
+}
+
+.gl-pick > .i {
+  flex: none;
+}
+
+.cmd-menu.gl-menu {
+  width: 320px;
+}
+
+/* The top stays one line: with less room Snapping and Safe area keep only their icons, then Undo and Redo, their names in their tips. */
+@container ol-ed (max-width: 1320px) or (orientation: portrait) {
+  .ol-toolbar .ol-tb-side {
+    display: none;
+  }
+
+  .gl-pick {
+    max-width: 180px;
+  }
+}
+
+@container ol-ed (max-width: 1000px) {
+  .ol-chip-from {
+    display: none;
+  }
+}
+
+@container ol-ed (max-width: 1150px) {
+  .ol-toolbar .ol-tb-word {
+    display: none;
+  }
+
+  .gl-pick {
+    max-width: 150px;
+  }
+}
+
+/* Under the open layout's scenes: how many overlay sources a crowded one holds. */
+.ol-crowded {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-2);
+}
+
+/* S-O80: a row for Default, then one for each game. */
+.gl-page {
+  container: gl-page / inline-size;
+}
+
+.gl-games {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-2);
+}
+
+.gl-head,
+.gl-row {
+  display: grid;
+  grid-template-columns: minmax(170px, 1.2fr) minmax(150px, 1fr) minmax(150px, 1fr) 32px;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+}
+
+.gl-head {
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.gl-row + .gl-row {
+  border-top: 1px solid var(--line);
+}
+
+.gl-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.gl-name > .i {
+  flex: none;
+}
+
+.gl-name > b {
+  min-width: 0;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* "When no game is picked", under the name and past its icon. */
+.gl-name > .gl-sub {
+  flex-basis: 100%;
+  margin-top: -4px;
+  padding-left: 24px;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.gl-row .select {
+  width: 100%;
+  min-width: 0;
+}
+
+.gl-fixed {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.gl-why {
+  margin: 0;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--warn);
+  font-size: var(--fs-label);
+}
+
+.gl-foot {
+  margin-top: var(--space-4);
+}
+
+@container gl-page (max-width: 700px) {
+  .gl-head,
+  .gl-row {
+    grid-template-columns: minmax(130px, 1fr) minmax(120px, 1fr) minmax(120px, 1fr) 32px;
+    gap: var(--space-2);
+  }
+}
+
+/* ---------- A game as a file (decision 78): S-O82 Export and S-O83 Import. The rest of these dialogs is theme-share.css's ---------- */
+dialog.dialog.gf-dialog {
+  max-width: 620px;
+}
+
+/* One line of buttons; the words beside them wrap instead. */
+dialog.gf-dialog > .row.end {
+  flex-wrap: nowrap;
+}
+
+/* S-O82: the layouts drawn small, three to a line. */
+.gf-pictures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.gf-pictures > figure {
+  min-width: 0;
+  margin: 0;
+}
+
+.gf-pictures figcaption {
+  margin-top: var(--space-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-label);
+}
+
+/* A widget's place in the theme's colours, with its words big enough to read here, whatever size they are on stream. */
+.stage.ovs.gf-picture .ovs-w.gf-box {
+  position: absolute;
+  box-sizing: border-box;
+  min-height: 1.5em;
+  padding: 0 2.5cqw;
+  overflow: hidden;
+  font-size: 5.5cqw;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+/* The tick beside the first line of the two. */
+.check.gf-theme {
+  align-items: flex-start;
+}
+
+.gf-theme .small {
+  display: block;
+}
+
+/* S-O83: a layout and the scene it shows on. */
+.gf-scene {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1.2fr);
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  padding: var(--space-2) 0;
+}
+
+.gf-scene + .gf-scene {
+  border-top: 1px solid var(--line);
+}
+
+.gf-scene > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gf-scene > .select {
+  width: 100%;
+  min-width: 0;
+}
+
+.gf-hint {
+  grid-column: 3;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}

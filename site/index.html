@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ShowSteward: a stage manager for your Twitch stream</title>
+  <meta name="description" content="ShowSteward is a free app for Twitch streamers on Windows and Mac. It runs your alerts, chat, commands, music and OBS overlay from one window. Coming soon.">
+  <link rel="canonical" href="https://showsteward.com/">
+  <meta name="theme-color" content="#150B33">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ShowSteward">
+  <meta property="og:title" content="ShowSteward: a stage manager for your Twitch stream">
+  <meta property="og:description" content="ShowSteward is a free app for Twitch streamers on Windows and Mac. It runs your alerts, chat, commands, music and OBS overlay from one window. Coming soon.">
+  <meta property="og:url" content="https://showsteward.com/">
+  <meta property="og:image" content="https://showsteward.com/img/share/home.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The ShowSteward director's chair beside the words: a stage manager for your Twitch stream.">
+  <meta property="og:locale" content="en_GB">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="img/icon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="img/icon-256.png">
+  <link rel="preload" href="fonts/fraunces-latin-full.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/instrument-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script src="main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="beam" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="" aria-current="page">
+      <img src="img/icon.svg" width="40" height="40" alt="">
+      <span>ShowSteward</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>
+      <span class="nav-toggle-lines" aria-hidden="true"><span></span><span></span></span> Menu
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Site">
+      <ul role="list">
+        <li><a href="features/">Features</a></li>
+        <li><a href="mixer/">Mixer</a></li>
+        <li><a href="alerts/">Alerts</a></li>
+        <li><a href="chat/">Chat</a></li>
+        <li><a href="mod-view/">Mod view</a></li>
+        <li><a href="viewers/">Viewers</a></li>
+        <li><a href="show/">Your show</a></li>
+        <li><a href="obs/">OBS and music</a></li>
+        <li><a href="automation/">Automation</a></li>
+        <li><a href="assistants/">AI</a></li>
+        <li><a href="questions/">Questions</a></li>
+        <li class="nav-download"><a href="download/">Download</a></li>
+      </ul>
+    </nav>
+  </header>
+
+<main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-text">
+        <h1 id="hero-title"><span class="lead-in">A stage manager for your</span> <span class="billed">Twitch stream</span></h1>
+        <p class="lede">ShowSteward is a free app for Twitch streamers on Windows and Mac. It runs your alerts, chat, commands, music and OBS overlay from one window, so you can get on with the show.</p>
+        <div class="actions">
+          <a class="go" href="features/">See what it does <span class="go-arrow" aria-hidden="true">→</span></a>
+          <p class="stub"><span class="stub-label">Windows and Mac downloads</span><span class="stub-state">Coming soon</span></p>
+        </div>
+        <p class="hero-note">ShowSteward is not released yet, and there is no date. These pages describe its first release.</p>
+      </div>
+      <div class="stage" aria-hidden="true">
+        <svg class="chair" viewBox="230 200 564 720" role="presentation" focusable="false">
+          <defs>
+            <linearGradient id="canvas" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#FF3D81"/><stop offset=".5" stop-color="#FF8A00"/><stop offset="1" stop-color="#FFD23F"/>
+            </linearGradient>
+          </defs>
+          <g fill="none" stroke="#FFE9C7" stroke-width="46" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M350,655 L690,850"/><path d="M674,655 L334,850"/>
+            <path d="M296,856 L392,856"/><path d="M632,856 L728,856"/>
+            <path d="M340,262 L340,590 M684,262 L684,590"/>
+            <path d="M286,500 L392,500 M632,500 L738,500"/>
+          </g>
+          <path d="M340,286 Q512,322 684,286 L684,412 Q512,448 340,412 Z" fill="url(#canvas)"/>
+          <path d="M318,588 Q512,632 706,588 L706,652 Q512,696 318,652 Z" fill="url(#canvas)"/>
+        </svg>
+        <div class="pool"><span></span><span></span><span></span></div>
+      </div>
+    </section>
+
+    <section class="window mixer-star" id="mixer" aria-labelledby="mixer-title">
+      <div class="window-text">
+        <p class="cue-call"><span class="tag">Built in</span></p>
+        <h2 id="mixer-title">Your whole mix, on one page</h2>
+        <p>Your microphone, game, voice chat, alerts and music, each with its own volume, and a separate mix for your headphones. No other app to run.</p>
+        <p>Pick a voice, take out the background noise, and let the game and music drop while you talk. Press Preview mix to hear ten seconds of exactly what your viewers hear.</p>
+        <p>One switch keeps your music, Spotify included, out of your VODs.</p>
+        <p><a class="go" href="mixer/">See the mixer <span class="go-arrow" aria-hidden="true">→</span></a></p>
+      </div>
+      <figure class="shot bleed">
+        <div class="frame"><img src="img/shots/mixer-760.webp" srcset="img/shots/mixer-760.webp 760w, img/shots/mixer-1400.webp 1400w" sizes="(max-width: 60rem) 100vw, 60vw" width="1400" height="900" decoding="async" alt="The Mixer page: Microphone, Game, Voice chat, Alerts and Music, each with a slider for the stream and one for your headphones. Beside them, four voices for your microphone, with switches for background noise, breaths and richness."></div>
+        <figcaption>The mixer, for Windows. Development build, sample data.</figcaption>
+      </figure>
+    </section>
+
+    <section class="order" id="running-order" aria-labelledby="order-title">
+      <div class="order-head">
+        <h2 id="order-title">The running order</h2>
+        <p>A stream night, cue by cue, and what ShowSteward does at each one.</p>
+      </div>
+
+      <ol class="cues" role="list">
+        <li class="cue">
+          <div class="cue-body">
+            <h3>Before the show</h3>
+            <p>Sign in to Twitch once, on Twitch's own page. A setup wizard finds OBS on the same computer, adds ShowSteward's sources to your scene and plays a test alert. It also asks whether your stream is family friendly, and if it is, tidies chat, replies and alerts to match. If one of ShowSteward's sources goes missing later, it tells you, and puts it back when you say so. On the night, one button checks OBS, your microphone, Twitch, alerts and music before you go live.</p>
+          </div>
+          <a class="cue-link" href="obs/">Setting up OBS</a>
+        </li>
+        <li class="cue">
+          <div class="cue-body">
+            <h3>Someone follows</h3>
+            <p>Follows, subs, resubs, gifted subs, cheers, raids, donations and channel point redemptions each get an alert on stream, on the overlay ShowSteward puts in your OBS scenes. Pick one of four alert sets, or make your own in the Animation Studio. Back from a break, one alert can thank everyone who arrived while you were away.</p>
+          </div>
+          <a class="cue-link" href="alerts/">Alerts in detail</a>
+        </li>
+        <li class="cue">
+          <div class="cue-body">
+            <h3>You start talking</h3>
+            <p>The mixer lowers the game and the music while you speak and brings them back after. Your voice goes out clear and level, without the fan or the keyboard, and your microphone fades out by itself on the scenes you leave it out of.</p>
+          </div>
+          <a class="cue-link" href="mixer/">The mixer in detail</a>
+        </li>
+        <li class="cue">
+          <div class="cue-body">
+            <h3>Music under the chat</h3>
+            <p>Music from your own folders or your Plex server plays through its own OBS source, with one volume for the stream and another for your headphones. It dips while an alert plays, and it can be kept off the track Twitch saves for your past broadcasts.</p>
+          </div>
+          <a class="cue-link" href="obs/#music">Music in detail</a>
+        </li>
+        <li class="cue">
+          <div class="cue-body">
+            <h3>Chat joins in</h3>
+            <p>A viewer types a command and an animation plays on stream, or ShowSteward replies in chat. Another types #airhorn and the airhorn sounds, in its turn after the alerts. Chat sits on your dashboard and on your overlay, with filters for links, shouting and spam, and timeouts, bans, shoutouts, polls and chat modes to hand.</p>
+          </div>
+          <a class="cue-link" href="chat/">Chat and commands in detail</a>
+        </li>
+        <li class="cue">
+          <div class="cue-body">
+            <h3>Your mods lend a hand</h3>
+            <p>The mods you choose open the mod view at showsteward.com, on a phone or a computer, wherever they live. As far as you allow, they moderate chat, spin a wheel, mark a redemption done or skip an alert, and each change is a line in your Activity with their name and, where it can be put back, Undo. What passes between you is locked on the way through, so we can't read it. And when a channel you mod for gives you its mod view, it opens in a window of your own ShowSteward.</p>
+          </div>
+          <a class="cue-link" href="mod-view/">The mod view in detail</a>
+        </li>
+        <li class="cue">
+          <div class="cue-body">
+            <h3>The regulars settle in</h3>
+            <p>Viewers earn points for watching and chatting, in a currency you name, and spend them on slots, a heist or a duel. ShowSteward keeps a record of everyone in your chat, with roles and notes of your own, and a quote book of the things they will not let you forget, all stored locally on your computer, and we have no access to it.</p>
+          </div>
+          <a class="cue-link" href="viewers/">Viewers and games in detail</a>
+        </li>
+        <li class="cue">
+          <div class="cue-body">
+            <h3>Ad break</h3>
+            <p>A timer counts down to the next ad and warns you a minute before. Run one early, or snooze it if the moment is wrong. A rule can switch scene for the break, and a countdown on stream tells viewers when you will be back.</p>
+          </div>
+          <a class="cue-link" href="show/#ads">Ad breaks in detail</a>
+        </li>
+        <li class="cue">
+          <div class="cue-body">
+            <h3>Curtain</h3>
+            <p>End credits roll on your overlay with everyone who was part of the night. Pick a live channel from the people you follow, or from similar channels, and start the raid. Afterwards, a recap of the stream is waiting for you.</p>
+          </div>
+          <a class="cue-link" href="show/#curtain">The curtain in detail</a>
+        </li>
+      </ol>
+
+      <p class="order-more">That is one stream night. Rules, lights, decks, AI assistants and the rest are on <a href="features/">the list of every feature</a>, each with a link to where it is described.</p>
+    </section>
+
+    <section class="window" aria-labelledby="window-title">
+      <div class="window-text">
+        <h2 id="window-title">The desk you run it from</h2>
+        <p>The dashboard puts chat, the music, OBS and what has happened this stream side by side, with the alert queue, the running order, counters, polls and reward requests as panels you can add. The top bar has your viewers, the next ad, the panic button and whether everything ShowSteward depends on is working. When something goes wrong mid-stream, such as a muted microphone or dropped frames, a strip across the top says what and offers the fix.</p>
+        <p>Drag the panels where you want them and resize them. There is a layout for a portrait monitor, and a compact strip that stays on top of your game. Settings and editors live in a second window, the Studio.</p>
+      </div>
+      <figure class="shot bleed">
+        <div class="frame"><img src="img/shots/dashboard-800.webp" srcset="img/shots/dashboard-800.webp 800w, img/shots/dashboard-1600.webp 1600w" sizes="(max-width: 60rem) 100vw, 60vw" width="1600" height="900" loading="lazy" decoding="async" alt="ShowSteward's dashboard while live: viewers, followers, subs, sub points, the next ad, All good and the panic button across the top. Chat fills the left side, with a box to send a message. On the right, the Music panel plays a track with Stream and Listen volumes and an Exclude button; the OBS panel says Healthy, recording, on the scene Gameplay; and the Activity panel lists what has happened this stream, from gifted subs and a raid to a Ko-fi donation."></div>
+        <figcaption>The dashboard, ShowSteward's main window. Development build, sample data.</figcaption>
+      </figure>
+    </section>
+
+    <section class="cost" id="cost" aria-labelledby="cost-title">
+      <h2 id="cost-title">What it costs</h2>
+      <p class="big-word">Nothing.</p>
+      <div class="cost-detail">
+        <p>ShowSteward is free. There is no paid tier, no subscription, no adverts and no licence key, and you may use it on streams that earn you money.</p>
+        <p>If it turns out to be useful to you, you can <a href="https://ko-fi.com/comedymonkey" rel="noopener">chip in on Ko-fi</a>. That is the only place money comes into it.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-wave" aria-hidden="true"><span></span><span></span></div>
+    <div class="foot-inner">
+      <div class="foot-lead">
+        <p class="foot-status"><strong>ShowSteward for Windows and Mac</strong> Coming soon</p>
+        <p class="foot-small">ShowSteward is not released yet. These pages describe its first release.</p>
+      </div>
+      <nav class="foot-links" aria-label="More about ShowSteward">
+        <div>
+          <p class="foot-head">What it does</p>
+          <ul role="list">
+            <li><a href="features/">Every feature</a></li>
+            <li><a href="alerts/">Alerts</a></li>
+            <li><a href="chat/">Chat and commands</a></li>
+            <li><a href="mod-view/">The mod view</a></li>
+            <li><a href="viewers/">Viewers and games</a></li>
+            <li><a href="show/">Running the show</a></li>
+            <li><a href="obs/">OBS and music</a></li>
+            <li><a href="mixer/">The mixer</a></li>
+            <li><a href="automation/">Rules, lights and buttons</a></li>
+            <li><a href="assistants/">AI assistants</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Help</p>
+          <ul role="list">
+            <li><a href="questions/">Questions</a></li>
+            <li><a href="guides/">Guides</a></li>
+            <li><a href="report/">Report a problem</a></li>
+            <li><a href="whats-new/">What's new</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Small print</p>
+          <ul role="list">
+            <li><a href="download/">Download</a></li>
+            <li><a href="licence/">Licence</a></li>
+            <li><a href="song-licences/">Song and sound licences</a></li>
+            <li><a href="privacy/">Privacy</a></li>
+            <li><a href="https://ko-fi.com/comedymonkey" rel="noopener">Ko-fi</a></li>
+          </ul>
+        </div>
+      </nav>
+      <p class="foot-small foot-base">ShowSteward is an independent project by Cortex Mesh Ltd. It is not affiliated with Twitch, OBS, Discord, Philips Hue, Signify, Home Assistant, Elgato, Logitech, Ko-fi, StreamElements, DonorDrive, Streamlabs, Patreon, Fourthwall, Tiltify, Plex, Epidemic Sound, Firebot, Anthropic or any other maker of AI assistants.</p>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,85 @@
+/* ---------- S-01 Studio Home ---------- */
+.hm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.hm-card .row > .grow > b {
+  display: block;
+}
+
+.hm-show {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hm-actions {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.grid.hm-shortcuts {
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+}
+
+.card.pick.hm-shortcut {
+  color: inherit;
+  text-decoration: none;
+}
+
+.card.pick.hm-shortcut > h3 {
+  margin-top: 8px;
+}
+
+/* What's set up: the word beside each dot, so the colour is never all there is. */
+.hm-word {
+  flex: none;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.hm-word.hm-warn {
+  color: var(--warn);
+}
+
+.hm-word.hm-bad {
+  color: var(--bad);
+}
+
+/* UX-034: a set-up row with a problem points at Needs attention instead of saying it again. */
+.hm-see-above {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--info);
+  font: inherit;
+  cursor: pointer;
+}
+
+.hm-see-above:hover {
+  text-decoration: underline;
+}
+
+/* UX-034: Needs attention and Shortcuts beside What's set up once the page is wide enough (about 1,600 px of window). */
+.ap-page.hm {
+  container: hm / inline-size;
+}
+
+.hm-cols,
+.hm-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+@container hm (min-width: 1300px) {
+  .hm-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}

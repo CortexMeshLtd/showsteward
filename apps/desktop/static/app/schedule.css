@@ -1,0 +1,245 @@
+/* ---------- The Twitch schedule: S-40, S-41 and D-44 (schedule/) ---------- */
+.sch-page {
+  container: sch-page / inline-size;
+}
+.sch-notice {
+  margin-bottom: 16px;
+}
+.card.sch-notice,
+.card.sch-card {
+  gap: 10px;
+}
+.sch-start {
+  align-self: flex-start;
+}
+.sch-bar {
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.sch-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-2);
+  overflow: hidden;
+}
+.sch-day {
+  min-height: 228px;
+  min-width: 0;
+  padding: 8px;
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sch-day:last-child {
+  border-right: 0;
+}
+.sch-date {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.sch-date b {
+  color: var(--text);
+  font-size: 14px;
+}
+.sch-date[data-today] b {
+  color: var(--accent-fg);
+}
+.sch-stream {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: var(--bg-3);
+  color: var(--text);
+  font: 12px/1.35 var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+.sch-stream:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.sch-stream:disabled {
+  cursor: default;
+}
+.sch-stream:focus-visible,
+.sch-add:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.sch-stream > b {
+  font-size: 14px;
+}
+/* UX-020: a word breaks only when it can't fit a line by itself, never mid-word to save room. */
+.sch-title {
+  font-weight: 600;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+.sch-what {
+  max-width: 100%;
+  color: var(--text-2);
+  overflow-wrap: break-word;
+}
+.sch-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  max-width: 100%;
+  margin-top: 3px;
+}
+.sch-stream .chip {
+  height: auto;
+  min-height: 20px;
+  padding: 0 7px;
+  max-width: 100%;
+  font-size: 11px;
+  white-space: normal;
+}
+.sch-show {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.sch-stream.next {
+  background: var(--accent-soft);
+}
+.sch-stream.off,
+.sch-stream.over {
+  border-left-color: var(--text-3);
+}
+.sch-stream.off > b,
+.sch-stream.off .sch-title {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+.sch-add {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  height: 30px;
+  margin-top: auto;
+  border: 1px dashed var(--line-strong);
+  border-radius: 6px;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.sch-add:hover:not(:disabled) {
+  background: var(--bg-3);
+  color: var(--text);
+}
+.sch-add:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+/* UX-020: under 1000 px of page seven days would be under 135 px each, so they go one under another
+   (the agenda). The page decides, not the window: the Studio sidebar takes its share. */
+@container sch-page (max-width: 999.98px) {
+  .sch-week {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sch-day {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr) 40px;
+    align-items: start;
+    min-height: 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .sch-day:last-child {
+    border-bottom: 0;
+  }
+  .sch-date {
+    grid-column: 1;
+    grid-row: 1;
+    padding-top: 6px;
+  }
+  .sch-stream {
+    grid-column: 2;
+  }
+  .sch-add {
+    grid-column: 3;
+    grid-row: 1;
+    margin-top: 0;
+  }
+}
+.sch-cards {
+  gap: 20px;
+  margin-top: 20px;
+  align-items: start;
+}
+.sch-when {
+  font-size: 16px;
+}
+.sch-days .input {
+  flex: 1 1 0;
+}
+.sch-tell {
+  margin-top: var(--space-6);
+}
+.sch-form {
+  gap: 14px;
+}
+.sch-often .seg {
+  align-self: flex-start;
+}
+.sch-times {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 14px;
+}
+@media (max-width: 560px) {
+  .sch-times {
+    grid-template-columns: 1fr 1fr;
+  }
+  .sch-times > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* D-44: the next stream in the top bar, and the line in the running order panel */
+.next-pop {
+  width: 380px;
+  max-width: calc(100vw - 24px);
+}
+.next-card {
+  gap: 10px;
+  padding: 10px;
+  white-space: normal;
+}
+.next-uses {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+/* These keep their button look inside the menu. */
+.menu .next-card .btn {
+  width: auto;
+  height: calc(var(--ctl) - 8px);
+  justify-content: center;
+  font: var(--fw-strong) var(--fs-label) / 1 var(--font);
+}
+.menu .next-card .btn:not(.ghost) {
+  border: 1px solid var(--line-strong);
+  background: var(--bg-4);
+}
+.due-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px var(--pad);
+  background: var(--info-soft);
+  font-size: 13px;
+}
+.due-line .grow {
+  overflow-wrap: anywhere;
+}

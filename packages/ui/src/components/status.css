@@ -1,0 +1,362 @@
+/*
+ * Status: dots, chips (status pills), the health pill, badges, banners, progress, keys.
+ * Status is never colour alone: chips and banners always carry a word and usually an icon.
+ */
+
+/* ---------- dot ---------- */
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-3);
+  flex: none;
+  display: inline-block;
+}
+
+.dot.good {
+  background: var(--good);
+}
+
+.dot.warn {
+  background: var(--warn);
+}
+
+.dot.bad {
+  background: var(--bad);
+}
+
+.dot.info {
+  background: var(--info);
+}
+
+.dot.live {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/*
+ * S-19 "Show colour names with status dots" (<html data-dot-names="on">): the colour's name beside each dot.
+ * A dot given a colour of its own (a reward's swatch) is not a status, so it is left as it is.
+ */
+:root[data-dot-names="on"] .dot:not([style]) {
+  width: auto;
+  height: auto;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
+  font-style: normal;
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 1;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+:root[data-dot-names="on"] .dot:not([style])::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--text-3);
+}
+
+:root[data-dot-names="on"] .dot:not([style])::after {
+  content: "Grey";
+}
+
+:root[data-dot-names="on"] .dot.good:not([style])::before {
+  background: var(--good);
+}
+
+:root[data-dot-names="on"] .dot.good:not([style])::after {
+  content: "Green";
+}
+
+:root[data-dot-names="on"] .dot.warn:not([style])::before {
+  background: var(--warn);
+}
+
+:root[data-dot-names="on"] .dot.warn:not([style])::after {
+  content: "Amber";
+}
+
+:root[data-dot-names="on"] .dot.bad:not([style])::before {
+  background: var(--bad);
+}
+
+:root[data-dot-names="on"] .dot.bad:not([style])::after {
+  content: "Red";
+}
+
+:root[data-dot-names="on"] .dot.info:not([style])::before {
+  background: var(--info);
+}
+
+:root[data-dot-names="on"] .dot.info:not([style])::after {
+  content: "Blue";
+}
+
+:root[data-dot-names="on"] .dot.live:not([style])::before {
+  background: var(--accent);
+}
+
+:root[data-dot-names="on"] .dot.live:not([style])::after {
+  content: "Pink";
+}
+
+:root[data-dot-names="on"][data-accent="cyan"] .dot.live:not([style])::after {
+  content: "Cyan";
+}
+
+:root[data-dot-names="on"][data-accent="violet"] .dot.live:not([style])::after {
+  content: "Violet";
+}
+
+:root[data-dot-names="on"][data-accent="green"] .dot.live:not([style])::after {
+  content: "Green";
+}
+
+:root[data-dot-names="on"][data-accent="amber"] .dot.live:not([style])::after {
+  content: "Amber";
+}
+
+/* ---------- chip: small status pill ---------- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 12px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-strong);
+  color: var(--text-2);
+  white-space: nowrap;
+  flex: none;
+}
+
+.chip.good,
+.chip.warn,
+.chip.bad,
+.chip.info,
+.chip.accent {
+  border-color: transparent;
+}
+
+/* The tint over the panel's colour, not over what is behind the chip: on a row with a tint of its own, two layers left the words under 4.5:1. */
+.chip.good {
+  color: var(--good);
+  background: color-mix(in srgb, var(--good) var(--tint-good), var(--bg-2));
+}
+
+.chip.warn {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) var(--tint-warn), var(--bg-2));
+}
+
+.chip.bad {
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) var(--tint-bad), var(--bg-2));
+}
+
+.chip.info {
+  color: var(--info);
+  background: color-mix(in srgb, var(--info) var(--tint-info), var(--bg-2));
+}
+
+.chip.accent {
+  color: var(--accent-fg);
+  background: color-mix(in srgb, var(--accent) var(--tint-accent), var(--bg-2));
+}
+
+/* the big pill in the dashboard top bar (mock-up .health); a button that opens detail */
+.health {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 15px;
+  border: 1px solid transparent;
+  background: var(--bg-3);
+  color: var(--text-2);
+  font: var(--fw-heading) var(--fs-label) var(--font);
+  white-space: nowrap;
+  flex: none;
+}
+
+button.health {
+  cursor: pointer;
+}
+
+.health.good {
+  background: var(--good-soft);
+  color: var(--good);
+}
+
+.health.warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.health.bad {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+
+/* ---------- badge: tiny label in chat lines and lists ---------- */
+.badge {
+  display: inline-block;
+  font: var(--fw-brand) 10px / 1.5 var(--font);
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: var(--r-xs);
+  background: var(--bg-4);
+  color: var(--text-2);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.badge.mod {
+  background: var(--badge-mod-bg);
+  color: var(--badge-mod-fg);
+}
+
+.badge.vip {
+  background: var(--badge-vip-bg);
+  color: var(--badge-vip-fg);
+}
+
+.badge.sub {
+  background: var(--badge-sub-bg);
+  color: var(--badge-sub-fg);
+}
+
+.badge.host {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.badge.new {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+/* ---------- banner: a message across a view ---------- */
+.banner {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+}
+
+.banner > .i {
+  flex: none;
+  margin-top: 1px;
+}
+
+.banner .grow > b {
+  display: block;
+}
+
+.banner .grow > span,
+.banner .grow > p {
+  color: var(--text-2);
+  font-size: var(--fs-label);
+}
+
+.banner > .actions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+  align-self: center;
+}
+
+.banner.info,
+.banner.warn,
+.banner.bad,
+.banner.good {
+  border-color: transparent;
+}
+
+.banner.info {
+  background: var(--info-soft);
+}
+
+.banner.info > .i {
+  color: var(--info);
+}
+
+.banner.warn {
+  background: var(--warn-soft);
+}
+
+.banner.warn > .i {
+  color: var(--warn);
+}
+
+.banner.bad {
+  background: var(--bad-soft);
+}
+
+.banner.bad > .i {
+  color: var(--bad);
+}
+
+.banner.good {
+  background: var(--good-soft);
+}
+
+.banner.good > .i {
+  color: var(--good);
+}
+
+/* full-width strip under a top bar (mock-up: test-mode and edit-layout bars) */
+.banner.strip {
+  border-radius: 0;
+  border-width: 0 0 1px;
+  border-color: var(--line);
+  padding: 8px 14px;
+  align-items: center;
+}
+
+/* ---------- progress ---------- */
+.progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-4);
+  overflow: hidden;
+}
+
+.progress > i {
+  --v: 40%;
+  display: block;
+  height: 100%;
+  width: var(--v);
+  background: var(--accent);
+  border-radius: 3px;
+  transition: width var(--dur) var(--ease);
+}
+
+/* ---------- keyboard key ---------- */
+.kbd {
+  font: var(--fw-strong) var(--fs-xs) var(--mono);
+  padding: 1px 6px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--line-strong);
+  background: var(--bg-3);
+  color: var(--text-2);
+  white-space: nowrap;
+}

@@ -1,0 +1,1463 @@
+/* ShowSteward website. Direction: "Backstage". Tokens first, then the shared frame (bar, buttons, footer),
+   then the home page, the feature pages (cue cards), and the reading pages. */
+
+@font-face {
+  font-family: "Fraunces";
+  src: url("fonts/fraunces-latin-full.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("fonts/instrument-sans-latin-wght.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+/* Fallbacks sized to the web fonts so text does not jump when they load. */
+@font-face {
+  font-family: "Fraunces Fallback";
+  src: local("Georgia");
+  size-adjust: 104%;
+  ascent-override: 92%;
+  descent-override: 24%;
+}
+@font-face {
+  font-family: "Instrument Fallback";
+  src: local("Segoe UI"), local("Arial");
+  size-adjust: 99%;
+}
+
+:root {
+  /* Stage */
+  --stage-0: #100828;
+  --stage-1: #150b33;
+  --stage-2: #21104e;
+  --stage-3: #2a1560;
+  /* Light on the stage */
+  --cream: #fff3dc;
+  --cream-soft: #d9cbe9;
+  --rule: rgb(255 243 220 / 0.16);
+  --rule-strong: rgb(255 243 220 / 0.3);
+  /* The chair's canvas: used for things that are "on stage" */
+  --canvas-a: #ff3d81;
+  --canvas-b: #ff8a00;
+  --canvas-c: #ffd23f;
+  --canvas: linear-gradient(90deg, var(--canvas-a), var(--canvas-b) 50%, var(--canvas-c));
+  /* The pool on the floor */
+  --pool-a: #00c2a8;
+  --pool-b: #3b6bff;
+  --pool-c: #b13dff;
+  --pool: linear-gradient(90deg, var(--pool-a), var(--pool-b) 50%, var(--pool-c));
+  /* Labels and the cue light */
+  --today: #6ff0dc;
+  --new: #ffd76a;
+  --go: #3ddc84;
+
+  --display: "Fraunces", "Fraunces Fallback", Georgia, serif;
+  --text: "Instrument Sans", "Instrument Fallback", "Segoe UI", system-ui, sans-serif;
+  --soft: "SOFT" 100, "WONK" 1;
+
+  --step--1: clamp(0.84rem, 0.8rem + 0.15vw, 0.94rem);
+  --step-0: clamp(1.02rem, 0.97rem + 0.25vw, 1.19rem);
+  --step-1: clamp(1.3rem, 1.15rem + 0.7vw, 1.75rem);
+  --step-2: clamp(1.9rem, 1.4rem + 2.2vw, 3.2rem);
+  --step-3: clamp(2.6rem, 1.4rem + 5.6vw, 6.2rem);
+  --step-4: clamp(4.2rem, 1rem + 13vw, 13rem);
+
+  --gutter: clamp(1.25rem, 0.6rem + 3.2vw, 4rem);
+  --measure: 34rem;
+  --wide: 82rem;
+  --radius: 0.9rem;
+  --shadow: 0 30px 80px rgb(8 3 26 / 0.6), 0 0 0 1px rgb(255 243 220 / 0.12);
+  --ease: cubic-bezier(0.22, 0.8, 0.26, 1);
+  --sway: 0deg;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: linear-gradient(180deg, var(--stage-1) 0%, var(--stage-2) 55%, var(--stage-1) 100%) var(--stage-1);
+  color: var(--cream);
+  font: 400 var(--step-0)/1.55 var(--text);
+  overflow-x: hidden;
+}
+img,
+svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+h1,
+h2,
+h3,
+p,
+ol,
+ul,
+dl,
+dd,
+figure {
+  margin: 0;
+}
+ol,
+ul {
+  padding: 0;
+  list-style: none;
+}
+a {
+  color: inherit;
+  text-decoration-thickness: 0.09em;
+  text-underline-offset: 0.2em;
+}
+a:hover {
+  text-decoration-color: var(--canvas-c);
+}
+:focus-visible {
+  outline: 3px solid var(--canvas-c);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+::selection {
+  background: var(--canvas-a);
+  color: #fff;
+}
+b,
+strong {
+  font-weight: 650;
+}
+
+.skip {
+  position: absolute;
+  left: var(--gutter);
+  top: -4rem;
+  z-index: 10;
+  background: var(--cream);
+  color: var(--stage-1);
+  padding: 0.6rem 1rem;
+  border-radius: 0.5rem;
+  font-weight: 600;
+}
+.skip:focus {
+  top: 0.75rem;
+}
+
+/* The spotlight. One fixed beam from above the stage; main.js sways it as the page scrolls. */
+.beam {
+  position: fixed;
+  inset: -10vh 0 0 0;
+  z-index: 0;
+  pointer-events: none;
+  transform-origin: 72% 0;
+  transform: rotate(var(--sway));
+  background: linear-gradient(180deg, rgb(255 243 196 / 0.26), rgb(255 243 196 / 0.07) 55%, rgb(255 243 196 / 0) 92%);
+  clip-path: polygon(70% 0, 74% 0, 104% 100%, 40% 100%);
+  filter: blur(18px);
+  transition: transform 0.9s var(--ease);
+}
+.top,
+main,
+.foot {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- Top bar, on every page ---------- */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  max-width: var(--wide);
+  margin: 0 auto;
+  padding: 1.25rem var(--gutter);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  text-decoration: none;
+  font: 600 1.15rem/1 var(--display);
+  letter-spacing: 0.01em;
+  font-variation-settings: var(--soft);
+}
+.brand img {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+.site-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  /* Twelve links beside the name from 82rem up: the gap stays small enough for them to fit in one line. */
+  gap: 0 clamp(0.9rem, 1.2vw, 1rem);
+}
+.site-nav a {
+  display: inline-block;
+  padding: 0.6rem 0.1rem;
+  font-size: var(--step--1);
+  font-weight: 600;
+  color: var(--cream-soft);
+  text-decoration: none;
+}
+.site-nav a:hover,
+.site-nav a:focus-visible,
+.site-nav a[aria-current="page"] {
+  color: var(--cream);
+  text-decoration: underline;
+  text-decoration-color: var(--canvas-c);
+}
+/* Download is a place, not an action yet: framed like the ticket stub, never filled like a button. */
+.site-nav .nav-download a {
+  padding: 0.5rem 0.8rem;
+  border: 1.5px dashed var(--rule-strong);
+  border-radius: 0.6rem;
+  color: var(--cream);
+}
+.nav-toggle {
+  display: none;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.95rem;
+  border: 1.5px solid var(--rule-strong);
+  border-radius: 0.6rem;
+  background: transparent;
+  color: var(--cream);
+  font: 600 var(--step--1)/1 var(--text);
+  cursor: pointer;
+}
+.nav-toggle-lines {
+  display: grid;
+  gap: 3px;
+}
+.nav-toggle-lines span {
+  display: block;
+  width: 1.05rem;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  transition: transform 0.25s var(--ease);
+}
+.top.is-open .nav-toggle-lines span:first-child {
+  transform: translateY(2.5px) rotate(45deg);
+}
+.top.is-open .nav-toggle-lines span:last-child {
+  transform: translateY(-2.5px) rotate(-45deg);
+}
+
+/* ---------- The main button: a stage manager's cue light, red on standby, green on go ---------- */
+.go {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 3.25rem;
+  padding: 0.85rem 1.3rem 0.85rem 1.05rem;
+  border-radius: var(--radius);
+  background: var(--cream);
+  color: var(--stage-1);
+  font: 600 var(--step-0)/1.1 var(--display);
+  font-variation-settings: var(--soft);
+  text-decoration: none;
+  box-shadow: 0 12px 40px rgb(8 3 26 / 0.45);
+  transition: background-color 0.2s var(--ease);
+}
+.go::before {
+  content: "";
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--canvas-a);
+  box-shadow: 0 0 0 3px rgb(255 61 129 / 0.22);
+  transition:
+    background-color 0.2s var(--ease),
+    box-shadow 0.2s var(--ease);
+}
+.go:hover,
+.go:focus-visible {
+  background: #fff;
+}
+.go:hover::before,
+.go:focus-visible::before {
+  background: var(--go);
+  box-shadow: 0 0 0 4px rgb(61 220 132 / 0.3);
+}
+.go-arrow {
+  transition: transform 0.2s var(--ease);
+}
+.go:hover .go-arrow,
+.go:focus-visible .go-arrow {
+  transform: translateX(0.2rem);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+  margin-top: clamp(1.5rem, 3vw, 2.5rem);
+}
+.quiet-link {
+  font-weight: 600;
+}
+
+/* A ticket stub, not a button: there is nothing to download yet. */
+.stub {
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  align-items: stretch;
+  border-radius: var(--radius);
+  overflow: hidden;
+  font-weight: 600;
+  line-height: 1.2;
+  border: 1.5px solid var(--rule-strong);
+}
+.stub-label {
+  color: var(--cream);
+  padding: 0.8rem 1rem;
+}
+.stub-state {
+  background: var(--stage-0);
+  color: var(--canvas-c);
+  padding: 0.8rem 1rem;
+  border-left: 2px dashed var(--stage-3);
+  font-family: var(--display);
+  font-variation-settings: var(--soft);
+  font-size: 1.1em;
+}
+
+p,
+li,
+dd,
+figcaption {
+  text-wrap: pretty;
+}
+h1 {
+  font: 600 var(--step-3)/0.98 var(--display);
+  font-variation-settings:
+    "SOFT" 100,
+    "WONK" 1,
+    "opsz" 144;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+h2 {
+  font: 600 var(--step-2)/1.04 var(--display);
+  font-variation-settings:
+    "SOFT" 100,
+    "WONK" 1,
+    "opsz" 96;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+h3 {
+  font: 600 var(--step-1)/1.15 var(--display);
+  font-variation-settings:
+    "SOFT" 100,
+    "WONK" 1,
+    "opsz" 48;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+/* Billing, as on a playbill: the lead-in is set small and the title gets the big line. */
+.lead-in {
+  display: block;
+  font-size: 0.5em;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  color: var(--cream-soft);
+  margin-bottom: 0.25em;
+}
+.billed {
+  display: block;
+  font-size: 1.24em;
+  line-height: 0.92;
+  white-space: nowrap;
+}
+.lede {
+  margin-top: clamp(1.25rem, 2.5vw, 2rem);
+  max-width: var(--measure);
+  font-size: var(--step-1);
+  line-height: 1.4;
+  color: var(--cream);
+}
+.hero-note {
+  margin-top: 1rem;
+  max-width: var(--measure);
+  font-size: var(--step--1);
+  color: var(--cream-soft);
+}
+
+/* ---------- Screenshots: a monitor in the wings ---------- */
+.frame img {
+  width: 100%;
+  border-radius: 0.7rem;
+  box-shadow: var(--shadow);
+  background: var(--stage-0);
+}
+figcaption,
+.caption {
+  margin-top: 0.8rem;
+  max-width: 44rem;
+  font-size: var(--step--1);
+  color: var(--cream-soft);
+}
+/* The tag in the corner of a monitor says which feed it is. */
+.frame {
+  position: relative;
+}
+.feed {
+  position: absolute;
+  top: 0.8rem;
+  left: 0.8rem;
+  z-index: 1;
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.4rem;
+  background: rgb(16 8 40 / 0.85);
+  color: var(--cream);
+  font: 600 0.72rem/1 var(--text);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.feed::before {
+  content: "";
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.45rem;
+  border-radius: 50%;
+  background: var(--canvas-a);
+  vertical-align: 0.02em;
+}
+
+/* ---------- Home: hero ---------- */
+.hero {
+  max-width: var(--wide);
+  margin: 0 auto;
+  padding: clamp(1.5rem, 5vw, 5rem) var(--gutter) clamp(3rem, 8vw, 7rem);
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  align-items: end;
+  gap: clamp(1rem, 4vw, 4rem);
+}
+.stage {
+  position: relative;
+  align-self: end;
+  padding-bottom: 6%;
+}
+.chair {
+  width: min(100%, 26rem);
+  margin: 0 auto;
+  filter: drop-shadow(0 24px 30px rgb(8 3 26 / 0.5));
+  position: relative;
+  z-index: 1;
+}
+.pool {
+  position: absolute;
+  left: -6%;
+  right: -6%;
+  bottom: 0;
+  height: 22%;
+  z-index: 0;
+}
+.pool span {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--pool);
+  animation: drift 9s ease-in-out infinite alternate;
+}
+.pool span:nth-child(1) {
+  inset: 18% 4% 0 0;
+  opacity: 0.95;
+}
+.pool span:nth-child(2) {
+  inset: 0 10% 22% 14%;
+  background: linear-gradient(90deg, var(--pool-b), var(--pool-c));
+  opacity: 0.75;
+  animation-duration: 12s;
+  animation-direction: alternate-reverse;
+}
+.pool span:nth-child(3) {
+  inset: 44% 30% 30% 22%;
+  background: rgb(255 255 255 / 0.32);
+  height: 0.5rem;
+  border-radius: 1rem;
+  animation-duration: 7s;
+}
+@keyframes drift {
+  from {
+    transform: translateX(-3%) scaleX(0.96) rotate(-1.2deg);
+    border-radius: 48% 52% 55% 45% / 60% 55% 45% 40%;
+  }
+  to {
+    transform: translateX(3%) scaleX(1.04) rotate(1.2deg);
+    border-radius: 55% 45% 46% 54% / 48% 60% 40% 52%;
+  }
+}
+
+/* ---------- Home: the running order ---------- */
+.order {
+  max-width: var(--wide);
+  margin: 0 auto;
+  padding: clamp(3rem, 8vw, 7rem) var(--gutter);
+}
+.order-head {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 1.5rem clamp(1.5rem, 5vw, 5rem);
+  align-items: start;
+}
+.order-head > p {
+  max-width: var(--measure);
+}
+.cues {
+  margin-top: clamp(2rem, 5vw, 4rem);
+}
+/* One ruled row of a cue sheet: the moment, what happens, and where to read more. */
+.cue {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr) minmax(0, 11rem);
+  align-items: baseline;
+  gap: 0.6rem clamp(1.5rem, 4vw, 4rem);
+  padding: clamp(1.4rem, 3vw, 2.4rem) 0;
+  border-top: 1px solid var(--rule);
+}
+.cue:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+.cue-body {
+  display: contents;
+}
+.cue-body p {
+  max-width: 40rem;
+}
+.cue-link {
+  justify-self: end;
+  text-align: right;
+  font-weight: 600;
+  font-size: var(--step--1);
+  padding: 0.6rem 0;
+}
+/* The alerts cue is the busiest moment of a stream, so it gets the most room. */
+.cue:nth-child(2) {
+  padding-block: clamp(2rem, 5vw, 4rem);
+}
+.cue:nth-child(2) h3 {
+  font-size: var(--step-2);
+}
+.order-more {
+  margin-top: clamp(1.5rem, 3vw, 2.25rem);
+  max-width: 44rem;
+}
+.order-more a {
+  font-weight: 600;
+}
+
+/* ---------- Home: the main window ---------- */
+.window {
+  max-width: var(--wide);
+  margin: 0 auto;
+  padding: clamp(3rem, 8vw, 7rem) var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: clamp(1.5rem, 4vw, 4rem);
+  align-items: center;
+}
+.window-text p {
+  margin-top: 1rem;
+  max-width: 30rem;
+}
+.bleed {
+  margin-right: calc(var(--gutter) * -1);
+}
+.bleed img {
+  border-radius: 0.7rem 0 0 0.7rem;
+}
+.bleed figcaption {
+  padding-right: var(--gutter);
+}
+
+/* ---------- Home: what it costs ---------- */
+.cost {
+  max-width: var(--wide);
+  margin: 0 auto;
+  padding: clamp(3rem, 8vw, 7rem) var(--gutter) clamp(5rem, 12vw, 10rem);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: clamp(1.5rem, 5vw, 5rem);
+  align-items: end;
+}
+.cost h2 {
+  grid-column: 1 / -1;
+  font-size: var(--step-1);
+  font-weight: 500;
+  color: var(--cream-soft);
+}
+.big-word {
+  font: 600 var(--step-4)/0.86 var(--display);
+  font-variation-settings:
+    "SOFT" 100,
+    "WONK" 1,
+    "opsz" 144;
+  letter-spacing: -0.045em;
+  color: var(--canvas-c);
+  padding-bottom: 0.08em;
+}
+.cost-detail {
+  display: grid;
+  gap: 0.9rem;
+  max-width: 28rem;
+  padding-bottom: 1.2rem;
+}
+.cost-detail a {
+  font-weight: 600;
+}
+
+/* ---------- Feature pages: the cue card ---------- */
+.cue-head {
+  max-width: var(--wide);
+  margin: 0 auto;
+  padding: clamp(1.5rem, 5vw, 4.5rem) var(--gutter) 0;
+}
+.cue-call {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 0.75rem;
+  margin-bottom: clamp(0.9rem, 2vw, 1.4rem);
+  font: 500 var(--step-1)/1.2 var(--display);
+  font-variation-settings: var(--soft);
+  color: var(--cream-soft);
+}
+.cue-call .tag {
+  align-self: center;
+}
+.tag {
+  display: inline-block;
+  white-space: nowrap;
+  font: 600 0.78rem/1 var(--text);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.42rem 0.7rem;
+  border-radius: 0.4rem;
+  border: 1.5px solid currentColor;
+  color: var(--canvas-c);
+}
+.cue-head h1 {
+  font-size: clamp(2.3rem, 1.3rem + 4.4vw, 5.2rem);
+  max-width: 16ch;
+}
+/* The cue sheet: one ruled row of a stage manager's prompt book. */
+.cue-sheet {
+  margin-top: clamp(2rem, 5vw, 3.5rem);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1.5px solid var(--rule-strong);
+  border-bottom: 1.5px solid var(--rule-strong);
+}
+.cue-sheet > div {
+  padding: 1.1rem clamp(1rem, 2.2vw, 1.8rem) 1.35rem;
+  border-left: 1px dashed var(--rule);
+}
+.cue-sheet > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.cue-sheet dt {
+  margin-bottom: 0.55rem;
+  font: 600 0.78rem/1 var(--text);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--canvas-c);
+}
+.cue-sheet dd {
+  max-width: 26rem;
+}
+
+.on-stream {
+  max-width: var(--wide);
+  margin: clamp(2.5rem, 6vw, 4.5rem) auto 0;
+  padding: 0 var(--gutter);
+}
+
+/* A section of a feature page: a heading beside its text, then whatever shows it best. */
+.feature {
+  max-width: var(--wide);
+  margin: 0 auto;
+  padding: clamp(3.5rem, 9vw, 7rem) var(--gutter) 0;
+}
+.feature-head {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 1rem clamp(1.5rem, 5vw, 5rem);
+  align-items: start;
+}
+.feature-head > div > * + * {
+  margin-top: 1rem;
+}
+.feature-head p,
+.feature-head li {
+  max-width: 38rem;
+}
+.feature .shot,
+.feature .sets,
+.feature .pair,
+.feature .points {
+  margin-top: clamp(1.75rem, 4vw, 3rem);
+}
+/* Text on the left, a screenshot running off the right edge, as on the home page. */
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: clamp(1.5rem, 4vw, 4rem);
+  align-items: center;
+}
+.split > div > * + * {
+  margin-top: 1rem;
+}
+.split .shot {
+  margin-top: 0;
+}
+/* A narrow panel and its text, for screenshots that are tall rather than wide. */
+.inset {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  gap: clamp(1.5rem, 4vw, 4rem);
+  align-items: start;
+}
+.inset > div > * + * {
+  margin-top: 1rem;
+}
+.inset .shot {
+  margin-top: 0;
+}
+/* A small picture, such as one overlay element, shown no bigger than it was taken. */
+.shot.small {
+  max-width: 40rem;
+}
+/* Pictures no wider than they were taken: a part of a window, or a page cut short. */
+.shot.snug {
+  max-width: 32rem;
+}
+.shot.medium {
+  max-width: 56.25rem;
+}
+/* Two phone screens side by side, at about a phone's own size. */
+.phones {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: clamp(1rem, 2.5vw, 1.75rem);
+  max-width: 36rem;
+}
+/* One phone screen by itself. */
+.phones.single {
+  grid-template-columns: 1fr;
+  max-width: 17rem;
+}
+.phones .shot {
+  margin-top: 0;
+}
+.phones .frame img {
+  border-radius: 1.4rem;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: clamp(1.25rem, 3vw, 2.5rem);
+}
+/* The four alert sets, side by side: they are equal and parallel, so a row of four is right. */
+.sets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(1rem, 2vw, 1.5rem);
+}
+.sets figcaption b {
+  display: block;
+  color: var(--cream);
+  font: 600 var(--step-0)/1.2 var(--display);
+  font-variation-settings: var(--soft);
+}
+/* Short facts, set as a ruled list rather than cards. */
+.points {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 clamp(1.5rem, 4vw, 3.5rem);
+}
+.points li {
+  padding: 1rem 0;
+  border-top: 1px solid var(--rule);
+}
+.points b {
+  display: block;
+  margin-bottom: 0.25rem;
+  font: 600 var(--step-0)/1.3 var(--display);
+  font-variation-settings: var(--soft);
+  color: var(--canvas-c);
+}
+
+/* The last thing on a feature page: stand by for the next cue. */
+.next-cue {
+  max-width: var(--wide);
+  margin: clamp(4rem, 10vw, 8rem) auto 0;
+  padding: 0 var(--gutter) clamp(5rem, 12vw, 9rem);
+}
+.next-cue a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.4rem 1.5rem;
+  padding: clamp(1.5rem, 4vw, 2.5rem) 0;
+  border-top: 1.5px solid var(--rule-strong);
+  border-bottom: 1.5px solid var(--rule-strong);
+  text-decoration: none;
+}
+.next-label {
+  grid-column: 1 / -1;
+  font: 600 0.78rem/1 var(--text);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--canvas-c);
+}
+.next-title {
+  font: 600 var(--step-2)/1.05 var(--display);
+  font-variation-settings: var(--soft);
+  letter-spacing: -0.02em;
+  text-decoration: underline;
+  text-decoration-thickness: 0.05em;
+  text-underline-offset: 0.15em;
+  text-decoration-color: transparent;
+  transition: text-decoration-color 0.2s var(--ease);
+}
+.next-arrow {
+  font: 500 var(--step-2)/1 var(--display);
+  color: var(--canvas-c);
+  transition: transform 0.25s var(--ease);
+}
+.next-cue a:hover .next-title,
+.next-cue a:focus-visible .next-title {
+  text-decoration-color: var(--canvas-c);
+}
+.next-cue a:hover .next-arrow,
+.next-cue a:focus-visible .next-arrow {
+  transform: translateX(0.4rem);
+}
+
+/* ---------- Reading pages: a title, then text at reading width ---------- */
+.page {
+  max-width: var(--wide);
+  margin: 0 auto;
+  padding: clamp(1.5rem, 5vw, 4.5rem) var(--gutter) clamp(5rem, 12vw, 9rem);
+}
+.page-head {
+  max-width: 52rem;
+}
+.page-meta {
+  margin-top: 1rem;
+  font-size: var(--step--1);
+  color: var(--cream-soft);
+}
+.prose {
+  max-width: 42rem;
+  margin-top: clamp(2.5rem, 6vw, 4.5rem);
+}
+.prose > * + * {
+  margin-top: 1rem;
+}
+.prose h2 {
+  margin-top: clamp(2.75rem, 6vw, 4.25rem);
+  font-size: clamp(1.6rem, 1.25rem + 1.4vw, 2.4rem);
+  scroll-margin-top: 1.5rem;
+}
+.prose h3 {
+  margin-top: 2rem;
+  font-size: clamp(1.15rem, 1.05rem + 0.45vw, 1.4rem);
+}
+.prose > h2 + *,
+.prose > h3 + * {
+  margin-top: 0.75rem;
+}
+.prose a {
+  font-weight: 600;
+}
+.prose ul {
+  list-style: disc;
+  padding-left: 1.25em;
+}
+.prose ul li::marker {
+  color: var(--canvas-c);
+}
+.prose li + li {
+  margin-top: 0.5rem;
+}
+.prose code {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+/* Steps that must be done in order, numbered in the display face. */
+.steps {
+  counter-reset: step;
+}
+.steps > li {
+  position: relative;
+  counter-increment: step;
+  padding-left: 2.6rem;
+}
+.steps > li + li {
+  margin-top: 0.85rem;
+}
+.steps > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: -0.05em;
+  width: 1.8rem;
+  text-align: right;
+  font: 600 1.5rem/1.1 var(--display);
+  font-variation-settings: var(--soft);
+  color: var(--canvas-c);
+}
+.note {
+  padding: 1rem 1.2rem;
+  border: 1.5px dashed var(--rule-strong);
+  border-radius: var(--radius);
+  background: rgb(255 243 220 / 0.04);
+  color: var(--cream-soft);
+}
+.note strong {
+  color: var(--cream);
+}
+/* The guides' contents, and the questions' index. */
+.toc {
+  margin-top: clamp(2rem, 5vw, 3rem);
+}
+/* A ruled list, as in a prompt book: the order is the page's, so it carries no numbers. */
+.toc ul {
+  max-width: 36rem;
+  border-bottom: 1px solid var(--rule);
+}
+.toc li {
+  border-top: 1px solid var(--rule);
+}
+.toc a {
+  display: block;
+  padding: 0.6rem 0;
+  font-weight: 600;
+  line-height: 1.35;
+}
+/* The guides with pages of their own: a name, and what it is for under it. */
+.guide-list ul {
+  list-style: none;
+  margin-top: 0.75rem;
+  padding-left: 0;
+  border-bottom: 1px solid var(--rule);
+}
+.guide-list li {
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--rule);
+}
+.guide-list li + li {
+  margin-top: 0;
+}
+.guide-list span {
+  display: block;
+  color: var(--cream-soft);
+}
+.prose .shot,
+.prose .pair {
+  margin-top: 1.75rem;
+}
+.prose .pair {
+  gap: 1rem;
+}
+.prose .pair .shot {
+  margin-top: 0;
+}
+.prose .shot.phone {
+  max-width: 17rem;
+}
+.prose > .shot + p,
+.prose > .pair + p {
+  margin-top: 1.75rem;
+}
+/* The same list across columns, each entry over its own rule. */
+.toc-cols ul {
+  max-width: none;
+  border-bottom: 0;
+  columns: 3 15rem;
+  column-gap: clamp(1.5rem, 4vw, 3.5rem);
+}
+.toc-cols li {
+  break-inside: avoid;
+  border-top: 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+/* Song and sound licences: two long lists, each row a recording and its proof. */
+.rights {
+  margin-top: clamp(2.75rem, 6vw, 4.25rem);
+}
+.rights h2 {
+  font-size: clamp(1.6rem, 1.25rem + 1.4vw, 2.4rem);
+  scroll-margin-top: 1.5rem;
+}
+.rights > p {
+  max-width: 42rem;
+  margin-top: 0.75rem;
+}
+.rights table {
+  width: 100%;
+  margin-top: 1.5rem;
+  border-collapse: collapse;
+  text-align: left;
+}
+.rights tr {
+  border-bottom: 1px solid var(--rule);
+  scroll-margin-top: 1.5rem;
+}
+.rights tr:target {
+  background: rgb(255 243 220 / 0.1);
+}
+.rights th,
+.rights td {
+  padding: 0.65rem 1.25rem 0.65rem 0;
+  vertical-align: baseline;
+  line-height: 1.35;
+}
+.rights thead th {
+  font-size: var(--step--1);
+  color: var(--cream-soft);
+}
+.rights tbody th {
+  font-weight: 600;
+}
+.rights td {
+  color: var(--cream-soft);
+}
+.rights .proof {
+  padding-right: 0;
+}
+.proof a {
+  margin-right: 0.9rem;
+  white-space: nowrap;
+}
+.copy-proof {
+  padding: 0.2rem 0.7rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 99rem;
+  background: none;
+  color: var(--cream);
+  font: 600 var(--step--1) / 1.4 var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.copy-proof:hover {
+  background: rgb(255 243 220 / 0.1);
+}
+
+/* Every feature: a group's name beside its ruled list, the name kept in view as the list goes by.
+   Each row is a feature and the parts of it, as on a cue sheet. */
+.fl-group {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 9fr);
+  gap: 1rem clamp(1.5rem, 5vw, 5rem);
+  align-items: start;
+  margin-top: clamp(3.5rem, 8vw, 6rem);
+  scroll-margin-top: 1rem;
+}
+.fl-group > h2 {
+  position: sticky;
+  top: 1.5rem;
+  font-size: clamp(1.6rem, 1.25rem + 1.4vw, 2.4rem);
+}
+.fl {
+  border-bottom: 1px solid var(--rule);
+}
+.fl > li {
+  display: grid;
+  grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+  gap: 0.35rem clamp(1rem, 3vw, 2.5rem);
+  padding: 1.1rem 0 1.2rem;
+  border-top: 1px solid var(--rule);
+}
+.fl h3 {
+  font-size: var(--step-0);
+  line-height: 1.3;
+  color: var(--canvas-c);
+}
+.fl a {
+  text-decoration-color: var(--rule-strong);
+}
+.fl a:hover {
+  text-decoration-color: var(--canvas-c);
+}
+.fl > li > p {
+  max-width: 36rem;
+  padding-top: 0.15rem;
+  font-size: var(--step--1);
+  color: var(--cream-soft);
+}
+.fl-subs {
+  columns: 2 12rem;
+  column-gap: clamp(1.25rem, 3vw, 2.5rem);
+  font-size: var(--step--1);
+}
+.fl-subs li {
+  break-inside: avoid;
+}
+.fl-subs a {
+  display: inline-block;
+  padding: 0.2rem 0;
+  line-height: 1.35;
+}
+/* Not in the app yet: dashed, like the download stub. */
+.tag.soon {
+  margin-left: 0.35rem;
+  border-style: dashed;
+  font-size: 0.68rem;
+  vertical-align: 0.2em;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
+  gap: 0 1.5rem;
+}
+.facts dt,
+.facts dd {
+  margin: 0;
+  padding: 1rem 0;
+  border-top: 1px solid var(--rule);
+}
+.facts dt {
+  font: 600 var(--step-0)/1.35 var(--display);
+  font-variation-settings: var(--soft);
+  color: var(--canvas-c);
+}
+.facts dd > * + * {
+  margin-top: 0.6rem;
+}
+
+/* Questions: the index stays in view beside the answers on wide screens. */
+.qa {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: clamp(2rem, 5vw, 5rem);
+  align-items: start;
+  margin-top: clamp(2.5rem, 6vw, 4.5rem);
+}
+.qa .toc {
+  position: sticky;
+  top: 1.5rem;
+  margin-top: 0;
+}
+.qa .prose {
+  margin-top: 0;
+}
+.qa .prose h2:first-child {
+  margin-top: 0;
+}
+
+/* Download: the date is the answer, set as big as the price on the home page. */
+.download-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+.download-head .big-word {
+  font-size: clamp(3.4rem, 1rem + 10vw, 10rem);
+}
+
+/* ---------- Footer: the pool again, as the floor of the stage ---------- */
+.foot {
+  background: var(--stage-0);
+}
+.foot-wave {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: clamp(2.5rem, 6vw, 5rem);
+  transform: translateY(-62%);
+  overflow: hidden;
+}
+.foot-wave span {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: -55%;
+  height: 150%;
+  border-radius: 50%;
+  background: var(--pool);
+  animation: drift 11s ease-in-out infinite alternate;
+}
+.foot-wave span:nth-child(2) {
+  left: 20%;
+  right: -20%;
+  bottom: -70%;
+  background: linear-gradient(90deg, var(--pool-b), var(--pool-c));
+  opacity: 0.8;
+  animation-duration: 14s;
+  animation-direction: alternate-reverse;
+}
+.foot-inner {
+  position: relative;
+  max-width: var(--wide);
+  margin: 0 auto;
+  padding: clamp(2.5rem, 6vw, 4.5rem) var(--gutter) 2.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 2rem clamp(2rem, 5vw, 5rem);
+  align-items: start;
+}
+.foot-status {
+  font: 500 var(--step-1)/1.2 var(--display);
+  font-variation-settings: var(--soft);
+  color: var(--canvas-c);
+}
+.foot-status strong {
+  display: block;
+  font: 600 var(--step--1)/1.4 var(--text);
+  color: var(--cream-soft);
+}
+.foot-lead p + p {
+  margin-top: 0.9rem;
+}
+.foot-links {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+.foot-head {
+  margin-bottom: 0.4rem;
+  font: 600 0.78rem/1 var(--text);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cream-soft);
+}
+.foot-links a {
+  display: inline-block;
+  padding: 0.4rem 0;
+  font-weight: 600;
+}
+.foot-links a[aria-current="page"] {
+  text-decoration-color: var(--canvas-c);
+}
+.foot-small {
+  font-size: var(--step--1);
+  color: var(--cream-soft);
+}
+.foot-base {
+  grid-column: 1 / -1;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--rule);
+}
+
+/* ---------- Narrower screens ---------- */
+@media (max-width: 60rem) {
+  .hero {
+    grid-template-columns: 1fr;
+    align-items: start;
+  }
+  .stage {
+    order: -1;
+    width: min(62%, 17rem);
+    margin: 0 0 0 auto;
+    padding-bottom: 5%;
+  }
+  .beam {
+    transform-origin: 78% 0;
+    clip-path: polygon(74% 0, 80% 0, 116% 100%, 30% 100%);
+  }
+  .order-head,
+  .window,
+  .cost,
+  .feature-head,
+  .split,
+  .inset,
+  .qa,
+  .foot-inner {
+    grid-template-columns: 1fr;
+  }
+  .cue {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .cue-link {
+    justify-self: start;
+    text-align: left;
+    padding-block: 0.2rem 0;
+  }
+  .cost-detail {
+    padding-bottom: 0;
+    margin-top: 1.5rem;
+  }
+  .sets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .qa .toc {
+    position: static;
+  }
+  .fl-group {
+    grid-template-columns: 1fr;
+  }
+  .fl-group > h2 {
+    position: static;
+  }
+}
+/* The menu folds away behind a button once the links no longer fit beside the name; without the script the links simply wrap. */
+@media (max-width: 82rem) {
+  .js .nav-toggle {
+    display: inline-flex;
+  }
+  .js .site-nav {
+    display: none;
+    flex-basis: 100%;
+  }
+  .js .top.is-open .site-nav {
+    display: block;
+  }
+  .js .site-nav ul {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0.5rem 0 0.75rem;
+  }
+  .js .site-nav li {
+    border-top: 1px solid var(--rule);
+  }
+  .js .site-nav a {
+    display: block;
+    padding: 0.9rem 0;
+    font-size: var(--step-0);
+  }
+  .js .site-nav .nav-download a {
+    display: inline-block;
+    margin: 0.75rem 0 0.25rem;
+    padding: 0.7rem 1rem;
+  }
+}
+/* The licence lists need more room than the rest, so they stack sooner. */
+@media (max-width: 52rem) {
+  .rights thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .rights table,
+  .rights tbody,
+  .rights tr,
+  .rights tbody th,
+  .rights td {
+    display: block;
+  }
+  .rights tr {
+    padding: 0.8rem 0;
+  }
+  .rights tbody th,
+  .rights td {
+    padding: 0.15rem 0;
+  }
+}
+@media (max-width: 40rem) {
+  .cue-sheet {
+    grid-template-columns: 1fr;
+  }
+  .cue-sheet > div {
+    padding: 1rem 0;
+    border-left: 0;
+    border-top: 1px dashed var(--rule);
+  }
+  .cue-sheet > div:first-child {
+    border-top: 0;
+  }
+  .pair,
+  .points,
+  .sets,
+  .phones,
+  .fl > li {
+    grid-template-columns: 1fr;
+  }
+  .phones {
+    max-width: 20rem;
+  }
+  .stub {
+    display: grid;
+    grid-template-columns: 1fr;
+    width: 100%;
+    max-width: 20rem;
+  }
+  .stub-state {
+    border-left: 0;
+    border-top: 2px dashed var(--stage-3);
+  }
+  .go {
+    width: 100%;
+    max-width: 20rem;
+  }
+  .foot-links {
+    grid-template-columns: 1fr 1fr;
+  }
+  .facts {
+    grid-template-columns: 1fr;
+  }
+  .facts dd {
+    border-top: 0;
+    padding-top: 0;
+  }
+  .bleed img {
+    border-radius: 0.6rem 0 0 0.6rem;
+  }
+}
+/* Very wide screens: keep it composed, not stretched. */
+@media (min-width: 120rem) {
+  :root {
+    --wide: 96rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .pool span,
+  .foot-wave span {
+    animation: none;
+  }
+  .beam {
+    transition: none;
+    transform: none;
+  }
+  .go,
+  .go::before,
+  .go-arrow,
+  .next-arrow,
+  .nav-toggle-lines span {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .big-word {
+    color: CanvasText;
+    -webkit-text-stroke: 0;
+  }
+  .beam {
+    display: none;
+  }
+  .go {
+    border: 2px solid ButtonText;
+  }
+}

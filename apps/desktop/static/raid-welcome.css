@@ -1,0 +1,153 @@
+/* Raid welcome (D-46, S-43; decision record 58), ported from the mock-ups' own styles (dashboard.html, studio.html). */
+
+/* ---------- D-46: the question and "While it happens" ---------- */
+.rw {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rws {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  padding: 10px var(--pad);
+  border-top: 1px solid var(--line);
+}
+
+label.rws {
+  cursor: pointer;
+}
+
+.rws .s {
+  display: block;
+  color: var(--text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.rws .st {
+  display: grid;
+  place-items: center;
+  height: 20px;
+}
+
+.rws.ok .st {
+  color: var(--good);
+}
+
+.rws.no .st {
+  color: var(--warn);
+}
+
+.clipc {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+  align-items: center;
+}
+
+.clipc .th {
+  width: 112px;
+  aspect-ratio: 16 / 9;
+  border-radius: 5px;
+  background: linear-gradient(135deg, #153a52, #2aa7a1 60%, #6fbf73);
+  display: grid;
+  place-items: center;
+  color: #fff;
+  flex: none;
+}
+
+.menu.rw-pop {
+  width: min(440px, calc(100vw - 16px));
+  padding: 0;
+}
+
+.rw-pop .panel-head {
+  padding: 10px var(--pad);
+}
+
+.rw-pop .panel-head h3 {
+  margin: 0;
+}
+
+.rw-foot {
+  display: flex;
+  padding: 12px var(--pad);
+  border-top: 1px solid var(--line);
+}
+
+.rw-note {
+  margin: 0;
+  padding: 10px var(--pad);
+  border-top: 1px solid var(--line);
+}
+
+.rw-problem {
+  display: block;
+  color: var(--bad);
+}
+
+.rw-run {
+  border-bottom: 1px solid var(--line);
+}
+
+.rw-run .panel-head {
+  border-bottom: 0;
+}
+
+.rw-run .panel-head h3 {
+  margin: 0;
+}
+
+/* ---------- S-43: sections of shared setting rows, in the one page box (decision 62) ---------- */
+.rw-page > .sec ~ :is(.sec, .rw-source) {
+  margin-top: var(--space-6);
+}
+
+.rw-hello {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.rw-hello .input {
+  width: 460px;
+  max-width: 100%;
+  flex: 0 1 auto;
+}
+
+.rw-num {
+  gap: 4px;
+  align-items: flex-end;
+  flex: none;
+}
+
+.rw-num .input.num {
+  width: 64px;
+}
+
+.rw-volume {
+  width: 200px;
+  max-width: 40vw;
+}
+
+.card.rw-source {
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.rw-source p {
+  margin: 0;
+}
+
+.rw-also {
+  margin-top: 12px;
+}
+
+.menu.rw-details {
+  min-width: 240px;
+}

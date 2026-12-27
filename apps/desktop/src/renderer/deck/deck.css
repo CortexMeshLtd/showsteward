@@ -1,0 +1,987 @@
+/*
+ * The web deck's styles (K-01 to K-06). The design system first, then the deck's own parts, with
+ * the mock-ups' class names (docs/v2/mockups/deck.html and the "web deck" part of assets/ds.css).
+ * Everything is bundled into one file under assets/, so the page's CSP (style-src 'self') holds.
+ */
+@import url("../../../../../packages/ui/src/showsteward-ui.css");
+
+/* ---------- the page ---------- */
+html,
+body,
+#deck {
+  height: 100%;
+}
+
+body {
+  background: var(--bg-1);
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#deck {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.tone-info {
+  color: var(--info);
+}
+.tone-good {
+  color: var(--good);
+}
+.tone-warn {
+  color: var(--warn);
+}
+.tone-bad {
+  color: var(--bad);
+}
+.tone-dim {
+  color: var(--text-3);
+}
+
+/* ---------- full-screen messages (K-01, K-05) ---------- */
+.dk-msg {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: max(24px, env(safe-area-inset-top)) 22px max(24px, env(safe-area-inset-bottom));
+}
+
+.dk-msg.tight {
+  gap: 12px;
+}
+
+.dk-msg h2:focus {
+  outline: none;
+}
+
+.dk-msg p {
+  color: var(--text-2);
+}
+
+.dk-msg p b,
+.checks b {
+  color: var(--text);
+}
+
+.dk-msg .btn {
+  width: 100%;
+}
+
+.dk-msg .btn.lg {
+  height: 48px;
+}
+
+.code {
+  font: 700 40px var(--mono);
+  letter-spacing: 0.18em;
+  padding: 8px 0 8px 0.18em;
+}
+
+.checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.checks > li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.checks .i {
+  color: var(--text-3);
+  margin-top: 1px;
+}
+
+.progress.dk-full {
+  width: 100%;
+}
+
+.dk-indeterminate {
+  width: 60%;
+}
+
+.dk-indeterminate > i {
+  width: 30%;
+  animation: dk-slide 1.2s var(--ease) infinite alternate;
+}
+
+@keyframes dk-slide {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(233%);
+  }
+}
+
+/* the code entry: six digits, large */
+.dk-code-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+
+.input.code-input {
+  height: 64px;
+  text-align: center;
+  font: 700 32px var(--mono);
+  letter-spacing: 0.3em;
+  padding-left: 0.3em;
+}
+
+.dk-error {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  color: var(--bad);
+  font-size: 13px;
+  font-weight: var(--fw-strong);
+}
+
+.dk-error .i {
+  margin-top: 1px;
+}
+
+/* ---------- the deck frame ---------- */
+.dk-app {
+  flex: 1;
+  min-height: 0;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-1);
+  overflow: hidden;
+}
+
+.dk-top {
+  flex: none;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-0);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.dk-top > .muted {
+  min-width: 0;
+}
+
+.dk-top b {
+  color: var(--text);
+}
+
+.dk-top-track {
+  flex: 0 1 auto;
+}
+
+.dk-device {
+  flex: none;
+}
+
+.dk-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+}
+
+.tab-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dk-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+.dk-tabs {
+  flex: none;
+  display: flex;
+  border-top: 1px solid var(--line);
+  background: var(--bg-0);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.dk-tabs > button {
+  flex: 1;
+  min-width: 0;
+  height: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  background: none;
+  border: 0;
+  color: var(--text-3);
+  font: 600 11px var(--font);
+  cursor: pointer;
+}
+
+.dk-tabs > button.on {
+  color: var(--accent-fg);
+}
+
+.dk-tabs > button:focus-visible {
+  outline-offset: -4px;
+}
+
+/* ---------- K-02: tiles, grid, keys ---------- */
+.dk-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr;
+  gap: 10px;
+  padding: 12px 12px 0;
+}
+
+.dk-tile-track {
+  display: block;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.dk-head {
+  gap: 6px;
+  padding: 10px 12px 0;
+}
+
+.dk-scene-row > .deck-grid {
+  padding-bottom: 0;
+}
+
+.dk-hint {
+  padding: 10px 14px 0;
+}
+
+.dk-hint-after {
+  padding-top: 0;
+}
+
+.deck-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px;
+}
+
+.deck-grid > * {
+  min-width: 0;
+  text-align: center;
+}
+
+.key-gap {
+  aspect-ratio: 1;
+}
+
+.key-wide {
+  grid-column: 1 / -1;
+}
+
+.key-btn {
+  position: relative;
+  aspect-ratio: 1;
+  min-width: 0;
+  border-radius: 14px;
+  background: var(--bg-3);
+  border: 1px solid var(--line-strong);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font: 600 11.5px / 1.25 var(--font);
+  color: var(--text-2);
+  cursor: pointer;
+  text-align: center;
+  padding: 4px;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition:
+    transform var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+
+.key-btn .kl {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.key-btn .i {
+  width: 26px;
+  height: 26px;
+  color: var(--text);
+}
+
+.key-btn small {
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.85;
+  margin-top: -4px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.key-btn:active {
+  transform: scale(0.96);
+}
+
+/* the key's colour (S-22's swatches): its icon and edge */
+.key-btn.c-pink {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+}
+.key-btn.c-pink .i {
+  color: var(--accent-fg);
+}
+.key-btn.c-cyan {
+  border-color: color-mix(in srgb, var(--info) 45%, var(--line-strong));
+}
+.key-btn.c-cyan .i {
+  color: var(--info);
+}
+.key-btn.c-amber {
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--line-strong));
+}
+.key-btn.c-amber .i {
+  color: var(--warn);
+}
+.key-btn.c-green {
+  border-color: color-mix(in srgb, var(--good) 45%, var(--line-strong));
+}
+.key-btn.c-green .i {
+  color: var(--good);
+}
+
+.key-btn.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+.key-btn.on .i {
+  color: var(--accent-fg);
+}
+
+.key-btn.c-cyan.on {
+  background: var(--info-soft);
+  border-color: var(--info);
+  color: var(--info);
+}
+.key-btn.c-cyan.on .i {
+  color: var(--info);
+}
+.key-btn.c-amber.on {
+  background: var(--warn-soft);
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.key-btn.c-amber.on .i {
+  color: var(--warn);
+}
+.key-btn.c-green.on {
+  background: var(--good-soft);
+  border-color: var(--good);
+  color: var(--good);
+}
+.key-btn.c-green.on .i {
+  color: var(--good);
+}
+
+/* D-45's Warnings key while something is wrong. */
+.key-btn.warnkey,
+.key-btn.warnkey.on {
+  background: #c43333;
+  border-color: transparent;
+  color: #fff;
+}
+
+.key-btn.warnkey .i,
+.key-btn.warnkey small {
+  color: #fff;
+}
+
+.key-btn.pressed {
+  transform: scale(0.94);
+  background: var(--bg-4);
+  border-color: var(--text-2);
+  color: var(--text);
+}
+
+.key-btn.done {
+  background: var(--good-soft);
+  border-color: var(--good);
+  color: var(--good);
+}
+
+.key-btn.done .i {
+  color: var(--good);
+}
+
+.key-btn.warn {
+  background: var(--warn-soft);
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.key-btn.warn .i {
+  color: var(--warn);
+}
+
+.dk-banner {
+  margin: 0 12px 12px;
+  padding: 8px 10px;
+}
+
+.dk-sliders {
+  padding: 0 12px 12px;
+  gap: 10px;
+}
+
+/* ---------- touch slider (K-03, K-04) ---------- */
+.tslider {
+  position: relative;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--bg-3);
+  border: 1px solid var(--line-strong);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  text-align: left;
+}
+
+.tslider::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--v, 50%);
+  background: var(--accent-soft);
+  border-right: 3px solid var(--accent);
+}
+
+.tslider > * {
+  position: relative;
+}
+
+/* One of the mixer's sounds that is muted (decision 81): its level is kept, and waits. */
+.tslider.muted-sound::before {
+  background: var(--bg-4);
+  border-right-color: var(--line-strong);
+}
+.tslider.muted-sound .num {
+  color: var(--bad);
+}
+
+/* ---------- the ask-first sheet (phones) and dialog (tablets) ---------- */
+dialog.sheet {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  background: var(--bg-2);
+  color: var(--text);
+  border: 0;
+  border-top: 1px solid var(--line-strong);
+  border-radius: 18px 18px 0 0;
+  padding: 18px 16px max(16px, env(safe-area-inset-bottom));
+  flex-direction: column;
+  gap: 12px;
+}
+
+dialog.sheet[open] {
+  display: flex;
+  animation: dk-sheet-in var(--dur-slow) var(--ease);
+}
+
+dialog.sheet::backdrop {
+  background: var(--scrim);
+}
+
+dialog.sheet p {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+dialog.sheet .btn {
+  height: 52px;
+  font-size: 15px;
+}
+
+@keyframes dk-sheet-in {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+/* ---------- empty states inside a page ---------- */
+.dk-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  padding: 32px 24px;
+}
+
+.dk-empty p {
+  color: var(--text-2);
+  max-width: 340px;
+}
+
+/* ---------- K-06: the panic button ---------- */
+.pkey-wrap {
+  position: relative;
+  flex: none;
+  padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+  border-top: 1px solid var(--line);
+  background: var(--bg-1);
+}
+
+/* Where the keyboard is once the button it pressed has gone. */
+.pkey-wrap:focus-visible {
+  outline-offset: -3px;
+}
+
+/* A deck with one page has no tabs under it. */
+.pkey-wrap:last-child {
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+}
+
+.pkey {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 52px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--bad) 55%, transparent);
+  background: var(--bad-soft);
+  color: var(--bad);
+  font: 700 15px var(--font);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* How long it has been held, from the left. Not an animation, so "reduce motion" keeps it. */
+.pkey::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--v, 0%);
+  background: color-mix(in srgb, var(--bad) 40%, transparent);
+}
+
+.pkey > * {
+  position: relative;
+}
+
+.pkey.off {
+  border-color: var(--line-strong);
+  background: var(--bg-3);
+  color: var(--text-2);
+  cursor: default;
+}
+
+.pkey.on {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: var(--accent-ink);
+  justify-content: flex-start;
+  padding: 0 6px 0 16px;
+  cursor: default;
+}
+
+.pkey.on > span {
+  flex: 1;
+  text-align: left;
+}
+
+.pkey.on .btn {
+  height: 40px;
+  border-radius: 10px;
+  touch-action: manipulation;
+}
+
+.holdtip {
+  position: absolute;
+  z-index: 30;
+  bottom: calc(100% - 2px);
+  left: 12px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--bg-4);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.pdone {
+  flex: none;
+  margin: 12px 12px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bad-soft);
+  border: 1px solid color-mix(in srgb, var(--bad) 40%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.pdone.undone {
+  background: var(--bg-2);
+  border-color: var(--line-strong);
+}
+
+.pdone-head {
+  gap: 8px;
+}
+
+.plines {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.plines > span {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.plines > span > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.plines .i {
+  flex: none;
+  margin-top: 1px;
+  color: var(--text-3);
+}
+
+.plines .done .i {
+  color: var(--good);
+}
+
+.plines .failed .i {
+  color: var(--warn);
+}
+
+.dk-pbanner {
+  flex: none;
+  margin: 12px 12px 0;
+  padding: 8px 10px;
+}
+
+/* ---------- K-04: music ---------- */
+.dk-music {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+}
+
+.art {
+  border-radius: 6px;
+  flex: none;
+  background: linear-gradient(135deg, #3a2a55, #a13d75);
+  display: grid;
+  place-items: center;
+  color: rgb(255 255 255 / 0.7);
+  aspect-ratio: 1;
+}
+
+.art.a2 {
+  background: linear-gradient(135deg, #153a52, #2aa7a1);
+}
+.art.a3 {
+  background: linear-gradient(135deg, #513018, #d98a3a);
+}
+.art.a4 {
+  background: linear-gradient(135deg, #1e3b2a, #6fbf73);
+}
+.art.a5 {
+  background: linear-gradient(135deg, #2a2f5c, #6b7bff);
+}
+.art.a6 {
+  background: linear-gradient(135deg, #4a1d2c, #e05a6a);
+}
+
+.dk-art {
+  width: 84px;
+}
+
+.dk-safe {
+  margin-top: 6px;
+}
+
+.dk-times {
+  margin-top: 4px;
+}
+
+.dk-levels {
+  gap: 8px;
+}
+
+.dk-label {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.dk-levels > .dk-label {
+  margin-bottom: 0;
+}
+
+.dk-sound {
+  gap: 8px;
+}
+
+.dk-sound .tslider {
+  flex: 1;
+  min-width: 0;
+}
+
+.dk-sound .tslider > span:not(.num, .spacer) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dk-mute {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--bg-3);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.dk-mute.on {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+
+.transport button {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-3);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.transport button.main {
+  width: 72px;
+  height: 72px;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.transport button:active {
+  transform: scale(0.96);
+}
+
+.picks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.picks button {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: stretch;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-3);
+  color: var(--text-2);
+  font: 600 11px var(--font);
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+}
+
+.picks button.on {
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+.picks .art {
+  width: 100%;
+}
+
+.btn.hold {
+  height: 56px;
+  border-radius: 14px;
+  font-size: 15px;
+  width: 100%;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+/* ---------- K-03: tablets ---------- */
+.dk-app.tablet .key-btn,
+.dk-app.tablet .key-gap {
+  aspect-ratio: 5 / 4;
+}
+
+.dk-app.tablet .key-btn {
+  font-size: 12.5px;
+}
+
+.dk-app.tablet .dk-music {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.tab-side {
+  width: 280px;
+  flex: none;
+  border-left: 1px solid var(--line);
+  background: var(--bg-2);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.tab-side .tabs {
+  padding: 0 8px;
+}
+
+.dk-readonly {
+  align-self: center;
+  white-space: nowrap;
+  padding-right: 4px;
+}
+
+.dk-side-list {
+  padding: 6px 0;
+}
+
+.dk-side-empty {
+  padding: 8px 12px;
+}
+
+.dk-side-foot {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.chat-line {
+  padding: 4px 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.chat-line .who {
+  font-weight: 700;
+}
+
+.sev {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.sev .i {
+  color: var(--accent-fg);
+  margin-top: 1px;
+}
+
+.sev > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sev time {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: 11px;
+  flex: none;
+}

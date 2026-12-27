@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chat, commands and moderation · ShowSteward</title>
+  <meta name="description" content="Twitch chat and moderation on your dashboard, with filters, commands that play animations or reply, sounds viewers play with a #, channel point rewards, polls and predictions, and messages read aloud on stream.">
+  <link rel="canonical" href="https://showsteward.com/chat/">
+  <meta name="theme-color" content="#150B33">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ShowSteward">
+  <meta property="og:title" content="Chat, commands and moderation · ShowSteward">
+  <meta property="og:description" content="Twitch chat and moderation on your dashboard, with filters, commands that play animations or reply, sounds viewers play with a #, channel point rewards, polls and predictions, and messages read aloud on stream.">
+  <meta property="og:url" content="https://showsteward.com/chat/">
+  <meta property="og:image" content="https://showsteward.com/img/share/chat.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The ShowSteward director's chair beside the words: chat, commands and moderation.">
+  <meta property="og:locale" content="en_GB">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../img/icon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="../img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../img/icon-256.png">
+  <link rel="preload" href="../fonts/fraunces-latin-full.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../fonts/instrument-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../styles.css">
+  <script src="../main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="beam" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="../">
+      <img src="../img/icon.svg" width="40" height="40" alt="">
+      <span>ShowSteward</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>
+      <span class="nav-toggle-lines" aria-hidden="true"><span></span><span></span></span> Menu
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Site">
+      <ul role="list">
+        <li><a href="../features/">Features</a></li>
+        <li><a href="../mixer/">Mixer</a></li>
+        <li><a href="../alerts/">Alerts</a></li>
+        <li><a href="../chat/" aria-current="page">Chat</a></li>
+        <li><a href="../mod-view/">Mod view</a></li>
+        <li><a href="../viewers/">Viewers</a></li>
+        <li><a href="../show/">Your show</a></li>
+        <li><a href="../obs/">OBS and music</a></li>
+        <li><a href="../automation/">Automation</a></li>
+        <li><a href="../assistants/">AI</a></li>
+        <li><a href="../questions/">Questions</a></li>
+        <li class="nav-download"><a href="../download/">Download</a></li>
+      </ul>
+    </nav>
+  </header>
+
+<main id="main">
+  <header class="cue-head">
+    <div>
+      <p class="cue-call"><span class="tag">On stream</span> Chat joins in</p>
+      <h1>Chat, commands and moderation</h1>
+      <p class="lede">A viewer types, and the stream answers with an animation, a reply in chat, or both. Meanwhile the chat stays in front of you, with the tools to look after it.</p>
+    </div>
+    <dl class="cue-sheet" aria-label="The cue">
+      <div><dt>On stream</dt><dd>A viewer types !hype in chat.</dd></div>
+      <div><dt>ShowSteward</dt><dd>Checks who may use it and whether it is still cooling down, then plays the animation, replies, or both.</dd></div>
+      <div><dt>Viewers see</dt><dd>The animation on the overlay, and the reply in chat.</dd></div>
+    </dl>
+  </header>
+
+  <section class="feature split" id="chat" aria-labelledby="chat-title">
+    <div>
+      <h2 id="chat-title">Your chat, beside everything else</h2>
+      <p>Chat is a panel on the dashboard, next to the music, OBS and what has happened this stream. Messages arrive with name colours, replies, and Twitch's own pictures for emotes, badges and cheers. A viewer's first message in your channel is marked, and follows, subs, gifts, raids and announcements appear in the flow of chat as they happen. What you type goes out from your own Twitch account, a command typed there works as if a viewer had typed it, and automatic replies can come from a second account, as a bot.</p>
+      <p>Click a name for the viewer card: how old the account is, when they followed and their sub tier from Twitch, and from ShowSteward's own records the streams they have been in, how long they have watched, how many messages they have sent, the roles you gave them and your note. Their points balance is there too, to add to or take from.</p>
+      <p>Clicking a message can pin it, reply to it, or put it on stream as a highlight. Chat can sit on your overlay as well, in your overlay theme, with the same pictures for badges and cheers.</p>
+    </div>
+    <figure class="shot bleed">
+      <div class="frame"><img src="../img/shots/dashboard-chat-760.webp" srcset="../img/shots/dashboard-chat-760.webp 760w, ../img/shots/dashboard-chat-1400.webp 1400w" sizes="(max-width: 60rem) 100vw, 60vw" width="1400" height="788" loading="lazy" decoding="async" alt="The dashboard while live, with the chat panel on the left: sample messages with Mod, Sub, VIP and You badges, emotes, a reply and a message from ShowSteward_Bot. A viewer card for mossy_owl is open over it, with Timeout, Warn, Ban, Shoutout, Make VIP and Make moderator buttons, the account's age, how long they have followed, and their streams, watch time, messages, role and a note."></div>
+      <figcaption>The chat panel on the dashboard, with a viewer's card open. Every name and message is sample data, in a development build that doesn't reach Twitch, so emotes and badges show as their names rather than Twitch's pictures.</figcaption>
+    </figure>
+  </section>
+
+  <section class="feature" id="moderation" aria-labelledby="moderation-title">
+    <div class="feature-head">
+      <h2 id="moderation-title">Moderation to hand</h2>
+      <div>
+        <p>Delete a message, time someone out, warn, ban or unban, give a shoutout, or make someone a VIP or a mod, from their message or their card. Switch on slow, followers-only, subs-only, emote-only or unique mode, clear the chat or post an announcement. Slash commands work too, with suggestions as you type.</p>
+        <p>Shield mode, Twitch's own lockdown for a raid gone wrong, is a button on the chat panel, a hotkey and a deck button. Chatters lists who is in chat right now.</p>
+        <p>Adding and removing VIPs and moderators is a Twitch permission of its own, so you can let ShowSteward moderate chat without giving it that.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="shared-chat" aria-labelledby="shared-title">
+    <div class="feature-head">
+      <h2 id="shared-title">Streaming together, in shared chat</h2>
+      <div>
+        <p>When you stream with other channels in Twitch's shared chat, their viewers' messages show in your chat panel too, each marked with its channel's name and picture. A quiet line says when shared chat starts, changes and ends, and a sub, gift or raid in another channel's chat is one quiet line that plays no alert here.</p>
+        <p><b>Show other channels</b> hides their messages, on the dashboard and in the chat on your overlay. Messages from other channels never start a command, a rule, an alert or a counter, and never earn points.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="filters" aria-labelledby="filters-title">
+    <div class="feature-head">
+      <h2 id="filters-title">Filters that tidy chat while you play</h2>
+      <div>
+        <p>ShowSteward's own filters catch swearing, links, messages shouted in capitals and walls of emotes. The message is deleted. A second one from the same viewer also gets a minute's timeout, and after that it is ten; you can change those steps. ShowSteward never bans anyone by itself.</p>
+        <p>Links have a list of sites you allow, and <b>!permit</b> with a name lets that viewer post one. In the dashboard each deleted message leaves a quiet line saying why it went, with buttons to show it, let them post it or undo the timeout.</p>
+        <p>Twitch's own tools are here too. Set AutoMod's level and edit your blocked terms from ShowSteward. The changes are made on Twitch itself, so they keep working when ShowSteward is closed. When AutoMod holds a message back for review, it shows in ShowSteward, and you can allow or deny it there.</p>
+        <p>Tell the setup wizard your stream is family friendly and it switches on all four filters, covers swear words on your overlay and in ShowSteward's replies, and makes AutoMod stricter. <a href="../questions/#family">What family friendly changes</a> has the full list, and each part can be changed later.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="panic" aria-labelledby="panic-title">
+    <div class="feature-head">
+      <h2 id="panic-title">One button when it goes wrong</h2>
+      <div>
+        <p>A hate raid, or something on screen that should not be there. Hold the panic button for a second and ShowSteward stops the alerts, hides its overlay, mutes the music, switches OBS to your "Be right back" scene, makes chat followers-only and turns on Twitch's shield mode. If Twitch or OBS cannot be reached, it does the rest and tells you what is left to do.</p>
+        <p>When things have calmed down, <b>Undo</b> puts back what it changed, and leaves alone anything you or a mod changed since. Alerts that arrived meanwhile wait for you, or you can drop them all if they were spam.</p>
+        <p>You choose the steps and can add your own, such as muting a source in OBS. The button is at the end of the dashboard's top bar and in compact mode, in the tray menu, on the web deck, Stream Deck and Loupedeck, and on a hotkey.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="commands" aria-labelledby="commands-title">
+    <div class="feature-head">
+      <h2 id="commands-title">Commands that play on stream</h2>
+      <div>
+        <p>A command is a list of steps: reply in chat, play an animation with its sound, read something aloud, change a counter, or anything else a <a href="../automation/">rule</a> can do. You choose who can use it, from everyone to mods only, or people with a <a href="../viewers/#records">role you gave them</a>, and how long it waits between uses, overall and for each person. Mods skip the wait unless you say otherwise.</p>
+        <p>Replies can include words that fill themselves in, such as {user}, {count} for how many times it has been used, {game} and {uptime}. One command can answer to several names, and can cost <a href="../viewers/">points</a>, paid only if it runs. Start with commands from a pack, and !commands lists the ones you have switched on.</p>
+        <p>Share your commands with a friend as one pack file, with the animations, pictures and sounds they play. A pack holds media and settings only, never code or sign-ins. When you import one you see every command first; any you already have are skipped, and a step that reaches outside ShowSteward waits until you have checked it.</p>
+        <p>Put commands in groups, such as the ones for a game you play on Fridays. A group's switch stops all its commands at once and leaves their own switches as they were, and a group can set who may use its commands and how long they wait, unless a command sets its own.</p>
+        <p>Some commands come built in. They can be renamed or switched off, but not deleted.</p>
+      </div>
+    </div>
+    <figure class="shot">
+      <div class="frame"><img src="../img/shots/commands-800.webp" srcset="../img/shots/commands-800.webp 800w, ../img/shots/commands-1600.webp 1600w" sizes="(max-width: 82rem) 100vw, 78rem" width="1600" height="900" loading="lazy" decoding="async" alt="The Commands page: !airhorn, !commands, !gg, !hydrate, !hype, !kofi, !lurk, !mods and !so, each with what it does (an animation with sound, or a chat reply), its price, who can use it, its cooldown, its uses, and Test and Edit buttons. Below, the built-in commands begin with !title and !game, which mods can use."></div>
+      <figcaption>Commands, with a sample set. Development build, sample data.</figcaption>
+    </figure>
+    <ul class="points" role="list">
+      <li><b>!title and !game</b> Mods change the title and category from chat. On their own, they say what they are now.</li>
+      <li><b>!clip and !marker</b> A clip of what just happened, posted in chat, or a stream marker so the moment is easy to find later.</li>
+      <li><b>!song and !schedule</b> The track that is playing, and when your next stream is, from your schedule on Twitch.</li>
+      <li><b>!watchtime, !firstseen and !messages</b> A viewer's own watch time, first visit and message count. Off until you switch them on, and they never show your notes or roles.</li>
+    </ul>
+    <figure class="shot">
+      <div class="frame"><img src="../img/shots/hype-760.webp" srcset="../img/shots/hype-760.webp 760w, ../img/shots/hype-1400.webp 1400w" sizes="(max-width: 82rem) 100vw, 78rem" width="1400" height="900" loading="lazy" decoding="async" alt="Editing !hype: it also answers to !hypetrain and !letsgo; everyone can use it, with a 30 second cooldown and 2 minutes for each person, and mods skip the cooldown. Its two steps play the Marquee Hype Train animation and reply in chat with the user's name. On the right, a preview with Play and Test in OBS, and the reply as it will look in chat."></div>
+      <figcaption>One command, !hype, with an animation and a reply. Development build, sample data.</figcaption>
+    </figure>
+  </section>
+
+  <section class="feature" id="sounds" aria-labelledby="sounds-title">
+    <div class="inset">
+      <div>
+        <h2 id="sounds-title">Sounds that chat plays with a #</h2>
+        <p>A viewer starts a message with <b>#airhorn</b>, and the airhorn plays on stream when its turn comes, with a small alert in the corner saying who played it. Sounds wait in the alert queue, so they never talk over a follow or a raid, and the music dips under them as it does under alerts.</p>
+        <p>Add sounds of your own, up to 30 seconds each, or pick from 170 short starter sounds that come with ShowSteward, sorted into Reactions, Funny, Game, Animals, Music, Spooky and Things. A sound can also be a short video, up to 15 seconds: its sound always plays, and the picture shows wherever your overlay has a Sounds widget.</p>
+        <p>Everyone in chat can play a sound, and each one has its own wait between plays. To start with, sounds play only while you are live and at most three wait at once, and a play that is turned away gets no reply, so chat doesn't fill up with refusals. A sound can cost <a href="../viewers/#points">points</a>, or have a channel point reward that ShowSteward makes for it. If it can't play, the points go back.</p>
+        <p><b>#sounds</b> in chat answers with the names of your free sounds, or with a link to a page on showsteward.com that lists them, if you switch that on.</p>
+      </div>
+      <figure class="shot small">
+        <div class="frame"><span class="feed">Overlay</span><img src="../img/shots/sound-alert-640.webp" srcset="../img/shots/sound-alert-320.webp 320w, ../img/shots/sound-alert-640.webp 640w" sizes="(max-width: 60rem) 100vw, 35rem" width="640" height="200" loading="lazy" decoding="async" alt="The small alert on stream: a dark rounded box with a pink border and a speaker icon, reading You played #bonk."></div>
+        <figcaption>The small alert, here from a test play, so it says You. Captured from the real overlay page.</figcaption>
+      </figure>
+    </div>
+    <figure class="shot">
+      <div class="frame"><img src="../img/shots/sounds-800.webp" srcset="../img/shots/sounds-800.webp 800w, ../img/shots/sounds-1600.webp 1600w" sizes="(max-width: 82rem) 100vw, 78rem" width="1600" height="900" loading="lazy" decoding="async" alt="The Sounds page in the Studio, with Add the starter sounds, Add a sound and the switch for Sounds at the top, and filters for videos, rewards, prices and sounds that are off. Starter sounds from #airhorn to #ta-da are listed, each switched on, with a play button, its length, a 30 second wait, Free in chat, no channel point reward, its plays, and Test and Edit buttons."></div>
+      <figcaption>Sounds in the Studio, with some of the starter sounds added. Development build, sample data.</figcaption>
+    </figure>
+  </section>
+
+  <section class="feature" id="rewards" aria-labelledby="rewards-title">
+    <div class="feature-head">
+      <h2 id="rewards-title">Channel point rewards</h2>
+      <div>
+        <p>Make channel point rewards from ShowSteward: set the cost, cooldown and limits, pause them, and choose what each one does. Redemptions that need you show on the dashboard, to mark done or refund.</p>
+        <p>Rewards made on Twitch itself can play an animation too, but ShowSteward cannot change them, because Twitch only lets the app that made a reward change it. Twitch's own rewards, such as Highlight my message, and Power-ups bought with bits can each play an alert or start a rule.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="polls" aria-labelledby="polls-title">
+    <div class="feature-head">
+      <h2 id="polls-title">Polls and predictions</h2>
+      <div>
+        <p>Start a Twitch poll or prediction from the dashboard, then end it, lock it or pay it out from the same panel. One started on Twitch's own site shows there too. A rule or a deck button can start one for you.</p>
+        <p>The overlay has a poll and a prediction widget, in your overlay theme, that show only while one is running. Twitch keeps polls and predictions for Affiliates and Partners.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="read-aloud" aria-labelledby="read-title">
+    <div class="feature-head">
+      <h2 id="read-title">Read aloud</h2>
+      <div>
+        <p>A step that reads words out on stream: a viewer's message on a reward, a donation's note, a line of your own. Add it to a command, a rule or an alert, where it reads after the alert's animation. Nothing is read until you add the step.</p>
+        <p>Choose a voice that comes with ShowSteward, one already on your computer, or your own, made from a recording of you and stored locally on your computer, and we have no access to it. The speech is made on your computer too, with no online service.</p>
+        <p>Before anything is read, links are left out, long messages are cut short, repeated emotes are trimmed, and the words on your Twitch blocked terms list are never read. A reading waits for any alert in front of it. Skip on the dashboard stops one, and Pause holds the rest until you resume, from the dashboard, a hotkey or a deck button.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="stream-info" aria-labelledby="info-title">
+    <div class="feature-head">
+      <h2 id="info-title">Your title, category and labels</h2>
+      <div>
+        <p>Change the stream's title and category from the dashboard, without opening Twitch. The same place sets Twitch's content classification labels, and marks a stream that contains branded content, such as a sponsored segment.</p>
+        <p>Your mods can change the title and category from chat, and a rule can change them for you, or run when they change.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="rules" aria-labelledby="rules-title">
+    <div class="feature-head">
+      <h2 id="rules-title">When a command isn't enough</h2>
+      <div>
+        <p>Timed messages, rules of your own, Philips Hue lights, Home Assistant and web requests have <a href="../automation/">a page of their own</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <nav class="next-cue" aria-label="Next page">
+    <a href="../mod-view/"><span class="next-label">Stand by for the next cue</span><span class="next-title">The mod view</span><span class="next-arrow" aria-hidden="true">→</span></a>
+  </nav>
+</main>
+
+  <footer class="foot">
+    <div class="foot-wave" aria-hidden="true"><span></span><span></span></div>
+    <div class="foot-inner">
+      <div class="foot-lead">
+        <p class="foot-status"><strong>ShowSteward for Windows and Mac</strong> Coming soon</p>
+        <p class="foot-small">ShowSteward is not released yet. These pages describe its first release.</p>
+      </div>
+      <nav class="foot-links" aria-label="More about ShowSteward">
+        <div>
+          <p class="foot-head">What it does</p>
+          <ul role="list">
+            <li><a href="../features/">Every feature</a></li>
+            <li><a href="../alerts/">Alerts</a></li>
+            <li><a href="../chat/" aria-current="page">Chat and commands</a></li>
+            <li><a href="../mod-view/">The mod view</a></li>
+            <li><a href="../viewers/">Viewers and games</a></li>
+            <li><a href="../show/">Running the show</a></li>
+            <li><a href="../obs/">OBS and music</a></li>
+            <li><a href="../mixer/">The mixer</a></li>
+            <li><a href="../automation/">Rules, lights and buttons</a></li>
+            <li><a href="../assistants/">AI assistants</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Help</p>
+          <ul role="list">
+            <li><a href="../questions/">Questions</a></li>
+            <li><a href="../guides/">Guides</a></li>
+            <li><a href="../report/">Report a problem</a></li>
+            <li><a href="../whats-new/">What's new</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Small print</p>
+          <ul role="list">
+            <li><a href="../download/">Download</a></li>
+            <li><a href="../licence/">Licence</a></li>
+            <li><a href="../song-licences/">Song and sound licences</a></li>
+            <li><a href="../privacy/">Privacy</a></li>
+            <li><a href="https://ko-fi.com/comedymonkey" rel="noopener">Ko-fi</a></li>
+          </ul>
+        </div>
+      </nav>
+      <p class="foot-small foot-base">ShowSteward is an independent project by Cortex Mesh Ltd. It is not affiliated with Twitch, OBS, Discord, Philips Hue, Signify, Home Assistant, Elgato, Logitech, Ko-fi, StreamElements, DonorDrive, Streamlabs, Patreon, Fourthwall, Tiltify, Plex, Epidemic Sound, Firebot, Anthropic or any other maker of AI assistants.</p>
+    </div>
+  </footer>
+</body>
+</html>

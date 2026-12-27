@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<!--
+
+   THIS FILE IS A SHOWSTEWARD THEME
+
+   To see it:     open it in a web browser. No internet needed.
+   To use it:     in ShowSteward, open the Studio, then Overlay themes, and choose "Import a theme...".
+   To change it:  open it in a text editor, such as Notepad. Change the values between the two lines
+                  below, save the file, and refresh the page in your browser.
+
+   Colours are written like #ff5fa8. Anything after // is a note.
+   Leave the rest of the file alone: ShowSteward only reads the values, picture, font and looks.
+
+-->
+<meta charset="utf-8">
+<script type="text/showsteward-theme" id="showsteward-theme">
+%%SHOWSTEWARD-THEME%%
+</script>
+<title>A ShowSteward theme</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The page can't fetch anything, send anything, or run any script but its own. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src '%%SCRIPT-HASH%%'; style-src '%%STYLE-HASH%%'; img-src blob:; font-src blob:; base-uri 'none'; form-action 'none'">%%SHOWSTEWARD-LOOKS%%
+<style>%%STYLE%%</style>
+</head>
+<body>
+<div id="oops" role="status" hidden></div>
+<noscript><p class="unseen">This is a ShowSteward theme. To see it, save the file and open it in a web browser. A preview in an email or a chat can't show it.</p></noscript>
+
+<header class="room">
+  <h1 class="sr" id="name">A ShowSteward theme</h1>
+  <div class="set">
+    <div class="top"><div class="letters" aria-hidden="true"></div>
+      <div class="slot" aria-hidden="true"><div class="cart"><div class="label"><div class="stripes"></div><b data-name></b></div></div></div></div>
+    <div class="telly">
+      <div class="screen">
+        <canvas id="game" width="384" height="216" role="img" aria-label="A pretend game: Pip, in a round hat, runs along jumping over crates and catching coins"></canvas>
+        <div class="ov" id="ov-cam"><div class="camera"><svg viewBox="0 0 200 150" aria-hidden="true"><rect width="200" height="150" fill="#38405f"/><rect y="104" width="200" height="46" fill="#2a3049"/><rect x="14" y="18" width="46" height="34" rx="3" fill="#f2c879"/><path d="M14 46l14-13 11 9 8-6 13 11v5H14z" fill="#7a9c6b"/><rect x="146" y="58" width="42" height="5" fill="#6b5a7c"/><rect x="150" y="34" width="7" height="24" fill="#e07a5f"/><rect x="158" y="30" width="6" height="28" fill="#81b29a"/><rect x="166" y="37" width="9" height="21" fill="#f2cc8f"/>
+          <g id="pip"><path d="M46 150c0-28 16-34 54-34s54 6 54 34z" fill="var(--set)"/><path d="M100 118v32" stroke="var(--set-line)" stroke-width="3"/><circle cx="92" cy="130" r="3" fill="#ffe08a"/><circle cx="108" cy="130" r="3" fill="#ffe08a"/><ellipse cx="100" cy="86" rx="46" ry="42" fill="#9be7d3"/><path d="M62 50h76l-5-24q-33-9-66 0z" fill="var(--set)" stroke="var(--set-line)" stroke-width="3"/><path d="M60 46h80v9H60z" fill="#ffe08a"/><path d="M54 88q-5-48 46-50 51 2 46 50" fill="none" stroke="#1d1626" stroke-width="6"/><rect x="46" y="76" width="15" height="28" rx="7" fill="#1d1626"/><rect x="139" y="76" width="15" height="28" rx="7" fill="#1d1626"/><circle cx="83" cy="82" r="12" fill="#fff"/><circle cx="117" cy="82" r="12" fill="#fff"/><g id="eyes"><circle cx="83" cy="82" r="6" fill="#1d1626"/><circle cx="117" cy="82" r="6" fill="#1d1626"/></g><path d="M88 104q12 11 24 0" fill="none" stroke="#1d1626" stroke-width="4" stroke-linecap="round"/><circle cx="68" cy="99" r="6" fill="#ff9db4"/><circle cx="132" cy="99" r="6" fill="#ff9db4"/></g></svg></div>
+          <div class="part k-tags"><div class="f">Pip</div></div></div>
+        <div class="ov" id="ov-goal"><div class="part k-widgets"><div class="gtop"><div class="f ttl">A new hat</div><div class="f num"></div></div><div class="bar"><i></i></div></div></div>
+        <div class="ov" id="ov-more"></div>
+        <div class="ov" id="ov-alert"></div>
+        <div class="ov away" id="ov-alert-look"></div>
+        <div class="ov" id="ov-chat"></div>
+        <div class="ov" id="ov-chat-look"></div>
+        <div class="ov" id="ov-np-look"></div>
+        <div class="ov" id="ov-np"><div class="part k-np"><div class="disc"></div><div><div class="f lab">Now playing</div><div class="f ttl">Paper Lanterns</div><div class="f by">The Tea Towels</div></div><div class="eq"><i></i><i></i><i></i><i></i></div></div></div>
+      </div>
+      <div class="side">
+        <div><button class="dial" id="dial" type="button" aria-label="Change the game's scene"></button><small id="channel" aria-live="polite">Day</small></div>
+        <div class="grille" aria-hidden="true"></div>
+        <button class="jump" id="jump" type="button">Jump!</button>
+        <button class="small" id="pause" type="button">Pause</button>
+      </div>
+    </div>
+    <div class="feet" aria-hidden="true"><i></i><i></i></div>
+  </div>
+  <div class="remote" role="group" aria-label="Play an alert">
+    <button class="key" type="button" data-k="follow">Follower</button><button class="key" type="button" data-k="sub">Subscriber</button><button class="key" type="button" data-k="tip">Donation</button><button class="key" type="button" data-k="raid">Raid</button>
+    <form class="say" id="say"><input aria-label="Say something in chat" placeholder="Say something" maxlength="120" autocomplete="off"><button>Send</button></form>
+  </div>
+  <p class="sr" id="say-alert" role="status"></p>
+</header>
+
+<main>
+  <section class="sheet" aria-labelledby="h-stick">
+    <div class="head"><h2 id="h-stick">Peel a sticker</h2><button class="plain" id="tidy" type="button">Put them all back</button></div>
+    <div class="spots">
+      <div class="spot s1"><div class="hole"><div class="sticker" tabindex="0" role="group" aria-label="Alert sticker. Drag it, or move it with the arrow keys"><div class="part k-alerts"><div class="f lab">New follower</div><div class="f ttl">mossy_owl</div></div></div></div><div><h3>Alerts</h3><p></p></div></div>
+      <div class="spot s2"><div class="hole"><div class="sticker" tabindex="0" role="group" aria-label="Chat sticker. Drag it, or move it with the arrow keys"><div class="lines"><div class="part k-chat"><div class="f"><b>alexplays</b>mind the crate</div></div><div class="part k-chat"><div class="f"><b>DeeDeeBricks</b>too late</div></div></div></div></div><div><h3>Chat</h3><p></p></div></div>
+      <div class="spot s3"><div class="hole"><div class="sticker" tabindex="0" role="group" aria-label="Now playing sticker. Drag it, or move it with the arrow keys"><div class="part k-np"><div class="disc"></div><div><div class="f lab">Now playing</div><div class="f ttl">Paper Lanterns</div><div class="f by">The Tea Towels</div></div></div></div></div><div><h3>Now playing</h3><p></p></div></div>
+      <div class="spot s4"><div class="hole"><div class="sticker" tabindex="0" role="group" aria-label="Goal bar sticker. Drag it, or move it with the arrow keys"><div class="part k-widgets"><div class="gtop"><div class="f ttl">A new hat</div><div class="f num"></div></div><div class="bar"><i></i></div></div></div></div><div><h3>Widgets</h3><p></p></div></div>
+      <div class="spot s5"><div class="hole"><div class="sticker" tabindex="0" role="group" aria-label="Name tag sticker. Drag it, or move it with the arrow keys"><div class="part k-tags"><div class="f">Pip</div></div></div></div><div><h3>Name tags</h3><p></p></div></div>
+    </div>
+  </section>
+
+  <section class="paint" aria-labelledby="h-paint">
+    <div class="shelf"><h2 id="h-paint">Fresh paint</h2><p>Press a colour to copy it.</p></div>
+    <div class="drips"></div>
+    <div class="type"><label for="yours">Your name in lights</label><input id="yours" value="" placeholder="Type here" maxlength="24" autocomplete="off" spellcheck="false"><div class="fonts"></div></div>
+  </section>
+
+  <section class="print" aria-labelledby="h-use">
+    <div class="cart" aria-hidden="true"><div class="label"><div class="stripes"></div><b data-name></b><span id="from"></span><div class="pic"></div></div><div class="pins"></div></div>
+    <div><h2 id="h-use">Put it on your stream</h2>
+      <ol class="how"><li>Keep this file. The theme is inside it.</li><li>In ShowSteward, open the Studio, then Overlay themes.</li><li>Choose "Import a theme…" and pick this file.</li></ol>
+      <p class="safe">ShowSteward reads the theme's values, picture and font, and leaves this page behind. It never runs it. ShowSteward is free, at showsteward.com.</p></div>
+  </section>
+
+  <section class="change" aria-labelledby="h-change">
+    <div class="head"><h2 id="h-change">Change it yourself</h2></div>
+    <div class="two">
+      <div><ol class="how"><li>Open this file in a text editor, such as Notepad.</li><li id="where">Change a value under "CHANGE THESE", near the top.</li><li>Save it, then refresh this page.</li></ol>
+      <p class="tip"><b>A picture or font of your own?</b> Import the theme into ShowSteward, add them in the theme editor, then export it again.</p></div>
+      <div class="try"><label for="ed">Or try it here first</label>
+        <div class="parts" id="parts" role="group" aria-label="What to change" hidden></div>
+        <div class="ed"><pre aria-hidden="true"></pre><textarea id="ed" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-describedby="ed-said"></textarea></div>
+        <p class="said" id="ed-said" role="status"></p>
+        <div class="bar"><button class="go" id="save" type="button">Save a copy</button><button class="plain" id="back" type="button">Undo my changes</button></div></div>
+    </div>
+  </section>
+</main>
+<footer><p>Made with ShowSteward. This page works without the internet, sends nothing anywhere, and the names on it are made up.</p></footer>
+<div id="told" role="status" hidden></div>
+
+<!-- Two fonts that come with ShowSteward, exactly as their makers publish them, for this page only: ShowSteward has its own.
+     Their licences, in full: the SIL Open Font License 1.1 for each.
+
+%%FONT-LICENCES%%
+-->
+<script type="text/plain" id="page-font-bungee">%%BUNGEE%%</script>
+<script type="text/plain" id="page-font-nunito">%%NUNITO%%</script>
+<!-- The theme's own picture and font, if it has them. -->
+<script type="text/plain" id="showsteward-picture">%%SHOWSTEWARD-PICTURE%%</script>
+<script type="text/plain" id="showsteward-font">%%SHOWSTEWARD-FONT%%</script>%%SHOWSTEWARD-LOOK-FILES%%
+<script>%%SCRIPT%%</script>
+</body></html>

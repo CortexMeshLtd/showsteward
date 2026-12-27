@@ -1,0 +1,481 @@
+/* ---------- Regulars: S-46 in the Studio, D-48's part of a person's card ---------- */
+.rg-away {
+  width: 180px;
+  max-width: 100%;
+}
+.rg-streams {
+  gap: 8px;
+}
+.rg-streams .input {
+  width: 64px;
+}
+.rg-error {
+  display: block;
+  color: var(--bad);
+  font-size: var(--fs-sm);
+}
+.rg-tools {
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: var(--space-5) 0 var(--space-3);
+}
+.rg-search {
+  width: 280px;
+  max-width: 100%;
+}
+.rg-order {
+  width: 180px;
+}
+.rg-table-wrap {
+  overflow-x: auto;
+}
+
+/* UX-131: a row opens the person's card with the note ready; the name is the button the keyboard reaches. */
+.rg-row {
+  cursor: pointer;
+}
+
+.rg-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--fw-strong);
+  text-align: left;
+  overflow-wrap: break-word;
+  cursor: pointer;
+}
+
+.rg-open:hover {
+  text-decoration: underline;
+}
+
+/* UX-068: the dates stay on one line, in portrait too. */
+.rg-table td.rg-date,
+.pt-table td.pt-date {
+  white-space: nowrap;
+}
+
+/*
+ * UX-068: a long list's bar of search and filters stays at the top of the page while it scrolls, and the table's
+ * header row sticks under it (its height is --long-bar-h, set by long-list.tsx). Opt-in classes: the shared .table
+ * is unchanged. On a page too narrow for the table it scrolls sideways instead, and the header row doesn't stick.
+ */
+.long-bar {
+  position: sticky;
+  /* up by the page padding, so no row shows in the strip above it */
+  top: calc(-1 * var(--space-6));
+  z-index: 2;
+  padding-block: var(--space-2);
+  background: var(--bg-1);
+}
+
+:is(.rg-table-wrap, .pt-table-wrap).long-wrap {
+  overflow: clip;
+}
+
+.table.long-head th {
+  position: sticky;
+  top: calc(var(--long-bar-h, var(--space-6)) - var(--space-6));
+  z-index: 1;
+  background: var(--long-head-bg, var(--bg-1));
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+.pt-table.long-head {
+  --long-head-bg: var(--bg-2);
+}
+
+.long-more {
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+@container page (max-width: 699px) {
+  :is(.rg-table-wrap, .pt-table-wrap).long-wrap {
+    overflow-x: auto;
+  }
+
+  .table.long-head th {
+    position: static;
+  }
+}
+.rg-table .rg-note-cell {
+  overflow-wrap: anywhere;
+}
+.rg-table td:last-child {
+  width: 1%;
+}
+.rg-nobody {
+  margin-top: 20px;
+}
+.rg-nobody .muted {
+  margin-top: 4px;
+}
+.rg-card {
+  gap: 12px;
+}
+/* D-09's Supporter part (decision record 65): a viewer linked to a Patreon patron or Fourthwall member. */
+.rg-supporter {
+  gap: 8px;
+}
+.rg-supporter p {
+  margin: 0;
+}
+.rg-supporters {
+  min-width: 260px;
+  max-width: 320px;
+}
+.rg-supporters-head,
+.rg-supporters-none {
+  padding: var(--space-1) var(--space-2);
+  white-space: normal;
+}
+.rg-note {
+  gap: 6px;
+}
+.rg-note textarea {
+  min-height: 74px;
+  padding: 8px 12px;
+  resize: vertical;
+}
+
+/* ---------- Viewers (decision record 63): S-46's roles, filters and columns, and D-09's With you part ---------- */
+/* A role's dot: its colour is a theme's --own-role-* (set with the command editor's roles, lesson 183). */
+.vw-dot {
+  width: var(--space-2);
+  height: var(--space-2);
+  flex: none;
+  border-radius: 50%;
+}
+.vw-chip {
+  gap: var(--space-1);
+}
+.vw-chip .cmd-chip-x {
+  margin-right: calc(-1 * var(--space-1));
+}
+.vw-roles {
+  margin-top: var(--space-5);
+}
+.vw-roles-lead {
+  margin: var(--space-1) 0 var(--space-2);
+}
+.vw-roles-card {
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--pad);
+}
+.vw-role-btn {
+  cursor: pointer;
+}
+.vw-role-btn:hover {
+  background: var(--bg-4);
+  color: var(--text);
+}
+.vw-n {
+  color: var(--text-3);
+  font-weight: 400;
+}
+.vw-roles-count {
+  margin-left: var(--space-1);
+}
+.vw-role-filter {
+  width: 130px;
+}
+.vw-order {
+  width: 170px;
+}
+/* The order as a button shows only on a narrow page; the select only on a wide one. */
+.vw-sorti {
+  display: none;
+}
+.vw-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+.vw-hint .icon {
+  flex: none;
+}
+.vw-rls {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--space-1);
+}
+.vw-plus {
+  display: none;
+}
+.vw-table td.vw-num {
+  white-space: nowrap;
+}
+/* The note under the name shows only on a narrow page, where the note column goes. */
+.vw-nt {
+  display: none;
+  margin-top: var(--space-1);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.vw-nt.dim {
+  color: var(--text-3);
+}
+/* S-46-mods and D-09-mods (decision record 64): a note a mod wrote, in the mod colour with their name, never as yours. */
+.vw-mod-line {
+  margin-top: 2px;
+  color: var(--info);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vw-nt .vw-mod-line {
+  white-space: normal;
+}
+.vw-mod-notes {
+  gap: 6px;
+}
+.vw-mod-note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--info) 45%, transparent);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.vw-mod-text {
+  overflow-wrap: anywhere;
+}
+.vw-mod-by {
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--info);
+}
+/* S-46: five ways to show the list; in a narrow window each word wraps inside its button. */
+.seg.vw-shows {
+  max-width: 100%;
+}
+.seg.vw-shows > button {
+  min-width: 0;
+  white-space: normal;
+}
+/* S-46: in the wide list the note is one line, cut short; the whole note is in their card. */
+.vw-table td.vw-c-note {
+  max-width: 240px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* S-46: wide in the mock-up's 1,360 px window (a page about 1,070 px wide); narrower, the note goes under the name. */
+@container page (max-width: 999.98px) {
+  .vw-table .vw-c-note,
+  .vw-order,
+  .vw-more-role {
+    display: none;
+  }
+  .vw-nt {
+    display: block;
+  }
+  .vw-plus {
+    display: inline-flex;
+  }
+  .vw-sorti {
+    display: inline-grid;
+  }
+}
+
+/* D-09 "With you": the heading, then the tiles, your roles and your note. */
+.vw-with {
+  margin-top: var(--space-1);
+}
+.vw-with .muted {
+  font-weight: 400;
+}
+.vw-card-roles {
+  gap: var(--space-1);
+}
+.vw-role-row {
+  align-items: center;
+  gap: var(--space-2);
+}
+/* D-09's Add a role and S-46's Change their roles: a tick by each role they have, then New role. */
+.vw-ticks {
+  min-width: 220px;
+}
+.menu.vw-ticks-box {
+  max-height: 50vh;
+  overflow: auto;
+  box-shadow: none;
+}
+.vw-ticks-none {
+  max-width: 260px;
+  padding: var(--space-2) var(--space-2);
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  white-space: normal;
+}
+/* S-46 New role: the eight colours. */
+.vw-swatches {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.vw-swatch {
+  width: var(--space-6);
+  height: var(--space-6);
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.vw-swatch[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 2px var(--bg-2),
+    0 0 0 4px var(--text);
+}
+/* S-47 Discord: the page's two columns, the post as Discord shows it, and the words dialog. */
+.dsc-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+.dsc-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+/* The post as Discord shows it goes under the settings when the page is narrow (the page's width, not the window's). */
+@container page (max-width: 899px) {
+  .dsc-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.dsc-card-list > .setting:last-child {
+  border-bottom: 0;
+}
+.dsc-card-list .setting .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dsc-ping {
+  width: 190px;
+}
+.dsc-role {
+  flex-wrap: wrap;
+}
+.dsc-role .dsc-problem {
+  display: block;
+}
+.dsc-role-box {
+  width: 190px;
+}
+.dsc-aside {
+  position: sticky;
+  top: 0;
+  gap: var(--space-2);
+}
+/* The words dialog's label above its preview: a group label (h3 under the dialog's h2, drawn as the h4 style). */
+.dsc-dialog-h {
+  font-size: var(--fs-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+}
+.dsc-connect {
+  gap: 10px;
+  max-width: 640px;
+}
+.dsc-steps {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.7;
+}
+.dsc-problem,
+.dsc-needs {
+  color: var(--warn);
+}
+/* Discord's own colours, so the preview looks like the post will, in light and dark alike. */
+.dsc-msg {
+  background: #313338;
+  color: #dbdee1;
+  border-radius: 8px;
+  padding: 14px 16px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.dsc-msg-empty {
+  min-height: 120px;
+}
+.dsc-msg-name {
+  color: #fff;
+  font-weight: 600;
+}
+.dsc-msg-name em {
+  font-style: normal;
+  font-size: 10px;
+  background: #5865f2;
+  border-radius: 3px;
+  padding: 1px 4px;
+  margin: 0 6px;
+}
+.dsc-msg-time {
+  color: #949ba4;
+  font-size: 12px;
+  font-weight: 400;
+}
+.dsc-msg-text {
+  white-space: pre-wrap;
+}
+.dsc-embed {
+  margin-top: 6px;
+  border-left: 4px solid #9146ff;
+  background: #2b2d31;
+  border-radius: 4px;
+  padding: 12px;
+  max-width: 420px;
+}
+.dsc-embed-title {
+  color: #00a8fc;
+  font-weight: 600;
+}
+.dsc-embed-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.dsc-embed-fields b {
+  display: block;
+  color: #fff;
+  font-size: 12.5px;
+}
+.dsc-embed-pic {
+  margin-top: 10px;
+  border-radius: 4px;
+  aspect-ratio: 16 / 9;
+  background: linear-gradient(135deg, #2c4a2e, #6fbf73 55%, #8ec5e8);
+}
+.dsc-dialog form {
+  gap: 12px;
+}
+.dsc-words {
+  width: 100%;
+  resize: vertical;
+}
+.dsc-fills {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+.dsc-reset {
+  margin-right: auto;
+}
+/* In the words dialog the picture is smaller, so Save stays in sight. */
+.dsc-dialog .dsc-embed-pic {
+  max-height: 120px;
+  aspect-ratio: auto;
+  height: 120px;
+}

@@ -1,0 +1,221 @@
+# Builds the LGPL FFmpeg that ShowSteward ships on macOS (roadmap 7.2). Run by hand
+# (Actions > FFmpeg for macOS > Run workflow) when the pinned FFmpeg version changes.
+#
+# Why it exists: no trustworthy, reproducible LGPL-only FFmpeg binary is published for macOS (the
+# well-known Mac builds - evermeet.cx, Homebrew's bottle, ffmpeg-static, Martin Riedl's - all enable
+# GPL parts such as x264). So ShowSteward builds its own, from source pinned by commit, with an
+# LGPL-only configure line, and refuses the result unless FFmpeg itself says it is LGPL.
+#
+# What it makes, per architecture (arm64 on an Apple silicon runner, x64 on an Intel one):
+#   ffmpeg-<version>-lgpl-macos-<arch>.tar.xz   ffmpeg, ffprobe (static: only the system's own
+#                                               libraries), LICENSE.txt (LGPL 2.1), SOURCE.txt
+#   ffmpeg-<version>-lgpl-macos-<arch>-source.tar.xz   the complete corresponding source of that
+#                                               build (LGPL), exactly the trees that job built
+#   manifest.json                               the entry to paste into apps/desktop/scripts/ffmpeg-manifest.json;
+#                                               its source.archive pins the source archive by SHA-256, and
+#                                               package.yml's ffmpeg-source job republishes it with each release
+#
+# Then: with "publish" ticked, the archives go to the download site (dl.showsteward.com/ffmpeg/,
+# the R2 bucket the update feed uses), and the job summary shows the manifest entries to commit.
+# Without it they stay as workflow artefacts for checking first. The app's own packaging signs and
+# notarises these programs with the app (electron-builder signs every binary in the bundle).
+name: FFmpeg for macOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Upload the archives to dl.showsteward.com/ffmpeg/ (needs the R2 secrets)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  FFMPEG_VERSION: "9.1-7-gb19b76de55"
+  # Source pinned by commit (Git checks every object against these). The same FFmpeg commit as the
+  # Windows build in ffmpeg-manifest.json.
+  FFMPEG_REPO: https://github.com/FFmpeg/FFmpeg.git
+  FFMPEG_COMMIT: b19b76de5528db185d0887a931957afbb16d3194
+  LIBVPX_REPO: https://github.com/webmproject/libvpx.git
+  LIBVPX_COMMIT: 6df3ec34557879fff673706f4a1d9fbd0f3a6f0e # v1.17.0, BSD-3-Clause
+  OPUS_REPO: https://github.com/xiph/opus.git
+  OPUS_COMMIT: 22244de5a79bd1d6d623c32e72bf1954b56235be # v1.6.1, BSD-3-Clause (autogen.sh fetches its model data and checks its SHA-256)
+  DAV1D_REPO: https://github.com/videolan/dav1d.git
+  DAV1D_COMMIT: 6c7bee685677fd997a431302be4fea8ea4017606 # 1.5.5, BSD-2-Clause
+  # Electron's oldest supported macOS.
+  MACOSX_DEPLOYMENT_TARGET: "12.0"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    # The upload's key is in the environment "ffmpeg", which takes only main (docs/v2/release.md).
+    environment: ${{ inputs.publish && 'ffmpeg' || 'trial' }}
+    steps:
+      - name: Tools
+        run: brew install meson ninja nasm pkgconf autoconf automake libtool
+
+      - name: Source, pinned by commit
+        run: |
+          set -euo pipefail
+          fetch() { # url commit dir
+            git init -q "$3"
+            git -C "$3" fetch -q --depth 1 "$1" "$2"
+            git -C "$3" checkout -q FETCH_HEAD
+            test "$(git -C "$3" rev-parse HEAD)" = "$2" || { echo "::error::$3 is not commit $2"; exit 1; }
+          }
+          mkdir -p src
+          fetch "$FFMPEG_REPO" "$FFMPEG_COMMIT" src/ffmpeg
+          fetch "$LIBVPX_REPO" "$LIBVPX_COMMIT" src/libvpx
+          fetch "$OPUS_REPO" "$OPUS_COMMIT" src/opus
+          fetch "$DAV1D_REPO" "$DAV1D_COMMIT" src/dav1d
+
+      - name: libvpx (VP9 with alpha, and VP8/VP9 decoding)
+        run: |
+          set -euo pipefail
+          cd src/libvpx
+          ./configure --prefix="$GITHUB_WORKSPACE/prefix" --disable-shared --enable-static --enable-pic \
+            --disable-examples --disable-tools --disable-docs --disable-unit-tests --enable-vp9-highbitdepth
+          make -j"$(sysctl -n hw.ncpu)" && make install
+
+      - name: libopus
+        run: |
+          set -euo pipefail
+          cd src/opus
+          ./autogen.sh
+          ./configure --prefix="$GITHUB_WORKSPACE/prefix" --disable-shared --enable-static --disable-doc --disable-extra-programs
+          make -j"$(sysctl -n hw.ncpu)" && make install
+
+      - name: dav1d (AV1 decoding)
+        run: |
+          set -euo pipefail
+          cd src/dav1d
+          meson setup build --prefix="$GITHUB_WORKSPACE/prefix" --libdir=lib --default-library=static --buildtype=release -Denable_tools=false -Denable_tests=false
+          ninja -C build install
+
+      - name: FFmpeg, LGPL only
+        run: |
+          set -euo pipefail
+          export PKG_CONFIG_PATH="$GITHUB_WORKSPACE/prefix/lib/pkgconfig"
+          cd src/ffmpeg
+          # No --enable-gpl, no --enable-nonfree, no --enable-version3: LGPL-2.1-or-later.
+          # --disable-autodetect: nothing is picked up from the runner by chance; zlib (PNG) is the system's.
+          # --disable-network and --disable-devices: no network protocols and no capture devices at all.
+          ./configure --prefix="$GITHUB_WORKSPACE/out" --pkg-config-flags=--static \
+            --disable-autodetect --enable-zlib --enable-libvpx --enable-libopus --enable-libdav1d \
+            --disable-shared --enable-static --enable-pic --disable-debug --disable-doc \
+            --disable-ffplay --enable-ffmpeg --enable-ffprobe --disable-network --disable-devices \
+            --extra-version=showsteward
+          make -j"$(sysctl -n hw.ncpu)"
+
+      - name: Check the licence and what it links to
+        run: |
+          set -euo pipefail
+          cd src/ffmpeg
+          ./ffmpeg -hide_banner -version
+          if ./ffmpeg -hide_banner -buildconf | grep -E -- '--enable-(gpl|nonfree)'; then echo "::error::GPL or non-free parts are enabled"; exit 1; fi
+          ./ffmpeg -hide_banner -L | grep -q "GNU Lesser General Public License" || { echo "::error::not LGPL"; exit 1; }
+          for exe in ffmpeg ffprobe; do
+            echo "== $exe"; otool -L "$exe"
+            # Only the system's own libraries.
+            if otool -L "$exe" | tail -n +2 | grep -vE '^\s+(/usr/lib/|/System/Library/)'; then echo "::error::$exe links outside the system"; exit 1; fi
+            lipo -archs "$exe"
+          done
+          ./ffmpeg -hide_banner -encoders | grep -E 'libvpx-vp9|libopus|png'
+          ./ffmpeg -hide_banner -decoders | grep -E ' (h264|hevc|prores|gif|apng|webp_anim|flac|aac|libdav1d) '
+
+      - name: Smoke test (FFmpeg's own test sources only)
+        run: |
+          set -euo pipefail
+          cd src/ffmpeg
+          t="$RUNNER_TEMP/smoke"; mkdir -p "$t"
+          ./ffmpeg -hide_banner -v error -f lavfi -i "testsrc2=s=320x240:d=1,format=yuva444p10le" -c:v prores_ks -profile:v 4444 "$t/alpha.mov"
+          ./ffmpeg -hide_banner -v error -nostdin -n -protocol_whitelist file -f mov -i "file:$t/alpha.mov" -c:v libvpx-vp9 -pix_fmt yuva420p -b:v 0 -crf 32 -auto-alt-ref 0 -f webm "file:$t/alpha.webm"
+          ./ffprobe -v error -show_streams "$t/alpha.webm" | grep -q 'TAG:alpha_mode=1'
+          ./ffmpeg -hide_banner -v error -f lavfi -i "sine=d=1" -c:a flac "$t/tone.flac"
+          ./ffmpeg -hide_banner -v error -nostdin -f flac -i "file:$t/tone.flac" -c:a libopus -f ogg "file:$t/tone.ogg"
+
+      - name: Package
+        id: pack
+        run: |
+          set -euo pipefail
+          name="ffmpeg-${FFMPEG_VERSION}-lgpl-macos-${{ matrix.arch }}"
+          mkdir -p "dist/$name"
+          cp src/ffmpeg/ffmpeg src/ffmpeg/ffprobe "dist/$name/"
+          cp src/ffmpeg/COPYING.LGPLv2.1 "dist/$name/LICENSE.txt"
+          configure_line="$(src/ffmpeg/ffmpeg -hide_banner -version | sed -n 's/^configuration: //p')"
+          {
+            echo "FFmpeg ${FFMPEG_VERSION} for darwin-${{ matrix.arch }}, built for ShowSteward by .github/workflows/ffmpeg-macos.yml."
+            echo "Licence: LGPL-2.1-or-later. libvpx, libopus and dav1d are BSD-licensed."
+            echo "Source: FFmpeg $FFMPEG_REPO $FFMPEG_COMMIT; libvpx $LIBVPX_COMMIT; opus $OPUS_COMMIT; dav1d $DAV1D_COMMIT"
+            echo "Configured with: $configure_line"
+          } > "dist/$name/SOURCE.txt"
+          tar -C dist -cJf "dist/$name.tar.xz" "$name"
+          # The complete corresponding source (LGPL): the exact trees this job built, including opus's
+          # model data fetched by autogen.sh; build output excluded. One per architecture, so each
+          # build's manifest entry pins its own source archive by SHA-256.
+          source_name="$name-source"
+          for d in ffmpeg libvpx opus dav1d; do git -C "src/$d" clean -xfdq -e 'dnn/models' -e '*.pth' || true; done
+          tar -C src --exclude .git -cJf "dist/$source_name.tar.xz" ffmpeg libvpx opus dav1d
+          sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
+          files=""
+          for f in ffmpeg ffprobe LICENSE.txt; do
+            files="$files\"$name/$f\": { \"as\": \"$f\", \"sha256\": \"$(sha "dist/$name/$f")\" },"
+          done
+          cat > dist/manifest-${{ matrix.arch }}.json <<EOF
+          "darwin-${{ matrix.arch }}": {
+            "version": "${FFMPEG_VERSION}-showsteward",
+            "licence": "LGPL-2.1-or-later",
+            "url": "https://dl.showsteward.com/ffmpeg/$name.tar.xz",
+            "sha256": "$(sha "dist/$name.tar.xz")",
+            "bytes": $(stat -f%z "dist/$name.tar.xz"),
+            "format": "tar.xz",
+            "files": { ${files%,} },
+            "source": {
+              "ffmpeg": "$FFMPEG_REPO, commit $FFMPEG_COMMIT",
+              "build": "ShowSteward .github/workflows/ffmpeg-macos.yml, run ${{ github.run_id }} (commit ${{ github.sha }}); libvpx $LIBVPX_COMMIT, opus $OPUS_COMMIT, dav1d $DAV1D_COMMIT; source archive https://dl.showsteward.com/ffmpeg/$source_name.tar.xz",
+              "builtBy": "ShowSteward, on GitHub Actions",
+              "archive": {
+                "url": "https://dl.showsteward.com/ffmpeg/$source_name.tar.xz",
+                "sha256": "$(sha "dist/$source_name.tar.xz")"
+              }
+            },
+            "configure": "$configure_line"
+          }
+          EOF
+          cat dist/manifest-${{ matrix.arch }}.json >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ffmpeg-macos-${{ matrix.arch }}
+          if-no-files-found: error
+          path: dist/*.tar.xz
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ffmpeg-macos-manifest-${{ matrix.arch }}
+          path: dist/manifest-*.json
+
+      - name: Publish to dl.showsteward.com/ffmpeg/
+        if: inputs.publish
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          if [ -z "$R2_ENDPOINT" ]; then echo "::error::The R2 secrets are not set."; exit 1; fi
+          for f in dist/*.tar.xz; do
+            # File names carry the version, so they never change once published.
+            aws s3 cp "$f" "s3://showsteward-dl/ffmpeg/$(basename "$f")" --endpoint-url "$R2_ENDPOINT" --cache-control 'public, max-age=31536000, immutable'
+          done

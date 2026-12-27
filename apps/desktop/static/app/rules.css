@@ -1,0 +1,943 @@
+/* ---------- Rule editor (mock-up S-17): rules/rule-*.tsx; re- classes ---------- */
+/* Sizes are the audit mock-up's (commands-rule-editor, decision 62 UX-017): the editor takes up to 1,560 px (the
+   owner's answer, the command and rule editors only). By the page's width (container "page"), never the window's:
+   from 1,280 px a 440 px column with Triggers, Checks, Test and Running and the actions in the rest; from 700 px
+   Triggers and Checks side by side, the actions under them, Test and Running at the bottom; below that, one column. */
+.re-editor {
+  --editor-w: 1560px;
+}
+
+/* The page box would hold it to the settings width: the rule editor sets its own. */
+.content[data-page] > .cmd-host:has(> .re-editor) {
+  max-width: none;
+}
+
+.re-head {
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* The rule's name is the page's title as the drawing shows it, in a text box of the one control height (UX-038);
+   up to 1,000 px, so a long name is read whole (UX-057). */
+.re-name {
+  width: 100%;
+  max-width: 1000px;
+  height: var(--ctl);
+  font-size: var(--fs-h2);
+  font-weight: 650;
+}
+
+.re-head .re-plain {
+  max-width: 1000px;
+  margin: var(--space-1) 0 0;
+  color: var(--text-2);
+}
+
+/* Two lines at most until Show all (UX-057). */
+.re-plain.cut {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.re-plain-more {
+  align-self: flex-start;
+  min-height: var(--target-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-fg);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.re-plain-more:hover {
+  text-decoration: underline;
+}
+
+.re-head-more {
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+/* "1 step needs a look": a chip under the name that jumps to the step. */
+.re-look {
+  gap: var(--space-1);
+  min-height: var(--target-min);
+  cursor: pointer;
+}
+
+.re-rule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "triggers" "checks" "actions" "test" "running";
+  gap: var(--space-6);
+  align-items: start;
+  margin-top: var(--space-4);
+}
+
+.re-at-triggers {
+  grid-area: triggers;
+}
+
+.re-at-checks {
+  grid-area: checks;
+}
+
+.re-at-actions {
+  grid-area: actions;
+}
+
+.re-at-test {
+  grid-area: test;
+}
+
+.re-at-running {
+  grid-area: running;
+}
+
+@container page (min-width: 700px) {
+  .re-rule {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "triggers checks" "actions actions" "test running";
+  }
+}
+
+/* The last row takes what the actions need beyond the left column, so the left column's cards stay together. */
+@container page (min-width: 1280px) {
+  .re-rule {
+    grid-template-columns: 440px minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto 1fr;
+    grid-template-areas: "triggers actions" "checks actions" "test actions" "running actions" ". actions";
+    column-gap: var(--space-7);
+    row-gap: var(--space-5);
+  }
+}
+
+/* A priced command's price (CMD-11): one locked row at the top of its actions. */
+.re-price {
+  align-items: center;
+  background: var(--bg-2);
+}
+
+.re-price-text {
+  margin: 0;
+  min-width: 0;
+}
+
+.re-col-title {
+  font-size: var(--fs-panel);
+}
+
+.re-col-wrap {
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.re-col {
+  min-width: 0;
+}
+
+.re-col > p {
+  margin: 0;
+}
+
+.blk.sel {
+  border-color: var(--accent);
+}
+
+.re-blk > .icon,
+.re-blk > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.re-blk-main {
+  gap: 8px;
+  min-width: 0;
+}
+
+/* One line (decision 62, UX-017): the title, then the detail cut with "…" at the end. */
+.re-blk-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  min-height: var(--target-min);
+  line-height: var(--target-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--r-sm);
+}
+
+.re-blk-head.static {
+  cursor: default;
+}
+
+.re-blk-head:focus-visible,
+.re-grip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.re-blk-head.static:focus {
+  outline: none;
+}
+
+/* The title, then the detail on one line, cut at its end. A step's title takes two lines at most (UX-017). */
+.re-blk-head > b {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.re-step .re-blk-head > b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.re-blk-head > .small {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.re-remove {
+  flex: none;
+  margin: -4px -6px 0 0;
+}
+
+.re-fields {
+  gap: 8px;
+}
+
+.re-fields[hidden] {
+  display: none;
+}
+
+.re-has-note {
+  border-color: var(--bad);
+}
+
+/* S-13-lights: a step that would not work now (its app is not connected) is amber, with its reason (lesson 74). */
+.re-needs-look {
+  border-color: var(--warn);
+}
+
+.re-step-look {
+  color: var(--warn);
+}
+
+.re-grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--target-min);
+  height: var(--target-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-3);
+  cursor: grab;
+}
+
+.re-grip:hover {
+  color: var(--text);
+}
+
+/* 6 px between steps (decision 62, UX-017). */
+.re-steps {
+  gap: calc(var(--space-1) * 1.5);
+}
+
+.re-step.re-drop-before > .blk,
+.re-wait.re-drop-before {
+  box-shadow: 0 -3px 0 var(--accent);
+}
+
+.re-step.re-drop-after > .blk,
+.re-wait.re-drop-after {
+  box-shadow: 0 3px 0 var(--accent);
+}
+
+/* "then wait 8 seconds" between two steps */
+.re-wait {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-left: 20px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.re-wait::before {
+  content: "";
+  width: 1px;
+  height: 18px;
+  background: var(--line-strong);
+}
+
+.re-wait .re-num .input.num {
+  width: 56px;
+  height: 26px;
+  padding: 0 8px;
+}
+
+.re-line {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.re-line-label {
+  width: 64px;
+  flex: none;
+}
+
+.re-line > .re-select,
+.re-line > .re-text,
+.re-line > .re-num {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+
+.re-line > .re-own-line {
+  flex-basis: 100%;
+}
+
+.re-num-row {
+  gap: 6px;
+}
+
+.re-num .input.num {
+  width: 76px;
+}
+
+.re-select {
+  min-width: 0;
+}
+
+.re-select.wide,
+.re-text {
+  width: 100%;
+}
+
+.re-message {
+  gap: 6px;
+}
+
+.re-message textarea {
+  resize: vertical;
+}
+
+.re-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.re-roles > legend {
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 0;
+}
+
+.re-run-when {
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.re-list-row {
+  gap: 6px;
+}
+
+.re-list-row > .input,
+.re-list-row > textarea {
+  flex: 1;
+  min-width: 0;
+}
+
+.re-anim-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The mock-up centres "Add a trigger" and "Add a check" under their blocks. */
+.re-col:not(.re-actions) > .re-menu-wrap {
+  align-self: center;
+}
+
+.re-add-row {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+/* a group step (together, one of, first that fits): its lists sit inside the block */
+.re-inner {
+  gap: 10px;
+}
+
+.re-branch {
+  gap: var(--space-2);
+  padding-left: 10px;
+  border-left: 2px solid var(--line-strong);
+}
+
+/* The branch's name, its chance with what it means ("2 in 3") and its remove button on one line (UX-058). */
+.re-branch-head {
+  gap: calc(var(--space-1) * 1.5);
+  flex-wrap: nowrap;
+  min-width: 0;
+  min-height: 28px;
+}
+
+.re-weight {
+  gap: 6px;
+}
+
+.re-weight .input.num {
+  width: 64px;
+}
+
+.re-group > .re-blk-main {
+  gap: 10px;
+}
+
+/* the "Add ..." menus */
+.re-menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Placed by the shared useFloating (decision 62, UX-004): in the top layer, inside the window, scrolling when short. */
+.re-menu {
+  width: 300px;
+  overflow: auto;
+}
+
+.re-menu .cmd-menu-item {
+  height: auto;
+  min-height: 32px;
+  flex-wrap: wrap;
+  row-gap: 0;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  text-align: left;
+}
+
+.re-menu .cmd-menu-item .hint {
+  flex-basis: 100%;
+  margin-left: 24px;
+  white-space: normal;
+  line-height: 1.35;
+}
+
+.re-actions .re-menu {
+  width: 320px;
+}
+
+/* the test and Running cards */
+.re-card-head {
+  gap: var(--space-2);
+}
+
+.re-card-title {
+  margin: 0;
+  font-size: var(--fs-h3, 15px);
+}
+
+.re-test {
+  gap: var(--space-3);
+}
+
+.re-test-grid {
+  gap: var(--space-3);
+}
+
+/* {user}, {amount} and "Stream is" on one line in the 440 px column too. */
+.re-test-grid.g3 {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr) minmax(0, 1fr);
+}
+
+.re-test-pick {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.re-result {
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.re-result:focus {
+  outline: none;
+}
+
+.re-result-line > .icon:first-child,
+.re-result-line > svg:first-child {
+  color: var(--good);
+}
+
+.re-bad {
+  color: var(--bad);
+}
+
+.re-result-foot {
+  margin-top: 6px;
+}
+
+.re-setting-select {
+  width: 200px;
+  flex: none;
+}
+
+.re-stats {
+  margin: 0;
+}
+
+.re-test-note,
+.re-running-line {
+  margin: 0;
+}
+
+/* Decision record 63: the Web request and Run a program steps (S-17-web, S-17-run), labels on the left as the mock-ups' .f63. */
+.wp-form {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.wp-label.top {
+  align-self: start;
+  padding-top: var(--space-2);
+}
+
+.wp-value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.wp-value.stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.wp-value:not(.stack) > .re-text {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.wp-value .seg button {
+  white-space: nowrap;
+}
+
+.wp-own-line {
+  flex-basis: 100%;
+}
+
+.wp-focus:focus {
+  outline: none;
+}
+
+.wp-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.wp-header .input {
+  min-width: 0;
+  width: 100%;
+  font-size: var(--fs-label);
+}
+
+/* A path cut at its START (lesson 59): the line runs right to left, the path inside it left to right. */
+.wp-path {
+  flex: 1 1 160px;
+  min-width: 0;
+  height: var(--ctl);
+  line-height: calc(var(--ctl) - 2px);
+  display: block;
+  text-align: left;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--bg-1);
+  font-family: var(--mono);
+  font-size: var(--fs-label);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+}
+
+.wp-path > bdi {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.wp-path.empty {
+  direction: ltr;
+  font-family: var(--font);
+  color: var(--text-3);
+}
+
+.wp-code,
+textarea.wp-code {
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+
+.wp-reply {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-1);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+}
+
+.wp-test {
+  gap: var(--space-2);
+}
+
+.wp-test-row {
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.wp-ran {
+  min-width: 0;
+  flex: 1 1 160px;
+}
+
+.wp-info {
+  gap: var(--space-2);
+}
+
+.wp-info > .icon {
+  color: var(--info);
+}
+
+.menu.wp-numbers {
+  max-width: 360px;
+}
+
+/* S-17: a step from a file or an AI assistant waits for a look (WEB5-1, HA5-2). */
+.re-needs-look-notice {
+  margin-bottom: var(--space-3);
+}
+
+.re-test-sample {
+  color: var(--text-2);
+  font-weight: var(--fw-strong);
+}
+
+.re-running {
+  gap: var(--space-2);
+}
+
+.re-running-settings[hidden] {
+  display: none;
+}
+
+/* S-16: the rule's name opens the editor */
+.cmd-rule-name {
+  color: inherit;
+  text-decoration: none;
+}
+
+.cmd-rule-name:hover {
+  text-decoration: underline;
+}
+
+/* ---------- end of Rule editor (S-17) ---------- */
+
+/* ---------- Side-panel foot buttons ----------
+   The create and export buttons at the foot of a side panel (S-A02, S-A13, S-A15), stacked as the
+   panel stacks them. Marked data-toasts-above, so a toast sits above them and never covers one. */
+.pane-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* A panel taller than the window scrolls; its foot buttons never squash to fit (S-A03 "Add to an animation"). */
+.pane-b > .btn,
+.pane-b > .pane-foot,
+.pkg-pane-b > .pane-foot {
+  flex-shrink: 0;
+}
+
+/* ---------- end of side-panel foot buttons ---------- */
+
+/* ---------- App pages: S-25's export ticks, X-15's search and filter ---------- */
+
+fieldset.ap-parts {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  gap: 8px;
+}
+
+.ap-notice-tools {
+  gap: 10px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.ap-notice-tools > .search {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+/* ---------- end of S-25's export ticks, X-15's search and filter ---------- */
+/* ---------- Rule editor: templates, nested checks, variations' checks and the new actions (S-16, S-17) ---------- */
+
+.re-time {
+  width: 112px;
+  flex: none;
+}
+
+/* S-17-timers (gap fixes 2026-12-22): a one-off timer's date, its day buttons, and a time that has passed */
+.re-date {
+  width: 160px;
+  flex: none;
+}
+.re-days {
+  flex-wrap: wrap;
+}
+.re-warn {
+  color: var(--warn);
+}
+
+/* "ShowSteward needs Twitch's permission to …" with Allow on Twitch, on a shout-out or reward step */
+.re-permission {
+  gap: var(--space-2);
+  padding: 8px 10px;
+  border: 1px solid var(--warn);
+  border-radius: var(--r-sm);
+  background: var(--warn-soft);
+}
+
+.re-permission > .i {
+  color: var(--warn);
+  flex: none;
+}
+
+/* an animation step's "Words it fills in" */
+.re-vars-set {
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.re-vars-set > legend {
+  margin-bottom: 4px;
+  padding: 0;
+}
+
+.re-vars-set .re-list-row > .var {
+  flex: none;
+}
+
+/* checks inside a group, or on a variation (a "first" case): blocks inside the block */
+.re-fields > .re-blk,
+.re-case-when > .re-blk {
+  background: var(--bg-2);
+}
+
+.re-case-when {
+  gap: 6px;
+  padding-bottom: 4px;
+}
+
+.re-case-when > .re-menu-wrap {
+  align-self: flex-start;
+}
+
+/* ---------- end of Rule editor: templates, nested checks and new actions ---------- */
+
+/* ---------- Rule editor's step list (decision 62: UX-017, UX-058, UX-120): rules/rule-steps.tsx ----------
+   One-line rows (steps 40 px, waits 30 px, 6 px apart), each step's ⋯ menu, one "Add" in each branch,
+   a group's branches side by side when each gets 360 px, and the add menus' search box. */
+.re-blk {
+  min-height: 40px;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+}
+
+.re-blk > .n {
+  margin-top: calc(var(--space-1) / 4);
+}
+
+.re-blk > .icon,
+.re-blk > svg {
+  margin-top: calc(var(--space-1) - 1px);
+}
+
+/* The row's last button (⋯ or the cross) is 28 px: it may reach into the padding, not make the row taller. */
+.re-blk > .re-remove,
+.re-blk > .cmd-menu-wrap {
+  flex: none;
+  margin: calc(var(--space-1) * -0.75) 0;
+}
+
+/* An open step shows its detail whole, or hides it where it only repeats the words in its box below (UX-058). */
+.re-step > .re-blk.sel > .re-blk-main > .re-blk-head > .small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.re-step > .re-blk.sel > .re-blk-main > .re-blk-head > .re-detail-repeats {
+  display: none;
+}
+
+.re-wait {
+  min-height: 30px;
+}
+
+/* A group's branches: one under the other, or side by side when each gets 360 px (a container query on
+   the group, not the window). */
+.re-inner {
+  container: re-group / inline-size;
+}
+
+.re-branches {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+@container re-group (min-width: 732px) {
+  .re-branches[data-n="2"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container re-group (min-width: 1104px) {
+  .re-branches[data-n="3"] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container re-group (min-width: 1476px) {
+  .re-branches[data-n="4"] {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.re-branch {
+  min-width: 0;
+}
+
+.re-weight {
+  flex: none;
+  align-items: center;
+}
+
+.re-chance {
+  white-space: nowrap;
+}
+
+.re-branch-remove {
+  flex: none;
+}
+
+.re-branch-add,
+.re-add-another {
+  align-self: flex-start;
+}
+
+/* The Actions heading: its count, then "Add a step" and "Add a wait" at its end, as the mock-up has them. */
+.re-col-head {
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.re-col-sub {
+  min-width: 0;
+}
+
+.re-col-head > .re-add-row {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+.re-paste {
+  max-width: 240px;
+  min-width: 0;
+}
+
+/* "all must pass / any one" in the Checks heading, the height of the heading's buttons. */
+.re-col-head > .seg > button {
+  height: calc(var(--ctl-sm) - 2px);
+}
+
+/* A choice's chance, small on its heading line as the mock-up draws it. */
+.re-weight .input.num {
+  height: var(--ctl-sm);
+}
+
+.re-grip-help {
+  margin: 0;
+}
+
+/* The add menus' search box stays at the top while the entries scroll. */
+.re-menu-find {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+  background: var(--bg-3);
+  color: var(--text-3);
+}
+
+.re-menu-find > .input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+
+.re-menu-none {
+  margin: var(--space-2) var(--space-3);
+}
+
+/* ---------- end of Rule editor's step list ---------- */

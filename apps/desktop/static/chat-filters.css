@@ -1,0 +1,311 @@
+/* Chat filters (S-34 to S-36, decision record 54), ported from the mock-up's own styles (studio.html). */
+
+/* ---------- all three pages ---------- */
+/* The rows are the shared SettingRow (12 px, 8 px compact); sections are .sec: a heading above its card. */
+
+.cf-page .select {
+  flex: none;
+}
+
+.cf-w160 {
+  width: 160px;
+}
+
+.cf-w180 {
+  width: 180px;
+}
+
+.cf-w210 {
+  width: 210px;
+}
+
+.cf-w270 {
+  width: 270px;
+}
+
+.cf-page .error {
+  color: var(--bad);
+}
+
+.cf-page .setting .cf-why {
+  display: block;
+  color: var(--warn);
+}
+
+.cf-notice {
+  margin-bottom: var(--space-5);
+}
+
+/* ---------- S-34 ---------- */
+.cf-family {
+  gap: 14px;
+}
+
+.cf-level {
+  gap: 8px;
+}
+
+.cf-level > .seg {
+  align-self: flex-start;
+}
+
+.cft {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 18px;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  list-style: none;
+}
+
+.cft > li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.cft > li > .i {
+  flex: none;
+  color: var(--text-3);
+}
+
+.cft > li[data-look="done"] > .i {
+  color: var(--good);
+}
+
+.cft > li[data-look="changed"] > .i,
+.cft > li[data-look="failed"] > .i {
+  color: var(--warn);
+}
+
+.cft > li[data-look="off"] {
+  color: var(--text-2);
+}
+
+/* With a reason or a button under it, the mark stays by the first line. */
+.cft > li:has(.btn) {
+  align-items: flex-start;
+}
+
+.cft > li:has(.btn) > :first-child {
+  margin-top: 2px;
+}
+
+.cft .btn {
+  margin-top: 4px;
+}
+
+.cft > li > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.cft .cf-why {
+  display: block;
+  color: var(--text-2);
+}
+
+.cfl {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto 38px;
+  gap: 14px;
+  align-items: center;
+  padding: 12px var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+
+.cfl:last-child,
+.cfs:last-child {
+  border-bottom: 0;
+}
+
+.cfl b {
+  display: block;
+}
+
+.cfl .s {
+  display: block;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.cfl > .i {
+  color: var(--text-2);
+}
+
+.cfs {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 270px;
+  gap: 12px;
+  align-items: center;
+  padding: 10px var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+
+.cfs .n {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bg-4);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.cf-try {
+  gap: 10px;
+}
+
+.cf-try > .row {
+  gap: 8px;
+  min-height: 24px;
+}
+
+.cf-because {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- S-35 ---------- */
+/* The tabs between the filters, under the page's header (UX-032). */
+.cf-tabs {
+  margin: 0 0 var(--space-5);
+}
+
+.cf-tabs .seg .i {
+  vertical-align: -2px;
+}
+
+.cf-chips {
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cf-chips > .chip {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.cf-add {
+  gap: 8px;
+}
+
+.cf-add > .input {
+  max-width: 340px;
+}
+
+.cf-says > .field {
+  flex: none;
+  width: 360px;
+  max-width: 100%;
+}
+
+.cf-levels {
+  gap: 12px;
+}
+
+.cf-levels > label {
+  gap: 10px;
+  align-items: flex-start;
+  align-self: flex-start;
+  cursor: pointer;
+}
+
+.cf-levels .radio {
+  margin-top: 2px;
+}
+
+.cf-levels label > span > .muted {
+  display: block;
+}
+
+.cf-show {
+  gap: 10px;
+}
+
+.cf-words {
+  max-height: 240px;
+  margin: 0;
+  overflow: auto;
+  columns: 130px;
+  list-style: none;
+}
+
+.cf-words > li {
+  break-inside: avoid;
+  overflow-wrap: anywhere;
+}
+
+.cf-most {
+  gap: 6px;
+  flex: none;
+}
+
+.cf-most > .input {
+  width: 56px;
+  text-align: center;
+}
+
+.cf-most .btn[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---------- S-36 ---------- */
+.cf-block {
+  gap: 8px;
+}
+
+.cf-find {
+  gap: 10px;
+}
+
+.cf-permission {
+  gap: 12px;
+}
+
+.cf-word {
+  overflow-wrap: anywhere;
+}
+
+/* ---------- a narrow page, or large text: by the page's width, not the window's (UX-002) ---------- */
+@container page (max-width: 900px) {
+  .cfs {
+    grid-template-columns: 20px minmax(0, 1fr) minmax(0, 270px);
+  }
+}
+
+@container page (max-width: 760px) {
+  .cft {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cf-page .seg.cf-seg {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+  }
+
+  .cf-page .setting:has(> .select, > .field) {
+    flex-wrap: wrap;
+  }
+
+  .cf-page .setting:has(> .select, > .field) > .grow {
+    flex-basis: 240px;
+  }
+
+  .cfs {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+
+  .cfs > .select {
+    grid-column: 2;
+    width: 100%;
+    max-width: 270px;
+  }
+}

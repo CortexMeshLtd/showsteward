@@ -1,0 +1,18 @@
+# Old V1 app, kept as it was.
+# Built, generated or downloaded files.
+**/dist/
+**/node_modules/
+**/target/
+**/built-in-assets/
+apps/loupedeck-plugin/build/
+apps/loupedeck-plugin/**/bin/
+apps/loupedeck-plugin/**/obj/
+pnpm-lock.yaml
+tests/plan/output/
+apps/relay/src/modview-page/client.generated.ts
+# Made by a VS Code extension, and ignored by its own .gitignore.
+.github/modernize/
+.claude/
+# Prose and the HTML mock-ups are written by hand; reflowing HTML can change how a mock-up renders.
+*.md
+*.html

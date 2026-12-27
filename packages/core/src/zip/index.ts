@@ -1,0 +1,22 @@
+/** A small zip writer and a strict reader on Node's own zlib (S-23's support bundle, S-25's set-up file with files in it, decision 67's backups). */
+export {
+  createZipWriter,
+  fileSink,
+  looksLikeZip,
+  MAX_ZIP_ENTRIES,
+  openZipFile,
+  writeZipFile,
+  ZipError,
+  zipNameProblem,
+  ZipSourceMissing,
+  zipToBuffer,
+  type ZipEntry,
+  type ZipFileEntryOptions,
+  type ZipInput,
+  type ZipLimits,
+  type ZipReader,
+  type ZipSink,
+  type ZipStreamOptions,
+  type ZipWriteOptions,
+  type ZipWriter,
+} from "./zip.js";

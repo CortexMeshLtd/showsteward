@@ -1,0 +1,447 @@
+/**
+ * What the Studio draws of widgets' looks before they go on stream (S-O31 to S-O35, decision 72): the streamer's own
+ * widgets, with their live values and theme, on an overlay page of the preview's own. The page, its closed frames and
+ * their policy are the overlay's, so what is seen there is what viewers would see.
+ *
+ * Nothing here reaches the overlay: the state goes to LOOK_PREVIEW_OVERLAY alone, which the server refuses in OBS. A
+ * draft is named by its hash and served only while it passes the checks, as every look is. What was asked for last stays
+ * served, so a page that is still loading one draft isn't told it has gone because the next was saved.
+ *
+ * What viewers did or are called is always made up here (packages/protocol/src/look-made-up), and put over the real thing
+ * before anything is sent. A card that comes and goes (a poll, a giveaway) is played by the clock, a stage at a time, so a
+ * preview never has a real result or a real draw in it either.
+ */
+import {
+  ALERT_KINDS_FIRST,
+  ALERT_LOOK_KINDS,
+  ALERT_STAGE,
+  alertWidgetSettingsOf,
+  drawnProps,
+  isLookType,
+  isLookWidgetType,
+  LOOK_CHAT_START,
+  LOOK_MADE_UP,
+  lookIsPlayed,
+  lookPath,
+  NEW_LOOK_WIDGETS,
+  type AlertLookReport,
+  type AlertSampleAsk,
+  type CardSample,
+  NOW_PLAYING_WIDGET,
+  nowPlayingAt,
+  nowPlayingRoom,
+  type LookChatLine,
+  type LookDocument,
+  type LookFrame,
+  type LookPreviewItem,
+  type LookPreviewParams,
+  type LookPreviewState,
+  type LookReport,
+  type LookType,
+  type MadeUpAt,
+  type PlayerState,
+  type PlayerStateWidget,
+  type PlayerWidget,
+  type SampleWords,
+} from "@showsteward/protocol";
+import type { Alerts } from "../alerts/index.js";
+import { everyLayout, type Overlay } from "../overlay/index.js";
+import { emptyLook } from "./built-in.js";
+import { lookHash } from "../look-files/index.js";
+import type { Schedule } from "../ports/index.js";
+import type { LookPage, WidgetLooks } from "./widget-looks.js";
+
+export interface LookPreviewDeps {
+  looks: Pick<WidgetLooks, "document" | "asset" | "measured" | "drawMs" | "neverDrawn">;
+  /** A made-up alert, for an alert's look (S-O67). Without it none is drawn. */
+  sampleCard?: Alerts["sampleCard"];
+  saved: () => Pick<ReturnType<Overlay["saved"]>, "canvas" | "layouts" | "groups">;
+  /** With the theme and the live values, as the overlay is sent it. */
+  live: (state: PlayerState) => PlayerState;
+  /** The now-playing card's settings (S-M11). */
+  card: () => MadeUpAt["card"];
+  /** The words and the corner of a sound's small alert (S-58). Without them, ShowSteward's own. */
+  sound?: () => MadeUpAt["sound"];
+  /**
+   * The state, and the made-up lines for its chat boxes (S-O34): real chat never comes here. `again`: a chat box's settings
+   * have changed, which on stream only the messages that follow would show.
+   */
+  publish: (state: PlayerState, chat: { readonly lines: readonly LookChatLine[]; readonly again: boolean }) => void;
+  now: () => number;
+  schedule: Schedule;
+}
+
+export interface LookPreview {
+  show(params: LookPreviewParams): void;
+  state(): LookPreviewState;
+  subscribe(listener: (state: LookPreviewState) => void): () => void;
+  /** What the overlay shows may have changed: a new amount, another theme. Costs nothing with no preview open. */
+  changed(): void;
+  /** What the preview's page says of what it draws. */
+  heard(pages: readonly LookPage[]): void;
+  document(id: string, hash: string): LookDocument | null;
+  asset(id: string, hash: string, file: string): string | null;
+}
+
+/** "Almost empty" isn't a look yet, so it has no id of its own. Never a saved look's: those start with "look-". */
+const EMPTY_ID = "almost-empty";
+/** Looks kept served: what is asked for now, and the drafts just before it. */
+const SERVED = 48;
+
+/** Something to draw where nobody has followed or donated yet, or no counter is picked. */
+const SAMPLES: Readonly<Partial<Record<LookType, Record<string, unknown>>>> = {
+  counter: { label: "Deaths", value: 12 },
+  "latest-follower": { name: "mossy_owl" },
+  "latest-donation": { name: "DeeDeeBricks", amount: "£5.00" },
+};
+const missing = (type: string, props: Readonly<Record<string, unknown>>): boolean => {
+  const value = type === "counter" ? props.value : type === "latest-follower" || type === "latest-donation" ? props.name : 0;
+  return value === undefined || value === null || value === "";
+};
+
+/** A chat box here keeps its lines, and shows them all: they are there to be looked at. */
+const CHAT_HERE = { fadeAfterSeconds: 0, hiddenNames: [] };
+
+/** What a look for alerts is drawn on where none is asked for (looking at one in a file): the alert that matters most, stopped half-way. */
+const FIRST_ALERT: AlertSampleAsk = { kind: "donation", at: 3_000, playing: false, turn: 0 };
+/** And what it is tried as where it is measured: every kind of alert, as it usually is and with all there can be of everything. */
+const TRIED: readonly Pick<AlertSampleAsk, "big" | "longName" | "longMessage">[] = [{}, { big: true, longName: true, longMessage: true }];
+
+/** What the page says of a look, of either kind. */
+type HowDrawn = Omit<NonNullable<LookPreviewState["items"][number]["drawn"]>, "hash">;
+
+interface Came {
+  /** When the preview came, or its buttons were last put back to none. */
+  readonly began: number;
+  /** The newest button, and when it was pressed; `began` with none. */
+  readonly step: string;
+  readonly at: number;
+  readonly pressed: ReadonlyMap<number, number>;
+}
+
+interface Drawing {
+  readonly item: LookPreviewItem;
+  readonly type: LookType;
+  /** Where it is on the stream, for the one kind that is drawn by that. */
+  readonly at: ReturnType<typeof nowPlayingAt>;
+  readonly widget: PlayerStateWidget;
+  readonly sample: boolean;
+  /** Null: the built-in look. */
+  readonly hash: string | null;
+  /** What was asked for isn't there or doesn't pass the checks. */
+  readonly gone: boolean;
+}
+
+export function createLookPreview(deps: LookPreviewDeps): LookPreview {
+  const { looks } = deps;
+  const listeners = new Set<(state: LookPreviewState) => void>();
+  const served = new Map<string, { document: LookDocument; assets: ReadonlyMap<string, string> }>();
+  let asked: LookPreviewParams = { canvas: { width: 1, height: 1 }, items: [] };
+  let drawings: readonly Drawing[] = [];
+  /** What its chat boxes show. One page, so one set for them all. */
+  let lines: readonly LookChatLine[] = [];
+  let reports: readonly LookReport[] = [];
+  let alertReports: readonly AlertLookReport[] = [];
+  let published = "";
+  /** Each chat box's settings, by its key. */
+  let chatSettings: ReadonlyMap<string, string> = new Map();
+  let said = "";
+  let waiting = false;
+  /** When each item came, the newest button pressed for it, and when each was. */
+  let came: ReadonlyMap<string, Came> = new Map();
+  let stopWaiting = (): void => undefined;
+  /** One moment for all that is worked out together. */
+  let now = 0;
+
+  /** Keeps what a look holds, so the page can still have it when the draft has moved on. */
+  function serve(id: string, hash: string, type: LookType): boolean {
+    const path = lookPath(id, hash);
+    const document = looks.document(id, hash);
+    const kept = document
+      ? {
+          document,
+          assets: new Map(document.files.flatMap((f) => [[f, looks.asset(id, hash, f)] as const]).filter((f): f is [string, string] => f[1] !== null)),
+        }
+      : served.get(path);
+    if (!kept || kept.document.type !== type) return false;
+    served.delete(path);
+    served.set(path, kept);
+    for (const old of [...served.keys()].slice(0, -SERVED)) served.delete(old);
+    return true;
+  }
+
+  function draw(item: LookPreviewItem): Drawing[] {
+    const { canvas } = deps.saved();
+    // What is drawn in the Alerts widget has a box of its own here.
+    const own =
+      item.type && !isLookWidgetType(item.type)
+        ? undefined
+        : everyLayout(deps.saved())
+            .find((l) => l.id === item.layout)
+            ?.widgets.find((w) => w.id === item.widget);
+    // A look no widget has: one of its kind as it would be if it were added now.
+    const found: Pick<PlayerWidget, "type" | "width" | "height" | "props" | "locked"> | undefined =
+      own ?? (item.type && { type: item.type, ...NEW_LOOK_WIDGETS[item.type] });
+    const at = own ? nowPlayingAt((own.x + own.width / 2) / canvas.width, (own.y + own.height / 2) / canvas.height) : nowPlayingAt(1, 1);
+    if (!found || !isLookType(found.type)) return [];
+    const { type } = found;
+    const { locked: _locked, ...widget } = found;
+    const room = type === NOW_PLAYING_WIDGET ? nowPlayingRoom(widget) : {};
+    const placed: PlayerStateWidget = { ...widget, ...room, id: item.key, x: item.x, y: item.y, layer: 0, visible: true };
+    let id: string | null = null;
+    let hash: string | null = null;
+    let gone = false;
+    if (item.look === "empty") {
+      const { html, css } = emptyLook(type);
+      id = EMPTY_ID;
+      hash = lookHash(type, emptyLook(type));
+      served.set(lookPath(id, hash), { document: { type, html, css, files: [] }, assets: new Map() });
+    } else if (item.look !== "built-in") {
+      id = item.look.id;
+      ({ hash } = item.look);
+      gone = !serve(id, hash, type);
+    }
+    const frame =
+      id !== null && hash !== null && !gone
+        ? { look: id, hash, at: 0, turn: 0, ...(item.measure ? { measure: true } : {}), ...(item.trial ? { trial: item.trial } : {}) }
+        : null;
+    if (type === "alert") {
+      const ownWay = id !== null && hash !== null ? served.get(lookPath(id, hash))?.document.ownWay : undefined;
+      return drawAlert(item, at, frame && { ...frame, ...(ownWay ? { ownWay } : {}) }, hash, gone);
+    }
+    if (type === "sound-alert") {
+      const props = { lane: "alerts", plays: "animations" };
+      const live = { soundAlone: true, ...(frame ? { soundLook: frame } : {}) };
+      return [{ item, type, at, widget: { ...placed, type: "animation-stage", props, live }, sample: true, hash, gone }];
+    }
+    return [{ item, type, at, widget: { ...placed, ...(frame ? { lookFrame: frame } : {}) }, sample: false, hash, gone }];
+  }
+
+  /** An alert has no widget of its own: a stage with one made-up alert on it, drawn as it would be on the layout named. */
+  function drawAlert(item: LookPreviewItem, at: Drawing["at"], look: LookFrame | null, hash: string | null, gone: boolean): Drawing[] {
+    const { at: ms, playing, turn, ...ask } = item.alert ?? FIRST_ALERT;
+    const stage = everyLayout(deps.saved())
+      .find((l) => item.layout === undefined || l.id === item.layout)
+      ?.widgets.find((w) => w.type === "animation-stage" && (w.props.lane ?? "alerts") === "alerts");
+    let card: CardSample;
+    try {
+      if (!deps.sampleCard) return [];
+      const length = alertWidgetSettingsOf(stage?.props ?? {}).durationMs;
+      card = { ...deps.sampleCard(ask, length), look, at: ms, playing, turn, ...(item.measure && look ? { tries: triesFor(length) } : {}) };
+    } catch {
+      // The alert, its variation or its animation has gone since it was picked.
+      return [];
+    }
+    const { key, x, y } = item;
+    // Its time line has the whole stage; a small picture has all of it in the box a look with no widget has.
+    const size = item.alert ? ALERT_STAGE : { width: NEW_LOOK_WIDGETS.alert.width, height: NEW_LOOK_WIDGETS.alert.height };
+    const props = { lane: "alerts", plays: "animations" };
+    return [
+      {
+        item,
+        type: "alert",
+        at,
+        widget: { id: key, type: "animation-stage", x, y, ...size, layer: 0, visible: true, props, live: { cardSample: card } },
+        sample: true,
+        hash,
+        gone,
+      },
+    ];
+  }
+
+  /** Its words and length as each alert would have them. */
+  function triesFor(length: number | null): SampleWords[] {
+    return ALERT_KINDS_FIRST.flatMap((kind) =>
+      TRIED.flatMap((how): SampleWords[] => {
+        try {
+          const { play, alert, values } = deps.sampleCard!({ kind, ...how }, length);
+          // Where the lines of a card would have words, whatever they are, the look has some to show.
+          const { label } = ALERT_LOOK_KINDS[kind];
+          const { user = label, summary = user, amount = label, message = "" } = values;
+          return [{ alert, values, title: summary, main: amount, second: message, lengthMs: play.durationMs ?? 6_000 }];
+        } catch {
+          // An alert changed in the rule editor, so that nothing here can be tried on it.
+          return [];
+        }
+      }),
+    );
+  }
+
+  const madeUpAt = ({ key, test }: LookPreviewItem, props: MadeUpAt["props"]): MadeUpAt => {
+    const { began, at: since, pressed } = came.get(key)!;
+    const { steps = [], sound: one } = test ?? {};
+    const sound = deps.sound?.();
+    return {
+      props,
+      steps,
+      since,
+      began,
+      pressed: steps.map((s) => pressed.get(s.n) ?? since),
+      now,
+      card: deps.card(),
+      // A sound with no words of its own has those for a new one.
+      sound: one ? { ...sound, name: one.name, text: one.text || sound?.text } : sound,
+    };
+  };
+
+  /** Again when the first of them goes on by itself, such as a draw to its winner. */
+  function wait(): void {
+    stopWaiting();
+    const next = Math.min(...drawings.map(({ item, type }) => LOOK_MADE_UP[type]?.next?.(madeUpAt(item, {})) ?? Infinity));
+    stopWaiting = Number.isFinite(next) ? deps.schedule(refresh, next) : () => undefined;
+  }
+
+  /** What a widget shows here: the stream's own values, but never what a viewer did or is called, with any test over them. */
+  function filled({ item, type, at }: Drawing, widget: PlayerStateWidget): Pick<Drawing, "sample"> & { live: Record<string, unknown> } {
+    const { lines: _lines, steps: _steps, sound: _sound, ...test } = item.test ?? {};
+    const made = LOOK_MADE_UP[type];
+    if (made) {
+      const live = made.live(madeUpAt(item, drawnProps(widget)));
+      return { sample: live !== null, live: { ...widget.live, ...(type === NOW_PLAYING_WIDGET ? { at } : {}), ...live, ...test } };
+    }
+    const sample = missing(type, drawnProps(widget)) ? SAMPLES[type] : undefined;
+    return {
+      sample: sample !== undefined && test.name === undefined,
+      live: { ...widget.live, ...sample, ...(type === "chat" ? CHAT_HERE : {}), ...test },
+    };
+  }
+
+  function refresh(): void {
+    now = deps.now();
+    came = new Map(
+      asked.items.map(({ key, test }) => {
+        const newest = test?.steps?.at(-1);
+        const step = newest ? `${newest.n} ${newest.id}` : "";
+        const before = came.get(key);
+        if (before?.step === step) return [key, before];
+        const pressed = new Map(test?.steps?.map((s) => [s.n, before?.pressed.get(s.n) ?? now]));
+        return [key, { step, at: now, began: newest ? (before?.began ?? now) : now, pressed }];
+      }),
+    );
+    drawings = asked.items.flatMap(draw);
+    wait();
+    const state = deps.live({ layout: { id: "preview", canvas: asked.canvas, widgets: drawings.map((d) => d.widget) } });
+    // With one in a theme of its own, each has its own and the page none: an own theme's rules reach everything inside it.
+    const each = drawings.some((d) => d.item.theme !== undefined);
+    drawings = drawings.map((d) => {
+      const widget = state.layout.widgets.find((w) => w.id === d.item.key) ?? d.widget;
+      const theme = each ? (d.item.theme ?? state.theme) : undefined;
+      if (d.type === "alert") {
+        // Not the looks real alerts have: only the one being tried is drawn here. The card in the colours of the theme in use is not another theme's.
+        const { ownCard: _ownCard, ...rest } = widget.live ?? {};
+        const live = {
+          ...(d.item.theme ? rest : widget.live),
+          ...(theme && widget.live?.look !== undefined ? { look: theme.look } : {}),
+          cardLooks: [],
+          ...d.widget.live,
+        };
+        return { ...d, widget: { ...widget, ...(theme ? { theme } : {}), live } };
+      }
+      const { sample, live: filledIn } = filled(
+        d,
+        theme && widget.live?.look !== undefined ? { ...widget, live: { ...widget.live, look: theme.look } } : widget,
+      );
+      // One that stands there is told again when only its colours have changed.
+      const live = d.type === "sound-alert" ? { ...filledIn, ...d.widget.live, themed: JSON.stringify(theme ?? state.theme ?? null) } : filledIn;
+      return { ...d, sample, widget: { ...widget, ...(theme ? { theme } : {}), live } };
+    });
+    // Never the panic button's "Hide the overlay", and no volumes: it is a picture.
+    const next: PlayerState = { layout: { ...state.layout, widgets: drawings.map((d) => d.widget) }, ...(state.theme && !each ? { theme: state.theme } : {}) };
+    const chats = drawings.filter((d) => d.widget.type === "chat");
+    lines = chats.length === 0 ? [] : (chats.find((d) => d.item.test?.lines)?.item.test?.lines ?? LOOK_CHAT_START);
+    const settings = new Map(chats.map((d) => [d.item.key, JSON.stringify(drawnProps(d.widget))]));
+    // One that has just come starts with the lines there are, by itself.
+    const again = [...settings].some(([key, now]) => (chatSettings.get(key) ?? now) !== now);
+    const text = JSON.stringify([next, lines]);
+    if (text !== published) {
+      published = text;
+      deps.publish(next, { lines, again });
+      chatSettings = settings;
+    }
+    tell();
+  }
+
+  /** An alert's look, and a sound alert's, says how it is by its version, wherever it is open. */
+  function alertReport(hash: string): HowDrawn | undefined {
+    const report = alertReports.find((r) => r.hash === hash);
+    if (!report) return undefined;
+    const { state, why, file, ms: readyMs, measured } = report;
+    return {
+      state: state === "ready" ? "shown" : state,
+      ...(why === undefined ? {} : { why }),
+      ...(file === undefined ? {} : { file }),
+      ...measured,
+      ...(readyMs === undefined ? {} : { readyMs }),
+    };
+  }
+
+  const state = (): LookPreviewState => ({
+    items: drawings.map(({ item, type, widget, sample, hash, gone }) => {
+      const props = drawnProps(widget);
+      const base = { key: item.key, props: widget.type === "chat" ? { ...props, lines } : props, sample };
+      if (hash === null) return { ...base, drawn: null };
+      if (gone) return { ...base, drawn: { hash, state: "undrawn", why: "gone" } };
+      const report: HowDrawn | undefined = lookIsPlayed(type) ? alertReport(hash) : reports.find((r) => r.widget === item.key && r.hash === hash);
+      const ms = report?.ms ?? looks.drawMs(hash);
+      return {
+        ...base,
+        drawn: {
+          hash,
+          state: report?.state ?? "loading",
+          ...(report?.why ? { why: report.why } : {}),
+          ...(report?.file ? { file: report.file } : {}),
+          ...(ms === undefined ? {} : { ms }),
+          ...(report?.cut === undefined ? {} : { cut: report.cut }),
+          ...(report?.blank === undefined ? {} : { blank: report.blank }),
+          ...(report?.readyMs === undefined ? {} : { readyMs: report.readyMs }),
+          ...(report?.alerts === undefined ? {} : { alerts: report.alerts }),
+        },
+      };
+    }),
+  });
+
+  function tell(): void {
+    const next = state();
+    const text = JSON.stringify(next);
+    if (text === said) return;
+    said = text;
+    for (const listener of [...listeners]) listener(next);
+  }
+
+  return {
+    show(params) {
+      asked = params;
+      refresh();
+    },
+    state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    changed() {
+      if (waiting || asked.items.length === 0) return;
+      waiting = true;
+      // Once for everything that changes together, and after it has all been written.
+      queueMicrotask(() => {
+        waiting = false;
+        refresh();
+      });
+    },
+    heard(pages) {
+      // The newest: one that is closing may still have its say.
+      const status = pages.findLast((p) => !p.obs && p.lastStatus)?.lastStatus;
+      reports = status?.looks ?? [];
+      alertReports = status?.alertLooks?.looks ?? [];
+      for (const { hash, state } of reports) if (state === "stuck") looks.neverDrawn(hash, null);
+      for (const { hash, state, measured } of alertReports) {
+        const as = measured?.alerts?.stuck ?? null;
+        if (as !== null || state === "stuck") looks.neverDrawn(hash, as);
+      }
+      for (const { hash, ms } of [...reports, ...alertReports.map((r) => ({ hash: r.hash, ms: r.measured?.ms }))])
+        if (ms !== undefined) looks.measured(hash, ms);
+      tell();
+    },
+    document: (id, hash) => served.get(lookPath(id, hash))?.document ?? null,
+    asset: (id, hash, file) => served.get(lookPath(id, hash))?.assets.get(file) ?? null,
+  };
+}

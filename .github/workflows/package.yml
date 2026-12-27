@@ -1,0 +1,454 @@
+# Builds ShowSteward's installers (task 1.11). Not run on every push: start it by hand
+# (Actions > Package > Run workflow), push a version tag such as v0.2.0 or v0.2.0-beta.1, or
+# push to a branch named package-test/<anything> for a trial build.
+#
+# Only a pushed version tag is signed, and it is refused without the signing secrets: a release is
+# never unsigned, and a trial build (by hand, or a package-test branch) always is. A version tag also
+# runs lint and the tests on both systems, and publishes the signed files to the update feed at
+# dl.showsteward.com (the last job), with the two deck plugins and the source of the FFmpeg each build
+# ships (the ffmpeg-source job); trial builds never test or publish.
+#
+# The signing and upload secrets belong to the GitHub environment "release", which takes only v* tags
+# (and asks the owner first, where GitHub's plan has that). "trial" has none. What the owner sets there: docs/v2/release.md, "The
+# release environment". Each secret is given to the one step that needs it.
+#
+# Actions are named by commit, with the version beside it: a tag can be moved to other code.
+name: Package
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+    # To try a build of something that isn't on main yet: push it to a branch named package-test/<anything>.
+    branches: ["package-test/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  # Nothing reaches people untested: publish waits for this. Only for a version tag, because each run
+  # costs a Windows and a Mac runner. The same steps as ci.yml.
+  test:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # First, and on one system only: it takes a second, and a release without a current Loupedeck
+      # plugin is refused (that plugin can only be built on a computer with Logitech's software).
+      - name: The Loupedeck plugin is the current one
+        if: runner.os == 'Windows'
+        run: node apps/loupedeck-plugin/scripts/release.mjs check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Type-check and build
+        run: pnpm build
+
+      - name: Unit tests
+        run: pnpm test
+
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: apps/desktop/out/ffmpeg/downloads
+          key: ffmpeg-${{ runner.os }}-${{ hashFiles('apps/desktop/scripts/ffmpeg-manifest.json') }}
+
+      # A release needs FFmpeg pinned for both systems, so a missing pin stops it here too.
+      - name: FFmpeg
+        run: node apps/desktop/scripts/fetch-ffmpeg.mjs
+
+      # The Core launcher's tests start the Core with Electron's program, found by its files (lesson 204).
+      # Its install script is not allowed to run in pnpm install (pnpm-workspace.yaml), so it is put in here.
+      - name: Electron's program
+        run: node apps/desktop/node_modules/electron/install.js
+
+      - name: Integration tests
+        run: pnpm test:int
+
+  windows:
+    runs-on: windows-latest
+    environment: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && 'release' || 'trial' }}
+    env:
+      IS_RELEASE_TAG: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # The pinned FFmpeg download (apps/desktop/scripts/ffmpeg-manifest.json), keyed by the manifest,
+      # so it is fetched once per pin. package.mjs checks its SHA-256 either way.
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: apps/desktop/out/ffmpeg/downloads
+          key: ffmpeg-${{ runner.os }}-${{ hashFiles('apps/desktop/scripts/ffmpeg-manifest.json') }}
+
+      # Read aloud's speech model, about 190 MB, fetched once per pin (apps/desktop/scripts/pocket-tts-manifest.json).
+      # Its own step, so a download that fails stops the job before anything is built. Every file's SHA-256 is
+      # checked, from the cache too, here and again by package.mjs.
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: apps/desktop/tts-staging/pocket
+          key: pocket-tts-${{ hashFiles('apps/desktop/scripts/pocket-tts-manifest.json') }}
+          enableCrossOsArchive: true
+
+      - name: Read aloud's model
+        run: node apps/desktop/scripts/fetch-pocket-tts.mjs
+
+      # TypeScript, the tray helper and the mixer's engine (cargo, release mode) and what else goes in. No secrets here.
+      - name: Build
+        run: node apps/desktop/scripts/package.mjs --build-only
+
+      - name: Package, unsigned
+        if: env.IS_RELEASE_TAG != 'true'
+        run: node apps/desktop/scripts/package.mjs --pack-only
+
+      # The one step that is given the signing secrets. Azure Trusted Signing: electron-builder signs
+      # ShowSteward.exe, the installer and uninstaller, the .exe files copied in as resources (the tray
+      # helper, ffmpeg.exe and ffprobe.exe) and FFmpeg's DLLs (win.signExts in electron-builder.config.mjs).
+      - name: Package and sign
+        if: env.IS_RELEASE_TAG == 'true'
+        shell: pwsh
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        run: |
+          if (-not ($env:AZURE_TENANT_ID -and $env:AZURE_CLIENT_ID -and $env:AZURE_CLIENT_SECRET)) {
+            Write-Output "::error::A version tag must be signed, but the Azure signing secrets are not set in the release environment."
+            exit 1
+          }
+          $extra = @(
+            "-c.extraMetadata.version=$($env:GITHUB_REF_NAME.Substring(1))",
+            "-c.win.azureSignOptions.publisherName=Cortex Mesh Limited",
+            "-c.win.azureSignOptions.endpoint=https://eus.codesigning.azure.net",
+            "-c.win.azureSignOptions.codeSigningAccountName=CMAI",
+            "-c.win.azureSignOptions.certificateProfileName=CortexMeshAI"
+          )
+          node apps/desktop/scripts/package.mjs --pack-only @extra
+
+      - name: Check signatures
+        if: env.IS_RELEASE_TAG == 'true'
+        shell: pwsh
+        run: |
+          # Without the publisher in it, the updater would install an update signed by nobody.
+          $feed = Get-Content -Raw apps/desktop/out/release/win-unpacked/resources/app-update.yml
+          if ($feed -notmatch '(?m)^publisherName:\s+(- )?Cortex Mesh Limited\s*$') {
+            Write-Output "::error::app-update.yml does not name Cortex Mesh Limited as the publisher."; exit 1
+          }
+          $files = @(Get-ChildItem apps/desktop/out/release/*.exe) + @(
+            Get-Item apps/desktop/out/release/win-unpacked/ShowSteward.exe,
+                     apps/desktop/out/release/win-unpacked/resources/tray-helper/showsteward-tray-helper.exe,
+                     apps/desktop/out/release/win-unpacked/resources/mixer-engine/showsteward-mixer.exe) + @(
+            Get-ChildItem apps/desktop/out/release/win-unpacked/resources/ffmpeg -Include *.exe,*.dll -Recurse)
+          # Read aloud's speech engine: matched by name when signing, so a renamed one is caught here.
+          $speech = @(Get-ChildItem apps/desktop/out/release/win-unpacked/resources/app.asar.unpacked -Include *.dll -Recurse)
+          if ($speech.Count -eq 0) { Write-Output "::error::Read aloud's libraries are missing from the package."; exit 1 }
+          $files += $speech
+          if (-not (Test-Path apps/desktop/out/release/win-unpacked/resources/ffmpeg/ffmpeg.exe)) {
+            Write-Output "::error::FFmpeg is missing from the package."; exit 1
+          }
+          $bad = 0
+          foreach ($file in $files) {
+            $sig = Get-AuthenticodeSignature $file.FullName
+            Write-Output "$($file.Name): $($sig.Status) $($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Cortex Mesh Limited') { $bad++ }
+          }
+          if ($bad -gt 0) { Write-Output "::error::$bad file(s) are not validly signed."; exit 1 }
+
+      # The file that installs the Stream Deck plugin, named for this ShowSteward (Decks in the app links to it).
+      - name: Stream Deck plugin
+        shell: pwsh
+        run: |
+          pnpm streamdeck
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = if ($env:IS_RELEASE_TAG -eq 'true') { $env:GITHUB_REF_NAME.Substring(1) } else { (Get-Content apps/desktop/package.json | ConvertFrom-Json).version }
+          New-Item -ItemType Directory -Force out/plugins | Out-Null
+          Copy-Item apps/streamdeck-plugin/dist/com.showsteward.streamdeck.streamDeckPlugin "out/plugins/ShowSteward-$version.streamDeckPlugin"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: streamdeck-plugin
+          if-no-files-found: error
+          path: out/plugins/*.streamDeckPlugin
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: showsteward-windows
+          if-no-files-found: error
+          path: |
+            apps/desktop/out/release/*.exe
+            apps/desktop/out/release/*.blockmap
+            apps/desktop/out/release/*.yml
+
+  mac:
+    runs-on: macos-latest
+    environment: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && 'release' || 'trial' }}
+    env:
+      IS_RELEASE_TAG: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # Both Mac architectures' native modules (the keychain module), not only this runner's.
+      - name: Install
+        run: pnpm install --frozen-lockfile --os=darwin --cpu=arm64 --cpu=x64
+
+      - name: Rust targets for both architectures
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      # package.mjs starts each packed app to check its native modules; the Intel one needs Rosetta here.
+      - name: Rosetta
+        run: softwareupdate --install-rosetta --agree-to-license
+
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: apps/desktop/out/ffmpeg/downloads
+          key: ffmpeg-${{ runner.os }}-${{ hashFiles('apps/desktop/scripts/ffmpeg-manifest.json') }}
+
+      # Read aloud's speech model, about 190 MB, fetched once per pin (apps/desktop/scripts/pocket-tts-manifest.json).
+      # Its own step, so a download that fails stops the job before anything is built. Every file's SHA-256 is
+      # checked, from the cache too, here and again by package.mjs.
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: apps/desktop/tts-staging/pocket
+          key: pocket-tts-${{ hashFiles('apps/desktop/scripts/pocket-tts-manifest.json') }}
+          enableCrossOsArchive: true
+
+      - name: Read aloud's model
+        run: node apps/desktop/scripts/fetch-pocket-tts.mjs
+
+      # No secrets here.
+      - name: Build
+        run: |
+          # Until the macOS FFmpeg is built (ffmpeg-macos.yml) and pinned in ffmpeg-manifest.json,
+          # trial builds go without it: media that needs converting is then refused with a reason.
+          # A release never does: package.mjs fails when FFmpeg is not pinned.
+          if [ "$IS_RELEASE_TAG" != "true" ]; then export SHOWSTEWARD_ALLOW_NO_FFMPEG=1; fi
+          node apps/desktop/scripts/package.mjs --build-only --arch=arm64,x64
+
+      # Unsigned, so it can't update itself.
+      - name: Package, unsigned
+        if: env.IS_RELEASE_TAG != 'true'
+        run: node apps/desktop/scripts/package.mjs --pack-only --arch=arm64,x64
+
+      # The one step that is given the certificate and the Apple ID.
+      - name: Package, sign and notarise
+        if: env.IS_RELEASE_TAG == 'true'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$CSC_LINK" ]; then
+            echo "::error::A version tag must be signed, but the Developer ID certificate is not set in the release environment."
+            exit 1
+          fi
+          node apps/desktop/scripts/package.mjs --pack-only --arch=arm64,x64 \
+            "-c.extraMetadata.version=${GITHUB_REF_NAME#v}" "-c.forceCodeSigning=true" "-c.mac.notarize=true"
+
+      - name: Check signatures and notarisation
+        if: env.IS_RELEASE_TAG == 'true'
+        run: |
+          for app in apps/desktop/out/release/mac*/ShowSteward.app; do
+            echo "== $app"
+            xcrun stapler validate "$app"
+            spctl --assess --type execute -vv "$app"
+            # FFmpeg is signed with the app (hardened runtime, Developer ID) by electron-builder.
+            for exe in "$app/Contents/Resources/ffmpeg/ffmpeg" "$app/Contents/Resources/ffmpeg/ffprobe"; do
+              if [ -e "$exe" ]; then codesign --verify --strict -vv "$exe"
+              elif [ "$IS_RELEASE_TAG" = "true" ]; then echo "::error::$exe is missing"; exit 1; fi
+            done
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: showsteward-mac
+          if-no-files-found: error
+          path: |
+            apps/desktop/out/release/*.dmg
+            apps/desktop/out/release/*.zip
+            apps/desktop/out/release/*.blockmap
+            apps/desktop/out/release/*.yml
+
+  # The exact source of each FFmpeg build that ships (LGPL), one file per platform and architecture:
+  # ShowSteward-<version>-ffmpeg-source-<windows|mac>-<arch>.tar.xz. The publish job puts these next
+  # to the installers, so nobody has to ask for the source (decision record 14). Made from the pins
+  # in apps/desktop/scripts/ffmpeg-manifest.json, the file the builds above were checked against:
+  # source.repos are git repositories fetched at their pinned commits (Windows: FFmpeg and the
+  # FFmpeg-Builds scripts it was built with); source.archive is a source archive ShowSteward made
+  # itself (Mac: ffmpeg-macos.yml), refused unless its SHA-256 matches. Runs on trial builds too, so
+  # a broken pin shows up before a release; only a version tag publishes the files.
+  ffmpeg-source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Gather the FFmpeg source
+        run: |
+          set -euo pipefail
+          manifest=apps/desktop/scripts/ffmpeg-manifest.json
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then version="${GITHUB_REF_NAME#v}"; else version="$(jq -r .version apps/desktop/package.json)"; fi
+          mkdir -p out
+          made=0
+          for key in $(jq -r '.builds | to_entries[] | select(.value != null) | .key' "$manifest"); do
+            build="$(jq -c --arg k "$key" '.builds[$k]' "$manifest")"
+            platform="${key%%-*}"
+            arch="${key#*-}"
+            # The same names as fetch-ffmpeg.mjs writes into SOURCE.txt.
+            case "$platform" in
+              win32) label="windows-$arch" ;;
+              darwin) label="mac-$arch" ;;
+              *) echo "::error::Unknown platform in ffmpeg-manifest.json: $key"; exit 1 ;;
+            esac
+            name="ShowSteward-${version}-ffmpeg-source-${label}"
+            if jq -e '.source.archive' <<<"$build" >/dev/null; then
+              url="$(jq -r .source.archive.url <<<"$build")"
+              sha="$(jq -r .source.archive.sha256 <<<"$build")"
+              curl -fsSL --retry 3 -o "out/$name.tar.xz" "$url"
+              echo "$sha  out/$name.tar.xz" | sha256sum -c - || { echo "::error::$url is not the pinned source archive"; exit 1; }
+            elif jq -e '.source.repos' <<<"$build" >/dev/null; then
+              stage="$RUNNER_TEMP/$name"
+              mkdir -p "$stage"
+              while IFS=$'\t' read -r repo url commit; do
+                git init -q "$stage/$repo"
+                git -C "$stage/$repo" fetch -q --depth 1 "$url" "$commit"
+                git -C "$stage/$repo" checkout -q FETCH_HEAD
+                test "$(git -C "$stage/$repo" rev-parse HEAD)" = "$commit" || { echo "::error::$repo is not commit $commit"; exit 1; }
+              done < <(jq -r '.source.repos[] | [.name, .url, .commit] | @tsv' <<<"$build")
+              {
+                echo "The source of the FFmpeg build in ShowSteward $version for $label (the app's resources/ffmpeg folder)."
+                echo
+                echo "FFmpeg $(jq -r .version <<<"$build"), licence $(jq -r .licence <<<"$build")."
+                echo "Binary: $(jq -r .url <<<"$build") (SHA-256 $(jq -r .sha256 <<<"$build"))"
+                echo "FFmpeg source: $(jq -r .source.ffmpeg <<<"$build")"
+                echo "Built with: $(jq -r .source.build <<<"$build")"
+                echo
+                echo "Each folder here is one git repository, exactly at this commit:"
+                jq -r '.source.repos[] | "  \(.name)  \(.url)  \(.commit)"' <<<"$build"
+                echo
+                echo "Configured with:"
+                echo "  $(jq -r .configure <<<"$build")"
+              } > "$stage/README.txt"
+              tar -C "$RUNNER_TEMP" --exclude=.git --sort=name --owner=0 --group=0 --numeric-owner -cJf "out/$name.tar.xz" "$name"
+            else
+              echo "::error::$key in ffmpeg-manifest.json has neither source.repos nor source.archive, so its source cannot be published."
+              exit 1
+            fi
+            made=$((made + 1))
+          done
+          if [ "$made" -eq 0 ]; then echo "::error::No FFmpeg build is pinned in ffmpeg-manifest.json."; exit 1; fi
+          ls -l out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ffmpeg-source
+          if-no-files-found: error
+          path: out/*.tar.xz
+
+  # Puts a tagged release on the update feed: ShowSteward's own Cloudflare R2 bucket, served at
+  # dl.showsteward.com (decision record 30). Every installed copy reads this feed, so it runs
+  # only for version tags and only after the tests passed, both platforms built and passed their
+  # signature checks, and the FFmpeg source for this release was gathered.
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [test, windows, mac, ffmpeg-source]
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      # For the Loupedeck plugin, which is built on the owner's computer and kept in the repository.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artifacts
+
+      - name: Publish to dl.showsteward.com
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          BUCKET: showsteward-dl
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          if [ -z "$R2_ENDPOINT" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "::error::The R2 secrets (R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY) are not set."
+            exit 1
+          fi
+          # A release never goes out without its deck plugins: the app offers both.
+          loupedeck=(apps/loupedeck-plugin/release/*.lplug4)
+          if [ ${#loupedeck[@]} -ne 1 ]; then
+            echo "::error::apps/loupedeck-plugin/release must hold one .lplug4 file (pnpm build:loupedeck)."
+            exit 1
+          fi
+          cp "${loupedeck[0]}" "artifacts/streamdeck-plugin/ShowSteward-${GITHUB_REF_NAME#v}.lplug4"
+          cd artifacts
+          plugins=(streamdeck-plugin/*.streamDeckPlugin streamdeck-plugin/*.lplug4)
+          if [ ${#plugins[@]} -ne 2 ]; then
+            echo "::error::The Stream Deck or Loupedeck plugin is missing."
+            exit 1
+          fi
+          # The FFmpeg source for this release (the ffmpeg-source job), named in THIRD-PARTY-NOTICES.md.
+          sources=(ffmpeg-source/ShowSteward-*-ffmpeg-source-*.tar.xz)
+          files=(*/*.exe */*.dmg */*.zip */*.blockmap)
+          # Only the update index files; the build tool also leaves a builder-debug.yml, which stays private.
+          indexes=(*/latest*.yml */beta*.yml */alpha*.yml)
+
+          # The index files exist only while the feed address is set in electron-builder.config.mjs.
+          # Without them the installers would upload and no copy would ever see the release.
+          if [ ${#indexes[@]} -eq 0 ] || [ ${#files[@]} -eq 0 ]; then
+            echo "::error::Installers or update index files are missing from the build."
+            exit 1
+          fi
+          # A release never goes out without the source of the FFmpeg it ships.
+          if [ ${#sources[@]} -eq 0 ]; then
+            echo "::error::The FFmpeg source files are missing (ffmpeg-source job)."
+            exit 1
+          fi
+
+          # Order matters: the FFmpeg source first, then the installers, index files last, so no
+          # copy ever reads an index that names a file not yet uploaded, and no installer is
+          # offered before its FFmpeg source. File names carry the version, so they never change.
+          for f in "${sources[@]}"; do
+            aws s3 cp "$f" "s3://$BUCKET/$(basename "$f")" --endpoint-url "$R2_ENDPOINT" \
+              --cache-control 'public, max-age=31536000, immutable' --content-type 'application/x-xz'
+          done
+          for f in "${plugins[@]}"; do
+            aws s3 cp "$f" "s3://$BUCKET/$(basename "$f")" --endpoint-url "$R2_ENDPOINT" \
+              --cache-control 'public, max-age=31536000, immutable' --content-type 'application/octet-stream'
+          done
+          for f in "${files[@]}"; do
+            aws s3 cp "$f" "s3://$BUCKET/$(basename "$f")" --endpoint-url "$R2_ENDPOINT" \
+              --cache-control 'public, max-age=31536000, immutable'
+          done
+          # A stable build writes latest*.yml and beta*.yml; a beta build writes only beta*.yml,
+          # so a beta can never reach people on the stable channel.
+          for f in "${indexes[@]}"; do
+            aws s3 cp "$f" "s3://$BUCKET/$(basename "$f")" --endpoint-url "$R2_ENDPOINT" \
+              --cache-control 'public, max-age=60, must-revalidate' --content-type 'text/yaml'
+          done

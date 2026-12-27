@@ -1,0 +1,375 @@
+/*
+ * The mod view on the dashboard and in its own windows (decision record 64): D-49's "2 mods here", D-50 and D-51's lines
+ * in Activity and the clash question, D-52's raid suggestions, D-53's channels you mod for, and MV-18's window top and
+ * "Modding" chip. Ported from the mock-ups' own styles (dashboard.html .modchip, .ev .who64, .sug64, .sub64, .both64,
+ * .mf64; modview.html MV-18). Mods' lines and notes use the cyan of links and information (--info), so they stand apart
+ * from the streamer's own and from the app's. Linked from index.html, studio.html and modview-window.html.
+ */
+
+/* ---------- D-49: mods here, and MV-18's Modding chip, in the top bar ---------- */
+
+.mvd-chip-button,
+.mvd-modding {
+  border-radius: 15px;
+  border: 1px solid var(--line);
+  background: var(--bg-3);
+  white-space: nowrap;
+}
+
+.mvd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.mvd-chip .i,
+.mvd-modding .i {
+  color: var(--text-2);
+}
+
+.mvd-chip b {
+  font-weight: 600;
+}
+
+/* The chip whose words fold keeps its count; it says them in its title. */
+.topbar[data-fold~="info"] .mvd-chip-button,
+.topbar[data-fold~="info"] .mvd-modding {
+  padding-inline: 10px;
+}
+
+.mvd-modding {
+  border-color: color-mix(in srgb, var(--info) 50%, transparent);
+}
+
+.mvd-here-pop {
+  width: min(380px, calc(100vw - 24px));
+}
+
+/* Take away, Open, Prepare and the feet's buttons keep their own size: a pop-over's .menu button rules (full width,
+   left aligned) reach whatever is put in it, and stretched Take away over the mod's name (as the music queue's). */
+:is(.mvd-here-pop, .mvd-channels-pop, .mvd-modding-pop) .btn {
+  flex: none;
+  width: auto;
+  display: inline-flex;
+}
+
+.mvd-here-list,
+.mvd-channels {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mvd-here-list > li,
+.mvd-channels > li {
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.mvd-here-list > li:last-child,
+.mvd-channels > li:last-child {
+  border-bottom: 0;
+}
+
+.mvd-here-who,
+.mvd-channel-text {
+  min-width: 0;
+}
+
+.mvd-pop-foot {
+  border-top: 1px solid var(--line);
+  padding: 8px 4px 4px;
+}
+
+/* ---------- D-50 and D-51: a mod's lines in Activity ---------- */
+
+.activity-list .ev .mvd-who {
+  color: var(--info);
+  font-weight: 600;
+}
+
+.activity-list .ev.mvd-mod > .i {
+  color: var(--info);
+}
+
+.activity-list .ev.mvd-held > .i {
+  color: var(--warn);
+}
+
+/* Undo, Open and Choose stay shown on a mod's line: they are what the line is for. */
+.activity-list .ev.mvd-mod .btn,
+.activity-list .ev.mvd-held .btn {
+  opacity: 1;
+}
+
+.activity-list .ev.mvd-undone > .grow,
+.mvd-held-items li.mvd-undone {
+  color: var(--text-3);
+}
+
+.activity-list .ev.mvd-undone .mvd-who {
+  color: inherit;
+}
+
+.mvd-held-items {
+  list-style: none;
+  padding: 0 var(--pad) 6px 62px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.mvd-held-items > ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mvd-held-items li.row {
+  gap: 8px;
+  min-width: 0;
+}
+
+.mvd-held-items .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- D-51: the clash question ---------- */
+
+.mvd-clash .mvd-clash-what {
+  color: var(--text);
+}
+
+.mvd-both {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.mvd-both > div {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 10px 12px;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .mvd-both {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- D-52: raid suggestions above the chat, and in the Raid drawer ---------- */
+
+.mvd-raid-cards {
+  list-style: none;
+  margin: 0;
+  padding: 8px var(--pad) 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mvd-sug {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--info) 45%, transparent);
+  border-radius: var(--r);
+  background: color-mix(in srgb, var(--info) 8%, transparent);
+  min-width: 0;
+}
+
+.mvd-sug-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mvd-sug-side {
+  flex: none;
+  gap: 6px;
+}
+
+.mvd-by {
+  color: var(--info);
+}
+
+.mvd-by .i {
+  vertical-align: -3px;
+}
+
+.mvd-thumb {
+  width: 96px;
+  height: 54px;
+  flex: none;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #1d3147, #4a2d5e);
+}
+
+.mvd-thumb[data-tone="1"] {
+  background: linear-gradient(135deg, #3b1f2b, #a34a3a);
+}
+
+.mvd-thumb[data-tone="2"] {
+  background: linear-gradient(135deg, #17352b, #3e8d62);
+}
+
+.mvd-thumb[data-tone="3"] {
+  background: linear-gradient(135deg, #2b2a4f, #6a63c9);
+}
+
+.mvd-thumb[data-tone="4"] {
+  background: linear-gradient(135deg, #3a2f17, #a3823a);
+}
+
+.mvd-thumb[data-tone="5"] {
+  background: linear-gradient(135deg, #16343a, #3a8fa3);
+}
+
+/* ---------- MV-20: a mod asks to unmute the microphone, above the chat ---------- */
+
+.mvd-unmute {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px var(--pad) 0;
+}
+
+/* Always there, so a screen reader says a question that comes; takes no room without one. */
+.mvd-unmute:empty {
+  padding: 0;
+}
+
+/* ---------- D-53: channels you mod for ---------- */
+
+#rail [aria-label="Channels you mod for"] > .pip {
+  background: var(--good);
+}
+
+.mvd-channels-pop {
+  width: min(420px, calc(100vw - var(--rail-w) - 24px));
+  padding: 0;
+}
+
+.mvd-channels-head {
+  padding: 12px 12px 8px;
+  gap: 8px;
+}
+
+.mvd-channels-head h2 {
+  margin: 0;
+  font-size: var(--fs-h3, 15px);
+}
+
+.mvd-channels-pop > .banner {
+  margin: 0 12px 8px;
+}
+
+/* The list sits inside the rail, whose `.rail li { display: contents }` would reach these rows too. */
+.mvd-channels > li.row {
+  display: flex;
+}
+
+.mvd-channels .chip {
+  flex: none;
+}
+
+.mvd-channels .dot {
+  margin-right: 4px;
+}
+
+.mvd-channels > li.mvd-off .mvd-channel-name {
+  color: var(--text-2);
+}
+
+.mvd-channels-foot {
+  margin: 0;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.mvd-taken {
+  display: contents;
+}
+
+/* ---------- MV-18: the top of a mod view window ---------- */
+
+/* Exactly 58 px under the title bar: the relay's page starts below (modview-window/host.ts TOP_HEIGHT). */
+.mvw-top {
+  --tone: #6a4fd6;
+  height: 58px;
+  box-sizing: border-box;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--tone) 50%, transparent);
+  background: color-mix(in srgb, var(--tone) 18%, var(--bg-1));
+  overflow: hidden;
+}
+
+.mvw-top[data-tone="1"] {
+  --tone: #1f6f43;
+}
+
+.mvw-top[data-tone="2"] {
+  --tone: #3c6f8f;
+}
+
+.mvw-top[data-tone="3"] {
+  --tone: #8a2c6b;
+}
+
+.mvw-top[data-tone="4"] {
+  --tone: #8a5a1f;
+}
+
+.mvw-top[data-tone="5"] {
+  --tone: #555;
+}
+
+.mvw-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 12px;
+  color: #fff;
+  background: var(--tone);
+}
+
+.mvw-words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+
+.mvw-words > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mvw-words > span {
+  color: var(--text-2);
+  font-size: 12px;
+}

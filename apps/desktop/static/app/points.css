@@ -1,0 +1,437 @@
+/* ---------- The Heist card's and the Leaderboard's pages in Widgets (S-O25, S-O26; decision record 60) ---------- */
+.ovs-points-settings {
+  gap: 16px;
+}
+
+/* The Sounds widget's page in Widgets (S-O29; decision record 66): its settings, then two cards under them. */
+.ovs-sounds-settings {
+  gap: 16px;
+}
+
+/* S-O02-sounds: "Try a video" plays in the Sounds widget's dashed box, under its name. */
+.ol-ph:has(> .ol-sounds-video) {
+  isolation: isolate;
+}
+.ol-sounds-video {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.ovs-points-settings .card.ovs-settings {
+  padding: 4px var(--pad);
+}
+
+.select.ovs-points-choice {
+  width: 130px;
+}
+
+.select.ovs-points-currency {
+  width: 150px;
+}
+
+.card.ovs-points-link {
+  padding: 12px 14px;
+}
+
+.ovs-points-link .muted {
+  margin-top: 4px;
+}
+
+.card.ovs-points-note {
+  margin-top: 12px;
+  padding: 12px 14px;
+}
+
+/* ---------- Viewer points (S-50), games (S-51), a command's price (S-13) and a viewer's points (D-09); decision record 60 ---------- */
+.pt-bar {
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.pt-called {
+  gap: 8px;
+  position: relative;
+}
+.pt-name {
+  width: 150px;
+}
+.pt-error {
+  color: var(--bad);
+}
+.pt-banner,
+.pt-whose,
+.gm-banner {
+  margin-bottom: 16px;
+}
+.pt-grid {
+  align-items: start;
+  gap: 16px;
+}
+.pt-earn,
+.pt-commands {
+  padding: 4px var(--pad) 6px;
+}
+.pt-right {
+  gap: 16px;
+}
+.pt-card-head {
+  padding: 12px 0 6px;
+}
+/* Group labels inside a card: h3s drawn as the small capitals label (headings in order, UX-032). */
+.pt-support,
+.gm-h4 {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-heading);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+}
+.pt-support {
+  margin: var(--space-3) 0 0;
+}
+.pt-spend {
+  padding: 12px 14px;
+}
+.earn {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.earn:last-child {
+  border-bottom: 0;
+}
+.earn b {
+  display: block;
+}
+.earn .s {
+  display: block;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.earn > .i {
+  color: var(--text-2);
+}
+.amt {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+/* Number boxes are the usual 36 px (UX-038), like the lists beside them. */
+.amt .input {
+  width: 64px;
+  padding: 0 var(--space-2);
+  text-align: right;
+}
+.amt .input.pt-narrow {
+  width: 48px;
+}
+.amt .input.pt-bet {
+  width: 84px;
+}
+.pt-num {
+  position: relative;
+  display: inline-flex;
+}
+.pt-num-error {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 3;
+  white-space: normal;
+  width: max-content;
+  max-width: 240px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--bad);
+  background: var(--bg-2);
+  color: var(--bad);
+  font-size: 12px;
+}
+.pcmd {
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr) 124px 38px;
+  gap: 12px;
+  align-items: center;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.pcmd:last-child {
+  border-bottom: 0;
+}
+.pcmd .s {
+  display: block;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.pcmd.pcmd-hd {
+  padding: 4px 0;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.pt-word {
+  gap: 4px;
+  min-width: 0;
+}
+.pt-word .pt-error {
+  font-size: 12px;
+}
+.pt-balances-head {
+  margin: 22px 0 10px;
+  flex-wrap: wrap;
+}
+.pt-undo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pt-tools {
+  margin-bottom: 10px;
+}
+.pt-search {
+  width: 280px;
+}
+.pt-order {
+  width: 170px;
+}
+.pt-table-wrap {
+  overflow-x: auto;
+}
+.pt-table .pt-place {
+  width: 60px;
+}
+.pt-table .pt-right {
+  text-align: right;
+}
+.pt-table .pt-act {
+  width: 90px;
+}
+.pt-table td.pt-changing {
+  background: var(--accent-soft);
+}
+.pt-change {
+  gap: 8px;
+}
+.pt-amount {
+  width: 100px;
+}
+.pt-showing {
+  margin-top: 10px;
+}
+.pt-empty .pt-empty-go {
+  margin-top: 10px;
+}
+.pt-dialog {
+  max-width: var(--dialog-w);
+}
+.pt-lines {
+  max-height: 60vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.lin {
+  display: grid;
+  grid-template-columns: 138px minmax(0, 1fr) 30px;
+  gap: 12px;
+  align-items: start;
+  padding: 9px var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+.lin:last-child {
+  border-bottom: 0;
+}
+.lin > div:first-child b {
+  display: block;
+  font-size: 12.5px;
+  padding-top: 6px;
+}
+.lin textarea {
+  font-size: 13px;
+  line-height: 1.4;
+  resize: vertical;
+  padding: 6px 10px;
+  height: auto;
+}
+.lin.edit {
+  background: var(--accent-soft);
+}
+.lin .pt-changed {
+  margin-top: 4px;
+}
+.pt-line-col {
+  gap: 8px;
+  min-width: 0;
+}
+/* S-51 */
+.gm-cards {
+  gap: 14px;
+  margin-bottom: 22px;
+}
+.gm {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+}
+.gm.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.gm .row b {
+  font-size: 15px;
+}
+.gm-choose {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.gm-choose span {
+  display: block;
+}
+.gm-choose:focus-visible {
+  outline: none;
+}
+.gm:has(> .row > .gm-choose:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.gm-open-head {
+  margin-bottom: 12px;
+}
+.gm-open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 20px;
+  align-items: start;
+}
+.gm-left {
+  gap: 16px;
+}
+.gm-card {
+  padding: 4px var(--pad) 12px;
+}
+.gm-h4 {
+  margin: 12px 0 6px;
+}
+.gm-p {
+  margin: 0 0 10px;
+}
+.gm-select {
+  width: 140px;
+}
+.gm-note {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+}
+.gm-note.gm-problem {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+.gm-alert {
+  padding-top: 10px;
+  border-bottom: 0;
+}
+.odds {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px 14px;
+  align-items: center;
+  font-size: 13px;
+}
+.odds > .h {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.odds .amt .input {
+  width: 56px;
+}
+.gm-lines {
+  padding: 0;
+}
+.gm-lines-head {
+  padding: 12px var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+.gm-set {
+  width: 170px;
+}
+.gm-lines-foot {
+  margin: 0;
+  padding: 10px var(--pad) 12px;
+}
+/* A narrow page, or larger text: one column (by the page's width, UX-002). */
+@container page (max-width: 1050px) {
+  .pt-grid,
+  .gm-cards,
+  .gm-open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* S-13 "Costs points", in the "When it runs" card (UX-001) */
+.cmd-price.is-off .cmd-when-label {
+  color: var(--text-3);
+}
+.cmd-price-amount {
+  width: 80px;
+}
+.cmd-price-currency {
+  width: 110px;
+}
+.cmd-price-short {
+  margin-top: var(--space-2);
+}
+/* D-09 */
+.pt-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pt-tile .grow > span {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.pt-tile .grow > b {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.pt-tile .grow > small {
+  display: block;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+.pt-tile.is-open,
+.pt-tile.is-many {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 12px;
+}
+.pt-tile.is-many {
+  gap: 8px;
+  padding: 8px 10px;
+}
+.pt-tile-one,
+.pt-tile-field {
+  gap: 8px;
+}
+.pt-tile-field .row {
+  gap: 8px;
+}

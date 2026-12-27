@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs><clipPath id="sq"><rect x="32" y="32" width="960" height="960" rx="228"/></clipPath><radialGradient id="beam" gradientUnits="userSpaceOnUse" cx="512" cy="-40" r="1000"><stop offset="0" stop-color="#FFF3C4" stop-opacity=".7"/><stop offset=".75" stop-color="#FFF3C4" stop-opacity=".12"/><stop offset="1" stop-color="#FFF3C4" stop-opacity="0"/></radialGradient><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#150B33"/><stop offset="1" stop-color="#2A1560"/></linearGradient><linearGradient id="cv" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF3D81"/><stop offset="0.5" stop-color="#FF8A00"/><stop offset="1" stop-color="#FFD23F"/></linearGradient></defs>
+<g clip-path="url(#sq)">
+      <rect width="1024" height="1024" fill="url(#bg)"/>
+      <path d="M512,-80 L60,1024 L964,1024 Z" fill="url(#beam)"/>
+      <path d="M-40,800 C180,700 320,880 540,800 S880,700 1080,800 L1080,1080 L-40,1080 Z" fill="#FF3D81"/>
+      <path d="M-40,860 C200,780 360,930 580,860 S900,790 1080,870 L1080,1080 L-40,1080 Z" fill="#FF8A00"/>
+      <path d="M-40,925 C220,860 380,990 600,930 S920,880 1080,935 L1080,1080 L-40,1080 Z" fill="#FFD23F"/>
+      <path d="M-40,985 C220,940 400,1030 620,990 S920,950 1080,990 L1080,1080 L-40,1080 Z" fill="#00C2A8"/>
+    </g>
+    
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="46" stroke="#FFFFFF">
+    <path d="M350,655 L690,850"/><path d="M674,655 L334,850"/>
+    <path d="M296,856 L392,856"/><path d="M632,856 L728,856"/>
+    <path d="M340,262 L340,590 M684,262 L684,590"/>
+    <path d="M286,500 L392,500 M632,500 L738,500"/>
+  </g>
+  <path d="M340,286 Q512,322 684,286 L684,412 Q512,448 340,412 Z" fill="url(#cv)"/>
+  <path d="M318,588 Q512,632 706,588 L706,652 Q512,696 318,652 Z" fill="url(#cv)"/>
+</svg>

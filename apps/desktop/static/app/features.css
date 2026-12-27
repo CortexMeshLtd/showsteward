@@ -1,0 +1,127 @@
+/* Decision 85: W-29's cards, S-65 Features, S-66's line and the sidebar's Add features. */
+.setup-likes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.setup-likes > .card.pick {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+.setup-likes > .card.pick > .i {
+  color: var(--text-3);
+}
+.setup-likes > .card.pick:has(> input:checked) > .i {
+  color: var(--accent-fg);
+}
+.setup-likes .grow {
+  min-width: 0;
+}
+.setup-likes .grow > span {
+  display: block;
+  margin-top: var(--space-1);
+}
+.setup-like-tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+}
+.setup-like-tick > .i {
+  visibility: hidden;
+}
+.setup-likes input:checked ~ .setup-like-tick {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.setup-likes input:checked ~ .setup-like-tick > .i {
+  visibility: visible;
+}
+@media (max-width: 900px) {
+  .setup-likes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 620px) {
+  .setup-likes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* S-65: two columns of cards, each as tall as its own pages. */
+.features {
+  columns: 2 380px;
+  column-gap: var(--space-3);
+}
+.features > .card {
+  margin-bottom: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  break-inside: avoid;
+}
+.features > .card > h2,
+.features-always-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-h3);
+}
+.features-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+.features-row > .i {
+  flex: none;
+  color: var(--text-3);
+}
+.features-row > .grow {
+  min-width: 0;
+}
+.features-row > .grow > .small {
+  display: block;
+}
+.features-always {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* S-66. */
+.not-in-menu {
+  margin-bottom: var(--space-3);
+}
+
+/* S-01: Add features stays at the foot while the menu scrolls under it. */
+.studio-app .sidebar.sb-folds > * {
+  flex: none;
+}
+.studio-app .sidebar.sb-folds > .sb-foot {
+  position: sticky;
+  bottom: 0;
+  margin: auto calc(-1 * var(--space-2)) 0;
+  padding: var(--space-2);
+  border-top: 1px solid var(--line);
+  background: var(--bg-0);
+}
+.studio-app .sidebar.sb-folds > .nav-group-box:has(+ .sb-foot) {
+  padding-bottom: var(--space-2);
+}
+li.sb-new > .nav-item {
+  animation: sb-arrive 1.2s;
+}
+@keyframes sb-arrive {
+  from {
+    background: var(--accent-soft);
+    color: var(--accent-fg);
+  }
+}

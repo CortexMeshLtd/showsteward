@@ -1,0 +1,472 @@
+/* ---------- An alert's own HTML (S-O62 to S-O74), decisions 72 and 76. Sizes are the mock-ups' (alert-html.html and
+   theme-widgets.html in docs/v2/mockups); what it shares with the widgets' is in widget-looks.css. ---------- */
+
+/* ---------- Play and the time line (time-line.tsx) ---------- */
+.al-tp {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.al-tp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.al-tl {
+  position: relative;
+  flex: 1;
+  min-width: 60px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.al-tl:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.al-tl-z {
+  box-sizing: border-box;
+  min-width: 4px;
+  height: 10px;
+  background: var(--bg-4);
+}
+
+.al-tl-z:nth-child(odd) {
+  background: var(--line-strong);
+}
+
+.al-tl-z:first-child {
+  border-radius: 5px 0 0 5px;
+}
+
+.al-tl-z:nth-child(3) {
+  border-radius: 0 5px 5px 0;
+}
+
+.al-tl-z.is-now {
+  background: var(--info);
+}
+
+.al-tl > b {
+  position: absolute;
+  top: 1px;
+  width: 4px;
+  height: 22px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--text);
+  box-shadow: 0 0 0 2px var(--bg-2);
+}
+
+.al-tl-mark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--warn);
+}
+
+.al-tp-time {
+  width: 82px;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.al-tp-words {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 90px 0 80px;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.al-tp-words > span {
+  white-space: nowrap;
+}
+
+.al-tp-words > .is-now {
+  color: var(--info);
+  font-weight: 650;
+}
+
+@container (max-width: 440px) {
+  .al-tp-words {
+    padding-right: 0;
+  }
+}
+
+@container (max-width: 345px) {
+  .al-tp-words {
+    padding-left: 0;
+  }
+}
+
+/* ---------- pictures ---------- */
+.stage.al-wide {
+  aspect-ratio: 960 / 384;
+}
+
+.stage.al-off {
+  display: grid;
+  place-items: center;
+  background: var(--bg-3);
+  color: var(--text-3);
+}
+
+/* ---------- which alert to try ---------- */
+.select.al-try {
+  width: 170px;
+  height: 30px;
+  font-size: var(--fs-label);
+}
+
+.al-try-as {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+  white-space: nowrap;
+}
+
+/* ---------- S-O68: what every alert gives ---------- */
+dialog.dialog.al-gives {
+  max-width: 1060px;
+  overflow: hidden;
+}
+
+dialog.dialog.al-gives > * {
+  flex: none;
+}
+
+.input.al-gives-find {
+  width: 230px;
+}
+
+.al-gives-count {
+  width: 96px;
+}
+
+.al-when {
+  display: grid;
+  grid-template-columns: 1fr 4fr 1.2fr;
+  gap: 4px;
+  font-size: var(--fs-label);
+}
+
+.al-when > div {
+  min-width: 0;
+  padding: 8px 12px;
+  background: var(--bg-3);
+}
+
+.al-when > :first-child {
+  border-radius: 8px 0 0 8px;
+}
+
+.al-when > :last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.al-when code {
+  display: block;
+  color: var(--info);
+  font: 600 var(--fs-sm) var(--mono);
+}
+
+.al-when span {
+  color: var(--text-2);
+}
+
+.wl-var.al-var {
+  display: inline-flex;
+  align-items: center;
+  cursor: default;
+}
+
+.wl-var.al-var:hover {
+  background: var(--info-soft);
+}
+
+dialog.dialog.al-gives > .al-gives-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.al-gives-body:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.al-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-panel);
+}
+
+.al-table :is(th, td) {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.al-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-top: 0;
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.al-table tbody th {
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.al-table td > .al-var {
+  margin: 2px 4px 2px 0;
+}
+
+.al-table th:last-child {
+  white-space: nowrap;
+}
+
+.al-table code {
+  color: var(--text-2);
+  font: var(--fs-sm) var(--mono);
+}
+
+/* ---------- S-O75: the HTML tab of the theme editor ---------- */
+.al-prev-head {
+  gap: 8px;
+}
+
+.al-tries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.al-tries > .al-try-as {
+  flex: 1 1 180px;
+}
+
+.al-tries .select.al-try {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.al-opts {
+  gap: 8px;
+}
+
+.al-vals {
+  grid-template-columns: minmax(84px, max-content) minmax(0, 1fr);
+  margin-top: 8px;
+}
+
+.al-group + .al-group {
+  margin-top: 16px;
+}
+
+.al-group + p {
+  margin-top: 16px;
+}
+
+.al-ways {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: var(--fs-label);
+}
+
+.al-ways > label {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.al-ways > label > span > span {
+  display: block;
+  color: var(--text-2);
+}
+
+.al-way-times {
+  padding-left: 30px;
+}
+
+.input.al-secs {
+  width: 56px;
+  height: 28px;
+  margin: 0 4px;
+  text-align: right;
+}
+
+@container wl-ed (max-width: 1180px) {
+  .al-ed .wl-prev > .stage {
+    aspect-ratio: 2 / 1;
+  }
+}
+
+@container wl-ed (max-width: 900px) or (orientation: portrait) {
+  .al-ed .wl-prev > .stage {
+    align-self: center;
+    width: 100%;
+    max-width: 560px;
+    aspect-ratio: 16 / 9;
+  }
+}
+
+@container wl-ed (max-width: 900px) and (max-height: 900px) {
+  .al-ed .wl-prev {
+    gap: 6px;
+    padding-top: 8px;
+  }
+
+  .al-ed .wl-prev > .stage {
+    max-width: 330px;
+  }
+}
+
+/* an alert's versions */
+.al-both {
+  gap: 12px;
+}
+
+.al-both > .grow {
+  flex-basis: 420px;
+}
+
+/* ---------- S-O77: on the alerts' own pages ---------- */
+.alerts-table .al-own {
+  display: block;
+}
+
+.al-var-look {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) 14px;
+  gap: 12px;
+  align-items: center;
+  flex: 0 1 230px;
+  min-width: 170px;
+  padding: 4px 8px 4px 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--bg-3);
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-label);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* On a row of its own where a line takes more than one (alerts.css). */
+@container page (max-width: 759px) {
+  .al-var-look {
+    order: 1;
+    flex: 1 1 calc(100% - 64px);
+    margin-left: calc(var(--space-7) * 2);
+  }
+}
+
+.al-var-look:hover {
+  background: var(--bg-4);
+}
+
+.al-var-look:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.al-var-look:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.stage.al-tiny {
+  aspect-ratio: 74 / 32;
+  border: 0;
+}
+
+.al-var-look b,
+.al-var-look .s {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- S-O71: HTML that failed ---------- */
+.al-saw {
+  display: flex;
+  gap: 3px;
+  font-size: var(--fs-label);
+}
+
+.al-saw > div {
+  flex: 1 1 0;
+  min-width: 100px;
+  padding: 8px 12px;
+  background: var(--bg-3);
+}
+
+.al-saw > .is-built-in {
+  background: var(--good-soft);
+}
+
+.al-saw > :first-child {
+  border-radius: 8px 0 0 8px;
+}
+
+.al-saw > :last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.al-saw > :only-child {
+  border-radius: 8px;
+}
+
+.al-saw span {
+  display: block;
+  color: var(--text-2);
+}
+
+/* ---------- S-O69 and S-O70 ---------- */
+.al-compare > .grow {
+  flex: 1 1 420px;
+  min-width: 0;
+}
+
+/* In a theme's drawing the look is the alert itself, where the sample card would be. */
+.lks-lay.al-theme {
+  top: 6%;
+  right: auto;
+  left: 18%;
+  width: 64%;
+  height: 44%;
+}
+
+.stage.ovs.lks-over .lks-lay.al-theme {
+  left: 3%;
+}

@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    // Type-checking only: wrangler bundles the Worker itself. Cloudflare's types stand in for Node's
+    // here, and reach no other package.
+    "outDir": "dist/types",
+    "emitDeclarationOnly": true,
+    "types": ["@cloudflare/workers-types"]
+  },
+  "include": ["src"],
+  // Runs the Worker on this computer, under Node: its own project. The mod view's page script runs in a
+  // browser: its own project too (src/modview-page/client/tsconfig.json).
+  "exclude": ["src/local", "src/modview-page/client"],
+  "references": [{ "path": "../../packages/protocol" }]
+}

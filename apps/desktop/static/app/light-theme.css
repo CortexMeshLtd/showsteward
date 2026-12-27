@@ -1,0 +1,53 @@
+/*
+ * UX-154 (decision 62): words that fell under WCAG AA in the light theme only. The dark theme's
+ * values stay as they are (the web deck shares the tokens): every rule here is for the light theme.
+ *
+ * A viewer's name colour in a chat preview (S-29's In chat, the counter editor's) is a pastel picked
+ * for a dark panel; in the light theme it is darkened in the same hue, as Twitch does, to 5:1 or more
+ * on white. The live chat works its colours out from the panel's own (chat/chat-format.ts readableColour).
+ */
+.chat-named {
+  color: var(--who);
+}
+
+[data-theme="light"] .chat-named {
+  color: color-mix(in srgb, var(--who) 45%, #000);
+}
+
+[data-theme="light"] .ctr-chat .ctr-mod {
+  color: color-mix(in srgb, #8ef6ff 45%, #000);
+}
+
+[data-theme="light"] .ctr-chat .ctr-viewer {
+  color: color-mix(in srgb, #ffd27a 45%, #000);
+}
+
+[data-theme="light"] .ctr-chat .ctr-asker {
+  color: color-mix(in srgb, #b8ffcf 45%, #000);
+}
+
+/* S-O02: the selected element's name, on its raised row, in the accent's text colour (6:1, not 3.99:1). */
+[data-theme="light"] .ol-item-name[aria-current="true"] {
+  color: var(--accent-fg);
+}
+
+/*
+ * On a bg-4 surface (toasts, tooltips, pressed and selected items, hovered menu rows) the light
+ * theme's control edge was 2.74:1: here it is 3.3:1. light-contrast.unit.test.ts measures it.
+ */
+[data-theme="light"]
+  :is(
+    .toast,
+    .tooltip,
+    .holdtip,
+    .menu a:hover,
+    .seg > button[aria-checked="true"],
+    .chat-placed,
+    .chat-slash button.on,
+    .tx-font-opt.active,
+    .compact-more[aria-expanded="true"],
+    .menu .next-card .btn:not(.ghost),
+    .timeline .clip
+  ) {
+  --control-edge: #84759b;
+}

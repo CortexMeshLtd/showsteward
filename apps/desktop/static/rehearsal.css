@@ -1,0 +1,149 @@
+/*
+ * Rehearsal (mock-up D-47): the stripes under the title bar of every window, with the rehearsal's buttons as the
+ * dashboard stripe's second row (UX-043, decision 62), the question and the summary. Drawn by
+ * src/renderer/rehearsal/rehearsal-ui.tsx.
+ */
+
+/* ---------- the stripes ---------- */
+.rehbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  background: repeating-linear-gradient(135deg, var(--warn-soft) 0 14px, transparent 14px 28px), var(--bg-2);
+  border-bottom: 2px solid var(--warn);
+  flex: none;
+}
+
+.reh-first {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+}
+
+.reh-first > .i {
+  color: var(--warn);
+  flex: none;
+}
+
+.reh-first > .grow {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rehbar b {
+  color: var(--warn);
+}
+
+/* The compact strip has room for one line. */
+.compact-bar + .rehbar {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.compact-bar + .rehbar .reh-first > .grow > span {
+  display: none;
+}
+
+/* ---------- the stripe's second row in the dashboard (UX-043) ---------- */
+.reh-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  /* A wide gap between the three sets, no rule: a rule would be left hanging where the row wraps. */
+  gap: var(--space-2) var(--space-5);
+}
+
+.reh-set {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.reh-label {
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.reh-label.reh-audience {
+  color: var(--warn);
+  font-weight: 650;
+}
+
+/* The small buttons sit on the stripes: a solid face so their words read. */
+.reh-controls .btn.sm {
+  background: var(--bg-2);
+}
+
+.reh-controls .seg {
+  max-width: 100%;
+}
+
+/* ---------- the question and the summary ---------- */
+.reh-busy {
+  gap: 8px;
+}
+
+.reh-actions {
+  margin-top: 14px;
+}
+
+.reh-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reh-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  padding: 10px var(--pad);
+  border-top: 1px solid var(--line);
+}
+
+.reh-row .s {
+  display: block;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.reh-row .st {
+  display: grid;
+  place-items: center;
+  height: 20px;
+}
+
+.reh-row.ok .st {
+  color: var(--good);
+}
+
+.reh-row.no .st {
+  color: var(--warn);
+}
+
+.reh-put-back {
+  margin-top: 10px;
+}
+
+/* ---------- chat ---------- */
+.chip.reh-not-sent {
+  height: 18px;
+  margin-left: 6px;
+  font-size: 11px;
+  vertical-align: middle;
+}
+
+/* As drawn: the choices take their own width. */
+.reh-busy > .seg {
+  align-self: flex-start;
+  max-width: 100%;
+}

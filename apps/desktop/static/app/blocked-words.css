@@ -1,0 +1,86 @@
+/* ---------- S-36 Blocked words as a grid of compact chips (UX-068) ----------
+   Four columns on a full page, three at about 1,366 px, two in portrait, one in a narrow window; the find box,
+   the count and Show the words stay at the top while the list scrolls (.long-bar). */
+.bw-find {
+  width: 280px;
+  max-width: 100%;
+}
+
+.bw-count {
+  min-width: 0;
+}
+
+.bw-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.bw-chip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 46px;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-2);
+  /* Up to 2,000 words: the ones out of sight are not drawn. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 46px;
+}
+
+.bw-chip .t {
+  font-weight: var(--fw-strong);
+}
+
+.bw-chip .s {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+
+/* Family friendly's words, and the line that folds them, are drawn dashed: they come and go with its switch. */
+.bw-chip[data-from="family"],
+.bw-family {
+  border-style: dashed;
+}
+
+.bw-family {
+  grid-column: 1 / -1;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-3);
+}
+
+.bw-none {
+  grid-column: 1 / -1;
+  padding: var(--space-3) 0;
+}
+
+@container page (max-width: 1099px) {
+  .bw-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container page (max-width: 839px) {
+  .bw-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container page (max-width: 519px) {
+  .bw-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* D-07 (gap fixes 2026-12-22): slow mode's wait, under its name in place of the line that says it. */
+.chat-modes-menu .chat-slow-wait {
+  display: block;
+  width: auto;
+  height: 28px;
+  margin-top: 4px;
+  padding-left: 8px;
+}

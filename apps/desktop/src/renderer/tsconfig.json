@@ -1,0 +1,20 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    // Type-checking only: scripts/build-window.mjs bundles the window script (with React) into
+    // dist/renderer. tsc writes only the declarations its project reference needs, out of the way.
+    "outDir": "../../dist/renderer-types",
+    "emitDeclarationOnly": true,
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": [],
+    "jsx": "react-jsx"
+  },
+  "include": ["."],
+  "references": [
+    { "path": "../.." },
+    { "path": "../../../../packages/protocol" },
+    { "path": "../../../../packages/ui" },
+    { "path": "../../../../packages/player" }
+  ]
+}

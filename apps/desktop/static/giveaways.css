@@ -1,0 +1,653 @@
+/*
+ * Giveaways in the Studio (decision 68): S-62, the list with its History and Settings tabs, S-63, a giveaway's
+ * editor, and the fourth game card on S-51 (the Coins raffle). Ported from the mock-up's own styles (studio.html,
+ * ".gwl68", ".two68", ".route68", ".gcard68" and the rest), as gvs- classes (lesson 171). Sizes come from the tokens;
+ * colours from the theme's, so the light theme has its own (lesson 183). Widths go by the page (the "page" container,
+ * the Studio's <main>), never the window (lesson 188).
+ */
+
+/* ---------- S-62: the page and its tabs ---------- */
+.gvs-tabs {
+  padding: 0;
+  margin: 0 0 var(--space-4);
+}
+
+.gvs-banner {
+  margin-bottom: var(--space-4);
+}
+
+.gvs-foot {
+  margin: var(--space-3) 0 0;
+}
+
+/* ---------- S-62: Your giveaways ---------- */
+.gvs-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.gvs-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 150px auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3) var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+
+.gvs-row:last-child {
+  border-bottom: 0;
+}
+
+.gvs-row.open {
+  background: var(--accent-soft);
+}
+
+.gvs-row-icon {
+  color: var(--accent-fg);
+}
+
+.gvs-row-words {
+  min-width: 0;
+}
+
+.gvs-row-words > b {
+  display: block;
+  font-size: var(--fs-h3);
+}
+
+.gvs-row-words > .s {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+
+.gvs-row-when {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.gvs-row-acts {
+  gap: var(--space-2);
+}
+
+/* ---------- S-62: History ---------- */
+.gvs-hist-head {
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.gvs-search {
+  flex: none;
+  width: 260px;
+  max-width: 100%;
+}
+
+.gvs-hist-wrap {
+  overflow-x: auto;
+}
+
+.gvs-hist {
+  width: 100%;
+}
+
+.gvs-hist td {
+  white-space: nowrap;
+}
+
+.gvs-hist td.gvs-wn {
+  white-space: normal;
+  min-width: 180px;
+}
+
+.gvs-clear {
+  margin-top: var(--space-3);
+}
+
+/* Who entered: the list in its dialog, the winners first. */
+.gvs-who {
+  gap: var(--space-3);
+}
+
+.gvs-who-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+
+.gvs-who-list > li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.gvs-who-list > li:last-child {
+  border-bottom: 0;
+}
+
+.gvs-who-list > li > b {
+  flex: 1;
+  min-width: 0;
+}
+
+.gvs-who-list > li.won {
+  background: var(--good-soft);
+}
+
+/* ---------- S-62: Settings ---------- */
+.gvs-sub {
+  margin: var(--space-2) 0 0;
+}
+
+.gvs-never-card {
+  padding: var(--space-3) var(--pad);
+}
+
+.gvs-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--fs-label);
+  color: var(--text-2);
+}
+
+.gvs-own-chip {
+  gap: var(--space-1);
+}
+
+.gvs-chip-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.gvs-chip-x:hover {
+  background: var(--bg-4);
+}
+
+.gvs-chip-x:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.gvs-never-p {
+  margin: var(--space-2) 0 0;
+}
+
+.gvs-add {
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.gvs-add > .input {
+  width: 240px;
+  max-width: 100%;
+}
+
+/* ---------- S-63: the editor ---------- */
+.gvs-namebox {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: 100%;
+}
+
+.gvs-namebox > .input {
+  width: 420px;
+  max-width: 100%;
+  height: 44px;
+  font-size: var(--fs-h1);
+  font-weight: 650;
+}
+
+/*
+ * S-63: the page and the viewers' card side by side, the card staying in view while the page scrolls. Wider than a
+ * settings page (as the rule editor is), so the 360 px card fits beside the settings in a window of 1,280 px.
+ */
+.gvs-editor {
+  --editor-w: 1400px;
+}
+
+.gvs-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.gvs-main {
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.gvs-side {
+  position: sticky;
+  top: 0;
+  gap: var(--space-3);
+}
+
+.gvs-side-h {
+  margin: 0;
+  font-size: var(--fs-section);
+}
+
+.gvs-side-card {
+  padding: var(--space-3) var(--pad);
+}
+
+.gvs-sec-head {
+  gap: var(--space-2);
+  align-items: baseline;
+  margin-bottom: var(--space-2);
+}
+
+.gvs-sec-head > h2 {
+  margin: 0;
+  font-size: var(--fs-section);
+}
+
+.gvs-sec-head > p {
+  margin: var(--space-1) 0 0;
+}
+
+.gvs-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--pad);
+}
+
+.gvs-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.gvs-field > label {
+  font-size: var(--fs-label);
+  font-weight: 600;
+}
+
+.gvs-area {
+  height: auto;
+  min-height: 56px;
+  padding: var(--space-2) var(--space-3);
+  line-height: 1.4;
+  resize: vertical;
+}
+
+/* How to enter: each way with its switch, its settings under it, dimmed while off. */
+.gvs-routes {
+  padding: 0 var(--pad);
+}
+
+.gvs-route {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.gvs-route:last-child {
+  border-bottom: 0;
+}
+
+.gvs-route-top {
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.gvs-route-top .grow > b {
+  display: block;
+  font-weight: 600;
+}
+
+.gvs-route-top .grow > span {
+  color: var(--text-2);
+  font-size: var(--fs-label);
+}
+
+.gvs-route-sub {
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.gvs-route.off .gvs-route-sub {
+  color: var(--text-3);
+  --text: var(--text-3);
+  --text-2: var(--text-3);
+}
+
+.gvs-word > .input {
+  width: 160px;
+  max-width: 100%;
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+.gvs-reward-title > .input {
+  width: 220px;
+  max-width: 100%;
+}
+
+/* A field's help line under a box in a row of settings stays out of the way until it has something to say. */
+.gvs-route-sub .gvs-field > .small:empty {
+  display: none;
+}
+
+.gvs-ctl {
+  gap: var(--space-3);
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.gvs-dim,
+.gvs-off {
+  color: var(--text-3);
+  --text: var(--text-3);
+  --text-2: var(--text-3);
+}
+
+.gvs-currency {
+  width: 140px;
+}
+
+.gvs-num {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  vertical-align: middle;
+}
+
+.gvs-num > .input {
+  width: 64px;
+}
+
+.gvs-num > .input.gvs-num-wide {
+  width: 88px;
+}
+
+.gvs-num-error {
+  max-width: 200px;
+}
+
+/* Who can enter: Only… and its role chips. */
+.gvs-only {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--pad) var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.gvs-role {
+  gap: var(--space-1);
+  cursor: pointer;
+}
+
+.gvs-role.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.gvs-role:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.gvs-role-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-pill);
+}
+
+.gvs-never {
+  padding: var(--space-1) 0 var(--space-3);
+}
+
+.gvs-never .chip,
+.gvs-never-card .chip {
+  height: 22px;
+  font-size: var(--fs-xs);
+}
+
+.gvs-who-now {
+  margin: var(--space-2) 0 0;
+}
+
+/* In chat: the lines, as on Games (S-51), with a note under each label. */
+.gvs-set {
+  width: 170px;
+}
+
+.gvs-lines {
+  padding: 0;
+}
+
+.gvs-lines .lin > div:first-child .s {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.gvs-lines-foot {
+  margin: 0;
+  padding: var(--space-3) var(--pad);
+}
+
+.gvs-after-lines {
+  margin-top: var(--space-3);
+}
+
+.gvs-colour {
+  width: 140px;
+}
+
+/* What chat sees: an example, drawn like the dashboard's chat. */
+.gvs-chat {
+  padding: var(--space-2) 0;
+}
+
+.gvs-chat-line {
+  display: flex;
+  gap: var(--space-2);
+  padding: 2px var(--pad);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.gvs-chat-line > time {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  padding-top: 2px;
+}
+
+.gvs-chat-line .gvs-who {
+  font-weight: 700;
+  color: var(--info);
+}
+
+.gvs-chat-line .gvs-who.you {
+  color: var(--accent-fg);
+}
+
+.gvs-status {
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/*
+ * As viewers see it: the Giveaway card over a picture of a stream. It is a picture of what goes on air, so its
+ * colours are the card's own in both themes, as the overlay draws it. Sizes go by the stage's width (cqw).
+ */
+.gvs-stage {
+  container-type: inline-size;
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--r);
+  background: linear-gradient(135deg, #2c4a2e, #6fbf73 55%, #8ec5e8);
+}
+
+.gvs-card {
+  position: absolute;
+  right: 4%;
+  top: 7%;
+  width: 56%;
+  padding: 1.4cqw 2cqw 1.6cqw;
+  border-radius: 1.4cqw;
+  color: #fff;
+  background: linear-gradient(180deg, rgba(32, 12, 34, 0.94), rgba(16, 7, 19, 0.94));
+  border: 0.3cqw solid #ff5fa8;
+  box-shadow: 0 0 2.4cqw rgba(255, 95, 168, 0.4);
+  font-size: 2.4cqw;
+  overflow-wrap: anywhere;
+}
+
+.gvs-card-lab {
+  display: block;
+  font-size: 1.9cqw;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: #6fd8ee;
+}
+
+.gvs-card-pz {
+  display: flex;
+  align-items: baseline;
+  gap: 1.5cqw;
+  margin-top: 0.4cqw;
+}
+
+.gvs-card-pz > b {
+  min-width: 0;
+  font-size: 3.6cqw;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.gvs-card-pz > span {
+  margin-left: auto;
+  font-size: 3.6cqw;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.gvs-card-how {
+  margin-top: 0.8cqw;
+  font-size: 2.8cqw;
+  font-weight: 700;
+}
+
+.gvs-card-how code {
+  font: 800 1em var(--mono);
+  color: #ffe6b0;
+}
+
+.gvs-card-bar {
+  height: 1.4cqw;
+  margin-top: 1cqw;
+  overflow: hidden;
+  border-radius: 1cqw;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.gvs-card-bar > i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #ff5fa8;
+}
+
+.gvs-card-ft {
+  display: flex;
+  justify-content: space-between;
+  gap: 1cqw;
+  margin-top: 0.8cqw;
+  font-size: 2cqw;
+  font-weight: 600;
+  opacity: 0.9;
+}
+
+/* ---------- S-51: the fourth game card (the Coins raffle) ---------- */
+.gm-cards.gm-four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/*
+ * ---------- a narrower page, or larger text ----------
+ * S-51 draws the four cards across at the Studio's default width (a page of about 980 px with the sidebar open). Two
+ * across once each card would be narrower than about 200 px, so "!duel @name 100" and the switch keep one line.
+ */
+@container page (max-width: 859.98px) {
+  .gm-cards.gm-four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* The viewers' card goes under the settings once the settings would be narrower than about 600 px. */
+@container page (max-width: 1023.98px) {
+  .gvs-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gvs-side {
+    position: static;
+    max-width: 480px;
+  }
+}
+
+/* S-62 draws Open now and Last run beside Run in a page about 1,100 px wide: hidden only when the row is short of room. */
+@container page (max-width: 799.98px) {
+  .gvs-row {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+  }
+
+  .gvs-row-when {
+    display: none;
+  }
+}
+
+@container page (max-width: 639.98px) {
+  .gvs-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gvs-row-icon {
+    display: none;
+  }
+
+  .gvs-row-acts {
+    justify-content: flex-start;
+  }
+
+  .gm-cards.gm-four {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "name": "showsteward",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE.md",
+  "type": "module",
+  "packageManager": "pnpm@11.10.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @showsteward/desktop dev",
+    "dev:stop": "pnpm --filter @showsteward/desktop dev:stop",
+    "build": "node tools/build/stamp.mjs clear && node tools/check/types.mjs && node packages/player/scripts/build-page.mjs && node apps/desktop/scripts/build-window.mjs && pnpm --filter @showsteward/streamdeck-plugin build && node tools/build/stamp.mjs write",
+    "streamdeck": "pnpm --filter @showsteward/streamdeck-plugin pack-plugin",
+    "build:loupedeck": "node apps/loupedeck-plugin/scripts/build.mjs",
+    "typecheck": "node tools/check/types.mjs",
+    "clean": "tsc -b --clean",
+    "lint": "node tools/check/lint.mjs",
+    "test": "vitest run",
+    "test:int": "vitest run --mode int",
+    "test:e2e": "vitest run --mode e2e",
+    "package": "node apps/desktop/scripts/package.mjs",
+    "format": "node tools/check/format.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@typescript/native": "npm:typescript@7.1.2",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "prettier": "^3.10.3",
+    "tsx": "4.23.16",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript-eslint": "8.77.0",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

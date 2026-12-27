@@ -1,0 +1,94 @@
+/* W-01 to W-03, W-16, W-18 and the dashboard before anything is set up (D-25). */
+
+/* A heading with its big icon over it. */
+.setup-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+.setup-welcome svg {
+  color: var(--accent-fg);
+}
+.setup-welcome.good svg {
+  color: var(--good);
+}
+.setup-chips {
+  justify-content: center;
+}
+
+/* A card that holds a list of rows with lines between them. */
+.setup-list {
+  padding: 4px var(--pad);
+  gap: 0;
+}
+.setup-list b {
+  overflow-wrap: anywhere;
+}
+.setup-list .grow {
+  min-width: 0;
+}
+.setup-here {
+  color: var(--accent-fg);
+}
+.setup-look {
+  color: var(--warn);
+}
+
+/* W-02 */
+.setup .perm > svg {
+  color: var(--info);
+}
+
+/* W-03 */
+.wizard-card.setup-code-page > p.lead {
+  max-width: none;
+  color: var(--text);
+  font-size: inherit;
+}
+.setup-code {
+  padding: 14px 26px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--bg-2);
+  font: 700 34px var(--mono);
+  letter-spacing: 0.14em;
+  user-select: text;
+}
+.setup-account {
+  min-width: min(340px, 100%);
+  text-align: left;
+}
+.setup-account b {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+/* W-16 */
+.setup-finish {
+  gap: 20px;
+  align-items: start;
+}
+.setup-tries {
+  gap: 12px;
+}
+.setup-h {
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* W-18 */
+.wizard-card.setup-resume {
+  max-width: 600px;
+}
+
+/* D-25 */
+.setup-banner {
+  flex: none;
+  padding: 10px 10px 0;
+}
+.setup-banner .banner {
+  border-radius: var(--r);
+}

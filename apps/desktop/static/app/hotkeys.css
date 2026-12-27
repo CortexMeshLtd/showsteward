@@ -1,0 +1,122 @@
+/* ---------- Hotkeys (S-20) and a counter's hotkeys (S-28), roadmap 11.2 ---------- */
+.hk-page .hk-banner {
+  margin-bottom: var(--space-3);
+}
+
+.hk-table .hk-group td {
+  background: var(--bg-1);
+}
+
+/* a group of hotkeys: a level-2 heading (it follows the page title), drawn as the small capitals group label */
+.hk-group-title {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-heading);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+}
+
+.hk-caps {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.kbd.hk-warn {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+/*
+ * A shortcut is a button: clicking it starts "press the keys you want". It is the page's main control, so it is
+ * 28 px tall (padding round the caps, UX-102 / APP-12) and shows an edge on hover, so it reads as a button.
+ */
+.hk-shortcut {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.hk-shortcut:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--bg-3);
+}
+
+.hk-shortcut:hover:not(:disabled) .kbd {
+  border-color: var(--accent);
+}
+
+.hk-shortcut:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.hk-shortcut:disabled {
+  cursor: default;
+}
+
+.hk-paired {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.hk-capture-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hk-capture {
+  all: unset;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  min-width: 200px;
+  padding: 4px 8px;
+  border: 1px dashed var(--accent);
+  border-radius: var(--r-xs);
+  background: var(--bg-1);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.hk-capture:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.hk-capture-hint {
+  color: var(--text-2);
+}
+
+.hk-capture-note {
+  color: var(--text-3);
+}
+
+.hk-row.hk-capturing td {
+  background: var(--bg-3);
+}
+
+.hk-foot {
+  margin-top: var(--space-3);
+}
+
+/* Never wider than its dialog (APP-13: a 420 px minimum in a 460 px dialog scrolled 6 px sideways). */
+.hk-add {
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.hk-add .select {
+  width: 100%;
+  min-width: 0;
+}
+
+/* ---------- end of Hotkeys ---------- */

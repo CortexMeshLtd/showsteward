@@ -1,0 +1,16 @@
+name: An idea
+description: Something you would like ShowSteward to do.
+labels: ["idea"]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: What would you like to do on your stream?
+      description: Tell us what you are trying to do, not only the button you would add.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it now?
+      description: Another app, by hand, or not at all.

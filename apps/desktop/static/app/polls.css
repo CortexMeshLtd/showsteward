@@ -1,0 +1,269 @@
+/* ---------- Poll and prediction card (D-32, D-33, decision record 40) ---------- */
+/* Its head is the shared PanelHead (UX-009); the card's own narrow form goes by its own width. */
+.pp-panel {
+  container: pp / inline-size;
+}
+.pp {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px var(--pad);
+}
+.pp.pp-done {
+  gap: 6px;
+}
+.pp .q {
+  font-size: 15px;
+  font-weight: 650;
+}
+.pp-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pp-ch {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pp-ch .t {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 13px;
+}
+.pp-ch .t b {
+  font-weight: 600;
+}
+.pp-ch .t .n {
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pp-ch .t .pc {
+  width: 40px;
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pp-ch .t .pp-short {
+  display: none;
+}
+/* UX-046: a locked prediction is paid out from the outcome's own line. */
+.pp-ch .t .pp-won {
+  flex: none;
+  align-self: center;
+}
+.pp .count.pp-hint {
+  display: block;
+}
+/* The status line (Locked at 02:17, then the totals) wraps whole pieces onto a second line rather than breaking them. */
+.pp > .row:first-child {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+.pp > .row:first-child > span {
+  white-space: nowrap;
+}
+/* A narrow card: each outcome's title wraps, its figures shorten, and Won is its icon alone (named for a screen reader). */
+@container pp (max-width: 420px) {
+  .pp-ch .t {
+    align-items: center;
+  }
+  .pp-ch .t b {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .pp-ch .t .pp-long {
+    display: none;
+  }
+  .pp-ch .t .pp-short {
+    display: inline;
+  }
+  .pp-ch .t .pp-won {
+    width: var(--ctl-sm);
+    padding: 0;
+    justify-content: center;
+  }
+  .pp-ch .t .pp-won > span:not(.spinner) {
+    display: none;
+  }
+}
+/* Narrower still: the outcome's title has the whole line, its figures and Won go under it. */
+@container pp (max-width: 260px) {
+  .pp-ch .t {
+    flex-wrap: wrap;
+  }
+  .pp-ch .t b {
+    flex: 1 0 100%;
+  }
+}
+.pp-ch.o2 .progress > i {
+  background: var(--info);
+}
+.pp-ch.win .t b {
+  color: var(--good);
+}
+.pp-ch.win .progress > i {
+  background: var(--good);
+}
+.pp-ch.lose {
+  color: var(--text-3);
+  --text: var(--text-3);
+  --text-2: var(--text-3);
+}
+.pp-acts {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding: 10px var(--pad);
+}
+.pp .count {
+  font-size: 11.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.pp-opts {
+  gap: 6px;
+}
+.pp .opt {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.pp .opt .input {
+  flex: 1;
+}
+.pp .pp-dot {
+  background: var(--accent);
+}
+.pp .pp-dot.o2 {
+  background: var(--info);
+}
+.pp .pp-add {
+  align-self: flex-start;
+}
+.pp .pp-time {
+  width: 80px;
+}
+.pp .setting.pp-points {
+  padding: 6px 0;
+  border-bottom: 0;
+}
+.pp .pp-pts {
+  width: 80px;
+}
+.pp-error {
+  margin: 0;
+  color: var(--bad);
+}
+.pp-panel > .banner,
+.pp-panel > .pp-failure {
+  margin: 10px var(--pad) 0;
+}
+.pp-menu-wrap {
+  display: inline-flex;
+}
+/* Placed in the window's top layer by useFloating (polls-panel.tsx, UX-004). */
+.pp-menu {
+  width: 270px;
+}
+/* A recent question wraps: every word shows and the menu scrolls only up and down. */
+.pp-menu > button {
+  height: auto;
+  min-height: 32px;
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-1);
+  white-space: normal;
+}
+.pp-panel {
+  overflow: visible;
+}
+.pp-acts .pp-recent {
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 400;
+}
+.pp-menu .desc {
+  padding: 0 10px 6px 34px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+/* ---------- Poll, prediction and hype train widget pages, rule steps (S-O17, S-O18, S-17, decision record 40) ---------- */
+.lw-checks {
+  flex: none;
+  gap: 12px;
+}
+
+.lw-checks .check {
+  gap: 6px;
+}
+
+.select.lw-under {
+  width: 240px;
+  flex: none;
+}
+
+.card.lw-alerts {
+  padding: 12px var(--pad);
+}
+
+.lw-alerts > .row {
+  gap: 12px;
+  align-items: center;
+}
+
+.lw-alerts > .row > .i {
+  color: var(--text-2);
+}
+
+.re-options {
+  gap: 8px;
+  align-items: center;
+}
+
+.re-option {
+  gap: 2px;
+  align-items: center;
+}
+
+.re-option .input {
+  width: 190px;
+}
+
+/* The question's "16 of 60" goes under its box, so the box keeps the line's width. */
+.re-line > .re-count {
+  flex: 1 0 100%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.seg.re-seg-fit {
+  max-width: 100%;
+}
+
+.seg.re-seg-fit > button {
+  min-width: 0;
+  white-space: normal;
+}
+
+.lw-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--info);
+  font: inherit;
+  cursor: pointer;
+}
+
+.lw-link:hover {
+  text-decoration: underline;
+}

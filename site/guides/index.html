@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ShowSteward guides</title>
+  <meta name="description" content="Guides to ShowSteward: setting up, the overlay in OBS, Twitch, alerts, commands, the mixer, music, giveaways, mods, decks, backups and what to do when something isn't working.">
+  <link rel="canonical" href="https://showsteward.com/guides/">
+  <meta name="theme-color" content="#150B33">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ShowSteward">
+  <meta property="og:title" content="ShowSteward guides">
+  <meta property="og:description" content="Guides to ShowSteward: setting up, the overlay in OBS, Twitch, alerts, commands, the mixer, music, giveaways, mods, decks, backups and what to do when something isn't working.">
+  <meta property="og:url" content="https://showsteward.com/guides/">
+  <meta property="og:image" content="https://showsteward.com/img/share/guides.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The ShowSteward director's chair beside the words: guides.">
+  <meta property="og:locale" content="en_GB">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../img/icon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="../img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../img/icon-256.png">
+  <link rel="preload" href="../fonts/fraunces-latin-full.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../fonts/instrument-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../styles.css">
+  <script src="../main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="beam" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="../">
+      <img src="../img/icon.svg" width="40" height="40" alt="">
+      <span>ShowSteward</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>
+      <span class="nav-toggle-lines" aria-hidden="true"><span></span><span></span></span> Menu
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Site">
+      <ul role="list">
+        <li><a href="../features/">Features</a></li>
+        <li><a href="../mixer/">Mixer</a></li>
+        <li><a href="../alerts/">Alerts</a></li>
+        <li><a href="../chat/">Chat</a></li>
+        <li><a href="../mod-view/">Mod view</a></li>
+        <li><a href="../viewers/">Viewers</a></li>
+        <li><a href="../show/">Your show</a></li>
+        <li><a href="../obs/">OBS and music</a></li>
+        <li><a href="../automation/">Automation</a></li>
+        <li><a href="../assistants/">AI</a></li>
+        <li><a href="../questions/">Questions</a></li>
+        <li class="nav-download"><a href="../download/">Download</a></li>
+      </ul>
+    </nav>
+  </header>
+
+<main id="main" class="page">
+    <div class="page-head">
+      <h1><span class="lead-in">ShowSteward</span> Guides</h1>
+      <p class="lede">Short guides, one job each. They describe ShowSteward as it is in the development build, so some details may change before the first beta.</p>
+      <nav class="toc" aria-label="Guides on this page">
+        <ul role="list">
+          <li><a href="#first-start">Start for the first time</a></li>
+          <li><a href="#overlay">Add the overlay to OBS</a></li>
+          <li><a href="#twitch">Connect Twitch</a></li>
+          <li><a href="#test-alert">Test an alert</a></li>
+          <li><a href="#command">Make a chat command</a></li>
+          <li><a href="#studio">Animation Studio basics</a></li>
+          <li><a href="#more">More guides: the mixer, music, giveaways, mods, decks and the rest</a></li>
+        </ul>
+      </nav>
+    </div>
+
+    <div class="prose">
+      <h2 id="first-start">Start for the first time</h2>
+      <p>The first time you open it, ShowSteward offers to set itself up. It takes about five minutes, any step can be skipped, and nothing is changed on Twitch or in OBS until you say so.</p>
+      <ol class="steps">
+        <li>Press <b>Set up ShowSteward</b>. If you have a backup from another computer, press <b>Restore a backup</b> instead.</li>
+        <li>Choose what you would like on your stream, then press <b>Continue</b>. Alerts, chat commands and your overlay are always there. Not sure? Leave it as it is.</li>
+        <li>Follow the steps for what you chose, such as Twitch, OBS and music. <b>Skip this step</b> leaves one for later.</li>
+        <li>On the last page, press <b>Test alert</b> and look at OBS. Then press <b>Open the dashboard</b>.</li>
+      </ol>
+      <figure class="shot">
+        <div class="frame"><img src="../img/shots/wizard-760.webp" srcset="../img/shots/wizard-760.webp 760w, ../img/shots/wizard-1400.webp 1400w" sizes="(max-width: 60rem) 100vw, 44rem" width="1400" height="900" loading="lazy" decoding="async" alt="Setup's first question: What would you like on your stream? Twelve cards to tick, with Music, Sound mixer, Sounds and voices, Safe and in control, and Games and prizes chosen. Chat extras, Know your viewers, Plan your show, Donations, Discord and lights, A look for each game, Buttons and hotkeys, and Automation and AI are not."></div>
+        <figcaption>Choosing what you would like on your stream. Development build.</figcaption>
+      </figure>
+      <p>What you didn't choose isn't lost. In the Studio, press <b>Add features</b> at the foot of the menu to switch anything on or off. To go through setup again, open <b>General</b> under App and press <b>Run setup again</b>.</p>
+
+      <h2 id="overlay">Add the overlay to OBS</h2>
+      <p>Alerts and animations reach your stream through an OBS browser source for each overlay layout. Your first layout is Main, and its source is called ShowSteward Overlay: Main. ShowSteward adds it for you. It needs OBS 32 or later; OBS 33 or later is best.</p>
+      <ol class="steps">
+        <li>In OBS, open the <b>Tools</b> menu and choose <b>WebSocket Server Settings</b>. Tick <b>Enable WebSocket server</b> and click <b>OK</b>. ShowSteward can do this for you, in setup or with <b>Run the OBS helper</b> on the Studio's OBS page.</li>
+        <li>In ShowSteward, look at the <b>OBS</b> panel on the dashboard. ShowSteward finds OBS's port and password in OBS's own settings and connects by itself. When it has, the panel says <b>Healthy</b>.</li>
+        <li>If the panel asks for a password: in OBS's WebSocket Server Settings, click <b>Show Connect Info</b>, copy the password into the <b>OBS WebSocket password</b> box and press <b>Save and connect</b>.</li>
+        <li>Press <b>Details</b> on the OBS panel. If it says <b>No overlay in the scene on air</b>, press <b>Give it a layout</b> and choose <b>Main</b>. Main's full-size source, ShowSteward Overlay: Main, goes into the scene, and a message says so. Doing it again does not add a second copy.</li>
+      </ol>
+      <p>To give a scene a different layout, open <b>Overlay layouts</b> in the Studio and choose its scenes. ShowSteward swaps the sources in OBS for you.</p>
+      <p class="note">If a test alert never shows in OBS, open the ShowSteward Overlay: Main source's <b>Properties</b> in OBS, press <b>Refresh cache of current page</b> and try again.</p>
+
+      <p>Everything else about OBS is in the Studio: press the cog at the bottom left of the dashboard, then choose <b>OBS</b> under Connections.</p>
+
+      <h2 id="twitch">Connect Twitch</h2>
+      <p>You sign in on Twitch's own website, so ShowSteward never sees your Twitch password.</p>
+      <ol class="steps">
+        <li>On the dashboard, press the cog at the bottom left to open the Studio, then choose <b>Twitch</b> under Connections.</li>
+        <li>Press <b>Connect Twitch</b>. Twitch's activation page opens in your browser. If it does not, press <b>Open twitch.tv/activate</b>.</li>
+        <li>Type the code ShowSteward shows into that page and press <b>Authorise</b>. ShowSteward says how long the code works for.</li>
+        <li>The page now shows your channel name marked <b>Signed in</b>, with a list of what ShowSteward may do.</li>
+      </ol>
+      <p>Twitch lists everything ShowSteward can use, so you approve it once. To start with chat and alerts only, press <b>Connect with the basics only</b>. Anything you have not allowed yet has an <b>Ask now</b> button under <b>Permissions</b>, and <b>Allow everything</b> asks for the rest together.</p>
+      <p>Optional: <b>Connect bot account</b> signs in a second Twitch account, and ShowSteward's automatic chat messages come from it instead of your own. <b>Sign out</b> on the same page disconnects an account.</p>
+
+      <h2 id="test-alert">Test an alert</h2>
+      <p>You need OBS connected and the overlay in your scene first.</p>
+      <ol class="steps">
+        <li>On the dashboard's <b>Activity</b> panel, press <b>Test</b>. It lists Follow, Subscription, Resub, Gift subs, Cheer, Raid, Donation, A sound and Chat lines.</li>
+        <li>Press <b>Follow</b>. The follow alert plays in OBS, with its sound, and the <b>Activity</b> panel says what is playing.</li>
+        <li>When it has finished, it is listed in the panel, marked Test, with <b>Replay</b>.</li>
+      </ol>
+      <p>The sound plays through OBS with the alert, so it goes out on stream. While it plays, the meter of the scene's ShowSteward Overlay source in OBS's Audio Mixer moves. The Activity panel also has <b>Mute alert sounds</b> and volume sliders for alert and effect sounds.</p>
+      <p>A test plays on your overlay like a real alert, so if you are live, viewers see it too. To change how alerts look, open <b>Alerts</b> in the Studio, then <b>Alert set</b> at the top right: Marquee, Clean, Neon and Cosy are built in. Each alert in the list has its own <b>Test</b> button.</p>
+
+      <h2 id="command">Make a chat command</h2>
+      <p>You need Twitch connected.</p>
+      <ol class="steps">
+        <li>Open the Studio with the cog at the bottom left of the dashboard. Choose <b>Commands</b>, then <b>New command</b>.</li>
+        <li>At the top, type the command viewers will use, for example <code>!hello</code>.</li>
+        <li>The command starts with one step, <b>Reply in chat</b>. Write the reply, for example <code>Hi {user}</code>. The chips beside it add words like <code>{user}</code> for you.</li>
+        <li>Choose <b>Who can use it</b>: Everyone, Followers, Subs, VIPs or Mods. A new command waits 10 seconds between uses, and 1 minute for the same person; mods skip the wait unless you change it.</li>
+        <li>Changes save by themselves. Press <b>Done</b>.</li>
+        <li>Type <code>!hello</code> in your Twitch chat, or in ShowSteward's own chat box. The reply appears in chat.</li>
+      </ol>
+      <p>To have the command play an animation on your overlay as well, press <b>Add a step</b> and choose <b>Play an animation</b>. A reply cannot start with <code>/</code> or <code>.</code>, because Twitch would treat it as a chat command.</p>
+
+      <h2 id="studio">Animation Studio basics</h2>
+      <p>The Animation Studio is where alerts, command reactions and other animations are made and changed.</p>
+      <ol class="steps">
+        <li>On the dashboard, press <b>Animation Studio</b> on the left. The Studio opens on the library: Celebrations, Themed alert sets, Command reactions, Text and transitions, and Mine.</li>
+        <li>Point at a card to see it move. <b>Preview</b> plays it over a sample game; <b>Try it with</b> shows how it copes with, for example, a very long name.</li>
+        <li><b>Duplicate and edit</b> makes your own copy in Mine and opens it. The built-in original stays as it was.</li>
+        <li>In the editor's Simple view, change the text, length, place on screen, size, entrance and sound. Changes save by themselves, and Ctrl Z undoes them. <b>Open timeline</b> gives you layers, keyframes and effects.</li>
+        <li>Press <b>Full preview</b>, then <b>Send to OBS as a test</b> to see it on your overlay.</li>
+        <li>Back in the library, <b>Use</b> on a card chooses what plays it: alerts, commands or channel point rewards. Press <b>Save changes</b>.</li>
+      </ol>
+      <p><b>New animation</b> starts from a template: Text pop, Image drop-in, Video with sound, Full-screen celebration, Lower third or Blank. <b>Assets</b> holds your own pictures, videos, sounds and fonts; <b>Add files</b> brings them in, and files OBS cannot play well, such as MOV videos and FLAC sounds, are converted as they come in.</p>
+      <p>To share an animation, press <b>Export</b>: it saves one <code>.showsteward-anim</code> file. <b>Import</b> adds one that someone sent you.</p>
+
+      <h2 id="more">More guides</h2>
+      <div class="guide-list">
+        <h3>Your stream</h3>
+        <ul role="list">
+          <li><a href="overlay-look/">Make the overlay yours</a> <span>Themes, layouts and widgets.</span></li>
+          <li><a href="mixer/">Set up the mixer</a> <span>Your microphone, game, music and alerts in one place.</span></li>
+          <li><a href="music/">Play music</a> <span>Your own songs, or what another app is playing.</span></li>
+          <li><a href="sounds/">Sounds from chat</a> <span>Sound commands, and messages read out loud.</span></li>
+          <li><a href="running-order/">Plan a show</a> <span>A running order that changes scenes and timers for you.</span></li>
+          <li><a href="giveaways/">Run a giveaway</a> <span>From opening it to drawing a winner.</span></li>
+        </ul>
+        <h3>People and connections</h3>
+        <ul role="list">
+          <li><a href="mods/">Give your mods the mod view</a> <span>A page for them on their phone or computer.</span></li>
+          <li><a href="chat-safety/">Keep chat safe</a> <span>Filters, blocked words and the panic button.</span></li>
+          <li><a href="decks/">Buttons on a phone or deck</a> <span>The web deck, Stream Deck and Loupedeck.</span></li>
+          <li><a href="ko-fi/">Show Ko-fi tips</a> <span>Tips as alerts on your stream.</span></li>
+        </ul>
+        <h3>Looking after it</h3>
+        <ul role="list">
+          <li><a href="backups/">Back up and move computer</a> <span>Keep a copy, put it back, or take it with you.</span></li>
+          <li><a href="problems/">When something isn't working</a> <span>What to look at first.</span></li>
+        </ul>
+      </div>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-wave" aria-hidden="true"><span></span><span></span></div>
+    <div class="foot-inner">
+      <div class="foot-lead">
+        <p class="foot-status"><strong>ShowSteward for Windows and Mac</strong> Coming soon</p>
+        <p class="foot-small">ShowSteward is not released yet. These pages describe its first release.</p>
+      </div>
+      <nav class="foot-links" aria-label="More about ShowSteward">
+        <div>
+          <p class="foot-head">What it does</p>
+          <ul role="list">
+            <li><a href="../features/">Every feature</a></li>
+            <li><a href="../alerts/">Alerts</a></li>
+            <li><a href="../chat/">Chat and commands</a></li>
+            <li><a href="../mod-view/">The mod view</a></li>
+            <li><a href="../viewers/">Viewers and games</a></li>
+            <li><a href="../show/">Running the show</a></li>
+            <li><a href="../obs/">OBS and music</a></li>
+            <li><a href="../mixer/">The mixer</a></li>
+            <li><a href="../automation/">Rules, lights and buttons</a></li>
+            <li><a href="../assistants/">AI assistants</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Help</p>
+          <ul role="list">
+            <li><a href="../questions/">Questions</a></li>
+            <li><a href="../guides/" aria-current="page">Guides</a></li>
+            <li><a href="../report/">Report a problem</a></li>
+            <li><a href="../whats-new/">What's new</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Small print</p>
+          <ul role="list">
+            <li><a href="../download/">Download</a></li>
+            <li><a href="../licence/">Licence</a></li>
+            <li><a href="../song-licences/">Song and sound licences</a></li>
+            <li><a href="../privacy/">Privacy</a></li>
+            <li><a href="https://ko-fi.com/comedymonkey" rel="noopener">Ko-fi</a></li>
+          </ul>
+        </div>
+      </nav>
+      <p class="foot-small foot-base">ShowSteward is an independent project by Cortex Mesh Ltd. It is not affiliated with Twitch, OBS, Discord, Philips Hue, Signify, Home Assistant, Elgato, Logitech, Ko-fi, StreamElements, DonorDrive, Streamlabs, Patreon, Fourthwall, Tiltify, Plex, Epidemic Sound, Firebot, Anthropic or any other maker of AI assistants.</p>
+    </div>
+  </footer>
+</body>
+</html>

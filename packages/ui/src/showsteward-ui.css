@@ -1,0 +1,19 @@
+/*
+ * The whole design system. A page links this one file; it pulls in the rest in order.
+ * Every file is served from the page's own origin, so the windows' CSP (style-src 'self')
+ * needs nothing more.
+ */
+@import url("./tokens/tokens.css");
+@import url("./base/base.css");
+@import url("./icons/icons.css");
+@import url("./components/button.css");
+@import url("./components/form.css");
+@import url("./components/surfaces.css");
+@import url("./components/art.css");
+@import url("./components/status.css");
+@import url("./components/nav.css");
+@import url("./components/frame.css");
+@import url("./components/layers.css");
+@import url("./components/page.css");
+/* Last, so its rules (only inside forced colours) come after what they mark. */
+@import url("./components/forced-colours.css");

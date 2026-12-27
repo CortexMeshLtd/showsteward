@@ -1,0 +1,111 @@
+/**
+ * What donations ask of the alerts (`DonationAlerts` in donations.ts), from the rule engine, the rules
+ * and the alert queue: is an alert set to play for this, why did none play, and play it once more.
+ */
+import { DONATION_EVENTS, DONATION_KINDS, type DonationOutcome, type StreamEvent } from "@showsteward/protocol";
+import { evaluateConditions, triggerMatches, type Engine, type Rule, type RuleSource } from "../engine/index.js";
+import type { Clock } from "../ports/index.js";
+import type { Scheduler } from "../scheduler/index.js";
+import { eventConditions, showsAlert } from "../starter-rules/index.js";
+import type { DonationAlerts } from "./donations.js";
+
+const KIND_WORDS = {
+  donation: "donations",
+  membership: "memberships",
+  "shop-order": "shop orders",
+  commission: "commissions",
+  "chat-gift": "gifts to chat",
+} as const;
+const wordsFor = (type: string): string => KIND_WORDS[DONATION_KINDS.find((kind) => DONATION_EVENTS[kind] === type) ?? "donation"];
+
+const DID_NOT_PLAY = "Its alert did not play.";
+
+export interface AlertDeskDeps {
+  rules: RuleSource;
+  engine: Pick<Engine, "runRule" | "subscribe" | "handleAlerts">;
+  scheduler: Pick<Scheduler, "state" | "subscribe" | "onOutcome">;
+  /** Why an alert could not be seen on stream now (decision record 47); null when it could. */
+  notOnStream: () => string | null;
+  clock: Clock;
+}
+
+export function createAlertDesk(deps: AlertDeskDeps): DonationAlerts {
+  const alertsFor = (event: StreamEvent): Rule[] => deps.rules.list().filter((rule) => showsAlert(rule) && triggerMatches(rule, event));
+  const lane = () => deps.scheduler.state().lanes.find((l) => l.id === "alerts");
+  const isAlert = (ruleId: string): boolean => deps.rules.list().some((r) => r.id === ruleId && showsAlert(r));
+
+  function missing(event: StreamEvent): string | null {
+    const alerts = alertsFor(event);
+    const first = alerts[0];
+    if (!first) return `There is no alert for ${wordsFor(event.type)}.`;
+    if (alerts.some((rule) => rule.enabled)) return null;
+    return alerts.length === 1 ? `Your "${first.name.slice(0, 80)}" alert is switched off.` : `Your alerts for ${wordsFor(event.type)} are switched off.`;
+  }
+
+  return {
+    missing,
+    notOnStream: deps.notOnStream,
+
+    during(event, publish) {
+      let started = false;
+      let reason: string | null = null;
+      const unsubscribe = deps.engine.subscribe((run) => {
+        if (run.eventId !== event.id || (run.type !== "fired" && run.type !== "skipped")) return;
+        if (!isAlert(run.rule.id)) return;
+        if (run.type === "fired") started = true;
+        else reason ??= run.reason;
+      });
+      try {
+        publish();
+      } finally {
+        unsubscribe();
+      }
+      return started ? null : (missing(event) ?? reason);
+    },
+
+    play: (event, options) => void deps.engine.handleAlerts(event, options),
+
+    again(event): DonationOutcome {
+      const at = deps.clock.now().getTime();
+      let reason = missing(event);
+      let started = false;
+      for (const rule of alertsFor(event)) {
+        if (!rule.enabled) continue;
+        // Only what the donation itself decides (how much, who): a cooldown or "only while live" is about the first time.
+        const check = evaluateConditions(eventConditions(rule.conditions), {
+          event,
+          ruleId: rule.id,
+          now: at,
+          state: { live: null, chatTimes: [], cooldowns: new Map(), lastRunAt: null, startedAt: at },
+        });
+        const outcome = check.pass ? deps.engine.runRule(rule.id, event, { replay: true, now: true }) : { fired: false as const, reason: check.reason };
+        if (outcome.fired) started = true;
+        else reason ??= outcome.reason;
+      }
+      return started ? { ok: true } : { ok: false, message: (reason ?? "There is nothing to play for it.").slice(0, 400) };
+    },
+
+    waiting: () => lane()?.queued.length ?? 0,
+    onChange: (listener) => deps.scheduler.subscribe(() => listener()),
+    onEnded(listener) {
+      const outcomes = deps.scheduler.onOutcome(({ lane: where, eventId, outcome, ran }) => {
+        if (where !== "alerts") return;
+        // Once it has had its turn with a page open it was seen, however it ended. Counted in a catch-up alert, it was too.
+        const seen = (ran && outcome !== "not-shown") || outcome === "played" || outcome === "bundled" || outcome === "caught-up";
+        listener({ eventId, reason: seen ? null : (lane()?.recent.find((r) => r.eventId === eventId.slice(0, 64))?.reason ?? DID_NOT_PLAY) });
+      });
+      // A rule can end without its alert ever asking for a turn: one that failed first, or picked another step.
+      const runs = deps.engine.subscribe((run) => {
+        if ((run.type !== "finished" && run.type !== "dropped") || !isAlert(run.rule.id)) return;
+        const id = run.eventId.slice(0, 64);
+        if ([...(lane()?.queued ?? []), ...(lane()?.running ?? [])].some((play) => play.eventId === id)) return;
+        const reason = run.type === "dropped" ? run.reason : run.report.failures[0]?.reason;
+        listener({ eventId: run.eventId, reason: reason ?? DID_NOT_PLAY, ifUnknown: true });
+      });
+      return () => {
+        outcomes();
+        runs();
+      };
+    },
+  };
+}

@@ -1,0 +1,822 @@
+/* ---------- A widget's own HTML and CSS (decisions 72, 73 and 76): its preview, what its page says of it (S-O77, S-O39), and
+   the HTML tab and versions of the theme editor (S-O75, S-O79). Sizes are the mock-ups' (theme-widgets.html). ---------- */
+
+/* ---------- a drawing of the widget (look-preview.tsx) ---------- */
+.wl-stage:not(.ovs-page .wl-stage)::before,
+.wl-undrawn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.42) 0 10%, rgba(255, 255, 255, 0.3) 10% 11.11%) 50% 97% / 34% 6.5% no-repeat,
+    radial-gradient(circle at 80% 20%, rgba(255, 236, 190, 0.4) 0 4%, transparent 4.5%),
+    linear-gradient(180deg, transparent 0 56%, rgba(46, 84, 60, 0.75) 56% 62%, rgba(30, 58, 44, 0.85) 62%);
+}
+
+.wl-stage {
+  container-type: inline-size;
+}
+
+.wl-picture {
+  position: absolute;
+}
+
+.wl-none {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-content: center;
+  padding: var(--space-3);
+  background: rgba(12, 10, 18, 0.72);
+  color: #fff;
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.stage.wl-close {
+  aspect-ratio: auto;
+  height: 210px;
+}
+
+.stage.wl-close.wl-tall {
+  height: 300px;
+}
+
+/* What is odd about the drawing just now ("Bigger than its box: 12 px cut off"). */
+.wl-stage-note {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 5;
+  max-width: calc(100% - 16px);
+  padding: 0 8px;
+  border-radius: 4px;
+  background: var(--info);
+  color: var(--info-ink);
+  font: 600 var(--fs-xs) var(--font);
+  line-height: 18px;
+}
+
+/* ---------- small things the screens share ---------- */
+.wl-ok {
+  color: var(--good);
+}
+
+.wl-warn {
+  color: var(--warn);
+}
+
+.wl-bad {
+  color: var(--bad);
+}
+
+.setting .wl-unused,
+.wl-unused {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  color: var(--warn);
+  font-size: var(--fs-sm);
+}
+
+.wl-check {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 12px;
+  padding: 8px 0;
+  font-size: var(--fs-label);
+}
+
+.wl-check + .wl-check {
+  border-top: 1px solid var(--line);
+}
+
+.wl-check > .i {
+  margin-top: 0;
+}
+
+.wl-check span {
+  display: block;
+  color: var(--text-2);
+}
+
+/* ---------- S-O77: how it looks, on the widgets' and the alerts' pages ---------- */
+.wl-settings {
+  gap: 0;
+  min-width: 0;
+}
+
+.wl-settings > .hl-card {
+  margin-top: 16px;
+}
+
+.hl-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+
+.hl-card > .grow {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.hl-card > .stage {
+  flex: none;
+  width: 170px;
+}
+
+.hl-icon {
+  flex: none;
+  color: var(--accent-fg);
+}
+
+.hl-title {
+  font-size: var(--fs);
+}
+
+.wl-words {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wl-words .s {
+  color: var(--text-2);
+  font-size: var(--fs-label);
+}
+
+.wl-note {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--warn);
+}
+
+.wl-note > .i {
+  flex: none;
+  margin-top: 0;
+}
+
+/* ---------- S-O39: a look that failed ---------- */
+.wl-failed {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: var(--space-6);
+}
+
+/* The pictures beside each other sooner than the settings: neither needs much room. */
+@container page (min-width: 760px) {
+  .wl-failed > .ovs-split {
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  }
+}
+
+.wl-failed .col {
+  gap: 8px;
+}
+
+.wl-fps {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 74px;
+}
+
+.wl-fps i {
+  flex: 1;
+  min-width: 3px;
+  border-radius: 2px 2px 0 0;
+  background: var(--good);
+  opacity: 0.8;
+}
+
+.wl-fps i.is-slow {
+  background: var(--bad);
+  opacity: 1;
+}
+
+/* ---------- S-O75, S-O79: the HTML tab of the theme editor (own-themes.css has what is round it) ---------- */
+.wl-ed {
+  container: wl-ed / size;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.wl-turns {
+  display: none;
+  flex: none;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-2);
+}
+
+.wl-alert {
+  flex: none;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.wl-alert > * + * {
+  margin-top: 12px;
+}
+
+.wl-main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: "code prev" auto "code info" minmax(0, 1fr) / minmax(0, 1fr) 460px;
+}
+
+.wl-prev {
+  grid-area: prev;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 16px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-2);
+}
+
+.wl-tests {
+  gap: 8px;
+}
+
+.wl-info {
+  grid-area: info;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-2);
+}
+
+.wl-info > .tabs {
+  flex: none;
+  padding: 0 8px;
+}
+
+.wl-info-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 16px;
+}
+
+.wl-code-col {
+  grid-area: code;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+  background: var(--bg-1);
+}
+
+.wl-code-bar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.wl-panes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.wl-pane {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.wl-pane + .wl-pane {
+  border-top: 1px solid var(--line-strong);
+}
+
+.wl-panes[data-view="html"] > [data-k="css"],
+.wl-panes[data-view="css"] > [data-k="html"] {
+  display: none;
+}
+
+.wl-pane-head {
+  flex: none;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 650;
+}
+
+.wl-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.wl-scroll:focus-within {
+  box-shadow: inset 0 0 0 1px var(--info);
+}
+
+.wl-code {
+  display: grid;
+  grid-template-columns: 46px minmax(max-content, 1fr);
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+  padding: 8px 0;
+  font-family: var(--mono);
+  font-size: var(--fs-panel);
+  line-height: 21px;
+}
+
+.wl-gut {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--bg-1);
+  color: var(--text-3);
+  text-align: right;
+  user-select: none;
+}
+
+.wl-gut > i {
+  display: block;
+  padding-right: 12px;
+  font-style: normal;
+}
+
+.wl-gut > .is-e {
+  background: var(--bad-soft);
+  box-shadow: inset 3px 0 0 var(--bad);
+  color: var(--bad);
+  font-weight: 800;
+}
+
+.wl-gut > .is-w {
+  background: var(--warn-soft);
+  box-shadow: inset 3px 0 0 var(--warn);
+  color: var(--warn);
+  font-weight: 800;
+}
+
+.wl-src {
+  position: relative;
+}
+
+.wl-src > pre {
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  tab-size: 2;
+  white-space: pre;
+  pointer-events: none;
+}
+
+.wl-ln {
+  display: block;
+  height: 21px;
+  padding: 0 20px 0 8px;
+}
+
+.wl-ln.is-e {
+  background: var(--bad-soft);
+}
+
+.wl-ln.is-w {
+  background: var(--warn-soft);
+}
+
+.wl-nt {
+  margin-left: 24px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font: 600 var(--fs-sm) var(--font);
+  line-height: 18px;
+}
+
+.is-e > .wl-nt {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+
+.is-w > .wl-nt {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+/* Over the coloured text, letter for letter, and see-through: what is typed is what is read. */
+.wl-src > textarea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0 20px 0 8px;
+  overflow: hidden;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--text);
+  font: inherit;
+  letter-spacing: inherit;
+  tab-size: 2;
+  white-space: pre;
+  resize: none;
+}
+
+.wl-src > textarea::selection {
+  background: color-mix(in srgb, var(--info) 35%, transparent);
+}
+
+.wl-tk-t,
+.wl-tk-p {
+  color: var(--info);
+}
+
+.wl-tk-s {
+  color: var(--good);
+}
+
+.wl-tk-v {
+  color: var(--accent-fg);
+  font-weight: 700;
+}
+
+.wl-tk-c {
+  color: var(--text-3);
+  font-style: italic;
+}
+
+.wl-tk-n {
+  color: var(--warn);
+}
+
+.wl-probs {
+  flex: none;
+  max-height: 176px;
+  overflow: auto;
+  border-top: 1px solid var(--line-strong);
+  background: var(--bg-2);
+}
+
+.wl-probs-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg-2);
+  font-size: var(--fs-label);
+  font-weight: 600;
+}
+
+.wl-probs ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wl-pr {
+  display: grid;
+  grid-template-columns: 16px 98px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--text);
+  font: var(--fs-label) / 1.45 var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.wl-pr:hover {
+  background: var(--bg-3);
+}
+
+.wl-pr:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.wl-pr > .i {
+  align-self: center;
+}
+
+.wl-wh {
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+}
+
+/* the tabs */
+.wl-vals {
+  display: grid;
+  gap: 8px 12px;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  margin-top: 12px;
+  font-size: var(--fs-label);
+}
+
+.wl-val {
+  display: contents;
+}
+
+.wl-val > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wl-now {
+  display: block;
+  color: var(--text-2);
+}
+
+.wl-var {
+  justify-self: start;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--info-soft);
+  color: var(--info);
+  font: 600 var(--fs-sm) var(--mono);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wl-var:hover {
+  background: color-mix(in srgb, var(--info) 28%, transparent);
+}
+
+.wl-swatches {
+  gap: 12px;
+}
+
+.wl-swatch {
+  appearance: none;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  border: 2px solid var(--bg-2);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--control-edge);
+  cursor: pointer;
+}
+
+.wl-swatch:checked {
+  box-shadow: 0 0 0 2px var(--text);
+}
+
+.wl-swatch:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.wl-size {
+  width: 190px;
+}
+
+.wl-size > .slider {
+  flex: 1;
+  min-width: 0;
+}
+
+.wl-size > .num {
+  width: 40px;
+  text-align: right;
+}
+
+.select.wl-font {
+  width: 190px;
+}
+
+/* the same two columns, narrower */
+@container wl-ed (max-width: 1180px) {
+  .wl-main {
+    grid-template-columns: minmax(0, 1fr) 390px;
+  }
+
+  .wl-main .stage.wl-close {
+    height: 150px;
+  }
+
+  .wl-main .stage.wl-close.wl-tall {
+    height: 230px;
+  }
+
+  .wl-prev {
+    gap: 8px;
+    padding: 12px 16px;
+  }
+
+  .wl-size,
+  .select.wl-font {
+    width: 160px;
+  }
+}
+
+/* a narrow window or a portrait monitor (S-O79): the preview across the top, the code full width, the rest under it */
+@container wl-ed (max-width: 900px) or (orientation: portrait) {
+  .wl-main {
+    grid-template: "prev" auto "code" minmax(0, 1fr) "info" clamp(250px, 24cqh, 376px) / minmax(0, 1fr);
+  }
+
+  .wl-main .stage.wl-close,
+  .wl-main .stage.wl-close.wl-tall {
+    height: 220px;
+  }
+
+  .wl-code-col {
+    border-right: 0;
+  }
+
+  .wl-info {
+    border-top: 1px solid var(--line-strong);
+  }
+}
+
+/* and too low for all three: they take turns */
+@container wl-ed (max-width: 900px) and (max-height: 900px) {
+  .wl-turns {
+    display: block;
+  }
+
+  .wl-main {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .wl-main > * {
+    display: none;
+    flex: 1;
+    border: 0;
+  }
+
+  [data-turn="prev"] > .wl-main > .wl-prev,
+  [data-turn="code"] > .wl-main > .wl-code-col,
+  [data-turn="info"] > .wl-main > .wl-info {
+    display: flex;
+  }
+
+  .wl-prev {
+    overflow: auto;
+  }
+
+  .wl-prev > .stage {
+    flex: none;
+  }
+
+  .wl-probs {
+    max-height: 110px;
+  }
+}
+
+/* ---------- its versions ---------- */
+.wl-vgrid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+}
+
+.wl-vlist {
+  overflow: auto;
+  border-right: 1px solid var(--line);
+  background: var(--bg-2);
+}
+
+.wl-vlist > .item {
+  align-items: flex-start;
+  width: 100%;
+  padding: 12px 16px;
+}
+
+.wl-vlist > .item > .dot {
+  margin-top: 8px;
+}
+
+.wl-vlist .t,
+.wl-vlist .s {
+  display: block;
+}
+
+.wl-vmain {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 20px;
+}
+
+.wl-cmp {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.wl-cmp > .col {
+  gap: 8px;
+  min-width: 0;
+}
+
+.wl-diff {
+  flex: 1 0 200px;
+  overflow: auto;
+  padding: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-1);
+  font-family: var(--mono);
+  font-size: var(--fs-label);
+  line-height: 20px;
+}
+
+.wl-diff:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.wl-diff > div {
+  width: max-content;
+  min-width: 100%;
+}
+
+.wl-d {
+  display: block;
+  padding: 0 16px 0 8px;
+  color: var(--text-2);
+  white-space: pre;
+}
+
+.wl-d::before {
+  content: "  ";
+}
+
+.wl-d.is-add {
+  background: var(--good-soft);
+  color: var(--text);
+}
+
+.wl-d.is-add::before {
+  content: "+ ";
+  color: var(--good);
+}
+
+.wl-d.is-del {
+  background: var(--bad-soft);
+  color: var(--text);
+}
+
+.wl-d.is-del::before {
+  content: "- ";
+  color: var(--bad);
+}
+
+.wl-d.is-gap {
+  color: var(--text-3);
+}
+
+@container wl-ed (max-width: 900px) {
+  .wl-vgrid {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+}
+
+@container wl-ed (max-width: 760px) {
+  .wl-cmp {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* S-O36: the stage is as big as the place it is given. */
+.stage.wl-fill {
+  aspect-ratio: auto;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}

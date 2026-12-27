@@ -1,0 +1,168 @@
+/* ---------- S-18 Queues (studio/queues-view.tsx) ---------- */
+.qs-lanes .lane {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) 190px;
+  gap: 14px;
+  align-items: center;
+  padding: 12px var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+
+.qs-lanes .lane:last-child {
+  border-bottom: 0;
+}
+
+.qs-lanes .lane-head {
+  background: var(--bg-1);
+}
+
+.qs-lanes .lane b .i {
+  vertical-align: -2px;
+}
+
+/* UX-061: one line a lane. As many waiting chips as fit (queues-view.tsx measures them in the
+   hidden .qs-ruler copy), then "+N waiting"; a long name is cut with "…" and given in full on hover. */
+.qs-lanes .lane-head ~ .lane {
+  min-height: 70px;
+}
+
+.qs-lanes .qs-lane-what {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qs-now-cell {
+  position: relative;
+  min-width: 0;
+}
+
+.qs-lanes :is(.q, .qs-ruler) {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+.qs-lanes .q {
+  overflow: hidden;
+}
+
+.qs-lanes .qs-ruler {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.qs-lanes :is(.q, .qs-ruler) > span {
+  flex: none;
+  max-width: 220px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 24px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qs-lanes :is(.q, .qs-ruler) > span.now {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+.qs-lanes :is(.q, .qs-ruler) > span.qs-status {
+  background: var(--warn-soft);
+  border-color: var(--warn);
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.qs-lanes :is(.q, .qs-ruler) > span.qs-more {
+  background: none;
+  border-style: dashed;
+  color: var(--text-2);
+}
+
+.qs-lanes :is(.q, .qs-ruler) > .qs-tog {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.qs-lanes :is(.q, .qs-ruler) > .qs-sep {
+  display: inline-flex;
+  flex: none;
+  font-weight: inherit;
+  color: var(--text-3);
+}
+
+.qs-lanes .qs-mode {
+  width: 100%;
+}
+
+.qs-lanes .qs-mode > button {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
+
+/* The settings under the lanes: one column of sections, a heading above each card (decision 62). */
+.qs-cards {
+  margin-top: var(--space-6);
+}
+
+.qs-radios {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.qs-gap {
+  width: 190px;
+  flex: none;
+}
+
+.qs-gap .slider {
+  flex: 1;
+  min-width: 0;
+}
+
+.qs-gap .num {
+  min-width: 46px;
+  text-align: right;
+}
+
+.qs-cards .select {
+  flex: none;
+}
+
+.qs-sel-s {
+  width: 90px;
+}
+
+/* The Queues page's middle and long selects, as S-18 draws them, so the row's words keep their room. */
+.qs-sel-m {
+  width: 130px;
+  max-width: 100%;
+}
+
+.qs-sel-l {
+  width: 190px;
+  max-width: 100%;
+}
+
+.qs-problem {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin-bottom: var(--space-3);
+}
+/* ---------- end of S-18 Queues ---------- */

@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Keep chat safe · ShowSteward guides</title>
+  <meta name="description" content="How to set up ShowSteward's chat filters, the family friendly switch, blocked words, shield mode and the panic button.">
+  <link rel="canonical" href="https://showsteward.com/guides/chat-safety/">
+  <meta name="theme-color" content="#150B33">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ShowSteward">
+  <meta property="og:title" content="Keep chat safe · ShowSteward guides">
+  <meta property="og:description" content="How to set up ShowSteward's chat filters, the family friendly switch, blocked words, shield mode and the panic button.">
+  <meta property="og:url" content="https://showsteward.com/guides/chat-safety/">
+  <meta property="og:image" content="https://showsteward.com/img/share/guides.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The ShowSteward director's chair beside the words: guides.">
+  <meta property="og:locale" content="en_GB">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../../img/icon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="../../img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../../img/icon-256.png">
+  <link rel="preload" href="../../fonts/fraunces-latin-full.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../../fonts/instrument-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../styles.css">
+  <script src="../../main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="beam" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="../../">
+      <img src="../../img/icon.svg" width="40" height="40" alt="">
+      <span>ShowSteward</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>
+      <span class="nav-toggle-lines" aria-hidden="true"><span></span><span></span></span> Menu
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Site">
+      <ul role="list">
+        <li><a href="../../features/">Features</a></li>
+        <li><a href="../../mixer/">Mixer</a></li>
+        <li><a href="../../alerts/">Alerts</a></li>
+        <li><a href="../../chat/">Chat</a></li>
+        <li><a href="../../mod-view/">Mod view</a></li>
+        <li><a href="../../viewers/">Viewers</a></li>
+        <li><a href="../../show/">Your show</a></li>
+        <li><a href="../../obs/">OBS and music</a></li>
+        <li><a href="../../automation/">Automation</a></li>
+        <li><a href="../../assistants/">AI</a></li>
+        <li><a href="../../questions/">Questions</a></li>
+        <li class="nav-download"><a href="../../download/">Download</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main" class="page">
+    <div class="page-head">
+      <h1><span class="lead-in">ShowSteward guides</span> Keep chat safe</h1>
+      <p class="lede">Filter swearing and links, block words, and know which button to press when something goes wrong.</p>
+      <nav class="toc" aria-label="On this page">
+        <ul role="list">
+          <li><a href="#family">Make your stream family friendly</a></li>
+          <li><a href="#filters">Choose the filters yourself</a></li>
+          <li><a href="#blocked-words">Block a word or a name</a></li>
+          <li><a href="#shield">Turn on shield mode</a></li>
+          <li><a href="#panic">Set up the panic button</a></li>
+          <li><a href="#press">Press it, then put things back</a></li>
+        </ul>
+      </nav>
+    </div>
+
+    <div class="prose">
+      <h2 id="family">Make your stream family friendly</h2>
+      <p>One switch turns everything on together. You need to be signed in to Twitch.</p>
+      <ol class="steps">
+        <li>Open the Studio with the cog at the bottom left of the dashboard. Under Stream, choose <b>Chat filters</b>.</li>
+        <li>If the page says ShowSteward can't delete messages yet, press <b>Allow on Twitch</b> and approve it.</li>
+        <li>Switch on <b>Family friendly</b>.</li>
+        <li>Under <b>How strict about swearing</b>, choose <b>Strong words</b>, <b>Strong and everyday</b> or <b>Everything, "damn" too</b>. Slurs are caught at every level.</li>
+      </ol>
+      <p>All four filters are now on, swear words are covered on stream, and Twitch's own AutoMod and blocked words are helping. Switch it off and everything goes back to how it was.</p>
+
+      <h2 id="filters">Choose the filters yourself</h2>
+      <ol class="steps">
+        <li>On the same page, switch on the ones you want: <b>Swearing</b>, <b>Links</b>, <b>Capitals</b> or <b>Emote spam</b>. Press <b>Change</b> beside one for its settings, such as the websites viewers may link to.</li>
+        <li>Choose what happens the first time somebody is caught, the second time, and after that. ShowSteward can delete the message, or delete it and time them out. It never bans anyone by itself.</li>
+        <li>Type something under <b>Try a message</b>. It says which filter would catch it. Nothing is sent to your chat.</li>
+      </ol>
+      <p>You and your mods are always left alone. You can leave VIPs and subscribers alone too.</p>
+      <p>When a filter deletes a message, the Chat panel says so. Press <b>Show it</b> to read it, <b>Let them post it</b> to allow it, or <b>Undo time-out</b>. A mod can type <code>!permit</code> and a name to let somebody post a link.</p>
+
+      <h2 id="blocked-words">Block a word or a name</h2>
+      <p>Blocked words are kept on Twitch, so they work even when ShowSteward is closed. Twitch holds a message with one in it until you or a mod allow it.</p>
+      <ol class="steps">
+        <li>On the <b>Chat filters</b> page, find <b>Blocked words</b> and press <b>Open</b>.</li>
+        <li>Type the word or phrase and press <b>Block it</b>. Put a <code>*</code> at the end to catch longer words too: <code>spoil*</code> also catches "spoilers".</li>
+      </ol>
+      <p>The list is covered in case you are on stream. Press <b>Show the words</b> to read it.</p>
+
+      <h2 id="shield">Turn on shield mode</h2>
+      <p>Shield mode is Twitch's own protection for when a lot of trouble arrives at once. What it does is set on Twitch.</p>
+      <ol class="steps">
+        <li>At the top of the dashboard's Chat panel, press <b>Shield</b>. It comes on straight away, and a red bar says <b>Shield mode is on</b>.</li>
+        <li>When things are calm, press <b>Turn off</b> on that bar.</li>
+      </ol>
+
+      <h2 id="panic">Set up the panic button</h2>
+      <p>The panic button does several things in one press, for when something goes badly wrong on stream.</p>
+      <ol class="steps">
+        <li>In the Studio, under Your show, choose <b>Panic button</b>.</li>
+        <li>Look through the steps. To start with, it stops alerts and effects, hides the overlay, mutes the music, switches scene, sets followers-only chat and turns on shield mode. Switch off any you don't want, or press <b>Add a step</b>.</li>
+        <li>Check <b>Scene to switch to</b>. ShowSteward looks for a scene called Be right back. If you don't have one, choose another.</li>
+        <li>Before you go live, with OBS open, press <b>Try it now</b>. Watch OBS change, then press <b>Undo</b>.</li>
+      </ol>
+      <figure class="shot">
+        <div class="frame"><img src="../../img/shots/panic-button-760.webp" srcset="../../img/shots/panic-button-760.webp 760w, ../../img/shots/panic-button-1400.webp 1400w" sizes="(max-width: 48rem) 100vw, 42rem" width="1400" height="900" loading="lazy" decoding="async" alt="The Panic button page in the Studio. It is set off by holding it for 1 second. Six steps, all switched on: Stop alerts and effects, Hide the overlay, The music (mute it), Switch scene (BRB), Followers-only chat, and Turn on shield mode. On the right, Try it now and a preview of what viewers see."></div>
+        <figcaption>The panic button's steps. Development build, sample data.</figcaption>
+      </figure>
+
+      <h2 id="press">Press it, then put things back</h2>
+      <ol class="steps">
+        <li>Hold <b>Panic</b> at the right of the dashboard's top bar for one second. From the keyboard, press Ctrl + Alt + Shift + P twice.</li>
+        <li>The button now says <b>Panic on</b>, and a red bar appears. Press <b>Details</b> to see what was done, or to put one thing back.</li>
+        <li>When you are ready, press <b>Undo</b>. ShowSteward puts back what the panic button changed, and the bar turns green.</li>
+        <li>Alerts that arrived while panic was on have been held. In the Activity panel, press <b>Catch up in one</b> or <b>Play them one by one</b>. If you don't want them, tick <b>Drop everything held</b> before you press Undo.</li>
+      </ol>
+      <p class="note">Undo can't bring back an alert that was stopped part way, and it doesn't undo bans or time-outs.</p>
+      <p>See <a href="../">all guides</a>, or go on to <a href="../mods/">giving your mods the mod view</a> and <a href="../decks/">putting a panic key on a deck</a>.</p>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-wave" aria-hidden="true"><span></span><span></span></div>
+    <div class="foot-inner">
+      <div class="foot-lead">
+        <p class="foot-status"><strong>ShowSteward for Windows and Mac</strong> Coming soon</p>
+        <p class="foot-small">ShowSteward is not released yet. These pages describe its first release.</p>
+      </div>
+      <nav class="foot-links" aria-label="More about ShowSteward">
+        <div>
+          <p class="foot-head">What it does</p>
+          <ul role="list">
+            <li><a href="../../features/">Every feature</a></li>
+            <li><a href="../../alerts/">Alerts</a></li>
+            <li><a href="../../chat/">Chat and commands</a></li>
+            <li><a href="../../mod-view/">The mod view</a></li>
+            <li><a href="../../viewers/">Viewers and games</a></li>
+            <li><a href="../../show/">Running the show</a></li>
+            <li><a href="../../obs/">OBS and music</a></li>
+            <li><a href="../../mixer/">The mixer</a></li>
+            <li><a href="../../automation/">Rules, lights and buttons</a></li>
+            <li><a href="../../assistants/">AI assistants</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Help</p>
+          <ul role="list">
+            <li><a href="../../questions/">Questions</a></li>
+            <li><a href="../../guides/">Guides</a></li>
+            <li><a href="../../report/">Report a problem</a></li>
+            <li><a href="../../whats-new/">What's new</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Small print</p>
+          <ul role="list">
+            <li><a href="../../download/">Download</a></li>
+            <li><a href="../../licence/">Licence</a></li>
+            <li><a href="../../song-licences/">Song and sound licences</a></li>
+            <li><a href="../../privacy/">Privacy</a></li>
+            <li><a href="https://ko-fi.com/comedymonkey" rel="noopener">Ko-fi</a></li>
+          </ul>
+        </div>
+      </nav>
+      <p class="foot-small foot-base">ShowSteward is an independent project by Cortex Mesh Ltd. It is not affiliated with Twitch, OBS, Discord, Philips Hue, Signify, Home Assistant, Elgato, Logitech, Ko-fi, StreamElements, DonorDrive, Streamlabs, Patreon, Fourthwall, Tiltify, Plex, Epidemic Sound, Firebot, Anthropic or any other maker of AI assistants.</p>
+    </div>
+  </footer>
+</body>
+</html>

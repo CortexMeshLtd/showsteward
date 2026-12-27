@@ -1,0 +1,179 @@
+/* The setup wizard (W-01 to W-27): what every page shares. The base classes (.wizard…) are in app.css, where
+   Make a voice, Connect Plex and Use on screen use them too; everything here is under .setup, so those three
+   are not changed. Each group of pages has its own file: setup-flow.css, setup-obs.css, setup-look.css and
+   setup-media.css. */
+
+/* The frame (audit mock-up wizard-frame, decision 62): one column that starts 48 pixels under the title bar on
+   every page, 940 wide (1,080 for a wide table), never centred up and down, with the foot as its last row. */
+.setup > .wizard-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 48px 28px 0;
+}
+.setup .wizard-col {
+  width: 100%;
+  max-width: 940px;
+  min-width: 0;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+}
+.setup .wizard-col.table {
+  max-width: 1080px;
+}
+/* W-01, the one page that is not a step, stays in the middle. */
+.setup .wizard-col.center {
+  margin-block: auto;
+}
+.setup .wizard-card {
+  max-width: none;
+  margin: 0;
+  min-width: 0;
+}
+.setup .wizard-card > h1,
+.setup .wz-head > h1 {
+  margin: 0;
+}
+.setup .wz-head {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.setup .wz-head > h1 {
+  min-width: 0;
+}
+
+/* The foot: 28 pixels under the content, as wide as the column, stuck to the window's bottom only when the page is
+   taller than the window. Back at the left edge, the step in the middle, the buttons at the right edge. */
+.setup .wz-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: 28px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0 20px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-1);
+}
+.setup .wz-start,
+.setup .wz-end {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.setup .wz-end {
+  justify-content: flex-end;
+}
+.setup .wz-mid {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.setup .wz-mid .where {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.setup .wz-why {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 260px;
+  text-align: right;
+  line-height: 1.35;
+}
+.setup .wizard-foot .btn {
+  flex: none;
+}
+/* In a small window or with large text the foot's step marks get shorter before anything is cut off. */
+/* The marks give way long before the words do; their width is set, not taken from their (empty) content, so the
+   middle is not squeezed to fit marks that measure nothing. */
+.setup .steps {
+  flex: 0 100 auto;
+  width: 266px;
+  min-width: 40px;
+  gap: clamp(2px, 0.5vw, 6px);
+}
+.setup .steps i {
+  flex: 0 1 28px;
+  width: auto;
+}
+/* Where the foot is narrow: "2 of 8 · OBS", "3 of 6", "Skip", "Don't bring". */
+@media (max-width: 760px) {
+  .setup > .wizard-main {
+    padding: 24px 20px 0;
+  }
+  .setup .wz-foot {
+    margin-top: 16px;
+    padding: 10px 0 12px;
+  }
+  .setup .wz-long {
+    display: none;
+  }
+  .setup .steps i {
+    flex-basis: 12px;
+  }
+  .setup .wz-why {
+    max-width: 140px;
+  }
+}
+
+/* W-17: a step that did not work. It starts where every step starts, the icon beside the heading. */
+.setup-problem h1 {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.setup-problem h1 svg {
+  flex: none;
+  color: var(--warn);
+}
+.setup-problem-details {
+  width: 100%;
+  text-align: left;
+  gap: 10px;
+}
+
+/* Pages that were drawn in the middle (W-03, W-04, W-05, W-13) start at the left, like every other step, with any big
+   icon beside the heading rather than over it (UX-007): the heading is in the same place on every step. */
+.setup .so-card h1,
+.setup .setup-code-page .setup-welcome {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+}
+.setup .so-card h1 svg,
+.setup .setup-code-page .setup-welcome svg {
+  flex: none;
+}
+.setup .so-live,
+.setup .so-view {
+  align-items: flex-start;
+  text-align: left;
+}
+.setup .so-view .so-help > .btn {
+  align-self: stretch;
+}
+.setup .setup-code-page,
+.setup .setup-plex-code {
+  align-items: flex-start;
+}
+.setup .setup-account {
+  align-self: stretch;
+  max-width: 560px;
+}
+/* W-01, the one page that is not a step, keeps everything in the middle. */
+.setup .wizard-card.center {
+  text-align: center;
+  align-items: center;
+}
+/* W-01's line for someone coming from another app (UX-118). */
+.setup-from-line {
+  margin: 0;
+}

@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rules, lights and buttons · ShowSteward</title>
+  <meta name="description" content="Rules for whatever the built-in features don't cover, timed messages, Philips Hue lights and Home Assistant, web requests and programs, hotkeys, a web deck on your phone, and plugins for Stream Deck and Loupedeck.">
+  <link rel="canonical" href="https://showsteward.com/automation/">
+  <meta name="theme-color" content="#150B33">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ShowSteward">
+  <meta property="og:title" content="Rules, lights and buttons · ShowSteward">
+  <meta property="og:description" content="Rules for whatever the built-in features don't cover, timed messages, Philips Hue lights and Home Assistant, web requests and programs, hotkeys, a web deck on your phone, and plugins for Stream Deck and Loupedeck.">
+  <meta property="og:url" content="https://showsteward.com/automation/">
+  <meta property="og:image" content="https://showsteward.com/img/share/automation.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The ShowSteward director's chair beside the words: rules, lights and buttons.">
+  <meta property="og:locale" content="en_GB">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../img/icon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="../img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../img/icon-256.png">
+  <link rel="preload" href="../fonts/fraunces-latin-full.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../fonts/instrument-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../styles.css">
+  <script src="../main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="beam" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="../">
+      <img src="../img/icon.svg" width="40" height="40" alt="">
+      <span>ShowSteward</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>
+      <span class="nav-toggle-lines" aria-hidden="true"><span></span><span></span></span> Menu
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Site">
+      <ul role="list">
+        <li><a href="../features/">Features</a></li>
+        <li><a href="../mixer/">Mixer</a></li>
+        <li><a href="../alerts/">Alerts</a></li>
+        <li><a href="../chat/">Chat</a></li>
+        <li><a href="../mod-view/">Mod view</a></li>
+        <li><a href="../viewers/">Viewers</a></li>
+        <li><a href="../show/">Your show</a></li>
+        <li><a href="../obs/">OBS and music</a></li>
+        <li><a href="../automation/" aria-current="page">Automation</a></li>
+        <li><a href="../assistants/">AI</a></li>
+        <li><a href="../questions/">Questions</a></li>
+        <li class="nav-download"><a href="../download/">Download</a></li>
+      </ul>
+    </nav>
+  </header>
+
+<main id="main">
+  <header class="cue-head">
+    <div>
+      <p class="cue-call"><span class="tag">Behind the scenes</span> When this happens, do that</p>
+      <h1>Rules, lights and buttons</h1>
+      <p class="lede">Rules for whatever the built-in features don't cover, steps that reach your lights and your other apps, and the buttons to run it all from: hotkeys, your phone, a Stream Deck or a Loupedeck.</p>
+    </div>
+    <dl class="cue-sheet" aria-label="The cue">
+      <div><dt>On stream</dt><dd>Someone raids you with thirty viewers.</dd></div>
+      <div><dt>ShowSteward</dt><dd>Runs your rule: the office lights turn pink, a web request tells your other tools who came, and thirty seconds later the lights go back.</dd></div>
+      <div><dt>Viewers see</dt><dd>The room behind you change colour as the raid lands.</dd></div>
+    </dl>
+  </header>
+
+  <section class="feature split" id="rules" aria-labelledby="rules-title">
+    <div>
+      <h2 id="rules-title">Rules of your own</h2>
+      <p>When nothing built in covers it, a rule does. A rule has triggers (when it runs), checks (only if) and actions (what it does), with waits in between. Above the steps, the rule is written out in a plain sentence, so you can check it says what you meant.</p>
+      <p>Alerts and commands are rules too, so any alert can take an extra check or step, and a command can do anything a rule can.</p>
+      <p><b>Test this rule</b> runs it with sample data and shows each step as it goes. Nothing is sent to Twitch: chat lines go to Activity, and OBS is left alone. Lights, web requests and programs do run for real, so you can see them work.</p>
+    </div>
+    <figure class="shot bleed">
+      <div class="frame"><img src="../img/shots/rule-800.webp" srcset="../img/shots/rule-800.webp 800w, ../img/shots/rule-1600.webp 1600w" sizes="(max-width: 60rem) 100vw, 60vw" width="1600" height="900" loading="lazy" decoding="async" alt="The rule editor on a rule called Shout out raiders. In plain words: when someone raids you, if the number of raiders is 5 or more and the stream is live, send a chat message and shout out the viewer. The trigger and the two checks are on the left, with a Test this rule panel using sample data; the two actions are on the right."></div>
+      <figcaption>A rule that thanks and shouts out raids of five or more. Development build, sample data.</figcaption>
+    </figure>
+  </section>
+
+  <section class="feature" id="triggers" aria-labelledby="triggers-title">
+    <div class="feature-head">
+      <h2 id="triggers-title">What a rule can start on, check and do</h2>
+      <div>
+        <p>Start from a template and the rule opens with its trigger, checks and actions in place: shout out whoever raids, welcome a first-time chatter, post a message on going live, celebrate a big donation, change scene on a reward, or warn chat that an ad is coming and count it down.</p>
+        <p>“First time in your chat” means the first time ever, not the first time tonight. ShowSteward keeps the Twitch ID of everyone it sees chatting in your channel from the day you first connect it, stored locally on your computer, and we have no access to it, and cannot know who chatted before that. <b>Forget who has chatted</b> clears the list.</p>
+      </div>
+    </div>
+    <ul class="points" role="list">
+      <li><b>Viewers</b> A follow, a sub, a resub or gifted subs, a cheer, a Power-up, a raid, a donation, a Ko-fi membership, shop order or commission, a shared watch streak or bits badge, a sub upgraded or paid forward, a mod's anniversary.</li>
+      <li><b>Twitch</b> A reward redeemed, completed or refunded, one of Twitch's own rewards used, a shoutout from another channel, a change of title or category, a Twitch goal starting, moving or ending, a Hype Train, an ad break about to start or ending, and your own raid out.</li>
+      <li><b>Chat and the stream</b> Someone chatting or typing a command, someone banned or timed out, the stream starting or ending, a timer, held alerts caught up in one, the wheel landing, a slots jackpot or a big heist, or you pressing it by hand.</li>
+      <li><b>Checks</b> Whether you are live, the viewer's role, an amount, words in the message, a cooldown, how busy chat has been, the time of day, the OBS scene, the viewer's first message tonight or their first ever. Checks can be grouped: all, any or none.</li>
+      <li><b>On stream and on Twitch</b> Send or pin a chat message, play an animation or a sound, read something aloud, shout out a channel, mark a reward done, start a poll or a prediction, change the title or category, make a clip or a marker, switch shield mode, show or hide a widget.</li>
+      <li><b>OBS and the rest</b> Switch scenes, show, hide or mute a source, <a href="../obs/#obs-actions">work more of OBS</a>, move the running order on, hold or release alerts, play and skip music, change a counter, spin a wheel, and reach your lights and other apps.</li>
+    </ul>
+    <figure class="shot">
+      <div class="frame"><img src="../img/shots/automation-760.webp" srcset="../img/shots/automation-760.webp 760w, ../img/shots/automation-1400.webp 1400w" sizes="(max-width: 82rem) 100vw, 78rem" width="1400" height="900" loading="lazy" decoding="async" alt="The Automation page in the Studio. Timers: a commands reminder every 20 minutes after 15 chat lines, a tip jar every 45 minutes after 30 lines, and a Discord invite that is switched off. Your rules: Shout out raiders and Thank big cheers, both on, with Start from a template and New rule buttons."></div>
+      <figcaption>Timers and rules together on the Automation page. Development build, sample data.</figcaption>
+    </figure>
+  </section>
+
+  <section class="feature" id="timers" aria-labelledby="timers-title">
+    <div class="feature-head">
+      <h2 id="timers-title">Timed messages that wait for a crowd</h2>
+      <div>
+        <p>A timed message posts every so many minutes, but only after enough chat, so it never talks to an empty room. It runs while you are live unless you say otherwise, can also post as the stream starts, and can be sent by hand at any time from <b>Run</b> on the Activity panel.</p>
+        <p>A rule's timer can also run at a time of day on the days you choose, or once at a date and time, by your computer's clock.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature split" id="lights" aria-labelledby="lights-title">
+    <div>
+      <h2 id="lights-title">Your lights and your other apps</h2>
+      <p>A group of steps called Lights and other apps reaches past Twitch and OBS. Each one runs only in a rule or command you made.</p>
+      <p><b>Philips Hue lights</b> through the Hue bridge on your home network. Turn a room, a zone or a single light on or off, set its colour and brightness with a fade, recall a scene you made in the Hue app, or flash it. Then put the lights back as they were after the time you choose.</p>
+      <p><b>Home Assistant</b> for any other smart home. The same light choices for an area or a light, plus any Home Assistant action, with its details. You sign in on your Home Assistant's own page, and it works one way: ShowSteward tells Home Assistant what to do.</p>
+    </div>
+    <figure class="shot bleed">
+      <div class="frame"><img src="../img/shots/lights-760.webp" srcset="../img/shots/lights-760.webp 760w, ../img/shots/lights-1400.webp 1400w" sizes="(max-width: 60rem) 100vw, 60vw" width="1400" height="900" loading="lazy" decoding="async" alt="The Philips Hue lights page in the Studio: the Hue Bridge Upstairs is connected on the home network, with Try your lights and a Flash it button for the Office. Below, what rules can use: three rooms, one zone, eleven lights and four Hue scenes."></div>
+      <figcaption>Philips Hue, connected. Rooms, zones and scenes come from the Hue app. Development build, sample data.</figcaption>
+    </figure>
+  </section>
+
+  <section class="feature" id="web" aria-labelledby="web-title">
+    <div class="feature-head">
+      <h2 id="web-title">Web requests and programs</h2>
+      <div>
+        <p><b>Web request</b> calls an address you give it, for a service ShowSteward does not know about: GET, POST, PUT or DELETE, with headers and a body that can carry the event's details, such as the raider's name. A header can be kept secret, stored locally in your computer's password store, where we have no access to it, so it never lands in an exported file. The first part of the reply can go into a chat message afterwards, as {reply}.</p>
+        <p><b>Run a program</b> starts a program on your computer that you picked, with fixed settings. Numbers from the event, such as an amount, can be passed to it. Nothing a viewer typed ever is, and nothing goes through a command line.</p>
+        <p>A web request, or a Home Assistant scene, script or action, that arrives in a file someone gave you or from an AI assistant does nothing until you have looked at it and pressed <b>Use this step</b>. A program has to be picked on your own computer, so one named in a file arrives without it.</p>
+      </div>
+    </div>
+    <figure class="shot">
+      <div class="frame"><img src="../img/shots/rule-lights-760.webp" srcset="../img/shots/rule-lights-760.webp 760w, ../img/shots/rule-lights-1400.webp 1400w" sizes="(max-width: 82rem) 100vw, 78rem" width="1400" height="900" loading="lazy" decoding="async" alt="A rule called Raid party lights. In plain words: when someone raids you, make the office lights pink at 80% and put them back after 30 seconds, and send a web request. The web request step is open: POST to a local address, a Content-Type header, a body with the raider's name and the number of viewers, give up after 10 seconds, a Test button, and a note that later chat messages can use the reply."></div>
+      <figcaption>Hue lights and a web request in one rule. Development build, sample data.</figcaption>
+    </figure>
+  </section>
+
+  <section class="feature" id="buttons" aria-labelledby="buttons-title">
+    <div class="feature-head">
+      <h2 id="buttons-title">Buttons where your hands are</h2>
+      <div>
+        <p>Everything ShowSteward can do by hand is in one list of actions: alerts, music, scenes, chat modes, polls, the running order, the panic button and the rest. Hotkeys, decks and plugins all pick from that list.</p>
+      </div>
+    </div>
+    <ul class="points" role="list">
+      <li><b>Hotkeys</b> Keys of your own that work while you are in a game or in OBS, the media keys included. If another program has taken a key, ShowSteward says so.</li>
+      <li><b>The web deck</b> A phone, tablet or touch screen on your home network becomes pages of buttons, paired by scanning a code. A tablet also shows chat and events down the side.</li>
+      <li><b>Stream Deck and Loupedeck</b> ShowSteward's own plugins connect by themselves, with nothing to paste, and each deck action is there to drag onto a key.</li>
+      <li><b>Other tools</b> Bitfocus Companion or a script of your own can drive ShowSteward through its remote control interface on this computer, each with its own key.</li>
+    </ul>
+    <figure class="shot">
+      <div class="frame"><img src="../img/shots/deck-editor-800.webp" srcset="../img/shots/deck-editor-800.webp 800w, ../img/shots/deck-editor-1600.webp 1600w" sizes="(max-width: 82rem) 100vw, 78rem" width="1600" height="900" loading="lazy" decoding="async" alt="The deck layout editor. On the left, a searchable list of actions grouped as panic button, running order, warnings and alerts. In the middle, a phone showing the Main page: the next ad and the track now playing above buttons for Pause alerts, Skip alert, Replay alert, Run ad 90s, Snooze ad, Slow mode, Clip, Marker, Shout out raider, Mute music, Next track and Mute mic. On the right, the page's settings."></div>
+      <figcaption>Arranging the web deck's buttons for a phone. Development build, sample data.</figcaption>
+    </figure>
+    <figure class="shot medium">
+      <div class="frame"><img src="../img/shots/web-deck-tablet-760.webp" srcset="../img/shots/web-deck-tablet-760.webp 760w, ../img/shots/web-deck-tablet-1180.webp 1180w" sizes="(max-width: 60rem) 100vw, 56rem" width="1180" height="820" loading="lazy" decoding="async" alt="The web deck on a tablet, while live: 128 viewers, the next ad in 12 minutes 37 seconds and the track now playing across the top. OBS scenes with Live Scene lit as Live now, then buttons for alerts, ads, chat modes, clips, markers and music, two volume sliders, and Hold for panic. Chat is down the right side, read only."></div>
+      <figcaption>The web deck on a tablet, with chat down the side. Development build, sample data.</figcaption>
+    </figure>
+  </section>
+
+  <nav class="next-cue" aria-label="Next page">
+    <a href="../assistants/"><span class="next-label">Stand by for the next cue</span><span class="next-title">AI assistants</span><span class="next-arrow" aria-hidden="true">→</span></a>
+  </nav>
+</main>
+
+  <footer class="foot">
+    <div class="foot-wave" aria-hidden="true"><span></span><span></span></div>
+    <div class="foot-inner">
+      <div class="foot-lead">
+        <p class="foot-status"><strong>ShowSteward for Windows and Mac</strong> Coming soon</p>
+        <p class="foot-small">ShowSteward is not released yet. These pages describe its first release.</p>
+      </div>
+      <nav class="foot-links" aria-label="More about ShowSteward">
+        <div>
+          <p class="foot-head">What it does</p>
+          <ul role="list">
+            <li><a href="../features/">Every feature</a></li>
+            <li><a href="../alerts/">Alerts</a></li>
+            <li><a href="../chat/">Chat and commands</a></li>
+            <li><a href="../mod-view/">The mod view</a></li>
+            <li><a href="../viewers/">Viewers and games</a></li>
+            <li><a href="../show/">Running the show</a></li>
+            <li><a href="../obs/">OBS and music</a></li>
+            <li><a href="../mixer/">The mixer</a></li>
+            <li><a href="../automation/" aria-current="page">Rules, lights and buttons</a></li>
+            <li><a href="../assistants/">AI assistants</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Help</p>
+          <ul role="list">
+            <li><a href="../questions/">Questions</a></li>
+            <li><a href="../guides/">Guides</a></li>
+            <li><a href="../report/">Report a problem</a></li>
+            <li><a href="../whats-new/">What's new</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Small print</p>
+          <ul role="list">
+            <li><a href="../download/">Download</a></li>
+            <li><a href="../licence/">Licence</a></li>
+            <li><a href="../song-licences/">Song and sound licences</a></li>
+            <li><a href="../privacy/">Privacy</a></li>
+            <li><a href="https://ko-fi.com/comedymonkey" rel="noopener">Ko-fi</a></li>
+          </ul>
+        </div>
+      </nav>
+      <p class="foot-small foot-base">ShowSteward is an independent project by Cortex Mesh Ltd. It is not affiliated with Twitch, OBS, Discord, Philips Hue, Signify, Home Assistant, Elgato, Logitech, Ko-fi, StreamElements, DonorDrive, Streamlabs, Patreon, Fourthwall, Tiltify, Plex, Epidemic Sound, Firebot, Anthropic or any other maker of AI assistants.</p>
+    </div>
+  </footer>
+</body>
+</html>

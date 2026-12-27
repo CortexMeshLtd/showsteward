@@ -1,0 +1,817 @@
+/* ---------- Running order on the dashboard (D-41 to D-43, decision record 55), ported from the mock-up's own styles (dashboard.html) ---------- */
+.ro-pick {
+  max-width: 220px;
+}
+
+.ro-pick > .truncate {
+  min-width: 0;
+}
+
+/* The running order's own width decides its narrow form. */
+.ro-panel {
+  container: ro / inline-size;
+}
+
+.ro-now {
+  padding: 14px var(--pad);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 14px;
+  align-items: end;
+}
+
+.ro-now .nm {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.ro-clock {
+  text-align: right;
+}
+
+/* A narrow panel: the clock goes under the part's name, so the name keeps whole words. */
+@container ro (max-width: 300px) {
+  .ro-now {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ro-clock {
+    text-align: left;
+  }
+}
+
+.ro-now .t {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ro-now .progress {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+}
+
+.ro-now.over .t {
+  color: var(--warn);
+}
+
+.ro-now.over .progress > i {
+  background: var(--warn);
+}
+
+.ro-go {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 var(--pad) 14px;
+}
+
+.ro-go.top {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+/* Under Back in a narrow panel, so the next part's name can be read; a long one wraps to a second line rather than
+   being cut short (UX-047). */
+.ro-go .next {
+  flex: 1 1 170px;
+  min-width: 0;
+  height: auto;
+  min-height: 46px;
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-1);
+  justify-content: space-between;
+  font-size: 15px;
+  text-align: left;
+}
+
+.ro-go .next > span {
+  min-width: 0;
+  line-height: 1.35;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.ro-go .back {
+  height: auto;
+  min-height: 46px;
+}
+
+.ro-self {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  align-items: center;
+  padding: 8px var(--pad);
+  border-top: 1px solid var(--line);
+  background: var(--info-soft);
+  font-size: 13px;
+}
+
+.ro-self > .grow {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ro-self.warn {
+  background: var(--warn-soft);
+}
+
+.ro-plan,
+.ro-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ro-list .cmd-menu-wrap {
+  display: flex;
+}
+
+.ro-l {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 8px var(--pad);
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--text);
+  font: 13px var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ro-l:hover {
+  background: var(--bg-3);
+}
+
+.ro-l.still {
+  cursor: default;
+  background: none;
+}
+
+.ro-l:focus-visible {
+  outline-offset: -2px;
+}
+
+.ro-l > .n {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bg-4);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ro-l > .n > .i {
+  width: 12px;
+  height: 12px;
+}
+
+.ro-l > .ro-name {
+  overflow-wrap: anywhere;
+}
+
+.ro-l > .ro-time {
+  grid-column: 3;
+  color: var(--text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ro-l.was {
+  color: var(--text-2);
+}
+
+.ro-l.was > .n {
+  background: var(--good-soft);
+  color: var(--good);
+}
+
+.ro-l.now {
+  background: var(--accent-soft);
+  font-weight: 650;
+}
+
+.ro-l.now > .n {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* Compact mode: one row. */
+.ro-compact {
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+}
+
+.ro-compact > b {
+  min-width: 48px;
+}
+
+.ro-compact > .next {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.ro-compact > .next > span {
+  min-width: 0;
+  line-height: 1.5;
+}
+
+.ro-warn {
+  color: var(--warn);
+}
+
+.ro-question.wide {
+  width: 560px;
+}
+
+.ro-question > .panel {
+  flex: none;
+}
+
+.ro-question > .ro-failed {
+  display: flex;
+  gap: 8px;
+  color: var(--bad);
+  overflow-wrap: anywhere;
+}
+
+.ro-failed > .i {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* ---------- Running order in the Studio (S-37, S-38, decision record 55), ported from the mock-up's own styles (studio.html) ---------- */
+/* Sections, each a heading above its card (decision 62, UX-099); the rows are the shared setting rows. */
+.sw-page .sw-sec {
+  margin-top: var(--space-6);
+}
+
+/* "Skip past the parts" and "Skip past the steps" (UX-037): seen only while it has the focus. */
+/* UX-067: each show card grows to fit its name, on up to two lines, from 200 to 320 px, and the cards wrap. */
+.sw-shows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.sw-shows > .cmd-menu-wrap {
+  display: flex;
+}
+
+.sw-shows > .shw,
+.sw-shows > .cmd-menu-wrap {
+  flex: 0 1 auto;
+  min-width: 200px;
+  max-width: 320px;
+}
+
+.sw-shows > .shw {
+  width: auto;
+}
+
+.shw-name {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.shw {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-2);
+  color: var(--text);
+  font: 13px var(--font);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.shw:hover:not(:disabled) {
+  border-color: var(--line-strong);
+}
+
+.shw.on,
+.shw.on:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.shw.new {
+  border-style: dashed;
+  place-items: center start;
+}
+
+.shw.new .i {
+  vertical-align: -2px;
+}
+
+.shw:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.shw > span {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.shw.on > span {
+  color: var(--text-2);
+}
+
+.sw-show {
+  margin-top: 20px;
+}
+
+/*
+ * UX-067: the parts on the left, at most 1,100 px; Pre-show check, Going live and Hotkeys on the right, in view
+ * while the parts scroll. One column, the side cards after the parts, when the page can't give the parts 640 px.
+ */
+.sw-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1100px) minmax(300px, 380px);
+  gap: var(--space-6);
+  align-items: start;
+  margin-top: var(--space-4);
+}
+
+.sw-order .sw-main > .card:first-child {
+  margin-top: 0;
+}
+
+.sw-side {
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.sw-card > .panel-title {
+  margin-bottom: var(--space-1);
+}
+
+.sw-card > .small.dim {
+  margin-top: var(--space-2);
+}
+
+.sw-check {
+  gap: var(--space-2);
+}
+
+.sw-check > .btn {
+  align-self: flex-start;
+}
+
+/* Beside the parts and with the height for it, the side column stays in view. */
+@media (min-height: 700px) {
+  .sw-side {
+    position: sticky;
+    top: 0;
+  }
+}
+
+@container page (max-width: 983px) {
+  .sw-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sw-side {
+    position: static;
+  }
+}
+
+/* With no show yet, the check's card sits under the first-time card. */
+.sw-first + .sw-check {
+  margin-top: var(--space-4);
+}
+
+.sw-page .card.sw-running,
+.sw-page .card.sw-missing {
+  margin-top: 14px;
+  gap: 10px;
+}
+
+.sw-missing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.sw-missing > .grow {
+  flex: 1 1 240px;
+}
+
+.sw-namebox {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.sw-name {
+  width: 260px;
+  max-width: 100%;
+  font-weight: 650;
+}
+
+.sw-part-name {
+  width: 420px;
+  max-width: 100%;
+  height: 44px;
+  font-size: 22px;
+  font-weight: 650;
+}
+
+.sw-next {
+  max-width: 260px;
+}
+
+.sw-next > .truncate {
+  min-width: 0;
+  line-height: 1.5;
+}
+
+.sw-parts,
+.sw-things {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One set of columns for every part, so the lengths line up beside buttons of different widths. */
+.sw-parts {
+  display: grid;
+  /* The rows' own padding counts as part of the first column. */
+  grid-template-columns: calc(18px + var(--pad)) 22px minmax(0, 1fr) 150px auto;
+  column-gap: 12px;
+}
+
+.sw-parts > li {
+  grid-column: 1 / -1;
+}
+
+.prt {
+  position: relative;
+  display: grid;
+  grid-template-columns: subgrid;
+  row-gap: 12px;
+  align-items: center;
+  padding: 12px var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+
+/* UX-019: the label column is a fixed 240 px and the value column takes the rest, so a long title
+   or message reads in full; every value, and the settings under it, start at the same left edge. */
+.sw-things {
+  container: sw-things / inline-size;
+}
+
+.doit {
+  position: relative;
+  display: grid;
+  grid-template-columns: 18px 20px 240px minmax(250px, 1fr) 30px;
+  gap: 8px 12px;
+  align-items: start;
+  padding: 10px var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+
+.doit > .alerts-grip,
+.doit > .i {
+  margin-top: 9px;
+}
+
+.doit > .doit-what {
+  padding-top: 6px;
+}
+
+.doit > .doit-out {
+  margin-top: 3px;
+}
+
+.prt:last-child,
+.doit:last-child {
+  border-bottom: 0;
+}
+
+/* Where a dragged row lands. */
+:is(.prt, .doit)[data-over]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+}
+
+:is(.prt, .doit)[data-over="above"]::after {
+  top: -1px;
+}
+
+:is(.prt, .doit)[data-over="below"]::after {
+  bottom: -1px;
+}
+
+.prt > .n {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bg-4);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.prt[data-now] > .n {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.sw-part > b {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.prt .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.prt .chip {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.prt .chip > .truncate {
+  min-width: 0;
+}
+
+.prt .len {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.prt .len small {
+  display: block;
+  color: var(--text-3);
+}
+
+.sw-do {
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.doit-what {
+  min-width: 0;
+}
+
+.doit-what > b {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.doit .s {
+  display: block;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.doit .doit-gap,
+.doit-gap {
+  color: var(--warn);
+}
+
+.doit-gap > .i {
+  vertical-align: -2px;
+}
+
+.doit-set {
+  grid-area: 1 / 4;
+  min-width: 0;
+}
+
+/* Beside the thing's name, also with its settings open below. */
+.doit-out {
+  grid-area: 1 / 5;
+}
+
+.doit-set .select,
+.doit-set .input:not(.num) {
+  width: 100%;
+}
+
+.doit-set > .small {
+  display: block;
+  margin-top: 4px;
+}
+
+/* A list (a scene, the music) needs no more than this; text boxes take the whole column. */
+.doit-set > .select {
+  max-width: 360px;
+}
+
+/* Title and category side by side. */
+.doit-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px;
+  gap: 8px;
+}
+
+/* Closed, the fold says what is set; "Settings" keeps the right-hand end. */
+.doit-set > .doit-open {
+  width: 100%;
+  max-width: 360px;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.doit-sum {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.doit-open-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-left: auto;
+}
+
+/* What more there is to set: under the field, at its left edge. */
+.doit-more {
+  grid-column: 4 / 5;
+  gap: 8px;
+  padding: 0 0 4px;
+  min-width: 0;
+}
+
+/* Music's To and Over on one line. */
+.doit-more-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.doit-more-row .re-line-label {
+  width: auto;
+}
+
+/* Each label stays beside its box: the shared 120 px basis is wider than "35 %", which wrapped "To" above it. */
+.doit-more-row > .re-line {
+  flex-wrap: nowrap;
+}
+
+.doit-more-row > .re-line > .re-num {
+  flex: none;
+}
+
+.doit-more-row > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.sw-add {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.sw-add .cmd-menu {
+  width: 340px;
+  max-width: calc(100vw - 60px);
+}
+
+.sw-add .re-menu-wrap {
+  position: static;
+}
+
+.sw-add .re-menu.cols {
+  right: auto;
+  left: 0;
+  width: min(820px, calc(100vw - 290px));
+}
+
+.sw-save:empty {
+  display: none;
+}
+
+.sw-try {
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.sw-tried:empty {
+  display: none;
+}
+
+.sw-tried ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sw-tried li {
+  display: flex;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.sw-tried li > .i {
+  flex: none;
+  margin-top: 2px;
+  color: var(--good);
+}
+
+.sw-tried li.listed > .i {
+  color: var(--text-3);
+}
+
+.sw-tried li.failed > .i {
+  color: var(--warn);
+}
+
+.sw-first > .grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.sw-first .card.pick > b {
+  display: block;
+}
+
+/* Room runs out: the length goes under the name, and a thing's setting under its words. */
+@media (max-width: 900px) {
+  .sw-parts {
+    grid-template-columns: calc(18px + var(--pad)) 22px minmax(0, 1fr) auto;
+  }
+
+  .prt > .len {
+    grid-column: 3;
+    grid-row: 2;
+  }
+
+  .prt .len small {
+    display: inline;
+    margin-left: 6px;
+  }
+}
+
+/* UX-019: a list too narrow for the 240 px label and a 250 px value puts the value, and the
+   settings under it, below the thing's words, at their left edge. Decided by the list's own
+   width, so a side column beside it counts. */
+@container sw-things (max-width: 659.98px) {
+  .doit {
+    grid-template-columns: 18px 20px minmax(0, 1fr) 30px;
+  }
+
+  .doit > .doit-set {
+    grid-area: 2 / 3;
+  }
+
+  .doit > .doit-more {
+    grid-column: 3 / 4;
+  }
+
+  .doit > .doit-out {
+    grid-area: 1 / 4;
+  }
+
+  .doit-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

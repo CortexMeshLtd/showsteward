@@ -1,0 +1,47 @@
+{
+  "name": "@showsteward/protocol",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@showsteward/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./relay": {
+      "@showsteward/source": "./src/relay.ts",
+      "types": "./dist/relay.d.ts",
+      "default": "./dist/relay.js"
+    },
+    "./modview": {
+      "@showsteward/source": "./src/modview.ts",
+      "types": "./dist/modview.d.ts",
+      "default": "./dist/modview.js"
+    },
+    "./widget-look-rules": {
+      "@showsteward/source": "./src/widget-look-rules.ts",
+      "types": "./dist/widget-look-rules.d.ts",
+      "default": "./dist/widget-look-rules.js"
+    },
+    "./theme-page": {
+      "@showsteward/source": "./src/theme-page.ts",
+      "types": "./dist/theme-page.d.ts",
+      "default": "./dist/theme-page.js"
+    },
+    "./look-text": {
+      "@showsteward/source": "./src/look-text.ts",
+      "types": "./dist/look-text.d.ts",
+      "default": "./dist/look-text.js"
+    },
+    "./modview-crypto": {
+      "@showsteward/source": "./src/modview-crypto.ts",
+      "types": "./dist/modview-crypto.d.ts",
+      "default": "./dist/modview-crypto.js"
+    }
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

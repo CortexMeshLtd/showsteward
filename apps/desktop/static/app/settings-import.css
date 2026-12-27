@@ -1,0 +1,860 @@
+/* ---------- Bringing settings across (decision record 39: W-19 to W-25, S-25, S-30, X-17) ----------
+   The wizard's frame (.wizard, .wizard-main, .wizard-card, .wizard-foot) comes from the mock-ups' design
+   system; the rest from the wizard's and Studio's page-local styles for these screens. */
+.wizard {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.wizard-main {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  place-items: start center;
+  padding: 28px;
+}
+.wizard-main:focus {
+  outline: none;
+}
+.wizard-card {
+  width: 100%;
+  max-width: 760px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.wizard-card.wide {
+  max-width: 940px;
+}
+.wizard-card > p.lead {
+  color: var(--text-2);
+  font-size: 15.5px;
+  max-width: 620px;
+}
+.wizard-card h1:focus {
+  outline: none;
+}
+.wizard-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 24px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-0);
+}
+.wizard-foot .where {
+  font-size: 12.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+/* The numbered steps over a several-step page: the settings import and Make a voice. */
+.steprow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.steprow b {
+  color: var(--text);
+}
+.steprow .n {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--bg-4);
+  color: var(--text-2);
+}
+.steprow .done .n {
+  background: var(--good-soft);
+  color: var(--good);
+}
+.steprow .now .n {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.steprow > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.steprow > li + li::before {
+  content: "";
+  width: 18px;
+  height: 1px;
+  background: var(--line-strong);
+  margin-right: 6px;
+}
+
+/* W-19 */
+.from {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.from .card.pick {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  gap: 8px;
+  padding: 16px;
+  font: inherit;
+  color: inherit;
+}
+.from .logo {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 17px;
+  color: #fff;
+}
+.from .si-logo-firebot {
+  background: #b85c24;
+}
+.from .si-logo-v1 {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.from .si-logo-fresh {
+  background: var(--bg-4);
+  color: var(--text-2);
+}
+.si-from-name {
+  display: block;
+  font-size: 16px;
+}
+.from .card.pick > .small {
+  display: block;
+}
+
+/* W-20 */
+.si-rows {
+  padding: 0 var(--pad);
+}
+.readrow {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) minmax(0, 300px);
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  align-items: start;
+}
+.readrow:last-child {
+  border-bottom: 0;
+}
+.readrow b {
+  display: block;
+}
+.readrow .muted {
+  font-size: 12.5px;
+}
+.si-quotes {
+  gap: 8px;
+}
+.si-quotes > .seg {
+  align-self: flex-start;
+}
+.si-drop {
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r);
+  padding: 10px 12px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 12.5px;
+}
+.si-drop .grow {
+  min-width: 0;
+}
+.si-drop .grow > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.si-ok {
+  color: var(--good);
+}
+.si-warn {
+  color: var(--warn);
+}
+.si-bad {
+  color: var(--bad);
+}
+
+/* X-17 */
+.si-problem {
+  gap: 12px;
+  margin: 14px 0;
+}
+.si-problem > h2,
+.si-problem > p {
+  margin: 0;
+}
+.si-or {
+  gap: 8px;
+  background: var(--bg-1);
+}
+.spin {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--accent);
+  animation: si-spin 1s linear infinite;
+  display: inline-block;
+}
+@keyframes si-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .spin {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduce"] .spin {
+  animation: none;
+}
+
+/* W-21 */
+.si-v1-where > span {
+  display: block;
+}
+.si-v1 {
+  gap: 20px;
+  align-items: start;
+}
+.si-settings,
+.si-perms,
+.si-ticks {
+  padding: 4px var(--pad);
+}
+.perm {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.perm:last-child {
+  border-bottom: 0;
+}
+.perm b {
+  display: block;
+}
+.perm span {
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.si-none {
+  padding: 10px 0;
+  margin: 0;
+}
+
+/* W-22 */
+.st {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+button.st {
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  background: none;
+  padding: 4px 6px;
+  cursor: pointer;
+  font-family: inherit;
+}
+button.st:hover,
+button.st.on {
+  border-color: var(--line-strong);
+  background: var(--bg-2);
+}
+.st.ok {
+  color: var(--good);
+}
+.st.chg {
+  color: var(--info);
+}
+.st.no {
+  color: var(--text-3);
+}
+.st.ask {
+  color: var(--warn);
+}
+.si-check-bar {
+  gap: 8px;
+}
+/* One scroll, the page's (UX-014): the list is as tall as it is. */
+.si-list {
+  overflow-x: auto;
+}
+.imp td {
+  vertical-align: top;
+}
+.imp td.why {
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+/* The counts are small buttons that filter the list, with a pressed look when one is on. */
+.si-counts {
+  gap: 8px;
+}
+.si-count {
+  gap: 6px;
+}
+.si-count.ok {
+  color: var(--good);
+}
+.si-count.chg {
+  color: var(--info);
+}
+.si-count.no {
+  color: var(--text-2);
+}
+.si-count.ask {
+  color: var(--warn);
+}
+.si-count.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+/* The check's groups: what needs the streamer first, each with its heading; the rest folded into one line. */
+.si-check {
+  table-layout: fixed;
+}
+.si-check .si-c1 {
+  width: 150px;
+}
+.si-check .si-c2 {
+  width: 42%;
+}
+.si-check tr:not(.si-fold) > td:first-child {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.si-check .si-head th {
+  padding: 10px var(--pad);
+  background: var(--bg-3);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text);
+}
+.si-check .si-head .muted {
+  font-weight: 400;
+}
+.si-check .si-fold td {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.si-check .si-fold .row {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.si-check .si-names {
+  color: var(--text);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .si-check .si-c1 {
+    width: 96px;
+  }
+  .si-check .si-c2 {
+    width: auto;
+  }
+}
+
+/* W-23, S-30: one compact row each (UX-051): the name, yours, theirs, and the choice beside them. */
+.clash {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) minmax(0, 1fr) 330px;
+  gap: 8px 14px;
+  align-items: start;
+  padding: 10px var(--pad);
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+}
+.clash:last-child {
+  border-bottom: 0;
+}
+.si-clash-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 2px;
+}
+.si-clash-name > b {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+/* Narrow: the choice goes under the two sides. */
+@media (max-width: 1000px) {
+  .clash {
+    grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .clash .si-choose {
+    grid-column: 2 / -1;
+    align-items: flex-start;
+  }
+  .clash .si-choose > .small {
+    text-align: left;
+  }
+  .clash .si-newname {
+    align-items: flex-start;
+  }
+}
+@media (max-width: 640px) {
+  .clash {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .clash .si-choose {
+    grid-column: auto;
+  }
+}
+.clash .si-choose {
+  gap: 6px;
+  align-items: flex-end;
+}
+.clash .si-choose > .small {
+  text-align: right;
+}
+.clash .side {
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.clash .side b {
+  display: block;
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.si-newname {
+  gap: 4px;
+  align-items: flex-end;
+}
+.si-newname .row {
+  gap: 6px;
+}
+.si-newname .input {
+  width: 170px;
+  height: 28px;
+}
+.si-newname .input.mono {
+  width: 110px;
+}
+.si-all {
+  gap: 8px 10px;
+  padding: 10px var(--pad);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-2);
+}
+/* S-30's names are held to the wizard's table width (UX-051), so the choice stays near the name. */
+.si-content.si-step-names > * {
+  width: 100%;
+  max-width: 1080px;
+}
+/* S-30's foot: why the main button can't be pressed yet (UX-114). */
+.si-why {
+  max-width: 320px;
+  text-align: right;
+  line-height: 1.35;
+}
+
+/* W-25 */
+.si-done {
+  gap: 20px;
+  align-items: start;
+}
+.tick-list {
+  display: flex;
+  flex-direction: column;
+}
+.tick-list > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.tick-list > div:last-child {
+  border-bottom: 0;
+}
+.tick-list .ok {
+  color: var(--good);
+}
+.tick-list .no {
+  color: var(--text-3);
+}
+
+/* S-30's frame: the content scrolls above a fixed foot. */
+.si-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.si-content > * {
+  flex-shrink: 0;
+}
+.si-content > .content-head {
+  margin-bottom: 0;
+}
+.si-content h1:focus,
+.si-content:focus {
+  outline: none;
+}
+.si-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: 12px 28px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-0);
+  flex: none;
+}
+/* Intermission V1's set-up (decision record 59: W-21, W-22, W-24, W-25, W-27, S-25, S-30, S-49), from the mock-ups' page styles. */
+.si-found {
+  gap: 6px;
+}
+.si-v1-buttons {
+  gap: 6px;
+  align-items: stretch;
+  flex: none;
+}
+.pathline {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  gap: 4px 10px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+/* A long path is cut at its start, so its end shows. */
+.si-path {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+  min-width: 0;
+}
+.si-v1-where .si-path {
+  margin-top: 2px;
+}
+.si-v1-videos .grow > span {
+  display: block;
+}
+.si-v1-videos .si-bad,
+.si-found .si-bad {
+  margin: 4px 0 0;
+}
+.si-inline-warn {
+  display: inline;
+  color: var(--warn);
+  font-weight: 600;
+}
+.made {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.made .card {
+  gap: 6px;
+  padding: 14px;
+}
+.si-v1-commands {
+  gap: 10px;
+}
+.cmdcell {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.thumb.vid {
+  width: 64px;
+  flex: none;
+  background-color: #1a1820;
+  background-image:
+    linear-gradient(45deg, #24212b 25%, transparent 25%, transparent 75%, #24212b 75%),
+    linear-gradient(45deg, #24212b 25%, transparent 25%, transparent 75%, #24212b 75%);
+  background-size: 10px 10px;
+  background-position:
+    0 0,
+    5px 5px;
+  color: #fff;
+}
+.thumb.vid::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 40%;
+  background: linear-gradient(90deg, rgb(161 61 117 / 0.9), rgb(42 167 161 / 0.9));
+}
+.thumb.vid > * {
+  position: relative;
+  z-index: 1;
+}
+.cmdcell .thumb.an {
+  width: 64px;
+}
+.si-nowrap {
+  white-space: nowrap;
+}
+.si-set-fields {
+  gap: 16px;
+  align-items: flex-start;
+}
+.si-set-fields .field {
+  width: 240px;
+}
+.si-v1-alerts .si-col-in {
+  width: 19%;
+}
+.si-try .alerts-stage {
+  width: 100%;
+}
+.v1scenes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.v1scene {
+  gap: 10px;
+  padding: 14px;
+}
+.v1scene > .row.top {
+  align-items: flex-start;
+}
+.v1scene .stage .ph {
+  font-size: 10.5px;
+}
+.si-v1-stage {
+  width: 100%;
+}
+.stage .ph.k-ev {
+  inset: 3px;
+  border-color: rgb(255 255 255 / 0.4);
+  background: none;
+  place-items: start center;
+  padding-top: 15%;
+}
+.stage .ph.k-cmd {
+  left: 3px;
+  right: 3px;
+  bottom: 3px;
+  height: 28%;
+  border-color: #ff7ab8;
+  background: rgb(255 122 184 / 0.22);
+}
+/* Placed where V1's page was (not the whole canvas). */
+.stage .ph.k-ev.si-placed,
+.stage .ph.k-cmd.si-placed {
+  inset: auto;
+  padding-top: 0;
+  place-items: center;
+}
+.stage .ph.k-chat {
+  border-color: #6fd8ee;
+  background: rgb(111 216 238 / 0.22);
+}
+.stage .ph.k-np {
+  border-color: #f6c35c;
+  background: rgb(246 195 92 / 0.22);
+}
+.v1key {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.v1key > div {
+  display: grid;
+  grid-template-columns: 12px 74px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+.v1key b {
+  color: var(--text);
+  font-weight: 600;
+}
+/* the key's small swatches only: a bare .sw here made every colour swatch in the app 12 px (decision 62) */
+.v1key .sw {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1.5px solid;
+  cursor: default;
+}
+.sw.k-ev {
+  border-color: var(--text-3);
+  border-style: dashed;
+}
+.sw.k-cmd {
+  border-color: #ff7ab8;
+  background: rgb(255 122 184 / 0.3);
+}
+.sw.k-chat {
+  border-color: #6fd8ee;
+  background: rgb(111 216 238 / 0.3);
+}
+.sw.k-np {
+  border-color: #f6c35c;
+  background: rgb(246 195 92 / 0.3);
+}
+.si-note-banner {
+  padding: 8px 10px;
+}
+.moves {
+  color: var(--warn);
+}
+.si-obs-choice {
+  gap: 14px;
+  align-items: stretch;
+  max-width: 900px;
+}
+.si-obs-choice > .card.pick {
+  /* .card.pick is a block; these cards stack their parts (W-27-obs). */
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+  cursor: default;
+}
+.si-pick-head {
+  cursor: pointer;
+  border-radius: var(--r);
+}
+.si-pick-head:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.si-theme,
+.si-sources {
+  gap: 10px;
+}
+.si-takeout {
+  gap: 8px;
+}
+.si-accent {
+  color: var(--accent-fg);
+}
+.srclist {
+  display: flex;
+  flex-direction: column;
+}
+.srclist > div {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+}
+.srclist > div:last-child {
+  border-bottom: 0;
+}
+.srclist b {
+  font-weight: 600;
+}
+.srclist span {
+  color: var(--text-2);
+}
+.dialog.si-out {
+  max-width: 820px;
+}
+.outlist {
+  display: flex;
+  flex-direction: column;
+}
+.outlist > div {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+}
+.outlist > div:last-child {
+  border-bottom: 0;
+}
+.outlist span {
+  color: var(--text-2);
+}
+.si-out .banner .grow > span {
+  display: block;
+}
+.si-unplaced,
+.si-v1-shown {
+  padding: 8px 12px;
+}
+/* S-25: the Bring card takes the whole row under the others (UX-113); its reminders put their button under the words. */
+.si-bring {
+  grid-column: 1 / -1;
+}
+.si-unplaced > .grow,
+.si-v1-shown > .grow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+/* W-06: V1's places, before the scene list. */
+.si-setup-places {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 20px;
+  text-align: left;
+}
+.si-setup-places > h4 {
+  margin: 0;
+}
+@media (max-width: 1100px) {
+  .v1scenes,
+  .made {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .v1scenes,
+  .made,
+  .si-obs-choice {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* ---------- end of Bringing settings across ---------- */

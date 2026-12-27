@@ -1,0 +1,1523 @@
+/* ==================================================================================================
+   Music, part E: the library's screens (S-M01 to S-M07, S-M14, S-M15), the player bar, and the pieces
+   in renderer/music/shared.tsx. From docs/v2/mockups/music.html.
+   ================================================================================================== */
+
+/* ---------- cover art ---------- */
+.mus-art {
+  flex: none;
+  aspect-ratio: 1;
+  width: 32px;
+  border-radius: var(--r-sm);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: rgb(255 255 255 / 75%);
+  background: linear-gradient(135deg, #3a2a55, #a13d75);
+}
+
+.mus-art.a2 {
+  background: linear-gradient(135deg, #153a52, #2aa7a1);
+}
+
+.mus-art.a3 {
+  background: linear-gradient(135deg, #513018, #d98a3a);
+}
+
+.mus-art.a4 {
+  background: linear-gradient(135deg, #1e3b2a, #6fbf73);
+}
+
+.mus-art.a5 {
+  background: linear-gradient(135deg, #2a2f5c, #6b7bff);
+}
+
+.mus-art.a6 {
+  background: linear-gradient(135deg, #4a1d2c, #e05a6a);
+}
+
+.mus-art.none {
+  background: var(--bg-3);
+  color: var(--text-3);
+  width: 48px;
+}
+
+.mus-art.fill {
+  width: 100%;
+}
+
+.mus-art.round {
+  border-radius: 50%;
+}
+
+.mus-art.faded {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.mus-art > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ---------- the frame ---------- */
+/* The sidebar, the page and the player bar. Its width decides the sidebar's and the bar's shape (UX-036, UX-086):
+   under 1,000 px the sidebar is a rail (music/frame-shape.ts uses the same line) and the bar compact. */
+.mus-frame {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container: mus-frame / inline-size;
+}
+
+.mus-sidebar > .mus-back {
+  flex: none;
+}
+
+/* The rail: the same icons, each with its tooltip and name, and the counts as small numbers. */
+.mus-sidebar .mus-rail-li {
+  position: relative;
+}
+
+.mus-rail-n {
+  position: absolute;
+  top: -3px;
+  right: calc(-1 * var(--space-1));
+  min-width: 16px;
+  padding: 0 var(--space-1);
+  border-radius: 8px;
+  background: var(--bg-4);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.mus-rail-n.warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+/* The group headings, as a line between the groups. */
+.mus-sidebar > h4.mus-rail-head {
+  width: 28px;
+  height: 1px;
+  margin: var(--space-2) 0;
+  padding: 0;
+  overflow: hidden;
+  color: transparent;
+  background: var(--line);
+}
+
+@container mus-frame (max-width: 999.98px) {
+  .mus-sidebar {
+    width: 56px;
+    padding: var(--space-2) 0;
+    align-items: center;
+    overflow-x: hidden;
+  }
+
+  .mus-sidebar ul {
+    align-items: center;
+  }
+
+  /* Opened by the button at its top: over the page, which does not move. */
+  .mus-sidebar[data-open] {
+    position: relative;
+    z-index: 5;
+    width: var(--sidebar-w);
+    margin-right: calc(56px - var(--sidebar-w));
+    padding: var(--space-3) var(--space-2);
+    align-items: stretch;
+    box-shadow: var(--shadow-pop);
+  }
+
+  .mus-sidebar[data-open] ul {
+    align-items: stretch;
+  }
+}
+
+/* The music pages change shape by the room the content has, not the window's width (UX-095): the sidebar takes its part first. */
+/* Both names: the page frame names .content[data-page] "page" (decision 62), which would otherwise win. */
+.content.mus-content {
+  position: relative;
+  container: mus-content page / inline-size;
+}
+
+/* The words keep room to read; the buttons go under them instead. */
+.mus-head > .grow {
+  flex-basis: 260px;
+}
+
+.mus-head .mus-filter {
+  width: 220px;
+}
+
+.mus-head > :is(.btn, .seg, .search) {
+  flex: none;
+}
+
+.stack-lg > .mus-head {
+  margin-bottom: 0;
+}
+
+.mus-part {
+  margin-bottom: 8px;
+}
+
+.mus-foot {
+  margin-top: 16px;
+}
+
+.mus-under {
+  margin-top: 8px;
+}
+
+.mus-waiting {
+  padding: 24px 0;
+  min-height: 70px;
+}
+
+.mus-fault {
+  padding: 10px var(--pad);
+  color: var(--warn);
+}
+
+.mus-label-gap {
+  margin-left: 12px;
+}
+
+/* Four to a row as drawn, then two, then one: never three and a straggler. */
+.mus-tiles {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.mus-stream {
+  flex-wrap: wrap;
+}
+
+.mus-stream > .grow {
+  flex-basis: 300px;
+}
+
+.mus-stream.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.mus-stream.on > .i {
+  color: var(--accent-fg);
+}
+
+.mus-send {
+  flex: none;
+  cursor: pointer;
+}
+
+/* UX-027: Put it back and Open Audio routing, beside the words, or under them when there is no room. */
+.mus-stream-actions {
+  flex: none;
+  gap: 8px;
+}
+
+/* UX-036: missing files, one line under the banner, with Find them. */
+.mus-missing-line {
+  align-items: center;
+  padding-block: var(--space-2);
+}
+
+.mus-missing-line > .i {
+  margin-top: 0;
+  color: var(--warn);
+}
+
+.mus-missing-line > .grow {
+  min-width: 0;
+}
+
+.mus-missing-line > .grow > b {
+  display: inline;
+}
+
+.mus-list-card {
+  color: inherit;
+  align-items: flex-start;
+}
+
+.mus-list-card:hover {
+  border-color: var(--line-strong);
+  background: var(--bg-3);
+  text-decoration: none;
+}
+
+.mus-list-card b,
+.mus-list-card .small {
+  display: block;
+}
+
+.mus-list-card .chip {
+  margin-top: 4px;
+}
+
+/* ---------- tracks and other rows ---------- */
+.mus-rows {
+  padding: 0;
+}
+
+.mus-rows .item .t,
+.mus-rows .item .s {
+  display: block;
+}
+
+.mus-rows .item .mus-list-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mus-rows .item .mus-list-name > .chip {
+  flex: none;
+}
+
+/* Each row is in an element of its own, so the line under it is on all but the last of those. */
+.mus-rows > [role="listitem"]:last-child > .item,
+.mus-window > .last > .item {
+  border-bottom: 0;
+}
+
+.mus-rows > [role="listitem"]:not(:last-child) > .item,
+.mus-window > :not(.last) > .item {
+  border-bottom: 1px solid var(--line);
+}
+
+/* ---------- a track list: one line per track, in columns that line up (UX-087, UX-094) ----------
+   music/shared.tsx TrackTable and TrackRow; mock-up docs/v2/audit/mockups/music-lists.html. Every cell sits
+   in its own named column, so a list without a column (no ticks, no art) still lines up with its headings.
+   The table's classes set the columns it has; its own width folds them (the container rules below). */
+.mus-table {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mus-table.t-ticks {
+  --mt-tick: 28px;
+}
+
+.mus-table.t-num {
+  --mt-num: 44px;
+}
+
+.mus-table.t-time {
+  --mt-num: 52px;
+}
+
+.mus-table.t-no-art {
+  --mt-art: 0px;
+}
+
+.mus-table.t-no-b {
+  --mt-b: 0px;
+}
+
+.mus-table.t-no-c {
+  --mt-c: 0px;
+}
+
+.mus-table.t-no-src {
+  --mt-src: 0px;
+}
+
+.mus-table.t-no-label {
+  --mt-label: 0px;
+}
+
+.mus-table.t-extra {
+  --mt-extra: 220px;
+}
+
+.mus-rows:has(.mus-track) {
+  container: mus-table / inline-size;
+}
+
+.mus-track,
+.mus-thead {
+  display: grid;
+  grid-template-areas: "tick num art a b c src label extra len end";
+  grid-template-columns:
+    var(--mt-tick, 0px) var(--mt-num, 0px) var(--mt-art, 32px) minmax(0, 4fr) var(--mt-b, minmax(0, 2.6fr)) var(--mt-c, minmax(0, 2.6fr))
+    var(--mt-src, 28px) var(--mt-label, 132px) var(--mt-extra, 0px) 48px 28px;
+  align-items: center;
+  gap: 0;
+  padding: 0 var(--space-3);
+  font-size: var(--fs-nav);
+}
+
+/* One control tall: 36 px in comfortable density, 28 px in compact (UX-087). */
+.mus-track {
+  min-height: var(--ctl);
+}
+
+.mus-track > *,
+.mus-thead > * {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-right: var(--space-2);
+  white-space: nowrap;
+}
+
+.mus-c-tick {
+  grid-area: tick;
+}
+
+.mus-c-num {
+  grid-area: num;
+  position: relative;
+  justify-content: flex-end;
+}
+
+.mus-c-art {
+  grid-area: art;
+  position: relative;
+}
+
+.mus-c-a {
+  grid-area: a;
+}
+
+.mus-c-b {
+  grid-area: b;
+}
+
+.mus-c-c {
+  grid-area: c;
+}
+
+.mus-c-src {
+  grid-area: src;
+  justify-content: center;
+  color: var(--text-3);
+}
+
+.mus-c-label {
+  grid-area: label;
+  gap: var(--space-1);
+}
+
+.mus-c-extra {
+  grid-area: extra;
+  gap: var(--space-2);
+}
+
+.mus-c-len {
+  grid-area: len;
+  justify-content: flex-end;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.mus-c-end {
+  grid-area: end;
+  justify-content: flex-end;
+}
+
+.mus-track > .mus-c-end,
+.mus-thead > .mus-c-end {
+  padding-right: 0;
+}
+
+/* The title, in bold, and under it the second column's words when the list is narrow. */
+.mus-track > .mus-c-a {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.mus-rows .mus-track > .mus-c-a > .t {
+  font-weight: 600;
+}
+
+.mus-rows .mus-track > .mus-c-a > .s {
+  display: none;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.mus-c-b,
+.mus-c-c {
+  color: var(--text-2);
+}
+
+.mus-track.skip :is(.t, .s, .mus-c-b, .mus-c-c) {
+  color: var(--text-3);
+}
+
+.mus-track.ticked:not(.on) {
+  background: var(--bg-3);
+}
+
+.mus-num {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.mus-c-label > .chip {
+  flex: none;
+}
+
+.mus-c-label > .small {
+  min-width: 0;
+}
+
+.mus-c-extra > .mus-c-date {
+  flex: 1 1 auto;
+}
+
+.mus-c-extra > .btn {
+  flex: none;
+}
+
+/* The tick box, the grip and the play button show on hover and focus; a ticked list keeps its boxes. */
+.mus-c-tick > .box {
+  margin: 0;
+}
+
+.mus-track .mus-c-tick > .box {
+  opacity: 0;
+}
+
+.mus-track:hover .mus-c-tick > .box,
+.mus-track:focus-within .mus-c-tick > .box,
+.mus-table:has(.mus-track.ticked) .mus-c-tick > .box {
+  opacity: 1;
+}
+
+.mus-c-num > .mus-grip,
+.mus-c-num > .mus-play-over {
+  position: absolute;
+  top: 50%;
+  right: var(--space-2);
+  margin: 0;
+  transform: translateY(-50%);
+  opacity: 0;
+}
+
+.mus-track:hover .mus-c-num > :is(.mus-grip, .mus-play-over),
+.mus-track:focus-within .mus-c-num > :is(.mus-grip, .mus-play-over) {
+  opacity: 1;
+}
+
+.mus-track:hover .mus-c-num > .mus-num:has(~ :is(.mus-grip, .mus-play-over)),
+.mus-track:focus-within .mus-c-num > .mus-num:has(~ :is(.mus-grip, .mus-play-over)) {
+  opacity: 0;
+}
+
+.mus-play-over {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.mus-c-art > .mus-play-over,
+.mus-c-art > .mus-playing {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  transform: translateY(-50%);
+}
+
+.mus-track:hover .mus-c-art > .mus-play-over,
+.mus-track:focus-within .mus-c-art > .mus-play-over {
+  opacity: 1;
+}
+
+.mus-play-over:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.mus-track .mus-playing {
+  color: var(--accent-fg);
+}
+
+.mus-c-art > .mus-playing {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-sm);
+  background: rgb(0 0 0 / 0.6);
+}
+
+/* The headings, which sort the list where it has no order of its own. */
+.mus-thead {
+  min-height: 32px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.mus-thead > :is(.mus-c-num, .mus-c-len) {
+  justify-content: flex-end;
+}
+
+.mus-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mus-sort:hover {
+  color: var(--text);
+}
+
+.mus-sort:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+/* A row's place while its page is read. */
+.mus-gap-bar {
+  display: block;
+  width: 40%;
+  height: 12px;
+  border-radius: var(--r-sm);
+  background: var(--bg-3);
+}
+
+/* Narrower than about 960 px: the third column (Album) folds away. */
+@container mus-table (max-width: 960px) {
+  .mus-track,
+  .mus-thead {
+    --mt-c: 0px;
+  }
+
+  .mus-track > .mus-c-c,
+  .mus-thead > .mus-c-c {
+    display: none;
+  }
+}
+
+/* Narrower than about 760 px: the second column goes under the title, the label is its icon alone. */
+@container mus-table (max-width: 760px) {
+  .mus-track,
+  .mus-thead {
+    --mt-b: 0px;
+    --mt-c: 0px;
+  }
+
+  .mus-table:not(.t-no-label) :is(.mus-track, .mus-thead) {
+    --mt-label: 36px;
+  }
+
+  .mus-table.t-extra :is(.mus-track, .mus-thead) {
+    --mt-extra: 176px;
+  }
+
+  .mus-window {
+    --mus-row: max(calc(var(--ctl) + 8px), 48px);
+  }
+
+  .mus-track > :is(.mus-c-b, .mus-c-c),
+  .mus-thead > :is(.mus-c-b, .mus-c-c),
+  .mus-c-label > .small,
+  .mus-chip-words {
+    display: none;
+  }
+
+  .mus-thead > .mus-c-label {
+    font-size: 0;
+  }
+
+  .mus-rows .mus-track > .mus-c-a > .s {
+    display: block;
+  }
+}
+
+/* Very narrow: the date an excluded track went goes, Put back stays. */
+@container mus-table (max-width: 480px) {
+  .mus-table.t-extra :is(.mus-track, .mus-thead) {
+    --mt-extra: 104px;
+  }
+
+  .mus-c-extra > .mus-c-date {
+    display: none;
+  }
+}
+
+/* Albums as a list (UX-088): cover, name, artist, tracks, source and the label when it is not the usual. */
+.mus-album-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 4fr) minmax(0, 3fr) 88px 28px 132px;
+  gap: var(--space-2);
+}
+
+.mus-album-row > .t {
+  font-weight: 600;
+}
+
+.mus-album-row > .num {
+  text-align: right;
+}
+
+.mus-album-row > .mus-c-src {
+  grid-area: auto;
+  display: flex;
+}
+
+@container mus-table (max-width: 640px) {
+  .mus-album-row {
+    grid-template-columns: 24px minmax(0, 1fr) 88px 28px auto;
+  }
+
+  .mus-album-row > .muted {
+    display: none;
+  }
+}
+
+.mus-album-list {
+  container: mus-table / inline-size;
+}
+
+/* The list inside a panel (a folder's tracks) is not a card of its own. */
+.mus-in-panel > .mus-rows {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.mus-chip-long {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.mus-chip-lead {
+  flex: none;
+}
+
+.mus-chip-long > .path-text {
+  flex: 0 1 auto;
+}
+
+.is-waiting .mus-art {
+  background: var(--bg-3);
+}
+
+/* ---------- a long list: only the rows in view are there (music/windowed.tsx) ---------- */
+.mus-window {
+  position: relative;
+}
+
+.mus-window > * {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+.mus-window > *:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.mus-window > * > .item {
+  height: 100%;
+  min-height: 0;
+}
+
+/* As tall as a track row is at this density: windowed.tsx reads it, so the rows are placed at that height. */
+.mus-window > .mus-window-probe {
+  top: 0;
+  height: var(--mus-row, var(--ctl));
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.mus-window > .is-dragged {
+  opacity: 0.4;
+}
+
+.mus-window > .is-over {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.mus-window > .is-over.below {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* A second list goes on below it. */
+.mus-window.mus-more-below > .last > .item {
+  border-bottom: 1px solid var(--line);
+}
+
+.mus-grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 28px;
+  margin: 0 -4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-3);
+  cursor: grab;
+}
+
+.mus-grip:disabled {
+  cursor: default;
+}
+
+.mus-grip:hover:enabled {
+  color: var(--text);
+}
+
+/* ---------- walls of covers ---------- */
+.mus-covers {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+}
+
+/* A cover (UX-088): the picture, the name on two lines at most (the whole of it in its tooltip), and one
+   dim line. Its label, only when it is "Do not stream", sits on the picture, so every card is as tall. */
+.mus-cover {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  color: inherit;
+  border-radius: var(--r-sm);
+}
+
+.mus-cover:hover {
+  text-decoration: none;
+}
+
+.mus-cover-art {
+  position: relative;
+  display: block;
+}
+
+.mus-cover:hover > :is(.mus-art, .mus-cover-art > .mus-art) {
+  outline: 2px solid var(--line-strong);
+  outline-offset: 2px;
+}
+
+.mus-cover > .mus-cover-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--fs-nav);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.mus-cover > span:not(.mus-cover-art) {
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  line-height: 16px;
+}
+
+.mus-cover-chip {
+  position: absolute;
+  left: var(--space-2);
+  bottom: var(--space-2);
+  max-width: calc(100% - var(--space-4));
+  display: flex;
+  border-radius: 999px;
+  background: var(--bg-2);
+}
+
+.mus-cover.round {
+  text-align: center;
+}
+
+/* ---------- one album, artist or playlist ---------- */
+.mus-detail-page {
+  gap: var(--space-3);
+}
+
+.mus-detail-page > .crumbs,
+.mus-missing > .crumbs,
+.stack-lg > .crumbs {
+  margin: 0;
+}
+
+/* A music page's crumbs (PageHeader's) sit close above its title, not a whole gap away. */
+.mus-content .stack-lg > .crumbs:has(+ .page-head) {
+  margin-bottom: calc(var(--space-6) * -1 + var(--space-2));
+}
+
+.mus-detail {
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.mus-detail-words {
+  gap: 8px;
+  flex-basis: 320px;
+}
+
+.mus-detail-words > h1,
+.mus-detail-words > .row > h1 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mus-buttons {
+  margin-top: 6px;
+}
+
+.mus-start {
+  width: 300px;
+  cursor: pointer;
+}
+
+.mus-start b,
+.mus-start .small {
+  display: block;
+}
+
+/* A playlist's head is one band (UX-087): a 64 px cover, the crumbs, name and totals beside it, and the
+   buttons and "Use when stream starts" on the same line, which wrap under it only when there is no room. */
+.mus-pl-head {
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
+
+.mus-pl-head > .mus-detail-words {
+  gap: var(--space-1);
+}
+
+.mus-pl-head .crumbs {
+  margin: 0;
+}
+
+.mus-pl-head .mus-buttons {
+  margin-top: 0;
+}
+
+/* Wide enough that its note takes two lines, not three. */
+.mus-pl-head .mus-start {
+  width: 340px;
+  padding: var(--space-2) var(--space-3);
+}
+
+/* A warning that takes one line where there is room: the bold words run on into the rest. */
+.banner.mus-one-line {
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+}
+
+.banner.mus-one-line > p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+}
+
+.banner.mus-one-line > p > b {
+  display: inline;
+  color: var(--text);
+}
+
+/* What can be done with the ticked tracks: above its list, and in view while the list scrolls (UX-094). */
+.mus-ticked {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--accent);
+  border-radius: var(--r);
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-2));
+  min-height: 48px;
+}
+
+/* ---------- the queue (UX-089): two tabs, or from 1,600 px wide Played as a column beside Up next ---------- */
+.mus-queue > .tabs {
+  margin-bottom: var(--space-3);
+}
+
+.mus-q-panel {
+  min-width: 0;
+}
+
+.mus-q-panel:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+  border-radius: var(--r-sm);
+}
+
+/* In tabs, the tab says what the panel is: its heading is there for screen readers. */
+.mus-queue:not(.wide) .mus-q-next > .mus-q-head > h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.mus-now-row {
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  min-height: 40px;
+}
+
+.mus-now-row > .truncate {
+  min-width: 0;
+}
+
+.mus-now-row > .i,
+.mus-now-row > b {
+  flex: none;
+}
+
+/* The time and where it came from stay on one line; the title gives way first. */
+.mus-now-row > .num {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* 1,300 px of queue (a 1,600 px window): both lists, side by side (queue-page.tsx measures it). */
+.mus-queue.wide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+/* In the 420 px column the heading has a line to itself; the note and Copy sit under it, on the right. */
+.mus-queue.wide .mus-q-played > .mus-q-head {
+  flex-wrap: wrap;
+}
+
+.mus-queue.wide .mus-q-played > .mus-q-head > h2 {
+  flex: 1 0 100%;
+}
+
+.mus-found {
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+}
+
+/* ---------- folders ---------- */
+.mus-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 16px;
+  align-items: start;
+}
+
+/* The tree scrolls by itself, so the folder chosen in it stays beside it. */
+.mus-tree {
+  max-height: max(260px, 100vh - 380px);
+  overflow: auto;
+}
+
+/* Folders (S-M02) under 960 px of content (.mus-content is the container): the tree above, up to 45% of the height, and the open folder's tracks under it at full width. After the rules above, so it wins. */
+@container mus-content (max-width: 959.98px) {
+  .mus-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mus-tree {
+    max-height: max(220px, 45vh);
+  }
+}
+
+.mus-tree > * {
+  flex: none;
+}
+
+/* A watched folder's row: its name and where it is (PathText), then how many tracks. */
+.mus-tree > .item > .mus-root-words {
+  min-width: 0;
+}
+
+/* Two lines, about 52 px, whatever the path's length (the mock-up's root row). */
+.mus-tree > .item:has(> .mus-root-words) {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.mus-tree-count {
+  flex: none;
+  white-space: nowrap;
+}
+
+.mus-tree > .item {
+  padding-left: calc(var(--pad) + var(--d, 0) * 20px);
+  cursor: pointer;
+}
+
+.mus-tree > .item .progress {
+  margin-top: 6px;
+}
+
+.mus-arrow {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: 0 -6px 0 -4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.mus-arrow:hover {
+  color: var(--text);
+}
+
+.mus-panel-foot {
+  border-top: 1px solid var(--line);
+}
+
+.mus-panel-foot > .i {
+  vertical-align: -3px;
+}
+
+/* A pane's folder (PathText): as wide as its words; a long path loses its beginning, never the folder's own name. */
+.mus-path {
+  min-width: 180px;
+  flex: 99 1 0;
+}
+
+/* ---------- PathText (shell/path-text.tsx, UX-026): the folder's name, then the path it is in, cut at the start ---------- */
+.path-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.path-text > :is(.path-text-name, .path-text-parent) {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The ellipsis goes at the start: the line runs right to left, and the path inside it left to right. */
+.path-text-parent {
+  direction: rtl;
+  text-align: left;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+
+.path-text-parent > bdi {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.path-text.inline {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.path-text.inline > .path-text-name {
+  flex: 0 1 auto;
+}
+
+.path-text.inline > .path-text-parent {
+  flex: 1 1 0;
+}
+
+/* The folder's own menu hangs over the panel's edge. */
+.mus-over {
+  overflow: visible;
+}
+
+.mus-cant {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- labels ---------- */
+.mus-label-btn {
+  font-family: inherit;
+  cursor: pointer;
+  flex: none;
+}
+
+.mus-label-btn:hover {
+  border-color: currentcolor;
+}
+
+.menu.mus-label-pop {
+  width: 330px;
+  max-width: calc(100vw - 24px);
+}
+
+.menu .mus-label-option {
+  height: auto;
+  padding: 8px 10px;
+  text-align: left;
+}
+
+.menu .mus-label-option :is(b, .small) {
+  display: block;
+}
+
+.menu .mus-label-option > .i.good {
+  color: var(--good);
+}
+
+.menu .mus-label-option > .i.bad {
+  color: var(--bad);
+}
+
+.mus-label-note {
+  padding: 4px 10px 8px;
+}
+
+/* S-M02 "Add a folder": the folder's box takes the room Browse… leaves; a long path scrolls in it. */
+.mus-add-path {
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.mus-add-path > .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mus-choices {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.mus-choices > legend {
+  padding: 0 0 6px;
+  font-size: var(--fs-label);
+  font-weight: var(--fw-strong);
+  color: var(--text-2);
+}
+
+.mus-choice-says {
+  display: block;
+  margin-top: 8px;
+}
+
+.mus-choices > .small {
+  display: block;
+  margin-top: 8px;
+}
+
+.cmd-menu-foot {
+  padding: 6px 10px;
+  max-width: 260px;
+  white-space: normal;
+}
+
+/* ---------- S-M14 and S-M15 ---------- */
+.mus-empty {
+  min-height: 100%;
+  justify-content: center;
+  gap: 20px;
+}
+
+.mus-empty > .empty {
+  padding-bottom: 8px;
+}
+
+.mus-empty > .empty > b {
+  color: var(--text);
+  font-size: var(--fs-lg);
+}
+
+.mus-ways,
+.mus-empty-note {
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.mus-empty-note {
+  text-align: center;
+}
+
+.mus-missing {
+  gap: 16px;
+}
+
+/* In a narrow window its buttons go under the folder's name. */
+.mus-missing .panel-head {
+  padding-block: 7px;
+}
+
+/* ---------- the player bar ---------- */
+/* One height in every state, nothing playing included, so the page above it never moves (UX-086). */
+.mus-bar {
+  flex: none;
+  position: relative;
+  height: 72px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 0 var(--space-5);
+  align-items: center;
+  padding: 0 var(--space-4);
+  background: var(--bg-0);
+  border-top: 1px solid var(--line);
+}
+
+.mus-bar-now {
+  min-width: 0;
+}
+
+.mus-bar-words {
+  min-width: 0;
+}
+
+.mus-bar-title {
+  font-weight: 650;
+}
+
+.mus-bar-by {
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* The source and label as one mark, both in its tooltip. */
+.mus-bar-mark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+}
+
+.mus-bar-mark.good {
+  color: var(--good);
+}
+
+.mus-bar-mark.bad {
+  color: var(--bad);
+}
+
+/* A problem: the warning mark, its words in the tooltip. */
+.mus-bar-problem {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  border-radius: var(--r);
+  color: var(--warn);
+}
+
+.mus-bar-mid {
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.mus-bar-end {
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+}
+
+.mus-bar-does {
+  justify-content: flex-end;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.mus-bar-reach {
+  display: inline-flex;
+  min-width: 0;
+}
+
+.mus-bar-time {
+  display: none;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.mus-bar-volumes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--gap);
+}
+
+/* The compact bar's button for both volumes. */
+.mus-bar-vol {
+  display: none;
+}
+
+.mus-vol-pop {
+  width: 280px;
+}
+
+.mus-vol-sliders {
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+.mus-queue[aria-current="page"] {
+  color: var(--accent-fg);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.mus-queue[aria-current="page"] .dim {
+  color: inherit;
+}
+
+.mus-transport {
+  justify-content: center;
+}
+
+.mus-seek > .slider,
+.mus-volume > .slider {
+  flex: 1;
+  min-width: 40px;
+}
+
+.mus-volume-name {
+  width: 44px;
+  flex: none;
+}
+
+.mus-volume > .num {
+  width: 24px;
+  text-align: right;
+}
+
+/* 1,000 to 1,400 px: the volumes keep their icons and leave their words (each slider is named). */
+@container mus-frame (max-width: 1399.98px) {
+  .mus-bar {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.1fr);
+    gap: 0 var(--space-4);
+    padding: 0 var(--space-3);
+  }
+
+  .mus-bar-volumes .mus-volume-name {
+    display: none;
+  }
+}
+
+/* Under 1,000 px: the title gets the room; the seek line runs along the bar's top edge; Exclude, Queue and the volumes are icons. */
+@container mus-frame (max-width: 999.98px) {
+  .mus-bar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 0 var(--space-3);
+  }
+
+  .mus-bar .mus-transport {
+    gap: var(--space-1);
+  }
+
+  .mus-bar-mid > .mus-seek {
+    position: absolute;
+    top: -8px;
+    left: 0;
+    right: 0;
+    height: 16px;
+  }
+
+  .mus-bar-mid > .mus-seek > span {
+    display: none;
+  }
+
+  .mus-bar-mid > .mus-seek > .slider {
+    height: 16px;
+    margin: 0;
+    min-width: 0;
+  }
+
+  .mus-bar-mid > .mus-seek > .slider::-webkit-slider-thumb {
+    width: 10px;
+    height: 10px;
+    margin-top: -3px;
+  }
+
+  .mus-bar-end {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .mus-bar-time {
+    display: inline;
+  }
+
+  .mus-bar-reach,
+  .mus-bar-volumes {
+    display: none;
+  }
+
+  .mus-bar-vol {
+    display: block;
+  }
+
+  .mus-bar .music-exclude,
+  .mus-bar .mus-queue {
+    width: var(--ctl-sm);
+    padding: 0;
+  }
+
+  /* Their words stay their names. */
+  .mus-bar .music-exclude > span,
+  .mus-queue-words {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* ---------- small windows ---------- */
+@media (max-width: 1180px) {
+  .mus-tiles.cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1040px) {
+  .mus-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .mus-tiles,
+  .mus-tiles.cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

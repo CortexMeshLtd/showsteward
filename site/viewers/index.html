@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Viewers, points and games · ShowSteward</title>
+  <meta name="description" content="A record of everyone in your chat with roles and notes of your own, points in a currency you name, slots, a heist and a duel to spend them on, a wheel to spin, and a quote book.">
+  <link rel="canonical" href="https://showsteward.com/viewers/">
+  <meta name="theme-color" content="#150B33">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ShowSteward">
+  <meta property="og:title" content="Viewers, points and games · ShowSteward">
+  <meta property="og:description" content="A record of everyone in your chat with roles and notes of your own, points in a currency you name, slots, a heist and a duel to spend them on, a wheel to spin, and a quote book.">
+  <meta property="og:url" content="https://showsteward.com/viewers/">
+  <meta property="og:image" content="https://showsteward.com/img/share/viewers.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The ShowSteward director's chair beside the words: viewers, points and games.">
+  <meta property="og:locale" content="en_GB">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../img/icon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="../img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../img/icon-256.png">
+  <link rel="preload" href="../fonts/fraunces-latin-full.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../fonts/instrument-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../styles.css">
+  <script src="../main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="beam" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="../">
+      <img src="../img/icon.svg" width="40" height="40" alt="">
+      <span>ShowSteward</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>
+      <span class="nav-toggle-lines" aria-hidden="true"><span></span><span></span></span> Menu
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Site">
+      <ul role="list">
+        <li><a href="../features/">Features</a></li>
+        <li><a href="../mixer/">Mixer</a></li>
+        <li><a href="../alerts/">Alerts</a></li>
+        <li><a href="../chat/">Chat</a></li>
+        <li><a href="../mod-view/">Mod view</a></li>
+        <li><a href="../viewers/" aria-current="page">Viewers</a></li>
+        <li><a href="../show/">Your show</a></li>
+        <li><a href="../obs/">OBS and music</a></li>
+        <li><a href="../automation/">Automation</a></li>
+        <li><a href="../assistants/">AI</a></li>
+        <li><a href="../questions/">Questions</a></li>
+        <li class="nav-download"><a href="../download/">Download</a></li>
+      </ul>
+    </nav>
+  </header>
+
+<main id="main">
+  <header class="cue-head">
+    <div>
+      <p class="cue-call"><span class="tag">On stream</span> The regulars settle in</p>
+      <h1>Viewers, points and games</h1>
+      <p class="lede">A record of everyone in your chat, points for watching and chatting, games to spend them on, a wheel to spin, giveaways and a quote book, all stored locally on your computer.</p>
+    </div>
+    <dl class="cue-sheet" aria-label="The cue">
+      <div><dt>On stream</dt><dd>A viewer has been watching and chatting for an hour.</dd></div>
+      <div><dt>ShowSteward</dt><dd>Adds the points they earned to their balance, in the currency you named, and notes the hour on their record.</dd></div>
+      <div><dt>Viewers see</dt><dd>Their balance when they ask for it in chat, ready to spend on a game.</dd></div>
+    </dl>
+  </header>
+
+  <section class="feature split" id="records" aria-labelledby="records-title">
+    <div>
+      <h2 id="records-title">A record of everyone in your chat</h2>
+      <p>Everyone Twitch lists in your chat gets a record, the quiet ones included, so you can tell a regular from a newcomer without scrolling back through months of chat. It shows when ShowSteward first saw them and when they were last here, how many of your streams they have been in, how long they have watched and how many messages they have sent. The messages are counted, never kept.</p>
+      <p>A regular is anyone who has chatted in the number of streams you choose. When one comes back after weeks away, a quiet line in Activity says so, with your note.</p>
+      <p>Records live only on your computer, never on stream. Someone seen once, with no note, is forgotten after a year, and any record can be deleted.</p>
+    </div>
+    <figure class="shot bleed">
+      <div class="frame"><img src="../img/shots/viewers-800.webp" srcset="../img/shots/viewers-800.webp 800w, ../img/shots/viewers-1600.webp 1600w" sizes="(max-width: 60rem) 100vw, 60vw" width="1600" height="900" loading="lazy" decoding="async" alt="The Viewers page in the Studio: Tell me when a regular comes back after 4 weeks away, a regular being anyone who chatted in at least 5 streams, and four roles, Friend, Artist, Helper and Old crew. Below, a list of seven viewers with a note, roles, first seen, last here, streams, watch time and messages for each."></div>
+      <figcaption>The Viewers page. Development build, sample data.</figcaption>
+    </figure>
+  </section>
+
+  <section class="feature" id="roles" aria-labelledby="roles-title">
+    <div class="feature-head">
+      <h2 id="roles-title">Roles and notes of your own</h2>
+      <div>
+        <p>Roles are labels you make, such as Friend, Artist or Old crew, with a colour each. Give them from a viewer's card or the list, and pick them in any command's <b>Who can use it</b>, ShowSteward's own included, or a rule's check, so the people you trust can use what mods can.</p>
+        <p>Notes are for you alone: a birthday, the name of their dog, what they are building. They never go on your overlay, into chat or into a support bundle.</p>
+        <p>Three chat commands let viewers look themselves up: <b>!watchtime</b>, <b>!firstseen</b> and <b>!messages</b>. They are off until you switch them on, and never show roles or notes.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="points" aria-labelledby="points-title">
+    <div class="feature-head">
+      <h2 id="points-title">Points in a currency you name</h2>
+      <div>
+        <p>Call your points whatever suits the channel. Viewers earn them only while you are live: every few minutes for watching, a little for chatting, and a bonus for following, subscribing, gifting, cheering, raiding and donating. Subscribers earn faster. You set every amount.</p>
+        <p>In chat, <b>!points</b> shows a balance and <b>!give</b> passes points to someone else. You and your mods can add points, take them away or set a balance outright, and each change is in Activity with who made it. Any command can have a price in points, paid only if it runs.</p>
+        <p>These points are ShowSteward's, kept on your computer, and can't be bought. Twitch's channel points carry on as they are. Coming from Firebot? Balances and watch time come across.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature inset" id="games" aria-labelledby="games-title">
+    <div>
+      <h2 id="games-title">Four games to spend them on</h2>
+      <p><b>Slots</b>, for one viewer at a time to try their luck. <b>A heist</b>, which chat joins as a crew within a minute, each putting in some of their points, while a card on your overlay shows the crew, the countdown and then who got away. <b>A duel</b>, where one viewer challenges another, who accepts or not, and one of them takes the pot. <b>A Coins raffle</b>, free to enter: you or a mod start it with a pot, chat types <b>!join</b> for a few seconds, and the pot is split between several of them.</p>
+      <p>Each game has its own switch, and all four start off. Every line they say in chat can be rewritten. A slots jackpot and a big heist can each play an alert, and a rule can start on them.</p>
+      <p>A leaderboard widget shows the top balances on your overlay, in your overlay theme.</p>
+    </div>
+    <figure class="shot">
+      <div class="frame"><img src="../img/shots/leaderboard-560.webp" srcset="../img/shots/leaderboard-560.webp 560w, ../img/shots/leaderboard-1120.webp 1120w" sizes="(max-width: 60rem) 100vw, 40vw" width="1120" height="913" loading="lazy" decoding="async" alt="The leaderboard on stream: a dark card headed Top coins, listing five viewers from alexplays with 48,210 down to tin_can_tom with 9,880."></div>
+      <figcaption>The leaderboard, captured from the real overlay page. Names and balances are sample data.</figcaption>
+    </figure>
+  </section>
+
+  <section class="feature" id="wheels" aria-labelledby="wheels-title">
+    <div class="feature-head">
+      <h2 id="wheels-title">A wheel to spin</h2>
+      <div>
+        <p>Make a wheel of your own choices: what to build next, a forfeit, the next game. Give a choice more shares to make it more likely. Spin it yourself, or let chat spin it with a command such as <b>!spin</b> or a channel point reward.</p>
+        <p>ShowSteward picks the result before the wheel turns, so every copy of your overlay lands on the same choice. A spin waits for any alert that is playing, and a rule can start when the wheel lands, with what it landed on.</p>
+      </div>
+    </div>
+    <div class="pair">
+      <figure class="shot">
+        <div class="frame"><img src="../img/shots/wheels-760.webp" srcset="../img/shots/wheels-760.webp 760w, ../img/shots/wheels-1400.webp 1400w" sizes="(max-width: 40rem) 100vw, 45vw" width="1400" height="900" loading="lazy" decoding="async" alt="A wheel called What do we build next? in the Studio, with six choices from A castle to A tiny house, Chat's choice given two shares, a preview of the wheel, a Spin on stream button, and who can spin it: you always, and chat with !spin once in 5 minutes."></div>
+        <figcaption>Making a wheel. Development build, sample data.</figcaption>
+      </figure>
+      <figure class="shot">
+        <div class="frame"><img src="../img/shots/wheel-stream-760.webp" srcset="../img/shots/wheel-stream-760.webp 760w, ../img/shots/wheel-stream-1400.webp 1400w" sizes="(max-width: 40rem) 100vw, 45vw" width="1400" height="1000" loading="lazy" decoding="async" alt="A wheel of forfeits on stream, landed, with the choice it landed on in a label beneath it."></div>
+        <figcaption>The wheel on stream, captured from the real overlay page.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="feature" id="giveaways" aria-labelledby="giveaways-title">
+    <div class="feature-head">
+      <h2 id="giveaways-title">Giveaways with equal odds</h2>
+      <div>
+        <p>Save a giveaway with its prize and how the winner gets it, and run it again whenever you like. Viewers enter with <b>!join</b>, a channel point reward ShowSteward makes for you, or a word anywhere in a message, once each. Entering can cost a flat price in your points, or nothing. Everyone who can enter has the same chance: subscribers get no extra, and who can enter depends only on free things, such as following, how old their account is or how long they have watched. You, your bot and known bots never enter.</p>
+        <p>A card on your overlay shows the prize, how to enter, the count and the time left, then shuffles the names and lands on the winner. With 50 or fewer entries the names can spin on your wheel instead. ShowSteward draws the winner itself, never the overlay page. Give the winner a time to answer in chat, then press Accept or Draw again; draw several winners one at a time or all at once, or pick someone from everyone in chat with no entering at all.</p>
+        <p>Your mods can open, close and draw with <b>!giveaway</b> in chat, or run the whole thing from the mod view. Cancelling gives back every price and refunds every redemption. The opening line already has Twitch's promotion wording, and you can rewrite every line. Each giveaway's History, with who entered for the last 20, and the CSV of entrants and winners are stored locally on your computer, and we have no access to them. Never entries for Bits, money or subs.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="quotes" aria-labelledby="quotes-title">
+    <div class="feature-head">
+      <h2 id="quotes-title">The quote book</h2>
+      <div>
+        <p>When you say something chat will not let you forget, a mod types <b>!quote add</b> with the words, and it goes in the book with the game you are playing and the date. Add <b>@name</b> when someone else said it.</p>
+        <p><b>!quote</b> brings back one at random, <b>!quote 17</b> that number, <b>!quote</b> with a word one that has the word in it or was said by them, and <b>!quote last</b> the newest. Quotes go to chat only.</p>
+        <p>You choose who may add quotes. Changing and deleting happen in the Studio, where you can search the book, close the gaps in the numbers and save it all as a CSV file. Quotes brought across from Firebot keep their numbers.</p>
+      </div>
+    </div>
+    <figure class="shot">
+      <div class="frame"><img src="../img/shots/quotes-760.webp" srcset="../img/shots/quotes-760.webp 760w, ../img/shots/quotes-1400.webp 1400w" sizes="(max-width: 82rem) 100vw, 78rem" width="1400" height="900" loading="lazy" decoding="async" alt="The Quotes page in the Studio: eight numbered quotes with who said each, the game and the date, a search box, Save as CSV and Add a quote. Below, what each command does in chat: !quote, !quote 17, !quote castle, !quote last and !quote add."></div>
+      <figcaption>The quote book. Development build, sample data.</figcaption>
+    </figure>
+  </section>
+
+  <nav class="next-cue" aria-label="Next page">
+    <a href="../show/"><span class="next-label">Stand by for the next cue</span><span class="next-title">Running the show</span><span class="next-arrow" aria-hidden="true">→</span></a>
+  </nav>
+</main>
+
+  <footer class="foot">
+    <div class="foot-wave" aria-hidden="true"><span></span><span></span></div>
+    <div class="foot-inner">
+      <div class="foot-lead">
+        <p class="foot-status"><strong>ShowSteward for Windows and Mac</strong> Coming soon</p>
+        <p class="foot-small">ShowSteward is not released yet. These pages describe its first release.</p>
+      </div>
+      <nav class="foot-links" aria-label="More about ShowSteward">
+        <div>
+          <p class="foot-head">What it does</p>
+          <ul role="list">
+            <li><a href="../features/">Every feature</a></li>
+            <li><a href="../alerts/">Alerts</a></li>
+            <li><a href="../chat/">Chat and commands</a></li>
+            <li><a href="../mod-view/">The mod view</a></li>
+            <li><a href="../viewers/" aria-current="page">Viewers and games</a></li>
+            <li><a href="../show/">Running the show</a></li>
+            <li><a href="../obs/">OBS and music</a></li>
+            <li><a href="../mixer/">The mixer</a></li>
+            <li><a href="../automation/">Rules, lights and buttons</a></li>
+            <li><a href="../assistants/">AI assistants</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Help</p>
+          <ul role="list">
+            <li><a href="../questions/">Questions</a></li>
+            <li><a href="../guides/">Guides</a></li>
+            <li><a href="../report/">Report a problem</a></li>
+            <li><a href="../whats-new/">What's new</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Small print</p>
+          <ul role="list">
+            <li><a href="../download/">Download</a></li>
+            <li><a href="../licence/">Licence</a></li>
+            <li><a href="../song-licences/">Song and sound licences</a></li>
+            <li><a href="../privacy/">Privacy</a></li>
+            <li><a href="https://ko-fi.com/comedymonkey" rel="noopener">Ko-fi</a></li>
+          </ul>
+        </div>
+      </nav>
+      <p class="foot-small foot-base">ShowSteward is an independent project by Cortex Mesh Ltd. It is not affiliated with Twitch, OBS, Discord, Philips Hue, Signify, Home Assistant, Elgato, Logitech, Ko-fi, StreamElements, DonorDrive, Streamlabs, Patreon, Fourthwall, Tiltify, Plex, Epidemic Sound, Firebot, Anthropic or any other maker of AI assistants.</p>
+    </div>
+  </footer>
+</body>
+</html>

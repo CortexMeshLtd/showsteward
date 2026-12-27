@@ -1,0 +1,661 @@
+/* ---------- Chat panel: AutoMod's held messages (D-29), pinned message and chat highlight (D-30) ---------- */
+
+.chat-line.amod {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  background: var(--warn-soft);
+  box-shadow: inset 2px 0 0 var(--warn);
+}
+
+.chat-line.amod:hover,
+.chat-line.amod.has-menu:focus-visible {
+  background: var(--warn-soft);
+}
+
+.chat-why {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+  color: var(--warn);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.chat-dimmed {
+  color: var(--text-3);
+  --text: var(--text-3);
+  --text-2: var(--text-3);
+}
+
+.chat-dimmed img {
+  opacity: 0.6;
+}
+
+.chat-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.chat-held-failure {
+  color: var(--bad);
+}
+
+.chat-line.sys {
+  color: var(--text-3);
+  font-style: italic;
+}
+
+.chat-line.sys .chat-dimmed {
+  margin-top: 2px;
+  font-style: normal;
+}
+
+.chat-link {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--info);
+  font: inherit;
+  font-style: normal;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 24 px to press (UX-102) in a line of 21: no line of chat is taller for having one. */
+.chat-link::before {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  height: max(100%, var(--target-min));
+  transform: translateY(-50%);
+}
+
+.chat-link:hover {
+  text-decoration: underline;
+}
+
+/* D-40: what the chat filters took out, in chat and on Activity's lines. */
+.chat-link[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+  text-decoration: none;
+}
+
+.chat-caught-acts {
+  font-style: normal;
+}
+
+.chat-note + .chat-caught-acts {
+  margin-left: 4px;
+}
+
+/* The dot stays with the button after it; a long site's name wraps. */
+.chat-caught-act {
+  white-space: nowrap;
+}
+
+.chat-caught-act .chat-link {
+  max-width: calc(100% - 1.5em);
+  white-space: normal;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.chat-fold-list {
+  margin-top: 4px;
+  font-style: normal;
+}
+
+.chat-fold-item {
+  padding: 3px 0;
+  color: var(--text);
+}
+
+.chat-fold-item:focus {
+  outline: none;
+}
+
+.ev-caught {
+  margin-top: 2px;
+}
+
+.ev-caught-said {
+  margin-top: 2px;
+  color: var(--text-3);
+}
+
+.menu .hint {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.chat-line.shown {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.chat-onair {
+  margin-left: 6px;
+  color: var(--accent-fg);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.chat-onair > .i {
+  vertical-align: -2px;
+}
+
+.chat-pinbar {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 8px 8px var(--pad);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-1);
+  font-size: 13px;
+}
+
+.chat-pinbar > .i {
+  margin-top: 2px;
+  color: var(--accent-fg);
+}
+
+.chat-pinned-words > .badge {
+  margin-right: 4px;
+}
+
+.chat-automod-ask {
+  margin: 8px var(--pad);
+}
+
+.chat-onstream {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px var(--pad);
+  border-top: 1px solid var(--line);
+  background: var(--accent-soft);
+  font-size: 12.5px;
+}
+
+.chat-onstream > .i {
+  color: var(--accent-fg);
+}
+
+.chat-hides-in {
+  white-space: nowrap;
+}
+
+.chat-onstream-wrap > .banner,
+.chat-onstream-wrap > .chat-placed {
+  margin: 8px var(--pad);
+}
+
+.chat-placed {
+  gap: 10px;
+  background: var(--bg-4);
+}
+
+.chat-placed > .i.good {
+  color: var(--good);
+}
+
+/* ---------- S-O13 chat highlight settings, and its card in the preview (O-11) ---------- */
+
+.ovs-hl-now {
+  margin-bottom: 16px;
+}
+
+.ovs-spot {
+  display: block;
+  flex: none;
+  width: 128px;
+}
+
+.ovs-spot-box {
+  position: absolute;
+  border: 1.5px dashed rgba(255, 255, 255, 0.35);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.ovs-spot-box.is-this {
+  border: 1.5px solid var(--accent);
+  background: var(--accent-soft);
+}
+
+.ovs-hl {
+  --ovs-hl-size: 3.4cqw;
+  position: absolute;
+  left: 6%;
+  bottom: 12%;
+  width: fit-content;
+  max-width: 80%;
+  padding: 1.3cqw 2cqw 1.5cqw;
+  border-radius: 1.2cqw;
+  font-size: var(--ovs-hl-size);
+  line-height: 1.35;
+}
+
+.ovs-hl.is-sample {
+  opacity: 0.55;
+}
+
+.ovs-hl.is-long {
+  max-width: 88%;
+}
+
+.ovs-hl.is-long .ovs-hl-msg {
+  font-size: 0.77em;
+}
+
+.ovs-hl-who {
+  display: flex;
+  align-items: center;
+  gap: 0.6cqw;
+  font-size: 0.77em;
+  font-weight: 800;
+}
+
+.ovs-hl-who .i {
+  width: 1.1em;
+  height: 1.1em;
+}
+
+.ovs-hl-who .badge {
+  padding: 0.15cqw 0.6cqw;
+  border-radius: 0.5cqw;
+  font-size: 0.6em;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.ovs-hl-msg {
+  margin-top: 0.5cqw;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ovs[data-ovs-theme="marquee"] .ovs-hl {
+  background: linear-gradient(180deg, rgba(32, 12, 34, 0.95), rgba(16, 7, 19, 0.95));
+  border: 0.2cqw solid var(--ovs-ac);
+  box-shadow: 0 0 2.4cqw color-mix(in srgb, var(--ovs-ac) 45%, transparent);
+  color: #fff;
+}
+
+.ovs[data-ovs-theme="marquee"] .ovs-hl-who b {
+  color: color-mix(in srgb, var(--ovs-ac) 70%, #fff);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ovs[data-ovs-theme="marquee"] .ovs-hl-who .i {
+  color: var(--ovs-ac2);
+}
+
+.ovs[data-ovs-theme="clean"] .ovs-hl {
+  padding: 0.4cqw 0 0.4cqw 1.6cqw;
+  border-left: 0.35cqw solid var(--ovs-ac);
+  border-radius: 0;
+  color: #fff;
+  text-shadow:
+    0 0.2cqw 0.5cqw rgba(0, 0, 0, 0.9),
+    0 0 1.6cqw rgba(0, 0, 0, 0.6);
+}
+
+.ovs[data-ovs-theme="clean"] .ovs-hl-who b {
+  color: var(--ovs-ac);
+}
+
+.ovs[data-ovs-theme="neon"] .ovs-hl {
+  background: rgba(6, 4, 24, 0.82);
+  border: 0.3cqw solid var(--ovs-ac);
+  border-radius: 0.3cqw;
+  box-shadow:
+    0 0 1.6cqw var(--ovs-ac),
+    inset 0 0 1.4cqw color-mix(in srgb, var(--ovs-ac) 35%, transparent);
+  color: #fff;
+  font-style: italic;
+}
+
+.ovs[data-ovs-theme="neon"] .ovs-hl-who b {
+  color: var(--ovs-ac);
+  text-shadow: 0 0 0.8cqw var(--ovs-ac);
+  text-transform: uppercase;
+}
+
+.ovs[data-ovs-theme="neon"] .ovs-hl-who .i {
+  color: var(--ovs-ac2);
+}
+
+.ovs[data-ovs-theme="cosy"] .ovs-hl {
+  background: #fff4ea;
+  color: #5a4636;
+  border-radius: 2.4cqw 2.4cqw 2.4cqw 0.6cqw;
+  box-shadow:
+    0 0.55cqw 0 #f0cdb0,
+    0 1.4cqw 2.4cqw rgba(50, 25, 15, 0.28);
+  outline: 0.22cqw dashed #ecc3a8;
+  outline-offset: -0.9cqw;
+}
+
+.ovs[data-ovs-theme="cosy"] .ovs-hl-who :is(b, .i) {
+  color: var(--ovs-ac);
+}
+
+/* Decision record 38: stream info and Twitch goals */
+/* D-23 Stream info (status/stream-info-dialog.tsx) */
+.si-form {
+  gap: 14px;
+}
+.si-category {
+  position: relative;
+}
+.si-results {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--bg-1);
+}
+.si-results li {
+  padding: 2px 0;
+}
+.si-result {
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.si-result:hover,
+.si-result:focus-visible {
+  background: var(--bg-3);
+}
+.si-tag-in {
+  width: 160px;
+}
+/* UX-048: the title box shows three lines and grows to five as the title gets longer. */
+textarea.input.si-title-box {
+  field-sizing: content;
+  resize: none;
+  min-height: calc(3lh + var(--space-4) + 2px);
+  max-height: calc(5lh + var(--space-4) + 2px);
+  overflow-y: auto;
+}
+.si-over,
+.field .help.si-over {
+  color: var(--bad);
+}
+.si-branded {
+  padding: 8px 10px;
+}
+.si-labels .check {
+  font-size: 13px;
+}
+.si-labels .si-locked {
+  grid-column: 1 / -1;
+  color: var(--text-2);
+  cursor: default;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* S-O16 goal bar following Twitch (overlays/twitch-goal-settings.tsx) */
+.card.ovs-follows {
+  padding: 12px var(--pad);
+  margin-bottom: 14px;
+}
+.ovs-follows h2 {
+  margin-bottom: var(--space-2);
+}
+.ovs-src-pick {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.ovs-src-pick .card {
+  padding: 12px 14px;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+.ovs-src-pick .card.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.ovs-src-pick .card b {
+  display: block;
+  font-size: 13.5px;
+}
+.ovs-src-pick .card .col {
+  gap: 2px;
+}
+.ovs-src-pick .card span span {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.ovs-twitch-goal {
+  gap: 14px;
+}
+.card.ovs-goal-now {
+  padding: 14px var(--pad);
+}
+.ovs-goal-now .row {
+  margin-bottom: 8px;
+}
+.select.ovs-pick {
+  width: 220px;
+}
+.ovs-goal-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1cqw;
+}
+.ovs-state-note {
+  position: absolute;
+  right: 1.2cqw;
+  top: 1.2cqw;
+  z-index: 5;
+  font: 600 11px var(--font);
+  color: var(--info-ink);
+  background: var(--info);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+@media (max-width: 760px) {
+  .ovs-src-pick {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* ---------- end of decision record 38: stream info and Twitch goals ---------- */
+
+/* Decision record 38: built-in commands (S-12 "Built in", S-29). Sizes are the mock-up's. */
+/* a section of the Commands page (.sec, UX-099): its heading at the page's left edge, like the table above */
+.bi-section {
+  margin-top: var(--space-6);
+}
+
+.bi-intro {
+  margin: 0;
+}
+
+.bi-table .bi-who {
+  width: 150px;
+}
+
+.bi-clashes {
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.bi-tabs {
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+/* S-29-lookups: "About themselves" and its three tabs stay together. */
+.bi-tabs-about {
+  gap: var(--space-3);
+  flex-wrap: nowrap;
+}
+
+.bi-tabs-label {
+  white-space: nowrap;
+}
+
+.bi-never {
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+/* ---------- the streamer's own viewer roles (decision record 63): S-13-roles, S-17-roles ---------- */
+/* Each role's colour, as each theme sets it (lesson 183). */
+:root {
+  --own-role-teal: #2aa7a1;
+  --own-role-blue: #6b7bff;
+  --own-role-purple: #a77bdb;
+  --own-role-green: #6fbf73;
+  --own-role-orange: #d98a3a;
+  --own-role-red: #e05a6a;
+  --own-role-cyan: #6fd8ee;
+  --own-role-grey: #857e92;
+}
+
+[data-theme="light"] {
+  --own-role-teal: #1d7f7a;
+  --own-role-blue: #4352d6;
+  --own-role-purple: #7d4fb5;
+  --own-role-green: #3f8c45;
+  --own-role-orange: #b0661f;
+  --own-role-red: #c23a4b;
+  --own-role-cyan: #1f8aa3;
+  --own-role-grey: #6a6376;
+}
+
+/* "Or anyone with": under the Who can use it buttons the roles wrap, and the buttons keep their row. */
+.own-roles {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) 0;
+}
+
+.own-roles-label {
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+/* With Everyone: the note may wrap, so it never widens the column past the five buttons. */
+.own-roles-note {
+  white-space: normal;
+}
+
+.own-role-chip {
+  gap: var(--space-1);
+  font-weight: var(--fw-strong);
+}
+
+.own-role-dot {
+  width: var(--space-2);
+  height: var(--space-2);
+  flex: none;
+  border-radius: 50%;
+}
+
+.bi-editor .sect > .panel {
+  margin: 4px 0 14px;
+}
+
+.bi-marker-setting {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.bi-refusal {
+  gap: 6px;
+}
+
+.bi-editor .chat-line.sys {
+  color: var(--text-3);
+  font-style: italic;
+}
+
+/* a label inside the card: an h3 under the side column's h2, drawn as the plain h4 label */
+.bi-refusal h3 {
+  font-size: var(--fs-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+}
+
+.bi-refusal-line {
+  padding: 0;
+}
+
+/* Decision record 38: rule editor (S-17-triggers, S-17-actions) */
+/* "Add a trigger" and "Add an action" open in three columns, as the mock-ups lay them out. */
+.re-menu.cols {
+  padding: calc(var(--space-1) * 1.5);
+  width: min(820px, calc(100vw - 120px));
+  max-height: min(560px, 70vh);
+}
+
+/* The three columns sit under the search box (decision 62, UX-120). */
+.re-menu.cols .re-menu-cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 var(--space-3);
+}
+
+.re-menu.cols .re-menu-col {
+  min-width: 0;
+}
+
+.re-actions .re-menu.cols {
+  width: min(820px, calc(100vw - 120px));
+  left: auto;
+  right: 0;
+}
+
+/* Centred under the triggers, the menu would run off the window: it starts at the column's edge. */
+.re-col:not(.re-actions) > .re-menu-wrap > .re-menu.cols {
+  left: 0;
+}
+
+.re-menu .tag.re-new {
+  flex: none;
+  margin-left: auto;
+  padding-left: 8px;
+  font: 600 10px var(--mono);
+  color: var(--warn);
+}
+
+/* A long entry wraps beside its New tag rather than running under it. */
+.re-menu.cols .cmd-menu-item > .grow {
+  min-width: 0;
+  white-space: normal;
+}
+
+.re-gives {
+  gap: 6px;
+}

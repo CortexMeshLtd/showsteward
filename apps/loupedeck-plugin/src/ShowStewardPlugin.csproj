@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The ShowSteward plugin for Loupedeck devices and the MX Creative Console (decision 43).
+
+    Unlike Logitech's template, this project has no PostBuild target: it never writes a .link file
+    into %LOCALAPPDATA%\Logi\LogiPluginService\Plugins\ and never asks the Logi Plugin Service to
+    reload, so building cannot change the Loupedeck software on this computer. The build puts the
+    plugin's folder in ../build/plugin/, and scripts/build.mjs packs it into an .lplug4 file that is
+    installed by double-clicking it.
+  -->
+
+  <PropertyGroup>
+    <RootNamespace>Loupedeck.ShowStewardPlugin</RootNamespace>
+    <AssemblyName>ShowStewardPlugin</AssemblyName>
+    <Version>1.4.0</Version>
+    <Company>Cortex Mesh Ltd</Company>
+    <Product>ShowSteward plugin for Loupedeck</Product>
+    <Copyright>Copyright © 2026 Cortex Mesh Ltd</Copyright>
+    <DebugType>embedded</DebugType>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <PluginPackageDir>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\build\plugin\'))</PluginPackageDir>
+    <OutputPath>$(PluginPackageDir)bin\</OutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Supplied by the Logi Plugin Service at run time: compile against it, never copy it. -->
+    <Reference Include="PluginApi">
+      <HintPath>$(PluginApiDir)PluginApi.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="package\**\*" />
+  </ItemGroup>
+
+  <!-- The package's metadata (LoupedeckPackage.yaml, the icon) goes next to bin/. -->
+  <Target Name="CopyPluginPackageFiles" AfterTargets="Build">
+    <ItemGroup>
+      <PluginPackageFiles Include="package\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(PluginPackageFiles)" DestinationFolder="$(PluginPackageDir)%(RecursiveDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="RemovePluginPackageFolder" AfterTargets="Clean">
+    <RemoveDir Directories="$(PluginPackageDir)" />
+  </Target>
+
+</Project>

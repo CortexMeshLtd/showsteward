@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Backups, moving computer and updates · ShowSteward guides</title>
+  <meta name="description" content="How ShowSteward backs up your settings, how to restore them, move to a new computer, share a set-up file and update.">
+  <link rel="canonical" href="https://showsteward.com/guides/backups/">
+  <meta name="theme-color" content="#150B33">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ShowSteward">
+  <meta property="og:title" content="Backups, moving computer and updates · ShowSteward guides">
+  <meta property="og:description" content="How ShowSteward backs up your settings, how to restore them, move to a new computer, share a set-up file and update.">
+  <meta property="og:url" content="https://showsteward.com/guides/backups/">
+  <meta property="og:image" content="https://showsteward.com/img/share/guides.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The ShowSteward director's chair beside the words: guides.">
+  <meta property="og:locale" content="en_GB">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../../img/icon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="../../img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../../img/icon-256.png">
+  <link rel="preload" href="../../fonts/fraunces-latin-full.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../../fonts/instrument-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../styles.css">
+  <script src="../../main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="beam" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="../../">
+      <img src="../../img/icon.svg" width="40" height="40" alt="">
+      <span>ShowSteward</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>
+      <span class="nav-toggle-lines" aria-hidden="true"><span></span><span></span></span> Menu
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Site">
+      <ul role="list">
+        <li><a href="../../features/">Features</a></li>
+        <li><a href="../../mixer/">Mixer</a></li>
+        <li><a href="../../alerts/">Alerts</a></li>
+        <li><a href="../../chat/">Chat</a></li>
+        <li><a href="../../mod-view/">Mod view</a></li>
+        <li><a href="../../viewers/">Viewers</a></li>
+        <li><a href="../../show/">Your show</a></li>
+        <li><a href="../../obs/">OBS and music</a></li>
+        <li><a href="../../automation/">Automation</a></li>
+        <li><a href="../../assistants/">AI</a></li>
+        <li><a href="../../questions/">Questions</a></li>
+        <li class="nav-download"><a href="../../download/">Download</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main" class="page">
+    <div class="page-head">
+      <h1><span class="lead-in">ShowSteward guides</span> Backups, moving computer and updates</h1>
+      <p class="lede">What ShowSteward keeps for you, how to put it back, and how to take it to another computer.</p>
+      <nav class="toc" aria-label="On this page">
+        <ul role="list">
+          <li><a href="#automatic">What is backed up already</a></li>
+          <li><a href="#put-back">Make one now, or put one back</a></li>
+          <li><a href="#scheduled">Save everything to another place</a></li>
+          <li><a href="#new-computer">Move to a new computer</a></li>
+          <li><a href="#share">Share a set-up file</a></li>
+          <li><a href="#updates">Update ShowSteward</a></li>
+        </ul>
+      </nav>
+    </div>
+
+    <div class="prose">
+      <h2 id="automatic">What is backed up already</h2>
+      <p>ShowSteward keeps a copy of your settings before they change. This is always on. The copies are stored locally on your computer, and we have no access to them.</p>
+      <p>To see them, open the Studio with the cog at the bottom left of the dashboard. Under App, choose <b>General</b>, and look for <b>Automatic backups</b>. <b>Open folder</b> shows the files.</p>
+      <p>They are there to undo a change. They don't hold your animations, pictures, sounds or music, and they can't help if the computer itself is lost. For that, set up scheduled backups below.</p>
+
+      <h2 id="put-back">Make one now, or put one back</h2>
+      <ol class="steps">
+        <li>In <b>General</b>, beside <b>Latest backup</b>, press <b>Restore</b>.</li>
+        <li>To make a backup now, press <b>Back up now</b>. ShowSteward says <b>Backup saved now</b>.</li>
+        <li>To go back, choose a time in the list. You see what would change.</li>
+        <li>Tick the parts you want, press <b>Restore</b> and say yes. ShowSteward tells you what it restored, with <b>Undo</b> in case it was the wrong one.</li>
+      </ol>
+
+      <h2 id="scheduled">Save everything to another place</h2>
+      <p>A scheduled backup is one file with everything a new computer needs, except your sign-ins and your music files.</p>
+      <ol class="steps">
+        <li>In <b>General</b>, under <b>Scheduled backups</b>, press <b>Choose a folder…</b>. Another drive, a USB drive or a cloud folder is best, because it survives if this computer doesn't.</li>
+        <li>Switch on <b>Save a whole backup to a folder</b>.</li>
+        <li>Beside <b>When</b>, choose <b>After each stream</b>, <b>Every day</b> or <b>Every week</b>.</li>
+        <li>Press <b>Back up now</b> to make the first one. <b>Last backup</b> then says <b>Saved</b>.</li>
+      </ol>
+      <p class="note"><b>Lock with a password</b> is optional. If you forget the password, nobody can open those backups, and that includes us.</p>
+      <figure class="shot">
+        <div class="frame"><img src="../../img/shots/backups-760.webp" srcset="../../img/shots/backups-760.webp 760w, ../../img/shots/backups-1080.webp 1080w" sizes="(max-width: 48rem) 100vw, 42rem" width="1080" height="671" loading="lazy" decoding="async" alt="Scheduled backups in General, switched on. The folder is on a removable drive, a backup is made after each stream, and the newest 10 are kept. The last one is marked Saved. Below: Back up now and Restore a whole backup."></div>
+        <figcaption>Scheduled backups, set up. Development build, sample data.</figcaption>
+      </figure>
+
+      <h2 id="new-computer">Move to a new computer</h2>
+      <ol class="steps">
+        <li>On the old computer, make a scheduled backup with <b>Back up now</b>, as above. Take the file to the new computer.</li>
+        <li>Install ShowSteward on the new computer. On its first screen, choose <b>Restore a backup</b>.</li>
+        <li>Choose the backup it found, or press <b>Choose a file…</b>, then <b>Continue</b>. If you locked it with a password, type it when asked.</li>
+        <li>Read what comes back and what doesn't, then press <b>Restore and start</b>. It says <b>Replace everything</b> if that copy has already been set up.</li>
+        <li>When ShowSteward opens again, <b>Back on air</b> lists what is left to do. Sign in to Twitch first, then work down the list.</li>
+      </ol>
+      <p>Then choose your music folders again. If ShowSteward is already set up on the new computer, use <b>Restore a whole backup</b> in <b>General</b> instead.</p>
+
+      <h2 id="share">Share a set-up file</h2>
+      <p>This saves one of your profiles as a file for a friend, or for another computer.</p>
+      <ol class="steps">
+        <li>In the Studio, under App, choose <b>Import and export</b>.</li>
+        <li>Under <b>Export a profile</b>, choose the profile and tick the parts to include. If it is for somebody else, untick <b>Quotes and viewer points, with your viewers' names</b>.</li>
+        <li>Press <b>Export</b> and choose where to save it. Your sign-ins and your music are never in it.</li>
+      </ol>
+      <p>To use a file somebody gave you, find <b>Import a profile</b> on the same page and press <b>Choose a file</b>, then <b>Import</b>. It is added as a new profile, and the one you use now is left as it was.</p>
+
+      <h2 id="updates">Update ShowSteward</h2>
+      <p>ShowSteward looks for updates by itself while <b>Check for updates automatically</b> is on, in <b>General</b> under <b>Updates</b>. To look now, press <b>Check now</b>.</p>
+      <p>When one has downloaded, the dashboard says <b>Update ready</b>. Choose <b>Restart and update</b> or <b>When I next quit</b>. It never restarts while you are live, and your settings are kept.</p>
+      <p>See <a href="../">all guides</a>, or read <a href="../problems/">something isn't working</a>. <a href="../../questions/#backups">Questions</a> has more about backups.</p>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-wave" aria-hidden="true"><span></span><span></span></div>
+    <div class="foot-inner">
+      <div class="foot-lead">
+        <p class="foot-status"><strong>ShowSteward for Windows and Mac</strong> Coming soon</p>
+        <p class="foot-small">ShowSteward is not released yet. These pages describe its first release.</p>
+      </div>
+      <nav class="foot-links" aria-label="More about ShowSteward">
+        <div>
+          <p class="foot-head">What it does</p>
+          <ul role="list">
+            <li><a href="../../features/">Every feature</a></li>
+            <li><a href="../../alerts/">Alerts</a></li>
+            <li><a href="../../chat/">Chat and commands</a></li>
+            <li><a href="../../mod-view/">The mod view</a></li>
+            <li><a href="../../viewers/">Viewers and games</a></li>
+            <li><a href="../../show/">Running the show</a></li>
+            <li><a href="../../obs/">OBS and music</a></li>
+            <li><a href="../../mixer/">The mixer</a></li>
+            <li><a href="../../automation/">Rules, lights and buttons</a></li>
+            <li><a href="../../assistants/">AI assistants</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Help</p>
+          <ul role="list">
+            <li><a href="../../questions/">Questions</a></li>
+            <li><a href="../../guides/">Guides</a></li>
+            <li><a href="../../report/">Report a problem</a></li>
+            <li><a href="../../whats-new/">What's new</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Small print</p>
+          <ul role="list">
+            <li><a href="../../download/">Download</a></li>
+            <li><a href="../../licence/">Licence</a></li>
+            <li><a href="../../song-licences/">Song and sound licences</a></li>
+            <li><a href="../../privacy/">Privacy</a></li>
+            <li><a href="https://ko-fi.com/comedymonkey" rel="noopener">Ko-fi</a></li>
+          </ul>
+        </div>
+      </nav>
+      <p class="foot-small foot-base">ShowSteward is an independent project by Cortex Mesh Ltd. It is not affiliated with Twitch, OBS, Discord, Philips Hue, Signify, Home Assistant, Elgato, Logitech, Ko-fi, StreamElements, DonorDrive, Streamlabs, Patreon, Fourthwall, Tiltify, Plex, Epidemic Sound, Firebot, Anthropic or any other maker of AI assistants.</p>
+    </div>
+  </footer>
+</body>
+</html>

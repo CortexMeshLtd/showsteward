@@ -1,0 +1,202 @@
+/* ---------- Widgets' HTML in files and themes (decisions 72 and 73: S-O38, S-O51 to S-O54, S-O60): classes lks-* ---------- */
+/* The dialogs are theme-share.css's (tsh), so the title and the buttons stay in view (S-O60). */
+dialog.dialog.lks-look {
+  max-width: 760px;
+}
+
+dialog.dialog.lks-step {
+  max-width: 800px;
+}
+
+.lks-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.lks-try,
+.lks-code {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lks-stage {
+  height: 190px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+}
+
+.lks-inside > h3,
+.lks-h {
+  margin-bottom: 4px;
+}
+
+.lks-check > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lks-check > .i {
+  position: relative;
+  top: 3px;
+}
+
+.lks-lines {
+  max-height: 230px;
+}
+
+.tsh-lines.lks-lines > div {
+  grid-template-columns: 52px max-content;
+}
+
+.lks-lines span {
+  tab-size: 2;
+}
+
+.lks-fold > summary {
+  width: max-content;
+  color: var(--info);
+  font-size: var(--fs-label);
+  cursor: pointer;
+}
+
+.lks-fold > .lks-code {
+  margin-top: 8px;
+}
+
+.card.lks-problems {
+  padding-block: 4px;
+}
+
+.lks-badline {
+  display: block;
+  overflow-x: auto;
+  margin-top: 4px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--bad-soft);
+  font-size: var(--fs-label);
+  white-space: pre;
+}
+
+/* A list: a small picture of each, its name and a line, its state, and what can be done with it */
+.card.lks-rows {
+  margin: 0;
+  padding-block: 2px;
+  list-style: none;
+}
+
+.lks-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.lks-row + .lks-row {
+  border-top: 1px solid var(--line);
+}
+
+label.lks-row {
+  cursor: pointer;
+}
+
+label.lks-row:has(input:disabled) {
+  cursor: default;
+}
+
+.lks-row > .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lks-row > .grow > .small {
+  display: block;
+}
+
+.lks-row > :is(.btn, .chip) {
+  flex: none;
+}
+
+.lks-mini {
+  flex: none;
+  width: 120px;
+  height: 50px;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.lks-mini.off {
+  display: grid;
+  place-items: center;
+  background: var(--bg-3);
+  color: var(--text-3);
+}
+
+/* Widgets laid over a theme's drawing (S-O52, S-O58). The rest of the drawing makes room for them. */
+.stage.ovs.lks-over .ovs-alert {
+  left: 3%;
+  right: 34%;
+  max-width: 62%;
+}
+
+/* Two places of the same size, whatever shape they are: each is drawn whole in its own. */
+.lks-lay {
+  position: absolute;
+  top: 5%;
+  right: 2.5%;
+  width: 29.2%;
+  height: 20%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lks-lay .stage.wl-fill {
+  background: none;
+}
+
+.lks-lay .stage.wl-fill::before {
+  display: none;
+}
+
+.lks-lay + .lks-lay {
+  top: 27%;
+}
+
+/* S-O51: what the ticks mean for the file */
+.lks-news {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lks-news:empty {
+  display: none;
+}
+
+.lks-brings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* S-O60: 720 x 512, the smallest window with text at 125% */
+@media (max-width: 800px) {
+  .lks-stage {
+    height: 150px;
+  }
+
+  .lks-row {
+    gap: 8px;
+  }
+
+  .lks-mini {
+    width: 84px;
+    height: 36px;
+  }
+}
+/* ---------- end of widgets' HTML in files and themes ---------- */

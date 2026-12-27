@@ -1,0 +1,98 @@
+/* ---------- S-26 AI assistants (Studio, Connections): classes ai-* ---------- */
+
+.ai-screen > .content-head {
+  margin-bottom: 0;
+}
+
+/* The page's own switch, in its header (SHW-11): the words, then the switch and its state. */
+.ai-allow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.ai-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 55%;
+}
+
+.ai-perm > b {
+  flex: none;
+  width: 130px;
+}
+
+.ai-time {
+  flex: none;
+  width: 44px;
+}
+
+.ai-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ai-dialog:not([open]) {
+  display: none;
+}
+
+.ai-dialog h2 {
+  margin: 0;
+}
+
+.ai-line {
+  align-items: flex-start;
+}
+
+.ai-line > .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-line > textarea.input {
+  resize: none;
+  white-space: pre;
+  font-size: 12px;
+}
+
+.ai-may {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.ai-may > legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-weight: var(--fw-strong);
+  font-size: var(--fs-label);
+  color: var(--text-2);
+}
+
+/* S-O37: "Suggest HTML for widgets" sits under Set up, which it needs. */
+/* S-O37: the permissions stand one under another, as in a card. */
+.ai-dialog > :is(.setting, .ai-perm-sub) + :is(.setting, .ai-perm-sub) {
+  margin-top: calc(-1 * var(--space-3));
+}
+
+.setting:has(+ .ai-perm-sub) {
+  border-bottom: 0;
+}
+
+.ai-perm-sub {
+  padding: 0 0 var(--gap) 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ai-perm-sub > .setting {
+  padding: 2px 0 2px 14px;
+  border-bottom: 0;
+  border-left: 2px solid var(--line-strong);
+}
+
+/* ---------- end of S-26 ---------- */

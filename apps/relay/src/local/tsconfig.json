@@ -1,0 +1,10 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    // The plan suite runs the compiled helper (tests/plan/support/relay.ts).
+    "outDir": "../../dist/local"
+  },
+  "include": ["."],
+  "references": [{ "path": "../../../../packages/protocol" }]
+}

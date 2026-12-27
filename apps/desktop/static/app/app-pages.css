@@ -1,0 +1,224 @@
+/* ---------- the Studio's App pages: S-02 General, X-14 Backups, S-23 Diagnostics, S-25 Import and export, S-24 About, X-15 Notices ---------- */
+.ap-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.ap-page > .content-head {
+  margin-bottom: 0;
+}
+
+/* The crumbs sit close above their title (PageHeader), not a whole gap away. */
+.ap-page > .crumbs {
+  margin-bottom: calc(var(--space-2) * -1);
+}
+
+.ap-version {
+  gap: var(--space-2);
+}
+
+.ap-version > .brand {
+  font-size: var(--fs-section);
+}
+
+.select.ap-select {
+  width: auto;
+  min-width: 180px;
+}
+
+.ap-note {
+  margin-top: 8px;
+}
+
+.ap-tiles .tile > b {
+  font-size: 22px;
+}
+
+/* UX-096: a tile with rows behind it jumps to them. */
+.ap-tiles .ap-tile-jump {
+  border: 1px solid transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ap-tiles .ap-tile-jump:hover {
+  border-color: var(--line-strong);
+}
+
+/* UX-096: the passed checks, folded into one line. */
+.item.ap-passed-fold > .grow > b {
+  font-weight: var(--fw-heading);
+}
+
+.item[data-state]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ap-check {
+  display: inline-flex;
+  color: var(--text-3);
+}
+
+.ap-check.good {
+  color: var(--good);
+}
+
+.ap-check.warn {
+  color: var(--warn);
+}
+
+.ap-check.bad {
+  color: var(--bad);
+}
+
+/* What a check found before the background service went away. */
+.item.ap-old {
+  color: var(--text-3);
+  --text: var(--text-3);
+  --text-2: var(--text-3);
+}
+
+.ap-log-head {
+  margin-top: 8px;
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.ap-log {
+  font: 12px/1.7 var(--mono);
+  padding: 10px var(--pad);
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: auto;
+  max-height: 320px;
+}
+
+.ap-log .w {
+  color: var(--warn);
+}
+
+.ap-bundle {
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.ap-bundle > .grow {
+  flex: 1 1 300px;
+}
+
+.ap-bundle-icon {
+  color: var(--text-3);
+}
+
+.ap-transfer {
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+/* Each card's heading, with its icon: a section heading's size (UX-099). */
+.ap-transfer > .card h2 {
+  font-size: var(--fs-section);
+}
+
+.ap-ticks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-ticks > li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+/* What an arriving set-up's steps can do (S-25): long words from the file break, and never widen the dialog. */
+.ap-does {
+  margin: 0;
+  padding-left: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.empty.ap-drop {
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--r);
+  padding: 28px;
+}
+
+.ap-restore {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.ap-restore-side {
+  gap: var(--space-4);
+}
+
+/* In a narrow page the list and what a restore changes stack. */
+@container page (max-width: 719px) {
+  .ap-restore {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+fieldset.ap-only {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  gap: 8px 16px;
+}
+
+fieldset.ap-only > legend {
+  margin-bottom: 6px;
+}
+
+.ap-tabpanel {
+  padding: 16px 0 0;
+}
+
+.ap-notice + .ap-notice,
+.ap-notice + .item {
+  border-top: 1px solid var(--line);
+}
+
+.ap-notice > .ap-notice-head {
+  width: 100%;
+  border-bottom: 0;
+}
+
+.ap-notice-body {
+  padding: 4px var(--pad) 14px;
+}
+
+.lic-text {
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 12px;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12px;
+  max-height: 170px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 1100px) {
+  .ap-restore {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- end of the Studio's App pages ---------- */

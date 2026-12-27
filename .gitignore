@@ -1,0 +1,39 @@
+# Dependencies (any depth)
+node_modules/
+
+# Build output
+dist/
+out/
+*.tsbuildinfo
+coverage/
+
+# Read aloud's Pocket TTS model and extra voice clips, put here before a release build (apps/desktop/README.md)
+apps/desktop/tts-staging/
+
+# The test-plan suite's results, report and screenshots (tests/plan)
+tests/plan/output/
+
+# Rust build output (apps/tray-helper, spikes)
+target/
+
+# V1 local data and secrets, logs
+.data/
+.env
+*.log
+
+# Cloudflare's tools (apps/relay): working files, and secrets for trying things out
+.wrangler/
+.dev.vars*
+
+# Spike captures
+spikes/**/events.jsonl
+
+# Development data folder (pnpm dev)
+.dev-data/
+
+# Working copies made for parallel agents.
+.claude/worktrees/
+
+# Audit pictures (about 390 MB): kept on disk only. Retake them with the
+# command in docs/v2/audit/README.md (the before set from commit c11a15dd).
+docs/v2/audit/**/*.png

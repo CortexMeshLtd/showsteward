@@ -1,0 +1,36 @@
+/* ---------- Decision 62: the frame every Studio page shares (the rest is in packages/ui page.css) ---------- */
+
+/* A page title that takes the focus on arrival shows no ring: packages/ui page.css has the one rule (SYS-16). */
+
+/* Nothing in a dialog is wider than the dialog, so it never scrolls sideways (UX-104). Desktop only: the deck's dialogs are its own. */
+dialog.dialog {
+  overflow-x: hidden;
+}
+
+dialog.dialog > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* A button that reads as a link, in running text: in setup, the dashboard and the Studio. */
+.linklike {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--info);
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.linklike.small {
+  font-size: var(--fs-sm);
+}
+.linklike:hover {
+  text-decoration: underline;
+}
+.linklike:disabled,
+.linklike[aria-disabled="true"] {
+  color: var(--text-3);
+  text-decoration: none;
+  cursor: default;
+}

@@ -1,0 +1,536 @@
+/*
+ * The dashboard's Giveaway panel (D-55 to D-57, decision 68), the Won line on a viewer's card (D-09-won, S-46) and
+ * giveaway lines in Activity. Loaded by the dashboard (index.html) and the Studio (studio.html), as the viewer card is
+ * drawn in both (lesson 225). Classes are named after the screen (lesson 171): gw-panel and gwp- for the panel, rg-won
+ * for the card. Colours come from the theme's tokens, so the light theme has its own (lesson 183).
+ */
+
+/* The panel takes its form from its own width (lesson 188): narrower than 300 px it folds to its head (giveaway-panel.tsx). */
+.gw-panel {
+  container: gw-panel / inline-size;
+}
+
+.gw-panel .num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The actions come first for the keyboard (D-55) and are drawn at the foot. */
+.gwp-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.gwp-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px var(--pad);
+  min-width: 0;
+}
+
+.gwp-acts {
+  order: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding: 10px var(--pad);
+}
+
+.gwp-acts:empty {
+  display: none;
+}
+
+.gwp-acts .danger {
+  color: var(--bad);
+}
+
+.gwp-note,
+.gwp-pretend {
+  margin: 0;
+}
+
+.gwp-note {
+  padding: 12px var(--pad);
+}
+
+.gwp-card-where {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.gwp-prize-name {
+  font-size: 15px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.gwp-ways,
+.gwp-facts,
+.gwp-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gwp-ways .chip,
+.gwp-facts .chip {
+  height: 22px;
+  font-size: 11.5px;
+  max-width: 100%;
+}
+
+.gwp-ways .mono {
+  font-family: var(--mono);
+  font-weight: 700;
+}
+
+.gwp-count-row {
+  align-items: center;
+  gap: 10px;
+}
+
+.gwp-big {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.gwp-big b {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.gwp-big span {
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.gwp-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  flex: none;
+}
+
+.gwp-left .num {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.gwp-search {
+  min-width: 0;
+}
+
+/* D-55's list: the last 50 who tried, newest first. */
+.gwp-entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 210px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-1);
+}
+
+.gwp-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 40px;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.gwp-entry:last-child {
+  border-bottom: 0;
+}
+
+.gwp-entry > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gwp-entry .gwp-how {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-3);
+  font-size: 11.5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gwp-entry time {
+  color: var(--text-3);
+  font-size: 11px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.gwp-entry.new {
+  background: var(--accent-soft);
+}
+
+.gwp-entry.no {
+  color: var(--text-3);
+}
+
+.gwp-entry.no > b {
+  font-weight: 500;
+  text-decoration: line-through;
+}
+
+.gwp-none {
+  margin: 0;
+}
+
+/* A row of the panel's own settings (Names on the wheel, Pick someone in chat now's checks). */
+.gwp-settings {
+  display: flex;
+  flex-direction: column;
+}
+
+.gwp-setting {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  min-width: 0;
+}
+
+.gwp-settings .gwp-setting {
+  border-bottom: 1px solid var(--line);
+}
+
+.gwp-settings .gwp-setting:last-child {
+  border-bottom: 0;
+}
+
+.gwp-setting > b,
+.gwp-setting .grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.gwp-setting .grow > b,
+.gwp-setting .grow > span {
+  display: block;
+}
+
+.gwp-setting .grow > span {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.gwp-setting.gwp-off {
+  color: var(--text-3);
+  --text: var(--text-3);
+  --text-2: var(--text-3);
+}
+
+.gwp-prize {
+  width: 150px;
+  max-width: 45%;
+}
+
+/* Drawing: the winner is hidden until viewers see it. */
+.gwp-shuffle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  text-align: center;
+}
+
+.gwp-shuffle b {
+  font-size: 20px;
+}
+
+.gwp-shuffle span {
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.gwp-shuffle .gwp-spin {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--accent);
+  animation: gwp-spin 1s linear infinite;
+}
+
+@keyframes gwp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .gwp-shuffle .gwp-spin {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduce"] .gwp-shuffle .gwp-spin {
+  animation: none;
+}
+
+/* The winner (D-56). */
+.gwp-win {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  min-width: 0;
+}
+
+.gwp-win.ok {
+  border-color: var(--good);
+  background: var(--good-soft);
+}
+
+.gwp-win.out {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.gwp-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.gwp-who .grow {
+  min-width: 0;
+}
+
+.gwp-win-name {
+  display: block;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.gwp-good {
+  color: var(--good);
+}
+
+.gwp-warn {
+  color: var(--warn);
+}
+
+/* The claim countdown ring: --gwp-v is how much time is left. */
+.gwp-ring {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: conic-gradient(var(--accent) 0 var(--gwp-v, 100%), var(--bg-4) var(--gwp-v, 100%) 100%);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.gwp-ring.out {
+  background: var(--warn);
+}
+
+.gwp-ring b {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--bg-2);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+}
+
+.gwp-since {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-1);
+  padding: 4px 0;
+}
+
+.gwp-since-h {
+  font-size: 11.5px;
+  color: var(--text-3);
+  padding: 2px 10px 4px;
+}
+
+.gwp-since-none {
+  padding: 4px 10px 6px;
+}
+
+.gwp-since-line {
+  display: flex;
+  gap: 8px;
+  padding: 3px 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.gwp-since-line time {
+  color: var(--text-3);
+  font-size: 11px;
+  flex: none;
+  padding-top: 2px;
+}
+
+/* Several winners (D-56): each place in a row. */
+.gwp-wl {
+  display: flex;
+  flex-direction: column;
+}
+
+.gwp-wl > div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  min-width: 0;
+}
+
+.gwp-wl > div:last-child {
+  border-bottom: 0;
+}
+
+.gwp-wl b.grow,
+.gwp-name-btn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gwp-n {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--good-soft);
+  color: var(--good);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  flex: none;
+}
+
+.gwp-wl .wait .gwp-n {
+  background: var(--bg-4);
+  color: var(--text-2);
+}
+
+.gwp-name-btn {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gwp-name-btn:disabled {
+  cursor: default;
+}
+
+.gwp-raffle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--text-2);
+}
+
+.gwp-last {
+  margin: 0;
+}
+
+.gwp-run {
+  gap: 8px;
+  min-width: 0;
+}
+
+.gwp-run .select {
+  min-width: 0;
+}
+
+.gwp-idle-more {
+  gap: 8px;
+}
+
+/* Folded to one row (D-57): the title and the chip open the whole panel as a drawer. */
+.gwp-fold-open,
+.gwp-fold-chip {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.gwp-fold-chip {
+  display: inline-flex;
+}
+
+/* D-09-won and S-46: the Won line on a viewer's card. */
+.tile.rg-won {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.rg-won .grow {
+  min-width: 0;
+}
+
+.rg-won .grow > span,
+.rg-won .grow > small {
+  display: block;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.rg-won .grow > b {
+  display: block;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.rg-won-icon {
+  color: var(--accent-fg);
+  flex: none;
+}
+
+/* D-57 "In Activity": giveaway and Coins raffle lines have the accent gift. */
+.activity-list .ev.ev-giveaway > .i {
+  color: var(--accent-fg);
+}

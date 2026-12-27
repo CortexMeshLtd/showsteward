@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    A small test harness for the plugin's own logic (src/Remote), with no test framework so nothing
+    has to be downloaded. `dotnet run` runs the tests; `preview`, `icon` and `live` are tools (README).
+    PluginApi.dll is only used by `preview` and `icon`, loaded from the installed Logi Plugin Service.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Loupedeck.ShowStewardPlugin.Tests</RootNamespace>
+    <AssemblyName>ShowStewardPluginTests</AssemblyName>
+    <OutputPath>$(MSBuildThisFileDirectory)..\build\tests\</OutputPath>
+    <DefineConstants>$(DefineConstants);PLUGIN_TESTS</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\src\Remote\**\*.cs" Link="Remote\%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- What ShowSteward sends, checked against its own schemas by pnpm test (remote-actions/plugins.unit.test.ts). -->
+    <EmbeddedResource Include="samples.json" LogicalName="samples.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="PluginApi">
+      <HintPath>$(PluginApiDir)PluginApi.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>PluginApiDir</_Parameter1>
+      <_Parameter2>$(PluginApiDir)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+</Project>

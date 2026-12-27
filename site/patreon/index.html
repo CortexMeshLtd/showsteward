@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alerts for your new patrons · ShowSteward</title>
+  <meta name="description" content="New paid patrons play an alert on your stream, with their name and tier. Sign in with Patreon once, with nothing to paste. Free, and part of ShowSteward.">
+  <!-- Not in the menu, the sitemap or search engines until Patreon is switched on (decision record 65, 11-whats-left.md). -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://showsteward.com/patreon/">
+  <meta name="theme-color" content="#150B33">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ShowSteward">
+  <meta property="og:title" content="Alerts for your new patrons · ShowSteward">
+  <meta property="og:description" content="New paid patrons play an alert on your stream, with their name and tier. Sign in with Patreon once, with nothing to paste. Free, and part of ShowSteward.">
+  <meta property="og:url" content="https://showsteward.com/patreon/">
+  <meta property="og:image" content="https://showsteward.com/img/share/patreon.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The ShowSteward director's chair beside the words: Alerts for your new patrons.">
+  <meta property="og:locale" content="en_GB">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../img/icon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="../img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../img/icon-256.png">
+  <link rel="preload" href="../fonts/fraunces-latin-full.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../fonts/instrument-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../styles.css">
+  <script src="../main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="beam" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="../">
+      <img src="../img/icon.svg" width="40" height="40" alt="">
+      <span>ShowSteward</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>
+      <span class="nav-toggle-lines" aria-hidden="true"><span></span><span></span></span> Menu
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Site">
+      <ul role="list">
+        <li><a href="../features/">Features</a></li>
+        <li><a href="../mixer/">Mixer</a></li>
+        <li><a href="../alerts/">Alerts</a></li>
+        <li><a href="../chat/">Chat</a></li>
+        <li><a href="../mod-view/">Mod view</a></li>
+        <li><a href="../viewers/">Viewers</a></li>
+        <li><a href="../show/">Your show</a></li>
+        <li><a href="../obs/">OBS and music</a></li>
+        <li><a href="../automation/">Automation</a></li>
+        <li><a href="../assistants/">AI</a></li>
+        <li><a href="../questions/">Questions</a></li>
+        <li class="nav-download"><a href="../download/">Download</a></li>
+      </ul>
+    </nav>
+  </header>
+
+<main id="main">
+  <header class="cue-head">
+    <div>
+      <p class="cue-call"><span class="tag">For creators on Patreon</span></p>
+      <h1>Alerts for your new patrons</h1>
+      <p class="lede">When somebody becomes a paid patron while you are live, their name and tier appear on your stream, with a sound. ShowSteward is a free desktop app for Twitch streamers, and this is one part of it.</p>
+      <div class="actions">
+        <a class="go" href="#connect">How to connect <span class="go-arrow" aria-hidden="true">→</span></a>
+        <a class="quiet-link" href="../download/">Download page</a>
+      </div>
+    </div>
+    <dl class="cue-sheet" aria-label="The cue">
+      <div><dt>On Patreon</dt><dd>Juniper Vale joins your Gold tier.</dd></div>
+      <div><dt>ShowSteward</dt><dd>Plays your Membership alert, with their name, their tier and its sound.</dd></div>
+      <div><dt>You</dt><dd>Say thank you while they are still watching.</dd></div>
+    </dl>
+  </header>
+
+  <section class="feature" id="status" aria-labelledby="status-title">
+    <div class="feature-head">
+      <h2 id="status-title">Where it is up to</h2>
+      <div>
+        <p><b>You can't connect Patreon yet.</b> The connection is built, and is waiting for Patreon's approval and a last test with real memberships. ShowSteward itself is not released yet either. This page describes how it works, and the <a href="../download/">download page</a> will have the app when it is out.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="live" aria-label="The alert on stream">
+    <figure class="shot">
+      <div class="frame"><img src="../img/shots/patreon-live-760.webp" srcset="../img/shots/patreon-live-760.webp 760w, ../img/shots/patreon-live-1400.webp 1400w" sizes="(max-width: 82rem) 100vw, 78rem" width="1400" height="788" loading="lazy" decoding="async" alt="A platform game on stream. Over it, in a frame of light bulbs, an alert says Juniper Vale became a member, and under that, in large letters, Gold."></div>
+      <figcaption>A new patron's alert, over a made-up game. Development build, sample data.</figcaption>
+    </figure>
+  </section>
+
+  <section class="feature" id="does" aria-labelledby="does-title">
+    <div class="feature-head">
+      <h2 id="does-title">What it does</h2>
+      <div>
+        <p>You choose what your viewers see. Everything else is only for you.</p>
+      </div>
+    </div>
+    <ul class="points" role="list">
+      <li><b>New paid patrons play an alert</b>It shows their name, with their tier as the big line. Choose one of the built-in looks or <a href="../alerts/">make your own</a>.</li>
+      <li><b>Renewals stay quiet</b>Renewals, upgrades, downgrades and cancellations are listed in Activity, which only you see, and play no alert.</li>
+      <li><b>Private patrons stay private</b>Somebody who hides who they are on Patreon is always shown as Anonymous. One switch hides everybody's names.</li>
+      <li><b>A Patron role</b>Link a patron to their Twitch name on their viewer card, and they have the Patron role for as long as they pay.</li>
+      <li><b>Rules of your own</b>A new patron can also change your lights, post in chat or start anything else a <a href="../automation/">rule</a> can do.</li>
+      <li><b>Try it first</b>Send a test with a made-up patron. Nothing is sent to Patreon.</li>
+    </ul>
+  </section>
+
+  <section class="feature" id="connect" aria-labelledby="connect-title">
+    <div class="feature-head">
+      <h2 id="connect-title">How to connect</h2>
+      <div>
+        <p>You sign in on Patreon's own page. There are no keys to find and nothing to paste.</p>
+        <ol class="steps">
+          <li>Install ShowSteward and open it. The setup wizard helps you <a href="../guides/#twitch">connect Twitch</a> and <a href="../guides/#overlay">add the overlay to OBS</a>.</li>
+          <li>Open the <b>Studio</b> with the cog at the bottom left. Under Connections, choose <b>Integrations</b>, then <b>Patreon</b>.</li>
+          <li>Press <b>Sign in with Patreon</b>. Patreon opens in your browser.</li>
+          <li>Sign in as the creator, read what ShowSteward asks for, and press <b>Allow</b>.</li>
+          <li>Go back to ShowSteward. The page changes by itself and says <b>Connected</b>, with your Patreon page's name.</li>
+          <li>With the overlay in OBS, press <b>Test</b> beside Send a test. Your Membership alert plays with a made-up patron.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="settings" aria-label="The Patreon page in ShowSteward">
+    <figure class="shot">
+      <div class="frame"><img src="../img/shots/patreon-settings-760.webp" srcset="../img/shots/patreon-settings-760.webp 760w, ../img/shots/patreon-settings-1400.webp 1400w" sizes="(max-width: 82rem) 100vw, 78rem" width="1400" height="1094" loading="lazy" decoding="async" alt="The Patreon page in the Studio, marked Connected, for a page called Rookwood Builds. Under the last event are the settings: Play the Membership alert for new patrons, switched on; Hide supporters' names, switched off; Smallest amount that plays an alert; and Send a test. Below them, recent events lists three new members and a renewal."></div>
+      <figcaption>Every Patreon setting, on one page. Development build, sample data.</figcaption>
+    </figure>
+  </section>
+
+  <section class="feature" id="patrons" aria-labelledby="patrons-title">
+    <div class="feature-head">
+      <h2 id="patrons-title">What your patrons see</h2>
+      <div>
+        <p>Their name and tier on your stream, a moment after they join. They have nothing to install and nothing to sign in to.</p>
+        <p>If they hide who they are on Patreon, the alert says Anonymous.</p>
+      </div>
+    </div>
+    <figure class="shot">
+      <div class="frame"><img src="../img/shots/patreon-hidden-760.webp" srcset="../img/shots/patreon-hidden-760.webp 760w, ../img/shots/patreon-hidden-1400.webp 1400w" sizes="(max-width: 82rem) 100vw, 78rem" width="1400" height="788" loading="lazy" decoding="async" alt="The same game with an alert that says Anonymous became a member, and under that, in large letters, Bronze."></div>
+      <figcaption>The alert for a patron who hides who they are. Development build, sample data.</figcaption>
+    </figure>
+  </section>
+
+  <section class="feature" id="data" aria-labelledby="data-title">
+    <div class="feature-head">
+      <h2 id="data-title">What ShowSteward can and can't see</h2>
+      <div>
+        <p>It reads your name, your Patreon page's name and currency, your tiers and your members, and asks Patreon to say when a membership changes. It can't change your page, your posts or your tiers, and it never touches the money.</p>
+        <p>Patreon's messages pass through a small server of ours. It throws away email addresses and postal addresses as they arrive, and locks the rest so that only your ShowSteward can read it: we can't. It deletes each message once your ShowSteward has it, or after 72 hours.</p>
+        <p>Your list of patrons is stored locally on your computer, and we have no access to it. The <a href="../privacy/">privacy page</a> has all of it.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="leave" aria-labelledby="leave-title">
+    <div class="feature-head">
+      <h2 id="leave-title">Free, and easy to leave</h2>
+      <div>
+        <p>ShowSteward costs nothing, and takes nothing from your memberships. There are no paid features.</p>
+        <p>To stop, press <b>Disconnect</b> on the same page. ShowSteward removes what it set up on Patreon and deletes anything our server is holding. Your alerts are kept, and your Patreon page carries on as normal.</p>
+        <p>Stuck? <a href="../report/">Report a problem</a>, or email <a href="mailto:help@cortexmesh.com">help@cortexmesh.com</a>.</p>
+        <p>ShowSteward is made by Cortex Mesh Ltd. It isn't made or endorsed by Patreon.</p>
+      </div>
+    </div>
+  </section>
+
+  <nav class="next-cue" aria-label="Next page">
+    <a href="../features/"><span class="next-label">Stand by for the next cue</span><span class="next-title">Everything else ShowSteward does</span><span class="next-arrow" aria-hidden="true">→</span></a>
+  </nav>
+</main>
+
+  <footer class="foot">
+    <div class="foot-wave" aria-hidden="true"><span></span><span></span></div>
+    <div class="foot-inner">
+      <div class="foot-lead">
+        <p class="foot-status"><strong>ShowSteward for Windows and Mac</strong> Coming soon</p>
+        <p class="foot-small">ShowSteward is not released yet. These pages describe its first release.</p>
+      </div>
+      <nav class="foot-links" aria-label="More about ShowSteward">
+        <div>
+          <p class="foot-head">What it does</p>
+          <ul role="list">
+            <li><a href="../features/">Every feature</a></li>
+            <li><a href="../alerts/">Alerts</a></li>
+            <li><a href="../chat/">Chat and commands</a></li>
+            <li><a href="../mod-view/">The mod view</a></li>
+            <li><a href="../viewers/">Viewers and games</a></li>
+            <li><a href="../show/">Running the show</a></li>
+            <li><a href="../obs/">OBS and music</a></li>
+            <li><a href="../mixer/">The mixer</a></li>
+            <li><a href="../automation/">Rules, lights and buttons</a></li>
+            <li><a href="../assistants/">AI assistants</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Help</p>
+          <ul role="list">
+            <li><a href="../questions/">Questions</a></li>
+            <li><a href="../guides/">Guides</a></li>
+            <li><a href="../report/">Report a problem</a></li>
+            <li><a href="../whats-new/">What's new</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Small print</p>
+          <ul role="list">
+            <li><a href="../download/">Download</a></li>
+            <li><a href="../licence/">Licence</a></li>
+            <li><a href="../song-licences/">Song and sound licences</a></li>
+            <li><a href="../privacy/">Privacy</a></li>
+            <li><a href="https://ko-fi.com/comedymonkey" rel="noopener">Ko-fi</a></li>
+          </ul>
+        </div>
+      </nav>
+      <p class="foot-small foot-base">ShowSteward is an independent project by Cortex Mesh Ltd. It is not affiliated with Twitch, OBS, Discord, Philips Hue, Signify, Home Assistant, Elgato, Logitech, Ko-fi, StreamElements, DonorDrive, Streamlabs, Patreon, Fourthwall, Tiltify, Plex, Epidemic Sound, Firebot, Anthropic or any other maker of AI assistants.</p>
+    </div>
+  </footer>
+</body>
+</html>

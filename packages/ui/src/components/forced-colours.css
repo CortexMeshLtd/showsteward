@@ -1,0 +1,130 @@
+/*
+ * Windows high contrast themes (forced colours), UX-031. In forced colours the browser draws every
+ * background in Canvas and every edge and word in CanvasText, so a switch's knob, the chosen choice
+ * of a segmented control and the current page in the sidebar or rail all vanish. These rules only
+ * add, and only inside forced colours: everything else looks exactly as before. System colours an
+ * author names are kept by the browser (only other colours are forced), so the rules use them.
+ * Mock-up: docs/v2/audit/mockups/system-components.html, "After: in a Windows high contrast theme".
+ *
+ * The phone deck bundles this file too: its buttons and tabs gain the same marks.
+ */
+@media (forced-colors: active) {
+  /* Switches: off is an outline with the knob on the left; on is filled with Highlight, knob on the right. */
+  .switch {
+    background-color: Canvas;
+    border-color: CanvasText;
+  }
+
+  .switch::after {
+    background-color: CanvasText;
+  }
+
+  .switch:checked {
+    background-color: Highlight;
+    border-color: Highlight;
+  }
+
+  .switch:checked::after {
+    background-color: HighlightText;
+  }
+
+  .switch:disabled {
+    border-color: GrayText;
+  }
+
+  .switch:disabled::after {
+    background-color: GrayText;
+  }
+
+  .switch:checked:disabled {
+    background-color: GrayText;
+  }
+
+  .switch:checked:disabled::after {
+    background-color: Canvas;
+  }
+
+  /* The chosen choice of a segmented control is filled with Highlight. */
+  .seg > button.on,
+  .seg > button[aria-checked="true"] {
+    /* Without this the browser lays a Canvas plate behind the words, and HighlightText on it can't be read. */
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
+  .seg > button.on .i,
+  .seg > button[aria-checked="true"] .i {
+    stroke: HighlightText;
+  }
+
+  /* The chosen tab is underlined, and named, in Highlight. */
+  .tabs > button.on,
+  .tabs > button[aria-selected="true"],
+  .tabs > [role="tablist"] > button[aria-selected="true"] {
+    color: Highlight;
+    border-bottom-color: Highlight;
+  }
+
+  /* The current page in the Studio sidebar and on a rail: a Highlight outline with a 3 px bar on the left. */
+  .nav-item.on,
+  .nav-item[aria-current="page"] {
+    color: Highlight;
+    border: 1px solid Highlight;
+    border-left-width: 3px;
+    padding-left: 7px;
+  }
+
+  .rail-item.on,
+  .rail-item[aria-current="page"] {
+    color: Highlight;
+    border: 1px solid Highlight;
+    border-left-width: 3px;
+  }
+
+  .nav-item.on .i,
+  .nav-item[aria-current="page"] .i,
+  .rail-item.on .i,
+  .rail-item[aria-current="page"] .i {
+    stroke: Highlight;
+  }
+
+  /*
+   * Lists keep their arrow. It is drawn with two gradients, which forced colours throw away, so the
+   * list draws its own colours here, all of them system colours, and the arrow in CanvasText.
+   */
+  .select {
+    forced-color-adjust: none;
+    background-color: Field;
+    color: FieldText;
+    border-color: CanvasText;
+    background-image: linear-gradient(45deg, transparent 50%, CanvasText 50%), linear-gradient(135deg, CanvasText 50%, transparent 50%);
+  }
+
+  .select:hover:not(:disabled, :focus) {
+    border-color: CanvasText;
+  }
+
+  .select option {
+    background-color: Canvas;
+    color: CanvasText;
+  }
+
+  .select:disabled {
+    color: GrayText;
+    border-color: GrayText;
+  }
+
+  /* Focus rings stay, in CanvasText. */
+  :focus-visible,
+  .input:focus-visible,
+  .select:focus-visible,
+  .select:focus {
+    outline-color: CanvasText;
+  }
+
+  .select:focus,
+  .select:focus-visible {
+    border-color: CanvasText;
+  }
+}
