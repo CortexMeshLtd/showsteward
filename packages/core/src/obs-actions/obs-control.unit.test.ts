@@ -162,9 +162,11 @@ describe("OBS source actions (decision record 38)", () => {
       'ShowSteward could not play "Logo". "Logo" is not a media source in OBS. Choose a Media Source in this rule.',
     ]);
     const logo = JSON.stringify(fake.inputs.find((i) => i.name === "Logo")!.settings);
-    expect(await reasons(act("obs.set-file", { source: "Logo", file: "\\\\\\\\somebody.example\\\\share\\\\logo.png" }))).toEqual([
-      'ShowSteward could not change the file of "Logo". Its file is on a computer outside your own network. Copy the file to this PC and choose it again in this rule.',
-    ]);
+    // Only Windows opens another computer's file by its name; to a Mac this isn't a path.
+    if (process.platform === "win32")
+      expect(await reasons(act("obs.set-file", { source: "Logo", file: "\\\\\\\\somebody.example\\\\share\\\\logo.png" }))).toEqual([
+        'ShowSteward could not change the file of "Logo". Its file is on a computer outside your own network. Copy the file to this PC and choose it again in this rule.',
+      ]);
     expect(JSON.stringify(fake.inputs.find((i) => i.name === "Logo")!.settings)).toBe(logo);
     expect(await reasons(act("obs.set-file", { source: "Logo", file: "logo.png" }))).toEqual([
       `Its settings are not valid: file must be the full path of a file on this computer, such as ${process.platform === "win32" ? WINTER : "/Users/you/Stream/logo-winter.png"}`,

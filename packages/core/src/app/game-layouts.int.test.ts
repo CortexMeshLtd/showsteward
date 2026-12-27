@@ -176,10 +176,12 @@ it("brings a profile's groups and games in on another computer, with the files o
   const [game] = made.games;
   expect((await two.ipc.request("gameLayouts.use", { id: game!.id })).state).toMatchObject({ group: minecraft, games: [{ wrong: [] }] });
   expect((await two.ipc.request("overlayTheme.get", {})).theme).toBe(theme.id);
+  // Somebody else's picture is saved afresh where there is an FFmpeg, and then has an id of its own: the widget has the one that came.
+  const arrived = (await two.ipc.request("assets.list", { origin: "mine" })).assets;
+  expect(arrived).toHaveLength(1);
   expect((await two.ipc.request("overlayWidgets.list", { layout })).widgets.find((w) => w.id === widget.id)).toMatchObject({
-    props: { asset: picture.asset.id },
+    props: { asset: arrived[0]!.id },
   });
-  expect((await two.ipc.request("assets.list", { origin: "mine" })).assets.map((a) => a.id)).toEqual([picture.asset.id]);
   expect((await two.ipc.request("widgetLooks.list", {})).looks.map((l) => l.id)).toEqual([html.id]);
   expect(await two.ipc.request("animations.get", { id: animation.id })).toMatchObject({ id: animation.id });
 }, 40_000);
