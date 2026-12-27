@@ -15,15 +15,12 @@ import { Button, buttonClass, Chip, Icon, PageHeader, Segmented, SettingRow, Tab
 import type { ConnectionState, UpdateSnapshot } from "../../bridge/api.js";
 import type { AboutInfo, AppLink, Notice, Notices } from "../../bridge/app-pages-api.js";
 import { useBridge } from "../bridge.js";
-import { Later } from "../commands/commands-ui.js";
 import { studioCrumbs } from "../studio/studio-routes.js";
 import { copyText, errorText, useLoaded } from "./app-pages-data.js";
 import { filterNotices, LICENCE_GROUPS, OWN_LICENCE, RIGHTS_DISCLAIMER, versionDetails, versionLine, type LicenceGroup } from "./app-pages-format.js";
 
 const NOT_AFFILIATED =
   "ShowSteward is not affiliated with Twitch, OBS, Ko-fi, Tiltify, DonorDrive, StreamElements, Streamlabs, Plex or Elgato. Their names belong to them.";
-/** Decision 18: the public repository opens at the first beta. */
-const SOURCE_LATER = "The source is published when the first beta comes out.";
 
 /** Opens one of APP_LINKS in the browser, saying so. */
 function useOpenLink(): (link: AppLink, opened?: string) => void {
@@ -136,11 +133,7 @@ export function AboutView({ connection }: { connection: ConnectionState | null }
               control={
                 <span className="row">
                   <LinkButton link="licence" label="Read the licence" external={false} />
-                  <Later what="The source" reason={SOURCE_LATER}>
-                    <button className={buttonClass({ variant: "ghost", size: "sm" })} type="button">
-                      View the source <Icon name="external" size="sm" />
-                    </button>
-                  </Later>
+                  <LinkButton link="source" label="View the source" />
                 </span>
               }
             />

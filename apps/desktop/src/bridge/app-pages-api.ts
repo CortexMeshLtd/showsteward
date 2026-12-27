@@ -50,8 +50,8 @@ export const PROFILE_EXTENSION = ".showsteward-profile";
 export const DONATION_URL = "https://ko-fi.com/comedymonkey";
 
 /**
- * The web addresses a page may ask to open in the browser, by name (S-24). "View the source" has
- * none yet: the public repository opens at the first beta (decision 18).
+ * The web addresses a page may ask to open in the browser, by name (S-24). "View the source" is
+ * the public repository (decision 89).
  */
 export const APP_LINKS = {
   donate: DONATION_URL,
@@ -59,6 +59,7 @@ export const APP_LINKS = {
   guides: "https://showsteward.com/guides",
   report: "https://showsteward.com/report",
   licence: "https://showsteward.com/licence",
+  source: "https://github.com/CortexMeshLtd/showsteward",
   privacy: "https://showsteward.com/privacy",
   /** X-16 "Get the latest OBS". */
   obsDownload: "https://obsproject.com/download",

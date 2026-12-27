@@ -2,7 +2,7 @@
 
 ## Tell us about a problem
 
-Please don't open a public issue for a security problem. Email **help@cortexmesh.com** with "ShowSteward security" in the subject.
+Please don't open a public issue for a security problem. Email **help@cortexmesh.com** with "ShowSteward security" in the subject, or press **Report a vulnerability** on this repository's Security tab, which only we can read.
 
 Say what you found, how to make it happen, and which version it is in: in the Studio, choose **About and support** and press **Copy version details**. Don't send real passwords, sign-in tokens or viewers' details.
 

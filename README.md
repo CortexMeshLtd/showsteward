@@ -2,7 +2,7 @@
 
 A free desktop app for Twitch streamers, for Windows and Mac. It runs beside OBS and looks after the rest of the show: alerts, overlays, chat, commands, music, sound, donations and your mods. There is nothing to pay for and no premium version.
 
-**[Download](https://showsteward.com/download/)** · [What it does](https://showsteward.com/features/) · [Guides](https://showsteward.com/guides/) · [Questions](https://showsteward.com/questions/) · [Report a problem](https://github.com/CortexMeshLtd/showsteward/issues)
+[What it does](https://showsteward.com/features/) · [Guides](https://showsteward.com/guides/) · [Questions](https://showsteward.com/questions/) · [Report a problem](https://github.com/CortexMeshLtd/showsteward/issues)
 
 ![ShowSteward's dashboard, with chat, activity, music and the running order side by side](site/img/shots/dashboard-1600.webp)
 
@@ -20,7 +20,7 @@ Your settings, sign-ins and viewers' details are stored locally on your computer
 
 ## Get it
 
-Download it from [showsteward.com](https://showsteward.com/download/). Official copies come only from there. ShowSteward tells you when there is a newer version.
+**ShowSteward isn't released yet, and there is no date.** The first release will be a free download from [showsteward.com](https://showsteward.com/download/). Official copies come only from there.
 
 ## Build it yourself
 
