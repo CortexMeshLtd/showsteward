@@ -62,7 +62,17 @@ jobs:
     environment: ${{ inputs.publish && 'ffmpeg' || 'trial' }}
     steps:
       - name: Tools
-        run: brew install meson ninja nasm pkgconf autoconf automake libtool
+        # Only what the runner hasn't got: Homebrew no longer has ready-made packages for Intel Macs, and
+        # upgrading one there builds Python, OpenSSL and CMake from source. So Meson comes from PyPI, pinned.
+        run: |
+          set -euo pipefail
+          for tool in ninja nasm pkgconf autoconf automake libtool; do
+            brew list --formula "$tool" >/dev/null 2>&1 || brew install "$tool"
+          done
+          python3 -m venv "$RUNNER_TEMP/meson"
+          echo "meson==1.13.1 --hash=sha256:a00d772ab99f1388b360f9641563927261b27856f61d0f34e3efee791967acf7" > "$RUNNER_TEMP/meson.txt"
+          "$RUNNER_TEMP/meson/bin/pip" install --quiet --require-hashes --only-binary :all: -r "$RUNNER_TEMP/meson.txt"
+          echo "$RUNNER_TEMP/meson/bin" >> "$GITHUB_PATH"
 
       - name: Source, pinned by commit
         run: |
@@ -123,7 +133,13 @@ jobs:
           cd src/ffmpeg
           ./ffmpeg -hide_banner -version
           if ./ffmpeg -hide_banner -buildconf | grep -E -- '--enable-(gpl|nonfree)'; then echo "::error::GPL or non-free parts are enabled"; exit 1; fi
-          ./ffmpeg -hide_banner -L | grep -q "GNU Lesser General Public License" || { echo "::error::not LGPL"; exit 1; }
+          # The 2.1 text breaks its lines inside the licence's name, so it is read as one line.
+          licence="$(./ffmpeg -hide_banner -L | tr -s '[:space:]' ' ')"
+          echo "$licence"
+          case "$licence" in
+            *"GNU Lesser General Public License as published by the Free Software Foundation; either version 2.1 of the License"*) ;;
+            *) echo "::error::not LGPL 2.1 or later"; exit 1 ;;
+          esac
           for exe in ffmpeg ffprobe; do
             echo "== $exe"; otool -L "$exe"
             # Only the system's own libraries.
@@ -133,15 +149,18 @@ jobs:
           ./ffmpeg -hide_banner -encoders | grep -E 'libvpx-vp9|libopus|png'
           ./ffmpeg -hide_banner -decoders | grep -E ' (h264|hevc|prores|gif|apng|webp_anim|flac|aac|libdav1d) '
 
-      - name: Smoke test (FFmpeg's own test sources only)
+      # Random picture and sound from files: FFmpeg's own test sources (lavfi) count as a device, and this build has none.
+      - name: Smoke test
         run: |
           set -euo pipefail
           cd src/ffmpeg
           t="$RUNNER_TEMP/smoke"; mkdir -p "$t"
-          ./ffmpeg -hide_banner -v error -f lavfi -i "testsrc2=s=320x240:d=1,format=yuva444p10le" -c:v prores_ks -profile:v 4444 "$t/alpha.mov"
+          head -c $((320 * 240 * 4 * 25)) /dev/urandom > "$t/picture.raw"
+          head -c 96000 /dev/urandom > "$t/sound.raw"
+          ./ffmpeg -hide_banner -v error -nostdin -f rawvideo -pix_fmt rgba -s 320x240 -r 25 -i "$t/picture.raw" -c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le "$t/alpha.mov"
           ./ffmpeg -hide_banner -v error -nostdin -n -protocol_whitelist file -f mov -i "file:$t/alpha.mov" -c:v libvpx-vp9 -pix_fmt yuva420p -b:v 0 -crf 32 -auto-alt-ref 0 -f webm "file:$t/alpha.webm"
           ./ffprobe -v error -show_streams "$t/alpha.webm" | grep -q 'TAG:alpha_mode=1'
-          ./ffmpeg -hide_banner -v error -f lavfi -i "sine=d=1" -c:a flac "$t/tone.flac"
+          ./ffmpeg -hide_banner -v error -nostdin -f s16le -ar 48000 -ac 1 -i "$t/sound.raw" -c:a flac "$t/tone.flac"
           ./ffmpeg -hide_banner -v error -nostdin -f flac -i "file:$t/tone.flac" -c:a libopus -f ogg "file:$t/tone.ogg"
 
       - name: Package
