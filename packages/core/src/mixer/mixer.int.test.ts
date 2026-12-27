@@ -1020,7 +1020,7 @@ describe("the engine", () => {
     expect(t.w.engines.now()).not.toBeNull();
     off();
     await soon(() => expect(t.w.engines.now()).toBeNull());
-    expect(t.state().sample).toEqual({ doing: null, kept: false });
+    await soon(() => expect(t.state().sample).toEqual({ doing: null, kept: false })); // the app hears of it a moment later
     expect(shape(t.w.fake)).toBe(before);
   });
 });

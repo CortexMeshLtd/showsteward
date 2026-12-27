@@ -616,10 +616,13 @@ describe("an alert's own look, in a real browser", () => {
     });
     expect(await seen(page)).toEqual({ alerts: 1, builtIn: false, own: true });
     // In the middle at the top, where Clean's card is: 900 px of the canvas's 1920 wide.
-    const box = await page
-      .locator(".ss-anim-look.is-on iframe")
-      .evaluate((e) => e.getBoundingClientRect().toJSON() as { x: number; width: number; height: number });
-    expect([Math.round(box.x), Math.round(box.width), Math.round(box.height)]).toEqual([480, 960, 360]);
+    // Waited for: a slow computer may still be drawing the last of its way in.
+    const box = () =>
+      page.locator(".ss-anim-look.is-on iframe").evaluate((e) => {
+        const { x, width, height } = e.getBoundingClientRect();
+        return [x, width, height].map(Math.round);
+      });
+    await expect.poll(box).toEqual([480, 960, 360]);
     await expect.poll(() => seen(page), { timeout: 5_000 }).toEqual({ alerts: 0, builtIn: false, own: false });
     const log = await frame.evaluate(() => (window as unknown as { log: [string, number][] }).log);
     const moments = log.filter(([m], i) => m !== "" && m !== log[i - 1]?.[0]);
