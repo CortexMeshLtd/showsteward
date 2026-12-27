@@ -491,7 +491,7 @@ describe("an animation file's import while other things happen", () => {
 const real = ffmpegIn(defaultFfmpegDir());
 
 describe.skipIf(!real)("re-saving a shared animation's files (the real FFmpeg)", () => {
-  /** Makes a test file with FFmpeg's own test sources (lavfi), never from outside. */
+  /** Makes a test file with FFmpeg's own test sources, never from outside: as filters, since the Mac's build has no lavfi input. */
   function make(name: string, args: readonly string[]): Buffer {
     const out = path.join(dir, name);
     const result = spawnSync(real?.ffmpeg ?? "", ["-hide_banner", "-nostdin", "-v", "error", ...args, out], { windowsHide: true });
@@ -501,11 +501,11 @@ describe.skipIf(!real)("re-saving a shared animation's files (the real FFmpeg)",
 
   async function shared(): Promise<string> {
     const sender = await computer("sender", "Rookwood");
-    const logo = await sender.addFile("channel-logo.png", make("logo.png", ["-f", "lavfi", "-i", "testsrc=s=64x48:d=1", "-frames:v", "1"]));
-    const horn = await sender.addFile("airhorn.ogg", make("horn.ogg", ["-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-c:a", "libopus"]));
+    const logo = await sender.addFile("channel-logo.png", make("logo.png", ["-filter_complex", "testsrc=s=64x48:d=1", "-frames:v", "1"]));
+    const horn = await sender.addFile("airhorn.ogg", make("horn.ogg", ["-filter_complex", "sine=frequency=440:duration=1", "-c:a", "libopus"]));
     const clip = await sender.addFile(
       "raid-intro.webm",
-      make("big.webm", ["-f", "lavfi", "-i", "testsrc2=s=2560x1440:d=1:r=30", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "1M"]),
+      make("big.webm", ["-filter_complex", "testsrc2=s=2560x1440:d=1:r=30", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "1M"]),
     );
     const doc = raid(logo, horn);
     await sender.library.save({ ...doc, layers: [...doc.layers, { type: "video", id: "clip", name: "Clip", width: 640, height: 360, asset: clip }] });

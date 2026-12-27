@@ -113,7 +113,9 @@ let asked: string[] = [];
 let obs: string[] = [];
 
 async function open(query = ""): Promise<Page> {
-  asked = [];
+  // This page's own list: the page of the test before may still be asking for something.
+  const mine: string[] = [];
+  asked = mine;
   obs = [];
   context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
   await context.exposeBinding("obsUsed", ({ frame }) => void obs.push(new URL(frame.url()).pathname));
@@ -123,7 +125,7 @@ async function open(query = ""): Promise<Page> {
   });
   // What a policy stops never gets here. Nothing may leave this PC, whatever a test finds.
   await context.route("**/*", (route) => {
-    asked.push(route.request().url());
+    mine.push(route.request().url());
     return route.request().url().startsWith(`http://127.0.0.1:${port}/`) ? route.continue() : route.abort();
   });
   const page = await context.newPage();

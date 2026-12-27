@@ -252,7 +252,7 @@ describe("the process runner", () => {
 const real = ffmpegIn(defaultFfmpegDir());
 
 describe.skipIf(!real)("converting on import (the real FFmpeg)", () => {
-  /** Makes a test file with FFmpeg's own test sources (lavfi), never from outside. */
+  /** Makes a test file with FFmpeg's own test sources, never from outside: as filters, since the Mac's build has no lavfi input. */
   function make(name: string, args: readonly string[]): string {
     const out = path.join(dir, "downloads", name);
     const result = spawnSync(real?.ffmpeg ?? "", ["-hide_banner", "-nostdin", "-v", "error", ...args, out], { encoding: "utf8", windowsHide: true });
@@ -264,7 +264,7 @@ describe.skipIf(!real)("converting on import (the real FFmpeg)", () => {
     [
       "video: ProRes 4444 MOV with alpha",
       "alpha.mov",
-      ["-f", "lavfi", "-i", "testsrc2=s=320x240:d=1:r=25,format=yuva444p10le", "-c:v", "prores_ks", "-profile:v", "4444"],
+      ["-filter_complex", "testsrc2=s=320x240:d=1:r=25,format=yuva444p10le", "-c:v", "prores_ks", "-profile:v", "4444"],
       false,
       { kind: "video", format: "webm", alpha: true, width: 320, height: 240 },
       "Converted MOV to WebM so the transparent background works.",
@@ -272,7 +272,7 @@ describe.skipIf(!real)("converting on import (the real FFmpeg)", () => {
     [
       "video: 1440p WebM scaled to 1080p",
       "big.webm",
-      ["-f", "lavfi", "-i", "testsrc2=s=2560x1440:d=1:r=30", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "1M"],
+      ["-filter_complex", "testsrc2=s=2560x1440:d=1:r=30", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "1M"],
       false,
       { kind: "video", format: "webm", width: 1920, height: 1080 },
       "Scaled this 1440p video to 1080p to keep OBS smooth.",
@@ -281,16 +281,8 @@ describe.skipIf(!real)("converting on import (the real FFmpeg)", () => {
       "animation: see-through GIF",
       "party.gif",
       [
-        "-f",
-        "lavfi",
-        "-i",
-        "testsrc=s=64x48:d=1:r=10",
-        "-f",
-        "lavfi",
-        "-i",
-        "color=c=black@0.0:s=64x48:d=1:r=10,format=rgba",
         "-filter_complex",
-        "[0][1]overlay,format=rgba,split[a][b];[b]palettegen=reserve_transparent=1[p];[a][p]paletteuse=alpha_threshold=128",
+        "testsrc=s=64x48:d=1:r=10[v];color=c=black@0.0:s=64x48:d=1:r=10,format=rgba[c];[v][c]overlay,format=rgba,split[a][b];[b]palettegen=reserve_transparent=1[p];[a][p]paletteuse=alpha_threshold=128",
       ],
       false,
       { kind: "video", format: "webm", alpha: true, width: 64, height: 48 },
@@ -299,7 +291,7 @@ describe.skipIf(!real)("converting on import (the real FFmpeg)", () => {
     [
       "sound: FLAC",
       "tone.flac",
-      ["-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-c:a", "flac"],
+      ["-filter_complex", "sine=frequency=440:duration=1", "-c:a", "flac"],
       false,
       { kind: "sound", format: "ogg" },
       "Converted FLAC to OGG so OBS can play it.",
@@ -307,7 +299,7 @@ describe.skipIf(!real)("converting on import (the real FFmpeg)", () => {
     [
       "still: BMP",
       "still.bmp",
-      ["-f", "lavfi", "-i", "testsrc=s=64x48:d=1", "-frames:v", "1"],
+      ["-filter_complex", "testsrc=s=64x48:d=1", "-frames:v", "1"],
       false,
       { kind: "image", format: "png", width: 64, height: 48 },
       "Converted BMP to PNG so OBS can show it.",
@@ -315,7 +307,7 @@ describe.skipIf(!real)("converting on import (the real FFmpeg)", () => {
     [
       "re-save (S-A14): JPEG",
       "photo.jpg",
-      ["-f", "lavfi", "-i", "testsrc=s=64x48:d=1", "-frames:v", "1"],
+      ["-filter_complex", "testsrc=s=64x48:d=1", "-frames:v", "1"],
       true,
       { kind: "image", format: "jpeg", width: 64, height: 48 },
       "Opened and re-saved by ShowSteward.",
@@ -329,7 +321,7 @@ describe.skipIf(!real)("converting on import (the real FFmpeg)", () => {
 
   it("a theme's 2560 × 1600 picture is scaled down to 1728 × 1080, keeping its shape (S-O07)", async () => {
     const { store } = await boot(createNodeProcessRunner(), real);
-    const result = await store.import({ path: make("wide.png", ["-f", "lavfi", "-i", "testsrc=s=2560x1600:d=1", "-frames:v", "1"]), forTheme: true });
+    const result = await store.import({ path: make("wide.png", ["-filter_complex", "testsrc=s=2560x1600:d=1", "-frames:v", "1"]), forTheme: true });
     expect(result).toMatchObject({ added: true, asset: { kind: "image", format: "png", width: 1728, height: 1080 } });
   });
 });

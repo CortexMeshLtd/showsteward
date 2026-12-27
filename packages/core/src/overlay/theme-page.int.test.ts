@@ -208,7 +208,7 @@ describe.skipIf(!real)("a smaller copy of a theme's picture (the real FFmpeg)", 
     ] as const) {
       const file = path.join(dir, `${pixels}.png`);
       // Noise, which packs badly: the picture is about as big as its pixels.
-      const noise = ["-f", "lavfi", "-i", "nullsrc=s=640x360,geq=random(1)*255:128:128", "-frames:v", "1", "-pix_fmt", pixels, file];
+      const noise = ["-filter_complex", "nullsrc=s=640x360,geq=random(1)*255:128:128", "-frames:v", "1", "-pix_fmt", pixels, file];
       expect(await run(real!.ffmpeg, ["-v", "error", ...noise], { timeoutMs: 20_000 })).toMatchObject({ code: 0 });
       const before = await readFile(file);
       const limit = Math.floor(before.length * 0.6);

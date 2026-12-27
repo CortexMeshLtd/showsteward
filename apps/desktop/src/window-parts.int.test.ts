@@ -447,7 +447,8 @@ describe("groups of layouts and the games that use them (decision 77)", () => {
     await parts("answer", "layoutGroups.restore", { state: GROUPS });
     await dialog.getByRole("button", { name: "Delete", exact: true }).click();
     await tab(/Just Chatting/).waitFor();
-    await page.getByRole("button", { name: "Undo", exact: true }).last().click();
+    // The message's, once it is there: the one in the toolbar has nothing to undo.
+    await page.getByRole("button", { name: "Undo", exact: true, disabled: false }).last().click();
     await tab(/Building/).waitFor();
     expect(await parts("calls", "layoutGroups.restore")).toEqual([{ removed }]);
   });
