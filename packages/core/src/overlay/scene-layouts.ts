@@ -617,7 +617,7 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
     return upToDate() && age >= 0 && age < ms;
   };
 
-  /** Counts an event that may have changed what was last read; a layout's own source muted or not is read again soon. */
+  /** Counts an event that may have changed what was last read; a source put in a scene or taken out, and a layout's own muted or not, is looked at soon. */
   function noteEvent(type: string, data: ObsData): void {
     const input = last?.r.inputs.find((i) => i.uuid === data.inputUuid);
     if (type === "InputSettingsChanged") {
@@ -628,7 +628,12 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
       if (last && input?.address.kind !== "layout") return;
       changes++;
       if (perLayout()) later();
-    } else if (CHANGES_OBS.has(type)) changes++;
+    } else if (CHANGES_OBS.has(type)) {
+      changes++;
+      // The source keeper tells of its check only when that has changed: a source put in and taken out again at once comes out
+      // as it was, and nobody would remember that it was taken out (X-20).
+      if ((type === "SceneItemCreated" || type === "SceneItemRemoved") && perLayout()) later();
+    }
   }
 
   /** Reads what OBS holds; keeps the last read when OBS could not be read. `recent`: one made a moment ago will do, if nothing has changed since. */

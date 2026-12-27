@@ -116,6 +116,19 @@ describe("a source for each layout (decision 61)", () => {
     expect([given()["Starting Soon"], holding("Starting Soon")]).toEqual([null, []]);
   });
 
+  it("remembers a source taken out in OBS at once after it was put in, when the check of the sources comes out as it was before both", async () => {
+    const { ref, given, layouts, fake, holding, settle, time } = await setup();
+    let done = false;
+    const answer = Promise.resolve(layouts.handlers["overlayLayouts.setScenes"]({ layout: MAIN_LAYOUT, scenes: [ref("BRB")] })).finally(() => (done = true));
+    for (let i = 0; i < 200 && !done; i++) await time.advance(1);
+    await answer;
+    expect([given().BRB, holding("BRB")]).toEqual([MAIN_LAYOUT, ["ShowSteward Overlay: Main"]]);
+    fake.removeSceneItem("BRB", "ShowSteward Overlay: Main");
+    await settle();
+    expect(layouts.state().scenes.find((s) => s.name === "BRB")!.hasOverlay).toBe(false);
+    expect(layouts.state().layouts.find((l) => l.id === MAIN_LAYOUT)!.obs!.takenOut).toMatchObject([{ name: "BRB" }]);
+  });
+
   it("counts a source added by hand as the scene's layout, remembers one taken out, and puts right one thing at a time", async () => {
     const { call, ref, given, layouts, addByHand, fake, settle, holding, input, reread } = await setup();
     const breaks = (await call("overlayLayouts.create", { name: "Breaks", start: { kind: "empty" }, scenes: [] })).id;
