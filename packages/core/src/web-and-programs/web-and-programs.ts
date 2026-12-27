@@ -43,7 +43,7 @@ import type { ActionContext, ActionDefinition } from "../engine/index.js";
 import type { Logger, SecretStore } from "../ports/index.js";
 import type { AreaDefinition, Settings } from "../settings/index.js";
 import { MAX_CHOSEN_PROGRAMS, MAX_KEPT_SECRETS, webAndProgramsArea, type ChosenProgram, type KeptSecret } from "./area.js";
-import { createProgramRunner, programRefusal, type ProgramStarter } from "./run-program.js";
+import { createProgramRunner, pathsOf, programRefusal, type ProgramStarter } from "./run-program.js";
 import { addressOrigin, createWebSender, placeholderInSite, StepFailure, type WebMode, type WebSenderDeps } from "./web-request.js";
 
 /** Longest a Web request step may take: its own limit is at most 60 seconds. */
@@ -305,7 +305,8 @@ export function createWebAndPrograms(deps: WebAndProgramsDeps): WebAndPrograms {
   async function allow(choice: ProgramChoice): Promise<{ path: string; name: string }> {
     const refused = programRefusal(choice.path, deps.platform);
     if (refused) throw new StepFailure(refused, "refused");
-    if (choice.startIn !== null && !path.isAbsolute(choice.startIn)) throw new StepFailure("Choose the folder it starts in with Choose.", "refused");
+    if (choice.startIn !== null && !pathsOf(deps.platform).isAbsolute(choice.startIn))
+      throw new StepFailure("Choose the folder it starts in with Choose.", "refused");
     const args = programArgumentsProblem(choice.args);
     if (args) throw new StepFailure(args, "refused");
     const entry: ChosenProgram = { path: choice.path, args: choice.args, startIn: choice.startIn, at: deps.now() };

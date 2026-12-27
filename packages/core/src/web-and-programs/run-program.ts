@@ -52,9 +52,12 @@ export interface ProgramRunnerDeps {
   logger: Logger;
 }
 
+/** File paths as that system writes them, whichever one this runs on. */
+export const pathsOf = (platform: NodeJS.Platform): path.PlatformPath => (platform === "win32" ? path.win32 : path.posix);
+
 /** The refusal for a program that can't be run here, or null. Shared with programs.allow. */
 export function programRefusal(file: string, platform: NodeJS.Platform): string | null {
-  if (!path.isAbsolute(file)) return "Choose the program with Choose, so ShowSteward knows where it is.";
+  if (!pathsOf(platform).isAbsolute(file)) return "Choose the program with Choose, so ShowSteward knows where it is.";
   if (platform === "win32" && isBatchFile(file))
     return "ShowSteward can't run .bat or .cmd files: Windows starts them through a command prompt, which ShowSteward never uses. Choose the program itself.";
   return null;

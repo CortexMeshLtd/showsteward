@@ -21,7 +21,8 @@ const packages = {
   relay: "apps/relay",
 } as const;
 
-const timeouts: Record<Kind, number> = { unit: 5_000, int: 30_000, e2e: 120_000 };
+/** GitHub's computers (CI) are several times slower than the owner's, the Mac most of all. */
+const timeouts: Record<Kind, number> = process.env.CI ? { unit: 30_000, int: 90_000, e2e: 240_000 } : { unit: 5_000, int: 30_000, e2e: 120_000 };
 
 /** A Core any test starts writes the plugins' connection file here, never in the owner's real place (decision 44). */
 const testConnectionDir = join(tmpdir(), "showsteward-test-connection");

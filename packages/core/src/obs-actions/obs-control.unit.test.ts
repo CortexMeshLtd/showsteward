@@ -83,6 +83,11 @@ async function setup(change?: (fake: FakeObs) => void) {
   return { time, fake, obs, pretend, recording, replays, published, run };
 }
 
+/** A full path as this system writes them: on drive C on Windows, under /C on a Mac. */
+const onDisk = (drive: string, ...parts: string[]) => (process.platform === "win32" ? `${drive}:\\${parts.join("\\")}` : `/${[drive, ...parts].join("/")}`);
+const WINTER = onDisk("C", "Stream", "logo-winter.png");
+const INTRO = onDisk("D", "Clips", "intro.mp4");
+
 const streamStarted: StreamEvent = { id: "ev-1", type: "stream.started", timestamp: 0, source: "twitch", payload: {} };
 const act = (action: string, params: Record<string, unknown>) => ({ type: "action", action, params });
 const lines = (activity: ObsRecordingActivity[]) => activity.map((a) => [a.title, a.detail, a.offer]);
@@ -97,8 +102,8 @@ describe("OBS source actions (decision record 38)", () => {
       steps: [
         act("obs.set-filter", { source: "Webcam", filter: "Red alert", to: "on", backAfterMs: 120_000 }),
         act("obs.set-text", { source: "Game sign", text: "Boss: {args}" }),
-        act("obs.set-file", { source: "Logo", file: "C:\\Stream\\logo-winter.png" }),
-        act("obs.set-file", { source: "Boss intro", file: "D:\\Clips\\intro.mp4" }),
+        act("obs.set-file", { source: "Logo", file: WINTER }),
+        act("obs.set-file", { source: "Boss intro", file: INTRO }),
         act("obs.media", { source: "Boss intro", do: "restart" }),
         act("obs.set-volume", { source: "Game audio", percent: 60, overMs: 1000 }),
       ],
@@ -122,8 +127,8 @@ describe("OBS source actions (decision record 38)", () => {
     expect(webcam.filters![0]!.enabled).toBe(true);
     const sign = fake.inputs.find((i) => i.name === "Game sign")!;
     expect(sign.settings).toEqual({ text: "Boss: Ender Dragon" });
-    expect(fake.inputs.find((i) => i.name === "Logo")!.settings).toEqual({ file: "C:\\Stream\\logo-winter.png" });
-    expect(fake.inputs.find((i) => i.name === "Boss intro")!.settings).toEqual({ local_file: "D:\\Clips\\intro.mp4", is_local_file: true });
+    expect(fake.inputs.find((i) => i.name === "Logo")!.settings).toEqual({ file: WINTER });
+    expect(fake.inputs.find((i) => i.name === "Boss intro")!.settings).toEqual({ local_file: INTRO, is_local_file: true });
     expect(fake.inputs.find((i) => i.name === "Boss intro")!.mediaActions).toEqual(["OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART"]);
     expect(fake.inputs.find((i) => i.name === "Game audio")!.volumeMul).toBeCloseTo(0.6);
     // A fade goes through the volumes in between.
@@ -150,7 +155,7 @@ describe("OBS source actions (decision record 38)", () => {
     expect(await reasons(act("obs.set-text", { source: "Logo", text: "hi" }))).toEqual([
       'ShowSteward could not set the text of "Logo". "Logo" is not a text source in OBS. Choose a Text source in this rule.',
     ]);
-    expect(await reasons(act("obs.set-file", { source: "Playlist", file: "C:\\a.mp4" }))).toEqual([
+    expect(await reasons(act("obs.set-file", { source: "Playlist", file: onDisk("C", "a.mp4") }))).toEqual([
       'ShowSteward could not change the file of "Playlist". "Playlist" is a VLC Video Source, which plays a list. Use an Image or Media Source in OBS for this step.',
     ]);
     expect(await reasons(act("obs.media", { source: "Logo", do: "play" }))).toEqual([
@@ -162,7 +167,7 @@ describe("OBS source actions (decision record 38)", () => {
     ]);
     expect(JSON.stringify(fake.inputs.find((i) => i.name === "Logo")!.settings)).toBe(logo);
     expect(await reasons(act("obs.set-file", { source: "Logo", file: "logo.png" }))).toEqual([
-      "Its settings are not valid: file must be the full path of a file on this PC, such as C:\\Stream\\logo-winter.png",
+      `Its settings are not valid: file must be the full path of a file on this computer, such as ${process.platform === "win32" ? WINTER : "/Users/you/Stream/logo-winter.png"}`,
     ]);
   });
 });
@@ -295,12 +300,12 @@ describe("Instant replay (O-14)", () => {
     expect((await run(replay).done).failures[0]?.reason).toBe(REPLAY_BUFFER_OFF);
 
     fake.replayBuffer.active = true;
-    fake.replayBuffer.nextPath = "C:\\Videos\\Replay.flv";
+    fake.replayBuffer.nextPath = onDisk("C", "Videos", "Replay.flv");
     expect((await run(replay).done).failures[0]?.reason).toMatch(/^OBS saved the replay as a \.flv file, which the overlay can't play\./);
 
     // No ReplayBufferSaved event: ShowSteward asks OBS where it saved it.
     fake.replayBuffer.sendsSavedEvent = false;
-    fake.replayBuffer.nextPath = "Z:\\nowhere\\Replay 2026-12-18.mp4";
+    fake.replayBuffer.nextPath = onDisk("Z", "nowhere", "Replay 2026-12-18.mp4");
     const going = run(replay);
     await new Promise((resolve) => setTimeout(resolve, 80));
     await time.settle();

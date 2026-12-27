@@ -142,7 +142,9 @@ export function obsActionGap(node: ActionStep): string | null {
     case "obs.set-file":
       if (blank(p.source)) return "Choose the OBS image or media source.";
       if (blank(p.file)) return "Choose the file it shows.";
-      return /^([A-Za-z]:[\\/]|[\\/]{2}|\/)/.test(str(p.file)) ? null : "Give the file's full path, such as C:\\Stream\\logo-winter.png.";
+      return /^([A-Za-z]:[\\/]|[\\/]{2}|\/)/.test(str(p.file))
+        ? null
+        : `Give the file's full path, such as ${/Mac/i.test(navigator.userAgent) ? "/Users/you/Stream/logo-winter.png" : "C:\\Stream\\logo-winter.png"}.`;
     case "obs.media":
       return blank(p.source) ? "Choose the OBS media source." : null;
     case "obs.set-volume":

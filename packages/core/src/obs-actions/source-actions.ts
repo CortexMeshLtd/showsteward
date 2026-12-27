@@ -114,7 +114,9 @@ export function parseSetText(p: Record<string, unknown>): SetTextParams {
 export function parseSetFile(p: Record<string, unknown>): SetFileParams {
   const file = p.file;
   if (typeof file !== "string" || file.trim() === "" || file.length > MAX_PATH || !isAbsolute(file))
-    throw new Error("file must be the full path of a file on this PC, such as C:\\Stream\\logo-winter.png");
+    throw new Error(
+      `file must be the full path of a file on this computer, such as ${process.platform === "win32" ? "C:\\Stream\\logo-winter.png" : "/Users/you/Stream/logo-winter.png"}`,
+    );
   return { source: name(p, "source", "an OBS image or media source"), file };
 }
 
