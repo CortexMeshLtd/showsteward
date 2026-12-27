@@ -1,7 +1,7 @@
 /** The bridge's subscriptions over a page's reload, with Electron and the Core stood in for. */
 import { EventEmitter } from "node:events";
 import type { WebContents } from "electron";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import type { AppContract } from "@showsteward/protocol";
 import type { IpcClient } from "@showsteward/core/ipc-client";
 import { BRIDGE_CHANNELS } from "./api.js";
@@ -10,6 +10,9 @@ import { startBridgeHost, startExtraWindowsHost } from "./host.js";
 
 const heard = vi.hoisted(() => new Map<string, (event: unknown, ...args: unknown[]) => void>());
 const handled = vi.hoisted(() => new Map<string, (event: unknown, ...args: unknown[]) => unknown>());
+// Unit test files share their workers: another may have loaded these modules with the real part, or its own stand-in.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => vi.resetModules());
 vi.mock("electron", () => ({
   ipcMain: {
     on: (channel: string, run: (event: unknown, ...args: unknown[]) => void) => heard.set(channel, run),

@@ -1,10 +1,13 @@
 import { liveKeys, newKeyPair, newNonce, sealFrame, type ModKeyPair } from "@showsteward/protocol/modview-crypto";
 import { MODVIEW_SOCKET, type ModAppFrame, type MvSession } from "@showsteward/protocol/modview";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./app.js";
 
 /** The device's key pair: IndexedDB is the browser's. */
 const kept = vi.hoisted((): { pair: unknown } => ({ pair: null }));
+// Unit test files share their workers: another may have loaded these modules with the real part, or its own stand-in.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => vi.resetModules());
 vi.mock("./store.js", async (original) => ({ ...(await original<object>()), deviceKey: () => Promise.resolve({ pair: kept.pair, made: false }) }));
 
 const MOD = { userId: "2001", login: "mossyowl", name: "MossyOwl" };

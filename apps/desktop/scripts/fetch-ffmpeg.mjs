@@ -109,7 +109,8 @@ function checkLicence(dir, platform, arch) {
   const configuration = /configuration:(.*)/.exec(version.stdout)?.[1] ?? "";
   if (/--enable-(gpl|nonfree)\b/.test(configuration))
     throw new FetchError(`REFUSED: this FFmpeg build is configured with GPL or non-free parts: ${configuration.trim()}`);
-  if (!/GNU Lesser General Public License/.test(licence.stdout))
+  // Version 2.1's text (the Mac's build) breaks its lines inside the licence's name; version 3's doesn't.
+  if (!licence.stdout.replace(/\s+/g, " ").includes("GNU Lesser General Public License as published by"))
     throw new FetchError("REFUSED: this FFmpeg build does not say it is under the GNU Lesser General Public License");
   say(`${version.stdout.split(/\r?\n/)[0]} (LGPL, no GPL or non-free parts)`);
 }

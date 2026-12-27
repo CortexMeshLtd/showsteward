@@ -1,8 +1,11 @@
 import type { WebContents } from "electron";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** The sound pages made, in order, and whether the next ones load. */
 const { pages, loads } = vi.hoisted(() => ({ pages: [] as { closed: boolean; ran: string[] }[], loads: [] as boolean[] }));
+// Unit test files share their workers: another may have loaded these modules with the real part, or its own stand-in.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => vi.resetModules());
 vi.mock("electron", () => ({
   session: {
     fromPartition: () => ({

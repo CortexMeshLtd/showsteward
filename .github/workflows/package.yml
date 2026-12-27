@@ -52,11 +52,18 @@ jobs:
         if: runner.os == 'Windows'
         run: node apps/loupedeck-plugin/scripts/release.mjs check
 
+      # On one system only: it reads the same files either way, and GitHub's Mac took over 15 minutes to Windows' 3.
       - name: Lint
+        if: runner.os == 'Windows'
         run: pnpm lint
 
       - name: Type-check and build
         run: pnpm build
+
+      # GitHub's own has two spellings (RUNNER~1 and runneradmin; /var and /private/var), and tests compare paths.
+      - name: A temporary folder with one name
+        shell: bash
+        run: printf 'TEMP=%s\nTMP=%s\nTMPDIR=%s\n' "$RUNNER_TEMP" "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
 
       - name: Unit tests
         run: pnpm test

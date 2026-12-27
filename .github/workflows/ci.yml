@@ -32,25 +32,29 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      # On one system only: it reads the same files either way, and GitHub's Mac took over 15 minutes to Windows' 3.
       - name: Lint
+        if: runner.os == 'Windows'
         run: pnpm lint
 
       - name: Type-check and build
         run: pnpm build
 
+      # GitHub's own has two spellings (RUNNER~1 and runneradmin; /var and /private/var), and tests compare paths.
+      - name: A temporary folder with one name
+        shell: bash
+        run: printf 'TEMP=%s\nTMP=%s\nTMPDIR=%s\n' "$RUNNER_TEMP" "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+
       - name: Unit tests
         run: pnpm test
 
       # The pinned LGPL FFmpeg, so the real-conversion tests run (they are skipped without it).
-      # Only Windows has a pinned build until the macOS one is made by ffmpeg-macos.yml.
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        if: runner.os == 'Windows'
         with:
           path: apps/desktop/out/ffmpeg/downloads
           key: ffmpeg-${{ runner.os }}-${{ hashFiles('apps/desktop/scripts/ffmpeg-manifest.json') }}
 
       - name: FFmpeg
-        if: runner.os == 'Windows'
         run: node apps/desktop/scripts/fetch-ffmpeg.mjs
 
       # The Core launcher's tests start the Core with Electron's program, found by its files (lesson 204).

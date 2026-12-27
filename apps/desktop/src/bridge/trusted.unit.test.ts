@@ -1,10 +1,13 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Handler = (event: unknown, ...args: unknown[]) => unknown;
 const { handlers, listeners } = vi.hoisted(() => ({ handlers: new Map<string, Handler>(), listeners: new Map<string, Handler>() }));
+// Unit test files share their workers: another may have loaded these modules with the real part, or its own stand-in.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => vi.resetModules());
 vi.mock("electron", () => ({
   ipcMain: {
     handle: (channel: string, run: Handler) => handlers.set(channel, run),

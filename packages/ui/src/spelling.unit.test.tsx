@@ -2,12 +2,15 @@
 // chosen, and leave everything else (somebody's words in quotation marks or passed as an element).
 import type * as ReactDom from "react-dom";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { ConfirmDialog, type ConfirmOptions } from "./components/dialog.js";
 import { heardWords, ToastView } from "./components/toast.js";
 import type { ToastInput } from "./components/toast-queue.js";
 import { Banner, Button, Chip, EmptyState, PageHeader, SettingRow, Segmented, setSpelling, spell, spellNode, spelling, spelt, Tooltip } from "./index.js";
 
+// Unit test files share their workers: another may have loaded these modules with the real part, or its own stand-in.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => vi.resetModules());
 // There is no page here to put a question on: it is drawn where it stands.
 vi.mock("react-dom", async (load) => ({ ...(await load<typeof ReactDom>()), createPortal: (node: unknown) => node }));
 

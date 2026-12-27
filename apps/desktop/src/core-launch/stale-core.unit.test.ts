@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ipcEndpoint } from "@showsteward/core/ipc-client";
@@ -111,7 +111,8 @@ describe("Core code fingerprint", () => {
   });
 
   it("covers the Core package and its linked workspace packages, changes with the code and with nothing else", async () => {
-    const root = await mkdtemp(join(tmpdir(), "showsteward-fingerprint-"));
+    // Its real name: Windows may give the short one (RUNNER~1), and a Mac's is behind a link.
+    const root = await realpath(await mkdtemp(join(tmpdir(), "showsteward-fingerprint-")));
     cleanup.push(root);
     const core = join(root, "packages", "core");
     const protocol = join(root, "packages", "protocol");
