@@ -153,6 +153,8 @@ describe("themes of your own", () => {
     const other = await pc.addFile("stars.png", png(32, 18, { seed: 7 }));
     await pc.own.save({ ...saved, picture: { ...saved.picture!, asset: other.id, name: "stars.png" } });
     expect((await pc.assets.get(saved.picture!.asset)).id).toBe(saved.picture!.asset); // the copy still uses it
+    await pc.own.save({ ...copy, picture: { ...copy.picture!, asset: other.id, name: "stars.png" } });
+    await expect(pc.assets.get(saved.picture!.asset)).rejects.toThrow();
     await expect(pc.own.save({ ...saved, picture: { ...saved.picture!, asset: saved.font!.asset } })).rejects.toBeInstanceOf(OwnThemeError);
   });
 

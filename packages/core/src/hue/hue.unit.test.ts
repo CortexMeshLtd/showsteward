@@ -6,7 +6,7 @@ import { createServer as createHttpsServer } from "node:https";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { findHueTarget, LIGHT_WHITES } from "@showsteward/protocol";
 import type { ActionContext } from "../engine/index.js";
-import { hexToXy, kelvinToMirek, lightsPutBackArea, type MdnsBrowse } from "../lights/index.js";
+import { hexToXy, lightsPutBackArea, type MdnsBrowse } from "../lights/index.js";
 import type { Logger, Schedule } from "../ports/index.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createMemoryFileSystem, createSettings, type MemoryFileSystem, type Settings } from "../settings/index.js";
@@ -454,8 +454,11 @@ describe("the paired bridge", () => {
     await expect(Promise.resolve(h.hue.action.run(h.hue.action.parse({ target: light(h, "officeLamp"), do: "off" }), ctx))).rejects.toThrow(NOT_ANSWERING);
     expect(Date.now() - started).toBeLessThan(500);
 
+    // That step looked at the bridge once more. Only once that has ended is it there again, for the look a minute later to find.
+    await vi.waitFor(() => expect(h.logs.join("\n")).toContain("the Hue Bridge didn't answer"));
     h.fake.down = false;
-    await vi.waitFor(() => expect(h.pending(RECHECK_MS)).toBe(1));
+    expect(h.hue.state().health).toBe("not-answering");
+    expect(h.pending(RECHECK_MS)).toBe(1);
     await h.time.advance(RECHECK_MS);
     await vi.waitFor(() => expect(h.hue.state().health).toBe("connected"));
   });
@@ -464,8 +467,24 @@ describe("the paired bridge", () => {
     const h = await setup({ browse: browseFinding });
     await paired(h);
     await h.settings.update(hueArea, (v) => ({ ...v, bridge: v.bridge && { ...v.bridge, address: "127.0.0.1:1" } }));
-    await h.hue.refresh();
-    await vi.waitFor(() => expect(h.hue.state().bridge?.address).toBe(h.fake.address));
+    // Another bridge that says it is this one. The next look starts only once this one's is over.
+    h.fake.useCertificate(PRETEND_BRIDGES.sameId);
+    const looks = (): number => h.fake.received().filter((r) => r.path === "/api/0/config").length;
+    const before = looks();
+    await vi.waitFor(
+      async () => {
+        await h.hue.refresh();
+        expect(looks()).toBeGreaterThanOrEqual(before + 2);
+      },
+      { timeout: 3_000 },
+    );
+    expect(h.hue.state()).toMatchObject({ bridge: { address: "127.0.0.1:1" }, health: "not-answering" });
+
+    h.fake.useCertificate(PRETEND_BRIDGES.upstairs);
+    await vi.waitFor(async () => {
+      await h.hue.refresh();
+      expect(h.hue.state().bridge?.address).toBe(h.fake.address);
+    });
     await vi.waitFor(() => expect(h.hue.state().health).toBe("connected"));
   });
 
@@ -505,8 +524,12 @@ describe("the Hue step", () => {
     const h = await setup();
     await paired(h);
     const fade = { duration: 400 };
-    const pink = hexToXy("#ff5ca8");
-    const blue = hexToXy("#3d7bff");
+    // Worked out apart from the app, with Philips' own sums (wide gamut, D65), in which pure red is 0.7006, 0.2993.
+    expect(hexToXy("#ff0000")).toEqual({ x: 0.7006, y: 0.2993 });
+    const pink = { x: 0.4922, y: 0.2473 };
+    const blue = { x: 0.1578, y: 0.1364 };
+    // Daylight, 5,500 K: a million divided by it.
+    const daylight = 182;
     const cases: [Record<string, unknown>, string, Record<string, unknown>][] = [
       // S-17-lights: "Turn on works the same way, with their last colour": no brightness the step doesn't show.
       [{ target: OFFICE, do: "on", brightness: 70 }, "grouped_light/grouped-office", { on: { on: true }, dynamics: fade }],
@@ -519,7 +542,7 @@ describe("the Hue step", () => {
       [
         { target: light(h, "hall"), do: "colour", colour: LIGHT_WHITES[1]!.colour, brightness: 40 },
         `light/${h.fake.ids.lights.hall}`,
-        { on: { on: true }, dimming: { brightness: 40 }, color_temperature: { mirek: kelvinToMirek(LIGHT_WHITES[1]!.kelvin, 153, 454) }, dynamics: fade },
+        { on: { on: true }, dimming: { brightness: 40 }, color_temperature: { mirek: daylight }, dynamics: fade },
       ],
       [
         { target: { kind: "zone", id: "zone-desk", name: "Desk" }, do: "scene", scene: { id: "scene-party", name: "Party" } },
@@ -560,7 +583,7 @@ describe("the Hue step", () => {
     }
     // The bridge did what it was asked.
     expect(h.fake.light(h.fake.ids.lights.shelf!)).toMatchObject({ on: true, brightness: 50, xy: pink });
-    expect(h.fake.light(h.fake.ids.lights.hall!)).toMatchObject({ on: true, brightness: 40, mirek: kelvinToMirek(LIGHT_WHITES[1]!.kelvin, 153, 454) });
+    expect(h.fake.light(h.fake.ids.lights.hall!)).toMatchObject({ on: true, brightness: 40, mirek: daylight });
     expect(h.fake.light(h.fake.ids.lights.sofa!).on).toBe(false);
     expect(h.fake.activeScene("zone-desk")).toEqual({ id: "scene-party", active: "static" });
     expect(h.fake.light(h.fake.ids.lights.shelf!).signal).toBe("alternating");
@@ -594,10 +617,18 @@ describe("the Hue step", () => {
   it("sends a room at most once a second", async () => {
     const h = await setup();
     await paired(h);
-    await run(h, { target: OFFICE, do: "on", putBack: NO_PUT_BACK });
-    await run(h, { target: OFFICE, do: "off", putBack: NO_PUT_BACK });
+    const start = (what: "on" | "off"): Promise<void> =>
+      Promise.resolve(h.hue.action.run(h.hue.action.parse({ target: OFFICE, do: what, putBack: NO_PUT_BACK }), ctx));
+    // Pretend time stands still while a command is on its way, so each is noted at the time it was sent.
+    await start("on");
+    const second = start("off");
+    await vi.waitFor(() => expect(h.pending(1_000)).toBe(1));
+    expect(h.fake.commands()).toHaveLength(1);
+    await h.time.advance(1_000);
+    await second;
     const [a, b] = h.fake.commands();
-    expect(b!.at - a!.at).toBeGreaterThanOrEqual(1_000);
+    expect([a!.body.on, b!.body.on]).toEqual([{ on: true }, { on: false }]);
+    expect(b!.at - a!.at).toBe(1_000);
   });
 
   it("tries a target with the bridge's own breathe", async () => {
@@ -661,7 +692,9 @@ describe("putting the lights back", () => {
     await run(h, { target: light(h, "tv"), do: "colour", colour: "#ffb340", putBack: NO_PUT_BACK });
     const sent = h.fake.commands().length;
     await h.time.advance(60_000);
-    expect(h.fake.commands()).toHaveLength(sent);
+    // Lights are sent one at a time: a put back would have arrived before this one.
+    await run(h, { target: light(h, "window"), do: "off", putBack: NO_PUT_BACK });
+    expect(h.fake.commands().slice(sent)).toMatchObject([{ path: `light/${h.fake.ids.lights.window}` }]);
     expect(h.fake.light(id).xy).toEqual(hexToXy("#ffb340"));
   });
 

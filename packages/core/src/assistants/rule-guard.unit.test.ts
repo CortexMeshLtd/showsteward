@@ -333,6 +333,31 @@ describe("the guard on an assistant's rules", () => {
   });
 
   it("always asks for a file of rules and for the whole mixer, and lets none through that no tool has a use for", async () => {
+    const marked = (mark: string) => (Object.keys(RULE_METHODS) as RuleMethod[]).filter((m) => RULE_METHODS[m] === mark).sort();
+    expect(marked("asks")).toEqual(["mixer.switch", "rules.import"]);
+    // Those that go through with no question, by hand: a method joins them only by being written here too.
+    const free: Record<string, string[]> = {
+      rules: ["list", "get", "catalogue", "export", "remove", "test", "animationUsage", "channelRewards", "useAnimation", "testAnimation", "seenChatters"],
+      alerts: ["list", "get", "catalogue", "remove", "test", "preview", "tryAmount", "useAnimation", "useSet"],
+      commands: ["list", "packs", "remove"],
+      timedMessages: ["remove"],
+      rewards: ["list", "requests", "remove"],
+      shows: ["get", "create", "remove"],
+      builtinCommands: ["list"],
+      overlayTheme: ["get", "tweak"],
+      overlayThemes: ["list"],
+      layoutGroups: ["create", "rename", "remove"],
+      gameLayouts: ["get", "add"],
+      mixer: ["get", "choices", "remove", "setHeadphones"],
+      obs: ["getState", "getInputs", "getInputMuted", "getSceneItems", "removeSources"],
+      obsBuild: ["info", "devices", "check", "setTransition"],
+      obsBuilt: ["get", "remove"],
+    };
+    expect(marked("free")).toEqual(
+      Object.entries(free)
+        .flatMap(([family, names]) => names.map((n) => `${family}.${n}`))
+        .sort(),
+    );
     for (const method of Object.keys(RULE_METHODS) as RuleMethod[]) {
       const { call, asked, saved } = guarded();
       if (RULE_METHODS[method] === "asks") {

@@ -78,5 +78,6 @@ jobs:
       - name: Integration tests
         run: pnpm test:int
 
-      - name: Build tray helper
-        run: cargo build --locked --manifest-path apps/tray-helper/Cargo.toml
+      # Builds each program with its tests: the tray helper on both systems, the mixer's engine on Windows, the only one it is for.
+      - name: The Rust programs' tests
+        run: node tools/check/rust.mjs

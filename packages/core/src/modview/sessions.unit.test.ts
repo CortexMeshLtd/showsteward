@@ -16,7 +16,7 @@ import {
   type ModView,
   type MvAppToRelay,
 } from "@showsteward/protocol";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { silentLogger } from "../ports/index.js";
 import { createSessions, PACE_MS, type Sessions } from "./sessions.js";
 import type { ModActor, ModDesk } from "./types.js";
@@ -138,18 +138,22 @@ async function harness() {
         await sessions.frame(id, frame);
         return frame;
       },
-      /** Frames to this page, opened in order. */
+      /**
+       * Frames to this page since the last time, opened in order. A page's frames go one at a time, so it asks something, and
+       * whatever was on its way has arrived once the answer has (the answer is left out).
+       */
       async received(): Promise<ModAppFrame[]> {
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        const asked = randomUUID();
+        const ours = (m: MvAppToRelay): m is Extract<MvAppToRelay, { type: "frame" }> => m.type === "frame" && m.session === id;
+        await sessions.frame(id, await sealFrame(mine, { t: "ask", id: asked, ask: { type: "raids.candidates" } }));
         const out: ModAppFrame[] = [];
-        for (const message of sent.splice(0)) {
-          if (message.type !== "frame" || message.session !== id) {
-            sent.push(message);
-            continue;
-          }
-          out.push(modAppFrameSchema.parse(await openFrame(mine, message.frame)));
-        }
-        return out;
+        await vi.waitFor(async () => {
+          const frames = sent.filter(ours);
+          sent.splice(0, sent.length, ...sent.filter((m) => !ours(m)));
+          for (const m of frames) out.push(modAppFrameSchema.parse(await openFrame(mine, m.frame)));
+          expect(out.at(-1)).toMatchObject({ t: "done", id: asked });
+        });
+        return out.slice(0, -1);
       },
     };
   }
@@ -305,7 +309,6 @@ describe("the mod view's pages", () => {
     await page.received();
     const looked = h.looked();
 
-    const frames = (): number => h.sent.filter((m) => m.type === "frame").length;
     // Thirty lines and thirty changes in one second: the first of each at once, the rest together.
     for (let n = 0; n < 30; n++) {
       h.chat([chatLine(n)]);
@@ -313,17 +316,15 @@ describe("the mod view's pages", () => {
       await Promise.resolve();
       h.pass(30);
     }
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(frames()).toBe(1);
+    expect(await page.received()).toEqual([{ t: "chat", lines: [chatLine(0)] }]);
     expect(h.looked() - looked).toBe(1);
     // Something done is answered straight away all the same.
-    await page.send({ t: "act", id: randomUUID(), action: { type: "did.warn", viewer: { login: "x" }, reason: "r" } });
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(frames()).toBe(2);
+    const id = randomUUID();
+    await page.send({ t: "act", id, action: { type: "did.warn", viewer: { login: "x" }, reason: "r" } });
+    expect(await page.received()).toEqual([{ t: "done", id, ok: true, words: "Done." }]);
     h.pass(PACE_MS);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(await page.received()).toEqual([{ t: "chat", lines: Array.from({ length: 29 }, (_, n) => chatLine(n + 1)) }]);
     expect(h.looked() - looked).toBe(2);
-    expect(frames()).toBe(3);
   });
 
   it("cuts a mod off at once: the relay is told to close each page, and later frames find no session", async () => {

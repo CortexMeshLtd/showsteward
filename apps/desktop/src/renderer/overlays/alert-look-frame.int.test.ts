@@ -705,14 +705,15 @@ describe("an alert's own look, in a real browser", () => {
     show("board");
     await ready("board");
     await page.evaluate(() => {
-      const log: { at: number; alerts: number; builtIn: boolean }[] = [];
+      const log: { at: number; alerts: number; builtIn: boolean; covered: boolean }[] = [];
       Object.assign(window, { log });
       const tick = () => {
-        const under = document.querySelector(".ss-anim__under");
+        const under = document.querySelector<HTMLElement>(".ss-anim__under");
         log.push({
           at: performance.now(),
           alerts: document.querySelectorAll(".ss-anim[data-play]").length,
           builtIn: under !== null && Number(getComputedStyle(under).opacity) > 0.99,
+          covered: under?.dataset.covered !== undefined,
         });
         requestAnimationFrame(tick);
       };
@@ -726,9 +727,12 @@ describe("an alert's own look, in a real browser", () => {
     await page.locator(".ss-anim-look.is-on iframe").evaluate((f: HTMLIFrameElement) => (f.src = `${f.src}?again`));
     await expect.poll(() => seen(page)).toEqual({ alerts: 1, builtIn: true, own: false });
     await expect.poll(async () => (await seen(page)).alerts, { timeout: 6_000 }).toBe(0);
-    const log = await page.evaluate(() => (window as unknown as { log: { at: number; alerts: number; builtIn: boolean }[] }).log);
+    const log = await page.evaluate(() => (window as unknown as { log: { at: number; alerts: number; builtIn: boolean; covered: boolean }[] }).log);
     const on = log.filter((l) => l.alerts > 0);
-    // Both alerts, one after the other, and never none or two between them; then the built-in card from when it took over.
+    // In the very frame its look let go of it the built-in card is all there: it doesn't fade in over nothing.
+    expect(on[0]).toMatchObject({ builtIn: false, covered: true });
+    expect(on.find((l) => !l.covered)).toMatchObject({ builtIn: true });
+    // Both alerts, one after the other, and never none or two between them.
     expect(Math.abs(on.at(-1)!.at - on[0]!.at - 4500)).toBeLessThan(200);
     expect([Math.max(...on.map((l) => l.alerts)), log.slice(log.indexOf(on[0]!), log.indexOf(on.at(-1)!)).every((l) => l.alerts > 0)]).toEqual([1, true]);
     const cards = status()!.cards;

@@ -202,6 +202,8 @@ describe("music methods: playing and the state", () => {
     const stop = t.playback.onSettingsChange((s) => void told.push(s.card.seconds));
     const after = await t.call["music.setSettings"]({ crossfadeSec: 3, card: { seconds: 12 } });
     t.music.setVolumeFraction("stream", 0.3); // not one of the settings
+    await expect(t.call["music.setSettings"]({ crossfadeSec: 99, card: { seconds: 20 } })).rejects.toThrow("That music setting can't be used.");
+    expect(t.call["music.getSettings"]({})).toEqual(after);
     stop();
     expect(told).toEqual([12]);
     expect(after).toEqual({ ...before, crossfadeSec: 3, card: { ...before.card, seconds: 12 } });

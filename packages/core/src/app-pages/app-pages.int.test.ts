@@ -537,13 +537,13 @@ describe("App pages on disk", () => {
     const zip = await openZipFile(target, { maxFileBytes: 1e8, maxEntryBytes: () => 1e8 });
     const text = (await zip.read(BUNDLE_ENTRIES.bundle)).toString("utf8");
     await zip.close();
-    for (const secret of ["webhooks/1234", "Zq3xK9vLp2", "plain-key-never-locked", "body-secret-777"]) expect(text, secret).not.toContain(secret);
+    for (const secret of ["webhooks/1234", "aB3-aB3-", "plain-key-never-locked", "body-secret-777"]) expect(text, secret).not.toContain(secret);
     expect(text).toContain("https://discord.com/…");
 
     // A set-up file: the step keeps its address but not its key, its unlocked key header becomes one to type again, and it is held.
     const profile = settings.exportProfile(["rules", "shows"]);
     const travelled = JSON.stringify(profile);
-    for (const secret of ["Zq3xK9vLp2", "plain-key-never-locked"]) expect(travelled, secret).not.toContain(secret);
+    for (const secret of ["aB3-aB3-", "plain-key-never-locked"]) expect(travelled, secret).not.toContain(secret);
     expect(travelled).toContain("https://discord.com/api/webhooks/123456789012345678/(key-left-out)");
     expect(travelled).toContain('"secretRef":"left-out-of-the-file"');
     expect(travelled.match(/"needsLook":true/g)).toHaveLength(2);

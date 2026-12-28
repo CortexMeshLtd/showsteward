@@ -3,15 +3,21 @@
  * say about a timer, and reading the saved giveaways back with one that can't be read left out on its own.
  */
 import { GIVEAWAY_CSV_COLUMNS, GIVEAWAY_READY_LINES, giveawayChatLine, newGiveaway, type GiveawayHistoryRow } from "@showsteward/protocol";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseGiveaways, type KeptRun } from "./area.js";
 import { csvCell, giveawaysCsv } from "./csv.js";
 import { CRYPTO_DRAW, drawPlaces, shuffled } from "./draw.js";
 
 describe("the fair draw", () => {
-  it("uses node:crypto's randomInt: every place about as likely, and never one outside the draw", () => {
+  it("draws with node:crypto, never Math.random: every place about as likely, and never one outside the draw", () => {
     const counts = [0, 0, 0, 0, 0];
-    for (let i = 0; i < 20_000; i++) counts[CRYPTO_DRAW.index(5)]!++;
+    const guessable = vi.spyOn(Math, "random");
+    try {
+      for (let i = 0; i < 20_000; i++) counts[CRYPTO_DRAW.index(5)]!++;
+      expect(guessable).not.toHaveBeenCalled();
+    } finally {
+      guessable.mockRestore();
+    }
     for (const c of counts) expect(c).toBeGreaterThan(3_600);
     expect(() => CRYPTO_DRAW.index(0)).toThrow("There is nobody to draw from.");
   });

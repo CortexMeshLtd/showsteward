@@ -247,11 +247,20 @@ describe("reading a folder", () => {
   it("uses the picture in the file before the one beside it", async () => {
     await song("a.mp3", { title: "With", artist: "X", album: "One", picture: PNG });
     await song("b.mp3", { title: "Without", artist: "X", album: "One" });
+    const cover = path.join(music, "cover.jpg");
+    await writeFile(cover, Buffer.concat([PNG, Buffer.from([1])]));
+    await utimes(cover, new Date(Date.UTC(2024, 0, 1)), new Date(Date.UTC(2024, 0, 1)));
     const { library, folders } = await boot();
     await folders.add(music);
     await ready(library, 2);
-    expect(rowOf(library, idOf(library, "With"))?.artwork).toMatch(/^\/music-art\/art-/);
-    expect(rowOf(library, idOf(library, "Without"))?.artwork).toBeNull();
+    const art = (title: string): string | null => rowOf(library, idOf(library, title))?.artwork ?? null;
+    const own = art("With");
+    expect(own).toMatch(/^\/music-art\/art-/);
+    // The song with no picture gets the cover; by then the other would have it too.
+    const fromCover = await until(() => art("Without"));
+    expect(fromCover).toMatch(/^\/music-art\/art-/);
+    expect(fromCover).not.toBe(own);
+    expect(art("With")).toBe(own);
   });
 
   it("hands a track's ReplayGain tag to the page with its address, read from the file as it is when it plays", async () => {

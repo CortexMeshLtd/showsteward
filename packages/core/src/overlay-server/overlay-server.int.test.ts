@@ -420,7 +420,17 @@ describe("overlay server on a real socket", () => {
           this.on("error", () => undefined); // a browser only says it has closed
         }
       }
-      vm.runInNewContext(worker.body.toString(), { self: scope, WebSocket: FromPage, URL, ArrayBuffer, setTimeout, clearTimeout });
+      // Its waits, each run by hand.
+      const waits = new Map<number, { ms: number; run: () => void }>();
+      let ids = 0;
+      const timers = {
+        setTimeout: (run: () => void, ms: number) => {
+          waits.set(++ids, { ms, run });
+          return ids;
+        },
+        clearTimeout: (id: number) => void waits.delete(id),
+      };
+      vm.runInNewContext(worker.body.toString(), { self: scope, WebSocket: FromPage, URL, ArrayBuffer, ...timers });
       const joined = new Promise<{ ws: WebSocket; url: string | undefined }>((resolve) =>
         engine.once("connection", (ws, req) => resolve({ ws, url: req.url })),
       );
@@ -438,13 +448,13 @@ describe("overlay server on a real socket", () => {
       ws.send(new Uint8Array(new Float32Array([1, 2]).buffer));
       await vi.waitFor(() => expect(new Float32Array(said.at(-1) as ArrayBuffer)).toEqual(new Float32Array([1, 2])));
 
-      const at = Date.now();
       ws.terminate();
-      await vi.waitFor(() => expect(said.at(-1)).toBe("closed"), { interval: 5 });
-      expect(Date.now() - at).toBeLessThan(200);
+      await vi.waitFor(() => expect(said.at(-1)).toBe("closed"), { timeout: 10_000 });
+      // Said before the wait for the next try, which is all that is left to do.
+      expect([...waits.values()].map((wait) => wait.ms)).toEqual([2_000]);
       const again = new Promise((resolve) => engine.once("connection", resolve));
+      [...waits.values()][0]!.run();
       await again;
-      expect(Date.now() - at).toBeGreaterThan(1_900);
       scope.onmessage?.({ data: { url: null } });
       page.terminate();
     } finally {

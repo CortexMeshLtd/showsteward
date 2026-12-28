@@ -21,7 +21,7 @@ import {
   type AnyAlertKey,
   type StreamEvent,
 } from "@showsteward/protocol";
-import { createActionRegistry, createEngine, createEventBus, createRuleStore, parseActionNode, rulesArea } from "../engine/index.js";
+import { createActionRegistry, createEngine, createEventBus, createRuleStore, parseActionNode, rulesArea, type RunReport } from "../engine/index.js";
 import { registerObsActions } from "../obs-actions/index.js";
 import { createOverlay, overlayLayoutArea } from "../overlay/index.js";
 import { silentLogger, type Schedule } from "../ports/index.js";
@@ -463,7 +463,9 @@ describe("alerts: variations (S-11)", () => {
 
 describe("alerts: test, preview, sound and sets", () => {
   it("tests an alert with the window's sample, marked as a test, never acting on OBS or Twitch, and not when turned off", async () => {
-    const { alerts, store, played } = await boot();
+    const { alerts, store, engine, played } = await boot();
+    const reports: RunReport[] = [];
+    engine.subscribe((activity) => void (activity.type === "finished" && reports.push(activity.report)));
     const result = alerts.test(STARTER_ALERT_IDS.cheer, { user: "alexplays", amount: 250, message: "for the creeper's funeral" });
     expect(result).toMatchObject({ played: [{ ruleId: STARTER_ALERT_IDS.cheer }], message: "Test cheer sent to your overlay. Nothing was sent to Twitch." });
     expect(await played()).toEqual([
@@ -485,7 +487,7 @@ describe("alerts: test, preview, sound and sets", () => {
       actions: parseActionNode({
         type: "sequence",
         steps: [
-          { type: "action", action: "obs.scene", params: { scene: "Raid" } },
+          { type: "action", action: "obs.switch-scene", params: { scene: "Raid" } },
           { type: "action", action: "overlay.animation", params: { animation: "marquee-raid" } },
         ],
       }),
@@ -493,6 +495,14 @@ describe("alerts: test, preview, sound and sets", () => {
     const raid = alerts.test(STARTER_ALERT_IDS.raid);
     expect(raid.played).toHaveLength(1);
     expect((await played()).map((p) => p.animation)).toEqual(["marquee-donation", "marquee-raid"]);
+    // Its animation is still on screen: the run is ended here, to read what each step did.
+    engine.cancelAll();
+    await settle();
+    expect(reports.find((r) => r.rule.id === STARTER_ALERT_IDS.raid)?.steps[0]).toMatchObject({
+      action: "obs.switch-scene",
+      status: "done",
+      note: 'Test run: would switch OBS to the scene "Raid".',
+    });
   });
 
   it("offers ShowSteward's own sounds, previews what would play, and lowers the music only while an alert has a sound", async () => {
@@ -577,9 +587,7 @@ describe("alerts: test, preview, sound and sets", () => {
     });
     expect((await fire("donation.membership", { tier: "", first: true }))?.variables).toMatchObject({ tier: "Member" });
     // New members only (decision record 51): a renewal plays nothing.
-    const before = (await played()).length;
-    await fire("donation.membership", { tier: "Gold", first: false });
-    expect(await played()).toHaveLength(before);
+    expect(await fire("donation.membership", { tier: "Gold", first: false })).toBeUndefined();
     // A service lets both be 100 characters long, which no card can show at a size viewers can read.
     const long = await fire("donation.membership", { donorName: "n".repeat(100), tier: `${"t".repeat(38)}🎉${"t".repeat(60)}`, first: true });
     expect(long?.variables).toMatchObject({ user: `${"n".repeat(39)}…`, tier: `${"t".repeat(38)}…` });

@@ -166,10 +166,15 @@ export function restoredWords(restore: Pick<NonNullable<BackupAfterRestore["rest
  */
 export function lookPlace(line: string): { route: string; label: string; icon: IconName } | null {
   if (/^\d+ steps? that run/.test(line)) return { route: "#automation", label: "Show them", icon: "eye" };
+  // Its rule is in a profile that isn't in use: General's Profiles switches to it first.
+  if (/^Type the key .+ in the profile ".*"\. A backup/.test(line)) return { route: "#general", label: "Open", icon: "layers" };
+  if (/^Type the key .+ again in the running order /.test(line)) return { route: "#running-order", label: "Open", icon: "list" };
+  if (/^Type the key |^\d+ more with a web request/.test(line)) return { route: "#automation", label: "Open", icon: "zap" };
+  if (/^Your own HTML for/.test(line)) return { route: "#overlay-themes", label: "Look", icon: "palette" };
   if (/^AI assistants/.test(line)) return { route: "#assistants", label: "Open", icon: "sparkle" };
   if (/^Decks and remote controls/.test(line)) return { route: "#decks", label: "Open", icon: "grid" };
   if (/music folders? (isn't|aren't) on this computer/.test(line)) return { route: "#music/folders", label: "Find it", icon: "music" };
-  if (/^\d+ music folders? (is|are) on another computer/.test(line)) return { route: "#music/folders", label: "Look", icon: "music" };
+  if (/^\d+ music folders? (is|are) on (another computer|a network)/.test(line)) return { route: "#music/folders", label: "Look", icon: "music" };
   return null;
 }
 

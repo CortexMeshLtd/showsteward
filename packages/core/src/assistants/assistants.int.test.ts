@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { appContract, ASSISTANT_TOOLS, type AppContract, type AssistantAddApp } from "@showsteward/protocol";
+import { appContract, ASSISTANT_LIMITS, ASSISTANT_TOOLS, type AppContract, type AssistantAddApp } from "@showsteward/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createCore, type Core } from "../app/index.js";
 import { createIpcClient, type IpcClient } from "../ipc/index.js";
@@ -27,6 +27,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true, maxRetries: 5 });
 });
 
+/** `approvalWaitMs` only where nobody answers: a question that is answered here waits as long as the app's own. */
 async function startCore(
   claudeDesktopConfig: string | null = null,
   approvalWaitMs?: number,
@@ -87,6 +88,18 @@ const call = (id: number, name: string, args: Record<string, unknown> = {}) => (
   method: "tools/call",
   params: { name, arguments: args },
 });
+/** The question `reply`'s call raises, once ShowSteward asks it. */
+async function questionFor(ipc: IpcClient<AppContract>, reply: Promise<unknown>) {
+  let ended = false;
+  const end = () => void (ended = true);
+  reply.then(end, end);
+  for (;;) {
+    const [question] = (await ipc.request("assistants.get", {})).approvals;
+    if (question) return question;
+    if (ended) throw new Error(`ShowSteward did not ask: ${JSON.stringify(await reply)}`);
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
 const toolResult = (reply: Reply) => reply.body?.result as { content: { text: string }[]; structuredContent?: Record<string, unknown>; isError?: boolean };
 
 describe("AI assistants (Remote API and MCP)", () => {
@@ -250,7 +263,7 @@ describe("AI assistants (Remote API and MCP)", () => {
   });
 
   it("makes a command, asks on the PC before deleting it (Not now, Allow, no answer), undoes the delete, and keeps the list after a restart", async () => {
-    const { core, ipc } = await startCore(null, 400);
+    const { core, ipc } = await startCore();
     const port = (await ipc.request("assistants.setEnabled", { enabled: true })).listening!.port;
     const { assistant, key } = await ipc.request("assistants.add", { name: "Codex", kind: "other", groups: ["look", "setup", "moderate"] });
     expect(assistant.askFirst).toBe(true);
@@ -267,17 +280,12 @@ describe("AI assistants (Remote API and MCP)", () => {
     /** Starts a delete and waits for ShowSteward to ask about it. */
     const askToDelete = async (id: number) => {
       const reply = tool(id, "delete_rule", { id: commandId });
-      for (let i = 0; i < 100; i++) {
-        const [question] = (await ipc.request("assistants.get", {})).approvals;
-        if (question) return { reply, question };
-        await new Promise((r) => setTimeout(r, 10));
-      }
-      throw new Error(`ShowSteward did not ask: ${JSON.stringify(await reply)}`);
+      return { reply, question: await questionFor(ipc, reply) };
     };
 
     const first = await askToDelete(2);
     expect(first.question).toMatchObject({ assistantName: "Codex", tool: "delete_rule", title: "Delete the !discord command" });
-    expect(first.question.expiresAt - first.question.askedAt).toBe(400);
+    expect(first.question.expiresAt - first.question.askedAt).toBe(ASSISTANT_LIMITS.approvalWaitMs);
     expect(await ipc.request("assistants.answer", { approval: first.question.id, allow: false })).toMatchObject({ ok: true });
     expect((await first.reply).content[0]?.text).toContain('chose "Not now"');
     expect(await hasDiscord()).toBe(true);
@@ -298,12 +306,6 @@ describe("AI assistants (Remote API and MCP)", () => {
     expect(await ipc.request("assistants.undo", { activity: done.id })).toMatchObject({ ok: true });
     expect(await hasDiscord()).toBe(true);
 
-    // Nobody answers: it is not done once the wait runs out.
-    const third = await askToDelete(4);
-    expect((await third.reply).content[0]?.text).toContain("did not answer on their PC in time");
-    expect((await ipc.request("assistants.get", {})).approvals).toEqual([]);
-    expect(await hasDiscord()).toBe(true);
-
     // With Ask me first off, it is done straight away.
     await ipc.request("assistants.update", { id: assistant.id, askFirst: false });
     expect((await tool(5, "delete_rule", { id: commandId })).isError).toBeUndefined();
@@ -320,12 +322,29 @@ describe("AI assistants (Remote API and MCP)", () => {
     const saved2 = await readFile(join(dir, "assistants-activity.json"), "utf8");
     expect(saved2).not.toContain(key);
     expect(await readFile(join(dir, "assistants-undo.json"), "utf8")).not.toContain(key);
-    const again = await startCore();
+    const again = await startCore(null, 50);
     const after = (await again.ipc.request("assistants.get", {})).activity;
     expect(after.map((a) => [a.id, a.title, a.outcome, a.canUndo])).toEqual(before.map((a) => [a.id, a.title, a.outcome, a.canUndo]));
     const lastDelete = after.find((a) => a.tool === "delete_rule" && a.canUndo)!;
     expect(await again.ipc.request("assistants.undo", { activity: lastDelete.id })).toMatchObject({ ok: true });
-    expect((await again.ipc.request("commands.list", {})).commands.some((c) => c.name === "discord")).toBe(true);
+    const discordIsBack = async () => (await again.ipc.request("commands.list", {})).commands.some((c) => c.id === commandId && c.name === "discord");
+    expect(await discordIsBack()).toBe(true);
+
+    // Nobody answers: it is not done once the wait runs out, and nor is a rule that needs a yes saved.
+    const helper = await again.ipc.request("assistants.add", { name: "Helper", kind: "other", groups: ["look", "setup"] });
+    const nextPort = (await again.ipc.request("assistants.setEnabled", { enabled: true })).listening!.port;
+    const scene = { type: "action", action: "obs.switch-scene", params: { scene: "Be right back" } };
+    for (const [name, args] of [
+      ["delete_rule", { id: commandId }],
+      ["save_rule", { rule: { name: "Brb", kind: "custom", triggers: [{ event: "twitch.follow" }], actions: scene } }],
+    ] as const) {
+      const unanswered = toolResult(await post(nextPort, call(7, name, args), { Authorization: `Bearer ${helper.key}` }));
+      expect(unanswered.isError, name).toBe(true);
+      expect(unanswered.content[0]?.text, name).toContain("did not answer on their PC in time");
+    }
+    expect((await again.ipc.request("assistants.get", {})).approvals).toEqual([]);
+    expect(await discordIsBack()).toBe(true);
+    expect((await again.ipc.request("rules.list", { kind: "custom" })).rules).toEqual([]);
   });
 
   it("an undo leaves alone what the streamer changed since, and a whole set goes back in one save without the alerts that are gone or changed", async () => {
@@ -392,7 +411,7 @@ describe("AI assistants (Remote API and MCP)", () => {
   });
 
   it("a rule that does what the assistant may not do itself is saved or switched on only once the streamer allows it on the PC", async () => {
-    const { ipc } = await startCore(null, 500);
+    const { ipc } = await startCore();
     const port = (await ipc.request("assistants.setEnabled", { enabled: true })).listening!.port;
     const { assistant, key } = await ipc.request("assistants.add", { name: "Helper", kind: "other", groups: ["look", "setup"] });
     // Off, "Ask me first" still leaves this question on: the rule would go round the permission.
@@ -400,18 +419,12 @@ describe("AI assistants (Remote API and MCP)", () => {
     const auth = { Authorization: `Bearer ${key}` };
     let n = 0;
     const tool = async (name: string, args: Record<string, unknown>) => toolResult(await post(port, call(++n, name, args), auth));
-    /** Calls a tool, answers the question it raises (null: lets it run out) and returns both. */
-    const asked = async (name: string, args: Record<string, unknown>, allow: boolean | null) => {
+    /** Calls a tool, answers the question it raises and returns both. */
+    const asked = async (name: string, args: Record<string, unknown>, allow: boolean) => {
       const reply = tool(name, args);
-      for (let i = 0; i < 100; i++) {
-        const [question] = (await ipc.request("assistants.get", {})).approvals;
-        if (question) {
-          if (allow !== null) await ipc.request("assistants.answer", { approval: question.id, allow });
-          return { question, reply: await reply };
-        }
-        await new Promise((r) => setTimeout(r, 10));
-      }
-      throw new Error(`ShowSteward did not ask: ${JSON.stringify(await reply)}`);
+      const question = await questionFor(ipc, reply);
+      await ipc.request("assistants.answer", { approval: question.id, allow });
+      return { question, reply: await reply };
     };
     const action = (name: string, params: Record<string, unknown>) => ({ type: "action", action: name, params });
     const rule = (name: string, actions: unknown) => ({ name, kind: "custom", triggers: [{ event: "twitch.follow" }], actions });
@@ -427,7 +440,7 @@ describe("AI assistants (Remote API and MCP)", () => {
     expect(harmless.isError).toBeUndefined();
     expect(harmless.content[0]?.text).not.toContain("allowed this");
 
-    // A scene switch does, wherever in the rule it is. Not now and no answer leave nothing behind.
+    // A scene switch does, wherever in the rule it is. Not now leaves nothing behind.
     const scene = rule("Brb", { type: "sequence", steps: [{ type: "wait", ms: 10 }, action("obs.switch-scene", { scene: "Be right back" })] });
     const no = await asked("save_rule", { rule: scene }, false);
     expect(no.question).toMatchObject({
@@ -438,7 +451,6 @@ describe("AI assistants (Remote API and MCP)", () => {
     expect(no.reply.isError).toBe(true);
     expect(no.reply.content[0]?.text).toContain('chose "Not now"');
     expect(no.reply.content[0]?.text).toContain('You have not given this assistant "Control the stream"');
-    expect((await asked("save_rule", { rule: scene }, null)).reply.content[0]?.text).toContain("did not answer on their PC in time");
     expect(await names()).toEqual(["Say hi"]);
     const yes = await asked("save_rule", { rule: scene }, true);
     expect(yes.reply.content[0]?.text).toBe("The streamer allowed this on their PC.");
@@ -487,7 +499,7 @@ describe("AI assistants (Remote API and MCP)", () => {
   });
 
   it("a web request an assistant adds or changes waits for the streamer's look, and a program step's question names its arguments and folder (WEB5-1, WEB5-2, HA5-2)", async () => {
-    const { ipc } = await startCore(null, 2000);
+    const { ipc } = await startCore();
     const port = (await ipc.request("assistants.setEnabled", { enabled: true })).listening!.port;
     const { assistant, key } = await ipc.request("assistants.add", { name: "Helper", kind: "other", groups: ["look", "setup", "control", "moderate"] });
     await ipc.request("assistants.update", { id: assistant.id, askFirst: false });
@@ -495,15 +507,9 @@ describe("AI assistants (Remote API and MCP)", () => {
     let n = 0;
     const asked = async (name: string, args: Record<string, unknown>) => {
       const reply = post(port, call(++n, name, args), auth).then(toolResult);
-      for (let i = 0; i < 200; i++) {
-        const [question] = (await ipc.request("assistants.get", {})).approvals;
-        if (question) {
-          await ipc.request("assistants.answer", { approval: question.id, allow: true });
-          return { question, reply: await reply };
-        }
-        await new Promise((r) => setTimeout(r, 10));
-      }
-      throw new Error(`ShowSteward did not ask: ${JSON.stringify(await reply)}`);
+      const question = await questionFor(ipc, reply);
+      await ipc.request("assistants.answer", { approval: question.id, allow: true });
+      return { question, reply: await reply };
     };
     const web = (url: string) => ({ type: "action", action: "web.request", params: { url } });
     const rule = (actions: unknown, id?: string) => ({ ...(id ? { id } : {}), name: "Ping", kind: "custom", triggers: [{ event: "twitch.follow" }], actions });

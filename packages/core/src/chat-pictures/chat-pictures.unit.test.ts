@@ -357,12 +357,24 @@ describe("chat pictures: the overlay's chat (O-03, Stage 2)", () => {
   });
 
   it("serves an emote for a chat look, moving where Twitch has it moving, and a smaller one when that is too big", async () => {
-    const h = setup();
-    const source = overlayChatPictureSource({ pictures: h.pictures, channel: () => null, sharedChannel: () => false, logger: silentLogger });
-    const ask = (path: string | null) => source(key(path), undefined, new AbortController().signal);
-    expect(await read(await ask(overlayEmotePath("25")))).toEqual({ type: "image/png", bytes: `${CDN}/emoticons/v2/25/default/dark/2.0` });
+    const serving = (failFetch?: (url: string) => boolean) => {
+      const h = setup({ failFetch });
+      const source = overlayChatPictureSource({ pictures: h.pictures, channel: () => null, sharedChannel: () => false, logger: silentLogger });
+      return { h, ask: (path: string | null) => source(key(path), undefined, new AbortController().signal) };
+    };
+    const [big, small, still] = ["default/dark/2.0", "default/dark/1.0", "static/dark/2.0"].map((kind) => `${CDN}/emoticons/v2/25/${kind}`);
+    const { h, ask } = serving();
+    expect(await read(await ask(overlayEmotePath("25")))).toEqual({ type: "image/png", bytes: big });
     expect(await ask("e.no/../25")).toBeNull();
-    expect(h.fetched).toEqual([`${CDN}/emoticons/v2/25/default/dark/2.0`]);
+    expect(h.fetched).toEqual([big]);
+
+    const tooBig = serving((url) => url === big);
+    expect(await read(await tooBig.ask(overlayEmotePath("25")))).toEqual({ type: "image/png", bytes: small });
+    expect(tooBig.h.fetched).toEqual([big, small]);
+    // Neither size fits: the one that stands still.
+    const bothTooBig = serving((url) => url !== still);
+    expect(await read(await bothTooBig.ask(overlayEmotePath("25")))).toEqual({ type: "image/png", bytes: still });
+    expect(bothTooBig.h.fetched).toEqual([big, small, still]);
   });
 
   it("serves the chat panel's picture by its key, for your channel and the shared chat's only, and nothing for what Twitch doesn't list", async () => {

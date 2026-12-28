@@ -3,10 +3,10 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Logger } from "../ports/index.js";
 import { createTagReader, type TagReader } from "./reader.js";
-import { gainOf } from "./read-tags.js";
+import { gainOf, WORKER_DATA } from "./read-tags.js";
 import { mp3 } from "./songs.js";
 
 let dir: string;
@@ -38,11 +38,21 @@ const make = (options: Partial<Parameters<typeof createTagReader>[0]> = {}): Tag
 const script = (code: string) => () => new Worker(code, { eval: true });
 
 it("reads in a thread of its own, and starts it again after a rest", async () => {
-  const reader = make({ idleMs: 20 });
+  const threads: Worker[] = [];
+  const readTags = new URL("./read-tags.ts", import.meta.url);
+  const startWorker = (): Worker => {
+    const thread = new Worker(readTags, { workerData: WORKER_DATA });
+    threads.push(thread);
+    return thread;
+  };
+  const reader = make({ idleMs: 20, startWorker });
   expect(await reader.read({ file, folderName: "x" })).toMatchObject({ result: "track", title: "One" });
-  await new Promise((resolve) => setTimeout(resolve, 80));
+  // A thread that has ended has no number any more.
+  await vi.waitFor(() => expect(threads.map((t) => t.threadId)).toEqual([-1]), { timeout: 10_000 });
   expect(await reader.read({ file, folderName: "x" })).toMatchObject({ result: "track", title: "One" });
-  expect(await reader.read({ file: path.join(dir, "gone.mp3"), folderName: "" })).toEqual({ result: "busy", code: "ENOENT" });
+  expect(threads).toHaveLength(2);
+  // And the thread as the app starts it: one that can't be started would be warned of.
+  expect(await make().read({ file: path.join(dir, "gone.mp3"), folderName: "" })).toEqual({ result: "busy", code: "ENOENT" });
   expect(warned).toEqual([]);
 });
 

@@ -9,6 +9,7 @@ import {
   MIXER_CHANNEL_ICONS,
   parseRemoteFeedMessage,
   REMOTE_ACTION_KINDS,
+  remoteAction,
   remoteActionLit,
   remoteActionResultSchema,
   remoteActionsFor,
@@ -41,7 +42,10 @@ describe("the Loupedeck plugin", () => {
     const faces = plugin("Faces.cs");
     const lit = [...remoteActionLit.toString().matchAll(/case "([a-z.-]+)":/g)].map((m) => m[1]!);
     expect(lit.length).toBeGreaterThan(10);
-    for (const id of lit) expect(faces, id).toContain(`case "${id}":`);
+    // One whose target its keys can't hold is never on a key.
+    const offered = lit.filter((id) => !NOT_ON_THE_LOUPEDECK.has(remoteAction(id)?.target ?? ""));
+    expect(lit.filter((id) => !offered.includes(id))).toEqual(["obs.filter"]);
+    for (const id of offered) expect(faces, id).toContain(`case "${id}":`);
   });
 
   // Its own tests read the same file (Tests.cs, ReadsWhatIsSent), so the two languages agree on every field. They need

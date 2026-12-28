@@ -412,6 +412,8 @@ export function createMusicLibrary(deps: MusicLibraryDeps): MusicLibrary {
   function relabel(source: string): void {
     const label = labeller(source);
     transaction(() => {
+      // Every place with a label of its own has a row, music directly in it or not: `stricter` reads the labels back from here.
+      if (!source.startsWith("web/")) for (const folder of ["", ...ownLabels(source)]) folderId(source, folder);
       for (const row of all("SELECT id, path, stream FROM folders WHERE source = ?", source)) {
         const stream = label(s(row.path)) === "stream" ? 1 : 0;
         if (stream !== row.stream) run("UPDATE folders SET stream = ? WHERE id = ?", stream, n(row.id));
@@ -443,23 +445,29 @@ export function createMusicLibrary(deps: MusicLibraryDeps): MusicLibrary {
     tell("sources");
   }
 
-  /** `now` with "Do not stream" wherever the index has it; `now` itself when it has them all. */
+  /**
+   * `now` with "Do not stream" wherever the index has it; `now` itself when it has them all. A folder that plays on
+   * stream in both still does, whatever is closed above it.
+   */
   function stricter(now: MusicLibrarySettings): MusicLibrarySettings {
     let { sources, folderLabels } = now;
     for (const { id, label } of now.sources) {
       const rows = all("SELECT path, stream FROM folders WHERE source = ?", id);
       const withAbove = (folder: string): string[] => (folder === "" ? [""] : [folder, ...withAbove(parentOf(folder))]);
-      const open = new Set(rows.filter((row) => row.stream === 1).flatMap((row) => withAbove(s(row.path))));
+      const playing = rows.filter((row) => row.stream === 1).map((row) => s(row.path));
+      const open = new Set(playing.flatMap(withAbove));
       const closed = rows.filter((row) => row.stream !== 1).map((row) => s(row.path));
       const quiet = new Set(closed.flatMap((folder) => [folder, ...withAbove(folder).filter((above) => !open.has(above))]));
       if (quiet.size === 0) continue;
-      const own = new Map(now.folderLabels.filter((x) => x.source === id).map((x) => [x.path, x.label]));
+      const given = new Map(now.folderLabels.filter((x) => x.source === id).map((x) => [x.path, x.label]));
+      const own = new Map(given);
       const whole = quiet.has("") ? "listen-only" : label;
       // The folders above come first: one label there is enough for what is inside.
-      const lost = [...quiet]
-        .sort((a, b) => a.length - b.length)
-        .filter((folder) => folder !== "" && nearest(own, whole, folder) === "stream" && own.set(folder, "listen-only"));
-      if (whole === label && lost.length === 0) continue;
+      for (const folder of [...quiet, ...playing].sort((a, b) => a.length - b.length)) {
+        const its = quiet.has(folder) ? "listen-only" : nearest(given, label, folder);
+        if (folder !== "" && nearest(own, whole, folder) !== its) own.set(folder, its);
+      }
+      if (whole === label && own.size === given.size && [...own].every(([folder, its]) => given.get(folder) === its)) continue;
       sources = sources.map((x) => (x.id === id ? { ...x, label: whole } : x));
       folderLabels = [...folderLabels.filter((x) => x.source !== id), ...[...own].map(([at, its]) => ({ source: id, path: at, label: its }))];
     }
@@ -856,9 +864,11 @@ export function createMusicLibrary(deps: MusicLibraryDeps): MusicLibrary {
         if (s(row.id))
           run("INSERT OR IGNORE INTO plays (provider, id, count, last) VALUES (?, ?, ?, ?)", s(row.provider), s(row.id), n(row.count), n(row.last));
       });
-      // As it was, for when the settings are not the newest ones: `applyLabels` decides.
+      // As it was, for when the settings are not the newest ones: `stricter` decides. One with no music directly in it too.
       each(old.folders, (row) => {
-        if (row.stream === 0) run("UPDATE folders SET stream = 0 WHERE source = ? AND path = ?", s(row.source), s(row.path));
+        if (!known.has(s(row.source))) return;
+        const id = folderId(s(row.source), s(row.path));
+        if (row.stream === 0) run("UPDATE folders SET stream = 0 WHERE id = ?", id);
       });
     });
     log.info("the music library was put back", {

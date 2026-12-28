@@ -55,12 +55,13 @@ export const EventSubscription = {
   SceneItemTransformChanged: 1 << 19,
 } as const;
 
-/** What this module listens to: exit, changes of scene collection (Config), scenes, inputs (mute), outputs (stream and record), scene items (visibility). */
+/** What this module listens to: exit, changes of scene collection (Config), scenes, inputs (mute), filters (on or off), outputs (stream and record), scene items (visibility). */
 export const DEFAULT_EVENT_SUBSCRIPTIONS =
   EventSubscription.General |
   EventSubscription.Config |
   EventSubscription.Scenes |
   EventSubscription.Inputs |
+  EventSubscription.Filters |
   EventSubscription.Outputs |
   EventSubscription.SceneItems;
 

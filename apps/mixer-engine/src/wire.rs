@@ -170,7 +170,7 @@ mod tests {
         );
         let said = [
             Message::Hello {
-                version: 2,
+                version: VERSION,
                 pid: 42,
                 build: "2219520-1798216008".into(),
             },

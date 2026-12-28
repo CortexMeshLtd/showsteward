@@ -28,8 +28,9 @@ permissions:
 jobs:
   # Whether the CI workflow has passed on exactly these files, so a release doesn't test the same thing twice. They are
   # compared by git's tree, which is the same for a pull request's last commit and for main once it is merged: main takes
-  # only pull requests that are up to date with it. A run from somebody else's copy of the repository doesn't count, since
-  # it may bring a ci.yml of its own. When GitHub can't say, the tests are run.
+  # only pull requests that are up to date with it. That holds for a commit on main and no other: a pull request's run tests
+  # its branch joined with main, so a tag on the branch itself could be of files nobody tested. A run from somebody else's
+  # copy of the repository doesn't count, since it may bring a ci.yml of its own. When GitHub can't say, the tests are run.
   tested:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
@@ -46,7 +47,9 @@ jobs:
           TREE=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq .commit.tree.sha) || TREE=""
           export TREE
           found=""
-          if [ -n "$TREE" ]; then
+          # Compared with main, a commit that is on it is "behind", or "identical" when it is the last one.
+          ON_MAIN=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status) || ON_MAIN=""
+          if [ -n "$TREE" ] && { [ "$ON_MAIN" = "behind" ] || [ "$ON_MAIN" = "identical" ]; }; then
             found=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?status=success&per_page=100" --jq '
               [.workflow_runs[] | select(.head_repository.full_name == env.GITHUB_REPOSITORY and .head_commit.tree_id == env.TREE)][0].html_url // empty
             ') || found=""
@@ -56,7 +59,7 @@ jobs:
             echo "::notice::The tests have passed on these files already: $found"
           else
             echo "passed=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::No run of the tests has passed on these files, so they are run now."
+            echo "::notice::No run of the tests is known to have passed on these files on main, so they are run now."
           fi
 
   # Nothing reaches people untested: publish waits for this, or for a pass on the same files (tested).
@@ -321,11 +324,13 @@ jobs:
             elif jq -e '.source.repos' <<<"$build" >/dev/null; then
               # The source of the libraries inside that build (ffmpeg-windows-source.yml) is already on the download
               # site, once for every release with the same FFmpeg. A release is refused while it isn't there as pinned.
-              libraries="$(jq -r '.source.libraries.url // empty' <<<"$build")"
+              libraries="$(jq -r '.source.libraries // [] | .[] | [.url, .sha256] | @tsv' <<<"$build")"
               if [ -z "$libraries" ]; then echo "::error::$key in ffmpeg-manifest.json has no source.libraries: run ffmpeg-windows-source.yml"; exit 1; fi
-              curl -fsSL --retry 3 -o "$RUNNER_TEMP/libraries.tar.xz" "$libraries"
-              echo "$(jq -r .source.libraries.sha256 <<<"$build")  $RUNNER_TEMP/libraries.tar.xz" | sha256sum -c - || { echo "::error::$libraries is not the pinned source archive"; exit 1; }
-              rm "$RUNNER_TEMP/libraries.tar.xz"
+              while IFS=$'\t' read -r url sha; do
+                curl -fsSL --retry 3 -o "$RUNNER_TEMP/libraries.tar" "$url"
+                echo "$sha  $RUNNER_TEMP/libraries.tar" | sha256sum -c - || { echo "::error::$url is not the pinned source archive"; exit 1; }
+                rm "$RUNNER_TEMP/libraries.tar"
+              done <<<"$libraries"
               stage="$RUNNER_TEMP/$name"
               mkdir -p "$stage"
               while IFS=$'\t' read -r repo url commit; do
@@ -341,7 +346,8 @@ jobs:
                 echo "Binary: $(jq -r .url <<<"$build") (SHA-256 $(jq -r .sha256 <<<"$build"))"
                 echo "FFmpeg source: $(jq -r .source.ffmpeg <<<"$build")"
                 echo "Built with: $(jq -r .source.build <<<"$build")"
-                echo "The libraries inside it, with their source: $libraries"
+                echo "The libraries inside it, with their source, in $(wc -l <<<"$libraries") files:"
+                cut -f1 <<<"$libraries" | sed 's/^/  /'
                 echo
                 echo "Each folder here is one git repository, exactly at this commit:"
                 jq -r '.source.repos[] | "  \(.name)  \(.url)  \(.commit)"' <<<"$build"

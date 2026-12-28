@@ -182,7 +182,8 @@ async function setup(options: { features?: TwitchFeature[]; connected?: boolean;
       filters.twitchChanged();
       return time.settle();
     },
-    refuseTimeouts: () => void (moderation = { ok: false, reason: "Twitch does not allow alexplays to be timed out.", feature: null }),
+    /** Twitch refuses from now on: a time-out, and undoing one. */
+    refuseTimeouts: (reason = "Twitch does not allow alexplays to be timed out.") => void (moderation = { ok: false, reason, feature: null }),
     /** A viewer's message; true when it was caught. */
     async chat(text: string, who: { name?: string; roles?: ViewerRole[]; id?: string } = {}): Promise<boolean> {
       const name = who.name ?? "alexplays";
@@ -464,6 +465,20 @@ describe("when Twitch does not do it", () => {
     h.refuseTimeouts();
     await h.chat("imgur.com/a");
     expect(last(h.noted)).toMatchObject({ status: "deleted", timeoutSeconds: 0 });
+
+    const other = await setup();
+    await other.filters.save({ links: { on: true }, steps: [60, 60, 60] });
+    await other.chat("imgur.com/a", { id: "x1" });
+    const undo = () => other.filters.answer({ messageId: "x1", answer: "undo-timeout" });
+    const line = () => other.filters.state().caught.newest[0];
+    // Any other refusal is passed on, and the time-out stands.
+    other.refuseTimeouts("Someone else is changing alexplays's ban at this moment. Try again.");
+    expect(await undo()).toEqual({ ok: false, reason: "Someone else is changing alexplays's ban at this moment. Try again.", feature: null });
+    expect(line()).toMatchObject({ timeoutSeconds: 60, timeoutUndone: false });
+    // It had run out, or a mod ended it.
+    other.refuseTimeouts("alexplays is not timed out.");
+    expect(await undo()).toEqual({ ok: true, done: "alexplays can chat again" });
+    expect(line()).toMatchObject({ timeoutSeconds: 60, timeoutUndone: true });
   });
 });
 

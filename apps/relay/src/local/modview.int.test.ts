@@ -90,6 +90,9 @@ const until = async (what: string, ready: () => boolean | Promise<boolean>, ms =
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 25))) if (await ready()) return;
   throw new Error(`Waited too long for: ${what}`);
 };
+const DAY_MS = 24 * 60 * 60_000;
+/** Until just after the next midnight (UTC), when the relay's day starts: an object moved on by this has the whole day before it. */
+const toNextDay = (): number => DAY_MS - (Date.now() % DAY_MS) + 1000;
 let visitors = 0;
 /** Each from its own address, so only a test about the limits meets them. */
 const anybody = (): string => `198.51.${++visitors >> 8}.${visitors & 255}`;
@@ -697,6 +700,7 @@ describe("the mod view: a ShowSteward's own account (D-53)", () => {
       expect(answer.status).toBe(200);
       return mvChannelsSchema.parse(await answer.json()).channels.map((channel) => channel.login);
     };
+    await relay.modPersonPass(HERON.id, toNextDay());
     // No channel chose this account: the relay has nothing about it, however often it is asked.
     const nothing = { kept: {}, tables: {}, alarm: null };
     for (let i = 0; i < 3; i++) expect(await listed()).toEqual([]);
@@ -728,10 +732,10 @@ describe("the mod view: a ShowSteward's own account (D-53)", () => {
     const left = await relay.modPersonLook(HERON.id);
     expect([Object.keys(left.kept), left.tables]).toEqual([["today"], {}]);
     expect(left.alarm).not.toBeNull();
-    await relay.modPersonPass(HERON.id, 24 * 60 * 60_000);
-    expect(await relay.modPersonLook(HERON.id)).toMatchObject(nothing);
+    await relay.modPersonPass(HERON.id, DAY_MS);
+    expect(await relay.modPersonLook(HERON.id)).toEqual(nothing);
     expect(await listed()).toEqual([]);
-    expect(await relay.modPersonLook(HERON.id)).toMatchObject(nothing);
+    expect(await relay.modPersonLook(HERON.id)).toEqual(nothing);
   });
 });
 
@@ -741,7 +745,10 @@ describe("the mod view: what one streamer can make the relay store", () => {
 
   it(`takes ${MODVIEW_LIMITS.chosenEachDay} new mods a day, one put back counted again, and says who has to wait`, async () => {
     const first = many(500_000, 500);
-    const streamer = await claim(BUSY_STREAMER, first);
+    // Claimed with nobody chosen first: only a claimed channel's clock can be moved.
+    const streamer = await claim(BUSY_STREAMER, []);
+    await relay.modChannelPass(BUSY_STREAMER.login, toNextDay());
+    expect(await choose(streamer, BUSY_STREAMER, first)).toEqual([]);
     const second = many(600_000, 150);
     // 500 and 100 more: the last 50 have to wait. Everybody taken off is noted, with a reason.
     const notYet = await choose(
@@ -774,7 +781,7 @@ describe("the mod view: what one streamer can make the relay store", () => {
     const { key, notYet: waiting } = mvLinkAnswerSchema.parse(await again.json());
     expect(waiting).toEqual([second[0]!.userId]);
     // The next day there is room.
-    await relay.modChannelPass(BUSY_STREAMER.login, 24 * 60 * 60_000);
+    await relay.modChannelPass(BUSY_STREAMER.login, DAY_MS);
     const today = { ...streamer, key: key! };
     expect(await choose(today, BUSY_STREAMER, second.slice(0, 1))).toEqual([]);
     expect((await tables()).chosen).toHaveLength(1);
@@ -816,7 +823,8 @@ describe("with donations switched off, as the relay first goes online (DONATIONS
       await ask("GET", "/oauth/nobody"),
     ])
       expect([answer.status, await answer.text()], answer.url).toEqual([503, "This relay does not take donations yet.\n"]);
-    expect(await quiet.look(install)).toMatchObject({ kept: {}, tables: [], held: [], alarm: null });
+    const look = await quiet.look(install);
+    expect([look.kept, look.tables, look.held, look.alarm]).toEqual([{}, [], [], null]);
 
     const token = `Twitch ${twitch.token(STREAMER.id, BROADCASTER_SCOPES)}`;
     const list = { channel: STREAMER.login, title: STREAMER.name, picture: null, on: true, sounds: [{ name: "airhorn", video: false, waitSeconds: 0 }], at: 1 };

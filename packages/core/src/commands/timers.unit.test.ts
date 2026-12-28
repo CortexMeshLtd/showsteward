@@ -13,28 +13,32 @@ const DAY = 24 * HOUR;
 
 function setup(start: number, timers: Record<string, unknown>) {
   const time = createFakeTime(start);
+  let slept = 0;
+  const clock = { now: () => new Date(time.clock.now().getTime() + slept) };
   let rules: Rule[] = Object.entries(timers).map(([id, timer]) =>
     ruleSchema.parse({ id, name: id, kind: "custom", triggers: [{ event: "timer.fired", timer }] }),
   );
   const fired: { id: string; at: number }[] = [];
   const bus = {
     publish(event: { payload: unknown }) {
-      fired.push({ id: (event.payload as { timerId: string }).timerId, at: time.clock.now().getTime() });
+      fired.push({ id: (event.payload as { timerId: string }).timerId, at: clock.now().getTime() });
       return { ok: true as const, event: event as never };
     },
     subscribe: () => () => undefined,
   };
-  const runner = createTimerRunner({ rules: { list: () => rules }, bus: bus as never, logger: silentLogger, clock: time.clock, schedule: time.schedule });
+  const runner = createTimerRunner({ rules: { list: () => rules }, bus: bus as never, logger: silentLogger, clock, schedule: time.schedule });
   runner.start();
   const set = (next: Record<string, unknown>): void => {
     rules = Object.entries(next).map(([id, timer]) => ruleSchema.parse({ id, name: id, kind: "custom", triggers: [{ event: "timer.fired", timer }] }));
     runner.refresh();
   };
-  return { time, runner, fired, set };
+  /** The PC sleeps: its clock goes on, and the timers don't. */
+  const sleep = (ms: number): void => void (slept += ms);
+  return { time, runner, fired, set, sleep };
 }
 
 describe("timers at a time of day or date (S-17-timers)", () => {
-  it("run at the time on the chosen days only, by the PC's clock, waking at least hourly", async () => {
+  it("run at the time on the chosen days only, by the PC's clock", async () => {
     // Monday 4 January 2027, 09:00 local.
     const start = new Date(2027, 0, 4, 9, 0).getTime();
     const { time, runner, fired } = setup(start, {
@@ -55,6 +59,20 @@ describe("timers at a time of day or date (S-17-timers)", () => {
     // The interval timer carries on beside it.
     expect(fired.filter((f) => f.id === "every")).toHaveLength(7 * 24 + 12);
     expect(runner.nextAt("weekdays")).toBe(new Date(2027, 0, 12, 19, 30).getTime());
+  });
+
+  it("look at the clock at least hourly, so they run on time after the PC slept, and not at all when more than 5 minutes late", async () => {
+    const start = new Date(2027, 0, 4, 9, 0).getTime();
+    const { time, runner, fired, sleep } = setup(start, { evening: { intervalSeconds: 600, mode: "daily", time: "19:30", days: [0, 1, 2, 3, 4, 5, 6] } });
+    sleep(5 * HOUR);
+    await time.advance(8 * HOUR); // 22:00 by the clock
+    expect(fired.map((f) => f.at)).toEqual([new Date(2027, 0, 4, 19, 30).getTime()]);
+    // Asleep from 19:00 to 19:40 the next day.
+    await time.advance(21 * HOUR);
+    sleep(40 * 60_000);
+    await time.advance(HOUR);
+    expect(fired).toHaveLength(1);
+    expect(runner.nextAt("evening")).toBe(new Date(2027, 0, 6, 19, 30).getTime());
   });
 
   it("run a one-off once, never one in the past, and follow a change of time", async () => {

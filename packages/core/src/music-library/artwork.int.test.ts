@@ -47,7 +47,11 @@ it("keeps one copy of the same picture, makes a large one smaller, and refuses w
 it("never reaches outside its folder", async () => {
   await writeFile(path.join(root, "secret.png"), png(1, 1));
   const art = make();
-  for (const key of ["../secret.png", "art-../../x", "art", "", "C:\\x", "art-", "unknown-1"]) expect(await art.resolve(key)).toBeNull();
+  // The two after the first would come out at that file.
+  for (const key of ["../secret.png", "art-/../../secret.png", "art-\\..\\..\\secret.png", "art-../../x", "art", "", "C:\\x", "art-", "unknown-1"])
+    expect(await art.resolve(key), key).toBeNull();
+  const own = (await art.put(png(1, 1))) ?? "";
+  expect((await art.resolve(own))?.file).toBe(path.join(dir, own));
 });
 
 it("fetches a picture that lives elsewhere once, keeps it, asks again after 'not now', and leaves a failed one for a while", async () => {

@@ -302,15 +302,21 @@ describe("building in OBS", () => {
   it("arranges in its own scenes, in the streamer's only when allowed, and puts things back only while they are as it left them", async () => {
     const { builder, scene } = await setup();
     await builder.build({ by: "Claude Desktop", scenes: [{ name: "Chatting", sources: [{ kind: "text", text: "Hello" }, { kind: "colour" }] }] });
-    const moved = await builder.arrange({ scene: "Chatting", source: '"Hello" text', place: { x: 100, y: 50, width: 600, height: 100 }, order: "top" });
-    expect(moved.before.index).toBe(0);
-    expect(moved.after).toMatchObject({ index: 1, transform: { positionX: 100, positionY: 50, boundsWidth: 600, boundsHeight: 100 } });
+    const text = { scene: "Chatting", source: '"Hello" text' };
+    const moved = await builder.arrange({ ...text, place: { x: 100, y: 50, width: 600, height: 100 }, order: "top", visible: false });
+    expect(moved.before).toMatchObject({ index: 0, visible: true });
+    expect(moved.after).toMatchObject({ index: 1, visible: false, transform: { positionX: 100, positionY: 50, boundsWidth: 600, boundsHeight: 100 } });
+    const restore = { to: moved.before, expect: moved.after };
+    expect((await builder.arrange({ ...text, restore })).after).toMatchObject(moved.before);
+
     await expect(builder.arrange({ scene: "Live Scene", source: "Webcam", visible: false })).rejects.toThrow("one of the streamer's own scenes");
     expect(scene("Live Scene")!.items[0]!.enabled).toBe(true);
+    await builder.arrange({ scene: "Live Scene", source: "Webcam", visible: false, ownScenes: true });
+    expect(scene("Live Scene")!.items[0]!.enabled).toBe(false);
 
-    await builder.arrange({ scene: "Chatting", source: '"Hello" text', order: "bottom" });
-    await expect(builder.arrange({ scene: "Chatting", source: '"Hello" text', restore: { to: moved.before, expect: moved.after } })).rejects.toThrow(
-      "has been moved since",
-    );
+    await builder.arrange({ ...text, place: { x: 400, y: 50 }, order: "top" });
+    const left = structuredClone(scene("Chatting")!.items);
+    await expect(builder.arrange({ ...text, restore })).rejects.toThrow("has been moved since");
+    expect(scene("Chatting")!.items).toEqual(left);
   });
 });

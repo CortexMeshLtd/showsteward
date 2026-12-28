@@ -34,6 +34,12 @@ async function open() {
   });
   const events = createFakeEventSub(twitch, { ...createFakeTime(), clock: systemClock, schedule: systemSchedule });
   const stats = createFakeStreamStats(twitch, systemClock);
+  /** What Twitch was asked to change of the channel: its title, say. */
+  const changes: unknown[] = [];
+  twitch.route("PATCH /helix/channels", (req) => {
+    changes.push(JSON.parse(req.body ?? "null"));
+    return { status: 204, headers: {}, body: "" };
+  });
   const discord = createFakeDiscord();
   const core = createCore({
     dataRoot: dir,
@@ -56,7 +62,7 @@ async function open() {
   });
   twitch.approve(userCode, { id: "1001", login: "comedymonkey", displayName: "ComedyMonkey" });
   await vi.waitFor(() => expect(events.subscriptions().map((s) => s.type)).toContain("stream.online"), { timeout: 20_000, interval: 50 });
-  return { client, twitch, room, events, stats, discord };
+  return { client, room, events, stats, discord, changes };
 }
 
 const rule = (id: string, event: string, steps: unknown[]) => ({
@@ -112,10 +118,7 @@ it("acts on going live mid-rehearsal for real: the Discord post, the stream-star
   });
   await vi.waitFor(() => expect(t.discord.posts().slice(1)).toHaveLength(1), { timeout: 15_000, interval: 50 });
   await vi.waitFor(() => expect(t.room.posted.map((m) => m.text)).toEqual(["We are live!"]), { timeout: 15_000, interval: 50 });
-  await vi.waitFor(() => expect(t.twitch.calls.filter((c) => c.method === "PATCH" && c.path === "/helix/channels")).toHaveLength(1), {
-    timeout: 15_000,
-    interval: 50,
-  });
+  await vi.waitFor(() => expect(t.changes).toEqual([{ title: "Live now" }]), { timeout: 15_000, interval: 50 });
   expect((await t.client.request("discord.get", {})).waiting ?? 0).toBe(0);
 });
 

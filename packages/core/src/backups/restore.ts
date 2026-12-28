@@ -248,55 +248,60 @@ function needWebKeys(values: ReadonlyMap<string, unknown>): string[] {
   ];
 }
 
+/** The lines of what else needs a look (X-22), one for each thing. The dashboard offers a page for each by its words (restore-format.ts, lookPlace). */
+export const LOOK_LINES = {
+  steps: (n: number) =>
+    n === 1
+      ? "1 step that runs a program, sends a web request, posts to Discord or acts in your home waits for you to look at it."
+      : `${n} steps that run a program, send a web request, post to Discord or act in your home wait for you to look at them.`,
+  webKey: (name: string) => `Type the key in the web request again in ${name}. A backup never holds it.`,
+  moreWebKeys: (n: number) => `${n} more with a web request need their key typed again too.`,
+  html: (n: number) =>
+    n === 1
+      ? "Your own HTML for 1 widget or alert waits for you to look at it. The built-in one is used until then."
+      : `Your own HTML for ${n} widgets and alerts waits for you to look at it. The built-in ones are used until then.`,
+  assistants: () => "AI assistants are switched off. Make a new key for each one you use.",
+  remotes: () => "Decks and remote controls need pairing again.",
+  foldersElsewhere: (n: number) =>
+    n === 1
+      ? "1 music folder is on another computer, so it waits for you. If it's yours, press Use this folder in Music, Folders."
+      : `${n} music folders are on another computer, so they wait for you. If they're yours, press Use this folder in Music, Folders.`,
+  foldersMissing: (n: number) =>
+    n === 1 ? "1 music folder isn't on this computer. Find it in Music, Folders." : `${n} music folders aren't on this computer. Find them in Music, Folders.`,
+  foldersUnchecked: (n: number) =>
+    n === 1
+      ? "1 music folder is on a network, or on a drive that didn't answer. Check it in Music, Folders."
+      : `${n} music folders are on a network, or on a drive that didn't answer. Check them in Music, Folders.`,
+  filesLeft: (n: number) =>
+    n === 1
+      ? "1 of your files was left out: what is in it isn't a picture, video, sound or font ShowSteward can use."
+      : `${n} of your files were left out: what is in them isn't a picture, video, sound or font ShowSteward can use.`,
+};
+
 /** What else needs a look after the restore, in plain words (X-22), from what is staged. */
 async function lookWords(values: ReadonlyMap<string, unknown>): Promise<string[]> {
   const out: string[] = [];
   const rules = (values.get("rules") as { rules?: { actions: ActionNode }[] } | undefined)?.rules ?? [];
   const shows = (values.get("shows") as { shows?: { parts: { things: { action: ActionNode }[] }[] }[] } | undefined)?.shows ?? [];
   const held = heldSteps(rules.map((r) => r.actions)) + heldSteps(shows.flatMap((s) => s.parts.flatMap((p) => p.things.map((t) => t.action))));
-  if (held > 0)
-    out.push(
-      held === 1
-        ? "1 step that runs a program, sends a web request, posts to Discord or acts in your home waits for you to look at it."
-        : `${held} steps that run a program, send a web request, post to Discord or act in your home wait for you to look at them.`,
-    );
+  if (held > 0) out.push(LOOK_LINES.steps(held));
   const keys = needWebKeys(values);
-  for (const name of keys.slice(0, KEYS_NAMED)) out.push(`Type the key in the web request again in ${name}. A backup never holds it.`);
-  if (keys.length > KEYS_NAMED) out.push(`${keys.length - KEYS_NAMED} more with a web request need their key typed again too.`);
+  for (const name of keys.slice(0, KEYS_NAMED)) out.push(LOOK_LINES.webKey(name));
+  if (keys.length > KEYS_NAMED) out.push(LOOK_LINES.moreWebKeys(keys.length - KEYS_NAMED));
   // Decisions 72 and 76: a widget's own HTML from a file is not drawn on stream until it has been looked at.
   const looks = ((values.get("widget-looks") as { looks?: { held?: boolean }[] } | undefined)?.looks ?? []).filter((l) => l.held).length;
-  if (looks > 0)
-    out.push(
-      looks === 1
-        ? "Your own HTML for 1 widget or alert waits for you to look at it. The built-in one is used until then."
-        : `Your own HTML for ${looks} widgets and alerts waits for you to look at it. The built-in ones are used until then.`,
-    );
+  if (looks > 0) out.push(LOOK_LINES.html(looks));
   const assistants = (values.get("assistants") as { assistants?: unknown[] } | undefined)?.assistants ?? [];
-  if (assistants.length > 0) out.push("AI assistants are switched off. Make a new key for each one you use.");
+  if (assistants.length > 0) out.push(LOOK_LINES.assistants());
   const clients = (values.get("remote") as { clients?: unknown[] } | undefined)?.clients ?? [];
-  if (clients.length > 0) out.push("Decks and remote controls need pairing again.");
+  if (clients.length > 0) out.push(LOOK_LINES.remotes());
   const sources = (values.get("music-library") as { sources?: { provider?: string; name?: string; held?: boolean }[] } | undefined)?.sources ?? [];
   const waiting = sources.filter((s) => s.held).length;
-  if (waiting > 0)
-    out.push(
-      waiting === 1
-        ? "1 music folder is on another computer, so it waits for you. If it's yours, press Use this folder in Music, Folders."
-        : `${waiting} music folders are on another computer, so they wait for you. If they're yours, press Use this folder in Music, Folders.`,
-    );
+  if (waiting > 0) out.push(LOOK_LINES.foldersElsewhere(waiting));
   const folders = new Set(sources.flatMap((s) => (s.provider === "local" && !s.held && typeof s.name === "string" ? [s.name] : [])));
   const { missing, unchecked } = await lookForFolders([...folders]);
-  if (missing > 0)
-    out.push(
-      missing === 1
-        ? "1 music folder isn't on this computer. Find it in Music, Folders."
-        : `${missing} music folders aren't on this computer. Find them in Music, Folders.`,
-    );
-  if (unchecked > 0)
-    out.push(
-      unchecked === 1
-        ? "1 music folder is on a network, or on a drive that didn't answer. Check it in Music, Folders."
-        : `${unchecked} music folders are on a network, or on a drive that didn't answer. Check them in Music, Folders.`,
-    );
+  if (missing > 0) out.push(LOOK_LINES.foldersMissing(missing));
+  if (unchecked > 0) out.push(LOOK_LINES.foldersUnchecked(unchecked));
   return out;
 }
 
@@ -405,12 +410,7 @@ export async function stageRestore(o: StageOptions): Promise<RestorePlan> {
     }
 
     const look = [...(o.plan.look ?? (o.plan.undo ? [] : await lookWords(values)))];
-    if (filesLeft > 0)
-      look.push(
-        filesLeft === 1
-          ? "1 of your files was left out: what is in it isn't a picture, video, sound or font ShowSteward can use."
-          : `${filesLeft} of your files were left out: what is in them isn't a picture, video, sound or font ShowSteward can use.`,
-      );
+    if (filesLeft > 0) look.push(LOOK_LINES.filesLeft(filesLeft));
 
     const plan: RestorePlan = {
       version: 1,

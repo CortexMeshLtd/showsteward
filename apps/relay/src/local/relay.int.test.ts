@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { RELAY_CLOSE, RELAY_LIMITS, relayInstallSchema, relayLinkSchema, relayMessageSchema, type RelayMessage } from "@showsteward/protocol";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { startLocalRelay, startTwitchVoucher, type LocalRelay, type LocalRelayOptions, type TwitchVoucher } from "./index.js";
+import { startLocalRelay, startTwitchVoucher, type LocalRelay, type LocalRelayOptions, type Look, type TwitchVoucher } from "./index.js";
 
 /** The real Worker in Cloudflare's own runtime, and the WebSocket client the app uses (Core's `ws`). */
 interface Client {
@@ -192,11 +192,17 @@ const post = (link: string, message: unknown, address = anybody()): Promise<Resp
   });
 const bodies = async (install: Install): Promise<Record<string, unknown>[]> => (await relay.look(install.install)).held.map((row) => install.open(row.sealed));
 
-/** Limits count by the clock's own minutes. Starts where one will not turn over halfway through. */
-const roomInTheMinute = async (): Promise<void> => {
-  const left = 60_000 - (Date.now() % 60_000);
+/** Limits count by the clock's own minutes and days (UTC). Starts where one will not turn over halfway through. */
+const roomIn = async (span: number): Promise<void> => {
+  const left = span - (Date.now() % span);
   if (left < 10_000) await new Promise((resolve) => setTimeout(resolve, left + 50));
 };
+const roomInTheMinute = (): Promise<void> => roomIn(60_000);
+const roomInTheDay = (): Promise<void> => roomIn(86_400_000);
+
+/** What a look finds where nothing is stored. With toEqual: in toMatchObject an empty `kept` matches any. */
+const nothing = { kept: {}, tables: [], alarm: null };
+const storedIn = ({ kept, tables, alarm }: Look): Pick<Look, "kept" | "tables" | "alarm"> => ({ kept, tables, alarm });
 
 describe("donations through the relay", () => {
   it("holds a donation for an app that is closed, sends the next ones at once, and deletes what the app has handled", async () => {
@@ -451,6 +457,7 @@ describe("what the relay keeps", () => {
   });
 
   it("counts what one install stores in a day by the numbers used, afresh each day", async () => {
+    await roomInTheDay();
     const install = await newInstall();
     await post(install.link, kofi({ message_id: "first" }));
     const { kept } = await relay.look(install.install);
@@ -475,7 +482,10 @@ describe("what the relay keeps", () => {
     // Made by another app than ShowSteward.
     const other = await start({ twitch: { url: twitch.url, clientId: "anotherclient" } });
     expect((await ask({ authorization: "Twitch streamer-7" }, other)).status).toBe(403);
-    for (const on of [away, other]) expect(await on.accountLook("7")).toMatchObject({ kept: {}, alarm: null });
+    for (const on of [away, other]) {
+      const { kept, alarm } = await on.accountLook("7");
+      expect({ kept, alarm }).toEqual({ kept: {}, alarm: null });
+    }
     // The sign-in itself is never kept.
     const install = await newInstall(relay, "8");
     expect(JSON.stringify([await relay.look(install.install), await relay.accountLook("8")])).not.toContain("streamer-8");
@@ -483,6 +493,7 @@ describe("what the relay keeps", () => {
   });
 
   it("counts all the installs of one Twitch account together, however many it makes, and nobody else's", async () => {
+    await roomInTheDay();
     const [one, two, other] = [await newInstall(relay, "20"), await newInstall(relay, "20"), await newInstall()];
     const day = Math.floor(Date.now() / 86_400_000);
     // Stores what is left of the day but for one block, without sending thousands: as if earlier blocks had been handed out.
@@ -517,11 +528,12 @@ describe("what the relay keeps", () => {
   });
 
   it("keeps three installs of a service for one Twitch account, the newest ones, and makes ten a day", async () => {
+    await roomInTheDay();
     const made = [];
     for (let i = 0; i < 4; i++) made.push(await newInstall(relay, "22"));
     expect((await relay.accountLook("22")).kept.made?.map((one) => one.id)).toEqual(made.slice(1).map((one) => one.install));
     // The oldest is gone, with everything it held, and its app is told.
-    expect(await relay.look(made[0]!.install)).toMatchObject({ kept: {}, tables: [], alarm: null });
+    expect(storedIn(await relay.look(made[0]!.install))).toEqual(nothing);
     expect((await post(made[0]!.link, kofi())).status).toBe(404);
     expect((await post(made[3]!.link, kofi())).status).toBe(200);
     // Another service's are counted apart.
@@ -533,6 +545,7 @@ describe("what the relay keeps", () => {
   });
 
   it("forgets an account when its last install goes, at the end of the day its counts are for", async () => {
+    await roomInTheDay();
     const install = await newInstall(relay, "23");
     await fetch(`${relay.url}/v1/installs`, { method: "DELETE", headers: bearer(install) });
     const left = await relay.accountLook("23");
@@ -543,6 +556,7 @@ describe("what the relay keeps", () => {
   });
 
   it("lets one install change its link fifty times a day", async () => {
+    await roomInTheDay();
     const install = await newInstall();
     const change = () => fetch(`${relay.url}/v1/links`, { method: "POST", headers: { ...bearer(install), "cf-connecting-ip": anybody() } });
     for (let i = 0; i < RELAY_LIMITS.changesEachDay; i++) expect((await change()).status).toBe(200);
@@ -571,7 +585,7 @@ describe("what the relay keeps", () => {
     expect((await relay.look(left.install)).kept.install).toBeDefined();
     for (const install of [left, used]) await relay.pass(install.install, 60_000);
     await until("the alarm", async () => (await relay.look(left.install)).kept.install === undefined);
-    expect(await relay.look(left.install)).toMatchObject({ kept: {}, tables: [], alarm: null });
+    expect(storedIn(await relay.look(left.install))).toEqual(nothing);
     expect((await post(left.link, kofi())).status).toBe(404);
     expect((await connect(left)).ended.refused).toBe(401);
 
@@ -588,7 +602,9 @@ describe("what the relay keeps", () => {
     expect((await remove()).status).toBe(204);
     await until("the connection to close", () => app.ended.code !== null);
     expect(app.ended.code).toBe(RELAY_CLOSE.removed);
-    expect(await relay.look(install.install)).toMatchObject({ kept: {}, tables: [], held: [], alarm: null, sockets: 0 });
+    const after = await relay.look(install.install);
+    expect(storedIn(after)).toEqual(nothing);
+    expect(after).toMatchObject({ held: [], sockets: 0 });
     expect((await remove()).status).toBe(401);
     expect((await post(install.link, kofi())).status).toBe(404);
   });
@@ -619,7 +635,7 @@ describe("keys", () => {
     for (const address of wrong) expect(await said(await post(address, kofi()))).toEqual(nowhere);
     // A wrong key is not told what is wrong with the message either.
     expect(await said(await post(old, "not json"))).toEqual(nowhere);
-    expect(await relay.look("0".repeat(32))).toMatchObject({ kept: {}, tables: [], alarm: null });
+    expect(storedIn(await relay.look("0".repeat(32)))).toEqual(nothing);
 
     expect((await relay.look(install.install)).held).toHaveLength(0);
     expect((await post(link, kofi())).status).toBe(200);

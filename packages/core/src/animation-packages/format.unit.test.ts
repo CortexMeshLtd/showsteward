@@ -4,11 +4,22 @@
  * traversal, huge files, wrong types) is rejected").
  */
 import { createHash } from "node:crypto";
-import { crc32, deflateRawSync } from "node:zlib";
+import { crc32, deflateRawSync, type inflateRawSync } from "node:zlib";
 import { PACKAGE_FORMAT, PACKAGE_VERSION, type AnimationDocumentInput, type PackageFont, type PackageManifest, type PackageMedia } from "@showsteward/protocol";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { bufferSource } from "../assets/index.js";
 import { animationEntry, fontEntry, manifestText, mediaEntry, openPackage, PACKAGE_REFUSALS, writePackage, type WriteEntry } from "./format.js";
+
+/** The real one, watched: what each call gave back, or that it stopped. */
+const inflate = vi.hoisted(() => vi.fn<typeof inflateRawSync>());
+// Unit test files share their workers: another may have loaded these modules with the real part.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => vi.resetModules());
+vi.mock("node:zlib", async (original) => {
+  const zlib = await original<{ inflateRawSync: typeof inflateRawSync }>();
+  inflate.mockImplementation(zlib.inflateRawSync);
+  return { ...zlib, inflateRawSync: inflate };
+});
 
 // ---- Tiny media files made in code ----
 
@@ -348,8 +359,6 @@ describe("animation package format", () => {
     ["a media file claiming 300 MB", () => zip(goodRaw((e) => [e[0]!, e[1]!, { ...e[2]!, size: big }, e[3]!])), PACKAGE_REFUSALS.entryTooLarge],
     ["more entries than allowed", () => zip(goodRaw(), { count: 500 }), PACKAGE_REFUSALS.tooMany],
     ["bytes hidden between entries", () => zip(goodRaw(), { gap: 16 }), PACKAGE_REFUSALS.damaged],
-    // 1 MB of zeros deflates to about 1 KB; the header says 100 bytes, so inflating stops there.
-    ["a decompression bomb", () => zip(goodRaw((e) => [{ ...e[0]!, data: Buffer.alloc(1024 * 1024), size: 100 }, ...e.slice(1)])), PACKAGE_REFUSALS.damaged],
     ["a manifest from a newer ShowSteward", () => zip(manifestWith({ version: PACKAGE_VERSION + 1 })), PACKAGE_REFUSALS.newer],
     ["a manifest with unknown fields", () => zip(manifestWith({ run: "calc.exe" })), PACKAGE_REFUSALS.badManifest],
     ["a manifest that is not JSON", () => zip(goodRaw((e) => [{ ...e[0]!, data: Buffer.from("{nope") }, ...e.slice(1)])), PACKAGE_REFUSALS.badManifest],
@@ -455,6 +464,14 @@ describe("animation package format", () => {
 
   it.each(hostile)("refuses %s", async (_what, make, reason) => {
     expect(await open(await make())).toEqual({ ok: false, reason });
+  });
+
+  it("refuses a decompression bomb, and unpacks no more of it than the size it gives", async () => {
+    // 1 MB of zeros deflates to about 1 KB; the header says 100 bytes, so inflating stops there.
+    const bomb = zip(goodRaw((e) => [{ ...e[0]!, data: Buffer.alloc(1024 * 1024), size: 100 }, ...e.slice(1)]));
+    inflate.mockClear();
+    expect(await open(bomb)).toEqual({ ok: false, reason: PACKAGE_REFUSALS.damaged });
+    expect(inflate.mock.results.map((r) => r.type)).toEqual(["throw"]);
   });
 
   it("refuses a file larger than the limit before reading it", async () => {

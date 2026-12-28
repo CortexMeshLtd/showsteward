@@ -130,7 +130,7 @@ describe("S-21: which Stream Decks are plugged in", () => {
   });
 
   it("tells ShowSteward once a connection is made, and again only when it changes or after a new connection", async () => {
-    const { world, connection, settle, sendState } = setup();
+    const { world, connection, settle, tick, sendState } = setup();
     const sent = () => world.requests.filter((r) => r.url.endsWith("/app/hardware")).map((r) => JSON.parse(r.body!) as unknown);
     const report = { devices: [{ model: "Stream Deck +", keys: 14 }] };
     await connection.hardware(report);
@@ -141,8 +141,17 @@ describe("S-21: which Stream Decks are plugged in", () => {
     await connection.hardware(report);
     await connection.hardware(report);
     expect(sent()).toEqual([report]);
-    await connection.hardware({ devices: [] });
-    expect(sent()).toHaveLength(2);
+    const none = { devices: [] };
+    await connection.hardware(none);
+    expect(sent()).toEqual([report, none]);
+
+    // ShowSteward restarts, and knows of none until it is told: the same report goes again, once.
+    world.sockets.at(-1)!.onclose!({ code: 1006, reason: "" });
+    await tick();
+    sendState();
+    await connection.hardware(none);
+    await connection.hardware(none);
+    expect(sent()).toEqual([report, none, none]);
   });
 });
 

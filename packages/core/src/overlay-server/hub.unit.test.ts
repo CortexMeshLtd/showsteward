@@ -222,19 +222,23 @@ describe("overlay hub", () => {
 
   it("closes a page that breaks the protocol", () => {
     const { connect } = setup();
-    const cases: [string, (h: ReturnType<typeof connect>["handle"]) => void][] = [
-      ["not JSON", (h) => h.message("{nope")],
-      ["binary", (h) => h.message(null)],
-      ["server-only kind", (h) => h.message(JSON.stringify({ kind: "hello", protocolVersion: PROTOCOL_VERSION }))],
-      ["status before ready", (h) => h.message(JSON.stringify({ kind: "status", fps: 1, visible: true, errors: [] }))],
-      ["wrong protocol version", (h) => h.message(JSON.stringify({ kind: "ready", protocolVersion: PROTOCOL_VERSION + 1, overlay: "overlay" }))],
-      ["ready twice", (h) => h.message(JSON.stringify({ kind: "ready", protocolVersion: PROTOCOL_VERSION, overlay: "overlay" }))],
-      ["oversized", (h) => h.message(JSON.stringify({ kind: "status", fps: 1, visible: true, errors: ["x".repeat(17_000)] }))],
+    const ready = { kind: "ready", protocolVersion: PROTOCOL_VERSION, overlay: "overlay" };
+    const status = { kind: "status", fps: 1, visible: true, errors: [] };
+    // As many errors as a page may send, each as long as it may be: only their size, at three bytes a character, is wrong.
+    const large = { ...status, errors: Array<string>(20).fill("€".repeat(500)) };
+    const cases: [name: string, page: ReturnType<typeof connect>, sends: string | null, reason: string][] = [
+      ["not JSON", connect(), "{nope", "invalid message"],
+      ["binary", connect(), null, "text messages only"],
+      ["server-only kind", connect("overlay"), JSON.stringify({ kind: "hello", protocolVersion: PROTOCOL_VERSION }), "invalid message"],
+      ["status before ready", connect(), JSON.stringify(status), "ready first"],
+      ["wrong protocol version", connect(), JSON.stringify({ ...ready, protocolVersion: PROTOCOL_VERSION + 1 }), "protocol version mismatch"],
+      ["ready twice", connect("overlay"), JSON.stringify(ready), "ready sent twice"],
+      ["oversized", connect("overlay"), JSON.stringify(large), "invalid message"],
     ];
-    for (const [name, act] of cases) {
-      const page = name === "ready twice" ? connect("overlay") : connect();
-      act(page.handle);
-      expect(page.socket.dropped, name).toBe(true);
+    for (const [name, { socket, handle }, sends, reason] of cases) {
+      expect(socket.dropped, name).toBe(false);
+      handle.message(sends);
+      expect(socket.closedWith?.reason, name).toBe(reason);
     }
   });
 

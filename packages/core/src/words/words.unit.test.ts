@@ -9,6 +9,18 @@ import { COVER, coverParts, coverWords, findWords, namesList, STRONGEST_WORDS, s
 const strong = STRONGEST_WORDS.find((w) => w.endsWith("king") || w.startsWith("fu"))!.replace(/\*/g, "");
 const catches = (text: string, level: "strong" | "everyday" | "everything", never: string[] = []) => findWords(text, swearWords(level, never)).length > 0;
 
+/** How long it takes, in ms: the best of a few, so that a busy computer is not taken for a slow word. */
+function quickest(run: () => unknown, mostMs: number): number {
+  let best = Infinity;
+  for (let turn = 0; turn < 8 && best > mostMs; turn++) {
+    const from = performance.now();
+    run();
+    best = Math.min(best, performance.now() - from);
+    if (best > 1000) break;
+  }
+  return best;
+}
+
 describe("the three levels", () => {
   it("each holds the one before it", () => {
     expect([catches(strong, "strong"), catches(strong, "everyday"), catches(strong, "everything")]).toEqual([true, true, true]);
@@ -89,9 +101,10 @@ it("looks through a long message quickly, also one made to be slow", () => {
   const list = swearWords("everything");
   findWords("warm up", list);
   for (const text of ["a ".repeat(250), "a".repeat(500), "f.u.".repeat(125), "shi".repeat(160), "@$!".repeat(160), "5h1 ".repeat(125)]) {
-    const start = performance.now();
-    coverWords(text, list);
-    expect(performance.now() - start, text.slice(0, 12)).toBeLessThan(250);
+    expect(
+      quickest(() => coverWords(text, list), 250),
+      text.slice(0, 12),
+    ).toBeLessThan(250);
   }
 });
 
@@ -124,9 +137,7 @@ describe("text made to be slow (SEC2-1)", () => {
     "word %i is looked for in no time, however the message is made",
     (_i, word) => {
       for (const text of made(word)) {
-        const from = performance.now();
-        findWords(text, { words: [word] });
-        expect(performance.now() - from).toBeLessThan(100);
+        expect(quickest(() => findWords(text, { words: [word] }), 100)).toBeLessThan(100);
       }
     },
     5000,
@@ -137,9 +148,10 @@ describe("text made to be slow (SEC2-1)", () => {
     for (const word of list.unsure?.words ?? []) {
       for (const piece of [`${word} `, `you ${word} `, `you a ${word}. `, `${word[0]}*${word.slice(2)} `, `${word}* `, "you is a ", "you a a "]) {
         const text = piece.repeat(Math.ceil(longest / piece.length)).slice(0, longest);
-        const from = performance.now();
-        findWords(text, list);
-        expect(performance.now() - from, piece).toBeLessThan(250);
+        expect(
+          quickest(() => findWords(text, list), 250),
+          piece,
+        ).toBeLessThan(250);
       }
     }
   });
@@ -199,14 +211,7 @@ describe("text made to be slow (SEC2-1)", () => {
       const slow: string[] = [];
       for (const word of new Set(ownWords)) {
         for (const text of new Set(madeAgainst(word))) {
-          // The best of a few, so that a busy computer is not taken for a slow word.
-          let best = Infinity;
-          for (let turn = 0; turn < 8 && best > MOST_MS; turn++) {
-            const from = performance.now();
-            ways[name]?.(text, word);
-            best = Math.min(best, performance.now() - from);
-            if (best > 1000) break;
-          }
+          const best = quickest(() => ways[name]?.(text, word), MOST_MS);
           if (best > MOST_MS) slow.push(`${word.slice(0, 20)} in ${text.slice(0, 20)}: ${Math.round(best)} ms`);
         }
         if (slow.length > 5) break;

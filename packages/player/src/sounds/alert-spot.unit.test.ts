@@ -20,7 +20,13 @@ interface FakeFrame extends OpenLookHandlers {
   closed: boolean;
 }
 
-function page({ auto = true, props = {}, soundLook = look() }: { auto?: boolean; props?: Record<string, unknown>; soundLook?: LookFrame | null } = {}) {
+/** `openFor`: how long it has been open, ms. */
+function page({
+  auto = true,
+  props = {},
+  soundLook = look(),
+  openFor = 10_000,
+}: { auto?: boolean; props?: Record<string, unknown>; soundLook?: LookFrame | null; openFor?: number } = {}) {
   const frames: FakeFrame[] = [];
   /** The page's frames a second while a look plays, and while none does. */
   let slow = false;
@@ -62,7 +68,7 @@ function page({ auto = true, props = {}, soundLook = look() }: { auto?: boolean;
   const place = (more: Record<string, unknown> = {}) =>
     h.place("stage", "animation-stage", { lane: "alerts", ...(soundLook ? { soundLook } : {}), ...props, ...more });
   place();
-  h.timers.advance(10_000);
+  h.timers.advance(openFor);
   const find = (name: string) => h.root("stage").find(name) as FakeAnimElement[];
   return {
     ...h,
@@ -137,18 +143,18 @@ describe("a sound's small alert with HTML of its own", () => {
   });
 
   it("never holds the sound up: not ready yet, the built-in one shows and the next has it", () => {
-    const p = page({ auto: false });
+    const p = page({ auto: false, openFor: 100 });
     const before = p.doc.created.filter((e) => e.tagName === "audio").length;
     p.play("a");
     expect(p.doc.created.filter((e) => e.tagName === "audio")).toHaveLength(before + 1);
     expect(p.alerts()).toEqual([["tin_can_tom played #baa", "built-in"]]);
     // Not half-way through one that is on show.
-    p.open()[0]?.ready();
+    expect(p.open()).toHaveLength(1);
+    p.open()[0]!.ready();
     expect(p.alerts()).toEqual([["tin_can_tom played #baa", "built-in"]]);
     p.timers.advance(4_001);
-    for (const frame of p.open()) frame.ready();
     p.play("b");
-    expect(p.alerts()).toEqual([["tin_can_tom played #baa", p.open().length > 0 ? "its own" : "built-in"]]);
+    expect(p.alerts()).toEqual([["tin_can_tom played #baa", "its own"]]);
   });
 
   it.each(["error", "gone", "stuck"] as const)(

@@ -2498,6 +2498,7 @@ export function createCore(deps: CoreDeps): Core {
   const notOnStream = (what: "alerts" | "effects" | "sounds"): string | null => overlayLayout.notOnStream(what, scheduler.panicHeld() !== null);
   const remote = assembleRemote(shared, {
     mixer,
+    obs,
     serving: () => phase === "starting" || phase === "running",
     windowLauncher,
     rules,

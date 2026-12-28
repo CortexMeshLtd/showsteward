@@ -27,6 +27,7 @@ it("decks get the mixer's sounds with their volumes and mutes, on or off, and no
         warnings: () => ({ count: 0, first: null }),
         overlay: () => null,
         mixer: read,
+        filters: () => [],
         clock: createFakeTime().clock,
       }),
     ).mixer;

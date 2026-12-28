@@ -86,7 +86,10 @@ describe("the clip's OBS source", () => {
     const t = await setup();
     expect(await t.source.sweep()).toBe(true); // no source: nothing to do
     await t.source.add();
+    t.fake.requests.length = 0;
     expect(await t.source.sweep()).toBe(true);
+    expect(t.fake.requests).toContain("GetInputSettings");
+    expect(t.fake.requests.filter((request) => !request.startsWith("Get"))).toEqual([]); // it only looked
     await t.source.show(`${RAID_CLIP_PAGE}#c=ChickenHeist`, 60);
     expect(await t.source.sweep()).toBe(true);
     expect(t.items().every((item) => item.enabled === false)).toBe(true);

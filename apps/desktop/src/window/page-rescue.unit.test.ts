@@ -56,6 +56,8 @@ describe("a page that stops", () => {
     await tick();
     expect([world.reloads, world.asked]).toEqual([RESCUES + 1, []]);
     rescue.stopped("clean-exit");
+    await tick();
+    expect([world.reloads, world.asked]).toEqual([RESCUES + 1, []]);
     world.gone = true;
     rescue.stopped("crashed");
     await tick();

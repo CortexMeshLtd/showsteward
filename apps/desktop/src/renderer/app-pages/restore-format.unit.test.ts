@@ -1,3 +1,5 @@
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { BACKUP_SIGN_INS, type BackupAfterRestore, type OverlayLayoutsState } from "@showsteward/protocol";
 import {
@@ -18,6 +20,10 @@ import {
   stepSettled,
   warningWords,
 } from "./restore-format.js";
+
+/** The Core's own words, which nothing outside the Core needs but this test. */
+const restoreFile = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../../packages/core/src/backups/restore.ts");
+const { LOOK_LINES } = (await import(pathToFileURL(restoreFile).href)) as { LOOK_LINES: Readonly<Record<string, (value: number | string) => string>> };
 
 type Restore = NonNullable<BackupAfterRestore["restore"]>;
 const restore = (over: Partial<Restore> = {}): Restore => ({
@@ -234,17 +240,26 @@ describe("X-22 Back on air", () => {
   });
 
   it("offers a page for each of the Core's look lines, and none for one it doesn't know", () => {
-    expect(lookPlace("2 steps that run a program, send a web request or act in your home wait for you to look at them.")?.route).toBe("#automation");
-    expect(lookPlace("1 step that runs a program, sends a web request, posts to Discord or acts in your home waits for you to look at it.")?.route).toBe(
-      "#automation",
-    );
-    expect(lookPlace("1 music folder is on another computer, so it waits for you. If it's yours, press Use this folder in Music, Folders.")?.route).toBe(
-      "#music/folders",
-    );
-    expect(lookPlace("AI assistants are switched off. Make a new key for each one you use.")?.route).toBe("#assistants");
-    expect(lookPlace("Decks and remote controls need pairing again.")?.route).toBe("#decks");
-    expect(lookPlace("1 music folder isn't on this computer. Find it in Music, Folders.")?.route).toBe("#music/folders");
-    expect(lookPlace("3 music folders aren't on this computer. Find them in Music, Folders.")?.route).toBe("#music/folders");
+    const pages: Record<string, string | null> = {
+      steps: "#automation",
+      webKey: "#automation",
+      moreWebKeys: "#automation",
+      html: "#overlay-themes",
+      assistants: "#assistants",
+      remotes: "#decks",
+      foldersElsewhere: "#music/folders",
+      foldersMissing: "#music/folders",
+      foldersUnchecked: "#music/folders",
+      // The files aren't here at all, so no page has them.
+      filesLeft: null,
+    };
+    expect(Object.keys(LOOK_LINES).sort()).toEqual(Object.keys(pages).sort());
+    for (const [what, line] of Object.entries(LOOK_LINES))
+      for (const words of what === "webKey" ? [line('"Raid lights"')] : [line(1), line(2)]) expect(lookPlace(words)?.route ?? null, words).toBe(pages[what]);
+    // A running order has a page of its own, and a profile that isn't in use has to be switched to first.
+    expect(lookPlace(LOOK_LINES.webKey!('the running order "Friday"'))?.route).toBe("#running-order");
+    expect(lookPlace(LOOK_LINES.webKey!('"Raid lights" in the profile "Charity"'))?.route).toBe("#general");
+    expect(lookPlace(LOOK_LINES.webKey!('the running order "Friday" in the profile "Charity"'))?.route).toBe("#general");
     expect(lookPlace("Something new.")).toBeNull();
   });
 });

@@ -11,6 +11,7 @@
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import { rustOf } from "./rust.mjs";
 
 /** Where each list's names are looked for. */
 const PLACES = {
@@ -621,6 +622,8 @@ export function choose({ changes, files, helpers }) {
     leftOut: segments.slice(2).map((segment) => segment.name),
     build: plan.size > 0 || setup.some((file) => !file.startsWith("tools/check/")),
     safety: kinds("safety").length > 0,
+    /** The Rust programs one of the files is built into: their own tests. */
+    rust: rustOf([...changed]),
   };
 }
 

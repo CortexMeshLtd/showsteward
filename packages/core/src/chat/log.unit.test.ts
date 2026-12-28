@@ -38,8 +38,9 @@ describe("chat log", () => {
     bus.publish({ type: CHAT_DELETION_EVENTS.cleared, source: "twitch", payload: {} });
     expect(log.state().entries.every((e) => e.deleted)).toBe(true);
     expect(changes.at(-1)?.entries.map((e) => e.key)).toEqual(["m:m-own"]);
-    // Entries handed out are copies.
-    changes[0]!.entries[0]!.text = "changed";
+    // Entries handed out are copies, in a change and in the state. m-own is still in the list.
+    changes.at(-1)!.entries[0]!.text = "changed";
+    log.state().entries[0]!.text = "changed";
     expect(log.state().entries.some((e) => e.text === "changed")).toBe(false);
   });
 

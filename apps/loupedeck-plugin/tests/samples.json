@@ -21,7 +21,8 @@
         "scene": "Just Chatting | Q&A",
         "scenes": ["Starting Soon", "Just Chatting | Q&A"],
         "mics": [{ "name": "Mic/Aux", "muted": true }],
-        "recording": false
+        "recording": false,
+        "filters": [{ "source": "Webcam", "name": "Blur", "on": true }]
       },
       "chat": { "slowSeconds": 30, "followersOnly": false, "subsOnly": false, "emotesOnly": false, "unique": false },
       "shield": false,

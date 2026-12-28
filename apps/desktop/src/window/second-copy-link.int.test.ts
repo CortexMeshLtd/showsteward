@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -62,5 +62,10 @@ describe("X-13: the running copy and a second copy (UX-098)", () => {
     // This process wrote it, and a copy never ends itself.
     expect(await readStuckProcess(hintFile, endpoint)).toBeNull();
     expect(await readStuckProcess(path.join(path.dirname(hintFile), "missing.json"), endpoint)).toBeNull();
+    // Another process's, as the stuck copy left it.
+    const pid = process.pid + 1;
+    writeFileSync(hintFile, `${JSON.stringify({ pid, endpoint })}\n`);
+    expect(await readStuckProcess(hintFile, endpoint)).toBe(pid);
+    expect(await readStuckProcess(hintFile, place().endpoint)).toBeNull();
   });
 });

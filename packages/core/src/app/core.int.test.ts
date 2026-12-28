@@ -310,7 +310,8 @@ describe("Core process", () => {
           throw new Error("no live event connection in this test");
         },
         overlayPort: 0,
-        windowCommand: { command: process.execPath, args: ["-e", script, "--"] },
+        // Each run is told apart by its name in the file.
+        windowCommand: { command: process.execPath, args: ["-e", script, "--", `${minutes}-minutes-${failed ? "failed" : "closed"}`] },
       });
       cleanup.push(() => core.stop());
       const started = core.start();
@@ -324,7 +325,9 @@ describe("Core process", () => {
     await run(6, false);
     await run(4, true);
     await run(6, true);
-    await vi.waitFor(async () => expect(await readFile(asked, "utf8")).toBe("--background\n"), { timeout: 10_000 });
+    // The last run's line is there after any an earlier one asked for.
+    await vi.waitFor(async () => expect(await readFile(asked, "utf8")).toContain("6-minutes-failed"), { timeout: 10_000 });
+    expect(await readFile(asked, "utf8")).toBe("6-minutes-failed --background\n");
   });
 
   it("gives a window that connects before the settings are open its states once they are, and a later listener too", async () => {

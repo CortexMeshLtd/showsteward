@@ -18,7 +18,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocketServer } from "ws";
 import { createMusicObsSource } from "../music-audio/index.js";
 import { createObs, obsArea } from "../obs/index.js";
-import { createFakeObs, type FakeObs } from "../obs/testing.js";
+import { createFakeObs, makeScene, type FakeInput, type FakeObs } from "../obs/testing.js";
 import {
   obsSourcesArea,
   settingsMonitoringMemory,
@@ -656,15 +656,15 @@ describe("the streamer is never silent", () => {
   it("when ShowSteward closes, or Windows does: theirs are unmuted first, and then the engine stops; on, for the next time", async () => {
     const t = await on();
     const engine = t.w.engines.now()!;
-    let mutedAtStop: unknown = null;
-    const watch = setInterval(() => {
-      if (engine.commands.at(-1)?.kind === "stop") mutedAtStop ??= theirs(t.w.fake);
-    }, 1);
+    /** What was muted in OBS as the engine was told to stop. */
+    const atStop: unknown[] = [];
+    engine.onCommand = (command) => {
+      if (command.kind === "stop") atStop.push(theirs(t.w.fake));
+    };
     await t.mixer.stop();
-    clearInterval(watch);
     expect(theirs(t.w.fake)).toEqual(HEARD);
     expect(engine.ended).toBe(true);
-    expect(mutedAtStop ?? HEARD).toEqual(HEARD);
+    expect(atStop).toEqual([HEARD]);
     expect(t.settings.get(mixerArea)).toMatchObject({ on: true, mutedInObs: [] });
 
     const u = await on();
@@ -686,7 +686,7 @@ describe("the streamer is never silent", () => {
     expect(theirs(t.w.fake)).toEqual(MIXED);
   });
 
-  it("in a scene made later, and in another scene collection", async () => {
+  it("in a scene made later", async () => {
     const t = await on();
     t.w.fake.addScene("New one");
     await soon(() => expect(scenesWith(t.w.fake, MIX_SOURCE_NAME)).toContain("New one"));
@@ -696,6 +696,38 @@ describe("the streamer is never silent", () => {
     await soon(() => expect(t.state().missingScenes).toEqual(["BRB"]));
     expect(await t.mixer.repair()).toEqual({ ok: true, message: "ShowSteward Mix is in all your scenes." });
     expect(t.state().missingScenes).toEqual([]);
+  });
+
+  it.each([
+    ["back at once", 5_000],
+    ["away for longer than their own sources wait", 0],
+  ])("in another scene collection, with its own sources muted and given back, the mix's page being %s", async (_, pageGrace) => {
+    const t = await on({ times: { pageGrace } });
+    const { fake } = t.w;
+    const [first, mix] = [fake.inputs, fake.inputs.filter((i) => i.name === MIX_SOURCE_NAME)];
+    const others: FakeInput[] = [
+      { name: "Desktop Audio", uuid: "22222222-0000-4000-8000-000000000001", kind: "wasapi_output_capture", muted: false, active: true },
+      { name: "Studio mic", uuid: "22222222-0000-4000-8000-000000000002", kind: "wasapi_input_capture", muted: false, active: true },
+      { name: "Never on", uuid: "22222222-0000-4000-8000-000000000003", kind: "wasapi_input_capture", muted: true, active: true },
+    ];
+    fake.startCollectionChange();
+    fake.inputs = [];
+    await soon(() => expect(t.w.engines.now()!.pages()).toBe(0));
+    // It has been open with the mixer on before: the mix's source is in it.
+    fake.inputs = [...others, ...mix];
+    fake.endCollectionChange("Charity", [makeScene("Intro", [MIX_SOURCE_NAME]), makeScene("BRB")]);
+    await soon(() => expect(others.map((i) => i.muted)).toEqual([true, true, true]));
+    await soon(() => expect([t.state().on, [...t.state().replaces].sort()]).toEqual([true, ["Desktop Audio", "Studio mic"]]));
+    await soon(() => expect(scenesWith(fake, MIX_SOURCE_NAME)).toEqual(["Intro", "BRB"]));
+    await soon(() => expect(scenesWith(fake, MUSIC_SOURCE_NAME)).toEqual(["Intro", "BRB"]));
+    await t.mixer.switch(false);
+    // One that was muted before stays so. The first collection's wait until it is open again.
+    expect(others.map((i) => i.muted)).toEqual([false, false, true]);
+    fake.startCollectionChange();
+    await soon(() => expect(fake.changingCollection).toBe(true));
+    fake.inputs = first;
+    fake.endCollectionChange("Main", [makeScene("Live Scene")]);
+    await soon(() => expect(theirs(fake)).toEqual(HEARD));
   });
 });
 

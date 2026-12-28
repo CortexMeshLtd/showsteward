@@ -114,14 +114,25 @@ describe("the mixer's level bars", () => {
 
   it("with less movement, steps a few times a second and never glides", () => {
     still = true;
-    const drawn: number[] = [];
-    meters.add("mic", (l) => drawn.push(l));
+    const steps: { at: number; level: number }[] = [];
+    meters.add("mic", (level) => steps.push({ at: time, level }));
+    const heard = [0];
+    // 24 levels in about 2 seconds.
     for (let i = 1; i <= 24; i++) {
+      heard.push(i / 24);
       levels({ mic: i / 24 });
       run(80);
     }
-    // 24 levels in about 2 seconds, and the 0 it starts with.
-    expect(drawn.length).toBeLessThanOrEqual(2 + Math.ceil(2000 / METER_STILL_MS));
-    for (const level of drawn) expect((level * 24) % 1).toBeCloseTo(0);
+    run(METER_STILL_MS);
+    // Never a level between two that were heard, and the newest one at the end.
+    for (const { level } of steps) expect(heard).toContain(level);
+    expect(steps.at(-1)!.level).toBe(1);
+    // After the 0 it starts with, one step each METER_STILL_MS, on the next frame.
+    const drawn = steps.slice(1);
+    expect(drawn.length).toBeGreaterThan(5);
+    for (const [i, { at }] of drawn.slice(1).entries()) {
+      expect(at - drawn[i]!.at).toBeGreaterThanOrEqual(METER_STILL_MS);
+      expect(at - drawn[i]!.at).toBeLessThan(METER_STILL_MS + 16);
+    }
   });
 });

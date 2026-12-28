@@ -8,6 +8,7 @@ import type { ObsConfigFiles, ObsLocations } from "./discovery.js";
 import { createFakeObs, createFakeTime, makeScene, type FakeObs } from "./fake-obs.js";
 import { COLLECTION_CHANGE_LIMIT_MS, createObs, ObsError, POLL_MS, type Obs, type ObsState } from "./obs.js";
 import type { ObsProcessInfo } from "./process-probe.js";
+import { authenticationString } from "./protocol.js";
 
 const HOME = "C:\\Users\\streamer";
 const LOCATIONS: ObsLocations = { platform: "win32", home: HOME, appData: `${HOME}\\AppData\\Roaming`, localAppData: `${HOME}\\AppData\\Local` };
@@ -45,6 +46,8 @@ function setup(options: { config?: string | null; probe?: ObsProcessInfo | null 
   const registered: string[] = [];
   const logger = recordingLogger(logs);
   const mixed = { inputs: new Set<string>(), muted: false, silentIn: [] as string[] };
+  /** When each connection was tried. */
+  const tries: number[] = [];
   let probe: ObsProcessInfo | null = options.probe === undefined ? null : options.probe;
 
   async function boot(): Promise<{ module: Obs; seen: ObsState[] }> {
@@ -56,7 +59,10 @@ function setup(options: { config?: string | null; probe?: ObsProcessInfo | null 
       clock: time.clock,
       logger,
       registerSecret: (value) => registered.push(value),
-      socket: obs.socket,
+      socket: (url, handlers) => {
+        tries.push(time.clock.now().getTime());
+        return obs.socket(url, handlers);
+      },
       configFiles,
       locations: LOCATIONS,
       processProbe: options.probe === undefined ? null : () => Promise.resolve(probe),
@@ -78,6 +84,7 @@ function setup(options: { config?: string | null; probe?: ObsProcessInfo | null 
   return {
     time,
     obs,
+    tries,
     mixed,
     files,
     secrets,
@@ -122,6 +129,8 @@ describe("obs: connecting with nothing typed", () => {
     const identify = JSON.parse(obs.received[0]!) as { op: number; d: { authentication: string } };
     expect(identify.op).toBe(1);
     expect(identify.d.authentication).toMatch(/^[A-Za-z0-9+/]{43}=$/); // a SHA-256 in base64, not the password
+    // Worked out apart from the app, from obs-websocket's description of it.
+    expect(authenticationString("pw", "abc", "xyz")).toBe("kPPB6ygZX6j/LzSwyKFzE55IjFZGAp9BC44WmPEBU1Y=");
     await module.switchScene({ sceneName: "BRB" });
     for (const text of [
       logs.join("\n"),
@@ -238,10 +247,12 @@ describe("obs: each failure has a plain diagnosis and a fix", () => {
 
 describe("obs: reconnecting", () => {
   it("notices OBS closing, says so on every action, backs off, and reconnects when OBS starts again", async () => {
-    const { boot, obs, time } = setup({ probe: { running: false, programs: [] } });
+    const { boot, obs, time, tries } = setup({ probe: { running: false, programs: [] } });
     const { module } = await boot();
     expect(module.state().status).toBe("connected");
 
+    tries.length = 0;
+    const closed = time.clock.now().getTime();
     obs.quit();
     await time.settle();
     expect(module.state()).toMatchObject({ status: "connecting", scenes: [], currentScene: null, readings: null });
@@ -249,9 +260,8 @@ describe("obs: reconnecting", () => {
     await time.advance(1_000); // first retry: refused
     expect(module.state()).toMatchObject({ status: "waiting", problem: { code: "not-running", message: "OBS is not open." } });
 
-    const attempts = obs.connectionAttempts;
-    await time.advance(1_000 + 2_000 + 5_000);
-    expect(obs.connectionAttempts - attempts).toBe(3); // 1 s, 2 s, 5 s apart
+    await time.advance(48_000);
+    expect(tries.map((at, i) => at - (tries[i - 1] ?? closed))).toEqual([1_000, 1_000, 2_000, 5_000, 10_000, 15_000, 15_000]);
 
     await expect(module.switchScene({ sceneName: "BRB" })).rejects.toEqual(
       new ObsError("not-connected", `ShowSteward could not switch the scene. ${module.state().problem!.message}`),
@@ -259,7 +269,7 @@ describe("obs: reconnecting", () => {
     await expect(module.setInputMuted({ inputName: "Mic/Aux" }, true)).rejects.toMatchObject({ code: "not-connected" });
 
     obs.launch();
-    await time.advance(10_000);
+    await time.advance(15_000);
     expect(module.state()).toMatchObject({ status: "connected", problem: null, currentScene: { name: "Live Scene" } });
     expect(sceneNames(module)).toEqual(["Starting Soon", "Live Scene", "BRB"]);
   });

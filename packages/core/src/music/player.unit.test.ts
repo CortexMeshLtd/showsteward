@@ -650,7 +650,7 @@ describe("music: excluded tracks (S-M18)", () => {
     alone.music.addToQueue(tracks("b"));
     page.client.clear();
     await alone.time.advance(179_000);
-    expect(alone.nowId()).toBe("a");
+    expect([alone.nowId(), status(alone)]).toEqual(["a", "playing"]);
     expect(page.client.last("load")).toBeUndefined();
   });
 

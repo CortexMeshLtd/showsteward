@@ -182,6 +182,7 @@ describe("tray supervisor", () => {
   });
 
   it("stops by closing the helper's input, kills it if it hangs, and never restarts after stop", async () => {
+    vi.useFakeTimers();
     const { tray, helpers } = setup();
     tray.start();
     const stopped = tray.stop();
@@ -189,15 +190,18 @@ describe("tray supervisor", () => {
     helpers[0]!.exit(0);
     await stopped;
     expect(helpers[0]!.killed).toBe(false);
+    vi.advanceTimersByTime(10_000); // well past the second a restart waits
     expect(helpers).toHaveLength(1);
 
-    vi.useFakeTimers();
     const hung = setup();
     hung.tray.start();
     const stopping = hung.tray.stop(); // the fake never exits: killed after stopTimeoutMs
     await vi.advanceTimersByTimeAsync(500);
     await stopping;
     expect(hung.helpers[0]!.killed).toBe(true);
+    hung.helpers[0]!.exit(null);
+    vi.advanceTimersByTime(10_000);
+    expect(hung.helpers).toHaveLength(1);
   });
 });
 
@@ -248,7 +252,8 @@ it("saves when Windows says it is ending, and lets it go on once that is done, w
   for (const ok of [true, false]) {
     helpers[0]!.sent.length = 0;
     helpers[0]!.say("ending");
-    await Promise.resolve();
+    // A "saved" that waits for nothing takes a few turns to be sent.
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
     expect(helpers[0]!.sent).toEqual([]);
     done(ok);
     await vi.waitFor(() => expect(helpers[0]!.sent).toEqual(["saved\n"]));

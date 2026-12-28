@@ -10,57 +10,90 @@ import type { FakeTime, FakeTwitch } from "./fake-twitch.js";
 
 export const FAKE_EVENTSUB_URL = "wss://eventsub.wss.twitch.tv/ws";
 
+/** The fields a condition holds: these and no others, in the order of the alphabet. */
+const CHANNEL = ["broadcaster_user_id"];
+const MODERATOR = ["broadcaster_user_id,moderator_user_id"];
+const CHATTER = ["broadcaster_user_id,user_id"];
+/** A raid's: whose raids out, or whose raids in, never both. */
+const EITHER_END = ["from_broadcaster_user_id", "to_broadcaster_user_id"];
+
+interface Rule {
+  version: string;
+  /** Each set of fields Twitch takes. */
+  condition: string[];
+  /** Any one is enough; empty: none needed. */
+  scopes: string[];
+  /** The condition field that must be the token's user. */
+  user: string | null;
+  cost: number;
+}
+
 /**
- * The scopes each type accepts (any one is enough; empty: none needed) and which condition field
- * must be the token's user (Twitch's EventSub reference).
+ * What Twitch asks of each type, written out here and never taken from the app's own list. From the project's reading of
+ * Twitch's EventSub reference (docs/v2/archive/research/01-twitch.md), but for what is marked. A custom reward's
+ * `reward_id`, which Twitch lets be left out, isn't here, as the app never sends it.
  */
-const RULES: Record<string, { scopes: string[]; user: string | null; cost: number }> = {
-  "channel.follow": { scopes: ["moderator:read:followers"], user: "moderator_user_id", cost: 0 },
-  "channel.subscribe": { scopes: ["channel:read:subscriptions"], user: "broadcaster_user_id", cost: 0 },
-  "channel.subscription.gift": { scopes: ["channel:read:subscriptions"], user: "broadcaster_user_id", cost: 0 },
-  "channel.subscription.message": { scopes: ["channel:read:subscriptions"], user: "broadcaster_user_id", cost: 0 },
-  "channel.cheer": { scopes: ["bits:read"], user: "broadcaster_user_id", cost: 0 },
-  "channel.bits.use": { scopes: ["bits:read"], user: "broadcaster_user_id", cost: 0 },
-  "channel.hype_train.begin": { scopes: ["channel:read:hype_train"], user: "broadcaster_user_id", cost: 0 },
-  "channel.hype_train.progress": { scopes: ["channel:read:hype_train"], user: "broadcaster_user_id", cost: 0 },
-  "channel.hype_train.end": { scopes: ["channel:read:hype_train"], user: "broadcaster_user_id", cost: 0 },
+const RULES: Record<string, Rule> = {
+  "channel.follow": { version: "2", condition: MODERATOR, scopes: ["moderator:read:followers"], user: "moderator_user_id", cost: 0 },
+  "channel.subscribe": { version: "1", condition: CHANNEL, scopes: ["channel:read:subscriptions"], user: "broadcaster_user_id", cost: 0 },
+  "channel.subscription.gift": { version: "1", condition: CHANNEL, scopes: ["channel:read:subscriptions"], user: "broadcaster_user_id", cost: 0 },
+  "channel.subscription.message": { version: "1", condition: CHANNEL, scopes: ["channel:read:subscriptions"], user: "broadcaster_user_id", cost: 0 },
+  "channel.cheer": { version: "1", condition: CHANNEL, scopes: ["bits:read"], user: "broadcaster_user_id", cost: 0 },
+  "channel.bits.use": { version: "1", condition: CHANNEL, scopes: ["bits:read"], user: "broadcaster_user_id", cost: 0 },
+  "channel.hype_train.begin": { version: "2", condition: CHANNEL, scopes: ["channel:read:hype_train"], user: "broadcaster_user_id", cost: 0 },
+  "channel.hype_train.progress": { version: "2", condition: CHANNEL, scopes: ["channel:read:hype_train"], user: "broadcaster_user_id", cost: 0 },
+  "channel.hype_train.end": { version: "2", condition: CHANNEL, scopes: ["channel:read:hype_train"], user: "broadcaster_user_id", cost: 0 },
   "channel.channel_points_custom_reward_redemption.add": {
+    version: "1",
+    condition: CHANNEL,
     scopes: ["channel:read:redemptions", "channel:manage:redemptions"],
     user: "broadcaster_user_id",
     cost: 0,
   },
   "channel.channel_points_custom_reward_redemption.update": {
+    version: "1",
+    condition: CHANNEL,
     scopes: ["channel:read:redemptions", "channel:manage:redemptions"],
     user: "broadcaster_user_id",
     cost: 0,
   },
   "channel.channel_points_automatic_reward_redemption.add": {
+    version: "2",
+    condition: CHANNEL,
     scopes: ["channel:read:redemptions", "channel:manage:redemptions"],
     user: "broadcaster_user_id",
     cost: 0,
   },
-  "channel.ad_break.begin": { scopes: ["channel:read:ads"], user: "broadcaster_user_id", cost: 0 },
-  "channel.ban": { scopes: ["channel:moderate"], user: "broadcaster_user_id", cost: 0 },
+  "channel.ad_break.begin": { version: "1", condition: CHANNEL, scopes: ["channel:read:ads"], user: "broadcaster_user_id", cost: 0 },
+  "channel.ban": { version: "1", condition: CHANNEL, scopes: ["channel:moderate"], user: "broadcaster_user_id", cost: 0 },
   // Decision record 38.
-  "channel.shoutout.receive": { scopes: ["moderator:read:shoutouts", "moderator:manage:shoutouts"], user: "moderator_user_id", cost: 0 },
-  "channel.goal.begin": { scopes: ["channel:read:goals"], user: "broadcaster_user_id", cost: 0 },
-  "channel.goal.progress": { scopes: ["channel:read:goals"], user: "broadcaster_user_id", cost: 0 },
-  "channel.goal.end": { scopes: ["channel:read:goals"], user: "broadcaster_user_id", cost: 0 },
+  "channel.shoutout.receive": {
+    version: "1",
+    condition: MODERATOR,
+    scopes: ["moderator:read:shoutouts", "moderator:manage:shoutouts"],
+    user: "moderator_user_id",
+    cost: 0,
+  },
+  // Not checked against the reference: version 1 is what the app asks for (eventsub/subscriptions.ts) and what the reading above has, marked unverified.
+  "channel.goal.begin": { version: "1", condition: CHANNEL, scopes: ["channel:read:goals"], user: "broadcaster_user_id", cost: 0 },
+  "channel.goal.progress": { version: "1", condition: CHANNEL, scopes: ["channel:read:goals"], user: "broadcaster_user_id", cost: 0 },
+  "channel.goal.end": { version: "1", condition: CHANNEL, scopes: ["channel:read:goals"], user: "broadcaster_user_id", cost: 0 },
   // Decision record 51.
-  "channel.charity_campaign.donate": { scopes: ["channel:read:charity"], user: "broadcaster_user_id", cost: 0 },
-  "channel.charity_campaign.start": { scopes: ["channel:read:charity"], user: "broadcaster_user_id", cost: 0 },
-  "channel.charity_campaign.progress": { scopes: ["channel:read:charity"], user: "broadcaster_user_id", cost: 0 },
-  "channel.charity_campaign.stop": { scopes: ["channel:read:charity"], user: "broadcaster_user_id", cost: 0 },
-  "channel.update": { scopes: [], user: null, cost: 1 },
+  "channel.charity_campaign.donate": { version: "1", condition: CHANNEL, scopes: ["channel:read:charity"], user: "broadcaster_user_id", cost: 0 },
+  "channel.charity_campaign.start": { version: "1", condition: CHANNEL, scopes: ["channel:read:charity"], user: "broadcaster_user_id", cost: 0 },
+  "channel.charity_campaign.progress": { version: "1", condition: CHANNEL, scopes: ["channel:read:charity"], user: "broadcaster_user_id", cost: 0 },
+  "channel.charity_campaign.stop": { version: "1", condition: CHANNEL, scopes: ["channel:read:charity"], user: "broadcaster_user_id", cost: 0 },
+  "channel.update": { version: "2", condition: CHANNEL, scopes: [], user: null, cost: 1 },
   // "No authorization required": counted as cost 1 here, the cautious reading of Twitch's cost rules.
-  "stream.online": { scopes: [], user: "broadcaster_user_id", cost: 0 },
-  "stream.offline": { scopes: [], user: "broadcaster_user_id", cost: 0 },
-  "channel.raid": { scopes: [], user: null, cost: 1 },
-  "channel.chat.message": { scopes: ["user:read:chat"], user: "user_id", cost: 0 },
-  "channel.chat.notification": { scopes: ["user:read:chat"], user: "user_id", cost: 0 },
-  "channel.chat.message_delete": { scopes: ["user:read:chat"], user: "user_id", cost: 0 },
-  "channel.chat.clear": { scopes: ["user:read:chat"], user: "user_id", cost: 0 },
-  "channel.chat.clear_user_messages": { scopes: ["user:read:chat"], user: "user_id", cost: 0 },
+  "stream.online": { version: "1", condition: CHANNEL, scopes: [], user: "broadcaster_user_id", cost: 0 },
+  "stream.offline": { version: "1", condition: CHANNEL, scopes: [], user: "broadcaster_user_id", cost: 0 },
+  "channel.raid": { version: "1", condition: EITHER_END, scopes: [], user: null, cost: 1 },
+  "channel.chat.message": { version: "1", condition: CHATTER, scopes: ["user:read:chat"], user: "user_id", cost: 0 },
+  // Not checked against the reference: the reading above gives no version for these four, so 1 is the app's.
+  "channel.chat.notification": { version: "1", condition: CHATTER, scopes: ["user:read:chat"], user: "user_id", cost: 0 },
+  "channel.chat.message_delete": { version: "1", condition: CHATTER, scopes: ["user:read:chat"], user: "user_id", cost: 0 },
+  "channel.chat.clear": { version: "1", condition: CHATTER, scopes: ["user:read:chat"], user: "user_id", cost: 0 },
+  "channel.chat.clear_user_messages": { version: "1", condition: CHATTER, scopes: ["user:read:chat"], user: "user_id", cost: 0 },
 };
 const MAX_TOTAL_COST = 10;
 const MAX_PER_CONNECTION = 300;
@@ -120,7 +153,7 @@ export interface FakeEventSub {
   openSockets(): FakeSocketView[];
   /** Enabled subscriptions. */
   subscriptions(): FakeSubscription[];
-  /** Sends a notification for the enabled subscription of this type. Returns the message id. */
+  /** Sends a notification for the enabled subscription of this type (a raid's: at the event's end). Returns the message id. */
   notify(type: string, event: Record<string, unknown>, options?: { messageId?: string; timestamp?: number }): string;
   /** Sends an earlier notification again, as Twitch's at-least-once delivery may. */
   redeliver(messageId: string): void;
@@ -259,7 +292,9 @@ export function createFakeEventSub(twitch: FakeTwitch, time: FakeTime): FakeEven
     }
     if (session.userId !== null && session.userId !== owner.user.id) return error(400, "websocket transport session belongs to another user");
     const rule = RULES[body.type ?? ""];
-    if (!rule || !body.version || !body.condition) return error(400, "invalid subscription type or version");
+    if (!rule || body.version !== rule.version) return error(400, "invalid subscription type or version");
+    if (!body.condition || !rule.condition.includes(Object.keys(body.condition).sort().join()) || Object.values(body.condition).includes(""))
+      return error(400, "invalid condition");
     if (rule.scopes.length > 0 && !rule.scopes.some((scope) => owner.scopes.includes(scope))) return error(403, "subscription missing proper authorization");
     if (rule.user && body.condition[rule.user] !== owner.user.id) return error(403, "subscription missing proper authorization");
     const condition = JSON.stringify(body.condition);
@@ -271,7 +306,7 @@ export function createFakeEventSub(twitch: FakeTwitch, time: FakeTime): FakeEven
     const sub: FakeSubscription = {
       id: nextId("sub"),
       type: body.type!,
-      version: body.version,
+      version: rule.version,
       condition: body.condition,
       sessionId: session.id,
       userId: owner.user.id,
@@ -310,6 +345,10 @@ export function createFakeEventSub(twitch: FakeTwitch, time: FakeTime): FakeEven
     closedBy: s.closedBy,
   });
 
+  /** The subscription Twitch sends an event for. A raid's says which end it listens to; an event with neither end goes to the first. */
+  const listening = (type: string, event: Record<string, unknown>): FakeSubscription | undefined =>
+    subs.find((s) => s.type === type && (type !== "channel.raid" || Object.entries(s.condition).every(([field, id]) => (event[field] ?? id) === id)));
+
   const fake: FakeEventSub = {
     connect,
     offline: false,
@@ -322,7 +361,7 @@ export function createFakeEventSub(twitch: FakeTwitch, time: FakeTime): FakeEven
     subscriptions: () => subs.map((s) => ({ ...s })),
 
     notify(type, event, options = {}) {
-      const sub = subs.find((s) => s.type === type);
+      const sub = listening(type, event);
       if (!sub) throw new Error(`no enabled ${type} subscription`);
       const messageId = options.messageId ?? nextId("msg");
       const text = JSON.stringify({

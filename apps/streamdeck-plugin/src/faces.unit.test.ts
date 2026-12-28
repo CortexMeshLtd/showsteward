@@ -2,11 +2,19 @@
  * From ShowSteward's state to what a key or dial shows (faces.ts), and from a key's settings to
  * what it sends (settings.ts): the "buttons reflect state" half of roadmap 11.4.
  */
-import { remoteAction, REMOTE_PANIC_OFF, remoteActionLit, type RemoteActionInfo, type RemoteState } from "@showsteward/protocol";
+import {
+  remoteAction,
+  REMOTE_PANIC_OFF,
+  remoteActionLit,
+  type RemoteActionInfo,
+  type RemoteActionInput,
+  type RemoteState,
+  type RemoteStateView,
+} from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { dialFace, dialLevel, hasLight, keyFace, keySvg, turnedLevel } from "./faces.js";
 import { pluginActions } from "./manifest.js";
-import { actionCall, readKeySettings } from "./settings.js";
+import { actionCall, readKeySettings, type KeySettings } from "./settings.js";
 
 const action = (id: string): RemoteActionInfo => remoteAction(id)!;
 
@@ -26,7 +34,13 @@ const STATE: RemoteState = {
     onStream: true,
     playlist: null,
   },
-  obs: { scene: "Gameplay", scenes: ["Gameplay", "BRB"], mics: [{ name: "Mic", muted: true }], recording: false },
+  obs: {
+    scene: "Gameplay",
+    scenes: ["Gameplay", "BRB"],
+    mics: [{ name: "Mic", muted: true }],
+    recording: false,
+    filters: [{ source: "Webcam", name: "Blur", on: true }],
+  },
   chat: { slowSeconds: 10, followersOnly: false, subsOnly: false, emotesOnly: false, unique: false },
   shield: null,
   panic: REMOTE_PANIC_OFF,
@@ -157,13 +171,36 @@ describe("keys show the state", () => {
     expect(keyFace(action("twitch.ad"), {}, { ...live, asking: true }).art).toMatchObject({ look: "ask", caption: "Press again" });
   });
 
+  it("lights a filter's key while the filter is on, and dims it only while OBS or the filter isn't there", () => {
+    const look = (settings: KeySettings, state: RemoteStateView = STATE): [number, string] => {
+      const { state: lit, art } = keyFace(action("obs.filter"), settings, { connection: "connected", state });
+      return [lit, art.look];
+    };
+    const filters = [
+      { source: "Webcam", name: "Blur", on: true },
+      { source: "Game", name: "Blur", on: false },
+    ];
+    const state = { ...STATE, obs: { ...STATE.obs!, filters } };
+    // Two sources can each have a filter of the same name.
+    expect(look({ source: "Webcam", target: "Blur" }, state)).toEqual([1, "on"]);
+    expect(look({ source: "Game", target: "Blur" }, state)).toEqual([0, "off"]);
+    expect(look({ source: "Webcam", target: "Sharpen" }, state)).toEqual([0, "unknown"]);
+    expect(look({ source: "Webcam", target: "Blur" }, { ...STATE, obs: null })).toEqual([0, "unknown"]);
+  });
+
   it("gives a light (two states) to exactly the keys the state feed can light", () => {
-    const lightable = { ...STATE, alerts: { ...STATE.alerts, soundsMuted: true }, shield: true };
+    // A state in which everything the feed can tell is known.
+    const lightable = { ...STATE, shield: true, mixer, overlay: { hiddenBy: null, order: ["main"], widgets: [{ id: "chat", on: ["main"], off: [] }] } };
+    const targets: Partial<Record<string, RemoteActionInput>> = {
+      scene: { target: "Gameplay" },
+      widget: { target: "chat" },
+      "mixer-channel": { target: "mic" },
+      filter: { target: "Blur", source: "Webcam" },
+    };
     for (const info of pluginActions()) {
-      const input = info.target === "scene" ? { target: "Gameplay" } : {};
-      if (remoteActionLit(info.id, input, lightable) !== null) expect(hasLight(info), info.id).toBe(true);
+      const known = remoteActionLit(info.id, (info.target && targets[info.target]) || {}, lightable) !== null;
+      expect(hasLight(info), info.id).toBe(known);
     }
-    expect(hasLight(action("twitch.clip"))).toBe(false);
   });
 
   it("draws faces as SVG, with words escaped", () => {

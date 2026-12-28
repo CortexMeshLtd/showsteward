@@ -168,6 +168,7 @@ describe("earning", () => {
     expect(world.said).toEqual([]);
     await points.save({ on: true });
     expect(has(points, "Alex")).toBe(2);
+    expect(has(points, "Bea")).toBe(0);
   });
 });
 

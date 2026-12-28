@@ -4,11 +4,15 @@ import { checkLookSource } from "./check.js";
 import { readHtml } from "./html-tokens.js";
 
 const names = (n: number): string => Array.from({ length: n }, (_, i) => `a${i.toString(36)}`).join(" ");
-const took = (run: () => unknown): number => {
-  const from = Date.now();
-  run();
-  return Date.now() - from;
-};
+/** The quickest of three, in ms, so that a busy computer is not taken for slow HTML. */
+const took = (run: () => unknown): number =>
+  Math.min(
+    ...[1, 2, 3].map(() => {
+      const from = Date.now();
+      run();
+      return Date.now() - from;
+    }),
+  );
 
 describe("reading a look's HTML", () => {
   it("takes the first of two attributes with one name, as a browser does", () => {

@@ -7,6 +7,7 @@ export interface PassRecord {
   commit: string;
   tests?: number;
   segments?: string;
+  cargo?: string;
 }
 export interface Snapshot {
   files: Map<string, string>;

@@ -5,14 +5,17 @@ import { OWN_CARD_LAYER, parseOwnCard, restyleAlertCard } from "./own-card.js";
 
 const style = { text: "#ffffff", accent: "#b6f36a", font: "own" as const, size: 110, ownFont: { asset: "f1.ttf", family: "BlockyCraft" } };
 
-/** Every built-in themed alert set's documents. */
+const ALERTS = ["follow", "subscriber", "resub", "gift", "cheer", "raid", "donation", "reward", "hype-train"];
+
+/** Every built-in themed alert set's nine alerts. */
 function themedDocs(): AnimationDocument[] {
   const lib = builtInLibrary();
   const out: AnimationDocument[] = [];
   for (const set of ["marquee", "clean", "neon", "cosy"]) {
-    for (const id of ["follow", "sub", "raid"]) {
+    for (const id of ALERTS) {
       const doc = lib.get(`${set}-${id}`);
-      if (doc) out.push(doc);
+      if (!doc) throw new Error(`there is no ${set}-${id}`);
+      out.push(doc);
     }
   }
   return out;
@@ -24,7 +27,7 @@ const cardOf = (doc: AnimationDocument): GroupLayer | undefined =>
 describe("an alert drawn on a theme of the streamer's own", () => {
   it("keeps the movement of each themed set's alerts and draws its words on the theme's card", () => {
     const docs = themedDocs();
-    expect(docs.length).toBeGreaterThan(4);
+    expect(docs).toHaveLength(4 * 9);
     for (const doc of docs) {
       const out = restyleAlertCard(doc, style);
       const card = cardOf(out);

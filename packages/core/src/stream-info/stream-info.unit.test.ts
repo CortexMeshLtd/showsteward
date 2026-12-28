@@ -315,13 +315,15 @@ describe("the built-in !title, !game, !clip, !marker and !song (S-12, S-29)", ()
 
   it("makes one clip for one moment with its link, adds markers with their time, and replies off stream that they need a live stream", async () => {
     const live = await builtins();
+    const clips = () => live.calls.filter((c) => c.method === "POST" && c.path === "clips");
+    await live.type("mossy_owl", [], "clip"); // not a sub: ignored
+    expect(clips()).toEqual([]);
     await live.type("alexplays", ["subscriber"], "clip");
     await live.type("DeeDeeBricks", ["subscriber"], "clip"); // while the first is being made: ignored
-    await live.type("mossy_owl", [], "clip"); // not a sub: ignored
     await live.time.advance(10_000);
     await live.type("PixelWarden", ["moderator"], "marker", "boss down");
     expect(live.replies).toEqual(["Clipped by alexplays: https://clips.twitch.tv/CosyCreeperFalls", "Marker added at 3:12:07"]);
-    expect(live.calls.filter((c) => c.method === "POST" && c.path === "clips")).toHaveLength(1);
+    expect(clips()).toHaveLength(1);
     expect(live.calls.find((c) => c.path === "streams/markers")?.body).toEqual({ user_id: "1001", description: "boss down" });
 
     const off = await builtins({ live: false });
@@ -483,8 +485,10 @@ describe("Twitch's creator goals in a goal bar (O-15, S-O16)", () => {
 
     const goal = { goalId: "g2", goalType: "new_subscription_count", description: "New workshop", current: 38, target: 50 };
     bus.publish({ type: "twitch.goal.begin", source: "twitch", payload: goal });
+    expect(props(withTwitchGoals(bar({}), goals))).toMatchObject({ label: "New workshop" });
     expect(props(withTwitchGoals(bar({ pick: "new_subscription" }), goals))).toMatchObject({ label: "New workshop", unit: "subs" });
     bus.publish({ type: "twitch.goal.end", source: "twitch", payload: { ...goal, current: 50, achieved: true } });
+    expect(props(withTwitchGoals(bar({}), goals))).toMatchObject({ label: "Road to 500 followers" });
     expect(props(withTwitchGoals(bar({ pick: "new_subscription" }), goals))).toMatchObject({ hidden: true });
     expect(props(withTwitchGoals(bar({ pick: "new_subscription", whenNone: "keep" }), goals))).toMatchObject({ current: 50, reachedLabel: "Goal reached" });
   });

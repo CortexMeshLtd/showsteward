@@ -220,6 +220,8 @@ export function createMixer(deps: MixerDeps): MixerCore {
   let going: "on" | "off" | null = null;
   /** The mixer has the streamer's sound: their own sources in OBS are muted, and the pages send theirs to the engine. */
   let has = false;
+  /** OBS has another scene collection open, whose own sources haven't been muted yet: the mix's page can be back before it is missed. */
+  let otherCollection = false;
   /** Since when it can't have it, while it should. */
   let badSince: number | null = null;
   let refreshed = false;
@@ -605,9 +607,17 @@ export function createMixer(deps: MixerDeps): MixerCore {
       badSince = null;
       refreshed = false;
       disarm("bad");
-      if (has) return;
-      await theirs.mute(canCarry);
-      if (canCarry()) setHas(true);
+      if (has && !otherCollection) return;
+      otherCollection = false;
+      let muted = false;
+      try {
+        await theirs.mute(canCarry);
+        muted = canCarry();
+      } finally {
+        // Cut short: some may still be heard, so it is done again.
+        if (!muted) otherCollection = has;
+      }
+      if (muted) setHas(true);
       else again = true;
       return;
     }
@@ -1074,6 +1084,7 @@ export function createMixer(deps: MixerDeps): MixerCore {
   function onObsEvent(type: string): void {
     if (type === "InputCreated") arm("look", 300, () => void theirs?.look().catch(said("OBS's sound sources could not be read")));
     else if (type === "CurrentSceneCollectionChanged") {
+      otherCollection = true;
       onOpen();
       if (kept().on) void inTurn(musicIn).catch(said("The music's own source could not be put in this scene collection"));
       void settle();

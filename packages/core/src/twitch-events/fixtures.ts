@@ -1,9 +1,8 @@
 /**
  * Test fixtures: small raw EventSub payloads in the shapes of Twitch's EventSub reference
- * (https://dev.twitch.tv/docs/eventsub/reference/channel and .../reference/chat), and a test
- * catalogue. Test support only; not exported from the module.
+ * (https://dev.twitch.tv/docs/eventsub/reference/channel and .../reference/chat). Test support
+ * only; not exported from the module.
  */
-import { eventCatalogue, fail, ok, type Result } from "@showsteward/protocol";
 import type { TwitchNotification } from "../eventsub/index.js";
 
 export const CHANNEL = { broadcaster_user_id: "100", broadcaster_user_login: "streamer", broadcaster_user_name: "Streamer" };
@@ -188,29 +187,3 @@ export function notification(r: Raw, timestamp = Date.UTC(2026, 11, 17, 12)): Tw
   serial++;
   return { messageId: `m-${serial}`, subscriptionId: `s-${r.type}`, type: r.type, version: r.version, timestamp, event: r.event };
 }
-
-/**
- * The protocol catalogue plus the chat additions of protocol chat-events.ts, which are not merged
- * into it yet. Once they are, use `eventCatalogue` from @showsteward/protocol instead.
- */
-export const testCatalogue = {
-  check(type: string, payload: unknown): Result<unknown> {
-    const p = (typeof payload === "object" && payload !== null ? payload : {}) as Record<string, unknown>;
-    const user = (): Result<unknown> => eventCatalogue.check("twitch.follow", { user: p.user });
-    switch (type) {
-      case "chat.cleared":
-        return ok({});
-      case "chat.user.cleared":
-        return user().ok ? ok(payload) : fail("payload of chat.user.cleared: user is not a viewer");
-      case "chat.message.deleted":
-        return user().ok && typeof p.messageId === "string" && p.messageId.length > 0 ? ok(payload) : fail("payload of chat.message.deleted: bad");
-      case "chat.message": {
-        const { display, ...rest } = p;
-        const checked = eventCatalogue.check(type, rest);
-        return checked.ok && display !== undefined ? ok({ ...(checked.value as object), display }) : checked;
-      }
-      default:
-        return eventCatalogue.check(type, payload);
-    }
-  },
-};

@@ -494,7 +494,8 @@ describe("the list", () => {
     await r.service.give({ key: "waits", at: r.time.now() - MIN });
     await r.time.advance(1000);
     for (let i = 0; i < DONATION_LIMITS.keptEvents + 5; i++) await r.service.give({ key: `n${i}`, at: r.time.now() });
-    expect(await list(r)).toHaveLength(DONATION_LIMITS.keptEvents);
+    // What is kept, not what the list gives: that is cut to 500 anyway.
+    expect(r.world.settings.get(donationLogArea).services.tiltify.donations).toHaveLength(DONATION_LIMITS.keptEvents);
     await r.restart(31 * 24 * HOUR);
     expect((await list(r)).filter((d) => d.outcome !== "waiting")).toEqual([]);
     expect(r.world.donations.state().waiting).toBe(1);

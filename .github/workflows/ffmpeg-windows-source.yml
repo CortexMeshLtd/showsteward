@@ -8,18 +8,19 @@
 # build was made from (ffmpeg-manifest.json), and runs the scripts' own download lines for the libraries the
 # Windows LGPL build has. Nothing is built.
 #
-# What it makes: ffmpeg-<version>-windows-x64-libraries-source.tar.xz, and the lines for the build's
-# source.libraries in apps/desktop/scripts/ffmpeg-manifest.json. package.yml's ffmpeg-source job refuses a release
-# whose file isn't on the download site exactly as pinned.
+# What it makes: ffmpeg-<version>-windows-x64-libraries-source-1.tar, -2.tar and so on, and the lines for the build's
+# source.libraries in apps/desktop/scripts/ffmpeg-manifest.json. All of it is some 860 MB, and wrangler uploads 300 MB
+# at most, so it is in several files. Each holds whole libraries, one .tar.xz for each, and can be opened without the
+# others. package.yml's ffmpeg-source job refuses a release whose files aren't on the download site exactly as pinned.
 #
-# With "publish" ticked it goes to dl.showsteward.com/ffmpeg/. Without it, it stays as a workflow artefact.
+# With "publish" ticked they go to dl.showsteward.com/ffmpeg/. Without it, they stay as a workflow artefact.
 name: FFmpeg libraries' source
 
 on:
   workflow_dispatch:
     inputs:
       publish:
-        description: "Upload the archive to dl.showsteward.com/ffmpeg/ (needs the R2 secrets)"
+        description: "Upload the files to dl.showsteward.com/ffmpeg/ (needs the R2 secrets)"
         type: boolean
         default: false
 
@@ -59,8 +60,18 @@ jobs:
           # Its own two download helpers, under the names its scripts call them by.
           mkdir -p "$RUNNER_TEMP/bin"
           for tool in git-mini-clone retry-tool; do install -m 755 "$scripts/images/base/$tool.sh" "$RUNNER_TEMP/bin/$tool"; done
+          # LAME's line ends by writing its configure script, which wants a newer autoconf than this computer has. Nothing is
+          # built here, and what the script is written from is all there: that step may fail, the download may not.
+          cat > "$RUNNER_TEMP/bin/autoreconf" <<EOF
+          #!/bin/sh
+          $(command -v autoreconf) "\$@" || echo "::warning::A configure script was not written in \$PWD (its source is there)"
+          EOF
+          chmod 755 "$RUNNER_TEMP/bin/autoreconf"
           export PATH="$RUNNER_TEMP/bin:$PATH"
           git config --global advice.detachedHead false
+          # No housekeeping of git's own behind our back: it was still writing in a .git folder being removed below.
+          git config --global gc.auto 0
+          git config --global maintenance.auto false
 
           # One library: its download line, when the Windows LGPL build of FFmpeg 9.1 has it. Prints nothing when it hasn't.
           cat > "$RUNNER_TEMP/line.sh" <<'LINE'
@@ -73,6 +84,7 @@ jobs:
 
           cd "$scripts"
           : > "$RUNNER_TEMP/list.txt"
+          failed=""
           for script in scripts.d/*.sh scripts.d/*/*.sh; do
             library="$(basename "$script" .sh)"
             library="${library#[0-9][0-9]-}"
@@ -86,7 +98,13 @@ jobs:
             echo "$line" > "$RUNNER_TEMP/$library.line"
             echo "::group::$library"
             mkdir "$stage/$library"
-            (cd "$stage/$library" && bash -e -o pipefail "$RUNNER_TEMP/$library.line")
+            # One that fails doesn't hide the others: they are all named at the end.
+            if ! (cd "$stage/$library" && bash -e -o pipefail "$RUNNER_TEMP/$library.line"); then
+              echo "::endgroup::"
+              echo "::error::$library could not be fetched"
+              failed="$failed $library"
+              continue
+            fi
             echo "::endgroup::"
             # Every repository in the folder and the exact commit it is at, submodules included.
             while read -r inside; do
@@ -99,6 +117,8 @@ jobs:
             find "$stage/$library" \( -name .git -o -name .svn \) -prune -exec rm -rf {} +
             [ -n "$(find "$stage/$library" -type f -print -quit)" ] || { echo "::error::$library is empty"; exit 1; }
           done
+
+          [ -z "$failed" ] || { echo "::error::Not fetched:$failed"; exit 1; }
 
           # The LGPL's own, by name: a change in FFmpeg-Builds that hid one of them would stop here.
           for library in libiconv fribidi gmp glib cairo pango librsvg chromaprint gme libaribb24 libbluray libmp3lame libplacebo libssh openal soxr twolame; do
@@ -119,13 +139,49 @@ jobs:
           cat "$stage/README.txt"
           echo "$(find "$stage" -mindepth 1 -maxdepth 1 -type d | wc -l) libraries, $(du -sh "$stage" | cut -f1) unpacked"
 
+          # Each library is packed by itself, and goes into the file being filled while there is room for it.
+          dist="$GITHUB_WORKSPACE/dist"
+          limit=280000000
+          number=1
+          size=0
+          mkdir "$RUNNER_TEMP/$name-1"
+          cd "$stage"
+          for library in */; do
+            library="${library%/}"
+            tar --sort=name --owner=0 --group=0 --numeric-owner -I 'xz -T0 -6' -cf "$RUNNER_TEMP/packed.tar.xz" "$library"
+            bytes="$(stat -c %s "$RUNNER_TEMP/packed.tar.xz")"
+            if [ "$bytes" -gt "$limit" ]; then echo "::error::$library alone is $bytes bytes, more than one file may have"; exit 1; fi
+            if [ $((size + bytes)) -gt "$limit" ]; then
+              number=$((number + 1))
+              size=0
+              mkdir "$RUNNER_TEMP/$name-$number"
+            fi
+            mv "$RUNNER_TEMP/packed.tar.xz" "$RUNNER_TEMP/$name-$number/$library.tar.xz"
+            size=$((size + bytes))
+          done
+          packed=0
+          for i in $(seq 1 "$number"); do
+            {
+              echo "File $i of $number. In it: $(cd "$RUNNER_TEMP/$name-$i" && ls | sed 's/\.tar\.xz$//' | paste -sd ' ')"
+              echo
+              cat "$stage/README.txt"
+            } > "$RUNNER_TEMP/README.txt"
+            mv "$RUNNER_TEMP/README.txt" "$RUNNER_TEMP/$name-$i/README.txt"
+            tar -C "$RUNNER_TEMP" --sort=name --owner=0 --group=0 --numeric-owner -cf "$dist/$name-$i.tar" "$name-$i"
+            packed=$((packed + $(tar -tf "$dist/$name-$i.tar" | grep -c '\.tar\.xz$')))
+          done
+          [ "$packed" -eq "$(find "$stage" -mindepth 1 -maxdepth 1 -type d | wc -l)" ] || { echo "::error::$packed libraries were packed, not all of them"; exit 1; }
+
           cd "$GITHUB_WORKSPACE"
-          tar -C "$RUNNER_TEMP" --sort=name --owner=0 --group=0 --numeric-owner -I 'xz -T0 -6' -cf "dist/$name.tar.xz" "$name"
           ls -l dist
           {
             echo "Add to win32-x64's \`source\` in \`apps/desktop/scripts/ffmpeg-manifest.json\`:"
             echo '```json'
-            echo "\"libraries\": { \"url\": \"https://dl.showsteward.com/ffmpeg/$name.tar.xz\", \"sha256\": \"$(sha256sum "dist/$name.tar.xz" | cut -d' ' -f1)\" }"
+            echo '"libraries": ['
+            for i in $(seq 1 "$number"); do
+              echo "  { \"url\": \"https://dl.showsteward.com/ffmpeg/$name-$i.tar\", \"sha256\": \"$(sha256sum "dist/$name-$i.tar" | cut -d' ' -f1)\" }$([ "$i" = "$number" ] || echo ,)"
+            done
+            echo ']'
             echo '```'
             echo
             echo '```'
@@ -138,7 +194,7 @@ jobs:
           name: ffmpeg-windows-libraries-source
           if-no-files-found: error
           compression-level: 0
-          path: dist/*.tar.xz
+          path: dist/*.tar
 
       - name: Publish to dl.showsteward.com/ffmpeg/
         if: inputs.publish
@@ -150,7 +206,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$R2_ENDPOINT" ]; then echo "::error::The R2 secrets are not set."; exit 1; fi
-          for f in dist/*.tar.xz; do
+          for f in dist/*.tar; do
             # File names carry the version, so they never change once published.
-            aws s3 cp "$f" "s3://showsteward-dl/ffmpeg/$(basename "$f")" --endpoint-url "$R2_ENDPOINT" --cache-control 'public, max-age=31536000, immutable' --content-type 'application/x-xz'
+            aws s3 cp "$f" "s3://showsteward-dl/ffmpeg/$(basename "$f")" --endpoint-url "$R2_ENDPOINT" --cache-control 'public, max-age=31536000, immutable' --content-type 'application/x-tar'
           done

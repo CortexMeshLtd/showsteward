@@ -35,7 +35,7 @@ const state = (over: Partial<RemoteState> = {}): RemoteState => ({
     onStream: true,
     playlist: null,
   },
-  obs: { scene: "Gameplay", scenes: ["Gameplay", "BRB"], mics: [], recording: false },
+  obs: { scene: "Gameplay", scenes: ["Gameplay", "BRB"], mics: [], recording: false, filters: [] },
   chat: { slowSeconds: null, followersOnly: false, subsOnly: false, emotesOnly: false, unique: false },
   shield: false,
   panic: REMOTE_PANIC_OFF,

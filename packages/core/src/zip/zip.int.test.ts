@@ -53,14 +53,21 @@ describe("zip: a small writer and a strict reader", () => {
     const cases: [string, Buffer, string][] = [
       ["changed", changed, "damaged"],
       ["cut", good.subarray(0, good.length - 5), "damaged"],
-      ["climbs", await zipToBuffer([{ name: "ok.txt", data: "x" }], at), "too large"],
+      ["large", await zipToBuffer([{ name: "ok.txt", data: "x" }], at), "too large"],
     ];
     for (const [name, bytes, words] of cases) {
       const file = path.join(root, `${name}.zip`);
       await writeFile(file, bytes);
       await expect(
-        openZipFile(file, name === "climbs" ? { maxFileBytes: 1e6, maxEntryBytes: () => 0 } : roomy).then((z) => z.read("profile.json")),
+        openZipFile(file, name === "large" ? { maxFileBytes: 1e6, maxEntryBytes: () => 0 } : roomy).then((z) => z.read("profile.json")),
       ).rejects.toThrow(words);
+    }
+    // The writer refuses such a name, so it is put over a good one of the same length, in both headers.
+    const named = (await zipToBuffer([{ name: "ab/evil.txt", data: "x" }], at)).toString("latin1");
+    for (const name of ["../evil.txt", "ab\\evil.txt", "C:/evil.txt"]) {
+      const file = path.join(root, "named.zip");
+      await writeFile(file, named.replaceAll("ab/evil.txt", name), "latin1");
+      await expect(openZipFile(file, roomy), name).rejects.toThrow("a name that is not allowed");
     }
     // All of it together, by the file's own size.
     const small = path.join(root, "changed.zip");

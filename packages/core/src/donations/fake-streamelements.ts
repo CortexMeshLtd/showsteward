@@ -11,7 +11,7 @@
  *   also sends what nobody subscribed to, to show a client ignores it.
  * - "reconnect" with a token; a connection that brings the token back has its subscriptions put back,
  *   and one with a token it doesn't know is closed at once.
- * - 429 with Retry-After: 2 while `busy` turns connections away, 502 while `draining`.
+ * - 429 with Retry-After (`busySeconds`) while `busy` turns connections away, 502 while `draining`.
  * - A ping every `pingMs`; a connection that doesn't answer within 70 seconds is closed.
  * - A tip carries what the documents' example does, the donor's email and country included.
  */
@@ -63,10 +63,14 @@ export interface FakeStreamElements {
   forwardFollow(channel: FakeSeChannel, name: string): void;
   /** The gateway is shutting down: "reconnect" with a token, then the line closes. */
   reconnectAll(): void;
+  /** Reconnect tokens given out and not brought back yet are no longer known: they have run out. */
+  forgetTokens(): void;
   /** Every line closes without a word. */
   dropAll(): void;
-  /** Turns connections away with 429 and Retry-After: 2. */
+  /** Turns connections away with 429 and Retry-After. */
   busy: boolean;
+  /** The Retry-After while `busy`, in seconds: 2 unless said. */
+  busySeconds: number;
   /** Turns connections away with 502, as a gateway being drained does. */
   draining: boolean;
   /** Answers no subscribes at all. */
@@ -127,6 +131,7 @@ export async function createFakeStreamElements(options: { pingMs?: number } = {}
   const fake: FakeStreamElements = {
     url: "",
     busy: false,
+    busySeconds: 2,
     draining: false,
     silent: false,
     quiet: false,
@@ -187,6 +192,9 @@ export async function createFakeStreamElements(options: { pingMs?: number } = {}
         send(line, { ...stamp(), type: "reconnect", data: { message: "server shutting down, please reconnect", reconnect_token: token } });
         setTimeout(() => line.ws.close(1001, "going away"), 300).unref();
       }
+    },
+    forgetTokens() {
+      tokens.clear();
     },
     dropAll() {
       for (const line of [...lines]) line.ws.terminate();
@@ -270,7 +278,7 @@ export async function createFakeStreamElements(options: { pingMs?: number } = {}
     const refuse = (status: number, words: string, extra = ""): void => {
       socket.end(`HTTP/1.1 ${status} ${words}\r\n${extra}Content-Length: 0\r\nConnection: close\r\n\r\n`);
     };
-    if (fake.busy) return refuse(429, "Too Many Requests", "Retry-After: 2\r\n");
+    if (fake.busy) return refuse(429, "Too Many Requests", `Retry-After: ${fake.busySeconds}\r\n`);
     if (fake.draining) return refuse(502, "Bad Gateway");
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const token = url.searchParams.get("reconnect_token");

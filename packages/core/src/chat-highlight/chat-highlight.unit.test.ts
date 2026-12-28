@@ -2,7 +2,7 @@
  * Chat highlight (O-11, S-O13, D-30): "Show on stream" puts one chat message in the overlay's
  * chat highlight spot. The overlay here is a small stand-in that keeps a layout in memory.
  */
-import { drawnProps, type ChatHighlightState, type ChatPanelEntry, type PlayerWidget, type StreamEvent } from "@showsteward/protocol";
+import { drawnProps, eventCatalogue, type ChatHighlightState, type ChatPanelEntry, type PlayerWidget, type StreamEvent } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { CHAT_DELETION_EVENTS } from "../chat/index.js";
 import { createEventBus, type ActionContext } from "../engine/index.js";
@@ -49,7 +49,7 @@ function setup(widgets: PlayerWidget[] = [widget({ id: "chat", type: "chat", x: 
       held: { state: "held", reason: { kind: "automod", category: "Swearing" }, by: null, byYou: false, answering: null, tried: null, failure: null },
     }),
   );
-  const bus = createEventBus({ clock: time.clock, logger: silentLogger });
+  const bus = createEventBus({ clock: time.clock, logger: silentLogger, catalogue: eventCatalogue });
   const highlight = createChatHighlight({
     overlay,
     chatPanel: { find: (id) => panel.get(id) ?? null },
@@ -116,11 +116,17 @@ describe("chat highlight", () => {
 
     await h.highlight.show("m2");
     expect(h.highlight.state().current?.hideAt).toBe(h.time.clock.now().getTime() + 20_000);
-    h.bus.publish({ type: CHAT_DELETION_EVENTS.userCleared, source: "twitch", payload: { userId: "2002" } });
+    // A time-out of somebody else leaves it.
+    const clear = (id: string, login: string) =>
+      h.bus.publish({ type: CHAT_DELETION_EVENTS.userCleared, source: "twitch", payload: { user: { id, login, displayName: login } } });
+    expect(clear("3003", "tin_can_tom").ok).toBe(true);
+    expect(h.highlight.state().current).not.toBeNull();
+    clear("2002", "mossy_owl");
     expect(h.highlight.state().current).toBeNull();
 
     await h.highlight.show("m1");
-    h.bus.publish({ type: CHAT_DELETION_EVENTS.messageDeleted, source: "twitch", payload: { messageId: "m1" } });
+    const user = { id: "2002", login: "mossy_owl", displayName: "mossy_owl" };
+    h.bus.publish({ type: CHAT_DELETION_EVENTS.messageDeleted, source: "twitch", payload: { messageId: "m1", user } });
     expect(h.highlight.state().current).toBeNull();
 
     await h.highlight.show("m1");

@@ -200,7 +200,7 @@ describe("read aloud readings", () => {
     expect(covered.spoken.map((s) => s.text)).toEqual(["A viewer is here"]);
     const off = await setup({ words: createRunWords({ ...cover, on: () => false }) });
     await off.readAloud.action.run(off.readAloud.action.parse(says), dave());
-    expect(off.spoken.map((s) => s.text)).not.toEqual(["A viewer is here"]);
+    expect(off.spoken.map((s) => s.text)).toEqual(["Damn Dave is here"]);
   });
 
   it("skips when too many are waiting, the overlay isn't connected or there are no voices, and Activity lists each", async () => {

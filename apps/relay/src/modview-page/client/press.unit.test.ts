@@ -6,14 +6,15 @@ afterEach(() => void vi.useRealTimers());
 
 function page() {
   const target = new EventTarget();
+  const listen = vi.spyOn(target, "addEventListener");
   const ended = vi.fn();
   const pressing = watchPresses(target, ended);
   const send = (type: string, props: object = {}): void => void target.dispatchEvent(Object.assign(new Event(type), props));
-  return { pressing, ended, send };
+  return { pressing, ended, send, listen };
 }
 
 it("lasts from the finger going down to the click, and ends before the click is handed on (REL-01)", () => {
-  const { pressing, ended, send } = page();
+  const { pressing, ended, send, listen } = page();
   send("pointerdown", { pointerId: 1 });
   expect(pressing.active).toBe(true);
   vi.advanceTimersByTime(900);
@@ -23,6 +24,8 @@ it("lasts from the finger going down to the click, and ends before the click is 
   expect(pressing.active).toBe(false);
   vi.advanceTimersByTime(LONGEST_PRESS_MS);
   expect(ended).toHaveBeenCalledTimes(1);
+  // In the capture phase: a browser tells the page of the click before the button that was pressed.
+  expect(listen).toHaveBeenCalledWith("click", expect.any(Function), expect.objectContaining({ capture: true }));
 });
 
 it("ends by itself with no click: let go elsewhere, taken over by a scroll, the window left, or never let go", () => {
