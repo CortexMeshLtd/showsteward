@@ -7,7 +7,6 @@ import {
   leftOutWords,
   minutesToSeconds,
   numberRange,
-  previewLook,
   shownAgo,
   spotWords,
   themeAccent,
@@ -34,13 +33,11 @@ describe("overlay screens' words and sums", () => {
     expect(numberRange(3, 3600, true)).toBe("Type a whole number from 3 to 3,600.");
   });
 
-  it("themes (S-O01): the accent in use, the preview look from the shared resolver, and the toast", () => {
+  it("themes (S-O01): the accent in use, and the toast", () => {
     const settings: OverlayThemeSettings = { theme: "neon", tweaks: { neon: { accent: null, font: "rounded" }, cosy: { accent: "#123456", font: "theme" } } };
     expect(themeAccent(settings, "neon")).toBe("#39f3ff");
     expect(themeAccent(settings, "cosy")).toBe("#123456");
     expect(themeAccent(settings, "clean")).toBe("#ffffff");
-    expect(previewLook(settings, [])).toEqual({ theme: "neon", accent: "#39f3ff", font: "rounded", own: null });
-    expect(previewLook({ theme: "someone-elses", tweaks: {} }, [])).toEqual({ theme: "marquee", accent: "#ff5fa8", font: "theme", own: null });
     expect(themeUsedToast("cosy", null)).toEqual({ title: "Cosy is now your theme. It is live in OBS.", text: "Your layout and settings stay as they are." });
   });
 

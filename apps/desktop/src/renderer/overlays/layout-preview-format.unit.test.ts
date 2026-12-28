@@ -1,5 +1,13 @@
 import { builtInLibrary } from "@showsteward/player";
-import { builtInThemeParts, OVERLAY_WIDGET_EVENTS, drawnProps, type OwnTheme, type PlayerLayout, type PlayerWidget } from "@showsteward/protocol";
+import {
+  builtInThemeParts,
+  OVERLAY_THEME_IDS,
+  OVERLAY_WIDGET_EVENTS,
+  drawnProps,
+  type OwnTheme,
+  type PlayerLayout,
+  type PlayerWidget,
+} from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import {
   anchorWords,
@@ -345,7 +353,7 @@ describe("the whole-overlay preview (S-O04)", () => {
     expect(themedAnimation("marquee-follow", "cosy")).toBe("cosy-follow");
     expect(themedAnimation("my-own-follow", "cosy")).toBe("my-own-follow");
     const library = builtInLibrary();
-    for (const look of ["marquee", "clean", "neon", "cosy"] as const) expect(library.get(themedAnimation("marquee-gift", look))).toBeDefined();
+    for (const look of OVERLAY_THEME_IDS) expect(library.get(themedAnimation("marquee-gift", look))).toBeDefined();
     expect(library.get(NAME_TAG.animation)).toBeDefined();
 
     expect(chatEvent({ name: "mossy_owl", text: "hi" }, 0)).toMatchObject({ type: OVERLAY_WIDGET_EVENTS.chatMessage, payload: { name: "mossy_owl" } });
@@ -391,7 +399,7 @@ describe("the whole-overlay preview (S-O04)", () => {
     expect(kept.layout.widgets[0]!.props.giveaway).toEqual(real);
   });
 
-  it("offers a theme of the streamer's own: its look's shapes, its parts on the stage, its Alerts part on the alert cards (decision 37)", () => {
+  it("offers a theme of the streamer's own: its look's shapes, its parts on the stage (decision 37)", () => {
     const parts = builtInThemeParts("cosy");
     const mine: OwnTheme = {
       id: "own-creeper",
@@ -409,8 +417,12 @@ describe("the whole-overlay preview (S-O04)", () => {
     const state = previewState(LAYOUT, mine, 0, false);
     const byId = new Map(state.layout.widgets.map((x) => [x.id, drawnProps(x)]));
     expect(byId.get("chat")?.look).toBe("cosy");
-    expect(byId.get("alert-animations")?.ownCard).toMatchObject({ accent: "#6fa88a" });
-    expect(state.theme).toMatchObject({ look: "cosy", accent: null, font: "theme", own: { picture: null, font: null } });
+    expect(state.theme).toMatchObject({
+      look: "cosy",
+      accent: null,
+      font: "theme",
+      own: { parts: { alerts: { accent: "#6fa88a" } }, picture: null, font: null },
+    });
     expect([choiceName(mine), choiceLook(mine), choiceAlertSet(mine), choiceAlertSet({ ...mine, ownSet: "my-set" })]).toEqual([
       "Creeper Cosy",
       "cosy",
@@ -418,15 +430,10 @@ describe("the whole-overlay preview (S-O04)", () => {
       null,
     ]);
 
-    // One of the four: no own theme on the stage, and no Alerts part left on a stage.
-    const plain = previewState(
-      { ...LAYOUT, widgets: LAYOUT.widgets.map((x) => ({ ...x, props: { ...x.props, ownCard: { accent: "#000000" } } })) },
-      "clean",
-      0,
-      false,
-    );
+    // One of the four: no own theme on the stage.
+    const plain = previewState(LAYOUT, "clean", 0, false);
     expect(plain.theme).toBeUndefined();
-    expect(plain.layout.widgets.every((x) => x.live?.look === "clean" && !("ownCard" in drawnProps(x)))).toBe(true);
+    expect(plain.layout.widgets.every((x) => x.live?.look === "clean")).toBe(true);
     expect([choiceName("clean"), choiceAlertSet("clean")]).toEqual(["Clean", "clean"]);
 
     // It starts on their own theme when it is the one in use, else their alert set's look, else their chat's.

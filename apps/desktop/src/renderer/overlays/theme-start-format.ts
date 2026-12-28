@@ -1,5 +1,5 @@
 /** What "Start from something else" offers (S-O78), in order: the words of each choice, and what its picture shows. */
-import { ALERT_LOOK_SETS, lookPlaceKey, lookPlaceType, type LookHome, type LookSource, type LookSummary } from "@showsteward/protocol";
+import { lookPlaceKey, lookPlaceType, type LookHome, type LookSource, type LookSummary, OVERLAY_THEMES, type ThemeGame } from "@showsteward/protocol";
 import type { IconName } from "@showsteward/ui";
 import type { PreviewedLook } from "./look-preview.js";
 import { typePlace } from "./theme-places.js";
@@ -16,9 +16,9 @@ export interface StartCard {
   /** An alert set's own card shows in its own animation. */
   readonly animation?: string;
   readonly icon?: IconName;
+  /** For the built-in themes' own cards: shown with the others of this kind. */
+  readonly game?: ThemeGame;
 }
-
-const SET_NAMES = { marquee: "Marquee", clean: "Clean", neon: "Neon", cosy: "Cosy" } as const satisfies Record<(typeof ALERT_LOOK_SETS)[number], string>;
 
 /** What there is to start this place from. `looks`: every look of every theme. */
 export function startCards({ theme, place }: LookHome, looks: readonly LookSummary[]): StartCard[] {
@@ -35,13 +35,14 @@ export function startCards({ theme, place }: LookHome, looks: readonly LookSumma
         look: { id: l.id, hash: l.hash },
       })),
     ...(type === "alert"
-      ? ALERT_LOOK_SETS.map((set) => ({
+      ? OVERLAY_THEMES.map(({ id: set, name, game }) => ({
           key: `built-in ${set}`,
           start: { kind: "built-in" as const, set },
-          title: `${SET_NAMES[set]}'s built-in card`,
+          title: `${name}'s built-in card`,
           text: "In this theme's colours",
           look: "built-in" as const,
           animation: `${set}-cheer`,
+          game,
         }))
       : [{ key: "built-in", start: { kind: "built-in" as const }, title: "The built-in one", text: "In this theme's colours", look: "built-in" as const }]),
     { key: "empty", start: { kind: "empty" }, title: "Almost empty", text: "Only the values, with no styling", icon: "terminal" },

@@ -32,6 +32,16 @@ export interface PlacedWidget {
   readonly lookFrame?: LookFrame;
   /** Only in the Studio's preview: the theme this widget alone is drawn in. */
   readonly theme?: PlayerTheme;
+  /** The side of the stream its box is on: where a widget with no setting for it keeps its card (LookNow.bySide). */
+  readonly side?: Side;
+}
+export type Side = "left" | "center" | "right";
+
+/** A box as far from both edges as this share of the picture, or nearer, is in the middle. */
+const MIDDLE = 0.12;
+export function sideOfStream({ x, width }: Pick<Placement, "x" | "width">, across: number): Side {
+  const off = x - (across - (x + width));
+  return Math.abs(off) <= across * MIDDLE ? "center" : off < 0 ? "left" : "right";
 }
 
 export interface ResolvedView {
@@ -71,13 +81,15 @@ export function resolveView({ layout, oldViews }: Pick<PlayerState, "layout" | "
   for (const w of shown) {
     if (seen.has(w.id)) continue;
     seen.add(w.id); // a repeated id keeps its first entry
+    const x = w.x - region.x;
     widgets.push({
       id: w.id,
       type: w.type,
       props: drawnProps(w),
       ...(w.lookFrame ? { lookFrame: w.lookFrame } : {}),
       ...(w.theme ? { theme: w.theme } : {}),
-      placement: { x: w.x - region.x, y: w.y - region.y, width: w.width, height: w.height, layer: w.layer, visible: w.visible },
+      side: sideOfStream({ x, width: w.width }, region.width),
+      placement: { x, y: w.y - region.y, width: w.width, height: w.height, layer: w.layer, visible: w.visible },
     });
   }
   if (view !== null || layout.id === undefined) return ok({ region, widgets });

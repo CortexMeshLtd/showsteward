@@ -1,33 +1,37 @@
 /**
- * Builds a look from its HTML inside the closed frame: a copy made element by element, holding only what the lists in
- * `@showsteward/protocol/widget-look-rules` allow. The checker in the Core has refused the rest already; this holds when it
- * hasn't. Live values go in as the text of text nodes, so whatever a viewer is called stays words: nothing they hold is
+ * Builds a look from its HTML inside the closed frame: a copy made element by element, of everything that draws and nothing
+ * that runs, loads or leads anywhere (`@showsteward/protocol/widget-look-rules`, look-check/attributes.ts). The checker in
+ * the Core has refused the rest already; this holds when it hasn't. What a browser made of the HTML is what is asked about, by
+ * the sort each element really is, and it is never written out and read again: so nothing can turn into something else on the way.
+ * Live values go in as the text of text nodes, so whatever a viewer is called stays words: nothing they hold is
  * ever read as HTML or CSS, or for another value's name.
  *
  * An exported theme page draws its looks with this too (../theme-page/widget-looks.ts). Its files have other addresses there.
  */
-import { readCss } from "@showsteward/protocol/look-text";
+import { addDrawn, drawingTrouble, LOOK_LOADING, lookAttributeFault, newDrawing, readCss, type DrawnElement } from "@showsteward/protocol/look-text";
 import {
-  LOOK_ELEMENTS,
   LOOK_LIMITS,
-  LOOK_PAINT_ATTRIBUTES,
-  LOOK_SVG_ELEMENTS,
   LOOK_VALUE,
-  lookAttributeAllowed,
-  lookPaintAllowed,
+  lookElementAllowed,
   LOOK_LEAVING_MS,
   type LookItem,
   type LookLine,
   type LookPiece,
+  type LookSpace,
   type LookValues,
 } from "@showsteward/protocol/widget-look-rules";
 import type { FramePictures } from "./pictures.js";
 
 const HTML = "http://www.w3.org/1999/xhtml";
-const SVG = "http://www.w3.org/2000/svg";
+const SPACES: Readonly<Record<string, LookSpace>> = {
+  [HTML]: "html",
+  "http://www.w3.org/2000/svg": "svg",
+  "http://www.w3.org/1998/Math/MathML": "math",
+};
 
 /** The frame's page, before a look's own CSS. */
-export const BASE_CSS = "html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}@layer ss{span.ss-line{display:block}}";
+export const BASE_CSS =
+  "html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}@layer ss{span.ss-line{display:block}.ss-scrolls{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}";
 
 /** Where a look's files are, for a page that doesn't have them beside it. */
 export interface FilePlaces {
@@ -38,15 +42,19 @@ export interface FilePlaces {
 }
 const BESIDE: FilePlaces = { file: (name) => name, css: (text) => text };
 
-/** The CSS with each `url(lava.png)` naming the file's address instead. Every other word stays as it is. */
+/** The CSS with each `url(lava.png)` and `image-set("lava.png" 1x)` naming the file's address instead. Every other word stays as it is. */
 export function withFiles(css: string, addresses: ReadonlyMap<string, string>): string {
   if (addresses.size === 0) return css;
   let out = "";
   let from = 0;
-  let inUrl = false;
+  const inside: string[] = [];
+  let loading = 0;
   for (const token of readCss(css)) {
-    const address = token.kind === "address" || (token.kind === "string" && inUrl) ? addresses.get(token.text) : undefined;
-    inUrl = token.kind === "function" && (token.text === "url" || token.text === "src");
+    if (token.kind === "function" || (token.kind === "mark" && token.text === "(")) {
+      inside.push(token.text);
+      if (LOOK_LOADING.has(token.text)) loading++;
+    } else if (token.kind === "mark" && token.text === ")" && LOOK_LOADING.has(inside.pop() ?? "")) loading--;
+    const address = token.kind === "address" || (token.kind === "string" && loading > 0 && inside.at(-1) !== "type") ? addresses.get(token.text) : undefined;
     if (address === undefined) continue;
     // To the end of the name as it is written, with the quotes it may have.
     const quote = token.kind === "string" ? css[token.at] : null;
@@ -58,8 +66,19 @@ export function withFiles(css: string, addresses: ReadonlyMap<string, string>): 
   return out + css.slice(from);
 }
 
+/** An attribute that a drawing is painted by may name a part of it, or one of the look's files. */
+const PAINTS = /url|\\/i;
+
 /** A copy of one element's children with only what a look may hold. `files`: the pictures it may name. */
-function copyChildren(from: Node, to: Node, doc: Document, files: ReadonlySet<string>, at: FilePlaces, room: { left: number }, depth: number): void {
+function copyChildren(
+  from: Node,
+  to: Node,
+  doc: Document,
+  files: ReadonlySet<string>,
+  at: FilePlaces,
+  room: { left: number; readonly slots: boolean },
+  depth: number,
+): void {
   for (const node of from.childNodes) {
     if (node.nodeType === 3) {
       to.appendChild(doc.createTextNode((node as Text).data));
@@ -68,34 +87,55 @@ function copyChildren(from: Node, to: Node, doc: Document, files: ReadonlySet<st
     if (node.nodeType !== 1) continue;
     const element = node as Element;
     const name = element.localName.toLowerCase();
-    const svg = element.namespaceURI === SVG;
-    // Anything not listed goes with everything inside it.
-    if (!(svg ? LOOK_SVG_ELEMENTS : LOOK_ELEMENTS).has(name) || (!svg && element.namespaceURI !== HTML)) continue;
+    const space = Object.hasOwn(SPACES, element.namespaceURI ?? "") ? SPACES[element.namespaceURI!]! : null;
+    // Anything that may not stay goes with everything inside it.
+    if (space === null || !(lookElementAllowed(space, name) || (room.slots && space === "html" && name === "slot"))) continue;
     if (room.left <= 0 || depth > LOOK_LIMITS.depth) continue;
     room.left--;
-    const copy = doc.createElementNS(svg ? SVG : HTML, element.localName);
-    for (const { name: raw, value } of element.attributes) {
+    const copy = doc.createElementNS(element.namespaceURI, element.localName);
+    for (const { name: raw, value, namespaceURI } of element.attributes) {
       const attribute = raw.toLowerCase();
-      if (!lookAttributeAllowed(name, attribute)) continue;
-      if (LOOK_PAINT_ATTRIBUTES.has(attribute) && !lookPaintAllowed(value)) continue;
-      if (name === "img" && attribute === "src") {
-        const address = files.has(value.trim()) ? at.file(value.trim()) : null;
-        if (address !== null) copy.setAttribute(raw, address);
-      }
-      // Not as an attribute: a page whose policy has no 'unsafe-inline' lets nobody set that one.
-      else if (attribute === "style") (copy as HTMLElement).style.cssText = at.css(value);
-      else copy.setAttribute(raw, value);
+      if (lookAttributeFault(space, name, attribute, value, files) !== null) continue;
+      const file = files.has(value.trim()) ? value.trim() : null;
+      if (attribute === "style") {
+        // Not as an attribute: a page whose policy has no 'unsafe-inline' lets nobody set that one.
+        (copy as HTMLElement).style.cssText = at.css(value);
+      } else if (attribute === "src" || attribute === "href" || attribute === "xlink:href") {
+        if (attribute === "xlink:href" && element.hasAttribute("href")) continue;
+        const address = file === null ? value.trim() : at.file(file);
+        if (address !== null) copy.setAttribute(attribute === "src" ? "src" : "href", address);
+      } else if (namespaceURI !== null) copy.setAttributeNS(namespaceURI, raw, value);
+      else copy.setAttribute(raw, space === "svg" && !attribute.startsWith("data-") && PAINTS.test(value) ? at.css(value) : value);
     }
     copyChildren(element, copy, doc, files, at, room, depth + 1);
     to.appendChild(copy);
   }
 }
 
-/** The look's HTML as elements of `doc`, not in the page yet. Read by a parser that runs and loads nothing. */
-export function readLook(html: string, files: readonly string[], doc: Document, at = BESIDE): DocumentFragment {
+/** Whether what is in it is drawn again and again until it is more than a browser can draw. Asked before any of it is on the page. */
+export function drawsTooMuch(content: DocumentFragment, css: string): boolean {
+  const drawing = newDrawing(css);
+  const visit = (from: Node, parent: DrawnElement, inList: boolean): void => {
+    for (const node of from.childNodes) {
+      if (node.nodeType !== 1) continue;
+      const { localName, attributes } = node as Element;
+      const list = !inList && (node as Element).hasAttribute("each");
+      const values = new Map(Array.from(attributes, (a) => [a.name.toLowerCase(), a.value] as const));
+      visit(node, addDrawn(drawing, localName.toLowerCase(), values, parent, list ? LOOK_LIMITS.repeats : 1), inList || list);
+    }
+  };
+  visit(content, drawing.root, false);
+  return drawingTrouble(drawing, LOOK_LIMITS.drawn) !== null;
+}
+
+/**
+ * The look's HTML as elements of `doc`, not in the page yet. Read by a parser that runs and loads nothing. `slots`: a
+ * theme of ShowSteward's may say where a picture or a video of the widget's goes, `<slot name="picture">`.
+ */
+export function readLook(html: string, files: readonly string[], doc: Document, at = BESIDE, slots = false): DocumentFragment {
   const inert = new DOMParser().parseFromString(html, "text/html");
   const out = doc.createDocumentFragment();
-  copyChildren(inert.body, out, doc, new Set(files), at, { left: LOOK_LIMITS.parts }, 1);
+  copyChildren(inert.body, out, doc, new Set(files), at, { left: LOOK_LIMITS.parts, slots }, 1);
   return out;
 }
 
@@ -177,6 +217,7 @@ export function classSetter(element: HTMLElement, win: Window, pulseMs: number):
   let on: readonly string[] = [];
   const timers = new Map<string, number>();
   return (now, pulse) => {
+    if (now === on && pulse.length === 0) return;
     element.classList.remove(...on.filter((c) => !now.includes(c)));
     element.classList.add(...now);
     on = now;
@@ -294,10 +335,11 @@ export function bindLook(root: Node, doc: Document, win: Window, pulseMs: number
     const joined: Record<string, string> = {};
     for (const place of texts) {
       const { name } = place;
-      // A drawing's words can't hold a picture, or a line of its own.
-      const drawing = place.node.parentElement?.namespaceURI === SVG;
-      if (!drawing && has(lines, name)) setLines(place, lines[name]!);
-      else if (!drawing && pictures !== undefined && has(pieces, name)) setPieces(place, pieces[name]!);
+      // A drawing's words can't hold a picture, or a line of its own, and nor can a box to type in.
+      const within = place.node.parentElement;
+      const plain = within !== null && (within.namespaceURI !== HTML || /^(?:textarea|option)$/.test(within.localName));
+      if (!plain && has(lines, name)) setLines(place, lines[name]!);
+      else if (!plain && pictures !== undefined && has(pieces, name)) setPieces(place, pieces[name]!);
       else {
         words.push(place);
         if (has(lines, name)) joined[name] = lines[name]!.map((l) => l.text).join(", ");

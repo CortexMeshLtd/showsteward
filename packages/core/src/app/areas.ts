@@ -96,19 +96,21 @@ export type ClockStyle = (typeof CLOCK_STYLES)[number];
  * spelling of their own words and how dates and times are written; every window follows it, and
  * nothing else does); and S-02's "Open the dashboard when I go live" (the Core opens it when the
  * channel goes from offline to live, if it is not open already). A file saved before the language
- * was a choice has none, and is English (United Kingdom), as a new copy is.
+ * was a choice has none, and is English (United Kingdom), as a new copy is. And the layout editor's "Demo in OBS"
+ * (decision 90), which starts on.
  */
 export interface AppSettings {
   logLevel: LogLevel;
   clock: ClockStyle;
   language: AppLanguage;
   openDashboardOnLive: boolean;
+  layoutDemo: boolean;
 }
 
 export const appArea = defineArea<AppSettings>({
   name: "app",
   version: 1,
-  defaults: { logLevel: "info", clock: "24h", language: DEFAULT_APP_LANGUAGE, openDashboardOnLive: true },
+  defaults: { logLevel: "info", clock: "24h", language: DEFAULT_APP_LANGUAGE, openDashboardOnLive: true, layoutDemo: true },
   parse(data) {
     if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error("app settings must be an object");
     const {
@@ -116,13 +118,15 @@ export const appArea = defineArea<AppSettings>({
       clock = "24h",
       language = DEFAULT_APP_LANGUAGE,
       openDashboardOnLive = true,
-    } = data as { logLevel?: unknown; clock?: unknown; language?: unknown; openDashboardOnLive?: unknown };
+      layoutDemo = true,
+    } = data as { logLevel?: unknown; clock?: unknown; language?: unknown; openDashboardOnLive?: unknown; layoutDemo?: unknown };
     if (!LOG_LEVELS.includes(logLevel as LogLevel)) throw new Error(`logLevel must be one of ${LOG_LEVELS.join(", ")}`);
     if (!CLOCK_STYLES.includes(clock as ClockStyle)) throw new Error(`clock must be one of ${CLOCK_STYLES.join(", ")}`);
     if (!isAppLanguage(language)) throw new Error(`language must be one of ${APP_LANGUAGES.join(", ")}`);
     if (typeof openDashboardOnLive !== "boolean") throw new Error("openDashboardOnLive must be true or false");
+    if (typeof layoutDemo !== "boolean") throw new Error("layoutDemo must be true or false");
     // Unknown keys are dropped, as a reload from disk would.
-    return { logLevel: logLevel as LogLevel, clock: clock as ClockStyle, language, openDashboardOnLive };
+    return { logLevel: logLevel as LogLevel, clock: clock as ClockStyle, language, openDashboardOnLive, layoutDemo };
   },
 });
 

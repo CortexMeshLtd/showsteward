@@ -1,16 +1,11 @@
 import type { NowPlayingAt, NowPlayingOnStream } from "@showsteward/protocol";
-import type { LookNow } from "../look-now.js";
+import type { CardNow } from "../../widgets/on-show.js";
 
-export const nowPlayingNow = (
-  playing: NowPlayingOnStream,
-  textSize: number,
-  { side, edge, leaving }: NowPlayingAt & { readonly leaving: boolean },
-): LookNow => ({
+export const nowPlayingNow = (playing: NowPlayingOnStream, textSize: number, { side, edge }: NowPlayingAt): CardNow => ({
   texts: { title: playing.title, artist: playing.artist, requested: playing.requested, cover: "" },
   pieces: { cover: playing.art && playing.artwork ? [{ text: "", picture: playing.artwork, cover: true }] : [] },
   vars: {},
   classes: [
-    ...(leaving ? ["leaving"] : []),
     ...(playing.art ? ["artwork"] : []),
     ...(playing.test ? ["test"] : []),
     ...(side === "left" ? ["at-left"] : side === "right" ? ["at-right"] : []),

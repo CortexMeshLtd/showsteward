@@ -7,7 +7,7 @@
  *
  *   Layout       any of them, not only the one showing now (decision record 47), which it starts on.
  *   Background   Game stand-in, Checkerboard or Solid behind the see-through overlay.
- *   Theme        every widget and built-in alert in one of the four looks, or in a theme of the
+ *   Theme        every widget and built-in alert in one of the built-in themes, or in one of the
  *                streamer's own (decision 37: "Your themes", beside them), for this preview only.
  *                It starts on the theme in use when that is one of theirs.
  *   Play a sample  Follow, Sub, Gift ×5, Cheer 500, Raid 42, Donation £5 (the streamer's own alert
@@ -33,6 +33,7 @@ import { testTarget } from "./layout-obs-format.js";
 import { layoutInfo, layoutName, layoutRoute, showingNow } from "./layouts-format.js";
 import { groupOfLayout, useGroupLayouts, useOverlayLayout } from "./overlay-frame.js";
 import { useThemeData } from "./own-themes-data.js";
+import { ThemeOptions } from "./theme-games.js";
 import type { builtInDocument, mountPreview, PreviewPlayer } from "./preview-player.js";
 import {
   alertPlayEvent,
@@ -45,12 +46,9 @@ import {
   choiceName,
   choiceOf,
   counterTarget,
-  isPreviewLook,
-  LOOK_NAMES,
   missingFor,
   NAME_TAG,
   nameTagEvent,
-  PREVIEW_LOOKS,
   previewState,
   SAMPLES,
   type PreviewPoints,
@@ -99,7 +97,7 @@ export function OverlayPreview({ hash, connection }: { hash: string; connection:
   const themes = useThemeData(connection);
   const ownThemes = useMemo(() => themes.own ?? [], [themes.own]);
   const themesRead = themes.problem !== null || (themes.settings !== null && themes.own !== null);
-  /** The Theme control's choice, by id: one of the four looks or one of their own themes. */
+  /** The Theme control's choice, by id: a built-in theme or one of their own. */
   const [pick, setPick] = useState<string | null>(null);
   const look: PreviewChoice | null = useMemo(() => (pick === null ? null : choiceOf(pick, ownThemes)), [pick, ownThemes]);
   /** The set every alert plays now (alerts.list), for the look to start in. */
@@ -236,7 +234,7 @@ export function OverlayPreview({ hash, connection }: { hash: string; connection:
       }
       try {
         const shown = await bridge.request("alerts.preview", { id: row.id, sample: s.alert?.sample });
-        // A built-in from one of the four sets plays from the chosen theme's set (an own theme's, the set it
+        // A built-in from one of the built-in sets plays from the chosen theme's set (an own theme's, the set it
         // brings); the streamer's own animation as it is.
         const set = choiceAlertSet(look);
         const themed = set ? themedAnimation(shown.animation, set) : shown.animation;
@@ -334,7 +332,6 @@ export function OverlayPreview({ hash, connection }: { hash: string; connection:
 
   const canvas = layout?.canvas ?? { width: 1920, height: 1080 };
   const shownLook: PreviewChoice = look ?? "marquee";
-  const ownPicked = typeof shownLook === "string" ? null : shownLook;
   return (
     <div className="ol-ed">
       <div className="ol-toolbar">
@@ -366,32 +363,23 @@ export function OverlayPreview({ hash, connection }: { hash: string; connection:
           <span className="label" aria-hidden="true">
             Theme
           </span>
-          <Segmented
-            label="Theme, for this preview"
-            options={PREVIEW_LOOKS.map((l) => ({ label: LOOK_NAMES[l] }))}
-            value={isPreviewLook(shownLook) ? PREVIEW_LOOKS.indexOf(shownLook) : -1}
-            onChange={(i) => setPick(PREVIEW_LOOKS[i]!)}
-          />
-          {ownThemes.length > 0 && (
-            <select
-              className="select op-own"
-              aria-label="Your themes, for this preview"
-              value={ownPicked?.id ?? ""}
-              onChange={(e) => {
-                const id = e.currentTarget.value;
-                if (id) setPick(id);
-              }}
-            >
-              <option value="" disabled>
-                Your themes
-              </option>
-              {ownThemes.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          )}
+          <select
+            className="select op-own"
+            aria-label="Theme, for this preview"
+            value={typeof shownLook === "string" ? shownLook : shownLook.id}
+            onChange={(e) => setPick(e.currentTarget.value)}
+          >
+            {ownThemes.length > 0 && (
+              <optgroup label="Your themes">
+                {ownThemes.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <ThemeOptions />
+          </select>
         </div>
       </div>
       <div className="ol-toolbar ol-samples" role="toolbar" aria-label="Play a sample">
@@ -427,7 +415,7 @@ export function OverlayPreview({ hash, connection }: { hash: string; connection:
           role="img"
           aria-label={`The overlay as OBS shows it, in ${choiceName(shownLook)}, playing: ${current.label}`}
         >
-          <div className="op-player" ref={host} />
+          <div className="op-player" ref={host} aria-hidden="true" />
           {said && (
             <p className="op-note" role="status">
               {said}

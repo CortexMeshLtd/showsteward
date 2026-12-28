@@ -9,7 +9,15 @@
  */
 import { z } from "zod";
 import { ALL_ALERT_KEYS, ANIMATION_GROUP_LABELS, DONOR_ALERT_KEYS, type AnyAlertKey, type AnimationGroup } from "./animation-catalogue.js";
-import { ANIMATION_GROUPS, ANIMATION_LANES, ANIMATION_PLAY_LIMITS, animationIdSchema, assetIdSchema, TEXT_ICONS } from "./animation.js";
+import {
+  ANIMATION_GROUPS,
+  ANIMATION_LANES,
+  ANIMATION_PLAY_LIMITS,
+  animationIdSchema,
+  animationPlayCardSchema,
+  assetIdSchema,
+  TEXT_ICONS,
+} from "./animation.js";
 import { ASSET_LIMITS, STREAM_SAFETY } from "./assets.js";
 import { CATCH_UP_EVENT, CATCH_UP_VARIABLE_WORDS } from "./catch-up.js";
 import { variationNumberSchema } from "./overlay-player.js";
@@ -908,6 +916,8 @@ export const alertPreviewSchema = z.object({
   sound: z.object({ asset: assetIdSchema, volume: z.number().min(0).max(1) }).nullable(),
   /** The S-11 line used (1 is the top), or null for the main alert. */
   variation: z.number().int().min(1).nullable(),
+  /** What its card says, as with a play on stream. */
+  card: animationPlayCardSchema.omit({ look: true }).optional(),
 });
 export type AlertPreview = z.output<typeof alertPreviewSchema>;
 

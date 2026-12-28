@@ -5,6 +5,7 @@
  */
 import type { AnyAlertKey } from "./animation-catalogue.js";
 import { oneLine } from "./one-line.js";
+import type { LookItem } from "./widget-look-rules.js";
 
 export interface AlertLookKind {
   /** What `{alert}` says. */
@@ -111,6 +112,15 @@ export const ALERT_LOOK_VALUES = {
   donations: "How much was donated",
 } as const;
 
+/** The kinds the Catch-up's card counts, in its order: the value each is in, and its words for one and for more. */
+export const MISSED_KINDS = [
+  ["followers", "follower", "followers"],
+  ["subs", "sub", "subs"],
+  ["giftedSubs", "gifted sub", "gifted subs"],
+  ["bits", "bit", "bits"],
+  ["donations", "donation", "donations"],
+] as const;
+
 /** The card a look for alerts is drawn on, whatever the animation: it is sized for each. */
 export const ALERT_LOOK_BOX = { width: 960, height: 360 } as const;
 /** The stage an alert plays on, for the Studio's picture of one. */
@@ -152,14 +162,24 @@ export interface AlertLines {
   readonly variation?: number | null;
 }
 
+/** The Catch-up's columns: how many of each kind there were. */
+function missedIn(values: Readonly<Record<string, string>>): LookItem[] {
+  const there = MISSED_KINDS.flatMap(([name, one, many]) => {
+    const count = numberIn(values[name] ?? "");
+    return count > 0 ? [{ name, amount: count.toLocaleString("en-GB"), what: count === 1 ? one : many }] : [];
+  });
+  return there.map(({ name, ...texts }, i) => ({ key: name, texts, vars: { "--from-middle": Math.abs(2 * i - there.length + 1) }, classes: [], pulse: [] }));
+}
+
 /** What a look is told of one alert (S-O68). A value another alert has and this one hasn't is empty. */
 export function alertCardNow(
   { alert, values }: { readonly alert: AnyAlertKey | null; readonly values: Readonly<Record<string, string>> },
   { title: line, main, second, variation }: AlertLines,
-): { texts: Record<string, string>; vars: Record<string, number>; classes: string[] } {
+): { texts: Record<string, string>; vars: Record<string, number>; classes: string[]; lists: { missed: LookItem[] } } {
   const kind = alert === null ? null : ALERT_LOOK_KINDS[alert];
-  // The Catch-up's card has columns of numbers in place of a big line.
-  const title = line.trim() === "" ? (values.summary ?? "") : line;
+  // The Catch-up's own card has columns of numbers in place of a big line.
+  const columns = line.trim() === "";
+  const title = columns ? (values.summary ?? "") : line;
   const number = (kind?.number && values[kind.number]) || "";
   const tier = /^Tier ([123])$/.exec(values.tier ?? "")?.[1];
   return {
@@ -172,6 +192,7 @@ export function alertCardNow(
       ...(tier ? [`tier-${tier}`] : []),
       ...(variation ? [`variation-${variation}`] : []),
     ],
+    lists: { missed: alert === "catch-up" && columns ? missedIn(values) : [] },
   };
 }
 

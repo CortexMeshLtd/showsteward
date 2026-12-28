@@ -560,10 +560,12 @@ describe("animation stage widget", () => {
     const tags = () => h.root("effects").find("ss-anim-tag");
     h.emit(ANIMATION_FEED_EVENTS.play, { id: "a", animation: "marquee-follow", lane: "effects", tag: { kind: "command", name: "<b>tom</b>", what: "!hype" } });
     h.emit(ANIMATION_FEED_EVENTS.play, { id: "b", animation: "marquee-follow", lane: "effects", tag: { kind: "reward", name: "Rookwood", what: "Hydrate!" } });
-    expect(tags().map((t) => [t.textContent, t.dataset.look, t.dataset.kind])).toEqual([["<b>tom</b> used !hype", "cosy", "command"]]);
-    expect(tags()[0]?.one("ss-anim-tag__name")?.textContent).toBe("<b>tom</b>");
+    const said = () => tags().map((t) => h.drawn.of(t)!);
+    expect(said()).toMatchObject([
+      { kind: "name-tag", theme: { look: "cosy" }, now: { texts: { name: "<b>tom</b>", verb: "used", what: "!hype" }, classes: ["command"], part: "tags" } },
+    ]);
     h.timers.advance(builtInLibrary().get("marquee-follow")!.durationMs);
-    expect(tags().map((t) => t.textContent)).toEqual(["Rookwood redeemed Hydrate!"]);
+    expect(said()).toMatchObject([{ now: { texts: { name: "Rookwood", verb: "redeemed", what: "Hydrate!" }, classes: ["reward"] } }]);
     h.timers.advance(builtInLibrary().get("marquee-follow")!.durationMs);
     expect(tags()).toEqual([]);
 

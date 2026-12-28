@@ -35,6 +35,7 @@ describe("what an alert gives its look", () => {
       texts: { amount: "£1,204.50", title: "Wren", main: "Donated £1,204.50", second: "for the cats", alert: "Donation", number: "£1,204.50" },
       vars: { "--number": 1204.5 },
       classes: ["donation", "has-message", "variation-4"],
+      lists: { missed: [] },
     });
     expect(now("subscription", { tier: "Tier 3" }, { title: "Fifteen letters", second: "  " })).toMatchObject({
       texts: { number: "" },
@@ -42,7 +43,12 @@ describe("what an alert gives its look", () => {
       classes: ["sub", "long-name", "tier-3"],
     });
     // The Catch-up's card has columns where the others have their big line.
-    expect(now("catch-up", { summary: "4 follows and 2 subs", total: "6" }).texts).toMatchObject({ title: "4 follows and 2 subs", number: "6" });
+    const missed = now("catch-up", { summary: "1 follow and 1,250 bits", total: "2", followers: "1", subs: "", bits: "1,250" });
+    expect(missed.texts).toMatchObject({ title: "1 follow and 1,250 bits", number: "2" });
+    expect(missed.lists.missed.map((m) => [m.texts, m.vars])).toEqual([
+      [{ amount: "1", what: "follower" }, { "--from-middle": 1 }],
+      [{ amount: "1,250", what: "bits" }, { "--from-middle": 1 }],
+    ]);
     // Letters, not the halves some are kept as.
     expect(now(null, {}, { title: "🎩".repeat(14) }).classes).toEqual([]);
     expect([numberIn("12 months"), numberIn("no number"), numberIn("9".repeat(400))]).toEqual([12, 0, 0]);

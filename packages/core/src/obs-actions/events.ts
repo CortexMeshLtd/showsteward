@@ -20,6 +20,8 @@ export interface ObsEventsDeps {
   bus: Pick<EventBus, "publish">;
   /** What a rehearsal asked OBS for: its events carry the rehearsal's mark. */
   pretend?: Pick<PretendObs, "take">;
+  /** The scenes the layout editor's demo asked for (decision 90): no rule, recap or running order hears of those. */
+  demo?: Pick<PretendObs, "take">;
   logger: Logger;
 }
 
@@ -55,8 +57,9 @@ export function startObsEvents(deps: ObsEventsDeps): () => void {
       case "CurrentProgramSceneChanged": {
         const scene = str(data.sceneName);
         if (!scene) return;
-        publish("obs.scene.changed", { scene, sceneUuid: str(data.sceneUuid), previousScene: onAir });
+        const change = { scene, sceneUuid: str(data.sceneUuid), previousScene: onAir };
         onAir = scene;
+        if (deps.demo?.take("obs.scene.changed", change) !== true) publish("obs.scene.changed", change);
         return;
       }
       case "StreamStateChanged":

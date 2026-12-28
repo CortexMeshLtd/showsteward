@@ -1,6 +1,6 @@
 /**
  * The assistants' tools for making and changing overlay themes of the streamer's own (decision 79; S-O06, S-O08): each
- * part's colours, font, size, border, shadow and background, with a picture and a font from the media library (add_assets
+ * part's colours, font, size, border, shadow and background, the settings only one theme has, with a picture and a font from the media library (add_assets
  * puts them there). A widget's HTML isn't among them: it is suggested, and waits for the streamer (widget-look-tools.ts). A
  * built-in theme is copied, never changed.
  *
@@ -8,9 +8,12 @@
  * while it loads, as the two import each other.
  */
 import {
+  builtInThemeKnobs,
   builtInThemeParts,
   fontNameOf,
+  knobNow,
   OVERLAY_THEME_IDS,
+  overlayTheme,
   OWN_THEME_FONT_FORMATS,
   OWN_THEME_PART_LABELS,
   OWN_THEME_PARTS,
@@ -24,10 +27,11 @@ import {
   type OwnThemeFontFile,
   type OwnThemeParts,
   type OwnThemePicture,
+  type ThemeKnobValues,
 } from "@showsteward/protocol";
 import { ToolFailure, type CallCore, type ToolDeps, type ToolOutput } from "./tools.js";
 
-type ThemeFields = Pick<OwnTheme, "name" | "parts" | "picture" | "font">;
+type ThemeFields = Pick<OwnTheme, "name" | "parts" | "picture" | "font" | "knobs">;
 /** With its HTML, for one that is to be taken away again. */
 type ThemeWhole = ThemeFields & Pick<OwnTheme, "looks" | "ones">;
 
@@ -37,8 +41,9 @@ export const THEME_UNDO_KINDS: ReadonlySet<string> = new Set(["own-theme-remove"
 
 const quote = (name: string): string => `"${name}"`;
 const isBuiltIn = (id: string): id is OverlayThemeId => (OVERLAY_THEME_IDS as readonly string[]).includes(id);
-const fieldsOf = ({ name, parts, picture, font }: OwnTheme): ThemeFields => ({ name, parts, picture, font });
-const wholeOf = (theme: OwnTheme): ThemeWhole => ({
+/** `knobs` is always there, as a Save that leaves them out leaves them as they are. */
+const fieldsOf = ({ name, parts, picture, font, knobs = {} }: ThemeFields): ThemeFields => ({ name, parts, picture, font, knobs });
+const wholeOf = (theme: ThemeWhole): ThemeWhole => ({
   ...fieldsOf(theme),
   ...(theme.looks ? { looks: theme.looks } : {}),
   ...(theme.ones ? { ones: theme.ones } : {}),
@@ -80,12 +85,41 @@ async function fontOf(call: CallCore, id: string): Promise<OwnThemeFontFile> {
   return { asset: id, name, family: fontNameOf(name), format: format as OwnThemeFontFile["format"], bytes, added: addedAt ?? 0 };
 }
 
+/** A theme's own settings, for reading: what each is, what it can be and what it is now. */
+const extrasOf = (look: OverlayThemeId, knobs: ThemeKnobValues | undefined, hasFont: boolean) =>
+  overlayTheme(look).knobs.map((knob) => ({
+    key: knob.key,
+    what: knob.label,
+    is: knobNow(knob, knobs, hasFont),
+    canBe:
+      knob.kind === "colour"
+        ? "a colour, #rrggbb"
+        : knob.kind === "font"
+          ? "a font, by the names a part's font has"
+          : `a whole number from ${knob.min} to ${knob.max}`,
+  }));
+
+/** Those asked for over `now`. One the theme doesn't have, or can't have that value, is told of. */
+function knobsOf(look: OverlayThemeId, now: ThemeKnobValues, asked: ThemeKnobValues, hasFont: boolean): ThemeKnobValues {
+  for (const [key, value] of Object.entries(asked)) {
+    const knob = overlayTheme(look).knobs.find((k) => k.key === key);
+    if (!knob) {
+      const has = overlayTheme(look).knobs.map((k) => k.key);
+      throw new ToolFailure(`That theme has no setting ${quote(key)}. ${has.length > 0 ? `Its extras are ${has.join(", ")}.` : "It has no extras."}`);
+    }
+    const same = typeof value === "string" ? value.toLowerCase() : value;
+    if (knobNow(knob, asked, hasFont) !== same)
+      throw new ToolFailure(`${quote(key)} must be ${extrasOf(look, undefined, false).find((e) => e.key === key)!.canBe}.`);
+  }
+  return { ...now, ...asked };
+}
+
 /** The look asked for over `now`. All of it is checked here, before anything is made or changed (lesson 287). */
 async function lookOf(
   call: CallCore,
-  now: Pick<OwnTheme, "parts" | "picture" | "font">,
-  asked: Pick<AssistantToolInput<"create_overlay_theme">, "parts" | "picture" | "font">,
-): Promise<Pick<OwnTheme, "parts" | "picture" | "font">> {
+  now: Pick<OwnTheme, "look" | "parts" | "picture" | "font" | "knobs">,
+  asked: Pick<AssistantToolInput<"create_overlay_theme">, "parts" | "extras" | "picture" | "font">,
+): Promise<Pick<OwnTheme, "parts" | "picture" | "font" | "knobs">> {
   const parts = styled(now.parts, asked.parts);
   const picture = asked.picture === undefined ? now.picture : asked.picture === null ? null : await pictureOf(call, asked.picture);
   const font = asked.font === undefined ? now.font : asked.font === null ? null : await fontOf(call, asked.font);
@@ -93,7 +127,7 @@ async function lookOf(
     throw new ToolFailure('A part is filled with "picture" and the theme has none: give picture, or another fill.');
   if (!font && OWN_THEME_PARTS.some((p) => parts[p].font === "own"))
     throw new ToolFailure('A part has the font "own" and the theme has none: give font, or another font for the part.');
-  return { parts, picture, font };
+  return { parts, picture, font, knobs: knobsOf(now.look, now.knobs ?? {}, asked.extras ?? {}, font !== null) };
 }
 
 const view = (theme: OwnTheme, now: string) => ({
@@ -103,6 +137,7 @@ const view = (theme: OwnTheme, now: string) => ({
   inUse: theme.id === now,
   madeFrom: theme.madeFrom,
   parts: theme.parts,
+  extras: extrasOf(theme.look, theme.knobs, theme.font !== null),
   picture: theme.picture && { asset: theme.picture.asset, name: theme.picture.name },
   font: theme.font && { asset: theme.font.asset, name: theme.font.name },
   hasHtmlFor: Object.keys(theme.looks ?? {}),
@@ -114,6 +149,7 @@ function changedWords(before: ThemeFields, after: ThemeFields): string {
   return [
     before.name !== after.name ? `called ${quote(after.name)} now` : null,
     parts.length > 0 ? parts.join(", ") : null,
+    !sameRuleData(before.knobs ?? {}, after.knobs ?? {}) ? "its own settings" : null,
     !sameRuleData(before.picture, after.picture) ? (after.picture ? `picture ${quote(after.picture.name)}` : "no picture") : null,
     !sameRuleData(before.font, after.font) ? (after.font ? `font ${quote(after.font.name)}` : "no font of its own") : null,
   ]
@@ -128,15 +164,19 @@ async function saveOver(call: CallCore, before: OwnTheme, fields: ThemeFields): 
   return saved.theme;
 }
 
+const PLAIN = { accent: null, font: "theme" } as const;
+
 export const THEME_RUNNERS = {
   async get_overlay_theme({ theme }: AssistantToolInput<"get_overlay_theme">, { call }: ToolDeps): Promise<ToolOutput> {
     const { theme: now, tweaks } = await call("overlayTheme.get", {});
     const id = theme ?? now;
-    if (isBuiltIn(id))
+    if (isBuiltIn(id)) {
+      const tweak = tweaks[id] ?? PLAIN;
       return {
-        data: { id, builtIn: true, inUse: id === now, parts: builtInThemeParts(id, tweaks[id] ?? { accent: null, font: "theme" }) },
+        data: { id, builtIn: true, inUse: id === now, parts: builtInThemeParts(id, tweak), extras: extrasOf(id, builtInThemeKnobs(id, tweak), false) },
         title: `Read the overlay theme ${quote(id)}`,
       };
+    }
     const own = await ownIn(call, id);
     return { data: view(own, now), untrusted: true, title: `Read the overlay theme ${quote(own.name)}` };
   },
@@ -150,14 +190,14 @@ export const THEME_RUNNERS = {
         : isBuiltIn(id)
           ? ({ kind: "built-in", id } as const)
           : ({ kind: "own", id: (await ownIn(call, id)).id } as const);
+    const none = { picture: null, font: null };
+    const tweak = (start.kind === "built-in" && tweaks[start.id]) || PLAIN;
     const base =
       start.kind === "own"
         ? await ownIn(call, start.id)
-        : {
-            parts: start.kind === "scratch" ? scratchThemeParts() : builtInThemeParts(start.id, tweaks[start.id] ?? { accent: null, font: "theme" }),
-            picture: null,
-            font: null,
-          };
+        : start.kind === "scratch"
+          ? { ...none, look: "marquee" as const, parts: scratchThemeParts() }
+          : { ...none, look: start.id, parts: builtInThemeParts(start.id, tweak), knobs: builtInThemeKnobs(start.id, tweak) };
     const look = await lookOf(call, base, asked);
     const made = await call("overlayThemes.create", { name, from: start, look });
     return {
@@ -176,7 +216,8 @@ export const THEME_RUNNERS = {
       throw new ToolFailure(
         "That theme comes with ShowSteward and stays as it is: make a copy with create_overlay_theme and change that. set_overlay_theme can change its accent and font.",
       );
-    if (name === undefined && Object.values(asked).every((v) => v === undefined)) throw new ToolFailure("Say what to change: name, parts, picture or font.");
+    if (name === undefined && Object.values(asked).every((v) => v === undefined))
+      throw new ToolFailure("Say what to change: name, parts, extras, picture or font.");
     const before = await ownIn(call, theme);
     const wanted: ThemeFields = { name: name ?? before.name, ...(await lookOf(call, before, asked)) };
     const changed = !sameRuleData(fieldsOf(before), wanted);
@@ -209,11 +250,11 @@ export async function runThemeUndo(step: ThemeUndo, call: CallCore): Promise<str
   }
   const changed = `The theme ${quote(theme.name)} has been changed since then, so undoing this would lose that change.`;
   if (step.kind === "own-theme-change") {
-    if (!sameRuleData(fieldsOf(theme), step.made)) throw new ToolFailure(changed);
-    await saveOver(call, theme, step.to);
+    if (!sameRuleData(fieldsOf(theme), fieldsOf(step.made))) throw new ToolFailure(changed);
+    await saveOver(call, theme, fieldsOf(step.to));
     return "Put back as it was.";
   }
-  if (!sameRuleData(wholeOf(theme), step.made)) throw new ToolFailure(changed);
+  if (!sameRuleData(wholeOf(theme), wholeOf(step.made))) throw new ToolFailure(changed);
   if ((await call("overlayTheme.get", {})).theme === theme.id)
     throw new ToolFailure(`Your overlay uses ${quote(theme.name)} now, so it stays. Pick another theme first.`);
   const game = (await call("gameLayouts.get", {})).games.find((g) => g.theme === theme.id);

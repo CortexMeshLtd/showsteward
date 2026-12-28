@@ -69,6 +69,7 @@ export interface RemoteNeeds {
   mixer: Pick<Mixer, "state" | "update" | "subscribe"> | null;
   /** Null in a copy without OBS. */
   obs: Obs | null;
+  rehearsing: () => boolean;
 }
 
 /** Decision 81: says when a sound of the mixer's is renamed, added or taken out, for the hotkey rows' words. Not at every turn of a dial. */
@@ -103,6 +104,7 @@ export function assembleRemote({ deps, settings, secrets, clock, logger, diagnos
       const fired = engine.fire(ruleId, { from, ...(app ? { app } : {}) });
       return fired.ok ? { ok: true } : { ok: false, error: fired.error };
     },
+    rehearsing: needs.rehearsing,
     catchUp: { hold: () => catchUp.hold(), release: () => catchUp.release("queues-setting") },
     // The runner converts the player's 0 to 1 volumes to the action list's percent. Playlists include Plex's.
     music: {

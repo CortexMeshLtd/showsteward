@@ -1,7 +1,11 @@
-/** S-O06: one part's settings in the theme editor: its colours, its text, its shape and its background. */
+/**
+ * S-O06: one part's settings in the theme editor: its colours, its text, its shape and its background, and among them what
+ * only its look has. A setting that the look does nothing with in this part isn't here (player themes/uses.ts).
+ */
 import { useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import {
   coloursInTheme,
+  knobNow,
   OWN_THEME_PART_LABELS,
   OWN_THEME_PARTS,
   OWN_THEME_RANGES,
@@ -9,10 +13,12 @@ import {
   type OwnThemeFont,
   type OwnThemePart,
   type OwnThemePartStyle,
+  type ThemeKnob,
 } from "@showsteward/protocol";
+import { partUses, type PartSetting } from "@showsteward/player/theme-html";
 import { Icon, Segmented, Slider, spell, spelt } from "@showsteward/ui";
 import { MenuButton, type MenuItem } from "../commands/commands-ui.js";
-import { copyPart, fontChoices, parseHex, PART_ICONS, setPart, type ThemeDraft } from "./own-themes-format.js";
+import { copyPart, fontChoices, parseHex, PART_ICONS, partBack, setPart, type ThemeDraft } from "./own-themes-format.js";
 import type { ChangeTheme } from "./use-theme-draft.js";
 
 const SHADOWS = ["none", "soft", "glow", "hard"] as const;
@@ -22,6 +28,7 @@ const FILL_NAMES = { none: "None", colour: "Colour", gradient: "Gradient", pictu
 const FITS = ["fill", "tile"] as const;
 
 type ColourKey = "text" | "accent" | "borderColour" | "colour" | "top" | "bottom";
+type KnobOf<K extends ThemeKnob["kind"]> = Extract<ThemeKnob, { kind: K }>;
 
 export function PartSettings({
   part,
@@ -46,12 +53,21 @@ export function PartSettings({
   const style = draft.parts[part];
   const label = OWN_THEME_PART_LABELS[part];
 
-  const [active, setActive] = useState<ColourKey>("accent");
+  const uses = partUses(draft.look, part, draft.alertSet);
+  const has = (...any: PartSetting[]): boolean => any.some((setting) => uses.settings.has(setting));
+  const knobs = <K extends ThemeKnob["kind"]>(kind: K): KnobOf<K>[] => uses.knobs.filter((k): k is KnobOf<K> => k.kind === kind);
+
+  /** The colour that "In this theme" changes: the one last touched. */
+  const [active, setActive] = useState<ColourKey | { readonly knob: ThemeKnob }>(has("accent") ? "accent" : "text");
   const colours = useMemo(() => coloursInTheme(draft.parts), [draft.parts]);
   const fonts = fontChoices(draft.font);
 
   const set = <K extends keyof OwnThemePartStyle>(key: K, value: OwnThemePartStyle[K], what: string): void =>
     change(`${label} ${what}`, (d) => ({ ...d, parts: setPart(d.parts, part, key, value) }), `${part}.${key}`);
+
+  const setKnob = ({ key, label: what }: ThemeKnob, value: string | number): void =>
+    change(`${label} ${what}`, (d) => ({ ...d, knobs: { ...d.knobs, [key]: value } }), `knob.${key}`);
+  const knobIs = (knob: ThemeKnob): string | number => knobNow(knob, draft.knobs, draft.font !== null);
 
   const colour = (key: ColourKey, what: string, aria: string): ReactElement => (
     <ColourField value={style[key]} label={aria} onFocus={() => setActive(key)} onChange={(v) => set(key, v, what)} />
@@ -71,7 +87,7 @@ export function PartSettings({
       icon: "history",
       divider: true,
       onSelect: () => {
-        change(`${label} back to how it was saved`, (d) => ({ ...d, parts: { ...d.parts, [part]: saved.parts[part] } }));
+        change(`${label} back to how it was saved`, (d) => partBack(d, part, saved));
         toast("Back to how it was when you last saved");
       },
     },
@@ -79,7 +95,7 @@ export function PartSettings({
       label: madeFrom ? `Back to ${madeFrom}'s style` : "Back to how it started",
       icon: "refresh",
       onSelect: () => {
-        change(`${label} back to ${madeFrom ?? "how it started"}`, (d) => ({ ...d, parts: { ...d.parts, [part]: origin[part] } }));
+        change(`${label} back to ${madeFrom ?? "how it started"}`, (d) => partBack(d, part, { parts: origin }));
         toast(madeFrom ? `Back to ${madeFrom}'s style for this part` : "Back to how this part started");
       },
     },
@@ -105,8 +121,13 @@ export function PartSettings({
   const colourProps = (
     <>
       <h4>{spell("Colours")}</h4>
-      <Prop label="Text">{colour("text", spell("text colour"), spell("Text colour"))}</Prop>
-      <Prop label="Accent">{colour("accent", spell("accent colour"), spell("Accent colour"))}</Prop>
+      {has("text") && <Prop label="Text">{colour("text", spell("text colour"), spell("Text colour"))}</Prop>}
+      {has("accent") && <Prop label="Accent">{colour("accent", spell("accent colour"), spell("Accent colour"))}</Prop>}
+      {knobs("colour").map((knob) => (
+        <Prop key={knob.key} label={knob.label}>
+          <ColourField value={String(knobIs(knob))} label={knob.label} onFocus={() => setActive({ knob })} onChange={(v) => setKnob(knob, v)} />
+        </Prop>
+      ))}
       <Prop label="In this theme" title={spell("Colours already used in this theme. Click one to use it.")}>
         <div className="row te-theme-colours">
           {colours.map((c) => (
@@ -117,75 +138,93 @@ export function PartSettings({
               style={{ background: c }}
               title={c}
               aria-label={`Use ${c}`}
-              onClick={() => set(active, c.toLowerCase(), "colour")}
+              onClick={() => (typeof active === "string" ? set(active, c.toLowerCase(), "colour") : setKnob(active.knob, c.toLowerCase()))}
             />
           ))}
         </div>
       </Prop>
-      <h4>Text</h4>
-      <Prop label="Font" htmlFor={`${ids}-font`}>
-        <select
-          id={`${ids}-font`}
-          className="select"
-          value={style.font === "own" && !fonts.own ? "nunito" : style.font}
-          onChange={(e) => set("font", e.currentTarget.value as OwnThemeFont, "font")}
-        >
-          <optgroup label="Built-in">
-            {fonts.builtIn.map((f) => (
-              <option key={f.value} value={f.value}>
-                {f.label}
-              </option>
-            ))}
-          </optgroup>
-          {fonts.own && (
-            <optgroup label="This theme's own">
-              <option value="own">{fonts.own.label}</option>
-            </optgroup>
-          )}
-        </select>
-      </Prop>
-      <Prop label="Size">
-        <RangeField value={style.size} range={OWN_THEME_RANGES.size} unit="%" label={`${label} text size`} onChange={(v) => set("size", v, "text size")} />
-      </Prop>
+      {(has("font", "size") || knobs("font").length > 0) && <h4>Text</h4>}
+      {has("font") && (
+        <Prop label="Font" htmlFor={`${ids}-font`}>
+          <FontSelect
+            id={`${ids}-font`}
+            value={style.font === "own" && !fonts.own ? "nunito" : style.font}
+            fonts={fonts}
+            onChange={(v) => set("font", v, "font")}
+          />
+        </Prop>
+      )}
+      {knobs("font").map((knob) => (
+        <Prop key={knob.key} label={knob.label} htmlFor={`${ids}-${knob.key}`}>
+          <FontSelect id={`${ids}-${knob.key}`} value={knobIs(knob) as OwnThemeFont} fonts={fonts} onChange={(v) => setKnob(knob, v)} />
+        </Prop>
+      ))}
+      {has("size") && (
+        <Prop label="Size">
+          <RangeField value={style.size} range={OWN_THEME_RANGES.size} unit="%" label={`${label} text size`} onChange={(v) => set("size", v, "text size")} />
+        </Prop>
+      )}
     </>
   );
 
   const shapeProps = (
     <>
-      <h4>Shape</h4>
-      <Prop label="Corners">
-        <RangeField
-          value={style.corners}
-          range={OWN_THEME_RANGES.corners}
-          unit=" px"
-          label={`${label} corners`}
-          onChange={(v) => set("corners", v, "corners")}
-        />
-      </Prop>
-      <Prop label="Border">
-        <RangeField
-          value={style.borderWidth}
-          range={OWN_THEME_RANGES.border}
-          unit=" px"
-          label={`${label} border width`}
-          onChange={(v) => set("borderWidth", v, "border width")}
-        >
-          <ColourSwatch
-            value={style.borderColour}
-            label={spell("Border colour")}
-            onFocus={() => setActive("borderColour")}
-            onChange={(v) => set("borderColour", v, spell("border colour"))}
+      {(has("corners", "border", "shadow") || knobs("slider").length > 0) && <h4>Shape</h4>}
+      {has("corners") && (
+        <Prop label="Corners">
+          <RangeField
+            value={style.corners}
+            range={OWN_THEME_RANGES.corners}
+            unit=" px"
+            label={`${label} corners`}
+            onChange={(v) => set("corners", v, "corners")}
           />
-        </RangeField>
-      </Prop>
-      <Prop label="Shadow">
-        <Segmented
-          label={`${label} shadow`}
-          options={SHADOWS.map((s) => ({ label: SHADOW_NAMES[s] }))}
-          value={SHADOWS.indexOf(style.shadow)}
-          onChange={(i) => set("shadow", SHADOWS[i]!, "shadow")}
-        />
-      </Prop>
+        </Prop>
+      )}
+      {has("border") && (
+        <Prop label="Border">
+          <RangeField
+            value={style.borderWidth}
+            range={OWN_THEME_RANGES.border}
+            unit=" px"
+            label={`${label} border width`}
+            onChange={(v) => set("borderWidth", v, "border width")}
+          >
+            <ColourSwatch
+              value={style.borderColour}
+              label={spell("Border colour")}
+              onFocus={() => setActive("borderColour")}
+              onChange={(v) => set("borderColour", v, spell("border colour"))}
+            />
+          </RangeField>
+        </Prop>
+      )}
+      {has("shadow") && (
+        <Prop label="Shadow">
+          <Segmented
+            label={`${label} shadow`}
+            options={SHADOWS.map((s) => ({ label: SHADOW_NAMES[s] }))}
+            value={SHADOWS.indexOf(style.shadow)}
+            onChange={(i) => set("shadow", SHADOWS[i]!, "shadow")}
+          />
+        </Prop>
+      )}
+      {knobs("slider").map((knob) => (
+        <Prop key={knob.key} label={knob.label}>
+          <RangeField
+            value={Number(knobIs(knob))}
+            range={knob}
+            unit={knob.unit === "px" ? " px" : knob.unit}
+            label={`${label} ${knob.label.toLowerCase()}`}
+            onChange={(v) => setKnob(knob, v)}
+          />
+        </Prop>
+      ))}
+    </>
+  );
+
+  const backgroundProps = (
+    <>
       <h4>Background</h4>
       <Prop label="Fill" stack>
         <Segmented
@@ -259,9 +298,42 @@ export function PartSettings({
       {head}
       <div className="te-props-cols">
         <div className="te-props">{colourProps}</div>
-        <div className="te-props">{shapeProps}</div>
+        <div className="te-props">
+          {shapeProps}
+          {has("background") && backgroundProps}
+        </div>
       </div>
     </>
+  );
+}
+
+/** The built-in fonts, and the theme's own when it has one. */
+function FontSelect({
+  id,
+  value,
+  fonts: { builtIn, own },
+  onChange,
+}: {
+  id: string;
+  value: OwnThemeFont;
+  fonts: ReturnType<typeof fontChoices>;
+  onChange: (font: OwnThemeFont) => void;
+}): ReactElement {
+  return (
+    <select id={id} className="select" value={value} onChange={(e) => onChange(e.currentTarget.value as OwnThemeFont)}>
+      <optgroup label="Built-in">
+        {builtIn.map((f) => (
+          <option key={f.value} value={f.value}>
+            {f.label}
+          </option>
+        ))}
+      </optgroup>
+      {own && (
+        <optgroup label="This theme's own">
+          <option value="own">{own.label}</option>
+        </optgroup>
+      )}
+    </select>
   );
 }
 

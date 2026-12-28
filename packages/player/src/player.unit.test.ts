@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { takePageKey } from "./page-key.js";
 import { readPageOptions, reloadTarget } from "./page-options.js";
 import { createPlayer, defaultRegistry, ERROR_KEPT_MS } from "./player.js";
+import { fakeDraw } from "./testing/drawn.js";
 import { fakeFrames, fakeSockets, fakeSurface, fakeTimers } from "./testing/fakes.js";
 
 const hello = { kind: "hello", protocolVersion: PROTOCOL_VERSION };
@@ -22,6 +23,7 @@ function setup(view: string | null = null) {
   const frames = fakeFrames();
   const sockets = fakeSockets();
   const surface = fakeSurface();
+  const drawn = fakeDraw();
   const regions: { width: number; height: number }[] = [];
   const registry = defaultRegistry();
   const player = createPlayer({
@@ -30,10 +32,11 @@ function setup(view: string | null = null) {
     surface,
     stage: { show: (r) => regions.push(r) },
     registry,
+    draw: drawn.draw,
     view,
     feed: { url: "ws://127.0.0.1:7420/feed", overlay: "overlay", openSocket: sockets.open },
   });
-  const text = (id: string) => surface.element(id)?.textContent;
+  const text = (id: string) => drawn.words(surface.element(id));
   return { timers, frames, sockets, surface, player, regions, text, registry };
 }
 
@@ -227,14 +230,16 @@ describe("the panic button's Hide the overlay", () => {
   it("is off the screen before the hidden state is drawn, back after the next one is, and silent in between", () => {
     const timers = fakeTimers();
     const surface = fakeSurface();
+    const drawn = fakeDraw();
     const said: string[] = [];
     const volumes: unknown[] = [];
     const player = createPlayer({
       timers,
       frames: fakeFrames(),
       surface,
-      stage: { show: () => undefined, hide: (hidden) => said.push(`${hidden ? "hidden" : "shown"} with ${surface.element("a")?.textContent ?? "nothing"}`) },
+      stage: { show: () => undefined, hide: (hidden) => said.push(`${hidden ? "hidden" : "shown"} with ${drawn.words(surface.element("a")) ?? "nothing"}`) },
       registry: defaultRegistry(),
+      draw: drawn.draw,
       audio: { applyState: (audio: unknown) => volumes.push(audio) } as never,
     });
     const before = state(label("a", "Before")).state;

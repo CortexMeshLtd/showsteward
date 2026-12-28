@@ -1,4 +1,4 @@
-/** W-09's words and choices: the four built-in sets, which one is ticked, when to ask first, and why a play did not show. */
+/** W-09's words and choices: the built-in sets' lines, which one is ticked, when to ask first, and why a play did not show. */
 import {
   ALERT_SETS,
   ALL_ALERT_KEYS,
@@ -13,12 +13,13 @@ import { alertTitle } from "../animations/editor/triggers/triggers-format.js";
 import type { SetChange } from "../animations/editor/triggers/use-whole-set.js";
 
 /** Each set's line on W-09. The drawing's drum roll and chiptune are not in the sets, so two lines say what is. */
-export const SET_LINES: Readonly<Record<AlertSetId, string>> = {
+const SET_LINES: Partial<Readonly<Record<AlertSetId, string>>> = {
   marquee: "Cinema bulbs and a bright chime",
   clean: "A quiet fade and a single chime",
   neon: "Flickering neon and arcade coins",
   cosy: "Paper cards and a soft chime",
 };
+export const setLine = (id: AlertSetId): string => SET_LINES[id] ?? ALERT_SETS.find((s) => s.id === id)!.blurb;
 
 /** The six kinds W-09 names, in its words. */
 export const NAMED_KINDS: readonly { key: AnyAlertKey; label: string }[] = [
@@ -51,7 +52,7 @@ export function changesFor(list: AlertsList, set: AlertSetId): { changes: SetCha
   return { changes, chosen };
 }
 
-/** Above the sets when the alerts are on none of the four; null when they are. */
+/** Above the sets when the alerts are on none of the built-in ones; null when they are. */
 export function keptNote(list: AlertsList, ownSet: string | null): { title: string; text: string } | null {
   if (builtInSet(list.set) !== null || list.alerts.length === 0) return null;
   return {

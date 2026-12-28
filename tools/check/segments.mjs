@@ -56,12 +56,18 @@ export const SEGMENTS = {
       "widget-look*",
       "theme-page*",
       "overlay-own-themes",
+      "theme-facts",
+      "theme-fonts",
+      "theme-ids",
+      "theme-knobs",
+      "theme-style",
+      "themes",
       "contract/widget-looks",
       "contract/alert-looks",
       "contract/look-suggestions",
       "web-travel",
     ],
-    player: ["looks", "look-frame", "theme-page", "widgets/look"],
+    player: ["looks", "look-frame", "theme-page", "themes", "widgets/look"],
     desktop: ["look-preview", "look-suggestion", "bridge/look*", "bridge/theme*"],
     screens: [
       "widget-looks",
@@ -89,8 +95,18 @@ export const SEGMENTS = {
   overlays: {
     title: "Overlays",
     plan: ["03", "09d", "09g", "32c", "32d", "32e", "38", "59b", "65", "72", "75b", "88", "89"],
-    core: ["overlay", "overlay-fake", "overlay-server", "on-stream", "app/game-layouts", "app/parts/game-layouts"],
-    protocol: ["overlay*", "game-layouts", "game-file", "contract/game-layouts", "widget-types", "goal-bar", "end-credits"],
+    core: ["overlay", "overlay-fake", "overlay-server", "on-stream", "layout-demo", "app/game-layouts", "app/parts/game-layouts", "app/parts/layout-demo"],
+    protocol: [
+      "overlay*",
+      "game-layouts",
+      "game-file",
+      "layout-demo",
+      "contract/game-layouts",
+      "contract/layout-demo",
+      "widget-types",
+      "goal-bar",
+      "end-credits",
+    ],
     player: [
       "browser",
       "events",
@@ -461,7 +477,7 @@ const SETUP =
 
 /** Built or drawn by hand, or words: no test looks at them (docs:check reads the documents every time). */
 const UNTESTED =
-  /\.(?:md|txt)$|^(?:\.agents|\.claude|\.github|docs|legacy|assets|packaging|spikes|tools\/(?:dev|docs|release|screen-compare)|tests\/plan\/(?:audit|measure|website))\/|^(?:\.editorconfig|\.gitignore|skills-lock\.json)$|(?:^|\/)(?:LICENSE|\.gitignore)$|^apps\/desktop\/(?:packaging\/|electron-builder)|^apps\/(?:streamdeck-plugin\/(?:packaging|static)|loupedeck-plugin|tray-helper|relay\/wrangler)|^tests\/plan\/write-manual-plan\.ts$/;
+  /\.(?:md|txt)$|^(?:\.agents|\.claude|\.github|docs|legacy|assets|packaging|spikes|tools\/(?:dev|docs|release|screen-compare|theme-sheet)|tests\/plan\/(?:audit|measure|website))\/|^(?:\.editorconfig|\.gitignore|skills-lock\.json)$|(?:^|\/)(?:LICENSE|\.gitignore)$|^apps\/desktop\/(?:packaging\/|electron-builder)|^apps\/(?:streamdeck-plugin\/(?:packaging|static)|loupedeck-plugin|tray-helper|relay\/wrangler)|^tests\/plan\/write-manual-plan\.ts$/;
 
 /** A bundled file or page outside `src`, and the segment it belongs to. */
 const ELSEWHERE = [

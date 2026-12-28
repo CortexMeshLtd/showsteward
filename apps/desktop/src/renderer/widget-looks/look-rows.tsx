@@ -55,7 +55,7 @@ export function themeLooksShown(theme: OwnTheme, looks: readonly LookSummary[]):
   const mine = Object.entries(theme.looks ?? {}) as [LookType, string][];
   if (mine.length === 0) return undefined;
   return {
-    theme: lookTheme({ look: theme.look, parts: theme.parts, picture: theme.picture?.asset ?? null, font: theme.font }),
+    theme: lookTheme({ ...theme, picture: theme.picture?.asset ?? null }),
     frames: Object.fromEntries(mine.map(([type, id]) => [type, frameOf(looks.find((l) => l.id === id))])),
   };
 }

@@ -1,37 +1,32 @@
 /**
- * What the Poll, Prediction and Hype train bar widgets share (O-17 to O-19, decision record 40):
- * one card that shows only while the Core puts something in the widget's live prop.
+ * The cards that come and go: the poll, the prediction, the hype train bar, the chat highlight, the giveaway, the heist and
+ * now playing. When there is something to show, when it is another card, when it counts down and when it is gone are said
+ * here; how it is drawn, and how it comes in and goes out, is the theme's HTML (../themes).
  *
- * - The card slides in (0.4 s) when something appears, and slides away when it goes; the old card
- *   stays for its exit, as the chat highlight's does. CSS only (player.css), no animation frames.
- * - The same thing with new numbers is drawn again where it is, without moving; its bars slide from
- *   the old share to the new one (player.css's transition, off with reduced motion).
- * - Counting down ("1:12 left") redraws once a second, on the widget's own timer.
- * - Every string goes in as text.
+ * - Something appears: its card comes in. It goes: the card stays for LIVE_CARD_MOVE_MS with `.going`, for its way out.
+ * - Another in its place comes in as the old one goes out, which the page itself sees to (../look-frame/going.ts), or, with
+ *   `atOnce`, with nothing left of the old one.
+ * - The same thing with new numbers is the same card. Its bars slide to them by the theme's own CSS.
+ * - A countdown is said again as its seconds change, on the widget's own timer: no animation frames.
  */
-import { applyLook, type OverlayLook } from "./look.js";
+import type { DrawnTheme } from "@showsteward/protocol";
 import { onShow, type CardNow } from "./on-show.js";
 import type { WidgetContext } from "./types.js";
 
 /** How long the card takes to come in and to go. */
 export const LIVE_CARD_MOVE_MS = 400;
 
-export interface LiveCardProps {
-  readonly look: OverlayLook;
-  readonly textSize: number;
-}
-
-export interface LiveCardView<P extends LiveCardProps> {
-  /** The widget's class: "ss-poll", "ss-pred", "ss-hype". */
-  readonly className: string;
-  /** What shows, as a key: null when nothing does. The same key is redrawn in place. */
-  key(props: P): string | null;
-  /** The card for what shows now. */
-  build(doc: Document, props: P, now: number): HTMLElement;
-  /** Milliseconds until the card needs drawing again (a countdown), or null. */
+export interface LiveCardView<P> {
+  /** What shows now, as a key: null when nothing does. */
+  key(props: P, now: number): string | null;
+  /** Milliseconds until it says something else by itself, or null. */
   nextTick(props: P, now: number): number | null;
-  /** What a look of the streamer's own is told: all that the card built from the same says, and nothing more. `root`: the widget, drawn, for its colours. */
-  look(props: P, now: number, root?: HTMLElement): CardNow;
+  /** All it says. Never anything it doesn't show yet, such as who a draw will land on. */
+  says(props: P, now: number, theme: DrawnTheme): CardNow;
+  /** Another takes its place with nothing left of it. */
+  readonly atOnce?: true;
+  /** What it has on its way out, where that isn't `going`. */
+  readonly going?: "leaving";
 }
 
 /** "1:12", "0:48", "12:05". Never below 0:00. */
@@ -50,124 +45,41 @@ export function untilNextSecond(endsAt: number, now: number): number | null {
 /** "1,250". */
 export const numberWords = (n: number): string => n.toLocaleString("en-GB");
 
-/** A child element with a class, and text when given. */
-export function el(doc: Document, tag: string, className: string, text?: string): HTMLElement {
-  const e = doc.createElement(tag);
-  e.className = className;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
-
-/** The small "Test" tag, for a sample from "Test in OBS". */
-export function testTag(doc: Document): HTMLElement {
-  return el(doc, "span", "ss-live__test", "Test");
-}
-
-/** The card's bars (.ss-live__fill), in order. Walks children, so the tests' small DOM has it too. */
-function fillsOf(card: HTMLElement): HTMLElement[] {
-  const out: HTMLElement[] = [];
-  const walk = (node: { children?: ArrayLike<unknown> }): void => {
-    for (const child of Array.from(node.children ?? []) as HTMLElement[]) {
-      if (child.classList?.contains("ss-live__fill")) out.push(child);
-      walk(child);
-    }
-  };
-  walk(card);
-  return out;
-}
-
-export function mountLiveCard<P extends LiveCardProps>(ctx: WidgetContext, initial: P, view: LiveCardView<P>) {
-  const doc = ctx.element.ownerDocument;
-  const root = ctx.element;
-  root.classList.add("ss-live", view.className);
+export function mountLiveCard<P>(ctx: WidgetContext, initial: P, view: LiveCardView<P>) {
   let props = initial;
-  let card: HTMLElement | null = null;
   let shown: string | null = null;
   let cancelTick: (() => void) | null = null;
-  const leaving = new Set<() => void>();
   const told = onShow<P>(
     () => ctx.listsChanged(),
-    (p, now) => view.look(p, now, root),
+    (p, now) => view.says(p, now, ctx.theme()),
+    view.going,
   );
 
-  const style = (): void => {
-    applyLook(root, props.look);
-    root.style.setProperty("--ss-live-size", String(props.textSize / 100));
-  };
-
-  const goAway = (old: HTMLElement, gone: () => void): void => {
-    old.classList.remove("is-coming");
-    old.classList.add("is-going");
-    const cancel = ctx.later(() => {
-      leaving.delete(cancel);
-      old.remove();
-      gone();
-    }, LIVE_CARD_MOVE_MS);
-    leaving.add(cancel);
-  };
-
-  const tick = (): void => {
+  const draw = (): void => {
     cancelTick?.();
     cancelTick = null;
-    if (!card) return;
-    const wait = view.nextTick(props, ctx.now());
-    if (wait === null) return;
-    cancelTick = ctx.later(() => {
-      cancelTick = null;
-      draw(false);
-    }, wait);
-  };
-
-  const draw = (animate: boolean): void => {
-    const key = view.key(props);
     const now = ctx.now();
-    if (key !== null && key === shown && card) {
-      const next = view.build(doc, props, now);
-      const before = fillsOf(card).map((f) => f.style.getPropertyValue("--ss-live-p"));
-      const after = fillsOf(next);
-      // A new hype train level starts its bar again: that one jumps (its level pops instead).
-      const slide = before.length === after.length && !next.classList.contains("is-up");
-      const target = after.map((f) => f.style.getPropertyValue("--ss-live-p"));
-      if (slide) after.forEach((f, i) => f.style.setProperty("--ss-live-p", before[i] ?? ""));
-      card.replaceWith(next);
-      card = next;
-      if (slide && target.some((t, i) => t !== before[i])) {
-        // Laid out at the old widths first, so the change to the new ones is a transition.
-        void (next as { offsetWidth?: number }).offsetWidth;
-        after.forEach((f, i) => f.style.setProperty("--ss-live-p", target[i] ?? ""));
-      }
-      told.drew(props, now, key);
-      tick();
+    const key = view.key(props, now);
+    if (key === null) {
+      if (shown !== null) ctx.later(told.left(), LIVE_CARD_MOVE_MS);
+      shown = null;
       return;
     }
-    const old = card;
-    card = null;
+    if (view.atOnce && key !== shown) told.drop();
     shown = key;
-    if (key !== null) {
-      card = view.build(doc, props, now);
-      if (animate) card.classList.add("is-coming");
-      if (old) goAway(old, () => undefined);
-      root.append(card);
-      told.drew(props, now, key);
-    } else if (old) goAway(old, told.left());
-    tick();
+    told.drew(props, now, key);
+    const wait = view.nextTick(props, now);
+    if (wait !== null) cancelTick = ctx.later(draw, Math.max(1, wait));
   };
-
-  style();
-  draw(false);
+  draw();
 
   return {
     update(next: P) {
       props = next;
-      style();
-      draw(true);
-    },
-    unmount() {
-      cancelTick?.();
-      for (const cancel of [...leaving]) cancel();
-      leaving.clear();
-      root.replaceChildren();
+      draw();
     },
     shows: told.shows,
+    /** A card is there, and not on its way out. */
+    showing: () => shown !== null,
   };
 }

@@ -54,6 +54,7 @@ const alias = [
   { find: "@showsteward/protocol/theme-page", replacement: `${repoRoot}packages/protocol/src/theme-page.ts` },
   { find: "@showsteward/protocol/look-text", replacement: `${repoRoot}packages/protocol/src/look-text.ts` },
   { find: "@showsteward/protocol/modview", replacement: `${repoRoot}packages/protocol/src/modview.ts` },
+  { find: "@showsteward/player/theme-html", replacement: `${repoRoot}packages/player/src/themes/index.ts` },
   ...Object.entries(packages).map(([name, dir]) => ({
     find: `@showsteward/${name}`,
     replacement: `${repoRoot}${dir}/src/index.ts`,

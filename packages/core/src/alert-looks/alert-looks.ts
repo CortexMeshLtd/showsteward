@@ -3,9 +3,10 @@
  * other (../widget-looks), and which one an alert has is the theme's in use; this knows the alerts, tells the page as one
  * plays, and says what happened when a look couldn't show it.
  *
- * - The page is told the look with the play itself (`cardFor`), and which looks to have ready before that (`withReady`).
- * - Whatever the look does, the page plays the alert's built-in card underneath, so all there is to do here when one fails is
- *   to say so. Who an alert was for is kept in memory only, for the last plays.
+ * - The page is told what the card says with the play itself, and the look if it has one (`cardFor`), and which looks to have
+ *   ready before that (`withReady`).
+ * - Whatever the look does, the page plays the theme's card underneath, so all there is to do here when one fails is to say
+ *   so. Who an alert was for is kept in memory only, for the last plays.
  */
 import {
   ALERT_LOOK_KINDS,
@@ -53,7 +54,7 @@ export interface AlertLooks {
   subscribe(listener: (state: AlertLookState) => void): () => void;
   /** S-O71's news about one play has been read. */
   seen(play: string): void;
-  /** For the action that plays an alert: the look it is drawn with. Null for the built-in card. */
+  /** For the action that plays an alert: what its card says, and the look it is drawn with, if any. Null for one with no card. */
   cardFor(asked: CardAsked): AnimationPlayCard | null;
   /** The state as the pages are sent it: which looks to have ready. The same state when there are none. */
   withReady(state: PlayerState): PlayerState;
@@ -248,7 +249,8 @@ export function createAlertLooks(deps: AlertLooksDeps): AlertLooks {
       if (!rule || !type) return null;
       const { look } = deps.looks().alertLook(rule.id, variation ?? null);
       const frame = look === null ? null : deps.looks().alertFrame(look);
-      if (!frame) return null;
+      const card = { alert: type, variation: variation ?? null, values: alertCardValues(type, variables) };
+      if (!frame) return card;
       if (!played.has(id)) {
         const { look: drawn, hash } = frame;
         const who = whoOf(ctx.event);
@@ -263,7 +265,7 @@ export function createAlertLooks(deps: AlertLooksDeps): AlertLooks {
         });
         for (const old of [...played.keys()].slice(0, -PLAYS_KEPT)) played.delete(old);
       }
-      return { look: frame, alert: type, variation: variation ?? null, values: alertCardValues(type, variables) };
+      return { ...card, look: frame };
     },
 
     withReady(now) {

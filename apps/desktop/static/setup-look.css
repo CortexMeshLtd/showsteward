@@ -1,15 +1,9 @@
 /* W-08 to W-10: theme, alerts and commands. */
-/* The theme cards sit side by side while there is room for a readable preview. */
+/* Each card is a whole stream drawn small, so it is as wide as an alert set's, where the words on it can be read. */
 .setup-themes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr));
   gap: var(--gap);
-}
-/* Five themes (one made by an import, UX-053) sit in one row of five in a wide window; in portrait, three and two. */
-@media (orientation: portrait) and (min-width: 761px) {
-  .setup-themes:has(> :nth-child(5)) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 .card.pick.setup-theme {
   display: flex;
@@ -24,12 +18,6 @@
 .card.pick.setup-theme .stage.ovs.game::before {
   content: none;
 }
-.setup-theme .stage .ovs-alert {
-  zoom: 1.9;
-}
-.setup-theme .stage .ovs-chat {
-  zoom: 2.6;
-}
 .setup-theme b,
 .setup-theme .small {
   display: block;
@@ -37,7 +25,7 @@
 }
 /* W-09: two by two, as drawn. */
 .setup-sets {
-  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr));
 }
 /* A long theme name in the chip goes below rather than squeezing the set's name. */
 .setup-set > .row:first-child {
@@ -49,6 +37,9 @@
 /* W-09: the set's name is the button that picks it, and covers the card; the play buttons sit over it. */
 .setup-set {
   position: relative;
+}
+.thumb.setup-set-alert {
+  margin-bottom: 12px;
 }
 .thumb.setup-set-art {
   aspect-ratio: 1;

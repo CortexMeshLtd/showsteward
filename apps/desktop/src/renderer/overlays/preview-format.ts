@@ -5,7 +5,7 @@
  * fills in just before it publishes (a counter's number, the latest follower and donation, the event
  * list's events and the tops) is not in the saved layout, so the preview fills in samples, as a page
  * would show them. The Theme control shows every widget in another look without changing the saved
- * one, and a built-in alert from one of the four sets is shown from that theme's set. It offers the
+ * one, and a built-in alert from a built-in set is shown from that theme's set. It offers the
  * streamer's own themes too (decision 37): the widgets keep the shapes of the look the theme was
  * made from, its parts' styles go on the stage as they do on stream, and a built-in alert plays from
  * the set the theme brings, its card drawn in the theme's Alerts part.
@@ -24,10 +24,10 @@ import {
   NOW_PLAYING_WIDGET,
   SOUNDS_WIDGET,
   OVERLAY_WIDGET_EVENTS,
-  OWN_CARD_PROP,
   PRETEND_TWITCH_BADGES,
+  isBuiltInOverlayTheme,
   leaderboardSettings,
-  ownAlertCard,
+  overlayTheme,
   ownThemeLook,
   sampleHeistGathering,
   sampleLeaderboard,
@@ -36,6 +36,7 @@ import {
   type AnimationDocument,
   type AnimationPlayPayload,
   type AnimationPlayTag,
+  type OverlayThemeId,
   type OwnTheme,
   type PlayerLayout,
   type PlayerState,
@@ -58,22 +59,20 @@ export interface PreviewPoints {
   currencies: readonly LeaderboardCurrency[];
 }
 
-export const PREVIEW_LOOKS = ["marquee", "clean", "neon", "cosy"] as const;
-export type PreviewLook = (typeof PREVIEW_LOOKS)[number];
-export const LOOK_NAMES: Readonly<Record<PreviewLook, string>> = { marquee: "Marquee", clean: "Clean", neon: "Neon", cosy: "Cosy" };
+export type PreviewLook = OverlayThemeId;
 
-/** The Theme control's choice: one of the four looks, or a theme of the streamer's own (decision 37). */
+/** The Theme control's choice: a built-in theme, or a theme of the streamer's own (decision 37). */
 export type PreviewChoice = PreviewLook | OwnTheme;
 /** The look whose shapes the widgets keep. */
 export const choiceLook = (choice: PreviewChoice): PreviewLook => (typeof choice === "string" ? choice : choice.look);
-export const choiceName = (choice: PreviewChoice): string => (typeof choice === "string" ? LOOK_NAMES[choice] : choice.name);
+export const choiceName = (choice: PreviewChoice): string => (typeof choice === "string" ? overlayTheme(choice).name : choice.name);
 /**
- * The set a built-in alert from one of the four sets plays from: the look's, or the one an own theme
+ * The set a built-in alert from one of the built-in sets plays from: the look's, or the one an own theme
  * brings. Null when the theme brings a set of the streamer's own: their alerts play as they are.
  */
 export const choiceAlertSet = (choice: PreviewChoice): PreviewLook | null => (typeof choice === "string" ? choice : choice.ownSet ? null : choice.alertSet);
 
-export const isPreviewLook = (value: unknown): value is PreviewLook => typeof value === "string" && (PREVIEW_LOOKS as readonly string[]).includes(value);
+export const isPreviewLook = (value: unknown): value is PreviewLook => typeof value === "string" && isBuiltInOverlayTheme(value);
 
 /**
  * What the Theme control starts on, as an id: a theme of the streamer's own when it is the one in
@@ -153,7 +152,7 @@ export const SAMPLES: readonly Sample[] = [
 
 const LOOK_PREFIX = /^(marquee|clean|neon|cosy)-/;
 
-/** A built-in alert from one of the four sets, from `look`'s set instead ("marquee-follow" in Neon is "neon-follow"). */
+/** A built-in alert from one of the built-in sets, from `look`'s set instead ("marquee-follow" in Neon is "neon-follow"). */
 export const themedAnimation = (id: string, look: PreviewLook): string => (LOOK_PREFIX.test(id) ? id.replace(LOOK_PREFIX, `${look}-`) : id);
 
 let counter = 0;
@@ -199,6 +198,7 @@ export function alertPlayEvent(preview: AlertPreview, animation: string, documen
     test: true,
     tag: null,
     startAtMs: 0,
+    ...(preview.card ? { card: preview.card } : {}),
   };
   return { id: nextId("event"), type: ANIMATION_FEED_EVENTS.play, timestamp: at, source: "overlay", payload };
 }
@@ -260,8 +260,7 @@ export function counterTarget(layout: PlayerLayout, counters: readonly PreviewCo
  * Core fills them in; `bumps` is how many times "Counter +1" was pressed, added to the counter it
  * changes (counterTarget). With no counter on the layout, a sample counter shows in the top right
  * while a counter change is on show. A theme of the streamer's own goes on the stage as the Core
- * publishes it (theme.ts withTheme): its look on every widget, its parts as the state's theme, and its
- * Alerts part on the animation stages.
+ * publishes it (theme.ts withTheme): its look on every widget, and its parts as the state's theme.
  */
 export function previewState(
   layout: PlayerLayout,
@@ -277,10 +276,8 @@ export function previewState(
   const target = counterTarget(layout, counters);
   const look = choiceLook(choice);
   const own = typeof choice === "string" ? null : ownThemeLook(choice);
-  const card = own ? ownAlertCard(own) : null;
   const widgets = layout.widgets.map((w): PlayerStateWidget => {
     const live: Record<string, unknown> = { look };
-    if (card && w.type === "animation-stage") live[OWN_CARD_PROP] = card;
     if (w.type === "counter") {
       const counter = counters?.find((c) => c.id === w.props.counter);
       live.label = counter ? counter.label : typeof w.props.label === "string" ? w.props.label : SAMPLE_COUNTER.label;
@@ -319,8 +316,7 @@ export function previewState(
     if (w.type === SOUNDS_WIDGET && typeof w.props.sample !== "object") live.sample = { name: SAMPLE_SOUND, by: SAMPLE_VIEWER };
     // The editor's own fields never reach a page.
     const { locked: _locked, anchor: _anchor, ...rest } = w;
-    const { [OWN_CARD_PROP]: _card, ...props } = w.props;
-    return { ...rest, props, live };
+    return { ...rest, live };
   });
   if (showSampleCounter && !layout.widgets.some((w) => w.type === "counter")) {
     const { width, height } = layout.canvas;

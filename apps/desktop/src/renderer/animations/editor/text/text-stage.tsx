@@ -117,6 +117,7 @@ export function TextStage({ doc, layer, parent, playhead, variables, backdrop, m
           timers: browserTimers(),
           frames,
           autoplay: false,
+          card: null,
         });
         setBroken(false);
       } catch {

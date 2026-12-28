@@ -265,7 +265,7 @@ export function ImportLookDialog({
     <>
       <span className="small muted grow" id={`${ids}-note`} aria-live="polite">
         {drawn.cant
-          ? "It can't be used: it has to be drawn, and quickly, before it goes near your stream."
+          ? "It can't be used: it has to be drawn once before it goes near your stream."
           : "It takes the place of what is in the editor. Undo brings that back, and your stream doesn't change until you save the theme."}
       </span>
       <Button label="Cancel" variant="ghost" onClick={close} />
@@ -404,7 +404,7 @@ export function HeldLookDialog({
           {!check.ok
             ? "It stays off."
             : drawn.cant
-              ? "It can't be used: it has to be drawn, and quickly, before it goes near your stream."
+              ? "It can't be used: it has to be drawn once before it goes near your stream."
               : inUse === look.home.theme
                 ? "It goes on your stream as soon as you keep it."
                 : `Your stream doesn't change until you use ${themeName}.`}

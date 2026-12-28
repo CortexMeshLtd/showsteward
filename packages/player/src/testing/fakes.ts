@@ -109,7 +109,6 @@ export interface FakeElement {
   readonly type: string;
   placement: Placement | null;
   removed: boolean;
-  readonly textContent: string;
   readonly styles: Map<string, string>;
   readonly classes: Set<string>;
 }
@@ -124,18 +123,11 @@ export function fakeSurface(): Surface & { elements: FakeElement[]; element(id: 
     create(id, type) {
       const styles = new Map<string, string>();
       const classes = new Set<string>();
-      /** The text label's words are in an element of their own. */
-      const parts: { textContent: string }[] = [];
       const element = {
         id,
         type,
         placement: null,
         removed: false,
-        get textContent() {
-          return parts.map((p) => p.textContent).join("");
-        },
-        ownerDocument: { createElement: () => ({ textContent: "" }) },
-        append: (...added: { textContent: string }[]) => void parts.push(...added),
         styles,
         classes,
         style: { setProperty: (name: string, value: string) => void styles.set(name, value) },

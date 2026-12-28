@@ -274,6 +274,7 @@ export async function readThemePageText(text: string): Promise<ThemeFileRead> {
     look: values.look,
     alertSet: values.alertSet,
     parts: values.parts,
+    ...(Object.keys(values.knobs).length > 0 ? { knobs: values.knobs } : {}),
     picture: pictureFacts ? { name: values.picture, format: pictureFacts.format } : null,
     font: fontFacts ? { name: values.font, family: values.fontFamily || fontNameOf(values.font), format: fontFacts.format } : null,
   });
@@ -344,6 +345,7 @@ export function themePageLines(content: Pick<ThemeFileContent, "settings">): str
       font: s.font?.name ?? "",
       fontFamily: s.font && s.font.family !== fontNameOf(s.font.name) ? s.font.family : "",
       parts: s.parts,
+      knobs: s.knobs ?? {},
     },
     themePageRules(),
   );

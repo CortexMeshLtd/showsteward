@@ -48,6 +48,7 @@ import type { Alerts } from "../alerts/index.js";
 import { everyLayout, type Overlay } from "../overlay/index.js";
 import { emptyLook } from "./built-in.js";
 import { lookHash } from "../look-files/index.js";
+import { sampleValues } from "./samples.js";
 import type { Schedule } from "../ports/index.js";
 import type { LookPage, WidgetLooks } from "./widget-looks.js";
 
@@ -87,17 +88,6 @@ export interface LookPreview {
 const EMPTY_ID = "almost-empty";
 /** Looks kept served: what is asked for now, and the drafts just before it. */
 const SERVED = 48;
-
-/** Something to draw where nobody has followed or donated yet, or no counter is picked. */
-const SAMPLES: Readonly<Partial<Record<LookType, Record<string, unknown>>>> = {
-  counter: { label: "Deaths", value: 12 },
-  "latest-follower": { name: "mossy_owl" },
-  "latest-donation": { name: "DeeDeeBricks", amount: "£5.00" },
-};
-const missing = (type: string, props: Readonly<Record<string, unknown>>): boolean => {
-  const value = type === "counter" ? props.value : type === "latest-follower" || type === "latest-donation" ? props.name : 0;
-  return value === undefined || value === null || value === "";
-};
 
 /** A chat box here keeps its lines, and shows them all: they are there to be looked at. */
 const CHAT_HERE = { fadeAfterSeconds: 0, hiddenNames: [] };
@@ -299,7 +289,7 @@ export function createLookPreview(deps: LookPreviewDeps): LookPreview {
       const live = made.live(madeUpAt(item, drawnProps(widget)));
       return { sample: live !== null, live: { ...widget.live, ...(type === NOW_PLAYING_WIDGET ? { at } : {}), ...live, ...test } };
     }
-    const sample = missing(type, drawnProps(widget)) ? SAMPLES[type] : undefined;
+    const sample = sampleValues(type, drawnProps(widget));
     return {
       sample: sample !== undefined && test.name === undefined,
       live: { ...widget.live, ...sample, ...(type === "chat" ? CHAT_HERE : {}), ...test },
@@ -327,10 +317,9 @@ export function createLookPreview(deps: LookPreviewDeps): LookPreview {
       const widget = state.layout.widgets.find((w) => w.id === d.item.key) ?? d.widget;
       const theme = each ? (d.item.theme ?? state.theme) : undefined;
       if (d.type === "alert") {
-        // Not the looks real alerts have: only the one being tried is drawn here. The card in the colours of the theme in use is not another theme's.
-        const { ownCard: _ownCard, ...rest } = widget.live ?? {};
+        // Not the looks real alerts have: only the one being tried is drawn here.
         const live = {
-          ...(d.item.theme ? rest : widget.live),
+          ...widget.live,
           ...(theme && widget.live?.look !== undefined ? { look: theme.look } : {}),
           cardLooks: [],
           ...d.widget.live,
@@ -391,6 +380,7 @@ export function createLookPreview(deps: LookPreviewDeps): LookPreview {
           ...(report?.why ? { why: report.why } : {}),
           ...(report?.file ? { file: report.file } : {}),
           ...(ms === undefined ? {} : { ms }),
+          ...(report?.moves === undefined ? {} : { moves: report.moves }),
           ...(report?.cut === undefined ? {} : { cut: report.cut }),
           ...(report?.blank === undefined ? {} : { blank: report.blank }),
           ...(report?.readyMs === undefined ? {} : { readyMs: report.readyMs }),

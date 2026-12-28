@@ -17,33 +17,35 @@ function setup() {
     ]);
   layout();
   const replay = () => h.root("effects").one("ss-replay") as FakeAnimElement | undefined;
-  return { h, layout, replay };
+  const said = () => h.drawn.of(replay());
+  const video = () => said()!.slots.get("video") as FakeAnimElement;
+  return { h, layout, replay, said, video };
 }
 
 describe("instant replay on the effects stage (O-14)", () => {
   it("wipes in, plays the served clip muted with the Replay tag, lifts alerts in front, then wipes out and puts them back", () => {
-    const { h, layout, replay } = setup();
+    const { h, layout, replay, said, video: clip } = setup();
     h.emit(REPLAY_FEED_EVENTS.play, { id: "p1", asset, durationMs: 20_000 });
     expect(h.root("alerts").find("ss-replay")).toEqual([]);
     const shown = replay()!;
-    expect([shown.dataset.state, shown.dataset.look]).toEqual(["in", "neon"]);
-    const video = shown.one("ss-replay__video") as FakeAnimElement;
+    expect([said()?.now?.classes, said()?.theme?.look]).toEqual([["coming-in"], "neon"]);
+    const video = clip();
     expect([video.src, video.muted, video.paused]).toEqual([`/assets/${asset}`, true, false]);
-    expect(shown.one("ss-replay__tag")?.textContent).toBe("Replay0:00 / 0:20");
+    expect(said()?.now?.texts).toEqual({ at: "0:00", length: "0:20" });
     // An alert during the replay plays in front of it.
     expect(h.root("alerts").style.getPropertyValue("z-index")).toBe("12");
     layout(9); // any change to the overlay places every widget again
     expect(h.root("alerts").style.getPropertyValue("z-index")).toBe("12");
 
     h.timers.advance(REPLAY_WIPE_MS);
-    expect(shown.dataset.state).toBe("play");
+    expect(shown.dataset.state).toBe("on-show");
     video.currentTime = 12.4;
     video.dispatch("timeupdate");
-    expect(shown.one("ss-replay__time")?.textContent).toBe("0:12 / 0:20");
+    expect([said()?.now?.texts.at, said()?.now?.vars["--share"]]).toEqual(["0:12", 0.62]);
 
     // The clip ends: it wipes off to the right, then goes.
     video.dispatch("ended");
-    expect(shown.dataset.state).toBe("out");
+    expect(said()?.now?.classes).toEqual(["going-out"]);
     h.timers.advance(REPLAY_WIPE_MS);
     expect(replay()).toBeUndefined();
     expect(h.root("alerts").style.getPropertyValue("z-index")).toBe("9");
@@ -51,19 +53,19 @@ describe("instant replay on the effects stage (O-14)", () => {
   });
 
   it("leaves at its time if the clip never ends, goes at once on stop, plays sound only when asked, and ignores the alerts stage", () => {
-    const { h, replay } = setup();
+    const { h, replay, video } = setup();
     h.emit(REPLAY_FEED_EVENTS.play, { id: "p1", asset, durationMs: 5_000 });
     h.timers.advance(REPLAY_WIPE_MS + 5_000);
-    expect(replay()?.dataset.state).toBe("out");
+    expect(replay()?.dataset.state).toBe("going-out");
     h.timers.advance(REPLAY_WIPE_MS);
     expect(replay()).toBeUndefined();
 
     h.emit(REPLAY_FEED_EVENTS.play, { id: "p2", asset, durationMs: 30_000, sound: true });
-    expect((replay()!.one("ss-replay__video") as FakeAnimElement).muted).toBe(false);
+    expect(video().muted).toBe(false);
     h.emit(REPLAY_FEED_EVENTS.stop, { id: "someone-else" });
-    expect(replay()?.dataset.state).toBe("in");
+    expect(replay()?.dataset.state).toBe("coming-in");
     h.emit(REPLAY_FEED_EVENTS.stop, { id: "p2" });
-    expect(replay()?.dataset.state).toBe("out");
+    expect(replay()?.dataset.state).toBe("going-out");
     h.timers.advance(REPLAY_WIPE_MS);
     expect(replay()).toBeUndefined();
 
@@ -74,9 +76,9 @@ describe("instant replay on the effects stage (O-14)", () => {
   });
 
   it("goes at once, and says so, when the clip cannot be played; a play cut short is not that", async () => {
-    const { h, replay } = setup();
+    const { h, replay, video } = setup();
     h.emit(REPLAY_FEED_EVENTS.play, { id: "p1", asset, durationMs: 20_000 });
-    (replay()!.one("ss-replay__video") as FakeAnimElement).dispatch("error");
+    video().dispatch("error");
     expect(replay()).toBeUndefined();
     expect(h.reports).toEqual([REPLAY_UNPLAYABLE]);
     expect(h.timers.pending()).toBe(0);

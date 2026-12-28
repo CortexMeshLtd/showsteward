@@ -31,8 +31,8 @@
   width: 320px;
 }
 
-/* The top stays one line: with less room Snapping and Safe area keep only their icons, then Undo and Redo, their names in their tips. */
-@container ol-ed (max-width: 1320px) or (orientation: portrait) {
+/* The top stays one line: with less room Snapping, Safe area and Demo in OBS keep only their icons, then Undo and Redo, their names in their tips. */
+@container ol-ed (max-width: 1360px) or (orientation: portrait) {
   .ol-toolbar .ol-tb-side {
     display: none;
   }
@@ -55,6 +55,13 @@
 
   .gl-pick {
     max-width: 150px;
+  }
+}
+
+/* A portrait 1080p monitor gives the editor 848 px. */
+@container ol-ed (max-width: 900px) {
+  .gl-pick {
+    max-width: 110px;
   }
 }
 
@@ -188,18 +195,6 @@ dialog.gf-dialog > .row.end {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--fs-label);
-}
-
-/* A widget's place in the theme's colours, with its words big enough to read here, whatever size they are on stream. */
-.stage.ovs.gf-picture .ovs-w.gf-box {
-  position: absolute;
-  box-sizing: border-box;
-  min-height: 1.5em;
-  padding: 0 2.5cqw;
-  overflow: hidden;
-  font-size: 5.5cqw;
-  line-height: 1.5;
-  white-space: nowrap;
 }
 
 /* The tick beside the first line of the two. */

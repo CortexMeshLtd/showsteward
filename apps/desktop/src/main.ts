@@ -118,7 +118,8 @@ const background =
  *   SHOWSTEWARD_TEST_CLOSE_AFTER_MS=<n>   close the windows n ms after the dashboard is ready (as the X button does)
  *   SHOWSTEWARD_TEST_OPEN=<route>         also open the Studio at this route (#animations), as the dashboard does
  *   SHOWSTEWARD_DEBUG_EXIT=1              log what keeps the event loop busy at will-quit and quit
- *   SHOWSTEWARD_TEST_LAUNCH=direct        start the Core straight from this process, not via the launcher
+ *   SHOWSTEWARD_TEST_LAUNCHER=<file>      start the Core through this tray helper, as an installed copy does, also when
+ *                                         SHOWSTEWARD_TRAY_HELPER leaves the tray icon out
  *   SHOWSTEWARD_TEST_CONTROL=<socket>     let a test drive the windows over the local socket it listens on (test-control.ts)
  *   SHOWSTEWARD_TEST_FAULTS=<file>        also append each error nobody caught here, for the test to fail on (window/faults.ts)
  *   globalThis.__showstewardSecondCopy = { silent: true }   (set by a test in this process) leave a second
@@ -138,7 +139,7 @@ const testHooks = {
   closeAfterMs: app.isPackaged ? 0 : Number(process.env.SHOWSTEWARD_TEST_CLOSE_AFTER_MS) || 0,
   openStudio: app.isPackaged ? undefined : process.env.SHOWSTEWARD_TEST_OPEN,
   debugExit: !app.isPackaged && process.env.SHOWSTEWARD_DEBUG_EXIT === "1",
-  directLaunch: !app.isPackaged && process.env.SHOWSTEWARD_TEST_LAUNCH === "direct",
+  launcher: app.isPackaged ? undefined : process.env.SHOWSTEWARD_TEST_LAUNCHER || undefined,
   control: app.isPackaged ? undefined : process.env.SHOWSTEWARD_TEST_CONTROL || undefined,
   faultsFile: app.isPackaged ? undefined : process.env.SHOWSTEWARD_TEST_FAULTS || undefined,
   /** Tests never take the owner's keys: hotkeys are recorded, not registered. */
@@ -356,7 +357,7 @@ function findOrStartCore(slow: SlowStart | null): Promise<EnsureCoreResult<CoreC
         execPath: process.execPath,
         args: [coreEntry(), ...testHooks.runMark],
         endpoint,
-        launcher: testHooks.directLaunch ? undefined : trayHelperPath(),
+        launcher: testHooks.launcher ?? trayHelperPath(),
         env: coreEnvironment(process.env, {
           dataRoot,
           appVersion: app.getVersion(),

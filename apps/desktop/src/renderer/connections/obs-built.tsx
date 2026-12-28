@@ -1,7 +1,7 @@
 /**
  * S-05 "Made by ShowSteward" (decision record 20): the scenes ShowSteward built in OBS for an AI assistant
  * (only assistants build so far), and the sources it added to scenes of the streamer's, each with Remove. Read
- * from obsBuilt.get, again whenever OBS's scenes change. Nothing is listed until something is made.
+ * from obsBuilt.get, again whenever OBS's scenes change or the window is come back to. Nothing is listed until something is made.
  *
  * Remove takes away only what ShowSteward made. When it has been changed in OBS since, it asks first,
  * naming each change (lesson 99), and "Remove anyway" never deletes a source of the streamer's.
@@ -52,6 +52,10 @@ export function MadeByShowSteward({ obs, offline }: { obs: ObsWindowState | null
   useEffect(() => {
     if (offline) return;
     void refresh();
+    // A source put into one of these scenes in OBS changes no scene, so it is looked for on coming back from there.
+    const back = (): void => void refresh();
+    window.addEventListener("focus", back);
+    return () => window.removeEventListener("focus", back);
   }, [refresh, scenesKey, offline]);
 
   if (!built || built.rows.length === 0) return null;

@@ -12,7 +12,8 @@ import { failureText } from "../commands/commands-format.js";
 import { SampleAlert, ThemeStage } from "./overlay-preview.js";
 import { builtInLook, SCRATCH_LOOK } from "./own-theme-dialogs.js";
 import { themeFileTypeProblem } from "./own-themes-format.js";
-import { PAGE_STARTS } from "./theme-share-format.js";
+import { ThemeGames, themesShown, useGameShown } from "./theme-games.js";
+import { pageStarts } from "./theme-share-format.js";
 import { DialogBody, FileCard, PageLines, PickCards, useMainButton } from "./theme-share-parts.js";
 
 type Part = "picture" | "font";
@@ -44,7 +45,9 @@ export function MakePageDialog({
   const ids = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState("My first theme");
-  const [start, setStart] = useState(PAGE_STARTS[0]!.key);
+  const [start, setStart] = useState("scratch");
+  const [games, setGames] = useGameShown(settings?.theme);
+  const starts = pageStarts(themesShown(games));
   const [files, setFiles] = useState<Record<Part, PickedFile | null>>({ picture: null, font: null });
   const [problem, setProblem] = useState<{ title: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -72,7 +75,7 @@ export function MakePageDialog({
     if (busy || unnamed) return;
     setBusy(true);
     setProblem(null);
-    const { from } = PAGE_STARTS.find((s) => s.key === start)!;
+    const { from } = starts.find((s) => s.key === start)!;
     setProblem(await onMake({ name: name.trim(), from, picture: files.picture?.path ?? null, font: files.font?.path ?? null }));
     setBusy(false);
   };
@@ -113,6 +116,14 @@ export function MakePageDialog({
           <span className="label" id={`${ids}-from`}>
             Start from
           </span>
+          <ThemeGames
+            value={games}
+            onChange={(game) => {
+              setGames(game);
+              // The one that was picked is no longer on show.
+              if (start !== "scratch") setStart(themesShown(game)[0]!);
+            }}
+          />
           <PickCards
             className="tsh-starts"
             cardClass="tsh-start"
@@ -120,13 +131,13 @@ export function MakePageDialog({
             value={start}
             onPick={setStart}
             onEnter={() => void make()}
-            cards={PAGE_STARTS.map(({ key, from, title }) => ({
+            cards={starts.map(({ key, from, title }) => ({
               key,
               content: (
                 <>
                   <span aria-hidden="true">
                     <ThemeStage look={from.kind === "scratch" ? SCRATCH_LOOK : builtInLook(settings, from.id)} label={title}>
-                      <SampleAlert className="ovs-alert-start" />
+                      <SampleAlert />
                     </ThemeStage>
                   </span>
                   <b>{title}</b>

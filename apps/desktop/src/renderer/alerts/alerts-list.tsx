@@ -18,20 +18,25 @@
  * Variations) moves under the animation's name, so Test and Edit stay in view.
  */
 import { Fragment, useEffect, useState, type ReactElement, type ReactNode } from "react";
-import { alertSummary, type AlertLookState, type AlertRow, type AnimationSet } from "@showsteward/protocol";
-import { ArtThumb, Banner, Button, Icon, MenuButton, PageHeader, Switch, useToaster } from "@showsteward/ui";
+import { alertSummary, type AlertLookState, type AlertRow, type AnimationSet, type LookSummary } from "@showsteward/protocol";
+import { Banner, Button, Icon, MenuButton, PageHeader, Switch, useToaster } from "@showsteward/ui";
+import { artLook } from "../alert-looks/alert-looks-format.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
 import { gameCurrencyName, gameOffWords, type PointsGame } from "../points/points-format.js";
 import { LookSuggestionNotices } from "../widget-looks/look-suggestion-notice.js";
 import { suggestionRoute } from "../widget-looks/suggestion-format.js";
-import { artTone, groupAlerts, variationsCell, type AlertTypeInfoMessage, type AnimationOption } from "./alerts-format.js";
+import { AlertArt } from "./alert-art.js";
+import { groupAlerts, variationsCell, type AlertTypeInfoMessage, type AnimationOption } from "./alerts-format.js";
 import { useEditTheme } from "../overlays/edit-theme.js";
+import type { PreviewedLook } from "../overlays/look-preview.js";
 import type { EditorAt, EditorTab } from "../overlays/look-routes.js";
 import { typePlace } from "../overlays/theme-places.js";
 import { openInStudio } from "./edit-in-studio.js";
 import type { AlertsLoad, AlertsReady } from "./alerts-view.js";
 import { SoundsAlertGroup } from "../sounds/sounds-links.js";
+
+const NO_LOOKS: readonly LookSummary[] = [];
 
 /** The row's name as S-09 shows it: the type's label ("Cheer") for an alert named after its type. */
 export const alertLabel = (row: Pick<AlertRow, "name">, info: AlertTypeInfoMessage | undefined): string =>
@@ -65,6 +70,7 @@ function AlertRowView({
   reload,
   game,
   onHtml,
+  look,
 }: {
   row: AlertRow;
   data: AlertsReady;
@@ -72,6 +78,8 @@ function AlertRowView({
   game: GameWords | null;
   /** Opens the HTML that is just for this alert; null without any. */
   onHtml: (() => void) | null;
+  /** HTML of the streamer's own that it has on stream. */
+  look: PreviewedLook;
 }): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
@@ -158,7 +166,7 @@ function AlertRowView({
       <td>
         {row.animation ? (
           <div className="row">
-            <ArtThumb icon={info?.icon ?? "film"} tone={artTone(animation, row.type)} />
+            <AlertArt animation={animation} alert={row.type} look={look} icon={info?.icon ?? "film"} />
             <div className="col alerts-anim-cell">
               <span className="small">{row.animation.name}</span>
               {ownLook}
@@ -195,6 +203,7 @@ export function AlertsListView({ state, reload }: { state: AlertsLoad; reload: (
   const points = useTopic("points.state");
   const games = useTopic("games.state");
   const looks = useTopic("alertLooks.state");
+  const html = useTopic("widgetLooks.state")?.looks ?? NO_LOOKS;
   const [edit, editDialog] = useEditTheme();
   const editAlerts = (at: EditorAt, tab: EditorTab | null = null): void => (looks ? edit(looks.theme, at, tab) : undefined);
   const gameWords = (type: AlertRow["type"]): GameWords | null => {
@@ -310,6 +319,10 @@ export function AlertsListView({ state, reload }: { state: AlertsLoad; reload: (
                   data={ready}
                   reload={reload}
                   game={gameWords(row.type)}
+                  look={artLook(
+                    html,
+                    looks?.alerts.find((a) => a.id === row.id),
+                  )}
                   onHtml={hasOwnHtml(looks, row.id) ? () => editAlerts({ kind: "alert", alert: row.id, variation: null }, "html") : null}
                 />
               ))}

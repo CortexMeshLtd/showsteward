@@ -3,9 +3,10 @@ import {
   BUILT_IN_ACCENTS,
   builtInThemeParts,
   coloursInTheme,
+  drawnTheme,
   freeThemeName,
   OVERLAY_THEME_IDS,
-  ownThemeCssVars,
+  OWN_THEME_FONTS,
   ownThemePartsSchema,
   ownThemeSchema,
   playerThemeSchema,
@@ -13,10 +14,13 @@ import {
   scratchThemeParts,
   themeFileName,
   themeFileSettingsSchema,
+  THEME_FONTS,
+  themeStyle,
+  type OverlayThemeId,
   type OwnTheme,
+  type OwnThemePart,
+  type PlayerOwnLook,
 } from "./index.js";
-
-const units = { px: (n: number) => `${n}px`, asset: (id: string) => `/assets/${id}` };
 
 const theme = (over: Partial<OwnTheme> = {}): OwnTheme => ({
   id: "own-t1",
@@ -77,26 +81,57 @@ describe("themes of your own: settings", () => {
     ).toBe(false);
   });
 
-  it("draws each part from custom properties, the page's and the window's alike", () => {
+  it("reach a widget's CSS as the values every theme is drawn with, its own settings among them", () => {
     const parts = builtInThemeParts("cosy");
     parts.alerts = { ...parts.alerts, fill: "picture", fit: "tile", font: "own", borderWidth: 4, borderColour: "#23461A", shadow: "hard", size: 110 };
     parts.chat = { ...parts.chat, fill: "none", shadow: "soft" };
-    const vars = ownThemeCssVars({ parts, picture: "abc.png", font: { asset: "f1.ttf", family: "BlockyCraft" } }, units);
-    expect(vars).toMatchObject({
-      "--ss-own-alerts-bg": 'url("/assets/abc.png") 0 0 / auto repeat, #fff4ea',
-      "--ss-own-alerts-border": "4px solid #23461a",
-      "--ss-own-alerts-shadow": "12px 12px 0 #00000073",
-      "--ss-own-alerts-scale": "1.1",
-      "--ss-own-chat-bg": "none",
-      "--ss-own-chat-shadow": "none",
-      "--ss-own-np-bg": "#fff4ea",
+    const style = (own: PlayerOwnLook, part: OwnThemePart) =>
+      themeStyle(drawnTheme({ look: "cosy", accent: null, font: "theme", own }), { part, size: null, align: "left" }, (id) => `/assets/${id}`);
+    const own = { parts, picture: "abc.png", font: { asset: "f1.ttf", family: "BlockyCraft" }, knobs: { edge: "#23461A", sparkle: 3 } };
+    expect(style(own, "alerts")).toMatchObject({
+      "--ss-card": 'url("/assets/abc.png") 0 0 / auto repeat, #fff4ea',
+      "--ss-border": "4px solid #23461a",
+      // Cosy's own hard shadow, in the colour its edge has been given.
+      "--ss-shadow": "0 7px 0 var(--ss-x-edge)",
+      "--ss-size": "1.1",
+      "--ss-text-shadow": "none",
+      "--ss-x-edge": "#23461a",
+      // Not set, so as Cosy has it. One Cosy hasn't got goes nowhere.
+      "--ss-x-track": "#f3ddcb",
     });
-    expect(vars["--ss-own-alerts-font"]).toMatch(/^"ss-font-f1\.ttf", /);
+    expect(style(own, "alerts")).not.toHaveProperty("--ss-x-sparkle");
+    expect(style(own, "alerts")["--ss-font"]).toMatch(/^"ss-font-f1\.ttf", /);
     // With no card behind the words, the shadow falls on the words.
-    expect(vars["--ss-own-chat-text-shadow"]).toBe("0 4px 10px #000000e6, 0 0 31px #00000099");
-    expect(vars["--ss-own-alerts-text-shadow"]).toBe("none");
+    expect(style(own, "chat")).toMatchObject({ "--ss-card": "none", "--ss-shadow": "none", "--ss-text-shadow": "0 4px 10px #000000e6, 0 0 31px #00000099" });
+    expect(style(own, "now-playing")["--ss-card"]).toBe("#fff4ea");
     // A picture that has gone draws the part's colour.
-    expect(ownThemeCssVars({ parts, picture: null, font: null }, units)["--ss-own-alerts-bg"]).toBe("#fff4ea");
+    expect(style({ parts, picture: null, font: null }, "alerts")["--ss-card"]).toBe("#fff4ea");
+  });
+
+  it("draw a widget's words as large as the theme has them, a widget's own size as a share of that, and plain words just as large as they are set", () => {
+    const size = (look: OverlayThemeId, more: { part?: OwnThemePart; size?: number; exact?: true } = {}) =>
+      themeStyle(drawnTheme({ look, accent: null, font: "theme" }), { part: "widgets", size: null, align: "left", ...more }, null)["--ss-size"];
+    expect([size("marquee"), size("marquee", { part: "now-playing" }), size("marquee", { part: "alerts" }), size("pit-board")]).toEqual([
+      "0.7",
+      "0.62",
+      "1",
+      "1",
+    ]);
+    expect([size("marquee", { size: 1.5 }), size("pit-board", { size: 1.5 }), size("marquee", { size: 1.25, exact: true })]).toEqual(["1.05", "1.5", "1.25"]);
+  });
+
+  it("have a smaller shadow behind a widget's card than behind an alert's, which is far bigger", () => {
+    const shadow = (part: OwnThemePart) =>
+      themeStyle(drawnTheme({ look: "cosy", accent: null, font: "theme" }), { part, size: null, align: "left" }, null)["--ss-shadow"];
+    expect([shadow("widgets"), shadow("alerts")]).toEqual([
+      "0 4px 0 var(--ss-x-edge), 0 6px 12px #32190f47",
+      "0 11px 0 var(--ss-x-edge), 0 27px 46px #32190f47",
+    ]);
+  });
+
+  it("have every font a theme is drawn in to choose from", () => {
+    const own = OWN_THEME_FONTS.filter((f) => !["system", "rounded", "condensed", "typewriter", "own"].includes(f));
+    expect(THEME_FONTS.map((f) => f.id)).toEqual(own);
   });
 
   it("lists the theme's colours once each, names files and free names, and resolves the theme in use", () => {

@@ -293,6 +293,7 @@ const gameInspectionShape = z.discriminatedUnion("ok", [
         look: foundTheme.look,
         /** Null for a built-in theme. */
         parts: foundTheme.parts.nullable(),
+        knobs: foundTheme.knobs,
         font: z.object({ family: text(120) }).nullable(),
         /** The theme's HTML, and its HTML for one widget, each checked by itself. None is added unless it is named. */
         looks: z.array(arrivedLookSchema).max(GAME_FILE_LIMITS.looks),

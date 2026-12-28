@@ -1,25 +1,14 @@
 /**
- * Puts a theme on the theme page (S-O50). Its five parts are drawn as the overlay draws them
- * (ownThemeCssVars in the protocol and page/player.css; sizes are pixels on a 1920 × 1080 stream), and
- * the room round them takes its colours, corners, borders, shadow, picture and fonts from the same
- * values: the page has none of its own.
+ * The room round the telly on the theme page (S-O50): its colours, corners, borders, shadow, picture and fonts come from the
+ * theme's values, and the page has none of its own. What is on the telly is drawn as on stream (widget-looks.ts).
  */
-import type { OwnThemeFont, OwnThemePart, OwnThemePartStyle } from "@showsteward/protocol";
+import { ownFontStack, type OwnThemeFont, type OwnThemePartStyle, type PlayerOwnLook } from "@showsteward/protocol";
 import type { ThemePageValues } from "@showsteward/protocol/theme-page";
 import { contrast, ink, mix } from "./colours.js";
 
-/** Each part's class in theme-page.css. */
-export const PART_CLASS: Readonly<Record<OwnThemePart, string>> = { alerts: "alerts", chat: "chat", "now-playing": "np", widgets: "widgets", tags: "tags" };
-
-export const FONT_STACK: Readonly<Record<OwnThemeFont, string>> = {
-  nunito: '"page-nunito", "Nunito", "Segoe UI", sans-serif',
-  bungee: '"page-bungee", "Bungee", "Segoe UI", sans-serif',
-  system: 'system-ui, "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif',
-  rounded: 'ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", "page-nunito", "Nunito", sans-serif',
-  condensed: '"Bahnschrift SemiCondensed", "Bahnschrift Condensed", "Avenir Next Condensed", "Arial Narrow", "Roboto Condensed", sans-serif',
-  typewriter: '"American Typewriter", "Courier Prime", "Courier New", ui-monospace, monospace',
-  own: '"theme-own", "page-nunito", "Nunito", "Segoe UI", sans-serif',
-};
+/** The theme's own font file, whatever it is called, is the one in this file. */
+const OWN_FONT: PlayerOwnLook["font"] = { asset: "own", family: "own" };
+export const fontStack = (font: OwnThemeFont): string => ownFontStack(font, OWN_FONT);
 
 /** A part's plain colour: the top of its gradient, or its background colour. */
 export const solid = (s: OwnThemePartStyle): string => (s.fill === "gradient" ? s.top : s.colour);
@@ -34,38 +23,6 @@ export function coloursIn(parts: ThemePageValues["parts"]): string[] {
     if (s.fill === "gradient") out.add(s.top).add(s.bottom);
   }
   return [...new Set([...out].map((c) => c.toLowerCase()))];
-}
-
-function partVars(s: OwnThemePartStyle, picture: string, u = (n: number): string => `calc(${n} * var(--u))`): Record<string, string> {
-  const glow = s.borderWidth > 0 ? s.borderColour : s.accent;
-  const boxed = s.fill !== "none";
-  const boxShadow = { none: "none", soft: `0 ${u(8)} ${u(30)} #00000073`, glow: `0 0 ${u(46)} ${glow}99`, hard: `${u(12)} ${u(12)} 0 #00000073` };
-  // With no card behind the words, the shadow falls on the words themselves.
-  const wordShadow = {
-    none: "none",
-    soft: `0 ${u(4)} ${u(10)} #000000e6, 0 0 ${u(31)} #00000099`,
-    glow: `0 0 ${u(19)} ${glow}`,
-    hard: `${u(4)} ${u(4)} 0 #000000b3`,
-  };
-  const background = {
-    none: "none",
-    colour: s.colour,
-    gradient: `linear-gradient(180deg, ${s.top}, ${s.bottom})`,
-    picture: !picture ? s.colour : `url("${picture}") ${s.fit === "tile" ? "0 0 / auto repeat" : "center / cover no-repeat"}, ${s.colour}`,
-  };
-  return {
-    fg: s.text,
-    ac: s.accent,
-    font: FONT_STACK[s.font],
-    scale: String(s.size / 100),
-    r: String(s.corners),
-    bw: String(s.borderWidth),
-    bc: s.borderColour,
-    sh: boxed ? boxShadow[s.shadow] : "none",
-    tsh: boxed ? "none" : wordShadow[s.shadow],
-    op: String(s.opacity / 100),
-    bg: background[s.fill],
-  };
 }
 
 function roomVars({ alerts: a, chat, widgets: w, tags, "now-playing": np }: ThemePageValues["parts"], picture: string): Record<string, string> {
@@ -96,9 +53,9 @@ function roomVars({ alerts: a, chat, widgets: w, tags, "now-playing": np }: Them
     "ac2-ink": ink(second, paper, a.text),
     tagline: tags.borderWidth > 0 ? tags.borderColour : solid(tags),
     tr: String(Math.min(tags.corners, 60)),
-    sign: FONT_STACK[a.font],
+    sign: fontStack(a.font),
     signw: "800",
-    body: FONT_STACK[chat.font],
+    body: fontStack(chat.font),
     mono: '"Cascadia Mono", Consolas, "SF Mono", Menlo, monospace',
     focus: ink(wall),
     focus2: ink(ink(wall)),
@@ -127,37 +84,8 @@ const setAll = (style: CSSStyleDeclaration, vars: Record<string, string>): void 
   for (const [name, value] of Object.entries(vars)) style.setProperty(`--${name}`, value);
 };
 
-/** What a widget's own look is told of the theme, as the overlay tells it (LOOK_STYLE_VARS; ../looks/frames.ts). */
-export function lookStyleOf(s: OwnThemePartStyle): Record<string, string> {
-  const share = Math.round((s.opacity / 100) * 255)
-    .toString(16)
-    .padStart(2, "0");
-  const { sh, tsh } = partVars(s, "", (n) => `${n}px`);
-  // A picture is never a look's to have: the part's plain colour stands in.
-  const card = { none: "none", colour: s.colour, picture: s.colour, gradient: `linear-gradient(180deg, ${s.top}, ${s.bottom})` }[s.fill];
-  return {
-    "--ss-accent": s.accent,
-    "--ss-font": FONT_STACK[s.font],
-    "--ss-card": card.replace(/#[0-9a-f]{6}\b/gi, (hex) => hex + share),
-    "--ss-card-text": s.text,
-    "--ss-size": String(s.size / 100),
-    "--ss-align": "left",
-    "--ss-border": s.borderWidth > 0 ? `${s.borderWidth}px solid ${s.borderColour}` : "0 solid transparent",
-    "--ss-corners": `${s.corners}px`,
-    "--ss-shadow": sh!,
-    "--ss-text-shadow": tsh!,
-  };
-}
-
-/** One rule for each part, in the page's own style sheet. */
-export function createLook(sheet: CSSStyleSheet, root: HTMLElement, keys: readonly HTMLElement[]): (values: ThemePageValues, picture: string) => void {
-  const rules = {} as Record<OwnThemePart, CSSStyleDeclaration>;
-  for (const [part, name] of Object.entries(PART_CLASS) as [OwnThemePart, string][]) {
-    const at = sheet.insertRule(`.k-${name} {}`, sheet.cssRules.length);
-    rules[part] = (sheet.cssRules[at] as CSSStyleRule).style;
-  }
+export function createLook(root: HTMLElement, keys: readonly HTMLElement[]): (values: ThemePageValues, picture: string) => void {
   return ({ parts }, picture) => {
-    for (const part of Object.keys(rules) as OwnThemePart[]) setAll(rules[part], partVars(parts[part], picture));
     const room = roomVars(parts, picture);
     setAll(root.style, room);
     [parts.alerts, parts.chat, parts["now-playing"], parts.widgets].forEach((s, i) => {

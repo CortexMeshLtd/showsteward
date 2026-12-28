@@ -7,7 +7,9 @@
  * clock (wheelAt), so a page that reloads mid-spin draws the same turn, and every page that shows it
  * lands on the same slice at the same moment.
  *
- * - Slices are sized by shares, coloured with the look's colours turn about with a dark one.
+ * - The turning wheel is made here, as it is worked out from the shares and turned on every frame: it goes into the
+ *   theme's HTML at <slot name="wheel">, which says what is round it, and gives it its colours (--wheel-*, page-kinds.ts).
+ * - Slices are sized by shares, coloured with the theme's three colours turn about with a dark one.
  * - Up to WHEEL_LIMITS.labelled choices have their words on the wheel; with more, plain slices,
  *   and the card under the wheel says what it landed on.
  * - Animation frames only while it turns; none while it waits to turn, has landed or has gone.
@@ -32,8 +34,8 @@ import {
   type WheelOnStream,
   type WheelPhase,
 } from "@showsteward/protocol";
-import { el, testTag } from "./live-card.js";
-import { applyLook, parseLook, type OverlayLook } from "./look.js";
+import type { LookNow } from "../looks/look-now.js";
+import { parseLook, type OverlayLook } from "./look.js";
 import type { RawProps, WidgetContext, WidgetDefinition } from "./types.js";
 
 export interface WheelProps {
@@ -54,7 +56,7 @@ export function parseWheelProps(raw: RawProps): Result<WheelProps> {
 }
 
 /**
- * Each slice's colour: 0, 1 or 2 (the look's three colours) on every other slice, "dark" between.
+ * Each slice's colour: 0, 1 or 2 (the theme's three colours) on every other slice, "dark" between.
  * With an odd count the last and the first slices meet, so the last never takes the first's colour.
  */
 export function wheelTones(count: number): (0 | 1 | 2 | "dark")[] {
@@ -63,7 +65,7 @@ export function wheelTones(count: number): (0 | 1 | 2 | "dark")[] {
   return tones;
 }
 
-const TONE_COLOUR = { 0: "var(--ss-wheel-c0)", 1: "var(--ss-wheel-c1)", 2: "var(--ss-wheel-c2)", dark: "var(--ss-wheel-dark)" } as const;
+const TONE_COLOUR = { 0: "var(--wheel-first)", 1: "var(--wheel-second)", 2: "var(--wheel-third)", dark: "var(--wheel-between)" } as const;
 
 /** The conic gradient's stops, for player.css's `conic-gradient(var(--ss-wheel-slices))`. */
 export function wheelGradient(shares: readonly number[]): string {
@@ -84,17 +86,67 @@ const PHASE_ENDS = {
 
 interface Shown {
   readonly spin: WheelOnStream;
-  readonly stage: HTMLElement;
   readonly face: HTMLElement;
-  readonly result: HTMLElement;
+  /** It came in here: it hadn't started to turn when it got to this page. */
+  readonly came: boolean;
+  /** One more for each, so what the theme animates starts again. */
+  readonly run: number;
   phase: WheelPhase | "going";
+  landed: boolean;
+}
+
+/** The wheel itself, with its words on it. */
+function buildFace(doc: Document, spin: WheelOnStream): HTMLElement {
+  const make = (tag: string, className: string): HTMLElement => {
+    const made = doc.createElement(tag);
+    made.className = className;
+    return made;
+  };
+  const shares = spin.choices.map((c) => c.shares);
+  const face = make("div", "ss-wheel__face");
+  face.style.setProperty("--ss-wheel-slices", wheelGradient(shares));
+  // Where it stops, for reduced motion (reduced-motion.css): the wheel waits there and does not turn.
+  face.style.setProperty("--ss-wheel-end", `${round(wheelTurn(spin) % 360)}deg`);
+  if (spin.choices.length > WHEEL_LIMITS.labelled) return face;
+  if (spin.choices.length <= WHEEL_FEW) face.dataset.few = "";
+  const tones = wheelTones(shares.length);
+  const slices = wheelSlices(shares);
+  spin.choices.forEach((choice, i) => {
+    const slice = slices[i];
+    if (!slice) return;
+    const label = make("span", "ss-wheel__label");
+    label.dataset.tone = String(tones[i]);
+    // The words run out from the middle along the slice: 0deg in CSS points right, the top is -90deg.
+    label.style.setProperty("--ss-wheel-at", `${round((slice.start + slice.end) / 2 - 90)}deg`);
+    const words = make("span", "ss-wheel__words");
+    words.textContent = choice.label;
+    label.append(words);
+    face.append(label);
+  });
+  return face;
+}
+
+function wheelNow({ spin, came, run, phase, landed }: Shown): LookNow {
+  return {
+    texts: {
+      // A giveaway's names (O-33) say what the result is; the wheel's title there is the prize.
+      label: spin.names === true ? "Giveaway winner" : spin.by === null ? spin.wheel : `${spin.by} spun`,
+      result: landed ? (spin.choices[spin.landed]?.label ?? "") : "",
+      test: spin.test ? "Test" : "",
+    },
+    vars: {},
+    // Comes in only when it is on its way in, not on a page that reloads mid-spin.
+    classes: [...(came ? ["coming"] : []), ...(phase === "spinning" || phase === "going" ? [phase] : []), ...(landed ? ["landed"] : [])],
+    newness: null,
+    size: null,
+    align: "center",
+    start: { run, vars: {} },
+  };
 }
 
 function mountWheel(ctx: WidgetContext, first: WheelProps) {
-  const doc = ctx.element.ownerDocument;
-  const root = ctx.element;
-  root.classList.add("ss-wheel");
   let shown: Shown | null = null;
+  let runs = 0;
   let stopFrames: (() => void) | null = null;
   let cancelLater: (() => void) | null = null;
   /** The phase whose end the timer waits for. */
@@ -108,48 +160,12 @@ function mountWheel(ctx: WidgetContext, first: WheelProps) {
     timerFor = null;
   };
 
-  const build = (spin: WheelOnStream): Shown => {
-    const stage = el(doc, "div", "ss-wheel__stage");
-    const disc = el(doc, "div", "ss-wheel__disc");
-    const face = el(doc, "div", "ss-wheel__face");
-    face.style.setProperty("--ss-wheel-slices", wheelGradient(spin.choices.map((c) => c.shares)));
-    // Where it stops, for reduced motion (reduced-motion.css): the wheel waits there and does not turn.
-    face.style.setProperty("--ss-wheel-end", `${round(wheelTurn(spin) % 360)}deg`);
-    if (spin.choices.length <= WHEEL_LIMITS.labelled) {
-      if (spin.choices.length <= WHEEL_FEW) face.dataset.few = "";
-      const tones = wheelTones(spin.choices.length);
-      const slices = wheelSlices(spin.choices.map((c) => c.shares));
-      spin.choices.forEach((choice, i) => {
-        const slice = slices[i];
-        if (!slice) return;
-        const label = el(doc, "span", "ss-wheel__label");
-        label.dataset.tone = String(tones[i]);
-        // The words run out from the middle along the slice: 0deg in CSS points right, the top is -90deg.
-        label.style.setProperty("--ss-wheel-at", `${round((slice.start + slice.end) / 2 - 90)}deg`);
-        label.append(el(doc, "span", "ss-wheel__words", choice.label));
-        face.append(label);
-      });
-    }
-    disc.append(face, el(doc, "i", "ss-wheel__pointer"), el(doc, "i", "ss-wheel__hub"));
-
-    const result = el(doc, "div", "ss-card ss-wheel__result");
-    const by = el(doc, "div", "ss-card__label ss-wheel__by");
-    // A giveaway's names (O-33) say what the result is; the wheel's title there is the prize.
-    const who = spin.names === true ? "Giveaway winner" : spin.by === null ? spin.wheel : `${spin.by} spun`;
-    by.append(el(doc, "span", "ss-wheel__who", who));
-    if (spin.test) by.append(testTag(doc));
-    const landed = el(doc, "b", "ss-wheel__landed", spin.choices[spin.landed]?.label ?? "");
-    result.append(by, landed);
-    result.hidden = true;
-    stage.append(disc, result);
-    return { spin, stage, face, result, phase: "coming" };
-  };
-
-  const draw = (s: Shown, phase: WheelPhase, turn: number): void => {
-    s.face.style.setProperty("--ss-wheel-turn", `${round(turn)}deg`);
+  const enter = (s: Shown, phase: Shown["phase"]): void => {
+    if (s.phase === phase && s.face.dataset.phase === phase) return;
     s.phase = phase;
-    s.stage.dataset.phase = phase;
-    s.result.hidden = phase !== "landed";
+    if (phase === "landed") s.landed = true;
+    s.face.dataset.phase = phase;
+    ctx.listsChanged();
   };
 
   /** Plays the wheel out, then takes it away. */
@@ -157,13 +173,12 @@ function mountWheel(ctx: WidgetContext, first: WheelProps) {
     const s = shown;
     if (!s || s.phase === "going") return;
     stopClock();
-    s.phase = "going";
-    s.stage.dataset.phase = "going";
-    s.stage.classList.add("is-going");
+    enter(s, "going");
     cancelLater = ctx.later(() => {
       cancelLater = null;
-      s.stage.remove();
-      if (shown === s) shown = null;
+      shown = null;
+      ctx.slot("wheel", null);
+      ctx.listsChanged();
     }, WHEEL_TIMES.outMs);
   };
 
@@ -177,7 +192,8 @@ function mountWheel(ctx: WidgetContext, first: WheelProps) {
     const now = ctx.now();
     const at = wheelAt(s.spin, now);
     if (at.phase === "gone") return leave();
-    draw(s, at.phase, at.turn);
+    s.face.style.setProperty("--ss-wheel-turn", `${round(at.turn)}deg`);
+    enter(s, at.phase);
     if (at.phase === "spinning") stopFrames ??= ctx.frames(tick);
     else {
       stopFrames?.();
@@ -196,32 +212,25 @@ function mountWheel(ctx: WidgetContext, first: WheelProps) {
     );
   };
 
-  const show = (p: WheelProps): void => {
-    applyLook(root, p.look);
-    const spin = p.spin;
-    // The same spin again (a new look, another published state): it carries on where it is.
+  const update = ({ spin }: WheelProps): void => {
+    // The same spin again (another published state): it carries on where it is.
     if (shown && spin?.id === shown.spin.id) return;
     if (spin === null) return leave();
     // A new spin: the old one goes at once, without playing out.
     stopClock();
-    shown?.stage.remove();
     shown = null;
     const at = wheelAt(spin, ctx.now());
-    if (at.phase === "gone") return;
-    shown = build(spin);
-    // Comes in (player.css) only when it is on its way in, not on a page that reloads mid-spin.
-    if (at.phase === "coming") shown.stage.classList.add("is-coming");
-    root.append(shown.stage);
+    if (at.phase === "gone") return ctx.slot("wheel", null);
+    shown = { spin, face: buildFace(ctx.element.ownerDocument, spin), came: at.phase === "coming", run: ++runs, phase: at.phase, landed: false };
+    ctx.slot("wheel", shown.face);
     tick();
   };
 
-  show(first);
+  update(first);
   return {
-    update: show,
+    update,
     busy: () => shown !== null,
-    unmount() {
-      stopClock();
-    },
+    shows: () => shown && wheelNow(shown),
   };
 }
 

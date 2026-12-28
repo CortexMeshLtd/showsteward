@@ -539,6 +539,7 @@ describe("alerts: test, preview, sound and sets", () => {
       durationMs: 6000,
       sound: { asset: chime.asset, volume: 0.7 }, // Marquee · Follow brings its Soft chime (S-09)
       variation: null,
+      card: { alert: "follow", variation: null, values: { user: "mossy_owl" } },
     });
     await alerts.save({ id: STARTER_ALERT_IDS.cheer, sound: { source: "none" } });
     engine.handle(cheer(10));

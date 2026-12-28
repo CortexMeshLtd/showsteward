@@ -11,7 +11,7 @@ import { failureText } from "../commands/commands-format.js";
 import { ExportedDialog } from "./exported-dialog.js";
 import { inTheFile, nameOnlyWords, pictureBoxes, themeTickWords } from "./game-files-format.js";
 import { nameCounters } from "./layout-format.js";
-import { ThemeStage, type ThemeLook } from "./overlay-preview.js";
+import { Themed, ThemeStage, type ThemeLook } from "./overlay-preview.js";
 import { builtInLook, ownLook } from "./own-theme-dialogs.js";
 import type { ThemeData } from "./own-themes-data.js";
 import { DialogBody, useMainButton } from "./theme-share-parts.js";
@@ -236,19 +236,22 @@ function ExportDialog({
   );
 }
 
-/** A layout drawn small in the game's theme: a box for each widget, where it is, but never so low that its words are cut off. */
+/** A card with one line of words, on a stream 1080 high. */
+const CARD_ROOM = 170;
+
+/** A layout drawn small in the game's theme: a text card for each widget, where it is, but never so low that its words are cut off. */
 function LayoutPicture({ name, layout, look }: { name: string; layout: PlayerLayout; look: ThemeLook }): ReactElement {
   return (
     <figure>
-      <ThemeStage look={look} label={`${name}, drawn small`} className="gf-picture">
+      <ThemeStage look={look} label={`${name}, drawn small`}>
         {pictureBoxes(layout).map(({ id, words, left, top, width, height }) => (
-          <span
+          <Themed
             key={id}
-            className="ovs-w gf-box"
-            style={{ left: `${left}%`, top: `min(${top}%, 100% - 9cqw)`, width: `${width}%`, ...(height === null ? {} : { height: `${height}%` }) }}
-          >
-            {words}
-          </span>
+            kind="text-label"
+            box={[left * 19.2, Math.min(top * 10.8, 1080 - CARD_ROOM), width * 19.2, Math.max((height ?? 0) * 10.8, CARD_ROOM)]}
+            scale={2.2}
+            now={{ texts: { label: "", text: words }, classes: ["on-card"] }}
+          />
         ))}
       </ThemeStage>
       <figcaption title={name}>{name}</figcaption>

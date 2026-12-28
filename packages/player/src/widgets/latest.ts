@@ -15,8 +15,8 @@
  *   look     "marquee" (default), "clean", "neon" or "cosy"
  */
 import { fail, ok, type Result } from "@showsteward/protocol";
-import { buildCard, parseCardProps, type CardProps } from "./card.js";
-import type { RawProps, WidgetContext, WidgetDefinition } from "./types.js";
+import { parseCardProps, type CardProps } from "./card.js";
+import { settingsOnly, type RawProps, type WidgetDefinition } from "./types.js";
 
 export interface LatestProps extends CardProps {
   readonly name: string | null;
@@ -39,46 +39,14 @@ function parseLatestProps(raw: RawProps, label: string): Result<LatestProps> {
   });
 }
 
-function mountLatest(ctx: WidgetContext, first: LatestProps, kind: "follower" | "donation") {
-  const doc = ctx.element.ownerDocument;
-  const parts = buildCard(ctx.element, `latest-${kind}`);
-  const name = doc.createElement("span");
-  name.className = "ss-latest__name";
-  const sep = doc.createElement("span");
-  sep.className = "ss-latest__sep";
-  sep.textContent = " · ";
-  const amount = doc.createElement("span");
-  amount.className = "ss-latest__amount";
-  parts.body.append(name, sep, amount);
-  let shown: string | null = null;
-  let flip = false;
-
-  const show = (p: LatestProps) => {
-    parts.show(p);
-    parts.card.hidden = p.name === null;
-    name.textContent = p.name ?? "";
-    amount.textContent = p.amount ?? "";
-    sep.hidden = amount.hidden = p.amount === null;
-    // A new one (not the first shown after a load) gets the highlight; two names, so one right after another starts it again.
-    const key = p.name === null ? null : `${p.name}\n${p.amount ?? ""}`;
-    if (key !== null && shown !== null && key !== shown) {
-      flip = !flip;
-      parts.card.dataset.fresh = flip ? "a" : "b";
-    }
-    shown = key;
-  };
-  show(first);
-  return { update: show };
-}
-
 export const latestFollower: WidgetDefinition<LatestProps> = {
   type: "latest-follower",
   props: (raw) => parseLatestProps(raw, "Latest follower"),
-  mount: (ctx, props) => mountLatest(ctx, props, "follower"),
+  mount: settingsOnly,
 };
 
 export const latestDonation: WidgetDefinition<LatestProps> = {
   type: "latest-donation",
   props: (raw) => parseLatestProps(raw, "Latest donation"),
-  mount: (ctx, props) => mountLatest(ctx, props, "donation"),
+  mount: settingsOnly,
 };

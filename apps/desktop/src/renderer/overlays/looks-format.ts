@@ -11,13 +11,16 @@ import {
   LOOK_FILE_NAME,
   LOOK_LIMITS,
   LOOK_STEPS_MOST,
+  lookDrops,
   lookKindOf,
   type Asset,
   type LookAuthor,
+  type LookCause,
   type LookChatLine,
   type LookChatLineId,
   type LookFault,
   type LookFields,
+  type LookMoves,
   type LookPreviewState,
   type LookProblem,
   type LookStepId,
@@ -296,21 +299,44 @@ export interface CheckRow {
   readonly text: string;
 }
 
-/** `ms`: how long one change takes to draw; undefined while it isn't known. */
-export function drawRow(ms: number | undefined, failed: string | null = null): CheckRow {
+const CAUSES: Readonly<Record<LookCause, (on: string) => string>> = {
+  blur: (on) => `the blur on ${on}`,
+  filter: (on) => `the filter on ${on}`,
+  backdrop: (on) => `the backdrop-filter on ${on}`,
+  shadow: (on) => `the shadow on ${on}`,
+  moves: (on) => `how ${on} moves, as only transform and opacity are quick`,
+};
+/** What drops frames while it moves, and what is likely to blame; null when nothing does, or it isn't known. */
+export function dropsRow(moves: LookMoves | undefined): CheckRow | null {
+  if (!moves || !lookDrops(moves)) return null;
+  const rate = `${Math.round(moves.fps)} frames a second on this PC, and ${Math.round(moves.still)} while it stands still`;
+  return {
+    tone: "warn",
+    title: "This drops frames while it moves",
+    text: moves.cause
+      ? `${rate}. The likely cause is ${CAUSES[moves.cause.what](moves.cause.on)}`
+      : `${rate}. A smaller blur, or less that moves at once, would help`,
+  };
+}
+
+/** `ms`: how long one change takes to draw; undefined while it isn't known. `moves`: how smoothly it moves, once that is known too. */
+export function drawRow(ms: number | undefined, failed: string | null = null, moves?: LookMoves): CheckRow {
   const { changes, bestMs, mostMs } = LOOK_LIMITS.draw;
-  const text = `Tested with ${changes} changes in a row. Under ${bestMs} ms is best, and over ${mostMs} ms can't be used`;
+  const text = `Tested with ${changes} changes in a row. Under ${bestMs} ms is best, and over ${mostMs} ms can slow your stream`;
   if (failed) return { tone: "bad", title: "It couldn't be drawn", text: failed };
   if (ms === undefined) return { tone: "wait", title: "Finding out how quickly it draws", text };
   // Never "4.0" beside "Under 4 ms": rounded towards the side it is on.
   const shown = ms >= 10 ? ms.toFixed(1) : String(Math.max(0.1, Math.round(ms * 10) / 10));
-  if (ms > mostMs) return { tone: "bad", title: `Too slow to draw: ${shown} ms a frame`, text };
+  // A few milliseconds more matter less than frames that are dropped.
+  const drops = ms > mostMs ? null : dropsRow(moves);
+  if (drops) return drops;
   if (ms > bestMs) return { tone: "warn", title: `Slow to draw: ${shown} ms a frame`, text };
-  return { tone: "good", title: `Quick to draw: ${shown} ms a frame`, text };
+  const smooth = moves ? `. It moves smoothly, at ${Math.round(moves.fps)} frames a second here` : "";
+  return { tone: "good", title: `Quick to draw: ${shown} ms a frame`, text: text + smooth };
 }
 
-/** The Checks tab: what the Core found, in four lines. */
-export function checkRows(check: { problems: readonly LookProblem[]; bytes: number; parts: number }, draw: CheckRow): CheckRow[] {
+/** The Checks tab: what the Core found, in four lines. `moves`: how smoothly it moves is known, so nothing has to be guessed from its CSS. */
+export function checkRows(check: { problems: readonly LookProblem[]; bytes: number; parts: number }, draw: CheckRow, moves = false): CheckRow[] {
   const bad = check.problems.filter(isError);
   const runs = bad.some((p) => /script|runs/i.test(p.text));
   const net = bad.some((p) => /internet/i.test(p.text));
@@ -328,8 +354,12 @@ export function checkRows(check: { problems: readonly LookProblem[]; bytes: numb
       title: net ? "It loads from the internet" : "Nothing comes from the internet",
       text: "Pictures and fonts come from ShowSteward",
     },
-    { tone: big ? "bad" : "good", title: `${big ? "Too big" : "Small"}: ${size}`, text: `${check.parts} parts of ${LOOK_LIMITS.parts} at most` },
-    slow && draw.tone === "good"
+    {
+      tone: big ? "bad" : "good",
+      title: `${big ? "Too big" : "Small"}: ${size}`,
+      text: `${check.parts} parts of ${LOOK_LIMITS.parts.toLocaleString("en-GB")} at most`,
+    },
+    slow && draw.tone === "good" && !moves
       ? {
           tone: "warn",
           title: `Slow to draw: ${problemPlace(slow)}`,

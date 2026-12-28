@@ -68,7 +68,7 @@ describe("what the Core adds as it publishes", () => {
     for (const w of view.value.widgets) {
       const taken = registry.get(w.type)!.props!(w.props);
       expect(taken.ok ? "" : taken.error, w.type).toBe("");
-      if (WIDGET_TYPES[w.type as WidgetType].themed) expect(taken, w.type).toMatchObject({ value: { look: "neon" } });
+      if (WIDGET_TYPES[w.type as WidgetType].themed) expect(w.props, w.type).toMatchObject({ look: "neon" });
     }
     expect(view.value.widgets.find((w) => w.type === "counter")?.props).toMatchObject({ counter: "deaths", label: "Deaths", value: 7 });
   });

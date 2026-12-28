@@ -1,12 +1,14 @@
 /**
  * What each line of a theme page may hold (theme-page.ts), read from the theme settings' own schema:
- * a new setting, a new choice or a changed limit in overlay-player.ts reaches the page by itself. Only
- * the lines' names are written here; a setting with no name breaks the build.
+ * a new setting, a new choice or a changed limit in overlay-player.ts reaches the page by itself, and so does a setting only
+ * one theme has. Only the lines' names are written here; a setting with no name breaks the build.
  */
 import { z } from "zod";
-import { OWN_THEME_PARTS, ownThemePartSchema, type OwnThemePart, type OwnThemePartStyle } from "./overlay-player.js";
+import { OWN_THEME_FONTS, OWN_THEME_PARTS, ownThemePartSchema, type OwnThemePart, type OwnThemePartStyle } from "./overlay-player.js";
 import { OWN_THEME_LIMITS, scratchThemeParts, themeFileSettingsSchema } from "./overlay-own-themes.js";
-import { THEME_PAGE_VERSION, type ThemeLine, type ThemeLineRule, type ThemePageRules } from "./theme-page.js";
+import { OVERLAY_THEMES } from "./overlay-themes.js";
+import type { ThemeKnob } from "./theme-knobs.js";
+import { THEME_PAGE_VERSION, type ThemeExtraLine, type ThemeLine, type ThemeLineRule, type ThemePageRules } from "./theme-page.js";
 
 /** Each setting's line, in the order they are written. */
 const PART_LINES: Readonly<Record<keyof OwnThemePartStyle, string>> = {
@@ -43,6 +45,18 @@ function ruleOf(schema: z.ZodType): ThemeLineRule {
   throw new Error("a theme setting has a schema the theme page has no rule for");
 }
 
+function extraOf(knob: ThemeKnob): ThemeExtraLine {
+  const line = { line: knob.key, field: knob.key, start: knob.value, optional: true as const };
+  switch (knob.kind) {
+    case "colour":
+      return { ...line, rule: { kind: "colour" }, note: knob.label };
+    case "font":
+      return { ...line, rule: { kind: "choice", options: OWN_THEME_FONTS }, note: `${knob.label}: any font named above` };
+    case "slider":
+      return { ...line, rule: { kind: "whole", min: knob.min, max: knob.max }, note: `${knob.label}, ${knob.min} to ${knob.max}` };
+  }
+}
+
 let made: ThemePageRules | null = null;
 
 export function themePageRules(): ThemePageRules {
@@ -66,6 +80,7 @@ export function themePageRules(): ThemePageRules {
     ],
     part,
     parts: OWN_THEME_PARTS.map((id) => ({ heading: HEADINGS[id], id })),
+    extras: Object.fromEntries(OVERLAY_THEMES.map(({ id, knobs }) => [id, knobs.map(extraOf)])) as unknown as ThemePageRules["extras"],
     plain: scratchThemeParts(),
   };
   return made;

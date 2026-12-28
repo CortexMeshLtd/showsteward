@@ -1,23 +1,28 @@
 /**
- * Decision 72: where an alert's own look goes in an animation, and when it comes in and goes out. A look takes the place of
- * the card, which is the group with the big line in it (and Clean's second group, with the message); everything else of the
- * animation is as it is. Pure: the numbers come from the document the alert is played from.
+ * Where an alert's card is in an animation, when it comes in and goes out, and what it says: for the theme's HTML that draws
+ * it (decision 91, theme-card.ts) and for a streamer's own in its place (decision 72). The card is the group with the big
+ * line in it (and Clean's second group, with the message); everything else of the animation is as it is. Pure: the numbers
+ * come from the document the alert is played from.
  */
 import {
   ALERT_CARD_LAYERS,
   ALERT_ENTRANCE_MS,
   ALERT_LOOK_BOX,
+  alertCardNow,
+  animationTextVariables,
+  COUNTDOWN_VARIABLE,
   EXIT_MARKER,
   ownWayIn,
   type AlertEntrance,
   type AlertLines,
   type AnimationDocument,
   type AnimationLayer,
+  type AnimationPlayCard,
   type GroupLayer,
   type LookOwnWay,
   type TextLayer,
 } from "@showsteward/protocol";
-import type { CardTimes } from "../looks/alert-cards.js";
+import type { CardNow, CardTimes } from "../looks/alert-cards.js";
 import { layerWindow } from "./sample.js";
 import { fillText, isBlank, type Variables } from "./text.js";
 
@@ -81,4 +86,32 @@ export function cardLines(doc: Pick<AnimationDocument, "layers">, text: Readonly
     return layer.hideWhenBlank && isBlank(words, variables) ? "" : fillText(words, variables).trim();
   };
   return { title: say(ALERT_CARD_LAYERS.title), main: say(ALERT_CARD_LAYERS.main), second: say(ALERT_CARD_LAYERS.second) };
+}
+
+/** Cards this much bigger or smaller than an ordinary alert's have a class of their own. */
+const BIG = 1.2;
+const SMALL = 0.8;
+/** Where in the animation it is, as classes: which edge it is held at, and its size beside an ordinary alert's. */
+function placeOf(doc: Pick<AnimationDocument, "layers">): string[] {
+  const group = cardGroup(doc);
+  if (!group) return [];
+  const [x, y] = group.anchor;
+  const k = cardScale(doc, group);
+  return [...(y === 0 ? ["at-top"] : []), ...(x === 1 ? ["at-right"] : []), ...(k > BIG ? ["big"] : k < SMALL ? ["small"] : [])];
+}
+
+/** What a card says of its alert: a streamer's own HTML and the theme's are told the same. `room`: how wide it may be, px. */
+export function cardSays(
+  doc: Pick<AnimationDocument, "layers">,
+  { alert, values, variation }: Omit<AnimationPlayCard, "look">,
+  text: Readonly<Record<string, string>>,
+  variables: Variables,
+  room: number = ALERT_LOOK_BOX.width,
+): CardNow {
+  const now = alertCardNow({ alert, values }, { ...cardLines(doc, text, variables), variation });
+  const counts = doc.layers
+    .filter(isCardGroup)
+    .flatMap(lines)
+    .some((l) => animationTextVariables(text[l.id] ?? l.text).includes(COUNTDOWN_VARIABLE));
+  return { ...now, vars: { ...now.vars, "--room": room }, classes: [...now.classes, ...placeOf(doc), ...(counts ? ["counts-down"] : [])] };
 }

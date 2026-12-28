@@ -115,6 +115,8 @@ export interface RemoteRunnerDeps {
   overlay: RunnerOverlay;
   /** The rule actions (clip, marker, shout-out, filters, chapters, instant replay, effects). */
   registry: Pick<ActionRegistry, "get">;
+  /** A rehearsal runs (D-47): what a press sets going now is the rehearsal's, and ends with it. */
+  rehearsing: () => boolean;
   /** The last raid that arrived, for "Shout out the last raider". */
   lastRaid: () => StreamEvent | null;
   /** "Snooze the next ad": Twitch's words for what happened. */
@@ -230,14 +232,14 @@ export function createRemoteRunner(deps: RemoteRunnerDeps): RemoteRunner {
     return done;
   }
 
-  /** Runs one of the rules' actions once, as a press: never a test, its notes returned. */
+  /** Runs one of the rules' actions once, as a press: never a test, its notes returned. A press while rehearsing is the rehearsal's (lesson 138). */
   async function runRegistered(
     name: string,
     params: Record<string, unknown>,
     from: RemoteOrigin,
     app: string | undefined,
     event?: StreamEvent,
-    how: AgainHow & { runId?: string } = { test: false },
+    how: AgainHow & { runId?: string } = { test: false, ...(deps.rehearsing() ? { rehearsal: true } : {}) },
   ): Promise<string[]> {
     const definition = deps.registry.get(name);
     if (!definition) throw new Refused("That isn't available in this copy of ShowSteward.");

@@ -1,5 +1,5 @@
 /**
- * The browser's part of widgets' own looks: the closed frame, its port, the fonts and style it is given. Thin, like
+ * The browser's part of widgets' own looks: the closed frame, its port, and the fonts it is given. Thin, like
  * browser.ts; checked in a real browser (apps/desktop/src/renderer/overlays/widget-look-frame.int.test.ts).
  *
  * The frame is sandboxed without an origin, and its page's policy lets one script of ShowSteward's run and nothing be
@@ -7,18 +7,24 @@
  * so are Twitch's pictures for a look that holds a chat message and a track's cover for a now playing one (pictures.ts).
  */
 import {
-  builtInFont,
+  LOOK_CAUSE_NAME,
+  LOOK_CAUSES,
   LOOK_HELLO,
   LOOK_LIMITS,
   LOOK_PICTURE_LIMITS,
+  ownFontAlias,
+  themeFontAlias,
+  themeFontsIn,
   type LookFont,
   type LookFromFrame,
+  type LookMoves,
   type LookState,
   type LookToFrame,
 } from "@showsteward/protocol";
 import type { TimerHandle, Timers, Visibility } from "../ports.js";
 import { createAnswers } from "./answers.js";
-import { countFrames, type FrameCount } from "./count-frames.js";
+import { countFrames, touching, type FrameCount } from "./count-frames.js";
+import { assetAddress, styleOf } from "./drawings.js";
 import type { LookFrames, LookMeasured, OpenLook, OpenLookHandlers } from "./looks.js";
 import { createLookPictures } from "./pictures.js";
 import { fitPicture } from "./fit-picture.js";
@@ -31,70 +37,32 @@ const LOADED_MS = 1_500;
 
 const isMessage = (data: unknown): data is LookFromFrame => typeof data === "object" && data !== null && typeof (data as { kind?: unknown }).kind === "string";
 
-/** The fonts of this page's own in a font list, and where their files are. */
-function fontFiles(list: string): { family: string; url: string; weight?: string }[] {
-  const names = new Set([...list.matchAll(/ss-builtin-nunito|ss-builtin-bungee|ss-font-[\w-]+/g)].map((m) => m[0]));
-  return [...names].flatMap((family) => {
-    if (family === "ss-builtin-nunito") return [{ family, url: "/assets/nunito.ttf", weight: "200 1000" }];
-    const asset = family === "ss-builtin-bungee" ? builtInFont("bungee")?.asset : family.slice("ss-font-".length);
-    return asset ? [{ family, url: `/assets/${encodeURIComponent(asset)}` }] : [];
-  });
+/** What a frame says of how it moves, as numbers and names and nothing else. */
+function movesOf(said: unknown): LookMoves | null {
+  if (typeof said !== "object" || said === null) return null;
+  const { fps, still, cause } = said as { fps?: unknown; still?: unknown; cause?: { what?: unknown; on?: unknown } };
+  const rate = (value: unknown): number => Math.min(1_000, Math.max(0, Number(value) || 0));
+  const what = LOOK_CAUSES.find((known) => known === cause?.what);
+  const on = cause?.on;
+  return { fps: rate(fps), still: rate(still), ...(what && typeof on === "string" && LOOK_CAUSE_NAME.test(on) ? { cause: { what, on } } : {}) };
 }
 
-type Read = (name: string) => string;
-/** The background of one part of a theme of the streamer's own, with its opacity in its colours. */
-function ownCard(read: Read, part: "widgets" | "chat" | "np" | "alerts"): string {
-  const share = Math.round(Math.min(1, Math.max(0, Number(read(`--ss-own-${part}-bg-opacity`) || 1))) * 255)
-    .toString(16)
-    .padStart(2, "0");
-  // A picture is the overlay page's to load, not the frame's: the part's plain colour stands in.
-  const fill = read(`--ss-own-${part}-bg`);
-  return (fill.includes("url(") ? read(`--ss-own-${part}-colour`) : fill).replace(/#[0-9a-f]{6}\b/gi, (hex) => hex + share);
+/** The fonts named in a look's style, whichever setting they are in, and where their files are: ShowSteward's own, and a file of the theme's. */
+function fontFiles(style: LookState["style"]): (Omit<LookFont, "bytes"> & { readonly url: string })[] {
+  const said = Object.values(style).join();
+  const own = new Set([...said.matchAll(/"ss-font-([^"]+)"/g)].map((m) => m[1]!));
+  return [
+    ...themeFontsIn(said).flatMap(({ id, files }) => files.map(({ asset, ...face }) => ({ family: themeFontAlias(id), url: assetAddress(asset), ...face }))),
+    ...[...own].map((asset) => ({ family: ownFontAlias(asset), url: assetAddress(asset) })),
+  ];
 }
-
-type Edges = Pick<LookState["style"], "--ss-border" | "--ss-corners" | "--ss-shadow" | "--ss-text-shadow">;
-/** The edges of a card: those of one part of a theme of the streamer's own, or Marquee's in the accent colour. */
-const edges = (read: Read, part: "widgets" | "chat" | "np" | "alerts" | null, accent: string): Edges => ({
-  "--ss-border": part ? read(`--ss-own-${part}-border`) : `4px solid ${accent}`,
-  "--ss-corners": part ? read(`--ss-own-${part}-radius`) : "21px",
-  "--ss-shadow": part ? read(`--ss-own-${part}-shadow`) : `0 0 46px color-mix(in srgb, ${accent} 45%, transparent)`,
-  "--ss-text-shadow": part ? read(`--ss-own-${part}-text-shadow`) : "none",
-});
-
-/** S-O33 "Easy settings": what is being tried in the Studio's preview, the font as a list. */
-interface Tried {
-  readonly accent?: string | undefined;
-  readonly font?: string | undefined;
-  readonly size?: number | undefined;
-}
-
-/** A chat look's: the theme's Chat part, as the built-in chat has it (player.css .ss-chat). */
-const chatStyle = (read: Read, themed: boolean, own: Parameters<LookFrames["style"]>[1], trial: Tried): LookState["style"] => ({
-  "--ss-accent": trial.accent ?? read("--ss-chat-accent"),
-  "--ss-font": trial.font || read("--ss-chat-font"),
-  "--ss-card": themed ? ownCard(read, "chat") : read("--ss-chat-line-bg"),
-  "--ss-card-text": read("--ss-chat-fg"),
-  "--ss-size": String(trial.size ?? own.size ?? (themed ? Number(read("--ss-own-chat-scale")) || 1 : 1)),
-  "--ss-align": own.align,
-  ...edges(read, themed ? "chat" : null, read("--ss-chat-accent")),
-});
-
-/** An alert's look: the theme's Alerts part, as the built-in cards have it (player.css, "ss-theme-card"). */
-const alertStyle = (read: Read, themed: boolean, align: string, trial: Tried): LookState["style"] => ({
-  "--ss-accent": trial.accent ?? (themed ? read("--ss-own-alerts-accent") : read("--ss-accent")),
-  "--ss-font": trial.font || (themed ? read("--ss-own-alerts-font") : read("--ss-font")),
-  "--ss-card": themed ? ownCard(read, "alerts") : read("--ss-card-bg"),
-  "--ss-card-text": themed ? read("--ss-own-alerts-fg") : read("--ss-card-fg"),
-  "--ss-size": String(trial.size ?? (themed ? Number(read("--ss-own-alerts-scale")) || 1 : 1)),
-  "--ss-align": align,
-  ...edges(read, themed ? "alerts" : null, read("--ss-accent")),
-});
 
 /** The pictures named in what a look is told. */
 function picturesIn({ pieces, lists }: Pick<LookState, "pieces" | "lists">): Set<string> {
   const names = new Set<string>();
   for (const { pieces: own = {} } of [{ pieces }, ...Object.values(lists).flat()])
-    for (const list of Object.values(own)) for (const piece of list) if (typeof piece !== "string" && piece.picture !== undefined) names.add(piece.picture);
+    for (const list of Object.values(own))
+      for (const piece of list) if (typeof piece !== "string" && piece.picture !== undefined && !piece.channel) names.add(piece.picture);
   return names;
 }
 
@@ -197,6 +165,11 @@ export function domLookFrames(win: Window, visibility: Pick<Visibility, "visible
       asking.time(() => post({ kind: "try", changes: LOOK_LIMITS.draw.changes }));
     };
 
+    /** And how smoothly it moves, once nothing has been asked of it for a while. */
+    const timeMoves = (ms: number) => {
+      win.setTimeout(() => closed || asking.time(() => post({ kind: "move" })), ms);
+    };
+
     /** What the frame has of Twitch's pictures, and their sizes; the one used last is last. */
     const given = new Map<string, number>();
     let givenBytes = 0;
@@ -256,7 +229,7 @@ export function domLookFrames(win: Window, visibility: Pick<Visibility, "visible
       // Taken off the page by something else, which says nothing: never an empty box because of it.
       if (!frame.isConnected) return queueMicrotask(() => closed || handlers.failed("gone"));
       latest = state;
-      const wanted = fontFiles(state.style["--ss-font"] ?? "").filter((f) => !fontsSent.has(f.url));
+      const wanted = fontFiles(state.style).filter((f) => !fontsSent.has(f.url));
       if (wanted.length === 0) {
         styled = state.style;
         return give(state);
@@ -271,7 +244,9 @@ export function domLookFrames(win: Window, visibility: Pick<Visibility, "visible
           if (bytes) post({ kind: "font", font: { ...font, bytes } satisfies LookFont });
         }
         // Whatever has been said since; another font it needs is waited for in its turn.
-        if (latest) send({ ...latest, pulse: styled ? [] : latest.pulse });
+        if (!latest) return;
+        const { came: _came, ...now } = latest;
+        send({ ...now, pulse: styled ? [] : now.pulse });
       });
     };
 
@@ -296,8 +271,15 @@ export function domLookFrames(win: Window, visibility: Pick<Visibility, "visible
           done?.({ frames: Number(data.frames) || 0, ms: Math.max(1, Number(data.ms) || 1) });
         } else if (data.kind === "tried") {
           quickest = Math.min(quickest, Math.max(0, Number(data.msEach) || 0));
-          if (quickest <= LOOK_LIMITS.draw.mostMs || ++tries >= TRIES) measured?.({ ms: Math.round(quickest * 100) / 100 });
-          else win.setTimeout(() => closed || time(), TRY_AGAIN_MS);
+          if (quickest <= LOOK_LIMITS.draw.mostMs || ++tries >= TRIES) {
+            measured?.({ ms: Math.round(quickest * 100) / 100 });
+            timeMoves(LOOK_LIMITS.move.afterMs);
+          } else win.setTimeout(() => closed || time(), TRY_AGAIN_MS);
+        } else if (data.kind === "moved") {
+          const moves = movesOf(data.moves);
+          if (moves) measured?.({ moves });
+          // Out of sight, or it was put at another moment meanwhile.
+          else timeMoves(LOOK_LIMITS.move.againMs);
         } else if (data.kind === "cut")
           measured?.({ cut: Math.max(0, Math.round(Number(data.px) || 0)), ...(typeof data.blank === "boolean" ? { blank: data.blank } : {}) });
         else if (data.kind === "tried-as") {
@@ -321,7 +303,7 @@ export function domLookFrames(win: Window, visibility: Pick<Visibility, "visible
         styled = play.state.style;
         tell({ kind: "play", play });
         asking.playing(!play.held);
-        for (const { url: file, ...font } of fontFiles(play.state.style["--ss-font"] ?? "")) {
+        for (const { url: file, ...font } of fontFiles(play.state.style)) {
           if (fontsSent.has(file)) continue;
           fontsSent.add(file);
           void fontBytes(file).then((bytes) => bytes && !closed && post({ kind: "font", font: { ...font, bytes } }));
@@ -374,44 +356,22 @@ export function domLookFrames(win: Window, visibility: Pick<Visibility, "visible
     };
   }
 
-  /** One of the page's own font lists (player.css), as a stage with it picked would have. */
-  const fontList = (container: HTMLElement, font: string): string => {
-    const probe = container.ownerDocument.createElement("div");
-    probe.className = "ss-stage";
-    probe.dataset.font = font;
-    probe.hidden = true;
-    container.append(probe);
-    const list = win.getComputedStyle(probe).getPropertyValue("--ss-theme-font").trim();
-    probe.remove();
-    return list;
-  };
-
   return {
     open,
-    style(container, own, trial) {
-      const style = win.getComputedStyle(container);
-      const read = (name: string) => style.getPropertyValue(name).trim();
-      const font = trial?.font && fontList(container, trial.font);
-      if (own.part === "alerts") return alertStyle(read, container.closest("[data-own-theme]") !== null, own.align, { ...trial, font });
-      if (own.part === "chat") return chatStyle(read, container.closest("[data-own-theme]") !== null, own, { ...trial, font });
-      // A theme of the streamer's own (decision 37) has its Widgets part on the stage; else the look's own colours. The now
-      // playing card can be in another theme than the stage's, and then has it on itself.
-      const part = own.part === "now-playing" ? "np" : "widgets";
-      const accent = read(`--ss-own-${part}-accent`);
-      const themed =
-        accent !== "" && (container.dataset.themed === undefined ? container.closest("[data-own-theme]") !== null : "ownTheme" in container.dataset);
-      const card = ownCard(read, part);
-      return {
-        "--ss-accent": trial?.accent ?? (themed ? accent : read("--ss-accent")),
-        "--ss-font": font || (themed ? read(`--ss-own-${part}-font`) : read("--ss-font")),
-        "--ss-card": themed ? card : read("--ss-card-bg"),
-        "--ss-card-text": own.colour ?? (themed ? read(`--ss-own-${part}-fg`) : read("--ss-card-fg")),
-        "--ss-size": String(trial?.size ?? own.size ?? (themed ? Number(read(`--ss-own-${part}-scale`)) || 1 : 1)),
-        "--ss-align": own.align,
-        ...edges(read, themed ? part : null, read("--ss-accent")),
-      };
+    // A picture of the theme's is the overlay page's to load, not the frame's: the part's plain colour stands in.
+    style: (theme, own, trial) => styleOf(theme, own, null, trial),
+    countPage(ms, done, drawing = false) {
+      const touch = drawing ? touching(win.document) : undefined;
+      countFrames(
+        win,
+        ms,
+        (count) => {
+          touch?.remove();
+          done(count);
+        },
+        touch?.next,
+      );
     },
-    countPage: (ms, done) => void countFrames(win, ms, done),
     visible: () => visibility.visible(),
   };
 }

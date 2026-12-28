@@ -1,8 +1,8 @@
 import type { AlertLookState, LookPlace, LookSummary, OwnTheme } from "@showsteward/protocol";
-import { LOOK_TYPES, lookPlaceKey } from "@showsteward/protocol";
+import { LOOK_TYPES, lookPlaceKey, OVERLAY_THEMES } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { atKey } from "./look-routes.js";
-import { htmlCount, htmlStep, navGroups, oneName, onesOf, placedWidgets, placeName, placesAbove, themePart, type PlacedWidget } from "./theme-places.js";
+import { htmlCount, htmlStep, navGroups, oneName, onesOf, placedWidgets, placeName, placesAbove, type PlacedWidget } from "./theme-places.js";
 import { startCards } from "./theme-start-format.js";
 
 const widget = (id: string, type: PlacedWidget["type"], name: string): PlacedWidget => ({ id, type, name, layout: "main", width: 400, height: 80, props: {} });
@@ -44,7 +44,6 @@ describe("where HTML goes in a theme (S-O75)", () => {
     ]);
     // Every sound has the same small alert, in the alerts' style.
     expect(onesOf("sound-alert", WIDGETS, ALERTS)).toEqual([]);
-    expect([themePart("sound-alert"), themePart("alert"), themePart("goal")]).toEqual(["alerts", "alerts", "widgets"]);
   });
 
   it("is called by its kind and its own name, and says when what it was for has gone", () => {
@@ -135,10 +134,10 @@ describe("what there is to start from (S-O78)", () => {
 
   it("has each built-in set's card for an alert", () => {
     const cards = startCards({ theme: "own-mine", place: cheer }, []);
-    expect(cards.map((c) => c.title)).toEqual([
-      ...["Marquee's built-in card", "Clean's built-in card", "Neon's built-in card", "Cosy's built-in card"],
-      ...["Almost empty", "A file…"],
-    ]);
+    expect(cards.map((c) => c.title)).toEqual([...OVERLAY_THEMES.map((t) => `${t.name}'s built-in card`), ...["Almost empty", "A file…"]]);
     expect(new Set(cards.map((c) => c.key)).size).toBe(cards.length);
+    // Shown for one kind of game at a time, beside what is always there.
+    expect(cards.filter((c) => c.game === "racing").map((c) => c.animation)).toEqual(["pit-board-cheer", "heritage-stripes-cheer"]);
+    expect(cards.filter((c) => c.game === undefined).map((c) => c.key)).toEqual(["empty", "file"]);
   });
 });

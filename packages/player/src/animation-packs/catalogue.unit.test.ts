@@ -10,6 +10,7 @@ import {
   BUILT_IN_SOUNDS,
   builtInFont,
   EXIT_MARKER,
+  OVERLAY_THEMES,
   parseAnimationDocument,
   setAnimationFor,
   takesTitle,
@@ -23,6 +24,7 @@ import { fakeAnimator, fakeContainer, FakeAnimDocument, FakeAnimElement } from "
 import { fakeTimers } from "../testing/fakes.js";
 import { builtInAnimations } from "./index.js";
 import { templateDocument } from "./templates.js";
+import { themeSet } from "./theme-set.js";
 
 const docs = builtInAnimations();
 const docOf = (id: string): AnimationDocument => docs.find((d) => d.id === id)!;
@@ -82,6 +84,22 @@ describe("built-in animations (S-A01, S-09 to S-16)", () => {
         layers.filter((l) => ["image", "animated-image", "video", "sound"].includes(l.type)),
         entry.id,
       ).toEqual([]);
+    }
+  });
+
+  it("makes the whole set of a theme from its facts, for one that has nothing of its own here (decision 91)", () => {
+    for (const { id } of OVERLAY_THEMES) {
+      const { own, variations } = themeSet(id);
+      const made = [...own, ...variations];
+      const facts = ({ id, name, group, durationMs, footprint }: Pick<AnimationDocument, "id" | "name" | "group" | "durationMs" | "footprint">) => ({
+        id,
+        name,
+        group,
+        durationMs,
+        footprint,
+      });
+      expect(made.map(facts)).toEqual(BUILT_IN_ANIMATIONS.filter((a) => a.set === id).map(facts));
+      for (const doc of made) expect(parseAnimationDocument(JSON.parse(JSON.stringify(doc))), doc.id).toEqual({ ok: true, value: doc });
     }
   });
 

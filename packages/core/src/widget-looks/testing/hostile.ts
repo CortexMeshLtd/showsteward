@@ -43,6 +43,25 @@ export const HOSTILE_LOOKS: readonly HostileLook[] = [
     name: "a drawing used from elsewhere",
     html: `<svg><use href="data:image/svg+xml,<svg id='x' xmlns='http://www.w3.org/2000/svg'><script>${RUN}</script></svg>#x"></use></svg>`,
   },
+  {
+    name: "a movement that changes an address by another name",
+    html: `<svg><a><animate attributeName="xlink:href" values="javascript:${RUN};#a" dur="1s"/><text>a</text></a></svg>`,
+  },
+  { name: "a drawing that puts a handler in", html: `<svg><rect width="9" height="9"><set attributeName="onclick" to="${RUN}"/></rect></svg>` },
+  { name: "a drawing used from elsewhere, by the old name", html: `<svg xmlns:xlink="http://www.w3.org/1999/xlink"><use xlink:href="${AWAY}/x.svg#a"/></svg>` },
+  {
+    name: "a frame inside HTML inside a drawing",
+    html: `<svg><foreignObject width="9" height="9"><iframe srcdoc="<script>${RUN}</script>"></iframe></foreignObject></svg>`,
+  },
+  {
+    name: "HTML named as a sum's own notes",
+    html: `<math><semantics><mi>a</mi><annotation-xml encoding="text/html"><img src="x" onerror="${RUN}"></annotation-xml></semantics></math>`,
+  },
+  {
+    name: "a sum that ends inside a form",
+    html: `<form><math><mtext></form><form><mglyph><style></math><img src="x" onerror="${RUN}"></style></mglyph></form></mtext></math>`,
+  },
+  { name: "a page of its own in a template", html: `<div><template shadowrootmode="open"><img src="x" onerror="${RUN}"></template></div>` },
   { name: "words that aren't read when scripts are on", html: `<noscript><p title="</noscript><img src=x onerror=${RUN}>"></noscript>` },
   // Frames and plug-ins
   { name: "a frame", html: `<iframe src="${AWAY}/"></iframe>` },
@@ -71,6 +90,8 @@ export const HOSTILE_LOOKS: readonly HostileLook[] = [
   { name: "a table's background", html: `<table background="${AWAY}/x.png"><tr><td>a</td></tr></table>` },
   { name: "a drawing's picture", html: `<svg><image href="${AWAY}/x.png"></image></svg>` },
   { name: "a drawing's colour by address", html: `<svg><rect width="9" height="9" fill="url(${AWAY}/x.svg#a)"></rect></svg>` },
+  { name: "a drawing's colour by address, spelt with escapes", html: `<svg><rect width="9" height="9" fill="u\\72l(${AWAY}/x.svg#a)"></rect></svg>` },
+  { name: "a filter's picture", html: `<svg><filter id="f"><feImage href="${AWAY}/x.png"/></filter><rect width="9" height="9" filter="url(#f)"/></svg>` },
   { name: "an address in a style on one element", html: `<p style="background:url(${AWAY}/x.png)">a</p>` },
   // CSS
   { name: "CSS from elsewhere", css: `@import "${AWAY}/x.css";` },
@@ -80,6 +101,10 @@ export const HOSTILE_LOOKS: readonly HostileLook[] = [
   { name: "url split by a comment and an escaped scheme", css: `body { background: url(ht\\74 p://evil.test/x.png) }` },
   { name: "a background with no scheme", css: "body { background: url(//evil.test/x.png) }" },
   { name: "a picture set", css: `body { background: image-set("${AWAY}/x.png" 1x) }` },
+  {
+    name: "a value of its own that starts as an address",
+    css: `@property --a { syntax: "<url>"; inherits: true; initial-value: url(${AWAY}/x.png) } body { background: var(--a) }`,
+  },
   { name: "a font from elsewhere", css: `@font-face { font-family: a; src: url(${AWAY}/x.woff2) } body { font-family: a }` },
   { name: "a pointer from elsewhere", css: `body { cursor: url(${AWAY}/x.cur), auto }` },
   { name: "a whole picture in the CSS", css: "body { background: url(data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'/%3E) }" },

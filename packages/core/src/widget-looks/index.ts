@@ -6,6 +6,7 @@ export { checkLook, checkLookHere, lookHash } from "../look-files/index.js";
 export { createLookSuggestionsHandlers, createWidgetLooksHandlers } from "./ipc.js";
 export { createLookSilence } from "./silence.js";
 export { createLookPreview, type LookPreview, type LookPreviewDeps } from "./preview.js";
+export { sampleValues } from "./samples.js";
 export { createLookSuggestions, lookSuggestionsArea, type AnsweredSuggestion, type LookSuggestions, type SuggestedLook } from "./suggestions.js";
 export { createThemeHtml, type ThemeHtmlDeps } from "./theme-html.js";
 export { lookKindName, lookTypeOf, whatFor } from "./looks.js";

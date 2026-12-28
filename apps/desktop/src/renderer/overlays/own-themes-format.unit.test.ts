@@ -1,4 +1,4 @@
-import { builtInThemeParts, type LookContent, type OwnTheme } from "@showsteward/protocol";
+import { builtInThemeParts, OVERLAY_THEMES, type LookContent, type OwnTheme } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { studioTitle } from "../studio/studio-routes.js";
 import {
@@ -13,9 +13,9 @@ import {
   isDirty,
   leaveBody,
   nameProblem,
-  ownPreviewVars,
   ownThemeLine,
   parseHex,
+  partBack,
   removeFontToast,
   removePictureBody,
   setPart,
@@ -54,9 +54,7 @@ describe("themes of your own in the window", () => {
     expect(nameProblem("  ", [])).toBe("Give it a name.");
     expect(switchChoices([creeper, { ...creeper, id: "own-arcade", name: "Midnight Arcade" }], creeper.id).map((c) => c.name)).toEqual([
       "Clean",
-      "Marquee",
-      "Neon",
-      "Cosy",
+      ...OVERLAY_THEMES.map((t) => t.name).filter((name) => name !== "Clean"),
       "Midnight Arcade",
     ]);
     expect(deleteInUseBody(creeper)).toContain("Its picture and font are deleted with it.");
@@ -69,6 +67,12 @@ describe("themes of your own in the window", () => {
     const draft = { ...saved, parts: setPart(copyPart(saved.parts, "chat", "alerts"), "alerts", "borderWidth", 4) };
     expect(changedParts(draft, saved)).toEqual(["alerts", "chat"]);
     expect(isDirty(saved, saved)).toBe(false);
+    // Cosy's own: the colour of the empty part of a bar, which only its widgets have.
+    const track = { ...draft, knobs: { track: "#112233" } };
+    expect(changedParts({ ...track, parts: saved.parts }, saved)).toEqual(["widgets"]);
+    expect(partBack(track, "widgets", saved)).toEqual(draft);
+    expect(partBack(draft, "widgets", track)).toEqual(track);
+    expect(partBack(track, "tags", saved).knobs).toEqual(track.knobs);
     expect(leaveBody(draft, saved, String)).toBe(
       "You changed Alerts and Chat. If you don't save, they go back to how they were, and nothing on stream changes.",
     );
@@ -137,14 +141,7 @@ describe("themes of your own in the window", () => {
     expect(dropGoneFiles(steps, first, { ...first, name: "x" })).toEqual(steps);
   });
 
-  it("draws previews in container units with the window's own assets", () => {
-    const vars = ownPreviewVars({
-      parts: { ...creeper.parts, alerts: { ...creeper.parts.alerts, fill: "picture", corners: 96 } },
-      picture: "p1.png",
-      font: null,
-    });
-    expect(vars["--ss-own-alerts-radius"]).toBe("5cqw");
-    expect(vars["--ss-own-alerts-bg"]).toContain('url("/assets/p1.png")');
+  it("has the theme editor's title", () => {
     expect(studioTitle("#overlay-themes/own-creeper", { alertLabel: () => undefined, commandName: () => undefined })).toBe("Studio · Theme editor");
   });
 });

@@ -17,7 +17,7 @@ export type HtmlToken =
   /** A comment, or `<!…>`; `ended` false when nothing closes it. */
   | { readonly kind: "comment"; readonly doctype: boolean; readonly ended: boolean; readonly at: number };
 
-/** What is inside these is not HTML to a browser. None may be used, so what they hold is passed over. */
+/** What is inside these is not HTML to a browser. In a textarea it is words; none of the others may be used, so what they hold is passed over. */
 const RAW_TEXT: ReadonlySet<string> = new Set(["script", "style", "textarea", "xmp", "iframe", "noembed", "noframes", "plaintext"]);
 
 const NAMED: Readonly<Record<string, string>> = {
@@ -134,7 +134,9 @@ export function readHtml(html: string): HtmlToken[] {
         if (RAW_TEXT.has(name)) {
           const closing = new RegExp(`</${name}(?=[\\s/>]|$)`, "gi");
           closing.lastIndex = i;
+          text = i;
           i = next(name, i, () => closing.exec(html)?.index ?? end);
+          if (name === "textarea") words(i);
         }
       }
       text = i;

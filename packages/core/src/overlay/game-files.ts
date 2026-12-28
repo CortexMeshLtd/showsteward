@@ -491,6 +491,7 @@ export function createGameFiles(deps: GameFilesDeps): GameFiles {
                 own: true,
                 look: settings.look,
                 parts: settings.parts,
+                knobs: settings.knobs,
                 font: settings.font ? { family: settings.font.family } : null,
                 looks,
               }

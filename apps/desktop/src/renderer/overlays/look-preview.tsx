@@ -340,6 +340,8 @@ export interface LookStageProps {
   theme?: PlayerTheme | undefined;
   /** How much of the stage's width it takes. */
   fit?: number;
+  /** Where on a 1920 x 1080 stream it is, for a stage that is all of one. Left out: a close-up in the middle of its stage. */
+  whole?: readonly [x: number, y: number] | undefined;
   /** A small one in a list gives way to a big one. */
   small?: boolean;
   className?: string;
@@ -361,6 +363,7 @@ export function LookStage({
   measure,
   theme,
   fit = 0.9,
+  whole,
   small = false,
   className,
   onItem,
@@ -369,6 +372,7 @@ export function LookStage({
   const shared = sheetsOf(useBridge());
   const [key] = useState(() => `stage-${++stageNumbers}`);
   const describedBy = useId();
+  const [x, y] = whole ?? [];
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const handle = useRef<ReturnType<Sheets["add"]> | null>(null);
@@ -423,12 +427,12 @@ export function LookStage({
         handle.current?.changed({ scale: scale * devicePixelRatio, crop });
         return;
       }
-      const scale = fitScale({ width, height }, room, fit);
+      const scale = x === undefined ? fitScale({ width, height }, room, fit) : room.width / ALERT_STAGE.width;
       Object.assign(box.style, {
         width: `${width * scale}px`,
         height: `${height * scale}px`,
-        left: `${(room.width - width * scale) / 2}px`,
-        top: `${(room.height - height * scale) / 2}px`,
+        left: `${x === undefined ? (room.width - width * scale) / 2 : x * scale}px`,
+        top: `${y === undefined ? (room.height - height * scale) / 2 : y * scale}px`,
       });
       handle.current?.changed({ scale: scale * devicePixelRatio });
     };
@@ -447,7 +451,7 @@ export function LookStage({
       inSight.disconnect();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `seen` is all it goes by of `view` and `now`, which is another object with each moment
-  }, [width, height, fit, small, seen]);
+  }, [width, height, fit, x, y, small, seen]);
 
   const tellItem = useRef(onItem);
   tellItem.current = onItem;

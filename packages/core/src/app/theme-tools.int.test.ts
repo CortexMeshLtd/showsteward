@@ -84,10 +84,19 @@ it("makes a theme with its own colours, picture and widgets, changes it, and und
     name: "Creeper Cosy",
     from: "cosy",
     parts: { all: { accent: "#5fa83f" }, chat: { fill: "picture", fit: "tile" } },
+    extras: { edge: "#3a5f2b" },
     picture: stone.id,
   });
   expect(made, made.text).toMatchObject({ ok: true, data: { name: "Creeper Cosy", inUse: false, madeFrom: "Cosy", picture: { asset: stone.id } } });
   const [theme] = await themes();
+  expect(theme!.knobs).toEqual({ edge: "#3a5f2b" });
+  expect((await tool("get_overlay_theme", { theme: theme!.id })).data).toMatchObject({
+    extras: [
+      { key: "edge", is: "#3a5f2b" },
+      { key: "track", is: "#f3ddcb" },
+      { key: "second", is: "#7fb69a" },
+    ],
+  });
   expect(theme!.parts).toMatchObject({ alerts: { accent: "#5fa83f", fill: "colour" }, chat: { accent: "#5fa83f", fill: "picture", fit: "tile" } });
 
   // Its widgets' HTML goes to the streamer, with the picture it drew.
@@ -104,15 +113,17 @@ it("makes a theme with its own colours, picture and widgets, changes it, and und
     { theme: theme!.id, name: "Half done", font: stone.id },
     { theme: theme!.id, name: "Half done", parts: { tags: { font: "own" } } },
     { theme: theme!.id, name: "Half done", picture: border.id },
+    { theme: theme!.id, name: "Half done", extras: { number: "#ffffff" } },
+    { theme: theme!.id, name: "Half done", extras: { edge: "nunito" } },
   ])
     expect((await tool("change_overlay_theme", wrong)).ok, JSON.stringify(wrong)).toBe(false);
   expect(await themes()).toEqual([theme]);
 
-  const change = { theme: theme!.id, name: "Creeper", picture: null, parts: { chat: { fill: "colour" } } };
+  const change = { theme: theme!.id, name: "Creeper", picture: null, extras: { edge: "#ffffff" }, parts: { chat: { fill: "colour" } } };
   expect(await tool("change_overlay_theme", change)).toMatchObject({ ok: true, data: { name: "Creeper", picture: null } });
   expect(await tool("get_overlay_theme", { theme: theme!.id })).toMatchObject({ ok: true, data: { name: "Creeper", madeFrom: "Cosy" } });
   expect(await undo("change_overlay_theme")).toMatchObject({ ok: true });
-  expect((await themes())[0]).toMatchObject({ name: "Creeper Cosy", parts: theme!.parts, picture: { asset: stone.id } });
+  expect((await themes())[0]).toMatchObject({ name: "Creeper Cosy", parts: theme!.parts, knobs: theme!.knobs, picture: { asset: stone.id } });
 
   // A file in use stays until what uses it is gone.
   expect(await undo("add_assets")).toMatchObject({ ok: false });

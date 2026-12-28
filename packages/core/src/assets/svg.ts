@@ -9,7 +9,7 @@
  * check that misses something still cannot run.
  */
 
-import { svgTrouble, type SvgTrouble } from "./svg-repeats.js";
+import { svgTrouble, type SvgTrouble } from "@showsteward/protocol";
 
 const TROUBLE: Readonly<Record<SvgTrouble, string>> = {
   repeats: "This SVG draws the same shapes too many times over, so it cannot be used safely. Export it as a PNG, then add that.",

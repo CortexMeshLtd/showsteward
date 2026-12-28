@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createEventBus } from "../events/event-bus.js";
 import { createFrameLoop } from "../frames/frame-loop.js";
 import type { PlacedWidget } from "../layout/layout.js";
+import { fakeDraw } from "../testing/drawn.js";
 import { fakeFrames, fakeSurface, fakeTimers } from "../testing/fakes.js";
 import { createWidgetHost, RETRY_WAITS_MS } from "./host.js";
 import { createWidgetRegistry } from "./registry.js";
@@ -23,6 +24,7 @@ function setup() {
   const frames = createFrameLoop(frameSource);
   const events = createEventBus();
   const surface = fakeSurface();
+  const drawn = fakeDraw();
   const reports: string[] = [];
   const log: string[] = [];
   let back = 0;
@@ -70,20 +72,22 @@ function setup() {
     services: { timers, frames, events, audio: null },
     report: (m) => reports.push(m),
     onRecovered: () => void back++,
+    draw: drawn.draw,
   });
-  return { host, registry, recovered: () => back, surface, reports, log, timers, frameSource, frames, events };
+  const words = (id: string) => drawn.words(surface.element(id));
+  return { words, host, registry, recovered: () => back, surface, reports, log, timers, frameSource, frames, events };
 }
 
 describe("widget host", () => {
   it("mounts, moves, updates and removes widgets to match the layout", () => {
-    const { host, surface, log } = setup();
+    const { host, surface, log, words } = setup();
     host.apply([placed("a", "probe", { n: 1 }), placed("label", "text-label", { text: "Hello" })]);
     expect(host.mounted()).toEqual(["a", "label"]);
-    expect(surface.element("label")?.textContent).toBe("Hello");
+    expect(words("label")).toBe("Hello");
 
     host.apply([placed("a", "probe", { n: 1 }, 50), placed("label", "text-label", { text: "Bye" })]);
     expect(surface.element("a")?.placement?.x).toBe(50);
-    expect(surface.element("label")?.textContent).toBe("Bye");
+    expect(words("label")).toBe("Bye");
     expect(log).toEqual(["mount a 1"]); // a move is not an update
 
     host.apply([placed("a", "probe", { n: 2 })]);
@@ -92,7 +96,7 @@ describe("widget host", () => {
 
     host.apply([placed("a", "text-label", { text: "now text" })]); // same id, new type: re-created
     expect(log).toEqual(["mount a 1", "update a 2", "unmount a"]);
-    expect(surface.element("a")?.textContent).toBe("now text");
+    expect(words("a")).toBe("now text");
   });
 
   it("ends a removed widget's frames, event listeners and timers", () => {

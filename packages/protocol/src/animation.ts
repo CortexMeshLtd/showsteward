@@ -833,11 +833,12 @@ export const animationPlayTagSchema = z.strictObject({
 export type AnimationPlayTag = z.output<typeof animationPlayTagSchema>;
 
 /**
- * Decision 72: an alert drawn with a look of the streamer's own, in place of the animation's card. The page is told which,
- * never what is in it, and has the animation's own card running underneath for when the look can't be shown (O-35).
+ * What an alert's card says, for the theme's HTML that draws it (decision 91). `look`, decision 72: the streamer has their
+ * own HTML for it, which goes in the card's place. The page is told which, never what is in it, and has the theme's card
+ * running underneath for when that can't be shown (O-35).
  */
 export const animationPlayCardSchema = z.strictObject({
-  look: lookFrameSchema.omit({ measure: true, trial: true }),
+  look: lookFrameSchema.omit({ measure: true, trial: true }).optional(),
   ...alertCardDataSchema.shape,
   /** The number of the variation playing; null for the alert itself. */
   variation: variationNumberSchema.nullable(),
@@ -904,7 +905,7 @@ export const animationPlayPayloadSchema = z.strictObject({
    * here from this far in, ms, with its sound. 0: from the start.
    */
   startAtMs: z.number().int().min(0).max(ANIMATION_HOLD_MAX_MS).optional(),
-  /** Only for an alert that has a look of the streamer's own. */
+  /** Only for an alert. */
   card: animationPlayCardSchema.optional(),
 });
 export type AnimationPlayPayload = z.output<typeof animationPlayPayloadSchema>;

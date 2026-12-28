@@ -17,6 +17,8 @@ export const EVENT_LIST_LOOK = {
         raid: "On a raid",
         donation: "On a donation",
         new: "On an event for a second after it comes in",
+        lit: "On an event for 3 seconds after it comes in",
+        leaving: "On an event for the last 0.4 seconds before it goes",
       },
     },
   },

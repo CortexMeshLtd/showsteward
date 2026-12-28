@@ -74,7 +74,7 @@ describe("a chat look, in a real browser", () => {
       name: "rgb(255, 122, 184)",
       text: "PixelWardenhi 100",
       pictures: [
-        ["ss-badge", "Mod", 36, "blob:"],
+        ["ss-badge ss-mod", "Mod", 36, "blob:"],
         ["ss-emote", "Kappa", 56, "blob:"],
         ["ss-emote", "Dance", 28, "blob:"],
         ["ss-emote", " Cheer", 56, "blob:"],
@@ -195,7 +195,7 @@ describe("a chat look, in a real browser", () => {
     await c.page.evaluate(`(() => {
       const seen = (window.seen = new Set());
       const look = () => {
-        const list = document.querySelector(".ss-chat__lines");
+        const list = document.querySelector(".ss-drawn");
         const frame = document.querySelector(".ss-look");
         if (list) {
           const builtIn = getComputedStyle(list).visibility === "visible" && getComputedStyle(list).opacity === "1";
@@ -212,7 +212,7 @@ describe("a chat look, in a real browser", () => {
     await c.page.evaluate('document.querySelector("iframe.ss-look").src += "?again"');
     await c.until("undrawn");
     c.say("3");
-    expect(await c.page.locator(".ss-chat__line").count()).toBe(3);
+    expect(await c.page.locator(".ss-drawn .line").count()).toBe(3);
     c.show({ lookFrame: { look: "bubbles", hash: HASH, at: 1, turn: 1 } });
     await c.until();
     await expect.poll(lines).toEqual(["Viewer1line 1", "Viewer2line 2", "Viewer3line 3"]);

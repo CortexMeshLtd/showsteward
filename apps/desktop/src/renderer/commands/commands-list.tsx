@@ -22,8 +22,9 @@
  */
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { COMMANDS_LIMITS, type AlertsCatalogue, type ChatCommandMessage, type CommandGroupMessage, type CommandsList } from "@showsteward/protocol";
-import { ArtThumb, Badge, Banner, Button, EmptyState, Icon, PageHeader, Segmented, Switch, useConfirm, useToaster } from "@showsteward/ui";
-import { artTone, missingAnimation } from "../alerts/alerts-format.js";
+import { Badge, Banner, Button, EmptyState, Icon, PageHeader, Segmented, Switch, useConfirm, useToaster } from "@showsteward/ui";
+import { AlertArt } from "../alerts/alert-art.js";
+import { missingAnimation } from "../alerts/alerts-format.js";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import {
@@ -197,9 +198,10 @@ function CommandRow({
       <td className={dim("small", "cmd-does")}>
         <div className="cmd-does-line" title={does.text}>
           {does.kind === "animation" ? (
-            <ArtThumb
+            <AlertArt
+              animation={option}
+              alert={option?.forAlert ?? "cheer"}
               icon={option?.forAlert === null ? "sparkle" : (catalogue?.types.find((t) => t.key === option?.forAlert)?.icon ?? "sparkle")}
-              tone={artTone(option, option?.forAlert ?? "cheer")}
               width={40}
               iconSize="sm"
             />

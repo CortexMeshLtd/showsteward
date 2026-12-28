@@ -4,54 +4,64 @@
  * those for sharing a theme: theme-export-dialogs.tsx, theme-import-dialog.tsx and theme-page-dialogs.tsx.
  */
 import { useId, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
-import { looksOfTheme, OVERLAY_THEMES, overlayThemeTweak, scratchThemeParts, type OverlayThemeSettings, type OwnTheme } from "@showsteward/protocol";
+import {
+  type LookType,
+  looksOfTheme,
+  NEW_LOOK_WIDGETS,
+  overlayTheme,
+  overlayThemeTweak,
+  scratchThemeParts,
+  type OverlayThemeId,
+  type OverlayThemeSettings,
+  type OwnTheme,
+} from "@showsteward/protocol";
 import { autofocus, Banner, Button, Dialog, useToaster } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
 import { LookPicture } from "../widget-looks/look-picture.js";
 import { laidLooks, type ThemeLooksShown } from "../widget-looks/look-rows.js";
-import { PreviewChat, PreviewNowPlaying, SampleAlert, SAMPLE_LINES, ThemeStage, type ThemeLook } from "./overlay-preview.js";
-import { themeAccent } from "./overlays-format.js";
+import { ThemeGames, themesShown, useGameShown } from "./theme-games.js";
+import { SampleAlert, SampleChat, SampleNowPlaying, SAMPLE_LINES, ThemeStage, type ThemeLook } from "./overlay-preview.js";
 import { deleteFreeBody, deleteInUseBody, draftLook, nameProblem, startName, startOf, switchChoices, type StartChoice } from "./own-themes-format.js";
 
 /** The look a theme of their own draws in on a small stage. */
-export const ownLook = (theme: Pick<OwnTheme, "look" | "parts" | "picture" | "font">): ThemeLook => ({
-  theme: theme.look,
-  accent: theme.parts.alerts.accent,
-  font: "theme",
-  own: draftLook(theme),
+export const ownLook = (theme: Pick<OwnTheme, "look" | "alertSet" | "parts" | "knobs" | "picture" | "font">): ThemeLook => ({
+  theme: { look: theme.look, accent: null, font: "theme", own: draftLook(theme) },
+  alertSet: theme.alertSet,
 });
 
 /** The look a built-in theme draws in, with the accent and font set on its card. */
-export const builtInLook = (settings: OverlayThemeSettings | null, id: (typeof OVERLAY_THEMES)[number]["id"]): ThemeLook => ({
-  theme: id,
-  accent: settings ? themeAccent(settings, id) : OVERLAY_THEMES.find((t) => t.id === id)!.accents[0]!.colour,
-  font: settings ? overlayThemeTweak(settings, id).font : "theme",
+export const builtInLook = (settings: OverlayThemeSettings | null, id: OverlayThemeId): ThemeLook => ({
+  theme: { look: id, ...(settings ? overlayThemeTweak(settings, id) : { accent: null, font: "theme" }) },
 });
 
 /** "Start from scratch" (S-O08), and S-O47's "Plain". */
-export const SCRATCH_LOOK: ThemeLook = { theme: "marquee", accent: "#ffffff", font: "theme", own: { parts: scratchThemeParts(), picture: null, font: null } };
+export const SCRATCH_LOOK: ThemeLook = {
+  theme: { look: "marquee", accent: null, font: "theme", own: { parts: scratchThemeParts(), picture: null, font: null } },
+  // As the Core makes one (own-themes.ts startFrom).
+  alertSet: "clean",
+};
+
+/** Where two widgets go that the alert, the chat lines and now playing leave room for: at the right, then at the left. */
+const freePlace = (type: LookType, i: number): readonly [x: number, y: number] => [i === 0 ? Math.max(0, 1872 - NEW_LOOK_WIDGETS[type].width) : 48, 500];
 
 /** The S-O01 card's stage: an alert, two chat lines and now playing. `looks`: with the HTML the theme has for its widgets (S-O52, S-O76). */
 export function ThemeCardStage({ look, label, looks }: { look: ThemeLook; label: string; looks?: ThemeLooksShown | undefined }): ReactElement {
   const laid = laidLooks(looks);
   return (
-    <ThemeStage look={look} label={label} className={laid.length > 0 ? "lks-over" : undefined}>
-      {looks && "alert" in looks.frames ? (
-        <div className="lks-lay al-theme" aria-hidden="true">
-          <LookPicture type="alert" frame={looks.frames.alert ?? null} widget={null} theme={looks.theme} label="alert" small />
+    <ThemeStage look={look} label={label}>
+      {looks?.frames.alert ? (
+        <div className="lks-lay" aria-hidden="true">
+          <LookPicture type="alert" frame={looks.frames.alert} widget={null} theme={looks.theme} label="alert" small whole={[0, 0]} />
         </div>
       ) : (
-        <SampleAlert className="ovs-alert-card" />
+        <SampleAlert />
       )}
-      <PreviewChat
-        lines={[SAMPLE_LINES[1]!, SAMPLE_LINES[4]!].map((l) => ({ ...l, emote: false }))}
-        look={{ showBadges: false, showEmotes: false, nameColours: "theme", newest: "bottom" }}
-      />
-      <PreviewNowPlaying />
-      {laid.map(({ type, frame }) => (
+      <SampleChat lines={[SAMPLE_LINES[1]!, SAMPLE_LINES[4]!]} props={{ showBadges: false }} />
+      <SampleNowPlaying />
+      {laid.map(({ type, frame }, i) => (
         <div key={type} className="lks-lay" aria-hidden="true">
-          <LookPicture type={type} frame={frame} widget={null} theme={looks!.theme} label={type} small />
+          <LookPicture type={type} frame={frame} widget={null} theme={looks!.theme} label={type} small whole={freePlace(type, i)} />
         </div>
       ))}
     </ThemeStage>
@@ -90,13 +100,14 @@ export function NewThemeDialog({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const problem = nameProblem(name, own);
+  const [games, setGames] = useGameShown(settings?.theme);
 
   const cards: StartCard[] = [
     { key: "scratch", choice: { kind: "scratch" }, title: "Start from scratch", line: "Plain dark cards, white text, the System font" },
-    ...OVERLAY_THEMES.map((t) => ({
-      key: t.id,
-      choice: { kind: "built-in" as const, id: t.id },
-      title: `A copy of ${t.name}`,
+    ...themesShown(games).map((id) => ({
+      key: id,
+      choice: { kind: "built-in" as const, id },
+      title: `A copy of ${overlayTheme(id).name}`,
       line: "With your accent and font changes",
     })),
     ...(own.length > 0 ? [{ key: "own", choice: { kind: "own" } as StartChoice, title: "A copy of one of yours", line: "" }] : []),
@@ -183,6 +194,14 @@ export function NewThemeDialog({
         <span className="label" id={`${ids}-from`}>
           Start from
         </span>
+        <ThemeGames
+          value={games}
+          onChange={(game) => {
+            setGames(game);
+            // The one that was picked is no longer on show.
+            if (choice.kind === "built-in") pick({ kind: "built-in", id: themesShown(game)[0]! });
+          }}
+        />
         <div className="grid g3 ot-start-grid" role="radiogroup" aria-labelledby={`${ids}-from`}>
           {cards.map((card, i) => (
             <div
@@ -195,7 +214,7 @@ export function NewThemeDialog({
               onKeyDown={(e) => cardKeys(e, i)}
             >
               <ThemeStage look={lookOf(card)} label={card.title}>
-                <SampleAlert className="ovs-alert-start" />
+                <SampleAlert />
               </ThemeStage>
               <b>{card.title}</b>
               {card.choice.kind === "own" ? (

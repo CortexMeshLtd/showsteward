@@ -5,6 +5,6 @@ import type { LookNow } from "../look-now.js";
 export function textNow({ card, label, text, size, color, align }: TextLabelProps): LookNow | null {
   if (!card && text === "") return null;
   const said = { vars: {}, newness: text, align };
-  if (!card) return { ...said, texts: { label: "", text }, classes: [], size: size / 48, colour: color };
+  if (!card) return { ...said, texts: { label: "", text }, classes: [], size: size / 48, exact: true, colour: color };
   return { ...said, texts: { label, text }, classes: ["on-card"], size: size === TEXT_CARD_SIZE ? null : size / TEXT_CARD_SIZE };
 }

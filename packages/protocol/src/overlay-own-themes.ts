@@ -14,8 +14,7 @@
  * - Kept in the `overlay-own-themes` settings area. The theme in use is still the `overlay-theme`
  *   area's `theme`, which may be an own theme's id.
  *
- * `ownThemeCssVars` turns a theme into the custom properties the overlay page (player.css) and the
- * window's previews (app.css) both read, so the two draw it the same way.
+ * What its settings are in the widgets' CSS is in theme-style.ts, for every theme alike.
  */
 import { z } from "zod";
 import {
@@ -25,14 +24,17 @@ import {
   OWN_THEME_PARTS,
   ownThemeIdSchema,
   ownThemePartsSchema,
+  themeKnobValuesSchema,
   type OverlayThemeFont,
   type OverlayThemeId,
   type OwnThemeFont,
   type OwnThemePart,
   type OwnThemeParts,
-  type OwnThemePartStyle,
   type PlayerOwnLook,
 } from "./overlay-player.js";
+import { COMPACT_SIZES, overlayTheme, themePartsOf, themeParts } from "./overlay-themes.js";
+import type { ThemeKnobValues } from "./theme-knobs.js";
+import { THEME_FONTS } from "./theme-fonts.js";
 import { addedLookSchema, arrivedLookSchema, leavingLookSchema } from "./look-arriving.js";
 import { lookPlaceKey, lookPlaceSchema, themeLooksSchema, themeOnesSchema } from "./look-places.js";
 import { readAtSchema } from "./rules.js";
@@ -90,15 +92,17 @@ export const OWN_THEME_PART_LABELS: Readonly<Record<OwnThemePart, string>> = {
 };
 
 /** S-O06's font list, in its order; "own" is the theme's own font file. */
-export const OWN_THEME_FONT_LABELS: Readonly<Record<OwnThemeFont, string>> = {
-  nunito: "Nunito",
-  bungee: "Bungee",
+export const OWN_THEME_FONT_LABELS = {
+  ...(Object.fromEntries(THEME_FONTS.map((f) => [f.id, f.name])) as Record<
+    Exclude<OwnThemeFont, "system" | "rounded" | "condensed" | "typewriter" | "own">,
+    string
+  >),
   system: "System",
   rounded: "Rounded",
   condensed: "Condensed",
   typewriter: "Typewriter",
   own: "This theme's own",
-};
+} as const satisfies Readonly<Record<OwnThemeFont, string>>;
 
 /** The picture formats a theme can use (S-O07: "themes can only use PNG, JPG or WebP pictures"). */
 export const OWN_THEME_PICTURE_FORMATS = ["png", "jpeg", "webp"] as const;
@@ -162,6 +166,8 @@ export const ownThemeSchema = z.strictObject({
   origin: ownThemePartsSchema,
   picture: ownThemePictureSchema.nullable(),
   font: ownThemeFontSchema.nullable(),
+  /** The settings only its look has (theme-knobs.ts); one it doesn't name is as the look has it. */
+  knobs: themeKnobValuesSchema.optional(),
   /** Decision 76: its own HTML for each kind of widget, by look. Changed by Save, by an import and by a yes to an assistant's suggestion. */
   looks: themeLooksSchema.optional(),
   /** Its HTML for one widget, one alert or one variation, which counts over the kind's and only in this theme. Never in a file of the theme. */
@@ -187,102 +193,30 @@ export type OwnThemesSettings = z.output<typeof ownThemesSettingsSchema>;
 
 // ---------------------------------------------------------------- built-in looks as parts
 
-const part = (base: Partial<OwnThemePartStyle> & Pick<OwnThemePartStyle, "text" | "accent">): OwnThemePartStyle => ({
-  font: "nunito",
-  size: 100,
-  corners: 0,
-  borderWidth: 0,
-  borderColour: base.accent,
-  shadow: "none",
-  fill: "none",
-  colour: "#000000",
-  top: "#000000",
-  bottom: "#000000",
-  fit: "fill",
-  opacity: 100,
-  ...base,
-});
-
-const allParts = (make: (p: OwnThemePart) => OwnThemePartStyle): OwnThemeParts => Object.fromEntries(OWN_THEME_PARTS.map((p) => [p, make(p)])) as OwnThemeParts;
-
 /** S-O01's font choice on a built-in card, as a part's font ("Theme default" is the theme's own, Nunito). */
 export function ownFontOf(font: OverlayThemeFont): OwnThemeFont {
   return font === "theme" ? "nunito" : font;
 }
 
-/** The accent each built-in theme draws in (S-O01's first swatch). */
-export const BUILT_IN_ACCENTS: Readonly<Record<OverlayThemeId, string>> = { marquee: "#ff5fa8", clean: "#ffffff", neon: "#39f3ff", cosy: "#d9779a" };
-
 /**
- * A built-in theme as the five parts, from the approved mock-ups (O-01 to O-08, sizes at 1080p), with
- * the accent and font the streamer set on its card: what "Make a copy" starts from (S-O08: "A copy
- * takes everything from the theme it is made from, including the accent and font you set on its card").
+ * A built-in theme as the five parts, with the accent and font the streamer set on its card: what "Make a copy" starts from
+ * (S-O08: "A copy takes everything from the theme it is made from, including the accent and font you set on its card").
  */
-export function builtInThemeParts(
+export const builtInThemeParts = (
   id: OverlayThemeId,
-  tweak: { accent: string | null; font: OverlayThemeFont } = { accent: null, font: "theme" },
-): OwnThemeParts {
-  const ac = (tweak.accent ?? BUILT_IN_ACCENTS[id]).toLowerCase();
-  const font = ownFontOf(tweak.font);
-  switch (id) {
-    case "marquee":
-      return allParts((p) =>
-        part({
-          text: "#ffffff",
-          accent: p === "chat" ? ac : "#6fd8ee",
-          font,
-          corners: p === "chat" ? 8 : 23,
-          borderWidth: p === "chat" ? 0 : 4,
-          borderColour: ac,
-          shadow: p === "chat" ? "none" : "glow",
-          fill: "gradient",
-          colour: "#200c22",
-          top: "#200c22",
-          bottom: "#100713",
-          opacity: 94,
-        }),
-      );
-    case "clean":
-      return allParts(() => part({ text: "#ffffff", accent: ac, font, shadow: "soft", borderColour: ac }));
-    case "neon":
-      return allParts((p) =>
-        part({
-          text: "#ffffff",
-          accent: p === "chat" ? ac : "#ff4fd8",
-          font,
-          corners: 6,
-          borderWidth: p === "chat" ? 0 : 6,
-          borderColour: ac,
-          shadow: p === "chat" ? "none" : "glow",
-          fill: "colour",
-          colour: "#060418",
-          top: "#060418",
-          bottom: "#060418",
-          opacity: p === "chat" ? 85 : 76,
-        }),
-      );
-    case "cosy":
-      return allParts((p) =>
-        part({
-          text: "#5a4636",
-          accent: ac,
-          font,
-          corners: p === "alerts" ? 69 : p === "chat" ? 38 : 46,
-          borderColour: "#ecc3a8",
-          shadow: "soft",
-          fill: "colour",
-          colour: "#fff4ea",
-          top: "#fff4ea",
-          bottom: "#f3ddcb",
-        }),
-      );
-  }
+  tweak: { readonly accent: string | null; readonly font: OverlayThemeFont } = { accent: null, font: "theme" },
+): OwnThemeParts => themePartsOf(id, tweak.accent, tweak.font === "theme" ? null : ownFontOf(tweak.font));
+
+/** And the settings only it has: a font picked for the whole theme is in its big words too, as it is on the overlay (drawnTheme). */
+export function builtInThemeKnobs(id: OverlayThemeId, { font }: { readonly font: OverlayThemeFont }): ThemeKnobValues | undefined {
+  const fonts = font === "theme" ? [] : overlayTheme(id).knobs.filter((knob) => knob.kind === "font");
+  return fonts.length > 0 ? Object.fromEntries(fonts.map(({ key }) => [key, ownFontOf(font)])) : undefined;
 }
 
-/** S-O08 "Start from scratch": dark see-through cards, white text, small rounded corners, a soft shadow, no border, the System font. */
+/** S-O08 "Start from scratch": dark see-through cards, white text, small rounded corners, a soft shadow, no border, the System font. Its words are as small as the built-in themes' are. */
 export function scratchThemeParts(): OwnThemeParts {
-  return allParts(() =>
-    part({
+  return themeParts(
+    {
       text: "#ffffff",
       accent: "#b9b4c7",
       font: "system",
@@ -294,144 +228,19 @@ export function scratchThemeParts(): OwnThemeParts {
       top: "#121018",
       bottom: "#0a090f",
       opacity: 86,
-    }),
+    },
+    COMPACT_SIZES,
   );
 }
 
 /** What the overlay draws an own theme with. */
-export function ownThemeLook(theme: Pick<OwnTheme, "parts" | "picture" | "font">): PlayerOwnLook {
+export function ownThemeLook(theme: Pick<OwnTheme, "parts" | "picture" | "font" | "knobs">): PlayerOwnLook {
   return {
     parts: theme.parts,
     picture: theme.picture?.asset ?? null,
     font: theme.font ? { asset: theme.font.asset, family: theme.font.family } : null,
+    ...(theme.knobs ? { knobs: theme.knobs } : {}),
   };
-}
-
-/**
- * The animation stages' prop for an own theme's Alerts part: the built-in alert sets' cards are
- * drawn in it (decision 37; the player's own-card.ts reads it). The Core puts it on every animation
- * stage when it publishes (theme.ts withTheme), and S-O04's preview does the same.
- */
-export const OWN_CARD_PROP = "ownCard";
-
-/** What `OWN_CARD_PROP` holds. */
-export interface OwnCardProp {
-  readonly text: string;
-  readonly accent: string;
-  readonly font: OwnThemeFont;
-  /** Per cent. */
-  readonly size: number;
-  readonly ownFont: PlayerOwnLook["font"];
-}
-
-/** An own theme's Alerts part as the animation stages take it. */
-export function ownAlertCard(own: PlayerOwnLook): OwnCardProp {
-  const alerts = own.parts.alerts;
-  return { text: alerts.text, accent: alerts.accent, font: alerts.font, size: alerts.size, ownFont: own.font };
-}
-
-// ---------------------------------------------------------------- drawing: custom properties
-
-/** The short name of each part in the custom properties (`--ss-own-np-bg`). */
-export const OWN_THEME_PART_KEYS: Readonly<Record<OwnThemePart, string>> = {
-  alerts: "alerts",
-  chat: "chat",
-  "now-playing": "np",
-  widgets: "widgets",
-  tags: "tags",
-};
-
-const FONT_STACKS: Readonly<Record<Exclude<OwnThemeFont, "own">, string>> = {
-  nunito: '"ss-builtin-nunito", "Nunito", "Segoe UI", sans-serif',
-  bungee: '"ss-builtin-bungee", "Bungee", "Segoe UI", sans-serif',
-  system: 'system-ui, "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif',
-  rounded: 'ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", "ss-builtin-nunito", "Nunito", sans-serif',
-  condensed: '"Bahnschrift SemiCondensed", "Bahnschrift Condensed", "Avenir Next Condensed", "Arial Narrow", "Roboto Condensed", sans-serif',
-  typewriter: '"American Typewriter", "Courier Prime", "Courier New", ui-monospace, monospace',
-};
-
-/** The name a theme's own font file is loaded under (FontFace), on the page and in the window: the same as an animation's font file (player.ts). */
-export const ownFontAlias = (asset: string): string => `ss-font-${asset}`;
-
-/** A part's font as a CSS font list. A theme's own font falls back to Nunito until it loads (or when it is gone). */
-export function ownFontStack(font: OwnThemeFont, own: PlayerOwnLook["font"]): string {
-  if (font === "own") return own ? `"${ownFontAlias(own.asset)}", ${FONT_STACKS.nunito}` : FONT_STACKS.nunito;
-  return FONT_STACKS[font];
-}
-
-/** How sizes are written: canvas pixels on the page, container units in the window's small previews. */
-export interface OwnThemeUnits {
-  px(n: number): string;
-  /** The address of a media library asset. */
-  asset(id: string): string;
-}
-
-const hexAlpha = (hex: string, alpha: number): string =>
-  `${hex.toLowerCase()}${Math.round(Math.min(1, Math.max(0, alpha)) * 255)
-    .toString(16)
-    .padStart(2, "0")}`;
-
-/** The background a part draws behind its words (its opacity is a property of its own). */
-export function ownBackground(style: OwnThemePartStyle, picture: string | null, units: OwnThemeUnits): string {
-  switch (style.fill) {
-    case "none":
-      return "none";
-    case "colour":
-      return style.colour.toLowerCase();
-    case "gradient":
-      return `linear-gradient(180deg, ${style.top.toLowerCase()}, ${style.bottom.toLowerCase()})`;
-    case "picture":
-      if (!picture) return style.colour.toLowerCase();
-      return style.fit === "tile"
-        ? `url("${units.asset(picture)}") 0 0 / auto repeat, ${style.colour.toLowerCase()}`
-        : `url("${units.asset(picture)}") center / cover no-repeat, ${style.colour.toLowerCase()}`;
-  }
-}
-
-/**
- * The custom properties for every part: `--ss-own-<part>-<what>`. Only validated colours, numbers and
- * the page's own font lists go in; a picture is named by its asset id, never a path.
- */
-export function ownThemeCssVars(look: PlayerOwnLook, units: OwnThemeUnits): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const p of OWN_THEME_PARTS) {
-    const s = look.parts[p];
-    const k = `--ss-own-${OWN_THEME_PART_KEYS[p]}`;
-    const glowColour = s.borderWidth > 0 ? s.borderColour : s.accent;
-    const boxed = s.fill !== "none";
-    const shadow = !boxed
-      ? "none"
-      : s.shadow === "soft"
-        ? `0 ${units.px(8)} ${units.px(30)} #00000073`
-        : s.shadow === "glow"
-          ? `0 0 ${units.px(46)} ${hexAlpha(glowColour, 0.6)}`
-          : s.shadow === "hard"
-            ? `${units.px(12)} ${units.px(12)} 0 #00000073`
-            : "none";
-    // With no card behind the words, the shadow falls on the words themselves (Clean's soft shadow).
-    const textShadow = boxed
-      ? "none"
-      : s.shadow === "soft"
-        ? `0 ${units.px(4)} ${units.px(10)} #000000e6, 0 0 ${units.px(31)} #00000099`
-        : s.shadow === "glow"
-          ? `0 0 ${units.px(19)} ${glowColour.toLowerCase()}`
-          : s.shadow === "hard"
-            ? `${units.px(4)} ${units.px(4)} 0 #000000b3`
-            : "none";
-    out[`${k}-fg`] = s.text.toLowerCase();
-    out[`${k}-accent`] = s.accent.toLowerCase();
-    out[`${k}-font`] = ownFontStack(s.font, look.font);
-    out[`${k}-scale`] = String(s.size / 100);
-    out[`${k}-radius`] = units.px(s.corners);
-    out[`${k}-border`] = s.borderWidth > 0 ? `${units.px(s.borderWidth)} solid ${s.borderColour.toLowerCase()}` : "0 solid transparent";
-    out[`${k}-shadow`] = shadow;
-    out[`${k}-text-shadow`] = textShadow;
-    out[`${k}-bg`] = ownBackground(s, look.picture, units);
-    out[`${k}-bg-opacity`] = String(s.opacity / 100);
-    // The plain card colour, for animations made with the theme's colours (S-A05 "Match my theme").
-    out[`${k}-colour`] = (s.fill === "gradient" ? s.top : s.colour).toLowerCase();
-  }
-  return out;
 }
 
 /** The colours already used in a theme, for S-O06's "In this theme" row: each once, in the order the parts use them. */
@@ -471,7 +280,14 @@ export const ownThemeCreateParamsSchema = z.object({
   from: ownThemeStartSchema,
   useOnSave: z.boolean().optional(),
   /** How it looks from the first, over what it is made from (an assistant's, decision 79). */
-  look: z.object({ parts: ownThemePartsSchema, picture: ownThemePictureSchema.nullable(), font: ownThemeFontSchema.nullable() }).optional(),
+  look: z
+    .object({
+      parts: ownThemePartsSchema,
+      picture: ownThemePictureSchema.nullable(),
+      font: ownThemeFontSchema.nullable(),
+      knobs: themeKnobValuesSchema.optional(),
+    })
+    .optional(),
 });
 
 /**
@@ -492,6 +308,8 @@ export const ownThemeSaveParamsSchema = z.object({
   parts: ownThemePartsSchema,
   picture: ownThemePictureSchema.nullable(),
   font: ownThemeFontSchema.nullable(),
+  /** Left out: they stay as they are. */
+  knobs: themeKnobValuesSchema.optional(),
   /** The places whose HTML changed, saved with the rest or not at all. Any other stays as it is. */
   html: z
     .array(themeHtmlChangeSchema)
@@ -565,6 +383,7 @@ export const ownThemeInspectionSchema = z.discriminatedUnion("ok", [
       look: builtInId,
       alertSet: builtInId,
       parts: ownThemePartsSchema,
+      knobs: themeKnobValuesSchema.optional(),
       picture: z
         .object({
           name: text(120),
@@ -717,6 +536,7 @@ export const themeFileSettingsSchema = z.strictObject({
   look: builtInId,
   alertSet: builtInId,
   parts: ownThemePartsSchema,
+  knobs: themeKnobValuesSchema.optional(),
   picture: z.strictObject({ name: text(120).min(1), format: z.enum(OWN_THEME_PICTURE_FORMATS) }).nullable(),
   font: z.strictObject({ name: text(120).min(1), family: text(120).min(1), format: z.enum(OWN_THEME_FONT_FORMATS) }).nullable(),
 });

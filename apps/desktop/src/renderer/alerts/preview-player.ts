@@ -3,17 +3,7 @@
  * alert-preview.tsx, so the player and the built-in animations cost the window nothing until an
  * alert editor opens.
  */
-import {
-  animationTime,
-  browserTimers,
-  builtInLibrary,
-  cardTimes,
-  fitLength,
-  playAnimation,
-  playOn,
-  shownText,
-  type AnimationPlayback,
-} from "@showsteward/player";
+import { animationTime, browserTimers, builtInLibrary, cardTimes, fitLength, playAnimation, playOn, type AnimationPlayback } from "@showsteward/player";
 import { ALERT_CARD_LAYERS, EXIT_MARKER, type AlertPreview, type AnimationDocument, type AnimationLayer } from "@showsteward/protocol";
 import type { AlertTimes, ClockCommand } from "../alert-looks/alert-clock.js";
 import { charactersFitting, stillTime, type LineFit } from "./alerts-format.js";
@@ -58,8 +48,8 @@ const findLayer = (layers: readonly AnimationLayer[], id: string): AnimationLaye
   return undefined;
 };
 
-/** The player's layout report for the card's lines, with where each was cut read from the page. */
-function lineFits(container: HTMLElement, playback: AnimationPlayback, doc: AnimationDocument): LineFit[] {
+/** The player's layout report for the card's lines, with where each was cut. */
+function lineFits(playback: AnimationPlayback, doc: AnimationDocument): LineFit[] {
   const report = playback.layoutReport();
   if (!report) return [];
   const fits: LineFit[] = [];
@@ -68,9 +58,9 @@ function lineFits(container: HTMLElement, playback: AnimationPlayback, doc: Anim
     ["second", ALERT_CARD_LAYERS.second],
   ] as const) {
     const layer = report.layers.find((l) => l.id === id && l.type === "text");
-    const words = [...container.querySelectorAll<HTMLElement>("[data-layer]")].find((el) => el.dataset.layer === id)?.querySelector(".ss-anim__words");
+    const words = playback.words(id);
     if (!layer || !words) continue;
-    const chars = words.textContent?.length ?? 0;
+    const chars = words.text.length;
     const own = findLayer(doc.layers, id);
     const lines = own?.type === "text" && own.overflow === "wrap" ? own.maxLines : 1;
     fits.push({
@@ -78,7 +68,7 @@ function lineFits(container: HTMLElement, playback: AnimationPlayback, doc: Anim
       chars,
       shrink: layer.shrink ?? 1,
       cut: layer.overflowed,
-      shown: layer.overflowed ? shownText(container, id) : null,
+      shown: layer.overflowed ? words.shown : null,
       fits: charactersFitting(chars, layer.room, layer.needed, lines),
     });
   }
@@ -110,6 +100,7 @@ export function startPreview(container: HTMLElement, preview: AlertPreview, doc:
       frames,
       autoplay: false,
       muted: true,
+      card: { card: preview.card, lengthMs: times.lengthMs },
       onFinish: () => !followed && playback.seek(still),
     });
     playback.seek(still);
@@ -118,7 +109,7 @@ export function startPreview(container: HTMLElement, preview: AlertPreview, doc:
     return null;
   }
   const fits = playback.ready.then(
-    () => lineFits(container, playback, doc),
+    () => lineFits(playback, doc),
     () => [],
   );
   return {
@@ -130,6 +121,7 @@ export function startPreview(container: HTMLElement, preview: AlertPreview, doc:
       followed = true;
       playback.pause();
       playback.seek(animationTime(doc, times.lengthMs, at));
+      playback.seekCard(at, !playing);
       if (playing && at < times.lengthMs) cancel = playOn(playback, doc, times.lengthMs, at, later);
     },
     play() {

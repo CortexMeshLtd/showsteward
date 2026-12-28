@@ -20,6 +20,7 @@ const values = (over: Partial<ThemePageValues> = {}): ThemePageValues => ({
   font: "BlockyCraft.ttf",
   fontFamily: "",
   parts: builtInThemeParts("neon", { accent: "#6fa88a", font: "rounded" }),
+  knobs: { number: "#12ab34", name: "bungee" },
   ...over,
 });
 const both = { picture: true, font: true };
@@ -67,6 +68,9 @@ describe("a theme page's lines", () => {
       expect(read.problems.find((p) => p.line === at)?.words, `${from} -> ${to}`).toMatch(words);
       expect(read.newer).toBe(false);
     }
+    // The settings only one theme has go with its shapes: another's are left alone, and one nobody has is a mistake.
+    expect(changed("shapes: neon", "shapes: cosy").read).toMatchObject({ problems: [], values: { look: "cosy", knobs: {} } });
+    expect(changed("number: ", "sparkle: ").read.problems.map((p) => p.words)).toEqual(['"sparkle" isn\'t something a theme has']);
     const missing = readThemeLines(text.replace(/^size: .*\n/m, "").replace("alert set: neon", "// gone"), rules, 18, { picture: false, font: true });
     expect(missing.problems.map((p) => p.words)).toEqual([
       'picture says "stars.png", but there is no picture in the file',

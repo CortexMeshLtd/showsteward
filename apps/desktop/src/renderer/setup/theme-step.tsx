@@ -1,29 +1,30 @@
 /**
- * Choose a look (mock-up W-08): the four built-in themes drawn as S-O01 draws them, with the accent and
+ * Choose a look (mock-up W-08): the built-in themes for one kind of game at a time, drawn as S-O01 draws them, with the accent and
  * font set for each. Continue uses the one picked, as "Use this theme" does (`overlayTheme.use`), which also
  * moves alerts on a built-in set to the theme's own set: so skipping W-09 leaves them matching. A theme of
  * the streamer's own that is in use is shown first, and stays unless another is picked; so is the theme an
  * import from V1 made, ticked until this step is done (UX-053).
  */
 import { useId, useState, type ReactElement } from "react";
-import type { OverlayThemeId } from "@showsteward/protocol";
+import { isBuiltInOverlayTheme, overlayTheme, type OverlayThemeId } from "@showsteward/protocol";
 import { Banner, Button } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
 import { builtInLook, ownLook } from "../overlays/own-theme-dialogs.js";
 import { useThemeData } from "../overlays/own-themes-data.js";
 import { ownThemeLine, themeNameOf } from "../overlays/own-themes-format.js";
-import { PreviewChat, SampleAlert, ThemeStage, type ThemeLook } from "../overlays/overlay-preview.js";
+import { SampleAlert, SampleChat, ThemeStage, type ThemeLook } from "../overlays/overlay-preview.js";
+import { ThemeGames, themesShown, useGameShown } from "../overlays/theme-games.js";
 import { AwayNote, StepFailed, stepProblem, useImportMade, useStepSave } from "./look-shared.js";
 import { SetupFrame } from "./setup-frame.js";
 import type { SetupStepProps } from "./setup-step.js";
 
-/** In W-08's order and words. */
-const BUILT_IN: readonly { id: OverlayThemeId; name: string; line: string }[] = [
-  { id: "marquee", name: "Marquee", line: "Cinema sign. Dark card, pink and cyan lights." },
-  { id: "clean", name: "Clean", line: "Minimal and see-through. Works over any game." },
-  { id: "neon", name: "Neon", line: "Glowing outlines and bold type. High energy." },
-  { id: "cosy", name: "Cosy", line: "Soft pastel cards and gentle motion." },
-];
+/** W-08's words for the first four; the others say what they are themselves. */
+const LINES: Partial<Readonly<Record<OverlayThemeId, string>>> = {
+  marquee: "Cinema sign. Dark card, pink and cyan lights.",
+  clean: "Minimal and see-through. Works over any game.",
+  neon: "Glowing outlines and bold type. High energy.",
+  cosy: "Soft pastel cards and gentle motion.",
+};
 
 const CHAT_LINE = { key: "line", name: "alexplays", text: "nice one", badge: null, colour: "" };
 
@@ -42,6 +43,10 @@ export function ThemeStep({ connection, setup, back, done, skip }: SetupStepProp
   const fromV1 = made?.theme ? (own?.find((t) => t.id === made.theme?.id) ?? null) : null;
   const ticked = fromV1 && setup.steps.theme !== "done" ? fromV1.id : null;
   const theme = picked ?? ticked ?? inUse;
+  const [games, setGames] = useGameShown(theme);
+  const shown = themesShown(games);
+  /** The one picked, when it is among another kind's. */
+  const unseen = theme !== null && isBuiltInOverlayTheme(theme) && !shown.includes(theme) ? overlayTheme(theme).name : null;
   const owns = [fromV1, mine].filter((t, i, all): t is NonNullable<typeof t> => t !== null && all.findIndex((o) => o?.id === t.id) === i);
 
   const go = (): void =>
@@ -81,6 +86,7 @@ export function ThemeStep({ connection, setup, back, done, skip }: SetupStepProp
           actions={<Button label="Try again" size="sm" onClick={() => void reload()} />}
         />
       )}
+      <ThemeGames value={games} onChange={setGames} />
       <div className="setup-themes" role="group" aria-label="Themes">
         {owns.map((t) => (
           <ThemeCard
@@ -93,8 +99,15 @@ export function ThemeStep({ connection, setup, back, done, skip }: SetupStepProp
             onPick={() => setPicked(t.id)}
           />
         ))}
-        {BUILT_IN.map((t) => (
-          <ThemeCard key={t.id} name={t.name} line={t.line} look={builtInLook(settings, t.id)} on={theme === t.id} onPick={() => setPicked(t.id)} />
+        {shown.map((id) => (
+          <ThemeCard
+            key={id}
+            name={overlayTheme(id).name}
+            line={LINES[id] ?? overlayTheme(id).line}
+            look={builtInLook(settings, id)}
+            on={theme === id}
+            onPick={() => setPicked(id)}
+          />
         ))}
       </div>
       <p className="small dim">
@@ -102,7 +115,7 @@ export function ThemeStep({ connection, setup, back, done, skip }: SetupStepProp
           ? `${fromV1.name} plays your alerts in its own set, so the next step, Choose your alerts, is ticked for it too.`
           : mine && theme === mine.id
             ? `${themeNameOf(mine.id, own ?? []) ?? "Your theme"} is yours, and stays in use unless you pick another.`
-            : "Each theme comes with a matching set of alerts, which you choose next."}
+            : `${unseen ? `${unseen} is the one picked. ` : ""}Each theme comes with a matching set of alerts, which you choose next.`}
       </p>
       <AwayNote connection={connection} />
     </SetupFrame>
@@ -135,10 +148,9 @@ function ThemeCard({
       aria-describedby={`${id}-line`}
       onClick={onPick}
     >
-      {/* S-O01's stage with its parts drawn larger, as W-08 has them: at this size the real sizes can't be read. */}
       <ThemeStage look={look} label={`${name}: an alert and a chat line`}>
-        <SampleAlert className="ovs-alert-card" />
-        <PreviewChat lines={[CHAT_LINE]} look={{ showBadges: false, showEmotes: false, nameColours: "theme", newest: "bottom" }} />
+        <SampleAlert />
+        <SampleChat lines={[CHAT_LINE]} />
       </ThemeStage>
       <span>
         <b id={`${id}-name`}>{name}</b>

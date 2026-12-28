@@ -6,6 +6,7 @@
  * An exported theme page plays its look for alerts with this too (../theme-page/widget-looks.ts).
  */
 import type { AlertMoment, LookPlay, LookType } from "@showsteward/protocol/widget-look-rules";
+import type { LookPage } from "./view.js";
 
 /** The page of a look for alerts, after BASE_CSS: the card's box, with what is in it in the middle. */
 export const ALERT_CSS = "body{display:grid;place-items:center;place-content:center}*,::before,::after{box-sizing:border-box}";
@@ -18,6 +19,9 @@ export const SOUND_ALERT_CSS =
 /** What a kind's page starts with, after BASE_CSS. */
 export const playedCss = (type: LookType): string => (type === "alert" ? ALERT_CSS : type === "sound-alert" ? SOUND_ALERT_CSS : "");
 
+/** Movement written in a drawing goes by a clock of the drawing's own, and not with the CSS's animations. */
+export const MOVES_ITSELF = "animate,animateTransform,animateMotion,set";
+
 type Times = Pick<LookPlay, "lengthMs" | "inMs" | "outMs" | "stays">;
 
 export interface Moments {
@@ -28,19 +32,21 @@ export interface Moments {
   leave(): void;
   /** What `read` makes of it half-way through, before anything of that is seen: it is back where it was straight after. */
   halfWay<T>(read: () => T): T | null;
+  /** How far into the alert it is, and whether it is held there; null between two. */
+  where(): { readonly at: number; readonly held: boolean; readonly lengthMs: number } | null;
   /** Nothing is on show, and nothing in it is drawn or moves. */
   rest(): void;
 }
 
 export function createMoments(
-  doc: Document,
+  /** The page it is drawn on (view.ts). */
+  { root, animations }: Pick<LookPage, "root" | "animations">,
   /** Its timers and clock: the page's own where the frame may run none. */
   win: Pick<Window, "setTimeout" | "clearTimeout" | "performance">,
   setMoment: (moment: AlertMoment | null) => void,
   /** Round a change that comes by itself: before it, and once it is laid out. */
   busy: (on: boolean) => void = () => undefined,
 ): Moments {
-  const root = doc.documentElement;
   let times: Times | null = null;
   let timer = 0;
   /** When it began, by the clock. */
@@ -53,6 +59,15 @@ export function createMoments(
   const draw = (on: boolean): void => {
     if (on) root.style.removeProperty("display");
     else root.style.setProperty("display", "none", "important");
+  };
+  /** The clocks of the drawings in it: at this moment, and going on or not. */
+  const setDrawings = (at: number, held: boolean): void => {
+    if (!root.querySelector(MOVES_ITSELF)) return;
+    for (const svg of root.querySelectorAll("svg")) {
+      svg.setCurrentTime(Math.max(0, at) / 1000);
+      if (held) svg.pauseAnimations();
+      else svg.unpauseAnimations();
+    }
   };
   /** What each moment starts at. One that stays has no way out until it is told. */
   const starts = ({ lengthMs, inMs, outMs, stays }: Times): readonly (readonly [AlertMoment, number])[] => [
@@ -98,7 +113,7 @@ export function createMoments(
         if (from > at) break;
         put(from);
         setMoment(moment);
-        for (const animation of doc.getAnimations()) {
+        for (const animation of animations()) {
           if (since.has(animation)) continue;
           since.set(animation, from);
           animation.pause();
@@ -110,8 +125,10 @@ export function createMoments(
         for (const animation of since.keys())
           if (animation.playState === "paused" && Number(animation.currentTime) < Number(animation.effect?.getComputedTiming().endTime ?? 0)) animation.play();
     }
+    setDrawings(at, held);
     if (!held) wait(at);
   };
+  const where = (): ReturnType<Moments["where"]> => times && { at: stopped ?? win.performance.now() - began, held: stopped !== null, lengthMs: times.lengthMs };
 
   draw(false);
   return {
@@ -124,13 +141,14 @@ export function createMoments(
     },
     seek,
     halfWay(read) {
-      if (!times) return null;
-      const [at, held] = [stopped ?? win.performance.now() - began, stopped !== null];
-      seek(times.lengthMs / 2, true);
+      const now = where();
+      if (!now) return null;
+      seek(now.lengthMs / 2, true);
       const found = read();
-      seek(at, held);
+      seek(now.at, now.held);
       return found;
     },
+    where,
     leave() {
       if (!times) return;
       win.clearTimeout(timer);
@@ -140,6 +158,7 @@ export function createMoments(
       times = null;
       win.clearTimeout(timer);
       draw(false);
+      setDrawings(0, true);
       setMoment(null);
     },
   };

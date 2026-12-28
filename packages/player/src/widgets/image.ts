@@ -14,7 +14,8 @@
  */
 import { assetIdSchema, fail, ok, type Result } from "@showsteward/protocol";
 import { pageAssets } from "../animation/render.js";
-import { buildCard, parseCardProps, type CardProps } from "./card.js";
+import type { LookNow } from "../looks/look-now.js";
+import { parseCardProps, type CardProps } from "./card.js";
 import type { RawProps, WidgetContext, WidgetDefinition } from "./types.js";
 
 export interface ImageProps extends CardProps {
@@ -33,35 +34,35 @@ export function parseImageProps(raw: RawProps): Result<ImageProps> {
 }
 
 function mountImage(ctx: WidgetContext, first: ImageProps) {
-  const doc = ctx.element.ownerDocument;
-  const parts = buildCard(ctx.element, "image");
-  const img = doc.createElement("img");
-  img.className = "ss-image__img";
+  let props = first;
+  const img = ctx.element.ownerDocument.createElement("img");
   img.alt = "";
   img.decoding = "async";
   img.draggable = false;
-  // The label sits under the picture.
-  parts.card.prepend(img);
   let failed = false;
   /** The asset the picture was last asked for (img.src reads back as a whole address). */
   let shown = "";
   img.addEventListener("error", () => {
     failed = true;
-    parts.card.hidden = true;
+    ctx.listsChanged();
   });
 
-  const show = (p: ImageProps) => {
-    parts.show(p);
-    ctx.element.dataset.frame = p.frame ? "on" : "off";
-    if (p.asset !== shown) {
-      shown = p.asset;
-      failed = false;
-      if (p.asset !== "") img.src = pageAssets(p.asset) ?? "";
-    }
-    parts.card.hidden = p.asset === "" || failed;
+  const update = (p: ImageProps): void => {
+    props = p;
+    if (p.asset === shown) return;
+    shown = p.asset;
+    failed = false;
+    if (p.asset !== "") img.src = pageAssets(p.asset) ?? "";
   };
-  show(first);
-  return { update: show };
+  update(first);
+  ctx.slot("picture", img);
+  return {
+    update,
+    shows: (): LookNow | null =>
+      props.asset === "" || failed
+        ? null
+        : { texts: { label: props.label }, vars: {}, classes: props.frame ? ["framed"] : [], newness: null, size: null, align: props.align },
+  };
 }
 
 export const image: WidgetDefinition<ImageProps> = {

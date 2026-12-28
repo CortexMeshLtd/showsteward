@@ -13,6 +13,7 @@ import { remoteMethods, remoteTopics } from "./contract/remote.js";
 import { widgetLooksMethods, widgetLooksTopics } from "./contract/widget-looks.js";
 import { alertLooksMethods, alertLooksTopics } from "./contract/alert-looks.js";
 import { gameLayoutsMethods, gameLayoutsTopics } from "./contract/game-layouts.js";
+import { layoutDemoMethods, layoutDemoTopics } from "./contract/layout-demo.js";
 import { mixerMethods, mixerTopics } from "./contract/mixer.js";
 import { featuresMethods, featuresTopics } from "./contract/features.js";
 import { importUndoResultSchema } from "./look-arriving.js";
@@ -2060,6 +2061,7 @@ type AppSpec = {
     typeof lookSuggestionsMethods &
     typeof alertLooksMethods &
     typeof gameLayoutsMethods &
+    typeof layoutDemoMethods &
     typeof mixerMethods &
     typeof featuresMethods;
   readonly topics: typeof appTopics &
@@ -2072,6 +2074,7 @@ type AppSpec = {
     typeof lookSuggestionsTopics &
     typeof alertLooksTopics &
     typeof gameLayoutsTopics &
+    typeof layoutDemoTopics &
     typeof mixerTopics &
     typeof featuresTopics;
 };
@@ -2090,6 +2093,7 @@ export const appContract: Contract<AppSpec> = defineContract<AppSpec>({
     ...lookSuggestionsMethods,
     ...alertLooksMethods,
     ...gameLayoutsMethods,
+    ...layoutDemoMethods,
     ...mixerMethods,
     ...featuresMethods,
   },
@@ -2104,6 +2108,7 @@ export const appContract: Contract<AppSpec> = defineContract<AppSpec>({
     ...lookSuggestionsTopics,
     ...alertLooksTopics,
     ...gameLayoutsTopics,
+    ...layoutDemoTopics,
     ...mixerTopics,
     ...featuresTopics,
   },

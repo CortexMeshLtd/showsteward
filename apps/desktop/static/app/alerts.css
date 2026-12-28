@@ -283,6 +283,16 @@
   margin-bottom: 6px;
 }
 
+/* an alert of a theme's set, drawn small as viewers see it (alerts/alert-art.tsx) */
+.thumb.an.alert-art {
+  container-type: inline-size;
+  background: #1b2130;
+}
+
+.thumb.an.alert-art.is-whole {
+  background: linear-gradient(160deg, #1b2b3a 0%, #23405a 40%, #3a2c52 100%);
+}
+
 /* UX-127: a Clean animation is see-through; its card says so */
 .alerts-see-through {
   display: block;

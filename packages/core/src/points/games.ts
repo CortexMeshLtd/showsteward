@@ -92,8 +92,8 @@ export interface GamesDeps {
   clock: Clock;
   /** The live stream (its `since`), or null when not live. */
   stream(): number | null;
-  /** Says a line in chat from the streamer's account. */
-  say(text: string, replyTo: string | null, typed: string): Promise<void>;
+  /** Says a line in chat from the streamer's account. `rehearsal`: a rehearsal's raffle says it, so it ends with the rehearsal. */
+  say(text: string, replyTo: string | null, typed: string, rehearsal: boolean): Promise<void>;
   /** S-10 "Only for" on the Big heist alert: it plays when the crew takes home at least this much. */
   bigHeistOnlyFor(): number;
   /** The longest "Show the result for" of the Heist card widgets in use (seconds), or null when none says. */
@@ -321,12 +321,13 @@ export function createGames(deps: GamesDeps): Games {
   /**
    * Says a game's line. `to` is given for a line that costs the viewer nothing (too soon, outside the limits, not
    * enough): it goes to each viewer at most once in a while, and the rest are dropped (PTS5-6).
+   * `pretend`: a rehearsal's raffle. Everything else here was asked for by a real viewer (`heard`), whatever has started since.
    */
-  function say(text: string, values: Record<string, string>, replyTo: string | null, to?: { id: string; kind: string }): void {
+  function say(text: string, values: Record<string, string>, replyTo: string | null, to?: { id: string; kind: string }, pretend = false): void {
     if (to && !deps.points.mayReply(to.id, `games:${to.kind}`)) return;
     const line = fillPointsLine(text, values).trim();
     if (!line) return;
-    deps.say(line.slice(0, 500), replyTo, text).catch((err: unknown) => log.warn("a game line was not sent", { error: String(err) }));
+    deps.say(line.slice(0, 500), replyTo, text, pretend).catch((err: unknown) => log.warn("a game line was not sent", { error: String(err) }));
   }
   const slotsLine = (key: SlotsLine): string => settings().slots.lines[key] ?? SLOTS_READY_LINES[key];
   const heistLine = (key: HeistLine): string => settings().heist.lines[key] ?? HEIST_READY_LINES[settings().heist.set][key];
@@ -786,7 +787,13 @@ export function createGames(deps: GamesDeps): Games {
       stopEnd();
       stopPretend();
     };
-    say(raffleLine("start"), { user, pot: n(pot), currency: r.currencyName, word: RAFFLE_JOIN, seconds: n(seconds) }, chat?.replyTo ?? null);
+    say(
+      raffleLine("start"),
+      { user, pot: n(pot), currency: r.currencyName, word: RAFFLE_JOIN, seconds: n(seconds) },
+      chat?.replyTo ?? null,
+      undefined,
+      r.pretend,
+    );
     log.info("a raffle started", { pot, seconds });
     tell();
     return { ok: true, state: state(), message: `A raffle for ${n(pot)} ${r.currencyName} is open for ${n(seconds)} seconds.` };
@@ -841,7 +848,7 @@ export function createGames(deps: GamesDeps): Games {
     // Never more winners than Coins in the pot, so each gets at least 1.
     const count = Math.min(raffleWinnersFor(s.winners, joined.length), r.pot);
     if (count === 0) {
-      say(raffleLine("nobody"), { pot: n(r.pot), currency: r.currencyName }, null);
+      say(raffleLine("nobody"), { pot: n(r.pot), currency: r.currencyName }, null, undefined, r.pretend);
       raffleNote(r, `${head}, nobody joined`);
       tell();
       return;
@@ -856,6 +863,8 @@ export function createGames(deps: GamesDeps): Games {
       raffleLine("winners"),
       { winners: namesInWords(winners.map((w) => w.name)), each: n(each), currency: r.currencyName, pot: n(r.pot), joined: n(joined.length) },
       null,
+      undefined,
+      r.pretend,
     );
     raffleNote(r, `${head}, ${n(joined.length)} joined, ${n(count)} won ${n(each)} each`);
     log.info("a raffle ended", { joined: joined.length, winners: count });

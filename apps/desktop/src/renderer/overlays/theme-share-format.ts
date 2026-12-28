@@ -4,6 +4,7 @@
  */
 import {
   OVERLAY_THEMES,
+  overlayTheme,
   themePictureFit,
   themePictureTooBig,
   type LookType,
@@ -135,8 +136,8 @@ export function pageLineParts(line: string): PageLineParts {
 
 export type PageStart = { kind: "scratch" } | { kind: "built-in"; id: OverlayThemeId };
 
-/** S-O47's "Start from". */
-export const PAGE_STARTS: readonly { key: string; from: PageStart; title: string }[] = [
+/** S-O47's "Start from", with these built-in themes. */
+export const pageStarts = (themes: readonly OverlayThemeId[]): readonly { key: string; from: PageStart; title: string }[] => [
   { key: "scratch", from: { kind: "scratch" }, title: "Plain" },
-  ...OVERLAY_THEMES.map((t) => ({ key: t.id, from: { kind: "built-in" as const, id: t.id }, title: `${t.name} copy` })),
+  ...themes.map((id) => ({ key: id, from: { kind: "built-in" as const, id }, title: `${overlayTheme(id).name} copy` })),
 ];

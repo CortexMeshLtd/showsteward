@@ -8,23 +8,22 @@
  */
 import {
   LOOK_HELLO,
-  LOOK_STYLE_VARS,
   lookHasPictures,
   lookIsPlayed,
   type LookDocument,
   type LookFont,
   type LookFromFrame,
   type LookPlay,
-  type LookState,
   type LookToFrame,
 } from "@showsteward/protocol/widget-look-rules";
-import type { AlertMoment } from "@showsteward/protocol/widget-look-rules";
-import { countFrames } from "../looks/count-frames.js";
+import { countFrames, touching } from "../looks/count-frames.js";
 import { cutOff, type Leaving } from "./cut-off.js";
-import { BASE_CSS, bindLook, classSetter, oneMore, readLook, setColours, setVars } from "./build.js";
-import { createMoments, playedCss } from "./moments.js";
+import { BASE_CSS, drawsTooMuch, oneMore, readLook, setVars } from "./build.js";
+import { MOVES_ITSELF, playedCss } from "./moments.js";
 import { createFramePictures, PICTURE_CSS } from "./pictures.js";
 import { alertSeen, watchSeen } from "./seen.js";
+import { createSmooth } from "./smooth.js";
+import { createView } from "./view.js";
 
 // Before anything else. OBS puts its controls (start and stop streaming, change scene) in every frame, closed ones too.
 try {
@@ -46,8 +45,6 @@ const SLIDES_IN: ReadonlySet<LookDocument["type"]> = new Set(["chat", "event-lis
 const TRIED_AT = [1 / 2, 2 / 5, 1 / 3] as const;
 /** Between two looks at whether it has a size yet. */
 const SIZE_MS = 50;
-/** How long `.new` stays on. */
-const PULSE_MS = 1_000;
 
 function start(port: MessagePort): void {
   const say = (message: LookFromFrame) => port.postMessage(message);
@@ -64,61 +61,43 @@ function start(port: MessagePort): void {
     style.textContent = css;
     document.head.append(style);
   }
-  const fragment = readLook(look.html, look.files, document);
+  const content = readLook(look.html, look.files, document);
+  // The checker has counted it too. One that comes to millions would hang whatever process it is in.
+  if (drawsTooMuch(content, look.css)) return failed();
   const pictures = createFramePictures(document);
-  const built = bindLook(fragment, document, window, PULSE_MS, pictures);
-  body.replaceChildren(fragment);
-  const classes = classSetter(body, window, PULSE_MS);
-
-  let last: LookState | null = null;
-  /** Only an alert's look has moments, and that of a sound's small alert. It draws nothing between alerts. */
-  let moment: AlertMoment | null = null;
-  const moments = lookIsPlayed(look.type)
-    ? createMoments(
-        document,
-        window,
-        (next) => {
-          moment = next;
-          classes([...(last?.classes ?? []), ...(next ? [next] : [])], []);
-        },
-        (on) => say({ kind: "busy", on }),
-      )
-    : null;
+  const view = createView({ root, body, animations: () => document.getAnimations() }, content, {
+    played: lookIsPlayed(look.type),
+    pictures,
+    busy: (on) => say({ kind: "busy", on }),
+  });
+  const { built, moments, show } = view;
   const seen = () => alertSeen(body, window, built.words);
   const watch = watchSeen(window, document, seen, () => say({ kind: "unseen" }));
-  let run: number | null = null;
-  const show = (state: LookState, quiet = false) => {
-    // Nothing is on show: nothing is drawn, whatever the look's own CSS says. An alert's moments see to that themselves.
-    if (!moments) {
-      if (state.away) root.style.setProperty("display", "none", "important");
-      else root.style.removeProperty("display");
-    }
-    // A bar of the last card's doesn't slide from where it was.
-    for (const name of Object.keys({ ...last?.vars, ...last?.colours }))
-      if (!Object.hasOwn(state.vars, name) && !(state.colours && Object.hasOwn(state.colours, name))) root.style.removeProperty(name);
-    for (const [name, value] of Object.entries(state.style)) if (Object.hasOwn(LOOK_STYLE_VARS, name)) root.style.setProperty(name, value);
-    setVars(root, state.vars);
-    setColours(root, state.colours ?? {});
-    if (state.newest) body.dataset.newest = state.newest;
-    // All that is in a card that has only just come is new, so none of it is said to be.
-    built.set(state, quiet || !last || state.pulse.includes("coming"));
-    if (state.start && state.start.run !== run) {
-      // Off and on again, so what its classes animate starts from the top.
-      if (run !== null) classes([], []);
-      run = state.start.run;
-      setVars(root, state.start.vars);
-      void body.offsetWidth;
-    }
-    classes(moment ? [...state.classes, moment] : state.classes, state.pulse);
-    // The messages it starts with were said a while ago.
-    if (!last) built.settle();
-    last = state;
+
+  const smooth = createSmooth(window, { root, body, type: look.type, view });
+  /** Its own frames, honestly counted while it moves. One that stands still costs nothing, and isn't made to. */
+  const count = (id: number, ms: number) => {
+    const moves = body.querySelector(MOVES_ITSELF) !== null || document.getAnimations().some((a) => a.playState === "running");
+    const touch = moves ? touching(document) : undefined;
+    countFrames(
+      window,
+      ms,
+      (counted) => {
+        touch?.remove();
+        say({ kind: "counted", id, frames: counted.frames, ms: counted.ms });
+      },
+      touch?.next,
+    );
   };
 
   const files = loadFiles(look.files);
   let ready = false;
-  const addFont = async ({ family, bytes, weight }: LookFont) => {
-    const face = await new FontFace(family, bytes, weight ? { weight } : {}).load();
+  const addFont = async ({ family, bytes, weight, style, range }: LookFont) => {
+    const face = await new FontFace(family, bytes, {
+      ...(weight ? { weight } : {}),
+      ...(style ? { style } : {}),
+      ...(range ? { unicodeRange: range } : {}),
+    }).load();
     document.fonts.add(face);
   };
 
@@ -127,6 +106,7 @@ function start(port: MessagePort): void {
   /** Older messages leave a chat box at the far end from the newest. */
   const leaving = (): Leaving | undefined => {
     if (look.type === "end-credits") return { by: "both", newest: null };
+    const last = view.last();
     const messages = last?.lists.message;
     if (!last || !messages) return undefined;
     const top = last.newest === "top";
@@ -138,9 +118,11 @@ function start(port: MessagePort): void {
     for (const timer of looking) window.clearTimeout(timer);
     looking = (SLIDES_IN.has(look.type) ? LOOK_AT_MS.slice(-1) : LOOK_AT_MS).map((ms) =>
       window.setTimeout(() => {
+        // Asked again once that is over.
+        if (smooth.busy()) return;
         const { px, blank } = moments?.halfWay(() => ({ px: cutOff(body, window).px, blank: !seen() })) ?? cutOff(body, window, leaving());
         // An alert's between two alerts isn't drawn at all.
-        if (moments && !moment) return;
+        if (moments && !view.moment()) return;
         const now = `${px} ${blank}`;
         if (now !== saying) say({ kind: "cut", px, ...(moments ? { blank } : {}) });
         saying = now;
@@ -154,15 +136,15 @@ function start(port: MessagePort): void {
     if (!moments) return;
     // One that has only just been opened may have no size yet, and then nothing is laid out as it would be. It is looked for:
     // a frame that is out of sight may never be told that it has one.
-    if (window.innerWidth === 0 || window.innerHeight === 0) {
+    const later = (): void => {
       window.setTimeout(() => {
         // Nobody has just asked it anything, so it says that it is at work itself.
         say({ kind: "busy", on: true });
         tryAs(id, play);
         say({ kind: "busy", on: false });
       }, SIZE_MS);
-      return;
-    }
+    };
+    if (window.innerWidth === 0 || window.innerHeight === 0) return later();
     show(play.state, true);
     const { lengthMs, inMs, outMs } = play;
     for (const at of [inMs / 2, lengthMs - outMs / 2]) {
@@ -173,11 +155,15 @@ function start(port: MessagePort): void {
       moments.play(play, lengthMs * share, true);
       return seen();
     });
+    // The window can have a size and nothing in it be laid out, while the frame isn't displayed on its page: then the page has
+    // no box though its own CSS doesn't hide it.
+    if (!found && root.getClientRects().length === 0 && getComputedStyle(root).display !== "none") return later();
     say({ kind: "tried-as", id, blank: !found });
   };
 
   /** S-O33's Checks: how long one change takes to write in and lay out, on average. */
   const tryOut = (changes: number) => {
+    const last = view.last();
     if (!last) return;
     const { texts, vars } = last;
     const from = performance.now();
@@ -206,8 +192,8 @@ function start(port: MessagePort): void {
         );
         return;
       case "play":
-        show(data.play.state);
-        moments?.play(data.play, data.play.at, data.play.held);
+        smooth.stop();
+        view.play(data.play);
         if (data.play.held) watch.stop();
         else watch.begin(data.play, data.play.at);
         if (measuring) sayCut();
@@ -215,21 +201,25 @@ function start(port: MessagePort): void {
       case "seek":
         // Only the Studio's time line does this, and there nobody waits for the words.
         watch.stop();
+        smooth.stop();
         moments?.seek(data.at, data.held);
         return;
       case "leave":
         watch.stop();
+        smooth.stop();
         moments?.leave();
         return;
       case "rest":
         watch.stop();
-        moments?.rest();
+        smooth.stop();
         // Nobody's name stays in a frame that waits.
-        if (last) show({ ...last, texts: {}, vars: {}, classes: [], pulse: [], lists: {} });
+        view.rest();
         return;
       case "font":
         // One that can't be read leaves the next in the list.
-        addFont(data.font).catch(() => undefined);
+        addFont(data.font)
+          .then(() => view.fit())
+          .catch(() => undefined);
         return;
       case "picture":
         pictures.add(data.picture, data.blob);
@@ -238,7 +228,13 @@ function start(port: MessagePort): void {
         pictures.forget(data.pictures);
         return;
       case "count":
-        countFrames(window, data.ms, ({ frames, ms }) => say({ kind: "counted", id: data.id, frames, ms }));
+        count(data.id, data.ms);
+        return;
+      case "move":
+        smooth.measure((moves) => {
+          say({ kind: "moved", moves });
+          if (measuring) sayCut();
+        });
         return;
       case "try":
         tryOut(data.changes);
@@ -246,6 +242,7 @@ function start(port: MessagePort): void {
         sayCut();
         return;
       case "try-as":
+        smooth.stop();
         tryAs(data.id, data.play);
         return;
       case "there":

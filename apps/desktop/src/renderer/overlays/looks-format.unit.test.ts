@@ -126,6 +126,7 @@ describe("the values and the test buttons", () => {
       ["{amount}", "£35"],
       ["{target}", "£100"],
       ["{left}", "£65"],
+      ["{reached}", "nothing yet"],
       ["--percent", "35"],
       [".reached", "no"],
     ]);
@@ -137,7 +138,8 @@ describe("the values and the test buttons", () => {
       { written: 'each="message"', text: "Repeats this piece of HTML for each message on show" },
       { written: "{name}", text: "Who said it", note: 'Badges are part of it while "Show badges" is on' },
       { written: "{message}", text: "What they said, with emotes as pictures" },
-      { written: ".mod", text: "On a moderator's message. Also .vip, .sub and .host" },
+      { written: "{source}", text: "The channel it came from, in Twitch's shared chat. Empty for your own" },
+      { written: ".mod", text: "On a moderator's message. Also .vip, .sub, .host, .action, .other and .leaving" },
       { written: "--name-colour", text: "The viewer's own colour on Twitch", note: 'The accent colour while "Name colours" is "Theme"' },
       { written: 'data-newest="top"', text: "On the widget when the newest message is at the top" },
     ]);
@@ -255,12 +257,11 @@ describe("the checks", () => {
     expect(problemsHead([problem("css", 1, "warning"), problem("html", 2)])).toBe("1 problem to fix before you can save");
   });
 
-  it("is quick under 4 ms, slow over it and refused over 12, and says when it isn't known yet", () => {
+  it("is quick under 4 ms, slow over it, and says when it isn't known yet", () => {
     expect(drawRow(0.4)).toMatchObject({ tone: "good", title: "Quick to draw: 0.4 ms a frame" });
     expect(drawRow(4)).toMatchObject({ tone: "good" });
     expect(drawRow(9.84)).toMatchObject({ tone: "warn", title: "Slow to draw: 9.8 ms a frame" });
-    expect(drawRow(12)).toMatchObject({ tone: "warn" });
-    expect(drawRow(12.4)).toMatchObject({ tone: "bad", title: "Too slow to draw: 12.4 ms a frame" });
+    expect(drawRow(12.4)).toMatchObject({ tone: "warn", title: "Slow to draw: 12.4 ms a frame" });
     expect(drawRow(undefined).tone).toBe("wait");
     expect(
       checkRows({ problems: [problem("html", 1, "error", "onclick runs a script, so it can't be used.")], bytes: 2_048, parts: 9 }, drawRow(1)).map(
@@ -270,6 +271,21 @@ describe("the checks", () => {
     // A wide blur takes no time to lay out, so the measurement alone would call it quick.
     const blur = { ...problem("css", 9, "warning", "A blur of 60 px is slow to draw."), short: "Slow to draw", speed: true };
     expect(checkRows({ problems: [blur], bytes: 2_048, parts: 9 }, drawRow(0.2)).at(-1)).toMatchObject({ tone: "warn", title: "Slow to draw: CSS, line 9" });
+    // Known to move smoothly here, nothing has to be guessed.
+    const smooth = drawRow(0.2, null, { fps: 60, still: 60 });
+    expect(checkRows({ problems: [blur], bytes: 2_048, parts: 9 }, smooth, true).at(-1)).toBe(smooth);
+  });
+
+  it("says when it drops frames while it moves, and what is likely to blame only where that was found", () => {
+    const moves = { fps: 14.6, still: 60 };
+    expect(drawRow(1, null, { ...moves, cause: { what: "blur", on: ".glow" } })).toEqual({
+      tone: "warn",
+      title: "This drops frames while it moves",
+      text: "15 frames a second on this PC, and 60 while it stands still. The likely cause is the blur on .glow",
+    });
+    expect(drawRow(1, null, moves).text).not.toContain("cause");
+    // A preview drawn 30 times a second is no fault of the HTML's.
+    expect(drawRow(1, null, { fps: 30, still: 30 })).toMatchObject({ tone: "good" });
   });
 });
 

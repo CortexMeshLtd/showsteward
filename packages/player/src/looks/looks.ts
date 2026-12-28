@@ -16,16 +16,20 @@ import {
   type LookReport,
   type LookState,
   type LookTrial,
+  type PlayerTheme,
 } from "@showsteward/protocol";
 import type { PlacedWidget } from "../layout/layout.js";
 import type { TimerHandle, Timers } from "../ports.js";
+import { sidedNow, themeOfWidget } from "../widgets/look.js";
 import { RETRY_WAITS_MS } from "../widgets/host.js";
 import type { FrameCount } from "./count-frames.js";
+import type { Styled } from "./drawings.js";
+import { createTeller, type Teller } from "./teller.js";
 import { lookNow, type LookNow } from "./values.js";
 import { createSlowWatch, type SlowLook, type SlowWatch, type WatchedLook } from "./watch.js";
 
 /** What the Studio's preview is told of a look beside whether it is drawn. */
-export type LookMeasured = Pick<LookReport, "ms" | "cut" | "blank">;
+export type LookMeasured = Pick<LookReport, "ms" | "cut" | "blank" | "moves">;
 
 export interface OpenLook {
   send(state: LookState): void;
@@ -60,9 +64,10 @@ export const BESIDE_MS = 500;
 /** The browser's part (frames.ts). */
 export interface LookFrames {
   open(container: HTMLElement, url: string, first: () => LookState, handlers: OpenLookHandlers): OpenLook;
-  /** The easy settings and theme as they are where the widget is. */
-  style(container: HTMLElement, own: Pick<LookNow, "size" | "align" | "part" | "colour">, trial?: LookTrial): LookState["style"];
-  countPage(ms: number, done: (count: FrameCount) => void): void;
+  /** What this theme's settings are for it (drawings.ts), as they are for the theme's own HTML. `trial`: over them, in the Studio. */
+  style(theme: PlayerTheme, own: Styled, trial?: LookTrial): LookState["style"];
+  /** `drawing`: it changes something in every frame too, as a look did (count-frames.ts), so both are counted alike. */
+  countPage(ms: number, done: (count: FrameCount) => void, drawing?: boolean): void;
   visible(): boolean;
 }
 
@@ -80,6 +85,8 @@ export interface Looks {
    * one whose settings don't tell (WidgetInstance.shows).
    */
   cover(container: HTMLElement, lists?: () => LookLists, shows?: () => LookNow | null): WidgetCover;
+  /** The theme the page is in from now on, said before the widgets are (WidgetCover.set); null: the state names none. */
+  theme(theme: PlayerTheme | null): void;
   /** Undefined with no looks: such a page's status is as it always was. */
   reports(): LookReport[] | undefined;
   /** The Core has started again: those waiting are tried now. */
@@ -107,7 +114,7 @@ interface Cover {
   readonly lists: () => LookLists;
   /** What it says now; null while it shows nothing. */
   readonly says: () => LookNow | null;
-  /** As it was last read, which takes the browser a while: a new chat message changes none of it. */
+  /** As it was last worked out: a new chat message changes none of it. */
   style: LookState["style"] | null;
   /** The version wanted now; null for the built-in look. */
   wanted: LookFrame | null;
@@ -123,9 +130,7 @@ interface Cover {
   before: OpenLook | null;
   readyAt: number;
   sent: string;
-  newness: string | null;
-  /** The card its frame was last told of, for one that comes and goes. */
-  card: string | null;
+  readonly teller: Teller;
   /** The watch has it off the page to see if that helps. */
   away: boolean;
   /** Its frame doesn't answer: the built-in look is up to date, and it isn't. */
@@ -136,7 +141,7 @@ interface Cover {
 /** One that has been fine for this long starts from the first wait again. */
 const SETTLED_MS = 10 * 60_000;
 /** What is told apart: a list's items by their numbers, so a busy chat isn't written out in full for every message. */
-const brief = ({ pulse: _pulse, lists, start, ...state }: LookState): string =>
+const brief = ({ pulse: _pulse, came: _came, staysMs: _staysMs, lists, start, ...state }: LookState): string =>
   JSON.stringify([
     state,
     start?.run,
@@ -147,6 +152,7 @@ const same = (a: LookFrame | null, b: LookFrame | null): boolean => a?.look === 
 export function createLooks(deps: LooksDeps): Looks {
   const { timers, frames } = deps;
   const covers = new Map<HTMLElement, Cover>();
+  let pageTheme: PlayerTheme | null = null;
   const steady = (): number => timers.steady?.() ?? timers.now();
 
   const onShow = (c: Cover): boolean => c.state === "shown" && c.widget.placement.visible && c.says() !== null;
@@ -184,7 +190,7 @@ export function createLooks(deps: LooksDeps): Looks {
       ? NO_WATCH
       : createSlowWatch({
           timers,
-          countPage: (ms, done) => frames.countPage(ms, done),
+          countPage: (...asked) => frames.countPage(...asked),
           visible: () => frames.visible() && !deps.hidden() && !(deps.busy?.() ?? false),
           looks: watched,
           blame(look, how) {
@@ -246,37 +252,17 @@ export function createLooks(deps: LooksDeps): Looks {
     c.away = c.late = false;
   };
 
-  /** What its frame is told: null while there is nothing to say. */
-  const stateOf = (container: HTMLElement, c: Cover, sameStyle = false): LookState | null => {
+  /** What its frame is told. */
+  const stateOf = (c: Cover, sameStyle = false): LookState => {
     const now = c.says();
-    if (!now) {
-      // Whatever comes next has only just come.
-      c.newness = "";
-      return null;
-    }
-    const came = now.card !== undefined && now.card !== c.card;
-    const fresh = !came && now.newness !== null && c.newness !== null && now.newness !== c.newness;
-    c.newness = now.newness;
-    c.card = now.card ?? null;
-    if (!sameStyle || !c.style) c.style = frames.style(container, now, c.wanted?.trial);
-    return {
-      texts: now.texts,
-      vars: now.vars,
-      classes: now.classes,
-      pulse: came ? ["coming"] : fresh ? ["new"] : [],
-      lists: now.lists ?? c.lists(),
-      style: c.style,
-      ...(now.pieces ? { pieces: now.pieces } : {}),
-      ...(now.colours ? { colours: now.colours } : {}),
-      ...(now.newest ? { newest: now.newest } : {}),
-      ...(now.start ? { start: now.start } : {}),
-    };
+    return c.teller.tell(now, c.lists, () => {
+      if (!sameStyle || !c.style) c.style = frames.style(themeOfWidget(c.widget, pageTheme), now!, c.wanted?.trial);
+      return c.style;
+    });
   };
-  /** Nothing is on show, so the words of before aren't there for a moment when something is again. */
-  const AWAY: LookState = { texts: {}, vars: {}, classes: [], pulse: [], lists: {}, style: {}, away: true };
 
-  const send = (container: HTMLElement, c: Cover, sameStyle = false) => {
-    const state = stateOf(container, c, sameStyle) ?? AWAY;
+  const send = (c: Cover, sameStyle = false) => {
+    const state = stateOf(c, sameStyle);
     const text = brief(state);
     if (text === c.sent && state.pulse.length === 0) return;
     c.sent = text;
@@ -333,7 +319,7 @@ export function createLooks(deps: LooksDeps): Looks {
       container,
       lookPath(wanted.look, wanted.hash),
       () => {
-        const state = stateOf(container, c) ?? AWAY;
+        const state = stateOf(c);
         c.sent = brief(state);
         return { ...state, pulse: [] };
       },
@@ -382,7 +368,10 @@ export function createLooks(deps: LooksDeps): Looks {
             const own: Cover = {
               widget,
               lists,
-              says: shows ?? (() => lookNow(own.widget.type, own.widget.props, timers.now())),
+              says() {
+                const now = shows ? shows() : lookNow(own.widget.type, own.widget.props, timers.now());
+                return now?.onlyTheme ? null : sidedNow(now, own.widget);
+              },
               style: null,
               wanted: null,
               state: "loading",
@@ -396,8 +385,7 @@ export function createLooks(deps: LooksDeps): Looks {
               before: null,
               readyAt: 0,
               sent: "",
-              newness: null,
-              card: null,
+              teller: createTeller(),
               away: false,
               late: false,
               gone: false,
@@ -420,7 +408,7 @@ export function createLooks(deps: LooksDeps): Looks {
           if (same(mine.wanted, wanted)) {
             const measuring = mine.wanted?.measure === true;
             mine.wanted = wanted;
-            send(container, mine);
+            send(mine);
             reveal(mine);
             if (!measuring || mine.measured.ms === undefined) measure(mine);
             told();
@@ -440,7 +428,7 @@ export function createLooks(deps: LooksDeps): Looks {
         changed() {
           // Nothing drawn or being drawn: the next one opened is given it all.
           if (!c || !(c.frame || c.before)) return;
-          send(container, c, true);
+          send(c, true);
           reveal(c);
           // A card that comes or goes changes what the slow watch counts.
           if (shows) told();
@@ -455,6 +443,8 @@ export function createLooks(deps: LooksDeps): Looks {
         },
       };
     },
+
+    theme: (theme) => void (pageTheme = theme),
 
     reports,
 

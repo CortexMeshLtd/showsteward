@@ -28,7 +28,18 @@ const testOf = (type: LookType, sample: LookSample): string => (sample !== "usua
 /** A made-up goal bar has something in it. */
 const madeUp = (type: LookType): LookTest | null => (type === "goal" ? { current: 35 } : null);
 
-export function LookPicture({ type, frame, widget: usedBy, sample = "usual", turn = 0, label, small = false, theme, onDrawn }: LookPreviewProps): ReactElement {
+export function LookPicture({
+  type,
+  frame,
+  widget: usedBy,
+  sample = "usual",
+  turn = 0,
+  label,
+  small = false,
+  whole,
+  theme,
+  onDrawn,
+}: LookPreviewProps): ReactElement {
   const bridge = useBridge();
   // What uses a sound alert's is the Alerts widget: it is drawn by itself.
   const widget = isLookWidgetType(type) ? usedBy : null;
@@ -67,6 +78,7 @@ export function LookPicture({ type, frame, widget: usedBy, sample = "usual", tur
         label={label}
         measure={!small}
         small={small}
+        view={whole ? "whole" : "close"}
         theme={theme}
         className="wl-fill"
         onItem={(now) => onDrawn?.(now)}
@@ -85,6 +97,7 @@ export function LookPicture({ type, frame, widget: usedBy, sample = "usual", tur
       small={small}
       theme={theme}
       fit={0.88}
+      whole={whole}
       className="wl-fill"
       onItem={(now) => {
         setItem(now);

@@ -12,6 +12,7 @@ import { chromium, type Browser, type BrowserContext, type Frame, type Page } fr
 import {
   LOOK_CHAT_START,
   LOOK_PREVIEW_OVERLAY,
+  lookDrops,
   type LookChatLine,
   type LookContent,
   type LookDocument,
@@ -163,7 +164,7 @@ describe("a widget's own look, in a real browser", () => {
       "meter",
       `<img src="lava.png"><p class="name">{name}</p><p class="n">{amount} of {target}, {left} to go</p><div class="fill"></div>`,
       `@font-face { font-family: mine; src: url("nunito.ttf") }
-       .name { font-family: var(--ss-font); color: var(--ss-accent) } .n { font-family: mine } .fill { height: 10px; width: calc(var(--percent) * 1%) }`,
+       .name { font-family: var(--ss-font); color: var(--ss-accent); background: var(--ss-main) } .n { font-family: mine } .fill { height: 10px; width: calc(var(--percent) * 1%) }`,
       ["lava.png", "nunito.ttf"],
     );
     const page = await open();
@@ -177,6 +178,7 @@ describe("a widget's own look, in a real browser", () => {
         fill: Math.round((fill.offsetWidth / document.body.offsetWidth) * 100),
         picture: document.querySelector("img")!.naturalWidth,
         accent: getComputedStyle(document.querySelector(".name")!).color,
+        main: getComputedStyle(document.querySelector(".name")!).backgroundColor,
         fonts: [...document.fonts].map((f) => `${f.family} ${f.status}`).sort(),
         background: getComputedStyle(document.body).backgroundColor,
       };
@@ -185,12 +187,13 @@ describe("a widget's own look, in a real browser", () => {
       text: "New microphone£35 of £100, £65 to go",
       fill: 35,
       picture: 1,
-      accent: "rgb(255, 95, 168)",
+      accent: "rgb(111, 216, 238)",
+      main: "rgb(255, 95, 168)",
       fonts: ["mine loaded", "ss-builtin-nunito loaded"],
       background: "rgba(0, 0, 0, 0)",
     });
     // The built-in look is still there, unseen.
-    const seen = () => page.locator(".ss-goal__row").evaluate((e) => getComputedStyle(e.closest(".ss-card")!).opacity);
+    const seen = () => page.locator(".ss-drawn").evaluate((e) => getComputedStyle(e).opacity);
     await expect.poll(seen).toBe("0");
     show(goal("meter", { current: 120 }));
     await expect
@@ -228,8 +231,41 @@ describe("a widget's own look, in a real browser", () => {
       const card = getComputedStyle(document.querySelector(".card")!);
       return [card.borderTopColor, card.fontFamily.split(",")[0], getComputedStyle(document.documentElement).getPropertyValue("--ss-size")];
     });
-    expect(style).toEqual(["rgb(111, 216, 238)", '"American Typewriter"', "1.2"]);
+    // 120% of the size the theme has for widgets.
+    expect(style).toEqual(["rgb(111, 216, 238)", '"American Typewriter"', "0.84"]);
   });
+
+  it("in the Studio's preview finds what drops frames while it moves, and what is to blame", async () => {
+    // Drawn without a graphics card, 300 blurs are too much for any PC, and one box that slides isn't.
+    const software = await chromium
+      .launch({ channel: "chrome", args: ["--disable-gpu"] })
+      .catch(() => chromium.launch({ channel: "msedge", args: ["--disable-gpu"] }));
+    try {
+      const slide = "animation: slide 1s infinite alternate linear } @keyframes slide { to { transform: translateX(200px) } }";
+      give("light", "<p>{name}</p>", `p { ${slide}`);
+      give(
+        "heavy",
+        '<i class="glow"></i>'.repeat(300),
+        `.glow { position: absolute; width: 600px; height: 300px; background: #f002; filter: blur(30px); ${slide}`,
+      );
+      const page = await software.newPage({ viewport: { width: 1920, height: 1080 } });
+      await page.goto(`http://127.0.0.1:${port}/overlay/?overlay=${LOOK_PREVIEW_OVERLAY}`);
+      const said = async (id: string) => {
+        const widget = goal(id, {}, { x: 0, y: 0, width: 1900, height: 1000, lookFrame: { look: id, hash: HASH, at: 1, turn: 0, measure: true } });
+        server.publishState(LOOK_PREVIEW_OVERLAY, { layout: { canvas: { width: 1920, height: 1080 }, widgets: [widget] } });
+        const moves = () => server.previews()[0]?.lastStatus?.looks?.find((r) => r.look === id)?.moves;
+        await expect.poll(moves, { timeout: 40_000 }).toBeDefined();
+        return moves()!;
+      };
+      const light = await said("light");
+      expect(lookDrops(light), JSON.stringify(light)).toBe(false);
+      const heavy = await said("heavy");
+      expect(lookDrops(heavy), JSON.stringify(heavy)).toBe(true);
+      expect(heavy.cause).toEqual({ what: "blur", on: ".glow" });
+    } finally {
+      await software.close();
+    }
+  }, 90_000);
 
   it("in the Studio's preview says when the newest chat message doesn't fit, not that older ones leave", async () => {
     const css = (more: string) => `body { display: flex; flex-direction: column; justify-content: flex-end; font: 32px var(--ss-font); color: var(--ss-accent) }
@@ -314,11 +350,15 @@ describe("a widget's own look, in a real browser", () => {
           ran: "__ran" in window,
           obs: typeof (window as { obsstudio?: unknown }).obsstudio,
           bad: [
-            ...document.body.querySelectorAll(
-              "script,style,iframe,object,embed,meta,base,link,form,input,a,use,image,animate,set,foreignObject,video,audio,math,noscript,template",
-            ),
+            ...document.body.querySelectorAll("script,style,iframe,object,embed,meta,base,link,form,video,audio,noscript,template,slot,annotation-xml,mglyph"),
           ].length,
-          handlers: [...document.querySelectorAll("*")].flatMap((e) => e.getAttributeNames()).filter((a) => /^on|href|srcset|srcdoc/.test(a)),
+          // All but the page's own head, which has its script.
+          handlers: [document.documentElement, document.body, ...document.body.querySelectorAll("*")].flatMap((e) =>
+            e.getAttributeNames().filter((a) => {
+              const value = e.getAttribute(a) ?? "";
+              return /^on|srcset|srcdoc|action/.test(a) || (/href|src$/.test(a) && !value.startsWith("#")) || (a === "attributeName" && /^on|href/.test(value));
+            }),
+          ),
         }));
         expect(inside, name).toEqual({ ran: false, obs: "undefined", bad: 0, handlers: [] });
       }
@@ -328,7 +368,58 @@ describe("a widget's own look, in a real browser", () => {
     expect(outside()).toEqual([]);
     // Nor anything of the overlay's own, but for the frames' pages and one script.
     const paths = new Set(asked.map((url) => new URL(url).pathname.replace(/^\/look\/h\d+\/a+\//, "/look/")));
-    expect([...paths].sort()).toEqual(["/assets/nunito.ttf", "/look/", "/overlay/", "/overlay/look.js", "/overlay/player.css", "/overlay/player.js"]);
+    expect([...paths].sort()).toEqual([
+      "/assets/bungee.ttf",
+      "/assets/nunito-italic.ttf",
+      "/assets/nunito.ttf",
+      "/look/",
+      "/overlay/",
+      "/overlay/look.js",
+      "/overlay/player.css",
+      "/overlay/player.js",
+    ]);
+  });
+
+  it("draws all that HTML, CSS and SVG can, and nothing in it gets in the way of the frame's own script", async () => {
+    give(
+      "all",
+      `<svg width="90" height="90"><filter id="f"><feFlood flood-color="rgb(0,255,0)"/></filter><symbol id="s"><rect width="20" height="20"/></symbol>
+        <use xlink:href="#s" filter="url(#f)"/><image href="lava.png" width="9" height="9"/><rect id="r" width="1" height="1"><animate attributeName="width" values="5;5" dur="1s" repeatCount="indefinite"/></rect>
+        <foreignObject width="90" height="20"><p>{name}</p></foreignObject></svg>
+        <img name="getAnimations" src="lava.png"><img name="createElement" src="lava.png"><p id="look" x&quot;y="1" data-a="b">{amount}</p><math><mn>2</mn></math><my-box>a</my-box><textarea>{left}</textarea>`,
+      `@property --w { syntax: "<length>"; inherits: false; initial-value: 7px } my-box { display: block; width: var(--w); background: image-set("lava.png" 1x) }`,
+      ["lava.png"],
+    );
+    const page = await open();
+    show(goal("all"));
+    await shown("all");
+    await page.waitForTimeout(200);
+    const inside = await frameOf(page, "all").evaluate(() => ({
+      words: ["foreignObject p", "p#look", "textarea"].map((at) => document.querySelector(at)!.textContent),
+      used: document.querySelector("use")!.getAttribute("href"),
+      moved: document.querySelector<SVGRectElement>("#r")!.width.animVal.value,
+      sizes: [document.querySelector<HTMLElement>("my-box")!.offsetWidth, document.querySelector("img")!.naturalWidth],
+      own: [typeof document.getAnimations, typeof document.createElement],
+      sum: document.querySelector("mn")!.namespaceURI,
+    }));
+    expect(inside).toEqual({
+      words: ["New microphone", "£35", "£65"],
+      used: "#s",
+      moved: 5,
+      sizes: [7, 1],
+      own: ["function", "function"],
+      sum: "http://www.w3.org/1998/Math/MathML",
+    });
+    expect(outside()).toEqual([]);
+  });
+
+  it("doesn't draw what comes to millions of shapes, with the checker switched off", async () => {
+    const groups = Array.from({ length: 9 }, (_, n) => `<g id="a${n + 1}">${`<use href="#a${n}"/>`.repeat(10)}</g>`).join("");
+    give("bomb", `<svg><rect id="a0" width="9" height="9"/>${groups}</svg>`);
+    await open();
+    show(goal("bomb"));
+    await shown("bomb", "undrawn");
+    expect(reports()[0]).toMatchObject({ why: "error" });
   });
 
   it("is held by its policy alone, with the hostile HTML and CSS put straight into its page", async () => {
@@ -459,7 +550,7 @@ describe("a widget's own look, in a real browser", () => {
     await shown("lost", "undrawn");
     expect(reports()[0]).toMatchObject({ why: "file", file: "lava.png", tries: 1 });
     expect(reports()[0]!.next).toBeLessThanOrEqual(5_000);
-    expect(await page.locator(".ss-card--goal").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
+    expect(await page.locator(".ss-drawn").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
     // By itself, after five seconds.
     missingFile = "";
     await shown("lost");

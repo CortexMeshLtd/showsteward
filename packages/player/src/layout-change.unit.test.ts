@@ -5,9 +5,9 @@
 import { PROTOCOL_VERSION } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { createPlayer, LAYOUT_FADE_MS } from "./player.js";
+import { fakeDraw } from "./testing/drawn.js";
 import { fakeDomSurface } from "./testing/fake-dom.js";
 import { fakeFrames, fakeSockets, fakeTimers } from "./testing/fakes.js";
-import { WIDGET_EVENTS } from "./widgets/feed-events.js";
 
 interface W {
   id: string;
@@ -20,18 +20,19 @@ interface W {
   visible?: boolean;
 }
 const label = (id: string, text: string, x = 0): W => ({ id, type: "text-label", x, y: 0, width: 400, height: 80, props: { text } });
-const chat = (props: Record<string, unknown> = {}): W => ({ id: "chat", type: "chat", x: 0, y: 500, width: 600, height: 400, props });
 
 function setup(overlay = "layout-1") {
   const timers = fakeTimers();
   const sockets = fakeSockets();
   const surface = fakeDomSurface();
+  const drawn = fakeDraw();
   const fades: string[] = [];
   const player = createPlayer({
     timers,
     frames: fakeFrames(),
     surface: { ...surface, fade: (element, to) => void fades.push(`${element.dataset.widget} ${to}`) },
     stage: { show: () => undefined },
+    draw: drawn.draw,
     feed: { url: "ws://127.0.0.1:7420/feed", overlay, openSocket: sockets.open },
   });
   sockets.last().receive({ kind: "hello", protocolVersion: PROTOCOL_VERSION });
@@ -39,23 +40,13 @@ function setup(overlay = "layout-1") {
     timers,
     player,
     surface,
-    text: (id: string) => surface.element(id)?.textContent,
+    text: (id: string) => drawn.words(surface.element(id)),
     /** What has been asked of the surface since the last look. */
     faded: () => fades.splice(0),
     show: (id: string, ...widgets: W[]) =>
       sockets.last().receive({ kind: "state", state: { layout: { id, canvas: { width: 1920, height: 1080 }, widgets: widgets.map((w) => ({ ...w })) } } }),
-    send: (type: string, payload: unknown) => player.emit({ id: `e${Math.random()}`, type, timestamp: timers.now(), source: "overlay", payload }),
   };
 }
-
-const line = (id: string, text: string, userId = "7") => ({
-  id,
-  userId,
-  name: "mossy_owl",
-  badges: [],
-  action: false,
-  fragments: [{ text }],
-});
 
 describe("a change of layout", () => {
   it("is drawn at once on the old single address: OBS's own transition runs as the scene changes (decision 61)", () => {
@@ -128,31 +119,5 @@ describe("a change of layout", () => {
     expect(surface.element("a")).toBe(a);
     expect(faded().slice(-2)).toEqual(["a in", "a done"]);
     expect(timers.pending()).toBe(idle);
-  });
-
-  it("starts a chat box that comes with the layout with the lines still on show", () => {
-    const { show, send, timers, text, surface } = setup();
-    show("main", label("a", "A"));
-    send(WIDGET_EVENTS.chatMessage, line("1", "too old"));
-    timers.advance(20_000);
-    send(WIDGET_EVENTS.chatMessage, line("2", "hello"));
-    send(WIDGET_EVENTS.chatMessage, line("3", "rude", "8"));
-    send(WIDGET_EVENTS.chatMessage, line("4", "taken off"));
-    send(WIDGET_EVENTS.chatClearUser, { userId: "8" });
-    send(WIDGET_EVENTS.chatDelete, { id: "4" });
-    send(WIDGET_EVENTS.chatMessage, line("6", "first words"));
-    send(WIDGET_EVENTS.chatChange, line("6", "other words"));
-    timers.advance(15_000);
-    show("game", chat({ fadeAfterSeconds: 30 }));
-    expect(text("chat")).toContain("hello");
-    expect(text("chat")).toContain("other words");
-    expect(text("chat")).not.toContain("first words");
-    expect(text("chat")).not.toMatch(/too old|rude|taken off/);
-    expect(surface.element("chat")?.one("ss-chat__line")?.classList.contains("is-still")).toBe(true);
-    // A line sent while the box is still fading in is not lost.
-    send(WIDGET_EVENTS.chatMessage, line("5", "just now"));
-    timers.advance(16_000);
-    expect(text("chat")).not.toContain("hello"); // gone 30 s after it was sent, not after the box came
-    expect(text("chat")).toContain("just now");
   });
 });

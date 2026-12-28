@@ -5,7 +5,7 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { appContract, BUILT_IN_FONTS, BUILT_IN_SOUNDS, type PlayerWidget } from "@showsteward/protocol";
+import { appContract, BUILT_IN_FONTS, BUILT_IN_SOUNDS, THEME_FONTS, type PlayerWidget } from "@showsteward/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Rule } from "../engine/index.js";
 import { silentLogger } from "../ports/index.js";
@@ -338,6 +338,9 @@ describe("built-in manifest", () => {
         BUILT_IN_ASSETS.find((a) => a.id === sound.asset && a.kind === "sound"),
         sound.id,
       ).toBeDefined();
+    expect(
+      THEME_FONTS.flatMap((f) => f.files.map((file) => file.asset)).filter((id) => !BUILT_IN_ASSETS.some((a) => a.id === id && a.kind === "font")),
+    ).toEqual([]);
     for (const font of BUILT_IN_FONTS) {
       for (const file of [font.asset, font.italicAsset].filter((f) => f !== null)) {
         expect(

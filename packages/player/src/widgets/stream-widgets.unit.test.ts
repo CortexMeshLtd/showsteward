@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { widgetHarness, type FakeElement } from "../testing/fake-dom.js";
+import { drawnHarness } from "../testing/drawn.js";
+import type { FakeElement } from "../testing/fake-dom.js";
 import { emoteWall, emotesOf } from "./emote-wall.js";
 import { eventList } from "./event-list.js";
 import { streamTops } from "./stream-tops.js";
 
-const harness = () => widgetHarness([eventList, streamTops, emoteWall]);
+const harness = () => drawnHarness([eventList, streamTops, emoteWall]);
 
 const EVENTS = [
   { id: "e6", kind: "sub", name: "Rookwood", amount: "7 months" },
@@ -15,68 +16,54 @@ const EVENTS = [
   { id: "e1", kind: "donation", name: "DeeDeeBricks", amount: "£5.00" },
 ];
 
-const rowsOf = (root: FakeElement) =>
-  root
-    .find("ss-events__row")
-    .map((li) => `${li.dataset.kind}:${li.one("ss-events__name")?.textContent}${li.classList.contains("is-leaving") ? " (leaving)" : ""}`);
-
 describe("event list (O-10)", () => {
   it("shows the newest 5 of the kinds switched on, newest at the top or the bottom, and nothing before the first event", () => {
     const h = harness();
-    h.place("ev", "event-list", { look: "neon" });
-    const root = h.root("ev");
-    expect(root.one("ss-card")?.hidden).toBe(true);
-    h.place("ev", "event-list", { events: EVENTS, look: "neon" });
-    expect(rowsOf(root)).toEqual(["sub:Rookwood", "follow:mossy_owl", "gift:alexplays", "cheer:tin_can_tom", "raid:BlockByBlockBea"]);
-    expect(root.one("ss-card__label")?.textContent).toBe("Recent");
-    expect(root.dataset.look).toBe("neon");
-    h.place("ev", "event-list", { events: EVENTS, kinds: ["gift", "cheer"], count: 3, newest: "bottom", title: "" });
+    h.place("ev", "event-list", {});
+    expect(h.shows("ev")).toBeNull();
+    h.place("ev", "event-list", { events: EVENTS });
+    expect(h.says("ev").texts.label).toBe("Recent");
+    h.timers.advance(3_000);
+    expect(h.rows("ev", "event")).toEqual([
+      "Rookwood 7 months | sub",
+      "mossy_owl followed | follow",
+      "alexplays 5 gift subs | gift",
+      "tin_can_tom 500 bits | cheer",
+      "BlockByBlockBea 42 raiders | raid",
+    ]);
+    h.place("ev", "event-list", { events: EVENTS, kinds: ["gift", "cheer"], count: 3, newest: "bottom", title: "", amounts: false });
     h.timers.advance(500);
-    expect(rowsOf(root)).toEqual(["cheer:tin_can_tom", "gift:alexplays"]);
-    expect(root.one("ss-card__label")?.hidden).toBe(true);
+    expect(h.rows("ev", "event")).toEqual(["tin_can_tom | cheer", "alexplays | gift"]);
+    expect(h.says("ev")).toMatchObject({ texts: { label: "" }, newest: "bottom" });
     h.place("ev", "event-list", { events: EVENTS, kinds: [] });
     h.timers.advance(500);
-    expect(root.one("ss-card")?.hidden).toBe(true);
+    expect(h.shows("ev")).toBeNull();
     h.place("ev", "event-list", { events: EVENTS, count: 11 });
     expect(h.reports.at(-1)).toContain("count must be a whole number from 1 to 10");
   });
 
-  it("a new event slides in with the accent for 3 seconds while the oldest fades out; names are text", () => {
+  it("lights a new event for 3 seconds while the oldest goes out where it was, and none that the page loads with", () => {
     const h = harness();
     h.place("ev", "event-list", { events: EVENTS.slice(1) });
-    const root = h.root("ev");
-    expect(root.find("is-new")).toHaveLength(0);
-    // Rows already there are not touched: moving one starts its animation, or its fade, again.
-    const moved: string[] = [];
-    for (const li of root.find("ss-events__row")) {
-      const remove = li.remove.bind(li);
-      li.remove = () => {
-        moved.push(li.dataset.kind!);
-        remove();
-      };
-    }
-    h.place("ev", "event-list", { events: [{ id: "x", kind: "follow", name: '<img src=x onerror="alert(1)">', amount: "followed" }, ...EVENTS.slice(1)] });
-    expect(rowsOf(root)[0]).toBe('follow:<img src=x onerror="alert(1)">');
-    expect(root.find("is-new")).toHaveLength(1);
-    expect(rowsOf(root).at(-1)).toBe("donation:DeeDeeBricks (leaving)");
-    expect(moved).toEqual([]);
+    const before = h.rows("ev", "event");
+    expect(before.at(-1)).toBe("DeeDeeBricks £5.00 | donation");
+    const name = '<img src=x onerror="alert(1)">';
+    h.place("ev", "event-list", { events: [{ id: "x", kind: "follow", name, amount: "followed" }, ...EVENTS.slice(1)] });
+    expect(h.rows("ev", "event")).toEqual([`${name} followed | follow lit`, ...before.slice(0, 4), "DeeDeeBricks £5.00 | donation leaving"]);
     h.timers.advance(400);
-    expect(rowsOf(root)).toHaveLength(5);
+    expect(h.rows("ev", "event")).toEqual([`${name} followed | follow lit`, ...before.slice(0, 4)]);
     h.timers.advance(2_600);
-    expect(root.find("is-new")).toHaveLength(0);
-    h.place("ev", "event-list", { events: EVENTS, amounts: false });
-    expect(root.dataset.amounts).toBe("off");
+    expect(h.rows("ev", "event")[0]).toBe(`${name} followed | follow`);
   });
 
   it("a name that is covered while its row shows changes in place, and back", () => {
     const h = harness();
     h.place("ev", "event-list", { events: EVENTS });
-    const root = h.root("ev");
+    const before = h.rows("ev", "event");
     h.place("ev", "event-list", { events: EVENTS.map((e) => (e.id === "e5" ? { ...e, name: "A viewer" } : e)) });
-    expect(rowsOf(root)).toEqual(["sub:Rookwood", "follow:A viewer", "gift:alexplays", "cheer:tin_can_tom", "raid:BlockByBlockBea"]);
-    expect(root.find("is-new")).toHaveLength(0);
+    expect(h.rows("ev", "event")).toEqual(before.map((r) => r.replace("mossy_owl", "A viewer")));
     h.place("ev", "event-list", { events: EVENTS });
-    expect(rowsOf(root)[1]).toBe("follow:mossy_owl");
+    expect(h.rows("ev", "event")).toEqual(before);
   });
 });
 
@@ -86,15 +73,12 @@ describe("Top of the stream (O-13)", () => {
   it("three rows by default; an empty row says Be the first or is hidden; labels and the title can change", () => {
     const h = harness();
     h.place("tops", "stream-tops", { leaders });
-    const root = h.root("tops");
-    const rows = () =>
-      root
-        .find("ss-tops__row")
-        .map((r) =>
-          r.hidden ? "-" : `${r.one("ss-tops__label")?.textContent}|${r.one("ss-tops__name")?.textContent}|${r.one("ss-tops__amount")?.textContent}`,
-        );
-    expect(root.one("ss-card__label")?.textContent).toBe("Top of the stream");
-    expect(rows()).toEqual(["Top cheerer|tin_can_tom|1,500 bits", "Top gifter|alexplays|10 subs", "Biggest donation|Be the first|"]);
+    expect(h.says("tops").texts.label).toBe("Top of the stream");
+    expect(h.rows("tops", "row")).toEqual([
+      "Top cheerer tin_can_tom 1,500 bits | top-cheerer",
+      "Top gifter alexplays 10 subs | top-gifter",
+      "Biggest donation Be the first | biggest-donation empty",
+    ]);
     h.place("tops", "stream-tops", {
       leaders,
       title: "",
@@ -104,26 +88,25 @@ describe("Top of the stream (O-13)", () => {
         { kind: "top-cheerer", label: "Bits champ" },
       ],
     });
-    expect(rows()).toEqual(["-", "Bits champ|tin_can_tom|1,500 bits"]);
-    expect(root.one("ss-card__label")?.hidden).toBe(true);
+    expect(h.rows("tops", "row")).toEqual(["Bits champ tin_can_tom 1,500 bits | top-cheerer"]);
+    expect(h.says("tops").texts.label).toBe("");
     h.place("tops", "stream-tops", { rows: [{ kind: "top-gifter" }, { kind: "top-gifter" }] });
     expect(h.reports.at(-1)).toContain("can't be chosen twice");
     h.place("tops", "stream-tops", { rows: [{ kind: "top-gifter", label: "x".repeat(31) }] });
     expect(h.reports.at(-1)).toContain("up to 30 characters");
   });
 
-  it("a new leader lights the row for 3 seconds; the first draw after a load does not", () => {
+  it("a new leader lights the row for 3 seconds, one further ahead only its amount; the first draw after a load does neither", () => {
     const h = harness();
     h.place("tops", "stream-tops", { leaders });
-    const root = h.root("tops");
-    const lit = () => root.find("ss-tops__row").map((r) => (r.classList.contains("is-lead") ? "lead" : r.classList.contains("is-bump") ? "bump" : ""));
-    expect(lit()).toEqual(["", "", ""]);
+    const lit = () => h.rows("tops", "row").map((r) => r.split(" | ")[1]!.split(" ")[1] ?? "");
+    expect(lit()).toEqual(["", "", "empty"]);
     h.place("tops", "stream-tops", { leaders: { ...leaders, "top-gifter": { name: "Kettle_Kat", amount: "12 subs" } } });
-    expect(lit()).toEqual(["", "lead", ""]);
+    expect(lit()).toEqual(["", "lead", "empty"]);
     h.timers.advance(3_000);
-    expect(lit()).toEqual(["", "", ""]);
+    expect(lit()).toEqual(["", "", "empty"]);
     h.place("tops", "stream-tops", { leaders: { ...leaders, "top-gifter": { name: "Kettle_Kat", amount: "13 subs" } } });
-    expect(lit()).toEqual(["", "bump", ""]);
+    expect(lit()).toEqual(["", "ahead", "empty"]);
   });
 });
 
@@ -188,25 +171,24 @@ describe("emote wall (O-12)", () => {
     const h = harness();
     h.place("wall", "emote-wall", {});
     const root = h.root("wall");
-    const burst = root.one("ss-ewall__combo")!;
     const creep = { emote: "emotesv2_abc", text: "creepHug" };
     h.emit("overlay.chat.message", line("1", [creep]));
     h.emit("overlay.chat.message", line("1", [creep]));
     h.emit("overlay.chat.message", line("2", [creep]));
-    expect(burst.hidden).toBe(true);
+    expect(h.shows("wall")).toBeNull();
     h.emit("overlay.chat.message", line("3", [creep]));
-    expect(burst.hidden).toBe(false);
-    expect(root.one("ss-ewall__label")?.textContent).toBe("creepHug×33 people at once");
+    expect(h.says("wall")).toMatchObject({ texts: { name: "creepHug", times: "×3", people: "3 people at once" }, vars: { "--people": 3 }, classes: [] });
+    expect(h.slot("wall", "emote")?.one("ss-ewall__img")?.alt).toBe("creepHug");
     expect(root.find("is-gathering").length).toBe(3);
     h.timers.advance(2_000);
     h.emit("overlay.chat.message", line("4", [creep]));
-    expect(root.one("ss-ewall__times")?.textContent).toBe("×4");
+    expect(h.says("wall").texts.times).toBe("×4");
     h.timers.advance(2_900);
-    expect(burst.hidden).toBe(false);
+    expect(h.says("wall").classes).toEqual([]);
     h.timers.advance(100);
-    expect(burst.classList.contains("is-leaving")).toBe(true);
+    expect(h.says("wall").classes).toEqual(["going"]);
     h.timers.advance(500);
-    expect(burst.hidden).toBe(true);
+    expect([h.shows("wall"), h.slot("wall", "emote")]).toEqual([null, undefined]);
     h.place("wall", "emote-wall", { comboAt: 21 });
     expect(h.reports.at(-1)).toContain("comboAt must be a whole number from 2 to 20");
   });

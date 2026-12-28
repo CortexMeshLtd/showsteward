@@ -174,6 +174,33 @@ describe("a source for each layout (decision 61)", () => {
     expect(input("My overlay").pressed).toEqual(["refreshnocache"]);
   });
 
+  it("keeps a scene's new layout, whenever it is chosen while OBS is asked what it holds", async () => {
+    let asked = 0;
+    // At the first thing OBS is asked, then at the second, until there are no more.
+    for (let nth = 1; asked >= nth - 1; nth++) {
+      const { call, ref, given, holding, layouts, fake, settle } = await setup();
+      const brb = ref("BRB");
+      await call("overlayLayouts.create", { name: "Breaks", start: { kind: "empty" }, scenes: [{ sceneUuid: brb.uuid }] });
+      const requests = fake.requests;
+      const { push } = requests;
+      asked = 0;
+      requests.push = (...types) => {
+        if (++asked === nth) void layouts.handlers["overlayLayouts.setSceneLayout"]({ scene: brb, layout: MAIN_LAYOUT });
+        return push.apply(requests, types);
+      };
+      // Something in OBS that has what it holds read again.
+      fake.setMuted("ShowSteward Overlay: Breaks", true);
+      await settle();
+      if (asked < nth) break;
+      expect([given().BRB, holding("BRB")], `request ${nth}`).toEqual([MAIN_LAYOUT, ["ShowSteward Overlay: Main"]]);
+      // What the streamer does in OBS counts again after it.
+      fake.removeSceneItem("BRB", "ShowSteward Overlay: Main");
+      await settle();
+      expect(layouts.state().layouts.find((l) => l.id === MAIN_LAYOUT)!.obs!.takenOut, `request ${nth}`).toMatchObject([{ name: "BRB" }]);
+    }
+    expect(asked).toBeGreaterThan(5);
+  });
+
   it("renames its source with it, unless the streamer named it; deleting it swaps its scenes to the default's, and Undo brings it back", async () => {
     const { call, ref, holding, browsers, fake, settle, given, scene } = await setup();
     const { id } = await call("overlayLayouts.create", { name: "Breaks", start: { kind: "empty" }, scenes: [{ sceneUuid: ref("BRB").uuid }] });

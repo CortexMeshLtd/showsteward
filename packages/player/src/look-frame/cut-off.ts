@@ -28,10 +28,11 @@ const within = (a: Box, b: Box): Box => ({
   bottom: Math.min(a.bottom, b.bottom),
 });
 
+/** Drawn by the browser itself, whatever its style. */
+const DRAWN: ReadonlySet<string> = new Set("img svg math hr progress meter input button select textarea".split(" "));
 /** Whether it is seen by itself: a plain box round other things isn't. */
 export const painted = (element: Element, style: CSSStyleDeclaration): boolean =>
-  element.localName === "img" ||
-  element.localName === "svg" ||
+  DRAWN.has(element.localName) ||
   style.backgroundImage !== "none" ||
   !/^(?:transparent|rgba\(.*, 0\))$/.test(style.backgroundColor) ||
   [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth].some((w) => parseFloat(w) > 0);
@@ -64,7 +65,7 @@ export function cutOff(body: HTMLElement, win: Window, leaving?: Leaving): { rea
       const leaves = element === leaving?.newest ? undefined : by;
       if (painted(element, style)) look(within(box, clip), leaves);
       // A drawing is one picture, cut off at its own edge.
-      if (element.localName === "svg") continue;
+      if (element.localName === "svg" || element.localName === "math") continue;
       visit(element, style.overflowX !== "visible" || style.overflowY !== "visible" ? within(box, clip) : clip, leaves);
     }
   };

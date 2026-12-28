@@ -72,17 +72,17 @@ describe("counters for the windows", () => {
     // The box sits in from the top-right corner, and its card hugs that corner.
     expect(overlay.widgets()[0]).toMatchObject({
       id: "counter-deaths",
-      x: 1920 - 538 - 24,
+      x: 1920 - 502 - 24,
       y: 24,
-      width: 538,
-      height: 226,
+      width: 502,
+      height: 157,
       layer: 6,
       props: { counter: "deaths", align: "right", valign: "top", textAlign: "center", fontSize: 96 },
     });
 
     const moved = await h["counters.place"]({ id: "deaths", show: true, position: "bottom-left", align: "left", fontSize: 120 });
     expect(moved.onStream).toEqual({ position: "bottom-left", align: "left", fontSize: 120 });
-    expect(overlay.widgets()[0]).toMatchObject({ x: 24, y: 1080 - 252 - 24, width: 648, height: 252, props: { align: "left", valign: "bottom" } });
+    expect(overlay.widgets()[0]).toMatchObject({ x: 24, y: 1080 - 182 - 24, width: 612, height: 182, props: { align: "left", valign: "bottom" } });
 
     // Moved somewhere else (the overlay editor): "custom", and a new size keeps its corner.
     await overlay.updateWidget("counter-deaths", { x: 700, y: 300 });

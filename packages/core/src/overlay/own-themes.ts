@@ -27,6 +27,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   ASSET_LIMITS,
+  builtInThemeKnobs,
   builtInThemeParts,
   fontNameOf,
   freeThemeName,
@@ -201,7 +202,7 @@ export interface OwnThemes {
   create(
     name: string,
     from: OwnThemeStart,
-    options?: { ownSet?: string; freeName?: boolean; useOnSave?: boolean; look?: Pick<OwnTheme, "parts" | "picture" | "font"> },
+    options?: { ownSet?: string; freeName?: boolean; useOnSave?: boolean; look?: Pick<OwnTheme, "parts" | "picture" | "font" | "knobs"> },
   ): Promise<OwnTheme>;
   /**
    * The theme and its HTML, all of it or nothing. `readAt` is the `updated` of the version the changes were made from: a
@@ -213,6 +214,8 @@ export interface OwnThemes {
     parts: OwnThemeParts;
     picture: OwnThemePicture | null;
     font: OwnThemeFontFile | null;
+    /** The settings only its look has. Left out: they stay as they are. */
+    knobs?: OwnTheme["knobs"];
     /** The places whose HTML changed. Every other stays as it is. */
     html?: readonly ThemeHtmlChange[];
     readAt?: number;
@@ -335,11 +338,20 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
     }
   }
 
-  function startFrom(from: OwnThemeStart): Pick<OwnTheme, "madeFrom" | "look" | "alertSet" | "ownSet" | "parts" | "picture" | "font"> {
+  function startFrom(from: OwnThemeStart): Pick<OwnTheme, "madeFrom" | "look" | "alertSet" | "ownSet" | "parts" | "picture" | "font" | "knobs"> {
     if (from.kind === "scratch") return { madeFrom: null, look: "marquee", alertSet: "clean", parts: scratchThemeParts(), picture: null, font: null };
     if (from.kind === "built-in") {
       const tweak = overlayThemeTweak(deps.settings.get(overlayThemeArea), from.id);
-      return { madeFrom: builtInName(from.id), look: from.id, alertSet: from.id, parts: builtInThemeParts(from.id, tweak), picture: null, font: null };
+      const knobs = builtInThemeKnobs(from.id, tweak);
+      return {
+        madeFrom: builtInName(from.id),
+        look: from.id,
+        alertSet: from.id,
+        parts: builtInThemeParts(from.id, tweak),
+        picture: null,
+        font: null,
+        ...(knobs ? { knobs } : {}),
+      };
     }
     const source = find(from.id);
     return {
@@ -350,6 +362,7 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
       parts: source.parts,
       picture: source.picture,
       font: source.font,
+      ...(source.knobs ? { knobs: source.knobs } : {}),
     };
   }
 
@@ -417,6 +430,7 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
         look: s.look,
         alertSet: s.alertSet,
         parts: s.parts,
+        ...(s.knobs ? { knobs: s.knobs } : {}),
         picture: s.picture && picture ? { ...s.picture, width: size?.width ?? null, height: size?.height ?? null, bytes: picture.length } : null,
         font: s.font && font ? { ...s.font, bytes: font.length } : null,
       },
@@ -455,6 +469,7 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
       look: theme.look,
       alertSet: theme.alertSet,
       parts: theme.parts,
+      ...(theme.knobs ? { knobs: theme.knobs } : {}),
       picture: theme.picture ? { name: theme.picture.name, format: theme.picture.format } : null,
       font: theme.font ? { name: theme.font.name, family: theme.font.family, format: theme.font.format } : null,
     };
@@ -596,7 +611,7 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
       const before = current();
       const saved = deps.looks?.save(before, input.html ?? []);
       const { useOnSave, ...now } = before;
-      const changed: OwnTheme = { ...now, name, parts, picture, font, updated: stampAfter(before) };
+      const changed: OwnTheme = { ...now, name, parts, picture, font, ...(input.knobs ? { knobs: input.knobs } : {}), updated: stampAfter(before) };
       const theme = saved ? withThemeHtml(changed, saved.html) : changed;
       await write(
         all().map((t) => (t.id === id ? theme : t)),
@@ -672,7 +687,16 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
           const added = await addFile(folder, s.font.name, font, "font", made, game?.noted);
           fontRef = { asset: added.asset, name: s.font.name, family: s.font.family, format: s.font.format, bytes: added.bytes, added: now };
         }
-        const content = { madeFrom: s.madeFrom, look: s.look, alertSet: s.alertSet, parts: s.parts, origin: s.parts, picture: pictureRef, font: fontRef };
+        const content = {
+          madeFrom: s.madeFrom,
+          look: s.look,
+          alertSet: s.alertSet,
+          parts: s.parts,
+          knobs: s.knobs,
+          origin: s.parts,
+          picture: pictureRef,
+          font: fontRef,
+        };
         if (deps.looks) brought = await deps.looks.bring(chosen, `From the theme ${s.name}`, game);
 
         // From here nothing waits until both are changed: names, ids and versions are the ones there now.
@@ -818,7 +842,7 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
     },
 
     async makePage({ name, from, picture, font, path: file }) {
-      const { madeFrom, look, alertSet, parts } = startFrom(from);
+      const { madeFrom, look, alertSet, parts, knobs } = startFrom(from);
       const ownPicture = picture === null ? null : await chosenFile(picture, "image");
       const ownFont = font === null ? null : await chosenFile(font, "font");
       const content: ThemeFileContent = {
@@ -829,6 +853,7 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
           madeFrom,
           look,
           alertSet,
+          knobs,
           // In use on the alerts straight away, so whoever chose them sees them, and sees the line that does it.
           parts: { ...parts, alerts: { ...parts.alerts, ...(ownPicture ? { fill: "picture" } : {}), ...(ownFont ? { font: "own" } : {}) } },
           picture: ownPicture && { name: ownPicture.name, format: ownPicture.format },

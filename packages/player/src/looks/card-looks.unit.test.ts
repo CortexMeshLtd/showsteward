@@ -1,28 +1,22 @@
 /**
  * Looks for the cards that come and go (decision 72, "The other widgets"): the poll, prediction, hype train bar, chat
- * highlight, giveaway and heist. What a look is told, from the real widgets in the real player, beside what the built-in
- * card has on show at that moment; the frame is a stand-in.
+ * highlight, giveaway and heist. What a look is told, from the real widgets in the real player, beside what the theme's
+ * own HTML is told at that moment; the frame is a stand-in.
  */
 import { GIVEAWAY_DRAW_MS, LOOK_KINDS, lookKindOf, type LookState, type LookType } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { createPlayer, defaultRegistry } from "../player.js";
-import { FakeElement, fakeDomSurface } from "../testing/fake-dom.js";
+import { fakeDraw } from "../testing/drawn.js";
+import { fakeDomSurface } from "../testing/fake-dom.js";
 import { fakeFrames, fakeTimers } from "../testing/fakes.js";
 import type { LookFrames, OpenLookHandlers } from "./looks.js";
 
 const START = 1_000_000;
 
-/** The words on show in the built-in card, without the parts that are hidden. */
-function words(e: FakeElement): string {
-  if (e.hidden || e.classList.contains("is-going")) return "";
-  if (e.tagName === "img") return e.alt;
-  return e.children.map((child) => (child instanceof FakeElement ? words(child) : child.textContent)).join(" ");
-}
-const plain = (text: string): string => text.replace(/\s+/g, " ").trim();
-
 function page(type: LookType) {
   const timers = fakeTimers(START);
   const surface = fakeDomSurface();
+  const drawn = fakeDraw();
   const frames: (OpenLookHandlers & { sent: LookState[]; on: boolean })[] = [];
   const looks: LookFrames = {
     open(_container, _url, first, handlers) {
@@ -41,11 +35,19 @@ function page(type: LookType) {
         close: () => (own.on = false),
       };
     },
-    style: (_container, own) => ({ "--ss-size": String(own.size ?? 1), "--ss-align": own.align }),
+    style: (_theme, own) => ({ "--ss-size": String(own.size ?? 1), "--ss-align": own.align }),
     countPage: () => undefined,
     visible: () => true,
   };
-  const player = createPlayer({ timers, frames: fakeFrames(), surface, stage: { show: () => undefined }, registry: defaultRegistry(), looks });
+  const player = createPlayer({
+    timers,
+    frames: fakeFrames(),
+    surface,
+    stage: { show: () => undefined },
+    registry: defaultRegistry(),
+    looks,
+    draw: drawn.draw,
+  });
   return {
     timers,
     frames,
@@ -56,7 +58,8 @@ function page(type: LookType) {
       expect(applied, JSON.stringify(props)).toMatchObject({ ok: true });
     },
     state: () => frames.at(-1)!.sent.at(-1)!,
-    builtIn: () => plain(words(surface.element("w")!)),
+    /** What the theme's HTML is told; null when nothing is on show. */
+    theme: () => drawn.of(surface.element("w"))!.now,
   };
 }
 
@@ -247,7 +250,7 @@ const CASES: Record<string, Case> = {
       ...{ label: "Giveaway", heading: "Last call", prize: "A hand-painted diorama of the whole village" },
       ...{ how: "Type !join or redeem Golden ticket now", count: "214", time: "0:08" },
     },
-    classes: ["open", "last-call", "timed"],
+    classes: ["open", "last-call", "timed", "longer-prize"],
     lists: { entry: [] },
   },
   "a giveaway that has closed": {
@@ -313,7 +316,7 @@ const CASES: Record<string, Case> = {
 };
 
 describe("a look for a card that comes and goes", () => {
-  it.each(Object.entries(CASES))("is told of %s what the built-in card says, and nothing more", (_name, { type, props, texts, classes, vars, lists }) => {
+  it.each(Object.entries(CASES))("is told of %s what the theme's is, and nothing more", (_name, { type, props, texts, classes, vars, lists }) => {
     const p = page(type);
     p.place(props);
     const state = p.state();
@@ -322,14 +325,9 @@ describe("a look for a card that comes and goes", () => {
     if (vars) expect(state.vars).toEqual(vars);
     for (const [list, wanted] of Object.entries(lists ?? {})) expect(items(state, list)).toEqual(wanted);
 
-    // Every word is on the built-in card at this moment. (Its next level is a sum; "Type " ends in a space.)
-    const builtIn = p.builtIn();
-    const told = [
-      ...Object.entries(state.texts).filter(([name]) => name !== "next" && name !== "how"),
-      ...Object.values(state.lists).flatMap((list) => list.flatMap((i) => Object.entries(i.texts))),
-    ];
-    for (const [name, text] of told) expect(builtIn, name).toContain(plain(text));
-    // And every name it is told by is one the kind has.
+    const { texts: words, classes: on, lists: its } = p.theme()!;
+    expect([state.texts, state.classes, state.lists]).toEqual([words, on, its ?? {}]);
+    // Every name it is told by is one the kind has.
     const kind = lookKindOf(type);
     const known = (what: object, names: Iterable<string>) => expect([...names].filter((n) => !Object.hasOwn(what, n))).toEqual([]);
     known(kind.texts, Object.keys(state.texts));
@@ -372,6 +370,7 @@ describe("a look for a card that comes and goes", () => {
       "giveaway-card landed",
       "giveaway-card on-wheel",
       "giveaway-card long",
+      "giveaway-card long-prize",
     ]);
   });
 });
@@ -400,7 +399,7 @@ const CARDS: Record<string, { readonly type: LookType; readonly one: object; rea
 
 describe("a card's comings and goings, in a look", () => {
   it.each(Object.entries(CARDS))(
-    "the %s comes, is new, goes and leaves nothing behind, in the same moment as the built-in card",
+    "the %s comes, is new, goes and leaves nothing behind, in the same moment as the theme's",
     (_name, { type, one, changed, other }) => {
       const p = page(type);
       p.place({});
@@ -421,11 +420,11 @@ describe("a card's comings and goings, in a look", () => {
       expect(p.state().pulse).toEqual(["coming"]);
 
       p.place({});
-      expect([frame!.on, p.state().classes.includes("going"), p.builtIn()]).toEqual([true, true, ""]);
+      expect([frame!.on, p.state().classes.includes("going"), p.theme()!.classes.includes("going")]).toEqual([true, true, true]);
       p.timers.advance(399);
       expect(frame!.on).toBe(true);
       p.timers.advance(1);
-      expect([frame!.on, p.state().away, JSON.stringify(p.state().texts)]).toEqual([false, true, "{}"]);
+      expect([frame!.on, p.state().away, JSON.stringify(p.state().texts), p.theme()]).toEqual([false, true, "{}", null]);
       // One that comes while another goes stays: the timer of the one before doesn't take it away.
       p.place({ ...one });
       p.place({});
@@ -437,14 +436,14 @@ describe("a card's comings and goings, in a look", () => {
     },
   );
 
-  it("counts down each second, as the card does", () => {
+  it("counts down each second, as the theme's does", () => {
     const p = page("giveaway-card");
     p.place({ giveaway: open({ endsAt: START + 12_000, last: [] }) });
     p.frames[0]!.ready();
     const seen: string[] = [];
     for (let i = 0; i < 12; i++) {
       seen.push(`${p.state().texts.time} ${p.state().classes.join(" ")}`);
-      expect(p.builtIn()).toContain(p.state().texts.time);
+      expect(p.theme()!.texts.time).toBe(p.state().texts.time);
       p.timers.advance(1_000);
     }
     expect(seen.slice(0, 4)).toEqual(["0:12 open timed", "0:11 open timed", "0:10 open last-call timed", "0:09 open last-call timed"]);
@@ -498,7 +497,7 @@ const drawing = (over: object = {}) => ({ ...run, phase: "drawing", count: 40, s
 const names = (what: unknown): boolean => JSON.stringify(what).includes(`"${WINNER}"`);
 
 describe("a result, in a look", () => {
-  it("is never told before the built-in card shows it, at any moment of the draw", () => {
+  it("is never told before the draw comes to it, and nor is the theme's HTML", () => {
     // The control: what the page itself has does hold the winner from the start, so this would be seen.
     expect(names(drawing())).toBe(true);
     const p = page("giveaway-card");
@@ -509,8 +508,7 @@ describe("a result, in a look", () => {
     let early = 0;
     for (let ms = 0; ms < GIVEAWAY_DRAW_MS; ms += 10) {
       const { texts, classes } = p.state();
-      expect(p.builtIn()).toContain(`${texts.before} ${texts.name} ${texts.after}`);
-      expect(names(p.state())).toBe(p.builtIn().split(" ").includes(WINNER));
+      expect(p.theme()!.texts).toEqual(texts);
       expect(texts.name).not.toBe(WINNER);
       expect(classes).toEqual(["drawing"]);
       if (names(p.state())) early++;
@@ -543,7 +541,7 @@ describe("a result, in a look", () => {
     p.timers.advance(1_000);
     const { name } = p.state().texts;
     p.frames[0]!.failed("error");
-    expect(p.builtIn()).toContain(` ${name} `);
+    expect(p.theme()!.texts.name).toBe(name);
     // It is tried again after 5 seconds; a new version of it is tried now.
     p.place({ giveaway: drawing({ startedAt: START - 200 }) }, "b");
     expect(p.frames).toHaveLength(2);
@@ -567,11 +565,11 @@ describe("a result, in a look", () => {
     p.frames[1]!.ready();
     p.timers.advance(1_000);
     expect(p.state()).toMatchObject({ texts: { time: "0:36" }, pulse: [] });
-    // It fails as the card is going: the built-in card finishes going, and nothing comes back.
+    // It fails as the card is going: the theme's finishes going, and nothing comes back.
     p.place({});
     p.frames[1]!.failed("error");
     p.timers.advance(60_000);
-    expect([p.builtIn(), p.frames.at(-1)!.on, p.state().away]).toEqual(["", false, true]);
+    expect([p.theme(), p.frames.at(-1)!.on, p.state().away]).toEqual([null, false, true]);
   });
 });
 
@@ -583,13 +581,13 @@ describe("a message in a look for the chat highlight", () => {
     p.frames[0]!.ready();
     const { pieces, colours } = p.state();
     expect(pieces).toMatchObject({
-      name: [{ text: "Mod", badge: true, picture: expect.any(String) as string }, "mossy_owl"],
+      name: [{ text: "Mod", badge: true, role: "mod", picture: expect.any(String) as string }, "mossy_owl"],
       message: ["well played ", { text: "Kappa", picture: expect.any(String) as string }],
     });
     expect(colours).toEqual({ "--name-colour": "#8fd0ff" });
     p.place({ message, showBadges: false, showEmotes: false });
     expect([p.state().pieces, p.state().colours, p.state().pulse]).toEqual([undefined, undefined, []]);
-    // The Core takes the message out of the widget: it goes as the built-in card does, and then no word of it is left.
+    // The Core takes the message out of the widget: it goes as the theme's does, and then no word of it is left.
     p.place({});
     p.timers.advance(400);
     expect([p.frames[0]!.on, JSON.stringify(p.state())]).toEqual([false, expect.not.stringMatching(/mossy|played|Kappa/) as string]);

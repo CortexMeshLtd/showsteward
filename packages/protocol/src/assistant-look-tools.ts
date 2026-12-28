@@ -95,7 +95,7 @@ export const LOOK_TOOLS: readonly (Omit<AssistantToolInfo, "name"> & { readonly 
     title: "What a widget's HTML may hold",
     readOnly: true,
     description:
-      "Returns what the HTML and CSS may hold for one kind of widget, for alerts, or for the small alert a sound plays with: the values it is given with made-up examples, the classes, the style variables, the elements, the limits, and the built-in HTML as an example. Read this before writing any.",
+      "Returns what the HTML and CSS may hold for one kind of widget, for alerts, or for the small alert a sound plays with: the values it is given with made-up examples, the classes, the style variables, what is refused, the limits, and the built-in HTML as an example. Read this before writing any.",
   },
   {
     name: "check_widget_look",
@@ -103,7 +103,7 @@ export const LOOK_TOOLS: readonly (Omit<AssistantToolInfo, "name"> & { readonly 
     title: "Check a widget's HTML",
     readOnly: true,
     description:
-      "Checks HTML and CSS the way ShowSteward does before it can be used, and returns each problem with its line. Nothing is kept. It cannot show you a picture.",
+      "Checks HTML and CSS the way ShowSteward does before it can be used, and returns each problem with its line. A warning is advice and keeps nothing from being used. Nothing is kept. It cannot show you a picture.",
   },
   {
     name: "suggest_widget_look",

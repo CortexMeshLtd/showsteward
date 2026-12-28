@@ -1,5 +1,5 @@
 /* ---------- Themes of your own (decision 37: S-O01 additions, S-O06 to S-O11) ---------- */
-/* Previews: what is behind the overlay (S-O06 "Behind it"), the now playing card and the alert's message. */
+/* What is behind the overlay (S-O06 "Behind it"). */
 /* "Game": the same scene the theme cards draw (S-O01), in the editor and the dialogs too. */
 .stage.ovs.game:not(.ovs-page .stage)::before {
   content: "";
@@ -17,314 +17,6 @@
 
 .stage.ovs.ovs-light {
   background: linear-gradient(160deg, #f4f1f7, #d6d0e0);
-}
-
-.ovs-alert.ovs-alert-card {
-  top: 9%;
-}
-
-.ovs-alert.ovs-alert-start {
-  top: 14%;
-}
-
-.ovs-m {
-  margin-top: 0.5cqw;
-  font-size: 1.9cqw;
-  opacity: 0.92;
-}
-
-.ovs-np {
-  position: absolute;
-  right: 2.5%;
-  bottom: 5%;
-  display: flex;
-  align-items: center;
-  gap: 1.2cqw;
-  max-width: 40%;
-  padding: 1cqw 2cqw 1cqw 1cqw;
-  border-radius: 1.2cqw;
-  font-size: 1.9cqw;
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-.ovs-np-art {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 5.4cqw;
-  aspect-ratio: 1;
-  border-radius: 0.8cqw;
-  background: linear-gradient(135deg, #3a2a55, #a13d75);
-  color: #fff;
-}
-
-.ovs-np-art .i {
-  width: 2.4cqw;
-  height: 2.4cqw;
-}
-
-.ovs-np-text {
-  min-width: 0;
-}
-
-.ovs-np-by {
-  display: block;
-  font-size: 1.55cqw;
-  font-weight: 500;
-  opacity: 0.75;
-}
-
-.ovs-np .ovs-lab {
-  font-size: 1.15cqw;
-}
-
-.ovs-eq {
-  display: flex;
-  align-items: flex-end;
-  gap: 0.35cqw;
-  height: 2.6cqw;
-  margin-left: 0.6cqw;
-}
-
-.ovs-eq > i {
-  width: 0.5cqw;
-  height: 100%;
-  background: var(--ovs-ac);
-  transform-origin: bottom;
-  animation: ot-eq 0.8s ease-in-out infinite alternate;
-}
-
-.ovs-eq > i:nth-child(2) {
-  animation-delay: -0.3s;
-}
-
-.ovs-eq > i:nth-child(3) {
-  animation-delay: -0.55s;
-}
-
-@keyframes ot-eq {
-  from {
-    transform: scaleY(0.3);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-
-.ovs-tag .i {
-  width: 2.2cqw;
-  height: 2.2cqw;
-  vertical-align: -0.4cqw;
-}
-
-.ovs-tag b {
-  font-weight: 800;
-}
-
-/* The four looks on the now playing card, as on the others (mock-up O-01) */
-.ovs[data-ovs-theme="marquee"] .ovs-np {
-  background: linear-gradient(180deg, rgba(32, 12, 34, 0.94), rgba(16, 7, 19, 0.94));
-  border: 0.2cqw solid var(--ovs-ac);
-  box-shadow: 0 0 2.4cqw color-mix(in srgb, var(--ovs-ac) 45%, transparent);
-  color: #fff;
-}
-
-.ovs[data-ovs-theme="clean"] .ovs-np {
-  background: none;
-  border: 0;
-  border-left: 0.3cqw solid var(--ovs-ac);
-  border-radius: 0;
-  padding-left: 1.2cqw;
-  box-shadow: none;
-  color: #fff;
-  font-weight: 600;
-  text-shadow:
-    0 0.2cqw 0.5cqw rgba(0, 0, 0, 0.9),
-    0 0 1.6cqw rgba(0, 0, 0, 0.6);
-}
-
-.ovs[data-ovs-theme="clean"] .ovs-np-art {
-  display: none;
-}
-
-.ovs[data-ovs-theme="neon"] .ovs-np {
-  background: rgba(6, 4, 24, 0.76);
-  border: 0.3cqw solid var(--ovs-ac);
-  border-radius: 0.3cqw;
-  box-shadow:
-    0 0 1.6cqw var(--ovs-ac),
-    inset 0 0 1.4cqw color-mix(in srgb, var(--ovs-ac) 35%, transparent);
-  color: #fff;
-  font-style: italic;
-}
-
-.ovs[data-ovs-theme="cosy"] .ovs-np {
-  background: #fff4ea;
-  color: #5a4636;
-  border: 0;
-  border-radius: 2.4cqw;
-  box-shadow:
-    0 0.55cqw 0 #f0cdb0,
-    0 1.4cqw 2.4cqw rgba(50, 25, 15, 0.28);
-}
-
-.ovs[data-ovs-theme="cosy"] .ovs-np-art {
-  border-radius: 50%;
-}
-
-.ovs[data-ovs-theme="clean"] .ovs-tag .i,
-.ovs[data-ovs-theme="marquee"] .ovs-tag .i {
-  color: var(--ovs-ac);
-}
-
-/* A theme of the streamer's own: each part from the --ss-own-<part>-* properties set on the stage
-   (own-themes-format.ts ownPreviewVars, the same as the overlay page's player.css). The look it was
-   made from keeps its shapes; its decorations give way to the part's own border and background,
-   painted behind the words (::before) so the background's opacity leaves the words solid. */
-:where(.ovs[data-ovs-own]) :is(.ovs-chat p, .ovs-w) {
-  position: relative;
-}
-
-.stage.ovs[data-ovs-own] :is(.ovs-alert, .ovs-chat p, .ovs-np, .ovs-w, .ovs-tag) {
-  isolation: isolate;
-  background: none;
-  outline: 0;
-  transform: none;
-}
-
-.stage.ovs[data-ovs-own] :is(.ovs-alert, .ovs-chat p, .ovs-np, .ovs-w, .ovs-tag)::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border: 0;
-  border-radius: inherit;
-  filter: none;
-  pointer-events: none;
-}
-
-.stage.ovs[data-ovs-own] .ovs-alert {
-  border: var(--ss-own-alerts-border);
-  border-radius: var(--ss-own-alerts-radius);
-  box-shadow: var(--ss-own-alerts-shadow);
-  color: var(--ss-own-alerts-fg);
-  font-family: var(--ss-own-alerts-font);
-  font-style: normal;
-  text-shadow: var(--ss-own-alerts-text-shadow);
-  margin-top: 0;
-}
-
-.stage.ovs[data-ovs-own] .ovs-alert::before {
-  background: var(--ss-own-alerts-bg);
-  opacity: var(--ss-own-alerts-bg-opacity);
-}
-
-.stage.ovs[data-ovs-own] .ovs-alert .ovs-a {
-  color: var(--ss-own-alerts-accent);
-  font-size: calc(1.75cqw * var(--ss-own-alerts-scale));
-  text-shadow: inherit;
-}
-
-.stage.ovs[data-ovs-own] .ovs-alert .ovs-n {
-  color: inherit;
-  font-size: calc(4.4cqw * var(--ss-own-alerts-scale));
-  text-shadow: inherit;
-}
-
-.stage.ovs[data-ovs-own] .ovs-alert .ovs-m {
-  font-size: calc(1.9cqw * var(--ss-own-alerts-scale));
-}
-
-.stage.ovs[data-ovs-own] .ovs-chat {
-  font-family: var(--ss-own-chat-font);
-  font-size: calc(1.85cqw * var(--ss-own-chat-scale));
-}
-
-.stage.ovs[data-ovs-own] .ovs-chat p {
-  border: var(--ss-own-chat-border);
-  border-radius: var(--ss-own-chat-radius);
-  box-shadow: var(--ss-own-chat-shadow);
-  color: var(--ss-own-chat-fg);
-  text-shadow: var(--ss-own-chat-text-shadow);
-}
-
-.stage.ovs[data-ovs-own] .ovs-chat p::before {
-  background: var(--ss-own-chat-bg);
-  opacity: var(--ss-own-chat-bg-opacity);
-}
-
-.stage.ovs[data-ovs-own] .ovs-chat b {
-  color: var(--ss-own-chat-accent);
-  text-shadow: inherit;
-}
-
-.stage.ovs[data-ovs-own] .ovs-np {
-  border: var(--ss-own-np-border);
-  border-radius: var(--ss-own-np-radius);
-  box-shadow: var(--ss-own-np-shadow);
-  color: var(--ss-own-np-fg);
-  font-family: var(--ss-own-np-font);
-  font-size: calc(1.9cqw * var(--ss-own-np-scale));
-  text-shadow: var(--ss-own-np-text-shadow);
-  --ovs-ac: var(--ss-own-np-accent);
-}
-
-.stage.ovs[data-ovs-own] .ovs-np::before {
-  background: var(--ss-own-np-bg);
-  opacity: var(--ss-own-np-bg-opacity);
-}
-
-.stage.ovs[data-ovs-own] .ovs-np .ovs-lab {
-  color: var(--ss-own-np-accent);
-}
-
-.stage.ovs[data-ovs-own] .ovs-np-art {
-  display: grid;
-}
-
-.stage.ovs[data-ovs-own] .ovs-w {
-  border: var(--ss-own-widgets-border);
-  border-radius: var(--ss-own-widgets-radius);
-  box-shadow: var(--ss-own-widgets-shadow);
-  color: var(--ss-own-widgets-fg);
-  font-family: var(--ss-own-widgets-font);
-  font-size: calc(1.8cqw * var(--ss-own-widgets-scale));
-  text-shadow: var(--ss-own-widgets-text-shadow);
-  --ovs-ac: var(--ss-own-widgets-accent);
-}
-
-.stage.ovs[data-ovs-own] .ovs-w::before {
-  background: var(--ss-own-widgets-bg);
-  opacity: var(--ss-own-widgets-bg-opacity);
-}
-
-.stage.ovs[data-ovs-own] .ovs-w .ovs-bar {
-  background: color-mix(in srgb, var(--ss-own-widgets-fg) 18%, transparent);
-}
-
-.stage.ovs[data-ovs-own] .ovs-w .ovs-lab {
-  color: var(--ss-own-widgets-accent);
-  text-shadow: inherit;
-}
-
-.stage.ovs[data-ovs-own] .ovs-tag {
-  border: var(--ss-own-tags-border);
-  border-radius: var(--ss-own-tags-radius);
-  box-shadow: var(--ss-own-tags-shadow);
-  color: var(--ss-own-tags-fg);
-  font-family: var(--ss-own-tags-font);
-  font-size: calc(1.8cqw * var(--ss-own-tags-scale));
-  text-shadow: var(--ss-own-tags-text-shadow);
-}
-
-.stage.ovs[data-ovs-own] .ovs-tag::before {
-  background: var(--ss-own-tags-bg);
-  opacity: var(--ss-own-tags-bg-opacity);
-}
-
-.stage.ovs[data-ovs-own] .ovs-tag .i {
-  color: var(--ss-own-tags-accent);
 }
 
 /* S-O01: Your themes */
@@ -958,104 +650,15 @@ h1.te-title {
   inset: 0;
 }
 
-.te-fill > div {
+.te-all > div {
   display: contents;
   cursor: pointer;
 }
 
-/* the part picked: outlined, over any look's own outline */
-.stage.ovs.te-stage .te-fill .te-picked > *,
-.stage.ovs.te-stage[data-ovs-own] .te-fill .te-picked > * {
+/* the part picked */
+.te-picked > * {
   outline: 0.3cqw dashed #6fd8ee;
-  outline-offset: 1.4cqw;
-}
-
-.ovs-alert.te-one-alert {
-  top: 26%;
-}
-
-.ovs-alert.te-all-alert {
-  top: 8%;
-}
-
-.ovs-chat.te-one-chat {
-  left: 22%;
-  width: 56%;
-  bottom: 10%;
-}
-
-.ovs-np.te-one-np {
-  top: 38%;
-  right: auto;
-  bottom: auto;
-  left: 50%;
-  translate: -50% 0;
-}
-
-.ovs-tag.te-one-tag {
-  top: 40%;
-  bottom: auto;
-  left: 50%;
-  translate: -50% 0;
-  white-space: nowrap;
-  font-size: 2.6cqw;
-}
-
-.ovs-tag.te-all-tag {
-  left: auto;
-  right: 2.5%;
-  bottom: 24%;
-}
-
-.ovs-w.te-w {
-  position: absolute;
-}
-
-.te-w-tonight {
-  left: 6%;
-  top: 10%;
-}
-
-.te-w-counter {
-  right: 6%;
-  top: 10%;
-}
-
-.te-w-latest {
-  left: 6%;
-  top: 44%;
-}
-
-.te-w-goal {
-  left: 24%;
-  width: 52%;
-  bottom: 12%;
-}
-
-.te-all-latest {
-  left: 2.5%;
-  top: 5%;
-}
-
-.te-all-counter {
-  right: 2.5%;
-  top: 5%;
-}
-
-.te-count {
-  display: block;
-  font-size: 5cqw;
-  line-height: 1.05;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-
-.stage.ovs[data-ovs-own] .te-count {
-  font-size: calc(5cqw * var(--ss-own-widgets-scale));
-}
-
-.te-goal-row {
-  gap: 1cqw;
+  outline-offset: 0.4cqw;
 }
 
 .te-play {
@@ -1069,26 +672,13 @@ h1.te-title {
   }
 }
 
-.ovs-np.te-one-np.te-play,
-.ovs-tag.te-one-tag.te-play {
-  animation-name: te-fade;
-}
-
-@keyframes te-fade {
-  from {
-    opacity: 0;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion="full"]) .te-play,
-  :root:not([data-motion="full"]) .ovs-eq > i {
+  :root:not([data-motion="full"]) .te-play {
     animation: none;
   }
 }
 
-:root[data-motion="reduce"] .te-play,
-:root[data-motion="reduce"] .ovs-eq > i {
+:root[data-motion="reduce"] .te-play {
   animation: none;
 }
 
@@ -1191,3 +781,11 @@ h2.te-file-title {
   margin-top: 16px;
 }
 /* ---------- end of Themes of your own ---------- */
+
+/* The kinds of game above the cards of built-in themes, wherever they are picked from (theme-games.tsx). */
+.seg.theme-games {
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 12px;
+}

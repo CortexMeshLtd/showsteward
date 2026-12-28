@@ -10,22 +10,19 @@
  *   saved `look` is overridden: the theme decides.
  * - The matching alert set (S-O01: "Each theme also brings a matching alert set. Your own
  *   animations keep their own look."): "Use this theme" moves the alerts to the new theme's
- *   built-in set only when they all play one of the four built-in themed sets now. Alerts on a set
+ *   built-in set only when they all play one of the built-in themed sets now. Alerts on a set
  *   of the streamer's own, or a mix, stay as they are, and the result says so.
  * - Themes of the streamer's own (decision 37, own-themes.ts): the saved theme id may be one of
  *   theirs. What is drawn comes from the one resolver, `resolveOverlayTheme` in the protocol: the
- *   look it was made from keeps the widgets' shapes, and its parts' styles go on the stage. The
- *   alert stages also get the Alerts part (`ownCard`), so the themed alert sets' cards are drawn in
- *   it. Using one moves the alerts to the set it brings, as for a built-in theme.
+ *   look it was made from keeps the widgets' shapes, and its parts' styles go on the stage. Using one
+ *   moves the alerts to the set it brings, as for a built-in theme.
  */
 import {
   ALERT_SETS,
   OVERLAY_THEME_IDS,
   OVERLAY_THEMES,
-  OWN_CARD_PROP,
   overlayThemeSettingsSchema,
   overlayThemeTweak,
-  ownAlertCard,
   ownProps,
   resolveOverlayTheme,
   widgetTypeOf,
@@ -53,18 +50,13 @@ export const overlayThemeArea = defineArea<OverlayThemeSettings>({
   parse: parseOverlayThemeSettings,
 });
 
-/** The animation stage's prop for an own theme's Alerts part (the protocol's, kept here for the Core's own imports). */
-export { OWN_CARD_PROP };
-
 /** A copy of the state that draws in the theme: each themed widget's look, and the accent and font (or an own theme) for the stage. */
 export function withTheme(state: PlayerState, settings: OverlayThemeSettings, own: readonly OwnTheme[] = []): PlayerState {
   const theme = resolveOverlayTheme(settings, own);
   const look = theme.look;
-  const card = theme.own ? ownAlertCard(theme.own) : null;
   const widgets = state.layout.widgets.map((widget): PlayerStateWidget => {
     if (!widgetTypeOf(widget.type)?.themed) return widget;
-    const live = { ...widget.live, look, ...(card && widget.type === "animation-stage" ? { [OWN_CARD_PROP]: card } : {}) };
-    return { ...widget, props: ownProps(widget.type, widget.props), live };
+    return { ...widget, props: ownProps(widget.type, widget.props), live: { ...widget.live, look } };
   });
   return { ...state, layout: { ...state.layout, widgets }, theme };
 }

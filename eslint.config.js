@@ -18,6 +18,8 @@ const noDeepPackageImports = {
     "!@showsteward/protocol/widget-look-rules",
     "!@showsteward/protocol/look-text",
     "!@showsteward/protocol/theme-page",
+    // The themes' HTML by itself: the Core and the windows read it without the player.
+    "!@showsteward/player/theme-html",
   ],
   message: "Import a workspace package only through its main entry, e.g. '@showsteward/protocol'.",
 };
@@ -99,6 +101,7 @@ export default tseslint.config(
       "apps/mixer-engine/src/page/*.js",
       "tools/**/*.mjs",
       "tools/**/*.mts",
+      "tools/theme-sheet/*.ts",
       "assets/**/*.mjs",
       "site/**/*.js",
     ],

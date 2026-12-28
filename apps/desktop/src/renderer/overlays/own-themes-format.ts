@@ -9,7 +9,6 @@ import {
   OWN_THEME_LIMITS,
   OWN_THEME_PART_LABELS,
   OWN_THEME_PARTS,
-  ownThemeCssVars,
   ownThemeLook,
   type LookContent,
   type OverlayThemeId,
@@ -21,34 +20,20 @@ import {
   type OwnThemePartStyle,
   type OwnThemePicture,
   type OwnThemeStart,
-  type OwnThemeUnits,
   type PlayerOwnLook,
+  type ThemeKnobValues,
 } from "@showsteward/protocol";
+import { partUses } from "@showsteward/player/theme-html";
 import { spelt, type IconName } from "@showsteward/ui";
 import { dateLocale } from "../language.js";
 import { sameContent } from "./place-draft.js";
 
-// ---------------------------------------------------------------- drawing in the window
-
-/** The window's small previews: sizes in container units (a 1920-wide canvas across the stage), pictures from the window's own /assets. */
-export const WINDOW_UNITS: OwnThemeUnits = {
-  px: (n) => `${Math.round(((n * 100) / 1920) * 1000) / 1000}cqw`,
-  asset: (id) => `/assets/${encodeURIComponent(id)}`,
-};
-
-/**
- * The custom properties a preview stage draws an own theme with: the same ones the overlay page reads.
- * S-O45 previews a file not yet added, so its picture comes as a data: address instead.
- */
-export const ownPreviewVars = (look: PlayerOwnLook, pictureUrl: string | null = null): Record<string, string> =>
-  ownThemeCssVars(look, pictureUrl ? { ...WINDOW_UNITS, asset: () => pictureUrl } : WINDOW_UNITS);
-
 /** What a theme (or the editor's draft of one) draws with. */
-export const draftLook = (draft: Pick<OwnTheme, "parts" | "picture" | "font">): PlayerOwnLook => ownThemeLook(draft);
+export const draftLook = (draft: Pick<OwnTheme, "parts" | "knobs" | "picture" | "font">): PlayerOwnLook => ownThemeLook(draft);
 
 // ---------------------------------------------------------------- S-O01
 
-/** S-O01: "Your themes sit above the four built-in ones, newest first." */
+/** S-O01: "Your themes sit above the built-in ones, newest first." */
 export const newestFirst = (themes: readonly OwnTheme[]): OwnTheme[] => [...themes].sort((a, b) => b.created - a.created);
 
 /** S-O01's line under an own theme's name: "Yours · made from Cosy · its own picture and font". */
@@ -119,7 +104,12 @@ export const PART_NOTES: Readonly<Record<OwnThemePart, string>> = {
 /** What the editor changes and keeps: the theme as it will be saved. */
 export interface ThemeDraft {
   name: string;
+  /** Whose HTML it is drawn with, and whose its alerts are. Neither changes here. */
+  look: OverlayThemeId;
+  alertSet: OverlayThemeId;
   parts: OwnThemeParts;
+  /** The settings only its look has, by key; one that isn't here is as the look has it. */
+  knobs: ThemeKnobValues;
   picture: OwnThemePicture | null;
   font: OwnThemeFontFile | null;
   /**
@@ -132,7 +122,10 @@ export type PlacesHtml = Readonly<Record<string, LookContent | null>>;
 
 export const draftOf = (theme: OwnTheme, html: PlacesHtml = {}): ThemeDraft => ({
   name: theme.name,
+  look: theme.look,
+  alertSet: theme.alertSet,
   parts: theme.parts,
+  knobs: theme.knobs ?? {},
   picture: theme.picture,
   font: theme.font,
   html,
@@ -142,7 +135,9 @@ const samePart = (a: OwnThemePartStyle, b: OwnThemePartStyle): boolean => JSON.s
 
 /** S-O06's amber dots: each part changed since the last save. */
 export function changedParts(draft: ThemeDraft, saved: ThemeDraft): OwnThemePart[] {
-  return OWN_THEME_PARTS.filter((p) => !samePart(draft.parts[p], saved.parts[p]));
+  return OWN_THEME_PARTS.filter(
+    (p) => !samePart(draft.parts[p], saved.parts[p]) || partUses(draft.look, p, draft.alertSet).knobs.some(({ key }) => draft.knobs[key] !== saved.knobs[key]),
+  );
 }
 
 /** Whether the theme's files differ from the saved ones. */
@@ -182,6 +177,17 @@ export function leaveBody(draft: ThemeDraft, saved: ThemeDraft, named: (place: s
 /** S-O06's "…" menu: this part takes another part's look (its settings, as they are now). */
 export function copyPart(parts: OwnThemeParts, to: OwnThemePart, from: OwnThemePart): OwnThemeParts {
   return { ...parts, [to]: { ...parts[from] } };
+}
+
+/** A part as it was in `from`, with its look's own settings. Without any there, they are as the look has them. */
+export function partBack(draft: ThemeDraft, part: OwnThemePart, from: { readonly parts: OwnThemeParts; readonly knobs?: ThemeKnobValues }): ThemeDraft {
+  const knobs = { ...draft.knobs };
+  for (const { key } of partUses(draft.look, part, draft.alertSet).knobs) {
+    const was = from.knobs?.[key];
+    if (was === undefined) delete knobs[key];
+    else knobs[key] = was;
+  }
+  return { ...draft, knobs, parts: { ...draft.parts, [part]: from.parts[part] } };
 }
 
 /** One setting of a part. */

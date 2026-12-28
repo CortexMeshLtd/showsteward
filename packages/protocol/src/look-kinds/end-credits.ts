@@ -11,6 +11,7 @@ export const END_CREDITS_LOOK = {
     "--length": "How many seconds the names take to roll, from the speed you chose",
     "--passed": "How many of those had gone when this HTML came on. Start the roll there with a delay of calc(var(--passed) * -1s)",
     "--names": "How many names there are",
+    "--share": "How much of its time has gone while it is .still, from 0 to 1, told once a second: for a boxful at a time",
   },
   classes: {
     rolling: "On the widget while the names roll",

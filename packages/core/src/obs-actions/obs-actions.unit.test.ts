@@ -243,6 +243,26 @@ describe("OBS events on the bus", () => {
   });
 });
 
+describe("the layout demo's change of scene (decision 90)", () => {
+  it("tells no rule, and the next change still says which scene it came from", async () => {
+    const { time, fake, obs, boot } = await setup();
+    await boot();
+    const demo = createPretendObs(time.clock);
+    const bus = createEventBus({ clock: time.clock, logger: silentLogger, catalogue: combineEventCatalogues(eventCatalogue, obsEventCatalogue) });
+    const seen: unknown[] = [];
+    bus.subscribe((e) => void (e.type === "obs.scene.changed" && seen.push(e.payload)));
+    startObsEvents({ obs, bus, demo, logger: silentLogger });
+    const brb = fake.scenes[2]!.uuid;
+    demo.expect("obs.scene.changed", (e) => e.sceneUuid === brb);
+    await obs.switchScene({ sceneUuid: brb });
+    await time.settle();
+    expect(seen).toEqual([]);
+    fake.switchScene("Starting Soon");
+    await time.settle();
+    expect(seen).toEqual([{ scene: "Starting Soon", sceneUuid: fake.scenes[0]!.uuid, previousScene: "BRB" }]);
+  });
+});
+
 describe("a rehearsal's change in OBS (D-47)", () => {
   it("comes back marked as the rehearsal's; what anybody else changes meanwhile, or later, is real", async () => {
     const { time, fake, obs, boot } = await setup();

@@ -41,7 +41,8 @@ export interface SlowLook {
 
 export interface WatchDeps {
   readonly timers: Timers;
-  countPage(ms: number, done: (count: FrameCount) => void): void;
+  /** `drawing`: it changes something in every frame too, as a look did (count-frames.ts), so both are counted alike. */
+  countPage(ms: number, done: (count: FrameCount) => void, drawing?: boolean): void;
   /** Whether anybody can see the page: one that is hidden is drawn slowly or not at all. */
   visible(): boolean;
   /** The looks on show now. Asked for again before each count. */
@@ -125,12 +126,16 @@ export function createSlowWatch(deps: WatchDeps): SlowWatch {
       page ??= SMOOTH_FPS;
       finish();
     });
-    deps.countPage(countMs, ({ frames, ms }) => {
-      const fps = frames === 0 ? null : (frames * 1000) / ms;
-      // The page may be smooth while a look in a process of its own isn't: this PC can do it, so the look is slow.
-      if (mine === turn && fps !== null) best = Math.max(best, Math.min(SMOOTH_FPS, fps));
-      answer(fps, true);
-    });
+    deps.countPage(
+      countMs,
+      ({ frames, ms }) => {
+        const fps = frames === 0 ? null : (frames * 1000) / ms;
+        // The page may be smooth while a look in a process of its own isn't: this PC can do it, so the look is slow.
+        if (mine === turn && fps !== null) best = Math.max(best, Math.min(SMOOTH_FPS, fps));
+        answer(fps, true);
+      },
+      away.length > 0,
+    );
     for (const look of looks) look.count(countMs, (fps) => answer(fps, false));
   };
 

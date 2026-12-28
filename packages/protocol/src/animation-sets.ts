@@ -41,10 +41,11 @@ import {
 import { ANIMATION_FORMAT, ANIMATION_VERSION, animationDocumentSchema, animationIdSchema, EXIT_MARKER, type AnimationDocument } from "./animation.js";
 import { BUILT_IN_FONT_IDS, MARQUEE_THEME_COLOURS, type BuiltInFontId, type ThemeColourRole, type ThemeColours } from "./animation-look.js";
 import { BUILT_IN_SOUNDS } from "./assets.js";
+import { OVERLAY_THEMES } from "./overlay-themes.js";
 import { ruleKindSchema } from "./rules.js";
 
 export const ANIMATION_SET_LIMITS = {
-  /** Sets of the streamer's own. With the four built-in sets, the Alerts screen's menu lists at most 20. */
+  /** Sets of the streamer's own: the Alerts screen's menu lists them after the built-in ones. */
   maxOwnSets: 16,
   maxNameLength: 40,
 } as const;
@@ -108,15 +109,12 @@ export const animationSetLookSchema = z.strictObject({
 export type AnimationSetLook = z.output<typeof animationSetLookSchema>;
 
 /**
- * The colours S-A15 offers: following the overlay's theme, or one of the four themes' own. Each
+ * The colours S-A15 offers: following the overlay's theme, or one of the built-in themes' own. Each
  * theme's colours are those its built-in set uses (packages/player/src/animation-packs).
  */
 export const SET_PALETTES: readonly { readonly id: string; readonly name: string; readonly colours: ThemeColours | null }[] = [
   { id: "theme", name: "Match my overlay theme", colours: null },
-  { id: "marquee", name: "Marquee", colours: MARQUEE_THEME_COLOURS },
-  { id: "clean", name: "Clean", colours: { accent: "#ffffff", "accent-2": "#e6ecf5", text: "#ffffff", card: "#1b2b3a" } },
-  { id: "neon", name: "Neon", colours: { accent: "#39f3ff", "accent-2": "#f6ff5c", text: "#ffffff", card: "#080a1e" } },
-  { id: "cosy", name: "Cosy", colours: { accent: "#d9779a", "accent-2": "#7fb69a", text: "#5a4636", card: "#fff4ea" } },
+  ...OVERLAY_THEMES.map(({ id, name, alertSet }) => ({ id, name, colours: alertSet.colours })),
 ];
 
 /** A new set's look: Marquee's colours, Bungee for the name and Nunito for the rest. */

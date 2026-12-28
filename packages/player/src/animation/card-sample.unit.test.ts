@@ -66,7 +66,7 @@ function page() {
               rest: () => void own.told.push(["rest"]),
             };
           },
-          style: (_container, _own, trial) => (trial?.accent ? { "--ss-accent": trial.accent } : {}),
+          style: (_theme, _own, trial) => (trial?.accent ? { "--ss-accent": trial.accent } : {}),
           countPage: () => undefined,
           visible: () => true,
         },
@@ -100,7 +100,7 @@ describe("a made-up alert on the preview", () => {
     const [, first, second] = p.frames[0]!.told;
     expect(first).toMatchObject([
       "play",
-      { at: 3_000, lengthMs: LENGTH, state: { texts: { title: "Wren", number: "500" }, classes: ["cheer", "has-message"] } },
+      { at: 3_000, lengthMs: LENGTH, state: { texts: { title: "Wren", number: "500" }, classes: ["cheer", "has-message", "at-top"] } },
     ]);
     expect(second).toEqual(["seek", 3_000, true]);
     expect([p.at(), p.animator.live().some((a) => a.playing)]).toEqual([3_000, false]);

@@ -1,6 +1,7 @@
 import type { MixerPageLink } from "@showsteward/protocol";
 import { createAudioGraph, type AudioGraph } from "./audio/audio-graph.js";
 import { browserFrames, browserTimers, browserVisibility, domStage, domSurface, onFirstGesture, openWebSocket, watchObsActive } from "./browser.js";
+import { drawOnPage } from "./looks/drawings.js";
 import { domLookFrames } from "./looks/frames.js";
 import { createMixerOutlet, MIXER_CONTEXT } from "./mixer-link/outlet.js";
 import { takePageKey } from "./page-key.js";
@@ -75,6 +76,7 @@ export function mountPlayer(root: HTMLElement, options: MountOptions = {}): Play
     stage,
     registry,
     visibility,
+    draw: drawOnPage,
     looks: options.feed === false ? null : domLookFrames(win, visibility, timers),
     audio,
     view: options.view === undefined ? page.view : options.view,

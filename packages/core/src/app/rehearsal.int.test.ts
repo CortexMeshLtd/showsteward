@@ -148,3 +148,42 @@ it("ends a Coins raffle the rehearsal started with it: no winners, nothing in re
   const rows = (await t.client.request("points.list", { currency: "coins", find: "", order: "most" })).rows;
   expect(rows.filter((r) => r.balance > 0)).toEqual([]);
 }, 60_000);
+
+it("answers a real viewer whose reply was still waiting when the rehearsal ended, and drops the pretend raffle's line beside it (lesson 138)", async () => {
+  const t = await open();
+  const raffleOn = { ...GAMES_STARTING_SETTINGS, raffle: { ...GAMES_STARTING_SETTINGS.raffle, on: true, seconds: 30 } };
+  expect((await t.client.request("games.save", { settings: raffleOn })).ok).toBe(true);
+  expect(await t.client.request("rehearsal.start", { show: null, busy: "quiet" })).toMatchObject({ ok: true });
+  await t.client.request("rehearsal.busy", { busy: "stop" });
+  // Chat messages is held, so both lines wait their turn there until after the rehearsal.
+  await t.client.request("queues.pause", { lane: "chat" });
+  const waiting = async () => (await t.client.request("queues.getState", {})).lanes.find((l) => l.id === "chat")?.queued.length;
+  expect(await t.client.request("games.raffle", { pot: 1000, seconds: null })).toMatchObject({ ok: true });
+  await vi.waitFor(async () => expect(await waiting()).toBe(1), { timeout: 5_000, interval: 50 });
+  await vi.waitFor(() => expect(t.events.subscriptions().map((s) => s.type)).toContain("channel.chat.message"), { timeout: 20_000, interval: 50 });
+  t.events.notify("channel.chat.message", {
+    broadcaster_user_id: "1001",
+    broadcaster_user_login: "comedymonkey",
+    broadcaster_user_name: "ComedyMonkey",
+    chatter_user_id: "42",
+    chatter_user_login: "mossy_owl",
+    chatter_user_name: "mossy_owl",
+    message_id: "real-1",
+    message: { text: "!points", fragments: [{ type: "text", text: "!points", cheermote: null, emote: null, mention: null }] },
+    color: "",
+    badges: [],
+    message_type: "text",
+    cheer: null,
+    reply: null,
+    channel_points_custom_reward_id: null,
+  });
+  await vi.waitFor(async () => expect(await waiting()).toBe(2), { timeout: 5_000, interval: 50 });
+
+  expect(await t.client.request("rehearsal.end", {})).toMatchObject({ ok: true, state: { on: false } });
+  expect(await waiting()).toBe(1);
+  await t.client.request("queues.resume", { lane: "chat" });
+  await vi.waitFor(() => expect(t.room.posted.map((m) => m.text)).toEqual([expect.stringMatching(/^mossy_owl has no Coins yet/)]), {
+    timeout: 10_000,
+    interval: 50,
+  });
+}, 60_000);

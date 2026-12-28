@@ -1,4 +1,4 @@
-import { MUSIC_SETTINGS_DEFAULTS, type OwnTheme, type PlayerWidget } from "@showsteward/protocol";
+import { MUSIC_SETTINGS_DEFAULTS, OVERLAY_THEMES, type OwnTheme, type PlayerWidget } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { cardPreviewState, cornerOf, cornerPlace, CORNERS, pickedTheme, themeChoices, themeInUse } from "./display-format.js";
 
@@ -23,8 +23,8 @@ describe("S-M11 Now-playing display", () => {
     expect(cornerOf({ ...widget, x: 500 }, HD)).toBeNull();
   });
 
-  it("offers the four themes and the streamer's own one in use, and follows the overlay when its theme is picked", () => {
-    expect(themeChoices(settings, null, [mine]).map((t) => t.label)).toEqual(["Marquee", "Clean", "Neon", "Cosy"]);
+  it("offers every built-in theme and the streamer's own one in use, and follows the overlay when its theme is picked", () => {
+    expect(themeChoices(settings, null, [mine]).map((t) => t.label)).toEqual(OVERLAY_THEMES.map((t) => t.name));
     expect(themeChoices(settings, "own-1", [mine]).at(-1)).toEqual({ id: "own-1", label: "My look" });
     expect([themeInUse(settings, null, []), themeInUse(settings, "neon", []), themeInUse(settings, "own-gone", [])]).toEqual(["clean", "neon", "clean"]);
     expect([pickedTheme("clean", settings), pickedTheme("neon", settings)]).toEqual([null, "neon"]);

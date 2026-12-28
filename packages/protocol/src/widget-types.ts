@@ -22,16 +22,7 @@ import { giveawayCardSettingsSchema, giveawayOnStreamSchema } from "./giveaways.
 import { GOAL_COUNTS, GOAL_WHEN_REACHED } from "./goal-bar.js";
 import { NOW_PLAYING_WIDGET_LIMITS, nowPlayingAtSchema, nowPlayingOnStreamSchema } from "./now-playing.js";
 import type { AddableWidgetType } from "./overlay-layout.js";
-import {
-  drawnProps,
-  lookFrameSchema,
-  OVERLAY_THEME_IDS,
-  OWN_THEME_FONTS,
-  playerOwnLookSchema,
-  playerThemeSchema,
-  type PlayerState,
-  type PlayerStateWidget,
-} from "./overlay-player.js";
+import { drawnProps, lookFrameSchema, OVERLAY_THEME_IDS, playerThemeSchema, type PlayerState, type PlayerStateWidget } from "./overlay-player.js";
 import {
   EMOTE_WALL_LIMITS,
   EMOTE_WALL_SPEEDS,
@@ -118,10 +109,6 @@ export const WIDGET_TYPES = {
         .optional(),
       /** The same for the look a sound's small alert has now (O-30). */
       soundLook: lookFrameSchema.omit({ measure: true, trial: true }).optional(),
-      /** A theme of the streamer's own: its Alerts part (OWN_CARD_PROP). */
-      ownCard: z
-        .object({ text: z.string(), accent: z.string(), font: z.enum(OWN_THEME_FONTS), size: z.number().int(), ownFont: playerOwnLookSchema.shape.font })
-        .optional(),
     }),
   },
   "text-label": {

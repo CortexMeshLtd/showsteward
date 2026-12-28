@@ -14,7 +14,7 @@ import { addableWidgetTypeSchema } from "./overlay-layout.js";
 import { assetIdSchema } from "./animation.js";
 import { ASSET_LIMITS } from "./assets.js";
 import { ownThemeNameSchema } from "./overlay-own-themes.js";
-import { OVERLAY_THEME_FONTS, ownThemePartSchema, playerWidgetIdSchema, WIDGET_ANCHORS } from "./overlay-player.js";
+import { OVERLAY_THEME_FONTS, OVERLAY_THEME_IDS, ownThemePartSchema, playerWidgetIdSchema, themeKnobValuesSchema, WIDGET_ANCHORS } from "./overlay-player.js";
 import { overlayLayoutNameSchema } from "./overlay-layouts.js";
 
 const tagged = <T extends z.ZodType>(schema: T, description: string): T => schema.describe(description);
@@ -29,7 +29,7 @@ const groupRef = tagged(z.string().min(1).max(64), 'A layout group, by its id or
 const gameRef = tagged(z.string().min(1).max(64), "A game in the list, by its id or name (list_game_layouts).");
 const themeRef = tagged(
   z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/),
-  "A theme id from list_overlay_layouts: marquee, clean, neon, cosy, or one of the streamer's own.",
+  `A theme id from list_overlay_layouts: ${OVERLAY_THEME_IDS.join(", ")}, or one of the streamer's own.`,
 );
 /** What add_assets takes at once. A file's own bytes come in one message to ShowSteward, which holds 2 MB. */
 export const ASSISTANT_FILE_LIMITS = { files: 10, svgChars: 500_000, dataChars: 1_400_000, downloadBytes: 50 * 1024 * 1024, downloadMs: 60_000 } as const;
@@ -51,6 +51,10 @@ const newFile = z
   })
   .refine((f) => [f.svg, f.data, f.file, f.url].filter((v) => v !== undefined).length === 1, "needs exactly one of svg, data, file and url");
 
+const themeExtras = tagged(
+  themeKnobValuesSchema,
+  "The settings only the theme it is made from has, by their key: get_overlay_theme lists them as extras, each with what it is and what it can be. What isn't named stays.",
+);
 const partStyle = ownThemePartSchema.partial();
 const themeParts = tagged(
   z.strictObject({
@@ -160,6 +164,7 @@ export const BUILD_TOOL_INPUTS = {
     name: tagged(ownThemeNameSchema, 'The new theme\'s name, such as "Creeper Cosy".'),
     from: tagged(themeRef, 'The theme to copy, by id, its HTML with it; or "scratch" for plain dark cards. Left out: the one in use.').optional(),
     parts: themeParts.optional(),
+    extras: themeExtras.optional(),
     picture: themePicture.optional(),
     font: themeFont.optional(),
   }),
@@ -167,6 +172,7 @@ export const BUILD_TOOL_INPUTS = {
     theme: themeRef,
     name: tagged(ownThemeNameSchema, "A new name.").optional(),
     parts: themeParts.optional(),
+    extras: themeExtras.optional(),
     picture: themePicture.optional(),
     font: themeFont.optional(),
   }),
@@ -334,7 +340,7 @@ export const OVERLAY_TOOLS: readonly BuildToolInfo[] = [
     group: "look",
     title: "Read an overlay theme",
     readOnly: true,
-    description: `Reads a theme: how each part looks (alerts, chat, now playing, widgets, name tags), its picture and font, and which widgets have HTML of its own. ${TYPED}`,
+    description: `Reads a theme: how each part looks (alerts, chat, now playing, widgets, name tags), the settings only that theme has (extras), its picture and font, and which widgets have HTML of its own. ${TYPED}`,
   },
   {
     name: "create_overlay_theme",
@@ -350,7 +356,7 @@ export const OVERLAY_TOOLS: readonly BuildToolInfo[] = [
     title: "Change an overlay theme",
     readOnly: false,
     description:
-      "Changes how a theme of the streamer's own looks: its name, any part's style, its picture or font. What you leave out stays. If it is the theme in use, viewers see it at once. A theme that comes with ShowSteward can't be changed: copy it with create_overlay_theme. Its widgets' HTML is suggested with suggest_widget_look.",
+      "Changes how a theme of the streamer's own looks: its name, any part's style, its extras, its picture or font. What you leave out stays. If it is the theme in use, viewers see it at once. A theme that comes with ShowSteward can't be changed: copy it with create_overlay_theme. Its widgets' HTML is suggested with suggest_widget_look.",
   },
   {
     name: "add_assets",

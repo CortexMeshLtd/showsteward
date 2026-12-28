@@ -67,7 +67,7 @@ export function AlertHtmlTab({ desk, place, shown, name, theme, accent, offline,
   const inSize = (next: typeof size): void => {
     setSize(next);
     const { animation: _was, ...rest } = ask;
-    tryIt(next === "own" ? rest : { ...rest, animation: setAnimation(set, next, (id) => optionIn(catalogue, id) !== undefined) });
+    tryIt(next === "own" ? rest : { ...rest, animation: setAnimation(desk.willPlay ?? set, next, (id) => optionIn(catalogue, id) !== undefined) });
   };
   const can = tryWith(ask.kind);
   const toggle = (what: "longName" | "longMessage" | "big"): void => {
@@ -134,6 +134,7 @@ export function AlertHtmlTab({ desk, place, shown, name, theme, accent, offline,
             clock={clock}
             label={name}
             theme={theme}
+            set={desk.willPlay}
             view={view}
             measure
             {...(trialOrNone(trial) ? { trial } : {})}

@@ -24,7 +24,7 @@ import { mkdir, readdir, readFile, rmdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { app, BrowserWindow, dialog, shell, type IpcMainInvokeEvent, type WebContents } from "electron";
 import type { IpcClient } from "@showsteward/core/ipc-client";
-import { BACKUP_EXTENSION, exportChoiceSchema, type AppContract } from "@showsteward/protocol";
+import { BACKUP_EXTENSION, exportChoiceSchema, themeFont, type AppContract } from "@showsteward/protocol";
 import type { BridgeResponse } from "./api.js";
 import {
   appLinkUrl,
@@ -75,10 +75,10 @@ const fileStamp = (d: Date): string =>
 /** "2026-12-22", this computer's date, for file names. */
 const localDate = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-/** "Bungee" from "bungee-OFL.txt". */
+/** "Baloo 2" from "baloo-2-OFL.txt". */
 const fontName = (file: string): string => {
-  const base = file.replace(/-OFL\.txt$/i, "");
-  return base.charAt(0).toUpperCase() + base.slice(1);
+  const id = file.replace(/-OFL\.txt$/i, "");
+  return themeFont(id)?.name ?? id;
 };
 
 /** Shown first, in this order (X-15's mock-up); the rest follow by name. */
@@ -170,7 +170,7 @@ async function readNotices(deps: AppPagesHostDeps): Promise<NoticeList> {
         id: `font-${file}`,
         title: `${fontName(file)} font`,
         version: null,
-        what: "Type used by the built-in animations",
+        what: "Type used by the built-in themes and animations",
         licence: "OFL 1.1",
         text: licence,
         site: false,

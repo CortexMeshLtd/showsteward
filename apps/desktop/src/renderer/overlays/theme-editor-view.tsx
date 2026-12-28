@@ -24,6 +24,7 @@ import {
   type OwnThemePart,
   type PlayerTheme,
 } from "@showsteward/protocol";
+import { partOfKind } from "@showsteward/player/theme-html";
 import { Banner, Button, Chip, Crumbs, Icon, MenuButton, Segmented, useToaster, type MenuItem } from "@showsteward/ui";
 import type { ConnectionState, PickedFile } from "../../bridge/api.js";
 import { AlertHtmlTab } from "../alert-looks/alert-look-editor.js";
@@ -40,19 +41,7 @@ import { changedParts, draftLook, filesChanged, filesWords, withHtml } from "./o
 import { contentOf } from "./place-draft.js";
 import { ThemeFiles } from "./theme-files.js";
 import { HtmlLine, WidgetHtmlTab, widgetFor, type HtmlTab } from "./theme-html-tab.js";
-import {
-  htmlStep,
-  KIND_ICONS,
-  navGroups,
-  oneName,
-  onesOf,
-  placedWidgets,
-  placeName,
-  themePart,
-  typePlace,
-  type NavItem,
-  type PlacedWidget,
-} from "./theme-places.js";
+import { htmlStep, KIND_ICONS, navGroups, oneName, onesOf, placedWidgets, placeName, typePlace, type NavItem, type PlacedWidget } from "./theme-places.js";
 import { StartFromDialog } from "./theme-start-dialog.js";
 import { ThemeStyleTab, type PartsView } from "./theme-style-tab.js";
 import { useThemeDraft, type ThemeDesk } from "./use-theme-draft.js";
@@ -165,7 +154,7 @@ function Editor({
     go(
       part === "tags"
         ? "tags"
-        : typePlace(part === "alerts" ? "alert" : part === "widgets" ? (widgets.find((w) => themePart(w.type) === "widgets")?.type ?? "goal") : part),
+        : typePlace(part === "alerts" ? "alert" : part === "widgets" ? (widgets.find((w) => partOfKind(w.type) === "widgets")?.type ?? "goal") : part),
     );
 
   // ---------- the theme
@@ -363,7 +352,7 @@ function Editor({
   const changedAt = (to: EditorAt): boolean => {
     if (to === "files") return filesChanged(draft, saved);
     if (to === "tags") return parts.includes("tags");
-    return desk.changedKeys.includes(lookPlaceKey(to)) || (to.kind === "type" && parts.includes(themePart(to.type)));
+    return desk.changedKeys.includes(lookPlaceKey(to)) || (to.kind === "type" && parts.includes(partOfKind(to.type)));
   };
   const groups = [
     ...navGroups(widgets, alerts, listed),
@@ -404,7 +393,7 @@ function Editor({
       <ThemeStyleTab
         desk={desk}
         saved={theme}
-        part={place ? themePart(lookPlaceType(place)) : "tags"}
+        part={place ? partOfKind(lookPlaceType(place)) : "tags"}
         place={place}
         shown={shown}
         widget={widget}
@@ -432,7 +421,7 @@ function Editor({
     };
     body = widget ? <WidgetVersions key={key} {...versions} widget={widget} /> : <AlertVersions key={key} {...versions} place={place} />;
   } else {
-    const htmlTab: HtmlTab = { desk, place, shown, name, theme: player, accent: draft.parts[themePart(lookPlaceType(place))].accent, offline, edit };
+    const htmlTab: HtmlTab = { desk, place, shown, name, theme: player, accent: draft.parts[partOfKind(lookPlaceType(place))].accent, offline, edit };
     body = (
       <>
         <HtmlLine

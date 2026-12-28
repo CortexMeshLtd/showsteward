@@ -5,8 +5,8 @@
  * The Core keeps the events (packages/core/src/overlay/event-list.ts) and puts them into this
  * widget's `events` prop when it publishes the state, newest first, already without the ones a
  * "Start empty" list leaves out; so a page that loads or reconnects shows the list at once. This
- * widget picks the kinds that are switched on and the number to show. A new row slides in with the
- * accent colour behind it for 3 seconds and the oldest fades out (CSS; nothing waits for a frame).
+ * widget picks the kinds that are switched on and the number to show. It says for 3 seconds that a
+ * new row is lit, and keeps the oldest for the moment it takes to go.
  * No rows: nothing on stream.
  *
  * Props:
@@ -23,8 +23,8 @@
  * Every string goes in as text.
  */
 import { EVENT_LIST_KINDS, EVENT_LIST_LIMITS, fail, ok, type EventListKind, type Result, type TextIcon } from "@showsteward/protocol";
-import { applyLook, parseLook, textProp, type OverlayLook } from "./look.js";
-import { buildIcon } from "./icon.js";
+import { eventListNow } from "../looks/kinds/event-list.js";
+import { parseLook, textProp, type OverlayLook } from "./look.js";
 import type { RawProps, WidgetContext, WidgetDefinition } from "./types.js";
 
 export interface EventListRow {
@@ -130,92 +130,64 @@ export function eventListRows(p: Pick<EventListProps, "events" | "kinds" | "coun
   return p.newest === "top" ? shown : shown.reverse();
 }
 
-interface Shown {
-  readonly li: HTMLElement;
-  readonly name: HTMLElement;
-  stopFresh: (() => void) | null;
+/** A row that is on show. */
+export interface EventListShown {
+  readonly row: EventListRow;
+  readonly lit: boolean;
+  readonly leaving: boolean;
 }
 
 function mountEventList(ctx: WidgetContext, first: EventListProps) {
-  const doc = ctx.element.ownerDocument;
-  const root = ctx.element;
-  root.classList.add("ss-events");
-  const card = doc.createElement("div");
-  card.className = "ss-card ss-card--events";
-  const label = doc.createElement("div");
-  label.className = "ss-card__label";
-  const list = doc.createElement("ol");
-  list.className = "ss-events__list";
-  card.append(label, list);
-  root.append(card);
-
-  const shown = new Map<string, Shown>();
+  type Shown = { row: EventListRow; lit: boolean; leaving: boolean };
+  let props = first;
+  /** Top to bottom, those on their way out among them. */
+  let shown: Shown[] = [];
   let loaded = false;
 
-  const buildRow = (row: EventListRow): Pick<Shown, "li" | "name"> => {
-    const li = doc.createElement("li");
-    li.className = "ss-events__row";
-    li.dataset.kind = row.kind;
-    const name = doc.createElement("b");
-    name.className = "ss-events__name";
-    name.textContent = row.name;
-    const amount = doc.createElement("em");
-    amount.className = "ss-events__amount";
-    amount.textContent = row.amount;
-    li.append(buildIcon(doc, EVENT_LIST_ICONS[row.kind], "ss-events__icon"), name, amount);
-    return { li, name };
+  /** `lit`: a new event, not one the page loads with. */
+  const come = (row: EventListRow): Shown => {
+    const made: Shown = { row, lit: loaded, leaving: false };
+    if (loaded)
+      ctx.later(() => {
+        made.lit = false;
+        ctx.listsChanged();
+      }, EVENT_LIST_TIMES.freshMs);
+    return made;
+  };
+  const leave = (gone: Shown): void => {
+    if (gone.leaving) return;
+    gone.leaving = true;
+    ctx.later(() => {
+      shown = shown.filter((s) => s !== gone);
+      ctx.listsChanged();
+    }, EVENT_LIST_TIMES.leaveMs);
   };
 
-  const show = (p: EventListProps) => {
-    applyLook(root, p.look);
-    root.dataset.newest = p.newest;
-    root.dataset.amounts = p.amounts ? "on" : "off";
-    root.style.setProperty("--ss-events-size", `${p.fontSize}px`);
-    label.textContent = p.title;
-    label.hidden = p.title === "";
-    const rows = eventListRows(p);
-    const wanted = new Set(rows.map((r) => r.id));
-    // The oldest fade out where they are (CSS), then go.
-    for (const [id, s] of shown) {
-      if (wanted.has(id)) continue;
-      shown.delete(id);
-      s.stopFresh?.();
-      s.li.classList.add("is-leaving");
-      ctx.later(() => s.li.remove(), EVENT_LIST_TIMES.leaveMs);
-    }
-    const ordered = rows.map((row) => {
-      const known = shown.get(row.id);
-      if (known) {
-        // A name is covered, or no longer, while its row shows (O-23).
-        if (known.name.textContent !== row.name) known.name.textContent = row.name;
-        return known.li;
-      }
-      const s: Shown = { ...buildRow(row), stopFresh: null };
-      const { li } = s;
-      // A new event (not the rows a page loads with) gets the accent for a moment.
-      if (loaded) {
-        li.classList.add("is-new");
-        s.stopFresh = ctx.later(() => {
-          s.stopFresh = null;
-          li.classList.remove("is-new");
-        }, EVENT_LIST_TIMES.freshMs);
-      }
-      shown.set(row.id, s);
-      return li;
+  const update = (p: EventListProps): void => {
+    props = p;
+    const there = new Map(shown.filter((s) => !s.leaving).map((s) => [s.row.id, s]));
+    const next = eventListRows(p).map((row) => {
+      const known = there.get(row.id);
+      // A name is covered, or no longer, while its row shows (O-23).
+      return known ? Object.assign(known, { row }) : come(row);
     });
-    // Only new rows are put in: moving one that is already there starts its animation again.
-    let at = 0;
-    for (const li of ordered) {
-      while (list.children[at]?.classList.contains("is-leaving")) at++;
-      if (list.children[at] !== li) list.insertBefore(li, list.children[at] ?? null);
-      at++;
+    const back = new Set(next.map((s) => s.row.id));
+    // What has gone plays out where it was: before whatever came after it.
+    let at = next.length;
+    for (const old of [...shown].reverse()) {
+      const place = next.indexOf(old);
+      if (place >= 0) at = place;
+      else if (!back.has(old.row.id)) {
+        next.splice(at, 0, old);
+        leave(old);
+      }
     }
-    card.hidden = rows.length === 0;
+    shown = next;
     loaded = true;
   };
 
-  show(first);
-  return { update: show };
+  update(first);
+  return { update, shows: () => eventListNow(props, shown) };
 }
 
 export const eventList: WidgetDefinition<EventListProps> = {

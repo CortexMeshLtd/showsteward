@@ -3,6 +3,9 @@
  * The Core asks it for every way in (packages/core/src/look-files/check.ts, which names the exact version by its hash), and
  * the exported theme page asks the same code about the looks in it (decision 73), so both say the same of the same lines.
  *
+ * Anything that draws may be there: it refuses only what would run a script, load from outside, send or lead somewhere, and what
+ * is too big to draw at all. What may be slow is advice, as only a PC can tell (LOOK_LIMITS.move).
+ *
  * It says what is wrong early and on which line; the closed frame the look is drawn in is what keeps the stream safe if it
  * misses something (packages/core/src/overlay-server/look-page.ts, the player's look-frame), and each is tested without
  * the other.
@@ -11,20 +14,23 @@ import { alertsWith, ALERT_LOOK_WORDS, type LookOwnWay } from "../alert-look-rul
 import {
   LOOK_ELEMENTS,
   LOOK_LIMITS,
-  LOOK_PAINT_ATTRIBUTES,
+  LOOK_MATH_ELEMENTS,
   LOOK_STYLE_VARS,
   LOOK_SVG_ELEMENTS,
   LOOK_VALUE,
   LOOK_VOID_ELEMENTS,
-  lookAttributeAllowed,
+  isKnobVar,
+  lookElementAllowed,
   lookKindOf,
-  lookPaintAllowed,
   type LookFields,
+  type LookSpace,
   type LookType,
 } from "../widget-look-rules.js";
 import type { LookCheck, LookProblem } from "../widget-looks.js";
+import { isOutside, LOOK_LOADING, lookAttributeFault, type LookAttributeFault } from "./attributes.js";
 import { readCss, type CssToken } from "./css-tokens.js";
 import { readHtml } from "./html-tokens.js";
+import { addDrawn, drawingTrouble, newDrawing, type Drawing, type DrawnElement } from "./repeats.js";
 
 type Add = (problem: Omit<LookProblem, "line"> & { at: number }) => void;
 type Where = LookProblem["where"];
@@ -36,8 +42,11 @@ const cut = (text: string, max = 40): string => {
   return [...plain].length > max ? `${[...plain].slice(0, max - 1).join("")}…` : plain;
 };
 
+/** What an element with `data-fit` is given, to make its words fit (packages/player/src/look-frame/fit.ts). */
+const FIT_VAR = "--fit";
+
 /** The nearest known name, when only a letter or two differ. */
-function nearest(name: string, known: readonly string[]): string | null {
+function nearest(name: string, known: readonly string[], most = 3): string | null {
   // Somebody's own CSS may hold thousands of names, and long ones: only a few that could be meant are measured.
   if (name.length > 60) return null;
   const distance = (a: string, b: string): number => {
@@ -51,10 +60,10 @@ function nearest(name: string, known: readonly string[]): string | null {
   };
   const near = known.filter((k) => Math.abs(k.length - name.length) <= 3).slice(0, 200);
   const best = near.map((k) => ({ k, d: distance(name.toLowerCase(), k.toLowerCase()) })).sort((a, b) => a.d - b.d)[0];
-  return best && best.d <= Math.max(1, Math.floor(best.k.length / 2)) && best.d <= 3 ? best.k : null;
+  return best && best.d <= Math.max(1, Math.floor(best.k.length / 2)) && best.d <= most ? best.k : null;
 }
 
-/** Why an address can't be used; null when it names one of the look's own files (or, in CSS, a part of a drawing). */
+/** Why an address can't be used; null when it names one of the look's own files. */
 function addressProblem(address: string, files: ReadonlySet<string>): { short: string; text: string } | null {
   if (files.has(address)) return null;
   // As a browser reads one: without tabs and line ends, and with "\" as "/".
@@ -79,31 +88,10 @@ function addressProblem(address: string, files: ReadonlySet<string>): { short: s
 
 // ---------------------------------------------------------------- CSS
 
-const AT_RULES: ReadonlySet<string> = new Set([
-  "media",
-  "keyframes",
-  "-webkit-keyframes",
-  "font-face",
-  "supports",
-  "layer",
-  "container",
-  "property",
-  "starting-style",
-  "counter-style",
-  "scope",
-]);
-/** Functions whose words in quotes are addresses. */
-const LOADING: ReadonlySet<string> = new Set(["url", "src", "image", "image-set", "-webkit-image-set", "cross-fade", "-webkit-cross-fade"]);
-/**
- * An address in quotes kept in a value of the CSS's own (--picture: "https://…"), which another rule can load by the
- * value's name. Only what reaches out of ShowSteward: words, and marks between them such as "//", are left alone.
- */
-const keptAddress = (text: string): boolean =>
-  /^(?:(?:https?|ftp|wss?|file|data|blob|javascript|about|filesystem):|\/\/[^/\s])/i.test(
-    text
-      .replace(/[\t\n\r]/g, "")
-      .trim()
-      .replaceAll("\\", "/"),
+/** Those browsers know. Any other is most likely a slip, so it is told of. */
+const AT_RULES: readonly string[] =
+  "media keyframes -webkit-keyframes font-face supports layer container property starting-style counter-style scope namespace page charset font-feature-values font-palette-values view-transition position-try function color-profile".split(
+    " ",
   );
 /** Moving these makes a browser lay the page out again, or paint a large area, for every frame. */
 const SLOW_TO_MOVE: ReadonlySet<string> = new Set(
@@ -112,7 +100,8 @@ const SLOW_TO_MOVE: ReadonlySet<string> = new Set(
   ),
 );
 
-function checkCss(css: string, where: Where, files: ReadonlySet<string>, vars: readonly string[], base: number, add: Add): void {
+/** `declared`: the values of its own that are set, in the CSS or in a style attribute. */
+function checkCss(css: string, where: Where, files: ReadonlySet<string>, vars: readonly string[], base: number, add: Add, declared: Set<string>): void {
   const tokens = readCss(css);
   const problem = (severity: LookProblem["severity"], at: number, short: string, text: string, speed = false): void =>
     add({ severity, where, at: base + at, short, text, ...(speed ? { speed } : {}) });
@@ -121,7 +110,7 @@ function checkCss(css: string, where: Where, files: ReadonlySet<string>, vars: r
   let loading = 0;
   let blurring = 0;
   const count = (name: string, by: 1 | -1): void => {
-    if (LOADING.has(name)) loading += by;
+    if (LOOK_LOADING.has(name)) loading += by;
     if (name === "blur") blurring += by;
   };
   let depth = 0;
@@ -134,14 +123,18 @@ function checkCss(css: string, where: Where, files: ReadonlySet<string>, vars: r
   /** What the declaration it is in sets, in a style attribute too; "" outside one. */
   let setting = "";
   let start = true;
-  const declared = new Set<string>();
-  const read: { name: string; at: number }[] = [];
+  /** The @ rule whose first line this is. */
+  let rule = "";
+  const read: { name: string; at: number; instead: boolean }[] = [];
   const endDeclaration = (): void => {
     if (declaration && /^(?:-webkit-)?animation$/.test(declaration.property) && declaration.names.includes("infinite"))
       endless.push({ names: declaration.names, at: declaration.at });
     declaration = null;
     setting = "";
   };
+  /** The theme and the easy settings give these, on the page itself: set again further in, they would stop working there. */
+  const ours = ({ text, at }: { text: string; at: number }): void =>
+    problem("warning", at, "One of the theme's settings", `${cut(text)} is set by the theme and the easy settings. Give a value of your own another name.`);
   const markAt = (index: number): string => {
     const next = tokens[index];
     return next?.kind === "mark" ? next.text : "";
@@ -165,18 +158,31 @@ function checkCss(css: string, where: Where, files: ReadonlySet<string>, vars: r
         return;
       case "at": {
         if (token.text === "import") problem("error", token.at, "@import can't be used", "@import can't be used. Put all the CSS here.");
-        else if (!AT_RULES.has(token.text)) problem("error", token.at, `@${cut(token.text)} can't be used`, `@${cut(token.text)} can't be used in a widget.`);
+        else if (!AT_RULES.includes(token.text)) {
+          const near = nearest(token.text, AT_RULES);
+          problem(
+            "warning",
+            token.at,
+            `@${cut(token.text)} does nothing`,
+            `CSS has no @${cut(token.text)}, so what is in it is left out.${near ? ` Did you mean @${near}?` : ""}`,
+          );
+        }
+        rule = token.text;
         const next = tokens[index + 1];
+        if (rule === "property" && next?.kind === "name" && next.text.startsWith("--ss-")) ours(next);
         if (/keyframes$/.test(token.text) && (next?.kind === "name" || next?.kind === "string")) frames = { name: next.text, depth };
         return;
       }
       case "address":
       case "string": {
-        const kept = (setting.startsWith("--") || setting === "initial-value") && keptAddress(token.text);
+        // @namespace names a sort of element by an address, and image-set() a file's sort by type("image/png"): nothing is loaded.
+        if (rule === "namespace" || inside.at(-1) === "type") return;
+        // One in a value of the CSS's own (--picture: "https://…"), which another rule can load by the value's name.
+        const kept = (setting.startsWith("--") || setting === "initial-value") && isOutside(token.text);
         const loads = token.kind === "address" || loading > 0 || kept;
         const names = [...token.text.matchAll(LOOK_VALUE)].length > 0;
         if (loads) {
-          const wrong = /^#[\w-]+$/.test(token.text) ? null : addressProblem(token.text, files);
+          const wrong = token.text.startsWith("#") ? null : addressProblem(token.text, files);
           if (wrong) problem("error", token.at, wrong.short, wrong.text);
         } else if (names)
           problem(
@@ -190,8 +196,6 @@ function checkCss(css: string, where: Where, files: ReadonlySet<string>, vars: r
       case "function":
         inside.push(token.text);
         count(token.text, 1);
-        if (token.text === "expression" || token.text === "element" || token.text === "-moz-element")
-          problem("error", token.at, `${token.text}() can't be used`, `${token.text}() can't be used in a widget.`);
         return;
       case "number": {
         const px = token.unit === "px" ? token.value : token.unit === "rem" || token.unit === "em" ? token.value * 16 : 0;
@@ -208,9 +212,12 @@ function checkCss(css: string, where: Where, files: ReadonlySet<string>, vars: r
       case "name": {
         if (token.text.startsWith("--")) {
           if (markAt(index + 1) === ":" || inside.length === 0) declared.add(token.text);
-          else read.push({ name: token.text, at: token.at });
+          else read.push({ name: token.text, at: token.at, instead: markAt(index + 1) === "," });
         }
-        if (wasStart && markAt(index + 1) === ":") setting = token.text.toLowerCase();
+        if (wasStart && markAt(index + 1) === ":") {
+          setting = token.text.toLowerCase();
+          if (token.text.startsWith("--ss-")) ours(token);
+        }
         if (wasStart && markAt(index + 1) === ":" && depth > 0) {
           const property = token.text.toLowerCase();
           declaration = { property, names: [], at: token.at };
@@ -230,6 +237,7 @@ function checkCss(css: string, where: Where, files: ReadonlySet<string>, vars: r
             return;
           case "{":
             endDeclaration();
+            rule = "";
             depth++;
             start = true;
             return;
@@ -245,6 +253,7 @@ function checkCss(css: string, where: Where, files: ReadonlySet<string>, vars: r
             return;
           case ";":
             endDeclaration();
+            rule = "";
             start = true;
             return;
           case "<":
@@ -256,13 +265,15 @@ function checkCss(css: string, where: Where, files: ReadonlySet<string>, vars: r
   });
   if (where === "css" && depth > 0) problem("error", Math.max(0, css.trimEnd().length - 1), "A } is missing", "A closing } is missing somewhere above.");
   let told = 0;
-  for (const { name, at } of read) {
+  for (const { name, at, instead } of read) {
     if (told >= MOST_LOOK_PROBLEMS) break;
-    if (declared.has(name) || vars.includes(name) || Object.hasOwn(LOOK_STYLE_VARS, name)) continue;
+    if (declared.has(name) || vars.includes(name) || Object.hasOwn(LOOK_STYLE_VARS, name) || isKnobVar(name) || name === FIT_VAR) continue;
     const easy = name.startsWith("--ss-");
     // A style on one element can't see what the CSS tab declares.
     if (!easy && where === "html") continue;
-    const near = nearest(name, [...Object.keys(LOOK_STYLE_VARS), ...vars, ...declared]);
+    // With something to use in its place it may well never be set, unless it is a known name with one letter wrong.
+    const near = nearest(name, [...Object.keys(LOOK_STYLE_VARS), ...vars, ...declared], instead && !easy ? 1 : undefined);
+    if (instead && !easy && !near) continue;
     told++;
     problem(
       "warning",
@@ -288,26 +299,75 @@ function checkCss(css: string, where: Where, files: ReadonlySet<string>, vars: r
 
 // ---------------------------------------------------------------- HTML
 
-const FORM: ReadonlySet<string> = new Set("form input button select option optgroup textarea fieldset label datalist output".split(" "));
 const FRAME: ReadonlySet<string> = new Set("iframe frame frameset object embed applet portal fencedframe".split(" "));
+const MEDIA: ReadonlySet<string> = new Set("video audio source track bgsound".split(" "));
+/** Known to a browser, with nothing in them that shows. */
+const UNSEEN: ReadonlySet<string> = new Set(
+  "base meta link title noscript slot template map area param noframes noembed plaintext xmp listing annotation-xml script style form canvas".split(" "),
+);
 
-function elementProblem(name: string): { short: string; text: string } {
+function elementProblem(name: string, space: LookSpace): { short: string; text: string } {
+  const shown = cut(name);
+  const short = `<${shown}> can't be used`;
+  if (name === "html" || name === "head" || name === "body")
+    return {
+      short: `<${name}> isn't needed`,
+      text: `<${name}> can't be used: a widget is a piece of a page, not a whole one. Take it out and keep what is inside.`,
+    };
   if (name === "script")
     return { short: "Scripts can't be used", text: "Scripts can't be used in a widget. Use the values on the Values tab, and CSS for movement." };
   if (name === "style") return { short: "CSS goes in the CSS tab", text: "<style> can't be used here. Put the CSS in the CSS tab." };
-  if (FORM.has(name))
-    return { short: `<${cut(name)}> can't be used`, text: `<${cut(name)}> can't be used in a widget. Viewers can't click a widget or type in it.` };
-  if (FRAME.has(name))
-    return { short: `<${cut(name)}> can't be used`, text: `<${cut(name)}> can't be used in a widget. It can't show another page or program.` };
-  return { short: `<${cut(name)}> can't be used`, text: `<${cut(name)}> can't be used in a widget.` };
+  if (name === "form") return { short, text: "<form> can't be used, as nothing can be sent from a widget. Use a <div> instead." };
+  if (name === "canvas") return { short, text: "<canvas> can't be used, as nothing can draw in it. Use <svg> or CSS instead." };
+  if (FRAME.has(name)) return { short, text: `<${shown}> can't be used in a widget. It can't show another page or program.` };
+  if (MEDIA.has(name)) return { short, text: `<${shown}> can't be used in a widget. It can have pictures, moving ones too, but no video or sound.` };
+  if (UNSEEN.has(name)) return { short, text: `<${shown}> can't be used in a widget.` };
+  if (space === "html" && LOOK_SVG_ELEMENTS.has(name)) return { short: `<${shown}> outside a drawing`, text: `<${shown}> only works inside <svg>.` };
+  if (space === "html" && LOOK_MATH_ELEMENTS.has(name)) return { short: `<${shown}> outside a sum`, text: `<${shown}> only works inside <math>.` };
+  const near = nearest(name, [...{ html: LOOK_ELEMENTS, svg: LOOK_SVG_ELEMENTS, math: LOOK_MATH_ELEMENTS }[space]]);
+  return {
+    short: `<${shown}> isn't known`,
+    text: `There is no <${shown}>${space === "html" ? "" : space === "svg" ? " in a drawing" : " in a sum"}.${near ? ` Did you mean <${near}>?` : ""}${space === "html" ? " A name of your own needs a hyphen in it, such as <my-box>." : ""}`,
+  };
 }
 
-/** Attributes that name something to load, open or send to. */
-const ADDRESSES: ReadonlySet<string> = new Set(
-  "src srcset href xlink:href action formaction poster background data ping cite manifest longdesc dynsrc lowsrc usemap imagesrcset codebase classid archive".split(
-    " ",
-  ),
-);
+/** Which sort what is inside an element is, as a browser reads it. */
+function spaceInside(space: LookSpace, name: string): LookSpace {
+  if (space === "svg") return name === "foreignobject" || name === "desc" || name === "title" ? "html" : "svg";
+  if (space === "math") return /^m(?:[inos]|text)$/.test(name) ? "html" : "math";
+  return "html";
+}
+
+/** Null when it is only left out. */
+function attributeProblem(
+  fault: LookAttributeFault,
+  { element, name, value }: { element: string; name: string; value: string },
+  files: ReadonlySet<string>,
+): { short: string; text: string } | null {
+  const shown = cut(name);
+  switch (fault) {
+    case "script":
+      return { short: `${shown} can't be used`, text: `${shown} runs a script, so it can't be used. Viewers can't click a widget either.` };
+    case "picture":
+      return addressProblem(value, files) ?? { short: "Not a picture", text: `${cut(value)} is a font.` };
+    case "part":
+      return { short: "An address in a drawing", text: `${shown} on <${cut(element)}> can only name a part of the same drawing, such as #glow.` };
+    case "moves":
+      return {
+        short: "An address can't move",
+        text: `<${cut(element)}> can't change ${cut(value)}. An address can't be put in later, and nor can anything that runs.`,
+      };
+    case "address":
+      return {
+        short: `${shown} can't be used`,
+        text: value.trim().startsWith("#")
+          ? "Links can't be used, as viewers can't click a widget."
+          : (addressProblem(value, new Set())?.text ?? `${shown} can't be used in a widget.`),
+      };
+    case "idle":
+      return null;
+  }
+}
 
 /** Every value the CSS can read: the widget's own, and those on each item of its lists (a message's `--name-colour`). */
 function varsOf(type: LookType): string[] {
@@ -325,17 +385,19 @@ function placesIn(html: string, from: number): (value: string) => number {
   };
 }
 
-function checkHtml(html: string, type: LookType, files: ReadonlySet<string>, strict: boolean, add: Add): number {
+/** Answers with how many elements there are. Each goes into `drawing` as well, a list's as often as the list may repeat it. */
+function checkHtml(html: string, type: LookType, files: ReadonlySet<string>, strict: boolean, drawing: Drawing, add: Add, declared: Set<string>): number {
   const kind = lookKindOf(type);
   const vars = varsOf(type);
   let unknown = 0;
-  const open: { name: string; at: number; svg: boolean; fields: LookFields }[] = [];
+  const open: { name: string; at: number; inside: LookSpace; drawn: DrawnElement; fields: LookFields }[] = [];
   /** How many of each are open, so an end tag that closes nothing doesn't have to go through them all. */
   const opened = new Map<string, number>();
   const count = (name: string, by: 1 | -1): void => void opened.set(name, (opened.get(name) ?? 0) + by);
   let parts = 0;
   let deepSaid = false;
-  const problem = (severity: LookProblem["severity"], at: number, short: string, text: string): void => add({ severity, where: "html", at, short, text });
+  const problem = (severity: LookProblem["severity"], at: number, short: string, text: string, speed = false): void =>
+    add({ severity, where: "html", at, short, text, ...(speed ? { speed } : {}) });
   const neverClosed = (e: { name: string; at: number }): void =>
     problem("error", e.at, `<${cut(e.name)}> is never closed`, `This <${cut(e.name)}> is never closed. Add </${cut(e.name)}> where it ends.`);
 
@@ -374,7 +436,7 @@ function checkHtml(html: string, type: LookType, files: ReadonlySet<string>, str
       const { name } = token;
       const at = (opened.get(name) ?? 0) > 0 ? open.findLastIndex((e) => e.name === name) : -1;
       if (at < 0) {
-        if (LOOK_ELEMENTS.has(name) || LOOK_SVG_ELEMENTS.has(name))
+        if (LOOK_ELEMENTS.has(name) || LOOK_SVG_ELEMENTS.has(name) || LOOK_MATH_ELEMENTS.has(name))
           problem(
             "error",
             token.at,
@@ -392,20 +454,30 @@ function checkHtml(html: string, type: LookType, files: ReadonlySet<string>, str
     } else {
       const { name, attributes } = token;
       parts++;
-      const svg = name === "svg" || (top?.svg ?? false);
-      const known = LOOK_ELEMENTS.has(name) || (LOOK_SVG_ELEMENTS.has(name) && svg);
-      if (!known) {
-        const wrong =
-          name === "html" || name === "head" || name === "body"
-            ? {
-                short: `<${name}> isn't needed`,
-                text: `<${name}> can't be used: a widget is a piece of a page, not a whole one. Take it out and keep what is inside.`,
-              }
-            : LOOK_SVG_ELEMENTS.has(name)
-              ? { short: `<${name}> outside a drawing`, text: `<${name}> only works inside <svg>.` }
-              : elementProblem(name);
+      const round = top?.inside ?? "html";
+      const space: LookSpace = round === "html" && (name === "svg" || name === "math") ? name : round;
+      const known = lookElementAllowed(space, name);
+      if (space !== "html" && !known && LOOK_ELEMENTS.has(name))
+        problem(
+          "warning",
+          token.at,
+          `<${cut(name)}> in a drawing`,
+          space === "svg"
+            ? `<${cut(name)}> doesn't show straight inside <svg>. Put it in a <foreignObject>, with a width and a height.`
+            : `<${cut(name)}> doesn't show straight inside <math>. Put it in an <mtext>.`,
+        );
+      else if (!known) {
+        const wrong = elementProblem(name, space);
         problem("error", token.at, wrong.short, wrong.text);
       }
+      if (space === "svg" && /^(?:animate|set)/.test(name) && top?.name.startsWith("fe"))
+        problem(
+          "warning",
+          token.at,
+          "Slow to draw",
+          "Moving a part of a filter is slow to draw, as the whole filter is worked out again for each frame.",
+          true,
+        );
       if (attributes.length > LOOK_LIMITS.attributes)
         problem(
           strict ? "error" : "warning",
@@ -416,30 +488,33 @@ function checkHtml(html: string, type: LookType, files: ReadonlySet<string>, str
       let inner = fields;
       for (const { name: attribute, value, at } of attributes.slice(0, strict ? LOOK_LIMITS.attributes : undefined)) {
         const shown = cut(attribute);
-        if (attribute.startsWith("on") && attribute.length > 2)
-          problem("error", at, `${shown} can't be used`, `${shown} runs a script, so it can't be used. Viewers can't click a widget either.`);
-        else if (attribute === "each") {
+        if (attribute === "each") {
           const list = Object.hasOwn(kind.lists, value) ? kind.lists[value] : undefined;
           if (list) inner = list;
           else problem("error", at, "No such list", `This kind of widget has no list called ${cut(value) || "that"}.`);
-        } else if (attribute === "style") checkCss(value, "html", files, vars, at, add);
-        else if (name === "img" && attribute === "src") {
-          const wrong =
-            addressProblem(value, files) ?? (/\.(?:ttf|otf|woff2)$/.test(value) ? { short: "Not a picture", text: `${cut(value)} is a font.` } : null);
+        } else if (attribute === "style") checkCss(value, "html", files, vars, at, add, declared);
+        else if (known || LOOK_ELEMENTS.has(name) || attribute.startsWith("on")) {
+          const fault = lookAttributeFault(known ? space : "html", name, attribute, value, files);
+          const wrong = fault && attributeProblem(fault, { element: name, name: attribute, value }, files);
           if (wrong) problem("error", at, wrong.short, wrong.text);
-        } else if (known && ADDRESSES.has(attribute))
-          problem("error", at, `${shown} can't be used`, addressProblem(value, new Set())?.text ?? `${shown} can't be used in a widget.`);
-        else if (known && LOOK_PAINT_ATTRIBUTES.has(attribute) && !lookPaintAllowed(value))
-          problem("error", at, "An address in a drawing", `${shown} can only name a part of the same drawing, such as url(#glow).`);
-        else if (known && !lookAttributeAllowed(name, attribute))
-          problem("warning", at, `${shown} does nothing`, `${shown} does nothing on <${cut(name)}> in a widget, so it is left out.`);
+          // Every program that draws writes xmlns, and a browser knows it without.
+          else if (fault && !attribute.startsWith("xmlns"))
+            problem("warning", at, `${shown} does nothing`, `${shown} does nothing on <${cut(name)}> in a widget, so it is left out.`);
+        }
         if (attribute !== "style" && attribute !== "each" && [...value.matchAll(LOOK_VALUE)].some((m) => Object.hasOwn(fields.texts, m[1]!)))
           problem("warning", at, "Values go between tags", "A value such as {name} only works between tags, not inside one.");
       }
-      if (LOOK_VOID_ELEMENTS.has(name) || (token.closed && svg)) continue;
+      const drawn = addDrawn(
+        drawing,
+        name,
+        new Map(attributes.map((a) => [a.name, a.value])),
+        top?.drawn ?? drawing.root,
+        inner !== fields && fields === kind ? LOOK_LIMITS.repeats : 1,
+      );
+      if (LOOK_VOID_ELEMENTS.has(name) || (token.closed && space !== "html")) continue;
       // What a browser never opens needs no end tag either.
-      if (!known && /^(?:meta|link|base|input|source|track|embed|param|area|frame|html|head|body)$/.test(name)) continue;
-      open.push({ name, at: token.at, svg, fields: inner });
+      if (!known && /^(?:meta|link|base|source|track|embed|param|area|frame|html|head|body)$/.test(name)) continue;
+      open.push({ name, at: token.at, inside: spaceInside(space, name), drawn, fields: inner });
       count(name, 1);
       if (open.length > LOOK_LIMITS.depth && !deepSaid) {
         deepSaid = true;
@@ -556,16 +631,34 @@ export function checkLookSource(type: LookType, source: LookSourceText): Omit<Lo
     });
   } else {
     const files = new Set(names);
-    parts = checkHtml(html, type, files, source.arriving === true, add);
+    const declared = new Set<string>();
+    const drawing = newDrawing(css);
+    parts = checkHtml(html, type, files, source.arriving === true, drawing, add, declared);
     if (parts > LOOK_LIMITS.parts)
       add({
         severity: "error",
         where: "html",
         at: 0,
         short: "Too many parts",
-        text: `This HTML has ${parts} parts. Up to ${LOOK_LIMITS.parts} can be drawn quickly enough.`,
+        text: `This HTML has ${parts.toLocaleString("en-GB")} parts. Up to ${LOOK_LIMITS.parts.toLocaleString("en-GB")} can be in one widget.`,
       });
-    checkCss(css, "css", files, varsOf(type), 0, add);
+    const trouble = drawingTrouble(drawing, LOOK_LIMITS.drawn);
+    if (trouble)
+      add({
+        severity: "error",
+        where: "html",
+        at: 0,
+        ...(trouble === "repeats"
+          ? {
+              short: "Drawn too many times",
+              text: "Something in it is drawn again and again, which comes to more than a browser can draw. Repeat it fewer times.",
+            }
+          : {
+              short: "An address on its own",
+              text: "The address of a part of a drawing, such as url(#glow), can't be kept in a value of its own or moved in later. Write it where it is used.",
+            }),
+      });
+    checkCss(css, "css", files, varsOf(type), 0, add, declared);
     if (type === "alert") checkForAlerts(source, add);
   }
   const lineIn = { html: linesIn(html), css: linesIn(css) };

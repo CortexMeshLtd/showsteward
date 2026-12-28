@@ -109,7 +109,10 @@ describe("themes of your own", () => {
     // Newest first.
     expect(pc.own.list().map((t) => t.name)).toEqual(["Creeper Cosy", "My theme"]);
 
+    // The settings only its look has: a save that doesn't say leaves them, and a copy has them too.
+    await pc.own.save({ ...cosy, knobs: { edge: "#3a5f2b" } });
     const saved = await withFiles(pc, cosy);
+    expect(saved.knobs).toEqual({ edge: "#3a5f2b" });
     // A save made from the version before it, as another window's editor would send, changes nothing, and its files stay.
     const { id, name, parts, font } = saved;
     await expect(pc.own.save({ id, name, parts: cosy.parts, picture: null, font: null, readAt: cosy.updated })).rejects.toThrow("changed somewhere else");
@@ -146,7 +149,7 @@ describe("themes of your own", () => {
       pc.theme.get(),
       pc.own.list(),
     );
-    expect(state.layout.widgets[0]!.live?.ownCard).toMatchObject({ text: saved.parts.alerts.text, accent: saved.parts.alerts.accent, font: "own" });
+    expect(state.theme?.own?.parts.alerts).toMatchObject({ text: saved.parts.alerts.text, accent: saved.parts.alerts.accent, font: "own" });
     await expect(pc.theme.use("own-gone")).rejects.toThrow("That theme is not there any more");
 
     // Replacing the picture drops the old file when nothing else uses it.
@@ -161,7 +164,7 @@ describe("themes of your own", () => {
   it("exports one file and adds it on another computer, keeping both or replacing when the name is taken", async () => {
     const one = await computer("one");
     const made = await one.own.create("Midnight Arcade", { kind: "scratch" });
-    const theme = await withFiles(one, made);
+    const { theme } = await one.own.save({ ...(await withFiles(one, made)), knobs: { line: 9 } });
     const file = path.join(one.root, "midnight-arcade.showsteward-theme");
     const exported = await one.own.export(theme.id, file);
     expect(exported).toMatchObject({ saved: true, picture: "grass-paper.png", font: "BlockyCraft.ttf" });
@@ -172,7 +175,7 @@ describe("themes of your own", () => {
       ok: true,
       clash: null,
       keepBothName: "Midnight Arcade",
-      theme: { name: "Midnight Arcade", madeFrom: null, parts: theme.parts },
+      theme: { name: "Midnight Arcade", madeFrom: null, parts: theme.parts, knobs: { line: 9 } },
     });
     expect(first.ok && first.previewPicture?.startsWith("data:image/png;base64,")).toBe(true);
     // S-O09: the font comes with the check, for the preview only; nothing is added to the media library.
@@ -180,7 +183,13 @@ describe("themes of your own", () => {
     expect((await two.assets.list({ origin: "mine" })).assets).toHaveLength(0);
     const added = await two.own.import(file, "keep-both");
     expect(added.replaced).toBe(false);
-    expect(added.theme).toMatchObject({ name: "Midnight Arcade", parts: theme.parts, picture: { name: "grass-paper.png" }, font: { family: "BlockyCraft" } });
+    expect(added.theme).toMatchObject({
+      name: "Midnight Arcade",
+      parts: theme.parts,
+      knobs: { line: 9 },
+      picture: { name: "grass-paper.png" },
+      font: { family: "BlockyCraft" },
+    });
     // Its picture and font are the media library's own copies on this computer.
     const picture = await two.assets.resolve(added.theme.picture!.asset);
     expect(await readFile(picture!.file)).toEqual(png(64, 36));

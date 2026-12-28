@@ -26,7 +26,7 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { alertPlays, defaultReadAloudStep, type Alert, type AlertPreview, type AlertReadAloud, type LookSummary, type Rule } from "@showsteward/protocol";
-import { ArtThumb, Banner, Button, Chip, EditorFooter, Icon, InsertChips, PageHeader, Segmented, SettingRow, Switch, useToaster } from "@showsteward/ui";
+import { Banner, Button, Chip, EditorFooter, Icon, InsertChips, PageHeader, Segmented, SettingRow, Switch, useToaster } from "@showsteward/ui";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText, insertAt, readNumber, savedText } from "../commands/commands-format.js";
 import { gameCurrencyName } from "../points/points-format.js";
@@ -35,6 +35,7 @@ import { AnimationPicker } from "./alert-picker.js";
 import { AlertLookFailed } from "../alert-looks/alert-look-failed.js";
 import { AlertLooksCard, LookedAlert } from "../alert-looks/alert-look-part.js";
 import { leavesOut, lookById, showing } from "../alert-looks/alert-looks-format.js";
+import { AlertArt } from "./alert-art.js";
 import { TimeLine, useAlertClock } from "../alert-looks/time-line.js";
 import { useLookSource } from "../overlays/widget-looks.js";
 import { openInStudio, useEditInStudio } from "./edit-in-studio.js";
@@ -46,7 +47,6 @@ import { ChangedElsewhere, clashReason } from "../shell/newer-version.js";
 import { SoundPicker } from "./sound-picker.js";
 import {
   animationFacts,
-  artTone,
   fitGuide,
   fitNotes,
   hasViewerWords,
@@ -779,7 +779,7 @@ function EditorForm({
       </div>
       <Sect heading="Animation">
         <div className="card row alerts-anim-card">
-          <ArtThumb icon={info?.icon ?? "film"} tone={artTone(option, alert.type)} width={128} iconSize="lg" />
+          <AlertArt animation={option} alert={alert.type} look={drawn} icon={info?.icon ?? "film"} width={128} iconSize="lg" />
           <div className="grow">
             <b>{option?.name ?? missingAnimation(values.animation).name}</b>
             <div className="small muted" id={ids.facts}>

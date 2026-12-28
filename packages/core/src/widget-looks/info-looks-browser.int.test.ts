@@ -84,14 +84,14 @@ function widget(type: LookType, props: Record<string, unknown> = {}, steps: read
 }
 const give = (type: LookType, html = builtInLook(type).html, css = builtInLook(type).css) => served.give(type, html, css, type);
 
-/** Every word drawn under an element, in order, as a reader has them. */
+/** Every word drawn under an element, in order, as a reader has them, without what is on its way out. */
 const WORDS = `(root) => {
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const words = [];
   for (let node = walk.nextNode(); node; node = walk.nextNode()) {
     let seen = true;
     for (let e = node.parentElement; e; e = e.parentElement) {
-      if (e.classList.contains("is-going") || getComputedStyle(e).display === "none") seen = false;
+      if (e.classList.contains("is-going") || e.classList.contains("leaving") || getComputedStyle(e).display === "none") seen = false;
       if (e === root) break;
     }
     if (seen) words.push(node.data);
@@ -100,7 +100,10 @@ const WORDS = `(root) => {
 }`;
 const inLook = <T>(type: LookType, code: string): Promise<T> => c.frame(type).evaluate<T>(code);
 const says = (type: LookType): Promise<string> => inLook(type, `(${WORDS})(document.body)`);
-const builtInSays = (type: LookType): Promise<string> => c.page.evaluate<string>(`(${WORDS})(document.querySelector('[data-type="${type}"]'))`);
+/** The theme's own HTML of a widget, which is in a shadow root on the overlay page itself. */
+const BUILT_IN = (type: LookType) =>
+  `((w) => w.querySelector(".ss-drawn")?.shadowRoot.querySelector("html") ?? w)(document.querySelector('[data-type="${type}"]'))`;
+const builtInSays = (type: LookType): Promise<string> => c.page.evaluate<string>(`(${WORDS})(${BUILT_IN(type)})`);
 const fromFrames = () => c.asked.filter((r) => r.from.includes("/look/")).map((r) => new URL(r.url).pathname);
 const outside = () => c.asked.filter((r) => !r.url.startsWith(`http://127.0.0.1:${c.port}/`));
 
@@ -182,15 +185,15 @@ describe("the looks of widgets that tell of the stream, in a real browser", () =
   });
 
   it.each([
-    ["event-list", ".event", 4, 1],
-    ["leaderboard", ".viewer", 5, 0],
+    ["event-list", ".row", 4, 1],
+    ["leaderboard", ".row", 5, 0],
     ["stream-tops", ".row", 3, 0],
   ] as const)("%s keeps the lines it has when one comes or they change places, and starts none of them again", async (type, line, kept, fresh) => {
     const css = `${builtInLook(type).css}\n${line} { animation: arrives 200ms both } @keyframes arrives { from { opacity: 0 } }`;
     give(type, builtInLook(type).html, css);
     c.show(widget(type));
     await c.until("shown", type);
-    const LINES = `[...document.querySelectorAll("${line}")].filter((l) => !l.classList.contains("is-going"))`;
+    const LINES = `[...document.querySelectorAll("${line}")].filter((l) => !l.classList.contains("leaving"))`;
     await expect
       .poll(() => inLook<number>(type, `document.getAnimations().filter((a) => a.animationName === "arrives" && a.playState === "running").length`))
       .toBe(0);
@@ -250,12 +253,12 @@ describe("the looks of widgets that tell of the stream, in a real browser", () =
     give("end-credits");
     c.show(widget("end-credits"));
     await c.until("shown", "end-credits");
-    const share = (root: string) =>
-      `Math.max(...document.getAnimations().filter((a) => a.effect.target.closest(${root})).map((a) => a.effect.getComputedTiming().progress ?? 0))`;
+    // The page itself and the shadow root each know only their own animations.
+    const share = (root: string) => `Math.max(...${root}.getAnimations().map((a) => a.effect.getComputedTiming().progress ?? 0))`;
     const apart = async () => {
       const [own, builtIn] = await Promise.all([
-        inLook<number>("end-credits", share('"body"')),
-        c.page.evaluate<number>(share("'[data-type=\"end-credits\"]'")),
+        inLook<number>("end-credits", share("document")),
+        c.page.evaluate<number>(share(`${BUILT_IN("end-credits")}.getRootNode()`)),
       ]);
       return [own > 0.3 && own < 1, Math.abs(own - builtIn) < 0.03];
     };
@@ -267,7 +270,7 @@ describe("the looks of widgets that tell of the stream, in a real browser", () =
     await expect.poll(apart, { timeout: 5_000 }).toEqual([true, true]);
     // "From the top" starts both again.
     c.show(widget("end-credits", {}, ["start"]));
-    await expect.poll(() => inLook<number>("end-credits", share('"body"'))).toBeLessThan(0.2);
+    await expect.poll(() => inLook<number>("end-credits", share("document"))).toBeLessThan(0.2);
     c.show(widget("end-credits", {}, ["start", "over"]));
     await expect
       .poll(async () => [
@@ -283,23 +286,26 @@ describe("the looks of widgets that tell of the stream, in a real browser", () =
       give("end-credits");
       c.show(widget("end-credits"));
       await c.until("shown", "end-credits");
-      const roll = () =>
-        inLook<{ easing: string; at: number } | null>(
-          "end-credits",
-          "((a) => a && { easing: a.effect.getKeyframes()[0].easing, at: a.effect.getComputedTiming().progress })(document.getAnimations().sort((a, b) => b.effect.getComputedTiming().activeDuration - a.effect.getComputedTiming().activeDuration)[0])",
-        );
+      // How many boxfuls of 85% have gone up.
+      const boxfuls = () =>
+        inLook<number>("end-credits", "-new DOMMatrix(getComputedStyle(document.querySelector('.roll')).transform).f / (innerHeight * 0.85)");
       expect(await inLook("end-credits", 'document.querySelector(".still") !== null || document.body.classList.contains("still")')).toBe(true);
-      const first = await roll();
-      expect(first?.easing).toMatch(/^steps\(/);
-      await expect.poll(async () => (await roll())?.at ?? 0, { timeout: 15_000 }).toBeGreaterThan(first!.at);
+      expect(await inLook("end-credits", "document.getAnimations().length")).toBe(0);
+      const seen = new Set<number>();
+      await expect.poll(async () => seen.add(await boxfuls()).size, { interval: 100, timeout: 15_000 }).toBeGreaterThan(1);
+      expect([...seen].map((n) => Math.abs(n - Math.round(n)) < 0.01)).toEqual([...seen].map(() => true));
     } finally {
       await c.page.emulateMedia({ reducedMotion: null });
     }
   });
 
   it("hands the frame the track's cover as bytes, made smaller, and does without one that is missing or never comes", async () => {
+    // But for the last card's, on its way out.
     const images = () =>
-      inLook<{ from: string; px: number }[]>("now-playing", "[...document.images].map((i) => ({ from: new URL(i.src).protocol, px: i.naturalWidth }))");
+      inLook<{ from: string; px: number }[]>(
+        "now-playing",
+        "[...document.images].filter((i) => !i.closest('.leaving')).map((i) => ({ from: new URL(i.src).protocol, px: i.naturalWidth }))",
+      );
     give("now-playing");
     served.pictures.set(COVER, png(2000));
     c.show(widget("now-playing"));

@@ -1,5 +1,6 @@
 /**
- * Choose your alerts (mock-up W-09): the four built-in alert sets. The one the alerts play now is ticked,
+ * Choose your alerts (mock-up W-09): the built-in alert sets, those for one kind of
+ * game at a time. The one the alerts play now is ticked,
  * which after W-08 is the theme's own. Continue gives every alert the set picked, as S-09's alert set menu
  * does (`alerts.useSet`), and asks first when that would replace an animation the streamer chose, as
  * S-A01's "Use whole set" does. Skip changes nothing: the alerts stay on, as they are. Play sends one of a
@@ -8,25 +9,20 @@
  */
 import { useCallback, useEffect, useId, useState, type ReactElement } from "react";
 import { ALERT_SETS, setAnimationFor, type AlertSetId, type AlertsList, type AnyAlertKey } from "@showsteward/protocol";
-import { ArtThumb, Banner, Button, Chip, Icon, useConfirm, useToaster, type ArtTone, type IconName } from "@showsteward/ui";
+import { ArtThumb, Banner, Button, Chip, Icon, useConfirm, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { wholeSetQuestion } from "../animations/editor/triggers/use-whole-set.js";
 import { CANNOT_LOAD_NOTE, fetchDocument } from "../animations/library-stage.js";
 import { useBridge } from "../bridge.js";
+import { AlertArt } from "../alerts/alert-art.js";
 import { failureText } from "../commands/commands-format.js";
 import { useThemeData } from "../overlays/own-themes-data.js";
 import { themeNameOf } from "../overlays/own-themes-format.js";
-import { builtInSet, changesFor, keptNote, moreKinds, NAMED_KINDS, playedWords, SET_LINES } from "./alerts-format.js";
+import { builtInSet, changesFor, keptNote, moreKinds, NAMED_KINDS, playedWords, setLine } from "./alerts-format.js";
+import { ThemeGames, themesShown, useGameShown } from "../overlays/theme-games.js";
 import { AwayNote, StepFailed, stepProblem, useImportMade, useStepSave } from "./look-shared.js";
 import { SetupFrame } from "./setup-frame.js";
 import type { SetupStepProps } from "./setup-step.js";
-
-const ART: Readonly<Record<AlertSetId, { icon: IconName; tone: ArtTone }>> = {
-  marquee: { icon: "sparkle", tone: "a" },
-  clean: { icon: "sparkle", tone: "e" },
-  neon: { icon: "zap", tone: "b" },
-  cosy: { icon: "heart", tone: "c" },
-};
 
 const titleOf = (id: AlertSetId): string => ALERT_SETS.find((s) => s.id === id)!.title;
 
@@ -86,6 +82,11 @@ export function AlertsStep({ connection, back, done, skip }: SetupStepProps): Re
         : null;
   const current = now && (builtInSet(now.list.set) ?? (ownCard && now.list.set === ownCard.id ? ownCard.id : null));
   const set = picked ?? current;
+  const [games, setGames] = useGameShown(set);
+  const shown = themesShown(games);
+  const builtIn = builtInSet(set);
+  /** The one picked, when it is among another kind's. */
+  const unseen = builtIn && !shown.includes(builtIn) ? titleOf(builtIn) : null;
   // The card says it: no banner as well.
   const kept = now && !(ownCard && now.list.set === ownCard.id) ? keptNote(now.list, now.ownSet) : null;
   // The theme's own set, which a theme of the streamer's own names too.
@@ -180,6 +181,7 @@ export function AlertsStep({ connection, back, done, skip }: SetupStepProps): Re
         />
       )}
       {kept && <Banner title={kept.title} text={kept.text} asWritten />}
+      <ThemeGames value={games} onChange={setGames} />
       <div className="grid setup-sets" role="group" aria-label="Alert sets">
         {ownCard && (
           <OwnSetCard
@@ -190,7 +192,7 @@ export function AlertsStep({ connection, back, done, skip }: SetupStepProps): Re
             onPick={() => setPicked(ownCard.id)}
           />
         )}
-        {ALERT_SETS.map((s) => (
+        {ALERT_SETS.filter((s) => shown.includes(s.id)).map((s) => (
           <SetCard
             key={s.id}
             id={s.id}
@@ -203,7 +205,7 @@ export function AlertsStep({ connection, back, done, skip }: SetupStepProps): Re
         ))}
       </div>
       <p className="small dim">
-        Any single alert can be swapped or edited later in Studio → Stream → Alerts.{" "}
+        {unseen && `${unseen} is the one picked. `}Any single alert can be swapped or edited later in Studio → Stream → Alerts.{" "}
         {kept || (ownCard && current === ownCard.id)
           ? "Skip this and your alerts stay as they are."
           : current === null || themes
@@ -256,17 +258,18 @@ function SetCard({
 }): ReactElement {
   const ids = useId();
   const title = titleOf(id);
+  const follow = setAnimationFor(id, "follow");
   return (
     <div className={on ? "card pick on setup-set" : "card pick setup-set"}>
+      {follow && <AlertArt animation={{ id: follow.id, set: id, forAlert: "follow" }} alert="follow" icon="heart" width="wide" className="setup-set-alert" />}
       <div className="row">
-        <ArtThumb icon={ART[id].icon} tone={ART[id].tone} width={44} className="setup-set-art" />
         <div className="grow">
           {/* The button covers the whole card (setup-look.css); the play buttons sit over it. */}
           <button type="button" className="setup-set-pick" aria-pressed={on} aria-describedby={`${ids}-line ${ids}-chip`} onClick={onPick}>
             {title}
           </button>
           <div className="muted small" id={`${ids}-line`}>
-            {SET_LINES[id]}
+            {setLine(id)}
           </div>
         </div>
         <span id={`${ids}-chip`}>

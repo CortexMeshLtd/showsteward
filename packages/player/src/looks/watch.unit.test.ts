@@ -12,6 +12,7 @@ function pc(looks: { look: string; at: number; stuck?: boolean; own?: number }[]
   let rate = fps;
   let visible = true;
   let counted = 0;
+  const drew: boolean[] = [];
   const now = () => rate(new Set(looks.map((l) => l.look).filter((l) => !off.has(l))));
   const watched = (): WatchedLook[] =>
     looks.map(({ look, at, stuck, own }) => ({
@@ -26,8 +27,9 @@ function pc(looks: { look: string; at: number; stuck?: boolean; own?: number }[]
     }));
   const watch = createSlowWatch({
     timers,
-    countPage(ms, done) {
+    countPage(ms, done, drawing = false) {
       counted++;
+      drew.push(drawing);
       timers.set(() => done({ frames: (now() * ms) / 1000, ms }), ms);
     },
     visible: () => visible,
@@ -46,6 +48,7 @@ function pc(looks: { look: string; at: number; stuck?: boolean; own?: number }[]
     moves,
     off,
     counted: () => counted,
+    drew,
     see: (on: boolean) => (visible = on),
     fps: (next: typeof fps) => (rate = next),
     set: (next: typeof looks) => {
@@ -73,6 +76,8 @@ describe("the watch for slow looks", () => {
     expect(p.blamed[0]![1].counts.slice(-5)).toEqual([60, 14, 14, 14, 14]);
     p.timers.advance(60 * SECOND);
     expect(p.blamed).toHaveLength(1);
+    // While one is away the page draws something in its place, so both counts say the same thing. Else it is left alone.
+    expect([p.drew[0], p.drew.at(-1), p.drew.filter(Boolean).length]).toEqual([false, false, 3]);
   });
 
   it("finds several slow ones, one after the other, though it never saw the page smooth", () => {

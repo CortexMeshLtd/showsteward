@@ -1,6 +1,6 @@
 /**
  * A chat highlight in a real Chromium (O-11), most of all one with more to say than its box has room for: the built-in card
- * in every theme and the look people start from, one above the other from the same settings, at the size the widget is when
+ * in every theme and a copy of it in its closed frame, one above the other from the same settings, at the size the widget is when
  * it is added.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -18,8 +18,10 @@ beforeEach(async () => {
   await c?.page.context().close();
   server.pictures.clear();
   server.pictures.set("e.25", png(56));
-  const { html, css } = builtInLook("chat-highlight");
-  server.give("card", html, css, "chat-highlight");
+  for (const theme of THEMES) {
+    const { html, css } = builtInLook("chat-highlight", theme);
+    server.give(theme, html, css, "chat-highlight");
+  }
   c = await server.open();
   // Twitch's emotes for the built-in card; the look has its own from the Core.
   await c.page.route("https://static-cdn.jtvnw.net/**", (route) => route.fulfill({ contentType: "image/png", body: png(56) }));
@@ -49,7 +51,7 @@ interface Case extends Said {
 const LONG: Readonly<Record<string, Case>> = {
   "500 characters of ordinary words": { fragments: [{ text: WORDS }] },
   "500 characters with no space, all of them wide": { fragments: [{ text: "W".repeat(500) }], ends: true },
-  "more emotes than there is room for": { fragments: Array.from({ length: 83 }, () => [{ emote: "25", text: "Kappa" }, { text: " " }]).flat() },
+  "more emotes than there is room for": { fragments: Array.from({ length: 100 }, () => [{ emote: "25", text: "LUL" }, { text: " " }]).flat() },
   "the longest name, with badges and the Test tag": { fragments: [{ text: WORDS }], name: WIDEST_NAME, badges: EVERY_BADGE, test: true },
   "a short message from the longest name": { fragments: [{ text: "hello" }], name: WIDEST_NAME, badges: EVERY_BADGE },
   "the largest text": { fragments: [{ text: WORDS }], name: WIDEST_NAME, fontSize: 80 },
@@ -57,13 +59,16 @@ const LONG: Readonly<Record<string, Case>> = {
 };
 
 let turn = 0;
-function show(said: Case, theme: string, box = BOX): void {
+/** The theme of the two on show; the look is a copy of its card. */
+let worn: (typeof THEMES)[number] = "marquee";
+function show(said: Case, theme: typeof worn, box = BOX): void {
+  worn = theme;
   const { fontSize = 44, fragments, name = "mossy_owl", badges = [], test } = said;
   const message = { id: `m${++turn}`, userId: "4242", name, badges, action: false, fragments, ...(test ? { test } : {}) };
   const widget = { type: "chat-highlight", x: 40, ...box, props: { fontSize }, live: { look: theme, message } };
   c.show([
     { ...widget, id: "built-in", y: 40, lookFrame: undefined },
-    { ...widget, id: "look", y: 540, lookFrame: { look: "card", hash: HASH, at: 1, turn: 0 } },
+    { ...widget, id: "look", y: 540, lookFrame: { look: theme, hash: HASH, at: 1, turn: 0 } },
   ]);
 }
 
@@ -104,7 +109,7 @@ const measure = (card: string, who: string, message: string, box: string): strin
   const tops = [...seen].map(middle).sort((a, b) => a - b).filter((at, i, all) => i === 0 || at - all[i - 1] > size * 0.6);
   return {
     text: message.textContent,
-    tight: ${card === "document.querySelector('.card')" ? "document.querySelector('.tight') !== null" : "card.matches('.is-tight')"},
+    tight: card.closest('.tight') !== null,
     size: Math.round(size * 100) / 100,
     nameSize: Math.round(parseFloat(getComputedStyle(who).fontSize) * 100) / 100,
     lines: tops.length,
@@ -115,23 +120,18 @@ const measure = (card: string, who: string, message: string, box: string): strin
     more: message.scrollHeight > message.clientHeight + size * 0.6,
   };
 })()`;
+/** The theme's card, which is in a shadow root on the overlay page itself. The one before it may still be going out under it. */
+const BUILT_IN = `document.querySelector('[data-widget="built-in"] .ss-drawn').shadowRoot.querySelector('body:not(.going) .card')`;
 const builtIn = (): Promise<Drawn | null> =>
-  c.page.evaluate<Drawn | null>(
-    measure(
-      `document.querySelector('[data-type="chat-highlight"] .ss-hl__card:not(.is-going)')`,
-      ".ss-hl__who",
-      ".ss-hl__msg",
-      "card.parentElement.getBoundingClientRect()",
-    ),
-  );
+  c.page.evaluate<Drawn | null>(measure(BUILT_IN, ".who", ".message", "document.querySelector('[data-widget=\"built-in\"]').getBoundingClientRect()"));
 const look = (): Promise<Drawn | null> =>
   c
-    .frame("card")
+    .frame(worn)
     .evaluate<Drawn | null>(measure("document.querySelector('.card')", ".who", ".message", "{ left: 0, top: 0, right: innerWidth, bottom: innerHeight }"));
 
 /** Both, once they have come in and have stopped changing. */
 async function settled(): Promise<{ builtIn: Drawn; look: Drawn }> {
-  await c.until("shown", "card");
+  await c.until("shown", worn);
   let last = "";
   let same = 0;
   for (let i = 0; i < 100; i++) {
@@ -151,7 +151,7 @@ it("the word Host, in place of Twitch's picture, can be read on the built-in car
     show({ fragments: [{ text: "hello" }], badges: ["broadcaster"] }, theme);
     await settled();
     const { said, words, behind } = await c.page.evaluate<Record<"said" | "words" | "behind", string>>(`(() => {
-      const pill = document.querySelector('[data-type="chat-highlight"] .ss-hl__card:not(.is-going) .ss-chat__badge');
+      const pill = ${BUILT_IN}.querySelector('.ss-badge');
       const { color, backgroundColor } = getComputedStyle(pill);
       return { said: pill.textContent, words: color, behind: backgroundColor };
     })()`);
@@ -196,7 +196,7 @@ describe("a chat highlight too long for its box, in a real browser", () => {
       expect((await settled()).builtIn.tight, theme).toBe(true);
       show({ fragments: [{ text: "well played, that was close" }] }, theme);
       const drawn = await settled();
-      for (const it of [drawn.builtIn, drawn.look]) expect(it, theme).toMatchObject({ tight: false, size: 44, nameSize: 33.88, cut: false, more: false });
+      for (const it of [drawn.builtIn, drawn.look]) expect(it, theme).toMatchObject({ tight: false, size: 30.8, nameSize: 23.72, cut: false, more: false });
     }
   }, 60_000);
 
@@ -209,6 +209,6 @@ describe("a chat highlight too long for its box, in a real browser", () => {
     const { builtIn: card, look: own } = await settled();
     expect(card).toMatchObject({ cut: false, inBox: true, more: false });
     expect(own).toMatchObject({ cut: false, inBox: true, more: false });
-    expect(await c.frame("card").evaluate<string>("document.body.className")).not.toMatch(/coming/);
+    expect(await c.frame(worn).evaluate<string>("document.body.className")).not.toMatch(/coming/);
   }, 30_000);
 });

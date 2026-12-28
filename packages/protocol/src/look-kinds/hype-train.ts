@@ -23,5 +23,11 @@ export const HYPE_TRAIN_LOOK = {
     coming: COMING,
     going: GOING,
   },
-  lists: {},
+  lists: {
+    piece: {
+      texts: { words: "The words of {more}, in pieces that are each kept on one line" },
+      vars: {},
+      classes: {},
+    },
+  },
 } as const satisfies LookKind;

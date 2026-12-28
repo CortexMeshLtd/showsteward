@@ -87,7 +87,7 @@ async function begin() {
       return plays.at(-1)!;
     },
     report: (play: AnimationPlayPayload, more: Partial<AlertCardReport> & Pick<AlertCardReport, "how">, off = false) => {
-      const { look, hash, turn } = play.card!.look;
+      const { look, hash, turn } = play.card!.look!;
       const card = { play: play.id, look, hash, turn, until: 2100, length: 6000, ...more };
       page.send(
         JSON.stringify({
@@ -113,7 +113,9 @@ it("gives all alerts, one alert or one variation HTML of its own in the theme in
   const { client } = c;
   // Nothing of it reaches a page until an alert has some.
   expect(c.page()).not.toContain("cardLooks");
-  expect((await c.test(follow)).card).toBeUndefined();
+  // The theme's card is told of the alert all the same.
+  const plain = (await c.test(follow)).card;
+  expect([plain?.alert, Object.keys(plain?.values ?? {}), plain?.look]).toEqual(["follow", ["user"], undefined]);
   await client.request("alerts.saveVariations", { id: cheer, variations: [line(1000, null), line(1, 99)] });
 
   const all = await c.give(every("alert"));
@@ -198,7 +200,7 @@ it("says once that an alert was seen all the same, what its HTML did, and that i
   // It is still the raid's, and the alert has the built-in card without asking for it.
   expect(await c.has(raid)).toEqual([storm.id, "alert"]);
   await expect.poll(c.ready).toEqual([]);
-  expect((await c.test(raid, { user: "Pip", amount: 2 })).card).toBeUndefined();
+  expect((await c.test(raid, { user: "Pip", viewers: 2 })).card).toEqual({ alert: "raid", variation: null, values: { user: "Pip", viewers: "2" } });
   expect(JSON.stringify(await c.client.request("diagnostics.getHealth", {}))).toContain("in Creeper Cosy was slowing your stream");
   await c.client.request("widgetLooks.tryAgain", { id: storm.id });
   await expect.poll(c.ready).toEqual([storm.id]);

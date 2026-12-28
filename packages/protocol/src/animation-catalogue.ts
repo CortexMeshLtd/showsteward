@@ -34,6 +34,8 @@ import {
 } from "./animation.js";
 import { BUILT_IN_SOUNDS, type BuiltInSound } from "./assets.js";
 import { CATCH_UP_LIMITS, catchUpSlotVariables } from "./catch-up.js";
+import type { OverlayThemeId } from "./overlay-player.js";
+import { OVERLAY_THEMES, overlayTheme } from "./overlay-themes.js";
 
 export type AnimationGroup = (typeof ANIMATION_GROUPS)[number];
 
@@ -57,35 +59,12 @@ export const ANIMATION_FOOTPRINT_LABELS: Readonly<Record<AnimationFootprint, { r
 };
 
 /**
- * The themed alert sets (O-01: "Each theme brings its own matching alert set"). `name` is the
- * overlay theme it matches and starts each animation's name ("Clean · Cheer", S-09 and S-10);
- * `title` and `description` are S-A01's set row; `blurb` is S-10's picker line for its animations.
+ * The themed alert sets (O-01: "Each theme brings its own matching alert set"), one for each theme (overlay-themes.ts).
+ * `name` is the theme's and starts each animation's name ("Clean · Cheer", S-09 and S-10); `title` and `description` are
+ * S-A01's set row; `blurb` is S-10's picker line for its animations.
  */
-export const ALERT_SETS = [
-  {
-    id: "marquee",
-    name: "Marquee",
-    title: "Marquee Lights",
-    description: "Matches the Marquee theme. Cinema sign, pink and cyan lights.",
-    blurb: "Cinema sign, bright lights",
-  },
-  {
-    id: "clean",
-    name: "Clean",
-    title: "Soft Pop",
-    description: "Matches the Clean theme. White text, soft shadow, works over any game.",
-    blurb: "See-through, quiet",
-  },
-  {
-    id: "neon",
-    name: "Neon",
-    title: "Arcade",
-    description: "Matches the Neon theme. Glowing outlines, bold italics, high energy.",
-    blurb: "Glow, high energy",
-  },
-  { id: "cosy", name: "Cosy", title: "Fireside", description: "Matches the Cosy theme. Soft pastel cards and gentle movement.", blurb: "Soft and gentle" },
-] as const;
-export type AlertSetId = (typeof ALERT_SETS)[number]["id"];
+export const ALERT_SETS = OVERLAY_THEMES.map(({ id, name, alertSet: { title, description, blurb } }) => ({ id, name, title, description, blurb }));
+export type AlertSetId = OverlayThemeId;
 
 /**
  * The alerts S-09 lists, in its order. Each built-in alert animation is made for one of them. The
@@ -309,91 +288,29 @@ export const ALERT_SET_VARIANTS = [
 ] as const satisfies readonly { key: string; name: string; forAlert: AlertTypeKey; durationMs: number; footprint: AnimationFootprint; description: string }[];
 export type AlertSetVariant = (typeof ALERT_SET_VARIANTS)[number]["key"];
 
-type SetSoundKey = AlertTypeKey | AlertSetVariant | typeof MILESTONE_VARIANT | typeof BIG_WIN_VARIANT;
+export type SetSoundKey = AlertTypeKey | AlertSetVariant | typeof MILESTONE_VARIANT | typeof BIG_WIN_VARIANT;
 
-/**
- * The sound each set's animations bring. Marquee's are S-09's and S-11's. Clean and Cosy keep to
- * the gentle ones; Neon is the arcade: coins, tickets, the airhorn. Gift storm brings
- * Crowd cheer (S-10, S-11), except in Neon, where it is the airhorn.
- */
-const SET_SOUNDS: Readonly<Record<AlertSetId, Readonly<Record<SetSoundKey, string>>>> = {
-  marquee: {
-    follow: "soft-chime",
-    subscription: "curtain-up",
-    resub: "curtain-up",
-    gift: "ticket-booth",
-    cheer: "coin-drop",
-    raid: "crowd-arrives",
-    donation: "applause",
-    reward: "soft-chime",
-    "hype-train": "whistle",
-    "catch-up": "curtain-up",
-    "big-cheer": "fanfare",
-    "cheer-confetti": "coin-drop",
-    "small-cheer": "soft-chime",
-    "gift-storm": "crowd-cheer",
-    "gift-tickets": "ticket-booth",
-    milestone: "soft-chime",
-    "big-win": "coin-drop",
-  },
-  clean: {
-    follow: "soft-chime",
-    subscription: "soft-chime",
-    resub: "soft-chime",
-    gift: "soft-chime",
-    cheer: "coin-drop",
-    raid: "crowd-arrives",
-    donation: "applause",
-    reward: "soft-chime",
-    "hype-train": "whistle",
-    "catch-up": "soft-chime",
-    "big-cheer": "fanfare",
-    "cheer-confetti": "coin-drop",
-    "small-cheer": "soft-chime",
-    "gift-storm": "crowd-cheer",
-    "gift-tickets": "ticket-booth",
-    milestone: "soft-chime",
-    "big-win": "coin-drop",
-  },
-  neon: {
-    follow: "coin-drop",
-    subscription: "fanfare",
-    resub: "fanfare",
-    gift: "ticket-booth",
-    cheer: "coin-drop",
-    raid: "airhorn",
-    donation: "applause",
-    reward: "coin-drop",
-    "hype-train": "airhorn",
-    "catch-up": "fanfare",
-    "big-cheer": "fanfare",
-    "cheer-confetti": "coin-drop",
-    "small-cheer": "coin-drop",
-    "gift-storm": "airhorn",
-    "gift-tickets": "ticket-booth",
-    milestone: "coin-drop",
-    "big-win": "coin-drop",
-  },
-  cosy: {
-    follow: "soft-chime",
-    subscription: "soft-chime",
-    resub: "soft-chime",
-    gift: "soft-chime",
-    cheer: "coin-drop",
-    raid: "crowd-arrives",
-    donation: "applause",
-    reward: "soft-chime",
-    "hype-train": "whistle",
-    "catch-up": "soft-chime",
-    "big-cheer": "fanfare",
-    "cheer-confetti": "coin-drop",
-    "small-cheer": "soft-chime",
-    "gift-storm": "crowd-cheer",
-    "gift-tickets": "ticket-booth",
-    milestone: "soft-chime",
-    "big-win": "coin-drop",
-  },
+/** The sound each of a set's animations brings, unless its theme has another for it (ThemeAlertSet.sounds). */
+const USUAL_SOUNDS: Readonly<Record<SetSoundKey, string>> = {
+  follow: "soft-chime",
+  subscription: "soft-chime",
+  resub: "soft-chime",
+  gift: "soft-chime",
+  cheer: "coin-drop",
+  raid: "crowd-arrives",
+  donation: "applause",
+  reward: "soft-chime",
+  "hype-train": "whistle",
+  "catch-up": "soft-chime",
+  "big-cheer": "fanfare",
+  "cheer-confetti": "coin-drop",
+  "small-cheer": "soft-chime",
+  "gift-storm": "crowd-cheer",
+  "gift-tickets": "ticket-booth",
+  milestone: "soft-chime",
+  "big-win": "coin-drop",
 };
+const setSound = (set: AlertSetId, key: SetSoundKey): string => overlayTheme(set).alertSet.sounds?.[key] ?? USUAL_SOUNDS[key];
 
 /**
  * Each set's Milestone (decision record 38, S-09: "Each alert set gains one new animation,
@@ -715,7 +632,7 @@ function setAnimations(): BuiltInAnimation[] {
       lines: card(w.main, w.second),
       title: w.title,
       lengthAdjustable: true,
-      sound: SET_SOUNDS[set.id][w.forAlert],
+      sound: setSound(set.id, w.forAlert),
     }));
     const variants = ALERT_SET_VARIANTS.map((v): BuiltInAnimation => {
       const w = ALERT_WORDS.find((a) => a.forAlert === v.forAlert)!;
@@ -733,7 +650,7 @@ function setAnimations(): BuiltInAnimation[] {
         lines: card(w.main, w.second),
         title: w.title,
         lengthAdjustable: true,
-        sound: SET_SOUNDS[set.id][v.key],
+        sound: setSound(set.id, v.key),
       };
     });
     const milestone: BuiltInAnimation = {
@@ -750,7 +667,7 @@ function setAnimations(): BuiltInAnimation[] {
       lines: card(MILESTONE_WORDS.main, MILESTONE_WORDS.second),
       title: MILESTONE_WORDS.title,
       lengthAdjustable: true,
-      sound: SET_SOUNDS[set.id][MILESTONE_VARIANT],
+      sound: setSound(set.id, MILESTONE_VARIANT),
     };
     const bigWin: BuiltInAnimation = {
       id: `${set.id}-${BIG_WIN_VARIANT}`,
@@ -766,7 +683,7 @@ function setAnimations(): BuiltInAnimation[] {
       lines: card(BIG_WIN_WORDS.main, BIG_WIN_WORDS.second),
       title: BIG_WIN_WORDS.title,
       lengthAdjustable: true,
-      sound: SET_SOUNDS[set.id][BIG_WIN_VARIANT],
+      sound: setSound(set.id, BIG_WIN_VARIANT),
     };
     return [...own, ...variants, milestone, bigWin];
   });

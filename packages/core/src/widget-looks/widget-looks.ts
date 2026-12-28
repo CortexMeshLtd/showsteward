@@ -171,7 +171,7 @@ export interface WidgetLooks {
   neverDrawn(hash: string, as: AnyAlertKey | null): void;
   /** Why this version can't be put to use, from what the preview found; null where nothing is known against it. */
   undrawable(hash: string): string | null;
-  /** How long one change took to draw, ms, in the Studio's preview. Over the limit, that version can't be used. */
+  /** How long one change took to draw, ms, in the Studio's preview. A long time is told of, and keeps nothing from being used. */
   measured(hash: string, ms: number): void;
   /** What `measured` was last told of this version. */
   drawMs(hash: string): number | undefined;
@@ -217,13 +217,11 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
   /** Why a version can't be put to use, from how the preview drew it. */
   function undrawable(hash: string): string | null {
     const kind = endless.get(hash);
-    if (kind !== undefined)
-      return `It never finishes drawing${kind === null ? "" : ` a ${alertNoun(kind)}`}, so it can't be used. Look for columns or boxes inside each other in its CSS.`;
-    const ms = drawTimes.get(hash);
-    if (ms === undefined || ms <= LOOK_LIMITS.draw.mostMs) return null;
-    return `It takes ${ms.toFixed(1)} ms to draw each change, and over ${LOOK_LIMITS.draw.mostMs} ms can't be used. Take something out of it, or make it move less.`;
+    return kind === undefined
+      ? null
+      : `It never finishes drawing${kind === null ? "" : ` a ${alertNoun(kind)}`}, so it can't be used. Look for columns or boxes inside each other in its CSS.`;
   }
-  /** Never refused for want of a measurement: what protects the stream then is the page itself (O-34). */
+  /** Never refused for being slow, or for want of a measurement: what protects the stream then is the page itself (O-34). */
   function unusable(look: SavedLook | undefined, hash: string): LookRefusal | null {
     const why = undrawable(hash);
     return why === null ? null : refuse("problems", why, look);
@@ -278,8 +276,10 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
       const look = namedLook(theme, from, all());
       if (look && !look.held && passes(look)) return { builtIn: contentFor(type, currentVersion(look)), builtInFrom };
     }
-    return { builtIn: contentFor(type, builtInLook(type, type === "alert" ? theme.alertSet : undefined)), builtInFrom: "built-in" };
+    return { builtIn: contentFor(type, themesOwn(theme, type)), builtInFrom: "built-in" };
   }
+  /** What the theme it is a copy of draws it with. An alert is on the card of the alert set the theme brings. */
+  const themesOwn = (theme: OwnTheme, type: LookType): LookContent => builtInLook(type, type === "alert" ? theme.alertSet : theme.look);
 
   // ---------------------------------------------------------------- what windows see
 
@@ -635,8 +635,11 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
     source(home, from) {
       const type = lookPlaceType(home.place);
       let content: LookContent;
-      if (from.kind === "built-in") content = builtInLook(type, from.set);
-      else if (from.kind === "empty") content = emptyLook(type);
+      if (from.kind === "built-in") {
+        const theme = themeBy(home.theme);
+        if (!theme) return refuse("gone", THEME_GONE);
+        content = from.set ? builtInLook(type, from.set) : themesOwn(theme, type);
+      } else if (from.kind === "empty") content = emptyLook(type);
       else {
         const theme = themeBy(from.theme);
         if (!theme) return refuse("gone", THEME_GONE);

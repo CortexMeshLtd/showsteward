@@ -25,18 +25,7 @@ export {
 export { createWidgetRegistry, type WidgetRegistry } from "./widgets/registry.js";
 export { createWidgetHost, describeError, type Surface, type WidgetHost, type WidgetHostDeps, type WidgetServices } from "./widgets/host.js";
 export { textLabel, parseTextLabelProps, TEXT_CARD_SIZE, type TextLabelProps } from "./widgets/text-label.js";
-export {
-  chat,
-  buildChatLine,
-  emoteUrl,
-  parseChatProps,
-  BADGE_LABELS,
-  CHAT_DEFAULTS,
-  CHAT_FADE_OUT_MS,
-  chatSizeIsOwn,
-  type ChatLineOptions,
-  type ChatProps,
-} from "./widgets/chat.js";
+export { chat, emoteUrl, parseChatProps, CHAT_DEFAULTS, CHAT_FADE_OUT_MS, chatSizeIsOwn, type ChatProps } from "./widgets/chat.js";
 export { OVERLAY_LOOKS, DEFAULT_LOOK, parseLook, type OverlayLook } from "./widgets/look.js";
 export { image, parseImageProps, type ImageProps } from "./widgets/image.js";
 export { countdown, formatTimeLeft, parseCountdownProps, type CountdownProps } from "./widgets/countdown.js";
@@ -44,8 +33,12 @@ export { goal, formatGoalAmount, parseGoalProps, type GoalProps } from "./widget
 export { latestFollower, latestDonation, type LatestProps } from "./widgets/latest.js";
 // Decision 72: what a look is told, for the Studio's Values tab and the words beside a preview.
 export { lookNow, type LookNow } from "./looks/values.js";
+// Decision 91: a theme's own HTML, drawn on the page.
+export { drawOnPage, type Draw, type Drawing } from "./looks/drawings.js";
+export { chatSampleNow, drawSample, type Sample, type SampleLine, type SampleNow } from "./looks/sample.js";
 export { animationTime, cardSampleNow, playOn, type CardBox } from "./animation/card-sample.js";
 export { cardTimes } from "./animation/card-look.js";
+export { cardPicture } from "./animation/theme-card.js";
 export { nowPlaying, NOW_PLAYING_MOVE_MS } from "./widgets/now-playing.js";
 export { nextStream, parseNextStreamProps, type NextStreamProps } from "./widgets/next-stream.js";
 export { endCredits, parseEndCreditsProps, type EndCreditsProps } from "./widgets/end-credits.js";
@@ -66,7 +59,7 @@ export {
   type HowPiece,
 } from "./widgets/giveaway-card.js";
 export { leaderboard, nobodyWords, parseLeaderboardProps, type LeaderboardProps } from "./widgets/leaderboard.js";
-export { chatHighlight, buildHighlightCard, parseChatHighlightProps, CHAT_HIGHLIGHT_MOVE_MS, type ChatHighlightProps } from "./widgets/chat-highlight.js";
+export { chatHighlight, parseChatHighlightProps, CHAT_HIGHLIGHT_MOVE_MS, type ChatHighlightProps } from "./widgets/chat-highlight.js";
 export {
   eventList,
   eventListRows,
@@ -82,7 +75,7 @@ export { hypeTrain, parseHypeTrainProps, hypeLine, hypePercent, HYPE_LEVEL_UP_MS
 // Decision record 66: Sounds on the page (O-30, O-31).
 export { sounds, parseSoundsProps, SOUNDS_SAMPLE_WORDS, type SoundsProps, type SoundsSample } from "./widgets/sounds.js";
 export { createSoundsBoard, type SoundsBoard, type SoundAlertSpot, type SoundScreen, type SoundOnScreen } from "./sounds/board.js";
-export { buildSoundAlert, parseSoundAlertSample, soundAlertNow, soundAlertPieces, type SoundAlertPiece, type SoundAlertShown } from "./sounds/small-alert.js";
+export { parseSoundAlertSample, soundAlertNow, soundAlertPieces, type SoundAlertPiece, type SoundAlertShown } from "./sounds/small-alert.js";
 export { SOUNDS_BUS, SOUNDS_GRACE_MS } from "./sounds/sounds-player.js";
 export { clockWords, LIVE_CARD_MOVE_MS } from "./widgets/live-card.js";
 export { emoteWall, emotesOf, parseEmoteWallProps, EMOTE_WALL_DEFAULTS, type EmoteWallProps, type WallEmote } from "./widgets/emote-wall.js";
@@ -129,7 +122,6 @@ export {
   type TextFit,
 } from "./animation/render.js";
 export { layoutReport, verticalSafeArea, REACH_STEP_MS, type LayerReport, type LayoutReport } from "./animation/layout-report.js";
-export { shownText } from "./animation/shown-text.js";
 export {
   checkFlashing,
   flashAreaLimit,
@@ -141,7 +133,6 @@ export {
 } from "./animation/flashing.js";
 export {
   animationStage,
-  buildNameTag,
   fitLength,
   parseAnimationStageProps,
   ANIMATION_MAX_WAITING,
@@ -201,16 +192,5 @@ export {
   type GainPoint,
 } from "./audio/duck-envelope.js";
 
-export {
-  browserTimers,
-  browserFrames,
-  browserVisibility,
-  openWebSocket,
-  onFirstGesture,
-  domStage,
-  domSurface,
-  applyStageTheme,
-  applyOwnTheme,
-} from "./browser.js";
-export { OWN_CARD_LAYER, ownCardFace, parseOwnCard, restyleAlertCard, isThemedSetDocument, type OwnCardStyle } from "./animation/own-card.js";
+export { browserTimers, browserFrames, browserVisibility, openWebSocket, onFirstGesture, domStage, domSurface, applyStageTheme } from "./browser.js";
 export type { Timers, TimerHandle, FrameSource, FeedSocket, FeedSocketHandlers, OpenSocket, Visibility } from "./ports.js";

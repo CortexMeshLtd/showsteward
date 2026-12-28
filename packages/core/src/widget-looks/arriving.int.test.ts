@@ -343,7 +343,7 @@ describe("HTML in a theme's file (S-O51 to S-O55)", () => {
     expect(two.looks.state().looks).toHaveLength(4);
   });
 
-  it("isn't added once the preview has found it too slow, or never finished drawing it", async () => {
+  it("isn't added once the preview never finished drawing it, and is though it draws slowly", async () => {
     const one = await computer("one");
     const theme = await punk(one);
     const file = await exportTheme(one, theme.id, "page", Object.values(theme.looks));
@@ -352,9 +352,10 @@ describe("HTML in a theme's file (S-O51 to S-O55)", () => {
     const [slow, endless] = good(await two.themes.inspect(file)).looks!.map((l) => l.hash!);
     two.looks.measured(slow!, LOOK_LIMITS.draw.mostMs + 1);
     two.looks.neverDrawn(endless!, "donation");
-    await expect(two.themes.import(file, "keep-both", [slow!])).rejects.toThrow(/too slow to draw.*Nothing was added/);
     await expect(two.themes.import(file, "keep-both", [endless!])).rejects.toThrow(/never finishes drawing a donation.*Nothing was added/);
     expect(await two.all()).toBe(before);
+    await two.themes.import(file, "keep-both", [slow!]);
+    expect(two.looks.state().looks).toHaveLength(1);
   });
 
   it("adds nothing at all when any of it isn't what was seen, or anything can't be saved", async () => {

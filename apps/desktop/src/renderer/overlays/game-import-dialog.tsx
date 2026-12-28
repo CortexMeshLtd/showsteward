@@ -303,7 +303,7 @@ export function ImportGameDialog({
           looks={looks}
           answers={answers}
           stays={NONE_STAYS}
-          theme={lookTheme({ look: theme.look, parts })}
+          theme={lookTheme({ look: theme.look, parts, knobs: theme.knobs })}
           small={small}
           onOpen={(at) => show({ view: standingOf(looks[at]!, answers) === "bad" ? "wrong" : "look", at })}
           onLeave={close}

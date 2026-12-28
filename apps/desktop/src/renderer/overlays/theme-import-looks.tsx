@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
 import type { ArrivedLookInfo, OwnTheme, PlayerTheme, ThemeExportKind } from "@showsteward/protocol";
+import { partOfKind } from "@showsteward/player/theme-html";
 import { Banner, Button, buttonClass, Chip, useToaster } from "@showsteward/ui";
 import { bytesWords } from "../assets/assets-format.js";
 import {
@@ -23,7 +24,6 @@ import { lookedAt } from "../widget-looks/look-import-dialog.js";
 import { LookMini } from "../widget-looks/look-rows.js";
 import { fileNameParts } from "./own-themes-format.js";
 import { problemPlace } from "./looks-format.js";
-import { themePart } from "./theme-places.js";
 
 export type Answers = ReadonlyMap<string, LookAnswer>;
 const answerOf = (look: ArrivedLookInfo, answers: Answers): LookAnswer | undefined => (look.hash === null ? undefined : answers.get(look.hash));
@@ -138,7 +138,7 @@ export function openedLook(
     ids: string;
     file: { readonly name: string; readonly kind: ThemeExportKind };
     /** The theme it is in, which isn't added yet. */
-    theme: Pick<OwnTheme, "look" | "parts"> & { readonly font: { readonly family: string } | null };
+    theme: Pick<OwnTheme, "look" | "parts" | "knobs"> & { readonly font: { readonly family: string } | null };
     main: (el: HTMLElement | null) => void;
     /** "Check again", for a file changed meanwhile. */
     again: { readonly busy: boolean; readonly run: () => void };
@@ -192,9 +192,9 @@ export function openedLook(
       <LookStep
         look={opened}
         file={file.name}
-        theme={lookTheme({ look: theme.look, parts: theme.parts })}
+        theme={lookTheme({ look: theme.look, parts: theme.parts, knobs: theme.knobs })}
         note={
-          theme.font && opened.type && theme.parts[themePart(opened.type)].font === "own"
+          theme.font && opened.type && theme.parts[partOfKind(opened.type)].font === "own"
             ? `Drawn in Nunito here. The theme's own font, ${theme.font.family}, is there once it is added.`
             : null
         }
@@ -346,19 +346,17 @@ function WrongStep({
   file: string;
   kind: ThemeExportKind;
 }): ReactElement {
-  if (answer === "slow" || answer === "undrawn" || answer === "stuck")
+  if (answer === "undrawn" || answer === "stuck")
     return (
       <div id={id} role="alert">
         <Banner
           tone="bad"
           icon="shield"
-          title={answer === "slow" ? "Slow to draw" : answer === "stuck" ? "It never finishes drawing" : "It couldn't be drawn"}
+          title={answer === "stuck" ? "It never finishes drawing" : "It couldn't be drawn"}
           text={
-            answer === "slow"
-              ? "It takes too long to draw on this PC, so it could slow your stream. Ask whoever made the theme for a lighter one."
-              : answer === "stuck"
-                ? "As one kind of alert, or in one of its parts, it would keep your overlay busy for ever. Ask whoever made the theme about it."
-                : "Something in it stops it from being drawn, so your viewers would only see the built-in one. Ask whoever made the theme about it."
+            answer === "stuck"
+              ? "As one kind of alert, or in one of its parts, it would keep your overlay busy for ever. Ask whoever made the theme about it."
+              : "Something in it stops it from being drawn, so your viewers would only see the built-in one. Ask whoever made the theme about it."
           }
         />
       </div>

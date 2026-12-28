@@ -78,10 +78,20 @@ export interface ThemeLine<Field extends string = string> {
 
 export type ThemePageField = "version" | "name" | "madeFrom" | "look" | "alertSet" | "picture" | "font" | "fontFamily";
 
+/** A setting only one theme has (theme-knobs.ts). `start`: what it is when its line isn't there. */
+export interface ThemeExtraLine extends ThemeLine {
+  readonly start: string | number;
+  /** What it is, in words: its line has only its short name. */
+  readonly note: string;
+}
+/** The heading over them. A theme that has none has no such part. */
+export const EXTRAS_HEADING = "extras";
+
 export interface ThemePageRules {
   readonly top: readonly ThemeLine<ThemePageField>[];
   readonly part: readonly ThemeLine<keyof OwnThemePartStyle>[];
   readonly parts: readonly { readonly heading: string; readonly id: OwnThemePart }[];
+  readonly extras: Readonly<Record<OverlayThemeId, readonly ThemeExtraLine[]>>;
   /** What the page draws in place of a value that needs putting right. */
   readonly plain: Readonly<Record<OwnThemePart, OwnThemePartStyle>>;
 }
@@ -98,6 +108,8 @@ export interface ThemePageValues {
   /** The font's own name, when it isn't the file's name without its ending; "" otherwise. */
   readonly fontFamily: string;
   readonly parts: Readonly<Record<OwnThemePart, OwnThemePartStyle>>;
+  /** The settings only its look has, by their short names; one that isn't here is as the look has it. */
+  readonly knobs: Readonly<Record<string, string | number>>;
 }
 
 /** "BlockyCraft.ttf" is the font "BlockyCraft". */
@@ -178,7 +190,7 @@ function valueOf(rule: ThemeLineRule, text: string): string | number | undefined
     case "choice":
       return rule.options.includes(text) ? text : undefined;
     case "whole": {
-      const number = /^[0-9]{1,3}$/.test(text) ? Number(text) : NaN;
+      const number = /^-?[0-9]{1,4}$/.test(text) ? Number(text) : NaN;
       return number >= rule.min && number <= rule.max ? number : undefined;
     }
     case "words": {
@@ -208,11 +220,18 @@ export function readThemeLines(text: string, rules: ThemePageRules, firstLine: n
   let problemCount = 0;
   let newer = false;
   /** The part being read: null above the first, "unknown" under a heading that isn't one. */
-  let part: ThemePageRules["parts"][number] | null | "unknown" = null;
+  let part: ThemePageRules["parts"][number] | null | "unknown" | "extras" = null;
+  const knobs: Record<string, string | number> = {};
 
   const wrong = (at: number, words: string): void => {
     problemCount++;
     if (problems.length < THEME_PAGE_LIMITS.problems) problems.push({ line: firstLine + at, words });
+  };
+
+  const extraOf = (key: string): ThemeExtraLine | "another's" | undefined => {
+    const look = found.get("look") as OverlayThemeId | undefined;
+    const mine = look && rules.extras[look].find((l) => l.line === key);
+    return mine ?? (Object.values(rules.extras).some((lines) => lines.some((l) => l.line === key)) ? "another's" : undefined);
   };
 
   const lines = linesOf(text);
@@ -224,6 +243,12 @@ export function readThemeLines(text: string, rules: ThemePageRules, firstLine: n
       const after = line.slice(close + 1).trim();
       const heading = close < 0 ? line.slice(1) : line.slice(1, close).trim();
       part = (close > 0 && (after === "" || after.startsWith("//")) ? headings.get(heading) : undefined) ?? "unknown";
+      if (part === "unknown" && heading === EXTRAS_HEADING) part = "extras";
+      if (part === "extras") {
+        if (seen.has("[extras]")) return wrong(at, `${EXTRAS_HEADING} is here twice`);
+        seen.set("[extras]", at);
+        return;
+      }
       if (part === "unknown") return wrong(at, `"${heading.slice(0, 40)}" isn't a part of a theme`);
       if (seen.has(`[${part.id}]`)) return wrong(at, `${part.heading} is here twice`);
       seen.set(`[${part.id}]`, at);
@@ -232,9 +257,12 @@ export function readThemeLines(text: string, rules: ThemePageRules, firstLine: n
     if (part === "unknown") return;
     const colon = line.indexOf(":");
     const key = (colon < 0 ? line : line.slice(0, colon)).trim();
-    const known: ThemeLine | undefined = colon < 0 ? undefined : (part ? inPart : top).get(key);
+    const extra = part === "extras" && colon >= 0 ? extraOf(key) : undefined;
+    // Another theme's: "shapes" was changed by hand, and what the old one had is no mistake.
+    if (extra === "another's") return;
+    const known: ThemeLine | undefined = colon < 0 ? undefined : part === "extras" ? extra : (part ? inPart : top).get(key);
     if (!known) return wrong(at, `"${key.slice(0, 40)}" isn't something a theme has`);
-    const where = part ? `${part.heading} ${key}` : key;
+    const where = part === "extras" ? `${EXTRAS_HEADING} ${key}` : part ? `${part.heading} ${key}` : key;
     if (seen.has(where)) return wrong(at, `${where} is here twice`);
     seen.set(where, at);
     let value = line.slice(colon + 1);
@@ -245,7 +273,8 @@ export function readThemeLines(text: string, rules: ThemePageRules, firstLine: n
     if (!part && known.field === "version" && /^[0-9]{1,9}$/.test(value) && Number(value) > THEME_PAGE_VERSION) newer = true;
     const good = valueOf(known.rule, value);
     if (good === undefined) return wrong(at, `${where} ${mustBe(known.rule)}. It says ${quoted(value)}`);
-    if (part) parts[part.id][known.field] = good;
+    if (part === "extras") knobs[known.field] = good;
+    else if (part) parts[part.id][known.field] = good;
     else found.set(known.field as ThemePageField, good);
   });
 
@@ -286,6 +315,7 @@ export function readThemeLines(text: string, rules: ThemePageRules, firstLine: n
       font: word("font", ""),
       fontFamily: word("fontFamily", ""),
       parts: parts as unknown as Record<OwnThemePart, OwnThemePartStyle>,
+      knobs,
     },
     problems,
     problemCount,
@@ -297,6 +327,18 @@ export function readThemeLines(text: string, rules: ThemePageRules, firstLine: n
 
 /** The column a note starts in. */
 const NOTE_AT = 28;
+/** A longer note stands above its line, folded: the fonts are too many for one. */
+const NOTE_WIDTH = 100;
+
+function folded(words: string): string[] {
+  const lines = [""];
+  for (const word of words.split(" ")) {
+    const line = lines.at(-1)!;
+    if (line !== "" && line.length + word.length >= NOTE_WIDTH) lines.push(word);
+    else lines[lines.length - 1] = line === "" ? word : `${line} ${word}`;
+  }
+  return lines;
+}
 
 /**
  * Words as they are written on a line: whatever would end the block, break the line, be trimmed off
@@ -314,9 +356,9 @@ function noteOf(rule: ThemeLineRule): string {
 
 /** The theme's lines, as S-O48 shows them: what each may be is noted at the top and in the first part. */
 export function writeThemeLines(values: ThemePageValues, rules: ThemePageRules): string {
-  const write = (known: ThemeLine, value: string | number, noted: boolean): string => {
+  const write = (known: ThemeLine, value: string | number, noted: boolean, note = noted ? noteOf(known.rule) : ""): string => {
     const line = `${known.line}: ${typeof value === "number" ? value : known.rule.kind === "words" ? escapedWords(value) : value}`.trimEnd();
-    const note = noted ? noteOf(known.rule) : "";
+    if (note.length > NOTE_WIDTH) return [...folded(`${known.line} can be ${note}`).map((words) => `// ${words}`), line].join("\n");
     return note === "" ? line : `${line.padEnd(NOTE_AT - 1)} // ${note}`;
   };
   const out = ["// ==================== CHANGE THESE ====================", ""];
@@ -329,6 +371,9 @@ export function writeThemeLines(values: ThemePageValues, rules: ThemePageRules):
     out.push("", `[${heading}]`);
     for (const known of rules.part) out.push(write(known, values.parts[id][known.field], i === 0));
   });
+  const extras = rules.extras[values.look];
+  if (extras.length > 0) out.push("", `[${EXTRAS_HEADING}]`);
+  for (const known of extras) out.push(write(known, values.knobs[known.field] ?? known.start, true, known.note));
   out.push("", "// ==================== STOP CHANGING ===================");
   return out.join("\n");
 }

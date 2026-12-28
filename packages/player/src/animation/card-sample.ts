@@ -17,7 +17,7 @@ import {
   type CardSample,
 } from "@showsteward/protocol";
 import type { CardAsk, CardNow, CardRun, CardStage, CardTimes } from "../looks/alert-cards.js";
-import { cardGroup, cardLines, cardScale, cardSize, cardTimes } from "./card-look.js";
+import { cardGroup, cardSays, cardScale, cardSize, cardTimes } from "./card-look.js";
 import type { AnimationLibrary } from "./library.js";
 import type { AnimationPlayback, PlayAnimationOptions } from "./player.js";
 
@@ -30,7 +30,7 @@ export function parseCardSample(raw: unknown): CardSample | null {
 
 const documentOf = ({ play }: CardSample, library: AnimationLibrary): AnimationDocument | undefined => play.document ?? library.get(play.animation);
 const nowOf = ({ play, alert, values, variation }: CardSample, doc: AnimationDocument): CardNow =>
-  alertCardNow({ alert, values }, { ...cardLines(doc, play.text, play.variables), variation });
+  cardSays(doc, { alert, values, variation }, play.text, play.variables);
 
 /** The other alerts the look is tried as. Each is as long as it would be, and comes in as the one on show does. */
 const triesOf = ({ tries, look }: CardSample, { inMs, outMs }: CardTimes): CardAsk["tries"] =>
@@ -136,7 +136,7 @@ interface Drawn {
   readonly doc: AnimationDocument;
   readonly times: CardTimes;
   readonly playback: AnimationPlayback;
-  /** Null: the built-in card is there. */
+  /** Null: the theme's card is there. */
   readonly look: CardRun | null;
   /** Its look was taken off it: when that is ready again, the alert is drawn again. */
   lost: boolean;
@@ -167,6 +167,7 @@ export function mountCardSample({ cards, library, draw, steady, later }: CardSam
     line = { ...line, at, since: steady() };
     playback.pause();
     playback.seek(animationTime(doc, lengthMs, at));
+    playback.seekCard(at, !playing);
     look?.seek(at, !playing);
     if (!playing) return;
     const stop = playOn(playback, doc, lengthMs, at, later);
