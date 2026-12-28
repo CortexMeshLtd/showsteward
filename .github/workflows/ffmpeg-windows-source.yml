@@ -8,18 +8,19 @@
 # build was made from (ffmpeg-manifest.json), and runs the scripts' own download lines for the libraries the
 # Windows LGPL build has. Nothing is built.
 #
-# What it makes: ffmpeg-<version>-windows-x64-libraries-source.tar.xz, and the lines for the build's
-# source.libraries in apps/desktop/scripts/ffmpeg-manifest.json. package.yml's ffmpeg-source job refuses a release
-# whose file isn't on the download site exactly as pinned.
+# What it makes: ffmpeg-<version>-windows-x64-libraries-source-1.tar, -2.tar and so on, and the lines for the build's
+# source.libraries in apps/desktop/scripts/ffmpeg-manifest.json. All of it is some 860 MB, and wrangler uploads 300 MB
+# at most, so it is in several files. Each holds whole libraries, one .tar.xz for each, and can be opened without the
+# others. package.yml's ffmpeg-source job refuses a release whose files aren't on the download site exactly as pinned.
 #
-# With "publish" ticked it goes to dl.showsteward.com/ffmpeg/. Without it, it stays as a workflow artefact.
+# With "publish" ticked they go to dl.showsteward.com/ffmpeg/. Without it, they stay as a workflow artefact.
 name: FFmpeg libraries' source
 
 on:
   workflow_dispatch:
     inputs:
       publish:
-        description: "Upload the archive to dl.showsteward.com/ffmpeg/ (needs the R2 secrets)"
+        description: "Upload the files to dl.showsteward.com/ffmpeg/ (needs the R2 secrets)"
         type: boolean
         default: false
 
@@ -138,13 +139,49 @@ jobs:
           cat "$stage/README.txt"
           echo "$(find "$stage" -mindepth 1 -maxdepth 1 -type d | wc -l) libraries, $(du -sh "$stage" | cut -f1) unpacked"
 
+          # Each library is packed by itself, and goes into the file being filled while there is room for it.
+          dist="$GITHUB_WORKSPACE/dist"
+          limit=280000000
+          number=1
+          size=0
+          mkdir "$RUNNER_TEMP/$name-1"
+          cd "$stage"
+          for library in */; do
+            library="${library%/}"
+            tar --sort=name --owner=0 --group=0 --numeric-owner -I 'xz -T0 -6' -cf "$RUNNER_TEMP/packed.tar.xz" "$library"
+            bytes="$(stat -c %s "$RUNNER_TEMP/packed.tar.xz")"
+            if [ "$bytes" -gt "$limit" ]; then echo "::error::$library alone is $bytes bytes, more than one file may have"; exit 1; fi
+            if [ $((size + bytes)) -gt "$limit" ]; then
+              number=$((number + 1))
+              size=0
+              mkdir "$RUNNER_TEMP/$name-$number"
+            fi
+            mv "$RUNNER_TEMP/packed.tar.xz" "$RUNNER_TEMP/$name-$number/$library.tar.xz"
+            size=$((size + bytes))
+          done
+          packed=0
+          for i in $(seq 1 "$number"); do
+            {
+              echo "File $i of $number. In it: $(cd "$RUNNER_TEMP/$name-$i" && ls | sed 's/\.tar\.xz$//' | paste -sd ' ')"
+              echo
+              cat "$stage/README.txt"
+            } > "$RUNNER_TEMP/README.txt"
+            mv "$RUNNER_TEMP/README.txt" "$RUNNER_TEMP/$name-$i/README.txt"
+            tar -C "$RUNNER_TEMP" --sort=name --owner=0 --group=0 --numeric-owner -cf "$dist/$name-$i.tar" "$name-$i"
+            packed=$((packed + $(tar -tf "$dist/$name-$i.tar" | grep -c '\.tar\.xz$')))
+          done
+          [ "$packed" -eq "$(find "$stage" -mindepth 1 -maxdepth 1 -type d | wc -l)" ] || { echo "::error::$packed libraries were packed, not all of them"; exit 1; }
+
           cd "$GITHUB_WORKSPACE"
-          tar -C "$RUNNER_TEMP" --sort=name --owner=0 --group=0 --numeric-owner -I 'xz -T0 -6' -cf "dist/$name.tar.xz" "$name"
           ls -l dist
           {
             echo "Add to win32-x64's \`source\` in \`apps/desktop/scripts/ffmpeg-manifest.json\`:"
             echo '```json'
-            echo "\"libraries\": { \"url\": \"https://dl.showsteward.com/ffmpeg/$name.tar.xz\", \"sha256\": \"$(sha256sum "dist/$name.tar.xz" | cut -d' ' -f1)\" }"
+            echo '"libraries": ['
+            for i in $(seq 1 "$number"); do
+              echo "  { \"url\": \"https://dl.showsteward.com/ffmpeg/$name-$i.tar\", \"sha256\": \"$(sha256sum "dist/$name-$i.tar" | cut -d' ' -f1)\" }$([ "$i" = "$number" ] || echo ,)"
+            done
+            echo ']'
             echo '```'
             echo
             echo '```'
@@ -157,7 +194,7 @@ jobs:
           name: ffmpeg-windows-libraries-source
           if-no-files-found: error
           compression-level: 0
-          path: dist/*.tar.xz
+          path: dist/*.tar
 
       - name: Publish to dl.showsteward.com/ffmpeg/
         if: inputs.publish
@@ -169,7 +206,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$R2_ENDPOINT" ]; then echo "::error::The R2 secrets are not set."; exit 1; fi
-          for f in dist/*.tar.xz; do
+          for f in dist/*.tar; do
             # File names carry the version, so they never change once published.
-            aws s3 cp "$f" "s3://showsteward-dl/ffmpeg/$(basename "$f")" --endpoint-url "$R2_ENDPOINT" --cache-control 'public, max-age=31536000, immutable' --content-type 'application/x-xz'
+            aws s3 cp "$f" "s3://showsteward-dl/ffmpeg/$(basename "$f")" --endpoint-url "$R2_ENDPOINT" --cache-control 'public, max-age=31536000, immutable' --content-type 'application/x-tar'
           done
