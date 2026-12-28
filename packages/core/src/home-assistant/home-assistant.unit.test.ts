@@ -27,6 +27,7 @@ import {
   NOT_ANSWERING,
   NOT_CONNECTED,
   OLD_TOKEN_SECRET,
+  PING_EVERY_MS,
   RECONNECT_MS,
   REFRESH_EVERY_MS,
   SIGN_IN_MS,
@@ -65,6 +66,8 @@ async function setup(
     fake?: FakeHomeAssistantOptions;
     /** When the pretend clock starts (ms). */
     at?: number;
+    /** False: the connection is never checked. Over a day of pretend time that is 2,880 real answers, and one that is late is a new connection. */
+    pings?: false;
   } = {},
 ): Promise<Harness> {
   const fake = createFakeHomeAssistant(options.fake);
@@ -83,7 +86,8 @@ async function setup(
   const secrets = createMemorySecretStore();
   const logs: string[] = [];
   const redacted: string[] = [];
-  const make = (schedule: Schedule = time.schedule): HomeAssistant =>
+  const usual: Schedule = options.pings === false ? (run, ms) => (ms === PING_EVERY_MS ? () => undefined : time.schedule(run, ms)) : time.schedule;
+  const make = (schedule: Schedule = usual): HomeAssistant =>
     createHomeAssistant({
       settings,
       secrets,
@@ -309,7 +313,7 @@ describe("signing in on Home Assistant's own page", () => {
   });
 
   it("a new access token at every connect and once a day, which keeps the sign-in from ending", async () => {
-    const h = await setup();
+    const h = await setup({ pings: false });
     await connected(h);
     expect(h.fake.signIns()[0]!.access).toHaveLength(1);
     h.fake.dropSessions();
@@ -319,7 +323,7 @@ describe("signing in on Home Assistant's own page", () => {
     // The access token in hand still had its 30 minutes.
     expect(h.fake.signIns()[0]!.access).toHaveLength(1);
     await h.time.advance(REFRESH_EVERY_MS);
-    await vi.waitFor(() => expect(h.fake.signIns()[0]!.access).toHaveLength(2));
+    await vi.waitFor(() => expect(h.fake.signIns()[0]!.access, h.logs.join("\n")).toHaveLength(2));
     expect(h.ha.state().health).toBe("connected");
   });
 

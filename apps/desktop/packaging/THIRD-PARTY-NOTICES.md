@@ -185,6 +185,8 @@ For example, ShowSteward 1.0.0 for Windows: `https://dl.showsteward.com/ShowStew
 - **Windows:** the FFmpeg source at commit `b19b76de5528db185d0887a931957afbb16d3194`, and the
   FFmpeg-Builds scripts at commit `c749f2e6531ef8ff4b83c5babe7af739d5243aa6` that built it, each in
   its own folder, with a `README.txt` giving the version, the binary's SHA-256 and the configure line.
+  The source of every library built into it, at the exact commits it was built from, is in
+  <https://dl.showsteward.com/ffmpeg/ffmpeg-n9.1-7-gb19b76de55-20261130-windows-x64-libraries-source.tar.xz>.
 - **Mac:** the complete source that build was made from: FFmpeg, libvpx, libopus and dav1d, exactly
   as built.
 

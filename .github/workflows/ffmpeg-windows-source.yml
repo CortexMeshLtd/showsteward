@@ -1,0 +1,156 @@
+# Gathers the source of every library inside the Windows FFmpeg that ShowSteward ships. Run by hand
+# (Actions > FFmpeg libraries' source > Run workflow) when the pinned Windows build changes.
+#
+# Why it exists: that FFmpeg is built by FFmpeg-Builds, with some ninety libraries inside its DLLs. Several are
+# under the LGPL, which asks whoever offers the program to offer its source too, from the same place.
+#
+# How: FFmpeg-Builds pins each library by commit in its scripts.d folder. This takes that folder at the commit the
+# build was made from (ffmpeg-manifest.json), and runs the scripts' own download lines for the libraries the
+# Windows LGPL build has. Nothing is built.
+#
+# What it makes: ffmpeg-<version>-windows-x64-libraries-source.tar.xz, and the lines for the build's
+# source.libraries in apps/desktop/scripts/ffmpeg-manifest.json. package.yml's ffmpeg-source job refuses a release
+# whose file isn't on the download site exactly as pinned.
+#
+# With "publish" ticked it goes to dl.showsteward.com/ffmpeg/. Without it, it stays as a workflow artefact.
+name: FFmpeg libraries' source
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Upload the archive to dl.showsteward.com/ffmpeg/ (needs the R2 secrets)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  gather:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # The upload's key is in the environment "ffmpeg", which takes only main (docs/v2/release.md).
+    environment: ${{ inputs.publish && 'ffmpeg' || 'trial' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: The tools the download lines use
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install --no-install-recommends subversion autoconf automake libtool libtool-bin autopoint gettext meson ninja-build pkgconf >/dev/null
+
+      - name: Gather the sources
+        run: |
+          set -euo pipefail
+          build="$(jq -c '.builds["win32-x64"]' apps/desktop/scripts/ffmpeg-manifest.json)"
+          version="$(jq -r .version <<<"$build")"
+          name="ffmpeg-$version-windows-x64-libraries-source"
+          stage="$RUNNER_TEMP/$name"
+          scripts="$RUNNER_TEMP/FFmpeg-Builds"
+          mkdir -p "$stage" dist
+
+          IFS=$'\t' read -r url commit < <(jq -r '.source.repos[] | select(.name == "FFmpeg-Builds") | [.url, .commit] | @tsv' <<<"$build")
+          git init -q "$scripts"
+          git -C "$scripts" fetch -q --depth 1 "$url" "$commit"
+          git -C "$scripts" checkout -q FETCH_HEAD
+          test "$(git -C "$scripts" rev-parse HEAD)" = "$commit"
+
+          # Its own two download helpers, under the names its scripts call them by.
+          mkdir -p "$RUNNER_TEMP/bin"
+          for tool in git-mini-clone retry-tool; do install -m 755 "$scripts/images/base/$tool.sh" "$RUNNER_TEMP/bin/$tool"; done
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          git config --global advice.detachedHead false
+
+          # One library: its download line, when the Windows LGPL build of FFmpeg 9.1 has it. Prints nothing when it hasn't.
+          cat > "$RUNNER_TEMP/line.sh" <<'LINE'
+          cd "$1"
+          source util/vars.sh win64 lgpl-shared 9.1
+          source util/dl_functions.sh
+          source "$2"
+          if ffbuild_enabled; then ffbuild_dockerdl; fi
+          LINE
+
+          cd "$scripts"
+          : > "$RUNNER_TEMP/list.txt"
+          for script in scripts.d/*.sh scripts.d/*/*.sh; do
+            library="$(basename "$script" .sh)"
+            library="${library#[0-9][0-9]-}"
+            line="$(bash "$RUNNER_TEMP/line.sh" "$scripts" "$script")"
+            if [ -z "$line" ] || [ "$line" = true ]; then continue; fi
+            # FreeType is built twice, from the same commit.
+            if [ -e "$stage/$library" ]; then
+              [ "$line" = "$(cat "$RUNNER_TEMP/$library.line")" ] || { echo "::error::Two different sources are called $library"; exit 1; }
+              continue
+            fi
+            echo "$line" > "$RUNNER_TEMP/$library.line"
+            echo "::group::$library"
+            mkdir "$stage/$library"
+            (cd "$stage/$library" && bash -e -o pipefail "$RUNNER_TEMP/$library.line")
+            echo "::endgroup::"
+            # Every repository in the folder and the exact commit it is at, submodules included.
+            while read -r inside; do
+              at="$(dirname "$inside")"
+              printf '%s\t%s\t%s\n' "${at#"$stage/"}" "$(git -C "$at" config --get remote.origin.url)" "$(git -C "$at" rev-parse HEAD)" >> "$RUNNER_TEMP/list.txt"
+            done < <(find "$stage/$library" -name .git -prune | sort)
+            if [ -d "$stage/$library/lame/.svn" ]; then
+              printf '%s\t%s\trevision %s\n' "$library/lame" "$(svn info --show-item url "$stage/$library/lame")" "$(svn info --show-item revision "$stage/$library/lame")" >> "$RUNNER_TEMP/list.txt"
+            fi
+            find "$stage/$library" \( -name .git -o -name .svn \) -prune -exec rm -rf {} +
+            [ -n "$(find "$stage/$library" -type f -print -quit)" ] || { echo "::error::$library is empty"; exit 1; }
+          done
+
+          # The LGPL's own, by name: a change in FFmpeg-Builds that hid one of them would stop here.
+          for library in libiconv fribidi gmp glib cairo pango librsvg chromaprint gme libaribb24 libbluray libmp3lame libplacebo libssh openal soxr twolame; do
+            [ -d "$stage/$library" ] || { echo "::error::$library is missing"; exit 1; }
+          done
+
+          {
+            echo "The source of the libraries inside the Windows FFmpeg that ShowSteward ships ($version)."
+            echo "FFmpeg's own source, and the scripts all of it was built with, are in each ShowSteward release's"
+            echo "ShowSteward-<version>-ffmpeg-source-windows-x64.tar.xz, on https://dl.showsteward.com."
+            echo
+            echo "Binary: $(jq -r .url <<<"$build") (SHA-256 $(jq -r .sha256 <<<"$build"))"
+            echo "Gathered with FFmpeg-Builds' own download lines, at commit $commit. Each library's licence is in its folder."
+            echo
+            echo "Each folder, where it came from, and the exact commit:"
+            sed 's/^/  /' "$RUNNER_TEMP/list.txt"
+          } > "$stage/README.txt"
+          cat "$stage/README.txt"
+          echo "$(find "$stage" -mindepth 1 -maxdepth 1 -type d | wc -l) libraries, $(du -sh "$stage" | cut -f1) unpacked"
+
+          cd "$GITHUB_WORKSPACE"
+          tar -C "$RUNNER_TEMP" --sort=name --owner=0 --group=0 --numeric-owner -I 'xz -T0 -6' -cf "dist/$name.tar.xz" "$name"
+          ls -l dist
+          {
+            echo "Add to win32-x64's \`source\` in \`apps/desktop/scripts/ffmpeg-manifest.json\`:"
+            echo '```json'
+            echo "\"libraries\": { \"url\": \"https://dl.showsteward.com/ffmpeg/$name.tar.xz\", \"sha256\": \"$(sha256sum "dist/$name.tar.xz" | cut -d' ' -f1)\" }"
+            echo '```'
+            echo
+            echo '```'
+            cat "$stage/README.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ffmpeg-windows-libraries-source
+          if-no-files-found: error
+          compression-level: 0
+          path: dist/*.tar.xz
+
+      - name: Publish to dl.showsteward.com/ffmpeg/
+        if: inputs.publish
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          if [ -z "$R2_ENDPOINT" ]; then echo "::error::The R2 secrets are not set."; exit 1; fi
+          for f in dist/*.tar.xz; do
+            # File names carry the version, so they never change once published.
+            aws s3 cp "$f" "s3://showsteward-dl/ffmpeg/$(basename "$f")" --endpoint-url "$R2_ENDPOINT" --cache-control 'public, max-age=31536000, immutable' --content-type 'application/x-xz'
+          done

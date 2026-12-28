@@ -296,18 +296,21 @@ export interface UpdatesSettings {
   checkAutomatically: boolean;
 }
 
-export const updatesArea = defineArea<UpdatesSettings>({
-  name: "updates",
-  version: 1,
-  defaults: { channel: "stable", checkAutomatically: true },
-  parse(data) {
-    if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error("updates settings must be an object");
-    const { channel = "stable", checkAutomatically = true } = data as { channel?: unknown; checkAutomatically?: unknown };
-    if (!UPDATE_CHANNELS.includes(channel as UpdateChannel)) throw new Error(`channel must be one of ${UPDATE_CHANNELS.join(", ")}`);
-    if (typeof checkAutomatically !== "boolean") throw new Error("checkAutomatically must be true or false");
-    return { channel: channel as UpdateChannel, checkAutomatically };
-  },
-});
+const updatesAreaWith = (first: UpdateChannel): AreaDefinition<UpdatesSettings> =>
+  defineArea<UpdatesSettings>({
+    name: "updates",
+    version: 1,
+    defaults: { channel: first, checkAutomatically: true },
+    parse(data) {
+      if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error("updates settings must be an object");
+      const { channel = first, checkAutomatically = true } = data as { channel?: unknown; checkAutomatically?: unknown };
+      if (!UPDATE_CHANNELS.includes(channel as UpdateChannel)) throw new Error(`channel must be one of ${UPDATE_CHANNELS.join(", ")}`);
+      if (typeof checkAutomatically !== "boolean") throw new Error("checkAutomatically must be true or false");
+      return { channel: channel as UpdateChannel, checkAutomatically };
+    },
+  });
+export const updatesArea = updatesAreaWith("stable");
+const betaUpdatesArea = updatesAreaWith("beta");
 
 /** twitch: who each Twitch account slot is signed in as (no tokens); owned by the twitch-auth module. */
 export const coreAreas: readonly AreaDefinition<unknown>[] = [
@@ -462,3 +465,10 @@ export const coreAreas: readonly AreaDefinition<unknown>[] = [
   // D-35: "Show other channels" on the shared chat bar, kept for the next start. Only on this PC, and in a whole backup.
   sharedChatArea,
 ];
+
+/**
+ * The areas for the version that is running. A beta copy looks for betas until its streamer says otherwise: with "stable"
+ * it would never hear of the next one. Nothing is saved for it, so a release that follows is back on "stable" by itself.
+ */
+export const coreAreasFor = (version: string): readonly AreaDefinition<unknown>[] =>
+  /-beta\b/.test(version) ? coreAreas.map((area) => (area === updatesArea ? betaUpdatesArea : area)) : coreAreas;
