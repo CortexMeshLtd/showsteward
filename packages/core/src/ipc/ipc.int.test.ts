@@ -118,11 +118,17 @@ describe("IPC over the real local endpoint", () => {
     expect(first).toHaveLength(2); // the first listener is not told twice
 
     // A topic with no snapshot is events only: a later listener gets nothing until the next one.
+    const early: unknown[] = [];
+    cleanup.push(client.subscribe("app.stopping", (payload) => early.push(payload)));
+    await client.request("app.ping", {}); // the subscription is in place
+    s.publish("app.stopping", {});
+    await vi.waitFor(() => expect(early).toHaveLength(1));
     const events: unknown[] = [];
-    cleanup.push(client.subscribe("app.stopping", () => undefined));
-    cleanup.push(client.subscribe("app.stopping", (payload) => events.push(payload)));
+    cleanup.push(client.subscribe("app.stopping", (payload, isState) => events.push([payload, isState])));
     await client.request("app.ping", {});
     expect(events).toEqual([]);
+    s.publish("app.stopping", {});
+    await vi.waitFor(() => expect(events).toEqual([[{}, false]]));
   });
 });
 
@@ -195,19 +201,23 @@ describe("who is at the other end", () => {
   });
 
   it("a window says nothing to a program that took the Core's address, and goes on trying for the real one", async () => {
-    await writeFile(keyFile, `${"k".repeat(43)}\\n`);
+    await writeFile(keyFile, `${"k".repeat(43)}\n`);
     // It asks for a proof as the Core does, and sends back what it is given.
     const ends = await squatter((end) => end.say({ kind: "prove", nonce: "ab".repeat(32) }));
     const written: string[] = [];
     const logger: Logger = { ...silentLogger, error: (message) => void written.push(message), child: () => logger };
     const client = createIpcClient({ contract: appContract, endpoint, keyFile, backoff: quick, logger });
     cleanup.push(() => client.close());
-    const asked = client.request("settings.get", { area: "app" }, { timeoutMs: 600 });
+    const unanswered = expect(client.request("settings.get", { area: "app" }, { timeoutMs: 600 })).rejects.toMatchObject({ code: "timeout" });
     await vi.waitFor(() => expect(ends[0]?.heard).toHaveLength(1));
-    ends[0]!.say({ kind: "proof", proof: ends[0]!.heard[0]!.proof });
-    await expect(asked).rejects.toMatchObject({ code: "timeout" });
+    // The window's own proof, made with the key: not the empty one of a window that has none.
+    const { proof } = ends[0]!.heard[0]!;
+    expect(proof).toMatch(/^[0-9a-f]{64}$/);
+    ends[0]!.say({ kind: "proof", proof });
+    await vi.waitFor(() => expect(written[0]).toContain("could not prove that it is ShowSteward"));
+    await vi.waitFor(() => expect(ends[1]?.heard).toHaveLength(1));
+    await unanswered;
     expect(client.state).toBe("connecting");
-    expect(written[0]).toContain("could not prove that it is ShowSteward");
     for (const { heard } of ends) {
       expect(heard.map((m) => m.kind)).toEqual(heard.length === 0 ? [] : ["prove"]);
       expect(JSON.stringify(heard)).not.toContain("k".repeat(43));

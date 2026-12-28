@@ -261,8 +261,12 @@ describe("S-A11: a test of one that stays until hidden", () => {
     expect(hides()).toEqual([{ id: first.id }]);
 
     await call("rules.testAnimation", { animation: "my-third" });
-    await h.time.advance(ANIMATION_HOLD_MAX_MS);
-    expect(hides()).toHaveLength(2);
+    const second = sent.at(-1)?.payload as AnimationPlayPayload;
+    await h.time.advance(ANIMATION_HOLD_MAX_MS - 1);
+    expect(hides()).toEqual([{ id: first.id }]);
+    expect(held.list()).toHaveLength(1);
+    await h.time.advance(1);
+    expect(hides()).toEqual([{ id: first.id }, { id: second.id }]);
     expect(held.list()).toEqual([]);
     expect(await call("rules.testAnimation", { animation: "marquee-follow" })).toMatchObject({ holds: false });
   });

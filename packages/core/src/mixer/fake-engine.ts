@@ -54,6 +54,8 @@ export interface FakeEngine {
   /** The newest `set`. */
   set(): EngineSet | null;
   readonly commands: readonly EngineCommand[];
+  /** Called with each command as it arrives, before it is done. */
+  onCommand: ((command: EngineCommand) => void) | null;
   /** OBS loads /mix with this address, and opens its socket; or closes it. False: the engine let nobody in. */
   openPage(address: string): Promise<boolean>;
   closePages(): void;
@@ -204,6 +206,7 @@ export function startFakeEngine({ env, pc, version = MIXER_ENGINE_VERSION, old =
   }
   function onCommand(command: EngineCommand): void {
     commands.push(command);
+    engine.onCommand?.(command);
     switch (command.kind) {
       case "set":
         return onSet(command);
@@ -280,6 +283,7 @@ export function startFakeEngine({ env, pc, version = MIXER_ENGINE_VERSION, old =
     port,
     set: () => set,
     commands,
+    onCommand: null,
     async openPage(address) {
       const url = new URL(address);
       const socket = new WebSocket(`ws://${url.host}/sound/mix${url.search}`, { origin: url.origin });

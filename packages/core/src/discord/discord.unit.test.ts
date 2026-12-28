@@ -223,6 +223,7 @@ describe("the post that you went live", () => {
     expect(h.fake.posts()).toHaveLength(h.before + 1);
     // Also after a restart.
     const again = await h.restart();
+    again.is.live = h.is.live;
     again.discord.streamStarted();
     await again.time.advance(5 * MINUTE);
     expect(again.fake.posts()).toHaveLength(h.before + 1);

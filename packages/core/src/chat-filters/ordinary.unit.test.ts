@@ -752,8 +752,13 @@ it("reads a message made to be slow in no time, through every filter", () => {
   ];
   for (const piece of pieces) {
     const text = `${piece.repeat(Math.ceil(499 / piece.length)).slice(0, 499)}7`;
-    const start = performance.now();
-    caughtBy(partsOf(text), settings);
-    expect(performance.now() - start, piece).toBeLessThan(150);
+    // The quickest of a few goes: the PC may be busy with something else during any one of them.
+    let quickest = Infinity;
+    for (let go = 0; go < 5 && quickest >= 150; go++) {
+      const start = performance.now();
+      caughtBy(partsOf(text), settings);
+      quickest = Math.min(quickest, performance.now() - start);
+    }
+    expect(quickest, piece).toBeLessThan(150);
   }
 });

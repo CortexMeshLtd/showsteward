@@ -16,7 +16,14 @@ import { createDeck, deckArea } from "../../deck/index.js";
 import { createHotkeys } from "../../hotkeys/index.js";
 import { createRemoteApi } from "../../remote-api/index.js";
 import { type AnimationLookups, type createOverlay, everyLayout, findAnimation, overlayLayoutArea, widgetShowProblem } from "../../overlay/index.js";
-import { type CallCore, collectDeckRecent, collectRemoteChoices, collectRemoteState, createRemoteRunner } from "../../remote-actions/index.js";
+import {
+  type CallCore,
+  collectDeckRecent,
+  collectRemoteChoices,
+  collectRemoteState,
+  createObsFilters,
+  createRemoteRunner,
+} from "../../remote-actions/index.js";
 import type { createActivity } from "../../activity/index.js";
 import type { createAnimationLibrary } from "../../animations/index.js";
 import type { createCatchUp } from "../../catch-up/index.js";
@@ -24,7 +31,9 @@ import type { createCounters } from "../../counters/index.js";
 import type { createGames } from "../../points/index.js";
 import type { createGiveaways } from "../../giveaways/index.js";
 import type { Mixer } from "../../mixer/index.js";
+import type { Obs } from "../../obs/index.js";
 import type { createPanic } from "../../panic/index.js";
+import { systemSchedule } from "../../ports/index.js";
 import type { createShows } from "../../shows/index.js";
 import type { createStreamStats } from "../../stream-stats/index.js";
 import type { createWarnings } from "../../warnings/index.js";
@@ -58,6 +67,8 @@ export interface RemoteNeeds {
   music: Pick<ReturnType<typeof assembleMusic>, "music" | "musicPlayback">;
   /** The mixer (decision 81); null in a copy without one. */
   mixer: Pick<Mixer, "state" | "update" | "subscribe"> | null;
+  /** Null in a copy without OBS. */
+  obs: Obs | null;
 }
 
 /** Decision 81: says when a sound of the mixer's is renamed, added or taken out, for the hotkey rows' words. Not at every turn of a dial. */
@@ -78,6 +89,7 @@ export function assembleRemote({ deps, settings, secrets, clock, logger, diagnos
   const { streamStats, engine, callCore, panic, shows, warnings, wheels, games, giveaways } = needs;
   const { music, musicPlayback } = needs.music;
   const { mixer } = needs;
+  const obsFilters = needs.obs && createObsFilters({ obs: needs.obs, schedule: systemSchedule, logger, onChange: () => remoteApi.stateMayHaveChanged() });
   let lastRaid: StreamEvent | null = null;
   /** A widget of any layout, also one of a group that isn't in use now (decision 77): it is there again when its game is picked. */
   const widgetName = (id: string): string | undefined => overlayParts(everyLayout(overlayLayout.saved())).parts.find((p) => p.id === id)?.label;
@@ -215,6 +227,7 @@ export function assembleRemote({ deps, settings, secrets, clock, logger, diagnos
       warnings: () => warnings.remote(),
       overlay: () => ({ hiddenBy: overlayLayout.hiddenBy(), ...overlayLayout.shownNow() }),
       mixer: () => mixer?.state() ?? null,
+      filters: () => obsFilters?.list() ?? [],
       clock,
     });
   const remoteApi = createRemoteApi({
@@ -303,6 +316,7 @@ export function assembleRemote({ deps, settings, secrets, clock, logger, diagnos
         settings.subscribe(overlayLayoutArea, () => hotkeys.refresh()),
       );
       cleanups.push(music.subscribe(() => remoteApi.stateMayHaveChanged()));
+      if (obsFilters) cleanups.push(obsFilters.start());
       if (mixer)
         cleanups.push(
           mixer.subscribe(() => remoteApi.stateMayHaveChanged()),

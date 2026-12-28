@@ -296,7 +296,8 @@ describe("the music that comes back from the mixer", () => {
   });
 
   it("follows the engine's clock, fast or slow, without a gap", async () => {
-    for (const ppm of [-300, 300]) {
+    // Far enough out that a page keeping its own time runs dry, or falls far behind, within the minute.
+    for (const ppm of [-1_500, 1_500]) {
       const it = await page();
       it.link(LINK);
       engine().open();
@@ -307,6 +308,10 @@ describe("the music that comes back from the mixer", () => {
         expect(jump(out)).toBeLessThan(0.08);
         expect(most(out)).toBeGreaterThan(0.45);
       }
+      // What it still has once nothing more comes is how far behind it is.
+      const behindMs = (it.play(200, null).findLastIndex((x) => Math.abs(x) > 0.1) + 1) / 48;
+      expect(behindMs, `${ppm}`).toBeGreaterThan(20);
+      expect(behindMs, `${ppm}`).toBeLessThan(60);
     }
   });
 });

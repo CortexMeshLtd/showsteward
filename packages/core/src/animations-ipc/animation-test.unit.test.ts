@@ -68,7 +68,9 @@ describe("animations.test (S-A12 Send to OBS as a test) and animations.hide", ()
 
     // Left alone, it leaves by itself after an hour.
     const later = await Promise.resolve(handlers["animations.test"]({ document: third }));
-    await time.advance(ANIMATION_HOLD_MAX_MS);
+    await time.advance(ANIMATION_HOLD_MAX_MS - 1);
+    expect(hides()).toEqual([{ id: test.id }]);
+    await time.advance(1);
     expect(hides()).toEqual([{ id: test.id }, { id: later.id }]);
     expect(held.list()).toEqual([]);
   });

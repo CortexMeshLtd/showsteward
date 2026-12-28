@@ -93,7 +93,8 @@ describe("themes of your own: settings", () => {
     });
     expect(vars["--ss-own-alerts-font"]).toMatch(/^"ss-font-f1\.ttf", /);
     // With no card behind the words, the shadow falls on the words.
-    expect(vars["--ss-own-chat-text-shadow"]).not.toBe("none");
+    expect(vars["--ss-own-chat-text-shadow"]).toBe("0 4px 10px #000000e6, 0 0 31px #00000099");
+    expect(vars["--ss-own-alerts-text-shadow"]).toBe("none");
     // A picture that has gone draws the part's colour.
     expect(ownThemeCssVars({ parts, picture: null, font: null }, units)["--ss-own-alerts-bg"]).toBe("#fff4ea");
   });

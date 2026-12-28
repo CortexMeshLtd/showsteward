@@ -4,7 +4,7 @@
  */
 import { ACTIVITY_LIMITS, type ActivityEntry, type ChatCaught, type StreamEvent, WHEEL_LANDED_SAMPLE } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import type { EngineActivity } from "../engine/index.js";
+import type { EngineActivity, RunReport } from "../engine/index.js";
 import { silentLogger } from "../ports/index.js";
 import { createMemoryFileSystem } from "../settings/index.js";
 import { createActivity, describeEvent, describeCaught, describeRecording, describeRun } from "./index.js";
@@ -199,8 +199,19 @@ describe("Activity and rule runs", () => {
     expect(activity.list()[0]).toMatchObject({ group: "system", tone: "warn", test: false });
 
     const follow = ev("twitch.follow", { user: viewer("a") }, "old-one");
-    activity.noteRun({ ...base, type: "fired", runId: "run-r", test: true, replay: true, event: follow });
+    const replay = { ...base, runId: "run-r", test: true, replay: true as const };
+    activity.noteRun({ ...replay, type: "fired", event: follow });
     expect(activity.list()).toHaveLength(1);
+    const run = { runId: "run-r", rule, eventId: "e1", test: true, actionsRun: 1, startedAt: at, endedAt: at + 10, steps: [] };
+    const report: RunReport = { ...run, status: "completed", failures: [] };
+    activity.noteRun({ ...replay, type: "finished", report });
+    expect(activity.list()).toHaveLength(1);
+    const failures = [{ path: "actions", action: "obs.switch-scene", reason: "OBS is closed." }];
+    activity.noteRun({ ...replay, type: "finished", report: { ...report, status: "completed-with-failures", failures } });
+    expect(activity.list()).toHaveLength(2);
+    expect(text(activity.list()[0]!)).toBe('*Scene swap*: "obs.switch-scene" didn\'t run: OBS is closed');
+    // What didn't work is real, though the run was a replay.
+    expect(activity.list()[0]).toMatchObject({ group: "system", tone: "err", test: false });
   });
 });
 

@@ -1,6 +1,7 @@
 // What git knows about this checkout, for the checks: which files changed, and what every file holds now.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -63,12 +64,21 @@ export function changes(from, to = null, root = repo) {
   return found;
 }
 
-/** Whether all that changed in a code file since a commit is comments and blank lines. */
+/**
+ * Whether all that changed in a code file since a commit is comments and layout: the code itself, as TypeScript reads it,
+ * is the same. The changed lines alone can't say: a line with the start of a comment above some code, and one with its end
+ * below, switch the code off.
+ */
 export function onlyComments(from, file, root = repo) {
-  if (!/\.[cm]?[jt]sx?$/.test(file)) return false;
-  const lines = (git(["diff", "--unified=0", "--no-renames", from, "--", file], { root }) ?? "").split(/\r?\n/);
-  const edits = lines.slice(lines.findIndex((line) => line.startsWith("@@"))).filter((line) => /^[+-]/.test(line));
-  return edits.length > 0 && edits.every((line) => /^[+-]\s*(?:$|\/\/|\/\*|\*(?:\s|\/|$))/.test(line));
+  if (!/\.[cm]?[jt]sx?$/.test(file) || !existsSync(path.join(root, file))) return false;
+  const was = git(["show", `${from}:${file}`], { root });
+  const now = readFileSync(path.join(root, file), "utf8");
+  if (was === null || was === now) return false;
+  // Loaded here, as it takes a moment and only `pnpm check --part` asks.
+  const ts = createRequire(import.meta.url)("typescript");
+  const printer = ts.createPrinter({ removeComments: true });
+  const code = (text) => printer.printFile(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true));
+  return code(was) === code(now);
 }
 
 /** Where this piece of work left the trunk: everything after it is the piece of work. */

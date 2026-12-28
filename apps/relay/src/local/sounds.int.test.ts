@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { RELAY_LIMITS, soundsPageListSchema } from "@showsteward/protocol";
+import { RELAY_LIMITS } from "@showsteward/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startLocalRelay, type LocalRelay } from "./index.js";
 
@@ -372,49 +372,51 @@ describe("the list page of sounds", () => {
     expect(asked.length).toBe(before);
   });
 
-  it("agrees with the protocol's schema on what is a list", async () => {
+  it("takes what is a list, and refuses what is not", async () => {
     const good = listOf("comedymonkey", ["airhorn", "bonk"], "ComedyMonkey");
-    const samples: unknown[] = [
+    const lists: unknown[] = [
       good,
       { ...good, extra: "dropped" },
       { ...good, sounds: [] },
       { ...good, on: false },
-      { ...good, on: "true" },
-      { channel: good.channel, title: good.title, sounds: good.sounds, at: good.at },
       { ...good, sounds: [{ name: "airhorn", video: false, waitSeconds: 0 }] },
       { ...good, sounds: [{ name: "airhorn", video: false, waitSeconds: 86_400 }] },
+      { ...good, title: "" },
+      { ...good, title: "x".repeat(25) },
+      { ...good, title: "日本語の名前" },
+      { ...good, channel: "a" },
+      { ...good, channel: "comedy_monkey" },
+      { ...good, at: 0 },
+      { ...good, sounds: [{ name: "a".repeat(25), video: false, waitSeconds: 30 }] },
+      { ...good, sounds: [{ name: "airhorn", video: true, waitSeconds: 30, more: 1 }] },
+      { ...good, sounds: Array.from({ length: 500 }, (_, i) => ({ name: `s${i}`, video: false, waitSeconds: 30 })) },
+      { ...good, picture: null },
+      { ...good, picture: "https://static-cdn.jtvnw.net/jtv_user_pictures/a1b2-profile_image-300x300.png" },
+      { ...good, picture: "https://static-cdn.jtvnw.net/user-default-pictures-uv/ead5c8b2-a4c9-4724-b1dd-9f00b46cbd3d-profile_image-300x300.png" },
+    ];
+    const notLists: unknown[] = [
+      { ...good, on: "true" },
+      { channel: good.channel, title: good.title, sounds: good.sounds, at: good.at },
       { ...good, sounds: [{ name: "airhorn", video: false, waitSeconds: 86_401 }] },
       { ...good, sounds: [{ name: "airhorn", video: false, waitSeconds: -1 }] },
       { ...good, sounds: [{ name: "airhorn", video: false, waitSeconds: 1.5 }] },
       { ...good, sounds: [{ name: "airhorn", video: false, waitSeconds: "30" }] },
       { ...good, sounds: [{ name: "airhorn", video: false }] },
-      { ...good, title: "" },
-      { ...good, title: "x".repeat(25) },
       { ...good, title: "x".repeat(26) },
-      { ...good, title: "日本語の名前" },
-      { ...good, channel: "a" },
       { ...good, channel: "" },
       { ...good, channel: "x".repeat(26) },
       { ...good, channel: "comedy-monkey" },
-      { ...good, channel: "comedy_monkey" },
       { ...good, at: -1 },
       { ...good, at: 1.5 },
       { ...good, at: "1" },
-      { ...good, at: 0 },
-      { ...good, sounds: [{ name: "a".repeat(25), video: false, waitSeconds: 30 }] },
       { ...good, sounds: [{ name: "a".repeat(26), video: false, waitSeconds: 30 }] },
       { ...good, sounds: [{ name: "Airhorn", video: false, waitSeconds: 30 }] },
       { ...good, sounds: [{ name: "air_horn", video: false, waitSeconds: 30 }] },
       { ...good, sounds: [{ name: "airhorn" }] },
       { ...good, sounds: [{ name: "airhorn", video: "yes", waitSeconds: 30 }] },
-      { ...good, sounds: [{ name: "airhorn", video: true, waitSeconds: 30, more: 1 }] },
-      { ...good, sounds: Array.from({ length: 500 }, (_, i) => ({ name: `s${i}`, video: false, waitSeconds: 30 })) },
       { ...good, sounds: Array.from({ length: 501 }, (_, i) => ({ name: `s${i}`, video: false, waitSeconds: 30 })) },
       { ...good, sounds: "airhorn" },
       { channel: "comedymonkey", sounds: [], at: 0 },
-      { ...good, picture: null },
-      { ...good, picture: "https://static-cdn.jtvnw.net/jtv_user_pictures/a1b2-profile_image-300x300.png" },
-      { ...good, picture: "https://static-cdn.jtvnw.net/user-default-pictures-uv/ead5c8b2-a4c9-4724-b1dd-9f00b46cbd3d-profile_image-300x300.png" },
       { ...good, picture: "https://static-cdn.jtvnw.net/emoticons/v2/1/default/dark/1.0" },
       { ...good, picture: "https://example.com/a.png" },
       { ...good, picture: "" },
@@ -422,10 +424,12 @@ describe("the list page of sounds", () => {
       null,
       "list",
     ];
-    for (const sample of samples) {
-      const expected = soundsPageListSchema.safeParse(sample).success ? 401 : 400;
-      expect({ sample, status: (await put(JSON.stringify(sample))).status }).toEqual({ sample, status: expected });
-    }
+    // A list with no sign-in gets as far as being asked for one.
+    for (const [samples, status] of [
+      [lists, 401],
+      [notLists, 400],
+    ] as const)
+      for (const sample of samples) expect({ sample, status: (await put(JSON.stringify(sample))).status }).toEqual({ sample, status });
   });
 
   it("escapes everything ShowSteward sends", async () => {

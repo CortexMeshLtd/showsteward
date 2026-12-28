@@ -41,10 +41,17 @@ describe("toast queue", () => {
     const { timers, queue, titles } = setup();
     queue.push({ kind: "done", title: "done" });
     queue.push({ kind: "info", title: "info" });
+    queue.push({ kind: "warning", title: "warning" });
     const problem = queue.push({ kind: "problem", title: "problem" });
+    queue.expand(); // one more than are shown
+    expect(titles()).toEqual(["done", "info", "warning", "problem"]);
     timers.advance(3_000);
-    expect(titles()).toEqual(["info", "problem"]);
+    expect(titles()).toEqual(["info", "warning", "problem"]);
     timers.advance(3_000);
+    expect(titles()).toEqual(["warning", "problem"]);
+    timers.advance(3_999);
+    expect(titles()).toEqual(["warning", "problem"]);
+    timers.advance(1);
     expect(titles()).toEqual(["problem"]);
     timers.advance(60_000);
     expect(titles()).toEqual(["problem"]);

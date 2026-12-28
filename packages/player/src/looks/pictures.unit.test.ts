@@ -68,14 +68,28 @@ describe("Twitch's pictures for chat looks", () => {
     for (let i = 0; i < PICTURES.atOnce + PICTURES.waiting + 5; i++) p.get(`p${i}`);
     expect(p.asked).toHaveLength(PICTURES.atOnce);
     expect(p.heard).toHaveLength(5);
-    while (open.length > 0) {
-      const now = open;
-      open = [];
-      for (const go of now) go();
-      await settled();
-    }
-    expect(p.asked).toHaveLength(PICTURES.atOnce + PICTURES.waiting);
+    const answered = async () => {
+      while (open.length > 0) {
+        const now = open;
+        open = [];
+        const heard = p.heard.length + now.length;
+        for (const go of now) go();
+        await vi.waitFor(() => expect(p.heard).toHaveLength(heard), { interval: 1 });
+      }
+    };
+    await answered();
+    const first = PICTURES.atOnce + PICTURES.waiting;
+    expect(p.asked).toHaveLength(first);
     expect(p.get("p0")).toBe("image/png");
+
+    // Ten more than are kept: the ten used longest ago go, and p0 was used just now.
+    for (let i = 0; i < PICTURES.kept + 10 - first; i++) p.get(`q${i}`);
+    await answered();
+    const asked = p.asked.length;
+    expect(["p0", "p11", "q0"].map(p.get)).toEqual(["image/png", "image/png", "image/png"]);
+    expect(p.asked).toHaveLength(asked);
+    expect(["p1", "p10"].map(p.get)).toEqual([undefined, undefined]);
+    expect(p.asked.slice(asked)).toEqual(["p1", "p10"]);
     expect(LOOK_PICTURE_LIMITS.bytes).toBeLessThan(PICTURES.bytesKept);
   });
 

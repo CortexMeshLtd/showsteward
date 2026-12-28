@@ -174,7 +174,9 @@ describe("reading the schedule", () => {
     expect(h.schedule.state()).toMatchObject({ status: "ready", next: { startsAt: FRIDAY } });
     expect(h.schedule.state().problem).toContain("could not be reached");
     // It tries again by itself after five minutes.
-    await h.time.advance(6 * 60_000);
+    await h.time.advance(4 * 60_000);
+    expect(h.schedule.state().problem).toContain("could not be reached");
+    await h.time.advance(2 * 60_000);
     expect(h.schedule.state().problem).toBeNull();
   });
 
@@ -521,7 +523,10 @@ describe("the stream that is due", () => {
   it("picks its running order once, two hours before", async () => {
     const h = await due();
     expect(h.schedule.state().due).toBeNull();
-    await h.time.advance(TODAY - 2 * HOUR - h.time.clock.now().getTime());
+    await h.time.advance(TODAY - 2 * HOUR - 60_000 - h.time.clock.now().getTime());
+    expect(h.schedule.state().due).toBeNull();
+    expect(h.is.picked).toEqual([]);
+    await h.time.advance(60_000);
     expect(h.schedule.state().due).toMatchObject({ stream: { startsAt: TODAY }, offer: { title: "Just chatting before bed", category: null } });
     expect(h.is.picked).toEqual(["sh-charity"]);
     await h.time.advance(HOUR);

@@ -3,10 +3,10 @@
  * which chat notices become events, chat removals, channel events (cheers, raids, rewards, Hype
  * Trains, ads, bans), and names. Every event that comes out must pass the catalogue.
  */
-import { triggerSchema, type StreamEvent, type Trigger } from "@showsteward/protocol";
+import { eventCatalogue, triggerSchema, type StreamEvent, type Trigger } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { oneTriggerMatches } from "../engine/index.js";
-import { CHANNEL, person, raw, testCatalogue, type Raw } from "./fixtures.js";
+import { CHANNEL, person, raw, type Raw } from "./fixtures.js";
 import { mapTwitchEvent, readOtherChannelLine, type MappedEvent, type MapResult } from "./map.js";
 
 const ann = person("Ann");
@@ -18,7 +18,7 @@ function eventsOf(r: Raw): MappedEvent[] {
   const result = mapTwitchEvent(r.type, r.version, r.event, { channelUserId: "100" });
   if (result.status !== "mapped") throw new Error(`expected events, got ${result.status}`);
   const events = result.outputs.flatMap((o) => (o.kind === "event" ? [o.event] : []));
-  for (const event of events) expect(testCatalogue.check(event.type, event.payload)).toMatchObject({ ok: true });
+  for (const event of events) expect(eventCatalogue.check(event.type, event.payload)).toMatchObject({ ok: true });
   return events;
 }
 

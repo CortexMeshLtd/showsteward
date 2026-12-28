@@ -2,6 +2,7 @@ import type { ShowsState } from "@showsteward/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { recapNowArea, recapsArea } from "./area.js";
 import { MIN, setupRecaps as setup, viewer, type RecapsHarness } from "./recaps.harness.js";
+import { CREDITS_MS } from "./recaps.js";
 import { quotesOf } from "./wild.js";
 
 describe("recaps (S-45)", () => {
@@ -565,14 +566,16 @@ describe("recaps: what waits to be saved, and what doesn't (PERF-03)", () => {
     t.goLive();
     await t.time.settle();
     const saves = watchSaves(t);
-    let told = 0;
-    t.recaps.onCredits(() => told++);
+    const told: { at: number; chatters: number }[] = [];
+    t.recaps.onCredits(() => told.push({ at: t.time.clock.now().getTime(), chatters: t.recaps.credits().chatters.length }));
     for (let second = 0; second < 30; second++) {
       for (let i = 0; i < 50; i++) t.chat(`${second * 50 + i + 100}`, "hello");
       await t.time.advance(1_000);
     }
     expect(t.recaps.credits().chatters).toHaveLength(1_500);
-    expect(told).toBeLessThanOrEqual(31);
+    expect(told.length).toBeGreaterThanOrEqual(29);
+    for (const [i, one] of told.slice(1).entries()) expect(one.at - told[i]!.at).toBeGreaterThanOrEqual(CREDITS_MS);
+    expect(told.at(-1)?.chatters).toBe(1_500);
     await t.time.advance(MIN);
     expect(saves.count()).toBeLessThanOrEqual(5);
     expect(saves.kept().credits.chatters).toHaveLength(1_500);

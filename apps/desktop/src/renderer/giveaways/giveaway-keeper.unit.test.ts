@@ -96,15 +96,27 @@ describe("the giveaway's keeper", () => {
 
   it("waits while the Core is away, and sends when it is back", async () => {
     core.away = true;
+    keeper.connected(false);
     keeper.change((g) => ({ ...g, how: "I'll whisper the key." }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(core.sends).toHaveLength(0);
     expect(await keeper.settle()).toMatch(/isn't answering/);
     expect(keeper.problem()).toBeNull();
-    keeper.connected(false);
     core.away = false;
     keeper.connected(true);
-    await vi.runAllTimersAsync();
+    // Being back is what sends it: no time passes here.
+    await vi.advanceTimersByTimeAsync(0);
     expect(core.saved?.how).toBe("I'll whisper the key.");
     expect(keeper.dirty()).toBe(false);
+  });
+
+  it("tries again by itself when the Core seems to be there but didn't answer", async () => {
+    core.away = true;
+    keeper.change((g) => ({ ...g, how: "I'll whisper the key." }));
+    expect(await keeper.settle()).toMatch(/isn't answering/);
+    core.away = false;
+    await vi.runAllTimersAsync();
+    expect(core.saved?.how).toBe("I'll whisper the key.");
   });
 });
 

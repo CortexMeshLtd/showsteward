@@ -1,13 +1,13 @@
 /** A file kept beside the settings areas: never written over while it can't be read, and a failed save is tried again. */
 import { describe, expect, it } from "vitest";
 import { silentLogger } from "../ports/index.js";
-import { createKeptFile, createMemoryFileSystem } from "./index.js";
+import { createKeptFile, createMemoryFileSystem, READ_RETRY_MS, SAVE_RETRY_MS } from "./index.js";
 
 function setup(text: string | null) {
   const fs = createMemoryFileSystem(text === null ? {} : { "/data/list.json": text });
   const trouble = { read: false, write: false, rename: false };
   const locked = (): Promise<never> => Promise.reject(Object.assign(new Error("EBUSY"), { code: "EBUSY" }));
-  const timers: (() => void)[] = [];
+  const timers: { run: () => void; ms: number }[] = [];
   let list: string[] = [];
   const kept = createKeptFile({
     file: "/data/list.json",
@@ -21,9 +21,10 @@ function setup(text: string | null) {
     saveAfterMs: 1,
     read: (t) => (list = [...list, ...(JSON.parse(t) as string[])]),
     text: () => JSON.stringify(list),
-    setTimer: (fn) => {
-      timers.push(fn);
-      return () => void timers.splice(timers.indexOf(fn), 1);
+    setTimer: (run, ms) => {
+      const timer = { run, ms };
+      timers.push(timer);
+      return () => void timers.splice(timers.indexOf(timer), 1);
     },
   });
   const on = (name: string): string | undefined => [...fs.files.entries()].find(([p]) => p.endsWith(name))?.[1];
@@ -36,9 +37,12 @@ function setup(text: string | null) {
       list = [item, ...list];
       kept.changed();
     },
+    /** Runs only the timers that were set, and gives back their waits. */
     retry: async () => {
-      for (const fn of timers.splice(0)) fn();
-      await kept.save();
+      const due = timers.splice(0);
+      for (const timer of due) timer.run();
+      await new Promise((resolve) => setImmediate(resolve));
+      return due.map((timer) => timer.ms);
     },
   };
 }
@@ -53,7 +57,7 @@ describe("a kept file", () => {
     await t.kept.save();
     expect(t.disk()).toBe('["old"]');
     t.trouble.read = false;
-    await t.retry();
+    expect(await t.retry()).toEqual([READ_RETRY_MS[1]]); // it had failed twice
     expect(t.disk()).toBe('["new","old"]');
     expect(t.kept.problem()).toBeNull();
   });
@@ -78,7 +82,15 @@ describe("a kept file", () => {
     await t.kept.save();
     expect([t.disk(), t.kept.problem()]).toEqual([undefined, "the list could not be saved, and ShowSteward keeps trying"]);
     t.trouble.write = false;
-    await t.kept.stop();
+    expect(await t.retry()).toEqual([SAVE_RETRY_MS[0]]);
     expect([t.disk(), t.kept.problem()]).toEqual(['["a"]', null]);
+
+    t.trouble.write = true;
+    t.add("b");
+    await t.kept.save();
+    expect(t.disk()).toBe('["a"]');
+    t.trouble.write = false;
+    await t.kept.stop();
+    expect([t.disk(), t.kept.problem()]).toEqual(['["b","a"]', null]);
   });
 });

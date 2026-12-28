@@ -661,16 +661,29 @@ describe("a restart", () => {
   });
 
   it("refunds redemptions made while ShowSteward was closed when the giveaway isn't open, and enters them when it is", async () => {
-    const fs = createMemoryFileSystem();
-    const first = await start({ fs });
-    await saved(first, (g) => ({ ...g, enter: { ...g.enter, reward: { on: true, title: "Enter", cost: 500, id: null } } }));
-    await first.giveaways.run("gv-elden01");
-    await first.giveaways.stop();
-    expect(first.rewardCalls.at(-1)).toBe("change reward-1 paused");
-    const again = await start({ fs, waiting: [{ redemptionId: "late-1", user: { id: "4242", login: "latecomer", name: "latecomer" } }] });
-    await flush();
-    expect(again.giveaways.find("").map((e) => e.user.name)).toEqual(["latecomer"]);
-    expect(again.rewardCalls).toContain("change reward-1 on");
+    /** Run, closed with ShowSteward, and brought back with a redemption waiting. */
+    const broughtBack = async (closeFirst: boolean): Promise<Ctx> => {
+      const fs = createMemoryFileSystem();
+      const first = await start({ fs });
+      await saved(first, (g) => ({ ...g, enter: { ...g.enter, reward: { on: true, title: "Enter", cost: 500, id: null } } }));
+      await first.giveaways.run("gv-elden01");
+      if (closeFirst) await first.giveaways.close(YOU);
+      await first.giveaways.stop();
+      expect(first.rewardCalls.at(-1)).toBe("change reward-1 paused");
+      const again = await start({ fs, waiting: [{ redemptionId: "late-1", user: { id: "4242", login: "latecomer", name: "latecomer" } }] });
+      await flush();
+      return again;
+    };
+    const closed = await broughtBack(true);
+    expect(closed.giveaways.state().now?.phase).toBe("closed");
+    expect(closed.resolved).toEqual([{ rewardId: "reward-1", ids: ["late-1"], status: "canceled" }]);
+    expect(closed.giveaways.find("")).toEqual([]);
+    expect(closed.rewardCalls).not.toContain("change reward-1 on");
+
+    const open = await broughtBack(false);
+    expect(open.giveaways.find("").map((e) => e.user.name)).toEqual(["latecomer"]);
+    expect(open.resolved).toEqual([]);
+    expect(open.rewardCalls).toContain("change reward-1 on");
   });
 });
 

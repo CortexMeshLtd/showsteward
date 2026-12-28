@@ -826,6 +826,9 @@ export const isWindowAction = (id: string): boolean => id.startsWith("windows.")
 /** The most widgets the state feed and the choices list (each widget once, whatever layouts it is in). */
 export const REMOTE_OVERLAY_WIDGETS = 1000;
 
+/** The most of OBS's filters the state feed tells of. */
+export const REMOTE_FILTERS = 500;
+
 export const REMOTE_LIMITS = {
   /** The longest scene, source, microphone or filter name (and any target). One limit everywhere: the lists, the feed, a deck press and a saved button. */
   target: 256,
@@ -958,6 +961,11 @@ export const remoteStateSchema = z.object({
       scenes: z.array(z.string().max(REMOTE_LIMITS.target)).max(200),
       mics: z.array(z.object({ name: z.string().max(REMOTE_LIMITS.target), muted: z.boolean() })).max(32),
       recording: z.boolean(),
+      /** The filters on OBS's sources and scenes, and whether each is on. Empty from a ShowSteward before 0.1.0-beta.6. */
+      filters: z
+        .array(z.object({ source: z.string().max(REMOTE_LIMITS.target), name: z.string().max(REMOTE_LIMITS.target), on: z.boolean() }))
+        .max(REMOTE_FILTERS)
+        .default([]),
     })
     .nullable(),
   chat: z
@@ -1061,6 +1069,7 @@ export const remoteStateSchema = z.object({
   }),
 });
 export type RemoteState = z.output<typeof remoteStateSchema>;
+export type RemoteFilter = NonNullable<RemoteState["obs"]>["filters"][number];
 
 /**
  * The state as a client on another version reads it: a part it could not read is null, and the rest
@@ -1153,6 +1162,8 @@ export function remoteActionLit(id: string, input: RemoteActionInput, state: Rem
       const mic = input.target ? state.obs.mics.find((m) => m.name === input.target) : state.obs.mics[0];
       return mic ? mic.muted : null;
     }
+    case "obs.filter":
+      return state.obs?.filters.find((f) => f.source === input.source && f.name === input.target)?.on ?? null;
     case "obs.record":
       return state.obs ? state.obs.recording : null;
     case "chat.slow":

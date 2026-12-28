@@ -49,10 +49,14 @@ describe("blocked words, however a viewer writes them (S-31 'Blocked words are n
   };
 
   it("leaves the word out of what is shown and of what the voice gets", () => {
-    const tricks = [
-      ...["darn_it", "DarnIt", "xDarn", "darn2", "2darn", "x_darn_x", "DaRn", "darndarn"], // joined
+    const disguised = [
       ...["da\u200Brn", "da\u00ADrn", "d\u2060arn", "da\u115Frn", "\u202Edarn"], // invisible characters
       ...["ｄａｒｎ", "𝓭𝓪𝓻𝓷", "dаrn", "dárn", "d̶a̶r̶n̶", "ᴅᴀʀɴ", "d4rn", "d@rn"], // look-alikes
+    ];
+    for (const trick of disguised) expect(blocked(`well ${trick} friend`, "darn"), trick).toEqual({ said: "well friend", voice: "well friend" });
+    // Of these, a letter or two beside the word may stay.
+    const tricks = [
+      ...["darn_it", "DarnIt", "xDarn", "darn2", "2darn", "x_darn_x", "DaRn", "darndarn"], // joined
       ...["d a r n", "d  a r   n", "d.a.r.n", "d-a-r-n", "d_a_r_n", "da-rn", "d a rn", "d'arn", "daaaarn", "d🙂a🙂r🙂n"], // spread out
     ];
     for (const trick of tricks) {

@@ -23,7 +23,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createIpcClient, type IpcClient } from "../ipc/index.js";
 import { systemClock, systemSchedule } from "../ports/index.js";
 import { createMemorySecretStore } from "../secrets/index.js";
-import { createFakeEventSub, createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
+import { createFakeEventSub, createFakeRaids, createFakeTime, createFakeTwitch, type FakeRaidChannel } from "../twitch-fake/index.js";
 import { createCore } from "../app/index.js";
 import { deckKey, type ModDeskRunning } from "./desk.js";
 import type { ModActor } from "./types.js";
@@ -49,6 +49,8 @@ let desk: ModDeskRunning;
 let client: IpcClient<AppContract>;
 let close: () => Promise<void>;
 let say: (id: string, login: string, text: string, badges?: string[]) => void;
+/** The stream starts, with BlockByBockBea live too. */
+let goLive: () => void;
 const mods = async (): Promise<ActivityEntry[]> => (await client.request("activity.get", {})).entries.filter((e) => e.group === "mod");
 const newest = async (): Promise<ActivityEntry> => (await mods())[0]!;
 
@@ -74,7 +76,7 @@ beforeAll(async () => {
   const { userCode } = await client.request("twitch.signIn", { slot: "broadcaster", features: ["chat-read", "chat-send", "moderation"] });
   twitch.approve(userCode, { id: "1001", login: "comedymonkey", displayName: "ComedyMonkey" });
   await vi.waitFor(async () => expect((await client.request("regulars.get", {})).channel).toBe(true), WAIT);
-  await vi.waitFor(() => expect(events.subscriptions().map((s) => s.type)).toContain("channel.chat.message"), WAIT);
+  await vi.waitFor(() => expect(events.subscriptions().map((s) => s.type)).toEqual(expect.arrayContaining(["channel.chat.message", "stream.online"])), WAIT);
   let n = 0;
   say = (id, login, text, badges = []) =>
     events.notify("channel.chat.message", {
@@ -93,6 +95,30 @@ beforeAll(async () => {
       reply: null,
       channel_points_custom_reward_id: null,
     });
+  goLive = () => {
+    const startedAt = new Date(Date.now() - 60_000).toISOString();
+    const channel = (id: string, login: string, name: string, viewers: number): FakeRaidChannel => ({
+      id,
+      login,
+      name,
+      gameId: "27471",
+      game: "Minecraft",
+      language: "en",
+      tags: null,
+      labels: [],
+      stream: { viewers, title: `${name} live`, startedAt },
+    });
+    createFakeRaids(twitch, systemClock, {
+      channels: [channel("1001", "comedymonkey", "ComedyMonkey", 12), channel("2001", "blockbybockbea", "BlockByBockBea", 84)],
+    });
+    events.notify("stream.online", {
+      broadcaster_user_id: "1001",
+      broadcaster_user_login: "comedymonkey",
+      broadcaster_user_name: "ComedyMonkey",
+      type: "live",
+      started_at: startedAt,
+    });
+  };
   close = async () => {
     client.close();
     await core.stop();
@@ -470,12 +496,21 @@ describe("the mod view's desk", () => {
 
   it("takes a raid suggestion only while live (D-52)", async () => {
     const raider = actor(["stream.raids"]);
-    expect(await desk.act(raider, { type: "raids.suggest", channel: { login: "blockbybockbea" } })).toEqual({
+    const suggest: ModAction = { type: "raids.suggest", channel: { login: "blockbybockbea" } };
+    expect(await desk.act(raider, suggest)).toEqual({
       ok: false,
       refusal: "not-now",
       words: "You can suggest a raid while the stream is live.",
     });
     expect(desk.raidSuggestions()).toEqual([]);
     expect(desk.answerRaid("6f1e0d5a-3c7b-4f2e-9a1d-2b8c4e5f6a7b", "not-now")).toEqual({ ok: false, message: "That suggestion has gone." });
+
+    goLive();
+    await vi.waitFor(async () => expect(await desk.act(raider, suggest)).toEqual({ ok: true, words: "Suggested BlockByBockBea." }), WAIT);
+    const [suggestion] = desk.raidSuggestions();
+    expect(suggestion).toMatchObject({ by: PIXEL, channel: { userId: "2001", login: "blockbybockbea", name: "BlockByBockBea", viewers: 84 } });
+    expect(text(await newest())).toBe("*PixelWarden* suggests raiding *BlockByBockBea*");
+    expect(desk.answerRaid(suggestion!.id, "not-now")).toEqual({ ok: true, message: null });
+    expect(desk.raidSuggestions()).toEqual([]);
   });
 });

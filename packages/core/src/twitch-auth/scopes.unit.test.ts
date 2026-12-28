@@ -29,8 +29,9 @@ describe("VIPs and moderators, its own permission (S-03)", () => {
     const { granted, missing } = featuresFor("broadcaster", moderation);
     expect(granted).toContain("moderation");
     expect(missing).toContain("vips");
-    const asked = scopesToRequest("broadcaster", moderation, ["vips"]);
-    expect(asked).toEqual(expect.arrayContaining([...moderation, "channel:manage:vips", "channel:manage:moderators"]));
+    const without = scopesToRequest("broadcaster", moderation, []);
+    expect(without).toEqual(expect.arrayContaining(moderation));
+    expect(scopesToRequest("broadcaster", moderation, ["vips"])).toEqual([...without, "channel:manage:vips", "channel:manage:moderators"].sort());
   });
 
   it("the bot account is never asked for it", () => {

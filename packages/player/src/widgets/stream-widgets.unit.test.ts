@@ -166,6 +166,15 @@ describe("emote wall (O-12)", () => {
     h.timers.advance(2_700);
     h.timers.advance(1_200);
     expect(floating(root)).toBe(0);
+    // One sent 2 seconds in has room in time: all five have gone by 3.7 s, and it is up.
+    for (let i = 0; i < 5; i++) h.emit("overlay.chat.message", line(String(i), [kappa]));
+    h.timers.advance(2_000);
+    h.emit("overlay.chat.message", line("5", [kappa]));
+    expect(floating(root)).toBe(5);
+    h.timers.advance(1_700);
+    expect(floating(root)).toBe(1);
+    h.timers.advance(4_000);
+    expect(floating(root)).toBe(0);
     h.place("wall", "emote-wall", { max: 5, perMessage: 1, combo: false, speed: "slow" });
     for (let i = 0; i < 6; i++) h.emit("overlay.chat.message", line(String(i), [kappa]));
     expect(floating(root)).toBe(5);

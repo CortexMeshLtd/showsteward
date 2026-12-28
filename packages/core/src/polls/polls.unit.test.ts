@@ -287,14 +287,34 @@ describe("polls (D-32, O-17)", () => {
 describe("polls from a backup or a set-up file (FIXC3-1)", () => {
   it("brings back the questions asked last, and neither starts nor ends a poll", async () => {
     const h = await setup();
-    const then = { channel: "1001", poll: { id: "old", status: "running" } as Poll, recentPolls: [pollDraft] };
-    await h.settings.set(pollsArea, { ...pollsArea.defaults, ...then });
+    const poll: Poll = {
+      id: "old",
+      question: pollDraft.question,
+      choices: pollDraft.choices.map((title, i) => ({ id: `c${i}`, title, votes: 0, pointsVotes: 0 })),
+      status: "running",
+      archived: false,
+      pointsPerVote: null,
+      startedAt: h.now(),
+      endsAt: h.now() + 120_000,
+      endedAt: null,
+      startedHere: true,
+    };
+    await h.settings.set(pollsArea, { ...pollsArea.defaults, channel: "1001", poll, recentPolls: [pollDraft] });
+    expect(h.settings.get(pollsArea).poll).toEqual(poll);
     const [backup] = await h.settings.backupNow();
     await h.settings.set(pollsArea, pollsArea.defaults);
     const told = h.states.length;
     await h.settings.restoreBackups([backup!]);
     expect(h.states.length).toBeGreaterThan(told);
     expect(h.states.at(-1)).toMatchObject({ poll: null, prediction: null, recentPolls: [{ question: pollDraft.question }] });
+    expect(h.settings.get(pollsArea).poll).toBeNull();
+
+    // With one running now, that one goes on.
+    expect(await h.polls.startPoll({ ...pollDraft, question: "Which biome next?" })).toMatchObject({ ok: true });
+    const running = h.polls.state().poll;
+    expect(running).toMatchObject({ question: "Which biome next?", status: "running" });
+    await h.settings.restoreBackups([backup!]);
+    expect([h.settings.get(pollsArea).poll, h.polls.state().poll]).toEqual([running, running]);
   });
 });
 

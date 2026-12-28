@@ -104,7 +104,9 @@ describe("overlay theme (S-O01)", () => {
 
   it("keeps a saved theme id that is not a built-in (an own theme since deleted) and draws it in plain Marquee", async () => {
     const h = await setup();
-    await h.settings.set(overlayThemeArea, { theme: "my-theme", tweaks: { "my-theme": { accent: "#123456", font: "rounded" } } });
+    const saved = { theme: "my-theme", tweaks: { "my-theme": { accent: "#123456", font: "rounded" as const } } };
+    await h.settings.set(overlayThemeArea, saved);
+    expect(h.theme.get()).toMatchObject(saved);
     expect(withTheme(h.overlay.state(), h.theme.get()).theme).toEqual({ look: "marquee", accent: null, font: "theme" });
   });
 });

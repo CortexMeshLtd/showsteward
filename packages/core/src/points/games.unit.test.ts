@@ -257,9 +257,17 @@ describe("heist", () => {
     give(first.points, "Alex", 500);
     first.games.heard(command("Alex", "heist", ["200"]), REAL);
     await settle();
-    // A crash with the heist under way; on starting again the bet is given back, and then it crashes again at once.
-    await start(fs);
-    const third = await start(fs);
+    // A crash with the heist under way; on starting again the bet is given back, and it crashes again just as the kept bets are cleared.
+    const crashes: MemoryFileSystem[] = [];
+    await start({
+      ...fs,
+      writeAtomic: async (path, text) => {
+        await fs.writeAtomic(path, text);
+        if (path.endsWith("points-bets.json")) crashes.push(createMemoryFileSystem(Object.fromEntries(fs.files)));
+      },
+    });
+    await settle();
+    const third = await start(crashes[0]);
     expect(third.points.balance("id-alex", "coins")).toBe(500);
     expect(third.settings.get(pointsBetsArea).bets).toEqual([]);
   });

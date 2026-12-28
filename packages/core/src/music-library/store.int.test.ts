@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, open, readdir, readFile, rm, writeFile } from "node:fs/
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { appContract } from "@showsteward/protocol";
+import { appContract, EXPORT_PARTS, exportPartAreas } from "@showsteward/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { silentLogger, systemClock } from "../ports/index.js";
 import { createSettings, type Settings } from "../settings/index.js";
@@ -216,7 +216,11 @@ describe("the library's lists", () => {
     expect(await settings.importProfile(text)).toEqual({ imported: [], skipped: ["music-library"] });
     expect(settings.get(musicLibraryArea)).toEqual(before);
     expect(library.rows([key("local", tide)])[0]).toMatchObject({ favourite: true, label: "listen-only" });
-    expect(settings.exportProfile()).not.toContain(FOLDER.name.replace("\\\\", "\\\\\\\\"));
+    // A set-up file made here has the areas its parts name, and this PC's folders are in none of them.
+    const folder = JSON.stringify(FOLDER.name);
+    const shared = EXPORT_PARTS.flatMap((part) => exportPartAreas(part, settings.areaNames()));
+    expect(JSON.stringify(settings.exportProfile())).toContain(folder);
+    expect(JSON.stringify(settings.exportProfile(shared))).not.toContain(folder);
   });
 
   it("starting fresh and putting a backup back change the folders, not what Plex and the web player use (MUS2-6)", async () => {
@@ -314,18 +318,40 @@ describe("the library's lists", () => {
       expect(reads((await boot()).library, songs)).toEqual(["stream", "stream", "stream"]);
     });
 
-    it("damaged, with another folder's newer Play on stream lost: that one is Do not stream as well", async () => {
+    it("damaged, with a folder's Do not stream and a newer Play on stream inside it: both are kept, and a new folder is Do not stream", async () => {
       const songs = await labelled(async (library) => {
         await library.setLabel({ source: FOLDER.id, label: "listen-only" });
         await library.setLabel({ source: FOLDER.id, path: "Shore", label: "stream" });
       });
       await writeFile(main(), "{ not json");
       const { library, settings } = await boot();
-      expect(reads(library, songs)).toEqual(["listen-only", "listen-only", "stream"].map((x, i) => (i === 0 ? library.label(songs.tide) : x)));
-      expect(library.label(songs.loud)).toBe("listen-only");
+      expect(reads(library, songs)).toEqual(["stream", "listen-only", "stream"]);
+      expect(library.folderLabel(FOLDER.id, "A new folder")).toBe("listen-only");
       await library.setLabel({ source: FOLDER.id, path: "Loud", label: "stream" });
       expect(settings.status(musicLibraryArea).state).toBe("restored");
       expect(library.label(songs.loud)).toBe("stream");
+    });
+
+    it("damaged, with an index from before it kept a folder's own label, made again since: a new folder is Do not stream too", async () => {
+      const songs = await labelled(async (library) => {
+        await library.setLabel({ source: FOLDER.id, label: "listen-only" });
+        await library.setLabel({ source: FOLDER.id, path: "Shore", label: "stream" });
+      });
+      const index = (sql: string): void => {
+        const db = new DatabaseSync(path.join(dir, "library.db"));
+        db.exec(sql);
+        db.close();
+      };
+      // It had a row only for the folders with music directly in them.
+      index(`DELETE FROM folders WHERE source = '${FOLDER.id}' AND path = ''`);
+      const second = await boot();
+      expect(reads(second.library, songs)).toEqual(["stream", "listen-only", "stream"]);
+      await close(second);
+      index(`PRAGMA user_version = ${SCHEMA_VERSION + 1}`);
+      await writeFile(main(), "{ not json");
+      const { library } = await boot();
+      expect(reads(library, songs)).toEqual(["stream", "listen-only", "stream"]);
+      expect(library.folderLabel(FOLDER.id, "A new folder")).toBe("listen-only");
     });
 
     it("locked: stays Do not stream while it can't be read, and the file's own labels count once it can", async () => {

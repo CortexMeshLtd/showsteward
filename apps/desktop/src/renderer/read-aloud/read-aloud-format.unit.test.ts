@@ -114,13 +114,17 @@ describe("Read aloud's words (S-31, S-32, X-18)", () => {
   });
 
   it("turns samples into 16-bit pieces no longer than the limit, and a level for the meter", () => {
-    const samples = new Float32Array(10_000).map((_, i) => Math.sin(i / 10) * 0.5);
-    const pieces = pcmChunks(samples, 4096);
+    // Five samples over and over, so there are some on both sides of every join between two pieces.
+    const pieces = pcmChunks(
+      new Float32Array(10_000).map((_, i) => [0, 0.5, -1, 1, -0.5][i % 5]!),
+      4096,
+    );
+    expect(pieces.length).toBeGreaterThan(1);
     expect(pieces.every((p) => p.length <= 4096)).toBe(true);
-    const bytes = pieces.reduce((n, p) => n + atob(p).length, 0);
-    expect(bytes).toBe(20_000);
-    const first = atob(pieces[0]!);
-    expect(first.charCodeAt(0) | (first.charCodeAt(1) << 8)).toBe(0);
+    const bytes = Buffer.concat(pieces.map((p) => Buffer.from(p, "base64")));
+    expect(bytes).toHaveLength(20_000);
+    const heard = Array.from({ length: 10_000 }, (_, i) => bytes.readInt16LE(i * 2));
+    expect(heard).toEqual(heard.map((_, i) => [0, 16_384, -32_768, 32_767, -16_384][i % 5]));
     expect(levelOf(new Float32Array(100))).toBe(0);
     expect(levelOf(new Float32Array(100).fill(1))).toBe(1);
     const talking = levelOf(new Float32Array(100).fill(0.1));

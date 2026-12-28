@@ -644,9 +644,14 @@ describe("overlay: the animation action", () => {
   });
 
   it("gives an alert with no time of its own the Alerts widget's in the layout on air, keeps an alert's own, and leaves effects alone (S-O03)", async () => {
-    const h = await setup(undefined, lookups);
-    const stage = (props: Record<string, unknown>) => h.overlay.updateWidget("alert-animations", { props: { lane: "alerts", ...props } });
+    const main = FORMER_OVERLAY_SETTINGS.layouts[0]!;
+    const two = { ...FORMER_OVERLAY_SETTINGS, perLayout: true, layouts: [main, { ...main, id: "breaks", name: "Breaks", number: 2 }], nextNumber: 3 };
+    const h = await setup(createMemoryFileSystem({ "/data/settings/overlay-layout.json": JSON.stringify({ schemaVersion: 4, data: two }) }), lookups);
+    h.overlay.setOnAir({ layout: main.id, scene: "Game" });
+    const stage = (props: Record<string, unknown>, layout = main.id) =>
+      h.overlay.updateWidget("alert-animations", { props: { lane: "alerts", ...props } }, layout);
     await stage({ durationMs: 9000, entrance: "left" });
+    await stage({ durationMs: 5000 }, "breaks");
     const registry = createActionRegistry();
     registry.register(h.overlay.animationAction);
     let n = 0;
@@ -691,8 +696,14 @@ describe("overlay: the animation action", () => {
     // Back to "As long as the animation" on the widget: its own length again, read when the turn comes.
     await stage({ entrance: "left" });
     run({ animation: "marquee-follow" });
-    await h.time.advance(0);
+    await h.time.advance(own);
     expect(plays()[3]).toMatchObject({ lane: "alerts", durationMs: null });
+
+    // Another layout on air: its Alerts widget's time.
+    h.overlay.setOnAir({ layout: "breaks", scene: "BRB" });
+    run({ animation: "marquee-follow" });
+    await h.time.advance(0);
+    expect(plays()[4]).toMatchObject({ lane: "alerts", durationMs: 5000 });
   });
 
   it("copies the Alerts widget's length and entrance to another layout with its settings (S-O21)", async () => {

@@ -57,6 +57,11 @@ describe("capitals", () => {
     expect(isShouted("THIS IS THE BEST STREAM", 70, 12)).toBe(true);
     expect(isShouted("This Is Fine Really It Is", 70, 12)).toBe(false);
     expect(isShouted("LOL OMG", 70, 12)).toBe(false);
+    // Three words in capitals each: only the share decides. 11 of the first one's 16 letters are capitals, 14 of the second's 16.
+    expect(isShouted("THIS IS GREAT today", 60, 12)).toBe(true);
+    expect(isShouted("THIS IS GREAT today", 70, 12)).toBe(false);
+    expect(isShouted("ALL OF IT HERE NOW ok", 80, 12)).toBe(true);
+    expect(isShouted("ALL OF IT HERE NOW ok", 100, 12)).toBe(false);
     expect(isShouted("ALL OF IT is", 100, 12)).toBe(false);
     expect(isShouted("ALL OF IT HERE", 100, 12)).toBe(false); // eleven letters and spaces
     expect(isShouted("ALL OF IT HERE NOW", 100, 12)).toBe(true);

@@ -656,15 +656,15 @@ describe("the streamer is never silent", () => {
   it("when ShowSteward closes, or Windows does: theirs are unmuted first, and then the engine stops; on, for the next time", async () => {
     const t = await on();
     const engine = t.w.engines.now()!;
-    let mutedAtStop: unknown = null;
-    const watch = setInterval(() => {
-      if (engine.commands.at(-1)?.kind === "stop") mutedAtStop ??= theirs(t.w.fake);
-    }, 1);
+    /** What was muted in OBS as the engine was told to stop. */
+    const atStop: unknown[] = [];
+    engine.onCommand = (command) => {
+      if (command.kind === "stop") atStop.push(theirs(t.w.fake));
+    };
     await t.mixer.stop();
-    clearInterval(watch);
     expect(theirs(t.w.fake)).toEqual(HEARD);
     expect(engine.ended).toBe(true);
-    expect(mutedAtStop ?? HEARD).toEqual(HEARD);
+    expect(atStop).toEqual([HEARD]);
     expect(t.settings.get(mixerArea)).toMatchObject({ on: true, mutedInObs: [] });
 
     const u = await on();

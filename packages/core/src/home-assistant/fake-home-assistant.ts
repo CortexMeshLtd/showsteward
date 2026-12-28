@@ -6,7 +6,8 @@
  *   `<link rel="redirect_uri">` in the first 10 KB of the client_id's page, where a loopback http address may take
  *   any port only with an S256 challenge), then the pretend user signs in at once and the browser is sent back with
  *   the code and the state. /auth/token trades the code (with the PKCE verifier) for an access token and a refresh
- *   token, and a refresh token for a new access token; /auth/revoke ends a refresh token and its sessions. The
+ *   token, and a refresh token for a new access token, which is refused after its 30 minutes (a session opened with it
+ *   goes on); /auth/revoke ends a refresh token and its sessions. The
  *   client_id's page is read from site/ (the website as it will be served), since nothing here goes online.
  * - The WebSocket API at /api/websocket: `auth_required` with its version, `auth` with an access token it gave →
  *   `auth_ok` or `auth_invalid`, ping and pong, get_config, auth/current_user, get_states, get_services, the entity,
@@ -46,8 +47,16 @@ export interface FakeHaCall {
 export interface FakeHaSignIn {
   clientId: string;
   refresh: string;
-  /** Access tokens made from it, still good. */
+  /** Every access token made from it, those that have run out too. */
   access: string[];
+}
+
+/** One time something was asked with a sign-in, let in or not. */
+export interface FakeHaAsk {
+  /** When it arrived (`now`). */
+  at: number;
+  /** A code or a refresh token sent to /auth/token, or an access token sent over a WebSocket. */
+  with: "code" | "refresh token" | "access token";
 }
 
 export interface FakeHomeAssistant {
@@ -71,6 +80,8 @@ export interface FakeHomeAssistant {
   signIns(): FakeHaSignIn[];
   /** When each access token was given for a refresh token (`now`), oldest first: not the one a sign-in starts with. */
   renewedAt(): number[];
+  /** Every time a code, a refresh token or an access token was sent to it, refused ones too, oldest first. */
+  asked(): FakeHaAsk[];
   /** Ends every sign-in, as 90 days unused or removing it under Profile › Security do, and their sessions. */
   endSignIns(): void;
   /** Every address /auth/authorize was asked for, oldest first. */
@@ -96,6 +107,9 @@ export interface FakeHomeAssistant {
 
 /** The pretend certificates (test-certs.ts), by name. */
 export type PretendHaCert = keyof typeof PRETEND_HA_CERTS;
+
+/** How long an access token lasts, as Home Assistant says in `expires_in`. */
+const ACCESS_SECONDS = 1800;
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : null);
@@ -153,7 +167,7 @@ const SERVICES = {
 };
 
 export interface FakeHomeAssistantOptions {
-  /** What the time is (ms), for `renewedAt`: a test's pretend clock. Default the real one. */
+  /** What the time is (ms), for when things arrived and when codes and access tokens run out: a test's pretend clock. Default the real one. */
   now?: () => number;
   version?: string;
   name?: string;
@@ -251,14 +265,14 @@ export function createFakeHomeAssistant(options: FakeHomeAssistantOptions = {}):
   const clientPage = options.clientPage ?? sitePage;
   /** Codes waiting to be traded: who for, the challenge, and when they end (10 minutes, as Home Assistant). */
   const codes = new Map<string, { clientId: string; challenge: string | null; endsAt: number }>();
-  const signIns = new Map<string, { clientId: string; access: Set<string> }>();
+  /** By refresh token: who for, and each access token with when it runs out. */
+  const signIns = new Map<string, { clientId: string; access: Map<string, number> }>();
   const authorizeAsked: string[] = [];
   const renewedAt: number[] = [];
+  const asked: FakeHaAsk[] = [];
+  const now = options.now ?? Date.now;
   const token = (): string => randomBytes(32).toString("hex");
-  const accessOf = (access: string): string | null => {
-    for (const [refresh, sign] of signIns) if (sign.access.has(access)) return refresh;
-    return null;
-  };
+  const accessGood = (access: string): boolean => [...signIns.values()].some((sign) => (sign.access.get(access) ?? 0) > now());
 
   const plain = (l: FakeHaLight): FakeHaLight => ({ id: l.id, name: l.name, on: l.on, brightness: l.brightness, rgb: l.rgb, kelvin: l.kelvin });
 
@@ -471,7 +485,7 @@ export function createFakeHomeAssistant(options: FakeHomeAssistantOptions = {}):
       return void res.writeHead(400, { "Content-Type": "text/plain" }).end("Invalid redirect URI");
     if (fake.user === null) return void res.writeHead(200, { "Content-Type": "text/html" }).end("<!doctype html><title>Home Assistant</title><p>Sign in");
     const code = token();
-    codes.set(code, { clientId, challenge, endsAt: Date.now() + 10 * 60_000 });
+    codes.set(code, { clientId, challenge, endsAt: now() + 10 * 60_000 });
     // Home Assistant's page adds the code, then the state, to the return address (redirectWithAuthCode).
     let back = returnTo;
     back += back.includes("?") ? (back.endsWith("&") ? "" : "&") : "?";
@@ -486,10 +500,11 @@ export function createFakeHomeAssistant(options: FakeHomeAssistantOptions = {}):
     const grant = form.get("grant_type");
     const clientId = form.get("client_id");
     if (grant === "authorization_code") {
+      asked.push({ at: now(), with: "code" });
       const code = form.get("code") ?? "";
       const waiting = codes.get(code);
       codes.delete(code);
-      if (!waiting || waiting.endsAt < Date.now() || clientId !== waiting.clientId)
+      if (!waiting || waiting.endsAt < now() || clientId !== waiting.clientId)
         return send(res, 400, { error: "invalid_request", error_description: "Invalid code" });
       const verifier = form.get("code_verifier");
       if (waiting.challenge !== null) {
@@ -499,19 +514,26 @@ export function createFakeHomeAssistant(options: FakeHomeAssistantOptions = {}):
       } else if (verifier !== null) return send(res, 400, { error: "invalid_request" });
       const refresh = token();
       const access = token();
-      signIns.set(refresh, { clientId: waiting.clientId, access: new Set([access]) });
-      return send(res, 200, { access_token: access, expires_in: 1800, refresh_token: refresh, token_type: "Bearer", ha_auth_provider: "homeassistant" });
+      signIns.set(refresh, { clientId: waiting.clientId, access: new Map([[access, now() + ACCESS_SECONDS * 1000]]) });
+      return send(res, 200, {
+        access_token: access,
+        expires_in: ACCESS_SECONDS,
+        refresh_token: refresh,
+        token_type: "Bearer",
+        ha_auth_provider: "homeassistant",
+      });
     }
     if (grant === "refresh_token") {
+      asked.push({ at: now(), with: "refresh token" });
       const refresh = form.get("refresh_token");
       if (!refresh) return send(res, 400, { error: "invalid_request" });
       const sign = signIns.get(refresh);
       if (!sign) return send(res, 400, { error: "invalid_grant" });
       if (clientId !== null && clientId !== sign.clientId) return send(res, 400, { error: "invalid_request" });
       const access = token();
-      sign.access.add(access);
-      renewedAt.push((options.now ?? Date.now)());
-      return send(res, 200, { access_token: access, expires_in: 1800, refresh_token: refresh, token_type: "Bearer" });
+      sign.access.set(access, now() + ACCESS_SECONDS * 1000);
+      renewedAt.push(now());
+      return send(res, 200, { access_token: access, expires_in: ACCESS_SECONDS, refresh_token: refresh, token_type: "Bearer" });
     }
     send(res, 400, { error: "unsupported_grant_type" });
   }
@@ -567,7 +589,8 @@ export function createFakeHomeAssistant(options: FakeHomeAssistantOptions = {}):
             if (!message) return;
             if (!signedIn) {
               const access = typeof message.access_token === "string" ? message.access_token : "";
-              if (message.type === "auth" && accessOf(access) !== null) {
+              if (message.type === "auth") asked.push({ at: now(), with: "access token" });
+              if (message.type === "auth" && accessGood(access)) {
                 signedIn = true;
                 open.set(ws, access);
                 ws.send(JSON.stringify({ type: "auth_ok", ha_version: version }));
@@ -613,11 +636,12 @@ export function createFakeHomeAssistant(options: FakeHomeAssistantOptions = {}):
       snapshots.clear();
       fanSnapshots.clear();
     },
-    signIns: () => [...signIns].map(([refresh, s]) => ({ clientId: s.clientId, refresh, access: [...s.access] })),
+    signIns: () => [...signIns].map(([refresh, s]) => ({ clientId: s.clientId, refresh, access: [...s.access.keys()] })),
     endSignIns() {
       for (const refresh of [...signIns.keys()]) endSignIn(refresh);
     },
     renewedAt: () => [...renewedAt],
+    asked: () => asked.map((a) => ({ ...a })),
     authorizeAsked: () => [...authorizeAsked],
     sessions: () => open.size,
     calls: () => calls.map((c) => ({ ...c })),

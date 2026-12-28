@@ -15,6 +15,7 @@ import {
   type LookPlace,
   type LookType,
   type OwnTheme,
+  type SavedLook,
   type ThemeExportKind,
   type ThemeHtmlChange,
 } from "@showsteward/protocol";
@@ -447,6 +448,9 @@ describe("HTML in a theme's file (S-O51 to S-O55)", () => {
           `${name} in a ${kind}`,
         ).toEqual(["problems", "ready"]);
         await expect(two.themes.import(file, "keep-both", [seen.looks![0]!.hash!]), name).rejects.toThrow("can't be used as it is");
+        const { theme: added, leftOut } = await two.themes.import(file, "keep-both", [seen.looks![1]!.hash!]);
+        expect([Object.keys(added.looks ?? {}), leftOut], name).toEqual([["latest-follower"], ["Tape measure"]]);
+        expect(await two.themes.undoImport(added.id), name).toEqual({ ok: true });
       }
       one.files.leaving = leaving;
     }
@@ -465,13 +469,24 @@ describe("HTML in a theme's file (S-O51 to S-O55)", () => {
     const pc = await computer("one");
     const theme = await pc.themeWith("Photocopy Punk", { goal: await meter(pc) });
     const goal = theme.looks.goal!;
-    await pc.settings.update(widgetLooksArea, ({ looks }) => ({ looks: looks.map((l) => ({ ...l, held: true })) }));
-    expect((await pc.themes.exportCheck(theme.id)).looks).toMatchObject([{ why: expect.stringContaining("waiting for you") as unknown }]);
-    expect(await pc.themes.export(theme.id, path.join(dir, "x.showsteward-theme"), { looks: [goal] })).toMatchObject({
-      saved: false,
-      title: "Goal bar can't go with it",
-    });
-    expect(await pc.files.exportFile(goal, path.join(dir, "x.showsteward-look"), false)).toMatchObject({ saved: false });
+    const [saved] = pc.settings.get(widgetLooksArea).looks;
+    const version = saved!.versions.at(-1)!;
+    const stopped = { hash: version.hash, at: version.at, fps: 12, smooth: 60, counts: [12, 60] };
+    const cases: [string, Partial<SavedLook>][] = [
+      ["waiting for you", { held: true }],
+      ["it was slowing your stream", { stopped }],
+      ["it stopped answering", { stopped: { ...stopped, why: "stuck" } }],
+      ["doesn't pass the checks", { versions: [{ ...version, html: "<b>{name}</b>\n<script>ran = 1</script>" }] }],
+    ];
+    for (const [why, change] of cases) {
+      await pc.settings.update(widgetLooksArea, () => ({ looks: [{ ...saved!, ...change }] }));
+      expect((await pc.themes.exportCheck(theme.id)).looks, why).toMatchObject([{ why: expect.stringContaining(why) as unknown }]);
+      expect(await pc.themes.export(theme.id, path.join(dir, "x.showsteward-theme"), { looks: [goal] }), why).toMatchObject({
+        saved: false,
+        title: "Goal bar can't go with it",
+      });
+      expect(await pc.files.exportFile(goal, path.join(dir, "x.showsteward-look"), false), why).toMatchObject({ saved: false });
+    }
     expect(await readdir(dir)).toEqual(["one"]);
   });
 

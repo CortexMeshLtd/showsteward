@@ -176,6 +176,14 @@ describe("the state feed", () => {
     expect(closes).toEqual([4001]);
     close();
     expect(closedWith).toBeUndefined();
+
+    // Closed from this end while it is open: nothing that still comes is passed on.
+    const closeOpen = client.feed({ onEvent: (e) => events.push(e.type), onClose: (code) => closes.push(code) });
+    closeOpen();
+    expect(closedWith).toBe(1000);
+    socket.onmessage!({ data: JSON.stringify({ type: "state", state: sampleState }) });
+    socket.onclose!({ code: 1000, reason: "done" });
+    expect([events, closes]).toEqual([["hello", "state"], [4001]]);
   });
 
   it("reads feed messages, and ignores what it doesn't know", () => {

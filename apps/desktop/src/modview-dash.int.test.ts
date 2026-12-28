@@ -105,10 +105,12 @@ describe("the mod view on the dashboard", () => {
     await parts("show", "modview");
     await parts("topic", "modView.state", state({}));
     await expect(page.locator("#mods-here-button").count()).resolves.toBe(0);
+    // From now, not from when this file was loaded: the page has been built since.
+    const now = Date.now();
     const here = [
-      { ...MOD, level: "trusted", device: "phone", since: NOW - 48 * 60_000 },
-      { ...MOD, level: "trusted", device: "computer", since: NOW - 5 * 60_000 },
-      { ...ROOK, level: "helper", device: "computer", since: NOW - 12 * 60_000 },
+      { ...MOD, level: "trusted", device: "phone", since: now - 48 * 60_000 },
+      { ...MOD, level: "trusted", device: "computer", since: now - 5 * 60_000 },
+      { ...ROOK, level: "helper", device: "computer", since: now - 12 * 60_000 },
     ];
     await parts("topic", "modView.state", state({ here }));
     const chip = page.locator("#mods-here-button");
@@ -216,9 +218,15 @@ describe("the mod view on the dashboard", () => {
     await dialog.getByRole("button", { name: "Use Rookwood's" }).click();
     await expect.poll(() => calls("modView.answerClash")).toEqual([{ clashId: clash.id, answer: "theirs" }]);
     await dialog.waitFor({ state: "detached" });
-    // Asked already: not asked again.
-    await parts("topic", "modView.state", state({ clashes: [{ ...clash, asked: true }] }));
-    await expect(page.getByRole("dialog").count()).resolves.toBe(0);
+    // One asked already, in another window: not asked again here. The chip shows that the page has drawn this state.
+    const other = { ...clash, id: "00000000-0000-4000-8000-000000000002" };
+    const here = [{ ...MOD, level: "trusted", device: "phone", since: NOW }];
+    await parts("topic", "modView.state", state({ here, clashes: [{ ...other, asked: true }] }));
+    await page.locator("#mods-here-button").waitFor();
+    await expect(page.locator(".mvd-clash").count()).resolves.toBe(0);
+    // The same one not asked yet is.
+    await parts("topic", "modView.state", state({ here, clashes: [other] }));
+    await dialog.waitFor();
     expect(broken).toEqual([]);
   });
 

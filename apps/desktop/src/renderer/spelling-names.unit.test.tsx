@@ -58,6 +58,7 @@ describe("a name in English (United States)", () => {
   });
 
   it("stays as written in a row", () => {
+    const goal = { id: "g", type: "goal", props: { source: "followers" } };
     const lines = [
       postsTo(only({ hook: { name: `${NAME} "colour"`, ending: "ab12" } })),
       bridgeTitle(NAME),
@@ -75,11 +76,10 @@ describe("a name in English (United States)", () => {
           ],
         }),
         "a",
-        only({ id: "g", type: "goal", props: {} }),
-        only(new Map()),
+        only(goal),
+        only(new Map([["b", [goal]]])),
       ),
-    ].filter(Boolean);
-    expect(lines.length).toBeGreaterThanOrEqual(8);
+    ];
     for (const line of lines) {
       expect(line).toContain(NAME);
       expect(html(<SettingRow title="Row" text={<>{line}</>} />).replaceAll("&quot;", '"')).toContain(line);

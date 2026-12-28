@@ -83,9 +83,15 @@ describe("the hotkey host", () => {
     push(base);
     push({ ...base, capturing: true });
     expect(registrar.registered()).toEqual([]);
-    expect(sent.filter((s) => s.method === "hotkeys.report")).toHaveLength(1);
+    const reports = () => sent.filter((s) => s.method === "hotkeys.report").map((s) => s.params);
+    expect(reports()).toHaveLength(1);
+    // The window has its keys: the hotkeys are back, and reported (the media keys were switched off meanwhile).
     push({ ...base, mediaKeys: false });
-    expect(registrar.registered()).not.toContain("MediaPlayPause");
+    const keys = rows.flatMap((row) => row.keys ?? []);
+    expect(keys).toContain("Ctrl+Alt+P");
+    expect(registrar.registered()).toEqual(keys);
+    expect(reports()).toHaveLength(2);
+    expect(reports()[1]).toEqual({ pid: 42, available: true, results: keys.map((k) => ({ keys: k, ok: true })) });
   });
 
   it("counts a held shortcut as one press, keeps the volume going, and still takes quick presses", () => {

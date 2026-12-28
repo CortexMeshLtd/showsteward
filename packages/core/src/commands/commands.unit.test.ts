@@ -233,6 +233,7 @@ describe("timed messages", () => {
     say(ann, "hello");
     say(viewer("Bot"), "beep", { fromShowSteward: true }); // does not count
     await time.advance(10 * MIN); // one line: nothing
+    expect(sent).toEqual([]);
     say(ann, "still here");
     await time.advance(10 * MIN); // two lines since start: first message
     await time.advance(10 * MIN); // quiet since that post: nothing

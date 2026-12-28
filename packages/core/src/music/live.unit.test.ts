@@ -34,9 +34,12 @@ describe("music while live: what is labelled Do not stream", () => {
     expect(h.events.filter((e) => e.type === "track-passed")).toHaveLength(2);
 
     h.music.setLive(false);
-    await h.finish(listen);
-    await h.finish(listen);
-    expect([h.nowId(), ...h.queueIds()]).toContain("own");
+    const after: (string | null)[] = [];
+    for (let i = 0; i < 2; i++) {
+      await h.finish(listen);
+      after.push(h.nowId());
+    }
+    expect(after).toContain("own");
 
     // Carrying on through the library leaves it out too, and says why when nothing else is left.
     const l = await createHarness({ music: { shuffle: false, afterQueue: "library" } });
@@ -369,11 +372,15 @@ describe("music: when the stream starts and ends", () => {
     await settle();
     expect(h.music.state().nowPlaying).toMatchObject({ status: "playing", track: { id: "a" } });
     // An hour later it is a new stream: the playlist again, from its start.
+    await h.music.next();
+    await settle();
+    expect(h.nowId()).toBe("b");
     live.obsStopped();
     await h.time.advance(60 * 60_000);
     live.twitchStarted({ late: false });
     await settle();
-    expect(h.nowId()).toBe("a");
+    expect(h.music.state().nowPlaying).toMatchObject({ status: "playing", track: { id: "a" }, positionSec: 0 });
+    expect(h.queueIds()).toEqual(["own", "b"]);
     expect(live.problem()).toBeNull();
   });
 

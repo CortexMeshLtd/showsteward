@@ -155,6 +155,8 @@ describe("who chats (D-48, S-46)", () => {
 
     // Not kept: tests, the pretend audience, ShowSteward's own lines, the streamer and chat bots. A real viewer while a rehearsal runs is (REH4-3).
     world.stream = now(app);
+    app.say("Owl_of_Moss", "good evening", { id: "id-mossy_owl" });
+    expect(app.regulars.person("id-mossy_owl").person?.streams).toBe(3);
     app.say("tester", "x", { test: true });
     app.say("pretend", "x", { rehearsal: true });
     world.rehearsing = true;
@@ -1009,10 +1011,20 @@ describe("the fifth review's faults stay fixed (VIEW5)", () => {
     const stopWatching = app.regulars.start();
     world.stream = now(app);
     await app.time.advance(60_000);
-    const began = performance.now();
-    await app.time.advance(5 * 60_000);
-    // The old way scanned all 20,000 for each of the 10,000: 200 million steps, seconds of a stalled Core.
-    expect(performance.now() - began).toBeLessThan(1500);
+    // How often a full book is gone through. The old way did it for each of the 10,000: 200 million steps, seconds of a stalled Core.
+    let scans = 0;
+    const values = Reflect.get(Map.prototype, "values") as (this: Map<unknown, unknown>) => MapIterator<unknown>;
+    Map.prototype.values = function (this: Map<unknown, unknown>) {
+      if (this.size >= REGULARS_LIMITS.people - 1) scans++;
+      return values.call(this);
+    };
+    try {
+      await app.time.advance(5 * 60_000);
+    } finally {
+      Map.prototype.values = values;
+    }
+    expect(scans).toBeGreaterThan(0);
+    expect(scans).toBeLessThan(50);
     const here = (id: string): boolean => app.regulars.person(id).person !== null;
     expect([here("new0"), here("new9999"), here("regular"), here("noted"), here("once0"), here("once9999"), here("once10000")]).toEqual([
       true,

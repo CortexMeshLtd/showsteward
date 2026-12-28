@@ -35,6 +35,14 @@ const testConnectionDir = join(tmpdir(), "showsteward-test-connection");
 
 const repoRoot = fileURLToPath(new URL(".", import.meta.url));
 
+/** For every project: each reads its own settings, and none of the root's. */
+const everywhere = {
+  // A test.only left in would skip the rest of its file and still pass. To try one test alone: `pnpm test <file> -t "<its name>"`.
+  allowOnly: false,
+  // How long vi.waitFor waits on GitHub's computers when it isn't told.
+  setupFiles: process.env.CI ? [`${repoRoot}tools/check/ci-waits.mjs`] : [],
+};
+
 // Tests import workspace packages from source, so no build is needed before testing.
 // Subpath exports come first: a string alias also matches "<find>/anything".
 const alias = [
@@ -64,6 +72,7 @@ export default defineConfig(({ mode }) => {
     // React components (.tsx): the automatic JSX runtime, as the window's bundle uses.
     oxc: { jsx: { runtime: "automatic" as const } },
     test: {
+      ...everywhere,
       name,
       root: dir,
       include: [`src/**/*.${kind}.test.{ts,tsx}`],
@@ -82,6 +91,10 @@ export default defineConfig(({ mode }) => {
       ...own,
     },
   });
+  /** Our tools' own tests. One line each below: tools/release/public-copy.mjs takes two of them out by it. */
+  const tools = (name: string, root: string, end: "mjs" | "ts") => ({
+    test: { ...everywhere, name, root, include: [`*.${kind}.test.${end}`], environment: "node", testTimeout: timeouts[kind] },
+  });
   return {
     test: {
       // Integration and end-to-end tests start Electron, the Core and Cloudflare's runtime: this stops what an earlier
@@ -94,9 +107,9 @@ export default defineConfig(({ mode }) => {
         ),
         ...(drawnApart ? [project("desktop-drawn", packages.desktop, { include: DRAWN, maxWorkers: 1, sequence: { groupOrder: 1 } })] : []),
         // The checks' own parts: the segment map, the records and the queue.
-        { test: { name: "check-tools", root: "tools/check", include: [`*.${kind}.test.mjs`], environment: "node", testTimeout: timeouts[kind] } },
+        tools("check-tools", "tools/check", "mjs"),
         // The test tools' own pure parts (which processes a run may stop).
-        { test: { name: "test-tools", root: "tests/plan/support", include: [`*.${kind}.test.ts`], environment: "node", testTimeout: timeouts[kind] } },
+        tools("test-tools", "tests/plan/support", "ts"),
       ],
     },
   };

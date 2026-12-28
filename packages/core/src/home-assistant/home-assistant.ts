@@ -13,7 +13,7 @@
  *   ShowSteward's website (site/home-assistant/), so it needs the internet for a sign-in. There is no other way in
  *   (decision record 63: no token route).
  * - The refresh token is kept in the secure store and nowhere else: not in settings, windows or logs. Access tokens
- *   live in memory for their 30 minutes. A new one is asked for at every connect and once a day while connected,
+ *   live in memory for their 30 minutes. A new one is asked for at a connect once that has run out, and once a day,
  *   which also keeps the sign-in from ending (it ends after 90 days unused). When Home Assistant says it has ended,
  *   nothing is tried again until the streamer signs in again.
  * - Disconnect asks Home Assistant to end the sign-in, then forgets it. "Change the address" always means

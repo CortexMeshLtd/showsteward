@@ -72,7 +72,8 @@ describe("S-21", () => {
   });
 
   it("says which plugin is connected and its version, and never whether one is installed", () => {
-    const now = Date.now();
+    // Midday: a second ago is never yesterday.
+    const now = new Date(2026, 11, 19, 12).getTime();
     const state = {
       localApps: [
         { id: "stream-deck", version: "0.2.0.0", connected: false, lastSeenAt: now - 1000, devices: [] },

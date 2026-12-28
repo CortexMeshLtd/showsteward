@@ -52,7 +52,7 @@ describe("overlay page reloads itself when the Core serves a newer page build", 
     p.hello("bbbb2222");
     expect(p.reloads).toEqual([]);
     expect(p.reloader.waiting()).toBe(true);
-    p.reconnect("bbbb2222"); // the Core restarting again does not restart the wait
+    p.reconnect("bbbb2222");
     p.timers.advance(PAGE_RELOAD.checkEveryMs * 3);
     expect(p.reloads).toEqual([]);
     p.setBusy(false);
@@ -70,7 +70,10 @@ describe("overlay page reloads itself when the Core serves a newer page build", 
     const held = page("aaaa1111");
     held.setBusy(true);
     held.hello("bbbb2222");
-    held.timers.advance(PAGE_RELOAD.maxWaitMs - 1);
+    const capAt = held.timers.now() + PAGE_RELOAD.maxWaitMs;
+    held.timers.advance(PAGE_RELOAD.maxWaitMs / 2);
+    held.reconnect("bbbb2222"); // the Core restarting again does not restart the wait
+    held.timers.advance(capAt - 1 - held.timers.now());
     expect(held.reloads).toEqual([]);
     held.timers.advance(PAGE_RELOAD.checkEveryMs);
     expect(held.reloads).toHaveLength(1);

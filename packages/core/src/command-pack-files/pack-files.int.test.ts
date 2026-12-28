@@ -72,6 +72,7 @@ const STAND_INS = [
   "chat.send",
   "discord.post",
   "obs.switch-scene",
+  "obs.set-file",
   "points.take",
 ];
 
@@ -409,11 +410,7 @@ describe("command pack files", () => {
         ),
         /!hi, does more than ShowSteward can list/,
       ],
-      [
-        "a file path for OBS",
-        handMade(list([reply("hi", { steps: [act("obs.set-file", { source: "x", file: "C:\\secret.png" })] })])),
-        /does not have|another computer/,
-      ],
+      ["a file path for OBS", handMade(list([reply("hi", { steps: [act("obs.set-file", { source: "x", file: "C:\\secret.png" })] })])), PACK_REFUSALS.filePath],
       ["an animation not inside", handMade(list([reply("hi", { steps: [act("overlay.animation", { animation: "not-here" })] })])), PACK_REFUSALS.noAnimation],
       [
         "a file not inside",

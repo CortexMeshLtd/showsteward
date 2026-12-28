@@ -3,9 +3,10 @@
  * with the SHA-256 challenge, Identified, requests, batches, events, close codes), and fake time
  * (a clock plus a Schedule that follows it). No network.
  */
+import { createHash } from "node:crypto";
 import type { Clock, Schedule } from "../ports/index.js";
 import type { ObsData } from "./client.js";
-import { authenticationString, CloseCode, EventSubscription, OpCode } from "./protocol.js";
+import { CloseCode, EventSubscription, OpCode } from "./protocol.js";
 import type { ObsSocketFactory, SocketHandlers } from "./socket.js";
 
 export interface FakeScene {
@@ -13,6 +14,8 @@ export interface FakeScene {
   uuid: string;
   /** Bottom of the scene first: index 0 is the bottom item, the last is on top. */
   items: { sceneItemId: number; sourceName: string; sourceUuid: string; enabled: boolean; locked?: boolean; transform?: ObsData }[];
+  /** The scene's own filters. */
+  filters?: FakeFilter[];
 }
 
 export interface FakeInput {
@@ -215,6 +218,9 @@ export interface FakeObs {
 
 const SALT = "fake-salt-value";
 const CHALLENGE = "fake-challenge-value";
+const sha256Base64 = (text: string): string => createHash("sha256").update(text, "utf8").digest("base64");
+/** What OBS wants to hear, worked out here from obs-websocket's document and not with the app's own sum, so a mistake in that is refused. */
+const rightAnswer = (password: string): string => sha256Base64(sha256Base64(password + SALT) + CHALLENGE);
 /** OBS's global audio sources (Settings, Audio): no scene owns them. */
 const GLOBAL_AUDIO: ReadonlySet<string> = new Set(["Mic/Aux", "Desktop Audio"]);
 
@@ -245,6 +251,9 @@ const EVENT_CATEGORY: Record<string, number> = {
   InputAudioTracksChanged: EventSubscription.Inputs,
   InputAudioSyncOffsetChanged: EventSubscription.Inputs,
   SourceFilterEnableStateChanged: EventSubscription.Filters,
+  SourceFilterCreated: EventSubscription.Filters,
+  SourceFilterRemoved: EventSubscription.Filters,
+  SourceFilterNameChanged: EventSubscription.Filters,
 };
 
 type Answer = { ok: true; data?: ObsData } | { ok: false; code: number; comment: string };
@@ -955,8 +964,12 @@ export function createFakeObs(): FakeObs {
       case "GetLastReplayBufferReplay":
         if (!fake.replayBuffer.active) return { ok: false, code: 501, comment: "The replay buffer is not active." };
         return { ok: true, data: { savedReplayPath: fake.replayBuffer.lastPath ?? "" } };
+      case "GetGroupList":
+        return { ok: true, data: { groups: fake.groups.map((g) => g.name) } };
       case "GetSourceFilterList": {
-        const input = fake.inputs.find((i) => (typeof d.sourceUuid === "string" ? i.uuid === d.sourceUuid : i.name === d.sourceName));
+        const input = [...fake.inputs, ...fake.scenes, ...fake.groups].find((i) =>
+          typeof d.sourceUuid === "string" ? i.uuid === d.sourceUuid : i.name === d.sourceName,
+        );
         if (!input) return notFound("source");
         return {
           ok: true,
@@ -977,10 +990,13 @@ export function createFakeObs(): FakeObs {
         const name = String(d.filterName);
         if ((input.filters ?? []).some((f) => f.name === name)) return { ok: false, code: 601, comment: "A filter already exists by that name." };
         (input.filters ??= []).push({ name, kind: String(d.filterKind), enabled: true, settings: { ...((d.filterSettings as ObsData | undefined) ?? {}) } });
+        broadcast("SourceFilterCreated", { sourceName: input.name, filterName: name, filterKind: String(d.filterKind), filterIndex: input.filters.length - 1 });
         return { ok: true };
       }
       case "SetSourceFilterEnabled": {
-        const input = fake.inputs.find((i) => (typeof d.sourceUuid === "string" ? i.uuid === d.sourceUuid : i.name === d.sourceName));
+        const input = [...fake.inputs, ...fake.scenes, ...fake.groups].find((i) =>
+          typeof d.sourceUuid === "string" ? i.uuid === d.sourceUuid : i.name === d.sourceName,
+        );
         const filter = input?.filters?.find((f) => f.name === d.filterName);
         if (!input || !filter) return notFound(input ? "filter" : "source");
         filter.enabled = d.filterEnabled === true;
@@ -1096,7 +1112,7 @@ export function createFakeObs(): FakeObs {
     if (op === OpCode.Identify) {
       if (client.identified) return closeClient(client, CloseCode.AlreadyIdentified, "");
       if (d.rpcVersion !== 1) return closeClient(client, CloseCode.UnsupportedRpcVersion, "");
-      if (fake.password !== null && d.authentication !== authenticationString(fake.password, SALT, CHALLENGE)) {
+      if (fake.password !== null && d.authentication !== rightAnswer(fake.password)) {
         return closeClient(client, CloseCode.AuthenticationFailed, "Authentication failed.");
       }
       client.identified = true;

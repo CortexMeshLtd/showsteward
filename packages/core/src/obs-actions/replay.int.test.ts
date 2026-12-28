@@ -3,7 +3,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { REPLAY_FEED_EVENTS, type ReplayPlayPayload, type StreamEvent } from "@showsteward/protocol";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createActionRegistry, parseActionNode, startRun } from "../engine/index.js";
 import { createObs, obsArea } from "../obs/index.js";
 import { createFakeObs, createFakeTime } from "../obs/testing.js";
@@ -64,10 +64,13 @@ describe("a replay that does not play, or is stopped", () => {
     let probed: ReplayProbe | null = { durationMs: 5_000, videoCodec: "hevc" };
     const page = { count: 1 };
     const published: StreamEvent[] = [];
+    /** How often it has asked for something to be sent, a page there or not. */
+    let sends = 0;
     const notes: string[] = [];
     const replays = createReplays({
       obs,
       publish: (e) => {
+        sends++;
         if (page.count > 0) published.push(e);
         return { ok: true, value: page.count };
       },
@@ -90,28 +93,22 @@ describe("a replay that does not play, or is stopped", () => {
           variables: {},
         },
       );
-    /** Lets the file checks (real disk) finish. */
-    const disk = async (): Promise<void> => {
-      for (let i = 0; i < 5; i++) {
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        await time.settle();
-      }
-    };
 
     expect((await run().done).failures[0]?.reason).toMatch(/^OBS recorded the replay as HEVC \(H\.265\) video, which the overlay can't play\./);
     expect(published).toEqual([]);
 
     probed = { durationMs: 5_000, videoCodec: "h264" };
     const cut = run();
-    await disk();
-    expect(published).toHaveLength(1);
+    // The file is checked on the real disk first.
+    await vi.waitFor(() => expect(published).toHaveLength(1), { timeout: 10_000 });
     cut.cancel();
     await cut.done;
     expect(notes.at(-1)).toBe("Replay stopped");
 
     page.count = 0; // OBS's overlay source is gone
+    const before = sends;
     const unseen = run();
-    await disk();
+    await vi.waitFor(() => expect(sends).toBeGreaterThan(before), { timeout: 10_000 });
     await time.advance(11_000);
     expect((await unseen.done).steps[0]?.note).toMatch(/^No overlay page was open in OBS\./);
     expect(notes.at(-1)).toBe("Replay saved but not played");
@@ -178,11 +175,7 @@ describe("instant replay through the overlay server (O-14)", () => {
         },
       );
       // OBS's ReplayBufferSaved arrives, then the file is checked on disk.
-      for (let i = 0; i < 20 && published.length === 0; i++) {
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        await time.settle();
-      }
-      expect(published.map((e) => e.type)).toEqual([REPLAY_FEED_EVENTS.play]);
+      await vi.waitFor(() => expect(published.map((e) => e.type)).toEqual([REPLAY_FEED_EVENTS.play]), { timeout: 10_000 });
       const payload = published[0]!.payload as ReplayPlayPayload;
       expect(payload).toMatchObject({ durationMs: 12_000, sound: false, test: false });
       expect(payload.asset).toMatch(/^replay-[0-9a-f-]{36}$/);

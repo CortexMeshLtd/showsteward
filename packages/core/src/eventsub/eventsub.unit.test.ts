@@ -271,9 +271,14 @@ describe("eventsub: what Twitch turns down", () => {
   });
 
   it("asks again, with growing waits, for one kind Twitch oddly refused, and says so in health until it works", async () => {
-    const { client, eventSub, time, signIn, creates } = await setup();
+    const { client, eventSub, time, signIn } = await setup();
     for (const status of [400, 403]) {
-      eventSub.refuse = (type) => (type === "channel.chat.message" ? { status, message: "something odd" } : null);
+      const asked: number[] = [];
+      eventSub.refuse = (type) => {
+        if (type !== "channel.chat.message") return null;
+        asked.push(time.clock.now().getTime());
+        return { status, message: "something odd" };
+      };
       if (status === 400) await signIn(streamer);
       else {
         eventSub.drop();
@@ -281,9 +286,8 @@ describe("eventsub: what Twitch turns down", () => {
       }
       expect(client.state()).toMatchObject({ state: "connected", skipped: [{ type: "channel.chat.message", feature: null }] });
       expect(client.health()).toMatchObject({ state: "degraded", reason: expect.stringContaining("1 kind can't be received") as unknown });
-      const before = creates();
       await time.advance(30_000 + 60_000 + 120_000);
-      expect(creates() - before).toBe(3);
+      expect(asked.slice(1).map((at, i) => at - asked[i]!)).toEqual([30_000, 60_000, 120_000]);
       eventSub.refuse = null;
       if (status === 400) await time.advance(5 * 60_000);
       else {

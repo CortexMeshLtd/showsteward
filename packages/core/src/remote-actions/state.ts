@@ -18,6 +18,7 @@ import {
   type MixerState,
   type PlayerWidget,
   type RemoteChoices,
+  type RemoteFilter,
   type RemoteState,
 } from "@showsteward/protocol";
 import type { Clock } from "../ports/index.js";
@@ -38,6 +39,8 @@ export interface RemoteStateDeps {
   overlay: () => { hiddenBy: "panic" | "rule" | null; order: string[]; widgets: { id: string; on: string[]; off: string[] }[] } | null;
   /** The mixer (decision 81); null where there is none. */
   mixer: () => MixerState | null;
+  /** OBS's filters, and whether each is on; empty until they have been read. */
+  filters: () => RemoteFilter[];
   clock: Clock;
 }
 
@@ -114,6 +117,7 @@ export async function collectRemoteState(deps: RemoteStateDeps): Promise<RemoteS
               .slice(0, 32)
               .map((m) => ({ name: m.name, muted: m.muted })),
             recording: obs.readings?.recording ?? false,
+            filters: deps.filters(),
           }
         : null,
     chat: modes

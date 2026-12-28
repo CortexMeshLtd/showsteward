@@ -97,20 +97,27 @@ describe("read aloud engines", () => {
   it("starts a new helper for the reading after one that got stuck, even while the old one is still ending", async () => {
     const started = { count: 0 };
     const spawnHelper = fakeHelper(started, []);
+    /** A real process takes a moment to go after it is killed: here, until the test says so. */
+    let end = (): void => undefined;
+    // Short for the one that gets no answer, and long for those that do.
+    let answerMs = 50;
     const engine = createWindowsEngine({
       tempDir: await tempDir(),
       logger: silentLogger,
-      answerMs: 400,
+      get answerMs() {
+        return answerMs;
+      },
       spawnHelper: () => {
         const helper = spawnHelper();
-        // A real process takes a moment to go after it is killed.
-        Object.assign(helper, { kill: () => setTimeout(() => helper.emit("exit", null), 600) });
+        Object.assign(helper, { kill: () => void (end = () => void helper.emit("exit", null)) });
         return helper;
       },
     });
     await expect(engine.speak("sapi:Microsoft Zira Desktop", "stuck", 1)).rejects.toThrow("took too long to answer");
+    answerMs = 60_000;
     expect((await engine.speak("sapi:Microsoft Zira Desktop", "next", 1)).sampleRate).toBe(24000);
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(started.count).toBe(2);
+    end();
     expect((await engine.speak("sapi:Microsoft Zira Desktop", "and the next", 1)).sampleRate).toBe(24000);
     expect(started.count).toBe(2);
     await engine.stop();

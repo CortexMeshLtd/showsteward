@@ -12,9 +12,11 @@ describe("S-M11 Now-playing display", () => {
     for (const canvas of [HD, { width: 1080, height: 1920 }]) {
       for (const corner of CORNERS) {
         const at = cornerPlace(corner, widget, canvas);
-        expect(at.x).toBeGreaterThanOrEqual(0);
-        expect(at.x + widget.width).toBeLessThanOrEqual(canvas.width);
-        expect(at.y + widget.height).toBeLessThanOrEqual(canvas.height);
+        const room = { left: at.x, right: canvas.width - at.x - widget.width, top: at.y, bottom: canvas.height - at.y - widget.height };
+        expect(Math.min(...Object.values(room))).toBeGreaterThanOrEqual(0);
+        const [edge, side] = corner.split("-") as ["top" | "bottom", "left" | "right"];
+        expect(room[side], `${corner}, from the ${side}`).toBeLessThanOrEqual(canvas.width * 0.025);
+        expect(room[edge], `${corner}, from the ${edge}`).toBeLessThanOrEqual(canvas.height * 0.05);
         expect(cornerOf({ ...widget, ...at }, canvas)).toBe(corner);
       }
     }

@@ -29,7 +29,8 @@ import {
   webNow,
 } from "./sources-format.js";
 
-const NOW = Date.UTC(2026, 11, 19, 20, 45);
+/** In this PC's own time, as the days in the words are. */
+const NOW = new Date(2026, 11, 19, 20, 45).getTime();
 const MINUTE = 60_000;
 type Library = PlexState["libraries"][number];
 const library = (change: Partial<Library>): Library => ({

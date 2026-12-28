@@ -320,24 +320,34 @@ describe("X-09: pausing, live and quitting", () => {
 });
 
 describe("stopping the Core for an install", () => {
-  it("asks it to quit and waits until its process has exited and its endpoint is closed", async () => {
+  /** How long it waits for a Core whose process has exited and whose endpoint has closed at these ticks. */
+  const ticksUntilGone = async (pid: number | null, exited: number, closed: number): Promise<number> => {
     let tick = 0;
     const steps: string[] = [];
     await stopCoreAndWait({
-      readPid: () => Promise.resolve(4242),
+      readPid: () => Promise.resolve(pid),
       requestQuit: () => {
         steps.push("quit");
         return Promise.reject(new Error("connection closed")); // the Core may drop the line as it goes
       },
-      isAlive: () => tick < 3,
-      isListening: () => Promise.resolve(tick < 2),
+      isAlive: () => tick < exited,
+      isListening: () => Promise.resolve(tick < closed),
       sleep: () => {
         tick += 1;
         return Promise.resolve();
       },
     });
     expect(steps).toEqual(["quit"]);
-    expect(tick).toBe(3);
+    return tick;
+  };
+
+  it("asks it to quit and waits until its process has exited and its endpoint is closed", async () => {
+    expect(await ticksUntilGone(4242, 3, 2)).toBe(3);
+    expect(await ticksUntilGone(4242, 2, 3)).toBe(3);
+  });
+
+  it("goes by the endpoint alone when the Core's process isn't known", async () => {
+    expect(await ticksUntilGone(null, 5, 2)).toBe(2);
   });
 
   it("gives up when the Core does not exit in time", async () => {

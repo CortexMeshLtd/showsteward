@@ -83,6 +83,7 @@ describe("EditorFooter", () => {
       />,
     );
     const order = ["Delete", "spacer", "Not saved to Twitch yet", "Cancel", "Save to Twitch"].map((word) => out.indexOf(word));
+    expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(out).toContain('class="editor-status small warn" role="status"');
     expect(out).toContain('class="foot editor-foot"');

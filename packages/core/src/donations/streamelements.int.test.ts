@@ -118,18 +118,38 @@ describe("StreamElements", () => {
     fake.tip(channel, { name: "After the move" });
     await h.until("the tip", () => h.received.length === 1, 10);
     expect(h.adapter.state().status).toBe("on");
+
+    fake.reconnectAll();
+    fake.forgetTokens();
+    await h.until("subscribed afresh", () => fake.subscribes().length === 4, 10);
+    expect(fake.subscribes().slice(2)).toMatchObject([
+      { topic: "channel.tips", answered: "ok" },
+      { topic: "channel.tips.moderation", answered: "ok" },
+    ]);
+    expect(fake.resumed).toBe(1);
+    fake.tip(channel, { name: "After the refusal" });
+    await h.until("the second tip", () => h.received.length === 2, 10);
+    expect(h.received[1]).toMatchObject({ donorName: "After the refusal" });
+    expect(h.adapter.state().status).toBe("on");
   });
 
   it("waits as Retry-After says when turned away with 429, keeps trying when the gateway is down, and says so", async () => {
     const { h, fake, channel } = await setup();
     await connect(h, channel.jwt);
     await h.until("both topics", () => fake.subscribes().length === 2, 10);
+    const opened = fake.connections;
     fake.busy = true;
+    // Longer than any of ShowSteward's own waits before the first few tries.
+    fake.busySeconds = 60;
     fake.dropAll();
+    await h.until("turned away", () => fake.connections > opened, 100);
+    const turnedAwayAt = h.time.clock.now().getTime();
     await h.until("busy", () => h.adapter.state().status === "trouble", 500);
     expect(h.adapter.state().problem).toBe("StreamElements asked ShowSteward to wait before connecting again. It carries on by itself.");
     fake.busy = false;
     fake.draining = true;
+    await h.until("the next try", () => fake.connections > opened + 1, 500);
+    expect(h.time.clock.now().getTime() - turnedAwayAt).toBeGreaterThanOrEqual(60_000);
     await h.until("down", () => /^ShowSteward can't reach StreamElements just now\./.test(h.adapter.state().problem ?? ""), 500);
     fake.draining = false;
     await h.until("back", () => h.adapter.state().status === "on", 1_000);

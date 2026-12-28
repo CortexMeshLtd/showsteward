@@ -106,6 +106,9 @@ describe("DonorDrive", () => {
     expect(h.received).toHaveLength(0);
     late.listed = true;
     await h.until("the late one", () => h.received.length === 1, 1_000);
+    await h.sleep(2 * 3_600_000);
+    fake.donate(page, { name: "Last one seen" });
+    await h.until("the last one", () => h.received.length === 2, 1_000);
     await h.pass(60_000);
     await h.close();
     await h.time.advance(2 * 3_600_000);
@@ -113,6 +116,8 @@ describe("DonorDrive", () => {
     await h.time.advance(60_000);
     await h.open();
     await h.until("what came while closed", () => h.received.some((d) => d.donorName === "While closed"), 1_000);
+    // The hour before the last one seen is looked at again, in case one was listed late; donations.ts drops the repeat.
+    expect(h.received.map((d) => d.donorName)).toEqual(["Late in the list", "Last one seen", "Last one seen", "While closed"]);
     gentle(fake);
   });
 

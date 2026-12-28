@@ -4,12 +4,13 @@
  * runner, the real settings store and the in-memory password store. Nothing outside this computer.
  */
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createActionRegistry, parseActionNode, startRun, type ActionDefinition, type RunReport } from "../engine/index.js";
 import { createFakeTime } from "../obs/testing.js";
 import { silentLogger } from "../ports/index.js";
@@ -36,6 +37,8 @@ let base = "";
 let other = "";
 let otherServer: Server;
 const otherSeen: Seen[] = [];
+/** The connection to /endless has been closed, which only the other end does. */
+let endlessClosed = false;
 
 function handler(log: Seen[], route: (req: IncomingMessage, res: ServerResponse, body: string) => void) {
   return (req: IncomingMessage, res: ServerResponse): void => {
@@ -57,6 +60,10 @@ beforeAll(async () => {
       if (url.startsWith("/echo")) return void res.writeHead(200, { "content-type": "application/json" }).end(body);
       if (url.startsWith("/missing")) return void res.writeHead(404).end("no such board");
       if (url.startsWith("/long")) return void res.writeHead(200).end("x".repeat(400_000));
+      if (url.startsWith("/endless")) {
+        res.on("close", () => (endlessClosed = true));
+        return void res.writeHead(200).write("x".repeat(300 * 1024));
+      }
       if (url.startsWith("/slow")) return void setTimeout(() => res.writeHead(200).end("late"), 3_000);
       if (url.startsWith("/to-file")) return void res.writeHead(302, { location: "file:///C:/Windows/win.ini" }).end();
       if (url.startsWith("/to-other")) return void res.writeHead(307, { location: `${other}/landed` }).end();
@@ -255,6 +262,10 @@ describe("Web request", () => {
     expect(said[0]).toBe("x".repeat(500));
     const tested = await module.test("web.request", { method: "GET", url: `${base}/long` }, {});
     expect(tested).toMatchObject({ ok: true, words: "200 OK", reply: "x".repeat(500) });
+    // One that never ends is let go of once that much has come.
+    const endless = await module.test("web.request", { method: "GET", url: `${base}/endless`, timeoutSeconds: 4 }, {});
+    expect(endless).toMatchObject({ ok: true, words: "200 OK", reply: "x".repeat(500) });
+    await vi.waitFor(() => expect(endlessClosed).toBe(true));
   });
 
   it("gives up after its own time, with the reason", async () => {
@@ -460,18 +471,28 @@ describe("Run a program", () => {
 
   it("carries on at once when asked, and a Core given no starter runs nothing", async () => {
     const { module } = await setup();
-    await module.allow({ path: process.execPath, args: `"${script}" --quick`, startIn: null });
-    expect(await module.test("program.run", { program: process.execPath, args: `"${script}" --quick`, wait: false }, {})).toMatchObject({
+    // Stays open until it is told to end, as a light show does; by itself after 10 seconds, however this test goes.
+    const staysOpen = path.join(dir, "stays open.js");
+    const [end, ended] = [path.join(dir, "end"), path.join(dir, "ended")];
+    await writeFile(
+      staysOpen,
+      `const fs = require("fs"); const since = Date.now(); setInterval(() => { if (!fs.existsSync(${JSON.stringify(end)}) && Date.now() - since < 10_000) return; fs.writeFileSync(${JSON.stringify(ended)}, ""); process.exit(0); }, 20);`,
+    );
+    await module.allow({ path: process.execPath, args: `"${staysOpen}"`, startIn: null });
+    expect(await module.test("program.run", { program: process.execPath, args: `"${staysOpen}"`, wait: false }, {})).toMatchObject({
       ok: true,
       words: "Started",
     });
+    expect(existsSync(ended)).toBe(false);
+    await writeFile(end, "");
+    await vi.waitFor(() => expect(existsSync(ended)).toBe(true), 10_000);
     const none = await setup({ programs: false });
     await none.module.allow({ path: process.execPath, args: `"${script}"`, startIn: null });
     expect(await none.module.test("program.run", { program: process.execPath, args: `"${script}"` }, {})).toMatchObject({
       ok: false,
       words: "Running programs is switched off in this copy of ShowSteward.",
     });
-  });
+  }, 20_000);
 });
 
 // ---------- the fifth review ----------

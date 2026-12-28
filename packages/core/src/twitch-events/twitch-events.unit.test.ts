@@ -4,13 +4,13 @@
  * produces the same result": V1_CASES lists each alert V1's twitch.js raised (title, name, detail
  * as V1 showed them) next to the ShowSteward alert events expected for the same notifications.
  */
-import type { StreamEvent } from "@showsteward/protocol";
+import { eventCatalogue, type StreamEvent } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { createEventBus } from "../engine/index.js";
 import type { TwitchNotification } from "../eventsub/index.js";
 import type { Logger } from "../ports/index.js";
 import { createFakeTime } from "../twitch-fake/index.js";
-import { notification, person, raw, testCatalogue, type Raw } from "./fixtures.js";
+import { notification, person, raw, type Raw } from "./fixtures.js";
 import { GIFT_MATCH_WINDOW_MS, SINGLE_GIFT_WAIT_MS } from "./gifts.js";
 import { createTwitchEvents, FAILURE_WINDOW_MS } from "./twitch-events.js";
 
@@ -35,7 +35,7 @@ function setup(filterChat?: Parameters<typeof createTwitchEvents>[0]["filterChat
   const lines: string[] = [];
   const signedIn = { id: "100" };
   const logger = recordingLogger(lines);
-  const bus = createEventBus({ clock: time.clock, logger, catalogue: testCatalogue });
+  const bus = createEventBus({ clock: time.clock, logger, catalogue: eventCatalogue });
   const events: StreamEvent[] = [];
   bus.subscribe((event) => void events.push(event));
   const twitchEvents = createTwitchEvents({ eventSub, bus, clock: time.clock, logger, schedule: time.schedule, channelUserId: () => signedIn.id, filterChat });

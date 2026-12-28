@@ -386,16 +386,20 @@ describe("the connection", () => {
       if (!sockets.last().closed) sockets.last().drop();
     }
     expect(silences).toBe(1);
+    expect(links).toEqual(["ws://a"]);
     timers.advance(5_000);
     greet();
     sockets.last().drop(MUSIC_CLOSE.replaced);
     expect(silences).toBe(2);
+    expect(links).toEqual(["ws://a", null]);
     timers.advance(10_000);
     sockets.last().receive({ kind: "hello", protocolVersion: PROTOCOL_VERSION, pageBuild: null });
     expect(sockets.last().sent).toEqual([{ kind: "ready", protocolVersion: PROTOCOL_VERSION, client: "stream", page: "p1", standBy: true }]);
     sockets.last().receive({ kind: "command", command: { type: "role", leader: true } });
+    sockets.last().receive({ kind: "mixer", link: { url: "ws://a" } });
     sockets.last().drop(1001);
     expect(silences).toBe(3);
+    expect(links).toEqual(["ws://a", null, "ws://a", null]);
   });
 });
 

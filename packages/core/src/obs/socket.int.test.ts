@@ -4,8 +4,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
 import { systemSchedule } from "../ports/index.js";
 import { connectObs, ObsConnectError } from "./client.js";
-import { authenticationString, SUBPROTOCOL } from "./protocol.js";
+import { SUBPROTOCOL } from "./protocol.js";
 import { createWsSocketFactory } from "./socket.js";
+
+/** The answer to the password "pw" with the salt "abc" and the challenge "xyz", worked out apart from the app. */
+const RIGHT_ANSWER = "kPPB6ygZX6j/LzSwyKFzE55IjFZGAp9BC44WmPEBU1Y=";
 
 /** A loopback stand-in for OBS: the real `ws` adapter against real sockets, no OBS. */
 const cleanups: (() => Promise<void>)[] = [];
@@ -49,7 +52,7 @@ describe("obs socket over ws", () => {
       socket.on("message", (raw) => {
         const { op, d } = JSON.parse((raw as Buffer).toString("utf8")) as { op: number; d: Record<string, unknown> };
         if (op === 1) {
-          if (d.authentication !== authenticationString("pw", "abc", "xyz")) socket.close(4009, "Authentication failed.");
+          if (d.authentication !== RIGHT_ANSWER) socket.close(4009, "Authentication failed.");
           else socket.send(JSON.stringify({ op: 2, d: { negotiatedRpcVersion: 1 } }));
         } else if (op === 6) {
           socket.send(

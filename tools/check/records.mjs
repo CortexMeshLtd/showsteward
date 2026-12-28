@@ -12,6 +12,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, wri
 import path from "node:path";
 import process from "node:process";
 import { contents, git, repo, sharedDir, treeName } from "./repo.mjs";
+import { madeOf, RUST } from "./rust.mjs";
 import { COVERAGE_SPEC, isTest, placeOf, segmentsOfSpec } from "./segments.mjs";
 
 /** The documents, which no check but 00-coverage (the test plan) and docs:check reads. Licences, notices and SOURCES.md are in the app, so they are not among them. */
@@ -23,7 +24,7 @@ const planOwn = (file) => /^tests\/plan\/(?:specs|safety|audit|website)\//.test(
 /** What the app and every test's set-up are made of. */
 const app = (file) => code(file) && !isTest(file) && !planOwn(file);
 
-/** Which files each check could read. A plan group's name is `plan/<spec>`, an integration test's `int/<file>`. */
+/** Which files each check could read. A plan group's name is `plan/<spec>`, an integration test's `int/<file>`, a Rust program's `rust/<folder>`. */
 export const INPUTS = {
   types: code,
   lint: code,
@@ -40,6 +41,7 @@ export function inputsOf(check) {
   const [kind, ...rest] = check.split("/");
   const name = rest.join("/");
   if (kind === "int") return (file) => app(file) || file === name;
+  if (kind === "rust" && Object.hasOwn(RUST, name)) return (file) => madeOf(name, file);
   if (kind === "plan" && name === COVERAGE_SPEC) return (file) => app(file) || planOwn(file) || /^docs\/v2\/plan\//.test(file);
   if (kind === "plan") return (file) => app(file) || file === `tests/plan/specs/${name}`;
   throw new Error(`no such check: ${check}`);

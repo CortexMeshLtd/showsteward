@@ -244,7 +244,7 @@ describe("the raid in progress and the raids sent", () => {
   });
 
   it("Cancel raid ends it as cancelled; Twitch's 404 afterwards ends a stale one; a pretend raid changes nothing", async () => {
-    const { raids, went, time } = await setup();
+    const { raids, went, time, fake } = await setup();
     await raids.startRaid({ channel: "tinkertilly" });
     went({ id: "3001", login: "tinkertilly", name: "Tinkertilly" }, 50, true);
     await time.settle();
@@ -252,6 +252,16 @@ describe("the raid in progress and the raids sent", () => {
     expect(await raids.cancel()).toBeNull();
     expect(raids.state()).toMatchObject({ raid: null, history: [{ to: { login: "tinkertilly" }, viewers: null, outcome: "cancelled" }] });
     await expect(raids.cancel()).rejects.toThrow("There is no raid waiting to be cancelled.");
+    // One that has gone on Twitch without ShowSteward hearing.
+    await raids.startRaid({ channel: "blockbybea" });
+    fake.go();
+    expect(raids.state().raid?.to.login).toBe("blockbybea");
+    await expect(raids.cancel()).rejects.toThrow("There is no raid waiting to be cancelled.");
+    expect(raids.state().raid).toBeNull();
+    expect(raids.state().history.map((h) => [h.to.login, h.outcome])).toEqual([
+      ["blockbybea", "unknown"],
+      ["tinkertilly", "cancelled"],
+    ]);
     await expect(raids.startRaid({ channel: "comedymonkey" })).rejects.toThrow("You cannot raid your own channel.");
   });
 

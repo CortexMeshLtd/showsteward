@@ -50,7 +50,9 @@ let dir: string;
 let data: string;
 let folder: string;
 let diagnostics: Diagnostics;
-const clock = { ms: Date.UTC(2026, 11, 22, 23, 14), now: () => new Date(clock.ms) };
+/** 23:14 by this PC's own clock, which is what a daily time and the words for a date go by. */
+const EVENING = new Date(2026, 11, 22, 23, 14).getTime();
+const clock = { ms: EVENING, now: () => new Date(clock.ms) };
 let onAir: OnAir = null;
 let timers: { run: () => void; ms: number; live: boolean }[] = [];
 const schedule = (run: () => void, ms: number): (() => void) => {
@@ -206,7 +208,7 @@ beforeEach(async () => {
   folder = path.join(dir, "ShowSteward backups");
   await mkdir(folder, { recursive: true });
   await mkdir(data, { recursive: true });
-  clock.ms = Date.UTC(2026, 11, 22, 23, 14);
+  clock.ms = EVENING;
   onAir = null;
   timers = [];
   diagnostics = createDiagnostics({ logDir: path.join(data, "logs"), clock, app: { version: "2.0.0" }, systemInfo: () => ({ platform: "test" }) });

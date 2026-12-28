@@ -120,8 +120,13 @@ describe("S-55 switched on", () => {
   });
 
   it("can't change anything while the background service is away", () => {
-    const offline = draw(ON, { offline: true });
-    expect(offline).toMatch(/aria-label="PixelWarden&#x27;s level"[^>]*disabled=""|disabled=""[^>]*aria-label="PixelWarden&#x27;s level"/);
+    // With the relay down there is Try now too. Copy link changes nothing, so it still works.
+    const controls = [...draw({ ...ON, relay: "unreachable" }, { offline: true }).matchAll(/<(?:input|select)\b[^>]*>|<button\b[^>]*>.*?<\/button>/g)]
+      .map(([control]) => control)
+      .filter((control) => !text(control).includes("Copy link"));
+    // The page's switch, three mods' switches and levels, Try now, Read the list again, and two mods' Adjust and Take away.
+    expect(controls).toHaveLength(13);
+    expect(controls.filter((control) => !/^<[^>]* disabled=""/.test(control))).toEqual([]);
   });
 
   it("shows the notice after Take away", () => {

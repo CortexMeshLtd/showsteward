@@ -231,6 +231,8 @@ describe("D-53 and MV-18: channels you mod for", () => {
     expect(channelTone("comedymonkey")).toBe(channelTone("ComedyMonkey"));
     expect(channelTone("comedymonkey")).toBeGreaterThanOrEqual(0);
     expect(channelTone("comedymonkey")).toBeLessThan(6);
+    // Six colours, so two channels can share one, but these three don't.
+    expect(new Set(["comedymonkey", "slowbuildsam", "pixel_patch"].map(channelTone)).size).toBe(3);
     expect(windowTopWords("trusted", true)).toBe("You're Trusted here. You're live yourself: your own stream carries on in your dashboard.");
     expect(windowTopWords("helper", false)).toBe("You're Helper here.");
     expect(windowTopWords(null, false)).toBe("Chat sent here goes to their chat as you.");

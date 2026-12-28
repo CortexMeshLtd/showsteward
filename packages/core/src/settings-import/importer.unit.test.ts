@@ -268,15 +268,15 @@ describe("bringing settings across, when it doesn't go smoothly", () => {
     expect(earlier).toHaveLength(1);
     expect(earlier[0]).toMatchObject({ source: "firebot", from: "wizard" });
     expect(earlier[0]?.summary).toBe(settings.get(settingsImportArea).earlier[0]?.summary);
-    // Taking the last out leaves the one before it listed: it is still in.
-    await importer.undo();
-    expect(importer.earlier()).toHaveLength(1);
     // A third that can't be saved puts the list back as it was.
     const third = await read("c");
     disk.left = 0;
-    await importer.apply({ session: third.session, choices: theirs(third), alerts: [], from: "studio" }).catch(() => undefined);
+    await expect(importer.apply({ session: third.session, choices: theirs(third), alerts: [], from: "studio" })).rejects.toThrow(/nothing was brought across/);
     disk.left = null;
-    expect(importer.earlier()).toHaveLength(1);
+    expect(importer.earlier()).toEqual(earlier);
+    // Taking the last out leaves the one before it listed: it is still in.
+    await importer.undo();
+    expect(importer.earlier()).toEqual(earlier);
   });
 
   it("asks about words a counter or a built-in has, and Use Firebot's takes them over until it is taken out (CORE-12)", async () => {
