@@ -120,9 +120,9 @@ function slug(name: string, max: number, fallback: string): string {
     .normalize("NFKD")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/^-|-$/g, "")
     .slice(0, max)
-    .replace(/-+$/, "");
+    .replace(/-$/, "");
   return /^[a-z]/.test(base) ? base : `${fallback}${base ? `-${base}` : ""}`.slice(0, max);
 }
 

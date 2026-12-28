@@ -3,7 +3,7 @@
  * catalogue's example for the alert's first event, with the window's sample values put in, checked
  * against the catalogue so a test is always an event that could really arrive.
  */
-import { eventCatalogue, isDonorAlert, type AlertSample, type AnyAlertKey, type StreamEvent } from "@showsteward/protocol";
+import { eventCatalogue, isDonorAlert, withoutEnds, type AlertSample, type AnyAlertKey, type StreamEvent } from "@showsteward/protocol";
 import { AlertsError, typeInfo } from "./compile.js";
 
 /** The `source` of every sample event, so logs and the activity view can tell it from a real one. */
@@ -14,11 +14,7 @@ const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !
 
 /** A Twitch-like login from a display name: "Mossy Owl" -> "mossy_owl". */
 function loginOf(name: string): string {
-  const login = name
-    .toLowerCase()
-    .replace(/[^a-z0-9_]+/g, "_")
-    .replace(/^_+|_+$/g, "")
-    .slice(0, 25);
+  const login = withoutEnds(name.toLowerCase().replace(/[^a-z0-9_]+/g, "_"), "_").slice(0, 25);
   return login || "sample_viewer";
 }
 

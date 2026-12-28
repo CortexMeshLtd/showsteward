@@ -9,6 +9,10 @@ on:
   workflow_dispatch:
   workflow_call:
 
+# The tests only read the code.
+permissions:
+  contents: read
+
 # A newer push to the same branch or pull request cancels the run still going.
 concurrency:
   group: ci-${{ github.ref }}

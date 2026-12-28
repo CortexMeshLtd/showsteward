@@ -283,8 +283,8 @@ function sameCase(original: string, american: string): string {
   return american;
 }
 
-/** Text in quotation marks: somebody's name or words, quoted. Straight quotes, curly double and curly single (an apostrophe is only ’). */
-const QUOTED = /("[^"\n]*"|“[^”\n]*”|‘[^’\n]*’)/;
+/** Quotation marks that open somebody's name or words, and what closes each: straight, curly double and curly single (an apostrophe is only ’). */
+const CLOSES: Readonly<Record<string, string>> = { '"': '"', "“": "”", "‘": "’" };
 
 /** American spelling of one stretch of text outside quotation marks. */
 function respell(text: string): string {
@@ -303,11 +303,23 @@ function respell(text: string): string {
  */
 export function spell(text: string, language: Spelling = current): string {
   if (language === "en-GB" || text === "") return text;
-  // split with a capturing group: the quoted stretches are the odd places.
-  return text
-    .split(QUOTED)
-    .map((part, i) => (i % 2 === 1 ? part : respell(part)))
-    .join("");
+  let out = "";
+  let from = 0;
+  /** Up to where each closing mark has been looked for and isn't there, so no stretch is searched twice. */
+  const missing = new Map<string, number>();
+  for (const { 0: mark, index } of text.matchAll(/["“‘]/g)) {
+    const closing = CLOSES[mark]!;
+    if (index < from || index < (missing.get(closing) ?? 0)) continue;
+    let end = index + 1;
+    while (end < text.length && text[end] !== closing && text[end] !== "\n") end++;
+    if (text[end] !== closing) {
+      missing.set(closing, end);
+      continue;
+    }
+    out += respell(text.slice(from, index)) + text.slice(index, end + 1);
+    from = end + 1;
+  }
+  return out + respell(text.slice(from));
 }
 
 /** spell() for something a shared part draws: a plain string is spelt, anything else (an element, somebody's words) is left. */

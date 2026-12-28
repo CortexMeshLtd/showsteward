@@ -22,7 +22,7 @@
  */
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { looksLikeCredential } from "@showsteward/protocol";
+import { looksLikeCredential, withoutTail } from "@showsteward/protocol";
 
 /** Values under keys ending in one of these are secrets. */
 export const SECRET_KEY_SUFFIXES: readonly string[] = [
@@ -224,7 +224,7 @@ function ownFolderPattern(folder: string): RegExp | null {
   if (!windows && !/^\/[^/]/.test(folder)) return null;
   const forms = [windows ? folder.replaceAll("\\", "/") : folder, pathToFileURL(folder, { windows }).pathname.slice(windows ? 1 : 0)];
   const patterns = forms.map((form) => {
-    const seen = STRING_RULES.filter((r) => r.id !== "high-entropy").reduce((text, r) => r.apply(text), `${form.replace(/\/+$/, "")}/`);
+    const seen = STRING_RULES.filter((r) => r.id !== "high-entropy").reduce((text, r) => r.apply(text), `${withoutTail(form, "/")}/`);
     const [root = "", ...folders] = seen.slice(0, -1).split("/");
     return escapeRegExp(root) + folders.reduceRight((inner, name) => `/${escapeRegExp(name)}${inner && `(?:${inner})?`}`, "");
   });

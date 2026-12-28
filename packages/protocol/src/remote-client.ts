@@ -42,6 +42,7 @@ import {
   type LocalHardware,
   type RemoteErrorCode,
 } from "./remote-api.js";
+import { withoutTail } from "./trim-ends.js";
 
 // ---------------------------------------------------------------- what the client needs
 
@@ -209,7 +210,7 @@ const reading =
   };
 
 export function createRemoteApiClient(options: RemoteApiClientOptions): RemoteApiClient {
-  const base = `${options.origin.replace(/\/+$/, "")}${REMOTE_API_BASE}`;
+  const base = `${withoutTail(options.origin, "/")}${REMOTE_API_BASE}`;
   const auth = { Authorization: `Bearer ${options.token}`, ...(options.app ? { [REMOTE_APP_HEADER]: options.app } : {}) };
 
   /** `read` gives null for a body it can't use. */
