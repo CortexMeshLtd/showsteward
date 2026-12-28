@@ -530,11 +530,9 @@ describe.skipIf(!real)("re-saving a shared animation's files (the real FFmpeg)",
     expect(added).toMatchObject({ added: true, resaved: 3, scaled: 1 });
     expect(appContract.parseResult("animationPackages.apply", added).ok).toBe(true);
     for (const p of seen) expect(appContract.parsePayload("animationPackages.importing", p).ok).toBe(true);
-    expect(seen.filter((p) => p.importId === inspection.importId && p.progress === null).map((p) => `${p.file} of ${p.files}`)).toEqual([
-      "1 of 3",
-      "2 of 3",
-      "3 of 3",
-    ]);
+    // A file may be named twice before there is a figure: on a slow computer FFmpeg's first word comes before its first picture.
+    const named = seen.filter((p) => p.importId === inspection.importId).map((p) => `${p.file} of ${p.files}`);
+    expect(named.filter((name, i) => name !== named[i - 1])).toEqual(["1 of 3", "2 of 3", "3 of 3"]);
     expect(seen.at(-1)).toEqual({ importId: null, file: 0, files: 0, name: "", progress: null, secondsLeft: null, heldWhileLive: false });
     expect(receiver.packages.progress().importId).toBeNull();
 
