@@ -13,7 +13,7 @@ import { setVars } from "./build.js";
 import { MOVES_ITSELF } from "./moments.js";
 import type { LookView } from "./view.js";
 
-const { countMs, stillMs, stills, pairs, settleMs, causes: MOST_TRIED } = LOOK_LIMITS.move;
+const { countMs, stillMs, stills, pairs, settleMs, settleFrames, causes: MOST_TRIED } = LOOK_LIMITS.move;
 const { betterBy } = LOOK_LIMITS.slow;
 /** Stronger than anything a look's own CSS can say, but for "!important" in a style attribute. */
 const ALL = ["", "::before", "::after"].map((part) => `:is(*,#ss#ss#ss)${part}`).join();
@@ -218,7 +218,10 @@ export function createSmooth(win: Window, { root, body, type, view }: { root: HT
           then(fps);
         };
         // Frames that were still being painted as it stopped aren't those of the picture that stands still.
-        const settled = win.setTimeout(() => countStanding((counted) => count(stillMs, counted), rate, standing), settleMs);
+        const settled = win.setTimeout(
+          () => countStanding((counted) => count(stillMs, counted), rate, standing),
+          Math.max(settleMs, (settleFrames * 1_000) / rate),
+        );
         stopCount = () => win.clearTimeout(settled);
       };
 

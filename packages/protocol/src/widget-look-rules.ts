@@ -70,6 +70,8 @@ export const LOOK_LIMITS = {
     countMs: 800,
     /** Before it is counted standing still: a browser that was behind is still painting what moved. */
     settleMs: 400,
+    /** And this many of its frames, where they take longer than that. */
+    settleFrames: 4,
     stillMs: 400,
     /** Counted again this often at most, while the browser is still behind. */
     stills: 10,

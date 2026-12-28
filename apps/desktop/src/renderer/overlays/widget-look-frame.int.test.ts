@@ -16,6 +16,7 @@ import {
   type LookChatLine,
   type LookContent,
   type LookDocument,
+  type LookMoves,
   type LookReport,
   type LookType,
   type PlayerState,
@@ -115,7 +116,59 @@ afterAll(async () => {
 let asked: string[] = [];
 let obs: string[] = [];
 
-async function open(query = ""): Promise<Page> {
+/**
+ * A clock of its own for a look's frame, so that what is said of its speed never hangs on the computer the test runs on. Time
+ * only goes on from frame to frame: 60 a second, or 10 while something runs that is slow to draw. Whether it runs, and what it
+ * is drawn with, is asked of the browser itself, so a look is only quick once its blur has really gone or it really stands still.
+ * In its CSS, `--frame` is how long such a frame takes instead, and `--behind` the frames the browser still has to paint once
+ * nothing moves, each of `--late` ms.
+ */
+function pretendClock(): void {
+  if (window === window.top) return;
+  let now = 0;
+  let last = 0;
+  let owed = 0;
+  const said = (name: string): number => Number(getComputedStyle(document.body).getPropertyValue(name));
+  let going = false;
+  const waiting = new Map<number, { readonly at: number; readonly run: (time: number) => void }>();
+  const isSlow = (animation: Animation): boolean => {
+    const { target } = animation.effect as KeyframeEffect;
+    if (animation.playState !== "running" || !target) return false;
+    const { filter, boxShadow } = getComputedStyle(target);
+    return filter.includes("blur") || boxShadow !== "none" || (animation.effect as KeyframeEffect).getKeyframes().some((frame) => "marginLeft" in frame);
+  };
+  const frame = (): number => {
+    if (document.getAnimations().some(isSlow)) {
+      owed = said("--behind");
+      return said("--frame") || 100;
+    }
+    return owed-- > 0 ? said("--late") : 1_000 / 60;
+  };
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => {
+    now += frame();
+    for (const [id, { at, run }] of [...waiting].sort(([, a], [, b]) => a.at - b.at)) if (at <= now && waiting.delete(id)) run(now);
+    going = waiting.size > 0;
+    if (going) port2.postMessage(null);
+  };
+  const wait = (run: (time: number) => void, ms: number): number => {
+    waiting.set(++last, { at: now + ms, run });
+    if (!going) port2.postMessage(null);
+    going = true;
+    return last;
+  };
+  const forget = (id: number): void => void waiting.delete(id);
+  Object.assign(window, {
+    setTimeout: (run: () => void, ms = 0) => wait(run, ms),
+    clearTimeout: forget,
+    requestAnimationFrame: (run: (time: number) => void) => wait(run, 0),
+    cancelAnimationFrame: forget,
+  });
+  // Each look at it takes 100 ms.
+  performance.now = () => (now += 100);
+}
+
+async function open(query = "", clock?: () => void): Promise<Page> {
   asked = [];
   obs = [];
   context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
@@ -124,6 +177,7 @@ async function open(query = ""): Promise<Page> {
     const used = () => void (globalThis as unknown as { obsUsed(): void }).obsUsed();
     (window as unknown as { obsstudio: unknown }).obsstudio = { startStreaming: used, stopStreaming: used, setCurrentScene: used, pluginVersion: "2.24" };
   });
+  if (clock) await context.addInitScript(clock);
   // What a policy stops never gets here. Nothing may leave this PC, whatever a test finds.
   await context.route("**/*", (route) => {
     asked.push(route.request().url());
@@ -215,7 +269,7 @@ describe("a widget's own look, in a real browser", () => {
        p { width: 40px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0 }`,
     );
     give("over", `<div class="card">{name}</div>`, `.card { background: #000; width: 830px; height: 50px }`);
-    const page = await open(`?overlay=${LOOK_PREVIEW_OVERLAY}`);
+    const page = await open(`?overlay=${LOOK_PREVIEW_OVERLAY}`, pretendClock);
     const trial = { accent: "#6fd8ee", font: "typewriter" as const, size: 1.2 };
     const draw = (...widgets: PlayerStateWidget[]) =>
       expect(server.publishState(LOOK_PREVIEW_OVERLAY, { layout: { canvas: { width: 1920, height: 1080 }, widgets } })).toMatchObject({ ok: true });
@@ -224,8 +278,8 @@ describe("a widget's own look, in a real browser", () => {
     const said = (id: string) => server.previews()[0]?.lastStatus?.looks?.find((r) => r.look === id);
     await expect.poll(() => said("fits")?.cut, { timeout: 10_000 }).toBe(0);
     await expect.poll(() => said("over")?.cut, { timeout: 10_000 }).toBe(30);
-    expect(said("fits")!.ms).toBeGreaterThan(0);
-    expect(said("fits")!.ms).toBeLessThan(12);
+    // 100 ms by the pretend clock, for 50 changes.
+    expect(said("fits")!.ms).toBe(2);
     expect(server.pages()).toEqual([]);
     const style = await frameOf(page, "fits").evaluate(() => {
       const card = getComputedStyle(document.querySelector(".card")!);
@@ -235,42 +289,54 @@ describe("a widget's own look, in a real browser", () => {
     expect(style).toEqual(["rgb(111, 216, 238)", '"American Typewriter"', "0.84"]);
   });
 
+  /** What the Studio's preview says of how a look moves. */
+  const movesOn = async (id: string): Promise<LookMoves> => {
+    const widget = goal(id, {}, { x: 0, y: 0, width: 1900, height: 1000, lookFrame: { look: id, hash: HASH, at: 1, turn: 0, measure: true } });
+    server.publishState(LOOK_PREVIEW_OVERLAY, { layout: { canvas: { width: 1920, height: 1080 }, widgets: [widget] } });
+    const moves = () => server.previews()[0]?.lastStatus?.looks?.find((r) => r.look === id)?.moves;
+    await expect.poll(moves, { timeout: 40_000 }).toBeDefined();
+    return moves()!;
+  };
+  const slides = (more: string, what = "transform: translateX(200px)") =>
+    `.box { width: 600px; height: 300px; ${more}; animation: slide 1s infinite alternate linear } @keyframes slide { to { ${what} } }`;
+
   it("in the Studio's preview finds what drops frames while it moves, and what is to blame", async () => {
-    // Drawn without a graphics card, 300 blurs are too much for any PC, and one box that slides isn't.
-    const software = await chromium
-      .launch({ channel: "chrome", args: ["--disable-gpu"] })
-      .catch(() => chromium.launch({ channel: "msedge", args: ["--disable-gpu"] }));
-    try {
-      const slide = "animation: slide 1s infinite alternate linear } @keyframes slide { to { transform: translateX(200px) } }";
-      give("light", "<p>{name}</p>", `p { ${slide}`);
-      const page = await software.newPage({ viewport: { width: 1920, height: 1080 } });
-      await page.goto(`http://127.0.0.1:${port}/overlay/?overlay=${LOOK_PREVIEW_OVERLAY}`);
-      const said = async (id: string) => {
-        const widget = goal(id, {}, { x: 0, y: 0, width: 1900, height: 1000, lookFrame: { look: id, hash: HASH, at: 1, turn: 0, measure: true } });
-        server.publishState(LOOK_PREVIEW_OVERLAY, { layout: { canvas: { width: 1920, height: 1080 }, widgets: [widget] } });
-        const moves = () => server.previews()[0]?.lastStatus?.looks?.find((r) => r.look === id)?.moves;
-        await expect.poll(moves, { timeout: 40_000 }).toBeDefined();
-        return moves()!;
-      };
-      const light = await said("light");
-      expect(lookDrops(light), JSON.stringify(light)).toBe(false);
-      // Where the computer's own rate goes up and down (GitHub's Mac), even this can seem to keep up now and then.
-      const tries: Awaited<ReturnType<typeof said>>[] = [];
-      while (tries.length < 4 && !tries.at(-1)?.cause) {
-        const heavy = `heavy-${tries.length}`;
-        give(
-          heavy,
-          '<i class="glow"></i>'.repeat(300),
-          `.glow { position: absolute; width: 600px; height: 300px; background: #f002; filter: blur(30px); ${slide}`,
-        );
-        tries.push(await said(heavy));
+    give("plain", '<i class="box"></i>', slides("background: #f002"));
+    give("blur", '<i class="box"></i>', slides("filter: blur(30px)"));
+    give("shadow", '<i class="box"></i>', slides("box-shadow: 0 0 90px #000"));
+    give("moves", '<i class="box"></i>', slides("background: #f002", "margin-left: 200px"));
+    // GitHub's Mac (2026-12-28): it had more to paint once it stood still than while it moved.
+    give("behind", '<i class="box"></i>', `body { --behind: 5; --late: 400 } ${slides("filter: blur(30px)")}`);
+    give("crawls", '<i class="box"></i>', `body { --frame: 300; --behind: 4; --late: 300 } ${slides("filter: blur(30px)")}`);
+    await open(`?overlay=${LOOK_PREVIEW_OVERLAY}`, pretendClock);
+    expect(await movesOn("plain")).toEqual({ fps: 60, still: 60 });
+    expect(await movesOn("blur")).toEqual({ fps: 10, still: 60, cause: { what: "blur", on: ".box" } });
+    expect(await movesOn("shadow")).toEqual({ fps: 10, still: 60, cause: { what: "shadow", on: ".box" } });
+    expect(await movesOn("moves")).toEqual({ fps: 10, still: 60, cause: { what: "moves", on: ".box" } });
+    expect(await movesOn("behind")).toEqual({ fps: 10, still: 60, cause: { what: "blur", on: ".box" } });
+    expect(await movesOn("crawls")).toEqual({ fps: 3.3, still: 60, cause: { what: "blur", on: ".box" } });
+  }, 90_000);
+
+  // The one thing a pretend clock can't say: that a browser that is busy painting is counted as one. GitHub's shared computers
+  // have no graphics card and draw as they please, so it is only asked of a PC of one's own.
+  it.skipIf(process.env.CI)(
+    "counts the frames that are really painted",
+    async () => {
+      give("heavy", '<i class="box"></i>'.repeat(300), `${slides("background: #f002; filter: blur(30px)")} .box { position: absolute }`);
+      const software = await chromium
+        .launch({ channel: "chrome", args: ["--disable-gpu"] })
+        .catch(() => chromium.launch({ channel: "msedge", args: ["--disable-gpu"] }));
+      try {
+        const page = await software.newPage({ viewport: { width: 1920, height: 1080 } });
+        await page.goto(`http://127.0.0.1:${port}/overlay/?overlay=${LOOK_PREVIEW_OVERLAY}`);
+        const heavy = await movesOn("heavy");
+        expect(lookDrops(heavy), JSON.stringify(heavy)).toBe(true);
+      } finally {
+        await software.close();
       }
-      expect(lookDrops(tries.at(-1)!), JSON.stringify(tries)).toBe(true);
-      expect(tries.at(-1)!.cause, JSON.stringify(tries)).toEqual({ what: "blur", on: ".glow" });
-    } finally {
-      await software.close();
-    }
-  }, 200_000);
+    },
+    90_000,
+  );
 
   it("in the Studio's preview says when the newest chat message doesn't fit, not that older ones leave", async () => {
     const css = (more: string) => `body { display: flex; flex-direction: column; justify-content: flex-end; font: 32px var(--ss-font); color: var(--ss-accent) }
