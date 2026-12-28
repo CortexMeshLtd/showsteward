@@ -72,6 +72,8 @@ export function createPreviewPlayer(container: HTMLElement, events: { onFinish: 
         frames,
         audio: sound ? windowAudio() : null,
         autoplay: false,
+        // The layers themselves: they are what is being edited.
+        card: null,
         onFinish: events.onFinish,
         report: (message) => {
           if (problems.includes(message)) return;

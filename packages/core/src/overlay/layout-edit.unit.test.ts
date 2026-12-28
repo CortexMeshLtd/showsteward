@@ -49,7 +49,7 @@ describe("the overlay layout editor's changes (S-O02)", () => {
   it("adds a widget in the middle and in front of widgets but behind the stages, places, locks and anchors it, and refuses a missing one", async () => {
     const { call, main } = await setup();
     const { widget } = await call("overlayLayout.add", { widget: { type: "goal" } });
-    expect(widget).toMatchObject({ type: "goal", x: 680, y: 434, width: 560, height: 212, layer: 6, visible: true, props: { label: "Goal", target: 100 } });
+    expect(widget).toMatchObject({ type: "goal", x: 740, y: 470, width: 440, height: 140, layer: 6, visible: true, props: { label: "Goal", target: 100 } });
 
     const { layout } = await call("overlayLayout.place", {
       widgets: [
@@ -57,7 +57,7 @@ describe("the overlay layout editor's changes (S-O02)", () => {
         { id: "chat", visible: false, layer: 7 },
       ],
     });
-    expect(layout.widgets.find((w) => w.id === widget.id)).toMatchObject({ x: 10, y: 20, width: 560, locked: true, anchor: "bottom-right" });
+    expect(layout.widgets.find((w) => w.id === widget.id)).toMatchObject({ x: 10, y: 20, width: 440, locked: true, anchor: "bottom-right" });
     expect(layout.widgets.find((w) => w.id === "chat")).toMatchObject({ visible: false, layer: 7 });
     // Saved, so the overlay module publishes it (and windows hear of it on settings.changed).
     expect(main().find((w) => w.id === "chat")?.visible).toBe(false);
@@ -138,15 +138,15 @@ describe("the overlay layout editor's changes (S-O02)", () => {
   it("adds a poll and a prediction at the top right without one covering the other (O-17, O-18)", async () => {
     const { call } = await setup();
     const poll = (await call("overlayLayout.add", { widget: { type: "poll" } })).widget;
-    expect(poll).toMatchObject({ x: 1221, y: 138, width: 690, height: 780 });
+    expect(poll).toMatchObject({ x: 1280, y: 166, width: 610, height: 340 });
     // The prediction goes beside the poll, at the same height, rather than on top of it.
     const prediction = (await call("overlayLayout.add", { widget: { type: "prediction" } })).widget;
-    expect(prediction).toMatchObject({ x: 1221 - 16 - 690, y: 138, width: 690, height: 780 });
+    expect(prediction).toMatchObject({ x: 1280 - 16 - 610, y: 166, width: 610, height: 720 });
     // Reset position keeps them apart too; with the poll moved away, the prediction's usual place is free.
-    await call("overlayLayout.place", { widgets: [{ id: prediction.id, x: 1221, y: 138, width: 690, height: 780 }] });
-    expect((await call("overlayLayout.reset", { id: prediction.id })).widget).toMatchObject({ x: 515, y: 138 });
-    await call("overlayLayout.place", { widgets: [{ id: poll.id, x: 40, y: 300, width: 690, height: 780 }] });
-    expect((await call("overlayLayout.reset", { id: prediction.id })).widget).toMatchObject({ x: 1221, y: 138 });
+    await call("overlayLayout.place", { widgets: [{ id: prediction.id, x: 1280, y: 166, width: 610, height: 720 }] });
+    expect((await call("overlayLayout.reset", { id: prediction.id })).widget).toMatchObject({ x: 654, y: 166 });
+    await call("overlayLayout.place", { widgets: [{ id: poll.id, x: 40, y: 300, width: 610, height: 340 }] });
+    expect((await call("overlayLayout.reset", { id: prediction.id })).widget).toMatchObject({ x: 1280, y: 166 });
   });
 
   it("adds the emote wall over the whole canvas, only once per layout (O-12)", async () => {
@@ -155,7 +155,7 @@ describe("the overlay layout editor's changes (S-O02)", () => {
     await expect(call("overlayLayout.add", { widget: { type: "emote-wall" } })).rejects.toThrow(/one per layout/);
     // The event list and the tops can be added as often as wanted.
     await call("overlayLayout.add", { widget: { type: "event-list" } });
-    expect((await call("overlayLayout.add", { widget: { type: "event-list" } })).widget).toMatchObject({ width: 600, height: 470 });
+    expect((await call("overlayLayout.add", { widget: { type: "event-list" } })).widget).toMatchObject({ width: 580, height: 310 });
   });
 
   it("adds the Sounds widget at the bottom right, a quarter of the canvas wide, once per layout, and says where it is (O-31, S-O02)", async () => {
@@ -173,11 +173,11 @@ describe("the overlay layout editor's changes (S-O02)", () => {
   it("adds the Giveaway card at the top right, once per layout, with its settings as drawn (O-32, S-O30)", async () => {
     const { call } = await setup();
     const { widget } = await call("overlayLayout.add", { widget: { type: "giveaway-card" } });
-    // As drawn: the card 2.5% in from the side and 5% down, its box 46 px bigger all round for the glow.
-    expect(widget).toMatchObject({ type: "giveaway-card", x: 1212, y: 8, width: 706, height: 720, props: {} });
+    // As drawn: the card 2.5% in from the side and 5% down, its box 18 px bigger all round for the glow.
+    expect(widget).toMatchObject({ type: "giveaway-card", x: 1350, y: 36, width: 540, height: 380, props: {} });
     await expect(call("overlayLayout.add", { widget: { type: "giveaway-card" } })).rejects.toThrow(/one per layout/);
     expect(defaultRegistry().get("giveaway-card")?.props?.({})).toEqual(
-      ok({ look: "marquee", settings: { title: "Giveaway", names: 3, showWho: true, showClaim: true, winnerSeconds: 15 }, giveaway: null }),
+      ok({ settings: { title: "Giveaway", names: 3, showWho: true, showClaim: true, winnerSeconds: 15 }, giveaway: null }),
     );
   });
 

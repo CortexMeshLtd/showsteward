@@ -174,6 +174,8 @@ describe("the looks of cards that come and go, in a real browser", () => {
       ...over,
     },
   });
+  /** The theme's own card, which is in a shadow root on the overlay page itself. */
+  const THEMES_BODY = 'document.querySelector(".ss-drawn").shadowRoot.querySelector("body")';
   /** When each name was first anywhere in the look, and first on the built-in card under it. */
   const watch = (where: string) => `(() => {
     const first = (window.first = {});
@@ -193,7 +195,7 @@ describe("the looks of cards that come and go, in a real browser", () => {
     put("giveaway-card", { giveaway: { id: "g", phase: "closed", prize: "A key", count: 9, test: false } });
     await c.until("shown", "card");
     await inLook(watch("document.documentElement.outerHTML"));
-    await c.page.evaluate(watch('document.querySelector(".ss-giveaway").innerHTML'));
+    await c.page.evaluate(watch(`${THEMES_BODY}.innerHTML`));
     await c.page.waitForTimeout(200);
     const started = Date.now();
     put("giveaway-card", draw());
@@ -228,12 +230,13 @@ describe("the looks of cards that come and go, in a real browser", () => {
     await c.page.evaluate(`(() => {
       const seen = (window.seen = new Set());
       window.came = 0;
-      document.addEventListener("animationstart", (e) => (window.came += e.target.classList.contains("is-coming") ? 1 : 0), true);
+      ${THEMES_BODY}.addEventListener("animationstart", (e) => (window.came += e.target.closest("body").matches(".coming") ? 1 : 0), true);
       const look = () => {
-        const cards = [...document.querySelectorAll(".ss-giveaway > :not(.ss-look)")].filter((e) => getComputedStyle(e).visibility === "visible" && e.getBoundingClientRect().height > 0);
+        const card = document.querySelector(".ss-drawn");
+        const built = getComputedStyle(card).visibility === "visible" && ${THEMES_BODY}.getBoundingClientRect().height > 0;
         const frame = document.querySelector(".ss-look");
         const own = frame !== null && getComputedStyle(frame).opacity !== "0" && getComputedStyle(frame).display !== "none";
-        seen.add([cards.length > 0 && "built-in", own && "look"].filter(Boolean).join(" and "));
+        seen.add([built && "built-in", own && "look"].filter(Boolean).join(" and "));
         requestAnimationFrame(look);
       };
       look();
@@ -245,7 +248,7 @@ describe("the looks of cards that come and go, in a real browser", () => {
     // It goes somewhere, which is one way for it to fail.
     await c.page.evaluate('document.querySelector("iframe.ss-look").src += "?again"');
     await c.until("undrawn", "card");
-    const builtIn = () => c.page.locator(".ss-giveaway").textContent();
+    const builtIn = () => c.page.evaluate<string>(`${THEMES_BODY}.textContent`);
     expect(await builtIn()).toContain("Drawing a winner");
     put("giveaway-card", drawing, { turn: 1 });
     await c.until("shown", "card");

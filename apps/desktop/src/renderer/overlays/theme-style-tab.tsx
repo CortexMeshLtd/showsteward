@@ -11,17 +11,7 @@ import { useAlertClock } from "../alert-looks/time-line.js";
 import { useTopic } from "../bridge.js";
 import { LOOK_KIND_WORDS } from "./look-routes.js";
 import { LookStage } from "./look-preview.js";
-import {
-  PreviewCard,
-  PreviewChat,
-  PreviewNowPlaying,
-  PreviewTag,
-  SampleAlert,
-  SAMPLE_LINES,
-  ThemeStage,
-  type Backdrop,
-  type ThemeLook,
-} from "./overlay-preview.js";
+import { SAMPLE_LINES, SampleAlert, SampleChat, SampleNowPlaying, SampleTag, SampleWidget, ThemeStage, type Backdrop } from "./overlay-preview.js";
 import { draftLook, PART_NOTES } from "./own-themes-format.js";
 import { useWidgetTest, type PreviewedWidget } from "./theme-html-tab.js";
 import { PartSettings } from "./theme-part-settings.js";
@@ -121,7 +111,7 @@ function WidgetPreview({ shown, widget, name, theme }: { shown: ShownHtml | null
 
 /** Alerts, chat, now playing and the name tags: on their own, or with the other parts, which stay on show as another is picked. */
 function PartPreview({
-  desk: { draft },
+  desk: { draft, willPlay },
   saved,
   part,
   place,
@@ -135,7 +125,6 @@ function PartPreview({
 }: Omit<StyleTabProps, "one" | "filesRoute">): ReactElement {
   const [longName, setLongName] = useState(false);
   const [play, setPlay] = useState(0);
-  const look: ThemeLook = { theme: saved.look, accent: draft.parts.alerts.accent, font: "theme", own: draftLook(draft) };
   const called = draft.name || saved.name;
   /** It has HTML of its own, so the sample cards here aren't what viewers see. */
   const html = !all && shown && shown.drawn !== "built-in" && place;
@@ -165,14 +154,14 @@ function PartPreview({
       </div>
       {html ? (
         lookPlaceType(place) === "alert" ? (
-          <AlertPreview key={shown.key} place={place} shown={shown} name={name} theme={theme} />
+          <AlertPreview key={shown.key} place={place} shown={shown} name={name} theme={theme} set={willPlay} />
         ) : (
           widget && <WidgetPreview key={shown.key} shown={shown} widget={widget} name={name} theme={theme} />
         )
       ) : (
         <>
           <ThemeStage
-            look={look}
+            look={{ theme: { look: saved.look, accent: null, font: "theme", own: draftLook(draft) }, alertSet: saved.alertSet }}
             backdrop={backdrop}
             className="te-stage"
             label={all ? `All parts of ${called} together` : `${OWN_THEME_PART_LABELS[part]} in ${called}`}
@@ -206,14 +195,26 @@ function SampleButtons({ onPlay, long, onLong }: { onPlay: () => void; long: boo
   );
 }
 
-function AlertPreview({ place, shown, name, theme }: { place: LookPlace; shown: ShownHtml; name: string; theme: PlayerTheme }): ReactElement {
+function AlertPreview({
+  place,
+  shown,
+  name,
+  theme,
+  set,
+}: {
+  place: LookPlace;
+  shown: ShownHtml;
+  name: string;
+  theme: PlayerTheme;
+  set: ThemeDesk["willPlay"];
+}): ReactElement {
   const alerts = useTopic("alertLooks.state");
   const clock = useAlertClock();
   const [ask, tryIt] = useTry(clock, firstTry(place, alerts));
   const long = ask.longName === true;
   return (
     <>
-      <AlertStage look={shown.drawn} ask={ask} clock={clock} label={name} theme={theme} />
+      <AlertStage look={shown.drawn} ask={ask} clock={clock} label={name} theme={theme} set={set} />
       <SampleButtons
         onPlay={() => clock.again()}
         long={long}
@@ -228,51 +229,30 @@ function AlertPreview({ place, shown, name, theme }: { place: LookPlace; shown: 
 
 // ---------------------------------------------------------------- made-up parts
 
-const CHAT_LINES = SAMPLE_LINES.slice(0, 5).map((l, i) => ({ ...l, emote: i === 1 }));
+const COUNTER = { label: "Deaths", value: 12 };
+const again = (play: number): string | undefined => (play > 0 ? "te-play" : undefined);
 
 function OnePart({ part, long, play }: { part: OwnThemePart; long: boolean; play: number }): ReactElement {
-  const name = long ? LONG_NAME : "Rookwood";
   switch (part) {
     case "alerts":
-      return (
-        <SampleAlert key={play} className="te-one-alert te-play" icon="star" label="Subscribed · 7 months" name={name} message="seven months of cosy builds" />
-      );
+      return <SampleAlert play={play} sub={long ? LONG_NAME : "Rookwood"} />;
     case "chat":
       return (
-        <PreviewChat
-          key={play}
-          className="te-one-chat te-play"
-          lines={long ? CHAT_LINES.map((l, i) => (i === 2 ? { ...l, name: LONG_NAME } : l)) : CHAT_LINES}
-          look={{ showBadges: true, showEmotes: true, nameColours: "theme", newest: "bottom" }}
-        />
+        <SampleChat key={play} className={again(play)} lines={SAMPLE_LINES.slice(0, 5).map((l, i) => (long && i === 2 ? { ...l, name: LONG_NAME } : l))} />
       );
     case "now-playing":
-      return <PreviewNowPlaying key={play} className="te-one-np te-play" bars />;
+      return <SampleNowPlaying key={play} className={again(play)} />;
     case "widgets":
       return (
-        <div key={play} className="te-play te-fill">
-          <PreviewCard label="Tonight" className="te-w te-w-tonight">
-            Building the workshop
-          </PreviewCard>
-          <PreviewCard label="Deaths" align="center" className="te-w te-w-counter">
-            <b className="te-count">12</b>
-          </PreviewCard>
-          <PreviewCard label="Latest follower" className="te-w te-w-latest">
-            {long ? LONG_NAME : "mossy_owl"}
-          </PreviewCard>
-          <PreviewCard label="" className="te-w te-w-goal">
-            <span className="row between te-goal-row">
-              <span>Nether fund</span>
-              <span>£35 of £100</span>
-            </span>
-            <span className="ovs-bar">
-              <i />
-            </span>
-          </PreviewCard>
+        <div key={play} className={["te-fill", again(play)].filter(Boolean).join(" ")}>
+          <SampleWidget kind="text-label" props={{ card: true, label: "Tonight", text: "Building the workshop" }} box={[640, 492, 640, 96]} />
+          <SampleWidget kind="counter" props={COUNTER} box={[1590, 176, 300, 150]} />
+          <SampleWidget kind="latest-follower" props={{ label: "Latest follower", name: long ? LONG_NAME : "mossy_owl" }} box={[30, 36, 500, 110]} />
+          <SampleWidget kind="goal" props={{ label: "Nether fund", current: 35, target: 100, currency: "GBP" }} box={[1450, 36, 440, 140]} />
         </div>
       );
     case "tags":
-      return <PreviewTag key={play} className="te-one-tag te-play" name={long ? LONG_NAME : "tin_can_tom"} />;
+      return <SampleTag key={play} className={again(play)} name={long ? LONG_NAME : "tin_can_tom"} />;
   }
 }
 
@@ -282,33 +262,23 @@ function AllParts({ part, long, play, onPick }: { part: OwnThemePart; long: bool
     onClick: () => onPick(p),
   });
   return (
-    <div className="te-fill">
+    <div className="te-fill te-all">
       <div {...pick("alerts")}>
-        <SampleAlert key={play} className="te-all-alert te-play" icon="star" label="Subscribed · 7 months" name={long ? LONG_NAME : "Rookwood"} />
+        <SampleAlert play={play} sub={long ? LONG_NAME : "Rookwood"} />
       </div>
       <div {...pick("widgets")}>
-        <PreviewCard label="Latest follower" className="te-w te-all-latest">
-          mossy_owl
-        </PreviewCard>
-        <PreviewCard label="Deaths" align="center" className="te-w te-all-counter">
-          <b className="te-count">12</b>
-        </PreviewCard>
+        <SampleWidget kind="latest-follower" props={{ label: "Latest follower", name: "mossy_owl" }} box={[30, 36, 500, 110]} />
+        <SampleWidget kind="counter" props={COUNTER} box={[1590, 36, 300, 150]} />
       </div>
       <div {...pick("chat")}>
-        <PreviewChat
-          lines={[
-            { ...SAMPLE_LINES[1]!, emote: false },
-            { ...SAMPLE_LINES[4]!, emote: false },
-            { ...SAMPLE_LINES[5]!, text: "nether tonight?", emote: false },
-          ]}
-          look={{ showBadges: true, showEmotes: false, nameColours: "theme", newest: "bottom" }}
-        />
+        <SampleChat lines={[SAMPLE_LINES[1]!, SAMPLE_LINES[4]!, { ...SAMPLE_LINES[5]!, text: "nether tonight?" }]} />
       </div>
       <div {...pick("tags")}>
-        <PreviewTag className="te-all-tag" />
+        {/* On stream it is where the chat is, and only for a moment. */}
+        <SampleTag box={[1100, 560, 772, 300]} />
       </div>
       <div {...pick("now-playing")}>
-        <PreviewNowPlaying />
+        <SampleNowPlaying />
       </div>
     </div>
   );

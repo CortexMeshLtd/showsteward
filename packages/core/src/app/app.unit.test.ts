@@ -44,23 +44,23 @@ describe("app handlers", () => {
     // A new copy starts on English (United Kingdom).
     expect(handlers["settings.get"]({ area: "app" })).toEqual({
       area: "app",
-      value: { logLevel: "info", clock: "24h", language: "en-GB", openDashboardOnLive: true },
+      value: { logLevel: "info", clock: "24h", language: "en-GB", openDashboardOnLive: true, layoutDemo: true },
     });
     // Unknown keys are dropped; the answer is the document as saved.
     await expect(handlers["settings.set"]({ area: "app", value: { logLevel: "debug", extra: 1 } })).resolves.toEqual({
       area: "app",
-      value: { logLevel: "debug", clock: "24h", language: "en-GB", openDashboardOnLive: true },
+      value: { logLevel: "debug", clock: "24h", language: "en-GB", openDashboardOnLive: true, layoutDemo: true },
     });
     expect(await codeOf(() => handlers["settings.set"]({ area: "app", value: { logLevel: "loud" } }))).toMatch(/^bad_request: /);
     expect(await codeOf(() => handlers["settings.get"]({ area: "no-such-area" }))).toBe('bad_request: No settings area "no-such-area".');
-    expect(settings.get("app")).toEqual({ logLevel: "debug", clock: "24h", language: "en-GB", openDashboardOnLive: true });
+    expect(settings.get("app")).toEqual({ logLevel: "debug", clock: "24h", language: "en-GB", openDashboardOnLive: true, layoutDemo: true });
     // S-02's Clock and "Open the dashboard when I go live".
-    await handlers["settings.set"]({ area: "app", value: { logLevel: "debug", clock: "12h", openDashboardOnLive: true } });
-    expect(settings.get("app")).toEqual({ logLevel: "debug", clock: "12h", language: "en-GB", openDashboardOnLive: true });
+    await handlers["settings.set"]({ area: "app", value: { logLevel: "debug", clock: "12h", openDashboardOnLive: true, layoutDemo: true } });
+    expect(settings.get("app")).toEqual({ logLevel: "debug", clock: "12h", language: "en-GB", openDashboardOnLive: true, layoutDemo: true });
     expect(await codeOf(() => handlers["settings.set"]({ area: "app", value: { clock: "36h" } }))).toMatch(/^bad_request: /);
     // S-02's Language: the two Englishes the mock-up draws, and nothing else.
-    await handlers["settings.set"]({ area: "app", value: { logLevel: "debug", clock: "12h", language: "en-US", openDashboardOnLive: true } });
-    expect(settings.get("app")).toEqual({ logLevel: "debug", clock: "12h", language: "en-US", openDashboardOnLive: true });
+    await handlers["settings.set"]({ area: "app", value: { logLevel: "debug", clock: "12h", language: "en-US", openDashboardOnLive: true, layoutDemo: true } });
+    expect(settings.get("app")).toEqual({ logLevel: "debug", clock: "12h", language: "en-US", openDashboardOnLive: true, layoutDemo: true });
     expect(await codeOf(() => handlers["settings.set"]({ area: "app", value: { language: "fr-FR" } }))).toMatch(/^bad_request: /);
     expect(await codeOf(() => handlers["settings.set"]({ area: "app", value: { language: "en" } }))).toMatch(/^bad_request: /);
     expect(settings.get("app")).toMatchObject({ language: "en-US" });

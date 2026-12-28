@@ -29,7 +29,7 @@ export type AnimationOption = AlertsCatalogue["groups"][number]["animations"][nu
 // ---------- art ----------
 
 /** The art colour each alert's animation has in the mock-ups (S-09's Animation column). */
-const TYPE_TONES: Readonly<Record<AnyAlertKey, ArtTone>> = {
+export const TYPE_TONES: Readonly<Record<AnyAlertKey, ArtTone>> = {
   follow: "a",
   subscription: "e",
   resub: "e",
@@ -60,21 +60,8 @@ const TYPE_TONES: Readonly<Record<AnyAlertKey, ArtTone>> = {
   "power-up": "c",
 };
 
-/** The look of each alert set's art in the picker (S-10): Clean is see-through, Cosy soft. */
-/** The Clean set is see-through: its thumbnails sit on the game backdrop the preview uses (UX-127). */
-const SET_TONES: Readonly<Record<string, ArtTone>> = { clean: "clean", neon: "e", cosy: "cosy" };
-
 /** What the picker says about each set (S-10's cards). */
-export const SET_WORDS: Readonly<Record<string, string>> = {
-  clean: "See-through, quiet",
-  neon: "Glow, high energy",
-  cosy: "Soft and gentle",
-};
-
-export function artTone(option: { set: string | null; forAlert: AnyAlertKey | null } | null | undefined, fallback: AnyAlertKey): ArtTone {
-  if (option?.set && SET_TONES[option.set]) return SET_TONES[option.set] ?? "a";
-  return TYPE_TONES[option?.forAlert ?? fallback];
-}
+export const setWords = (set: string): string => ALERT_SETS.find((s) => s.id === set)?.blurb ?? "";
 
 // ---------- amounts and variations ----------
 

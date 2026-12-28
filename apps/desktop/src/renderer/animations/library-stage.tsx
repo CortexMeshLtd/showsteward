@@ -114,7 +114,9 @@ export function useSeen(box: RefObject<HTMLElement | null>): boolean {
     const el = box.current;
     if (seen || !el) return;
     // The page scrolls inside the window: without its own scroller as the root, the margin round the view would count for nothing.
-    const root = el.closest<HTMLElement>(".content");
+    // A dialog is over the page, and not in what it scrolls.
+    const near = el.closest<HTMLElement>("dialog, .content");
+    const root = near?.matches("dialog") ? null : near;
     let giveUp: (() => void) | null = null;
     const observer = new IntersectionObserver(
       (entries) => {

@@ -327,6 +327,7 @@ export function useThemeDraft({
         id: theme.id,
         name: d.name.trim(),
         parts: d.parts,
+        knobs: d.knobs,
         picture: d.picture,
         font: d.font,
         html: keys.map((key) => {
@@ -420,6 +421,8 @@ export function useThemeDraft({
     canRedo: redoStack.current.length > 0,
     html,
     looks,
+    /** The set its alerts will be of once it is used. Null: they are as they are now, or in a set of the streamer's own. */
+    willPlay: inUse || theme.ownSet ? null : theme.alertSet,
     book,
     shownAt,
     /** Why Save can't be pressed, as far as is known. */

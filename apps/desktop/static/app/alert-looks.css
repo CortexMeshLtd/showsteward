@@ -457,16 +457,3 @@ dialog.dialog.al-gives > .al-gives-body {
   flex: 1 1 420px;
   min-width: 0;
 }
-
-/* In a theme's drawing the look is the alert itself, where the sample card would be. */
-.lks-lay.al-theme {
-  top: 6%;
-  right: auto;
-  left: 18%;
-  width: 64%;
-  height: 44%;
-}
-
-.stage.ovs.lks-over .lks-lay.al-theme {
-  left: 3%;
-}

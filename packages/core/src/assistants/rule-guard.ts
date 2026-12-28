@@ -360,6 +360,8 @@ type RuleFamily =
   // Decision 77: a game brings its theme with it, so picking one can be a change of theme.
   | "layoutGroups"
   | "gameLayouts"
+  // Decision 90: it changes the scene in OBS by itself.
+  | "layoutDemo"
   // Decision 81: what viewers hear. Switching it, or another microphone in it, is the streamer's to say.
   | "mixer"
   // Decision 87: not rules either, but what is on stream, and which microphone is heard with it.
@@ -530,6 +532,9 @@ export const RULE_METHODS: Readonly<Record<RuleMethod, "judged" | "asks" | "free
   "gameLayouts.inspect": "refused",
   "gameLayouts.import": "refused",
   "gameLayouts.undoImport": "refused",
+
+  "layoutDemo.show": "refused", // the layout editor's own
+  "layoutDemo.setOn": "refused",
 
   "mixer.get": "free",
   "mixer.choices": "free",

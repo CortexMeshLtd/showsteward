@@ -7,15 +7,12 @@ import {
   OVERLAY_THEMES,
   overlayThemeTweak,
   isWidgetType,
-  resolveOverlayTheme,
   WIDGET_TYPES,
   widgetTypeOf,
   type ChatPanelEntry,
   type OverlayThemeFont,
   type OverlayThemeId,
   type OverlayThemeSettings,
-  type OwnTheme,
-  type PlayerOwnLook,
   type PlayerWidget,
   type WidgetType,
 } from "@showsteward/protocol";
@@ -29,21 +26,6 @@ export const themeInfo = (id: string) => OVERLAY_THEMES.find((t) => t.id === id)
 /** The accent a theme draws in now: the streamer's own, or the theme's first swatch. */
 export function themeAccent(settings: OverlayThemeSettings, id: string): string {
   return overlayThemeTweak(settings, id).accent ?? themeInfo(id).accents[0]!.colour;
-}
-
-/** The look the previews draw in, from the same resolver the overlay uses; a theme of their own draws each part its own way. */
-export function previewLook(
-  settings: OverlayThemeSettings,
-  own: readonly OwnTheme[],
-): { theme: OverlayThemeId; accent: string; font: OverlayThemeFont; own: PlayerOwnLook | null } {
-  const resolved = resolveOverlayTheme(settings, own);
-  const ownLook = resolved.own ?? null;
-  return {
-    theme: resolved.look,
-    accent: ownLook ? ownLook.parts.widgets.accent : (resolved.accent ?? themeInfo(resolved.look).accents[0]!.colour),
-    font: resolved.font,
-    own: ownLook,
-  };
 }
 
 /** Whether `colour` is one of the theme's four swatches (else "Custom…" holds it). */

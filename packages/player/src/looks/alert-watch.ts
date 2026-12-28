@@ -41,7 +41,8 @@ export interface WatchedCard {
 
 export interface AlertWatchDeps {
   readonly timers: Timers;
-  countPage(ms: number, done: (count: FrameCount) => void): void;
+  /** `drawing`: it changes something in every frame too, as a look did (count-frames.ts), so both are counted alike. */
+  countPage(ms: number, done: (count: FrameCount) => void, drawing?: boolean): void;
   visible(): boolean;
   /** Better without it: it stays away until it is changed or tried again. */
   blame(key: string, how: SlowLook): void;
@@ -125,11 +126,15 @@ export function createAlertWatch(deps: AlertWatchDeps): AlertWatch {
       turn++;
       done(page === undefined ? SMOOTH_FPS : page, looks, steady() - from);
     }, countMs + NO_ANSWER_MS);
-    deps.countPage(countMs, (counted) => {
-      if (mine !== turn) return;
-      page = counted.frames === 0 || !deps.visible() ? null : rate(counted);
-      answered();
-    });
+    deps.countPage(
+      countMs,
+      (counted) => {
+        if (mine !== turn) return;
+        page = counted.frames === 0 || !deps.visible() ? null : rate(counted);
+        answered();
+      },
+      tried !== null,
+    );
     for (const card of cards)
       card.count(countMs, (counted) => {
         if (mine !== turn || !silent.delete(card)) return;

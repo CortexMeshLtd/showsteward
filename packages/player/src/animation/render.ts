@@ -44,6 +44,7 @@ import {
 } from "@showsteward/protocol";
 import type { CardPlace } from "../looks/alert-cards.js";
 import { cardScale, cardSize, fadesIn, holdsCard, isCardGroup } from "./card-look.js";
+import type { ThemeCard } from "./theme-card.js";
 import { cssEasing } from "./easing.js";
 import { ICON_PATHS, ICON_STROKE, ICON_VIEWBOX } from "./icons.js";
 import { arrivalEasing, layerWindow, type LayerWindow, type TrackFrame, type Vec } from "./sample.js";
@@ -93,8 +94,10 @@ export interface RenderOptions {
   readonly theme: ThemeColours;
   /** The CSS font-family list for a text layer's face, fallbacks included. Default: its family name, then the system face. */
   readonly fontFamily?: (face: FontFaceRef) => string;
+  /** Decision 91: the theme's HTML, in the place of the card's own layers. */
+  readonly card?: ThemeCard | null;
   /**
-   * Decision 72: the layer of an alert's own look, which moves as the card does, while the built-in card is there out of
+   * Decision 72: the layer of an alert's own look, which moves as the card does, while the theme's card is there out of
    * sight (`uncover`). `still`: the look has a way in and out of its own, so it is only put where the card rests.
    */
   readonly look?: { readonly place: CardPlace; readonly still: boolean };
@@ -145,7 +148,7 @@ export interface Rendered {
   layout(): Measured;
   /** New values for some variables (a countdown's next second). The words change in place: nothing is measured again, so a card keeps its size. */
   setVariables(values: Variables): void;
-  /** Shows the built-in card in the look's place, as it is by now. */
+  /** Shows the theme's card in the look's place, as it is by now. */
   uncover(atOnce: boolean): void;
 }
 
@@ -288,7 +291,25 @@ export function renderAnimation(options: RenderOptions): Rendered {
     window(outer, layerWindow(layer, duration));
   };
 
-  /** The built-in card's groups, each in a layer that hides it while a look is in its place. */
+  /** One that only stands where the layer rests: what is in it comes and goes by itself. */
+  const rest = (layer: VisualLayer, outer: HTMLElement, box: HTMLElement, size: { width: number; height: number }) => {
+    set(box, { width: px(size.width), height: px(size.height), ...anchorCss(size)(layer.anchor), rotate: `${layer.rotation}deg` });
+    set(outer, translate([layer.x, layer.y]));
+  };
+
+  /** The theme's HTML where the card's group is, moved as the group is. */
+  const themed = (card: ThemeCard, layer: GroupLayer, outer: HTMLElement, box: HTMLElement) => {
+    const size = cardSize(card.scale);
+    if (card.ownFrom === null) move(layer, outer, box, size);
+    else {
+      rest(layer, outer, box, size);
+      window(outer, { start: card.ownFrom, end: duration });
+    }
+    boxes.set(layer.id, { x: layer.x, y: layer.y, ...size });
+    card.draw(box);
+  };
+
+  /** The card's groups, each in a layer that hides it while a look is in its place. */
   const under: HTMLElement[] = [];
   const cover = (layer: GroupLayer, outer: HTMLElement): HTMLElement => {
     const { place, still } = options.look!;
@@ -301,10 +322,8 @@ export function renderAnimation(options: RenderOptions): Rendered {
       const size = cardSize(k);
       for (const element of [place.outer, place.box]) element.removeAttribute("style");
       set(place.root, { width: px(animation.stage.width), height: px(animation.stage.height) });
-      if (still) {
-        set(place.box, { width: px(size.width), height: px(size.height), ...anchorCss(size)(layer.anchor), rotate: `${layer.rotation}deg` });
-        set(place.outer, translate([layer.x, layer.y]));
-      } else {
+      if (still) rest(layer, place.outer, place.box, size);
+      else {
         move(layer, place.outer, place.box, size);
         const { fade, byLine } = fadesIn(layer);
         if (byLine) track(place.outer, fade, (v: number) => ({ opacity: String(v) }), animation.reduceFlashing);
@@ -417,12 +436,20 @@ export function renderAnimation(options: RenderOptions): Rendered {
       return;
     }
     // Hidden when its variables are all empty, or when it has no words at all (S-10: an empty second line is hidden).
+    const card = parent === root && isCardGroup(layer) ? options.card : null;
+    // All its words are in the theme's one card, also those the document has in a group apart.
+    if (card && !holdsCard(layer)) return;
     if (layer.type === "text" && layer.hideWhenBlank && (isBlank(wordsOf(layer), variables) || fillText(wordsOf(layer), variables).trim() === "")) return;
     const outer = el("div", "ss-anim__layer");
     outer.dataset.layer = layer.id;
     outer.dataset.type = layer.type;
     const box = el("div", "ss-anim__box");
     outer.append(box);
+    if (card && layer.type === "group") {
+      themed(card, layer, outer, box);
+      parent.append(options.look ? cover(layer, outer) : outer);
+      return;
+    }
     placed.set(layer, { outer, box });
     placeLayer(layer, outer, box);
     switch (layer.type) {

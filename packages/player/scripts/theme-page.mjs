@@ -1,5 +1,5 @@
-// The page a theme is exported as (decision 73): one web page with its script, its styles and two fonts
-// inside it, and empty places for a theme's lines, widget looks, picture and font. The Core fills those in for
+// The page a theme is exported as (decision 73): one web page with its script, its styles and ShowSteward's
+// fonts inside it, and empty places for a theme's lines, widget looks, picture and font. The Core fills those in for
 // each export (packages/core/src/overlay/theme-page.ts).
 //
 // The page may only run this script and use these styles: their hashes go in its Content-Security-Policy,
@@ -22,8 +22,10 @@ const hashOf = (text) => `sha256-${createHash("sha256").update(text).digest("bas
 /** In lines a text editor can show. */
 const wrapped = (base64) => (base64.match(/.{1,160}/g) ?? []).join("\n");
 
+const protocol = async (file) => (await runnerImport(path.join(protocolDir, "src", file), { configFile: false, root: playerDir, logLevel: "warn" })).module;
+
 async function script(plugins) {
-  const { module } = await runnerImport(path.join(protocolDir, "src", "theme-page-rules.ts"), { configFile: false, root: playerDir, logLevel: "warn" });
+  const { themePageRules } = await protocol("theme-page-rules.ts");
   const built = await build({
     configFile: false,
     root: playerDir,
@@ -31,7 +33,7 @@ async function script(plugins) {
     plugins,
     resolve: { conditions: ["@showsteward/source", "browser", "module", "import", "default"] },
     publicDir: false,
-    define: { __SHOWSTEWARD_THEME_PAGE_RULES__: JSON.stringify(module.themePageRules()) },
+    define: { __SHOWSTEWARD_THEME_PAGE_RULES__: JSON.stringify(themePageRules()) },
     build: {
       write: false,
       // Any browser of the last few years, not only the one in OBS.
@@ -49,29 +51,38 @@ async function script(plugins) {
   return code.replaceAll(/<(?=\/script|script|!--)/gi, "\\x3c");
 }
 
-async function font(name) {
-  const [file, licence] = await Promise.all([readFile(path.join(fontsDir, `${name}.ttf`)), read(fontsDir, `${name}-OFL.txt`)]);
-  // mtime 0, so the same font always gives the same page.
-  return { packed: `\n${wrapped(gzipSync(file, { level: 9 }).toString("base64"))}\n`, licence: licence.trim() };
+/** Every theme that is shared is this much bigger for them, so not all of a font is in: letters outside Western Europe are in Nunito, and Nunito's italic is the browser's. */
+const LEFT_OUT = /-latin-ext\.woff2$|^nunito-italic\./;
+
+/** Every font a theme can be in, so that it is drawn right with no network, whichever is tried. */
+async function fonts() {
+  const { THEME_FONTS } = await protocol("theme-fonts.ts");
+  const assets = THEME_FONTS.flatMap((font) => font.files.map((file) => file.asset)).filter((asset) => !LEFT_OUT.test(asset));
+  const block = async (asset) => {
+    const file = await readFile(path.join(fontsDir, asset));
+    // A .woff2 is packed already. mtime 0, so the same font always gives the same page.
+    const packed = asset.endsWith(".ttf") ? gzipSync(file, { level: 9 }) : file;
+    return `<script type="text/plain" id="page-font-${asset}">\n${wrapped(packed.toString("base64"))}\n</script>`;
+  };
+  const [blocks, licences] = await Promise.all([Promise.all(assets.map(block)), Promise.all(THEME_FONTS.map(({ id }) => read(fontsDir, `${id}-OFL.txt`)))]);
+  return { blocks: blocks.join("\n"), licences: licences.map((text) => text.trim()).join("\n\n\n") };
 }
 
 /** `plugins`: for the tests, which build it with its checker taken out. */
 export async function buildThemePageHtml(plugins = []) {
-  const [html, css, code, bungee, nunito] = await Promise.all([
+  const [html, css, code, { blocks, licences }] = await Promise.all([
     read(playerDir, "page", "theme-page.html"),
     read(playerDir, "page", "theme-page.css"),
     script(plugins),
-    font("bungee"),
-    font("nunito"),
+    fonts(),
   ]);
   const style = `\n${css}`;
   const slots = {
     "SCRIPT-HASH": hashOf(code),
     "STYLE-HASH": hashOf(style),
     STYLE: style,
-    "FONT-LICENCES": `${bungee.licence}\n\n\n${nunito.licence}`,
-    BUNGEE: bungee.packed,
-    NUNITO: nunito.packed,
+    "FONT-LICENCES": licences,
+    FONTS: blocks,
     SCRIPT: code,
   };
   if (/--!?>/.test(slots["FONT-LICENCES"])) throw new Error("a font's licence would end the comment it is in");

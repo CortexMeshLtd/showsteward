@@ -59,6 +59,21 @@ describe("dialog focus return", () => {
     expect(log).toEqual(["fallback", "fallback"]);
   });
 
+  it("leaves the focus where the person has already gone on to", () => {
+    const log: string[] = [];
+    let goneOn = true;
+    const back = focusReturn(
+      target("opener", log),
+      () => target("fallback", log),
+      () => goneOn,
+    );
+    back();
+    expect(log).toEqual([]);
+    goneOn = false;
+    back();
+    expect(log).toEqual(["opener"]);
+  });
+
   it("does nothing when neither is usable", () => {
     const log: string[] = [];
     focusReturn(null)();

@@ -22,6 +22,7 @@ import {
   type LookContent,
   type LookDocument,
   type LookFrame,
+  type OverlayThemeId,
   type PlayerState,
 } from "@showsteward/protocol";
 import { build, type Rolldown } from "vite";
@@ -35,8 +36,7 @@ const { HOSTILE_LOOKS, HOSTILE_NAMES } = await ofCore<{
   HOSTILE_LOOKS: readonly { name: string; html?: string; css?: string }[];
   HOSTILE_NAMES: readonly string[];
 }>("widget-looks/testing/hostile.ts");
-const { ALERT_CARDS } = await ofCore<{ ALERT_CARDS: Readonly<Record<string, { html: string; css: string }>> }>("widget-looks/alert-cards.ts");
-const { builtInLook } = await ofCore<{ builtInLook: (type: "sound-alert") => LookContent }>("widget-looks/built-in.ts");
+const { builtInLook } = await ofCore<{ builtInLook: (type: "alert" | "sound-alert", theme?: OverlayThemeId) => LookContent }>("widget-looks/built-in.ts");
 /** What this test uses of the overlay server. */
 interface OverlayServer {
   start(): Promise<{ port: number }>;
@@ -250,12 +250,12 @@ describe("the small alert of a sound (O-30, decision 72)", () => {
           await expect.poll(() => shows(page), { interval: 20 }).toEqual({ builtIn: false, own: true });
           // Both have come in.
           await page.waitForTimeout(450);
-          const builtIn = await page.locator(".ss-sound-alert").evaluate(rect);
+          const builtIn = await page.locator(".ss-sound-alert .card").evaluate(rect);
           const box = await page.locator(".ss-sound-look").evaluate(rect);
           const [left, top, width, height] = await frameOf(page, "sound").locator(".card").evaluate(rect);
           const own = [box[0] + left, box[1] + top, width, height];
           for (const [i, at] of own.entries()) expect(Math.abs(at - builtIn[i]!), `${place} ${text} ${JSON.stringify([own, builtIn])}`).toBeLessThanOrEqual(2);
-          expect(await frameOf(page, "sound").locator(".line").textContent()).toBe(await page.locator(".ss-sound-alert__words").textContent());
+          expect(await frameOf(page, "sound").locator(".line").textContent()).toBe(await page.locator(".ss-sound-alert .line").textContent());
         }
     expect(outside()).toEqual([]);
     expect(server.pages()[0]!.lastStatus!.errors.filter((e) => !e.includes("could not play"))).toEqual([]);
@@ -287,7 +287,7 @@ describe("the small alert of a sound (O-30, decision 72)", () => {
   }, 30_000);
 
   it.each(["marquee", "clean", "neon", "cosy"] as const)("has the edges, colours and font the built-in one has in a theme made from %s", async (from) => {
-    giveSound();
+    giveSound(builtInLook("sound-alert", from));
     const page = await open();
     sounds(true, { look: from, accent: null, font: "theme", own: { parts: builtInThemeParts(from), picture: null, font: null } });
     await ready("sound");
@@ -299,7 +299,7 @@ describe("the small alert of a sound (O-30, decision 72)", () => {
       const { color: sound } = getComputedStyle([...card.querySelectorAll("*")].findLast((e) => e.textContent === "#baa")!);
       return { borderTopWidth, borderTopStyle, borderTopColor, borderTopLeftRadius, boxShadow, textShadow, color, fontSize, fontWeight, lineHeight, sound };
     };
-    expect(await frameOf(page, "sound").locator(".card").evaluate(how)).toEqual(await page.locator(".ss-sound-alert").evaluate(how));
+    expect(await frameOf(page, "sound").locator(".card").evaluate(how)).toEqual(await page.locator(".ss-sound-alert .card").evaluate(how));
   });
 
   it("writes a viewer's name and the streamer's words as those very letters, whatever they hold", async () => {
@@ -342,7 +342,7 @@ describe("the small alert of a sound (O-30, decision 72)", () => {
     await expect.poll(() => shows(page), { interval: 20 }).toEqual({ builtIn: false, own: true });
     await page.evaluate(() => (document.querySelector<HTMLIFrameElement>("iframe.ss-look")!.src += "?again"));
     await expect.poll(() => shows(page)).toEqual({ builtIn: true, own: false });
-    expect(await page.locator(".ss-sound-alert").textContent()).toBe("tin_can_tom played #baa");
+    expect(await page.locator(".ss-sound-alert .line").textContent()).toBe("tin_can_tom played #baa");
     await expect.poll(() => status()?.looks.find((l) => l.look === "sound")?.state).toBe("undrawn");
     // The theme has none any more: as it was before there were any.
     sounds(false);
@@ -549,7 +549,7 @@ describe("an alert nobody can see in its look (decision 72)", () => {
     const page = await open();
     const all = [
       ...Object.entries(FINE).map(([name, css]) => ({ name, html: LINES, css: CARD + css })),
-      ...ALERT_LOOK_SETS.map((set) => ({ name: `the ${set} card`, ...ALERT_CARDS[set]! })),
+      ...ALERT_LOOK_SETS.map((set) => ({ name: `the ${set} card`, ...builtInLook("alert", set) })),
     ].map((l, i) => ({ ...l, id: `f${i}` }));
     for (const { id, html, css } of all) give(id, html, css);
     // No more on a slow computer than are reported, so that each built-in card there has its reason to show.
@@ -622,7 +622,7 @@ describe("an alert's own look, in a real browser", () => {
       }),
     ).toEqual({
       words: "WrenCheered 500 bits gg Wren500",
-      classes: ["cheer", "has-message", "on-show", "variation-2"],
+      classes: ["at-top", "cheer", "has-message", "on-show", "variation-2"],
       times: ["3s", "0.48s", "0.56s", "500"],
       box: [960, 360],
     });
@@ -689,7 +689,7 @@ describe("an alert's own look, in a real browser", () => {
       for (const { id, name } of some) {
         const inside = await frameOf(page, id).evaluate(() => ({
           ran: "__ran" in window,
-          bad: document.body.querySelectorAll("script,style,iframe,object,embed,meta,base,link,form,input,a,use,image,animate,set,video,audio").length,
+          bad: document.body.querySelectorAll("script,style,iframe,object,embed,meta,base,link,form,video,audio,template").length,
         }));
         expect(inside, name).toEqual({ ran: false, bad: 0 });
       }
@@ -766,14 +766,14 @@ describe("an alert's own look, in a real browser", () => {
       frameOf(page, id).evaluate(() => ({
         x: Math.round(new DOMMatrix(getComputedStyle(document.querySelector(".t")!).transform).e),
         fades: Number(getComputedStyle(document.querySelector(".card")!).opacity).toFixed(2),
-        moment: document.body.className.replace(/cheer|has-message/g, "").trim(),
+        moment: document.body.className.replace(/cheer|has-message|at-top/g, "").trim(),
       }));
     at("board", 1000, 1);
     await expect.poll(async () => (await seen(page)).own, { timeout: 10_000 }).toBe(true);
     await expect.poll(() => now("board")).toEqual({ x: 100, fades: "1.00", moment: "on-show" });
     await expect.poll(() => status()?.looks[0]?.measured, { timeout: 5_000 }).toMatchObject({ cut: 0, blank: false });
-    // Measuring looked at the middle of it, and it is back where it was.
-    await page.waitForTimeout(1_200);
+    // How smoothly it moves was counted by playing it, and it is back where it was.
+    await expect.poll(() => status()?.looks[0]?.measured?.moves, { timeout: 10_000 }).toBeDefined();
     expect(await now("board")).toEqual({ x: 100, fades: "1.00", moment: "on-show" });
     at("board", 3500, 2);
     await expect.poll(() => now("board")).toEqual({ x: 350, fades: "0.50", moment: "going-out" });
@@ -844,29 +844,32 @@ describe("an alert's own look, in a real browser", () => {
     expect(server.pages()[0]!.lastStatus!.errors).toEqual([]);
   }, 30_000);
 
-  it("draws the copy of each built-in card with a long name and message, and nothing cut off", async () => {
+  it.each(ALERT_LOOK_SETS)("draws the copy of %s's card with a long name and message, and nothing cut off", async (set) => {
+    const { html, css } = builtInLook("alert", set);
+    give(set, html, css);
     const page = await open();
-    for (const set of ALERT_LOOK_SETS) give(`set-${set}`, ALERT_CARDS[set]!.html, ALERT_CARDS[set]!.css);
-    for (const set of ALERT_LOOK_SETS) {
-      const id = `set-${set}`;
-      show(id);
-      await ready(id);
-      for (const [k, said] of [{}, { user: "the_one_who_builds_in_ra1n", message: "W".repeat(300) }].entries()) {
-        play(`${id}-${k}`, id, said);
-        await expect.poll(async () => (await seen(page)).own).toBe(true);
-        await page.waitForTimeout(700);
-        const card = await frameOf(page, id).evaluate(() => {
-          const { left, top, right, bottom, width } = document.querySelector(".card")!.getBoundingClientRect();
-          const over = [...document.querySelectorAll<HTMLElement>(".card, .title")].some(
-            (e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline",
-          );
-          return { inside: left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight, wide: width > 200, over, words: document.body.innerText };
-        });
-        expect(card, `${id} ${k}`).toMatchObject({ inside: true, wide: true, over: false });
-        expect(card.words).not.toContain("{");
-        send("overlay.animation.stop", { id: `${id}-${k}` });
-        await expect.poll(async () => (await seen(page)).alerts).toBe(0);
-      }
+    show(set);
+    await ready(set);
+    for (const [k, said] of [{}, { user: "the_one_who_builds_in_ra1n", message: "W".repeat(300) }].entries()) {
+      play(`${set}-${k}`, set, said);
+      await expect.poll(async () => (await seen(page)).own).toBe(true);
+      await page.waitForTimeout(700);
+      const card = await frameOf(page, set).evaluate(() => {
+        // What the whole of it is in: every theme has a name of its own for that.
+        const { left, top, right, bottom, width } = document.body.firstElementChild!.getBoundingClientRect();
+        // Words made smaller to fit end in "…" once they would be too small to read (fit.ts). Room kept beside them is theirs too.
+        const over = [...document.querySelectorAll<HTMLElement>(".main, .words, [data-fit]")].some(
+          (e) =>
+            e.scrollWidth > e.clientWidth + Math.max(1, parseFloat(getComputedStyle(e).paddingRight)) &&
+            e.dataset.cut === undefined &&
+            getComputedStyle(e).display !== "inline",
+        );
+        return { inside: left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight, wide: width > 200, over, words: document.body.innerText };
+      });
+      expect(card, String(k)).toMatchObject({ inside: true, wide: true, over: false });
+      expect(card.words).not.toContain("{");
+      send("overlay.animation.stop", { id: `${set}-${k}` });
+      await expect.poll(async () => (await seen(page)).alerts).toBe(0);
     }
-  }, 40_000);
+  });
 });

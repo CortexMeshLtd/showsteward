@@ -593,23 +593,12 @@ describe("HTML on stream, and what goes wrong with it", () => {
     expect([p.looks.get(own.id)!.version, p.looks.undrawable(own.hash)]).toEqual([2, null]);
   });
 
-  it("refuses a version measured as too slow to draw, and no other", async () => {
+  it("uses a version that draws slowly all the same, and remembers how slowly", async () => {
     const p = await pc();
     const typed = await p.type(RED);
-    p.looks.measured(typed.check.hash, LOOK_LIMITS.draw.mostMs + 0.4);
-    await expect(p.save([change(typed)])).rejects.toMatchObject({ why: "problems", message: expect.stringContaining("12.4 ms") as string });
-    p.looks.measured(typed.check.hash, LOOK_LIMITS.draw.mostMs);
+    p.looks.measured(typed.check.hash, LOOK_LIMITS.draw.mostMs * 3);
     await p.save([change(typed)]);
-    // One an assistant suggested is no different. As a draft it is let in: there it can be put right.
-    const { home, revision, check } = await p.type(BLUE);
-    p.looks.measured(check.hash, LOOK_LIMITS.draw.mostMs + 1);
-    expect(await p.looks.takeSuggested(home, revision, BLUE, CLAUDE, "version")).toMatchObject({
-      ok: false,
-      why: "problems",
-      reason: expect.stringContaining("13.0 ms") as string,
-    });
-    expect(await p.looks.takeSuggested(home, revision, BLUE, CLAUDE, "draft")).toMatchObject({ ok: true, look: { version: 2, draft: { by: CLAUDE } } });
-    expect(p.drawn()[0]).toBe(RED.html);
+    expect([p.drawn()[0], p.looks.drawMs(typed.check.hash), p.looks.undrawable(typed.check.hash)]).toEqual([RED.html, LOOK_LIMITS.draw.mostMs * 3, null]);
   });
 
   it("refuses new pictures that take too much memory together, and plays on with a version from before there was a limit", async () => {
@@ -1024,9 +1013,9 @@ describe("the Studio's preview of HTML", () => {
       item("c", { widget: "gone", type: "counter" }),
     );
     expect(sent().layout.widgets.map((w) => [w.id, w.type, w.width, w.props.label, w.lookFrame !== undefined])).toEqual([
-      ["a", "goal", 560, "Goal", true],
+      ["a", "goal", 440, "Goal", true],
       ["b", "goal", 500, "New microphone", false],
-      ["c", "counter", 360, undefined, false],
+      ["c", "counter", 300, undefined, false],
     ]);
     expect(preview.state().items.at(-1)).toMatchObject({ props: { label: "Deaths", value: 12 }, sample: true });
 

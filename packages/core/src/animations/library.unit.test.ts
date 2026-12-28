@@ -78,7 +78,7 @@ describe("animation library", () => {
     ]);
     expect(list.animations.find((a) => a.id === "marquee-cheer")?.usedBy).toEqual([{ kind: "alert", name: "Follow alert" }]);
     expect(list.sets.find((s) => s.id === "marquee")?.available).toBe(true);
-    expect(list.sets.map((s) => s.available)).toEqual([true, true, true, true]);
+    expect(list.sets.filter((s) => !s.available)).toEqual([]);
 
     // A built-in is copied from the document the window's player built; a second copy gets a new name.
     await expect(library.duplicate("marquee-follow")).rejects.toThrow(AnimationLibraryError);

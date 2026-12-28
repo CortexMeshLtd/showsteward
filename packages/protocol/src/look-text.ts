@@ -22,7 +22,9 @@
  * The page's script is made from this file without the rest of the protocol, so nothing here may need zod.
  */
 import { checkLookSource } from "./look-check/check.js";
+export { LOOK_LOADING, lookAttributeFault } from "./look-check/attributes.js";
 export { readCss } from "./look-check/css-tokens.js";
+export { addDrawn, drawingTrouble, newDrawing, type DrawnElement } from "./look-check/repeats.js";
 import { LOOK_OWN_WAY, type LookOwnWay } from "./alert-look-rules.js";
 import { escapedWords, linesOf, LOOK_BLOCK, quoted, unescaped } from "./theme-page.js";
 import { LOOK_FILE_NAME, LOOK_LIMITS, LOOK_TYPES, type LookType } from "./widget-look-rules.js";

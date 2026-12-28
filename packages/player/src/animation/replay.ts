@@ -11,17 +11,13 @@
  * page says so in its status report.
  *
  * The clip's sound is off unless the play says otherwise (the live game sound carries on
- * underneath); with sound, it plays on the page's Effect sounds volume. The frame and the tag take
- * the stage's look (Marquee, Clean, Neon or Cosy).
+ * underneath); with sound, it plays on the page's Effect sounds volume. The theme's HTML draws all of it (kind "replay"),
+ * the wipes too, with the clip in its slot.
  */
-import { parseReplayPlay, parseReplayStop, REPLAY_FEED_EVENTS, REPLAY_WIPE_MS, type ReplayPlayPayload } from "@showsteward/protocol";
+import { parseReplayPlay, parseReplayStop, REPLAY_FEED_EVENTS, REPLAY_WIPE_MS, type AlertMoment, type ReplayPlayPayload } from "@showsteward/protocol";
 import { releaseMedia, soundThrough } from "../audio/media-route.js";
-import type { OverlayLook } from "../widgets/look.js";
+import type { Drawing } from "../looks/drawings.js";
 import type { WidgetContext } from "../widgets/types.js";
-import { ICON_STROKE, ICON_VIEWBOX } from "./icons.js";
-
-/** The mock-ups' "film" icon, as one path. */
-const FILM = "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 4v16M16 4v16M3 9h5M3 15h5M16 9h5M16 15h5";
 
 /** "0:12". */
 export function replayClock(seconds: number): string {
@@ -32,8 +28,6 @@ export function replayClock(seconds: number): string {
 export interface ReplayStageOptions {
   /** The URL of /assets/<id> on the overlay server. */
   readonly assetUrl: (asset: string) => string;
-  /** The stage's look, now. */
-  readonly look: () => OverlayLook;
   /** Whether this stage plays replays now (the effects stage). */
   readonly takes: () => boolean;
 }
@@ -41,17 +35,16 @@ export interface ReplayStageOptions {
 export interface ReplayStage {
   /** Something shows. */
   busy(): boolean;
-  /** The stage's look changed. */
-  setLook(look: OverlayLook): void;
   unmount(): void;
 }
 
 interface Showing {
   play: ReplayPlayPayload;
   root: HTMLElement;
+  drawing: Drawing | null;
   video: HTMLVideoElement;
   cancels: (() => void)[];
-  leaving: boolean;
+  moment: AlertMoment;
 }
 
 /** What the status report says when the clip's file will not play. */
@@ -67,68 +60,54 @@ export function mountReplayStage(ctx: WidgetContext, options: ReplayStageOptions
   function build(play: ReplayPlayPayload): Showing {
     const root = doc.createElement("div");
     root.className = "ss-replay";
-    root.dataset.look = options.look();
-    root.dataset.state = "in";
     root.dataset.play = play.id;
     if (play.test) root.dataset.test = "true";
-    root.style.setProperty("--ss-replay-wipe", `${REPLAY_WIPE_MS}ms`);
-    const clip = doc.createElement("div");
-    clip.className = "ss-replay__clip";
     const video = doc.createElement("video");
-    video.className = "ss-replay__video";
     video.muted = !play.sound;
     video.playsInline = true;
     video.preload = "auto";
     video.src = options.assetUrl(play.asset);
-    const frame = doc.createElement("div");
-    frame.className = "ss-replay__frame";
-    const bar = doc.createElement("div");
-    bar.className = "ss-replay__bar";
-    const fill = doc.createElement("i");
-    bar.append(fill);
-    clip.append(video, frame, bar);
-    const edge = doc.createElement("i");
-    edge.className = "ss-replay__edge";
-    // The tag: the theme's name tag, with the film icon, "Replay" and how far it has got.
-    const tag = doc.createElement("div");
-    tag.className = "ss-anim-tag ss-replay__tag";
-    tag.dataset.look = options.look();
-    const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "ss-anim-tag__icon");
-    svg.setAttribute("viewBox", ICON_VIEWBOX);
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("stroke-width", String(ICON_STROKE));
-    const path = doc.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.setAttribute("d", FILM);
-    svg.append(path);
-    const time = doc.createElement("span");
-    time.className = "ss-replay__time";
-    tag.append(svg, doc.createTextNode("Replay"), time);
-    root.append(clip, edge, tag);
-    const total = (): number => (Number.isFinite(video.duration) && video.duration > 0 ? video.duration : play.durationMs / 1000);
-    const progress = (): void => {
-      const at = Math.min(video.currentTime, total());
-      time.textContent = `${replayClock(at)} / ${replayClock(total())}`;
-      fill.style.width = `${Math.min(100, (at / total()) * 100).toFixed(2)}%`;
-    };
-    progress();
-    video.addEventListener("timeupdate", progress);
-    video.addEventListener("loadedmetadata", progress);
-    return { play, root, video, cancels: [() => video.removeEventListener("timeupdate", progress)], leaving: false };
+    ctx.element.append(root);
+    const drawing = ctx.draw?.(root, "replay") ?? null;
+    drawing?.slot("video", video);
+    const current: Showing = { play, root, drawing, video, cancels: [], moment: "coming-in" };
+    say(current);
+    const progress = (): void => say(current);
+    for (const type of ["timeupdate", "loadedmetadata"]) {
+      video.addEventListener(type, progress);
+      current.cancels.push(() => video.removeEventListener(type, progress));
+    }
+    return current;
+  }
+
+  function say({ play, drawing, video, moment, root }: Showing): void {
+    root.dataset.state = moment;
+    const length = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : play.durationMs / 1000;
+    const at = Math.min(video.currentTime, length);
+    drawing?.say({
+      texts: { at: replayClock(at), length: replayClock(length) },
+      vars: { "--share": Math.round((at / length) * 10_000) / 10_000, "--wipe": REPLAY_WIPE_MS / 1000 },
+      classes: [moment],
+      newness: null,
+      size: null,
+      align: "left",
+      part: "tags",
+    });
   }
 
   function remove(current: Showing): void {
     for (const cancel of current.cancels.splice(0)) cancel();
     releaseMedia(current.video);
+    current.drawing?.remove();
     current.root.remove();
     if (showing === current) showing = null;
   }
 
   /** Wipes off to the right, then goes. */
   function leave(current: Showing): void {
-    if (current.leaving) return;
-    current.leaving = true;
-    current.root.dataset.state = "out";
+    if (current.moment === "going-out") return;
+    current.moment = "going-out";
+    say(current);
     current.cancels.push(ctx.later(() => remove(current), REPLAY_WIPE_MS));
   }
 
@@ -140,7 +119,6 @@ export function mountReplayStage(ctx: WidgetContext, options: ReplayStageOptions
     if (showing) remove(showing);
     const current = build(parsed.value);
     showing = current;
-    ctx.element.append(current.root);
     current.cancels.push(ctx.keepInFront(isAlertsStage));
     if (current.play.sound) current.cancels.push(soundThrough(ctx.audio, current.video, "effects", 1));
     // Not playable here (a format this browser cannot decode, a file that is gone): nothing is left
@@ -157,7 +135,9 @@ export function mountReplayStage(ctx: WidgetContext, options: ReplayStageOptions
     });
     current.cancels.push(
       ctx.later(() => {
-        if (showing === current && !current.leaving) current.root.dataset.state = "play";
+        if (showing !== current || current.moment === "going-out") return;
+        current.moment = "on-show";
+        say(current);
       }, REPLAY_WIPE_MS),
       // It ends on its own when the clip does, or at its time (a clip that never loads).
       ctx.later(() => leave(current), REPLAY_WIPE_MS + current.play.durationMs),
@@ -174,12 +154,6 @@ export function mountReplayStage(ctx: WidgetContext, options: ReplayStageOptions
 
   return {
     busy: () => showing !== null,
-    setLook(look) {
-      if (!showing) return;
-      showing.root.dataset.look = look;
-      const tag = showing.root.querySelector<HTMLElement>(".ss-replay__tag");
-      if (tag) tag.dataset.look = look;
-    },
     unmount() {
       stopPlay();
       stopStop();

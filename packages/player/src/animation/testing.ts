@@ -5,6 +5,7 @@
  */
 import { createEventBus } from "../events/event-bus.js";
 import { createFrameLoop } from "../frames/frame-loop.js";
+import { fakeDraw } from "../testing/drawn.js";
 import { FakeDocument, FakeElement, fakeDomSurface } from "../testing/fake-dom.js";
 import { fakeFrames, fakeTimers } from "../testing/fakes.js";
 import { createWidgetHost } from "../widgets/host.js";
@@ -176,9 +177,12 @@ export function animationWidgetHarness(
   for (const definition of definitions) registry.register(definition);
   const audio = options.audio?.(timers) ?? null;
   const cards = options.cards?.(timers) ?? null;
-  const host = createWidgetHost({ registry, surface, services: { timers, frames, events, audio, cards }, report: (m) => reports.push(m) });
+  const drawn = fakeDraw();
+  const host = createWidgetHost({ registry, surface, services: { timers, frames, events, audio, cards }, report: (m) => reports.push(m), draw: drawn.draw });
   let seq = 0;
   return {
+    /** What the theme's HTML is told, by the element it is drawn in. */
+    drawn,
     doc,
     audio,
     cards,

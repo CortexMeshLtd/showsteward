@@ -15,11 +15,13 @@
  * "overlay-theme" (the preview's look), and "rules" for the countdown's rules. Chat's preview shows
  * the dashboard's real chat (`chat.log`), with what the settings would leave out.
  */
-import { type CSSProperties, type ReactElement, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
+  type AlertSetId,
   assetPath,
   CHAT_HIGHLIGHT_DEFAULTS,
   CHAT_HIGHLIGHT_LIMITS,
+  type ChatHighlightMessage,
   type ChatPanelEntry,
   COUNTDOWN_MAX_SECONDS,
   type CounterView,
@@ -34,6 +36,7 @@ import {
   type OverlayWidgetsList,
   type OwnTheme,
   parseChatHighlightSettings,
+  type PlayerTheme,
   type PlayerWidget,
   resolveOverlayTheme,
   type RuleView,
@@ -41,7 +44,7 @@ import {
   type TwitchGoalsState,
   WHEEL_WIDGET,
 } from "@showsteward/protocol";
-import { CHAT_DEFAULTS, chatSizeIsOwn, parseChatProps, parseCountdownProps, parseImageProps, parseTextLabelProps } from "@showsteward/player";
+import { CHAT_DEFAULTS, parseChatProps, parseCountdownProps, parseImageProps, parseTextLabelProps } from "@showsteward/player";
 import { Banner, Button, buttonClass, Chip, EmptyState, Icon, PageHeader, SettingRow, Switch, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { AssetPicker } from "../assets/asset-picker.js";
@@ -62,14 +65,13 @@ import { OwnGoalHidden, OwnGoalSettings } from "./own-goal-settings.js";
 import { goalFollows, GoalFollowsCard, TwitchGoalHidden, TwitchGoalSettings, useTwitchGoals } from "./twitch-goal-settings.js";
 import { useThemeData } from "./own-themes-data.js";
 import { themeNameOf } from "./own-themes-format.js";
-import { PreviewArt, PreviewCard, PreviewChat, type PreviewLine, SAMPLE_LINES, SampleAlert, type ThemeLook, ThemeStage } from "./overlay-preview.js";
+import { type Box, type PreviewLine, SAMPLE_LINES, SampleAlert, SampleChat, SampleTag, SampleWidget, Themed, ThemeStage } from "./overlay-preview.js";
 import {
   botName,
   chatPreview,
   chosenWidget,
   leftOutWords,
   minutesToSeconds,
-  previewLook,
   type SentPatch,
   shownAgo,
   spotWords,
@@ -127,6 +129,8 @@ export function WidgetsView({ hash, connection }: { hash: string; connection: Co
   const ownThemes = useThemeData(connection).own ?? NO_OWN_THEMES;
   const toaster = useToaster();
   const wanted = useMemo(() => widgetRouteOf(hash), [hash]);
+  // Decision 90: a widget's settings opened from the layout editor: its demo in OBS plays on.
+  useTopic("layoutDemo.state");
   // The layout this page is on: the one the route names, else found once and then kept, so a scene
   // change does not turn the page to another layout while it is being set up.
   const [found, setFound] = useState<{ hash: string; layout: string } | null>(null);
@@ -266,9 +270,8 @@ export function WidgetsView({ hash, connection }: { hash: string; connection: Co
     }
   };
 
-  const look: ThemeLook | null = list ? previewLook(list.theme, ownThemes) : null;
   const theme = useMemo(() => (read ? resolveOverlayTheme(read.theme, ownThemes) : null), [read, ownThemes]);
-  const themeName = list && look ? (themeNameOf(list.theme.theme, ownThemes) ?? themeInfo(look.theme).name) : "";
+  const themeName = list && theme ? (themeNameOf(list.theme.theme, ownThemes) ?? themeInfo(theme.look).name) : "";
   const heading = widget ? widgetHeading(widget) : { title: "Widgets", text: "Settings for each widget in your overlay layouts, with a live preview." };
   const move = layoutRoute({ layout, widget: widget?.id ?? null });
   const disabled = offline || list === null;
@@ -363,7 +366,7 @@ export function WidgetsView({ hash, connection }: { hash: string; connection: Co
         {widget?.type === "emote-wall" && <EmoteWallOff props={widget.props} />}
         {widget && isLookWidget(widget) && <LookSuggestionNotices type={widget.type} onLook={(s) => void (location.hash = suggestionRoute(s.id))} />}
         {html?.instead && <HtmlOff key={html.look?.id} look={html.look} />}
-        {list && widget && look && widget.type === "goal" && <GoalFollowsCard props={widget.props} disabled={disabled} save={save} />}
+        {list && widget && widget.type === "goal" && <GoalFollowsCard props={widget.props} disabled={disabled} save={save} />}
         {list && widget && theme && isStreamWidget(widget.type) && (
           // S-O12, S-O14 and S-O15: their settings in cards, and the real player as the preview.
           <div className="ovs-split" key={page}>
@@ -448,7 +451,7 @@ export function WidgetsView({ hash, connection }: { hash: string; connection: Co
             }
           />
         )}
-        {list && widget && look && !OWN_PAGES.has(widget.type) && !isAlertsStage(widget) && !isStreamWidget(widget.type) && !isLiveWidget(widget.type) && (
+        {list && widget && theme && !OWN_PAGES.has(widget.type) && !isAlertsStage(widget) && !isStreamWidget(widget.type) && !isLiveWidget(widget.type) && (
           <div className="ovs-split">
             <div className="col wl-settings">
               {followsTwitch ? (
@@ -480,7 +483,8 @@ export function WidgetsView({ hash, connection }: { hash: string; connection: Co
             {(widget.type === "chat-highlight" && own?.preview) || (
               <LivePreview
                 widget={widget}
-                look={look}
+                theme={theme}
+                alertSet={ownThemes.find((t) => t.id === read?.theme.theme)?.alertSet}
                 layout={layout ?? ""}
                 html={html}
                 lookTest={lookTest}
@@ -812,17 +816,24 @@ function ChatHighlightSettings({
 
 /** The sample S-O13's preview shows when nothing is on stream, and its long one. */
 const HIGHLIGHT_SAMPLES = {
-  short: { name: "Rookwood", badges: ["vip", "sub"], colour: "#d2b3ff", text: "that creeper had a plan and honestly so did I" },
+  short: { name: "Rookwood", badges: ["vip", "subscriber"], colour: "#d2b3ff", text: "that creeper had a plan and honestly so did I" },
   long: {
     name: "DeeDeeBricks",
-    badges: ["sub"],
+    badges: ["subscriber"],
     colour: "#ffb38a",
     text: "okay hear me out: if we build the nether portal next to the workshop we can run a rail line straight through, put the smelters on the way, and never walk past that creeper farm again. also I named the cat Biscuit and I will not be taking questions",
   },
 } as const;
 
+/** A widget's box in its layout, on a stage of 1920 x 1080: one of a bigger or a taller layout is moved in. */
+function boxOf({ x, y, width, height }: PlayerWidget): Box {
+  const [w, h] = [Math.min(width, 1920), Math.min(height, 1080)];
+  const within = (at: number, room: number): number => Math.max(0, Math.min(at, room));
+  return [within(x, 1920 - w), within(y, 1080 - h), w, h];
+}
+
 /** O-11's card in S-O13's preview: the message on stream now, or a dimmed sample. */
-function HighlightPreview({ props, long }: { props: Props; long: boolean }): ReactElement {
+function HighlightPreview({ props, box, long }: { props: Props; box: Box; long: boolean }): ReactElement {
   const state = useTopic("chatHighlight.state");
   const parsed = parseChatHighlightSettings(props);
   const h = parsed.ok ? parsed.value : CHAT_HIGHLIGHT_DEFAULTS;
@@ -831,30 +842,13 @@ function HighlightPreview({ props, long }: { props: Props; long: boolean }): Rea
   const sample = long ? HIGHLIGHT_SAMPLES.long : HIGHLIGHT_SAMPLES.short;
   const name = entry ? entry.user?.displayName || entry.user?.login || "" : sample.name;
   const text = entry ? entry.text : sample.text;
-  const badges: readonly string[] = entry
-    ? (["moderator", "vip", "subscriber"] as const).filter((r) => roles.includes(r)).map((r) => (r === "moderator" ? "mod" : r === "subscriber" ? "sub" : r))
-    : sample.badges;
-  const colour = h.nameColours === "viewer" ? (entry ? (entry.display?.color ?? undefined) : sample.colour) : undefined;
-  const isLong = text.length > 120;
-  const size = (h.fontSize * 3.4) / 44;
-  return (
-    <div
-      className={["ovs-hl", isLong && "is-long", !entry && !long && "is-sample"].filter(Boolean).join(" ")}
-      style={{ "--ovs-hl-size": `${size}cqw` } as CSSProperties}
-    >
-      <div className="ovs-hl-who">
-        <Icon name="chat" />
-        {h.showBadges &&
-          badges.map((b) => (
-            <span key={b} className={`badge ${b}`}>
-              {b}
-            </span>
-          ))}
-        <b style={colour ? { color: colour } : undefined}>{name}</b>
-      </div>
-      <div className="ovs-hl-msg">{text}</div>
-    </div>
-  );
+  const badges = entry ? (["moderator", "vip", "subscriber"] as const).filter((r) => roles.includes(r)) : [...sample.badges];
+  const color = entry ? entry.display?.color : sample.colour;
+  const message: ChatHighlightMessage = {
+    ...{ id: "shown", userId: name, name, badges, action: false, fragments: [{ text }] },
+    ...(color ? { color } : {}),
+  };
+  return <SampleWidget kind="chat-highlight" props={{ ...h, message }} box={box} className={!entry && !long ? "is-sample" : undefined} />;
 }
 
 function ColourRow({ value, disabled, onChange }: { value: string; disabled: boolean; onChange: (colour: string) => void }): ReactElement {
@@ -1303,12 +1297,18 @@ function CountdownSettings({
 
 // ---------------------------------------------------------------- the live preview
 
+/** In the place of a picture that isn't chosen yet. */
+const NO_PICTURE = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" fill="none" stroke="#a9a3b5" stroke-width="10"><rect width="480" height="320" fill="#a9a3b533" stroke="none"/><rect x="150" y="80" width="180" height="160" rx="16"/><circle cx="205" cy="135" r="16"/><path d="m160 230 60-50 30 25 45-45 30 30"/></svg>',
+)}`;
+
 /** The guidance area's name for "Every widget has a page like this" once Hide this is pressed (UX-135). */
 const WIDGET_PAGES_NOTE = "widget-pages";
 
 function LivePreview({
   widget,
-  look,
+  theme,
+  alertSet,
   layout,
   html,
   lookTest,
@@ -1319,7 +1319,9 @@ function LivePreview({
   note: below,
 }: {
   widget: PlayerWidget;
-  look: ThemeLook;
+  theme: PlayerTheme;
+  /** The set of the alerts of a theme of the streamer's own. */
+  alertSet: AlertSetId | undefined;
   layout: string;
   /** For the kinds a theme can have HTML for: their preview is the overlay's own page. */
   html: WidgetHtml | null;
@@ -1389,10 +1391,7 @@ function LivePreview({
       }));
       const extra: PreviewLine[] = Array.from({ length: samples }, (_, i) => ({ ...SAMPLE_LINES[i % SAMPLE_LINES.length]!, key: `sample-${i}` }));
       const lines = [...real, ...extra].slice(-c.maxLines);
-      const shown = lines.length
-        ? lines
-        : SAMPLE_LINES.slice(-c.maxLines).map((l, i, all) => ({ ...l, fading: c.fadeAfterSeconds > 0 && i === all.length - 4 }));
-      body = <PreviewChat lines={shown} look={{ ...c, ownSize: chatSizeIsOwn(c.fontSize) }} className="ovs-chat-big" />;
+      body = <SampleChat lines={lines.length ? lines : SAMPLE_LINES.slice(-c.maxLines)} props={p} box={boxOf(widget)} moves />;
       const leftOut = leftOutWords(preview);
       note = real.length
         ? `This is your real chat.${leftOut ? ` In the last few minutes ${leftOut.charAt(0).toLowerCase()}${leftOut.slice(1)}` : ""}`
@@ -1400,18 +1399,14 @@ function LivePreview({
       break;
     }
     case "chat-highlight":
-      body = <HighlightPreview props={p} long={long} />;
+      body = <HighlightPreview props={p} box={boxOf(widget)} long={long} />;
       note = "The card takes the theme's Chat look, so it matches your chat box. Only you see the preview.";
       break;
     case "animation-stage":
       body = (
         <>
           <SampleAlert />
-          {p.nameTag !== false && p.lane !== "effects" && (
-            <div className="ovs-tag">
-              For <b>mossy_owl</b>
-            </div>
-          )}
+          {p.nameTag !== false && p.lane !== "effects" && <SampleTag name="mossy_owl" />}
         </>
       );
       break;
@@ -1436,18 +1431,13 @@ function LivePreview({
     case "image": {
       const parsed = parseImageProps(p);
       const img = parsed.ok ? parsed.value : { asset: "", label: "", frame: true, align: "center" as const };
-      const picture = img.asset ? <img className="ovs-img" src={assetPath(img.asset)} alt="" /> : <PreviewArt icon="image" />;
       body = (
-        <div className="ovs-place">
-          {img.frame ? (
-            <PreviewCard label="" align={img.align} className="ovs-image">
-              {picture}
-              {img.label && <span className="ovs-under">{img.label}</span>}
-            </PreviewCard>
-          ) : (
-            <div className="ovs-bare">{picture}</div>
-          )}
-        </div>
+        <Themed
+          kind="image"
+          box={boxOf(widget)}
+          picture={img.asset ? assetPath(img.asset) : NO_PICTURE}
+          now={{ texts: { label: img.label }, classes: img.frame ? ["framed"] : [], align: img.align }}
+        />
       );
       break;
     }
@@ -1496,7 +1486,7 @@ function LivePreview({
           </LookStage>
         )
       ) : (
-        <ThemeStage look={look} label={`${widgetHeading(widget).title}, as it looks in ${themeName}`}>
+        <ThemeStage look={{ theme, ...(alertSet ? { alertSet } : {}) }} label={`${widgetHeading(widget).title}, as it looks in ${themeName}`}>
           {body}
         </ThemeStage>
       )}

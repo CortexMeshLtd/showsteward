@@ -19,7 +19,8 @@
  *                    in place, Copy to other layouts (S-O21), Reset position and Remove; "Settings"
  *                    opens the widget's settings (S-O03).
  *
- * Toolbar: Undo and Redo (Ctrl+Z, Ctrl+Y), one history for each layout; Snapping, Safe area, the
+ * Toolbar: Undo and Redo (Ctrl+Z, Ctrl+Y), one history for each layout; Snapping, Safe area, Demo in OBS
+ * (decision 90: while this page is open the layout plays there with made-up content), the
  * canvas size from OBS, and Add widget. Every change is saved at once (`overlayLayout.*`, which name
  * the layout) and shows in OBS straight away when that layout is showing.
  */
@@ -41,6 +42,7 @@ import { useCountersData } from "../counters/counters-data.js";
 import { useGameLayouts } from "./game-layouts-data.js";
 import { crowdedWords } from "./game-layouts-format.js";
 import { LayoutBar, type LayoutDialogKind } from "./layout-bar.js";
+import { layoutDemoTip } from "./layout-demo-format.js";
 import { CopyDialog, DeleteDialog, NewLayoutDialog, RenameDialog, ScenesDialog } from "./layout-dialogs.js";
 import { LayoutGroups } from "./layout-groups.js";
 import { swapAsksItself } from "./layout-obs-format.js";
@@ -165,6 +167,13 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
   const optionsButton = useRef<HTMLButtonElement>(null);
   const obsCanvas = useObsCanvas(connection);
   const offline = connection !== "connected";
+  // Decision 90: following its state is what keeps the demo playing, so it ends with this page.
+  const demo = useTopic("layoutDemo.state");
+  useEffect(() => {
+    if (offline || layoutId === null) return;
+    // One deleted in another window meanwhile is just not played.
+    bridge.request("layoutDemo.show", { layout: layoutId }).catch(() => undefined);
+  }, [bridge, offline, layoutId]);
   const ids = useId();
   const tabId = (id: string): string => `${ids}-tab-${id}`;
 
@@ -696,6 +705,18 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
             }}
           >
             <Icon name="expand" size="sm" /> <span className="ol-tb-side">Safe area</span>
+          </button>
+        </Tooltip>
+        <Tooltip asWritten text={layoutDemoTip(demo)}>
+          <button
+            type="button"
+            className={demo?.on ? "btn sm on" : "btn sm"}
+            aria-label="Demo in OBS"
+            aria-pressed={demo?.on ?? false}
+            disabled={offline || !demo}
+            onClick={() => void bridge.request("layoutDemo.setOn", { on: !demo?.on }).catch(problem)}
+          >
+            <Icon name="play" size="sm" /> <span className="ol-tb-side">Demo in OBS</span>
           </button>
         </Tooltip>
         <Tooltip text={chip.tooltip}>

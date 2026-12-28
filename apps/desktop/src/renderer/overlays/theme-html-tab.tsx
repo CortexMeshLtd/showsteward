@@ -82,8 +82,8 @@ export function useHtmlOpen({ desk, shown, edit }: Pick<HtmlTab, "desk" | "shown
     ? { tone: "good", title: "The built-in HTML is quick to draw", text: "Yours is timed here as soon as you change it" }
     : bad
       ? wait
-      : drawRow(say?.ms, say?.undrawn ?? null);
-  return { at, look, locked, on, bad, say, rows: checkRows(shown.check, draw) };
+      : drawRow(say?.ms, say?.undrawn ?? null, say?.moves);
+  return { at, look, locked, on, bad, say, rows: checkRows(shown.check, draw, say?.moves !== undefined) };
 }
 
 // ---------------------------------------------------------------- what must be said of it

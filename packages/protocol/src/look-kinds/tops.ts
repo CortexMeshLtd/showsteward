@@ -29,6 +29,8 @@ export const STREAM_TOPS_LOOK = {
       classes: {
         empty: "On a row nobody leads yet",
         new: "On a row for a second after its leader or amount changes",
+        lead: "On a row for 3 seconds after somebody new leads it",
+        ahead: "On a row for 3 seconds after its leader gets further ahead",
         "top-cheerer": "On the row for the top cheerer",
         "top-gifter": "On the row for the top gifter",
         "biggest-donation": "On the row for the biggest donation",

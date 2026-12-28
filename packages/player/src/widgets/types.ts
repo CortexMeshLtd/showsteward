@@ -3,13 +3,15 @@
  * image, ...) register a WidgetDefinition; the host creates, updates and removes instances from
  * the layout.
  */
-import type { LookLists, Result } from "@showsteward/protocol";
+import type { DrawnTheme, LookLists, PlayerTheme, Result } from "@showsteward/protocol";
 import type { AudioGraph } from "../audio/audio-graph.js";
 import type { EventHandler } from "../events/event-bus.js";
 import type { FrameCallback } from "../frames/frame-loop.js";
 import type { AlertCards } from "../looks/alert-cards.js";
 import type { SoundsBoard } from "../sounds/board.js";
+import type { Drawing } from "../looks/drawings.js";
 import type { LookNow } from "../looks/look-now.js";
+import type { ThemeKind } from "../themes/theme-html.js";
 import type { RecentChatLine } from "./chat-history.js";
 
 export type RawProps = Readonly<Record<string, unknown>>;
@@ -47,8 +49,16 @@ export interface WidgetContext {
    * places them, until the returned function is called.
    */
   keepInFront(which: (container: HTMLElement) => boolean): () => void;
-  /** What `lists()` or `shows()` answers has changed, or what the time makes of its settings has, for a look of the streamer's own over this widget (decision 72). */
+  /** What `lists()` or `shows()` answers has changed, or what the time makes of its settings has: it is drawn again. */
   listsChanged(): void;
+  /** The theme it is drawn in now, for a colour that has to go with it. `shows` and `lists` are asked again when it changes. */
+  theme(): DrawnTheme;
+  /** A live element of the widget's own, a picture or a video, for the place the theme has for it (`<slot name="picture">`). Null takes it away. */
+  slot(name: string, element: HTMLElement | null): void;
+  /** The same as the page was told of it. */
+  playerTheme?(): PlayerTheme;
+  /** Something small of its own (a name tag, a replay's frame) in a box it made, drawn by the theme's HTML and kept in the theme. Null, or left out, where nothing is drawn. */
+  draw?(container: HTMLElement, kind: ThemeKind): Drawing | null;
   /** Draws alerts with looks of the streamer's own (decision 72). Null, or left out, on a page that can't: the built-in cards show. */
   readonly cards?: AlertCards | null;
   /** Note a problem in the page's status report; the widget carries on. */
@@ -65,9 +75,14 @@ export interface WidgetInstance<P> {
   moved?(): void;
   /** Something is on show or waiting to be (an alert, an animation), so the page should not reload now. */
   busy?(): boolean;
-  /** What is on show now, for a look with a list (the chat's messages), in the order it is shown. */
+  /** The theme has changed, for one that draws in it by itself. */
+  themed?(): void;
+  /** What is on show now, for one with a list of its own (the chat's messages), in the order it is shown. */
   lists?(): LookLists;
-  /** All it says now, for a look of the streamer's own, where its settings alone don't tell. Null: it shows nothing. */
+  /**
+   * All it says now, where its settings alone don't tell (../looks/values.ts). Null: it shows nothing. The theme's HTML, or
+   * the streamer's, is all that ever draws it (decision 91).
+   */
   shows?(): LookNow | null;
 }
 
@@ -78,3 +93,6 @@ export interface WidgetDefinition<P = RawProps> {
   props?(raw: RawProps): Result<P>;
   mount(context: WidgetContext, props: P): WidgetInstance<P>;
 }
+
+/** For a widget that is all in its settings: what it says is worked out from them (../looks/values.ts), and drawn again when they change. */
+export const settingsOnly = (): WidgetInstance<unknown> => ({ update: () => undefined });

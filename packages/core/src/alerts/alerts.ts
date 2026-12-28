@@ -431,7 +431,7 @@ export function createAlerts(deps: AlertsDeps): Alerts {
   }
 
   /** What one play node of an alert would send, for previews. */
-  function previewNode(node: ActionNode | null, variables: Record<string, string>, variation: number | null): AlertPreview {
+  function previewNode(type: AnyAlertKey, node: ActionNode | null, variables: Record<string, string>, variation: number | null): AlertPreview {
     if (!node) throw new AlertsError("invalid", "Nothing would play for this sample.");
     if (node.type !== "action" || node.action !== ANIMATION_ACTION_NAME) {
       throw new AlertsError("invalid", "This alert's rule was changed in the rule editor, so it cannot be previewed here. Use Test in OBS instead.");
@@ -443,7 +443,10 @@ export function createAlerts(deps: AlertsDeps): Alerts {
       throw new AlertsError("invalid", `This alert cannot be previewed: ${messageOf(err)}.`);
     }
     const { play, lengthMs } = buildAnimationPlay(params, variables, (text) => renderTemplate(text, variables), catalogue);
-    return { animation: play.animation, lane: play.lane, variables: play.variables, text: play.text, durationMs: lengthMs, sound: play.sound, variation };
+    return {
+      ...{ animation: play.animation, lane: play.lane, variables: play.variables, text: play.text, durationMs: lengthMs, sound: play.sound, variation },
+      card: { alert: type, variation, values: alertCardValues(type, variables) },
+    };
   }
 
   return {
@@ -660,7 +663,7 @@ export function createAlerts(deps: AlertsDeps): Alerts {
         variation = index === null ? null : index + 1;
         node = index === null ? node.otherwise : (node.cases[index]?.action ?? null);
       }
-      return previewNode(node, variables, variation);
+      return previewNode(alert.type, node, variables, variation);
     },
 
     sampleCard({ kind, id, variation, animation, big, longName, longMessage }, length) {
@@ -726,7 +729,7 @@ export function createAlerts(deps: AlertsDeps): Alerts {
       const basis = typeInfo(alert.type).variationBy;
       // A variation's test uses an amount it fits.
       const sample: AlertSample = v && basis && basis !== "per-reward" ? amountSample(basis, amountFitting(v)) : {};
-      return previewNode(node ?? null, eventVariables(sampleFor(alert.type, sample)), variation ?? null);
+      return previewNode(alert.type, node ?? null, eventVariables(sampleFor(alert.type, sample)), variation ?? null);
     },
 
     test(id, sample) {

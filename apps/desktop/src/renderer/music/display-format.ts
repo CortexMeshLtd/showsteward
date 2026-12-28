@@ -61,7 +61,7 @@ export interface ThemeChoice {
   label: string;
 }
 
-/** The four themes, and the one of the streamer's own that the overlay or the card is in. */
+/** The built-in themes, and the one of the streamer's own that the overlay or the card is in. */
 export function themeChoices(settings: OverlayThemeSettings, picked: string | null, own: readonly OwnTheme[]): ThemeChoice[] {
   const mine = own.filter((t) => t.id === settings.theme || t.id === picked).map((t) => ({ id: t.id, label: t.name }));
   return [...OVERLAY_THEMES.map((t) => ({ id: t.id, label: t.name })), ...mine];

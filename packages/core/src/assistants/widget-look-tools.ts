@@ -14,11 +14,9 @@ import type { LOOK_KINDS, LookKind } from "@showsteward/protocol";
 import {
   ALERT_LOOK_BOX,
   ALERT_LOOK_KINDS,
-  LOOK_ELEMENTS,
   LOOK_OWN_WAY,
   LOOK_LIMITS,
   LOOK_STYLE_VARS,
-  LOOK_SVG_ELEMENTS,
   LOOK_TYPES,
   SOUND_ALERT_BOX,
   lookKindOf,
@@ -78,7 +76,7 @@ type Kinds = typeof LOOK_KINDS;
 /** An example for every text of the kinds or lists in K. */
 type Samples<K extends Readonly<Record<string, Pick<LookKind, "texts">>>> = { readonly [N in keyof K]: Readonly<Record<keyof K[N]["texts"], string>> };
 const SAMPLES: Samples<Kinds> = {
-  goal: { name: "New microphone", amount: "£64", target: "£100", left: "£36" },
+  goal: { name: "New microphone", amount: "£64", target: "£100", left: "£36", reached: "Goal reached" },
   counter: { name: "Deaths", amount: "17" },
   "latest-follower": { label: "Latest follower", name: "mossy_owl" },
   "latest-donation": { label: "Latest donation", name: "mossy_owl", amount: "£5.00" },
@@ -187,10 +185,10 @@ const LIST_SAMPLES: { readonly [T in LookType]: Samples<Kinds[T]["lists"]> } = {
   counter: {},
   "latest-follower": {},
   "latest-donation": {},
-  chat: { message: { name: "mossy_owl", message: "that creeper had a plan" } },
+  chat: { message: { name: "mossy_owl", message: "that creeper had a plan", source: "" } },
   poll: { choice: { name: "The castle", share: "46%" } },
   prediction: { outcome: { name: "Yes", share: "46%", points: "5,700 points", people: "41 people" } },
-  "hype-train": {},
+  "hype-train": { piece: { words: "Top bits mossy_owl ·" } },
   "chat-highlight": {},
   "giveaway-card": { entry: { name: "mossy_owl", ago: "4 s" }, piece: { words: "!join" } },
   "heist-card": { person: { name: "mossy_owl", amount: "500" } },
@@ -202,12 +200,20 @@ const LIST_SAMPLES: { readonly [T in LookType]: Samples<Kinds[T]["lists"]> } = {
   countdown: {},
   "text-label": {},
   "end-credits": { group: { label: "New followers", names: "mossy_owl, and everybody else on lines of their own" } },
-  alert: {},
+  alert: { missed: { amount: "3", what: "followers" } },
   "sound-alert": { piece: { words: "tin_can_tom" } },
 };
 
+/** All that may not be in one. The checker's words say the same line by line. */
+const REFUSED = [
+  "scripts, and attributes that start one (onclick)",
+  "any address but its own files and #parts of its own drawings: links, @import, the internet, data:",
+  "<form>, frames, objects, <video>, <audio>, <canvas>, <template>, <slot>, <style> (all CSS goes in css), <meta>, <link>, <base>",
+  "a <use>, pattern or mask that comes to more than limits.drawn elements once it is repeated",
+];
+
 const GUIDE = [
-  "It is HTML and CSS only, drawn by itself in a closed frame the size of the widget with a see-through background. No scripts, no event handlers, no links, forms or frames, and nothing from the internet.",
+  "It is drawn by itself in a closed frame the size of the widget, with a see-through background. Anything HTML, CSS and SVG can draw or move may be in it: filters, masks, <animate>, @property, container queries, scroll and view timelines, nesting. Only what is in refused may not.",
   "Write a value into the HTML as {name}. It is put in as plain text whatever it holds, and changes by itself; {name} may be long, so let it wrap or cut it off with an ellipsis.",
   "Numbers in cssValues are read in the CSS with var(--percent). The classes in classes are on the body while they are so: style them as .reached .card, for example.",
   'Where lists has something, put each="message" (or that list\'s own name) on one element: it is there once for every item, with that item\'s own values and CSS values in it and its classes on it. In a chat the newest is the last, or the first where the streamer has new ones at the top (the body then has data-newest="top"). Give the box a fixed place, as there may be 50 items or none.',
@@ -216,9 +222,9 @@ const GUIDE = [
   "{cover} in now playing is put in as a picture, an img with the class ss-cover, and there is none for a track without one: draw something behind it. {names} in the end credits is one element with the class ss-line for each name, with what is said of them in .ss-detail.",
   "The end credits roll as long as the streamer has chosen: animate over calc(var(--length) * 1s) with a delay of calc(var(--passed) * -1s), so one that comes on half way starts there, and show the last card on .over. Use the countdown's --percent for a bar that runs down.",
   "In a chat message, Twitch's emotes and badges are put in as pictures by themselves: badges at the start of {name}, emotes in {message}. They are img elements, so style their size with img; .ss-badge and .ss-emote tell them apart. An animation on the repeated element plays once, as its message comes in. --name-colour is the accent colour unless the streamer has names in each viewer's own.",
-  "Read the streamer's own colours, font and size from styleVariables, so the easy settings go on working.",
+  "Read the streamer's own colours, font and size from styleVariables, so the easy settings go on working, and give your own custom properties other names than --ss-.",
   "Pictures and fonts come from the streamer's media library: give each in files with a plain file name and use that name in src or url(). add_assets adds new ones, an SVG you draw included.",
-  "Animate transform and opacity. Moving width, height, top or left, wide blurs and big shadows slow a stream. Never flash more than three times a second.",
+  "Its speed is measured on the streamer's PC, and one that slows the stream gives way to the theme's own. transform and opacity are quick to move; sizes, filters, wide blurs and big shadows that never stop moving are not. Never flash more than three times a second.",
 ];
 
 /** What else there is to know of HTML for alerts (S-O63 to S-O68). */
@@ -451,12 +457,12 @@ export const LOOK_RUNNERS: { readonly [N in LookToolName]: Runner<N> } = {
           : {}),
         ...valuesView(kind, SAMPLES[type]),
         lists: Object.fromEntries(Object.entries(kind.lists).map(([name, list]) => [`each="${name}"`, valuesView(list, samples[name] ?? {})])),
-        styleVariables: LOOK_STYLE_VARS,
-        elements: [...LOOK_ELEMENTS],
-        drawingElements: [...LOOK_SVG_ELEMENTS],
+        styleVariables: { ...LOOK_STYLE_VARS, "--ss-x-<key>": "One of the settings only its theme has: the extras get_overlay_theme lists" },
+        refused: REFUSED,
         limits: {
           bytes: LOOK_LIMITS.bytes,
           elements: LOOK_LIMITS.parts,
+          drawn: LOOK_LIMITS.drawn,
           depth: LOOK_LIMITS.depth,
           files: LOOK_LIMITS.files,
           slowBlurPx: LOOK_LIMITS.blurWarnPx,

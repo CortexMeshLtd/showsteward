@@ -2,11 +2,14 @@
  * Browser versions of the player's ports. Thin on purpose: the logic they serve is tested with
  * fakes; these are checked in a real browser.
  */
-import { builtInFont, OWN_THEME_PARTS, ownFontAlias, ownThemeCssVars, type PlayerTheme } from "@showsteward/protocol";
+import { ownFontAlias, ownFontStack, type PlayerTheme } from "@showsteward/protocol";
 import { fitToViewport, type Placement, type Size } from "./layout/layout.js";
+import { assetAddress, themeDrawn } from "./looks/drawings.js";
+import { loadThemeFonts } from "./looks/page-look.js";
 import type { Stage } from "./player.js";
 import type { FrameSource, OpenSocket, Timers, Visibility } from "./ports.js";
 import type { Surface } from "./widgets/host.js";
+import { plainTheme } from "./widgets/look.js";
 
 export function browserTimers(win: Window = window): Timers {
   return {
@@ -96,62 +99,44 @@ export function onFirstGesture(doc: Document = document): (run: () => void) => (
   };
 }
 
-/**
- * S-O01: the theme's accent and font on the stage element. player.css reads `--ss-theme-accent`
- * (each look's own accent when it is not set) and `data-font` (a font list of the page's own).
- */
-export function applyStageTheme(element: HTMLElement, theme: PlayerTheme | null): void {
-  if (theme?.accent) element.style.setProperty("--ss-theme-accent", theme.accent);
-  else element.style.removeProperty("--ss-theme-accent");
-  if (theme && theme.font !== "theme") element.dataset.font = theme.font;
-  else delete element.dataset.font;
-  if (theme) element.dataset.theme = theme.look;
-  else delete element.dataset.theme;
-  applyOwnTheme(element, theme?.own ?? null);
-}
+/** Font files already asked for, by document, alias and address. */
+const fontsAsked = new WeakMap<Document, Set<string>>();
 
-/** The custom properties an own theme set last time, so a change or a switch back clears them. */
-const ownProperties = new WeakMap<HTMLElement, readonly string[]>();
-/** Font files already asked for, by alias and address. */
-const fontsAsked = new Set<string>();
-
-function loadFontFile(doc: Document, alias: string, url: string, descriptors: FontFaceDescriptors = {}): void {
+function loadFontFile(doc: Document, alias: string, url: string): void {
+  let asked = fontsAsked.get(doc);
+  if (!asked) fontsAsked.set(doc, (asked = new Set()));
   const key = `${alias} ${url}`;
-  if (fontsAsked.has(key) || typeof FontFace === "undefined" || !doc.fonts) return;
-  fontsAsked.add(key);
-  const face = new FontFace(alias, `url("${url}")`, descriptors);
+  if (asked.has(key) || typeof FontFace === "undefined" || !doc.fonts) return;
+  asked.add(key);
+  const face = new FontFace(alias, `url("${url}")`);
   doc.fonts.add(face);
   // A file that will not load leaves the next font in the part's list (Nunito), and is asked for
   // again the next time the theme is put on.
   face.load().catch(() => {
-    fontsAsked.delete(key);
+    asked.delete(key);
     doc.fonts.delete(face);
   });
 }
 
 /**
- * Decision 37: a theme of the streamer's own. Its parts' styles go on the stage as the custom
- * properties player.css reads under `[data-own-theme]` (the same ones the window's previews use,
- * from ownThemeCssVars); its picture and font come from /assets/<id> on this page's own server.
+ * The theme's colours and font on the stage, for the animations that use them (S-A05 "Match my theme") and for the emote
+ * wall. Everything else on it is drawn from the theme's HTML, which has settings of its own (looks/drawings.ts).
  */
-export function applyOwnTheme(element: HTMLElement, own: PlayerTheme["own"] | null): void {
-  for (const name of ownProperties.get(element) ?? []) element.style.removeProperty(name);
-  if (!own) {
-    ownProperties.delete(element);
-    delete element.dataset.ownTheme;
-    return;
-  }
-  const assetUrl = (id: string): string => `/assets/${encodeURIComponent(id)}`;
-  const vars = ownThemeCssVars(own, { px: (n) => `${n}px`, asset: assetUrl });
-  for (const [name, value] of Object.entries(vars)) element.style.setProperty(name, value);
-  ownProperties.set(element, Object.keys(vars));
-  element.dataset.ownTheme = "";
+export function applyStageTheme(element: HTMLElement, theme: PlayerTheme | null): void {
+  const { parts, font } = themeDrawn(theme ?? plainTheme(undefined));
+  const { alerts } = parts;
+  const colours = {
+    "--ss-font": ownFontStack(alerts.font, font),
+    "--ss-accent": alerts.borderWidth > 0 ? alerts.borderColour : alerts.accent,
+    "--ss-accent-2": alerts.accent,
+    "--ss-card-fg": alerts.text,
+    "--ss-card": alerts.colour,
+  };
+  for (const [name, value] of Object.entries(colours)) element.style.setProperty(name, value);
   const doc = element.ownerDocument;
-  if (own.font) loadFontFile(doc, ownFontAlias(own.font.asset), assetUrl(own.font.asset));
-  if (OWN_THEME_PARTS.some((p) => own.parts[p].font === "bungee")) {
-    const bungee = builtInFont("bungee");
-    if (bungee?.asset) loadFontFile(doc, "ss-builtin-bungee", assetUrl(bungee.asset), { weight: "400", style: "normal" });
-  }
+  loadThemeFonts(doc, colours["--ss-font"]);
+  // The theme's own font file, under the name every part that is in it asks for.
+  if (theme?.own?.font) loadFontFile(doc, ownFontAlias(theme.own.font.asset), assetAddress(theme.own.font.asset));
 }
 
 /** The canvas element: sized to the view's region, scaled and centred in the page. */
@@ -194,7 +179,6 @@ export function domStage(root: HTMLElement, win: Window = window): Stage & { rea
 
 /** Widget containers: absolutely placed children of the stage. */
 export function domSurface(stage: HTMLElement): Surface {
-  const themed = new WeakMap<HTMLElement, HTMLElement>();
   return {
     create(id, type) {
       const element = stage.ownerDocument.createElement("div");
@@ -213,23 +197,7 @@ export function domSurface(stage: HTMLElement): Surface {
       element.hidden = !p.visible;
     },
     remove(element) {
-      themed.get(element)?.remove();
       element.remove();
-    },
-    theme(element, theme) {
-      // In a stage of its own, so the theme's rules and colours start again from there.
-      let own = themed.get(element);
-      if (!own) {
-        if (theme === null) return;
-        own = stage.ownerDocument.createElement("div");
-        element.before(own);
-        // Keeps a look's frame that is already in it, which append would load again.
-        if ("moveBefore" in own) (own as HTMLElement & { moveBefore(node: Node, child: Node | null): void }).moveBefore(element, null);
-        else (own as HTMLElement).append(element);
-        themed.set(element, own);
-      }
-      own.className = theme ? "ss-stage" : "";
-      applyStageTheme(own, theme);
     },
     fade(element, to, ms) {
       const { style } = element;

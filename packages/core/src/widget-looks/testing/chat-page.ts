@@ -3,7 +3,7 @@
  * for the tests of chat looks (chat-look-browser.int.test.ts). Looks are served without the checker, and Twitch's pictures
  * are the test's own.
  */
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -99,8 +99,8 @@ export async function chatServer(minify = false): Promise<ChatServer> {
   await bundle("page.ts", "es", "player.js");
   await bundle("look-frame/frame.ts", "iife", "look.js");
   for (const name of ["index.html", "player.css"]) await copyFile(path.join(player, "page", name), path.join(dir, "overlay", name));
-  const font = path.join(dir, "assets", "nunito.ttf");
-  await writeFile(font, await readFile(path.join(packages, "core", "built-in-assets", "nunito.ttf")));
+  const fonts = ["nunito.ttf", "nunito-italic.ttf"];
+  for (const name of fonts) await copyFile(path.join(packages, "core", "built-in-assets", name), path.join(dir, "assets", name));
 
   const documents = new Map<string, LookDocument>();
   const pictures = new Map<string, Buffer | "never">();
@@ -117,9 +117,9 @@ export async function chatServer(minify = false): Promise<ChatServer> {
     logger: silentLogger,
     assets: {
       resolve: async (id) => {
-        if (id !== "nunito.ttf") return null;
+        if (!fonts.includes(id)) return null;
         await new Promise((done) => setTimeout(done, it.slowFont));
-        return { root: path.join(dir, "assets"), file: font, contentType: "font/ttf", immutable: false };
+        return { root: path.join(dir, "assets"), file: path.join(dir, "assets", id), contentType: "font/ttf", immutable: false };
       },
     },
     streams: { "chat-pictures": picture(""), "music-art": picture("music-art/") },

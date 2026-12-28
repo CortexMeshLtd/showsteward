@@ -6,6 +6,7 @@
 import { createEventBus, type EventBus } from "../events/event-bus.js";
 import { createFrameLoop } from "../frames/frame-loop.js";
 import type { PlacedWidget } from "../layout/layout.js";
+import type { Draw } from "../looks/drawings.js";
 import { createWidgetHost, type Surface } from "../widgets/host.js";
 import { createWidgetRegistry } from "../widgets/registry.js";
 import type { RawProps, WidgetDefinition } from "../widgets/types.js";
@@ -197,9 +198,10 @@ export function fakeDomSurface(doc = new FakeDocument()): Surface & { stage: Fak
 
 /**
  * The widget host with fake timers, frames and DOM, for testing one widget type.
+ * `draw`: what would draw the theme's HTML (drawn.ts); without it nothing does.
  * `emit(type, payload)` sends a feed event; `root(id)` is the widget's container.
  */
-export function widgetHarness(definitions: readonly WidgetDefinition<unknown>[]) {
+export function widgetHarness(definitions: readonly WidgetDefinition<unknown>[], draw?: Draw) {
   const timers = fakeTimers(0);
   const frameSource = fakeFrames();
   const frames = createFrameLoop(frameSource);
@@ -209,7 +211,13 @@ export function widgetHarness(definitions: readonly WidgetDefinition<unknown>[])
   const reports: string[] = [];
   const registry = createWidgetRegistry();
   for (const definition of definitions) registry.register(definition);
-  const host = createWidgetHost({ registry, surface, services: { timers, frames, events, audio: null }, report: (m) => reports.push(m) });
+  const host = createWidgetHost({
+    registry,
+    surface,
+    services: { timers, frames, events, audio: null },
+    report: (m) => reports.push(m),
+    ...(draw ? { draw } : {}),
+  });
   let seq = 0;
   return {
     timers,

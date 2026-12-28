@@ -4,10 +4,9 @@
  * sound) with applyState and emit.
  *
  * It runs inside a shadow root so the overlay page's styles (player.css, copied beside the window's
- * script by build-window.mjs) reach only the preview. Chromium does not take @font-face rules from a
- * shadow root, so the bundled Nunito the widgets use is loaded into the window under the same name
- * (text-fonts.ts loadFace). The stage is sized to the layout's canvas and scaled to fit its box, as
- * the page scales to the OBS source.
+ * script by build-window.mjs) reach only the preview. The widgets are drawn in the theme's HTML, as on
+ * the page, which loads the fonts it uses into the window itself. The stage is sized to the layout's
+ * canvas and scaled to fit its box, as the page scales to the OBS source.
  *
  * The widget pages (S-O12, S-O14, S-O15) use it too, for a small canvas holding just their widget.
  */
@@ -18,12 +17,12 @@ import {
   builtInLibrary,
   createPlayer,
   domSurface,
+  drawOnPage,
   fitToViewport,
   type Player,
   type Stage,
 } from "@showsteward/player";
 import type { AnimationDocument } from "@showsteward/protocol";
-import { loadFace } from "../animations/editor/text/text-fonts.js";
 
 /** A built-in animation's document from this copy's player; undefined when no built-in has that id. */
 export const builtInDocument = (id: string): AnimationDocument | undefined => builtInLibrary().get(id);
@@ -45,7 +44,6 @@ export function mountPreview(host: HTMLElement): PreviewPlayer {
   const win = doc.defaultView ?? window;
   const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
   root.replaceChildren();
-  loadFace({ kind: "built-in", id: "nunito" });
 
   const styles = PLAYER_CSS.map((file) => {
     const link = doc.createElement("link");
@@ -93,6 +91,7 @@ export function mountPreview(host: HTMLElement): PreviewPlayer {
     frames: browserFrames(win),
     surface: domSurface(element),
     stage,
+    draw: drawOnPage,
     audio: null,
     feed: null,
     view: null,

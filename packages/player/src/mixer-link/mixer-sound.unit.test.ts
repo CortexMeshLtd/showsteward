@@ -295,6 +295,7 @@ describe("the music that comes back from the mixer", () => {
     expect(most(after.slice(-4_800))).toBeLessThan(1e-4);
   });
 
+  // Two minutes of sound worked out sample by sample: 3 s on a free PC, longer on a busy one.
   it("follows the engine's clock, fast or slow, without a gap", async () => {
     // Far enough out that a page keeping its own time runs dry, or falls far behind, within the minute.
     for (const ppm of [-1_500, 1_500]) {
@@ -313,5 +314,5 @@ describe("the music that comes back from the mixer", () => {
       expect(behindMs, `${ppm}`).toBeGreaterThan(20);
       expect(behindMs, `${ppm}`).toBeLessThan(60);
     }
-  });
+  }, 30_000);
 });

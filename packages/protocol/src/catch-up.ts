@@ -14,6 +14,7 @@
  * come from `catchUpVariables`, and the windows word the held strip with `catchUpSummary`.
  */
 import { z } from "zod";
+import { MISSED_KINDS } from "./alert-look-rules.js";
 import { DONOR_EVENTS, isDonorEvent, PRIVATE_DONOR } from "./donation-services.js";
 
 /** The event the Core publishes when held alerts are let play as one. The Catch-up alert plays on it. */
@@ -45,13 +46,11 @@ const KIND_OF_TYPE: Readonly<Record<string, CatchUpKind>> = {
   ...Object.fromEntries(DONOR_EVENTS.map((type) => [type, "donations"] as const)),
 };
 
-/** How each kind is named: on stream (O-09) and in the window (D-28). */
-const WORDS: Readonly<Record<CatchUpKind, { one: string; many: string; window: [string, string] }>> = {
-  followers: { one: "follower", many: "followers", window: ["follow", "follows"] },
-  subs: { one: "sub", many: "subs", window: ["sub", "subs"] },
-  "gifted-subs": { one: "gifted sub", many: "gifted subs", window: ["gifted sub", "gifted subs"] },
-  bits: { one: "bit", many: "bits", window: ["bit", "bits"] },
-  donations: { one: "donation", many: "donations", window: ["donation", "donations"] },
+/** How each kind is named: on stream (O-09) and in the window (D-28), where a follower is a follow. */
+const wordsOf = (kind: CatchUpKind, style: "stream" | "window" = "stream"): readonly [one: string, many: string] => {
+  if (kind === "followers" && style === "window") return ["follow", "follows"];
+  const [, one, many] = MISSED_KINDS.find(([name]) => name === CATCH_UP_KIND_VARIABLES[kind])!;
+  return [one, many];
 };
 
 /** The variable each kind's count is in: {followers}, {subs}, {giftedSubs}, {bits}, {donations}. */
@@ -221,8 +220,7 @@ function listWords(parts: readonly string[]): string {
 
 /** One kind with its count: "3 followers", "1 sub", "1,250 bits"; in the window "3 follows". */
 export function catchUpKindWords(kind: CatchUpKind, n: number, style: "stream" | "window" = "stream"): string {
-  const w = WORDS[kind];
-  const [one, many] = style === "window" ? w.window : [w.one, w.many];
+  const [one, many] = wordsOf(kind, style);
   return `${number(n)} ${n === 1 ? one : many}`;
 }
 
@@ -277,7 +275,7 @@ export function catchUpVariables(payload: CatchUpPayload): Record<string, string
     if (slot === undefined) return;
     const v = catchUpSlotVariables(slot);
     vars[v.count] = number(k.count);
-    vars[v.kind] = k.count === 1 ? WORDS[k.kind].one : WORDS[k.kind].many;
+    vars[v.kind] = wordsOf(k.kind)[k.count === 1 ? 0 : 1];
   });
   return vars;
 }

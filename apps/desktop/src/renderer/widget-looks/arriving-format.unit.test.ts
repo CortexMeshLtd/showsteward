@@ -32,7 +32,7 @@ describe("HTML on its way in (S-O38, S-O52 to S-O54)", () => {
     expect(standingLine(look(), "left")).toBe("Left out. The built-in one is used there");
     // "Replace mine" leaves what isn't in the file, or isn't kept, as it is.
     expect(standingLine(look(), "left", new Set(["goal"]))).toBe("Left out. The one you have stays");
-    expect(standing(look(), "slow")).toBe("bad");
+    expect(standing(look(), "undrawn")).toBe("bad");
     const bad = look({ state: "problems", errors: 2 });
     expect([standing(bad, "kept"), standingLine(bad, undefined)]).toEqual(["bad", "For goal bars · 2 lines aren't allowed in a widget"]);
     const newer = look({ state: "newer", type: null, widget: "wheel" });
@@ -52,11 +52,19 @@ describe("HTML on its way in (S-O38, S-O52 to S-O54)", () => {
     expect(leftOutText(["Tape measure", "Wanted poster"])).toBe("Left out: Tape measure and Wanted poster. Import the file again to get them.");
   });
 
-  it("can be kept only once it has been drawn, and quickly enough", () => {
+  it("can be kept only once it has been drawn, and says so when it is slow", () => {
     expect(drawnState(null)).toMatchObject({ seen: false, cant: null });
     expect(drawnState({ state: "shown" })).toMatchObject({ seen: false, cant: null });
     expect(drawnState({ state: "shown", ms: 1 })).toMatchObject({ seen: true, cant: null, row: { title: "Quick to draw" } });
-    expect(drawnState({ state: "shown", ms: LOOK_LIMITS.draw.mostMs + 1 })).toMatchObject({ seen: false, cant: "slow" });
+    expect(drawnState({ state: "shown", ms: LOOK_LIMITS.draw.mostMs + 1 })).toMatchObject({
+      seen: true,
+      cant: null,
+      row: { tone: "warn", title: "Slow to draw" },
+    });
+    expect(drawnState({ state: "shown", ms: 1, moves: { fps: 12, still: 60 } })).toMatchObject({
+      seen: true,
+      row: { tone: "warn", title: "This drops frames while it moves" },
+    });
     expect(drawnState({ state: "undrawn", why: "error" })).toMatchObject({ seen: false, cant: "undrawn" });
     expect(drawnState({ state: "stuck" })).toMatchObject({ seen: false, cant: "stuck", row: { tone: "bad", title: "It never finishes drawing" } });
     expect([standing(look(), "stuck"), standingLine(look(), "stuck")]).toEqual(["bad", "For goal bars · it never finishes drawing"]);

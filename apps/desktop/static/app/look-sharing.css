@@ -137,20 +137,10 @@ label.lks-row:has(input:disabled) {
   color: var(--text-3);
 }
 
-/* Widgets laid over a theme's drawing (S-O52, S-O58). The rest of the drawing makes room for them. */
-.stage.ovs.lks-over .ovs-alert {
-  left: 3%;
-  right: 34%;
-  max-width: 62%;
-}
-
-/* Two places of the same size, whatever shape they are: each is drawn whole in its own. */
+/* HTML of the streamer's own laid over a theme's drawing (S-O52, S-O58): each is drawn where it is on the whole stream. */
 .lks-lay {
   position: absolute;
-  top: 5%;
-  right: 2.5%;
-  width: 29.2%;
-  height: 20%;
+  inset: 0;
   overflow: hidden;
   pointer-events: none;
 }
@@ -161,10 +151,6 @@ label.lks-row:has(input:disabled) {
 
 .lks-lay .stage.wl-fill::before {
   display: none;
-}
-
-.lks-lay + .lks-lay {
-  top: 27%;
 }
 
 /* S-O51: what the ticks mean for the file */

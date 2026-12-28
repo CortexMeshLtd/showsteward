@@ -9,15 +9,11 @@
 const ELLIPSIS_EM = 0.9;
 
 /**
- * The words layer `layerId` shows in `stage` (a playback's element, or a container holding it), as
- * far as the last letter that can be seen; null when it is not on the page, not drawn (hidden at
- * this moment) or reads right to left, where the measure below does not hold.
+ * What the words in `node` show in the box they are cut by (`words`), as far as the last letter that can be
+ * seen; null when they are not drawn (hidden at this moment) or read right to left, where the measure below
+ * does not hold.
  */
-export function shownText(stage: ParentNode, layerId: string): string | null {
-  const outer = [...stage.querySelectorAll<HTMLElement>("[data-layer]")].find((el) => el.dataset.layer === layerId);
-  const words = outer?.querySelector<HTMLElement>(".ss-anim__words");
-  const node = words?.firstChild;
-  if (!words || !node || node.nodeType !== 3) return null;
+export function shownText(words: HTMLElement, node: Text): string | null {
   const view = words.ownerDocument.defaultView;
   const style = view?.getComputedStyle(words);
   if (!style || style.direction === "rtl") return null;

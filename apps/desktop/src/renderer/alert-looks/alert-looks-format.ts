@@ -10,10 +10,12 @@ import {
   type AlertLookKind,
   type AlertLookNow,
   type AlertLookState,
+  type AlertSetId,
   type AlertsTried,
   type AnyAlertKey,
   type LookOwnWay,
   type LookSummary,
+  setAnimationFor,
 } from "@showsteward/protocol";
 import type { PreviewedLook } from "../overlays/look-preview.js";
 import type { CheckRow } from "../overlays/looks-format.js";
@@ -38,6 +40,10 @@ export const showing = (looks: readonly LookSummary[], now: Pick<AlertLookNow, "
   const look = lookById(looks, now.look);
   return look && !look.held && look.passes && !look.fault ? { id: look.id, hash: look.hash } : "built-in";
 };
+
+/** HTML of the streamer's own that an alert, or one of its variations, has in the theme on stream, for a small picture of it. */
+export const artLook = (looks: readonly LookSummary[], at: { readonly hasCard: boolean; readonly now: AlertLookNow } | undefined): PreviewedLook =>
+  at?.hasCard ? showing(looks, at.now) : "built-in";
 
 /** The alert page's amber note: a line that is written, and that the HTML leaves out. */
 export const leavesOut = (html: string | null, line: "main" | "second", written: string): boolean =>
@@ -83,6 +89,12 @@ export function tryOptions(
 }
 export const tryKey = ({ kind, id }: Pick<AlertTry, "kind" | "id">, options: ReturnType<typeof tryOptions>): string =>
   (options.find((o) => id !== undefined && o.is.id === id) ?? options.find((o) => o.is.kind === kind))?.key ?? "";
+
+/** The animation it has in a set, unless another was asked for. A variation keeps its own: a set has none for those. */
+export function inSet({ kind, animation, variation }: AlertTry, set: AlertSetId): Pick<AlertTry, "animation"> {
+  const its = animation === undefined && variation === undefined ? setAnimationFor(set, kind) : undefined;
+  return its ? { animation: its.id } : {};
+}
 
 /** The first alert or variation that has this HTML now, so it is seen where it is used. */
 export function whereUsed(state: Pick<AlertLookState, "alerts"> | null, look: string | null): AlertTry | null {

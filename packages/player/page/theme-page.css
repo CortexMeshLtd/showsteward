@@ -54,187 +54,6 @@ p {
   margin: 0;
 }
 
-/* ---------- a theme's parts, drawn as ShowSteward draws them (sizes are pixels on a 1920 x 1080 stream) ---------- */
-.part {
-  --u: 0.5px;
-  position: relative;
-  isolation: isolate;
-  color: var(--fg);
-  font-family: var(--font);
-  border: calc(var(--bw) * var(--u)) solid var(--bc);
-  border-radius: calc(var(--r) * var(--u));
-  box-shadow: var(--sh);
-  text-shadow: var(--tsh);
-}
-.part::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: var(--bg);
-  opacity: var(--op);
-  border-radius: calc(max(0, var(--r) - var(--bw)) * var(--u));
-}
-.f {
-  font-size: calc(var(--px) * var(--u) * var(--scale));
-}
-.k-alerts {
-  padding: calc(34 * var(--u)) calc(64 * var(--u));
-  text-align: center;
-  width: fit-content;
-}
-.k-alerts .lab {
-  --px: 32;
-  font-weight: 700;
-  letter-spacing: 0.2em;
-  margin-right: -0.2em;
-  text-transform: uppercase;
-  color: var(--ac);
-  line-height: 1.3;
-}
-.k-alerts .ttl {
-  --px: 78;
-  font-weight: 800;
-  line-height: 1.12;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-}
-.k-alerts .msg {
-  --px: 34;
-  margin-top: calc(8 * var(--u));
-  line-height: 1.3;
-}
-.k-chat {
-  padding: calc(10 * var(--u)) calc(24 * var(--u));
-  width: fit-content;
-  max-width: 100%;
-}
-.k-chat .f {
-  --px: 33;
-  line-height: 1.32;
-}
-.k-chat b {
-  color: var(--ac);
-  font-weight: 800;
-  margin-right: 0.3em;
-}
-.k-np {
-  display: flex;
-  align-items: center;
-  gap: calc(24 * var(--u));
-  padding: calc(18 * var(--u)) calc(34 * var(--u)) calc(18 * var(--u)) calc(18 * var(--u));
-  width: fit-content;
-}
-.k-np .disc {
-  width: calc(108 * var(--u));
-  aspect-ratio: 1;
-  border-radius: 50%;
-  flex: none;
-  background: radial-gradient(circle, var(--fg) 0 7%, var(--ac) 7.5% 27%, transparent 27.5%), repeating-radial-gradient(circle, #17131c 0 3%, #2c2633 3.5% 6%);
-  position: relative;
-  animation: spin 5s linear infinite;
-}
-.k-np .disc::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: conic-gradient(from 20deg, transparent 0 8%, #fff5 12%, transparent 16% 58%, #fff4 62%, transparent 66%);
-}
-.k-np .lab {
-  --px: 23;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ac);
-}
-.k-np .ttl {
-  --px: 37;
-  font-weight: 800;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-.k-np .by {
-  --px: 28;
-  line-height: 1.25;
-}
-.k-np .eq {
-  display: flex;
-  gap: calc(6 * var(--u));
-  align-items: flex-end;
-  height: calc(60 * var(--u));
-  margin-left: calc(12 * var(--u));
-}
-.k-np .eq i {
-  width: calc(9 * var(--u));
-  height: 100%;
-  background: var(--ac);
-  transform-origin: bottom;
-  animation: eq 1.4s ease-in-out infinite alternate;
-  border-radius: calc(min(var(--r), 5) * var(--u));
-}
-.k-np .eq i:nth-child(2) {
-  animation-duration: 1.05s;
-}
-.k-np .eq i:nth-child(3) {
-  animation-duration: 1.7s;
-}
-.k-np .eq i:nth-child(4) {
-  animation-duration: 1.2s;
-}
-.k-widgets {
-  padding: calc(20 * var(--u)) calc(28 * var(--u)) calc(24 * var(--u));
-  width: calc(480 * var(--u));
-}
-.k-widgets .gtop {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: calc(16 * var(--u));
-}
-.k-widgets .ttl {
-  --px: 32;
-  font-weight: 800;
-  line-height: 1.2;
-}
-.k-widgets .num {
-  --px: 28;
-  font-weight: 700;
-  color: var(--ac);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.k-widgets .bar {
-  margin-top: calc(12 * var(--u));
-  height: calc(30 * var(--u));
-  border-radius: calc(var(--r) * var(--u));
-  background: color-mix(in srgb, var(--fg) 22%, transparent);
-  overflow: hidden;
-}
-.k-widgets .bar i {
-  display: block;
-  height: 100%;
-  width: calc(var(--goal, 60) * 1%);
-  background: var(--ac);
-  border-radius: inherit;
-  transition: width 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
-}
-.k-tags {
-  padding: calc(8 * var(--u)) calc(26 * var(--u));
-  width: fit-content;
-}
-.k-tags .f {
-  --px: 36;
-  font-weight: 800;
-  line-height: 1.25;
-  white-space: nowrap;
-}
-.k-tags .f span {
-  color: var(--ac);
-  font-size: 0.72em;
-  margin-left: 0.5em;
-}
-
 /* ---------- the room: the name standing on top of a telly ---------- */
 .room {
   --sw: max(560px, min(calc(100vw - 312px), calc((100svh - var(--strip, 0px) - 306px) * 16 / 9), 1240px));
@@ -392,75 +211,33 @@ p {
   background: linear-gradient(118deg, #ffffff1f 0 16%, transparent 16.5% 21%, #ffffff12 21.5% 25%, transparent 25.5%);
   box-shadow: inset 0 0 40px #0006;
 }
-.screen .part {
-  --u: calc(100cqw / 1920);
-}
 .ov {
   position: absolute;
 }
 #ov-alert {
-  left: 20.5%;
-  right: 28.5%;
-  top: 5.5%;
-  display: flex;
-  justify-content: center;
-  z-index: 5;
-  pointer-events: none;
-}
-#ov-alert .part {
-  max-width: 100%;
-}
-/* The theme's own look for alerts is in its place. */
-#ov-alert-look {
   left: 21.5%;
   top: 5.5%;
   z-index: 5;
   pointer-events: none;
 }
-#ov-alert.away,
-#ov-alert-look.away {
-  visibility: hidden;
-}
-#ov-alert-look.in .lk,
-#ov-alert.in .part {
+#ov-alert.in .lk {
   animation: alertin 0.55s cubic-bezier(0.25, 1.35, 0.5, 1);
 }
-#ov-alert-look.out .lk,
-#ov-alert.out .part {
+#ov-alert.out .lk {
   animation: alertout 0.4s ease-in forwards;
 }
 #ov-chat {
   left: 2.5%;
   bottom: 4.5%;
-  width: 36%;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: 0.55cqw;
-  height: 46%;
-  overflow: visible;
 }
-#ov-chat .part {
-  flex: none;
-}
-/* A look of the theme's own is in its place. The lines stay as they are, so they can still be measured. */
-#ov-chat.away,
-#ov-np.away {
-  visibility: hidden;
-}
-#ov-chat .part.new {
-  animation: linein 0.4s cubic-bezier(0.25, 1.3, 0.5, 1);
-}
+/* Its box has room round the card, which stands to the right in it. */
 #ov-np {
-  right: 2.5%;
-  bottom: 4.5%;
+  right: 0;
+  bottom: 0;
 }
 #ov-goal {
   right: 2.5%;
   top: 4.5%;
-}
-#ov-goal.bump .part {
-  animation: bump 0.35s ease-out;
 }
 #ov-cam {
   left: 2.5%;
@@ -480,7 +257,7 @@ p {
   height: 100%;
   display: block;
 }
-#ov-cam .part {
+#ov-tag {
   position: absolute;
   left: 50%;
   bottom: 0;
@@ -783,19 +560,16 @@ main {
   font-size: 15.5px;
   line-height: 1.4;
 }
-.lines {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-/* ---------- widget looks, each in a frame of its own ---------- */
+/* ---------- a widget, drawn as on stream: its box is made to fit its place ---------- */
 .lk {
   position: relative;
-  overflow: hidden;
   pointer-events: none;
 }
-.lk iframe {
+/* Before it is made to fit. */
+.lk:has(> iframe) {
+  overflow: hidden;
+}
+.lk > * {
   position: absolute;
   left: 0;
   top: 0;
@@ -806,14 +580,6 @@ main {
 .ov .lk {
   width: calc(var(--w) * 100cqw / 1920);
   margin-left: auto;
-}
-#ov-chat-look {
-  left: 2.5%;
-  bottom: 4.5%;
-}
-#ov-np-look {
-  right: 0;
-  bottom: 0;
 }
 /* The telly has room for a few; every one is a sticker too. */
 #ov-more .lk:nth-child(n + 4) {
@@ -829,8 +595,20 @@ main {
 #ov-goal.bump .lk {
   animation: bump 0.35s ease-out;
 }
-.screen:has(#ov-goal .lk:not([hidden])) #ov-alert {
-  right: 32.5%;
+.s1 .sticker {
+  width: min(100%, 520px);
+}
+.s2 .sticker {
+  width: min(100%, 380px);
+}
+.s3 .sticker {
+  width: min(100%, 440px);
+}
+.s4 .sticker {
+  width: min(100%, 330px);
+}
+.s5 .sticker {
+  width: min(100%, 240px);
 }
 .spot.look {
   grid-column: span 6;
@@ -1265,9 +1043,6 @@ footer p {
   .sticker {
     padding: 14px;
   }
-  .part {
-    --u: 0.36px;
-  }
   .drips {
     height: 260px;
   }
@@ -1278,19 +1053,6 @@ footer p {
 }
 
 /* ---------- movement: slow and never flashing; none at all when the computer asks for less ---------- */
-@keyframes spin {
-  to {
-    rotate: 360deg;
-  }
-}
-@keyframes eq {
-  from {
-    transform: scaleY(0.25);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
 @keyframes hop {
   40% {
     translate: 0 -0.3em;
@@ -1321,12 +1083,6 @@ footer p {
     opacity: 0;
   }
 }
-@keyframes linein {
-  from {
-    translate: -30% 0;
-    opacity: 0;
-  }
-}
 @keyframes bump {
   45% {
     scale: 1.05;
@@ -1338,10 +1094,6 @@ footer p {
     rotate: var(--br);
     opacity: 0;
   }
-}
-.paused .disc,
-.paused .eq i {
-  animation-play-state: paused;
 }
 .calm *,
 .calm *::before,

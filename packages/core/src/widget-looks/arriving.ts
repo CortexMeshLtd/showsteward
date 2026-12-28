@@ -76,7 +76,7 @@ import type { WidgetLooks } from "./widget-looks.js";
 
 export interface ArrivingLooksDeps {
   settings: Settings;
-  looks: Pick<WidgetLooks, "check" | "drawMs" | "undrawable" | "draftAt">;
+  looks: Pick<WidgetLooks, "check" | "undrawable" | "draftAt">;
   assets: Pick<AssetStore, "import" | "remove" | "resolve">;
   clock: Clock;
   logger: Logger;
@@ -249,8 +249,6 @@ export function createArrivingLooks(deps: ArrivingLooksDeps): ArrivingLooks {
         const { type } = look;
         if (!look.ok || type === null || (widget !== undefined && !isLookWidgetType(type))) throw new LookFileError(NOT_PASSED);
         // Known once its picture has been drawn, which is where it is looked at.
-        if ((look.hash === null ? 0 : (looks.drawMs(look.hash) ?? 0)) > LOOK_LIMITS.draw.mostMs)
-          throw new LookFileError(`${look.name} is too slow to draw, so it could slow your stream. Nothing was added.`);
         const undrawable = look.hash === null ? null : looks.undrawable(look.hash);
         if (undrawable !== null) throw new LookFileError(`${look.name} can't be added. ${undrawable} Nothing was added.`);
         const files = await inTemp((folder) => filesOf(look, folder, made, noted));

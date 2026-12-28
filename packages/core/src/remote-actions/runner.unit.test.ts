@@ -77,6 +77,7 @@ function setup(answers: Record<string, unknown> = {}, over: Partial<RemoteRunner
       widgetName: () => null,
     },
     registry: { get: () => undefined },
+    rehearsing: () => false,
     lastRaid: () => null,
     snoozeAd: () => Promise.resolve("Ad snoozed"),
     clock: createFakeTime().clock,
@@ -158,6 +159,29 @@ describe("the action runner", () => {
     expect(runs[1]!.params).toEqual(runs[0]!.params);
     expect(again).toEqual({ fired: true, runId: runs[1]!.ctx.runId });
     expect(runs[1]!.ctx).toMatchObject({ test: true, replay: true, rule: runs[0]!.ctx.rule });
+  });
+
+  it("marks what a press sets going while rehearsing as the rehearsal's, and only that (lesson 138)", async () => {
+    let rehearsing = true;
+    const runs: ActionContext[] = [];
+    const animation = {
+      name: "overlay.animation",
+      label: "Play an animation",
+      parse: (p: unknown) => p,
+      run: (_p: unknown, ctx: ActionContext) => void runs.push(ctx),
+    };
+    const { runner } = setup({}, { registry: { get: () => animation }, rehearsing: () => rehearsing });
+    const press = () => runner.run({ action: "effects.play", input: { target: "confetti" } }, "deck");
+    expect(await press()).toMatchObject({ ok: true });
+    // Its Replay says for itself what it is, whatever is on by then.
+    rehearsing = false;
+    runs[0]!.again!({ test: false, rehearsal: true });
+    await expect.poll(() => runs.length).toBe(2);
+    expect(await press()).toMatchObject({ ok: true });
+    rehearsing = true;
+    runs[2]!.again!({ test: false });
+    await expect.poll(() => runs.length).toBe(4);
+    expect(runs.map((ctx) => ctx.rehearsal === true)).toEqual([true, true, false, false]);
   });
 
   it("sends a marker's description as it is, braces and all, and none when there isn't one (a mod's marker, MV-08)", async () => {

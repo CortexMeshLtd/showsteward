@@ -1,4 +1,4 @@
-import { LOOK_LIMITS, type LookProblem } from "@showsteward/protocol";
+import type { LookProblem } from "@showsteward/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { createDrawnBook, whyNotSaved } from "./drawn-book.js";
 
@@ -16,6 +16,10 @@ describe("what the previews found out (S-O75)", () => {
     book.note("goal", drawn({ ms: 2 }));
     book.note("goal", drawn({ ms: 2 }));
     expect([book.of("a"), told.mock.calls.length]).toEqual([{ ms: 2, undrawn: null }, 1]);
+    // How it moves comes later, and is news of its own.
+    const moves = { fps: 60, still: 60 };
+    book.note("goal", drawn({ ms: 2, moves }));
+    expect([book.of("a"), told.mock.calls.length]).toEqual([{ ms: 2, moves, undrawn: null }, 2]);
     // An alert's isn't known before it has been tried as every kind of alert.
     book.note("alert", drawn({ hash: "b", ms: 2 }));
     expect(book.of("b")).toBeNull();
@@ -26,10 +30,10 @@ describe("what the previews found out (S-O75)", () => {
   it("stops a Save, naming what is wrong and with what", () => {
     const fine = { ok: true, problems: [] };
     const bad = { ok: false, problems: [{ severity: "error" } as LookProblem] };
-    const most = LOOK_LIMITS.draw.mostMs;
     expect(whyNotSaved("Goal bar", bad, null)).toBe("Fix the problems in Goal bar first");
     expect(whyNotSaved("Goal bar", fine, { ms: undefined, undrawn: "It took too long to draw" })).toBe("Goal bar couldn't be drawn. Its Checks tab says why");
-    expect(whyNotSaved("Goal bar", fine, { ms: most + 1, undrawn: null })).toBe(`Goal bar is too slow to use: over ${most} ms`);
-    expect([whyNotSaved("Goal bar", fine, { ms: most, undrawn: null }), whyNotSaved("Goal bar", fine, null)]).toEqual([null, null]);
+    // Being slow is said, and stops nothing.
+    const slow = { ms: 40, moves: { fps: 9, still: 60 }, undrawn: null };
+    expect([whyNotSaved("Goal bar", fine, slow), whyNotSaved("Goal bar", fine, null)]).toEqual([null, null]);
   });
 });

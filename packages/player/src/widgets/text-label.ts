@@ -3,7 +3,7 @@
  *
  * - plain (the first built-in widget, for tests and the check page): text in a colour and size;
  * - card (O-07's "Tonight · Building the workshop"): a small label above the text on the
- *   overlay theme's card (card.ts), as the other info widgets are drawn.
+ *   overlay theme's card, as the other info widgets are drawn.
  *
  * Props:
  *   text    the words, up to 1000 characters
@@ -17,9 +17,9 @@
  * Every string goes in as text.
  */
 import { fail, ok, type Result } from "@showsteward/protocol";
-import { buildCard, CARD_LABEL_MAX, type Card } from "./card.js";
-import { ownSize, parseLook, textProp, type OverlayLook } from "./look.js";
-import type { RawProps, WidgetContext, WidgetDefinition } from "./types.js";
+import { CARD_LABEL_MAX } from "./card.js";
+import { parseLook, textProp, type OverlayLook } from "./look.js";
+import { settingsOnly, type RawProps, type WidgetDefinition } from "./types.js";
 
 export interface TextLabelProps {
   readonly text: string;
@@ -55,65 +55,8 @@ export function parseTextLabelProps(raw: RawProps): Result<TextLabelProps> {
   return ok({ text, size, color, align: align as TextLabelProps["align"], card, label: label.value, look: look.value });
 }
 
-function mountTextLabel({ element }: WidgetContext, first: TextLabelProps) {
-  const doc = element.ownerDocument;
-  let parts: { card: Card; text: HTMLElement } | null = null;
-  let words: HTMLElement | null = null;
-
-  const plain = (p: TextLabelProps) => {
-    element.classList.add("ss-text-label");
-    // In an element of its own, as the box also holds the widget's own look, if it has one.
-    if (!words) {
-      words = doc.createElement("span");
-      element.append(words);
-    }
-    words.textContent = p.text;
-    element.style.setProperty("font-size", `${p.size}px`);
-    element.style.setProperty("color", p.color);
-    element.style.setProperty("text-align", p.align);
-  };
-
-  const carded = (p: TextLabelProps) => {
-    if (!parts) {
-      const card = buildCard(element, "text");
-      const text = doc.createElement("div");
-      text.className = "ss-text-card__text";
-      card.body.append(text);
-      parts = { card, text };
-    }
-    parts.card.show({ label: p.label, align: p.align, look: p.look });
-    parts.text.textContent = p.text;
-    element.style.setProperty("--ss-text-card-size", `${p.size}px`);
-    // Decision 37: a text size of its own (S-O03) wins over an own theme's size percentage (player.css).
-    ownSize(element, p.size !== TEXT_CARD_SIZE);
-  };
-
-  /** Switching between plain and card starts the box again. */
-  const reset = () => {
-    words?.remove();
-    parts?.card.card.remove();
-    element.classList.remove("ss-text-label", "ss-card-widget");
-    for (const name of ["font-size", "color", "text-align", "--ss-text-card-size"]) element.style.removeProperty(name);
-    delete element.dataset.look;
-    delete element.dataset.align;
-    ownSize(element, false);
-    parts = null;
-    words = null;
-  };
-
-  let wasCard = first.card;
-  const show = (p: TextLabelProps) => {
-    if (p.card !== wasCard) reset();
-    wasCard = p.card;
-    if (p.card) carded(p);
-    else plain(p);
-  };
-  show(first);
-  return { update: show };
-}
-
 export const textLabel: WidgetDefinition<TextLabelProps> = {
   type: "text-label",
   props: parseTextLabelProps,
-  mount: mountTextLabel,
+  mount: settingsOnly,
 };

@@ -1,13 +1,22 @@
 /**
  * The page a theme is exported as (decision 73, S-O50). scripts/theme-page.mjs builds this into one web
- * page with its styles and two fonts; the Core puts a theme in it (overlay/theme-page.ts).
+ * page with its styles and fonts; the Core puts a theme in it (overlay/theme-page.ts).
  *
  * The theme arrives as text in the page's marked blocks and is read with the same reader as
  * ShowSteward's Import, so a mistake has the same words here. It only ever becomes text and checked
- * values: nothing in this file writes HTML. The page asks nothing of the network. A theme's widget looks are
- * the one thing drawn from HTML and CSS: checked, built again and shut in frames (widget-looks.ts).
+ * values: nothing in this file writes HTML. The page asks nothing of the network. The theme's widgets are ShowSteward's own
+ * HTML; looks the file carries are checked, built again and shut in frames (widget-looks.ts).
  */
-import type { OwnThemeFont } from "@showsteward/protocol";
+import {
+  drawnTheme,
+  ownFontAlias,
+  themeFont,
+  themeFontAlias,
+  themeFontsIn,
+  type OwnThemeFont,
+  type ThemeFont,
+  type ThemeFontFile,
+} from "@showsteward/protocol";
 import {
   keptInBlock,
   LOOK_TEXT_LIMITS,
@@ -33,12 +42,12 @@ import {
   type ThemePageRefusalKind,
   type ThemePageRules,
 } from "@showsteward/protocol/theme-page";
-import { alertCardNow, type LookItem } from "@showsteward/protocol/widget-look-rules";
+import { alertCardNow, type LookFont, type LookItem } from "@showsteward/protocol/widget-look-rules";
 import { ink } from "./colours.js";
 import { createGame } from "./game.js";
-import { coloursIn, createLook, FONT_STACK } from "./look.js";
+import { coloursIn, createLook, fontStack } from "./look.js";
 import { sampleEvent, sampleSecond } from "./look-samples.js";
-import { createPageLooks } from "./widget-looks.js";
+import { createPageLooks, playerThemeOf } from "./widget-looks.js";
 
 /** What each line may hold, put in by scripts/theme-page.mjs from the settings' own schema. */
 declare const __SHOWSTEWARD_THEME_PAGE_RULES__: ThemePageRules;
@@ -173,26 +182,43 @@ const checkFiles = (): Promise<unknown> =>
     ),
   );
 
-async function loadFont(family: string, from: Promise<ArrayBuffer> | ArrayBuffer): Promise<boolean> {
+async function loadFont(font: LookFont): Promise<boolean> {
   try {
-    const bytes = await from;
-    const weight = family === "page-nunito" ? "200 1000" : "normal";
-    document.fonts.add(await new FontFace(family, bytes, { weight }).load());
-    widgetLooks.addFont({ family, bytes, weight });
+    const { family, bytes, weight = "normal", style = "normal", range } = font;
+    document.fonts.add(await new FontFace(family, bytes, { weight, style, ...(range ? { unicodeRange: range } : {}) }).load());
+    widgetLooks.addFont(font);
     return true;
   } catch {
     return false;
   }
 }
 
-/** ShowSteward's own two fonts are packed; the page still works, in the computer's fonts, where they can't be unpacked. */
-async function pageFont(name: string): Promise<void> {
+/** ShowSteward's own fonts are all in the file; the page still works, in the computer's fonts, where they can't be read. */
+async function pageFont(font: ThemeFont, { asset, weight, style, range }: ThemeFontFile): Promise<void> {
+  const block = blockOf(`page-font-${asset}`).trim();
+  if (block === "") return;
   try {
-    const packed = new Blob([bytesOf(blockOf(`page-font-${name}`).trim())]);
-    await loadFont(`page-${name}`, new Response(packed.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+    const packed = bytesOf(block);
+    // A .woff2 is packed already.
+    const bytes = asset.endsWith(".ttf")
+      ? await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()
+      : packed.buffer;
+    await loadFont({ family: themeFontAlias(font.id), bytes, weight, style, ...(range ? { range } : {}) });
   } catch {
     // An older browser: the next font in the list is used.
   }
+}
+const fontsRead = new Map<string, Promise<unknown>>();
+/** Every font the theme uses is there after this. False when it had been read before. */
+async function pageFonts(): Promise<boolean> {
+  const { values } = read;
+  const own = [values.look, values.alertSet].flatMap((look) => Object.values(drawnTheme(playerThemeOf({ ...values, look })).knobs));
+  const used = themeFontsIn([...Object.values(values.parts).map((s) => fontStack(s.font)), ...own].join());
+  const more = used.some((font) => !fontsRead.has(font.id));
+  for (const font of used) if (!fontsRead.has(font.id)) fontsRead.set(font.id, Promise.all(font.files.map((file) => pageFont(font, file))));
+  // Every one of them is on its way already.
+  for (const font of used) await fontsRead.get(font.id);
+  return more;
 }
 
 const KINDS = [
@@ -219,10 +245,7 @@ async function loadPicture(): Promise<string> {
 const widgetLooks = createPageLooks({
   calm,
   paused: () => root.classList.contains("paused"),
-  goal: one("#ov-goal"),
-  chat: one("#ov-chat-look"),
-  alert: one("#ov-alert-look"),
-  playing: one("#ov-np-look"),
+  places: all("[data-kind]"),
   more: one("#ov-more"),
   spots: one(".spots"),
   stick,
@@ -263,8 +286,6 @@ function tellGoal(n: number): void {
 }
 const goalOf = (n: number): void => {
   tellGoal(n);
-  root.style.setProperty("--goal", String(n));
-  all(".k-widgets .num").forEach((num) => (num.textContent = `${n} of 100`));
   if (calm()) return;
   const bar = one("#ov-goal");
   bar.classList.remove("bump");
@@ -309,24 +330,15 @@ function alertOf(kind: AlertKind): void {
 function showAlert(kind: AlertKind): void {
   alerting = true;
   const [label, title, message] = ALERTS[kind]() as [string, string, string];
-  const card = el("div", "part k-alerts");
-  const name = el("div", "f ttl", title);
-  card.append(el("div", "f lab", label), name);
-  if (message) card.append(el("div", "f msg", message));
-  const slot = one("#ov-alert");
-  slot.replaceChildren(card);
   const stands = waiting.length > 0 ? 1800 : 4600;
   const [alert, values] = LOOK_ALERTS[kind];
-  const own = widgetLooks.alert(
+  const { ownWay } = widgetLooks.alert(
     alertCardNow({ alert, values: alert ? { user: title, ...values } : {} }, { title, main: label, second: message }),
     stands + (calm() ? 0 : TELLY_WAYS.outMs),
     TELLY_WAYS,
   );
-  const place = one("#ov-alert-look");
-  slot.className = `ov in${own ? " away" : ""}`;
-  place.className = `ov${own ? (own.ownWay ? "" : " in") : " away"}`;
-  const over = name.scrollWidth / name.clientWidth;
-  if (over > 1.001) name.style.setProperty("--px", String((78 / over) * 0.985));
+  const place = one("#ov-alert");
+  place.className = `ov${ownWay ? "" : " in"}`;
   one("#say-alert").textContent = [label, title, message].filter(Boolean).join(". ");
   if (kind === "follow") widgetLooks.say("latest-follower", { texts: { name: title } }, true);
   sampleEvent(widgetLooks, kind, title);
@@ -339,13 +351,8 @@ function showAlert(kind: AlertKind): void {
     if (next) return showAlert(next);
     alerting = false;
     if (calm()) return;
-    slot.className = `ov out${own ? " away" : ""}`;
-    if (own && !own.ownWay) place.className = "ov out";
-    setTimeout(() => {
-      if (alerting) return;
-      slot.replaceChildren();
-      widgetLooks.alertOver();
-    }, 420);
+    if (!ownWay) place.className = "ov out";
+    setTimeout(() => alerting || widgetLooks.alertOver(), 420);
   }, stands);
 }
 
@@ -376,7 +383,7 @@ const TALK = [
 const REPLIES = ["well said", "couldn't agree more", "Pip, did you see that?", "somebody frame this"] as const;
 let talked = 0;
 
-/** Who they are, for a chat look: their class and badge on a message, and their colour. Whoever types here is the host. */
+/** Who they are: their class and badge on a message, and their colour. Whoever types here is the host. */
 const WHO: Readonly<Record<string, { readonly role?: readonly ["host" | "mod" | "vip" | "sub", string]; readonly colour: string }>> = {
   mossy_owl: { colour: "#7fd06a" },
   alexplays: { role: ["vip", "VIP"], colour: "#ffb84d" },
@@ -387,12 +394,12 @@ const WHO: Readonly<Record<string, { readonly role?: readonly ["host" | "mod" | 
 let heard: LookItem[] = [];
 let lines = 0;
 
-function chat([from, words]: readonly [string, string], fresh = true): void {
+function chat([from, words]: readonly [string, string]): void {
   const { role, colour = "#ffd23f" } = WHO[from] ?? {};
   const item: LookItem = {
     key: String(++lines),
     texts: { name: from, message: words },
-    ...(role ? { pieces: { name: [{ text: role[1], badge: true }, from] } } : {}),
+    ...(role ? { pieces: { name: [{ text: role[1], badge: true, role: role[0] }, from] } } : {}),
     vars: {},
     colours: { "--name-colour": colour },
     classes: role ? [role[0]] : [],
@@ -401,40 +408,16 @@ function chat([from, words]: readonly [string, string], fresh = true): void {
   };
   heard = [...heard, item].slice(-12);
   widgetLooks.say("chat", { lists: { message: heard } });
-  const box = one("#ov-chat");
-  const line = el("div", `part k-chat${fresh ? " new" : ""}`);
-  const text = el("div", "f");
-  text.append(el("b", "", from), words);
-  line.append(text);
-  box.append(line);
-  fitChat();
-}
-
-/** At most five lines, and never up over the camera, however big the theme makes them. */
-function fitChat(): void {
-  const box = one("#ov-chat");
-  const under = one("#ov-cam .k-tags").getBoundingClientRect().bottom;
-  while (box.children.length > 5 || (box.children.length > 1 && box.firstElementChild!.getBoundingClientRect().top < under)) box.firstElementChild!.remove();
 }
 
 // ---------------------------------------------------------------- putting the theme on
 
-const wear = createLook(
-  [...document.styleSheets].find((s) => s.ownerNode instanceof HTMLStyleElement && s.ownerNode.textContent.includes(".k-alerts"))!,
-  root,
-  all(".key"),
-);
+const wear = createLook(root, all(".key"));
 
-const BUILT_IN_FONTS: Readonly<Record<Exclude<OwnThemeFont, "own">, string>> = {
-  nunito: "Nunito",
-  bungee: "Bungee",
-  system: "System",
-  rounded: "Rounded",
-  condensed: "Condensed",
-  typewriter: "Typewriter",
-};
+/** What a computer has of its own. */
+const SYSTEM_FONTS: Readonly<Record<string, string>> = { system: "System", rounded: "Rounded", condensed: "Condensed", typewriter: "Typewriter" };
 const fontName = (font: OwnThemeFont): string =>
-  font === "own" ? read.values.fontFamily || fontNameOf(read.values.font) || "its own font" : BUILT_IN_FONTS[font];
+  font === "own" ? read.values.fontFamily || fontNameOf(read.values.font) || "its own font" : (themeFont(font)?.name ?? SYSTEM_FONTS[font] ?? font);
 const SHADOWS = { none: "no shadow", soft: "soft shadow", glow: "glow", hard: "hard shadow" } as const;
 
 /** The theme's name standing on the telly, as big as fits. */
@@ -469,7 +452,6 @@ function drawTheme(): void {
   all("[data-name]").forEach((n) => (n.textContent = values.name));
   one("#from").textContent = values.madeFrom ? `Made from ${values.madeFrom}` : "Made from scratch";
   sign();
-  fitChat();
   const colours = coloursIn(parts);
   for (const stripes of all(".stripes")) {
     stripes.replaceChildren(
@@ -480,7 +462,7 @@ function drawTheme(): void {
       }),
     );
   }
-  const said = all(".spot p");
+  const said = all(".spot:not(.look) p");
   RULES.parts.forEach(({ id }, i) => {
     const s = parts[id];
     const corners = s.corners === 0 ? "square" : s.corners < 21 ? "small round" : s.corners < 46 ? "round" : "very round";
@@ -505,28 +487,19 @@ function drawTheme(): void {
     ...[...new Set(RULES.parts.map(({ id }) => parts[id].font))].map((font) => {
       const users = RULES.parts.filter(({ id }) => parts[id].font === font).map((p) => p.heading);
       const label = el("span", "", `${fontName(font)}: ${users.join(", ")}`);
-      label.style.fontFamily = FONT_STACK[font];
+      label.style.fontFamily = fontStack(font);
       return label;
     }),
   );
   game.paint(parts.alerts.accent, parts.widgets.accent);
 }
 
-function drawLooks(): void {
+const drawLooks = (): void =>
   widgetLooks.draw(
     looks.map((look, i) => ({ read: look, files: parts[i + 1]!.files })),
     read.values,
+    picture,
   );
-  one("#ov-goal .part").hidden = looks.some((l) => l.type === "goal" && l.ok);
-  for (const [type, place] of [
-    ["chat", "#ov-chat"],
-    ["now-playing", "#ov-np"],
-  ] as const)
-    one(place).classList.toggle(
-      "away",
-      looks.some((l) => l.type === type && l.ok),
-    );
-}
 
 /** Mistakes, by line, as ShowSteward's Import says them. */
 function report(): void {
@@ -551,7 +524,7 @@ function report(): void {
       el("b", "", problemCount === 1 ? lineTitle([...lines.flatMap((l) => [...l])][0]!) : `${problemCount} lines in this file need putting right`),
       read.problemCount > 0
         ? "The rest of the theme is drawn. ShowSteward won't add it until this is done."
-        : "HTML with a mistake isn't used, so the built-in one is drawn. ShowSteward can still add the rest of the theme.",
+        : "HTML with a mistake isn't used, so the theme's own is drawn. ShowSteward can still add the rest of the theme.",
       list,
     );
   }
@@ -588,7 +561,12 @@ function report(): void {
   });
 }
 
+/** The theme and its looks, read and drawn. A font it uses for the first time is there a moment later. */
 function show(next: readonly string[]): void {
+  draw(next);
+  void pageFonts().then((more) => more && draw(texts));
+}
+function draw(next: readonly string[]): void {
   texts = [...next];
   read = readThemeLines(texts[0]!, RULES, parts[0]!.line, { picture: pictureText !== "", font: fontText !== "" });
   looks = readLookTexts(parts.slice(1).map(({ line, files }, i) => ({ text: `${texts[i + 1]!}\n`, line, files: [...files.keys()] }))).map((look, i) => {
@@ -746,7 +724,7 @@ one("#save").onclick = () => {
 
 // ---------------------------------------------------------------- go
 
-for (let i = 0; i < 4; i++) chat(TALK[talked++]!, false);
+for (let i = 0; i < 4; i++) chat(TALK[talked++]!);
 if (lookBlocks.length > 0) {
   one("#where").textContent = `Change a value under "CHANGE THESE", near the top. The widgets' HTML comes soon after it.`;
   one(".safe").textContent =
@@ -755,7 +733,7 @@ if (lookBlocks.length > 0) {
 show(texts);
 turnTo(0);
 if (calm()) {
-  chat(TALK[talked++]!, false);
+  chat(TALK[talked++]!);
   alertOf("follow");
 } else {
   one(".letters").classList.add("drop");
@@ -793,9 +771,10 @@ addEventListener("resize", () => {
 });
 
 void (async () => {
-  const ownFont = fontText === "" ? Promise.resolve(true) : (async () => loadFont("theme-own", bytesOf(fontText).buffer))().catch(() => false);
+  const ownFont =
+    fontText === "" ? Promise.resolve(true) : (async () => loadFont({ family: ownFontAlias("own"), bytes: bytesOf(fontText).buffer }))().catch(() => false);
   const wholeFile = new Promise<void>((done) => document.addEventListener("DOMContentLoaded", () => done(), { once: true }));
-  const [found, fontWorks] = await Promise.all([loadPicture(), ownFont, pageFont("bungee"), pageFont("nunito"), wholeFile, checkFiles()]);
+  const [found, fontWorks] = await Promise.all([loadPicture(), ownFont, wholeFile.then(pageFonts), checkFiles()]);
   picture = found;
   if (pictureText !== "" && picture === "") badFile = "picture";
   else if (!fontWorks) badFile = "font";

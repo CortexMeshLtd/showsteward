@@ -21,7 +21,11 @@
  */
 import { z } from "zod";
 import { ALERT_LOOK_KINDS, LOOK_OWN_WAY } from "./alert-look-rules.js";
+import { OVERLAY_THEME_IDS } from "./theme-ids.js";
+import { THEME_KNOB_COLOUR_OR_FONT, THEME_KNOB_KEY, THEME_KNOB_NUMBER, THEME_KNOBS_MAX } from "./theme-knobs.js";
 import { parseWith, type Result } from "./validate.js";
+
+export { OVERLAY_THEME_IDS, OWN_THEME_PARTS, THEME_GAMES, type OverlayThemeId, type OwnThemePart, type ThemeGame } from "./theme-ids.js";
 
 /** Lower-case word: view names and audio bus names. */
 export const playerNameSchema = z
@@ -213,16 +217,33 @@ export const playerAudioSchema = z.object({
   alertsMuted: z.boolean().optional(),
 });
 
-/** S-O01: the four overlay themes, which are also the widgets' looks (player widgets/look.ts). */
-export const OVERLAY_THEME_IDS = ["marquee", "clean", "neon", "cosy"] as const;
-export type OverlayThemeId = (typeof OVERLAY_THEME_IDS)[number];
 // ---------------------------------------------------------------- decision 37: themes of the streamer's own
 
-/** S-O06's five parts: each is styled on its own. */
-export const OWN_THEME_PARTS = ["alerts", "chat", "now-playing", "widgets", "tags"] as const;
-export type OwnThemePart = (typeof OWN_THEME_PARTS)[number];
 /** S-O06's font list: the built-in fonts, then the theme's own font file. Never CSS from settings: the page maps each to a font list of its own. */
-export const OWN_THEME_FONTS = ["nunito", "bungee", "system", "rounded", "condensed", "typewriter", "own"] as const;
+export const OWN_THEME_FONTS = [
+  "nunito",
+  "bungee",
+  "alegreya-sans",
+  "alegreya-sans-sc",
+  "almendra",
+  "baloo-2",
+  "barlow-condensed",
+  "fugaz-one",
+  "jolly-lodger",
+  "kanit",
+  "lilita-one",
+  "metamorphous",
+  "patrick-hand",
+  "saira-semi-condensed",
+  "saira-stencil-one",
+  "sniglet",
+  "vt323",
+  "system",
+  "rounded",
+  "condensed",
+  "typewriter",
+  "own",
+] as const;
 export type OwnThemeFont = (typeof OWN_THEME_FONTS)[number];
 export const OWN_THEME_SHADOWS = ["none", "soft", "glow", "hard"] as const;
 export type OwnThemeShadow = (typeof OWN_THEME_SHADOWS)[number];
@@ -276,6 +297,17 @@ export type OwnThemeParts = z.output<typeof ownThemePartsSchema>;
 /** An asset id (the media library's, served at /assets/<id>), as the animation schema writes it. */
 const ownAssetId = z.string().regex(/^(?!.*\.\.)[a-z0-9][a-z0-9._-]{0,127}$/, "must be an asset name");
 
+/** What a streamer's theme keeps of its look's own settings (theme-knobs.ts), by key. One the look doesn't have is left alone. */
+export const themeKnobValuesSchema = z
+  .record(
+    z.string().regex(THEME_KNOB_KEY),
+    z.union([
+      z.string().regex(THEME_KNOB_COLOUR_OR_FONT, "must be a colour written as #rrggbb, or a font's name"),
+      z.number().int().min(-THEME_KNOB_NUMBER).max(THEME_KNOB_NUMBER),
+    ]),
+  )
+  .refine((values) => Object.keys(values).length <= THEME_KNOBS_MAX, `can hold at most ${THEME_KNOBS_MAX} settings`);
+
 /**
  * What the page needs to draw a theme of the streamer's own: each part's style, and the theme's own
  * picture and font as media library assets (the page asks /assets/<id> for them; no file paths).
@@ -284,6 +316,8 @@ export const playerOwnLookSchema = z.object({
   parts: ownThemePartsSchema,
   picture: ownAssetId.nullable(),
   font: z.object({ asset: ownAssetId, family: z.string().min(1).max(120) }).nullable(),
+  /** The settings only its look has (theme-knobs.ts). Left out: as the look has them. */
+  knobs: themeKnobValuesSchema.optional(),
 });
 export type PlayerOwnLook = z.output<typeof playerOwnLookSchema>;
 

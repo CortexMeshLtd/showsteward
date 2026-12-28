@@ -32,6 +32,7 @@ const page = (files: { picture?: Buffer; font?: Buffer } = {}): string => {
       look: "neon",
       alertSet: "neon",
       parts: scratchThemeParts(),
+      knobs: { number: "#12ab34" },
       picture: files.picture ? { name: "stars.png", format: "png" } : null,
       font: files.font ? { name: "BlockyCraft.ttf", family: "BlockyCraft", format: "ttf" } : null,
     }),
@@ -50,7 +51,7 @@ afterEach(() => rm(dir, { recursive: true, force: true }));
 describe("importing a theme page", () => {
   it("refuses what isn't one whole theme, with S-O46's title for each", async () => {
     const good = page({ picture: png(8, 8), font: font() });
-    expect(await readThemePageText(good)).toMatchObject({ ok: true });
+    expect(await readThemePageText(good)).toMatchObject({ ok: true, content: { settings: { knobs: { number: "#12ab34" } } } });
     const block = /<script type="text\/showsteward-theme"[^]*?<\/script>/.exec(good)![0];
     const look = (n: number): string => `<script type="${LOOK_BLOCK.type}" id="${LOOK_BLOCK.id}${n}">\nname: Tape ${n}\n[html]\n<b>{name}</b>\n</script>\n`;
     const withLooks = good.replace("</head>", `\n${look(1)}${look(2)}</head>`);

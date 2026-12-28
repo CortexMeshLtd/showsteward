@@ -1,10 +1,10 @@
 /**
  * S-O01 Overlay themes (Studio, Look): one theme for everything ShowSteward draws on stream (the
- * alerts, chat, now playing, widgets and name tags). "Your themes" (decision 37) sit above the four
- * built-in ones, newest first; each built-in keeps an accent colour and a font. "Edit" is on every theme
+ * alerts, chat, now playing, widgets and name tags). "Your themes" (decision 37) sit above the
+ * built-in ones, newest first; those can be looked through by the kind of game they are for, and each keeps an accent colour and a font. "Edit" is on every theme
  * (S-O76): on a built-in one it makes a copy to edit (edit-theme.tsx). "Use this theme"
  * (`overlayTheme.use`) also moves the alerts to the theme's matching alert set when they play one of the
- * four built-in themed sets; alerts on a set of the streamer's own keep theirs, and the toast says so.
+ * built-in themed sets; alerts on a set of the streamer's own keep theirs, and the toast says so.
  * Accent and font save at once (`overlayTheme.tweak`).
  *
  * Import a theme… (S-O45) checks a theme page or file chosen in the file dialog, or dropped on the
@@ -42,6 +42,7 @@ import { previewRoute } from "./layout-format.js";
 import { themeRoute } from "./look-routes.js";
 import { builtInLook, DeleteThemeDialog, NewThemeDialog, ownLook, ThemeCardStage } from "./own-theme-dialogs.js";
 import { useThemeData } from "./own-themes-data.js";
+import { ThemeGames, themesShown, type GameShown } from "./theme-games.js";
 import { newestFirst, ownThemeLine, ownThemeUsedToast, themeNameOf } from "./own-themes-format.js";
 import { FONT_CHOICES, isThemeSwatch, themeAccent, themeInfo, themeUsedToast } from "./overlays-format.js";
 import { ExportThemeDialog, ThemeExportedDialog } from "./theme-export-dialogs.js";
@@ -75,6 +76,7 @@ export function ThemesView({ connection }: { connection: ConnectionState | null 
   const own = data.own ?? [];
   const looks = useTopic("widgetLooks.state")?.looks ?? NO_LOOKS;
   const [edit, editDialog] = useEditTheme();
+  const [games, setGames] = useState<GameShown>("all");
   const [dialog, setDrawn] = useState<OpenDialog | null>(null);
   /** The dialog open now, for what comes back after a wait. */
   const open = useRef<OpenDialog | null>(null);
@@ -325,15 +327,16 @@ export function ThemesView({ connection }: { connection: ConnectionState | null 
           <h2 id="ot-built-in-title">Built-in themes</h2>
           <span className="small muted">Change the accent and font here. Edit changes everything else, in a copy of your own.</span>
         </div>
+        <ThemeGames all value={games} onChange={setGames} />
         <div className="grid g2 ovs-themes">
-          {OVERLAY_THEMES.map((info) => (
+          {themesShown(games).map((id) => (
             <ThemeColumn
-              key={info.id}
-              id={info.id}
+              key={id}
+              id={id}
               settings={settings}
               disabled={disabled}
-              onUse={() => void use(info.id)}
-              onTweak={(change) => void tweak(info.id, change)}
+              onUse={() => void use(id)}
+              onTweak={(change) => void tweak(id, change)}
               onEdit={edit}
             />
           ))}
@@ -569,6 +572,7 @@ function ThemeColumn({
   const accent = settings ? themeAccent(settings, id) : info.accents[0]!.colour;
   const tweak = settings ? overlayThemeTweak(settings, id) : null;
   const font = tweak?.font ?? "theme";
+  const look = builtInLook(settings, id);
   const custom = tweak?.accent ?? null;
   const customOn = custom !== null && !isThemeSwatch(id, custom);
   const colourInput = useRef<HTMLInputElement>(null);
@@ -595,7 +599,7 @@ function ThemeColumn({
         disabled={disabled}
         onClick={onUse}
       >
-        <ThemeCardStage look={{ ...builtInLook(settings, id), accent: moving ?? accent }} label={`${info.name}: an alert, two chat lines and now playing`} />
+        <ThemeCardStage look={moving ? { theme: { ...look.theme, accent: moving } } : look} label={`${info.name}: an alert, two chat lines and now playing`} />
         <ThemeNameRow ids={ids} name={info.name} line={info.line} inUse={inUse} />
       </button>
       {/* UX-073: Accent and Font on a line each, their labels in one column, inside the card. */}

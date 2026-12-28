@@ -41,7 +41,7 @@ export const counterWidgetId = (counter: string): string => `counter-${counter}`
 
 /** The box for a number of this size: room for about nine digits with separators, the label and the bump. */
 export function counterBoxSize(fontSize: number): { width: number; height: number } {
-  return { width: Math.round(fontSize * 4.6 + 96), height: Math.round(fontSize * 1.1 + 120) };
+  return { width: Math.round(fontSize * 4.6 + 60), height: Math.round(fontSize * 1.05 + 56) };
 }
 
 /** Where the box goes for a place on the canvas. */

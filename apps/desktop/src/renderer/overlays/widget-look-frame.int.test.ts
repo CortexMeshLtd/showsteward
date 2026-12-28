@@ -12,9 +12,11 @@ import { chromium, type Browser, type BrowserContext, type Frame, type Page } fr
 import {
   LOOK_CHAT_START,
   LOOK_PREVIEW_OVERLAY,
+  lookDrops,
   type LookChatLine,
   type LookContent,
   type LookDocument,
+  type LookMoves,
   type LookReport,
   type LookType,
   type PlayerState,
@@ -114,7 +116,59 @@ afterAll(async () => {
 let asked: string[] = [];
 let obs: string[] = [];
 
-async function open(query = ""): Promise<Page> {
+/**
+ * A clock of its own for a look's frame, so that what is said of its speed never hangs on the computer the test runs on. Time
+ * only goes on from frame to frame: 60 a second, or 10 while something runs that is slow to draw. Whether it runs, and what it
+ * is drawn with, is asked of the browser itself, so a look is only quick once its blur has really gone or it really stands still.
+ * In its CSS, `--frame` is how long such a frame takes instead, and `--behind` the frames the browser still has to paint once
+ * nothing moves, each of `--late` ms.
+ */
+function pretendClock(): void {
+  if (window === window.top) return;
+  let now = 0;
+  let last = 0;
+  let owed = 0;
+  const said = (name: string): number => Number(getComputedStyle(document.body).getPropertyValue(name));
+  let going = false;
+  const waiting = new Map<number, { readonly at: number; readonly run: (time: number) => void }>();
+  const isSlow = (animation: Animation): boolean => {
+    const { target } = animation.effect as KeyframeEffect;
+    if (animation.playState !== "running" || !target) return false;
+    const { filter, boxShadow } = getComputedStyle(target);
+    return filter.includes("blur") || boxShadow !== "none" || (animation.effect as KeyframeEffect).getKeyframes().some((frame) => "marginLeft" in frame);
+  };
+  const frame = (): number => {
+    if (document.getAnimations().some(isSlow)) {
+      owed = said("--behind");
+      return said("--frame") || 100;
+    }
+    return owed-- > 0 ? said("--late") : 1_000 / 60;
+  };
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => {
+    now += frame();
+    for (const [id, { at, run }] of [...waiting].sort(([, a], [, b]) => a.at - b.at)) if (at <= now && waiting.delete(id)) run(now);
+    going = waiting.size > 0;
+    if (going) port2.postMessage(null);
+  };
+  const wait = (run: (time: number) => void, ms: number): number => {
+    waiting.set(++last, { at: now + ms, run });
+    if (!going) port2.postMessage(null);
+    going = true;
+    return last;
+  };
+  const forget = (id: number): void => void waiting.delete(id);
+  Object.assign(window, {
+    setTimeout: (run: () => void, ms = 0) => wait(run, ms),
+    clearTimeout: forget,
+    requestAnimationFrame: (run: (time: number) => void) => wait(run, 0),
+    cancelAnimationFrame: forget,
+  });
+  // Each look at it takes 100 ms.
+  performance.now = () => (now += 100);
+}
+
+async function open(query = "", clock?: () => void): Promise<Page> {
   asked = [];
   obs = [];
   context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
@@ -123,6 +177,7 @@ async function open(query = ""): Promise<Page> {
     const used = () => void (globalThis as unknown as { obsUsed(): void }).obsUsed();
     (window as unknown as { obsstudio: unknown }).obsstudio = { startStreaming: used, stopStreaming: used, setCurrentScene: used, pluginVersion: "2.24" };
   });
+  if (clock) await context.addInitScript(clock);
   // What a policy stops never gets here. Nothing may leave this PC, whatever a test finds.
   await context.route("**/*", (route) => {
     asked.push(route.request().url());
@@ -163,7 +218,7 @@ describe("a widget's own look, in a real browser", () => {
       "meter",
       `<img src="lava.png"><p class="name">{name}</p><p class="n">{amount} of {target}, {left} to go</p><div class="fill"></div>`,
       `@font-face { font-family: mine; src: url("nunito.ttf") }
-       .name { font-family: var(--ss-font); color: var(--ss-accent) } .n { font-family: mine } .fill { height: 10px; width: calc(var(--percent) * 1%) }`,
+       .name { font-family: var(--ss-font); color: var(--ss-accent); background: var(--ss-main) } .n { font-family: mine } .fill { height: 10px; width: calc(var(--percent) * 1%) }`,
       ["lava.png", "nunito.ttf"],
     );
     const page = await open();
@@ -177,6 +232,7 @@ describe("a widget's own look, in a real browser", () => {
         fill: Math.round((fill.offsetWidth / document.body.offsetWidth) * 100),
         picture: document.querySelector("img")!.naturalWidth,
         accent: getComputedStyle(document.querySelector(".name")!).color,
+        main: getComputedStyle(document.querySelector(".name")!).backgroundColor,
         fonts: [...document.fonts].map((f) => `${f.family} ${f.status}`).sort(),
         background: getComputedStyle(document.body).backgroundColor,
       };
@@ -185,12 +241,13 @@ describe("a widget's own look, in a real browser", () => {
       text: "New microphone£35 of £100, £65 to go",
       fill: 35,
       picture: 1,
-      accent: "rgb(255, 95, 168)",
+      accent: "rgb(111, 216, 238)",
+      main: "rgb(255, 95, 168)",
       fonts: ["mine loaded", "ss-builtin-nunito loaded"],
       background: "rgba(0, 0, 0, 0)",
     });
     // The built-in look is still there, unseen.
-    const seen = () => page.locator(".ss-goal__row").evaluate((e) => getComputedStyle(e.closest(".ss-card")!).opacity);
+    const seen = () => page.locator(".ss-drawn").evaluate((e) => getComputedStyle(e).opacity);
     await expect.poll(seen).toBe("0");
     show(goal("meter", { current: 120 }));
     await expect
@@ -212,7 +269,7 @@ describe("a widget's own look, in a real browser", () => {
        p { width: 40px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0 }`,
     );
     give("over", `<div class="card">{name}</div>`, `.card { background: #000; width: 830px; height: 50px }`);
-    const page = await open(`?overlay=${LOOK_PREVIEW_OVERLAY}`);
+    const page = await open(`?overlay=${LOOK_PREVIEW_OVERLAY}`, pretendClock);
     const trial = { accent: "#6fd8ee", font: "typewriter" as const, size: 1.2 };
     const draw = (...widgets: PlayerStateWidget[]) =>
       expect(server.publishState(LOOK_PREVIEW_OVERLAY, { layout: { canvas: { width: 1920, height: 1080 }, widgets } })).toMatchObject({ ok: true });
@@ -221,15 +278,65 @@ describe("a widget's own look, in a real browser", () => {
     const said = (id: string) => server.previews()[0]?.lastStatus?.looks?.find((r) => r.look === id);
     await expect.poll(() => said("fits")?.cut, { timeout: 10_000 }).toBe(0);
     await expect.poll(() => said("over")?.cut, { timeout: 10_000 }).toBe(30);
-    expect(said("fits")!.ms).toBeGreaterThan(0);
-    expect(said("fits")!.ms).toBeLessThan(12);
+    // 100 ms by the pretend clock, for 50 changes.
+    expect(said("fits")!.ms).toBe(2);
     expect(server.pages()).toEqual([]);
     const style = await frameOf(page, "fits").evaluate(() => {
       const card = getComputedStyle(document.querySelector(".card")!);
       return [card.borderTopColor, card.fontFamily.split(",")[0], getComputedStyle(document.documentElement).getPropertyValue("--ss-size")];
     });
-    expect(style).toEqual(["rgb(111, 216, 238)", '"American Typewriter"', "1.2"]);
+    // 120% of the size the theme has for widgets.
+    expect(style).toEqual(["rgb(111, 216, 238)", '"American Typewriter"', "0.84"]);
   });
+
+  /** What the Studio's preview says of how a look moves. */
+  const movesOn = async (id: string): Promise<LookMoves> => {
+    const widget = goal(id, {}, { x: 0, y: 0, width: 1900, height: 1000, lookFrame: { look: id, hash: HASH, at: 1, turn: 0, measure: true } });
+    server.publishState(LOOK_PREVIEW_OVERLAY, { layout: { canvas: { width: 1920, height: 1080 }, widgets: [widget] } });
+    const moves = () => server.previews()[0]?.lastStatus?.looks?.find((r) => r.look === id)?.moves;
+    await expect.poll(moves, { timeout: 40_000 }).toBeDefined();
+    return moves()!;
+  };
+  const slides = (more: string, what = "transform: translateX(200px)") =>
+    `.box { width: 600px; height: 300px; ${more}; animation: slide 1s infinite alternate linear } @keyframes slide { to { ${what} } }`;
+
+  it("in the Studio's preview finds what drops frames while it moves, and what is to blame", async () => {
+    give("plain", '<i class="box"></i>', slides("background: #f002"));
+    give("blur", '<i class="box"></i>', slides("filter: blur(30px)"));
+    give("shadow", '<i class="box"></i>', slides("box-shadow: 0 0 90px #000"));
+    give("moves", '<i class="box"></i>', slides("background: #f002", "margin-left: 200px"));
+    // GitHub's Mac (2026-12-28): it had more to paint once it stood still than while it moved.
+    give("behind", '<i class="box"></i>', `body { --behind: 5; --late: 400 } ${slides("filter: blur(30px)")}`);
+    give("crawls", '<i class="box"></i>', `body { --frame: 300; --behind: 4; --late: 300 } ${slides("filter: blur(30px)")}`);
+    await open(`?overlay=${LOOK_PREVIEW_OVERLAY}`, pretendClock);
+    expect(await movesOn("plain")).toEqual({ fps: 60, still: 60 });
+    expect(await movesOn("blur")).toEqual({ fps: 10, still: 60, cause: { what: "blur", on: ".box" } });
+    expect(await movesOn("shadow")).toEqual({ fps: 10, still: 60, cause: { what: "shadow", on: ".box" } });
+    expect(await movesOn("moves")).toEqual({ fps: 10, still: 60, cause: { what: "moves", on: ".box" } });
+    expect(await movesOn("behind")).toEqual({ fps: 10, still: 60, cause: { what: "blur", on: ".box" } });
+    expect(await movesOn("crawls")).toEqual({ fps: 3.3, still: 60, cause: { what: "blur", on: ".box" } });
+  }, 90_000);
+
+  // The one thing a pretend clock can't say: that a browser that is busy painting is counted as one. GitHub's shared computers
+  // have no graphics card and draw as they please, so it is only asked of a PC of one's own.
+  it.skipIf(process.env.CI)(
+    "counts the frames that are really painted",
+    async () => {
+      give("heavy", '<i class="box"></i>'.repeat(300), `${slides("background: #f002; filter: blur(30px)")} .box { position: absolute }`);
+      const software = await chromium
+        .launch({ channel: "chrome", args: ["--disable-gpu"] })
+        .catch(() => chromium.launch({ channel: "msedge", args: ["--disable-gpu"] }));
+      try {
+        const page = await software.newPage({ viewport: { width: 1920, height: 1080 } });
+        await page.goto(`http://127.0.0.1:${port}/overlay/?overlay=${LOOK_PREVIEW_OVERLAY}`);
+        const heavy = await movesOn("heavy");
+        expect(lookDrops(heavy), JSON.stringify(heavy)).toBe(true);
+      } finally {
+        await software.close();
+      }
+    },
+    90_000,
+  );
 
   it("in the Studio's preview says when the newest chat message doesn't fit, not that older ones leave", async () => {
     const css = (more: string) => `body { display: flex; flex-direction: column; justify-content: flex-end; font: 32px var(--ss-font); color: var(--ss-accent) }
@@ -314,11 +421,15 @@ describe("a widget's own look, in a real browser", () => {
           ran: "__ran" in window,
           obs: typeof (window as { obsstudio?: unknown }).obsstudio,
           bad: [
-            ...document.body.querySelectorAll(
-              "script,style,iframe,object,embed,meta,base,link,form,input,a,use,image,animate,set,foreignObject,video,audio,math,noscript,template",
-            ),
+            ...document.body.querySelectorAll("script,style,iframe,object,embed,meta,base,link,form,video,audio,noscript,template,slot,annotation-xml,mglyph"),
           ].length,
-          handlers: [...document.querySelectorAll("*")].flatMap((e) => e.getAttributeNames()).filter((a) => /^on|href|srcset|srcdoc/.test(a)),
+          // All but the page's own head, which has its script.
+          handlers: [document.documentElement, document.body, ...document.body.querySelectorAll("*")].flatMap((e) =>
+            e.getAttributeNames().filter((a) => {
+              const value = e.getAttribute(a) ?? "";
+              return /^on|srcset|srcdoc|action/.test(a) || (/href|src$/.test(a) && !value.startsWith("#")) || (a === "attributeName" && /^on|href/.test(value));
+            }),
+          ),
         }));
         expect(inside, name).toEqual({ ran: false, obs: "undefined", bad: 0, handlers: [] });
       }
@@ -328,7 +439,58 @@ describe("a widget's own look, in a real browser", () => {
     expect(outside()).toEqual([]);
     // Nor anything of the overlay's own, but for the frames' pages and one script.
     const paths = new Set(asked.map((url) => new URL(url).pathname.replace(/^\/look\/h\d+\/a+\//, "/look/")));
-    expect([...paths].sort()).toEqual(["/assets/nunito.ttf", "/look/", "/overlay/", "/overlay/look.js", "/overlay/player.css", "/overlay/player.js"]);
+    expect([...paths].sort()).toEqual([
+      "/assets/bungee.ttf",
+      "/assets/nunito-italic.ttf",
+      "/assets/nunito.ttf",
+      "/look/",
+      "/overlay/",
+      "/overlay/look.js",
+      "/overlay/player.css",
+      "/overlay/player.js",
+    ]);
+  });
+
+  it("draws all that HTML, CSS and SVG can, and nothing in it gets in the way of the frame's own script", async () => {
+    give(
+      "all",
+      `<svg width="90" height="90"><filter id="f"><feFlood flood-color="rgb(0,255,0)"/></filter><symbol id="s"><rect width="20" height="20"/></symbol>
+        <use xlink:href="#s" filter="url(#f)"/><image href="lava.png" width="9" height="9"/><rect id="r" width="1" height="1"><animate attributeName="width" values="5;5" dur="1s" repeatCount="indefinite"/></rect>
+        <foreignObject width="90" height="20"><p>{name}</p></foreignObject></svg>
+        <img name="getAnimations" src="lava.png"><img name="createElement" src="lava.png"><p id="look" x&quot;y="1" data-a="b">{amount}</p><math><mn>2</mn></math><my-box>a</my-box><textarea>{left}</textarea>`,
+      `@property --w { syntax: "<length>"; inherits: false; initial-value: 7px } my-box { display: block; width: var(--w); background: image-set("lava.png" 1x) }`,
+      ["lava.png"],
+    );
+    const page = await open();
+    show(goal("all"));
+    await shown("all");
+    await page.waitForTimeout(200);
+    const inside = await frameOf(page, "all").evaluate(() => ({
+      words: ["foreignObject p", "p#look", "textarea"].map((at) => document.querySelector(at)!.textContent),
+      used: document.querySelector("use")!.getAttribute("href"),
+      moved: document.querySelector<SVGRectElement>("#r")!.width.animVal.value,
+      sizes: [document.querySelector<HTMLElement>("my-box")!.offsetWidth, document.querySelector("img")!.naturalWidth],
+      own: [typeof document.getAnimations, typeof document.createElement],
+      sum: document.querySelector("mn")!.namespaceURI,
+    }));
+    expect(inside).toEqual({
+      words: ["New microphone", "£35", "£65"],
+      used: "#s",
+      moved: 5,
+      sizes: [7, 1],
+      own: ["function", "function"],
+      sum: "http://www.w3.org/1998/Math/MathML",
+    });
+    expect(outside()).toEqual([]);
+  });
+
+  it("doesn't draw what comes to millions of shapes, with the checker switched off", async () => {
+    const groups = Array.from({ length: 9 }, (_, n) => `<g id="a${n + 1}">${`<use href="#a${n}"/>`.repeat(10)}</g>`).join("");
+    give("bomb", `<svg><rect id="a0" width="9" height="9"/>${groups}</svg>`);
+    await open();
+    show(goal("bomb"));
+    await shown("bomb", "undrawn");
+    expect(reports()[0]).toMatchObject({ why: "error" });
   });
 
   it("is held by its policy alone, with the hostile HTML and CSS put straight into its page", async () => {
@@ -459,7 +621,7 @@ describe("a widget's own look, in a real browser", () => {
     await shown("lost", "undrawn");
     expect(reports()[0]).toMatchObject({ why: "file", file: "lava.png", tries: 1 });
     expect(reports()[0]!.next).toBeLessThanOrEqual(5_000);
-    expect(await page.locator(".ss-card--goal").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
+    expect(await page.locator(".ss-drawn").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
     // By itself, after five seconds.
     missingFile = "";
     await shown("lost");

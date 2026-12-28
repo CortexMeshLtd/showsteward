@@ -49,10 +49,13 @@ describe("reading a look's HTML", () => {
     ["end tags for nothing", "<b>".repeat(4_000) + "</i>".repeat(12_000)],
     ["values there are none of", "{nmae}".repeat(10_000)],
     ["values nested in a list's own", `<p>${"{text}".repeat(10_000)}</p>`],
-  ])("is checked in no time at its longest: %s", (_name, html) => {
+    ["elements and rules for all of them", "<b>".repeat(7_000), "b{}".repeat(10_000)],
+    ["elements and rules with an address", `<svg id="a">${"<g/>".repeat(7_000)}</svg>`, "*{mask:url(#a)}".repeat(2_000)],
+    ["rules inside each other", "<b>{name}</b>", `${"&,b{".repeat(8_000)}mask:url(#a)${"}".repeat(8_000)}`],
+  ])("is checked in no time at its longest: %s", (_name, html, css = "") => {
     // The first run is slower for everything.
     checkLookSource("goal", { html: "<b>{name}</b>", css: "", files: [] });
-    expect(took(() => checkLookSource("goal", { html, css: "", files: [], arriving: true }))).toBeLessThan(250);
+    expect(took(() => checkLookSource("goal", { html, css, files: [], arriving: true }))).toBeLessThan(250);
   });
 });
 

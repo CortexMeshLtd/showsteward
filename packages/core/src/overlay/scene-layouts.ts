@@ -257,6 +257,9 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
       return next;
     };
   })();
+  /** How many changes are saved here and not yet in OBS, and whether what OBS holds was passed over meanwhile (adopt). */
+  let changing = 0;
+  let passedOver = false;
   const editSeen = (change: (s: ReturnType<typeof seen>) => ReturnType<typeof seen>): Promise<void> => settings.update(overlayScenesArea, change);
 
   // ------------------------------------------------------------ layouts and their numbers
@@ -797,6 +800,11 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
    * leave another group's with a number of its own (numbers.ts): its source is put in, once (`again`).
    */
   async function adopt(again = true): Promise<void> {
+    // A change saved here is not in OBS yet: what OBS still holds would undo it.
+    if (changing > 0) {
+      passedOver = true;
+      return;
+    }
     // What OBS holds is the overlay's before this one: it says nothing about this one yet (bringAll).
     if (!last || seen().behind) return;
     const saved = overlay.saved();
@@ -1345,17 +1353,36 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
     { layout, wanted = [], also }: { layout?: string; wanted?: readonly SceneRef[]; also?: Moved } = {},
   ): Promise<Added & { waits: boolean }> {
     const before = overlay.saved();
-    // Another group may be in use after it (S-O81 Delete): the pages get their layouts and what is on air together.
-    const release = overlay.hold();
+    let after = before;
+    changing += 1;
     try {
-      await overlay.edit(edit, layout);
-      tellOnAir();
-    } finally {
-      release();
+      // Another group may be in use after it (S-O81 Delete): the pages get their layouts and what is on air together.
+      const release = overlay.hold();
+      try {
+        await overlay.edit(edit, layout);
+        tellOnAir();
+      } finally {
+        release();
+      }
+      after = overlay.saved();
+      await noteChange(before, after);
+    } catch (err) {
+      changing -= 1;
+      throw err;
     }
-    const after = overlay.saved();
-    await noteChange(before, after);
     return oneAtATime(async () => {
+      changing -= 1;
+      try {
+        return await toObs();
+      } finally {
+        if (passedOver && changing === 0) {
+          passedOver = false;
+          await adopt();
+        }
+      }
+    });
+
+    async function toObs(): Promise<Added & { waits: boolean }> {
       if (!perLayout()) {
         // The old single source shows the group in use only: another's scenes wait for the swap.
         const done = await bringOverlay(wanted);
@@ -1375,7 +1402,7 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
         tellOnAir();
       }
       return { ...put, problem: joined([put.problem, retiring, naming].filter((p) => p !== null)), waits: false };
-    });
+    }
   }
   const sceneOf = (s: { name: string; uuid: string | null }): SceneRef => ({ name: s.name, uuid: s.uuid });
   /** A layout of any group. */

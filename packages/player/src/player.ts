@@ -26,6 +26,7 @@ import { createFeedClient, type FeedClient, type FeedClientDeps, type FeedConnec
 import { createFrameLoop } from "./frames/frame-loop.js";
 import { resolveView, type Size } from "./layout/layout.js";
 import { createAlertCards } from "./looks/alert-cards.js";
+import type { Draw } from "./looks/drawings.js";
 import { createLooks, type LookFrames } from "./looks/looks.js";
 import type { FrameSource, OpenSocket, TimerHandle, Timers, Visibility } from "./ports.js";
 import { parsePlayerState, type PlayerState } from "./state/player-state.js";
@@ -89,6 +90,8 @@ export interface PlayerDeps {
   readonly feed?: PlayerFeedOptions | null;
   /** The old view to show (from before layouts), null for the layout showing now. */
   readonly view?: string | null;
+  /** Draws widgets and alerts in the theme's HTML (decision 91); the browser's by default in mount.ts. Left out: nothing is drawn. */
+  readonly draw?: Draw;
   /** Decision 72: draws widgets' own looks. Only for a page of the overlay server's, which serves them; elsewhere the built-in ones show. */
   readonly looks?: LookFrames | null;
   /** Problems found before start (e.g. a bad address parameter), shown in the first status report. */
@@ -255,6 +258,7 @@ export function createPlayer(deps: PlayerDeps): Player {
     services: { timers: deps.timers, frames, events, audio, recentChat: () => chatHistory.lines(), cards },
     report,
     onRecovered: () => feed?.reportStatus(),
+    ...(deps.draw ? { draw: deps.draw } : {}),
     ...(looks ? { cover: (container, lists, shows) => looks.cover(container, lists, shows) } : {}),
   });
 
@@ -268,6 +272,9 @@ export function createPlayer(deps: PlayerDeps): Player {
     }
     deps.stage.show(resolved.value.region);
     deps.stage.theme?.(state.theme ?? null);
+    looks?.theme(state.theme ?? null);
+    cards?.theme(state.theme ?? null);
+    host.theme(state.theme ?? null);
     const was = showing;
     showing = view === null ? state.layout.id : undefined;
     // Another layout: what moves, comes or leaves may fade. Any other change is drawn at once.

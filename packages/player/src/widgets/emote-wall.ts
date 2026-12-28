@@ -11,6 +11,8 @@
  *   catch-up long after the moment.
  * - Each emote rises from the bottom edge at a slightly different speed and drift and fades out
  *   near the top (about 5 seconds at Normal). All motion is CSS (transform and opacity).
+ * - The combo is drawn by the theme's HTML ("emote-combo", themes/page-kinds.ts), with its emote at <slot name="emote">;
+ *   the emotes that float are drawn here, as their movement is the widget.
  * - A combo starts when `comboAt` different people send the same emote within 10 seconds (one
  *   person repeating it never does): its floating copies gather in the middle, it bursts big with
  *   rays behind it, and the label counts up as more people join. It stays 3 seconds after the last
@@ -35,7 +37,8 @@
 import { EMOTE_WALL_LIMITS, EMOTE_WALL_SPEEDS, fail, ok, type EmoteWallSpeed, type Result } from "@showsteward/protocol";
 import { emoteUrl } from "./chat.js";
 import { parseChatLine, WIDGET_EVENTS, type ChatLine } from "./feed-events.js";
-import { applyLook, parseLook, type OverlayLook } from "./look.js";
+import type { LookNow } from "../looks/look-now.js";
+import { parseLook, type OverlayLook } from "./look.js";
 import type { RawProps, WidgetContext, WidgetDefinition } from "./types.js";
 
 export interface EmoteWallProps {
@@ -151,24 +154,7 @@ function mountEmoteWall(ctx: WidgetContext, first: EmoteWallProps) {
   root.classList.add("ss-ewall");
   const field = doc.createElement("div");
   field.className = "ss-ewall__field";
-  const burst = doc.createElement("div");
-  burst.className = "ss-ewall__combo";
-  burst.hidden = true;
-  const rays = doc.createElement("div");
-  rays.className = "ss-ewall__rays";
-  const big = doc.createElement("div");
-  big.className = "ss-ewall__big";
-  const label = doc.createElement("div");
-  label.className = "ss-card ss-ewall__label";
-  const labelName = doc.createElement("span");
-  labelName.className = "ss-ewall__label-name";
-  const times = doc.createElement("span");
-  times.className = "ss-ewall__times";
-  const people = doc.createElement("small");
-  people.className = "ss-ewall__people";
-  label.append(labelName, times, people);
-  burst.append(rays, big, label);
-  root.append(field, burst);
+  root.append(field);
 
   let props = first;
   const floating = new Set<Floating>();
@@ -206,10 +192,8 @@ function mountEmoteWall(ctx: WidgetContext, first: EmoteWallProps) {
   };
 
   const style = (): void => {
-    applyLook(root, props.look);
     root.style.setProperty("--ss-ewall-size", `${props.size}px`);
     root.dataset.speed = props.speed;
-    label.hidden = !props.comboLabel;
   };
 
   const drop = (f: Floating): void => {
@@ -245,23 +229,28 @@ function mountEmoteWall(ctx: WidgetContext, first: EmoteWallProps) {
     if (waiting.length < MAX_WAITING) waiting.push({ emote, until: ctx.now() + L.waitMs });
   };
 
-  const showCount = (c: Combo): void => {
-    const n = c.people.size;
-    times.textContent = `×${n}`;
-    people.textContent = `${n} people at once`;
+  const comboNow = ({ emote, people, leaving }: Combo): LookNow => ({
+    texts: { name: emote.text, times: `×${people.size}`, people: `${people.size} people at once` },
+    vars: { "--people": people.size },
+    classes: [...(props.comboLabel ? [] : ["no-label"]), ...(leaving ? ["going"] : [])],
+    newness: null,
+    size: null,
+    align: "center",
+  });
+  const comboGone = (): void => {
+    combo = null;
+    ctx.slot("emote", null);
+    ctx.listsChanged();
   };
 
   const endCombo = (): void => {
     const c = combo;
     if (!c || c.leaving) return;
     c.leaving = true;
-    burst.classList.add("is-leaving");
+    ctx.listsChanged();
     c.stop = ctx.later(() => {
       if (combo !== c) return;
-      combo = null;
-      burst.hidden = true;
-      burst.classList.remove("is-leaving");
-      big.replaceChildren();
+      comboGone();
       seen.delete(c.emote.key);
     }, EMOTE_WALL_MOVE_MS);
   };
@@ -274,11 +263,8 @@ function mountEmoteWall(ctx: WidgetContext, first: EmoteWallProps) {
   const startCombo = (emote: WallEmote, who: Iterable<string>): void => {
     const c: Combo = { emote, people: new Set(who), stop: null, leaving: false };
     combo = c;
-    big.replaceChildren(picture(emote, "ss-ewall__big-emote"));
-    labelName.textContent = emote.text;
-    showCount(c);
-    burst.classList.remove("is-leaving");
-    burst.hidden = false;
+    ctx.slot("emote", picture(emote, "ss-ewall__big-emote"));
+    ctx.listsChanged();
     // Its floating copies gather in the middle, then go.
     for (const f of [...floating]) {
       if (f.emote.key !== emote.key) continue;
@@ -299,7 +285,7 @@ function mountEmoteWall(ctx: WidgetContext, first: EmoteWallProps) {
     const now = ctx.now();
     if (combo && !combo.leaving && combo.emote.key === emote.key) {
       combo.people.add(person);
-      showCount(combo);
+      ctx.listsChanged();
       stay(combo);
       return true;
     }
@@ -340,10 +326,7 @@ function mountEmoteWall(ctx: WidgetContext, first: EmoteWallProps) {
     waiting = [];
     seen.clear();
     combo?.stop?.();
-    combo = null;
-    burst.hidden = true;
-    burst.classList.remove("is-leaving");
-    big.replaceChildren();
+    comboGone();
   };
 
   style();
@@ -366,6 +349,7 @@ function mountEmoteWall(ctx: WidgetContext, first: EmoteWallProps) {
         drop(last);
       }
     },
+    shows: () => combo && comboNow(combo),
     unmount: clear,
   };
 }

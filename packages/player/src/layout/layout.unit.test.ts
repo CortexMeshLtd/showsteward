@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import type { LookNow } from "../looks/look-now.js";
 import type { PlayerState, PlayerWidget } from "../state/player-state.js";
-import { fitToViewport, resolveView } from "./layout.js";
+import { sidedNow } from "../widgets/look.js";
+import { fitToViewport, resolveView, sideOfStream } from "./layout.js";
 
 const widget = (id: string, x: number, y: number): PlayerWidget => ({
   id,
@@ -42,6 +44,20 @@ describe("layout", () => {
     const lower = resolveView(state, "lower");
     expect(lower.ok && lower.value.widgets.map((w) => w.id)).toEqual(["title", "ticker"]);
     expect(lower.ok && lower.value.region).toEqual({ x: 0, y: 0, width: 1920, height: 1080 });
+  });
+
+  it("tells a card with no side of its own which side of the stream it is on, and leaves one that has chosen", () => {
+    const sides = [0, 700, 760, 820, 1520].map((x) => sideOfStream({ x, width: 400 }, 1920));
+    expect(sides).toEqual(["left", "center", "center", "center", "right"]);
+    expect([sideOfStream({ x: 640, width: 400 }, 1920), sideOfStream({ x: 880, width: 400 }, 1920)]).toEqual(["left", "right"]);
+    // As wide as the stream: its middle.
+    expect(sideOfStream({ x: 0, width: 1920 }, 1920)).toBe("center");
+    const all = resolveView(state, "chat");
+    expect(all.ok && all.value.widgets.map((w) => w.side)).toEqual(["center"]);
+
+    const now = { texts: {}, vars: {}, classes: [], pulse: [], align: "left", size: null } as unknown as LookNow;
+    expect(sidedNow({ ...now, bySide: true }, { side: "right" })).toMatchObject({ align: "left", side: "right" });
+    expect(sidedNow(now, { side: "right" })).toBe(now);
   });
 
   it("shows nothing for a view there is not", () => {

@@ -40,6 +40,7 @@ import {
   type SoundLayer,
   type ThemeColours,
 } from "@showsteward/protocol";
+import { isCardGroup } from "./card-look.js";
 import { layoutReport, verticalSafeArea, type LayoutReport } from "./layout-report.js";
 import { createParticleSystem, type Canvas2D, type ParticleSystem } from "./particles.js";
 import {
@@ -56,7 +57,9 @@ import {
   type RenderOptions,
 } from "./render.js";
 import type { LayerWindow } from "./sample.js";
+import { shownText } from "./shown-text.js";
 import type { Variables } from "./text.js";
+import { createThemeCard, type CardSaid, type ThemeCard, type ThemeCardOptions } from "./theme-card.js";
 
 export interface PlayAnimationOptions {
   /** Values for {name} tokens in text layers. A missing one is left blank. */
@@ -86,6 +89,11 @@ export interface PlayAnimationOptions {
   readonly theme?: ThemeColours;
   /** The area layoutReport() checks layers against. Default: the stage's vertical (9:16) safe area (S-A12); null: no check. */
   readonly safeArea?: Rect | null;
+  /**
+   * Decision 91: how the card of an alert from a built-in theme's set is drawn, by that theme's HTML (theme-card.ts). Null
+   * draws the document's own layers, as for any other: the animation editor shows what it is made of.
+   */
+  readonly card?: ThemeCardOptions | null | undefined;
   /** Decision 72: an alert's own look in place of its card (render.ts). */
   readonly look?: RenderOptions["look"];
   /** S-A06: while paused, each seek plays a short snippet of the sound under the playhead (the Studio's scrubbing). */
@@ -124,14 +132,18 @@ export interface AnimationPlayback {
   loading(): boolean;
   /** What laying out found, layer by layer (S-A10 "Shrunk to 62%", S-A12's checks). Null until ready. */
   layoutReport(): LayoutReport | null;
+  /** The words of a text layer, or of the card's line of that name, and how much of them can be seen (shown-text.ts). */
+  words(layer: string): { readonly text: string; readonly shown: string | null } | null;
+  /** The theme's card, at `at` ms into the alert: for a time line, as the animation itself waits at its exit marker. */
+  seekCard(at: number, held: boolean): void;
   /**
    * Alert sounds were muted or unmuted while it plays (D-20): sounds set to "Stay silent too" stop
    * and videos' own sound stop at once, or come in where they would be; "Play anyway" sounds carry on.
    */
   setMuted(muted: boolean): void;
-  /** New values for some of its text's variables, shown at once (a countdown's next second). */
-  setVariables(values: Variables): void;
-  /** Shows the built-in card in the place of the alert's own look, at the moment the alert has got to. */
+  /** New values for some of its text's variables, shown at once (a countdown's next second), and what its card says now. */
+  setVariables(values: Variables, card?: CardSaid | null): void;
+  /** Shows the theme's card in the place of the alert's own look, at the moment the alert has got to. */
   uncover(atOnce: boolean): void;
 }
 
@@ -284,6 +296,8 @@ export function playAnimation(container: HTMLElement, doc: AnimationDocument, op
   const dom = container.ownerDocument;
   const assetUrl = options.assetUrl ?? pageAssets;
   const theme = options.theme ?? readTheme(container);
+  const card: ThemeCard | null =
+    options.card === null ? null : createThemeCard(doc, options.text ?? {}, options.variables ?? {}, { timers, assetUrl }, options.card ?? {});
   const rendered = renderAnimation({
     doc: dom,
     animation: doc,
@@ -293,6 +307,7 @@ export function playAnimation(container: HTMLElement, doc: AnimationDocument, op
     animate: options.animate ?? domAnimate,
     theme,
     fontFamily: fontFamilies,
+    card,
     ...(options.look ? { look: options.look } : {}),
   });
   const { root, animations, media } = rendered;
@@ -588,6 +603,7 @@ export function playAnimation(container: HTMLElement, doc: AnimationDocument, op
       a.pause();
       a.currentTime = duration;
     }
+    card?.follow(duration, false);
     offset = duration;
     state = "finished";
     releaseAll();
@@ -625,10 +641,15 @@ export function playAnimation(container: HTMLElement, doc: AnimationDocument, op
       if (playing) a.play();
       else a.pause();
     }
+    card?.follow(t, playing);
   };
 
   const playback: AnimationPlayback = {
-    setVariables: (values) => rendered.setVariables(values),
+    setVariables(values, now) {
+      rendered.setVariables(values);
+      card?.say(values, now);
+    },
+    seekCard: (at, held) => card?.seek(at, held),
     uncover: (atOnce) => rendered.uncover(atOnce),
     element: root,
     durationMs: duration,
@@ -672,7 +693,12 @@ export function playAnimation(container: HTMLElement, doc: AnimationDocument, op
       offset = t;
       state = "paused";
       held = true;
-      setAnimations(t, false);
+      for (const a of animations) {
+        a.currentTime = t;
+        a.pause();
+      }
+      // The alert goes on while its animation waits, and so does its card.
+      card?.wait(t);
       clearTimer();
       framesOff();
       for (const [layer, run] of [...sounds]) {
@@ -732,6 +758,7 @@ export function playAnimation(container: HTMLElement, doc: AnimationDocument, op
       videoRoutes.clear();
       observer?.disconnect();
       observer = null;
+      card?.remove();
       root.remove();
     },
     time: () => now(),
@@ -743,7 +770,22 @@ export function playAnimation(container: HTMLElement, doc: AnimationDocument, op
     loading: () => waiting,
     layoutReport() {
       if (!measured) return null;
+      const lines = card?.lines() ?? [];
+      if (lines.length > 0)
+        measured = {
+          boxes: new Map([...measured.boxes, ...lines.map((l) => [l.id, l.box] as const)]),
+          texts: new Map([...measured.texts, ...lines.map((l) => [l.id, l.fit] as const)]),
+        };
       return layoutReport(doc, measured, options.safeArea === undefined ? verticalSafeArea(doc.stage) : options.safeArea);
+    },
+    words(layer) {
+      const line = card?.lines().find((l) => l.id === layer);
+      const element =
+        line?.element ??
+        [...root.querySelectorAll<HTMLElement>(".ss-anim__layer")].find((l) => l.dataset.layer === layer)?.querySelector<HTMLElement>(".ss-anim__words");
+      const node = line?.node ?? element?.firstChild;
+      if (!element || node?.nodeType !== 3) return null;
+      return { text: (node as Text).data, shown: shownText(element, node as Text) };
     },
     setMuted(value) {
       if (muted === value) return;
@@ -762,6 +804,7 @@ export function playAnimation(container: HTMLElement, doc: AnimationDocument, op
   const showStage = () => {
     if (state === "stopped") return;
     measured = rendered.layout();
+    card?.fit();
   };
   // Font files to load before the text is measured and the stage is shown.
   // A built-in font's upright and italic files load under one name, each for its own style.
@@ -771,7 +814,7 @@ export function playAnimation(container: HTMLElement, doc: AnimationDocument, op
   // it cannot load.
   const files = new Map<string, { file: FontFile; loading: Promise<boolean>; quiet: boolean }>();
   const seen = new Set<string>();
-  const used = facesIn(doc.layers);
+  const used = facesIn(card ? doc.layers.filter((l) => !isCardGroup(l)) : doc.layers);
   const isFallback = (face: FontFaceRef) => face.kind === "built-in" && face.id === FALLBACK_FONT;
   const fallbacks = used
     .filter(({ face }) => !isFallback(face))
@@ -789,15 +832,17 @@ export function playAnimation(container: HTMLElement, doc: AnimationDocument, op
     const loading = loadFont(dom, file, url);
     if (loading) files.set(key, { file, loading, quiet });
   }
-  if (files.size === 0) showStage();
+  const cardFonts = card?.fonts() ?? null;
+  if (files.size === 0 && !cardFonts) showStage();
   else {
     waiting = true;
     root.style.setProperty("visibility", "hidden");
-    const all = [...files.values()].map(({ file, loading, quiet }) =>
+    const all: Promise<unknown>[] = [...files.values()].map(({ file, loading, quiet }) =>
       loading.then((ok) => {
         if (!ok && !quiet) report(`The font "${file.label}" in "${doc.name}" could not be loaded, so another font is shown.`);
       }),
     );
+    if (cardFonts) all.push(cardFonts);
     ready = new Promise<void>((resolve) => {
       let done = false;
       const timer = timers.set(() => finishWaiting(true), FONT_WAIT_MS);

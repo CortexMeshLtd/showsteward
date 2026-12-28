@@ -1,4 +1,4 @@
-import { LOOK_LIMITS, LOOK_TYPES, type LookContent, type LookType } from "@showsteward/protocol";
+import { LOOK_LIMITS, LOOK_TYPES, OVERLAY_THEME_IDS, type LookContent, type LookType } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { builtInLook, emptyLook } from "./built-in.js";
 import { checkLook, checkLookHere, lookHash } from "../look-files/index.js";
@@ -13,9 +13,13 @@ const said = (content: LookContent, type: LookType = "goal", severity = "error")
     .map((p) => `${p.where}:${p.line} ${p.short}`);
 
 describe("the checker for widgets' own looks", () => {
-  it("passes every built-in look and almost empty one, with nothing to say about them", () => {
+  it("passes every theme's own HTML and every almost empty one, with nothing to say about them", () => {
     for (const type of LOOK_TYPES)
-      for (const content of [builtInLook(type), emptyLook(type)]) expect(checkLook(type, content), type).toMatchObject({ ok: true, problems: [] });
+      for (const content of [...OVERLAY_THEME_IDS.map((theme) => builtInLook(type, theme)), emptyLook(type)]) {
+        expect(checkLook(type, content), type).toMatchObject({ ok: true, problems: [] });
+        // A place for a live picture can't be in a closed frame.
+        expect(content.html, type).not.toContain("<slot");
+      }
   });
 
   it.each(HOSTILE_LOOKS.map((h) => [h.name, h] as const))("refuses %s", (_name, { html = "<p>{name}</p>", css = "" }) => {
@@ -58,6 +62,61 @@ describe("the checker for widgets' own looks", () => {
     expect(said(look("<p>{target}</p>"), "counter")).toEqual(["html:1 No value called {target}"]);
   });
 
+  it("allows whatever else HTML, CSS and SVG can draw, with nothing to say about it", () => {
+    const html = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 90"><defs>
+      <filter id="f"><feTurbulence baseFrequency=".02"/><feDisplacementMap in="SourceGraphic" scale="9"/></filter>
+      <pattern id="dots" width="9" height="9" patternUnits="userSpaceOnUse"><circle r="2"/></pattern>
+      <mask id="m"><rect width="90" height="90" fill="white"/></mask><symbol id="star"><path d="M0 0L9 9"/></symbol></defs>
+      <use href="#star" mask="url(#m)"/><rect width="90" height="90" fill="url(#dots)" filter="url(#f)"><animate attributeName="x" values="0;9;0" dur="2s" repeatCount="indefinite"/></rect>
+      <image href="lava.png" width="9" height="9"/><foreignObject width="90" height="20"><p class="n">{name}</p></foreignObject></svg>
+      <math><mfrac><mi>a</mi><mn>2</mn></mfrac></math><lava-glow data-heat="9" aria-hidden="true" role="none" title="a // b">{amount}</lava-glow>
+      <details open><summary>{left}</summary><progress value="3" max="9"></progress></details><textarea rows="2">{target}</textarea>`;
+    const css = `@charset "utf-8"; @namespace svg url(http://www.w3.org/2000/svg);
+      @layer look { @property --turn { syntax: "<angle>"; inherits: false; initial-value: 0deg } }
+      @container style(--ss-align: left) { .n { text-align: start } } @scope (.n) to (.m) { b { color: red } }
+      @starting-style { .n { opacity: 0 } } @counter-style ticks { system: cyclic; symbols: "x"; suffix: " " }
+      .n { --mine: 4px; view-timeline: --in; animation-timeline: --in; clip-path: path("M0 0L9 9"); background: image-set("lava.png" type("image/png") 1x);
+        filter: url("#f"); translate: calc(sin(var(--turn)) * 1px); padding: var(--mine); &:hover { color: oklch(0.7 0.1 200) } }`;
+    expect(checkLook("goal", look(html, css, LAVA)).problems).toEqual([]);
+  });
+
+  it("says where a slip leaves something out, without refusing it", () => {
+    const warned = (html: string, css = "") => said(look(html, css), "goal", "warning");
+    expect(warned("<svg><p>{name}</p></svg>")).toEqual(["html:1 <p> in a drawing"]);
+    expect(warned("<p nonce='a' autofocus>{name}</p>")).toEqual(["html:1 nonce does nothing", "html:1 autofocus does nothing"]);
+    expect(warned("<p>{name}</p>", "@medai print { p { color: red } }")).toEqual(["css:1 @medai does nothing"]);
+    expect(warned("<p>{name}</p>", ".a { --ss-accent: red }")).toEqual(["css:1 One of the theme's settings"]);
+    expect(checkLook("goal", look("<sectoin>{name}</sectoin>")).problems[0]!.text).toBe(
+      "There is no <sectoin>. Did you mean <section>? A name of your own needs a hyphen in it, such as <my-box>.",
+    );
+    expect(said(look("<circle r='4'/></circle>"))).toEqual(["html:1 <circle> outside a drawing"]);
+  });
+
+  it("refuses a few words that come to more than a browser can draw, however they are repeated", () => {
+    const again = (of: (n: number) => string) => `<svg><path id="a0" d="M0 0L9 9"/>${Array.from({ length: 7 }, (_, n) => of(n)).join("")}</svg>`;
+    const uses = again((n) => `<g id="a${n + 1}">${`<use href="#a${n}"/>`.repeat(8)}</g>`);
+    const masks = again((n) => `<g id="a${n + 1}">${`<rect style="mask:url(#a${n})"/>`.repeat(8)}</g>`);
+    for (const html of [uses, masks]) expect(said(look(html))).toEqual(["html:1 Drawn too many times"]);
+    // By the CSS, and as often as a list may hold items.
+    const shapes = `<svg><mask id="m">${"<rect/>".repeat(600)}</mask></svg>`;
+    expect(said(look(`${shapes}<p class="line" each="message">{name}</p>`, ".line { mask: url(#m) }"), "chat")).toEqual(["html:1 Drawn too many times"]);
+    expect(said(look(`${shapes}<p class="line">a</p>`, ".line { mask: url(#m) }"), "chat")).toEqual([]);
+    // A comma in brackets doesn't make it about everything there is, the mask itself among it.
+    expect(said(look(`${shapes}<p class="line">a</p>`, ":is(.a, .b) .line { mask: url(#m) }"), "chat")).toEqual([]);
+    // Where it is on can't be told, so it isn't guessed.
+    expect(said(look(`${shapes}<p>{name}</p>`, ":root { --m: url(#m) } p { mask: var(--m) }"))).toEqual(["html:1 An address on its own"]);
+  });
+
+  it("leaves a variable nothing sets alone where the CSS says what to use instead, unless it is a known one spelt wrong", () => {
+    const own = (css: string) => said(look("<p>{name}</p>", css), "goal", "warning");
+    expect(own("p { width: calc(1px * var(--mine, 1)) }")).toEqual([]);
+    expect(own("p { width: calc(1px * var(--mine)) }")).toEqual(["css:1 Not set anywhere"]);
+    expect(own("p { width: calc(1px * var(--percnt, 0)) }")).toEqual(["css:1 Not set anywhere"]);
+    // Two names of their own may be alike, and what makes words fit is given to them as they are drawn.
+    expect(own("p { --third: 1; opacity: var(--thick, 1); font-size: calc(9px * var(--fit)) }")).toEqual([]);
+    expect(said(look('<p style="--along: 1">{name}</p>', "p { width: calc(1px * var(--along)) }"), "goal", "warning")).toEqual([]);
+  });
+
   it("knows a chat message's values by where they are: inside the part that is repeated", () => {
     const css = ".line { color: var(--name-colour) } .line.mod { color: var(--name-color) }";
     expect(checkLook("chat", look('<p class="line" each="message"><b>{name}</b> {message}</p>', css.replace("--name-color)", "--ss-accent)")))).toMatchObject({
@@ -98,6 +157,10 @@ describe("the checker for widgets' own looks", () => {
     const deep = (n: number) => look(`${"<div>".repeat(n)}${"</div>".repeat(n)}`);
     expect(said(deep(LOOK_LIMITS.depth))).toEqual([]);
     expect(said(deep(LOOK_LIMITS.depth + 1))).toEqual(["html:1 Too deep"]);
+    // In a drawing's own HTML as anywhere else.
+    expect(said(look(`<svg><foreignObject>${"<div>".repeat(LOOK_LIMITS.depth)}${"</div>".repeat(LOOK_LIMITS.depth)}</foreignObject></svg>`))).toEqual([
+      "html:1 Too deep",
+    ]);
   });
 
   it("is about one exact version: any change of kind, HTML, CSS or file is another, and the order of the files isn't", () => {

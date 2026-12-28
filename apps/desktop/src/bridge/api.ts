@@ -602,6 +602,9 @@ export const BRIDGE_METHODS = [
   "gameLayouts.inspect",
   "gameLayouts.import",
   "gameLayouts.undoImport",
+  // Decision 90: the layout open in the editor plays in OBS, without sound, while nothing is being streamed.
+  "layoutDemo.show",
+  "layoutDemo.setOn",
   // S-O02 the overlay layout editor and S-O04 the whole-overlay preview. Changes arrive on settings.changed
   // (area "overlay-layout"); the preview's chat test shows sample lines on the overlay only.
   "overlayLayout.get",
@@ -996,6 +999,7 @@ export const BRIDGE_TOPICS = [
   "chatHighlight.state",
   "overlayLayouts.state",
   "gameLayouts.state",
+  "layoutDemo.state",
   "widgetLooks.state",
   "widgetLooks.preview",
   "alertLooks.state",

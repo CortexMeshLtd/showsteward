@@ -418,6 +418,13 @@ export function withoutSoundLayers(document: AnimationDocument): { document: Ani
   return { document: { ...document, layers }, layer };
 }
 
+/** The document with nothing in it to hear: no sound layers, and its videos silent. For the layout editor's demo (decision 90). */
+export function silentDocument(from: AnimationDocument): AnimationDocument {
+  const { document } = withoutSoundLayers(from);
+  const quiet = <T extends { type: string }>(l: T): T => (l.type === "video" ? { ...l, volume: 0 } : l);
+  return { ...document, layers: document.layers.map((l) => (l.type === "group" ? { ...l, children: l.children.map(quiet) } : quiet(l))) };
+}
+
 /**
  * A video in the document lowers the music while it plays (its `duck`, decision record 59: V1's
  * command videos): one that shows, has sound and isn't set to "off".
@@ -598,7 +605,9 @@ export function createAnimationAction(deps: AnimationActionDeps): ActionDefiniti
         // Its rule's own words count here too: "Show what the viewer wrote" off leaves them blank in the look as well.
         return deps.card({ id, ctx, variation: params.variation, hasCard: animationHasCard(entry), variables: { ...now.run, ...now.play.variables } });
       } catch (err) {
-        deps.warn?.("could not find an alert's look, so its built-in card plays", { error: err instanceof Error ? err.message : String(err) });
+        deps.warn?.("could not find what an alert's card says, so it is worked out from its animation", {
+          error: err instanceof Error ? err.message : String(err),
+        });
         return null;
       }
     };

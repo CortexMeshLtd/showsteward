@@ -20,10 +20,12 @@ export interface FocusTarget {
 
 /**
  * Remembers `opener` and returns a function that puts focus back on it, or on `fallback()` if
- * the opener has left the page or been disabled meanwhile.
+ * the opener has left the page or been disabled meanwhile. `goneOn`: the person is already in something
+ * else, which keeps the focus.
  */
-export function focusReturn(opener: FocusTarget | null, fallback?: () => FocusTarget | null): () => void {
+export function focusReturn(opener: FocusTarget | null, fallback?: () => FocusTarget | null, goneOn?: () => boolean): () => void {
   return () => {
+    if (goneOn?.()) return;
     const usable = (t: FocusTarget | null | undefined): t is FocusTarget => !!t && t.isConnected && !t.disabled;
     if (usable(opener)) opener.focus();
     else {
@@ -184,7 +186,15 @@ export function Dialog({
   useLayoutEffect(() => {
     const dialog = own.current;
     if (!dialog) return;
-    const restore = focusReturn(document.activeElement instanceof HTMLElement ? document.activeElement : null, () => latest.current.fallbackFocus?.() ?? null);
+    const restore = focusReturn(
+      document.activeElement instanceof HTMLElement ? document.activeElement : null,
+      () => latest.current.fallbackFocus?.() ?? null,
+      // The browser says it closed a moment after it did, on a busy computer long enough to have pressed another box.
+      () => {
+        const at = document.activeElement;
+        return at !== null && at !== document.body && !dialog.contains(at);
+      },
+    );
     dialog.returnValue = "";
     const closed = (): void => {
       openDialogs.closed(dialog);

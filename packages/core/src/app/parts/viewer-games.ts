@@ -42,7 +42,7 @@ export interface ViewerGamesNeeds {
   chatPins: ReturnType<typeof createChatPins>;
   moderation: ReturnType<typeof createModeration>;
   /** Says it in chat as the sender named, with that sender's limit. */
-  replyInChat: (from: { id: string; name: string }, text: string, replyTo: string | null, typed?: string) => Promise<void>;
+  replyInChat: (from: { id: string; name: string }, text: string, replyTo: string | null, typed: string | undefined, rehearsing: boolean) => Promise<void>;
   overlayLayout: ReturnType<typeof createOverlay>;
   streamStatus: ReturnType<typeof createStreamStatus>;
   followerCheck: ReturnType<typeof createFollowerCheck>;
@@ -80,7 +80,8 @@ export function assembleViewerGames({ deps, settings, clock, logger, bus, action
     stream: pointsStream,
     // The read of the list that watch time is counted from too (PERF-06).
     chatters: () => moderation.chattersToCount(),
-    say: (text, replyTo, typed) => replyInChat({ id: "viewer-points", name: "Viewer points" }, text, replyTo, typed),
+    // Always a real viewer's: the pretend audience's commands and prices are left out before anything is said.
+    say: (text, replyTo, typed) => replyInChat({ id: "viewer-points", name: "Viewer points" }, text, replyTo, typed, false),
     money: donationCurrency,
     followerCheck,
     activity,
@@ -123,7 +124,7 @@ export function assembleViewerGames({ deps, settings, clock, logger, bus, action
     // A heist's bets kept from another channel's balances go back once that channel is signed in again.
     watchChannel: (listener) => twitch.subscribe(() => listener()),
     stream: pointsStream,
-    say: (text, replyTo, typed) => replyInChat({ id: "games", name: "Games" }, text, replyTo, typed),
+    say: (text, replyTo, typed, pretend) => replyInChat({ id: "games", name: "Games" }, text, replyTo, typed, pretend),
     bigHeistOnlyFor,
     // O-28 "Show the result for": the longest of the Heist card widgets'.
     heistResultSeconds: () => {
@@ -199,7 +200,8 @@ export function assembleViewerGames({ deps, settings, clock, logger, bus, action
     },
     live: () => streamStatus.state().state === "live",
     rehearsing: () => rehearsal.active(),
-    say: (text, replyTo, typed) => replyInChat({ id: "giveaways", name: "Giveaways" }, text, replyTo, typed),
+    // Always a real one's: a pretend giveaway says nothing (D-55).
+    say: (text, replyTo, typed) => replyInChat({ id: "giveaways", name: "Giveaways" }, text, replyTo, typed, false),
     // S-63 "Say it as an announcement": Twitch's coloured announcement; false sends it as a plain line.
     announce: async (text, colour) => (await moderation.moderate({ action: "announce", message: text.slice(0, 500), colour }, { background: true })).ok,
     // S-63 "Pin a message while entries are open": sent from the streamer's account, then pinned.

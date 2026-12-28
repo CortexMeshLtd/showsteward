@@ -7,12 +7,26 @@ import { LOOK_PICTURE_LIMITS, LOOK_PICTURE_TYPES, type LookPiece } from "@showst
 
 /** How they are drawn unless the look says otherwise: in a layer, so any rule of the look's own wins. */
 export const PICTURE_CSS = `@layer ss{
-:root{--name-colour:var(--ss-accent)}
+html{--name-colour:var(--ss-accent)}
 img.ss-cover{display:block;width:100%;height:100%;object-fit:cover}
 img.ss-emote{height:1.3em;width:auto;margin:0 .05em;vertical-align:-.3em}
+img.ss-channel{height:1.4em;width:1.4em;object-fit:cover;vertical-align:middle}
+span.ss-amount{font-weight:700}
 img.ss-badge{height:1.05em;width:auto;margin-right:.3em;vertical-align:-.15em}
 span.ss-badge{display:inline-block;margin-right:.35em;padding:.05em .35em;border-radius:.25em;font-size:.62em;font-weight:700;letter-spacing:.04em;text-transform:uppercase;vertical-align:.15em;background:#312c3a;color:#b4adbf}
 }`;
+
+/** What a picture, or the words in its place, can be styled by. A badge is also `ss-mod`, by whose it is. */
+export const pictureClass = ({ badge, role, cover, channel }: Exclude<LookPiece, string>): string =>
+  badge ? `ss-badge${role ? ` ss-${role}` : ""}` : cover ? "ss-cover" : channel ? "ss-channel" : "ss-emote";
+/** A cheer's amount, after its picture. */
+export function afterPicture(doc: Document, after: string | undefined): readonly HTMLElement[] {
+  if (after === undefined) return [];
+  const amount = doc.createElement("span");
+  amount.className = "ss-amount";
+  amount.textContent = after;
+  return [amount];
+}
 
 /** Words waiting for a picture that are looked through, for ones whose message has gone, once there are this many. */
 const MOST_WAITING = 400;
@@ -30,24 +44,25 @@ export function createFramePictures(doc: Document): FramePictures {
   const waiting = new Map<string, Map<ChildNode, Exclude<LookPiece, string>>>();
   let count = 0;
 
-  const drawn = (address: string, { text, after, badge, cover }: Exclude<LookPiece, string>): Node => {
+  const drawn = (address: string, piece: Exclude<LookPiece, string>): Node => {
+    const { text, after } = piece;
     const img = doc.createElement("img");
-    img.className = badge ? "ss-badge" : cover ? "ss-cover" : "ss-emote";
+    img.className = pictureClass(piece);
     // A cheer's amount is written beside its picture, so it isn't said twice.
     img.alt = after !== undefined && text.endsWith(after) && text.length > after.length ? text.slice(0, -after.length) : text;
     img.decoding = "async";
     img.src = address;
     if (after === undefined) return img;
     const both = doc.createDocumentFragment();
-    both.append(img, after);
+    both.append(img, ...afterPicture(doc, after));
     return both;
   };
 
-  const words = ({ text, badge }: Exclude<LookPiece, string>): ChildNode => {
-    if (!badge) return doc.createTextNode(text);
+  const words = (piece: Exclude<LookPiece, string>): ChildNode => {
+    if (!piece.badge) return doc.createTextNode(piece.text);
     const mark = doc.createElement("span");
-    mark.className = "ss-badge";
-    mark.textContent = text;
+    mark.className = pictureClass(piece);
+    mark.textContent = piece.text;
     return mark;
   };
 
@@ -67,7 +82,8 @@ export function createFramePictures(doc: Document): FramePictures {
       const address = name === undefined ? undefined : here.get(name);
       if (address !== undefined) return drawn(address, piece);
       const node = words(piece);
-      if (name === undefined) return node;
+      // Another channel's picture is one no frame is ever given.
+      if (name === undefined || piece.channel) return node;
       if (count >= MOST_WAITING) tidy();
       let nodes = waiting.get(name);
       if (!nodes) waiting.set(name, (nodes = new Map<ChildNode, Exclude<LookPiece, string>>()));

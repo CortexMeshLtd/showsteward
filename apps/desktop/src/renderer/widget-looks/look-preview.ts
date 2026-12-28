@@ -28,6 +28,8 @@ export interface LookPreviewProps {
   readonly label: string;
   /** A thumbnail: it gives way to a big one, and says nothing over its picture. */
   readonly small?: boolean;
+  /** On a stage that is all of a stream, where on it the widget is. Left out: a close-up. */
+  readonly whole?: readonly [x: number, y: number] | undefined;
   /** The theme to draw it in: the one it comes with, or one being edited. Left out: the theme in use. */
   readonly theme?: PlayerTheme | undefined;
   /** What the preview says of it, whenever that changes: drawn or not, and how quickly. */

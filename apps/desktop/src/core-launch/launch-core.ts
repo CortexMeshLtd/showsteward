@@ -7,7 +7,9 @@
  * which starts it with no inherited handles. Started straight from here, the Core inherits every
  * handle Electron marked inheritable (Node always starts children with inheritance on), and the
  * window process then often cannot exit until that Core exits. Measured in task 1.8: it stayed
- * stuck after the Core had closed all its IPC connections, and was freed only by the Core exiting.
+ * stuck after the Core had closed all its IPC connections, and was freed only by the Core exiting. The Core also
+ * holds the line to Chromium's drawing process then: when that ends (a graphics driver, a busy computer), nobody
+ * hears of it, no other is started, and every window stands still (PLAN-86.11, lesson 311).
  */
 import { execFile, spawn } from "node:child_process";
 import path from "node:path";

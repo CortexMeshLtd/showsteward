@@ -14,13 +14,14 @@
  * To add one: put the file in the folder, add its entry below, and, for an alert sound, add it to
  * BUILT_IN_SOUNDS in the protocol with `asset` set to the same id; for a built-in font (kind
  * "font"), set `asset` (or `italicAsset`) on its BUILT_IN_FONTS entry, and the overlay page loads
- * it from /assets/<id> before showing text in it. The manifest test checks that every entry's file
+ * it from /assets/<id> before showing text in it. A theme's font goes in THEME_FONTS and theme-fonts.ts instead. The manifest test checks that every entry's file
  * is there and is exactly what the entry says, that its rights are filled in, and that every
  * built-in sound and font points at an entry here.
  */
 import { fileURLToPath } from "node:url";
 import type { AssetCredits, AssetFormat, AssetKind } from "@showsteward/protocol";
 import { STARTER_SOUNDS, starterAssetId } from "./starter-sounds.js";
+import { THEME_FONT_CREDITS, themeFontAssets } from "./theme-fonts.js";
 
 export interface BuiltInAssetEntry {
   /** The asset id, which is also its file name in the built-in folder: "soft-chime.ogg". */
@@ -37,7 +38,8 @@ export interface BuiltInAssetEntry {
   readonly credits: AssetCredits;
   /**
    * Listed in the media library only while something uses it: the starter sounds (S-59, decision 66) belong to
-   * Sounds, so the 19 built-in sounds are not buried under them; one added to Sounds shows, and can be used anywhere.
+   * Sounds, so the 19 built-in sounds are not buried under them; one added to Sounds shows, and can be used anywhere. And
+   * the themes' fonts, which are in pieces: a theme's font list has each of them by its name.
    */
   readonly onlyWhenUsed?: true;
 }
@@ -275,6 +277,7 @@ export const BUILT_IN_ASSETS: readonly BuiltInAssetEntry[] = [
     "a tenor trombone",
     "VSCO 2 Community Edition by Versilian Studios (https://github.com/sgossner/VSCO-2-CE)",
   ),
+  ...themeFontAssets(),
   // The starter sounds (S-59, decision 66), one line each in starter-sounds.ts.
   ...STARTER_SOUNDS.map((s): BuiltInAssetEntry => ({
     id: starterAssetId(s.name),
@@ -289,7 +292,7 @@ export const BUILT_IN_ASSETS: readonly BuiltInAssetEntry[] = [
 ];
 
 /** The licence texts that must travel with the built-in files, in the same folder. */
-export const BUILT_IN_LICENCE_FILES: readonly string[] = ["bungee-OFL.txt", "nunito-OFL.txt"];
+export const BUILT_IN_LICENCE_FILES: readonly string[] = ["bungee", "nunito", ...Object.keys(THEME_FONT_CREDITS)].map((font) => `${font}-OFL.txt`);
 
 /** The built-in folder in this source tree (from src/ or dist/, the same two levels up). */
 export function defaultBuiltInAssetsDir(): string {

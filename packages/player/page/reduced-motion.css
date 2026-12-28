@@ -2,59 +2,12 @@
    has turned animations off on this PC. Loaded there after player.css, and never by the page OBS
    shows: what viewers see is the streamer's choice in ShowSteward, whatever this PC is set to. */
 @media (prefers-reduced-motion: reduce) {
-  .ss-chat__line.is-fading {
-    transform: none;
+  /* For everything a theme's HTML draws (src/looks/page-look.ts). */
+  .ss-stage {
+    --ss-calm: 1;
   }
 
-  .ss-chat__line {
-    animation: none;
-  }
-
-  /* No movement: the number only changes colour for a moment. */
-  @keyframes ss-counter-bump-a {
-    35% {
-      color: var(--ss-counter-bump-color);
-      text-shadow: var(--ss-counter-bump-shadow);
-    }
-  }
-
-  @keyframes ss-counter-bump-b {
-    35% {
-      color: var(--ss-counter-bump-color);
-      text-shadow: var(--ss-counter-bump-shadow);
-    }
-  }
-
-  .ss-card[data-fresh],
-  .ss-anim-tag,
-  .ss-anim[data-enter],
-  .ss-sounds.ss-card-widget .ss-sounds__card {
-    animation: none;
-  }
-
-  .ss-goal__fill {
-    transition: none;
-  }
-
-  .ss-replay .ss-replay__clip,
-  .ss-replay .ss-replay__edge {
-    animation: none;
-  }
-
-  .ss-replay:is([data-state="in"], [data-state="out"]) .ss-replay__edge {
-    opacity: 0;
-  }
-
-  .ss-hl__card.is-coming,
-  .ss-hl__card.is-going {
-    animation-duration: 1ms;
-  }
-
-  .ss-events__row.is-new,
-  .ss-ewall__combo,
-  .ss-ewall__rays,
-  .ss-ewall__big-emote,
-  :is(.ss-tops__row.is-lead, .ss-tops__row.is-bump) .ss-tops__amount {
+  .ss-anim[data-enter] {
     animation: none;
   }
 
@@ -66,27 +19,14 @@
     animation-name: ss-ewall-fade;
   }
 
-  .ss-live__fill {
-    transition: none;
+  /* The wheel (O-25) does not turn. It waits, dimmed, where it will stop, and fades up to the result when it lands. */
+  .ss-wheel__face {
+    transform: rotate(var(--ss-wheel-end, 0deg));
+    transition: opacity 0.6s ease;
   }
 
-  .ss-live__card.is-coming,
-  .ss-live__card.is-going {
-    animation-duration: 1ms;
-  }
-
-  .ss-hype__card.is-up .ss-hype__lv {
-    animation: none;
-  }
-
-  .ss-np__card.is-coming,
-  .ss-np__card.is-going {
-    animation-duration: 1ms;
-  }
-
-  .ss-np__eq > i,
-  .ss-np[data-look="cosy"] .ss-np__art {
-    animation: none;
+  .ss-wheel__face:is([data-phase="coming"], [data-phase="spinning"]) {
+    opacity: 0.35;
   }
 }
 
@@ -98,102 +38,5 @@
   10%,
   80% {
     opacity: 1;
-  }
-}
-
-/* The wheel (O-25) in ShowSteward's own windows: it does not turn. It waits, dimmed, where it will
-   stop, and fades up to the result when it lands. The page OBS shows still spins it. */
-@media (prefers-reduced-motion: reduce) {
-  .ss-wheel__face {
-    transform: rotate(var(--ss-wheel-end, 0deg));
-    transition: opacity 0.6s ease;
-  }
-
-  .ss-wheel__stage:is([data-phase="coming"], [data-phase="spinning"]) .ss-wheel__face {
-    opacity: 0.35;
-  }
-
-  .ss-wheel__stage.is-coming {
-    animation-name: ss-wheel-fade-in;
-  }
-
-  .ss-wheel__stage.is-going {
-    animation-name: ss-wheel-fade-out;
-  }
-
-  .ss-wheel .ss-wheel__result {
-    animation-name: ss-wheel-result-fade;
-  }
-
-  @keyframes ss-wheel-fade-in {
-    from {
-      opacity: 0;
-    }
-  }
-
-  @keyframes ss-wheel-fade-out {
-    to {
-      opacity: 0;
-    }
-  }
-
-  @keyframes ss-wheel-result-fade {
-    from {
-      opacity: 0;
-    }
-  }
-}
-
-/* The heist card and the leaderboard (O-28, O-29) in ShowSteward's own windows: no sliding and no
-   pulse; the countdown's bar jumps a second at a time. */
-@media (prefers-reduced-motion: reduce) {
-  .ss-heist__card.is-coming,
-  .ss-heist__card.is-going {
-    animation-duration: 1ms;
-  }
-
-  .ss-heist__row.is-arriving,
-  .ss-heist__card[data-phase="last"] .ss-heist__time,
-  .ss-board__row.is-up .ss-board__amount {
-    animation: none;
-  }
-
-  .ss-heist__fill {
-    transition: none;
-  }
-}
-
-/* The giveaway card (O-32) in ShowSteward's own windows: no sliding and no pulse, and the draw is a fade
-   to the winner instead of names stepping past. */
-@media (prefers-reduced-motion: reduce) {
-  .ss-giveaway__card.is-coming,
-  .ss-giveaway__card.is-going {
-    animation-duration: 1ms;
-  }
-
-  .ss-giveaway__row.is-arriving,
-  .ss-giveaway__card[data-phase="last"] .ss-giveaway__time,
-  .ss-giveaway__shuffle .ss-giveaway__pick,
-  .ss-giveaway__winner.is-revealed {
-    animation: none;
-  }
-
-  .ss-giveaway__fill {
-    transition: none;
-  }
-
-  .ss-giveaway__shuffle:not(.is-landed) > *,
-  .ss-giveaway__shuffle.is-landed .ss-giveaway__near {
-    visibility: hidden;
-  }
-
-  .ss-giveaway__shuffle.is-landed .ss-giveaway__pick {
-    animation: ss-giveaway-fade 800ms ease-out;
-  }
-
-  @keyframes ss-giveaway-fade {
-    from {
-      opacity: 0;
-    }
   }
 }

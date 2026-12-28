@@ -8,6 +8,11 @@
       "@showsteward/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./theme-html": {
+      "@showsteward/source": "./src/themes/index.ts",
+      "types": "./dist/themes/index.d.ts",
+      "default": "./dist/themes/index.js"
     }
   },
   "dependencies": {

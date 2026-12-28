@@ -12,6 +12,26 @@ Downloaded from the google/fonts repository on 2026-12-17 and not modified; only
 | nunito.ttf | Nunito, version 3.602, variable (weights 200 to 1000) | google/fonts `ofl/nunito/Nunito[wght].ttf` | Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito) |
 | nunito-italic.ttf | Nunito Italic, version 3.602, variable (weights 200 to 1000) | google/fonts `ofl/nunito/Nunito-Italic[wght].ttf` | Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito) |
 
+The themes' other fonts came from Fontsource's npm packages (`@fontsource/<font>`) on 2026-12-28 and are not modified; only the file names were changed. Only the weights a theme uses are here, each as two files: `-latin` for Western Europe and `-latin-ext` for the rest of the Latin letters. All are under the SIL Open Font Licence 1.1, each with its text beside it as `<font>-OFL.txt`. `packages/core/src/assets/theme-fonts.ts` has their makers and copyright lines.
+
+| Files | Font | Version | Weights |
+|---|---|---|---|
+| alegreya-sans-* | Alegreya Sans | 6.0.1 | 700, 800 |
+| alegreya-sans-sc-* | Alegreya Sans SC | 6.0.1 | 700 |
+| almendra-* | Almendra | 6.0.0 | 700 |
+| baloo-2-* | Baloo 2 | 6.0.1 | 600, 700, 800 |
+| barlow-condensed-* | Barlow Condensed | 6.0.1 | 600, 700, 800 |
+| fugaz-one-* | Fugaz One | 6.0.0 | 400 |
+| jolly-lodger-* | Jolly Lodger | 6.0.0 | 400 |
+| kanit-* | Kanit | 6.0.1 | 500, 500 italic, 600 italic |
+| lilita-one-* | Lilita One | 6.0.0 | 400 |
+| metamorphous-* | Metamorphous | 6.0.0 | 400 |
+| patrick-hand-* | Patrick Hand | 6.0.1 | 400 |
+| saira-semi-condensed-* | Saira Semi Condensed | 6.0.1 | 600, 700 |
+| saira-stencil-one-* | Saira Stencil One | 6.0.1 | 400 |
+| sniglet-* | Sniglet | 6.0.0 | 800 |
+| vt323-* | VT323 | 6.0.1 | 400 |
+
 ## Sounds
 
 These 19 are what alerts, commands and templates use from the start. Every one is a CC0 recording, or is put together only from CC0 recordings. They replaced sounds generated with Stable Audio 3 on 2026-12-24, under the same file names, so nothing that uses them had to change.

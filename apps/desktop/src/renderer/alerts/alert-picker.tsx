@@ -8,11 +8,12 @@
  */
 import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type { AlertsCatalogue, AnyAlertKey } from "@showsteward/protocol";
-import { ArtThumb, Button, Dialog, EmptyState, Segmented, type IconName } from "@showsteward/ui";
+import { Button, Dialog, EmptyState, Segmented, type IconName } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
 import { LATER } from "../commands/commands-format.js";
 import { Later } from "../commands/commands-ui.js";
-import { artTone, secondsWords, SET_WORDS, type AnimationOption } from "./alerts-format.js";
+import { AlertArt } from "./alert-art.js";
+import { secondsWords, setWords, type AnimationOption } from "./alerts-format.js";
 
 export interface AnimationPickerProps {
   catalogue: AlertsCatalogue;
@@ -38,7 +39,7 @@ function setCards(catalogue: AlertsCatalogue, type: AnyAlertKey | null, label: s
     // A command: every set's animations, then each set that ships none yet, dimmed.
     const cards: Card[] = inGroup.map((a) => ({ key: a.id, name: a.name, words: secondsWords(a.durationMs), option: a, set: a.set }));
     for (const set of catalogue.sets)
-      if (!set.available) cards.push({ key: `set-${set.id}`, name: set.name, words: SET_WORDS[set.id] ?? "", option: null, set: set.id });
+      if (!set.available) cards.push({ key: `set-${set.id}`, name: set.name, words: setWords(set.id), option: null, set: set.id });
     return cards;
   }
   const mine = inGroup.filter((a) => a.forAlert === type || a.forAlert === null);
@@ -50,7 +51,7 @@ function setCards(catalogue: AlertsCatalogue, type: AnyAlertKey | null, label: s
       cards.push({ key: option.id, name: option.name, words: secondsWords(option.durationMs), option, set: set.id });
       used.add(option.id);
     } else if (!set.available) {
-      cards.push({ key: `set-${set.id}`, name: `${set.name} · ${label}`, words: SET_WORDS[set.id] ?? "", option: null, set: set.id });
+      cards.push({ key: `set-${set.id}`, name: `${set.name} · ${label}`, words: setWords(set.id), option: null, set: set.id });
     }
   }
   for (const option of mine)
@@ -116,9 +117,7 @@ export function AnimationPicker({ catalogue: given, type, current, onPick, onClo
         <div className="grid g3 alerts-picks">
           {cards.map((card) => {
             const fallback = type ?? card.option?.forAlert ?? "follow";
-            const art = (
-              <ArtThumb icon={iconOf(card.option)} tone={artTone(card.option ?? { set: card.set, forAlert: type }, fallback)} width="wide" iconSize="lg" />
-            );
+            const art = <AlertArt animation={card.option} alert={fallback} icon={iconOf(card.option)} width="wide" iconSize="lg" />;
             if (!card.option) {
               return (
                 <Later asWritten key={card.key} what={`The ${card.name.split(" · ")[0] ?? ""} set`}>

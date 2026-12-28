@@ -1,10 +1,15 @@
 /** The Wheel widget on the overlay page (O-25): where it stops, its words, its result card, and that the clock drives it. */
 import { describe, expect, it } from "vitest";
 import { WHEEL_SHOWN_MS, WHEEL_TIMES, wheelAt, wheelSlices, wheelTurn, type WheelOnStream } from "@showsteward/protocol";
-import { widgetHarness } from "../testing/fake-dom.js";
+import { drawnHarness } from "../testing/drawn.js";
 import { wheel, wheelTones } from "./wheel.js";
 
-const harness = () => widgetHarness([wheel]);
+const harness = () => {
+  const h = drawnHarness([wheel]);
+  /** The wheel that turns, in the theme's place for it. */
+  const face = () => h.slot("w", "wheel");
+  return { ...h, face, turn: () => deg(face()?.styles.get("--ss-wheel-turn")), classes: () => h.shows("w")?.classes };
+};
 const choices = (n: number, label = (i: number) => `Choice ${i + 1}`) => Array.from({ length: n }, (_, i) => ({ label: label(i), shares: 1 }));
 const spin = (over: Partial<WheelOnStream> = {}): WheelOnStream => ({
   id: "s1",
@@ -28,35 +33,32 @@ describe("the Wheel widget (O-25)", () => {
   it("comes in, turns on frames only while it spins, and stops with the landed slice under the pointer", () => {
     const h = harness();
     const s = spin();
-    h.place("w", "wheel", { look: "neon", spin: s });
-    const root = h.root("w");
-    const stage = root.one("ss-wheel__stage");
-    const face = root.one("ss-wheel__face");
-    expect(root.dataset.look).toBe("neon");
-    expect(stage?.dataset.phase).toBe("coming");
-    expect(stage?.className).toContain("is-coming");
+    h.place("w", "wheel", { spin: s });
+    expect(h.classes()).toEqual(["coming"]);
+    expect(h.face()?.dataset.phase).toBe("coming");
     expect(h.frameSource.pending()).toBe(0);
-    expect(root.one("ss-wheel__result")?.hidden).toBe(true);
+    expect(h.says("w").texts.result).toBe("");
 
     h.timers.advance(WHEEL_TIMES.inMs);
-    expect(stage?.dataset.phase).toBe("spinning");
+    expect(h.classes()).toEqual(["coming", "spinning"]);
+    expect(h.face()?.dataset.phase).toBe("spinning");
     expect(h.frameSource.pending()).toBe(1);
     h.timers.advance(WHEEL_TIMES.spinMs / 2);
     h.frameSource.frame(1);
-    expect(deg(face?.styles.get("--ss-wheel-turn"))).toBeCloseTo(wheelAt(s, h.timers.now()).turn, 2);
+    expect(h.turn()).toBeCloseTo(wheelAt(s, h.timers.now()).turn, 2);
 
     h.timers.advance(WHEEL_TIMES.spinMs / 2);
     h.frameSource.frame(2);
-    expect(stage?.dataset.phase).toBe("landed");
+    expect(h.classes()).toEqual(["coming", "landed"]);
     expect(h.frameSource.pending()).toBe(0);
-    const turn = deg(face?.styles.get("--ss-wheel-turn"));
+    const turn = h.turn();
     expect(turn).toBeCloseTo(wheelTurn(s), 2);
     // The wheel turned clockwise by `turn`: what is under the pointer at the top was at 360 - turn.
     const under = (360 - (turn % 360)) % 360;
     const slice = wheelSlices(s.choices.map((c) => c.shares))[s.landed];
     expect(under).toBeGreaterThan(slice?.start ?? NaN);
     expect(under).toBeLessThan(slice?.end ?? NaN);
-    expect(root.one("ss-wheel__result")?.hidden).toBe(false);
+    expect(h.says("w").texts.result).toBe("No armour");
   });
 
   it("says who spun it and what it landed on, whole, with the Test tag on a test", () => {
@@ -73,36 +75,36 @@ describe("the Wheel widget (O-25)", () => {
       }),
     });
     h.timers.advance(WHEEL_TIMES.inMs + WHEEL_TIMES.spinMs);
-    const root = h.root("w");
-    expect(root.one("ss-wheel__result")?.hidden).toBe(false);
-    expect(root.one("ss-wheel__who")?.textContent).toBe("tin_can_tom spun");
-    expect(root.one("ss-wheel__landed")?.textContent).toBe(long);
-    expect(root.one("ss-live__test")?.textContent).toBe("Test");
+    expect(h.says("w").texts).toEqual({ label: "tin_can_tom spun", result: long, test: "Test" });
+    const { run } = h.says("w").start!;
 
     // Spun by the streamer or a rule: the wheel's name instead, and no tag when it is not a test.
     h.place("w", "wheel", { spin: spin({ id: "s2", by: null, startedAt: h.timers.now() - WHEEL_TIMES.inMs - WHEEL_TIMES.spinMs }) });
-    expect(root.find("ss-wheel__stage")).toHaveLength(1);
-    expect(root.one("ss-wheel__who")?.textContent).toBe("Forfeits");
-    expect(root.one("ss-live__test")).toBeUndefined();
+    expect(h.says("w")).toMatchObject({ texts: { label: "Forfeits", result: "No armour", test: "" }, start: { run: run + 1 } });
   });
 
   it("puts words on up to 16 slices, bigger on a few, and plain slices with more", () => {
     const h = harness();
     h.place("w", "wheel", { spin: spin({ choices: choices(6), landed: 0 }) });
-    const root = h.root("w");
-    expect(root.find("ss-wheel__words").map((w) => w.textContent)).toEqual(choices(6).map((c) => c.label));
-    expect(root.one("ss-wheel__face")?.dataset.few).toBe("");
+    const labels = () => h.face()!.find("ss-wheel__label");
+    expect(
+      h
+        .face()!
+        .find("ss-wheel__words")
+        .map((w) => w.textContent),
+    ).toEqual(choices(6).map((c) => c.label));
+    expect(h.face()?.dataset.few).toBe("");
     // The first slice is the top sixth: its words run along 30deg from the top, -60deg in CSS.
-    expect(root.one("ss-wheel__label")?.styles.get("--ss-wheel-at")).toBe("-60deg");
+    expect(labels()[0]?.styles.get("--ss-wheel-at")).toBe("-60deg");
 
     h.place("w", "wheel", { spin: spin({ id: "s2", choices: choices(16), landed: 0 }) });
-    expect(root.find("ss-wheel__label")).toHaveLength(16);
-    expect(root.one("ss-wheel__face")?.dataset.few).toBeUndefined();
+    expect(labels()).toHaveLength(16);
+    expect(h.face()?.dataset.few).toBeUndefined();
 
     h.place("w", "wheel", { spin: spin({ id: "s3", choices: choices(17), landed: 16 }) });
-    expect(root.find("ss-wheel__label")).toHaveLength(0);
+    expect(labels()).toHaveLength(0);
     h.timers.advance(WHEEL_TIMES.inMs + WHEEL_TIMES.spinMs);
-    expect(root.one("ss-wheel__landed")?.textContent).toBe("Choice 17");
+    expect(h.says("w").texts.result).toBe("Choice 17");
   });
 
   it("colours every other slice, and two slices that meet never share a colour", () => {
@@ -116,18 +118,17 @@ describe("the Wheel widget (O-25)", () => {
   it("shows nothing without a spin, plays its way out when the spin ends, and lets the page reload only then", () => {
     const h = harness();
     h.place("w", "wheel", {});
-    const root = h.root("w");
-    expect(root.find("ss-wheel__stage")).toHaveLength(0);
+    expect(h.shows("w")).toBeNull();
     expect(h.host.busy()).toBe(false);
 
     h.place("w", "wheel", { spin: spin() });
     expect(h.host.busy()).toBe(true);
     h.timers.advance(WHEEL_SHOWN_MS);
-    expect(root.one("ss-wheel__stage")?.className).toContain("is-going");
+    expect(h.classes()).toEqual(["coming", "going", "landed"]);
     h.place("w", "wheel", { spin: null });
     expect(h.host.busy()).toBe(true);
     h.timers.advance(WHEEL_TIMES.outMs);
-    expect(root.find("ss-wheel__stage")).toHaveLength(0);
+    expect([h.shows("w"), h.face()]).toEqual([null, undefined]);
     expect(h.host.busy()).toBe(false);
     expect(h.timers.pending()).toBe(0);
     expect(h.frameSource.pending()).toBe(0);
@@ -143,15 +144,15 @@ describe("the Wheel widget (O-25)", () => {
     const b = harness();
     b.timers.advance(at);
     b.place("w", "wheel", { spin: s });
-    const turn = (h: ReturnType<typeof harness>) => h.root("w").one("ss-wheel__face")?.styles.get("--ss-wheel-turn");
-    expect(turn(b)).toBe(turn(a));
-    expect(b.root("w").one("ss-wheel__stage")?.className).not.toContain("is-coming");
+    expect(a.turn()).toBeGreaterThan(0);
+    expect(b.turn()).toBe(a.turn());
+    expect(b.classes()).toEqual(["spinning"]);
 
     // Long after it ended, a page that loads shows nothing.
     const c = harness();
     c.timers.advance(WHEEL_SHOWN_MS + 1);
     c.place("w", "wheel", { spin: s });
-    expect(c.root("w").find("ss-wheel__stage")).toHaveLength(0);
+    expect(c.shows("w")).toBeNull();
   });
 
   it("spins a giveaway's names as wheels.spinNames sends them: one equal slice each, names up to 16, plain slices to 50 (O-33)", () => {
@@ -162,22 +163,19 @@ describe("the Wheel widget (O-25)", () => {
       const h = harness();
       const s = spin({ wheel: "Elden Ring key (Steam)", choices: names(n, w), landed: w, by: null, names: true });
       h.place("w", "wheel", { spin: s });
-      const root = h.root("w");
       const slices = wheelSlices(s.choices.map((c) => c.shares));
       // Every slice the same size: one entry each, the same chance.
       for (const slice of slices) expect(slice.end - slice.start).toBeCloseTo(360 / n, 6);
-      expect(root.find("ss-wheel__label"), String(n)).toHaveLength(n <= 16 ? n : 0);
-      if (n <= 16) expect(root.find("ss-wheel__words")[w]?.textContent).toBe("mossy_owl");
+      expect(h.face()!.find("ss-wheel__label"), String(n)).toHaveLength(n <= 16 ? n : 0);
+      if (n <= 16) expect(h.face()!.find("ss-wheel__words")[w]?.textContent).toBe("mossy_owl");
       h.timers.advance(WHEEL_TIMES.inMs + WHEEL_TIMES.spinMs);
       h.frameSource.frame(1);
       // Landed: the winner under the pointer, and under the wheel in words, however many slices.
-      const turn = deg(root.one("ss-wheel__face")?.styles.get("--ss-wheel-turn"));
+      const turn = h.turn();
       const under = (360 - (turn % 360)) % 360;
       expect(under).toBeGreaterThan(slices[w]!.start);
       expect(under).toBeLessThan(slices[w]!.end);
-      expect(root.one("ss-wheel__result")?.hidden).toBe(false);
-      expect(root.one("ss-wheel__landed")?.textContent).toBe("mossy_owl");
-      expect(root.one("ss-wheel__who")?.textContent).toBe("Giveaway winner");
+      expect(h.says("w").texts).toEqual({ label: "Giveaway winner", result: "mossy_owl", test: "" });
     }
   });
 

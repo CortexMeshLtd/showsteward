@@ -8,6 +8,7 @@
  */
 import { assembleFeatures } from "./parts/features.js";
 import { assembleGameLayouts } from "./parts/game-layouts.js";
+import { assembleLayoutDemo } from "./parts/layout-demo.js";
 import { assembleRemote } from "./parts/remote.js";
 import { assembleViewerGames } from "./parts/viewer-games.js";
 import { assembleCharities, assembleDonations } from "./parts/donations.js";
@@ -512,6 +513,8 @@ export function createCore(deps: CoreDeps): Core {
   const rehearsal = createRehearsal();
   // What a rehearsal asks OBS for, so what OBS then says happened carries its mark (D-47).
   const pretendObs = createPretendObs(clock);
+  // Decision 90: the scenes the layout editor's demo goes to, which no rule hears of.
+  const demoScenes = createPretendObs(clock);
   const charities = assembleCharities(shared, { twitch, eventSub, helix });
   const { charityCampaigns, donationCurrency } = charities;
   const rules = createRuleStore({ settings, clock, logger });
@@ -602,14 +605,14 @@ export function createCore(deps: CoreDeps): Core {
   };
   actions.register(createChatSendAction(chat, { onTestMessage, requestPlay: scheduler.request }));
   // A reply no rule sends (a counter's "!deaths", the built-in !title): its turn in Chat messages, like every other automatic one.
-  // `rehearsal`: whether what asked for it was pretend (D-47); left out, whether a rehearsal runs as it is asked, not when its turn comes.
   // `typed`: the line as the streamer wrote it, before the details went in (ChatSendRequest).
+  // `rehearsing`: whether what asked for it was pretend (D-47). Whoever asks says so: a rehearsal running now makes nothing pretend (lesson 138).
   const replyInChat = async (
     from: { id: string; name: string },
     text: string,
     replyTo: string | null,
-    typed?: string,
-    rehearsing = rehearsal.active(),
+    typed: string | undefined,
+    rehearsing: boolean,
   ): Promise<void> => {
     const answer = await scheduler.request({
       lane: "chat",
@@ -711,6 +714,7 @@ export function createCore(deps: CoreDeps): Core {
     const sent = onStream.event(event);
     if (!sent) return { ok: true, value: 0 } as const;
     if (name !== OVERLAY_NAME) return overlay.publishEvent(sent, name);
+    layoutDemo.makeWay(sent);
     // Decision 61: alerts, effects and sounds only to the layout of the scene on air; anything else to every page.
     let pages = 0;
     for (const page of overlayLayout.routeOf(sent)) {
@@ -770,7 +774,7 @@ export function createCore(deps: CoreDeps): Core {
     // Decision 72: a widget with a look of its own is told the look's address, and never its HTML.
     publishState: (name, state) => {
       widgetLooks.changed();
-      return overlay?.publishState(name, widgetLooks.withLooks(withLiveValues(state)));
+      return overlay?.publishState(name, widgetLooks.withLooks(layoutDemo.fill(withLiveValues(state))));
     },
     // With no overlay server there is no page to show it.
     publishEvent: (event, name) => toOverlay(event, name) ?? { ok: true, value: 0 },
@@ -1613,8 +1617,12 @@ export function createCore(deps: CoreDeps): Core {
       if (lastPerLayout !== null && state.perLayout !== lastPerLayout) sourceKeeper?.recheck();
       lastPerLayout = state.perLayout;
       publishLayouts(state);
+      layoutDemo.look();
     },
-    looked: () => refreshGameLayouts(),
+    looked: () => {
+      refreshGameLayouts();
+      layoutDemo.look();
+    },
     newId: randomUUID,
     logger,
   });
@@ -2088,6 +2096,21 @@ export function createCore(deps: CoreDeps): Core {
     rehearsing: () => rehearsal.active(),
   });
   registerShowActions(actions, shows);
+  // Decision 90: the layout open in the editor plays in OBS, without sound, while nothing is being streamed.
+  const layoutDemo = assembleLayoutDemo(shared, {
+    overlayLayout,
+    sceneLayouts,
+    obs,
+    quiet: demoScenes,
+    live: { now: () => streamStatus.state().state === "live", subscribe: (listener) => streamStatus.subscribe(() => listener()) },
+    panic: { on: () => panicIsOn(panic.state()), subscribe: (listener) => panic.subscribe(() => listener()) },
+    rehearsal,
+    alerts,
+    catalogue: { ...builtInCatalogue, ...animationLookups },
+    card: (asked) => widgetLooks.cardFor(asked),
+    nowPlaying: () => musicPlayback.settings().card,
+    toPage: (event, page) => toOverlay(event, page),
+  });
   // Private warnings and the scene for ad breaks (D-45, S-42, S-48).
   const warnings = createWarnings({
     pretendMs: () => limits("pretendSilenceMs", WARNING_PRETEND_MS),
@@ -2499,6 +2522,7 @@ export function createCore(deps: CoreDeps): Core {
   const remote = assembleRemote(shared, {
     mixer,
     obs,
+    rehearsing: () => rehearsal.active(),
     serving: () => phase === "starting" || phase === "running",
     windowLauncher,
     rules,
@@ -3045,6 +3069,7 @@ export function createCore(deps: CoreDeps): Core {
     ...sceneLayouts.handlers,
     // S-O80, S-O81 and D-58: layout groups and game layouts (decision 77).
     ...gameLayouts.handlers,
+    ...layoutDemo.handlers,
     ...createAlertsHandlers({ alerts, starterRules, notOnStream: () => notOnStream("alerts") }),
     ...createAnimationsHandlers(animationLibrary, animationSets),
     // S-A12 "Send to OBS as a test": the Studio's document, saved or not, once on the overlay page.
@@ -3284,6 +3309,7 @@ export function createCore(deps: CoreDeps): Core {
     stateTopic("chat.log", () => chatPanel.logSnapshot(), null),
     stateTopic("overlayLayouts.state", () => sceneLayouts.state(), null),
     ...gameLayouts.topics,
+    ...layoutDemo.topics,
     stateTopic("warnings.state", () => warnings.state(), null),
     stateTopic("warnings.voice", () => ({ voice: warnings.voice() }), null),
     stateTopic("readAloud.state", () => readAloud.state(), null),
@@ -3306,7 +3332,7 @@ export function createCore(deps: CoreDeps): Core {
       remote.heard(topic);
     },
     snapshots: snapshotsOf(topics, () => statesReady),
-    onFollowed: { "mixer.levels": (followed) => mixerParts.followLevels(followed) },
+    onFollowed: { "mixer.levels": (followed) => mixerParts.followLevels(followed), "layoutDemo.state": (followed) => layoutDemo.follow(followed) },
   });
 
   const publishHealthIfChanged = (): void => {
@@ -3643,7 +3669,7 @@ export function createCore(deps: CoreDeps): Core {
             },
           }),
         );
-        cleanups.push(startObsEvents({ obs, bus, pretend: pretendObs, logger }));
+        cleanups.push(startObsEvents({ obs, bus, pretend: pretendObs, demo: demoScenes, logger }));
       });
     }
     if (overlayOnAir) {
@@ -3704,6 +3730,7 @@ export function createCore(deps: CoreDeps): Core {
     await steps.start("The overlay's layouts for each scene", () => sceneLayouts.start());
     refreshGameLayouts = gameLayouts.refresh;
     gameLayouts.start();
+    layoutDemo.start();
     cleanups.push(counters.subscribe(republish));
     cleanups.push(overlayLatest.subscribe(republish), () => overlayLatest.stop());
     cleanups.push(overlayTheme.subscribe(republish), ownThemes.subscribe(republish));

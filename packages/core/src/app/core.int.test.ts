@@ -157,9 +157,9 @@ describe("Core process", () => {
     const health = new Promise((resolve) => window1.subscribe("diagnostics.health", resolve));
     expect(await window1.request("settings.set", { area: "app", value: { logLevel: "debug" } })).toEqual({
       area: "app",
-      value: { logLevel: "debug", clock: "24h", language: "en-GB", openDashboardOnLive: true },
+      value: { logLevel: "debug", clock: "24h", language: "en-GB", openDashboardOnLive: true, layoutDemo: true },
     });
-    expect(await changed).toEqual({ area: "app", value: { logLevel: "debug", clock: "24h", language: "en-GB", openDashboardOnLive: true } });
+    expect(await changed).toEqual({ area: "app", value: { logLevel: "debug", clock: "24h", language: "en-GB", openDashboardOnLive: true, layoutDemo: true } });
     expect(await health).toMatchObject({
       overall: expect.stringMatching(/^(ok|degraded|failed)$/) as unknown,
       checks: expect.arrayContaining([expect.objectContaining({ name: "settings" })]) as unknown,
@@ -269,7 +269,7 @@ describe("Core process", () => {
     const window2 = connect(endpoint);
     expect(await window2.request("settings.get", { area: "app" })).toEqual({
       area: "app",
-      value: { logLevel: "debug", clock: "24h", language: "en-GB", openDashboardOnLive: true },
+      value: { logLevel: "debug", clock: "24h", language: "en-GB", openDashboardOnLive: true, layoutDemo: true },
     });
 
     // A second Core on the same data root sees the first and leaves without touching anything.
@@ -289,7 +289,7 @@ describe("Core process", () => {
 
     // Settings were flushed and logs written before exit.
     const saved = JSON.parse(await readFile(join(dir, "settings", "app.json"), "utf8")) as { data: unknown };
-    expect(saved.data).toEqual({ logLevel: "debug", clock: "24h", language: "en-GB", openDashboardOnLive: true });
+    expect(saved.data).toEqual({ logLevel: "debug", clock: "24h", language: "en-GB", openDashboardOnLive: true, layoutDemo: true });
     const log = await readFile(join(dir, "logs", (await readdir(join(dir, "logs")))[0]!), "utf8");
     expect(log).toContain("Core stopped");
   });

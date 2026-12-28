@@ -40,6 +40,8 @@ async function start(
 ) {
   const time = createFakeTime();
   const said: string[] = [];
+  /** Whether each line was said as a rehearsal's. */
+  const saidPretend: boolean[] = [];
   const published: { type: string; payload: unknown }[] = [];
   const settings = createSettings({
     root: "/s",
@@ -80,7 +82,7 @@ async function start(
     logger: silentLogger,
     clock: time.clock,
     stream: () => 1,
-    say,
+    say: (text, _replyTo, _typed, rehearsal) => (saidPretend.push(rehearsal), say(text)),
     bigHeistOnlyFor: () => 5000,
     heistResultSeconds: () => null,
     flush: () => points.flush(),
@@ -90,7 +92,7 @@ async function start(
   });
   points.start();
   await games.start();
-  return { time, said, published, settings, points, games };
+  return { time, said, saidPretend, published, settings, points, games };
 }
 
 let serial = 0;
@@ -510,6 +512,26 @@ describe("the Coins raffle (decision 68)", () => {
     expect(PRETEND_NAMES.every((_, i) => points.balance(`rehearsal-${900 + i}`, "coins") === 0)).toBe(true);
     expect(said.pop()).toMatch(/ won \d+ Coins each!$/);
     expect(notes.pop()).toMatchObject({ test: true });
+  });
+
+  it("says a rehearsal's raffle as the rehearsal's, and a real viewer's game as real, whatever is on by then (lesson 138)", async () => {
+    let rehearsing = true;
+    const { time, said, saidPretend, points, games } = await raffleStart({ rehearsing: () => rehearsing });
+    give(points, "Alex", 500);
+    await games.raffle({ pot: 1000, seconds: 5 }, YOU);
+    games.heard(command("Alex", "slots", ["100"]), REAL);
+    // The switch goes off before the raffle's last line: that line is still the rehearsal's.
+    rehearsing = false;
+    await time.advance(5_000);
+    await settle();
+    expect(said).toEqual([expect.stringMatching(/^A raffle for/), expect.stringContaining("Alex"), expect.stringMatching(/Coins each!$/)]);
+    expect(saidPretend).toEqual([true, false, true]);
+    // And one nobody joins: started for real, it is real though a rehearsal has started since.
+    await games.raffle({ pot: 1000, seconds: 5 }, YOU);
+    rehearsing = true;
+    await time.advance(5_000);
+    expect(said.at(-1)).toBe("Nobody joined the raffle. Maybe next time!");
+    expect(saidPretend.slice(3)).toEqual([false, false]);
   });
 
   it("starts offline in a rehearsal, and ends with it: no winners, nothing said or moved, no wait left for a real one (lesson 139)", async () => {

@@ -1,8 +1,6 @@
 /**
- * What a card that comes and goes tells a look of the streamer's own (decision 72): the poll, the prediction, the hype
- * train bar, the chat highlight, the giveaway and the heist. The built-in card goes on being drawn underneath, and a look is
- * told exactly what that card was last drawn from, at the moment it was drawn: never anything it doesn't show yet, such as
- * who a draw will land on. While the card slides away it is told the same with `.going`, and then nothing at all.
+ * What a card that comes and goes says (live-card.ts), in the theme's HTML and in a look of the streamer's own alike: what
+ * it was last drawn from, at the moment it was drawn. On its way out that is the same with `.going`, and then nothing at all.
  */
 import type { LookNow } from "../looks/look-now.js";
 
@@ -13,11 +11,13 @@ export interface OnShow<P> {
   readonly drew: (props: P, now: number, key: string) => void;
   /** It has started to go. Run what this gives once it is off the page. */
   readonly left: () => () => void;
+  /** Whatever is there is gone, with no way out. */
+  readonly drop: () => void;
   readonly shows: () => LookNow | null;
 }
 
-/** `changed`: what `shows()` answers has changed (WidgetContext.listsChanged). */
-export function onShow<P>(changed: () => void, read: (props: P, now: number) => CardNow): OnShow<P> {
+/** `changed`: what `shows()` answers has changed (WidgetContext.listsChanged). `out`: the class it has on its way out. */
+export function onShow<P>(changed: () => void, read: (props: P, now: number) => CardNow, out = "going"): OnShow<P> {
   let drawn: { readonly props: P; readonly now: number; readonly key: string } | null = null;
   let going = false;
   let card = 0;
@@ -40,10 +40,16 @@ export function onShow<P>(changed: () => void, read: (props: P, now: number) => 
         changed();
       };
     },
+    drop() {
+      if (!drawn) return;
+      drawn = null;
+      going = false;
+      changed();
+    },
     shows() {
       if (!drawn) return null;
       const now = read(drawn.props, drawn.now);
-      return { ...now, card: String(card), ...(going ? { classes: [...now.classes, "going"], newness: null } : {}) };
+      return { ...now, card: String(card), ...(going ? { classes: [...now.classes, out], newness: null } : {}) };
     },
   };
 }

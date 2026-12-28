@@ -1,36 +1,27 @@
 /**
- * The chat widget (roadmap 4.3): recent chat lines, newest at the bottom, as V1's chat overlay.
+ * The chat widget (roadmap 4.3): recent chat lines, newest at the bottom, as V1's chat overlay. How they are
+ * drawn is the theme's HTML (../themes/classic/chat.ts).
  *
  * - Lines come from "overlay.chat.message"; "overlay.chat.delete" (one message),
  *   "overlay.chat.clear_user" (a viewer's messages) and "overlay.chat.clear" (everything) take
  *   them off again, so a message a moderator removes disappears from the stream too.
- *   "overlay.chat.change" draws a line on show anew where it stands ("Cover swear words", O-23).
- * - Looks (O-03): Marquee, Clean, Neon or Cosy (look.ts), drawn by player.css from `data-look`.
- * - Names are drawn in the look's name colour, or (nameColours "viewer") in the viewer's own
- *   Twitch colour, adjusted for contrast (chat-colour.ts). Badges for broadcaster, moderator, VIP
- *   and subscriber are Twitch's own badge pictures when Twitch sent them (Stage 2), from the Core's
- *   own server, with the approved design's small word marks until a picture is in, or when there
- *   is none (chat-pictures.ts). Badges for no role (bits, sub gifter) are not drawn.
- * - Emotes are Twitch's images by id from static-cdn.jtvnw.net (as V1); an image that fails to
- *   load is replaced by the emote's text. With showEmotes off, every emote is its text.
- * - A cheer ("Cheer100") is Twitch's cheermote picture and the amount, from the Core's own server,
- *   for the surface the lines are on; the words until it is in. With showEmotes off it is its words.
- * - Every string from the feed is set as text (textContent or text nodes), never as HTML.
- * - A look of the streamer's own (decision 72) is given these very lines (`lists`, chat-items.ts), and this box goes on
- *   keeping them underneath it: so every rule here holds for a look too, and either can take over from the other at any time.
+ *   "overlay.chat.change" says a line on show anew where it stands ("Cover swear words", O-23).
+ * - Names are in the theme's name colour, or (nameColours "viewer") in the viewer's own Twitch colour,
+ *   adjusted for contrast on what the theme draws them on (chat-colour.ts).
+ * - Badges for broadcaster, moderator, VIP and subscriber, emotes and cheers are Twitch's own pictures, from the
+ *   Core's own server, with their words until one is in or when there is none (chat-items.ts). Badges for no role
+ *   (bits, sub gifter) are left out.
+ * - Each line is made once and keeps its number, so a busy chat draws the line that came and no other.
  * - A chat box that arrives with a change of layout starts with the lines still on show (chat-history.ts).
- * - No animation frames: lines slide in and fade out with CSS (transform and opacity).
  *
  * Props (all optional):
  *   maxLines           1 to 50, default 16 (V1)
  *   fadeAfterSeconds   0 (never) or 3 to 3600, default 30 (the approved design)
  *   fontSize           pixels on the canvas, 12 to 96, default 32
  *   align              "left", "center" or "right", default "left"
- *   surface            "dark" or "light": what the lines are drawn on, for name contrast; default
- *                      "light" for the Cosy look (paper cards), "dark" for the others
+ *   surface            "dark" or "light": what the lines are drawn on, for name contrast; default as the theme has it
  *   hideCommands       leave out messages that start with "!", default true
  *   hiddenNames        names to leave out (bots), case ignored, up to 50, default none
- *   look               "marquee" (default), "clean", "neon" or "cosy"
  *   showBadges         moderator, VIP and subscriber badges, default true (S-O03)
  *   showEmotes         Twitch emotes and cheermotes as pictures; off shows their names as text; default true (S-O03)
  *   newest             where new messages appear: "bottom" (default) or "top" (S-O03 "Direction")
@@ -41,11 +32,11 @@
  * only while "Show other channels" is on, and takes them off again when it is turned off.
  */
 import { fail, LOOK_LEAVING_MS, ok, type LookItem, type Result } from "@showsteward/protocol";
-import { readableNameColour, type ChatSurface } from "./chat-colour.js";
-import { chatItem } from "./chat-items.js";
-import { BADGE_LABELS, buildBadges, buildCheer } from "./chat-pictures.js";
+import type { LookNow } from "../looks/look-now.js";
+import type { ChatSurface } from "./chat-colour.js";
+import { chatItem, wordsOf } from "./chat-items.js";
 import { parseChatClearUser, parseChatDelete, parseChatLine, WIDGET_EVENTS, type ChatLine } from "./feed-events.js";
-import { applyLook, ownSize, parseLook, type OverlayLook } from "./look.js";
+import { surfaceOf } from "./look.js";
 import type { RawProps, WidgetContext, WidgetDefinition } from "./types.js";
 
 export interface ChatProps {
@@ -53,10 +44,10 @@ export interface ChatProps {
   readonly fadeAfterSeconds: number;
   readonly fontSize: number;
   readonly align: "left" | "center" | "right";
-  readonly surface: ChatSurface;
+  /** Null: as the theme has it. */
+  readonly surface: ChatSurface | null;
   readonly hideCommands: boolean;
   readonly hiddenNames: readonly string[];
-  readonly look: OverlayLook;
   readonly showBadges: boolean;
   readonly showEmotes: boolean;
   readonly newest: "bottom" | "top";
@@ -68,10 +59,9 @@ export const CHAT_DEFAULTS: ChatProps = {
   fadeAfterSeconds: 30,
   fontSize: 32,
   align: "left",
-  surface: "dark",
+  surface: null,
   hideCommands: true,
   hiddenNames: [],
-  look: "marquee",
   showBadges: true,
   showEmotes: true,
   newest: "bottom",
@@ -84,15 +74,10 @@ export const CHAT_DEFAULTS: ChatProps = {
  */
 export const chatSizeIsOwn = (fontSize: number): boolean => fontSize !== CHAT_DEFAULTS.fontSize;
 
-/** How one line is drawn. */
-export type ChatLineOptions = Pick<ChatProps, "surface" | "showBadges" | "showEmotes" | "nameColours">;
-
-/** How long a fading line takes to go (the CSS transition is a little shorter). */
+/** How long a fading line takes to go. */
 export const CHAT_FADE_OUT_MS = LOOK_LEAVING_MS;
 
-export { BADGE_LABELS };
-
-/** Twitch's emote image, dark theme, 2x (as V1). */
+/** Twitch's emote image, dark theme, 2x (as V1): for the emote wall (emote-wall.ts). */
 export function emoteUrl(id: string): string {
   return `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(id)}/default/dark/2.0`;
 }
@@ -105,16 +90,12 @@ const NAME_COLOURS = ["theme", "viewer"] as const;
 const wholeIn = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
 
 export function parseChatProps(raw: RawProps): Result<ChatProps> {
-  const look = parseLook(raw);
-  if (!look.ok) return look;
-  // The Cosy look draws on paper cards: names need the light surface's contrast.
-  const surface = raw.surface ?? (look.value === "cosy" ? "light" : "dark");
-  const p = { ...CHAT_DEFAULTS, ...raw, surface } as Record<keyof ChatProps, unknown>;
+  const p = { ...CHAT_DEFAULTS, ...raw } as Record<keyof ChatProps, unknown>;
   if (!wholeIn(p.maxLines, 1, 50)) return fail("maxLines must be a whole number from 1 to 50");
   if (!(p.fadeAfterSeconds === 0 || wholeIn(p.fadeAfterSeconds, 3, 3600))) return fail("fadeAfterSeconds must be 0 (never) or from 3 to 3600");
   if (!wholeIn(p.fontSize, 12, 96)) return fail("fontSize must be a whole number from 12 to 96");
   if (!ALIGNS.includes(p.align as ChatProps["align"])) return fail('align must be "left", "center" or "right"');
-  if (!SURFACES.includes(p.surface as ChatSurface)) return fail('surface must be "dark" or "light"');
+  if (p.surface !== null && !SURFACES.includes(p.surface as ChatSurface)) return fail('surface must be "dark" or "light"');
   if (typeof p.hideCommands !== "boolean") return fail("hideCommands must be true or false");
   const names = p.hiddenNames;
   if (!Array.isArray(names) || names.length > 50 || !names.every((n) => typeof n === "string" && n.length <= 64)) {
@@ -129,10 +110,9 @@ export function parseChatProps(raw: RawProps): Result<ChatProps> {
     fadeAfterSeconds: p.fadeAfterSeconds,
     fontSize: p.fontSize,
     align: p.align as ChatProps["align"],
-    surface: p.surface as ChatSurface,
+    surface: p.surface as ChatSurface | null,
     hideCommands: p.hideCommands,
     hiddenNames: (names as string[]).map((n) => n.trim().toLowerCase()).filter((n) => n !== ""),
-    look: look.value,
     showBadges: p.showBadges,
     showEmotes: p.showEmotes,
     newest: p.newest as ChatProps["newest"],
@@ -140,105 +120,44 @@ export function parseChatProps(raw: RawProps): Result<ChatProps> {
   });
 }
 
-/** The line's markup. Every string from the feed goes in as text. */
-export function buildChatLine(doc: Document, line: ChatLine, options: ChatLineOptions): HTMLElement {
-  const root = doc.createElement("div");
-  root.className = line.action ? "ss-chat__line is-action" : "ss-chat__line";
-  if (line.source) {
-    root.classList.add("is-other");
-    const tag = doc.createElement("span");
-    tag.className = "ss-chat__source";
-    if (line.source.picture) {
-      const pic = doc.createElement("img");
-      pic.className = "ss-chat__source-pic";
-      pic.alt = "";
-      pic.decoding = "async";
-      pic.draggable = false;
-      pic.src = line.source.picture;
-      pic.addEventListener("error", () => pic.remove(), { once: true });
-      tag.append(pic);
-    }
-    tag.append(doc.createTextNode(line.source.name));
-    root.append(tag);
-  }
-  // O-03: Twitch's badge picture for each role, with the role's word until it is in (chat-pictures.ts).
-  if (options.showBadges) root.append(...buildBadges(doc, line));
-  const name = doc.createElement("span");
-  name.className = "ss-chat__name";
-  name.textContent = line.name;
-  // "theme": the look's name colour (player.css); "viewer": their own, readable on this surface.
-  if (options.nameColours === "viewer") name.style.setProperty("color", readableNameColour(line.color, line.userId, options.surface));
-  root.append(name);
-  if (!line.action) {
-    const sep = doc.createElement("span");
-    sep.className = "ss-chat__sep";
-    sep.textContent = ":";
-    root.append(sep);
-  }
-  root.append(doc.createTextNode(" "));
-
-  const body = doc.createElement("span");
-  body.className = "ss-chat__text";
-  for (const part of line.fragments) {
-    if ("emote" in part && options.showEmotes) {
-      const img = doc.createElement("img");
-      img.className = "ss-chat__emote";
-      img.alt = part.text;
-      img.title = part.text;
-      img.decoding = "async";
-      img.draggable = false;
-      img.src = emoteUrl(part.emote);
-      img.addEventListener("error", () => img.replaceWith(doc.createTextNode(part.text)), { once: true });
-      body.append(img);
-    } else if ("cheer" in part && options.showEmotes) {
-      // Twitch's cheermote for the surface the line is drawn on, then the amount; the words until it is in.
-      body.append(buildCheer(doc, part.text, part.cheer, options.surface, line.pictureChannel));
-    } else if (part.text !== "") {
-      body.append(doc.createTextNode(part.text));
-    }
-  }
-  root.append(body);
-  return root;
-}
-
-const plainText = (line: ChatLine) => line.fragments.map((f) => f.text).join("");
+/** What it says is in its list, which the chat box itself keeps (`lists`). */
+export const chatNow = ({ fontSize, align, newest }: ChatProps): LookNow => ({
+  texts: {},
+  vars: {},
+  classes: [],
+  newness: null,
+  size: chatSizeIsOwn(fontSize) ? fontSize / CHAT_DEFAULTS.fontSize : null,
+  align,
+  part: "chat",
+  newest,
+});
 
 interface Live {
-  element: HTMLElement;
-  readonly userId: string;
+  readonly line: ChatLine;
+  /** The settings it came with: new ones are for the lines that follow. */
+  readonly options: ChatProps;
   readonly cancels: (() => void)[];
-  /** For a look: a number of its own, not Twitch's id, and what it says, made when it is first asked for. */
+  /** A number of its own, not Twitch's id. */
   readonly key: string;
-  item: () => LookItem;
+  readonly leaving: boolean;
+  /** What it says, made when it is first asked for, and what it was made for. */
+  item: { readonly surface: ChatSurface; readonly leaving: boolean; readonly said: LookItem } | null;
 }
 
 function mountChat(ctx: WidgetContext, initial: ChatProps) {
-  const doc = ctx.element.ownerDocument;
   let props = initial;
-  ctx.element.classList.add("ss-chat");
-  const list = doc.createElement("div");
-  list.className = "ss-chat__lines";
-  ctx.element.append(list);
+  let now = chatNow(props);
   /** In arrival order (a Map keeps insertion order), oldest first. */
   const lines = new Map<string, Live>();
-
-  const style = () => {
-    applyLook(ctx.element, props.look);
-    ctx.element.dataset.align = props.align;
-    ctx.element.dataset.surface = props.surface;
-    ctx.element.dataset.newest = props.newest;
-    ctx.element.style.setProperty("--ss-chat-font-size", `${props.fontSize}px`);
-    // Decision 37: a text size of its own (S-O03) wins over an own theme's size percentage (player.css).
-    ownSize(ctx.element, chatSizeIsOwn(props.fontSize));
-  };
-
   let made = 0;
-  /** Drawn with the settings of now, as the line itself is. */
-  const itemOf = (line: ChatLine, key: string): Live["item"] => {
-    const options = props;
-    const turn = ++made;
-    let item: LookItem | null = null;
-    return () => (item ??= { ...chatItem(line, options), key, turn });
+
+  const itemOf = (live: Live, theme: ChatSurface): LookItem => {
+    const surface = live.options.surface ?? theme;
+    if (live.item?.surface === surface && live.item.leaving === live.leaving) return live.item.said;
+    const item = chatItem(live.line, { ...live.options, surface });
+    const said = { ...item, key: live.key, turn: ++made, ...(live.leaving ? { leaving: true as const, classes: [...item.classes, "leaving"] } : {}) };
+    live.item = { surface, leaving: live.leaving, said };
+    return said;
   };
 
   const remove = (id: string) => {
@@ -246,7 +165,6 @@ function mountChat(ctx: WidgetContext, initial: ChatProps) {
     if (!live) return;
     lines.delete(id);
     for (const cancel of live.cancels.splice(0)) cancel();
-    live.element.remove();
   };
 
   const trim = () => {
@@ -258,30 +176,25 @@ function mountChat(ctx: WidgetContext, initial: ChatProps) {
   };
 
   const hidden = (line: ChatLine) =>
-    (props.hideCommands && plainText(line).trimStart().startsWith("!")) || props.hiddenNames.includes(line.name.trim().toLowerCase());
+    (props.hideCommands && wordsOf(line).trimStart().startsWith("!")) || props.hiddenNames.includes(line.name.trim().toLowerCase());
 
-  /** `age`: how long ago it came, for one that was on show before this box was. It does not slide in again. */
+  /** `age`: how long ago it came, for one that was on show before this box was. */
   const add = (line: ChatLine, age = 0) => {
+    const { id } = line;
     const left = props.fadeAfterSeconds * 1000 - age;
-    if (lines.has(line.id) || hidden(line) || (props.fadeAfterSeconds > 0 && left <= 0)) return;
-    const element = buildChatLine(doc, line, props);
-    if (age > 0) element.classList.add("is-still");
-    // Newest at the top: in at the top, and the oldest leave from the bottom (player.css lines them up from the top).
-    if (props.newest === "top") list.prepend(element);
-    else list.append(element);
-    const key = String(++made);
-    const live: Live = { element, userId: line.userId, cancels: [], key, item: itemOf(line, key) };
-    lines.set(line.id, live);
+    if (lines.has(id) || hidden(line) || (props.fadeAfterSeconds > 0 && left <= 0)) return;
+    const live: Live = { line, options: props, cancels: [], key: String(++made), leaving: false, item: null };
+    lines.set(id, live);
     if (props.fadeAfterSeconds > 0) {
+      const gone = (): void => {
+        remove(id);
+        ctx.listsChanged();
+      };
       live.cancels.push(
         ctx.later(() => {
-          live.element.classList.add("is-fading");
-          live.cancels.push(
-            ctx.later(() => {
-              remove(line.id);
-              ctx.listsChanged();
-            }, CHAT_FADE_OUT_MS),
-          );
+          // A changed line is another object with the same timers, in the same place.
+          lines.set(id, { ...lines.get(id)!, leaving: true });
+          live.cancels.push(ctx.later(gone, CHAT_FADE_OUT_MS));
           ctx.listsChanged();
         }, left),
       );
@@ -289,7 +202,6 @@ function mountChat(ctx: WidgetContext, initial: ChatProps) {
     trim();
   };
 
-  style();
   for (const { line, at } of ctx.recentChat()) add(line, Math.max(1, ctx.now() - at));
 
   ctx.on(WIDGET_EVENTS.chatMessage, (event) => {
@@ -306,13 +218,8 @@ function mountChat(ctx: WidgetContext, initial: ChatProps) {
       remove(line.value.id);
       return ctx.listsChanged();
     }
-    const element = buildChatLine(doc, line.value, props);
-    // It has been here a while: it does not slide in again, and goes on fading if it was.
-    element.classList.add("is-still");
-    if (live.element.classList.contains("is-fading")) element.classList.add("is-fading");
-    live.element.replaceWith(element);
-    live.element = element;
-    live.item = itemOf(line.value, live.key);
+    // It has been here a while: it keeps its number, so it does not come in again, and goes on leaving if it was.
+    lines.set(line.value.id, { ...live, line: line.value, options: props, item: null });
     ctx.listsChanged();
   });
   ctx.on(WIDGET_EVENTS.chatDelete, (event) => {
@@ -324,7 +231,7 @@ function mountChat(ctx: WidgetContext, initial: ChatProps) {
   ctx.on(WIDGET_EVENTS.chatClearUser, (event) => {
     const userId = parseChatClearUser(event.payload);
     if (!userId.ok) return;
-    for (const [id, live] of [...lines]) if (live.userId === userId.value) remove(id);
+    for (const [id, live] of [...lines]) if (live.line.userId === userId.value) remove(id);
     ctx.listsChanged();
   });
   ctx.on(WIDGET_EVENTS.chatClear, () => {
@@ -333,22 +240,16 @@ function mountChat(ctx: WidgetContext, initial: ChatProps) {
   });
 
   return {
+    shows: () => now,
     lists() {
-      const message = [...lines.values()].map((live) => (live.element.classList.contains("is-fading") ? { ...live.item(), leaving: true } : live.item()));
+      const theme = surfaceOf(ctx.theme(), "chat");
+      const message = [...lines.values()].map((live) => itemOf(live, theme));
       return { message: props.newest === "top" ? message.reverse() : message };
     },
-    /** New settings apply to the lines that follow; the line limit applies at once. */
+    /** New settings apply to the lines that follow; the line limit, the size and the direction apply at once. */
     update(next: ChatProps) {
-      const turned = next.newest !== props.newest;
       props = next;
-      style();
-      // A new direction puts the lines on show in the new order at once.
-      if (turned) {
-        for (const live of lines.values()) {
-          if (props.newest === "top") list.prepend(live.element);
-          else list.append(live.element);
-        }
-      }
+      now = chatNow(props);
       trim();
     },
     unmount() {

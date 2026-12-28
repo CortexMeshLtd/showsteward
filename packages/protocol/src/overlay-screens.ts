@@ -5,7 +5,7 @@
  * - Theme: one setting for everything ShowSteward draws (alerts' name tags, chat, widgets,
  *   counters), with an accent colour and a font kept for each theme ("Colour and font changes are
  *   kept with each theme, so you can switch back without losing them"). The saved theme id is not
- *   limited to the four built-ins, ready for decision 37's own themes.
+ *   limited to the built-in ones: it may be a theme of their own (decision 37).
  * - Widgets: each placed widget's own settings, in one layout (decision record 47), checked by the
  *   player's own rules for its type.
  */
@@ -30,63 +30,6 @@ const hex6 = z.string("must be a colour").regex(/^#[0-9a-fA-F]{6}$/, "must be a 
 
 // ---------------------------------------------------------------- S-O01 themes
 
-export interface OverlayThemeInfo {
-  readonly id: OverlayThemeId;
-  readonly name: string;
-  /** S-O01's line under the name. */
-  readonly line: string;
-  /** S-O01's four swatches, the theme's own first. */
-  readonly accents: readonly { readonly colour: string; readonly name: string }[];
-}
-
-/** The four themes as S-O01 shows them (the colours are the approved mock-up's). */
-export const OVERLAY_THEMES: readonly OverlayThemeInfo[] = [
-  {
-    id: "marquee",
-    name: "Marquee",
-    line: "Cinema sign: dark card, pink and cyan lights, wide capitals.",
-    accents: [
-      { colour: "#ff5fa8", name: "Pink" },
-      { colour: "#ffb347", name: "Amber" },
-      { colour: "#6fd8ee", name: "Cyan" },
-      { colour: "#a98bff", name: "Violet" },
-    ],
-  },
-  {
-    id: "clean",
-    name: "Clean",
-    line: "Minimal and see-through. White text with a soft shadow; works over any game.",
-    accents: [
-      { colour: "#ffffff", name: "White" },
-      { colour: "#ff5fa8", name: "Pink" },
-      { colour: "#6fd8ee", name: "Cyan" },
-      { colour: "#f2b84b", name: "Amber" },
-    ],
-  },
-  {
-    id: "neon",
-    name: "Neon",
-    line: "Saturated glow outlines, bold italic type, high energy.",
-    accents: [
-      { colour: "#39f3ff", name: "Electric blue" },
-      { colour: "#ff4fd8", name: "Hot pink" },
-      { colour: "#7dff6b", name: "Lime" },
-      { colour: "#ff8a3d", name: "Orange" },
-    ],
-  },
-  {
-    id: "cosy",
-    name: "Cosy",
-    line: "Soft pastel cards, rounded type, gentle motion.",
-    accents: [
-      { colour: "#d9779a", name: "Rose" },
-      { colour: "#6fa88a", name: "Sage" },
-      { colour: "#d98a3a", name: "Honey" },
-      { colour: "#7f8fd9", name: "Bluebell" },
-    ],
-  },
-];
-
 export const OVERLAY_THEME_FONT_LABELS: Readonly<Record<OverlayThemeFont, string>> = {
   theme: "Theme default",
   system: "System",
@@ -107,11 +50,11 @@ export type OverlayThemeTweak = z.output<typeof overlayThemeTweakSchema>;
 
 const untouched = (): OverlayThemeTweak => ({ accent: null, font: "theme" });
 
-/** The most themes whose changes are kept (the four built-ins now, and room for decision 37's own themes). */
+/** The most themes whose changes are kept (the built-in ones, and room for more). */
 export const OVERLAY_THEME_TWEAKS_MAX = 64;
 
 /**
- * A saved theme's id: one of the four built-ins, or a theme of the streamer's own (decision 37,
+ * A saved theme's id: a built-in one's, or a theme of the streamer's own (decision 37,
  * "own-…"). An own theme that no longer exists draws in Marquee (`resolveOverlayTheme`).
  */
 export const overlayThemeRefSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/, "must be a theme id: lower-case letters, digits and dashes");

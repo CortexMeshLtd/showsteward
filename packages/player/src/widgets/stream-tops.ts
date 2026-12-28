@@ -5,8 +5,8 @@
  *
  * The Core keeps the tops (packages/core/src/overlay/stream-tops.ts) and puts the leaders into
  * this widget's `leaders` prop when it publishes the state, so a page that loads or reconnects shows
- * them at once. When someone takes the lead, the row lights up in the accent colour and the amount
- * gives a short bump, for 3 seconds (CSS). Before anyone leads, a row says "Be the first" (or is
+ * them at once. For 3 seconds it says which row has somebody new at the top, and whose leader has got
+ * further ahead. Before anyone leads, a row says "Be the first" (or is
  * hidden); with no rows at all, nothing shows.
  *
  * Props:
@@ -32,8 +32,8 @@ import {
   type StreamTopLeader,
   type TextIcon,
 } from "@showsteward/protocol";
-import { buildIcon } from "./icon.js";
-import { applyLook, parseLook, textProp, type OverlayLook } from "./look.js";
+import { streamTopsNow } from "../looks/kinds/tops.js";
+import { parseLook, textProp, type OverlayLook } from "./look.js";
 import type { RawProps, WidgetContext, WidgetDefinition } from "./types.js";
 
 export interface StreamTopRow {
@@ -127,108 +127,32 @@ export function parseStreamTopsProps(raw: RawProps): Result<StreamTopsProps> {
   });
 }
 
-interface RowParts {
-  readonly row: HTMLElement;
-  readonly label: HTMLElement;
-  readonly name: HTMLElement;
-  readonly amount: HTMLElement;
-  icon: Element;
-  kind: StreamTopKind;
-  leader: StreamTopLeader | null;
-  stopLead: (() => void) | null;
-}
+/** What has just happened to a row: somebody new leads it, or its leader is further ahead. */
+export type StreamTopLit = "lead" | "ahead";
 
 function mountStreamTops(ctx: WidgetContext, first: StreamTopsProps) {
-  const doc = ctx.element.ownerDocument;
-  const root = ctx.element;
-  root.classList.add("ss-tops");
-  const card = doc.createElement("div");
-  card.className = "ss-card ss-card--tops";
-  const title = doc.createElement("div");
-  title.className = "ss-card__label";
-  const body = doc.createElement("div");
-  body.className = "ss-tops__rows";
-  card.append(title, body);
-  root.append(card);
-  const parts: RowParts[] = [];
-  let loaded = false;
+  let props = first;
+  const lit = new Map<StreamTopKind, { readonly how: StreamTopLit; readonly stop: () => void }>();
 
-  const makeRow = (kind: StreamTopKind): RowParts => {
-    const row = doc.createElement("div");
-    row.className = "ss-tops__row";
-    const words = doc.createElement("div");
-    words.className = "ss-tops__words";
-    const label = doc.createElement("small");
-    label.className = "ss-tops__label";
-    const name = doc.createElement("b");
-    name.className = "ss-tops__name";
-    words.append(label, name);
-    const amount = doc.createElement("em");
-    amount.className = "ss-tops__amount";
-    const icon = buildIcon(doc, STREAM_TOP_ICONS[kind], "ss-tops__icon");
-    row.append(icon, words, amount);
-    return { row, label, name, amount, icon, kind, leader: null, stopLead: null };
+  const light = (kind: StreamTopKind, how: StreamTopLit): void => {
+    lit.get(kind)?.stop();
+    const stop = ctx.later(() => {
+      lit.delete(kind);
+      ctx.listsChanged();
+    }, STREAM_TOPS_LEAD_MS);
+    lit.set(kind, { how, stop });
   };
 
-  const show = (p: StreamTopsProps) => {
-    applyLook(root, p.look);
-    root.dataset.amounts = p.amounts ? "on" : "off";
-    title.textContent = p.title;
-    title.hidden = p.title === "";
-    while (parts.length > p.rows.length) {
-      const gone = parts.pop()!;
-      gone.stopLead?.();
-      gone.row.remove();
-    }
-    p.rows.forEach((r, i) => {
-      let part = parts[i];
-      if (!part) {
-        part = makeRow(r.kind);
-        parts.push(part);
-        body.append(part.row);
-      }
-      if (part.kind !== r.kind) {
-        const icon = buildIcon(doc, STREAM_TOP_ICONS[r.kind], "ss-tops__icon");
-        part.icon.replaceWith(icon);
-        part.icon = icon;
-        part.kind = r.kind;
-        part.leader = null;
-        part.stopLead?.();
-        part.stopLead = null;
-        part.row.classList.remove("is-lead");
-      }
-      const leader = p.leaders[r.kind] ?? null;
-      part.row.dataset.kind = r.kind;
-      part.label.textContent = r.label;
-      part.name.textContent = leader ? leader.name : p.emptyText;
-      part.amount.textContent = leader?.amount ?? "";
-      part.amount.hidden = !leader || !p.amounts || leader.amount === "";
-      part.row.classList.toggle("is-none", !leader);
-      part.row.hidden = !leader && p.emptyRows === "hide";
-      // Someone new takes the lead (not on the first draw after a load): the row lights up for a moment.
-      const before = part.leader;
-      if (loaded && leader && (!before || before.name !== leader.name || before.amount !== leader.amount)) {
-        const target = part;
-        target.stopLead?.();
-        target.row.classList.remove("is-lead", "is-bump");
-        target.row.classList.add(before?.name === leader.name ? "is-bump" : "is-lead");
-        target.stopLead = ctx.later(() => {
-          target.stopLead = null;
-          target.row.classList.remove("is-lead", "is-bump");
-        }, STREAM_TOPS_LEAD_MS);
-      }
-      part.leader = leader;
-    });
-    card.hidden = parts.every((part) => part.row.hidden) || p.rows.length === 0;
-    loaded = true;
-  };
-
-  show(first);
   return {
-    update: show,
-    unmount() {
-      for (const part of parts) part.stopLead?.();
+    update(p: StreamTopsProps) {
+      for (const { kind } of p.rows) {
+        const before = props.leaders[kind];
+        const leader = p.leaders[kind];
+        if (leader && (before?.name !== leader.name || before.amount !== leader.amount)) light(kind, before?.name === leader.name ? "ahead" : "lead");
+      }
+      props = p;
     },
+    shows: () => streamTopsNow(props, (kind) => lit.get(kind)?.how),
   };
 }
 

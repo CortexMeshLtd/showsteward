@@ -1,10 +1,10 @@
 /** The Next stream widget on the overlay page (O-24): its words, and that they turn over at midnight by themselves. */
 import { describe, expect, it } from "vitest";
-import { widgetHarness } from "../testing/fake-dom.js";
+import { drawnHarness } from "../testing/drawn.js";
 import { nextStream } from "./next-stream.js";
 
 const HOUR = 3_600_000;
-const harness = () => widgetHarness([nextStream]);
+const harness = () => drawnHarness([nextStream]);
 const stream = (startsAt: number, over: object = {}) => ({
   startsAt,
   title: "Charity build night",
@@ -21,21 +21,21 @@ describe("the Next stream widget (O-24)", () => {
     const midnight = (Math.floor(now / (24 * HOUR)) + 1) * 24 * HOUR;
     const start = midnight + 19 * HOUR;
     // The zone is the streamer's, so the day turns over then and not at the viewer's or OBS's midnight.
-    h.place("n", "next-stream", { look: "neon", next: stream(start, { zone: "UTC" }) });
-    const root = h.root("n");
-    const when = () => root.one("ss-next__when")?.textContent;
-    expect(root.dataset.look).toBe("neon");
-    expect([root.one("ss-card__label")?.textContent, when(), root.one("ss-next__what")?.textContent]).toEqual([
-      "Next stream",
-      "Tomorrow 19:00",
-      "Charity build night · Minecraft",
-    ]);
+    h.place("n", "next-stream", { next: stream(start, { zone: "UTC" }) });
+    const when = () => h.says("n").texts.when;
+    expect(h.says("n").texts).toMatchObject({
+      label: "Next stream",
+      when: "Tomorrow 19:00",
+      what: "Charity build night · Minecraft",
+      title: "Charity build night",
+      category: "Minecraft",
+    });
     h.timers.advance(midnight - now - 1);
     expect(when()).toBe("Tomorrow 19:00");
     h.timers.advance(1);
     expect(when()).toBe("Today 19:00");
     h.place("n", "next-stream", {});
-    expect(root.one("ss-card")?.hidden).toBe(true);
+    expect(h.shows("n")).toBeNull();
     expect(h.timers.pending()).toBe(0);
   });
 
@@ -43,13 +43,9 @@ describe("the Next stream widget (O-24)", () => {
     const h = harness();
     const next = stream(Date.UTC(2027, 0, 25, 19), { holidayUntil: null });
     h.place("n", "next-stream", { next, streamTitle: false, category: false, timeZone: true, label: "", fontSize: 40 });
-    const root = h.root("n");
-    expect(root.one("ss-card__label")?.hidden).toBe(true);
-    expect(root.one("ss-next__what")?.hidden).toBe(true);
-    expect(root.one("ss-next__when")?.textContent).toMatch(/19:00 UK time$/);
-    expect(root.styles.get("--ss-next-size")).toBe("40px");
+    expect(h.says("n")).toMatchObject({ texts: { label: "", when: expect.stringMatching(/19:00 UK time$/) as unknown, what: "" }, size: 40 / 88 });
     h.place("n", "next-stream", { next: { ...next, holidayUntil: "2027-01-24" } });
-    expect([root.one("ss-next__when")?.textContent, root.one("ss-next__what")?.textContent]).toEqual(["Monday 25 January", "On holiday until then"]);
+    expect(h.says("n")).toMatchObject({ texts: { when: "Monday 25 January", what: "On holiday until then", title: "" }, classes: ["holiday"] });
   });
 
   it("says what is wrong with settings it can't read, a time zone this browser doesn't know among them", () => {

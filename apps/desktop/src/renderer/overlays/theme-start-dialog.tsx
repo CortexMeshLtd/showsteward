@@ -12,6 +12,7 @@ import { failureText } from "../commands/commands-format.js";
 import { LookStage } from "./look-preview.js";
 import { LOOK_KIND_WORDS } from "./look-routes.js";
 import type { PreviewedWidget } from "./theme-html-tab.js";
+import { ThemeGames, useGameShown } from "./theme-games.js";
 import { startCards } from "./theme-start-format.js";
 
 export function StartFromDialog({
@@ -40,7 +41,9 @@ export function StartFromDialog({
   const bridge = useBridge();
   const ids = useId();
   const dialog = useRef<HTMLDialogElement>(null);
-  const cards = startCards(home, looks);
+  const [games, setGames] = useGameShown(theme.look);
+  const all = startCards(home, looks);
+  const cards = all.filter((c) => c.game === undefined || c.game === games);
   const [chosen, setChosen] = useState(cards[0]!.key);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -75,6 +78,16 @@ export function StartFromDialog({
         Start {one === null && "the "}
         {what} from…
       </h2>
+      {all.some((c) => c.game) && (
+        <ThemeGames
+          value={games}
+          onChange={(game) => {
+            setGames(game);
+            // The one that was picked is no longer on show.
+            if (card.game) setChosen(all.find((c) => c.game === game)!.key);
+          }}
+        />
+      )}
       <div className="te-starts" role="radiogroup" aria-labelledby={`${ids}-title`}>
         {cards.map((c) => (
           <label key={c.key} className={`card pick te-start-card${c.key === card.key ? " on" : ""}`}>

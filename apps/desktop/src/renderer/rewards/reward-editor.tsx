@@ -14,7 +14,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { REWARD_LIMITS, type AlertsCatalogue, type Reward } from "@showsteward/protocol";
 import {
-  ArtThumb,
   Banner,
   Button,
   EditorFooter,
@@ -31,7 +30,8 @@ import {
 } from "@showsteward/ui";
 import { useBridge, useTopic } from "../bridge.js";
 import { AnimationPicker } from "../alerts/alert-picker.js";
-import { artTone, secondsWords, type AnimationOption } from "../alerts/alerts-format.js";
+import { AlertArt } from "../alerts/alert-art.js";
+import { secondsWords, type AnimationOption } from "../alerts/alerts-format.js";
 import { openInStudio, useEditInStudio } from "../alerts/edit-in-studio.js";
 import { clockText, failureText } from "../commands/commands-format.js";
 import { VarText } from "../shell/var-text.js";
@@ -413,7 +413,7 @@ function Form({ reward, used, taken, data, catalogue, refreshCatalogue }: FormPr
     <Sect heading="What happens">
       {draft.animation ? (
         <div className="card row cmd-anim-card">
-          <ArtThumb icon="sparkle" tone={artTone(option, "reward")} width={112} iconSize="lg" />
+          <AlertArt animation={option} alert="reward" icon="sparkle" width={112} iconSize="lg" />
           <div className="grow">
             <b>{animationName}</b>
             <div className="small muted">
@@ -688,7 +688,7 @@ function Form({ reward, used, taken, data, catalogue, refreshCatalogue }: FormPr
       <h2 className="panel-title">On stream</h2>
       <div className="rewards-stage">
         {draft.animation ? (
-          <ArtThumb icon="sparkle" tone={artTone(option, "reward")} width={260} iconSize="xl" />
+          <AlertArt animation={option} alert="reward" icon="sparkle" width={260} iconSize="xl" />
         ) : (
           <p className="small muted">{draft.skipQueue ? "The Channel reward alert plays." : "Nothing plays on screen."}</p>
         )}

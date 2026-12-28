@@ -1,7 +1,7 @@
 /** What an SVG comes to when it is drawn, counted before it is let in (decision 72). */
 import { describe, expect, it } from "vitest";
+import { MOST_SVG_ELEMENTS, svgTrouble } from "@showsteward/protocol";
 import { checkSvg, svgSize } from "./svg.js";
-import { MOST_SVG_ELEMENTS, svgTrouble } from "./svg-repeats.js";
 
 const svg = (inside: string, defs = "", css = ""): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="100" height="100"><defs>${defs}</defs>${css && `<style>${css}</style>`}${inside}</svg>`;

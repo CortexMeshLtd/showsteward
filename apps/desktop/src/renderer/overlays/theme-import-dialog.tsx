@@ -33,14 +33,12 @@ type Good = Extract<OwnThemeInspection, { ok: true }>;
 
 /** A theme not yet added. `font` is the name its font was loaded under (usePreviewFont); null until it is. */
 const fileLook = (inspection: Good, font: string | null): ThemeLook => ({
-  theme: inspection.theme.look,
-  accent: inspection.theme.parts.alerts.accent,
-  font: "theme",
-  own: {
-    parts: inspection.theme.parts,
+  theme: lookTheme({
+    ...inspection.theme,
     picture: inspection.previewPicture ? "preview" : null,
     font: font && inspection.theme.font ? { asset: font, family: inspection.theme.font.family } : null,
-  },
+  }),
+  alertSet: inspection.theme.alertSet,
   pictureUrl: inspection.previewPicture,
   fontLoaded: true,
 });
@@ -274,7 +272,7 @@ export function ImportThemeDialog({
   const mine = own.find((t) => t.name === inspection.clash);
   const stays: Stays = new Set(clash === "replace" ? (Object.keys(mine?.looks ?? {}) as LookType[]) : []);
   /** What its widgets are drawn in: its own font isn't on the overlay's pages before it is added. */
-  const drawnIn = lookTheme({ look: theme.look, parts: theme.parts });
+  const drawnIn = lookTheme({ look: theme.look, parts: theme.parts, knobs: theme.knobs });
   const without = <Button label="Add without the HTML" busy={adding} onClick={() => void add(false)} />;
   const several = waiting.some((l) => l.type && !isLookWidgetType(l.type)) ? "parts" : "widgets";
   const withoutThem = (

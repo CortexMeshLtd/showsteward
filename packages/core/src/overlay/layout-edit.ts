@@ -43,18 +43,17 @@ export const NEW_WIDGETS: Readonly<Record<AddableWidgetType, { width: number; he
   chat: { width: 576, height: 454, props: {} },
   "chat-highlight": { width: 640, height: 240, props: {} },
   // Decision record 40 (O-17 to O-19): added at their usual place (homeBox), shown only while one runs.
-  poll: { width: 690, height: 780, props: {} },
-  prediction: { width: 690, height: 780, props: {} },
-  "hype-train": { width: 860, height: 330, props: {} },
+  poll: { width: 610, height: 340, props: {} },
+  prediction: { width: 610, height: 720, props: {} },
+  "hype-train": { width: 700, height: 170, props: {} },
   // O-31 (decision record 66): a quarter of the canvas wide, a 16:9 video with its line under it; added at its usual place.
   sounds: { width: 480, height: 302, props: {} },
-  // O-32 (decision 68): the card is 32% of the canvas wide and its glow, with room for a prize of two lines,
-  // how to enter on two, five names and the footer; added at its usual place, shown only while a giveaway runs.
-  "giveaway-card": { width: 706, height: 720, props: {} },
+  // O-32 (decision 68): with room for a prize of two lines, how to enter on two, five names and the footer; added at its usual place, shown only while a giveaway runs.
+  "giveaway-card": { width: 540, height: 380, props: {} },
   // O-25: covers the whole canvas (newWidgetBox), with the wheel square in the middle; shown only while it spins.
   wheel: { width: 1920, height: 1080, props: {} },
-  // O-28: the card is 30% of the canvas wide and its glow, with room for six names, "and N more" and the footer.
-  "heist-card": { width: 668, height: 760, props: {} },
+  // O-28: with room for six names, "and N more" and the footer.
+  "heist-card": { width: 540, height: 380, props: {} },
 };
 
 /** "Reset position": each kind's usual place on a 1920 x 1080 canvas. Stages fill the canvas. */
@@ -62,35 +61,35 @@ const HOME: Readonly<Record<WidgetType, Box | "canvas">> = {
   "animation-stage": "canvas",
   "emote-wall": "canvas",
   wheel: "canvas",
-  "event-list": { x: 1320, y: 8, width: 600, height: 470 },
-  "stream-tops": { x: 2, y: 8, width: 620, height: 460 },
+  "event-list": { x: 1310, y: 36, width: 580, height: 310 },
+  "stream-tops": { x: 30, y: 36, width: 440, height: 250 },
   chat: { x: 48, y: 486, width: 900, height: 540 },
-  "latest-follower": { x: 2, y: 8, width: 480, height: 210 },
-  "latest-donation": { x: 2, y: 218, width: 480, height: 210 },
-  goal: { x: 1358, y: 8, width: 560, height: 212 },
-  counter: { x: 1558, y: 220, width: 360, height: 280 },
-  countdown: { x: 760, y: 8, width: 400, height: 234 },
+  "latest-follower": { x: 30, y: 36, width: 500, height: 110 },
+  "latest-donation": { x: 30, y: 146, width: 500, height: 110 },
+  goal: { x: 1450, y: 36, width: 440, height: 140 },
+  counter: { x: 1590, y: 176, width: 300, height: 150 },
+  countdown: { x: 760, y: 36, width: 400, height: 200 },
   image: { x: 780, y: 360, width: 360, height: 360 },
   "text-label": { x: 640, y: 492, width: 640, height: 96 },
   // O-11: bottom left (chatHighlightSpot puts a new one above the chat box when there is one).
   "chat-highlight": { x: 48, y: 786, width: 640, height: 240 },
   // O-17, O-18: top right; O-19: at the top, in the middle.
-  poll: { x: 1221, y: 138, width: 690, height: 780 },
-  prediction: { x: 1221, y: 138, width: 690, height: 780 },
-  "hype-train": { x: 530, y: 8, width: 860, height: 330 },
+  poll: { x: 1280, y: 166, width: 610, height: 340 },
+  prediction: { x: 1280, y: 166, width: 610, height: 720 },
+  "hype-train": { x: 610, y: 36, width: 700, height: 170 },
   // O-31: bottom right, as drawn (S-O02).
   sounds: { x: 1392, y: 724, width: 480, height: 302 },
   // O-32: top right, with the card 2.5% in from the side and 5% down, as drawn.
-  "giveaway-card": { x: 1212, y: 8, width: 706, height: 720 },
+  "giveaway-card": { x: 1350, y: 36, width: 540, height: 380 },
   // O-04: bottom right, with the card 2.5% in from the side and 5% up.
-  "now-playing": { x: 1058, y: 772, width: 860, height: 300 },
+  "now-playing": { x: 1370, y: 914, width: 520, height: 130 },
   // O-24: in the middle, for the end of a stream.
-  "next-stream": { x: 319, y: 270, width: 1282, height: 540 },
+  "next-stream": { x: 520, y: 390, width: 880, height: 300 },
   // O-26: the whole canvas.
   "end-credits": "canvas",
   // O-28, O-29: top right, with the card 2.5% in from the side and 5% down, as drawn.
-  "heist-card": { x: 1250, y: 8, width: 668, height: 760 },
-  leaderboard: { x: 1346, y: 8, width: 572, height: 760 },
+  "heist-card": { x: 1350, y: 36, width: 540, height: 380 },
+  leaderboard: { x: 1440, y: 36, width: 450, height: 480 },
 };
 
 const isStage = (w: Pick<PlayerWidget, "type">): boolean => w.type === "animation-stage";

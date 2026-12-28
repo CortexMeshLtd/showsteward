@@ -13,9 +13,9 @@ import {
   type LookType,
   type LookWidgetType,
   type OwnTheme,
-  type OwnThemePart,
   type PlayerWidget,
 } from "@showsteward/protocol";
+import { partOfKind } from "@showsteward/player/theme-html";
 import type { IconName } from "@showsteward/ui";
 import type { ShowStewardBridge } from "../../bridge/api.js";
 import { LOOK_KIND_WORDS, type EditorAt } from "./look-routes.js";
@@ -45,12 +45,9 @@ export const KIND_ICONS: Readonly<Record<LookType, IconName>> = {
   "end-credits": "film",
 };
 
-/** The part of a theme that styles a kind of widget, its own HTML too. */
-export const themePart = (type: LookType): OwnThemePart =>
-  type === "alert" || type === "sound-alert" ? "alerts" : type === "chat" || type === "now-playing" ? type : "widgets";
 /** Those listed under "Parts": the three with a part to themselves, and the small alert of a sound under the alerts whose part it has. */
 const PART_TYPES = ["alert", "sound-alert", "chat", "now-playing"] as const satisfies readonly LookType[];
-export const isPartType = (type: LookType): boolean => themePart(type) !== "widgets";
+export const isPartType = (type: LookType): boolean => partOfKind(type) !== "widgets";
 
 export const typePlace = (type: LookType): LookPlace => ({ kind: "type", type });
 

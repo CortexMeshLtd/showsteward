@@ -1,7 +1,7 @@
 /**
- * Decision 72: what may be in a widget's own HTML and CSS, in plain lists with no code of their own. The Core's checker
- * (packages/protocol/src/look-check) reads them to say what is wrong early, and the closed frame that draws a
- * look (packages/player/src/look-frame) reads the same ones to leave out whatever is not here. It has an entry point of
+ * Decisions 72 and 91: what may be in a widget's own HTML and CSS. Everything that draws is; what isn't here runs, loads,
+ * sends or goes somewhere. The Core's checker (packages/protocol/src/look-check) reads these lists to say what is wrong early,
+ * and the closed frame that draws a look (packages/player/src/look-frame) to leave out whatever is not here. It has an entry point of
  * its own, `@showsteward/protocol/widget-look-rules`, so the frame's small script doesn't carry the rest of the protocol.
  */
 import { ALERT_LOOK_KINDS, ALERT_LOOK_VALUES, ALERT_LOOK_WORDS, type LookOwnWay } from "./alert-look-rules.js";
@@ -23,23 +23,23 @@ import { COUNTDOWN_LOOK, NEXT_STREAM_LOOK } from "./look-kinds/times.js";
 import { LEADERBOARD_LOOK, STREAM_TOPS_LOOK } from "./look-kinds/tops.js";
 
 /**
- * The limits, in one place. NOT MEASURED ON A SLOW PC. Tried in OBS 33.0.3 (Chrome 150) on a PC with a very fast graphics
- * card, where 8 frames, 2,000 moving elements and 60 px blurs all stayed at 60 frames a second, so none of these come from
- * there: they are careful guesses, each with its reason. What protects a stream is `slow`, which counts the frames as they
- * are drawn.
+ * The limits, in one place. Those on size keep a file from filling the PC's memory or holding the app up. Being slow is no
+ * limit: it is measured, in the Studio's preview (`draw`, `move`) and on stream (`slow`), as each PC is different.
  *
- * A second reading, in Chrome 159 with no graphics card and the processor slowed six times (2026-12-23): the built-in looks
- * take under 1 ms for a change, 300 parts that all move take 30 to 46 ms and drop to about 50 frames a second, and four of
- * those at once drop to 8 to 31. Blurs didn't show in the count at all. It is a stand-in for a slow PC, not one.
+ * What the counts see was tried in Electron 45 (Chrome 156) on 2026-12-28, with and without a graphics card: a page that is asked to
+ * draw something in every frame is held back by what takes long to paint or put together, blurs and SVG filters too. One that
+ * asks for frames and changes nothing may count 60 while nothing new reaches the screen (count-frames.ts).
  */
 export const LOOK_LIMITS = {
   /** HTML and CSS together, in bytes. */
   bytes: 64 * 1024,
   /** Elements in the HTML. */
-  parts: 300,
+  parts: 2_000,
+  /** What they come to once everything that is repeated is counted each time: a list's items, and drawings used again. */
+  drawn: 50_000,
   /** How deep they may be inside each other. */
-  depth: 32,
-  /** Different attributes on one tag. Everything a look may have on one comes to about sixty. */
+  depth: 64,
+  /** Different attributes on one tag. */
   attributes: 100,
   /** Pictures and fonts one look may use. */
   files: 20,
@@ -54,14 +54,35 @@ export const LOOK_LIMITS = {
   name: 40,
   /** A list's repeats (`each`) at once, whatever the list holds. */
   repeats: 100,
-  /** A blur wider than this is slow to draw; under the other it is quick. */
+  /** A blur wider than this may be slow to draw, which is worth saying; under the other it is quick. */
   blurWarnPx: 20,
   blurQuickPx: 12,
   draw: {
-    /** "Tested with 50 changes in a row. Under 4 ms is best, and over 12 ms can't be used." */
+    /** "Tested with 50 changes in a row. Under 4 ms is best, and over 12 ms can slow your stream." */
     changes: 50,
     bestMs: 4,
     mostMs: 12,
+  },
+  /** How smoothly it moves: its frames while everything it animates runs, beside its frames while the same picture stands still. */
+  move: {
+    /** Once nothing has been changed for this long, so nothing starts over while somebody types. */
+    afterMs: 1_000,
+    countMs: 800,
+    /** Before it is counted standing still: a browser that was behind is still painting what moved. */
+    settleMs: 400,
+    /** And this many of its frames, where they take longer than that. */
+    settleFrames: 4,
+    stillMs: 400,
+    /** Counted again this often at most, while the browser is still behind. */
+    stills: 10,
+    /** Under this share of the frames it has standing still, it drops frames. */
+    share: 0.85,
+    /** So often in a row, before that is held against it: a busy PC's frames come unevenly. */
+    pairs: 3,
+    /** What may be the cause is tried without, one at a time. */
+    causes: 3,
+    /** The page isn't being drawn: again later. */
+    againMs: 3_000,
   },
   slow: {
     /** One count of frames, and how often one is taken while a look is on show: more often once one was slow. */
@@ -104,8 +125,8 @@ export const LOOK_LIMITS = {
     seenByMs: 8_000,
   },
   /**
-   * A frame is asked now and then whether it still answers, as one look can keep a browser busy for good. The heaviest look
-   * there may be answers in 17 ms, and in 300 on a PC six times slower. Counted by the page's own clock while it runs, so a
+   * A frame is asked now and then whether it still answers, as one look can keep a browser busy for good. One of 300
+   * parts answers in 17 ms, and in 300 on a PC six times slower. Counted by the page's own clock while it runs, so a
    * PC that stands still for a moment isn't held against a look.
    */
   answer: {
@@ -125,52 +146,39 @@ export const LOOK_LIMITS = {
   readyMs: 6_000,
 } as const;
 
-/** Elements a look may be made of. Anything else is refused by the checker and left out by the frame. */
-export const LOOK_ELEMENTS: ReadonlySet<string> = new Set(
-  (
-    "div span p h1 h2 h3 h4 h5 h6 ul ol li dl dt dd b strong i em u s small sub sup br hr wbr img table caption colgroup col thead tbody tfoot tr td th " +
-    "section article header footer main aside nav figure figcaption blockquote q cite code pre kbd samp var mark time abbr address bdi bdo ruby rt rp"
-  ).split(" "),
-);
+const words = (text: string): ReadonlySet<string> => new Set(text.trim().split(/\s+/));
 
-/** Drawings: shapes, colours and words. No `use`, `image`, `filter`, `animate` or `foreignObject`, which load or change things. */
-export const LOOK_SVG_ELEMENTS: ReadonlySet<string> = new Set(
-  "svg g path rect circle ellipse line polyline polygon defs lineargradient radialgradient stop clippath mask text tspan title desc".split(" "),
-);
+/** Every HTML element that shows something. Not here: scripts, other pages, forms that send, and what holds or loads things unseen. */
+export const LOOK_ELEMENTS: ReadonlySet<string> = words(`
+  div span p h1 h2 h3 h4 h5 h6 hgroup ul ol li menu dir dl dt dd b strong i em u s strike del ins small big sub sup br hr wbr img picture font center tt nobr
+  table caption colgroup col thead tbody tfoot tr td th section article header footer main aside nav search figure figcaption blockquote q cite code pre
+  kbd samp var mark time data dfn abbr acronym address bdi bdo ruby rb rt rtc rp a details summary dialog marquee
+  progress meter button input textarea select option optgroup datalist output label fieldset legend
+`);
+
+/** Everything in SVG that draws, moves or is drawn with, in lower case. */
+export const LOOK_SVG_ELEMENTS: ReadonlySet<string> = words(`
+  svg g defs symbol use switch a title desc path rect circle ellipse line polyline polygon text tspan textpath image foreignobject
+  lineargradient radialgradient stop clippath mask pattern marker animate animatetransform animatemotion mpath set
+  filter feblend fecolormatrix fecomponenttransfer fecomposite feconvolvematrix fediffuselighting fedisplacementmap fedistantlight fedropshadow feflood
+  fefunca fefuncb fefuncg fefuncr fegaussianblur feimage femerge femergenode femorphology feoffset fepointlight fespecularlighting fespotlight fetile feturbulence
+`);
+
+/** Sums, as browsers draw them (MathML Core). */
+export const LOOK_MATH_ELEMENTS: ReadonlySet<string> = words(`
+  math mrow mi mn mo ms mspace mtext mfrac msqrt mroot mstyle merror mpadded mphantom menclose msub msup msubsup munder mover munderover mmultiscripts
+  mprescripts none mtable mtr mtd semantics annotation
+`);
 
 /** Elements with no end tag. */
-export const LOOK_VOID_ELEMENTS: ReadonlySet<string> = new Set("br hr wbr img col".split(" "));
+export const LOOK_VOID_ELEMENTS: ReadonlySet<string> = words("br hr wbr img col input");
 
-const GLOBAL_ATTRIBUTES: ReadonlySet<string> = new Set("class id style title lang dir hidden role each".split(" "));
-const HTML_ATTRIBUTES: Readonly<Record<string, ReadonlySet<string>>> = {
-  img: new Set(["src", "alt", "width", "height"]),
-  td: new Set(["colspan", "rowspan"]),
-  th: new Set(["colspan", "rowspan"]),
-  col: new Set(["span"]),
-  colgroup: new Set(["span"]),
-  ol: new Set(["start", "reversed", "type"]),
-  li: new Set(["value"]),
-};
-const SVG_ATTRIBUTES: ReadonlySet<string> = new Set(
-  (
-    "viewbox preserveaspectratio xmlns width height x y x1 y1 x2 y2 cx cy r rx ry fx fy d points transform fill fill-opacity fill-rule stroke " +
-    "stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset opacity offset stop-color stop-opacity " +
-    "gradientunits gradienttransform spreadmethod clip-path clip-rule clippathunits mask maskunits maskcontentunits text-anchor dominant-baseline dx dy " +
-    "textlength lengthadjust font-family font-size font-weight font-style letter-spacing pathlength vector-effect"
-  ).split(" "),
-);
-/** The drawing's attributes that may name another part of the same drawing, `url(#glow)`, and nothing else. */
-export const LOOK_PAINT_ATTRIBUTES: ReadonlySet<string> = new Set(["fill", "stroke", "clip-path", "mask"]);
-
-/** Whether an attribute may stay. `element` and `name` in lower case. */
-export function lookAttributeAllowed(element: string, name: string): boolean {
-  if (GLOBAL_ATTRIBUTES.has(name) || /^(?:aria|data)-[a-z0-9-]+$/.test(name)) return true;
-  if (LOOK_SVG_ELEMENTS.has(element)) return SVG_ATTRIBUTES.has(name);
-  return HTML_ATTRIBUTES[element]?.has(name) ?? false;
-}
-
-/** `url(#glow)`, or no address at all. */
-export const lookPaintAllowed = (value: string): boolean => !/url|\\/i.test(value) || /^\s*url\(\s*["']?#[A-Za-z_][\w-]*["']?\s*\)\s*$/i.test(value);
+/** Which of the browser's three sorts an element is. The same name is another thing in each. */
+export type LookSpace = "html" | "svg" | "math";
+const ELEMENTS: Readonly<Record<LookSpace, ReadonlySet<string>>> = { html: LOOK_ELEMENTS, svg: LOOK_SVG_ELEMENTS, math: LOOK_MATH_ELEMENTS };
+/** Whether an element may stay, by its name in lower case. In HTML one may have a name of its own, `<lava-glow>`: it is a plain box. */
+export const lookElementAllowed = (space: LookSpace, name: string): boolean =>
+  ELEMENTS[space].has(name) || (space === "html" && /^[a-z][a-z0-9_]*-[a-z0-9_-]*$/.test(name));
 
 /** A picture or font as a look names it: `lava.png`. No folders, so it can only be one of the look's own. */
 export const LOOK_FILE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,58}\.(?:png|jpg|webp|gif|svg|ttf|otf|woff2)$/;
@@ -206,6 +214,7 @@ export const LOOK_KINDS = {
       amount: "How far it has got",
       target: "The target",
       left: "What is still to go",
+      reached: '"Goal reached", once it is; nothing before',
     },
     vars: { "--percent": "0 to 100, for the bar's width in CSS" },
     classes: { reached: "On the widget once the goal is reached" },
@@ -214,7 +223,13 @@ export const LOOK_KINDS = {
   counter: {
     texts: { name: "The counter's name", amount: "Its number" },
     vars: {},
-    classes: { new: "On the widget for a second after the number changes" },
+    classes: {
+      new: "On the widget for a second after the number changes",
+      "at-left": "On the widget when it is set to the left of its box",
+      "at-right": "And to the right",
+      "at-top": "And to the top",
+      "at-bottom": "And to the bottom",
+    },
     lists: {},
   },
   "latest-follower": {
@@ -235,13 +250,20 @@ export const LOOK_KINDS = {
     classes: {},
     lists: {
       message: {
-        texts: { name: "Who said it", message: "What they said, with emotes as pictures" },
+        texts: {
+          name: "Who said it",
+          message: "What they said, with emotes as pictures",
+          source: "The channel it came from, in Twitch's shared chat. Empty for your own",
+        },
         vars: { "--name-colour": "The viewer's own colour on Twitch" },
         classes: {
           mod: "On a moderator's message",
           vip: "On a VIP's message",
           sub: "On a subscriber's message",
           host: "On your own messages",
+          action: "On a message sent with /me",
+          other: "On a message from another channel, in Twitch's shared chat",
+          leaving: "On a message for the last 0.7 seconds, as it fades",
         },
       },
     },
@@ -264,6 +286,7 @@ export const LOOK_KINDS = {
     texts: { ...ALERT_LOOK_WORDS, ...ALERT_LOOK_VALUES },
     vars: {
       "--number": "The alert's number, for sums in CSS. 0 when it has none",
+      "--room": "The most room there is across, in px. 960 in HTML of your own",
       "--alert-length": "How long the whole alert is, in seconds: 6s",
       "--alert-in": "How long the way in takes, in seconds",
       "--alert-out": "How long the way out takes, in seconds",
@@ -282,8 +305,19 @@ export const LOOK_KINDS = {
       "tier-2": "Tier 2",
       "tier-3": "Tier 3",
       "variation-1": "On variation 1 of the alert. The others are .variation-2, .variation-3 and so on, and each keeps its number",
+      "counts-down": "When its words count the seconds down",
+      big: "When the animation shows it bigger than usual, in the middle of the screen",
+      small: "When the animation shows it small, in a corner",
+      "at-top": "When it hangs from its top edge, so it grows downwards",
+      "at-right": "When it is held at its right edge",
     },
-    lists: {},
+    lists: {
+      missed: {
+        texts: { amount: "How many of them", what: "What they are, such as followers or bits" },
+        vars: { "--from-middle": "How far this one is from the middle, in half columns, to bring them in one after another" },
+        classes: {},
+      },
+    },
   },
   "sound-alert": SOUND_ALERT_LOOK,
 } as const satisfies Record<string, LookKind>;
@@ -338,12 +372,22 @@ export const LOOK_STYLE_VARS = {
   "--ss-card-text": "The colour of words on the card",
   "--ss-size": "The text size: 1 is the usual one",
   "--ss-align": "Which side the words are on: left, center or right",
+  "--ss-side": "Which side of its box the card keeps to: left, center or right",
   "--ss-border": "The card's border: its width, style and colour",
   "--ss-corners": "How round the card's corners are",
   "--ss-shadow": "The card's shadow or glow",
   "--ss-text-shadow": "The words' own shadow, in a theme with no card behind them",
+  "--ss-main": "The colour of borders, bars and glows",
+  "--ss-card-opacity": "How see-through a picture behind the card is: 1 is solid",
+  "--ss-border-width": "The border's width",
+  "--ss-border-colour": "The border's colour",
+  "--ss-fill-top": "The card's colour at the top",
+  "--ss-fill-bottom": "The card's colour at the bottom",
 } as const;
 export type LookStyle = Record<keyof typeof LOOK_STYLE_VARS, string>;
+/** A setting only one theme has (theme-knobs.ts): `--ss-x-paint`. */
+export const isKnobVar = (name: string): boolean => /^--ss-x-[a-z][a-z0-9-]{0,23}$/.test(name);
+export const isLookStyleVar = (name: string): boolean => Object.hasOwn(LOOK_STYLE_VARS, name) || isKnobVar(name);
 
 // ---------------------------------------------------------------- between the overlay page and the frame
 
@@ -381,9 +425,30 @@ export interface LookValues {
 /**
  * A piece of a chat message: words, or one of Twitch's pictures with the words that stand for it. `picture` is only the
  * name its bytes come under (LookToFrame "picture"), never an address; the words show until they are in, and if they never
- * come. `after`: what follows the picture once it shows, a cheer's amount. `cover`: a track's.
+ * come. `after`: what follows the picture once it shows, a cheer's amount. `cover`: a track's. `role`: whose badge it is.
+ * `channel`: another channel's, at Twitch's own address, which only the overlay page itself may ask: a frame has its words.
  */
-export type LookPiece = string | { readonly text: string; readonly picture?: string; readonly after?: string; readonly badge?: true; readonly cover?: true };
+export type LookPiece =
+  | string
+  | {
+      readonly text: string;
+      readonly picture?: string;
+      readonly after?: string;
+      readonly badge?: true;
+      readonly role?: "host" | "mod" | "vip" | "sub";
+      readonly cover?: true;
+      readonly channel?: true;
+    };
+
+/**
+ * Words anybody may write any amount of, in a box of one size: where they are cut off, the look has `.tight` and the sizes
+ * they fit at. `words` and `beside` are values: the ones to fit, and the short ones by them. `leastPx`: no smaller than this.
+ */
+export interface LookFit {
+  readonly words: string;
+  readonly beside: string;
+  readonly leastPx: number;
+}
 
 /** A line of an item's own: a name, and the small words after it. */
 export interface LookLine {
@@ -410,11 +475,16 @@ export const LOOK_LEAVING_MS = 700;
 
 export interface LookState extends LookValues {
   readonly lists: LookLists;
-  readonly style: Readonly<Partial<LookStyle>>;
+  readonly style: Readonly<Partial<LookStyle>> & Readonly<Record<`--ss-x-${string}`, string>>;
   /** Which end of the box new items come in at: `data-newest` on the look's body. */
   readonly newest?: "top" | "bottom";
   /** Nothing is on show: the frame draws nothing, and nothing of what was there stays in it. */
   readonly away?: true;
+  /** Another card than the one before, which goes out as this one comes in. */
+  readonly came?: true;
+  readonly fit?: LookFit;
+  /** How long until it goes, for what has to have been read by then. Left out: not known. */
+  readonly staysMs?: number;
   /**
    * For what runs once from a start (the end credits): these go in as it starts, or as a look comes on in the middle of it,
    * and never while it runs. With another `run`, everything the look animates by its classes starts again.
@@ -454,6 +524,9 @@ export interface LookFont {
   readonly family: string;
   readonly bytes: ArrayBuffer;
   readonly weight?: string;
+  readonly style?: "normal" | "italic";
+  /** The letters this file holds, as CSS's unicode-range has them. */
+  readonly range?: string;
 }
 
 /** A `Blob`, which this package has no word for. */
@@ -461,6 +534,22 @@ export interface LookPictureBlob {
   readonly size: number;
   readonly type: string;
 }
+
+/** What slows a look down while it moves. `moves`: animating what the browser has to lay out or paint again. */
+export const LOOK_CAUSES = ["blur", "filter", "backdrop", "shadow", "moves"] as const;
+export type LookCause = (typeof LOOK_CAUSES)[number];
+/**
+ * How a look runs while everything in it moves: frames a second, and how many the same page has while it stands still.
+ * `cause`: only what was tried without, and it ran better: `on` is the largest it is on, as its CSS has it (".glow::after").
+ */
+export interface LookMoves {
+  readonly fps: number;
+  readonly still: number;
+  readonly cause?: { readonly what: LookCause; readonly on: string } | undefined;
+}
+export const LOOK_CAUSE_NAME = /^[\w.#:-]{1,60}$/;
+/** Whether it drops frames. */
+export const lookDrops = ({ fps, still }: Pick<LookMoves, "fps" | "still">): boolean => fps < still * LOOK_LIMITS.move.share;
 
 export type LookToFrame =
   | { readonly kind: "values"; readonly state: LookState }
@@ -479,6 +568,8 @@ export type LookToFrame =
   | { readonly kind: "count"; readonly id: number; readonly ms: number }
   /** S-O33's Checks: this many changes in a row, each laid out. From then on it also says what its box cuts off. */
   | { readonly kind: "try"; readonly changes: number }
+  /** How smoothly it moves: everything it animates starts over, once. */
+  | { readonly kind: "move" }
   /** An alert's look is laid out as this alert, in all three of its moments, where nobody sees it. */
   | { readonly kind: "try-as"; readonly id: number; readonly play: LookPlay }
   /** Whether it still answers, once all it was told before this has been laid out. */
@@ -488,6 +579,8 @@ export type LookFromFrame =
   | { readonly kind: "failed"; readonly why: "file" | "error"; readonly file?: string }
   | { readonly kind: "counted"; readonly id: number; readonly frames: number; readonly ms: number }
   | { readonly kind: "tried"; readonly msEach: number }
+  /** Null: it isn't being drawn, or was told something else meanwhile, so there is nothing to say. */
+  | { readonly kind: "moved"; readonly moves: LookMoves | null }
   /** After each change of values: how far it goes past the frame, in px. `blank`: an alert's shows nothing half-way through. */
   | { readonly kind: "cut"; readonly px: number; readonly blank?: boolean }
   /** `blank`: nobody would see the words of this alert. */

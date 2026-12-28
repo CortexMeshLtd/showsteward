@@ -8,6 +8,7 @@ import {
   type AlertsTried,
   type ArrivedLookInfo,
   type LeavingLook,
+  type LookMoves,
   type LookReport,
   type LookType,
   type OwnTheme,
@@ -19,7 +20,7 @@ import { spell, spelt, type IconName } from "@showsteward/ui";
 import { unseenRow } from "../alert-looks/alert-looks-format.js";
 import { bytesWords } from "../assets/assets-format.js";
 import { LOOK_KIND_WORDS } from "../overlays/look-routes.js";
-import { drawnAsAll, undrawnWords, unusedSettings, usesStyle, type LookSource } from "../overlays/looks-format.js";
+import { drawnAsAll, dropsRow, undrawnWords, unusedSettings, usesStyle, type LookSource } from "../overlays/looks-format.js";
 
 export const upperFirst = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 /** "for goal bars". What the file says it is for, when that is nothing known here. */
@@ -82,7 +83,7 @@ export interface Drawn {
   /** The picture has been drawn, and how quickly is known: it has been seen as it is. */
   readonly seen: boolean;
   /** Why it can't be kept, once it has been drawn or couldn't be. */
-  readonly cant: "slow" | "undrawn" | "stuck" | null;
+  readonly cant: "undrawn" | "stuck" | null;
   readonly row: InsideRow;
   /** The kinds of alert it doesn't show the words of. */
   readonly unseen: InsideRow | null;
@@ -90,10 +91,11 @@ export interface Drawn {
 
 /** How its picture is doing. Nothing is kept before it has been drawn, and HTML for alerts as every kind of alert. */
 export function drawnState(
-  drawn: { state: LookReport["state"]; why?: LookReport["why"]; file?: string; ms?: number; alerts?: AlertsTried } | null | undefined,
+  drawn: { state: LookReport["state"]; why?: LookReport["why"]; file?: string; ms?: number; moves?: LookMoves; alerts?: AlertsTried } | null | undefined,
   type: LookType | null = null,
 ): Drawn {
   const { changes, bestMs, mostMs } = LOOK_LIMITS.draw;
+  const back = "ShowSteward goes back to the built-in one if it slows your stream";
   const tested = `Tested with ${changes} changes in a row`;
   const failed = undrawnWords(drawn);
   const stuck = drawn?.state === "stuck" || Boolean(drawn?.alerts?.stuck);
@@ -106,13 +108,6 @@ export function drawnState(
     };
   if (failed) return { seen: false, cant: "undrawn", row: { tone: "bad", title: "It couldn't be drawn", text: failed }, unseen: null };
   const ms = drawn?.ms;
-  if (ms !== undefined && ms > mostMs)
-    return {
-      seen: false,
-      cant: "slow",
-      row: { tone: "bad", title: "Slow to draw", text: `${ms.toFixed(1)} ms a change on this PC, and over ${mostMs} ms can slow your stream` },
-      unseen: null,
-    };
   if (drawn?.state !== "shown" || ms === undefined)
     return { seen: false, cant: null, row: { tone: "wait", title: "Drawing it", text: "It can be kept once you have seen it" }, unseen: null };
   if (type === "alert" && !drawnAsAll(type, drawn))
@@ -122,13 +117,18 @@ export function drawnState(
       row: { tone: "wait", title: "Drawing it as every kind of alert", text: "It can be kept once that is done" },
       unseen: null,
     };
+  const drops = dropsRow(drawn.moves);
   return {
     seen: true,
     cant: null,
     row:
-      ms > bestMs
-        ? { tone: "warn", title: "A little slow to draw", text: `${tested}. ShowSteward goes back to the built-in one if it slows your stream` }
-        : { tone: "good", title: "Quick to draw", text: tested },
+      ms > mostMs
+        ? { tone: "warn", title: "Slow to draw", text: `${ms.toFixed(1)} ms a change on this PC. ${back}` }
+        : drops
+          ? { tone: "warn", title: drops.title, text: `${drops.text}. ${back}` }
+          : ms > bestMs
+            ? { tone: "warn", title: "A little slow to draw", text: `${tested}. ${back}` }
+            : { tone: "good", title: "Quick to draw", text: tested },
     unseen: unseenRow(drawn.alerts?.blank ?? []),
   };
 }
@@ -178,7 +178,7 @@ export type LookStanding =
 
 export function standing(look: Arrived, answer: LookAnswer | undefined): LookStanding {
   if (look.state === "newer") return "newer";
-  if (look.state === "problems" || answer === "slow" || answer === "undrawn" || answer === "stuck") return "bad";
+  if (look.state === "problems" || answer === "undrawn" || answer === "stuck") return "bad";
   return answer === "kept" ? "kept" : answer === "left" ? "left" : "ask";
 }
 
@@ -195,7 +195,6 @@ export function standingLine(look: Arrived, answer: LookAnswer | undefined, stay
     case "newer":
       return `${kind} · made by a newer ShowSteward`;
     case "bad":
-      if (answer === "slow") return `${kind} · slow to draw`;
       if (answer === "stuck") return `${kind} · it never finishes drawing`;
       if (answer === "undrawn") return `${kind} · it couldn't be drawn`;
       return `${kind} · ${look.errors === 1 ? "1 line isn't" : `${look.errors} lines aren't`} allowed in ${inWhat(look.type)}`;
@@ -235,12 +234,12 @@ export const leftOutText = (names: readonly string[]): string | undefined =>
 
 /** A theme as the preview is asked to draw in it. */
 export const lookTheme = (
-  theme: Pick<OwnTheme, "look" | "parts"> & { picture?: string | null; font?: { asset: string; family: string } | null },
+  theme: Pick<OwnTheme, "look" | "parts"> & Partial<Pick<OwnTheme, "knobs">> & { picture?: string | null; font?: { asset: string; family: string } | null },
 ): PlayerTheme => ({
   look: theme.look,
   accent: null,
   font: "theme",
-  own: { parts: theme.parts, picture: theme.picture ?? null, font: theme.font ?? null },
+  own: { parts: theme.parts, ...(theme.knobs ? { knobs: theme.knobs } : {}), picture: theme.picture ?? null, font: theme.font ?? null },
 });
 
 /** S-O51: "It says "rookwood" on line 8 of its HTML. Anyone you send the file to can read it." Null when it says no such thing. */

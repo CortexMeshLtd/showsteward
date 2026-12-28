@@ -66,22 +66,22 @@ function setup(widgets: PlacedWidget[]) {
     return { level: gain?.gain.at(context.currentTime), bus: gain?.connections[0] === audio.input("alerts") ? "alerts" : "?" };
   };
   const smallAlert = (): FakeElement | undefined => h.root("alert-animations").one("ss-sound-alert");
-  return { h, audio, context, media, route, smallAlert };
+  /** What is said of one, to be drawn: the small alert on show, unless it is another. */
+  const said = (element: FakeElement | undefined = smallAlert()) => h.drawn.of(element)?.now;
+  const widget = () => h.drawn.of(h.root("sounds"));
+  return { h, audio, context, media, route, smallAlert, said, widget };
 }
 
 describe("a sound from Sounds on the overlay page", () => {
   it("plays once, from its part, on the Alert sounds bus at its own volume, with its small alert in the Alerts element's corner", () => {
-    const { h, media, route, smallAlert } = setup(page());
+    const { h, media, route, smallAlert, said } = setup(page());
     h.emit(SOUNDS_FEED_EVENTS.play, play());
     expect(media()).toHaveLength(1);
     const [sound] = media();
     expect([sound!.tagName, sound!.src, sound!.currentTime, sound!.paused]).toEqual(["audio", "/assets/a1b2c3d4e5f6a7b8", 1.5, false]);
     expect(route(sound!)).toEqual({ level: 0.7, bus: "alerts" });
-    const line = smallAlert();
-    expect(line?.dataset.place).toBe("top-left");
-    expect(line?.find("ss-sound-alert__user").map((e) => e.textContent)).toEqual(["tin_can_tom"]);
-    expect(line?.find("ss-sound-alert__sound").map((e) => e.textContent)).toEqual(["#airhorn"]);
-    expect(line?.textContent).toBe("tin_can_tom played #airhorn");
+    expect(smallAlert()?.parent?.dataset.place).toBe("top-left");
+    expect(said()?.texts).toEqual({ name: "tin_can_tom", sound: "#airhorn", line: "tin_can_tom played #airhorn" });
     // Only the Alerts element shows it: the unseen stage has none.
     expect(h.root("alerts-sounds").one("ss-sound-alert")).toBeUndefined();
     expect(h.host.busy()).toBe(true);
@@ -118,7 +118,7 @@ describe("a sound from Sounds on the overlay page", () => {
   });
 
   it("shows a video in the Sounds widget on the element that plays its sound, with its name under it, and a stop ends all three together", () => {
-    const { h, media, route, smallAlert } = setup(page({ widget: {} }));
+    const { h, media, route, smallAlert, widget } = setup(page({ widget: {} }));
     h.emit(
       SOUNDS_FEED_EVENTS.play,
       play({
@@ -133,20 +133,17 @@ describe("a sound from Sounds on the overlay page", () => {
     expect(media().map((m) => m.tagName)).toEqual(["video"]);
     const [video] = media();
     expect(route(video!)).toEqual({ level: 0.7, bus: "alerts" });
-    const widget = h.root("sounds");
-    expect(widget.one("ss-sounds__picture")?.children).toContain(video);
-    expect(widget.one("ss-sounds__name")?.textContent).toBe("#bonk");
-    expect(widget.one("ss-sounds__by")?.textContent).toBe("mossy_owl");
-    expect(smallAlert()?.dataset.place).toBe("bottom-right");
+    expect(widget()?.slots.get("video")).toBe(video);
+    expect(widget()?.now).toMatchObject({ texts: { name: "#bonk", by: "mossy_owl", still: "" }, classes: ["framed"], vars: { "--length": 2 } });
+    expect(smallAlert()?.parent?.dataset.place).toBe("bottom-right");
     video!.dispatch("playing");
-    expect(widget.one("ss-sounds__bar")?.classList.contains("is-playing")).toBe(true);
-    expect(widget.one("ss-sounds__bar")?.styles.get("animation-duration")).toBe("2000ms");
+    expect(widget()?.now).toMatchObject({ classes: ["framed", "playing"], start: { vars: { "--at": 0 } } });
 
     h.emit(SOUNDS_FEED_EVENTS.stop, { id: "someone-else" });
     expect(video!.paused).toBe(false);
     h.emit(SOUNDS_FEED_EVENTS.stop, { id: "v1" });
     expect(video!.paused).toBe(true);
-    expect(widget.one("ss-sounds__card")).toBeUndefined();
+    expect([widget()?.now, widget()?.slots.size]).toEqual([null, 0]);
     expect(smallAlert()).toBeUndefined();
     expect(h.host.busy()).toBe(false);
     // Nothing of its own is left waiting: only the audio graph's rest after the last sound (idleSuspendMs).
@@ -163,22 +160,22 @@ describe("a sound from Sounds on the overlay page", () => {
   });
 
   it("still plays in a layout with no Alerts element, with no small alert, and a sound with no video leaves the widget empty", () => {
-    const { h, media } = setup(page({ alerts: false, widget: {} }));
+    const { h, media, widget } = setup(page({ alerts: false, widget: {} }));
     h.emit(SOUNDS_FEED_EVENTS.play, play());
     expect(media().map((m) => m.tagName)).toEqual(["audio"]);
     expect(h.doc.created.some((e) => e.classList.contains("ss-sound-alert"))).toBe(false);
-    expect(h.root("sounds").one("ss-sounds__card")).toBeUndefined();
+    expect(widget()?.now).toBeNull();
     expect(h.reports).toEqual([]);
   });
 
   it("carries on from where it was after a scene change (decision 61), its small alert for what is left of its time", () => {
-    const { h, media, smallAlert } = setup(page({ widget: {} }));
+    const { h, media, smallAlert, widget } = setup(page({ widget: {} }));
     h.emit(SOUNDS_FEED_EVENTS.play, play({ kind: "video", startAtMs: 1200 }));
     const [video] = media();
     expect(video!.currentTime).toBeCloseTo(2.7);
-    expect(h.root("sounds").one("ss-sounds__bar")?.styles.get("width")).toBe("60%");
+    expect(widget()?.now?.vars["--share"]).toBe(0.6);
     video!.dispatch("playing");
-    expect(h.root("sounds").one("ss-sounds__bar")?.styles.get("animation-delay")).toBe("-1200ms");
+    expect(widget()?.now?.start?.vars["--at"]).toBeCloseTo(1.2);
     h.timers.advance(800);
     expect(video!.paused).toBe(true);
     expect(smallAlert()).toBeDefined();
@@ -192,13 +189,13 @@ describe("a sound from Sounds on the overlay page", () => {
   });
 
   it("ends at its time when the file never plays, ends one still going when the next comes, and ignores a repeat of the same play", () => {
-    const { h, media, smallAlert } = setup(page());
+    const { h, media, said } = setup(page());
     h.emit(SOUNDS_FEED_EVENTS.play, play());
     h.emit(SOUNDS_FEED_EVENTS.play, play());
     expect(media()).toHaveLength(1);
     h.emit(SOUNDS_FEED_EVENTS.play, play({ id: "s2", name: "#bonk", alert: { user: "Rookwood", text: "Rookwood played #bonk", place: "top", showMs: 3000 } }));
     expect(media().map((m) => m.paused)).toEqual([true, false]);
-    expect(smallAlert()?.textContent).toBe("Rookwood played #bonk");
+    expect(said()?.texts.line).toBe("Rookwood played #bonk");
     expect(h.doc.created.filter((e) => e.classList.contains("ss-sound-alert") && e.parent)).toHaveLength(1);
     h.timers.advance(2000 + SOUNDS_GRACE_MS);
     expect(media()[1]!.paused).toBe(true);
@@ -209,13 +206,10 @@ describe("a sound from Sounds on the overlay page", () => {
   });
 
   it("follows the Sounds widget's settings at once, also while a video shows, and refuses ones it can't use", () => {
-    const { h, media } = setup(page({ widget: {} }));
-    const widget = h.root("sounds");
-    expect([widget.dataset.fit, widget.dataset.frame, widget.dataset.caption]).toEqual(["inside", "on", "on"]);
+    const { h, media, widget } = setup(page({ widget: {} }));
     h.emit(SOUNDS_FEED_EVENTS.play, play({ kind: "video" }));
     h.host.apply(page({ widget: { fit: "fill", frame: false, caption: false, look: "neon" } }));
-    expect([widget.dataset.fit, widget.dataset.frame, widget.dataset.caption, widget.dataset.look]).toEqual(["fill", "off", "off", "neon"]);
-    expect(widget.one("ss-sounds__picture")?.children).toContain(media()[0]);
+    expect([widget()?.now?.classes, widget()?.theme?.look, widget()?.slots.get("video")]).toEqual([["fill", "no-caption"], "neon", media()[0]]);
     h.host.apply(page({ widget: { fit: "stretch" } }));
     expect(h.reports.at(-1)).toMatch(/fit must be "inside" or "fill"/);
   });
@@ -224,22 +218,20 @@ describe("a sound from Sounds on the overlay page", () => {
     const widgets = page({ widget: { sample: { name: "#bonk", by: "mossy_owl" } } });
     const sample = { user: "mossy_owl", text: "mossy_owl played #bonk", name: "#bonk", place: "top-left" };
     widgets[0] = { ...widgets[0]!, props: { ...widgets[0]!.props, soundSample: sample } };
-    const { h, smallAlert } = setup(widgets);
-    const widget = h.root("sounds");
-    expect(widget.one("ss-sounds__sample")?.textContent).toBe("BONK!");
-    expect(widget.one("ss-sounds__by")?.textContent).toBe("mossy_owl");
-    expect([smallAlert()?.dataset.sample, smallAlert()?.textContent]).toEqual(["true", "mossy_owl played #bonk"]);
+    const { h, smallAlert, said, widget } = setup(widgets);
+    expect(widget()?.now?.texts).toEqual({ name: "#bonk", by: "mossy_owl", still: "BONK!" });
+    expect([smallAlert()?.dataset.sample, said()?.texts.line]).toEqual(["true", "mossy_owl played #bonk"]);
     h.emit(SOUNDS_FEED_EVENTS.play, play({ kind: "video" }));
-    expect(widget.one("ss-sounds__sample")).toBeUndefined();
+    expect(widget()?.now?.texts.still).toBe("");
     // The real one takes the made-up one's place, never beside it.
     expect(
       h
         .root("alert-animations")
         .find("ss-sound-alert")
-        .map((e) => e.textContent),
+        .map((e) => said(e)?.texts.line),
     ).toEqual(["tin_can_tom played #airhorn"]);
     h.emit(SOUNDS_FEED_EVENTS.stop, { id: "s1" });
-    expect(widget.one("ss-sounds__sample")).toBeDefined();
+    expect(widget()?.now?.texts.still).toBe("BONK!");
     expect(smallAlert()?.dataset.sample).toBe("true");
   });
 });

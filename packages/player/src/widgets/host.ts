@@ -16,10 +16,14 @@ import type { EventBus } from "../events/event-bus.js";
 import type { FrameLoop } from "../frames/frame-loop.js";
 import type { PlacedWidget, Placement } from "../layout/layout.js";
 import type { AlertCards } from "../looks/alert-cards.js";
+import { themeDrawn, type Draw, type Drawing } from "../looks/drawings.js";
 import type { LookNow } from "../looks/look-now.js";
+import { lookNow } from "../looks/values.js";
 import type { WidgetCover } from "../looks/looks.js";
 import type { TimerHandle, Timers } from "../ports.js";
 import { createSoundsBoard, type SoundsBoard } from "../sounds/board.js";
+import { themeKindOf } from "../themes/theme-html.js";
+import { sidedNow, themeOfWidget } from "./look.js";
 import type { WidgetRegistry } from "./registry.js";
 import type { RecentChatLine } from "./chat-history.js";
 import type { RawProps, WidgetContext, WidgetDefinition, WidgetInstance } from "./types.js";
@@ -29,8 +33,6 @@ export interface Surface {
   create(id: string, type: string): HTMLElement;
   place(element: HTMLElement, placement: Placement): void;
   remove(element: HTMLElement): void;
-  /** Draws one widget in a theme of its own, or (null) in the page's again. */
-  theme?(element: HTMLElement, theme: PlayerTheme | null): void;
   /** O-21: fades a container out, hides it at once, fades it in from there, or ends the fade. Without it layouts change at once. */
   fade?(element: HTMLElement, to: "out" | "hide" | "in" | "done", ms: number): void;
 }
@@ -59,6 +61,8 @@ export interface WidgetHostDeps {
   readonly report: (message: string) => void;
   /** problems() has changed other than by a report: a widget came back, or a missing one is no longer wanted. */
   readonly onRecovered?: () => void;
+  /** Draws what a widget says in the theme's HTML (decision 91, ../looks/drawings.ts). Left out: nothing is drawn, as in most tests. */
+  readonly draw?: Draw;
   /** Decision 72: what lays a look of the streamer's own over a widget. Without it, the built-in look always shows. */
   readonly cover?: (container: HTMLElement, lists: () => LookLists, shows?: () => LookNow | null) => WidgetCover;
 }
@@ -78,6 +82,8 @@ export interface WidgetHost {
   mounted(): string[];
   /** A widget has something on show or waiting (WidgetInstance.busy). */
   busy(): boolean;
+  /** The theme everything is drawn in, unless a widget has one of its own. */
+  theme(theme: PlayerTheme | null): void;
   /** Why each widget that should be on the page isn't, for as long as it isn't. */
   problems(): string[];
   /** Tries every widget that stopped after an error again now: the Core has started again. */
@@ -96,6 +102,10 @@ interface Live {
   placement: Placement;
   instance: WidgetInstance<unknown> | null;
   cover: WidgetCover | null;
+  /** Null for one that draws all of itself: the animation stage. */
+  drawing: Drawing | null;
+  /** The small things it draws itself (WidgetContext.draw). */
+  readonly drawings: Set<Drawing>;
   propsKey: string;
   gone: boolean;
 }
@@ -161,6 +171,8 @@ export function createWidgetHost(deps: WidgetHostDeps): WidgetHost {
     for (const cleanup of live.cleanups) cleanup();
     live.cleanups.clear();
     live.cover?.remove();
+    live.drawing?.remove();
+    for (const drawing of live.drawings) drawing.remove();
     surface.remove(live.element);
   };
 
@@ -289,7 +301,26 @@ export function createWidgetHost(deps: WidgetHostDeps): WidgetHost {
         placeAll();
       });
     },
-    listsChanged: () => live.cover?.changed(),
+    listsChanged() {
+      say(live);
+      live.cover?.changed();
+    },
+    theme: () => themeDrawn(themeOfWidget(live.widget, pageTheme)),
+    slot: (name, element) => live.drawing?.slot(name, element),
+    playerTheme: () => themeOfWidget(live.widget, pageTheme),
+    draw(container, kind) {
+      if (live.gone || !deps.draw) return null;
+      const drawing = deps.draw(container, kind);
+      drawing.theme(themeOfWidget(live.widget, pageTheme));
+      live.drawings.add(drawing);
+      return {
+        ...drawing,
+        remove() {
+          live.drawings.delete(drawing);
+          drawing.remove();
+        },
+      };
+    },
     cards: services.cards ?? null,
     report,
     fail: (error) => isolate(live, error),
@@ -303,8 +334,29 @@ export function createWidgetHost(deps: WidgetHostDeps): WidgetHost {
     }
   };
 
+  let pageTheme: PlayerTheme | null = null;
+  const listsOf = (live: Live) => (): LookLists => live.instance?.lists?.() ?? {};
+  /** Draws what a widget says now. */
+  const say = (live: Live): void => {
+    if (live.gone || !live.drawing || !live.instance) return;
+    const { instance, drawing, widget } = live;
+    guard(live, () =>
+      drawing.say(sidedNow(instance.shows ? instance.shows() : lookNow(live.type, widget.props, services.timers.now()), widget), listsOf(live)),
+    )();
+  };
+  /** The same, in the theme it has by now. */
+  const draw = (live: Live): void => {
+    if (live.gone) return;
+    const theme = themeOfWidget(live.widget, pageTheme);
+    live.drawing?.theme(theme);
+    for (const drawing of live.drawings) drawing.theme(theme);
+    guard(live, () => live.instance?.themed?.())();
+    say(live);
+  };
+
   /** Over a widget that is there, so that one shows whenever the look can't. */
   const cover = (live: Live) => {
+    draw(live);
     if (live.gone) return;
     const shows = live.instance?.shows && (() => live.instance?.shows?.() ?? null);
     if (live.widget.lookFrame) live.cover ??= deps.cover?.(live.element, () => live.instance?.lists?.() ?? {}, shows) ?? null;
@@ -327,12 +379,15 @@ export function createWidgetHost(deps: WidgetHostDeps): WidgetHost {
       placement: w.placement,
       instance: null,
       cover: null,
+      drawing: null,
+      drawings: new Set(),
       propsKey: keyOf(w.props),
       gone: false,
     };
     lives.set(w.id, live);
-    if (w.theme) surface.theme?.(element, w.theme);
     place(live);
+    const kind = themeKindOf(w.type);
+    if (deps.draw && kind) live.drawing = deps.draw(element, kind);
     guard(live, () => {
       live.instance = definition.mount(contextFor(live), props.value);
     })();
@@ -389,7 +444,6 @@ export function createWidgetHost(deps: WidgetHostDeps): WidgetHost {
         continue;
       }
       const moved = !samePlace(live.placement, w.placement);
-      if (w.theme !== live.widget.theme) surface.theme?.(live.element, w.theme ?? null);
       live.placement = w.placement;
       place(live);
       if (moved) guard(live, () => live.instance?.moved?.())();
@@ -466,6 +520,11 @@ export function createWidgetHost(deps: WidgetHostDeps): WidgetHost {
     clear() {
       endTurn();
       applyNow([]);
+    },
+    theme(theme) {
+      if (theme === pageTheme || (theme && pageTheme && JSON.stringify(theme) === JSON.stringify(pageTheme))) return;
+      pageTheme = theme;
+      for (const live of lives.values()) draw(live);
     },
     mounted: () => [...lives.keys()],
     busy: () =>

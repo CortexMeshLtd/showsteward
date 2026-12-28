@@ -67,7 +67,7 @@ import { changeProblem, onLeftOut, overlayLayoutArea, parseOverlaySettings, type
 import { CHAT_REMOVAL_EVENTS, clearedUserId, deletedMessageId, toChatLine } from "./chat.js";
 import { OverlayError } from "./errors.js";
 import { WIDGET_EVENTS } from "./feed-events.js";
-import { everyLayout, groupOfLayout, inGroup } from "./groups.js";
+import { everyLayout, groupInUse, groupOfLayout, inGroup, swapTo } from "./groups.js";
 import { hasStage, layoutForScene, layoutOf, inStepWith, playerStateOf, replaceWidget, sharedId, withWidgets, type ObsSceneRef } from "./layouts.js";
 import { numberOf } from "./numbers.js";
 import { createSoundAction, type SoundActionParams } from "./sound.js";
@@ -219,6 +219,13 @@ export interface Overlay {
   /** What hides the whole overlay now; null when nothing does. */
   hiddenBy(): "panic" | "rule" | null;
   /**
+   * The layout open in the editor plays on its own page (decision 90), of a group that isn't in use too, whose page is
+   * otherwise empty or another layout's. Null: every page is as usual again. Never saved.
+   */
+  setDemo(layout: string | null): void;
+  /** The pages that layout is on now: its own, and the old single one when that shows it. */
+  demoPages(): string[];
+  /**
    * What each widget shows now, for the decks' keys (the Remote API's state feed): every layout, the one that
    * decides which way "switch" goes first, and for each widget the layouts it shows in and is hidden in.
    */
@@ -303,6 +310,7 @@ export function createOverlay(deps: OverlayDeps): Overlay {
     schedule: deps.schedule ?? systemSchedule,
   });
   let panicHidden = false;
+  let demoLayout: string | null = null;
   const hiddenBy = (): "panic" | "rule" | null => (panicHidden ? "panic" : shows.hidden() ? "rule" : null);
   /** What a page showing this layout is sent; null: an empty one. */
   const stateFor = (layout: string | null): PlayerState => {
@@ -310,7 +318,8 @@ export function createOverlay(deps: OverlayDeps): Overlay {
       const { canvas, audio } = shown();
       return { layout: { id: NO_LAYOUT, canvas, widgets: [] }, ...(audio ? { audio } : {}), ...(hiddenBy() ? { hidden: true } : {}) };
     }
-    const state = playerStateOf(shown(), layout);
+    const saved = shown();
+    const state = playerStateOf(swapTo(saved, groupOfLayout(saved, layout) ?? groupInUse(saved)), layout);
     const widgets = shows.widgetsOf(state.layout.id ?? "", state.layout.widgets);
     return { ...state, layout: { ...state.layout, widgets }, ...(hiddenBy() ? { hidden: true } : {}) };
   };
@@ -324,6 +333,8 @@ export function createOverlay(deps: OverlayDeps): Overlay {
     const pages = new Map<number, string | null>(state.layouts.map((l) => [numberOf(l), l.id]));
     for (const l of everyLayout(state)) if (!pages.has(numberOf(l))) pages.set(numberOf(l), null);
     for (const n of retired) if (!pages.has(n)) pages.set(n, blank.includes(n) ? null : state.defaultLayout);
+    const demo = everyLayout(state).find((l) => l.id === demoLayout);
+    if (demo) pages.set(numberOf(demo), demo.id);
     return [...pages].map(([number, layout]) => ({ name: layoutOverlayName(number), layout }));
   };
   /** The page name of a layout's own address, in any group. */
@@ -806,6 +817,15 @@ export function createOverlay(deps: OverlayDeps): Overlay {
     turnWhole: shows.turnWhole,
     hidden: shows.hidden,
     hiddenBy,
+    setDemo(layout) {
+      demoLayout = layout;
+      if (started) publishAll();
+    },
+    demoPages() {
+      if (demoLayout === null) return [];
+      const page = pageOf(demoLayout);
+      return [...(page ? [page] : []), ...(!shown().perLayout && showing() === demoLayout ? [name] : [])];
+    },
     shownNow() {
       const state = shown();
       const first = [showing(), state.defaultLayout];

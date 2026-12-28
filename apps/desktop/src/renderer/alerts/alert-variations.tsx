@@ -13,10 +13,11 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import type { Alert, AmountBasis, LookSummary } from "@showsteward/protocol";
-import { ArtThumb, Banner, Button, EditorFooter, Icon, MenuButton, PageHeader, useToaster } from "@showsteward/ui";
+import { Banner, Button, EditorFooter, Icon, MenuButton, PageHeader, useToaster } from "@showsteward/ui";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
 import { VariationLook } from "../alert-looks/variation-look.js";
+import { AlertArt } from "./alert-art.js";
 import { AnimationPicker } from "./alert-picker.js";
 import { useLeaveGuard } from "../shell/leave-guard.js";
 import { studioCrumbs } from "../studio/studio-routes.js";
@@ -26,7 +27,6 @@ import { openInStudio } from "./edit-in-studio.js";
 import {
   amountShown,
   amountText,
-  artTone,
   catchesEverything,
   moved,
   newVariation,
@@ -450,7 +450,7 @@ function VariationsForm({
             </>
           )}
         </div>
-        <ArtThumb icon={option?.forAlert === null ? "sparkle" : info.icon} tone={artTone(option, alert.type)} />
+        <AlertArt animation={option} alert={alert.type} icon={option?.forAlert === null ? "sparkle" : info.icon} />
         <div className="grow">
           <div className="t">{option?.name ?? missingAnimation(d.animation).name}</div>
           <div className="s">
@@ -538,7 +538,7 @@ function VariationsForm({
                   </span>
                   <span className="n" />
                   <div className="small muted alerts-var-range">Anything else</div>
-                  <ArtThumb icon={info.icon} tone={artTone(mainOption, alert.type)} faded />
+                  <AlertArt animation={mainOption} alert={alert.type} icon={info.icon} faded />
                   <div className="grow">
                     <div className="t muted">{`The main ${label} alert`}</div>
                     <div className="s">{mainOption?.name ?? missingAnimation(alert.animation).name}</div>

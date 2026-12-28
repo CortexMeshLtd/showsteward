@@ -50,6 +50,31 @@ describe("where alerts enter from (S-O03)", () => {
     expect(shown()[0]?.dataset.enter).toBeUndefined();
   });
 
+  it("one that was ending as the scene changed is left out, so the next plays", async () => {
+    const { play, shown } = setup({ lane: "alerts" });
+    play("a", { startAtMs: 60_000 });
+    play("b");
+    await settle();
+    expect(shown().map((e) => e.dataset.play)).toEqual(["b"]);
+  });
+
+  it.each([
+    ["at its own length", null, 1500],
+    ["held for longer, where its animation is over by itself", 20_000, 12_000],
+    ["held for longer, on its way out", 20_000, 19_800],
+    ["shorter than its animation", 3000, 2800],
+  ])("one carried on %s ends when it would have, and the next plays then", async (_what, durationMs, startAtMs) => {
+    const { h, play, shown } = setup({ lane: "alerts" });
+    play("a", { startAtMs, ...(durationMs === null ? {} : { durationMs }) });
+    play("b");
+    await settle();
+    const left = (durationMs ?? builtInLibrary().get("marquee-follow")!.durationMs) - startAtMs;
+    h.timers.advance(left - 60);
+    expect(shown().map((e) => e.dataset.play)).toEqual(["a"]);
+    h.timers.advance(120);
+    expect(shown().map((e) => e.dataset.play)).toEqual(["b"]);
+  });
+
   it("follows a change of setting for the next alert", async () => {
     const { h, play, shown } = setup({ lane: "alerts", entrance: "left" });
     h.place("alerts", "animation-stage", { lane: "alerts", entrance: "top" });

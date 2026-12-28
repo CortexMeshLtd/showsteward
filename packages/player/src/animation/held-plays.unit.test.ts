@@ -125,7 +125,7 @@ describe("new words for a play the page has (O-23)", () => {
     words("b");
     words("gone");
     expect(seen()).not.toContain("Rook_1");
-    expect(h.root("alerts").one("ss-anim-tag__name")?.textContent).toBe("A viewer");
+    expect(h.drawn.of(h.root("alerts").one("ss-anim-tag"))?.now?.texts.name).toBe("A viewer");
     h.emit(ANIMATION_FEED_EVENTS.stop, { id: "a" });
     expect(seen()).toContain("A viewer");
     expect(seen()).not.toContain("Rook_2");

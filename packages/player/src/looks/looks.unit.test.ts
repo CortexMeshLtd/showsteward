@@ -1,6 +1,7 @@
 import { LOOK_PREVIEW_OVERLAY, type LookFrame, type LookReport, type LookState, type PlayerStateWidget } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { createPlayer, defaultRegistry } from "../player.js";
+import { fakeDraw } from "../testing/drawn.js";
 import { fakeDomSurface } from "../testing/fake-dom.js";
 import { fakeFrames, fakeTimers } from "../testing/fakes.js";
 import type { LookFrames, LookMeasured, OpenLookHandlers } from "./looks.js";
@@ -28,6 +29,7 @@ interface FakeLook extends OpenLookHandlers {
 function page(overlay?: string) {
   const timers = fakeTimers(10_000);
   const surface = fakeDomSurface();
+  const drawn = fakeDraw();
   const frames: FakeLook[] = [];
   let fps = () => 60;
   const looks: LookFrames = {
@@ -43,7 +45,7 @@ function page(overlay?: string) {
         close: () => ((own.closed = true), (own.on = false)),
       };
     },
-    style: (_container, own, trial) => ({ "--ss-size": String(trial?.size ?? own.size ?? 1), "--ss-align": own.align }),
+    style: (_theme, own, trial) => ({ "--ss-size": String(trial?.size ?? own.size ?? 1), "--ss-align": own.align }),
     countPage: (ms, done) => void timers.set(() => done({ frames: fps(), ms }), ms),
     visible: () => true,
   };
@@ -54,12 +56,14 @@ function page(overlay?: string) {
     stage: { show: () => undefined },
     registry: defaultRegistry(),
     looks,
+    draw: drawn.draw,
     ...(overlay ? { feed: { url: "", overlay, openSocket: () => ({ send: () => undefined, close: () => undefined }) } } : {}),
   });
   return {
     timers,
     frames,
-    surface,
+    /** What the theme draws of a widget. */
+    themed: (id: string) => drawn.of(surface.element(id))?.now?.texts.amount,
     player,
     last: () => frames.at(-1)!,
     fps: (next: () => number) => (fps = next),
@@ -83,7 +87,7 @@ describe("widgets' own looks on the page", () => {
       { texts: { name: "Deaths", amount: "4" }, vars: {}, classes: [], pulse: [], lists: {}, style: { "--ss-size": "2", "--ss-align": "left" } },
       { texts: { name: "Deaths", amount: "5" }, vars: {}, classes: [], pulse: ["new"], lists: {}, style: { "--ss-size": "2", "--ss-align": "left" } },
     ]);
-    expect(p.surface.element("deaths")!.one("ss-counter__value")!.textContent).toBe("5");
+    expect(p.themed("deaths")).toBe("5");
     // The counter was removed: nothing to say, so what the built-in one shows is right, which is nothing.
     p.show(counter(null, look("neon")));
     expect(frame.on).toBe(false);
@@ -126,7 +130,7 @@ describe("widgets' own looks on the page", () => {
     p.show(counter(4, look("neon", { turn: 1 })));
     expect([p.frames.length, p.reports()![0]!.state]).toEqual([6, "loading"]);
     // The built-in one was there all along.
-    expect(p.surface.element("deaths")!.one("ss-counter__value")!.textContent).toBe("4");
+    expect(p.themed("deaths")).toBe("4");
   });
 
   it("stops one that slows the page, in every widget that has it, until it is changed or asked for again", () => {
@@ -226,8 +230,10 @@ describe("what a look is told", () => {
     expect(lookNow("latest-donation", { name: "Dee", amount: "£5.00" })).toMatchObject({ texts: { label: "Latest donation", name: "Dee", amount: "£5.00" } });
   });
 
-  it("leaves it to the built-in look when there is nothing to say, or no goal is set", () => {
-    for (const raw of [{ target: 5, hidden: true }, { target: 1, noTarget: true }, {}]) expect(lookNow("goal", raw)).toBeNull();
+  it("leaves it to the built-in look when there is nothing to say, and says when no goal is set", () => {
+    for (const raw of [{ target: 5, hidden: true }, {}]) expect(lookNow("goal", raw)).toBeNull();
+    // Only the theme has a way to draw that: HTML of the streamer's own never hears of it.
+    expect(lookNow("goal", { target: 1, noTarget: true })).toMatchObject({ onlyTheme: true, classes: ["no-goal"], texts: { target: "", left: "" } });
     expect([lookNow("counter", {}), lookNow("latest-follower", {}), lookNow("text", {})]).toEqual([null, null, null]);
   });
 });

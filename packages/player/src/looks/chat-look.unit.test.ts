@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createPlayer, defaultRegistry } from "../player.js";
 import { fakeDomSurface } from "../testing/fake-dom.js";
 import { fakeFrames, fakeTimers } from "../testing/fakes.js";
+import type { Draw } from "./drawings.js";
 import { CHAT_FADE_OUT_MS } from "../widgets/chat.js";
 import { WIDGET_EVENTS } from "../widgets/feed-events.js";
 import type { LookFrames, OpenLookHandlers } from "./looks.js";
@@ -26,11 +27,20 @@ function page(props: Record<string, unknown> = {}) {
         close: () => ((own.closed = true), (own.on = false)),
       };
     },
-    style: (_container, own) => ({ "--ss-size": String(own.size ?? 1), "--ss-align": own.align }),
+    style: (_theme, own) => ({ "--ss-size": String(own.size ?? 1), "--ss-align": own.align }),
     countPage: () => undefined,
     visible: () => true,
   };
-  const player = createPlayer({ timers, frames: fakeFrames(), surface, stage: { show: () => undefined }, registry: defaultRegistry(), looks });
+  /** What the theme's own HTML is told. */
+  let themes: readonly LookItem[] = [];
+  const draw: Draw = () => ({
+    theme: () => undefined,
+    say: (_now, lists) => void (themes = lists?.().message ?? []),
+    slot: () => undefined,
+    play: () => undefined,
+    remove: () => undefined,
+  });
+  const player = createPlayer({ timers, frames: fakeFrames(), surface, stage: { show: () => undefined }, registry: defaultRegistry(), looks, draw });
   let seq = 0;
   const emit = (type: string, payload: unknown) => player.emit({ id: `e${++seq}`, type, timestamp: timers.now(), source: "overlay", payload });
   const place = (
@@ -51,17 +61,12 @@ function page(props: Record<string, unknown> = {}) {
     say,
     items,
     texts: () => items().map((i) => i.texts.message),
-    /** What the built-in chat has, by the same words. */
-    builtIn: () =>
-      surface
-        .element("chat")!
-        .find("ss-chat__line")
-        .map((l) => l.one("ss-chat__text")!.textContent),
+    theme: () => themes.map((i) => i.texts.message),
   };
 }
 
 describe("a chat look", () => {
-  it("is told exactly the messages the built-in chat shows, by the widget's own settings", () => {
+  it("is told exactly the messages the theme's chat is, by the widget's own settings", () => {
     const p = page({ maxLines: 3, fadeAfterSeconds: 0, hiddenNames: ["StreamBot"], fontSize: 48, align: "right" });
     p.say("0");
     p.place();
@@ -75,7 +80,7 @@ describe("a chat look", () => {
     expect(p.frames[0]!.sent.at(-1)).toMatchObject({ newest: "bottom", style: { "--ss-size": "1.5", "--ss-align": "right" }, texts: {}, vars: {} });
     p.place({ maxLines: 2, fadeAfterSeconds: 0, newest: "top" });
     expect([p.texts(), p.frames[0]!.sent.at(-1)!.newest]).toEqual([["line 5", "line 4"], "top"]);
-    expect(p.texts()).toEqual(p.builtIn());
+    expect(p.theme()).toEqual(p.texts());
     expect(p.frames).toHaveLength(1);
   });
 
@@ -91,7 +96,7 @@ describe("a chat look", () => {
     expect(p.texts()).toEqual(["line 2", "line 4"]);
     p.emit(WIDGET_EVENTS.chatChange, { id: "2", userId: "u-2", name: "A viewer", badges: [], action: false, fragments: [{ text: "what the ****" }] });
     const [changed, same] = p.items();
-    expect([changed!.key, changed!.texts]).toEqual([before[1]!.key, { name: "A viewer", message: "what the ****" }]);
+    expect([changed!.key, changed!.texts]).toEqual([before[1]!.key, { name: "A viewer", message: "what the ****", source: "" }]);
     expect(changed!.turn).not.toBe(before[1]!.turn);
     expect(same).toEqual(before[3]);
     p.emit(WIDGET_EVENTS.chatClear, {});
@@ -99,7 +104,7 @@ describe("a chat look", () => {
     expect(JSON.stringify(p.frames[0]!.sent)).not.toMatch(/troll|u-2/);
   });
 
-  it("is told when a message's time is up, and has it for as long as the built-in chat does", () => {
+  it("is told when a message's time is up, and has it until it has faded", () => {
     const p = page({ fadeAfterSeconds: 3 });
     p.place();
     p.frames[0]!.ready();
@@ -110,7 +115,7 @@ describe("a chat look", () => {
     expect(p.items()).toEqual([]);
   });
 
-  it("gives way to the built-in chat and takes over again with every message still there once", () => {
+  it("gives way to the theme's chat and takes over again with every message still there once", () => {
     const p = page({ fadeAfterSeconds: 0 });
     p.place();
     p.frames[0]!.ready();
@@ -119,7 +124,7 @@ describe("a chat look", () => {
     p.frames[0]!.failed("error");
     p.say("3");
     p.emit(WIDGET_EVENTS.chatDelete, { id: "1" });
-    expect(p.builtIn()).toEqual(["line 2", "line 3"]);
+    expect(p.theme()).toEqual(["line 2", "line 3"]);
     p.timers.advance(5_000);
     expect(p.frames).toHaveLength(2);
     expect(p.texts()).toEqual(["line 2", "line 3"]);
@@ -146,13 +151,13 @@ describe("a chat look", () => {
       {
         key: expect.any(String) as string,
         turn: expect.any(Number) as number,
-        texts: { name: "<b>Pixel</b>", message: "hi KappaCheer100 {name}" },
+        texts: { name: "<b>Pixel</b>", message: "hi KappaCheer100 {name}", source: "" },
         pieces: {
           name: [
-            { text: "Host", badge: true },
-            { text: "Mod", badge: true, picture: "/chat-pictures/b.2101.moderator.1" },
-            { text: "VIP", badge: true },
-            { text: "Sub", badge: true },
+            { text: "Host", badge: true, role: "host" },
+            { text: "Mod", badge: true, role: "mod", picture: "/chat-pictures/b.2101.moderator.1" },
+            { text: "VIP", badge: true, role: "vip" },
+            { text: "Sub", badge: true, role: "sub" },
             "<b>Pixel</b>",
           ],
           message: [

@@ -114,30 +114,39 @@ async function show(html: string, name = "theme.showsteward.html"): Promise<stri
   return file;
 }
 const text = (selector: string) => page.locator(selector).first().innerText();
-const look = (selector: string, name: string) =>
-  page.evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).getPropertyValue(${JSON.stringify(name)})`);
+/** What the theme's own widget in this place is drawn with. */
+const drawnWith = (place: string, name: string): Promise<string> =>
+  page.evaluate<string>(
+    `getComputedStyle(document.querySelector(${JSON.stringify(`${place} .ss-drawn`)}).shadowRoot.querySelector("html")).getPropertyValue(${JSON.stringify(name)})`,
+  );
 
 describe("an exported theme page", () => {
   it("draws the theme in its block and asks nothing of the network", async () => {
-    const parts: OwnThemeParts = { ...PARTS, alerts: { ...PARTS.alerts, fill: "picture", font: "own", text: "#102030", borderWidth: 7 } };
+    const parts: OwnThemeParts = {
+      ...PARTS,
+      alerts: { ...PARTS.alerts, fill: "picture", font: "own", text: "#102030", borderWidth: 7 },
+      chat: { ...PARTS.chat, font: "kanit" },
+    };
     const file = await show(htmlOf("Midnight Arcade", { parts, files: true }));
     expect(await page.title()).toBe("Midnight Arcade: a ShowSteward theme");
     await page.getByRole("button", { name: "Follower" }).click();
-    expect(await look("#ov-alert .ttl", "color")).toBe("rgb(16, 32, 48)");
-    expect(await look("#ov-alert .part", "--bw")).toBe("7");
-    expect(await look("#ov-alert .part", "--bg")).toContain('url("blob:');
+    await expect.poll(() => page.locator("#ov-alert body").textContent()).toContain("mossy_owl");
+    expect(await drawnWith("#ov-alert", "--ss-card-text")).toBe("#102030");
+    expect(await drawnWith("#ov-alert", "--ss-border-width")).toBe("7px");
+    expect(await drawnWith("#ov-alert", "--ss-card")).toContain('url("blob:');
     expect(await text(".s1 p")).toContain("BlockyCraft");
     expect(await text("#from")).toBe("Made from Neon");
-    // The theme's own font and the page's two, all from inside the file.
-    expect(await page.evaluate(`[...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family).sort().join()`)).toBe(
-      "page-bungee,page-nunito,theme-own",
+    expect(await text(".s2 p")).toContain("Kanit");
+    // The theme's own font and the ones of ShowSteward's it uses, and no others, all from inside the file.
+    expect(await page.evaluate(`[...new Set([...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family))].sort().join()`)).toBe(
+      "ss-builtin-bungee,ss-builtin-kanit,ss-builtin-nunito,ss-font-own",
     );
     // Change a line in the file, and the page is drawn from what it says now: there is no second copy of the values.
     await writeFile(file, (await readFile(file, "utf8")).replace("text: #102030", "text: #a0b0c0"));
     await page.reload();
     await page.locator("html[data-ready]").waitFor();
     await page.getByRole("button", { name: "Follower" }).click();
-    expect(await look("#ov-alert .ttl", "color")).toBe("rgb(160, 176, 192)");
+    expect(await drawnWith("#ov-alert", "--ss-card-text")).toBe("#a0b0c0");
     // Everything on the page still works.
     for (const name of ["Raid", "Jump!", "Change the game's scene", "Pause", "Put them all back"]) await page.getByRole("button", { name }).click();
     expect(asked.filter((url) => !url.startsWith("blob:"))).toEqual([pathToFileURL(file).href, pathToFileURL(file).href]);
@@ -155,7 +164,7 @@ describe("an exported theme page", () => {
     expect(await text("#ed-said")).toBe("It works. Save a copy to keep it.");
     await page.getByLabel("Your name in lights").fill("<img src=x onerror=ran=1>");
     await page.getByLabel("Your name in lights").blur();
-    expect(await page.locator("main img, header img, #from b").count()).toBe(0);
+    expect(await page.locator("img[onerror], img[src=x], #from b").count()).toBe(0);
     // Somebody's own script put in the file by hand has no hash in the page's policy: the browser refuses it.
     expect(broken).toEqual([]);
     await show(htmlOf("Midnight Arcade").replace("</body>", `<script>ran=1</script><img src="https://example.com/x.png" onerror="ran=1"></body>`));
@@ -223,7 +232,7 @@ describe("an exported theme page", () => {
       await page.waitForTimeout(400);
       expect(await page.evaluate(canvas)).toBe(before);
       expect(await page.evaluate(moving)).toBe(0);
-      expect(await text("#ov-alert .ttl")).not.toBe("");
+      expect(await page.locator("#ov-alert body").isVisible()).toBe(true);
     };
     await open({ reducedMotion: "reduce" });
     const file = await show(htmlOf("Midnight Arcade"));
@@ -273,7 +282,7 @@ describe("widget looks on an exported theme page", () => {
   const inFrame = (nth: number, words: string) =>
     page.evaluate(`(() => { const d = document.querySelectorAll(".lk iframe")[${nth}].contentDocument; return (${words}); })()`);
 
-  it("draws each in place of the built-in one and as a sticker, with its own picture and font, and keeps its values up to date", async () => {
+  it("draws each in place of the theme's own and as a sticker, with its own picture and font, and keeps its values up to date", async () => {
     const looks = [
       {
         ...METER,
@@ -285,8 +294,8 @@ describe("widget looks on an exported theme page", () => {
       POSTER,
     ];
     const file = await show(htmlOf("Photocopy Punk", { looks }));
-    expect(await page.locator("#ov-goal .part").isHidden()).toBe(true);
-    expect(await page.locator("#ov-goal .lk, #ov-more .lk").count()).toBe(2);
+    expect(await page.locator("#ov-goal .ss-drawn").isHidden()).toBe(true);
+    expect(await page.locator("#ov-goal iframe, #ov-more iframe").count()).toBe(2);
     expect(await page.locator(".spot.look h3").allInnerTexts()).toEqual(["Redstone meter", "Wanted poster"]);
     expect(await page.locator(".spot.look p").allInnerTexts()).toEqual(["HTML and CSS for goal bars", "HTML and CSS for the latest follower"]);
     // Its CSS, its style on one element, its picture and its font all count, under a policy that lets nobody add any.
@@ -306,7 +315,7 @@ describe("widget looks on an exported theme page", () => {
 
   it("is changed in the box, says a mistake as Import does, and saves a copy Import takes", async () => {
     await show(htmlOf("Photocopy Punk", { looks: [METER, POSTER].map((l) => ({ ...l, html: l.html.replace("{name}", "{nmae}") })) }));
-    // Opened with a mistake in each: the built-in one is drawn, and the first four lines are listed.
+    // Opened with a mistake in each: the theme's own is drawn, and the first four lines are listed.
     const said = async (file: string) => {
       const read = await readThemePage(file);
       if (!read.ok) throw new Error(read.reason);
@@ -316,7 +325,7 @@ describe("widget looks on an exported theme page", () => {
     expect(wanted.length).toBeGreaterThan(1);
     expect(await page.locator("#oops li").allInnerTexts()).toEqual(wanted.slice(0, 4));
     expect(await text("#oops")).toContain("ShowSteward can still add the rest of the theme");
-    expect(await page.locator("#ov-goal .part").isVisible()).toBe(true);
+    expect(await page.locator("#ov-goal .ss-drawn").isVisible()).toBe(true);
     expect(await page.locator(".spot.look p").first().innerText()).toBe("It has a line to put right");
 
     const file = await show(
@@ -361,8 +370,8 @@ describe("widget looks on an exported theme page", () => {
       files: [],
     };
     const file = await show(htmlOf("Photocopy Punk", { looks: [chat] }));
-    expect(await page.locator("#ov-chat .part").first().isHidden()).toBe(true);
-    expect(await page.locator("#ov-chat-look .lk").count()).toBe(1);
+    expect(await page.locator("#ov-chat .ss-drawn").isHidden()).toBe(true);
+    expect(await page.locator("#ov-chat iframe").count()).toBe(1);
     expect(await page.locator(".spot.look p").allInnerTexts()).toEqual(["HTML and CSS for chat"]);
     const said = (nth: number) => inFrame(nth, `[...d.querySelectorAll(".line")].map((l) => l.textContent)`) as Promise<string[]>;
     expect((await said(0)).length).toBeGreaterThan(2);
@@ -398,7 +407,7 @@ describe("widget looks on an exported theme page", () => {
     expect(await page.locator(".spot.look p").allInnerTexts()).toEqual(["HTML and CSS for alerts"]);
     // The sticker shows one that has been on for a while, and the telly none until there is an alert.
     const which = await page.evaluate<number[]>(
-      `[...document.querySelectorAll(".lk iframe")].map((f, i) => [i, f.closest("#ov-alert-look") !== null]).sort((a, b) => b[1] - a[1]).map(([i]) => i)`,
+      `[...document.querySelectorAll(".lk iframe")].map((f, i) => [i, f.closest("#ov-alert") !== null]).sort((a, b) => b[1] - a[1]).map(([i]) => i)`,
     );
     const [telly, sticker] = which as [number, number];
     const words = (nth: number) => inFrame(nth, "getComputedStyle(d.documentElement).display === 'none' ? '' : d.body.innerText");
@@ -413,8 +422,7 @@ describe("widget looks on an exported theme page", () => {
     await page.getByLabel("Your name in lights").fill(typed);
     await page.getByRole("button", { name: "Follower" }).click();
     await expect.poll(() => words(telly)).toContain(typed);
-    // In place of the built-in card, which is there in case it is wanted.
-    expect(await look("#ov-alert", "visibility")).toBe("hidden");
+    expect(await page.locator("#ov-alert .ss-drawn").isHidden()).toBe(true);
     // The page plays one of its own now and then, which may have come first.
     await expect.poll(() => page.evaluate("moments.slice(0, 3)"), { timeout: 8_000 }).toEqual(["coming-in", "on-show", "going-out"]);
     await expect.poll(() => words(telly), { timeout: 12_000 }).toBe("");
@@ -486,7 +494,7 @@ describe("widget looks on an exported theme page", () => {
         expect(await page.locator(".spot.look h3").first().innerText(), look.what).toBe(`Look ${n}`);
         const inside = (await inFrame(
           0,
-          `[d.defaultView.location.href, d.defaultView.__ran, [...d.querySelectorAll("*")].flatMap((e) => [e.localName, ...e.getAttributeNames()]).filter((x) => /^(script|iframe|object|embed|base|link|meta|form|a|image|use|video|audio)$|^on|href|srcset/.test(x)).join()]`,
+          `[d.defaultView.location.href, d.defaultView.__ran, [...d.querySelectorAll("*")].flatMap((e) => [e.localName, ...e.getAttributeNames().filter((a) => !/href/.test(a) || !e.getAttribute(a).startsWith("#"))]).filter((x) => /^(script|iframe|object|embed|base|link|meta|form|video|audio|template)$|^on|href|srcset/.test(x)).join()]`,
         )) as unknown[];
         expect(inside, look.what).toEqual(["about:srcdoc", undefined, ""]);
       }

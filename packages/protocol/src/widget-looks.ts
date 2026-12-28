@@ -20,6 +20,7 @@ import {
   lookIdSchema,
   lookOwnWaySchema,
   lookTrialSchema,
+  OVERLAY_THEME_IDS,
   overlayLayoutIdSchema,
   PLAYER_LIMITS,
   ownThemeIdSchema,
@@ -32,7 +33,7 @@ import { lookHomeKey, lookHomeSchema, lookPlaceType } from "./look-places.js";
 import { ALERT_LOOK_BOX } from "./alert-look-rules.js";
 import { alertSampleAskSchema } from "./alert-sample.js";
 import { SOUNDS_LIMITS } from "./sounds.js";
-import { LOOK_FILE_NAME, LOOK_LIMITS, LOOK_TYPES, SOUND_ALERT_BOX, type LookType } from "./widget-look-rules.js";
+import { LOOK_CAUSE_NAME, LOOK_CAUSES, LOOK_FILE_NAME, LOOK_LIMITS, LOOK_TYPES, SOUND_ALERT_BOX, type LookType } from "./widget-look-rules.js";
 
 const alertKind = alertSampleAskSchema.shape.kind;
 
@@ -264,9 +265,8 @@ export type LookRefusal = z.output<typeof lookRefusalSchema>;
 export const lookResultSchema = z.discriminatedUnion("ok", [z.object({ ok: z.literal(true), look: lookDetailSchema }), lookRefusalSchema]);
 export type LookResult = z.output<typeof lookResultSchema>;
 
-/** The alert sets with a card to start from (S-O66). */
-export const ALERT_LOOK_SETS = ["marquee", "clean", "neon", "cosy"] as const;
-export type AlertLookSet = (typeof ALERT_LOOK_SETS)[number];
+/** The themes, each with an alert's card to start from (S-O66). */
+export const ALERT_LOOK_SETS = OVERLAY_THEME_IDS;
 
 const target = z.object({ id: lookIdSchema });
 /** A change to a look: which, and the revision it was made from. */
@@ -274,7 +274,7 @@ const changed = target.extend({ revision });
 
 /** What "Start from something else" (S-O78) offers. */
 const startKinds = [
-  /** `set`: for alerts, whose card (S-O66). Left out: Marquee's. */
+  /** `set`: for alerts, which theme's card (S-O66). Left out, and for a widget: that of the theme it is a copy of. */
   z.object({ kind: z.literal("built-in"), set: z.enum(ALERT_LOOK_SETS).optional() }),
   /** What another theme of theirs has for this kind, as it was last saved there. */
   z.object({ kind: z.literal("theme"), theme: ownThemeIdSchema }),
@@ -324,6 +324,11 @@ export const lookVersionResultSchema = z.object({ version: lookVersionSchema, ch
 // ---------------------------------------------------------------- the overlay page
 
 /** One look on one overlay page, in its status report. */
+const lookMovesSchema = z.object({
+  fps: z.number().min(0).max(1000),
+  still: z.number().min(0).max(1000),
+  cause: z.object({ what: z.enum(LOOK_CAUSES), on: z.string().regex(LOOK_CAUSE_NAME) }).optional(),
+});
 export const lookReportSchema = z.object({
   widget: playerWidgetIdSchema,
   ...lookFrameSchema.pick({ look: true, hash: true, turn: true }).shape,
@@ -341,6 +346,8 @@ export const lookReportSchema = z.object({
   counts: z.array(z.number().min(0).max(1000)).max(20).optional(),
   /** Where it was asked to measure (the Studio's preview): how long one change takes to draw, ms. */
   ms: z.number().min(0).max(100_000).optional(),
+  /** The same: how smoothly it moves (LookMoves). It comes a while after `ms`. */
+  moves: lookMovesSchema.optional(),
   /** The same: how much of it its box cuts off, px on the canvas. */
   cut: z.number().int().min(0).max(100_000).optional(),
   /** The same, for an alert's: nothing of it is seen half-way through. */
@@ -361,8 +368,8 @@ export const alertLookReportSchema = z.object({
   ...lookReportSchema.pick({ why: true, file: true, tries: true, next: true, fps: true, smooth: true, counts: true }).shape,
   /** How long it took to be made ready, ms. */
   ms: z.number().min(0).max(100_000).optional(),
-  /** Only in the Studio's preview: LookReport's `ms`, `cut` and `blank`. */
-  measured: lookReportSchema.pick({ ms: true, cut: true, blank: true }).extend({ alerts: alertsTriedSchema.optional() }).optional(),
+  /** Only in the Studio's preview: LookReport's `ms`, `moves`, `cut` and `blank`. */
+  measured: lookReportSchema.pick({ ms: true, moves: true, cut: true, blank: true }).extend({ alerts: alertsTriedSchema.optional() }).optional(),
   /** It is drawing an alert at this moment, on a page that is being drawn. */
   playing: z.boolean().optional(),
 });
@@ -410,26 +417,26 @@ const box = z.number().min(0).max(PLAYER_LIMITS.maxCanvas);
  */
 export const NEW_LOOK_WIDGETS: Readonly<Record<LookType, { width: number; height: number; props: Record<string, unknown> }>> = {
   // S-O16's first choices: donations in pounds, towards 100, staying full when reached.
-  goal: { width: 560, height: 212, props: { label: "Goal", target: 100, counts: "donations", currency: "GBP" } },
-  counter: { width: 360, height: 280, props: {} },
-  "latest-follower": { width: 480, height: 210, props: {} },
-  "latest-donation": { width: 480, height: 210, props: {} },
+  goal: { width: 440, height: 140, props: { label: "Goal", target: 100, counts: "donations", currency: "GBP" } },
+  counter: { width: 300, height: 150, props: {} },
+  "latest-follower": { width: 500, height: 110, props: {} },
+  "latest-donation": { width: 500, height: 110, props: {} },
   chat: { width: 600, height: 400, props: {} },
-  poll: { width: 690, height: 780, props: {} },
-  prediction: { width: 690, height: 780, props: {} },
-  "hype-train": { width: 860, height: 330, props: {} },
+  poll: { width: 610, height: 340, props: {} },
+  prediction: { width: 610, height: 720, props: {} },
+  "hype-train": { width: 700, height: 170, props: {} },
   "chat-highlight": { width: 640, height: 240, props: {} },
-  "giveaway-card": { width: 706, height: 720, props: {} },
-  "heist-card": { width: 668, height: 760, props: {} },
-  "event-list": { width: 600, height: 470, props: {} },
-  // O-29: the card is 25% of the canvas wide and its glow, with room for ten rows.
-  leaderboard: { width: 572, height: 760, props: {} },
-  "stream-tops": { width: 620, height: 460, props: {} },
-  // O-04: as wide as the card may be (40% of the canvas) and its glow; shown only while music plays.
-  "now-playing": { width: 860, height: 300, props: {} },
-  // O-24: as wide as the card may be (62% of the canvas) and its glow, with room for a date and a title of two lines each.
-  "next-stream": { width: 1282, height: 540, props: {} },
-  countdown: { width: 400, height: 234, props: {} },
+  "giveaway-card": { width: 540, height: 380, props: {} },
+  "heist-card": { width: 540, height: 380, props: {} },
+  "event-list": { width: 580, height: 310, props: {} },
+  // O-29: with room for ten rows.
+  leaderboard: { width: 450, height: 480, props: {} },
+  "stream-tops": { width: 440, height: 250, props: {} },
+  // O-04: shown only while music plays.
+  "now-playing": { width: 520, height: 130, props: {} },
+  // O-24: with room for a date and a title of two lines each.
+  "next-stream": { width: 880, height: 300, props: {} },
+  countdown: { width: 400, height: 200, props: {} },
   "text-label": { width: 640, height: 96, props: { text: "Your words here" } },
   // O-26: the credits roll over the whole canvas (newWidgetBox).
   "end-credits": { width: 1920, height: 1080, props: {} },
@@ -477,7 +484,7 @@ export const lookPreviewStateSchema = z.object({
         sample: z.boolean(),
         /** Null: the built-in look. `gone` with `undrawn` also says that what was asked for doesn't pass the checks. */
         drawn: lookReportSchema
-          .pick({ hash: true, state: true, why: true, file: true, ms: true, cut: true, blank: true })
+          .pick({ hash: true, state: true, why: true, file: true, ms: true, moves: true, cut: true, blank: true })
           .extend({
             /** An alert's: how long it took to be made ready, ms. */
             readyMs: z.number().min(0).optional(),

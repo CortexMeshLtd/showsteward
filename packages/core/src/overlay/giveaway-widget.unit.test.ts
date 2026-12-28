@@ -72,10 +72,10 @@ describe("the Giveaway card as published (O-32)", () => {
 
   it("goes in at the top right, with the card 2.5% in from the side and 5% down", () => {
     const box = homeBox({ type: GIVEAWAY_CARD_WIDGET, ...NEW_WIDGETS[GIVEAWAY_CARD_WIDGET] }, { width: 1920, height: 1080 });
-    expect(box).toEqual({ x: 1212, y: 8, width: 706, height: 720 });
-    // The card's own edge: the box less the glow's room (46 px).
-    expect(1920 - (box.x + box.width - 46)).toBe(48);
-    expect(box.y + 46).toBe(54);
+    expect(box).toEqual({ x: 1350, y: 36, width: 540, height: 380 });
+    // The card's own edge: the box less the glow's room (18 px).
+    expect(1920 - (box.x + box.width - 18)).toBe(48);
+    expect(box.y + 18).toBe(54);
   });
 
   it("the page takes every phase in the theme's look, with viewers' names covered and the streamer's words left", () => {

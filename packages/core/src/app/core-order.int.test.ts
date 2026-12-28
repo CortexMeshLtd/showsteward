@@ -232,6 +232,7 @@ it("starts, stops and hands out state in the order written down here", async () 
       "homeAssistant.state",
       "hotkeys.state",
       "hue.state",
+      "layoutDemo.state",
       "lookSuggestions.state",
       "mixer.levels",
       "mixer.state",
