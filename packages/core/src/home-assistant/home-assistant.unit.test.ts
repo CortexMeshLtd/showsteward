@@ -70,11 +70,11 @@ async function setup(
     pings?: false;
   } = {},
 ): Promise<Harness> {
-  const fake = createFakeHomeAssistant(options.fake);
+  const time = createFakeTime(options.at);
+  const fake = createFakeHomeAssistant({ now: () => time.clock.now().getTime(), ...options.fake });
   await fake.serve();
   cleanups.push(() => fake.close());
   const fs = createMemoryFileSystem();
-  const time = createFakeTime(options.at);
   const settings = createSettings({
     root: "/data/settings",
     clock: time.clock,
@@ -131,6 +131,7 @@ const ctx = { note: (t: string) => void notes.push(t) } as unknown as ActionCont
 const step = (params: Partial<HaStep>): HaStep => haStepSchema.parse(params);
 const run = (h: Harness, params: Partial<HaStep>): Promise<void> => Promise.resolve(h.ha.action.run(h.ha.action.parse(step(params)), ctx));
 const OFFICE = { kind: "area" as const, id: "office", name: "Office" };
+const HOUR_MS = 60 * 60_000;
 const lastCall = (h: Harness) => h.fake.calls().at(-1);
 
 describe("addresses and finding Home Assistant", () => {
@@ -315,15 +316,20 @@ describe("signing in on Home Assistant's own page", () => {
   it("a new access token at every connect and once a day, which keeps the sign-in from ending", async () => {
     const h = await setup({ pings: false });
     await connected(h);
-    expect(h.fake.signIns()[0]!.access).toHaveLength(1);
     h.fake.dropSessions();
     await vi.waitFor(() => expect(h.ha.state().health).toBe("not-answering"));
     await h.time.advance(RECONNECT_MS[0]!);
     await vi.waitFor(() => expect(h.ha.state().health).toBe("connected"));
     // The access token in hand still had its 30 minutes.
-    expect(h.fake.signIns()[0]!.access).toHaveLength(1);
-    await h.time.advance(REFRESH_EVERY_MS);
-    await vi.waitFor(() => expect(h.fake.signIns()[0]!.access, h.logs.join("\n")).toHaveLength(2));
+    expect(h.fake.renewedAt()).toEqual([]);
+    // An hour at a time, with a real moment after each: a renewal is noted in the pretend hour it was asked for.
+    const from = h.time.clock.now().getTime();
+    for (let hour = 0; hour < REFRESH_EVERY_MS / HOUR_MS; hour++) {
+      await h.time.advance(HOUR_MS);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    const hours = (): number[] => h.fake.renewedAt().map((at) => (at - from) / HOUR_MS);
+    await vi.waitFor(() => expect(hours(), h.logs.join("\n")).toEqual([24]));
     expect(h.ha.state().health).toBe("connected");
   });
 

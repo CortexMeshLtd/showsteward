@@ -61,6 +61,9 @@ jobs:
           for tool in git-mini-clone retry-tool; do install -m 755 "$scripts/images/base/$tool.sh" "$RUNNER_TEMP/bin/$tool"; done
           export PATH="$RUNNER_TEMP/bin:$PATH"
           git config --global advice.detachedHead false
+          # No housekeeping of git's own behind our back: it was still writing in a .git folder being removed below.
+          git config --global gc.auto 0
+          git config --global maintenance.auto false
 
           # One library: its download line, when the Windows LGPL build of FFmpeg 9.1 has it. Prints nothing when it hasn't.
           cat > "$RUNNER_TEMP/line.sh" <<'LINE'
@@ -73,6 +76,7 @@ jobs:
 
           cd "$scripts"
           : > "$RUNNER_TEMP/list.txt"
+          failed=""
           for script in scripts.d/*.sh scripts.d/*/*.sh; do
             library="$(basename "$script" .sh)"
             library="${library#[0-9][0-9]-}"
@@ -86,7 +90,13 @@ jobs:
             echo "$line" > "$RUNNER_TEMP/$library.line"
             echo "::group::$library"
             mkdir "$stage/$library"
-            (cd "$stage/$library" && bash -e -o pipefail "$RUNNER_TEMP/$library.line")
+            # One that fails doesn't hide the others: they are all named at the end.
+            if ! (cd "$stage/$library" && bash -e -o pipefail "$RUNNER_TEMP/$library.line"); then
+              echo "::endgroup::"
+              echo "::error::$library could not be fetched"
+              failed="$failed $library"
+              continue
+            fi
             echo "::endgroup::"
             # Every repository in the folder and the exact commit it is at, submodules included.
             while read -r inside; do
@@ -99,6 +109,8 @@ jobs:
             find "$stage/$library" \( -name .git -o -name .svn \) -prune -exec rm -rf {} +
             [ -n "$(find "$stage/$library" -type f -print -quit)" ] || { echo "::error::$library is empty"; exit 1; }
           done
+
+          [ -z "$failed" ] || { echo "::error::Not fetched:$failed"; exit 1; }
 
           # The LGPL's own, by name: a change in FFmpeg-Builds that hid one of them would stop here.
           for library in libiconv fribidi gmp glib cairo pango librsvg chromaprint gme libaribb24 libbluray libmp3lame libplacebo libssh openal soxr twolame; do

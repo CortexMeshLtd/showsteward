@@ -69,6 +69,8 @@ export interface FakeHomeAssistant {
   restart(): void;
   /** Every sign-in still good. */
   signIns(): FakeHaSignIn[];
+  /** When each access token was given for a refresh token (`now`), oldest first: not the one a sign-in starts with. */
+  renewedAt(): number[];
   /** Ends every sign-in, as 90 days unused or removing it under Profile › Security do, and their sessions. */
   endSignIns(): void;
   /** Every address /auth/authorize was asked for, oldest first. */
@@ -151,6 +153,8 @@ const SERVICES = {
 };
 
 export interface FakeHomeAssistantOptions {
+  /** What the time is (ms), for `renewedAt`: a test's pretend clock. Default the real one. */
+  now?: () => number;
   version?: string;
   name?: string;
   /** The pretend user (default "Sam"). */
@@ -249,6 +253,7 @@ export function createFakeHomeAssistant(options: FakeHomeAssistantOptions = {}):
   const codes = new Map<string, { clientId: string; challenge: string | null; endsAt: number }>();
   const signIns = new Map<string, { clientId: string; access: Set<string> }>();
   const authorizeAsked: string[] = [];
+  const renewedAt: number[] = [];
   const token = (): string => randomBytes(32).toString("hex");
   const accessOf = (access: string): string | null => {
     for (const [refresh, sign] of signIns) if (sign.access.has(access)) return refresh;
@@ -505,6 +510,7 @@ export function createFakeHomeAssistant(options: FakeHomeAssistantOptions = {}):
       if (clientId !== null && clientId !== sign.clientId) return send(res, 400, { error: "invalid_request" });
       const access = token();
       sign.access.add(access);
+      renewedAt.push((options.now ?? Date.now)());
       return send(res, 200, { access_token: access, expires_in: 1800, refresh_token: refresh, token_type: "Bearer" });
     }
     send(res, 400, { error: "unsupported_grant_type" });
@@ -611,6 +617,7 @@ export function createFakeHomeAssistant(options: FakeHomeAssistantOptions = {}):
     endSignIns() {
       for (const refresh of [...signIns.keys()]) endSignIn(refresh);
     },
+    renewedAt: () => [...renewedAt],
     authorizeAsked: () => [...authorizeAsked],
     sessions: () => open.size,
     calls: () => calls.map((c) => ({ ...c })),
