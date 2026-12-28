@@ -13,7 +13,7 @@ import { setVars } from "./build.js";
 import { MOVES_ITSELF } from "./moments.js";
 import type { LookView } from "./view.js";
 
-const { countMs, stillMs, stills, settleMs, causes: MOST_TRIED } = LOOK_LIMITS.move;
+const { countMs, stillMs, stills, pairs, settleMs, causes: MOST_TRIED } = LOOK_LIMITS.move;
 const { betterBy } = LOOK_LIMITS.slow;
 /** Stronger than anything a look's own CSS can say, but for "!important" in a style attribute. */
 const ALL = ["", "::before", "::after"].map((part) => `:is(*,#ss#ss#ss)${part}`).join();
@@ -47,7 +47,7 @@ const isMoving = (animation: Animation): boolean => animation.playState === "run
  * standing still than moving, so a count that says so was taken while the browser was still painting what had moved, which takes
  * a slow PC seconds. The count in which it caught up began before it had, so there is one more after that.
  */
-export function countStanding(count: (then: (fps: number) => void) => void, moving: number, done: (fps: number) => void): void {
+export function countStanding(count: Count, moving: number, done: (fps: number) => void): void {
   let best = 0;
   let left = stills;
   let behind = false;
@@ -60,6 +60,30 @@ export function countStanding(count: (then: (fps: number) => void) => void, movi
       if (left > 0 && (behind || wasBehind)) next();
       else done(best);
     });
+  next();
+}
+
+/** One count. */
+type Count = (then: (fps: number) => void) => void;
+
+/**
+ * How it runs while it moves, beside standing still. It only drops frames when its best while moving is under its worst standing
+ * still, in `pairs` turns of each: where the rate goes up and down by itself (GitHub's Mac, or a PC with a game on), one turn of
+ * standing still blamed 6 of 27 looks that were fine, and three blamed none (2026-12-28). One that keeps up has one turn.
+ */
+export function compareRates(moving: Count, still: (moved: number, then: (fps: number) => void) => void, done: (fps: number, rest: number) => void): void {
+  let best = 0;
+  let worst = Infinity;
+  let left = pairs;
+  const next = (): void =>
+    moving((moved) =>
+      still(moved, (rest) => {
+        best = Math.max(best, moved);
+        worst = Math.min(worst, rest);
+        if (--left > 0 && lookDrops({ fps: best, still: worst })) next();
+        else done(best, worst);
+      }),
+    );
   next();
 }
 
@@ -207,37 +231,29 @@ export function createSmooth(win: Window, { root, body, type, view }: { root: HT
           if (!suspect) return say(fps, rest);
           const moves = suspect.what === "moves";
           restore ||= moves;
-          // What is still being painted from before would be held against it.
-          still(fps, () => {
-            if (suspect.what !== "moves") style.textContent = WITHOUT[suspect.what];
-            moving(
-              (better) => {
-                style.textContent = "";
-                if (better >= fps * betterBy && suspect.on !== "") say(fps, rest, { what: suspect.what, on: suspect.on });
-                else next();
-              },
-              () => {
-                if (moves) for (const animation of costly()) animation.cancel();
-              },
-            );
-          });
+          if (suspect.what !== "moves") style.textContent = WITHOUT[suspect.what];
+          moving(
+            (better) => {
+              style.textContent = "";
+              if (better >= fps * betterBy && suspect.on !== "") say(fps, rest, { what: suspect.what, on: suspect.on });
+              // What is still being painted would be held against the one after it.
+              else still(better, next);
+            },
+            () => {
+              if (moves) for (const animation of costly()) animation.cancel();
+            },
+          );
         };
         next();
       };
 
-      moving((first) => {
-        still(first, (rest) => {
+      compareRates(
+        moving,
+        (rate, then) =>
           // Nothing in it moves: being drawn for the first time took longer, and that is all.
-          if (!moved) return say(rest, rest);
-          if (!lookDrops({ fps: first, still: rest })) return say(first, rest);
-          // The PC may only have been busy: the better of two counts.
-          moving((second) => {
-            const fps = Math.max(first, second);
-            if (lookDrops({ fps, still: rest })) without(fps, rest);
-            else say(fps, rest);
-          });
-        });
-      });
+          still(rate, (rest) => (moved ? then(rest) : say(rest, rest))),
+        (fps, rest) => (lookDrops({ fps, still: rest }) ? without(fps, rest) : say(fps, rest)),
+      );
     },
     busy: () => running !== null,
     stop() {

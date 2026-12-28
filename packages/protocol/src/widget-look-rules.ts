@@ -75,6 +75,8 @@ export const LOOK_LIMITS = {
     stills: 10,
     /** Under this share of the frames it has standing still, it drops frames. */
     share: 0.85,
+    /** So often in a row, before that is held against it: a busy PC's frames come unevenly. */
+    pairs: 3,
     /** What may be the cause is tried without, one at a time. */
     causes: 3,
     /** The page isn't being drawn: again later. */

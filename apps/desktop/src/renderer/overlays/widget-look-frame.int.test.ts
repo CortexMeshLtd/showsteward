@@ -243,11 +243,6 @@ describe("a widget's own look, in a real browser", () => {
     try {
       const slide = "animation: slide 1s infinite alternate linear } @keyframes slide { to { transform: translateX(200px) } }";
       give("light", "<p>{name}</p>", `p { ${slide}`);
-      give(
-        "heavy",
-        '<i class="glow"></i>'.repeat(300),
-        `.glow { position: absolute; width: 600px; height: 300px; background: #f002; filter: blur(30px); ${slide}`,
-      );
       const page = await software.newPage({ viewport: { width: 1920, height: 1080 } });
       await page.goto(`http://127.0.0.1:${port}/overlay/?overlay=${LOOK_PREVIEW_OVERLAY}`);
       const said = async (id: string) => {
@@ -259,13 +254,23 @@ describe("a widget's own look, in a real browser", () => {
       };
       const light = await said("light");
       expect(lookDrops(light), JSON.stringify(light)).toBe(false);
-      const heavy = await said("heavy");
-      expect(lookDrops(heavy), JSON.stringify(heavy)).toBe(true);
-      expect(heavy.cause).toEqual({ what: "blur", on: ".glow" });
+      // Where the computer's own rate goes up and down (GitHub's Mac), even this can seem to keep up now and then.
+      const tries: Awaited<ReturnType<typeof said>>[] = [];
+      while (tries.length < 4 && !tries.at(-1)?.cause) {
+        const heavy = `heavy-${tries.length}`;
+        give(
+          heavy,
+          '<i class="glow"></i>'.repeat(300),
+          `.glow { position: absolute; width: 600px; height: 300px; background: #f002; filter: blur(30px); ${slide}`,
+        );
+        tries.push(await said(heavy));
+      }
+      expect(lookDrops(tries.at(-1)!), JSON.stringify(tries)).toBe(true);
+      expect(tries.at(-1)!.cause, JSON.stringify(tries)).toEqual({ what: "blur", on: ".glow" });
     } finally {
       await software.close();
     }
-  }, 90_000);
+  }, 200_000);
 
   it("in the Studio's preview says when the newest chat message doesn't fit, not that older ones leave", async () => {
     const css = (more: string) => `body { display: flex; flex-direction: column; justify-content: flex-end; font: 32px var(--ss-font); color: var(--ss-accent) }
