@@ -38,7 +38,11 @@ export const tabRoute = (tab: GiveawaysTab): string => (tab === "yours" ? GIVEAW
 /** A new saved giveaway's id, made here so the first save can name it: "gv-" and 12 letters or digits. */
 export function newGiveawayId(random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
   const letters = "abcdefghijklmnopqrstuvwxyz0123456789";
-  return `gv-${[...random(12)].map((b) => letters[b % letters.length]).join("")}`;
+  // A byte past the last whole round of letters is drawn again, or the first few letters would come up more often.
+  const even = 256 - (256 % letters.length);
+  let id = "";
+  while (id.length < 12) for (const b of random(12 - id.length)) if (b < even) id += letters[b % letters.length];
+  return `gv-${id}`;
 }
 
 const n = (v: number): string => v.toLocaleString("en-GB");

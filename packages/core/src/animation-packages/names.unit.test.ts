@@ -14,6 +14,7 @@ describe("names on export and import", () => {
     expect(exportName(LONG)).toBe(LONG);
     expect(exportName(`${LONG} (mine)`)).toBe(LONG);
     expect(exportName("Marquee Lights: Follow (mine 2)")).toBe("Marquee Lights: Follow");
+    expect(exportName("Marquee Lights: Follow  (copy)")).toBe("Marquee Lights: Follow");
     expect(packageName(`  ${LONG}\n `)).toBe(LONG);
   });
 

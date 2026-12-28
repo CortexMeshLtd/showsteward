@@ -9,6 +9,7 @@
 export * from "./version.js";
 export * from "./validate.js";
 export * from "./one-line.js";
+export * from "./trim-ends.js";
 export * from "./events.js";
 export * from "./contract.js";
 export * from "./ipc.js";

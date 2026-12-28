@@ -4,7 +4,7 @@
  * reward, timer) filled so the trigger matches. Checked against the catalogue, so a test is always
  * an event that could really arrive.
  */
-import type { Result, RuleSample, StreamEvent, Trigger } from "@showsteward/protocol";
+import { withoutEnds, type Result, type RuleSample, type StreamEvent, type Trigger } from "@showsteward/protocol";
 import type { Rule } from "../engine/index.js";
 
 /** The `source` of every sample event, so logs and Activity can tell it from a real one. */
@@ -21,11 +21,7 @@ const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !
 
 /** A Twitch-like login from a display name: "Mossy Owl" -> "mossy_owl". */
 function loginOf(name: string): string {
-  const login = name
-    .toLowerCase()
-    .replace(/[^a-z0-9_]+/g, "_")
-    .replace(/^_+|_+$/g, "")
-    .slice(0, 25);
+  const login = withoutEnds(name.toLowerCase().replace(/[^a-z0-9_]+/g, "_"), "_").slice(0, 25);
   return login || "sample_viewer";
 }
 

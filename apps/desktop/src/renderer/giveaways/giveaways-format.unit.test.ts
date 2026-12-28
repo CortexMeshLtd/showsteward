@@ -56,6 +56,9 @@ describe("the routes", () => {
     const id = newGiveawayId(() => new Uint8Array(12).fill(37));
     expect(id).toBe("gv-bbbbbbbbbbbb");
     expect(saveProblem(elden({ id: newGiveawayId() }))).toBeNull();
+    // 252 to 255 would give a, b, c and d an extra chance: they are drawn again.
+    const drawn = [Uint8Array.of(252, 253, 254, 255, 0, 0, 0, 0, 0, 0, 0, 251), new Uint8Array(4).fill(1)];
+    expect(newGiveawayId(() => drawn.shift()!)).toBe("gv-aaaaaaa9bbbb");
   });
 });
 

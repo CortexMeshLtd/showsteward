@@ -130,7 +130,7 @@ const FILE_NAME_LETTERS = 60;
  */
 export function packageFileName(name: string): string {
   const words = name
-    .replace(/\s*\((?:mine|copy)(?: \d+)?\)$/, "")
+    .replace(/\((?:mine|copy)(?: \d+)?\)$/, "")
     .normalize("NFKD")
     .toLowerCase()
     .split(/[^a-z0-9]+/)

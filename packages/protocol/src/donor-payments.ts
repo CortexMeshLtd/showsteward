@@ -110,7 +110,7 @@ export function cutWords(text: string, max: number): string {
 }
 
 /** "Gold" for "Gold", "Gold member" and "Gold membership", so the words after it are not said twice. */
-const tierWord = (tier: string): string => cutWords(tier.replace(/\s+(member(ship)?|tier)$/i, ""), 60);
+const tierWord = (tier: string): string => cutWords(tier.replace(/\s(member(ship)?|tier)$/i, "").trimEnd(), 60);
 
 /**
  * What the donor did, after their name: "donated £5.00 on Ko-fi", "became a Gold member on Ko-fi ·

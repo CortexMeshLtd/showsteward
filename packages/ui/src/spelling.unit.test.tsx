@@ -54,6 +54,21 @@ describe("spell", () => {
     expect(us("colourfulgamer and Grey_Wolf")).toBe("colourfulgamer and Grey_Wolf");
   });
 
+  it("finds each quoted stretch from its first mark to the first that closes it, on one line", () => {
+    const us = (text: string): string => spell(text, "en-US");
+    expect(us("“Bob “the grey” colour” grey")).toBe("“Bob “the grey” color” gray");
+    expect(us('‘grey "grey‘ grey’ grey')).toBe('‘grey "grey‘ grey’ gray');
+    expect(us("“grey\n”grey “grey” grey")).toBe("“gray\n”gray “grey” gray");
+    expect(us('6" of grey, “grey” and ‘grey')).toBe('6" of gray, “grey” and ‘gray');
+  });
+
+  it("is quick when a great many marks are never closed", () => {
+    const text = "“‘".repeat(100_000);
+    const from = performance.now();
+    expect(spell(text, "en-US")).toBe(text);
+    expect(performance.now() - from).toBeLessThan(1000);
+  });
+
   it("never changes words in quotation marks: somebody's names", () => {
     const us = (text: string): string => spell(text, "en-US");
     expect(us('Saved "Favourite colour" in your colours')).toBe('Saved "Favourite colour" in your colors');

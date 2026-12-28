@@ -25,6 +25,7 @@ import {
   IPC_MAX_MESSAGE_BYTES,
   sameFolderPath,
   STARTER_MUSIC_SOURCE,
+  withoutTail,
   type MusicLabel,
   type musicMissingSchema,
   type MusicOutcome,
@@ -907,7 +908,7 @@ export function createMusicFolders(deps: MusicFoldersDeps): MusicFolders {
   async function check(chosen: string, except?: Folder): Promise<{ root: string; real: string } | { refused: string }> {
     if (!path.isAbsolute(chosen) || chosen.includes("\0")) return { refused: "That folder can't be opened. Choose another." };
     const parsed = path.resolve(chosen);
-    const root = parsed.length > path.parse(parsed).root.length ? parsed.replace(/[\\/]+$/, "") : parsed;
+    const root = parsed.length > path.parse(parsed).root.length ? withoutTail(parsed, "\\/") : parsed;
     let real: string;
     try {
       if (!(await stat(root)).isDirectory()) return { refused: "That is a file. Choose the folder it is in." };

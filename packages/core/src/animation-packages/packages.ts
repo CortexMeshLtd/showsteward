@@ -267,7 +267,7 @@ export function cleanText(text: string, max: number): string {
  * Lights: Follow". The name stays whole; who made it travels apart, as "Made by" (UX-084).
  */
 export function exportName(name: string): string {
-  return packageName(name.replace(/\s*\((?:mine|copy)(?: \d+)?\)$/, "").trim() || name);
+  return packageName(name.replace(/\((?:mine|copy)(?: \d+)?\)$/, "").trim() || name);
 }
 
 /** An animation id from a name: "Raid stampede (2)" -> "raid-stampede-2". */
@@ -276,9 +276,9 @@ function slug(name: string): string {
     .normalize("NFKD")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/^-|-$/g, "")
     .slice(0, 48)
-    .replace(/-+$/, "");
+    .replace(/-$/, "");
   return base || "animation";
 }
 
