@@ -13,6 +13,7 @@ import {
   ALERT_REPORTS_MAX,
   builtInThemeParts,
   LOOK_LIMITS,
+  LOOK_PREVIEW_OVERLAY,
   oneLine,
   type AlertCardReport,
   type AlertLookReport,
@@ -43,6 +44,7 @@ interface OverlayServer {
   publishState(overlay: string, state: unknown): { ok: boolean };
   publishEvent(event: object, overlay?: string): { ok: boolean };
   pages(): { lastStatus: { errors: readonly string[]; alertLooks?: { looks: readonly AlertLookReport[]; cards: readonly AlertCardReport[] } } | null }[];
+  previews(): { lastStatus: { errors: readonly string[]; alertLooks?: { looks: readonly AlertLookReport[]; cards: readonly AlertCardReport[] } } | null }[];
 }
 const { createOverlayServer } = await ofCore<{ createOverlayServer: (deps: object) => OverlayServer }>("overlay-server/index.ts");
 const HASH = "a".repeat(64);
@@ -119,6 +121,9 @@ async function open(query = "", from = browser): Promise<Page> {
   return page;
 }
 
+/** The page as the Studio's preview opens it. OBS's own takes a look off for being slow, which on a slow computer any is. */
+const PREVIEW = `?overlay=${LOOK_PREVIEW_OVERLAY}`;
+
 const give = (id: string, html: string, css = "", ownWay?: LookDocument["ownWay"]) =>
   documents.set(id, { type: "alert", html, css, files: [], ...(ownWay ? { ownWay } : {}) });
 const look = (id: string): LookFrame => {
@@ -161,7 +166,7 @@ function play(
     ...(card ? { card } : {}),
   });
 }
-const status = () => server.pages()[0]?.lastStatus?.alertLooks;
+const status = () => (server.pages()[0] ?? server.previews()[0])?.lastStatus?.alertLooks;
 const ready = (id: string) => expect.poll(() => status()?.looks.find((l) => l.look === id)?.state, { timeout: 10_000 }).toBe("ready");
 const frameOf = (page: Page, id: string): Frame => page.frames().find((f) => f.url().includes(`/look/${id}/`))!;
 const outside = () => asked.filter((url) => !url.startsWith(`http://127.0.0.1:${port}/`));
@@ -395,7 +400,7 @@ describe("a look that never finishes drawing one kind of alert (decision 72)", (
 
   it("is found out by the Studio's preview, which names the alert, with a cheer on show or the donation itself", async () => {
     give("hang", HANG.html, HANG.css);
-    await open("", await hung());
+    await open(PREVIEW, await hung());
     preview("hang");
     await expect.poll(() => tried("hang"), { timeout: 20_000 }).toEqual({ done: true, stuck: "donation", blank: [] });
     // The cheer is there again.
@@ -409,7 +414,7 @@ describe("a look that never finishes drawing one kind of alert (decision 72)", (
 
   it("is found out though the frame it is tried in has no size until later, and is never told of it", async () => {
     give("late", HANG.html, HANG.css);
-    const page = await open("", await hung());
+    const page = await open(PREVIEW, await hung());
     // As in a window whose picture isn't being drawn just then.
     await page.evaluate(() => {
       new MutationObserver((changes) => {
@@ -452,7 +457,9 @@ function preview(id: string, alert: "cheer" | "donation" = "cheer") {
   const cardSample = { play, alert, variation: null, values, look: { ...look(id), measure: true }, tries, at: 1000, playing: false, turn: ++n };
   const { layout } = state([]);
   const [stage] = layout.widgets;
-  expect(server.publishState("overlay", { layout: { ...layout, widgets: [{ ...stage, live: { look: "clean", cardSample } }] } })).toMatchObject({ ok: true });
+  expect(server.publishState(LOOK_PREVIEW_OVERLAY, { layout: { ...layout, widgets: [{ ...stage, live: { look: "clean", cardSample } }] } })).toMatchObject({
+    ok: true,
+  });
 }
 const tried = (id: string): AlertsTried | undefined => status()?.looks.find((l) => l.look === id)?.measured?.alerts;
 
@@ -507,7 +514,7 @@ describe("an alert nobody can see in its look (decision 72)", () => {
   }, 90_000);
 
   it("is named by the Studio's preview, which tries every kind", async () => {
-    await open();
+    await open(PREVIEW);
     give("shy", LINES, CARD + HIDDEN["isn't displayed"]!);
     give("long", LINES, `${CARD}.long-name .card { opacity: 0 }`);
     give("fine", LINES, `${CARD}.card { animation: in 2s both } @keyframes in { from { opacity: 0 } }`);
@@ -735,14 +742,14 @@ describe("an alert's own look, in a real browser", () => {
     );
     give("wide", "<b>{title}</b>", "b { display: block; width: 1100px; height: 20px; background: red } body { place-content: start; justify-items: start }");
     give("shy", "<b>{title}</b>", ".on-show b { opacity: 0 }");
-    const page = await open();
+    const page = await open(PREVIEW);
     const values = { user: "Wren", amount: "500", bits: "500", message: "gg" };
     const at = (id: string, ms: number, turn: number, playing = false) => {
       const play = { id: "sample", animation: "clean-cheer", lane: "alerts", variables: values, text: {}, durationMs: 4000 };
       const cardSample = { play, alert: "cheer", variation: null, values, look: { ...look(id), measure: true }, at: ms, playing, turn };
       const { layout } = state([]);
       const [stage] = layout.widgets;
-      expect(server.publishState("overlay", { layout: { ...layout, widgets: [{ ...stage, live: { look: "clean", cardSample } }] } })).toMatchObject({
+      expect(server.publishState(LOOK_PREVIEW_OVERLAY, { layout: { ...layout, widgets: [{ ...stage, live: { look: "clean", cardSample } }] } })).toMatchObject({
         ok: true,
       });
     };

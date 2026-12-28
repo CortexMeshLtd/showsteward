@@ -1,10 +1,12 @@
 name: CI
 
 # Not on pushes to main: the full checks run locally before each push, and each run here
-# costs a Windows and a Mac runner. Runs on pull requests, and by hand.
+# costs a Windows and a Mac runner. Runs on pull requests, and by hand. A release (package.yml) runs
+# this same file, unless a run by hand has passed on exactly the same commit.
 on:
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 # A newer push to the same branch or pull request cancels the run still going.
 concurrency:
@@ -31,6 +33,12 @@ jobs:
 
       - name: Install
         run: pnpm install --frozen-lockfile
+
+      # First, and on one system only: it takes a second, and a release without a current Loupedeck
+      # plugin is refused (that plugin can only be built on a computer with Logitech's software).
+      - name: The Loupedeck plugin is the current one
+        if: runner.os == 'Windows'
+        run: node apps/loupedeck-plugin/scripts/release.mjs check
 
       # On one system only: it reads the same files either way, and GitHub's Mac took over 15 minutes to Windows' 3.
       - name: Lint
