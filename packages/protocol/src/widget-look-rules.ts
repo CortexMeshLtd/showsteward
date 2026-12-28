@@ -71,6 +71,8 @@ export const LOOK_LIMITS = {
     /** Before it is counted standing still: a browser that was behind is still painting what moved. */
     settleMs: 400,
     stillMs: 400,
+    /** Counted again this often at most, while the browser is still behind. */
+    stills: 10,
     /** Under this share of the frames it has standing still, it drops frames. */
     share: 0.85,
     /** What may be the cause is tried without, one at a time. */

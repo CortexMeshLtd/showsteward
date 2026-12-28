@@ -4,7 +4,8 @@
  * isn't held against it. When it does drop frames it is tried without its blurs, filters, shadows and the like, one at a time, and
  * a cause is only named when it ran better without.
  *
- * Only the Studio's preview asks for it, never a page on stream. It takes under two seconds, and up to five for one that is slow.
+ * Only the Studio's preview asks for it, never a page on stream. It takes under two seconds, and longer for one that is slow: about eight on
+ * a fast PC.
  */
 import { LOOK_CAUSE_NAME, LOOK_LIMITS, lookDrops, lookKindOf, type LookCause, type LookMoves, type LookType } from "@showsteward/protocol/widget-look-rules";
 import { countFrames, touching } from "../looks/count-frames.js";
@@ -12,7 +13,7 @@ import { setVars } from "./build.js";
 import { MOVES_ITSELF } from "./moments.js";
 import type { LookView } from "./view.js";
 
-const { countMs, stillMs, settleMs, causes: MOST_TRIED } = LOOK_LIMITS.move;
+const { countMs, stillMs, stills, settleMs, causes: MOST_TRIED } = LOOK_LIMITS.move;
 const { betterBy } = LOOK_LIMITS.slow;
 /** Stronger than anything a look's own CSS can say, but for "!important" in a style attribute. */
 const ALL = ["", "::before", "::after"].map((part) => `:is(*,#ss#ss#ss)${part}`).join();
@@ -40,6 +41,27 @@ function nameOf(element: Element, part: string): string {
 }
 
 const isMoving = (animation: Animation): boolean => animation.playState === "running" || animation.playState === "paused";
+
+/**
+ * Its frames while it stands still, by as many counts as it takes. `moving`: its rate while it moved. Nothing is slower
+ * standing still than moving, so a count that says so was taken while the browser was still painting what had moved, which takes
+ * a slow PC seconds. The count in which it caught up began before it had, so there is one more after that.
+ */
+export function countStanding(count: (then: (fps: number) => void) => void, moving: number, done: (fps: number) => void): void {
+  let best = 0;
+  let left = stills;
+  let behind = false;
+  const next = (): void =>
+    count((fps) => {
+      best = Math.max(best, fps);
+      left--;
+      const wasBehind = behind;
+      behind = lookDrops({ fps, still: moving });
+      if (left > 0 && (behind || wasBehind)) next();
+      else done(best);
+    });
+  next();
+}
 
 export interface Smooth {
   /** Null: it isn't being drawn, or was told something else meanwhile. */
@@ -161,7 +183,7 @@ export function createSmooth(win: Window, { root, body, type, view }: { root: HT
         };
         next();
       };
-      const still = (then: (fps: number) => void): void => {
+      const still = (rate: number, then: (fps: number) => void): void => {
         style.textContent = STILL;
         if (was?.held && moments) moments.seek(was.at, true);
         const drawings = [...body.querySelectorAll("svg")];
@@ -172,7 +194,7 @@ export function createSmooth(win: Window, { root, body, type, view }: { root: HT
           then(fps);
         };
         // Frames that were still being painted as it stopped aren't those of the picture that stands still.
-        const settled = win.setTimeout(() => count(stillMs, standing), settleMs);
+        const settled = win.setTimeout(() => countStanding((counted) => count(stillMs, counted), rate, standing), settleMs);
         stopCount = () => win.clearTimeout(settled);
       };
 
@@ -185,23 +207,26 @@ export function createSmooth(win: Window, { root, body, type, view }: { root: HT
           if (!suspect) return say(fps, rest);
           const moves = suspect.what === "moves";
           restore ||= moves;
-          if (suspect.what !== "moves") style.textContent = WITHOUT[suspect.what];
-          moving(
-            (better) => {
-              style.textContent = "";
-              if (better >= fps * betterBy && suspect.on !== "") say(fps, rest, { what: suspect.what, on: suspect.on });
-              else next();
-            },
-            () => {
-              if (moves) for (const animation of costly()) animation.cancel();
-            },
-          );
+          // What is still being painted from before would be held against it.
+          still(fps, () => {
+            if (suspect.what !== "moves") style.textContent = WITHOUT[suspect.what];
+            moving(
+              (better) => {
+                style.textContent = "";
+                if (better >= fps * betterBy && suspect.on !== "") say(fps, rest, { what: suspect.what, on: suspect.on });
+                else next();
+              },
+              () => {
+                if (moves) for (const animation of costly()) animation.cancel();
+              },
+            );
+          });
         };
         next();
       };
 
       moving((first) => {
-        still((rest) => {
+        still(first, (rest) => {
           // Nothing in it moves: being drawn for the first time took longer, and that is all.
           if (!moved) return say(rest, rest);
           if (!lookDrops({ fps: first, still: rest })) return say(first, rest);
