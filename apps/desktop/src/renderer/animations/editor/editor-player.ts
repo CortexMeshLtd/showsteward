@@ -36,21 +36,26 @@ export interface EditorPlayer {
   stop(): void;
 }
 
-export function createEditorPlayer(container: HTMLElement, onFinish: () => void): EditorPlayer {
+export function createEditorPlayer(container: HTMLElement, onFinish: () => void, make: typeof playAnimation = playAnimation): EditorPlayer {
   let playback: AnimationPlayback | null = null;
+  // Asked to play, and neither paused nor at its end. The playback can't be asked: until its fonts have loaded it says it is
+  // paused, and a slider let go of just after a change was then never played.
+  let going = false;
   const timers = browserTimers();
   // S-A06/S-A09: moving the playhead plays a snippet of the sound under it, but a rebuilt stage does not.
   let rebuilding = false;
   return {
     show(doc, variables, at) {
-      const wasPlaying = playback?.state() === "playing";
       rebuilding = true;
-      const next = playAnimation(container, doc, {
+      const next = make(container, doc, {
         variables: { ...doc.samples, ...variables },
         timers,
         frames,
         autoplay: false,
-        onFinish,
+        onFinish: () => {
+          going = false;
+          onFinish();
+        },
         // S-A09: sound goes through the window's audio graph, so its fades and volume are heard as on stream.
         audio: windowAudio(),
         get scrubSound() {
@@ -61,21 +66,24 @@ export function createEditorPlayer(container: HTMLElement, onFinish: () => void)
       rebuilding = false;
       playback?.stop();
       playback = next;
-      if (wasPlaying) next.play();
+      if (going) next.play();
     },
     seek(ms) {
       playback?.seek(ms);
     },
     play() {
+      going = true;
       playback?.play();
     },
     pause() {
+      going = false;
       playback?.pause();
     },
     time: () => playback?.time() ?? 0,
     playing: () => playback?.state() === "playing",
     layout: () => playback?.layoutReport() ?? null,
     stop() {
+      going = false;
       playback?.stop();
       playback = null;
     },

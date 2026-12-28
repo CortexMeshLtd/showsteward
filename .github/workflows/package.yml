@@ -4,7 +4,7 @@
 #
 # Only a pushed version tag is signed, and it is refused without the signing secrets: a release is
 # never unsigned, and a trial build (by hand, or a package-test branch) always is. A version tag also
-# runs lint and the tests on both systems, unless they have passed on that commit already, and publishes the signed files to the update feed at
+# runs lint and the tests on both systems, unless they have passed on the same files already, and publishes the signed files to the update feed at
 # dl.showsteward.com (the last job), with the two deck plugins and the source of the FFmpeg each build
 # ships (the ffmpeg-source job); trial builds never test or publish.
 #
@@ -26,14 +26,16 @@ permissions:
   contents: read
 
 jobs:
-  # Whether the CI workflow has passed on exactly this commit, so a release doesn't test the same thing twice.
-  # Only a run started by hand counts: that takes write access, where a pull request may bring a ci.yml of its own.
-  # When GitHub can't say, the tests are run.
+  # Whether the CI workflow has passed on exactly these files, so a release doesn't test the same thing twice. They are
+  # compared by git's tree, which is the same for a pull request's last commit and for main once it is merged: main takes
+  # only pull requests that are up to date with it. A run from somebody else's copy of the repository doesn't count, since
+  # it may bring a ci.yml of its own. When GitHub can't say, the tests are run.
   tested:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       actions: read
+      contents: read
     outputs:
       passed: ${{ steps.look.outputs.passed }}
     steps:
@@ -41,17 +43,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=workflow_dispatch&status=success&per_page=1"
-          found=$(gh api "$runs" --jq '.workflow_runs[0].html_url // empty') || found=""
+          TREE=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq .commit.tree.sha) || TREE=""
+          export TREE
+          found=""
+          if [ -n "$TREE" ]; then
+            found=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?status=success&per_page=100" --jq '
+              [.workflow_runs[] | select(.head_repository.full_name == env.GITHUB_REPOSITORY and .head_commit.tree_id == env.TREE)][0].html_url // empty
+            ') || found=""
+          fi
           if [ -n "$found" ]; then
             echo "passed=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::The tests have passed on this commit already: $found"
+            echo "::notice::The tests have passed on these files already: $found"
           else
             echo "passed=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::No run of the tests has passed on this commit, so they are run now."
+            echo "::notice::No run of the tests has passed on these files, so they are run now."
           fi
 
-  # Nothing reaches people untested: publish waits for this, or for a pass on the same commit (tested).
+  # Nothing reaches people untested: publish waits for this, or for a pass on the same files (tested).
   test:
     needs: tested
     if: needs.tested.outputs.passed == 'false'
@@ -351,7 +359,7 @@ jobs:
 
   # Puts a tagged release on the update feed: ShowSteward's own Cloudflare R2 bucket, served at
   # dl.showsteward.com (decision record 30). Every installed copy reads this feed, so it runs
-  # only for version tags and only once the tests have passed on this commit, both platforms built and passed their
+  # only for version tags and only once the tests have passed on these files, both platforms built and passed their
   # signature checks, and the FFmpeg source for this release was gathered.
   publish:
     # Each is asked for by name, because a job that is skipped (test) would otherwise skip this one.

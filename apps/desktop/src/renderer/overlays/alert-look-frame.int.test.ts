@@ -573,10 +573,15 @@ describe("an alert nobody can see in its look (decision 72)", () => {
       await expect.poll(async () => (await seen(page)).alerts).toBe(some.length);
       await expect.poll(async () => (await seen(page)).alerts, { timeout: 8_000 }).toBe(0);
       const flashed = new Set(await page.evaluate(() => (window as unknown as { bad: string[] }).bad));
-      // Too slow to draw it in time, the built-in card is right to come, and is said to be there for that.
-      if (SLOW_PC) for (const c of status()?.cards ?? []) if (c.how !== "unseen") flashed.delete(c.play);
       const named = (ids: readonly string[]) => some.filter(({ id }) => ids.includes(id)).map(({ name }) => name);
-      expect([named([...flashed]), named((status()?.cards ?? []).filter((c) => c.how === "unseen").map((c) => c.play))]).toEqual([[], []]);
+      const wrong = () => {
+        const cards = status()?.cards ?? [];
+        // Too slow to draw it in time, the built-in card is right to come, and is said to be there for that.
+        const excused = SLOW_PC ? cards.filter((c) => c.how !== "unseen").map((c) => c.play) : [];
+        return [named([...flashed].filter((id) => !excused.includes(id))), named(cards.filter((c) => c.how === "unseen").map((c) => c.play))];
+      };
+      // The page says why a moment after the card has gone.
+      await expect.poll(wrong).toEqual([[], []]);
     }
   }, 90_000);
 });
