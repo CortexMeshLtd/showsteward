@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { WINDOW_WRITABLE_AREAS } from "@showsteward/protocol";
 import { silentLogger, systemClock } from "../ports/index.js";
 import { createMemoryFileSystem, createSettings } from "../settings/index.js";
-import { coreAreas } from "./areas.js";
+import { coreAreas, coreAreasFor } from "./areas.js";
 import { defaultConnectionDir, resolveConnectionDir } from "./data-root.js";
 import type { OverlayAddress } from "../overlay-server/index.js";
 import { createMemorySecretStore } from "../secrets/index.js";
@@ -72,6 +72,22 @@ describe("app handlers", () => {
       value: { channel: "beta", checkAutomatically: true },
     });
     expect(await codeOf(() => handlers["settings.set"]({ area: "updates", value: { channel: "nightly" } }))).toMatch(/^bad_request: /);
+  });
+
+  it("have a beta copy look for betas until told otherwise, and the release after it for releases", async () => {
+    const fs = createMemoryFileSystem();
+    const copy = async (version: string) => {
+      const settings = createSettings({ root: "/data/settings", clock: systemClock, logger: silentLogger, areas: coreAreasFor(version), fs });
+      await settings.open();
+      return createSettingsHandlers(settings);
+    };
+    const channel = async (version: string) => (await copy(version))["settings.get"]({ area: "updates" });
+    const says = (of: string) => ({ area: "updates", value: { channel: of, checkAutomatically: true } });
+    expect(await channel("0.1.0-beta.6")).toEqual(says("beta"));
+    for (const other of ["0.1.0", "0.0.32", "0.0.0", "1.5.0-test"]) expect(await channel(other)).toEqual(says("stable"));
+    // A choice made in a beta copy is kept, in the next beta too.
+    await (await copy("0.1.0-beta.6"))["settings.set"]({ area: "updates", value: { channel: "stable" } });
+    expect(await channel("0.1.0-beta.7")).toEqual(says("stable"));
   });
 
   it("let a window write only the areas it writes whole: never the chosen programs, Hue, Home Assistant or the rules (IPC5-1)", async () => {

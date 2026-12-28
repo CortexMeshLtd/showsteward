@@ -169,7 +169,7 @@ import {
   registerStreamInfoActions,
   withTwitchGoals,
 } from "../stream-info/index.js";
-import { appArea, coreAreas, overlayArea } from "./areas.js";
+import { appArea, coreAreasFor, overlayArea } from "./areas.js";
 import {
   createObsControlHandlers,
   createObsHandlers,
@@ -374,7 +374,8 @@ export function createCore(deps: CoreDeps): Core {
     echo: deps.echoLogs ?? false,
   });
   const logger = diagnostics.logger;
-  const settings = createSettings({ root: path.join(deps.dataRoot, "settings"), clock, logger, areas: coreAreas, fs });
+  const areas = coreAreasFor(deps.app.version);
+  const settings = createSettings({ root: path.join(deps.dataRoot, "settings"), clock, logger, areas, fs });
   // For the modules that need tokens (twitch, later integrations). Creating it touches nothing:
   // the keychain library loads on first use. Never exposed over IPC.
   const secrets = deps.secrets ?? createSecretStore({ service: deps.secretService ?? "ShowSteward", logger });
@@ -2834,7 +2835,7 @@ export function createCore(deps: CoreDeps): Core {
   const backups = createBackups({
     dataRoot: deps.dataRoot,
     settings,
-    areas: coreAreas,
+    areas,
     secrets,
     registerSecret: (value) => diagnostics.registerSecret(value),
     clock,
@@ -3401,7 +3402,7 @@ export function createCore(deps: CoreDeps): Core {
     logger.info("Core starting", { version: deps.app.version, pid: process.pid });
     // Decision 67: a whole restore staged before the last stop goes in place before anything reads the settings, the
     // animations or the music library. It never throws: a failure puts everything back and is said after the settings open.
-    restoreApplied = await applyRestoreAtStart({ dataRoot: deps.dataRoot, areas: coreAreas, logger, clock }).catch((err: unknown) => {
+    restoreApplied = await applyRestoreAtStart({ dataRoot: deps.dataRoot, areas, logger, clock }).catch((err: unknown) => {
       logger.error("a staged restore could not be looked at", { error: err });
       return null;
     });

@@ -319,6 +319,13 @@ jobs:
               curl -fsSL --retry 3 -o "out/$name.tar.xz" "$url"
               echo "$sha  out/$name.tar.xz" | sha256sum -c - || { echo "::error::$url is not the pinned source archive"; exit 1; }
             elif jq -e '.source.repos' <<<"$build" >/dev/null; then
+              # The source of the libraries inside that build (ffmpeg-windows-source.yml) is already on the download
+              # site, once for every release with the same FFmpeg. A release is refused while it isn't there as pinned.
+              libraries="$(jq -r '.source.libraries.url // empty' <<<"$build")"
+              if [ -z "$libraries" ]; then echo "::error::$key in ffmpeg-manifest.json has no source.libraries: run ffmpeg-windows-source.yml"; exit 1; fi
+              curl -fsSL --retry 3 -o "$RUNNER_TEMP/libraries.tar.xz" "$libraries"
+              echo "$(jq -r .source.libraries.sha256 <<<"$build")  $RUNNER_TEMP/libraries.tar.xz" | sha256sum -c - || { echo "::error::$libraries is not the pinned source archive"; exit 1; }
+              rm "$RUNNER_TEMP/libraries.tar.xz"
               stage="$RUNNER_TEMP/$name"
               mkdir -p "$stage"
               while IFS=$'\t' read -r repo url commit; do
@@ -334,6 +341,7 @@ jobs:
                 echo "Binary: $(jq -r .url <<<"$build") (SHA-256 $(jq -r .sha256 <<<"$build"))"
                 echo "FFmpeg source: $(jq -r .source.ffmpeg <<<"$build")"
                 echo "Built with: $(jq -r .source.build <<<"$build")"
+                echo "The libraries inside it, with their source: $libraries"
                 echo
                 echo "Each folder here is one git repository, exactly at this commit:"
                 jq -r '.source.repos[] | "  \(.name)  \(.url)  \(.commit)"' <<<"$build"
@@ -437,6 +445,15 @@ jobs:
             aws s3 cp "$f" "s3://$BUCKET/$(basename "$f")" --endpoint-url "$R2_ENDPOINT" \
               --cache-control 'public, max-age=31536000, immutable'
           done
+          # The same installers under a name that never changes, for the website: always the newest beta, or the
+          # newest release.
+          kind=""
+          case "${GITHUB_REF_NAME#v}" in *-*) kind="-beta" ;; esac
+          put_newest() {
+            aws s3 cp "$1" "s3://$BUCKET/$2" --endpoint-url "$R2_ENDPOINT" --cache-control 'public, max-age=300, must-revalidate'
+          }
+          put_newest showsteward-windows/*.exe "ShowSteward$kind-Setup.exe"
+          for arch in arm64 x64; do put_newest showsteward-mac/*-"$arch".dmg "ShowSteward$kind-$arch.dmg"; done
           # A stable build writes latest*.yml and beta*.yml; a beta build writes only beta*.yml,
           # so a beta can never reach people on the stable channel.
           for f in "${indexes[@]}"; do

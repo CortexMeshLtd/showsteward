@@ -136,6 +136,7 @@ function sourceText(platform, arch, build) {
     `  FFmpeg: ${build.source.ffmpeg}`,
     `  Build:  ${build.source.build}`,
     `  Made by: ${build.source.builtBy}`,
+    ...(build.source.libraries ? [`  The libraries inside it: ${build.source.libraries.url}`] : []),
     "",
     "The source this build was made from is also published with every ShowSteward release, next to its",
     `installers: https://dl.showsteward.com/ShowSteward-<version>-ffmpeg-source-${sourceLabel(platform, arch)}.tar.xz,`,
