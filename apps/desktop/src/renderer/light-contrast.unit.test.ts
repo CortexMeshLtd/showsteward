@@ -57,7 +57,6 @@ describe("the light theme reaches AA where it did not (UX-154)", () => {
   });
 
   it("uses the accent's text colour for S-O02's selected element, 4.5:1 or more on bg-3 with every accent", () => {
-    expect(lightRule('.ol-item-name[aria-current="true"]')).toContain("var(--accent-fg)");
     const accents = [
       light("--accent-fg"),
       ...["cyan", "violet", "green", "amber"].map((a) => tokenIn(`[data-theme="light"][data-accent="${a}"] {`, "--accent-fg")),

@@ -53,7 +53,7 @@ export {
   type V1SceneBoxes,
 } from "./v1-places.js";
 export { createSceneLayouts, type SceneLayouts, type SceneLayoutsDeps } from "./scene-layouts.js";
-// S-O02 and S-O04: the layout editor's changes and the preview's chat test.
+// S-O02: the layout editor's changes and its chat test.
 export { anchorOf, chatHighlightSpot, fitWidgets, homeBox, newWidgetBox, NEW_WIDGETS, placeWidgets } from "./layout-edit.js";
 export { createOverlayLayoutHandlers, type OverlayLayoutHandlerDeps, type OverlayLayoutMethod } from "./layout-ipc.js";
 export {
@@ -73,9 +73,9 @@ export {
   type HeldPlays,
   findAnimation,
   parseAnimationParams,
+  playingNow,
   playTag,
   sendAnimationTest,
-  silentDocument,
   holdTestPlay,
   type TestHoldDeps,
   type AnimationActionDeps,
@@ -117,10 +117,12 @@ export {
   createOverlayTheme,
   overlayThemeArea,
   parseOverlayThemeSettings,
+  themeAnimations,
+  themePlays,
+  withPicks,
   withTheme,
   type OverlayTheme,
   type OverlayThemeDeps,
-  type ThemeAlerts,
 } from "./theme.js";
 export {
   createCountdowns,
@@ -185,10 +187,12 @@ export {
   OwnThemeError,
   parseOwnThemesSettings,
   withThemeHtml,
+  type BroughtAnimations,
   type BroughtLooks,
   type LooksForOnes,
   type OwnThemes,
   type OwnThemesDeps,
+  type ThemeFolders,
   type ThemeHtmlStore,
   type ThemeLookFiles,
 } from "./own-themes.js";

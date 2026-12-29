@@ -88,9 +88,9 @@ describe("what is set up", () => {
   it("a theme and alerts that were skipped say what is in use meanwhile", () => {
     expect(themeFact("Marquee", steps("theme"))).toEqual({ state: "ok", text: "Marquee" });
     expect(themeFact("Marquee", steps()).text).toBe("Not chosen · Marquee for now");
-    const list = { alerts: new Array<never>(18), set: "marquee", enabledCount: 15 };
-    expect(alertsFact(list, "Marquee Lights", steps("alerts")).text).toBe("Marquee Lights · 15 of 18 switched on");
-    expect(alertsFact({ ...list, set: null }, null, steps("alerts")).text).toBe("A mix of sets · 15 of 18 switched on");
+    const list = { alerts: new Array<never>(18), enabledCount: 15 };
+    expect(alertsFact(list, steps("alerts"))).toEqual({ state: "ok", text: "15 of 18 switched on" });
+    expect(alertsFact(list, steps()).text).toBe("Not chosen · 15 of 18 switched on");
   });
 
   it("says how family friendly the chat is, what is stuck, and filters switched on by hand", () => {

@@ -630,9 +630,10 @@ describe("what a title or category change, a goal and a sub upgrade start (S-17)
 
 describe("!watchtime, !firstseen and !messages (decision record 63, S-29)", () => {
   it("are off in a new copy, answer only about the asker, wait 2 minutes for each person, and say nothing yet when there is nothing", async () => {
+    // Midday where the test runs: the replies say the day there.
     const facts: Record<string, { firstSeen: number | null; before: boolean; streams: number; watchMinutes: number; messages: number }> = {
-      "id-mossy_owl": { firstSeen: Date.UTC(2026, 2, 3, 12), before: false, streams: 41, watchMinutes: 38 * 60 + 20, messages: 1204 },
-      "id-Rookwood": { firstSeen: Date.UTC(2026, 0, 11, 12), before: true, streams: 73, watchMinutes: 0, messages: 3071 },
+      "id-mossy_owl": { firstSeen: new Date(2026, 2, 3, 12).getTime(), before: false, streams: 41, watchMinutes: 38 * 60 + 20, messages: 1204 },
+      "id-Rookwood": { firstSeen: new Date(2026, 0, 11, 12).getTime(), before: true, streams: 73, watchMinutes: 0, messages: 3071 },
     };
     const { type, replies, time, service } = await builtins({ viewerFacts: (id) => facts[id] ?? null });
     const lookups = service.list().commands.filter((c) => ["watchtime", "firstseen", "messages"].includes(c.id));
@@ -654,14 +655,38 @@ describe("!watchtime, !firstseen and !messages (decision record 63, S-29)", () =
     expect(replies).toEqual([
       "mossy_owl, you've watched for 38 hours 20 minutes since 3 Mar 2026.",
       "Rookwood, there's no watch time for you yet. It's counted while the stream is live.",
-      "Rookwood, you were first here on before 11 Jan 2026. That's 73 streams so far.",
+      "Rookwood, you've been here since before 11 Jan 2026. That's 73 streams so far.",
       "new_neighbour, there's no watch time for you yet. It's counted while the stream is live.",
       "new_neighbour, you've sent 0 messages here.",
     ]);
     await time.advance(121_000);
     await type("mossy_owl", [], "messages");
     await type("mossy_owl", [], "watchtime");
-    expect(replies.slice(5)).toEqual(["mossy_owl, you've sent 1,204 messages here.", "mossy_owl, you've watched for 38 hours 20 minutes since 3 Mar 2026."]);
+    await type("mossy_owl", [], "firstseen");
+    expect(replies.slice(5)).toEqual([
+      "mossy_owl, you've sent 1,204 messages here.",
+      "mossy_owl, you've watched for 38 hours 20 minutes since 3 Mar 2026.",
+      "mossy_owl, you've been here since 3 Mar 2026. That's 41 streams so far.",
+    ]);
+  });
+
+  it("!firstseen's first starting reply, kept in a file since, becomes the new one; one the streamer wrote stays", async () => {
+    const first = "{user}, you were first here on {firstseen}. That's {streams} streams so far.";
+    const opened = async (reply: string) => {
+      const fs = createMemoryFileSystem({
+        "/s/builtin-commands.json": JSON.stringify({ schemaVersion: 1, data: { commands: { firstseen: { enabled: true, waitSeconds: 60, reply } } } }),
+      });
+      const settings = createSettings({ root: "/s", clock: createFakeTime().clock, logger: silentLogger, areas: [builtinCommandsArea], fs });
+      await settings.open();
+      return settings.get(builtinCommandsArea).commands.firstseen;
+    };
+    expect(await opened(first)).toMatchObject({
+      enabled: true,
+      waitSeconds: 60,
+      reply: "{user}, you've been here since {firstseen}. That's {streams} streams so far.",
+    });
+    const own = first.replace("so far", "with us");
+    expect((await opened(own)).reply).toBe(own);
   });
 });
 

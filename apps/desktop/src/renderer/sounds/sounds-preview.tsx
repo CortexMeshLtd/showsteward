@@ -2,7 +2,7 @@
  * The small alert and a sound's video as S-57's preview and S-58's "On stream" draw them, on the design system's
  * 16:9 stage. Drawn in ShowSteward's own look, at the corner chosen in Settings; the overlay's own drawings are
  * O-30 and O-31. While the theme in use has HTML of its own for the small alert (decision 72), that is drawn in its place
- * by the overlay's own page, and "How it looks" (S-O77) opens the theme editor on it.
+ * by the overlay's own page, and "How it looks" (S-O77) opens it in the theme on stream.
  */
 import type { ReactElement, ReactNode } from "react";
 import { NEW_LOOK_WIDGETS, type SoundAlertPlace } from "@showsteward/protocol";

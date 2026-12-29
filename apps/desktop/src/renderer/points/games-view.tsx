@@ -1,5 +1,5 @@
 /**
- * S-51 Games (Studio, Stream; decision record 60): slots, a heist, a duel and (decision 68) the Coins raffle, each a card with its own switch;
+ * S-51 Games (Studio, Viewers and games; decision record 60): slots, a heist, a duel and (decision 68) the Coins raffle, each a card with its own switch;
  * the open game's limits, chances and alert, and what it says in chat, started from a ready-made set and changed
  * line by line. Everything saves as it changes, as the whole of the games' settings (`games.save`), built on
  * what was last saved (lesson 48). #games/slots, #games/heist, #games/duel and #games/raffle open one game.
@@ -180,7 +180,7 @@ export function GamesScreen({ hash, connection }: { hash: string; connection: Co
         {open === "heist" && (
           <>
             <span className="small muted">Shows on stream while it runs</span>
-            <a className="btn sm ghost" href="#widgets/heist">
+            <a className="btn sm ghost" href="#overlay-layout/-/heist-card">
               Heist card settings
             </a>
           </>

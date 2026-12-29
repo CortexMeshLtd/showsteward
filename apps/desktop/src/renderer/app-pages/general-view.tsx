@@ -1,35 +1,30 @@
 /**
- * S-02 General (Studio, App): how ShowSteward starts, updates and keeps the set-up safe.
+ * S-02 General (Studio, App): how ShowSteward starts and updates (decision 99). Profiles and backups are on Backups and
+ * moving (transfer-view.tsx), and notifications on Warnings.
  *
  *   Starting and closing  "Start with Windows" (the login item, set by the window process). The
  *                         tray behaviour is always on. "Open the dashboard when I go live" is the
  *                         `app` area's openDashboardOnLive (the Core opens it, app/shell.ts).
  *                         "Run setup again" opens the wizard's first page in the dashboard window.
  *   Updates               the updater's state, Check now, Pause, "When I next quit", What's new, and the two `updates` settings.
- *   Notifications         X-08: where each kind of notice goes, and "Quiet while live" (shell/notification-prefs.tsx).
  *   Language and region   Language is the `app` area's `language` (every window follows it at once:
  *                         language-setting.ts sets the dates' language and the shared parts' spelling);
  *                         the Clock is the `app` area's `clock` (every window follows it, clock.ts);
- *                         "Currency for donations" is the same setting as S-06's "Your currency".
- *   Profiles              the set-ups to switch between (profiles-section.tsx; the Core's profiles module).
- *   Automatic backups     the newest backup, its folder, and Restore (X-14, #general/backups).
- *   Scheduled backups     decision 67 (S-60, S-61): scheduled-backups.tsx.
+ *                         the currency is only said here: it is set on Integrations (S-06).
  */
 import { useEffect, useId, useState, type ReactElement } from "react";
-import { APP_LANGUAGE_NAMES, APP_LANGUAGES, DEFAULT_APP_LANGUAGE, isAppLanguage, type AppLanguage, type SettingsBackups } from "@showsteward/protocol";
-import { Banner, Button, buttonClass, Chip, Icon, PageHeader, Segmented, SettingRow, Switch, useConfirm, useToaster } from "@showsteward/ui";
+import { APP_LANGUAGE_NAMES, APP_LANGUAGES, DEFAULT_APP_LANGUAGE, isAppLanguage, type AppLanguage } from "@showsteward/protocol";
+import { Banner, Button, Chip, PageColumns, PageHeader, Segmented, SettingRow, Switch, useConfirm, useToaster } from "@showsteward/ui";
 import type { ConnectionState, UpdateAction, UpdateSnapshot } from "../../bridge/api.js";
 import type { AboutInfo, StartupState } from "../../bridge/app-pages-api.js";
 import { useBridge } from "../bridge.js";
-import { CurrencySelect } from "../donations/service-parts.js";
-import { useDonationActions, useDonations } from "../donations/use-donations.js";
-import { NotificationPrefsCard, ShowTipsAgain } from "../shell/notification-prefs.js";
+import { currencyName } from "../donations/donations-format.js";
+import { useDonations } from "../donations/use-donations.js";
+import { ShowTipsAgain } from "../shell/notification-prefs.js";
 import { useSettingsArea } from "../shell/settings-area.js";
 import { updateLook } from "../status/format.js";
 import { errorText, useLoaded } from "./app-pages-data.js";
-import { reasonWords, startupLabel, whenWords } from "./app-pages-format.js";
-import { ProfilesSection } from "./profiles-section.js";
-import { ScheduledBackupsSection } from "./scheduled-backups.js";
+import { startupLabel } from "./app-pages-format.js";
 
 interface UpdatesPrefs {
   channel: "stable" | "beta";
@@ -72,10 +67,7 @@ export function GeneralView({ connection }: { connection: ConnectionState | null
     return stop;
   }, [bridge]);
 
-  const donations = useDonations(connection);
-  const donationActions = useDonationActions(donations);
-
-  const [backups] = useLoaded<SettingsBackups>(() => bridge.request("settings.backups", {}), connection);
+  const currency = useDonations(connection).value?.currency;
 
   const changeStartup = async (on: boolean): Promise<void> => {
     try {
@@ -111,12 +103,11 @@ export function GeneralView({ connection }: { connection: ConnectionState | null
 
   const look = snapshot ? updateLook(snapshot) : null;
   const label = startupLabel(about.kind === "ready" ? about.value.system : "Windows");
-  const latest = backups.kind === "ready" ? backups.value.backups[0] : undefined;
 
   return (
     <div className="ap-page">
-      <PageHeader title="General" headingId="general-title" lead="How ShowSteward starts, updates and keeps your set-up safe." />
-      <div className="stack-lg">
+      <PageHeader title="General" headingId="general-title" lead="How ShowSteward starts and updates." />
+      <PageColumns>
         <section className="sec" aria-labelledby={`${ids}-start`}>
           <h2 id={`${ids}-start`}>Starting and closing</h2>
           <div className="card setting-list">
@@ -230,8 +221,6 @@ export function GeneralView({ connection }: { connection: ConnectionState | null
           </div>
         </section>
 
-        <NotificationPrefsCard connection={connection} system={about.kind === "ready" ? about.value.system : "Windows"} />
-
         <section className="sec" aria-labelledby={`${ids}-region`}>
           <h2 id={`${ids}-region`}>Language and region</h2>
           <div className="card setting-list">
@@ -260,19 +249,6 @@ export function GeneralView({ connection }: { connection: ConnectionState | null
             </div>
             <div className="setting">
               <div className="grow">
-                <b id={`${ids}-money`}>Currency for donations</b>
-                <span>Used when a service doesn't say which currency a donation is in.</span>
-              </div>
-              <CurrencySelect
-                className="select ap-select"
-                aria-labelledby={`${ids}-money`}
-                currency={donations.value?.currency}
-                actions={donationActions}
-                offline={!donations.connected}
-              />
-            </div>
-            <div className="setting">
-              <div className="grow">
                 <b>Clock</b>
               </div>
               <Segmented
@@ -285,63 +261,18 @@ export function GeneralView({ connection }: { connection: ConnectionState | null
                 onChange={(i) => void saveApp({ clock: CLOCKS[i]?.key ?? "24h" })}
               />
             </div>
-          </div>
-        </section>
-
-        <ProfilesSection connection={connection} headingId={`${ids}-profiles`} />
-
-        <section className="sec" aria-labelledby={`${ids}-backups`}>
-          <h2 id={`${ids}-backups`}>Automatic backups</h2>
-          <div className="card setting-list">
             <SettingRow
-              title="Back up my set-up"
+              title="Currency"
+              data-testid="general-currency"
               text={
                 <>
-                  Always on. A copy of each part of your settings is kept before it changes, at most once an hour, and before every import or restore. Backups
-                  are stored locally on this computer, and we have no access to them.
-                  {backups.kind === "ready"
-                    ? ` The newest ${backups.value.keepRecent} of each are kept, and one a day for ${backups.value.keepDays} days.`
-                    : ""}
+                  {currency ? `${currencyName(currency)}. ` : ""}Set in <a href="#integrations">Integrations</a>, with your donations.
                 </>
               }
             />
-            <div className="setting">
-              <div className="grow">
-                <b>Latest backup</b>
-                <span>
-                  {backups.kind === "loading"
-                    ? "Looking…"
-                    : backups.kind === "failed"
-                      ? backups.reason
-                      : latest
-                        ? `${whenWords(latest.time, Date.now())} · ${latest.label} · ${reasonWords(latest.reason).toLowerCase()} · stored locally on this PC`
-                        : "None yet. The first is made when your settings first change."}
-                </span>
-              </div>
-              <Button
-                label="Open folder"
-                icon="folder"
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  void bridge.appPages
-                    .open("backups")
-                    .catch((err: unknown) => toaster.show({ kind: "problem", title: "Could not open the folder", text: errorText(err) }))
-                }
-              />
-              <a className={buttonClass({ size: "sm" })} href="#general/backups">
-                <Icon name="history" size="sm" /> Restore
-              </a>
-            </div>
-            <p className="small dim ap-note" data-testid="automatic-backups-note">
-              Automatic backups hold your settings, not your animations, pictures, sounds or music, and never your sign-in details. They undo a change. They are
-              on the same disk as ShowSteward, so they can't help if this computer is lost or replaced: scheduled backups can.
-            </p>
           </div>
         </section>
-
-        <ScheduledBackupsSection connection={connection} headingId={`${ids}-scheduled`} />
-      </div>
+      </PageColumns>
       {confirmDialog}
     </div>
   );

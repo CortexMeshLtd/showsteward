@@ -19,7 +19,6 @@ export function createWidgetLooksHandlers(looks: WidgetLooks, preview: Pick<Look
     "widgetLooks.open": (home) => found(looks.open(home)),
     "widgetLooks.start": ({ theme, place, content, from }) => looks.startAt({ theme, place }, content, from),
     "widgetLooks.source": ({ theme, place, from }) => looks.source({ theme, place }, from),
-    "widgetLooks.check": ({ type, content }) => looks.check(type, content),
     "widgetLooks.saveDraft": ({ id, revision, content, from }) => looks.saveDraft(id, revision, content, from),
     "widgetLooks.dropDraft": ({ id, revision }) => looks.dropDraft(id, revision),
     "widgetLooks.version": ({ id, number }) => found(looks.version(id, number)),

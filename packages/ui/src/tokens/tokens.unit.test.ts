@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { composite, contrastRatio, parseColor, tint, type Rgba } from "./contrast.js";
+import { composite, contrastRatio, parseColor, type Rgba } from "./contrast.js";
 import tokensCss from "./tokens.css?raw";
 import {
   ACCENT_COLOURS,
@@ -13,6 +13,9 @@ import {
   type AccentColour,
   type Theme,
 } from "./tokens.js";
+
+/** A tint as CSS `color-mix(in srgb, <color> <pct>%, transparent)` computes it. */
+const tint = (color: Rgba, percent: number): Rgba => ({ ...color, a: color.a * (percent / 100) });
 
 /** The custom properties a [data-theme=<theme>] element (with [data-accent=<accent>], S-19) ends up with, in source order. */
 function themeDeclarations(css: string, theme: Theme, accent: AccentColour = "pink"): Map<string, string> {

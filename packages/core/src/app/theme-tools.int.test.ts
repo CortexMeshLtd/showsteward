@@ -2,11 +2,14 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appContract } from "@showsteward/protocol";
+import { appContract, LOOK_TYPES } from "@showsteward/protocol";
+import { partOfKind } from "@showsteward/player/theme-html";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createIpcClient } from "../ipc/index.js";
+import { patient, until } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createCore } from "./core.js";
+import { saveHtml } from "./testing/save-html.js";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#5fa83f"/></svg>';
@@ -30,7 +33,7 @@ async function assistant() {
     assistants: { port: 0, claudeDesktopConfig: null, appConfigs: { vscode: null, devin: null } },
   });
   expect(await core.start()).toBe("started");
-  const ipc = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  const ipc = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
   cleanup.push(
     () => core.stop(),
     () => ipc.close(),
@@ -50,7 +53,7 @@ async function assistant() {
   };
   /** Answers the one question on the PC, and says what it was. */
   const answer = async (allow: boolean) => {
-    await expect.poll(async () => (await ipc.request("assistants.get", {})).approvals.length).toBe(1);
+    await until(async () => expect((await ipc.request("assistants.get", {})).approvals.length).toBe(1));
     const question = (await ipc.request("assistants.get", {})).approvals[0]!;
     await ipc.request("assistants.answer", { approval: question.id, allow });
     return question;
@@ -133,6 +136,31 @@ it("makes a theme with its own colours, picture and widgets, changes it, and und
   await ipc.request("overlayTheme.use", { theme: before.theme });
   expect(await undo("create_overlay_theme")).toMatchObject({ ok: true });
   expect(await themes()).toEqual([]);
+}, 40_000);
+
+it("says which of a theme's settings change nothing, going by the streamer's own HTML where there is some, and has every setting of one from scratch", async () => {
+  const { ipc, tool } = await assistant();
+  type Idle = { changesNothing: { parts: Record<string, string[]>; extras?: string[] }; extras: { key: string }[] };
+  const read = async (theme: string) => (await tool("get_overlay_theme", { theme })).data as unknown as Idle;
+  expect((await read("cosy")).changesNothing.parts.widgets ?? []).not.toContain("text");
+
+  // Its alerts are Clean's, so Clean's own settings are there too, and can be set.
+  const scratch = await tool("create_overlay_theme", { name: "From nothing", from: "scratch", extras: { line: 7 } });
+  expect(scratch, scratch.text).toMatchObject({ ok: true });
+  const id = scratch.data.id as string;
+  const before = await read(id);
+  expect(before.extras.map((e) => e.key)).toEqual(expect.arrayContaining(["bulbs", "line", "glass"]));
+  expect(before.extras.find((e) => e.key === "line")).toMatchObject({ is: 7 });
+
+  // HTML that uses the text colour alone, for every tag there is.
+  const css = "b { color: var(--ss-card-text); }";
+  for (const type of LOOK_TYPES.filter((t) => partOfKind(t) === "tags")) {
+    await saveHtml(ipc, id, { kind: "type", type }, { html: "<b>Hello</b>", css, files: [] });
+  }
+  const { parts } = (await read(id)).changesNothing;
+  expect(parts.tags).toEqual(expect.arrayContaining(["accent", "font", "corners", "borderWidth", "fill", "opacity"]));
+  expect(parts.tags).not.toContain("text");
+  expect(parts.chat).toEqual(before.changesNothing.parts.chat);
 }, 40_000);
 
 it("asks before it opens a file on the PC, naming it, and never fetches one in a copy that doesn't", async () => {

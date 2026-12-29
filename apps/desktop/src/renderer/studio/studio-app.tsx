@@ -1,26 +1,12 @@
 /**
  * The Studio window's page (architecture section 1: the second window, for settings and editors).
- * Two frames, from the mock-ups:
  *
- *   S-01   the Studio: a grouped sidebar (Stream, Your show, Look, Sound, Connections, App) beside the screen. It opens
- *          on Home (S-01, home-view.tsx); Look has Appearance (S-19, appearance-view.tsx).
- *          Stream has Alerts, Commands and Automation (the main window opens them here); Connections has
- *          S-03 Twitch, S-04 and S-05 OBS, S-06 Integrations (S-07 and S-08 a donation service), S-26 AI assistants, and Stream has S-27 Counters (and S-28 the counter editor), S-18 Queues, S-34 Chat filters, S-33 Panic button and S-14 Channel rewards (S-15 a reward). Look has S-O01 Overlay themes, S-O02 Overlay
- *          layouts, S-O80 Game layouts, S-O03 Widgets and S-O04 Overlay preview. App has S-02 General (and X-14 restore), S-20 Hotkeys, S-23
- *          Diagnostics, S-25 Import and export, S-24 About and support (and X-15 notices).
- *   S-A01  Animation Studio (#animations): a slim rail of its own pages (Library, New animation,
- *          Assets, Import) beside its screens, and a way back to the dashboard. It opens as its own
- *          window, so it does not show the whole Studio's groups (owner, 2026-12-18).
- *          Also S-A15 New alert set and S-A16 an alert set of the streamer's own.
- *   S-M01  the music library (#music): its own sidebar, as Animation Studio has its rail, and the
- *          player bar along the bottom (music/music-app.tsx).
- *   The Studio rail (studio-rail.tsx): S-01's sidebar folded to its groups, on every editor (S-10,
- *          S-11, S-13, S-15, S-17, S-28, S-29), Make your own voice (S-32), the importer (S-30) and the
- *          theme editor (S-O75, S-O07): one rail for all of them (owner, 2026-12-18). Pages the
- *          sidebar opens keep it (owner, 2026-12-19). "Show the sidebar" unfolds the rail for the
- *          rest of that visit to the page.
+ * One frame for every page (decision 94): the menu (S-01, studio-sidebar.tsx), which never changes from page to page, the
+ * Back bar on every page below a menu entry (its path is what the page gives PageHeader or Crumbs; where Back goes is
+ * back.ts), and the page. Pages with a frame of their own under the bar: Music (music/music-app.tsx, its tabs and the
+ * player), the importer (S-30), a theme's HTML (S-O75) and Overlay layouts, which bring their own main. The rest share one.
  *
- * A page that does not exist yet would be in the sidebar, dimmed, saying it comes in a later version.
+ * A page that does not exist yet would be in the menu, dimmed, saying it comes in a later version.
  * All data comes through the bridge (window.showsteward); routes are in studio-routes.ts.
  */
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactElement } from "react";
@@ -28,9 +14,8 @@ import { useClockSetting } from "../clock.js";
 import { useLanguageSetting } from "../language-setting.js";
 import { useAppearance } from "../appearance.js";
 import { ClashQuestions } from "../modview-dash/clash-question.js";
-import { alertType } from "@showsteward/protocol";
-import { Banner, navKeyDown, RailItem, SkipLink, ToastProvider } from "@showsteward/ui";
-import { StudioRail } from "./studio-rail.js";
+import { alertType, isBuiltInOverlayTheme } from "@showsteward/protocol";
+import { Banner, PageFrameContext, SkipLink, ToastProvider } from "@showsteward/ui";
 import { StudioSidebar } from "./studio-sidebar.js";
 import type { ConnectionState, ShowStewardBridge } from "../../bridge/api.js";
 import { BridgeContext, useTopic } from "../bridge.js";
@@ -40,40 +25,26 @@ import { DiagnosticsView } from "../app-pages/diagnostics-view.js";
 import { GeneralView } from "../app-pages/general-view.js";
 import { HotkeysView } from "../hotkeys/hotkeys-view.js";
 import { RestoreView } from "../app-pages/restore-view.js";
-import { WHOLE_RESTORE_HASH, WholeRestoreView } from "../app-pages/whole-restore.js";
+import { RESTORE_HASH, WHOLE_RESTORE_HASH, WholeRestoreView } from "../app-pages/whole-restore.js";
 import { GameLayoutsView } from "../overlays/game-layouts-view.js";
 import { LayoutEditor } from "../overlays/layout-view.js";
 import { StudioImport } from "../settings-import/import-view.js";
 import { studioImportPage } from "../settings-import/import-format.js";
-import { OverlayPreview } from "../overlays/preview-view.js";
 import { TransferView } from "../app-pages/transfer-view.js";
-import { AnimationsView, useAnimationsData } from "../animations/animations-view.js";
-import { PackageExport } from "../animations/package-export.js";
-import { packageRoute } from "../animations/package-format.js";
-import { PackageImport } from "../animations/package-import.js";
-import { NewSetView, SetView } from "../animations/set-screens.js";
-import { setRouteOf } from "../animations/sets-format.js";
-import { TemplatesView } from "../animations/templates-view.js";
-import { registryVersion, subscribeRegistry } from "../animations/editor/editor-registry.js";
-import { assignRouteOf, UseScreen, s11ReturnRoute } from "../animations/editor/triggers/index.js";
-import { arriveFromOutside, noteRouteChange } from "../animations/package-state.js";
-import { AssetImporter } from "../assets/asset-importer.js";
-import { useAssetsData } from "../assets/assets-data.js";
-import { AssetsView } from "../assets/assets-view.js";
+import { AnimationPages } from "../animations/animation-page.js";
+import { animationPageOf } from "../animations/animation-routes.js";
+import { useAnimations } from "../animations/animations-data.js";
 import { AssistantsScreen } from "../assistants/assistants-view.js";
 import type { ListMemory } from "../commands/commands-list.js";
 import { AutomationScreen, CommandsView, useCommandsData } from "../commands/commands-view.js";
 import { openRewardName, RewardsScreen, useOpenRewardVersion } from "../rewards/rewards-view.js";
-import { themeEditorRouteOf } from "../overlays/look-routes.js";
-import { ThemeEditor } from "../overlays/theme-editor-view.js";
+import { themeRouteOf } from "../overlays/look-routes.js";
+import { ThemeView } from "../overlays/theme-view.js";
 import { ThemesView } from "../overlays/themes-view.js";
-
-import { WidgetsView } from "../overlays/widgets-view.js";
-import { noteRuleRoute, openRuleName, openRuleVersion, subscribeOpenRule } from "../rules/rule-routes.js";
+import { openRuleName, openRuleVersion, subscribeOpenRule } from "../rules/rule-routes.js";
 import { ObsPage } from "../connections/obs-page.js";
 import { TwitchPage } from "../connections/twitch-page.js";
 import { CONNECTION_LOOK } from "../status/format.js";
-import { QueuesScreen } from "./queues-view.js";
 import { missingFromMenu } from "./features-format.js";
 import { FeaturesView, NotInMenu } from "./features-view.js";
 import { HomeView } from "./home-view.js";
@@ -97,7 +68,8 @@ import { ShowsScreen } from "../shows/shows-view.js";
 import { ReadAloudScreen } from "../read-aloud/read-aloud-view.js";
 import { useCountersData } from "../counters/counters-data.js";
 import { CountersView } from "../counters/counters-view.js";
-import { animationsPageOf, editorRouteOf, foldsSidebar, pageWidthOf, studioRouteOf, studioTitle, type StudioRoute } from "./studio-routes.js";
+import { addressNow, entryLabelOf, pageWidthOf, studioRouteOf, studioTitle } from "./studio-routes.js";
+import { useBack } from "./use-back.js";
 import { AssistantQuestions } from "../assistants/assistant-question.js";
 import { RecordingQuestions } from "../status/obs-recording.js";
 import { ShowQuestions } from "../shows/show-question.js";
@@ -115,12 +87,10 @@ const onHashChange = (notify: () => void): (() => void) => {
   window.addEventListener("hashchange", notify);
   return () => window.removeEventListener("hashchange", notify);
 };
-const readHash = (): string => location.hash;
-const NO_SETS: readonly { id: string; name: string }[] = [];
+const readHash = (): string => addressNow(location.hash);
+const menuName = (hash: string): string => entryLabelOf(studioRouteOf(hash));
 
-/** S-A05 and S-A07: the animation editor, loaded when it is first opened (it brings the player with it). */
-const AnimationEditor = lazy(() => import("../animations/editor/editor-view.js"));
-/** S-M01 to S-M17: the music library, loaded when it is first opened. */
+/** S-M01 to S-M18: Music, loaded when it is first opened. */
 const MusicApp = lazy(() => import("../music/music-app.js"));
 
 export function StudioApp({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
@@ -150,7 +120,7 @@ function StudioShell({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
   useClockSetting(bridge, connection);
   // S-02's Language: dates, times and the shared parts' spelling follow it (the shell renders again when it changes).
   useLanguageSetting(bridge, connection);
-  // S-19: this window looks as Appearance says (Animation Studio and the music library included).
+  // S-19: this window looks as Appearance says.
   useAppearance(bridge, connection);
   // D-45: a warning's voice, when the dashboard isn't open to say it.
   useWarningVoice("studio");
@@ -158,22 +128,19 @@ function StudioShell({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
   const [alertsMemory] = useState<AlertsMemory>(() => ({ samples: new Map(), tryAmounts: new Map() }));
   const commands = useCommandsData(bridge, connection);
   const alerts = useAlertsData(bridge, connection);
-  const animations = useAnimationsData(bridge, connection);
-  // The media library (S-A03, S-A04): kept here, so files keep being added on any screen.
-  const assets = useAssetsData(bridge, connection);
+  const animations = useAnimations().entries;
   const counters = useCountersData(bridge, connection);
   const reload = useRef({
     commands: commands.load,
     alerts: alerts.load,
-    animations: animations.load,
     catalogues: () => Promise.all([alerts.refresh(), commands.refresh()]),
   });
   reload.current = {
     commands: commands.load,
     alerts: alerts.load,
-    animations: animations.load,
     catalogues: () => Promise.all([alerts.refresh(), commands.refresh()]),
   };
+  const { frame, slot, going } = useBack(menuName);
 
   useEffect(() => {
     const stops = [
@@ -183,19 +150,17 @@ function StudioShell({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
         if (area === "commands" || area === "rules") void reload.current.commands();
         if (area === "rules") {
           void reload.current.alerts();
-          void reload.current.animations();
         }
       }),
-      // Your own animations changed (the library and assets follow by themselves): the names the
+      // Your own animations changed (their own pages follow by themselves): the names the
       // alert and command editors show come from the catalogue.
       bridge.subscribe("animations.changed", () => void reload.current.catalogues()),
-      // The dashboard asks for a screen ("Animation Studio" opens #animations).
+      // The dashboard asks for a page (a panel's "Open library" opens #music).
       bridge.windows.onRoute((asked) => {
-        // "Open Studio" names no page: whatever is open stays, so nothing being edited is left. Animation
-        // Studio and the music library have their own way in, so from there it goes to Home (S-01).
-        if (asked === "#studio" && !["animations", "music"].includes(studioRouteOf(location.hash))) return;
-        const route = asked === "#studio" ? "#home" : asked;
-        arriveFromOutside(route);
+        // "Open Studio" names no page: whatever is open stays, so nothing being edited is left.
+        if (asked === "#studio") return;
+        const route = addressNow(asked);
+        going("outside", route);
         location.hash = route;
       }),
     ];
@@ -203,28 +168,19 @@ function StudioShell({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
     return () => {
       for (const stop of stops) stop();
     };
-  }, [bridge]);
-
-  // Where the animation editor's Done goes: the page it was opened from (package-state.ts).
-  useEffect(() => {
-    const note = (event: HashChangeEvent): void => {
-      noteRouteChange(new URL(event.oldURL).hash, new URL(event.newURL).hash, s11ReturnRoute());
-      noteRuleRoute(new URL(event.oldURL).hash, new URL(event.newURL).hash);
-    };
-    window.addEventListener("hashchange", note);
-    return () => window.removeEventListener("hashchange", note);
-  }, []);
+  }, [bridge, going]);
 
   const hash = useSyncExternalStore(onHashChange, readHash);
-  // An editor screen registered later can name the window (editor-registry.ts).
-  useSyncExternalStore(subscribeRegistry, registryVersion);
+  // A page that has moved keeps only its new address.
+  useLayoutEffect(() => {
+    if (location.hash !== hash) history.replaceState(null, "", hash);
+  }, [hash]);
   // The rule editor names the window after the rule it has open (rule-routes.ts).
   useSyncExternalStore(subscribeOpenRule, openRuleVersion);
   // S-15 names the window after the reward it has open (rewards-view.tsx).
   useOpenRewardVersion();
   const route = studioRouteOf(hash);
   const ready = alerts.state.kind === "ready" ? alerts.data() : null;
-  const ownSets = animations.state.kind === "ready" ? (animations.state.list.ownSets ?? NO_SETS) : NO_SETS;
   const shows = useTopic("shows.state");
   const sounds = useTopic("sounds.state");
   const missing = missingFromMenu(hash, useTopic("features.state")?.shown ?? null);
@@ -236,9 +192,7 @@ function StudioShell({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
       return row ? (alertType(row.type)?.label ?? row.name) : undefined;
     },
     commandName: (id) => listed?.commands.find((c) => c.id === id)?.name,
-    animationName: (id) => (animations.state.kind === "ready" ? animations.state.list.animations.find((a) => a.id === id)?.name : undefined),
-    setName: (id) => (animations.state.kind === "ready" ? animations.state.list.ownSets?.find((s) => s.id === id)?.name : undefined),
-
+    animationName: (id) => animations?.find((a) => a.id === id)?.name,
     partName: (show, part) => shows?.shows.find((e) => e.show.id === show)?.show.parts.find((p) => p.id === part)?.name,
     ruleName: openRuleName,
     rewardName: openRewardName,
@@ -255,42 +209,20 @@ function StudioShell({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
     if (content.current) content.current.scrollTop = 0;
   }, [route, hash]);
 
-  // UX-037: a page chosen in the sidebar (or the rail) puts the keyboard on its heading, so the next Tab is in the page.
+  // UX-037: a page chosen in the menu puts the keyboard on its heading, so the next Tab is in the page.
   const chosen = useRef(false);
   const onNavClick = (event: MouseEvent<HTMLElement>): void => {
-    if ((event.target as Element).closest("a[href]")) chosen.current = true;
+    const link = (event.target as Element).closest("a[href]");
+    if (!link) return;
+    chosen.current = true;
+    going("menu", link.getAttribute("href") ?? "");
   };
   useEffect(() => {
     if (!chosen.current) return;
     chosen.current = false;
-    const frame = requestAnimationFrame(() => pageHeading()?.focus({ preventScroll: true }));
-    return () => cancelAnimationFrame(frame);
+    const drawn = requestAnimationFrame(() => pageHeading()?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(drawn);
   }, [hash]);
-
-  // The Studio rail's "Show the sidebar": unfolded until another part of the Studio is opened.
-  const [unfolded, setUnfolded] = useState<StudioRoute | null>(null);
-  const unfolding = useRef(false);
-  useEffect(() => {
-    setUnfolded((was) => (was === route ? was : null));
-  }, [route]);
-  useLayoutEffect(() => {
-    if (!unfolding.current || unfolded === null) return;
-    unfolding.current = false;
-    (document.querySelector<HTMLElement>("#sidebar [aria-current=page]") ?? document.querySelector<HTMLElement>("#sidebar .nav-item"))?.focus();
-  }, [unfolded]);
-  const nav = (folds: boolean): ReactElement =>
-    folds && unfolded !== route ? (
-      <StudioRail
-        route={route}
-        onShowSidebar={() => {
-          unfolding.current = true;
-          setUnfolded(route);
-        }}
-        onClickCapture={onNavClick}
-      />
-    ) : (
-      <StudioSidebar route={route} onClickCapture={onNavClick} />
-    );
 
   const banner = connection !== null && connection !== "connected" && (
     <div id="connection-region" role="status">
@@ -319,112 +251,38 @@ function StudioShell({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
     </>
   );
 
-  // S-M01 to S-M17: the music library has its own sidebar and the player bar along the bottom.
-  if (route === "music") {
-    return (
-      <>
-        {titlebar}
-        <Suspense fallback={<div className="window-body" />}>
-          <MusicApp
-            hash={hash}
-            connection={connection}
-            banner={
-              <>
-                {banner}
-                {missing && <NotInMenu id={missing} />}
-              </>
-            }
-          />
-        </Suspense>
-      </>
-    );
-  }
-
+  const theme = themeRouteOf(hash);
   let body: ReactElement;
-  if (route === "animations") {
-    const page = animationsPageOf(hash);
-    const pkg = packageRoute(hash);
-    const assigning = assignRouteOf(hash);
-    const ownSet = page === "set" ? setRouteOf(hash) : null;
-    // Export, import and Use bring their own main; for the rest the column is it.
-    const ownMain = pkg !== null || assigning !== null;
+  if (route === "music") {
     body = (
-      <>
-        <AnimationRail
-          bridge={bridge}
-          current={pkg?.kind === "import" ? "import" : page === "assets" || page === "assets-add" ? "assets" : page === "new" ? "new" : "library"}
-        />
-        <div className="main-col" role={ownMain ? undefined : "main"}>
-          {banner}
-          {pkg?.kind === "export" ? (
-            <PackageExport key={pkg.id} id={pkg.id} connection={connection} />
-          ) : pkg?.kind === "import" ? (
-            <PackageImport library={animations} connection={connection} given={pkg.given === true} />
-          ) : page === "new-set" ? (
-            <NewSetView library={animations} />
-          ) : ownSet !== null ? (
-            <SetView key={ownSet} id={ownSet} library={animations} connection={connection} />
-          ) : assigning !== null ? (
-            <UseScreen key={assigning} id={assigning} library={animations} connection={connection} />
-          ) : editorRouteOf(hash) ? (
-            <Suspense fallback={<p className="muted ed-loading">Opening the editor…</p>}>
-              <AnimationEditor hash={hash} library={animations} connection={connection} />
-            </Suspense>
-          ) : page === "new" ? (
-            <TemplatesView library={animations} />
-          ) : page === "assets" ? (
-            <AssetsView assets={assets} connection={connection} />
-          ) : page === "assets-add" ? (
-            <AssetImporter assets={assets} />
-          ) : (
-            <AnimationsView library={animations} connection={connection} />
-          )}
-        </div>
-      </>
+      <Suspense fallback={<main className="content" id="content" tabIndex={-1} />}>
+        <MusicApp hash={hash} connection={connection} notice={missing && <NotInMenu id={missing} />} />
+      </Suspense>
     );
   } else if (route === "import-export" && studioImportPage(hash)) {
-    // S-30: bringing settings across from another app. The sidebar folds to a rail, as its mock-up shows.
+    // S-30: bringing settings across from another app.
+    body = <StudioImport hash={hash} connection={connection} />;
+  } else if (theme) {
+    // Inside a theme (S-O06, S-O84, S-O91): a page like the others, but its HTML (S-O75) fills the window's height. A
+    // built-in one's HTML can't be opened: its Look is on show in its place.
+    const code = (theme.page === "html" || theme.page === "versions") && !isBuiltInOverlayTheme(theme.id);
     body = (
-      <>
-        {nav(true)}
-        <div className="main-col">
-          {banner}
-          <StudioImport hash={hash} connection={connection} />
-        </div>
-      </>
+      <main className={code ? "te-main" : "content"} data-page={code ? undefined : "full"} id="content" tabIndex={-1} ref={content}>
+        <ThemeView route={theme} connection={connection} />
+      </main>
     );
-  } else if (themeEditorRouteOf(hash)) {
-    // S-O75 and S-O07: the sidebar folds to a rail, and the theme editor fills the rest.
-    const editing = themeEditorRouteOf(hash)!;
+  } else if (route === "overlay-layout") {
+    // S-O02.
     body = (
-      <>
-        {nav(true)}
-        <div className="main-col">
-          {banner}
-          <main className="te-main" id="content" tabIndex={-1}>
-            <ThemeEditor {...editing} connection={connection} />
-          </main>
-        </div>
-      </>
-    );
-  } else if (route === "overlay-layout" || route === "overlay-preview") {
-    // S-O02 and S-O04: pages of the sidebar, so the sidebar stays (owner, 2026-12-19).
-    body = (
-      <>
-        {nav(false)}
-        <div className="main-col">
-          {banner}
-          <main className="ol-main" id="content" tabIndex={-1}>
-            {route === "overlay-layout" ? <LayoutEditor hash={hash} connection={connection} /> : <OverlayPreview hash={hash} connection={connection} />}
-          </main>
-        </div>
-      </>
+      <main className="ol-main" id="content" tabIndex={-1}>
+        <LayoutEditor hash={hash} connection={connection} />
+      </main>
     );
   } else {
     let view: ReactElement;
     switch (route) {
       case "home":
-        view = <HomeView connection={connection} alerts={alerts} commands={commands} ownSets={ownSets} />;
+        view = <HomeView connection={connection} alerts={alerts} commands={commands} />;
         break;
       // Decision 85.
       case "features":
@@ -451,9 +309,6 @@ function StudioShell({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
       case "quotes":
         view = <QuotesScreen connection={connection} />;
         break;
-      case "queues":
-        view = <QueuesScreen connection={connection} />;
-        break;
       case "read-aloud":
         view = hash === "#read-aloud/make" ? <MakeVoiceScreen key="make" /> : <ReadAloudScreen connection={connection} />;
         break;
@@ -471,7 +326,7 @@ function StudioShell({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
         view = <WarningsScreen hash={hash} connection={connection} />;
         break;
       case "raid-welcome":
-        view = <RaidWelcomeScreen hash={hash} connection={connection} />;
+        view = <RaidWelcomeScreen connection={connection} />;
         break;
       case "wheels":
         view = <WheelsScreen hash={hash} connection={connection} />;
@@ -480,10 +335,10 @@ function StudioShell({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
         view = <RecapsScreen hash={hash} connection={connection} />;
         break;
       case "regulars":
-        view = <RegularsScreen hash={hash} connection={connection} />;
+        view = <RegularsScreen connection={connection} />;
         break;
       case "viewer-points":
-        view = <PointsScreen hash={hash} connection={connection} />;
+        view = <PointsScreen connection={connection} />;
         break;
       case "games":
         view = <GamesScreen hash={hash} connection={connection} />;
@@ -499,7 +354,7 @@ function StudioShell({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
         view = <AssistantsScreen hash={hash} connection={connection} />;
         break;
       case "twitch":
-        view = <TwitchPage hash={hash} connection={connection} />;
+        view = <TwitchPage connection={connection} />;
         break;
       case "obs":
         view = <ObsPage connection={connection} />;
@@ -512,33 +367,21 @@ function StudioShell({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
         break;
       // Decision record 64.
       case "mod-view":
-        view = <ModViewScreen hash={hash} connection={connection} />;
+        view = <ModViewScreen connection={connection} />;
         break;
       // Decision 81.
       case "mixer":
         view = <MixerScreen connection={connection} />;
         break;
       case "overlay-themes":
-        view = <ThemesView connection={connection} />;
+        view = animationPageOf(hash) ? <AnimationPages hash={hash} connection={connection} /> : <ThemesView connection={connection} />;
         break;
       // Decision 77.
       case "game-layouts":
         view = <GameLayoutsView connection={connection} />;
         break;
-      case "widgets":
-        view = <WidgetsView hash={hash} connection={connection} />;
-        break;
-
       case "general":
-        view =
-          hash === "#general/backups" ? (
-            <RestoreView connection={connection} />
-          ) : hash === WHOLE_RESTORE_HASH ? (
-            // X-21 (decision 67): a whole backup, replacing everything.
-            <WholeRestoreView connection={connection} />
-          ) : (
-            <GeneralView connection={connection} />
-          );
+        view = <GeneralView connection={connection} />;
         break;
       case "hotkeys":
         view = <HotkeysView connection={connection} />;
@@ -547,7 +390,15 @@ function StudioShell({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
         view = <DiagnosticsView connection={connection} />;
         break;
       case "import-export":
-        view = <TransferView connection={connection} hash={hash} />;
+        view =
+          hash === RESTORE_HASH ? (
+            <RestoreView connection={connection} />
+          ) : hash === WHOLE_RESTORE_HASH ? (
+            // X-21 (decision 67): a whole backup, replacing everything.
+            <WholeRestoreView connection={connection} />
+          ) : (
+            <TransferView connection={connection} hash={hash} />
+          );
         break;
       case "about":
         view = hash === "#about/notices" ? <NoticesView connection={connection} /> : <AboutView connection={connection} />;
@@ -556,45 +407,33 @@ function StudioShell({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
         view = <AlertsView hash={hash} alerts={alerts} connection={connection} memory={alertsMemory} />;
         break;
       default:
-        view = <HomeView connection={connection} alerts={alerts} commands={commands} ownSets={ownSets} />;
+        view = <HomeView connection={connection} alerts={alerts} commands={commands} />;
     }
     body = (
-      <>
-        {nav(foldsSidebar(hash))}
-        <div className="main-col">
-          {banner}
-          <main className="content" id="content" tabIndex={-1} ref={content} data-page={pageWidthOf(hash)}>
-            {missing && <NotInMenu id={missing} />}
-            {view}
-          </main>
-        </div>
-      </>
+      <main className="content" id="content" tabIndex={-1} ref={content} data-page={pageWidthOf(hash)}>
+        {missing && <NotInMenu id={missing} />}
+        {view}
+      </main>
     );
   }
 
   return (
     <>
-      {/* UX-037: the first Tab stop, past the sidebar's links. */}
+      {/* UX-037: the first Tab stop, past the menu's links. */}
       <SkipLink target={pageHeading} />
       {titlebar}
-      <div className="window-body">{body}</div>
+      <div className="window-body">
+        <StudioSidebar route={route} onClickCapture={onNavClick} />
+        <div className="main-col">
+          {/* The Back bar goes here (Crumbs in packages/ui): above the page, so it never scrolls away. */}
+          <div className="back-slot" ref={slot} />
+          {banner}
+          <PageFrameContext.Provider value={frame}>{body}</PageFrameContext.Provider>
+        </div>
+      </div>
     </>
   );
 }
 
 /** The open page's heading, or the page itself while it has none. */
 const pageHeading = (): HTMLElement | null => document.querySelector<HTMLElement>("#content h1, .main-col main h1") ?? document.getElementById("content");
-
-/** S-A01's rail: Animation Studio's own pages. The editor, export and use pages sit under Library. */
-function AnimationRail({ bridge, current }: { bridge: ShowStewardBridge; current: "library" | "new" | "assets" | "import" }): ReactElement {
-  return (
-    <nav className="rail" id="rail" aria-label="Animation Studio" onKeyDown={navKeyDown}>
-      <RailItem label="Library" icon="film" href="#animations" current={current === "library"} />
-      <RailItem label="New animation" icon="sparkle" href="#animations/new" current={current === "new"} />
-      <RailItem label="Assets: pictures, videos, sounds and fonts" icon="folder" href="#animations/assets" current={current === "assets"} />
-      <RailItem label="Import an animation" icon="download" href="#animations/import" current={current === "import"} />
-      <span className="spacer" />
-      <RailItem label="Back to the dashboard" icon="home" onSelect={() => void bridge.windows.open("dashboard")} />
-    </nav>
-  );
-}

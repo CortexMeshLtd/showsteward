@@ -63,6 +63,7 @@ import {
   musicStarterParamsSchema,
   musicStateSchema,
   musicTestToneParamsSchema,
+  musicSongsParamsSchema,
   musicTracksPageSchema,
   musicTracksParamsSchema,
   musicVodParamsSchema,
@@ -149,6 +150,7 @@ export const musicMethods = {
   "music.testTone": defineMethod({ params: musicTestToneParamsSchema, result: musicOutcomeSchema }),
   // S-M01 to S-M04, S-M07: the library. `music.libraryChanged` says when to ask again.
   "musicLibrary.overview": defineMethod({ params: noParams, result: musicOverviewSchema }),
+  "musicLibrary.songs": defineMethod({ params: musicSongsParamsSchema, result: musicTracksPageSchema }),
   "musicLibrary.artists": defineMethod({ params: musicArtistsParamsSchema, result: musicArtistsSchema }),
   "musicLibrary.artist": defineMethod({ params: musicArtistParamsSchema, result: musicArtistPageSchema }),
   "musicLibrary.albums": defineMethod({ params: musicAlbumsParamsSchema, result: musicAlbumsSchema }),

@@ -8,7 +8,7 @@ import {
   type TwitchConnectionState,
   type TwitchSlotState,
 } from "@showsteward/protocol";
-import { STUDIO_SIDEBAR, studioRouteOf, studioTitle } from "../studio/studio-routes.js";
+import { studioRouteOf, studioTitle } from "../studio/studio-routes.js";
 import {
   askFor,
   broadcasterLabel,
@@ -22,6 +22,7 @@ import {
   obsVersionLook,
   overlayChip,
   permissionRows,
+  permissionsLine,
   secondsUntil,
   signedInWords,
   signInLook,
@@ -73,18 +74,9 @@ const check = (over: Partial<ObsSourceCheck>): ObsSourceCheck => ({
 });
 
 describe("S-03 Twitch", () => {
-  it("is a Connections page of its own, and so is OBS (S-04, S-05)", () => {
+  it("is a page of its own, and so is OBS (S-04, S-05)", () => {
     expect(["#twitch", "#obs"].map(studioRouteOf)).toEqual(["twitch", "obs"]);
     expect(studioTitle("#twitch", { alertLabel: () => undefined, commandName: () => undefined })).toBe("Studio · Twitch");
-    const group = STUDIO_SIDEBAR.find((g) => g.group === "Connections")!.entries;
-    expect(group.map((e) => [e.label, e.route])).toEqual([
-      ["Twitch", "twitch"],
-      ["OBS", "obs"],
-      ["Integrations", "integrations"],
-      ["Decks", "decks"],
-      ["Mod view", "mod-view"],
-      ["AI assistants", "assistants"],
-    ]);
   });
 
   it("lists every permission in a row by what it is for, with Ask now for the rows not granted, and an X-03 ask for each", () => {
@@ -250,6 +242,15 @@ describe("X-05 and X-13", () => {
       text: "ShowSteward picked another one, but OBS is closed so its sources still point at the old one. Until that is fixed, overlays and music will not show in OBS.",
       foot: '"Fix it" opens OBS and updates your 3 overlay sources and ShowSteward Music.',
     });
+  });
+});
+
+describe("S-03's permissions, one line (decision 99)", () => {
+  it("says all are granted only when none is missing", () => {
+    expect(permissionsLine(true, 0, 14).title).toBe("All permissions granted");
+    expect(permissionsLine(true, 3, 11)).toEqual({ title: "11 permissions granted", text: "What is missing is above." });
+    expect(permissionsLine(true, 13, 1).title).toBe("1 permission granted");
+    expect(permissionsLine(false, 0, 14).title).toBe("14 permissions, asked for once");
   });
 });
 

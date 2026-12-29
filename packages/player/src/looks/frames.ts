@@ -4,30 +4,40 @@
  *
  * The frame is sandboxed without an origin, and its page's policy lets one script of ShowSteward's run and nothing be
  * asked for but the look's own files. So the theme's fonts, which are the overlay page's, are read here and handed over, and
- * so are Twitch's pictures for a look that holds a chat message and a track's cover for a now playing one (pictures.ts).
+ * so are the pictures it shows: Twitch's, a track's cover, the image widget's own (pictures.ts).
+ *
+ * A look with a video in it (lookHasVideo) is drawn by the same code, run by this page in a frame that may run no script at
+ * all (closed-frame.ts): the video is the one this page plays, so it has to be put in there by this page.
  */
 import {
+  isLookType,
   LOOK_CAUSE_NAME,
   LOOK_CAUSES,
   LOOK_HELLO,
   LOOK_LIMITS,
   LOOK_PICTURE_LIMITS,
+  lookHasVideo,
   ownFontAlias,
   themeFontAlias,
   themeFontsIn,
+  type LookDocument,
   type LookFont,
   type LookFromFrame,
   type LookMoves,
   type LookState,
   type LookToFrame,
 } from "@showsteward/protocol";
+import { withFiles } from "../look-frame/build.js";
+import { driveLook } from "../look-frame/drive.js";
+import type { LookView } from "../look-frame/view.js";
 import type { TimerHandle, Timers, Visibility } from "../ports.js";
 import { createAnswers } from "./answers.js";
+import { closedFrameElement, openClosedFrame, withClocksOf } from "./closed-frame.js";
 import { countFrames, touching, type FrameCount } from "./count-frames.js";
-import { assetAddress, styleOf } from "./drawings.js";
+import { SAMPLE_PICTURE, assetAddress, styleOf } from "./drawings.js";
 import type { LookFrames, LookMeasured, OpenLook, OpenLookHandlers } from "./looks.js";
 import { createLookPictures } from "./pictures.js";
-import { fitPicture } from "./fit-picture.js";
+import { fitPicture, readOwnPicture } from "./fit-picture.js";
 
 /** One that seems too slow is tried again, as the PC may only have been busy: the quickest of these counts. */
 const TRIES = 3;
@@ -57,18 +67,40 @@ function fontFiles(style: LookState["style"]): (Omit<LookFont, "bytes"> & { read
   ];
 }
 
-/** The pictures named in what a look is told. */
-function picturesIn({ pieces, lists }: Pick<LookState, "pieces" | "lists">): Set<string> {
-  const names = new Set<string>();
+/** The look in its own page, as data (look-page.ts lookHtml). */
+export async function readLookPage(win: Window, url: string): Promise<LookDocument | null> {
+  const answer = await win.fetch(url, { redirect: "error" });
+  if (!answer.ok) return null;
+  const { DOMParser } = win as Window & typeof globalThis;
+  const data = new DOMParser().parseFromString(await answer.text(), "text/html").getElementById("look")?.textContent;
+  return data ? (JSON.parse(data) as LookDocument) : null;
+}
+
+/** Where a look's page may load from, when it is this page that draws it: its own folder, the media library, and the previews' picture. */
+const mayLoad = (base: string) => {
+  const { origin } = new URL(base);
+  return { pictures: `${base} ${origin}/assets/ ${origin}${SAMPLE_PICTURE}`, media: `${origin}/assets/`, fonts: base };
+};
+
+/** The pictures named in what a look is told, and whether each is the streamer's own file. */
+function picturesIn({ pieces, lists }: Pick<LookState, "pieces" | "lists">): Map<string, boolean> {
+  const names = new Map<string, boolean>();
   for (const { pieces: own = {} } of [{ pieces }, ...Object.values(lists).flat()])
     for (const list of Object.values(own))
-      for (const piece of list) if (typeof piece !== "string" && piece.picture !== undefined && !piece.channel) names.add(piece.picture);
+      for (const piece of list) if (typeof piece !== "string" && piece.picture !== undefined && !piece.channel) names.set(piece.picture, piece.own === true);
   return names;
 }
 
 export function domLookFrames(win: Window, visibility: Pick<Visibility, "visible">, timers: Timers): LookFrames {
-  const pictures = createLookPictures({ fetch: (...asked) => win.fetch(...asked), timers, fit: (picture) => fitPicture(win, picture) });
+  const pictures = createLookPictures({
+    fetch: (...asked) => win.fetch(...asked),
+    timers,
+    fit: (picture) => fitPicture(win, picture),
+    readOwn: (blob) => readOwnPicture(win, blob),
+  });
   const answers = createAnswers(timers);
+  /** Those this page draws itself aren't in the others' process. */
+  const ownAnswers = createAnswers(timers);
   const fonts = new Map<string, Promise<ArrayBuffer | null>>();
   const fontBytes = (url: string): Promise<ArrayBuffer | null> => {
     let bytes = fonts.get(url);
@@ -91,8 +123,12 @@ export function domLookFrames(win: Window, visibility: Pick<Visibility, "visible
   let turnOf: (() => void) | null = null;
   const inLine = new Set<() => void>();
 
-  function open(container: HTMLElement, url: string, first: () => LookState, handlers: OpenLookHandlers): OpenLook {
+  function open(container: HTMLElement, url: string, first: () => LookState, handlers: OpenLookHandlers, type = ""): OpenLook {
+    /** It has a video of this page's in it. */
+    const closedOff = isLookType(type) && lookHasVideo(type);
+    let view: LookView | null = null;
     const make = (): HTMLIFrameElement => {
+      if (closedOff) return closedFrameElement(container.ownerDocument, "ss-look");
       const made = container.ownerDocument.createElement("iframe");
       made.className = "ss-look";
       // No allow-same-origin: it must never be this page, or reach it.
@@ -101,7 +137,11 @@ export function domLookFrames(win: Window, visibility: Pick<Visibility, "visible
       made.setAttribute("aria-hidden", "true");
       made.tabIndex = -1;
       made.src = url;
-      made.addEventListener("load", () => made === frame && loaded());
+      made.addEventListener("load", () => {
+        if (made !== frame) return;
+        // To any origin, because the frame has none: only a page from /look/ can be in it (the overlay page's own policy).
+        loaded((port) => made.contentWindow?.postMessage(LOOK_HELLO, "*", [port]));
+      });
       return made;
     };
     let frame = make();
@@ -110,8 +150,26 @@ export function domLookFrames(win: Window, visibility: Pick<Visibility, "visible
       if (loading !== null) timers.clear(loading);
       loading = null;
     };
+    /** This page draws it: it is read, and its page written and driven from here. */
+    const drawHere = async (): Promise<void> => {
+      container.append(frame);
+      const look = await readLookPage(win, url);
+      if (closed) return;
+      if (!look || !frame.isConnected) return handlers.failed("gone");
+      const base = new URL(url, container.ownerDocument.baseURI).href;
+      const files = new Map(look.files.map((name) => [name, base + name] as const));
+      const { doc, win: inside } = openClosedFrame(frame, mayLoad(base));
+      loaded((port) => {
+        view = driveLook(port, look, {
+          doc,
+          win: withClocksOf(inside, win),
+          at: { file: (name) => files.get(name) ?? null, css: (text) => withFiles(text, files) },
+        });
+      });
+    };
     const load = (): void => {
       if (closed) return;
+      if (closedOff) return void drawHere().catch(() => closed || handlers.failed("error"));
       const alone = answers.shaken();
       if (alone && turnOf !== null && turnOf !== load) {
         inLine.add(load);
@@ -150,7 +208,7 @@ export function domLookFrames(win: Window, visibility: Pick<Visibility, "visible
     let tries = 0;
     const post = (message: LookToFrame) => port?.postMessage(message);
     const trying = new Map<number, (blank: boolean) => void>();
-    const asking = answers.watch({
+    const asking = (closedOff ? ownAnswers : answers).watch({
       look: url,
       ask: (id) => post({ kind: "there", id }),
       late: (on) => closed || handlers.late(on),
@@ -175,7 +233,19 @@ export function domLookFrames(win: Window, visibility: Pick<Visibility, "visible
     let givenBytes = 0;
     const asked = new Set<string>();
     let latest: LookState | null = null;
-    const hand = (name: string, picture: Blob, inUse: ReadonlySet<string>) => {
+    /** The streamer's own file, one at a time: the one before it goes. */
+    let ownPicture: string | null = null;
+    const handOwn = (name: string): void => {
+      if (ownPicture === name) return;
+      if (ownPicture !== null) post({ kind: "forget", pictures: [ownPicture] });
+      ownPicture = name;
+      void pictures.own(name).then((picture) => {
+        if (closed || ownPicture !== name) return;
+        if (picture) post({ kind: "picture", picture: name, own: true, ...picture });
+        else post({ kind: "no-picture", picture: name });
+      });
+    };
+    const hand = (name: string, picture: Blob, inUse: ReadonlyMap<string, boolean>) => {
       const over = () => given.size >= LOOK_PICTURE_LIMITS.inFrame || givenBytes + picture.size > LOOK_PICTURE_LIMITS.bytesInFrame;
       const gone: string[] = [];
       for (const [old, size] of given) {
@@ -194,9 +264,10 @@ export function domLookFrames(win: Window, visibility: Pick<Visibility, "visible
     };
     const handPictures = (state: LookState) => {
       const inUse = picturesIn(state);
-      for (const name of inUse) {
+      for (const [name, own] of inUse) {
         const size = given.get(name);
-        if (size !== undefined) {
+        if (own) handOwn(name);
+        else if (size !== undefined) {
           given.delete(name);
           given.set(name, size);
         } else if (!asked.has(name)) {
@@ -206,6 +277,7 @@ export function domLookFrames(win: Window, visibility: Pick<Visibility, "visible
             // Its message may have gone meanwhile; the page has the picture for the next one.
             const now = !closed && latest ? picturesIn(latest) : null;
             if (picture && now?.has(name)) hand(name, picture, now);
+            else if (!picture && !closed) post({ kind: "no-picture", picture: name });
           });
           if (here) {
             asked.delete(name);
@@ -250,7 +322,7 @@ export function domLookFrames(win: Window, visibility: Pick<Visibility, "visible
       });
     };
 
-    const loaded = () => {
+    const loaded = (greet: (port: MessagePort) => void) => {
       if (closed) return;
       passOn();
       // Loaded twice: it went somewhere, which nothing in it should be able to do.
@@ -289,14 +361,15 @@ export function domLookFrames(win: Window, visibility: Pick<Visibility, "visible
           done?.(data.blank === true);
         } else if (data.kind === "unseen") handlers.unseen?.();
       };
-      // To any origin, because the frame has none: only a page from /look/ can be in it (the overlay page's own policy).
-      frame.contentWindow?.postMessage(LOOK_HELLO, "*", [channel.port2]);
+      greet(channel.port2);
       send(first());
     };
     load();
 
     return {
       send,
+      vars: (vars) => post({ kind: "vars", vars }),
+      place: (name, element) => view?.place(name, element) ?? false,
       play(play) {
         // Its theme's font has been handed over since it was made ready; one changed since comes as soon as it is read.
         latest = play.state;

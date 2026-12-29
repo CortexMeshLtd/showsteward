@@ -1,7 +1,7 @@
 // The page frame's markup (decision 62): what screen readers and the plan suite rely on.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { EditorFooter, InsertChips, MenuButton, PageHeader, SettingRow, Switch } from "../index.js";
+import { BackBar, EditorFooter, FoldRow, InsertChips, MenuButton, PageHeader, SettingRow, Switch } from "../index.js";
 
 const html = renderToStaticMarkup;
 
@@ -49,25 +49,50 @@ describe("SettingRow and Switch", () => {
 });
 
 describe("PageHeader", () => {
-  it("draws a crumb trail as a nav, one separator, the last crumb this page", () => {
+  it("draws the title, its line and the actions, and leaves the crumbs to the window's frame", () => {
     const out = html(
       <PageHeader
         title="Ko-fi"
         lead="Donations from your page."
-        crumbs={[{ label: "Connections" }, { label: "Integrations", href: "#integrations" }, { label: "Ko-fi" }]}
+        crumbs={[{ label: "Integrations", href: "#integrations" }, { label: "Ko-fi" }]}
         actions={<button type="button">Test</button>}
       />,
     );
-    expect(out).toContain('<nav class="crumbs" aria-label="You are here">');
-    expect(out.match(/›/g)).toHaveLength(2);
-    expect(out).toContain('<a href="#integrations">Integrations</a>');
-    expect(out).toContain('<b aria-current="page">Ko-fi</b>');
+    expect(out).not.toContain("crumbs");
     expect(out).toContain('<h1 tabindex="-1">Ko-fi</h1><p>Donations from your page.</p>');
     expect(out).toContain('<div class="page-actions"><button type="button">Test</button></div>');
   });
+});
 
-  it("has no crumbs on a page the sidebar opens itself", () => {
-    expect(html(<PageHeader title="General" />)).not.toContain("crumbs");
+describe("FoldRow", () => {
+  it("is a button with the part's name and how it is set, that says whether the part it names is open", () => {
+    const row = (open: boolean) =>
+      html(<FoldRow id="wn-ads" title="Ad breaks" text="Tells you 1 minute before." open={open} onOpen={() => undefined} controls="ads" />);
+    expect(row(false)).toMatch(/^<button id="wn-ads" type="button" class="fold-row" aria-expanded="false">/);
+    expect(row(false)).toContain("<b>Ad breaks</b><span>Tells you 1 minute before.</span>");
+    // Folded, there is nothing with that id to point at.
+    expect(row(false)).not.toContain("aria-controls");
+    expect(row(true)).toContain('aria-expanded="true" aria-controls="ads"');
+  });
+});
+
+describe("BackBar", () => {
+  it("is Back, then the path as links with one separator between, the last part this page", () => {
+    const out = html(
+      <BackBar
+        trail={[
+          { label: "Wheels", href: "#wheels" },
+          { label: "Colour wheel", asWritten: true },
+        ]}
+        label="Back to Home"
+        onBack={() => undefined}
+      />,
+    );
+    expect(out.indexOf("Back to Home")).toBeGreaterThan(-1);
+    expect(out.indexOf("Back to Home")).toBeLessThan(out.indexOf('<nav class="crumbs" aria-label="You are here">'));
+    expect(out.match(/›/g)).toHaveLength(1);
+    expect(out).toContain('<a href="#wheels">Wheels</a>');
+    expect(out).toContain('<b aria-current="page">Colour wheel</b>');
   });
 });
 
@@ -78,11 +103,11 @@ describe("EditorFooter", () => {
         start={<button type="button">Delete</button>}
         status="Not saved to Twitch yet"
         tone="warn"
-        secondary={<button type="button">Cancel</button>}
+        secondary={<button type="button">Undo changes</button>}
         primary={<button type="button">Save to Twitch</button>}
       />,
     );
-    const order = ["Delete", "spacer", "Not saved to Twitch yet", "Cancel", "Save to Twitch"].map((word) => out.indexOf(word));
+    const order = ["Delete", "spacer", "Not saved to Twitch yet", "Undo changes", "Save to Twitch"].map((word) => out.indexOf(word));
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(out).toContain('class="editor-status small warn" role="status"');

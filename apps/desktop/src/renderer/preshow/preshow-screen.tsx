@@ -6,7 +6,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type ReactElement } from "react";
 import { PRESHOW_LIMITS, PRESHOW_LISTEN_AGAIN_MS, type PreshowKind, type PreshowReminder, type PreshowState } from "@showsteward/protocol";
-import { Button, Icon, PageHeader, Switch, useToaster, type IconName } from "@showsteward/ui";
+import { Button, Icon, PageColumns, PageHeader, Switch, useToaster, type IconName } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
@@ -68,11 +68,11 @@ export function PreshowScreen({ connection }: { connection: ConnectionState | nu
         lead="One press on the dashboard says you are ready, or what isn't. It also runs when you press Start show."
       />
       {state ? (
-        <div className="ed">
-          <div>
+        <div className="ed page-beside">
+          <PageColumns beside>
             <LooksAt state={state} offline={offline} save={save} perLayout={perLayout} />
             <Reminders list={state.settings.reminders} offline={offline} save={save} />
-          </div>
+          </PageColumns>
           <MicrophoneCard name={state.mixed ?? state.settings.microphone ?? state.found} mixed={state.mixed !== null} offline={offline} />
         </div>
       ) : (

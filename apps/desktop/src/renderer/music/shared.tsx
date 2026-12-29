@@ -134,6 +134,8 @@ export interface LabelChoiceProps {
   label: MusicLabel;
   disabled?: boolean;
   onLabel: (label: MusicLabel) => void;
+  /** A folder inside another one: whether it has a label of its own, and how it goes back to following the folder it is in. */
+  inside?: { own: boolean; onFollow: () => void };
   /** The streamer's own note about the source, where one can be kept; it saves itself. */
   note?: { text: string; save: SaveText };
   /** "What the labels mean": opens S-M16 (setup/about-labels.tsx). */
@@ -141,8 +143,10 @@ export interface LabelChoiceProps {
 }
 
 /** The label chip as a button: it opens the two labels, the streamer's note, and what the labels mean. */
-export function LabelChoice({ id, name, label, disabled, onLabel, note, onAbout }: LabelChoiceProps): ReactElement {
+export function LabelChoice({ id, name, label, disabled, onLabel, inside, note, onAbout }: LabelChoiceProps): ReactElement {
   const look = LABEL_LOOK[label];
+  /** The one it has by itself; null while it follows the folder it is in. */
+  const own = inside && !inside.own ? null : label;
   if (disabled) return <LabelChip label={label} />;
   return (
     <Popover
@@ -152,23 +156,23 @@ export function LabelChoice({ id, name, label, disabled, onLabel, note, onAbout 
           <Icon name={look.icon} size="sm" /> {MUSIC_LABEL_WORDS[label]} <Icon name="down" size="sm" />
         </>
       }
-      triggerClass={`chip mus-label-btn ${look.tone}`}
-      triggerLabel={`${name}: ${MUSIC_LABEL_WORDS[label]}. Change the label`}
+      triggerClass={own ? `chip mus-label-btn ${look.tone}` : "chip mus-label-btn"}
+      triggerLabel={`${name}: ${MUSIC_LABEL_WORDS[label]}${own ? "" : ", as the folder it is in"}. Change the label`}
       label={`Label for ${name}`}
       className="mus-label-pop"
     >
       {(close) => (
         <>
-          <h4>Label for this source</h4>
+          <h4>{inside ? "Label for this folder" : "Label for this source"}</h4>
           {MUSIC_LABELS.map((choice) => (
             <button
               key={choice}
               type="button"
               className="mus-label-option"
-              aria-pressed={choice === label}
+              aria-pressed={choice === own}
               onClick={() => {
                 close();
-                if (choice !== label) onLabel(choice);
+                if (choice !== own) onLabel(choice);
               }}
             >
               <Icon name={LABEL_LOOK[choice].icon} className={LABEL_LOOK[choice].tone} />
@@ -176,9 +180,27 @@ export function LabelChoice({ id, name, label, disabled, onLabel, note, onAbout 
                 <b>{MUSIC_LABEL_WORDS[choice]}</b>
                 <span className="small muted">{LABEL_LOOK[choice].says}</span>
               </span>
-              {choice === label && <Icon name="check" size="sm" />}
+              {choice === own && <Icon name="check" size="sm" />}
             </button>
           ))}
+          {inside && (
+            <button
+              type="button"
+              className="mus-label-option"
+              aria-pressed={own === null}
+              onClick={() => {
+                close();
+                if (own !== null) inside.onFollow();
+              }}
+            >
+              <Icon name="folder" />
+              <span className="grow">
+                <b>The same as the folder it is in</b>
+                <span className="small muted">It changes when that one does.</span>
+              </span>
+              {own === null && <Icon name="check" size="sm" />}
+            </button>
+          )}
           <hr />
           {note && <LabelNote name={name} text={note.text} save={note.save} />}
           <button

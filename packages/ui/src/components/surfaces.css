@@ -59,6 +59,11 @@
     background-color var(--dur-fast) var(--ease);
 }
 
+/* laid out as a column or a row by the class beside it, which the display above would undo */
+.card.pick:is(.col, .row) {
+  display: flex;
+}
+
 .card.pick:hover,
 .card.pick[data-preview="hover"] {
   border-color: var(--line-strong);

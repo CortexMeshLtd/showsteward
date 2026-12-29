@@ -21,6 +21,7 @@
  */
 import { z } from "zod";
 import { ALERT_LOOK_KINDS, LOOK_OWN_WAY } from "./alert-look-rules.js";
+import { STAND_IN_TAGS_MAX } from "./animation-tags.js";
 import { OVERLAY_THEME_IDS } from "./theme-ids.js";
 import { THEME_KNOB_COLOUR_OR_FONT, THEME_KNOB_KEY, THEME_KNOB_NUMBER, THEME_KNOBS_MAX } from "./theme-knobs.js";
 import { parseWith, type Result } from "./validate.js";
@@ -163,7 +164,6 @@ export const alertCardDataSchema = z.object({
   alert: z.enum(Object.keys(ALERT_LOOK_KINDS) as [keyof typeof ALERT_LOOK_KINDS, ...(keyof typeof ALERT_LOOK_KINDS)[]]).nullable(),
   values: cardValuesSchema,
 });
-export type AlertCardData = z.output<typeof alertCardDataSchema>;
 
 export const lookFrameSchema = z.object({
   look: lookIdSchema,
@@ -174,6 +174,8 @@ export const lookFrameSchema = z.object({
   turn: z.number().int().min(0),
   /** Only of a look for alerts, and only where it comes in and goes out by its own CSS. */
   ownWay: lookOwnWaySchema.optional(),
+  /** Only of a look for alerts: its <ss-effect> and <ss-sound>, which stand in for the alert's own (animation-tags.ts). */
+  tags: z.string().max(STAND_IN_TAGS_MAX).optional(),
   /** Only in the Studio's preview: how quickly it draws and what its box cuts off are asked of it. */
   measure: z.boolean().optional(),
   trial: lookTrialSchema.optional(),
@@ -248,7 +250,6 @@ export type OwnThemeFont = (typeof OWN_THEME_FONTS)[number];
 export const OWN_THEME_SHADOWS = ["none", "soft", "glow", "hard"] as const;
 export type OwnThemeShadow = (typeof OWN_THEME_SHADOWS)[number];
 export const OWN_THEME_FILLS = ["none", "colour", "gradient", "picture"] as const;
-export type OwnThemeFill = (typeof OWN_THEME_FILLS)[number];
 export const OWN_THEME_FITS = ["fill", "tile"] as const;
 /** The editor's slider ends (canvas pixels on a 1080p canvas; size and opacity in per cent). */
 export const OWN_THEME_RANGES = {
@@ -359,8 +360,6 @@ export type PlayerView = z.output<typeof playerViewSchema>;
 export type PlayerRegion = z.output<typeof playerRegionSchema>;
 export type PlayerAudioState = z.output<typeof playerAudioSchema>;
 export type PlayerDuck = z.output<typeof playerDuckSchema>;
-/** What the Core may pass in (defaults not yet applied). */
-export type PlayerStateInput = z.input<typeof playerStateSchema>;
 
 /** Checks the `state` of an overlay `state` message for the player. Never throws. */
 export function parsePlayerState(value: unknown): Result<PlayerState> {

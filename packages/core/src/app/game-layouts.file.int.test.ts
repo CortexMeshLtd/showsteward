@@ -9,7 +9,9 @@ import { join } from "node:path";
 import { appContract, type GameFileInspection, type GameFileList } from "@showsteward/protocol";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createIpcClient } from "../ipc/index.js";
+import { patient } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
+import { STARTER_ALERT_IDS } from "../starter-rules/index.js";
 import { openZipFile } from "../zip/index.js";
 import { createCore } from "./core.js";
 import { every, saveHtml, wearOwnTheme } from "./testing/save-html.js";
@@ -47,7 +49,7 @@ async function computer(name: string, scenes: readonly string[] = []) {
     assistants: { port: 0, claudeDesktopConfig: null, appConfigs: { vscode: null, devin: null } },
   });
   expect(await core.start()).toBe("started");
-  const ipc = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  const ipc = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
   let running = true;
   const stop = async () => {
     if (!running) return;
@@ -71,6 +73,8 @@ async function computer(name: string, scenes: readonly string[] = []) {
     themes: (await ipc.request("overlayThemes.list", {})).themes,
     looks: (await ipc.request("widgetLooks.list", {})).looks,
     counters: (await ipc.request("counters.list", {})).counters,
+    picks: (await ipc.request("overlayTheme.get", {})).picks,
+    animations: (await ipc.request("animations.list", {})).animations.flatMap((a) => (a.builtIn ? [] : [[a.id, a.folder]])),
     files: (await ipc.request("assets.list", { origin: "mine" })).assets.map((a) => a.id),
   });
   return { root, settingsFile, secrets, ipc, stop, games, widgetsOf, onStream, everything };
@@ -89,6 +93,14 @@ async function minecraft() {
   await pc.secrets.set("planted.key", "PlantedKey");
   const counter = await ipc.request("counters.create", { name: "Deaths", value: 41 });
   const theme = await wearOwnTheme(ipc, "Creeper Cosy", false);
+
+  // An animation of theirs in the theme's folder, which its raid alert plays (decision 92).
+  const boom = {
+    ...{ format: "showsteward-animation", version: 1, id: "boom", name: "Boom", stage: { width: 1920, height: 1080 }, durationMs: 4000 },
+    layers: [{ type: "image", id: "pic", name: "Logo", width: 200, height: 200, asset: picture.asset.id }],
+  };
+  await ipc.request("animations.save", { document: boom, folder: theme.id });
+  await ipc.request("themeAlerts.pick", { theme: theme.id, key: STARTER_ALERT_IDS.raid, animation: "boom" });
 
   const made = await ipc.request("layoutGroups.create", { name: "Mining" });
   const main = made.state.groups.find((g) => g.id === made.id)!.layouts[0]!.id;
@@ -194,6 +206,10 @@ it("takes a game to another computer with nothing private in the file, changes n
   expect(talk.find((w) => w.type === "countdown")!.props.endsAt ?? null).toBeNull();
   expect(after.counters).toMatchObject([{ name: "Deaths", value: 0, chat: { enabled: false } }]);
   expect(after.looks.map((l) => l.home.place)).toEqual([{ kind: "widget", type: "goal", widget: goal.id }]);
+  // The theme's own animation came with it, and its raid alert plays it.
+  const [theme] = after.themes;
+  expect(after.animations).toEqual([[expect.any(String), theme!.id]]);
+  expect(after.picks).toEqual({ [theme!.id]: { [STARTER_ALERT_IDS.raid]: after.animations[0]![0] } });
   // The same layouts, pictures, counters and theme: exported from here, the list is the one that came.
   const back = join(dir, "back.showsteward-game");
   expect(await two.ipc.request("gameLayouts.export", { id: added.id, path: back })).toMatchObject({ saved: true });

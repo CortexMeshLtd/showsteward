@@ -1,6 +1,7 @@
 /**
  * The running order on the dashboard: its panel before the show (D-41) and during it (D-42), and the
- * row in compact mode. The questions (D-43) are show-question.tsx. The Core runs the show; the time is
+ * row in compact mode. The Running order icon's panel (D-69, dashboard/icons/order-tool.tsx) is the same pieces,
+ * small: useShowsPanel, ShowNotes, PartRows, ShowSteps, and BeforeShow while live with no show. The questions (D-43) are show-question.tsx. The Core runs the show; the time is
  * counted here, from the times it gives. The check and its reminders are preshow/, the stream the
  * Twitch schedule says is due is schedule/.
  *
@@ -8,7 +9,7 @@
  * held down does nothing, so no part is skipped by accident.
  */
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type RefObject } from "react";
-import type { RunningShow, ShowProblem, ShowsState, TwitchFeature } from "@showsteward/protocol";
+import type { RunningShow, Show, ShowProblem, ShowsState, TwitchFeature } from "@showsteward/protocol";
 import { Button, Icon, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
@@ -46,21 +47,29 @@ const once = (run: () => void): { onClick: (event: MouseEvent) => void; onKeyDow
   },
 });
 
-export function ShowsPanel({ connection }: { connection: ConnectionState | null }): ReactElement {
+export interface ShowsPanelData {
+  /** Null until the Core has said it. */
+  state: ShowsState | null;
+  running: RunningShow | null;
+  /** The show under way's name. */
+  runningName: string | undefined;
+  /** The one Start show starts. */
+  picked: Show | null;
+  offline: boolean;
+  ask: AskShows;
+  studio: (route: string) => void;
+  /** "Which show": every show, and where its parts are changed. */
+  choices: () => MenuItem[];
+}
+
+export function useShowsPanel(connection: ConnectionState | null): ShowsPanelData {
   const bridge = useBridge();
   const state = useTopic("shows.state");
   const ask = useAskShows();
-  const offline = connection !== "connected";
-  const panel = useRef<HTMLElement>(null);
-  useKeptFocus(panel);
-  const said = useSpoken(state, true);
   const studio = (route: string): void => void bridge.windows.open("studio", route);
-
   const running = state?.running ?? null;
-  const runningName = running ? state?.shows.find((e) => e.show.id === running.show)?.show.name : undefined;
   const picked = state?.shows.find((e) => e.show.id === state.picked)?.show ?? null;
-  const endNow = (): void => void ask("shows.end", { from: "dashboard" }, "The show didn't end");
-  const showChoices = (): MenuItem[] =>
+  const choices = (): MenuItem[] =>
     state
       ? [
           ...state.shows.map(({ show }) => ({
@@ -79,6 +88,42 @@ export function ShowsPanel({ connection }: { connection: ConnectionState | null 
           },
         ]
       : [];
+  return {
+    state,
+    running,
+    runningName: running ? state?.shows.find((e) => e.show.id === running.show)?.show.name : undefined,
+    picked,
+    offline: connection !== "connected",
+    ask,
+    studio,
+    choices,
+  };
+}
+
+/** The button that opens "Which show", with the picked one's name. */
+export function ShowPicker({ data }: { data: ShowsPanelData }): ReactElement {
+  const { picked, offline, choices } = data;
+  return (
+    <MenuButton
+      label="Which show"
+      trigger={
+        <button type="button" className="btn sm ro-pick" disabled={offline} aria-label={`Which show: ${picked?.name ?? "none"}`}>
+          <span className="truncate">{picked?.name ?? "Choose a show"}</span>
+          <Icon name="down" size="sm" />
+        </button>
+      }
+      items={choices}
+    />
+  );
+}
+
+export function ShowsPanel({ connection }: { connection: ConnectionState | null }): ReactElement {
+  const data = useShowsPanel(connection);
+  const { state, running, runningName, picked, offline, ask, studio, choices } = data;
+  const panel = useRef<HTMLElement>(null);
+  useKeptFocus(panel);
+  const said = useSpoken(state, true);
+  const endNow = (): void => void ask("shows.end", { from: "dashboard" }, "The show didn't end");
   // UX-009: one head row; in a narrow panel End show and Which show move into the More menu under the same names.
   const headActions: HeadAction[] = [];
   if (running && state && !inLastPart(state, running))
@@ -92,25 +137,14 @@ export function ShowsPanel({ connection }: { connection: ConnectionState | null 
     headActions.push({
       key: "pick",
       priority: 1,
-      render: () => (
-        <MenuButton
-          label="Which show"
-          trigger={
-            <button type="button" className="btn sm ro-pick" disabled={offline} aria-label={`Which show: ${picked?.name ?? "none"}`}>
-              <span className="truncate">{picked?.name ?? "Choose a show"}</span>
-              <Icon name="down" size="sm" />
-            </button>
-          }
-          items={showChoices}
-        />
-      ),
+      render: () => <ShowPicker data={data} />,
       menu: () => [
         {
           label: "Which show",
           icon: "list",
           hint: picked?.name ?? "None",
           later: offline ? "Not connected" : undefined,
-          submenu: () => showChoices(),
+          submenu: () => choices(),
         },
       ],
     });
@@ -147,7 +181,7 @@ const inLastPart = (state: ShowsState, running: RunningShow): boolean =>
 
 // ---------------------------------------------------------------- before the show (D-41)
 
-function NoShows({ connection, studio }: { connection: ConnectionState | null; studio: (route: string) => void }): ReactElement {
+export function NoShows({ connection, studio }: { connection: ConnectionState | null; studio: (route: string) => void }): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
   const checked = useTopic("preshow.state")?.check ?? null;
@@ -178,7 +212,7 @@ function NoShows({ connection, studio }: { connection: ConnectionState | null; s
   );
 }
 
-function BeforeShow({
+export function BeforeShow({
   state,
   connection,
   ask,
@@ -237,46 +271,30 @@ function BeforeShow({
 
 // ---------------------------------------------------------------- during the show (D-42)
 
-/** The show under way, drawn again each second while its part has a clock. */
-function useRunningView(state: ShowsState, running: RunningShow): RunningView | null {
+/** The show under way, drawn again each second while its part has a clock. Null while none is. */
+export function useRunningView(state: ShowsState | null, running: RunningShow | null): RunningView | null {
   const [every, setEvery] = useState<number | null>(null);
   const now = useNow(every);
-  const view = runningView(state.shows, running, now);
+  const view = state && running && runningView(state.shows, running, now);
   const wanted = tickMs(view);
   useEffect(() => setEvery(wanted), [wanted]);
   return view;
 }
 
-function DuringShow({
-  state,
-  running,
-  offline,
-  ask,
-  studio,
-}: {
-  state: ShowsState;
+/** What the show under way is drawn from. */
+export interface ShowUnderWay {
+  view: RunningView;
   running: RunningShow;
   offline: boolean;
   ask: AskShows;
   studio: (route: string) => void;
-}): ReactElement | null {
-  const toaster = useToaster();
+}
+
+function DuringShow({ state, running, ...rest }: { state: ShowsState; running: RunningShow } & Omit<ShowUnderWay, "view">): ReactElement | null {
   const view = useRunningView(state, running);
-  const [doneOpen, setDoneOpen] = useState(false);
   if (!view) return null;
-  const { show, part, next, previous, clock } = view;
-  const fold = doneFold(show.parts, running);
-  const stay = (): void => {
-    const staying = `Staying in ${part.name} until you press Next`;
-    void ask("shows.stay", { on: true }, "It still moves on by itself").then((result) => {
-      if (result)
-        toaster.show({
-          kind: "done",
-          title: staying,
-          action: { label: "Undo", run: () => void ask("shows.stay", { on: false }, "It stays until you press Next") },
-        });
-    });
-  };
+  const { part, clock } = view;
+  const on: ShowUnderWay = { view, running, ...rest };
   return (
     <>
       <div className={clock?.over ? "ro-now over" : "ro-now"} data-part={part.id} tabIndex={-1}>
@@ -299,6 +317,32 @@ function DuringShow({
           </>
         )}
       </div>
+      <ShowNotes {...on} />
+      <div className={view.movesOnTo || running.waitsForPanic || running.problems.length > 0 ? "ro-go top" : "ro-go"}>
+        <ShowSteps {...on} />
+      </div>
+      <PartRows {...on} />
+    </>
+  );
+}
+
+/** What there is to know about the part under way: panic, that it is about to move on, and what didn't work. */
+export function ShowNotes({ view, running, offline, ask, studio }: ShowUnderWay): ReactElement {
+  const toaster = useToaster();
+  const { show, part } = view;
+  const stay = (): void => {
+    const staying = `Staying in ${part.name} until you press Next`;
+    void ask("shows.stay", { on: true }, "It still moves on by itself").then((result) => {
+      if (result)
+        toaster.show({
+          kind: "done",
+          title: staying,
+          action: { label: "Undo", run: () => void ask("shows.stay", { on: false }, "It stays until you press Next") },
+        });
+    });
+  };
+  return (
+    <>
       {running.waitsForPanic && (
         <div className="ro-self">
           <Icon name="siren" size="sm" />
@@ -313,80 +357,99 @@ function DuringShow({
         </div>
       )}
       <Problems running={running} things={part.things.length} offline={offline} ask={ask} onOpen={() => studio(partRoute(show.id, part.id))} />
-      <div className={view.movesOnTo || running.waitsForPanic || running.problems.length > 0 ? "ro-go top" : "ro-go"}>
-        {previous && (
-          <button
-            type="button"
-            className="btn back"
-            aria-label={`Back to ${previous.name}`}
-            disabled={offline || running.waitsForPanic}
-            {...back(ask, part.id)}
-          >
-            <Icon name="left" size="sm" />
-            <span>Back</span>
-          </button>
-        )}
-        <button type="button" className="btn primary next" disabled={offline || running.waitsForPanic} {...forward(ask, part.id, next === null)}>
-          <span>{next ? `Next: ${next.name}` : "End show"}</span>
-          <Icon name={next ? "right" : "stop"} size="sm" />
-        </button>
-      </div>
-      <ol className="ro-list" aria-label={`The parts of ${show.name}`}>
-        {show.parts.map((p, i) => {
-          const look = partLook(p, running);
-          const length = p.minutes === null ? null : shortLength(p.minutes);
-          const folded = fold?.ids.includes(p.id) ?? false;
-          // UX-047: the parts done before this one are one row, which opens to show them in their places.
-          const foldRow =
-            fold && fold.ids[0] === p.id ? (
-              <li key="done" className="ro-fold">
-                <button type="button" className="ro-l was ro-done" aria-expanded={doneOpen} onClick={() => setDoneOpen(!doneOpen)}>
-                  <span className="n num" aria-hidden="true">
-                    <Icon name="check" size="sm" />
-                  </span>
-                  <span className="ro-name">{fold.text}</span>
-                  <Icon name={doneOpen ? "up" : "down"} size="sm" className="ro-time" />
-                </button>
-              </li>
-            ) : null;
-          if (folded && !doneOpen) return <Fragment key={p.id}>{foldRow}</Fragment>;
-          return (
-            <Fragment key={p.id}>
-              {foldRow}
-              <li>
-                <MenuButton
-                  label={p.name}
-                  floating
-                  trigger={
-                    <button type="button" className={`ro-l ${look}`} aria-current={look === "now" ? "step" : undefined}>
-                      <span className="n num" aria-hidden="true">
-                        {look === "was" ? <Icon name="check" size="sm" /> : i + 1}
-                      </span>
-                      <span className="ro-name">{p.name}</span>
-                      {look === "was" && <span className="sr-only">, done</span>}
-                      <span className="ro-time">{look === "now" ? "now" : length}</span>
-                    </button>
-                  }
-                  items={() => [
-                    ...(look === "now"
-                      ? []
-                      : [
-                          {
-                            label: `Go to ${p.name} now`,
-                            icon: "right" as const,
-                            later: offline ? "Not connected" : running.waitsForPanic ? "After panic" : undefined,
-                            onSelect: () => void ask("shows.goTo", { from: "dashboard", in: part.id, to: p.id }, `The show didn't go to ${p.name}`),
-                          },
-                        ]),
-                    { label: "Change this part…", icon: "edit" as const, hint: "Studio", onSelect: () => studio(partRoute(show.id, p.id)) },
-                  ]}
-                />
-              </li>
-            </Fragment>
-          );
-        })}
-      </ol>
     </>
+  );
+}
+
+/** Back, and Next with the name of the part it goes to. */
+export function ShowSteps({ view, running, offline, ask, small = false }: ShowUnderWay & { small?: boolean }): ReactElement {
+  const { part, next, previous } = view;
+  const waits = offline || running.waitsForPanic;
+  return (
+    <>
+      {previous && (
+        <button type="button" className={small ? "btn sm" : "btn back"} aria-label={`Back to ${previous.name}`} disabled={waits} {...back(ask, part.id)}>
+          {!small && <Icon name="left" size="sm" />}
+          <span>Back</span>
+        </button>
+      )}
+      {small && <span className="spacer" />}
+      <button
+        type="button"
+        className={small ? "btn primary sm next" : "btn primary next"}
+        title={small && next ? `Next: ${next.name}` : undefined}
+        disabled={waits}
+        {...forward(ask, part.id, next === null)}
+      >
+        <span className={small ? "truncate" : undefined}>{next ? `Next: ${next.name}` : "End show"}</span>
+        {!small && <Icon name={next ? "right" : "stop"} size="sm" />}
+      </button>
+    </>
+  );
+}
+
+/** The parts, each with its menu. `small`: every one in its row, the one under way with its time (D-69). */
+export function PartRows({ view, running, offline, ask, studio, small = false }: ShowUnderWay & { small?: boolean }): ReactElement {
+  const [doneOpen, setDoneOpen] = useState(false);
+  const { show, part, clock } = view;
+  const fold = small ? null : doneFold(show.parts, running);
+  return (
+    <ol className={small ? "ro-list ro-small" : "ro-list"} aria-label={`The parts of ${show.name}`}>
+      {show.parts.map((p, i) => {
+        const look = partLook(p, running);
+        const length = p.minutes === null ? null : shortLength(p.minutes);
+        const time = look !== "now" ? length : small ? clock && `${clock.text} ${clock.over ? "over" : "left"}` : "now";
+        const folded = fold?.ids.includes(p.id) ?? false;
+        // UX-047: the parts done before this one are one row, which opens to show them in their places.
+        const foldRow =
+          fold && fold.ids[0] === p.id ? (
+            <li key="done" className="ro-fold">
+              <button type="button" className="ro-l was ro-done" aria-expanded={doneOpen} onClick={() => setDoneOpen(!doneOpen)}>
+                <span className="n num" aria-hidden="true">
+                  <Icon name="check" size="sm" />
+                </span>
+                <span className="ro-name">{fold.text}</span>
+                <Icon name={doneOpen ? "up" : "down"} size="sm" className="ro-time" />
+              </button>
+            </li>
+          ) : null;
+        if (folded && !doneOpen) return <Fragment key={p.id}>{foldRow}</Fragment>;
+        return (
+          <Fragment key={p.id}>
+            {foldRow}
+            <li>
+              <MenuButton
+                label={p.name}
+                floating
+                trigger={
+                  <button type="button" className={`ro-l ${look}`} aria-current={look === "now" ? "step" : undefined}>
+                    <span className="n num" aria-hidden="true">
+                      {look === "was" ? <Icon name="check" size="sm" /> : small ? <Icon name={look === "now" ? "play" : "clock"} size="sm" /> : i + 1}
+                    </span>
+                    <span className="ro-name">{p.name}</span>
+                    {look === "was" && <span className="sr-only">, done</span>}
+                    <span className="ro-time">{time}</span>
+                  </button>
+                }
+                items={() => [
+                  ...(look === "now"
+                    ? []
+                    : [
+                        {
+                          label: `Go to ${p.name} now`,
+                          icon: "right" as const,
+                          later: offline ? "Not connected" : running.waitsForPanic ? "After panic" : undefined,
+                          onSelect: () => void ask("shows.goTo", { from: "dashboard", in: part.id, to: p.id }, `The show didn't go to ${p.name}`),
+                        },
+                      ]),
+                  { label: "Change this part…", icon: "edit" as const, hint: "Studio", onSelect: () => studio(partRoute(show.id, p.id)) },
+                ]}
+              />
+            </li>
+          </Fragment>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -465,7 +528,7 @@ function Problems({
  * A screen reader hears the part change, what didn't work and that it is about to move on: never the
  * seconds. `stayHere`: the button for that is here.
  */
-function useSpoken(state: ShowsState | null, stayHere: boolean): string {
+export function useSpoken(state: ShowsState | null, stayHere: boolean): string {
   const [said, setSaid] = useState("");
   const running = state?.running ?? null;
   const now = useNow((running?.movesAt ?? null) === null ? null : 1_000);
@@ -498,7 +561,7 @@ function useSpoken(state: ShowsState | null, stayHere: boolean): string {
  * When the button that had focus goes because of what it did, focus goes to the part the show is in, or
  * to the panel: somewhere a second press does nothing, as on another button it would do something else.
  */
-function useKeptFocus(panel: RefObject<HTMLElement | null>): void {
+export function useKeptFocus(panel: RefObject<HTMLElement | null>): void {
   const last = useRef<Element | null>(null);
   useLayoutEffect(() => {
     const el = panel.current;

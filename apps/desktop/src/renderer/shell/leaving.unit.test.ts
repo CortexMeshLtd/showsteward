@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDelayedSave } from "./delayed-save.js";
-import { newestWork, settleWork, type OpenWork } from "./leave-guard.js";
+import { newestWork, settleAll, settleWork, type OpenWork } from "./leave-guard.js";
 
 function work(options: { quiet?: boolean; results?: (true | string)[] }): OpenWork & { saves: number } {
   let dirty = true;
@@ -26,6 +26,30 @@ describe("leaving unsaved work", () => {
     expect(await settleWork([w], ask)).toBe(true);
     expect(ask.mock.calls).toEqual([[w, null]]);
     expect(w.saves).toBe(1);
+  });
+
+  it("asks about what only a save made unsaved: a name box saves itself into its page, and the page isn't saved yet", async () => {
+    const box = work({ quiet: true });
+    const editor = work({});
+    // The page has nothing to save until the name box gives it its name.
+    const left = () => [box, ...(box.dirty() ? [] : [editor])].filter((w) => w.dirty());
+    const ask = vi.fn(() => Promise.resolve("save" as const));
+    expect(await settleAll(left, ask)).toBe(true);
+    expect([box.saves, editor.saves, ask.mock.calls]).toEqual([1, 1, [[editor, null]]]);
+    const other = work({});
+    expect(
+      await settleAll(
+        () => [other],
+        () => Promise.resolve("keep"),
+      ),
+    ).toBe(false);
+  });
+
+  it("leaves with what was thrown away, though it still says it isn't saved until its screen goes", async () => {
+    const w = work({});
+    const ask = vi.fn(() => Promise.resolve("discard" as const));
+    expect(await settleAll(() => [w], ask)).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(1);
   });
 
   it("stays when the person keeps editing, and saves nothing", async () => {

@@ -79,7 +79,7 @@ export interface GameFilesDeps {
   overlay: Pick<Overlay, "saved">;
   scenes: Pick<SceneLayouts, "scenes" | "editScenes">;
   theme: Pick<OverlayTheme, "get">;
-  ownThemes: Pick<OwnThemes, "list" | "import" | "undoImport" | "remove" | "freeId" | "describe" | "content" | "htmlLeaving">;
+  ownThemes: Pick<OwnThemes, "list" | "import" | "undoImport" | "remove" | "clearFolder" | "freeId" | "describe" | "content" | "htmlLeaving">;
   assets: Pick<AssetStore, "get" | "resolve" | "import" | "remove">;
   counters: {
     list(): readonly GameCounter[];
@@ -201,7 +201,13 @@ export function createGameFiles(deps: GameFilesDeps): GameFiles {
     if (wrong.includes("theme-gone")) notes.push(`Its own theme was deleted, so ${themeNamed(themeId)} goes in the file.`);
     const own = !isBuiltInOverlayTheme(themeId);
     const { accent, font } = overlayThemeTweak(deps.theme.get(), themeId);
-    if (!own && (accent !== null || font !== "theme")) notes.push(`${themeNamed(themeId)} goes by name, without the colour and font you changed on it.`);
+    if (!own) {
+      const stay = [
+        ...(accent !== null || font !== "theme" ? ["the colour and font you changed on it"] : []),
+        ...(Object.keys(deps.theme.get().picks[themeId] ?? {}).length > 0 ? ["the animations you picked for its alerts"] : []),
+      ];
+      if (stay.length > 0) notes.push(`${themeNamed(themeId)} goes by name, without ${stay.join(", or ")}.`);
+    }
 
     const there = new Set<string>();
     for (const widget of group.layouts.flatMap((l) => l.widgets)) {
@@ -236,8 +242,7 @@ export function createGameFiles(deps: GameFilesDeps): GameFiles {
     for (const kind of html.kinds) take(kind, kind.info.name, (look) => kinds.push(look));
     for (const one of html.ones) take(one, labelHere(group, one.widget), (look) => ones.push({ look, widget: one.widget }));
     if (stays.length === 1) notes.push(`The HTML for ${stays[0]!.name} can't go with it. ${stays[0]!.why}`.trim());
-    if (stays.length > 1)
-      notes.push(`HTML for ${stays.length} widgets can't go with it: ${listed(stays.map((s) => s.name))}. Open each in the theme editor to see why.`);
+    if (stays.length > 1) notes.push(`HTML for ${stays.length} widgets can't go with it: ${listed(stays.map((s) => s.name))}. Open the theme to see why.`);
     notes.push(...says);
     return {
       name: game.name,
@@ -414,10 +419,7 @@ export function createGameFiles(deps: GameFilesDeps): GameFiles {
         `You have ${GAME_LAYOUT_LIMITS.groups} workspaces besides Default, the most there can be. Delete one in Overlay layouts`,
       );
     if (list.theme?.kind === "own" && ownThemes.list().length >= OWN_THEME_LIMITS.themes)
-      return say(
-        "There's no room for another theme",
-        `You have ${OWN_THEME_LIMITS.themes} themes of your own, the most there can be. Delete one in Overlay themes`,
-      );
+      return say("There's no room for another theme", `You have ${OWN_THEME_LIMITS.themes} themes of your own, the most there can be. Delete one in Themes`);
     const more = countersFor(list).filter((c) => c.id === null).length;
     if (more > 0 && counters.list().length + more > COUNTERS_LIMITS.max)
       return say(
@@ -651,7 +653,8 @@ export function createGameFiles(deps: GameFilesDeps): GameFiles {
     if (gamesOf(saved).some((g) => g.id === game) || allGroups(saved).some((g) => g.id === group))
       await each("layouts", () => games.change(() => scenes.editScenes(without(game, group))));
     if (theme !== null && ownThemes.list().some((t) => t.id === theme))
-      await each("theme", async () => (deps.theme.get().theme === theme ? false : ownThemes.remove(theme, null)));
+      await each("theme", async () => (deps.theme.get().theme === theme ? false : ownThemes.remove(theme, null, "delete")));
+    else if (theme !== null) await each("animations", () => ownThemes.clearFolder(theme));
     for (const id of made) if (counters.list().some((c) => c.id === id)) await each(`counter ${id}`, async () => (untouched(id) ? counters.remove(id) : false));
     for (const id of files) if (await assets.get(id).catch(() => null)) await each(`file ${id}`, async () => (await assets.remove(id)).removed);
     if (kept.length > 0) log.warn("some of what a game's import added stays", { kept });

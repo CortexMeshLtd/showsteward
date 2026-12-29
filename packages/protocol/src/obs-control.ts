@@ -30,7 +30,6 @@ export const obsFilterSchema = z.object({
   /** OBS's kind, for example "color_filter_v2". */
   kind: text(128),
 });
-export type ObsFilterInfo = z.output<typeof obsFilterSchema>;
 
 export const obsGetSourceFiltersSchema = z.object({ sourceName: text(256).min(1) });
 

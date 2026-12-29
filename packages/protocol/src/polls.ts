@@ -55,7 +55,6 @@ export const POLL_WIDGET = "poll";
 export const PREDICTION_WIDGET = "prediction";
 export const HYPE_TRAIN_WIDGET = "hype-train";
 export const LIVE_TWITCH_WIDGETS = [POLL_WIDGET, PREDICTION_WIDGET, HYPE_TRAIN_WIDGET] as const;
-export type LiveTwitchWidget = (typeof LIVE_TWITCH_WIDGETS)[number];
 
 // ---------------------------------------------------------------- what the streamer fills in
 
@@ -216,7 +215,6 @@ export const pollsReadySchema = z.object({
   /** Twitch's broadcaster type: polls and predictions are for Affiliates and Partners. Null while not known. */
   channel: z.enum(["affiliate", "partner", "other"]).nullable(),
 });
-export type PollsReady = z.output<typeof pollsReadySchema>;
 
 /** `polls.get` and the `polls.state` topic. */
 export const pollsStateSchema = z.object({

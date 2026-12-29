@@ -5,7 +5,7 @@
 import { stat } from "node:fs/promises";
 import type { WebContents } from "electron";
 import type { IpcClient } from "@showsteward/core/ipc-client";
-import { isExtraWindowId, type AppContract } from "@showsteward/protocol";
+import { isExtraWindowId, type AppContract, type TextPercent } from "@showsteward/protocol";
 import type { UpdateController } from "../updates/controller.js";
 import { bridgeRequestTimeoutMs, isBridgeMethod, isBridgeTopic, isCompactSwitch, isUpdateAction, isWindowRoute, isWindowTarget } from "./allow-list.js";
 import { BRIDGE_CHANNELS, type ConnectionState, type PickedFile, type SettleAnswer, type UpdateSnapshot, type WindowTarget } from "./api.js";
@@ -136,6 +136,14 @@ export function startSettleHost(answer: (id: number, answer: SettleAnswer) => vo
     if (typeof id === "number" && SETTLE_ANSWERS.includes(said)) answer(id, said as SettleAnswer);
   });
   return () => stopHandling([BRIDGE_CHANNELS.windowsSettled]);
+}
+
+/** S-19 Text size, for the window that asks (window/text-size.ts). */
+export function startTextSizeHost(set: (contents: WebContents, percent: TextPercent) => void): () => void {
+  listen(BRIDGE_CHANNELS.windowsTextSize, (event, percent) => {
+    if (percent === "auto" || (typeof percent === "number" && percent >= 50 && percent <= 300)) set(event.sender, percent);
+  });
+  return () => stopHandling([BRIDGE_CHANNELS.windowsTextSize]);
 }
 
 /**

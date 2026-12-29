@@ -102,10 +102,11 @@ b { color: red }
     const size = LOOK_TEXT_LIMITS.length - 200;
     for (const piece of ["\\u003c", "[html]\n", "{nmae}", "<b", "\\", "url(", "name:", "/*", "a{", "\n", '"', "&#", "<!--", "--nmae:var(--nmae);"]) {
       const words = piece.repeat(Math.floor(size / 2 / piece.length));
-      const started = Date.now();
-      read(`name: a\nfor: goal bar\n[html]\n${words}\n[css]\n${words}\n`);
-      read(words);
-      expect(Date.now() - started, piece).toBeLessThan(1_500);
+      // No longer file is read, so each is read three times. By the square of its length one takes seconds, and the test's own limit ends it.
+      for (let i = 0; i < 3; i++) {
+        expect(read(`name: a\nfor: goal bar\n[html]\n${words}\n[css]\n${words}\n`), piece).toBeDefined();
+        expect(read(words), piece).toBeDefined();
+      }
     }
   });
 

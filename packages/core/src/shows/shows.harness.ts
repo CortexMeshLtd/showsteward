@@ -55,6 +55,8 @@ export interface World {
   testMode?: boolean;
   /** A rehearsal runs (D-47): what the shows started now tell rules is pretend. */
   rehearsing?: boolean;
+  /** What windows ask before it has started. */
+  before?: (shows: ReturnType<typeof createShows>) => void;
 }
 
 export async function setup(world: World = {}) {
@@ -166,6 +168,7 @@ export async function setup(world: World = {}) {
   engine.start();
   await obs.start();
   await time.settle();
+  world.before?.(shows);
   shows.start();
 
   const now = () => shows.state();

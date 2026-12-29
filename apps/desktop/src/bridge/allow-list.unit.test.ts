@@ -40,12 +40,13 @@ describe("bridge allow-list", () => {
     for (const name of ["webPlayer.report", "webPlayer.linkOffer", "webPlayer.receiver"]) expect(isBridgeMethod(name)).toBe(false);
     expect(isBridgeTopic("webPlayer.state")).toBe(true);
     expect(isBridgeTopic("webPlayer.links")).toBe(false);
-    // S-A12's test send plays on the overlay only.
+    // Test in OBS plays on the overlay only.
     expect(isBridgeMethod("animations.test")).toBe(true);
     // S-A04 and S-A14 progress.
     expect(isBridgeTopic("assets.imports") && isBridgeTopic("animationPackages.importing")).toBe(true);
     // S-A11: choosing what plays an animation, and its test on the overlay.
-    for (const name of ["alerts.useAnimation", "rules.useAnimation", "rules.testAnimation", "rules.channelRewards"]) expect(isBridgeMethod(name)).toBe(true);
+    for (const name of ["themeAlerts.list", "themeAlerts.pick", "rules.useAnimation", "rules.testAnimation", "rules.channelRewards"])
+      expect(isBridgeMethod(name)).toBe(true);
     // D-06 to D-10: moderating chat, the chat modes, chatters and a viewer's card, with time for Twitch's rate limit.
     for (const name of ["chat.moderate", "chat.getSettings", "chat.getChatters", "chat.getUser"] as const) {
       expect(isBridgeMethod(name)).toBe(true);
@@ -68,19 +69,11 @@ describe("bridge allow-list", () => {
     expect(isBridgeTopic("shield.state") && isBridgeTopic("chat.shared")).toBe(true);
     // S-17 "First time in your chat": the count, and forgetting who has chatted.
     expect(isBridgeMethod("rules.seenChatters") && isBridgeMethod("rules.forgetChatters")).toBe(true);
-    // Renaming and deleting your own animations, and alert sets of your own (S-A01, S-A15, S-A16).
-    for (const name of [
-      "animations.rename",
-      "animations.remove",
-      "animationSets.list",
-      "animationSets.get",
-      "animationSets.create",
-      "animationSets.update",
-      "animationSets.copyBuiltIn",
-      "animationSets.remove",
-    ])
-      expect(isBridgeMethod(name)).toBe(true);
-    // Hiding a held animation (S-A02 Lower third) from the Studio.
+    // Renaming, moving and deleting your own animations.
+    for (const name of ["animations.rename", "animations.remove", "animations.move"]) expect(isBridgeMethod(name)).toBe(true);
+    // Decision 92: what the HTML editor keeps between visits. Its history is only ever asked for one animation at a time.
+    for (const name of ["animationHistory.get", "animationHistory.keepDraft", "animationHistory.version"]) expect(isBridgeMethod(name)).toBe(true);
+    // Hiding an animation that stays until hidden from the Studio.
     expect(isBridgeMethod("animations.hide")).toBe(true);
     // D-20: mute alert sounds and the two sound volumes.
     expect(isBridgeMethod("alertAudio.get") && isBridgeMethod("alertAudio.set") && isBridgeTopic("alertAudio.state")).toBe(true);
@@ -101,12 +94,7 @@ describe("bridge allow-list", () => {
       expect(isBridgeMethod(name)).toBe(true);
     expect(isBridgeTopic("builtinCommands.state") && isBridgeTopic("twitchGoals.state")).toBe(true);
     // S-26: AI assistants.
-    expect(
-      isBridgeMethod("assistants.add") &&
-        isBridgeMethod("assistants.addToClaudeDesktop") &&
-        isBridgeMethod("assistants.addToApp") &&
-        isBridgeTopic("assistants.state"),
-    ).toBe(true);
+    expect(isBridgeMethod("assistants.add") && isBridgeMethod("assistants.addToApp") && isBridgeTopic("assistants.state")).toBe(true);
     // "Ask me first" is answered from any window.
     expect(isBridgeMethod("assistants.answer")).toBe(true);
     // D-11 to D-13: the raid drawer uses the same start and cancel as the assistants.
@@ -116,12 +104,13 @@ describe("bridge allow-list", () => {
     // D-01, D-03, D-14: the top bar's figures, and the Advertisements pop-over's Snooze and Run an ad now.
     for (const name of ["streamStats.get", "ads.snooze", "ads.start"]) expect(isBridgeMethod(name)).toBe(true);
     expect(isBridgeTopic("streamStats.state")).toBe(true);
-    // S-O02 and S-O04: the overlay layout editor's changes and the preview's chat test; S-O12 and S-O15: the event list and the tops.
+    // S-O02: the overlay layout editor's changes, its drawing and its chat test; S-O12 and S-O15: the event list and the tops.
     for (const name of [
       "overlayLayout.get",
       "overlayLayout.place",
       "overlayLayout.add",
       "overlayLayout.remove",
+      "layoutDemo.drawing",
       "overlayPreview.sendChat",
       "streamWidgets.state",
       "streamWidgets.resetTops",
@@ -217,7 +206,7 @@ describe("bridge allow-list", () => {
     for (const name of ["exportCheck", "inspect", "import", "undoImport"]) expect(isBridgeMethod(`gameLayouts.${name}`), name).toBe(true);
     expect(appContract.isMethod("gameLayouts.export") && !isBridgeMethod("gameLayouts.export")).toBe(true);
     // Decision records 72 and 76: widgets' HTML by hand (S-O75 to S-O79). What the screens don't ask for isn't offered.
-    const offered = "open start source get check saveDraft dropDraft version accept tryAgain showPreview".split(" ");
+    const offered = "open start source get saveDraft dropDraft version accept tryAgain showPreview".split(" ");
     for (const name of offered) expect(isBridgeMethod(`widgetLooks.${name}`), name).toBe(true);
     expect(appContract.isMethod("widgetLooks.list") && !isBridgeMethod("widgetLooks.list")).toBe(true);
     for (const name of ["widgetLooks.state", "widgetLooks.preview", "alertLooks.state"]) expect(isBridgeTopic(name)).toBe(true);
@@ -279,7 +268,8 @@ describe("bridge allow-list", () => {
 
     expect(isWindowTarget("dashboard") && isWindowTarget("studio")).toBe(true);
     for (const bad of ["devtools", "toString", "", null]) expect(isWindowTarget(bad)).toBe(false);
-    for (const route of [undefined, "#animations", "#alerts/alert-cheer/variations", "#music/folders/local%2F3fa9c2"]) expect(isWindowRoute(route)).toBe(true);
+    for (const route of [undefined, "#overlay-themes/animations/base", "#alerts/alert-cheer/variations", "#music/folders/local%2F3fa9c2"])
+      expect(isWindowRoute(route)).toBe(true);
     for (const bad of ["animations", "#", "#../x", "#a?b=1", "#Alerts", "javascript:alert(1)", `#${"a".repeat(100)}`, "#a%2", "#a%zz", "#a%2e%2e", null, 3])
       expect(isWindowRoute(bad), String(bad)).toBe(false);
     // D-03: compact mode is only on or off.

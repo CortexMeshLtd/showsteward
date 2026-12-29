@@ -3,6 +3,7 @@
  * time, and a sink that keeps what it is handed. Not exported from index.ts.
  */
 import type { Logger, SecretStore } from "../ports/index.js";
+import { networkAtRest } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createMemoryFileSystem, createSettings, type Settings } from "../settings/index.js";
 import { createFakeTime, type FakeTime } from "../twitch-fake/index.js";
@@ -31,9 +32,9 @@ export interface CharityHarness<A extends DonationAdapter> {
   registered: Set<string>;
   settings(): Settings;
   logged(): string;
-  /** Moves the fake clock in steps until it is so; HTTP answers come in real time in between. */
+  /** Looks once nothing is on its way any more, and moves the fake clock by a step each time it isn't so yet. */
   until(what: string, met: () => boolean, stepMs?: number): Promise<void>;
-  /** Moves the clock by about this much, in steps, letting answers arrive. */
+  /** Moves the clock by this much, every answer in before each timer. */
   pass(ms: number): Promise<void>;
   /** The computer sleeps: the clock jumps, and timers come after it. */
   sleep(ms: number): Promise<void>;
@@ -42,7 +43,12 @@ export interface CharityHarness<A extends DonationAdapter> {
   open(): Promise<void>;
 }
 
-export async function createCharityHarness<A extends DonationAdapter>(create: (deps: OpenDeps) => A, time = createFakeTime()): Promise<CharityHarness<A>> {
+/** A fake clock for a service that is asked over HTTP or a socket: it stands still while anything is on its way. */
+export const newNetworkTime = (): FakeTime => createFakeTime(undefined, networkAtRest);
+/** Steps `until` gives up after. */
+const MOST_STEPS = 2_000;
+
+export async function createCharityHarness<A extends DonationAdapter>(create: (deps: OpenDeps) => A, time = newNetworkTime()): Promise<CharityHarness<A>> {
   const fs = createMemoryFileSystem();
   const secrets = createMemorySecretStore();
   const registered = new Set<string>();
@@ -64,8 +70,6 @@ export async function createCharityHarness<A extends DonationAdapter>(create: (d
     },
     changed: () => undefined,
   };
-  const realTick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
-
   async function start(): Promise<{ settings: Settings; adapter: A }> {
     const settings = createSettings({ root: "/data/settings", clock, logger, areas: [charitiesArea, donationLogArea], fs });
     await settings.open();
@@ -100,20 +104,14 @@ export async function createCharityHarness<A extends DonationAdapter>(create: (d
     settings: () => now.settings,
     logged: () => lines.join("\n"),
     async until(what, met, stepMs = 0) {
-      const end = Date.now() + 8_000;
-      while (!met()) {
-        if (Date.now() > end) throw new Error(`Waited too long for: ${what}. It was ${JSON.stringify(now.adapter.state())}`);
+      await time.advance(0);
+      for (let steps = 0; !met(); steps++) {
+        // Without time to move, nothing more is going to happen.
+        if (stepMs === 0 || steps === MOST_STEPS) throw new Error(`Waited too long for: ${what}. It was ${JSON.stringify(now.adapter.state())}`);
         await time.advance(stepMs);
-        await realTick();
       }
     },
-    async pass(ms) {
-      const step = ms > 60_000 ? 5_000 : 1_000;
-      for (let left = ms; left > 0; left -= step) {
-        await time.advance(Math.min(left, step));
-        await realTick();
-      }
-    },
+    pass: (ms) => time.advance(ms),
     async sleep(ms) {
       jumped += ms;
       await time.settle();

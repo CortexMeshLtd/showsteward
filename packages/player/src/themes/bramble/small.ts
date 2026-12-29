@@ -113,7 +113,7 @@ body {
 export const SOUNDS: ThemeHtml = {
   html: html`<div class="card hole">
   <div class="view">
-    <slot name="video"></slot>
+    {video}
     <div class="still jo">{still}</div>
   </div>
   <div class="bar">${VINE}</div>
@@ -171,7 +171,7 @@ body:not(.framed) :is(.card::before, .sprig) {
   container-type: size;
 }
 
-::slotted(*) {
+.ss-video {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -179,7 +179,7 @@ body:not(.framed) :is(.card::before, .sprig) {
   object-fit: contain;
 }
 
-.fill ::slotted(*) {
+.fill .ss-video {
   object-fit: cover;
 }
 
@@ -270,7 +270,7 @@ body:not(.framed) :is(.card::before, .sprig) {
 /** The clip over the whole stage: thorns are drawn across it from the left, off to the right at its end, and stay round it between. */
 export const REPLAY: ThemeHtml = {
   html: html`<div class="clip">
-  <slot name="video"></slot>
+  {video}
   ${HEDGE("left")}${HEDGE("right")}
 </div>
 <div class="edge"><div class="tangle">${HEDGE("one")}${HEDGE("two")}${HEDGE("three")}</div></div>
@@ -279,7 +279,7 @@ export const REPLAY: ThemeHtml = {
   css: css`${WOOD}${VINE_CSS}${HEDGE_CSS}
 .clip,
 .edge,
-::slotted(*) {
+.ss-video {
   position: absolute;
   inset: 0;
 }
@@ -288,7 +288,7 @@ export const REPLAY: ThemeHtml = {
   overflow: hidden;
 }
 
-::slotted(*) {
+.ss-video {
   width: 100%;
   height: 100%;
   object-fit: cover;

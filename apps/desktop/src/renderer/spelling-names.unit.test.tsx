@@ -10,7 +10,7 @@ import { kofiLast, seListening, supporterLast } from "./donations/donations-form
 import { NoKofiLink } from "./donations/kofi-page.js";
 import { bridgeTitle, groupsLine, namesLine } from "./lights/lights-format.js";
 import { CountRow } from "./lights/lights-parts.js";
-import { sharedGoalWords, widgetLayoutNote } from "./overlays/layouts-format.js";
+import { othersWithWords, sharedGoalWords } from "./overlays/layouts-format.js";
 import { bigHeistLine } from "./points/points-format.js";
 import { redeemedLine } from "./rewards/rewards-format.js";
 import { connectedLine } from "./setup/obs-words.js";
@@ -30,23 +30,12 @@ describe("a name in English (United States)", () => {
   it("stays as written in a banner's words", () => {
     const last = { at: now, amount: { value: 5, currency: "GBP" }, donorName: NAME, message: 'my "favourite" colour', test: false, kind: "donation" };
     const service = { last, thisMonth: 1, missedThisMonth: 0, provider: "patreon" };
-    const layouts = {
-      layouts: [
-        { id: "a", name: NAME },
-        { id: "b", name: "Colour" },
-      ],
-      showing: "a",
-      default: "a",
-    };
-    const goal = { id: "g", type: "goal", props: { source: "followers" } };
-    const contents = new Map([["b", [goal]]]);
     const words = [
       kofiLast(only(service), now),
       seListening(only(service), now),
       supporterLast(only(service), now),
       { title: "OBS", text: obsConnectedLine({ sceneCollection: NAME, connectedAt: null }, () => "") },
       { title: "OBS", text: connectedLine(only({ scenes: [], sceneCollection: NAME, currentScene: { name: NAME } })) },
-      widgetLayoutNote(only(layouts), "a", only(goal), NAME, only(contents)),
     ];
     for (const w of words) {
       const drawn = html(<Banner {...w} asWritten />).replaceAll("&quot;", '"');
@@ -54,11 +43,17 @@ describe("a name in English (United States)", () => {
       expect(drawn).toContain(w.text);
       expect(w.title + w.text).toMatch(/Grey Centre/);
     }
-    expect(widgetLayoutNote(only(layouts), "a", only(goal), "Goal", only(contents)).text).toContain("Colour");
   });
 
   it("stays as written in a row", () => {
     const goal = { id: "g", type: "goal", props: { source: "followers" } };
+    const layouts = {
+      layouts: [
+        { id: "a", name: "Main" },
+        { id: "b", name: NAME },
+      ],
+    };
+    const contents = new Map([["b", [goal]]]);
     const lines = [
       postsTo(only({ hook: { name: `${NAME} "colour"`, ending: "ab12" } })),
       bridgeTitle(NAME),
@@ -68,17 +63,8 @@ describe("a name in English (United States)", () => {
       bigHeistLine(500, NAME),
       redeemedLine(only({ runs: 2, lastRunAt: now, lastBy: NAME }), () => "12:00"),
       rewardText(only({ id: "1", title: NAME, cost: 100 })),
-      sharedGoalWords(
-        only({
-          layouts: [
-            { id: "a", name: "Main" },
-            { id: "b", name: NAME },
-          ],
-        }),
-        "a",
-        only(goal),
-        only(new Map([["b", [goal]]])),
-      ),
+      sharedGoalWords(only(layouts), "a", only(goal), only(contents)),
+      othersWithWords(only(layouts), "a", only(goal), only(contents)),
     ];
     for (const line of lines) {
       expect(line).toContain(NAME);

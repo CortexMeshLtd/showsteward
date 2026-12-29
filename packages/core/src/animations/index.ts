@@ -5,6 +5,7 @@
 export {
   AnimationLibraryError,
   createAnimationLibrary,
+  soundOf,
   type AnimationLibrary,
   type AnimationLibraryDeps,
   type AnimationLibraryErrorCode,

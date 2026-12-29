@@ -261,6 +261,32 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
   let changing = 0;
   let passedOver = false;
   const editSeen = (change: (s: ReturnType<typeof seen>) => ReturnType<typeof seen>): Promise<void> => settings.update(overlayScenesArea, change);
+  /** Saves a change, then does it in OBS in its turn. What OBS holds in between is from before it, and is passed over (adopt). */
+  async function savedThenInObs<T>(save: () => Promise<void>, inObs: () => Promise<T>): Promise<T> {
+    changing += 1;
+    try {
+      await save();
+    } catch (err) {
+      changing -= 1;
+      // Nothing of this one goes to OBS, so what was passed over meanwhile is taken in now.
+      if (passedOver && changing === 0) {
+        passedOver = false;
+        void oneAtATime(adopt).catch((e: unknown) => log.warn("what OBS holds could not be taken in", { error: String(e) }));
+      }
+      throw err;
+    }
+    return oneAtATime(async () => {
+      changing -= 1;
+      try {
+        return await inObs();
+      } finally {
+        if (passedOver && changing === 0) {
+          passedOver = false;
+          await adopt();
+        }
+      }
+    });
+  }
 
   // ------------------------------------------------------------ layouts and their numbers
 
@@ -1192,18 +1218,25 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
     }
     // A scene with a layout of its own gets that one's source back; any other, the default layout's.
     if (toPut.length > 0) {
-      await overlay.edit((s) => toPut.reduce((next, scene) => (givenOf(scene, next) === null ? assign(next, scene, next.defaultLayout) : next), s));
-      const now = overlay.saved();
       const asked = (uuid: string): boolean => toPut.some((p) => p.uuid === uuid);
-      await editSeen((s) => ({
-        ...s,
-        leftOut: s.leftOut.filter((u) => !asked(u)),
-        takenOut: s.takenOut.filter((t) => !asked(t.uuid) || !sameSource(now, t.layout, givenOf({ name: "", uuid: t.uuid }, now))),
-      }));
-      const keep = keptByOthers(now);
-      // And any other scene where that left another group's layout with a number of its own.
-      const others = changedScenes(saved, now).filter((m) => !asked(m.scene.uuid));
-      const done = await oneAtATime(() => putScenes([...toPut.map((scene) => ({ scene, keep })), ...others]));
+      const done = await savedThenInObs(
+        async () => {
+          await overlay.edit((s) => toPut.reduce((next, scene) => (givenOf(scene, next) === null ? assign(next, scene, next.defaultLayout) : next), s));
+          const now = overlay.saved();
+          await editSeen((s) => ({
+            ...s,
+            leftOut: s.leftOut.filter((u) => !asked(u)),
+            takenOut: s.takenOut.filter((t) => !asked(t.uuid) || !sameSource(now, t.layout, givenOf({ name: "", uuid: t.uuid }, now))),
+          }));
+        },
+        () => {
+          const now = overlay.saved();
+          const keep = keptByOthers(now);
+          // And any other scene where that left another group's layout with a number of its own.
+          const others = changedScenes(saved, now).filter((m) => !asked(m.scene.uuid));
+          return putScenes([...toPut.map((scene) => ({ scene, keep })), ...others]);
+        },
+      );
       for (const scene of toPut)
         results.push({
           sceneName: scene.name,
@@ -1354,8 +1387,7 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
   ): Promise<Added & { waits: boolean }> {
     const before = overlay.saved();
     let after = before;
-    changing += 1;
-    try {
+    return savedThenInObs(async () => {
       // Another group may be in use after it (S-O81 Delete): the pages get their layouts and what is on air together.
       const release = overlay.hold();
       try {
@@ -1366,21 +1398,7 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
       }
       after = overlay.saved();
       await noteChange(before, after);
-    } catch (err) {
-      changing -= 1;
-      throw err;
-    }
-    return oneAtATime(async () => {
-      changing -= 1;
-      try {
-        return await toObs();
-      } finally {
-        if (passedOver && changing === 0) {
-          passedOver = false;
-          await adopt();
-        }
-      }
-    });
+    }, toObs);
 
     async function toObs(): Promise<Added & { waits: boolean }> {
       if (!perLayout()) {

@@ -21,7 +21,7 @@ import { useBridge } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
 import type { ThemeLook } from "./overlay-preview.js";
 import { ThemeCardStage } from "./own-theme-dialogs.js";
-import { addedToast, addNote, alertSetLine, fileLine, insideLines, kindByName, otherMistakes, refusedFileLine, takesWords } from "./theme-share-format.js";
+import { addedToast, addNote, alertLines, fileLine, insideLines, kindByName, otherMistakes, refusedFileLine, takesWords } from "./theme-share-format.js";
 import { DialogBody, FileCard, PageLines, useMainButton } from "./theme-share-parts.js";
 import { ArrivingLooks, openedLook, standingOf, useLookSteps } from "./theme-import-looks.js";
 import { notAdded, useFileCheck, type FileToCheck } from "./use-file-check.js";
@@ -363,12 +363,12 @@ export function ImportThemeDialog({
                 <span>{line.text}</span>
               </div>
             ))}
-            {(inspection.clash === null || looks.length > 0) && (
-              <div>
-                <Icon name="bell" size="sm" />
-                <span>{alertSetLine(theme.alertSet)}</span>
+            {alertLines(inspection).map((line) => (
+              <div key={line.icon}>
+                <Icon name={line.icon} size="sm" />
+                <span>{line.text}</span>
               </div>
-            )}
+            ))}
             {looks.map((l, at) => (
               <div key={at}>
                 <Icon name="layers" size="sm" />

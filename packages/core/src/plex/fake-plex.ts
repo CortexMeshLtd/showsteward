@@ -58,16 +58,16 @@ export interface FakePlexServer {
   refusesPlaying: boolean;
   /** 404 for a conversion. */
   cannotConvert: boolean;
-  /** Waits this long in the middle of a conversion. */
-  convertPauseMs: number;
+  /** A conversion stops in the middle until this has resolved. null: it carries on by itself. */
+  convertsRest: Promise<void> | null;
   /** Takes `sort` as asked. false: gives its own order, whatever was asked. */
   sorts: boolean;
   /** Counts a track by itself when told it stopped at the end. */
   countsFromTimeline: boolean;
   /** Playlist changes: "made", "ignored" (200, and nothing changed), or "refused" (403). */
   playlistChanges: "made" | "ignored" | "refused";
-  /** Waits before each page of tracks. */
-  pageDelayMs: number;
+  /** Never answers a page of tracks from this one on. null: it answers them all. */
+  holdsPagesFrom: number | null;
   /** "GET /path?query" for every request. */
   readonly requests: string[];
   /** Any token that reached it in an address, which must never happen. */
@@ -274,8 +274,8 @@ async function createServerOn(options: { name?: string; owned?: boolean; way?: F
     );
     const { rows, ...sizes } = slice(url, sorted);
     const answer = { MediaContainer: { ...sizes, ...(rows.length > 0 ? { Metadata: rows.map((t) => trackRow(t)) } : {}) } };
-    if (rows.length > 0 && server.pageDelayMs > 0) setTimeout(() => reply(res, 200, answer), server.pageDelayMs);
-    else reply(res, 200, answer);
+    const held = rows.length > 0 && server.holdsPagesFrom !== null && sizes.offset >= server.holdsPagesFrom;
+    if (!held) reply(res, 200, answer);
   }
 
   /** As the trial saw it: 200, no length, no ranges, whatever was asked for. */
@@ -287,7 +287,9 @@ async function createServerOn(options: { name?: string; owned?: boolean; way?: F
     const half = Math.floor(sound.length / 2);
     res.writeHead(200, { "Content-Type": "audio/mpeg" });
     res.write(sound.subarray(0, half));
-    setTimeout(() => res.end(sound.subarray(half)), server.convertPauseMs);
+    const rest = (): void => void res.end(sound.subarray(half));
+    if (server.convertsRest) void server.convertsRest.then(rest);
+    else setImmediate(rest);
   }
 
   function playlists(req: IncomingMessage, res: ServerResponse, url: URL): void {
@@ -402,11 +404,11 @@ async function createServerOn(options: { name?: string; owned?: boolean; way?: F
     starting: false,
     refusesPlaying: false,
     cannotConvert: false,
-    convertPauseMs: 0,
+    convertsRest: null,
     sorts: true,
     countsFromTimeline: true,
     playlistChanges: "made",
-    pageDelayMs: 0,
+    holdsPagesFrom: null,
     requests: [],
     tokensInAddresses: [],
     timeline: [],

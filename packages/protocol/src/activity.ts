@@ -203,7 +203,6 @@ export const activityListSchema = z.object({
   entries: z.array(activityEntrySchema).max(ACTIVITY_LIMITS.maxEntries),
   limit: z.number().int().min(1).max(ACTIVITY_LIMITS.maxEntries),
 });
-export type ActivityList = z.output<typeof activityListSchema>;
 
 /**
  * The `activity.log` topic. The first message after subscribing has `replace: true` and holds every
@@ -216,13 +215,6 @@ export const activityChangeSchema = z.object({
 });
 export type ActivityChange = z.output<typeof activityChangeSchema>;
 
-/** `<dataRoot>/activity.json`. */
-export const activityFileSchema = z.object({
-  version: z.literal(1),
-  entries: z.array(activityEntrySchema).max(ACTIVITY_LIMITS.maxEntries),
-});
-export type ActivityFile = z.output<typeof activityFileSchema>;
-
 /** D-22 "Run now": a command or rule played by hand, as the streamer's own press. */
 export const ruleRunNowParamsSchema = z.object({ id: ruleIdSchema });
 export const ruleRunNowResultSchema = z.object({
@@ -230,4 +222,3 @@ export const ruleRunNowResultSchema = z.object({
   /** "Playing !hype", or why it did not run. */
   message: z.string().max(600),
 });
-export type RuleRunNowResult = z.output<typeof ruleRunNowResultSchema>;

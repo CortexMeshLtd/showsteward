@@ -15,10 +15,11 @@ import {
   type GiveawaySetup,
   type GiveawaysState,
 } from "@showsteward/protocol";
-import { Button, Dialog, EmptyState, Icon, PageHeader, SettingRow, Switch, useConfirm, useToaster, spell } from "@showsteward/ui";
+import { Button, Crumbs, Dialog, EmptyState, Icon, PageColumns, PageHeader, SettingRow, Switch, useConfirm, useToaster, spell } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
+import { studioCrumbs } from "../studio/studio-routes.js";
 import { GiveawayEditor, useGiveawayKeepers } from "./giveaway-editor.js";
 import { CantOpen, useGiveawaysCall, useNow } from "./giveaway-parts.js";
 import {
@@ -58,7 +59,12 @@ export function GiveawaysScreen({ hash, connection }: { hash: string; connection
   // Keyed by the giveaway, not the route: a New giveaway's first save moves it to its own address and keeps the page.
   if (keeper && state) return <GiveawayEditor key={keeper.now().id} keeper={keeper} state={state} online={online} connection={connection} />;
   if (route.giveaway !== null && route.giveaway !== "new" && state) return <GiveawaysList state={state} online={online} tab="yours" gone />;
-  return <GiveawaysList state={state} online={online} tab={route.tab} />;
+  return (
+    <>
+      {route.giveaway !== null && <Crumbs trail={studioCrumbs("giveaways", { label: "One giveaway" })} />}
+      <GiveawaysList state={state} online={online} tab={route.tab} />
+    </>
+  );
 }
 
 // ---------------------------------------------------------------- #giveaways (S-62)
@@ -606,7 +612,7 @@ function SettingsTab({ state, online }: { state: GiveawaysState; online: boolean
   };
 
   return (
-    <>
+    <PageColumns>
       <section className="sec" aria-labelledby="gvs-mods">
         <h2 id="gvs-mods">Mods in chat</h2>
         <div className="card setting-list">
@@ -709,6 +715,6 @@ function SettingsTab({ state, online }: { state: GiveawaysState; online: boolean
           />
         </div>
       </section>
-    </>
+    </PageColumns>
   );
 }

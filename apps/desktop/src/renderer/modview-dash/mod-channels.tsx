@@ -12,62 +12,49 @@
  * - "comedymonkey took your mod view away" under the top bar, when a channel whose window was open takes it away; the
  *   window process closes the window itself.
  */
-import { useEffect, useId, useRef, useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { MOD_LEVEL_LABELS, type ModViewState, type MvChannel } from "@showsteward/protocol";
-import { Banner, Button, RailItem, useFloating, useToaster, type AnchorBox } from "@showsteward/ui";
+import { Banner, Button, RailItem, RailPanel, useRailPanel, useToaster } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
 import { useAllowOnTwitch } from "../chat/chat-tools.js";
-import { usePopoverClose } from "../shell/popover-focus.js";
 import { anyLive, channelAction, channelLine, channelRows, channelTone, showShield } from "./dash-format.js";
 import { problemText } from "./top-bar-chips.js";
 
 const RAIL_LABEL = "Channels you mod for";
 
 export function ModChannelsRail({ state }: { state: ModViewState | null }): ReactElement | null {
+  // The panel closes with its icon, when the last channel takes the mod view away.
+  return showShield(state) && state ? <ModChannels state={state} /> : null;
+}
+
+function ModChannels({ state }: { state: ModViewState }): ReactElement {
   const bridge = useBridge();
-  const [open, setOpen] = useState(false);
-  const card = useRef<HTMLDivElement>(null);
-  const titleId = `mod-channels-${useId()}`;
-  const shown = showShield(state);
-  useEffect(() => {
-    if (!shown) setOpen(false);
-  }, [shown]);
+  const panel = useRailPanel("mod-channels");
   // Asked again each time the list opens, so a channel that has just given the mod view is there.
   useEffect(() => {
-    if (open) void bridge.request("modView.channels", {}).catch(() => undefined);
-  }, [bridge, open]);
-  const close = usePopoverClose({ open, inside: card, opener: railButton, onClose: () => setOpen(false) });
-  useFloating(open, besideRail, card, "left");
-  useEffect(() => {
-    if (open) card.current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
-  }, [open]);
-  if (!shown || !state) return null;
+    if (panel.open) void bridge.request("modView.channels", {}).catch(() => undefined);
+  }, [bridge, panel.open]);
   return (
     <>
-      <RailItem label={RAIL_LABEL} icon="shield" pip={anyLive(state)} onSelect={() => setOpen((o) => !o)} />
-      {open && (
-        <div
-          ref={card}
-          popover="manual"
-          className="menu pop mvd-channels-pop"
-          role="dialog"
-          aria-labelledby={titleId}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.stopPropagation();
-              close("escape");
-            }
-          }}
-        >
-          <ChannelsList state={state} titleId={titleId} onOpened={() => close("done")} />
-        </div>
-      )}
+      <RailItem label={RAIL_LABEL} icon="shield" pip={anyLive(state)} panel={panel} />
+      <RailPanel
+        panel={panel}
+        title={RAIL_LABEL}
+        icon="shield"
+        width={380}
+        className="mvd-channels-pop"
+        actions={<span className="small muted">{state.channels.channels.length.toLocaleString("en-GB")}</span>}
+        footer={
+          <p className="small muted">Only channels that have given you the mod view. Each opens in its own window, with what that channel lets you use.</p>
+        }
+      >
+        <ChannelsList state={state} onOpened={() => panel.close("done")} />
+      </RailPanel>
     </>
   );
 }
 
-/** The list inside (drawn alone by the tests). */
-export function ChannelsList({ state, titleId, onOpened }: { state: ModViewState; titleId: string; onOpened: () => void }): ReactElement {
+function ChannelsList({ state, onOpened }: { state: ModViewState; onOpened: () => void }): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
   const allow = useAllowOnTwitch();
@@ -90,11 +77,6 @@ export function ChannelsList({ state, titleId, onOpened }: { state: ModViewState
     });
   return (
     <>
-      <div className="row mvd-channels-head">
-        <h2 id={titleId}>{RAIL_LABEL}</h2>
-        <span className="spacer" />
-        <span className="small muted">{rows.length.toLocaleString("en-GB")}</span>
-      </div>
       {!state.channels.asked && (
         <Banner
           tone="info"
@@ -136,9 +118,6 @@ export function ChannelsList({ state, titleId, onOpened }: { state: ModViewState
           );
         })}
       </ul>
-      <p className="small muted mvd-channels-foot">
-        Only channels that have given you the mod view. Each opens in its own window, with what that channel lets you use.
-      </p>
     </>
   );
 }
@@ -168,18 +147,3 @@ export function TakenAwayBanner({ state }: { state: ModViewState | null }): Reac
     </div>
   );
 }
-
-const railButton = (): HTMLElement | null => document.querySelector<HTMLElement>(`#rail [aria-label="${RAIL_LABEL}"]`);
-
-/** Placed just right of the rail, level with the shield (as Update ready's card is, dashboard/update-ready.tsx). */
-const besideRail = {
-  current: {
-    getBoundingClientRect: (): AnchorBox => {
-      const button = railButton()?.getBoundingClientRect();
-      const rail = document.getElementById("rail")?.getBoundingClientRect();
-      if (!button) return { left: 0, right: 0, top: 0, bottom: 0 };
-      const left = (rail?.right ?? button.right) + 8;
-      return { left, right: left, top: button.bottom, bottom: button.top };
-    },
-  },
-};

@@ -1,7 +1,7 @@
 /**
- * A theme while its editor is open (S-O75): its name, its parts, its files and the HTML of every widget and alert, with one
- * list of undo steps over all of it and one Save. Every change shows in the previews at once; nothing reaches OBS until Save
- * (`overlayThemes.save`), which puts all of it on stream or nothing.
+ * One of the streamer's own themes while it is open (S-O06, S-O75): its name, its parts, its files and the HTML of every widget
+ * and alert, with one list of undo steps over all of it. A change to its look is saved by itself a moment later. A change to
+ * HTML waits for Save, which puts all of it on stream or nothing (`overlayThemes.save` does both).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { lookPlaceKey, lookPlaceOf, lookPlaceType, type LookCheck, type LookContent, type LookPlace, type OwnTheme } from "@showsteward/protocol";
@@ -10,22 +10,12 @@ import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
 import { clashReason, nextStep } from "../shell/newer-version.js";
+import { useDelayedSave } from "../shell/delayed-save.js";
 import { useLeaveGuard } from "../shell/leave-guard.js";
 import { createDrawnBook, useDrawnBook, whyNotSaved, type DrawnBook } from "./drawn-book.js";
 import type { PreviewedLook } from "./look-preview.js";
-import { THEMES_ROUTE } from "./look-routes.js";
-import {
-  changedHtml,
-  draftOf,
-  dropGoneFiles,
-  isDirty,
-  leaveBody,
-  nameProblem,
-  swapHtml,
-  withHtml,
-  type PlacesHtml,
-  type ThemeDraft,
-} from "./own-themes-format.js";
+import { themeRouteOf } from "./look-routes.js";
+import { changedHtml, draftOf, leaveBody, lookChanged, nameProblem, swapHtml, withHtml, type PlacesHtml, type ThemeDraft } from "./own-themes-format.js";
 import { keepSavedToast } from "./own-themes-data.js";
 import { sameContent } from "./place-draft.js";
 import { useThemeHtml, type OpenPlace } from "./theme-html.js";
@@ -34,6 +24,8 @@ import { placesAbove, typePlace } from "./theme-places.js";
 /** Quick repeats of one setting (a slider dragged, a colour picked, a line typed) undo as one step. */
 const MERGE_MS = 1000;
 const STEPS = 200;
+/** How long a look waits after the last change before it is saved. */
+const LOOK_SAVE_MS = 400;
 /** How long Save waits for the previews to have drawn what changed. */
 const DRAWN_WAIT_MS = 8_000;
 
@@ -72,6 +64,9 @@ async function waitFor<T>(look: () => T | null, ms: number): Promise<T | null> {
   }
 }
 
+/** A theme's look, as `overlayThemes.save` takes it. */
+const lookToSave = (id: string, d: ThemeDraft) => ({ id, name: d.name.trim(), parts: d.parts, knobs: d.knobs, picture: d.picture, font: d.font });
+
 export function useThemeDraft({
   theme,
   own,
@@ -95,6 +90,8 @@ export function useThemeDraft({
   const bridge = useBridge();
   const toaster = useToaster();
   const [saved, setSaved] = useState<ThemeDraft>(() => draftOf(theme));
+  /** As it was when it was opened, for "Back to how it was when you opened it". */
+  const [opened] = useState(saved);
   const [draft, setDraft] = useState<ThemeDraft>(saved);
   const [saving, setSaving] = useState(false);
   const [, setHistoryVersion] = useState(0);
@@ -105,10 +102,21 @@ export function useThemeDraft({
   const [book] = useState<DrawnBook>(createDrawnBook);
   useDrawnBook(book);
 
+  const keepLookNow = useRef<() => Promise<string | null>>(() => Promise.resolve(null));
+  const saver = useDelayedSave<"look", null>(LOOK_SAVE_MS, () => void keepLookNow.current());
   const show = useCallback((next: ThemeDraft): void => {
     draftRef.current = next;
     setDraft(next);
   }, []);
+  /** Shows what the person did, and has the look saved with it. */
+  const showNew = useCallback(
+    (next: ThemeDraft): void => {
+      show(next);
+      if (lookChanged(next, savedRef.current)) saver.later("look", null);
+      else saver.drop("look");
+    },
+    [show, saver],
+  );
   const keepAs = useCallback((next: ThemeDraft): void => {
     savedRef.current = next;
     setSaved(next);
@@ -130,10 +138,10 @@ export function useThemeDraft({
         if (undoStack.current.length > STEPS) undoStack.current.shift();
       }
       redoStack.current = [];
-      show(after);
+      showNew(after);
       setHistoryVersion((v) => v + 1);
     },
-    [show],
+    [showNew],
   );
   /** The same in every step, for what the person didn't do here: Undo of something else must leave it as it is. */
   const inEveryStep = useCallback((fix: (d: ThemeDraft) => ThemeDraft): void => {
@@ -154,7 +162,7 @@ export function useThemeDraft({
       toaster.show({
         kind: "info",
         title: "Your unsaved changes are still here",
-        text: `In the HTML of ${named(lookPlaceOf(key)!)}, from before. Nothing of them is on your stream until you save.`,
+        text: `In the HTML of ${named(lookPlaceOf(key)!)}, from before. Nothing of it is on your stream until you save.`,
       });
     },
     savedNow: (key, was) => keepAs(withHtml(savedRef.current, key, was)),
@@ -201,7 +209,8 @@ export function useThemeDraft({
   // ---------- what stops a Save
 
   const changedKeys = useMemo(() => changedHtml(draft, saved), [draft, saved]);
-  const dirty = isDirty(draft, saved);
+  /** HTML that waits for Save. */
+  const unsaved = changedKeys.length > 0;
   const problem = nameProblem(draft.name, own, theme.id);
   /** Why these can't be saved, and where to look; null when nothing is known that stops it. */
   const stopped = (keys: readonly string[]): { place: LookPlace; reason: string } | null => {
@@ -226,16 +235,15 @@ export function useThemeDraft({
   const clashRef = useRef(clash);
   clashRef.current = clash;
 
+  /** Pictures and fonts a save took out. They stay in the media library while the theme is open, so an Undo can put one back. */
+  const replaced = useRef(new Set<string>());
   /** `newer` is now the saved version this editor works from. */
   const adopt = useCallback(
     (newer: OwnTheme, savedHtml: PlacesHtml = savedRef.current.html): void => {
-      const now = draftOf(newer, savedHtml);
+      const { picture, font } = savedRef.current;
+      for (const file of [picture, font]) if (file) replaced.current.add(file.asset);
       from.current = newer.updated;
-      // A save deletes the files it replaced, so no undo step may bring one back.
-      undoStack.current = dropGoneFiles(undoStack.current, savedRef.current, now);
-      redoStack.current = dropGoneFiles(redoStack.current, savedRef.current, now);
-      setHistoryVersion((v) => v + 1);
-      keepAs(now);
+      keepAs(draftOf(newer, savedHtml));
       clashRef.current = null;
       setClash(null);
     },
@@ -246,22 +254,25 @@ export function useThemeDraft({
     (newer: OwnTheme): void => {
       undoStack.current = [];
       redoStack.current = [];
+      setHistoryVersion((v) => v + 1);
+      saver.drop("look");
       adopt(newer);
       show(draftOf(newer, draftRef.current.html));
     },
-    [adopt, show],
+    [adopt, show, saver],
   );
   // What comes while a save is on its way waits for its answer.
+  const [keeping, setKeeping] = useState(false);
   const seen = useRef(theme);
   useEffect(() => {
-    if (saving || seen.current === theme) return;
+    if (saving || keeping || seen.current === theme) return;
     seen.current = theme;
     const is = savedRef.current;
     const step = nextStep({
       from: from.current,
       saved: theme.updated,
-      same: !isDirty(draftOf(theme, is.html), is),
-      dirty: isDirty({ ...draftRef.current, html: is.html }, is),
+      same: !lookChanged(draftOf(theme), is),
+      dirty: lookChanged(draftRef.current, is),
     });
     if (step === "take") take(theme);
     else if (step === "clash") setClash(theme);
@@ -269,8 +280,8 @@ export function useThemeDraft({
       from.current = theme.updated;
       setClash(null);
     }
-  }, [theme, saving, take]);
-  // "Choose which version to keep" goes once one is chosen, or with the editor.
+  }, [theme, saving, keeping, take]);
+  // "Choose which version to keep" goes once one is chosen, or with the page.
   const clashToast = useRef<number | null>(null);
   const clashing = clash !== null;
   useEffect(() => {
@@ -281,7 +292,43 @@ export function useThemeDraft({
     };
   }, [clashing, toaster]);
 
-  // ---------- Save
+  // ---------- the look, saved as it goes
+
+  /** One save at a time: each works from the stamp of the one before it. */
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const lookProblem = useRef<number | null>(null);
+  const keepLook = async (): Promise<string | null> => {
+    saver.drop("look");
+    const d = draftRef.current;
+    if (!lookChanged(d, savedRef.current)) return null;
+    if (lookProblem.current !== null) toaster.dismiss(lookProblem.current);
+    lookProblem.current = null;
+    const refuse = (reason: string): string => {
+      const text = /[.!?]$/.test(reason) ? reason : `${reason}.`;
+      lookProblem.current = toaster.show({ kind: "problem", title: "Not saved", text });
+      return text;
+    };
+    if (clashRef.current) return refuse(clashReason("theme"));
+    setKeeping(true);
+    try {
+      const result = await bridge.request("overlayThemes.save", { ...lookToSave(theme.id, d), html: [], keepFiles: true, readAt: from.current });
+      if (!result.ok) return refuse(result.reason);
+      adopt(result.theme);
+      if (result.used) toaster.show({ kind: "done", title: `${result.theme.name} is on your stream`, text: "All your alerts changed with it." });
+      return null;
+    } catch (err) {
+      return refuse(failureText(err, "save"));
+    } finally {
+      setKeeping(false);
+    }
+  };
+  keepLookNow.current = () => {
+    const kept = queue.current.then(keepLook);
+    queue.current = kept;
+    return kept;
+  };
+
+  // ---------- Save, for the HTML
 
   const busy = useRef(false);
   /** "Not saved" and why: it goes when Save is pressed again. */
@@ -311,6 +358,8 @@ export function useThemeDraft({
     if (before) return refuse(before.reason, before.place);
     busy.current = true;
     setSaving(true);
+    saver.drop("look");
+    await queue.current;
     try {
       const unsent = await html.flush(keys);
       if (unsent) return refuse(unsent.reason, lookPlaceOf(unsent.key));
@@ -324,12 +373,8 @@ export function useThemeDraft({
       if (undrawn !== undefined)
         return refuse(`The preview hasn't finished drawing ${named(lookPlaceOf(undrawn)!)}, so nobody knows yet how it does on stream. Try again in a moment`);
       const result = await bridge.request("overlayThemes.save", {
-        id: theme.id,
-        name: d.name.trim(),
-        parts: d.parts,
-        knobs: d.knobs,
-        picture: d.picture,
-        font: d.font,
+        ...lookToSave(theme.id, d),
+        keepFiles: true,
         html: keys.map((key) => {
           const { place, look } = html.at(key)!;
           return look && d.html[key]
@@ -348,7 +393,7 @@ export function useThemeDraft({
       await html.reread(keys);
       const { name } = result.theme;
       keepSavedToast(
-        toaster.show({ kind: "done", title: result.used ? `Saved. ${name} is now on your overlay.` : inUse ? `Saved. ${name} is updated in OBS.` : "Saved" }),
+        toaster.show({ kind: "done", title: result.used ? `Saved. ${name} is now on your stream.` : inUse ? `Saved. ${name} is updated in OBS.` : "Saved" }),
       );
       return null;
     } catch (err) {
@@ -356,6 +401,8 @@ export function useThemeDraft({
     } finally {
       busy.current = false;
       setSaving(false);
+      // What changed in its look meanwhile.
+      if (lookChanged(draftRef.current, savedRef.current)) saver.later("look", null);
     }
   };
   const latestSave = useRef(save);
@@ -371,11 +418,11 @@ export function useThemeDraft({
       const last = out.current.pop();
       if (!last) return null;
       into.current.push(last);
-      show(back ? last.before : last.after);
+      showNew(back ? last.before : last.after);
       setHistoryVersion((v) => v + 1);
       return { label: last.label, html: last.html ?? null };
     },
-    [show],
+    [showNew],
   );
 
   // ---------- leaving
@@ -384,34 +431,64 @@ export function useThemeDraft({
   const discard = useCallback((): void => {
     void bridge.request("overlayThemes.discard", { id: theme.id }).catch(() => undefined);
   }, [bridge, theme.id]);
-  // Every way out asks first when something is unsaved (shell/leave-guard.tsx).
+  const within = (route: string): boolean => themeRouteOf(route)?.id === theme.id;
+  // Every way out waits for the look, and asks first when HTML is unsaved (shell/leave-guard.tsx).
   useLeaveGuard({
     name: () => savedRef.current.name,
-    about: () => leaveBody(draftRef.current, savedRef.current, (key) => `the HTML of ${named(lookPlaceOf(key)!)}`),
-    dirty: () => isDirty(draftRef.current, savedRef.current),
+    quiet: true,
+    dirty: () => lookChanged(draftRef.current, savedRef.current),
+    save: async () => (await keepLookNow.current()) ?? true,
+    discard: () => saver.drop("look"),
+    within,
+  });
+  useLeaveGuard({
+    name: () => savedRef.current.name,
+    about: () => leaveBody(changedHtml(draftRef.current, savedRef.current).map((key) => named(lookPlaceOf(key)!))),
+    dirty: () => changedHtml(draftRef.current, savedRef.current).length > 0,
     save: async () => (await saveNow()) ?? true,
     discard() {
       dropped.current = true;
       html.stop(false);
       discard();
     },
-    within: (route) => route === `${THEMES_ROUTE}/${theme.id}` || route.startsWith(`${THEMES_ROUTE}/${theme.id}/`),
+    within,
   });
+  useEffect(() => {
+    const files = replaced.current;
+    return () => {
+      // The last look is on its way: what it no longer has goes after it. One that another theme uses stays.
+      void queue.current.then(() => {
+        const { picture, font } = savedRef.current;
+        for (const id of files) if (id !== picture?.asset && id !== font?.asset) void bridge.request("assets.remove", { id }).catch(() => undefined);
+      });
+    };
+  }, [bridge]);
   useEffect(
     () => () => {
       if (dropped.current) return;
       // Started, and undone again: nothing of it is left behind to be offered next time.
-      const nothing = !isDirty(draftRef.current, savedRef.current) && html.leftOver();
+      const nothing = changedHtml(draftRef.current, savedRef.current).length === 0 && html.leftOver();
       html.stop(true);
       if (nothing) discard();
     },
     [html, discard],
   );
 
+  /** The theme has been deleted: nothing here is saved or asked about. */
+  const gone = useCallback((): void => {
+    dropped.current = true;
+    saver.drop("look");
+    html.stop(false);
+    keepAs(draftRef.current);
+  }, [saver, html, keepAs]);
+
   return {
+    id: theme.id,
     draft,
     saved,
-    dirty,
+    opened,
+    gone,
+    unsaved,
     saving,
     problem,
     changedKeys,
@@ -421,8 +498,6 @@ export function useThemeDraft({
     canRedo: redoStack.current.length > 0,
     html,
     looks,
-    /** The set its alerts will be of once it is used. Null: they are as they are now, or in a set of the streamer's own. */
-    willPlay: inUse || theme.ownSet ? null : theme.alertSet,
     book,
     shownAt,
     /** Why Save can't be pressed, as far as is known. */
@@ -431,7 +506,8 @@ export function useThemeDraft({
     take,
     keepMine(newer: OwnTheme): void {
       adopt(newer);
-      void saveNow();
+      if (changedHtml(draftRef.current, savedRef.current).length > 0) void saveNow();
+      else void keepLookNow.current();
     },
     save: saveNow,
   };

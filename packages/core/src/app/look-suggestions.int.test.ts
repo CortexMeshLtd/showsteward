@@ -20,6 +20,7 @@ import {
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import { createIpcClient } from "../ipc/index.js";
+import { patient, until } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { STARTER_ALERT_IDS } from "../starter-rules/index.js";
 import { every, saveHtml, wearOwnTheme } from "./testing/save-html.js";
@@ -55,7 +56,7 @@ async function begin() {
     assistants: { port: 0, claudeDesktopConfig: null, appConfigs: { vscode: null, devin: null } },
   });
   expect(await core.start()).toBe("started");
-  const ipc = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  const ipc = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
   cleanup.push(
     () => core.stop(),
     () => ipc.close(),
@@ -76,7 +77,7 @@ async function begin() {
   await new Promise((resolve) => page.once("open", resolve));
   page.send(JSON.stringify({ kind: "ready", protocolVersion: PROTOCOL_VERSION, overlay: "overlay" }));
   const told = () => state?.layout.widgets.find((w) => w.id === widget.id)?.lookFrame;
-  await expect.poll(told).toMatchObject({ look: bar.id, hash: bar.hash });
+  await until(() => expect(told()).toMatchObject({ look: bar.id, hash: bar.hash }));
 
   const { listening } = await ipc.request("assistants.setEnabled", { enabled: true });
   const connect = async (groups: readonly (typeof ASSISTANT_GROUPS)[number][], name = "Claude Desktop") => {
@@ -242,7 +243,7 @@ it("reads, checks and suggests, changes nothing on stream before the streamer's 
 
   const used = await ipc.request("lookSuggestions.use", { id: suggestion!.id, hash: suggestion!.hash, revision: suggestion!.current!.revision });
   expect(used).toMatchObject({ ok: true, look: { version: 3, by: { who: "assistant", name: "Claude Desktop" }, draft: { html: "<p>MY OWN DRAFT</p>" } } });
-  await expect.poll(told).toMatchObject({ look: bar.id, hash: suggestion!.hash });
+  await until(() => expect(told()).toMatchObject({ look: bar.id, hash: suggestion!.hash }));
   expect(await status(lookPath(suggestion!.id, suggestion!.hash))).toBe(404);
   const [now, before] = await activity();
   expect(now).toMatchObject({ title: "You put its HTML for Goal bar, in Creeper Cosy, on stream", detail: "was version 2", canUndo: true, change: true });
@@ -256,7 +257,7 @@ it("reads, checks and suggests, changes nothing on stream before the streamer's 
   });
 
   expect(await ipc.request("assistants.undo", { activity: now!.id })).toMatchObject({ ok: true });
-  await expect.poll(told).toMatchObject({ hash: bar.hash });
+  await until(() => expect(told()).toMatchObject({ hash: bar.hash }));
 });
 
 it("takes HTML for a place with none yet however an assistant's app says there is no revision", async () => {
@@ -319,7 +320,7 @@ it("can't switch the overlay to or from a theme with HTML of its own until the s
   const { ipc, bar, theme, told, connect } = await begin();
   // Marquee has none.
   await ipc.request("overlayTheme.use", { theme: "marquee" });
-  await expect.poll(told).toBeUndefined();
+  await until(() => expect(told()).toBeUndefined());
   const { assistant, tool } = await connect(["look", "setup"]);
   // Asked whatever "Ask me first" says.
   await ipc.request("assistants.update", { id: assistant.id, askFirst: false });
@@ -327,7 +328,7 @@ it("can't switch the overlay to or from a theme with HTML of its own until the s
   /** Starts the switch, and gives the question the PC asks. */
   const start = async (to: string) => {
     const reply = tool("set_overlay_theme", { theme: to });
-    await expect.poll(async () => (await ipc.request("assistants.get", {})).approvals.length).toBe(1);
+    await until(async () => expect((await ipc.request("assistants.get", {})).approvals.length).toBe(1));
     return { reply, question: (await ipc.request("assistants.get", {})).approvals[0]! };
   };
   const inUse = async () => (await ipc.request("overlayTheme.get", {})).theme;
@@ -343,7 +344,7 @@ it("can't switch the overlay to or from a theme with HTML of its own until the s
   const second = await start(theme.id);
   await ipc.request("assistants.answer", { approval: second.question.id, allow: true });
   expect((await second.reply).ok).toBe(true);
-  await expect.poll(told).toMatchObject({ look: bar.id });
+  await until(() => expect(told()).toMatchObject({ look: bar.id }));
 
   const away = await start("clean");
   expect(away.question.why).toContain("would stop showing it");

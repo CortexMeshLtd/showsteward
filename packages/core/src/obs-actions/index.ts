@@ -32,7 +32,6 @@ export {
   CHAPTER_NOT_HYBRID,
   CHAPTER_NOT_RECORDING,
   CHAPTER_TOO_OLD,
-  clockWords,
   createRecordingControl,
   hasChapters,
   ruleWhen,

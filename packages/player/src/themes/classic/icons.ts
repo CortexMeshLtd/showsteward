@@ -1,5 +1,5 @@
 /** The icons the four themes draw, in the colour of the words beside them: ShowSteward's own drawings (docs/v2/mockups/assets/ds.js). */
-import { ICON_PATHS, ICON_STROKE, ICON_VIEWBOX } from "../../animation/icons.js";
+import { ICON_PATHS, ICON_STROKE, ICON_VIEWBOX } from "@showsteward/protocol";
 import { css } from "../theme-html.js";
 
 export const ICONS = {

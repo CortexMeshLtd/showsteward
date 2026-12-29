@@ -8,7 +8,6 @@ export { createKofi, type Kofi, type KofiDeps } from "./kofi.js";
 export { createFourthwall, FOURTHWALL_CAUGHT_UP, recentFourthwallEvents, type Fourthwall } from "./fourthwall.js";
 export { createPatreon, type Patreon } from "./patreon.js";
 export { createSupporters, supportersArea, type Supporters, type SupportersSettings } from "./supporters.js";
-export { onThisClock } from "./relay-client.js";
 // The browser coming back to this computer after signing in (also Home Assistant's sign-in, decision record 63).
 export { openBrowserReturn, type BrowserReturn, type Returned } from "./browser-return.js";
 export { OFF_STATE, type AdapterState, type DonationAdapter, type DonationSink, type IncomingDonation } from "./types.js";

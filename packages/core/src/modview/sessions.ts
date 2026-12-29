@@ -11,6 +11,8 @@
  * - Frames to a page are sealed and sent one at a time per session, so their counts arrive in order. New chat lines go
  *   together, and views that changed, each at most once every PACE_MS: every message through the relay costs a little
  *   of what everybody shares (the relay's budgets, apps/relay/src/budget.ts). The first after a quiet moment goes at once.
+ * - Who is here goes with a page's welcome, and again ("here") to each page it has changed for: a mod came, went or got
+ *   another level. At most once every PACE_MS too, so a page that keeps coming and going costs the others little.
  * - Everything sent passes modAppFrameSchema first, and an answer its question's schema (MOD_ASK_ANSWER): a fault in
  *   what the desk made goes to the log, not to a mod.
  * - A mod taken away, switched off or no longer a mod is cut off at once: their sessions are forgotten here, so any
@@ -72,7 +74,7 @@ export const mayView = (ticks: ReadonlySet<ModTick>, view: ModView): boolean => 
 
 const accessKey = (entry: ModEntry, ticks: ReadonlySet<ModTick>): string => `${entry.level}|${[...ticks].sort().join(",")}|${entry.panicAllowed}`;
 
-/** New chat lines, and changed views, go to a page at most this often. */
+/** New chat lines, changed views and who is here each go to a page at most this often. */
 export const PACE_MS = 1000;
 
 export interface SessionsContext {
@@ -108,7 +110,10 @@ interface Session {
   lines: ModChatLine[];
   viewsPace: Pace;
   chatPace: Pace;
+  herePace: Pace;
   access: string;
+  /** Who is here, as this page was told last. */
+  here: string;
   /** Frames to this page, one at a time. */
   out: Promise<void>;
 }
@@ -188,6 +193,7 @@ export function createSessions(ctx: SessionsContext): Sessions {
     sessions.delete(s.id);
     s.viewsPace.cancel?.();
     s.chatPace.cancel?.();
+    s.herePace.cancel?.();
     if (!quiet && ![...sessions.values()].some((o) => o.who.userId === s.who.userId)) presence(s.who, s.device, false);
   }
 
@@ -250,13 +256,33 @@ export function createSessions(ctx: SessionsContext): Sessions {
     for (let i = 0; i < lines.length; i += LINES_PER_FRAME) send(s, { t: "chat", lines: lines.slice(i, i + LINES_PER_FRAME) });
   }
 
-  function welcome(s: Session, entry: ModEntry): void {
-    const channel = ctx.channel();
-    if (!channel) return;
-    const here = [...sessions.values()].slice(0, 50).map((o) => {
+  const hereFor = (s: Session): Extract<ModAppFrame, { t: "here" }>["here"] =>
+    [...sessions.values()].slice(0, 50).map((o) => {
       const e = ctx.entry(o.who.userId);
       return { ...o.who, level: e?.level ?? "helper", device: o.device, me: o.who.userId === s.who.userId };
     });
+
+  /** Who is here may have changed: each page whose list is another one now is told, and so is the rest of ShowSteward. */
+  function changed(): void {
+    for (const s of sessions.values()) {
+      if (JSON.stringify(hereFor(s)) === s.here) continue;
+      paced(s, s.herePace, () => {
+        const here = hereFor(s);
+        const now = JSON.stringify(here);
+        // Back as it was, while it waited for its turn.
+        if (now === s.here) return;
+        s.here = now;
+        send(s, { t: "here", here });
+      });
+    }
+    ctx.changed();
+  }
+
+  function welcome(s: Session, entry: ModEntry): void {
+    const channel = ctx.channel();
+    if (!channel) return;
+    const here = hereFor(s);
+    s.here = JSON.stringify(here);
     send(s, {
       t: "welcome",
       me: { ...whoOfEntry(entry), level: entry.level, ticks: [...ticksShown(entry, ctx.isOn)] },
@@ -349,6 +375,8 @@ export function createSessions(ctx: SessionsContext): Sessions {
         lines: [],
         viewsPace: { at: null, cancel: null },
         chatPace: { at: null, cancel: null },
+        herePace: { at: null, cancel: null },
+        here: "",
         access: accessKey(now, ticksShown(now, ctx.isOn)),
         out: Promise.resolve(),
       };
@@ -358,14 +386,14 @@ export function createSessions(ctx: SessionsContext): Sessions {
       // Before the first frame, which the page can open only once it has this nonce.
       ctx.send({ type: "ready", session: s.id, nonce, to: message.nonce });
       welcome(s, now);
-      ctx.changed();
+      changed();
     },
 
     leave(session) {
       const s = sessions.get(session);
       if (!s) return;
       forget(s, false);
-      ctx.changed();
+      changed();
     },
 
     async frame(session, frame) {
@@ -391,7 +419,7 @@ export function createSessions(ctx: SessionsContext): Sessions {
       if (!ctx.on() || !isChosen(entry)) {
         ctx.send({ type: "close", session: s.id, code: closeCodeFor(entry) });
         forget(s, false);
-        ctx.changed();
+        changed();
         return;
       }
       const frameNow = read.data;
@@ -422,7 +450,7 @@ export function createSessions(ctx: SessionsContext): Sessions {
         s.watching = new Set([...s.watching].filter((view) => mayView(ticks, view)));
         for (const view of s.watching) refresh(s, [view]);
       }
-      ctx.changed();
+      changed();
     },
 
     cutOff(userId, close) {
@@ -431,12 +459,12 @@ export function createSessions(ctx: SessionsContext): Sessions {
         if (close !== null) ctx.send({ type: "close", session: s.id, code: close });
         forget(s, false);
       }
-      ctx.changed();
+      changed();
     },
 
     clear(quiet) {
       for (const s of [...sessions.values()]) forget(s, quiet);
-      ctx.changed();
+      changed();
     },
 
     here() {

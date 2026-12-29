@@ -3,12 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import { builtInLibrary } from "../animation-packs/index.js";
 import { REPLAY_UNPLAYABLE, replayClock } from "./replay.js";
 import { animationStage } from "./stage-widget.js";
-import { animationWidgetHarness, fakeAnimator, FakeAnimElement } from "./testing.js";
+import { animationWidgetHarness, fakePages, FakeAnimElement } from "./testing.js";
 
 const asset = "replay-5b0e9c1e-8f8a-4a43-9d7e-0d6f2b7c1a11";
 
 function setup() {
-  const h = animationWidgetHarness([animationStage({ library: builtInLibrary, animate: fakeAnimator().animate })]);
+  const h = animationWidgetHarness([animationStage({ library: builtInLibrary, drawPage: fakePages().draw })]);
   const at = (layer: number) => ({ x: 0, y: 0, width: 1920, height: 1080, layer, visible: true });
   const layout = (alerts = 10) =>
     h.host.apply([
@@ -18,7 +18,7 @@ function setup() {
   layout();
   const replay = () => h.root("effects").one("ss-replay") as FakeAnimElement | undefined;
   const said = () => h.drawn.of(replay());
-  const video = () => said()!.slots.get("video") as FakeAnimElement;
+  const video = () => said()!.places.get("video") as FakeAnimElement;
   return { h, layout, replay, said, video };
 }
 
@@ -83,16 +83,41 @@ describe("instant replay on the effects stage (O-14)", () => {
     expect(h.reports).toEqual([REPLAY_UNPLAYABLE]);
     expect(h.timers.pending()).toBe(0);
 
-    const refusing = (name: string) => {
-      vi.spyOn(FakeAnimElement.prototype, "play").mockRejectedValueOnce(Object.assign(new Error("no"), { name }));
+    const refusing = async (name: string) => {
+      const play = vi.spyOn(FakeAnimElement.prototype, "play").mockRejectedValueOnce(Object.assign(new Error("no"), { name }));
       h.emit(REPLAY_FEED_EVENTS.play, { id: name, asset, durationMs: 20_000 });
-      return new Promise((resolve) => setTimeout(resolve));
+      // The refusal has been heard: whoever pressed play listened before this does.
+      await (play.mock.results.at(-1)!.value as Promise<void>).catch(() => undefined);
+      play.mockRestore();
     };
     await refusing("AbortError");
     expect(replay()?.dataset.play).toBe("AbortError");
     await refusing("NotSupportedError");
     expect(replay()).toBeUndefined();
     expect(h.reports).toHaveLength(2);
+  });
+
+  it("a made-up one for the Studio's previews: a picture in the clip's place, on its way in, there, and out", () => {
+    const { h, replay, said, video } = setup();
+    const show = (replaySample: unknown) => h.place("effects", "animation-stage", { lane: "effects", replaySample });
+    show({ id: "a", at: 12, length: 20 });
+    expect([said()?.now?.classes, said()?.now?.texts]).toEqual([["coming-in"], { at: "0:12", length: "0:20" }]);
+    expect([video().tagName, video().classList.contains("ss-video")]).toEqual(["img", true]);
+    h.timers.advance(REPLAY_WIPE_MS);
+    expect(said()?.now).toMatchObject({ classes: ["on-show"], vars: { "--share": 0.6 } });
+    show({ id: "a", at: 12, length: 20, going: true });
+    expect(said()?.now?.classes).toEqual(["going-out"]);
+    show(null);
+    expect(replay()).toBeUndefined();
+    // What isn't one of the previews' own is nothing, and a real one takes its place.
+    show({ id: 1, at: "x" });
+    expect(replay()).toBeUndefined();
+    show({ id: "b", at: 1, length: 2 });
+    h.emit(REPLAY_FEED_EVENTS.play, { id: "p1", asset, durationMs: 20_000 });
+    expect([h.root("effects").find("ss-replay").length, replay()?.dataset.play, video().tagName]).toEqual([1, "p1", "video"]);
+    h.emit(REPLAY_FEED_EVENTS.stop, { id: "p1" });
+    h.timers.advance(REPLAY_WIPE_MS);
+    expect(replay()?.dataset.play).toBe("b");
   });
 
   it("reads time as the tag does", () => {

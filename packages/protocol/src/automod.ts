@@ -39,7 +39,6 @@ export type ChatHeldReason = z.output<typeof chatHeldReasonSchema>;
  * - `expired`: Allow (or Deny) came too late: Twitch had already let it go.
  */
 export const CHAT_HELD_STATES = ["held", "allowed", "denied", "expired"] as const;
-export type ChatHeldState = (typeof CHAT_HELD_STATES)[number];
 
 /** On a chat line held by AutoMod (`chatLogEntrySchema.held`). */
 export const chatHeldSchema = z.object({

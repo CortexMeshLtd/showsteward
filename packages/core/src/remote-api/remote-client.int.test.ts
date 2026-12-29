@@ -21,6 +21,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createCore, type Core } from "../app/index.js";
 import { createIpcClient, type IpcClient } from "../ipc/index.js";
+import { patient, until } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
 
@@ -52,7 +53,7 @@ async function startCore(): Promise<{ ipc: IpcClient<AppContract>; port: number 
   });
   cleanup.push(() => core.stop());
   await core.start();
-  const ipc = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  const ipc = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
   cleanup.push(() => ipc.close());
   const state = await ipc.request("remote.get", {});
   return { ipc, port: state.loopback!.port };
@@ -66,18 +67,7 @@ const http: RemoteHttp = async ({ method, url, headers, body }) => {
 };
 const socket = (url: string, protocols: string[]): RemoteSocket => new WebSocket(url, protocols) as unknown as RemoteSocket;
 
-function waitFor<T>(events: T[], test: (e: T) => boolean): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const started = Date.now();
-    const look = (): void => {
-      const found = events.find(test);
-      if (found) return resolve(found);
-      if (Date.now() - started > 5_000) return reject(new Error("timed out waiting for the feed"));
-      setTimeout(look, 20);
-    };
-    look();
-  });
-}
+const waitFor = <T>(events: T[], test: (e: T) => boolean): Promise<void> => until(() => events.some(test));
 
 describe("the typed client against the Remote API", () => {
   it("connects as the Stream Deck plugin does: the connection file's key and the app's name, through Node's own fetch and WebSocket", async () => {

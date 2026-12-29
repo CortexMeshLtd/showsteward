@@ -136,10 +136,8 @@ export const GOAL: ThemeHtml = {
     6px 0 var(--ink);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .reached .bar {
-    animation: waved 0.8s ease-out;
-  }
+.reached .bar {
+  animation: waved 0.8s ease-out;
 }
 
 @keyframes waved {
@@ -363,7 +361,7 @@ body:not(.on-card) .text {
 
 export const IMAGE: ThemeHtml = {
   html: html`<div class="card">
-  <div class="held"><slot name="picture"></slot></div>
+  <div class="held">{picture}</div>
   <div class="pl ye words">{label}</div>
 </div>`,
   css: css`${BOX}${BOARD}
@@ -402,7 +400,7 @@ body {
   box-shadow: 0 0 0 3px var(--ink);
 }
 
-::slotted(img) {
+.ss-picture {
   display: block;
   min-height: 0;
   max-width: 100%;

@@ -56,7 +56,6 @@ export interface Panel {
   place(window: BrowserWindow | null, placement: Placement | null, zoom: number): void;
   /** Whose page it is laid over now. */
   window(): BrowserWindow | null;
-  owns(contentsId: number): boolean;
   refused(contentsId: number, why: string): void;
   /** The site has sent the page that was asked for. */
   answered(contentsId: number): void;
@@ -341,7 +340,6 @@ export function createPanel(options: PanelOptions): Panel {
       frame.setVisible(at !== null);
     },
     window: () => window,
-    owns: (id) => !gone() && (contents.id === id || [...signIns].some((w) => pageOf(w)?.id === id)),
     answered(id) {
       // Pressed again while it waits, it does not wait longer.
       if (waiting && !gone() && contents.id === id) reloading ??= setTimeout(unstick, RELOAD_WITHIN_MS);

@@ -52,6 +52,8 @@ export interface IpcServerDeps<C extends ContractSpec> {
   /** Per topic, the current state to send a client as soon as it subscribes. */
   snapshots?: TopicSnapshots<C>;
   limits?: Partial<SessionLimits>;
+  /** What a request waits for before it is answered, while there is nothing yet to answer it from; null: answered at once. */
+  answerAfter?: (method: string) => Promise<unknown> | null;
   /** Tests only. */
   protocolVersion?: number;
   /** Told the name of every topic published, whether or not a window listens (the Remote API's feed follows them). */
@@ -110,7 +112,12 @@ export function createIpcServer<C extends ContractSpec>(deps: IpcServerDeps<C>):
   const logger = (deps.logger ?? silentLogger).child("ipc");
   const limits: SessionLimits = { ...DEFAULT_LIMITS, ...deps.limits };
   const protocolVersion = deps.protocolVersion ?? PROTOCOL_VERSION;
-  const dispatch = createDispatcher({ contract, handlers: deps.handlers, logger });
+  const answer = createDispatcher({ contract, handlers: deps.handlers, logger });
+  const dispatch: typeof answer = async (method, params) => {
+    const wait = deps.answerAfter?.(method);
+    if (wait) await wait;
+    return answer(method, params);
+  };
   const sessions = new Set<ServerSession>();
   const pipe = isNamedPipe(endpoint);
   let nextId = 1;

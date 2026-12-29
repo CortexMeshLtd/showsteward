@@ -12,8 +12,9 @@ import { appContract, type AppContract } from "@showsteward/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createCore, type Core } from "../app/index.js";
 import { createIpcClient, type IpcClient } from "../ipc/index.js";
+import { patient, pretendTime, type PretendTime } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
-import { createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
+import { createFakeTwitch } from "../twitch-fake/index.js";
 
 const SECRETS = ["oauth:planted-token-123", "planted-client-secret-456", "planted-kofi-token-789", "planted-epidemic-key"];
 
@@ -77,6 +78,7 @@ const V1_CONFIG = {
 };
 
 let dir: string;
+let time: PretendTime;
 let core: Core;
 let client: IpcClient<AppContract>;
 let firebot: Server;
@@ -112,11 +114,10 @@ beforeEach(async () => {
   const port = (firebot.address() as { port: number }).port;
   await writeFile(join(dir, "comedymonkey.firebotsetup"), JSON.stringify(SETUP));
   await writeFile(join(dir, "config.json"), JSON.stringify(V1_CONFIG));
-  const time = createFakeTime();
+  time = pretendTime();
   core = createCore({
     dataRoot: join(dir, "data"),
     app: { version: "1.5.0-test" },
-    clock: time.clock,
     secrets: createMemorySecretStore(),
     twitchClientId: null,
     http: createFakeTwitch(time.clock),
@@ -126,11 +127,12 @@ beforeEach(async () => {
     overlayPort: 0,
     settingsImport: { firebotUrl: `http://127.0.0.1:${port}/api/v1`, v1ConfigFile: join(dir, "config.json") },
   });
-  expect(await core.start()).toBe("started");
-  client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  expect(await time.during(core.start())).toBe("started");
+  client = time.driven(createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient }));
 });
 
 afterEach(async () => {
+  time.restore();
   client.close();
   await core.stop();
   await new Promise<void>((resolve) => firebot.close(() => resolve()));

@@ -114,7 +114,8 @@
   gap: 14px;
   align-items: start;
 }
-@media (max-width: 760px) {
+/* By the page's own width: the wizard's column, or the Studio's page beside its menu. */
+@container (max-width: 640px) {
   .rb-two {
     grid-template-columns: minmax(0, 1fr);
   }

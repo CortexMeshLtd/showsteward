@@ -87,13 +87,11 @@ export interface TwitchCharity extends DonationAdapter<"twitch-charity"> {
   campaign(): Campaign | null;
   /** The last one that ended on this channel, with its final total, for a goal bar that keeps it. */
   lastCampaign(): Campaign | null;
-  subscribe(listener: () => void): () => void;
 }
 
 export function createTwitchCharity(deps: TwitchCharityDeps): TwitchCharity {
   const log = deps.logger.child("twitch-charity");
   const now = (): number => deps.clock.now().getTime();
-  const listeners = new Set<() => void>();
   let sink: DonationSink | null = null;
   let stops: (() => void)[] = [];
   /** The channel being listened to; null when it is not on. */
@@ -115,7 +113,6 @@ export function createTwitchCharity(deps: TwitchCharityDeps): TwitchCharity {
   function changed(): void {
     said = JSON.stringify(standing());
     sink?.changed();
-    for (const listener of [...listeners]) listener();
   }
   /** The connection says a lot that makes no difference here. */
   function changedIfNew(): void {
@@ -322,9 +319,5 @@ export function createTwitchCharity(deps: TwitchCharityDeps): TwitchCharity {
     handlers: {},
     campaign,
     lastCampaign: () => (mine()?.running ? null : (mine()?.campaign ?? null)),
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
   };
 }

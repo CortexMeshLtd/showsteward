@@ -143,10 +143,10 @@ describe("themes of your own: settings", () => {
     expect(freeThemeName("Midnight Arcade", (n) => taken.has(n))).toBe("Midnight Arcade (3)");
 
     const mine = theme();
-    const resolved = resolveOverlayTheme({ theme: mine.id, tweaks: {} }, [mine]);
+    const resolved = resolveOverlayTheme({ theme: mine.id, tweaks: {}, picks: {} }, [mine]);
     expect(resolved).toMatchObject({ look: "cosy", own: { parts: mine.parts, picture: null, font: null } });
     expect(playerThemeSchema.safeParse(resolved).success).toBe(true);
     // One that has been deleted draws as Marquee.
-    expect(resolveOverlayTheme({ theme: "own-gone", tweaks: {} }, [mine])).toMatchObject({ look: "marquee" });
+    expect(resolveOverlayTheme({ theme: "own-gone", tweaks: {}, picks: {} }, [mine])).toMatchObject({ look: "marquee" });
   });
 });

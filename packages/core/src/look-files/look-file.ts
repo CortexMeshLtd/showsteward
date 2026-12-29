@@ -31,7 +31,7 @@ const NOTHING = "Nothing was added.";
 export const LOOK_FILE_REFUSALS = {
   incomplete: `It is incomplete, probably because the download stopped early. Download it again, or ask for the file again. ${NOTHING}`,
   notLook: `It isn't a widget's HTML. Those files end in .showsteward-look. ${NOTHING}`,
-  theme: `This is a theme. Import it from Overlay themes instead. ${NOTHING}`,
+  theme: `This is a theme. Import it from Themes instead. ${NOTHING}`,
   game: `This is a game. Import it from Game layouts instead. ${NOTHING}`,
   unreadable: `ShowSteward couldn't open the file. It may have moved, or another program may have it open. ${NOTHING}`,
   tooLarge: `It is too large to be a widget's HTML. ${NOTHING}`,

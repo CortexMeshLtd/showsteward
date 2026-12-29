@@ -1,7 +1,7 @@
 /**
  * The overlay layout editor's words and maths (S-O02), pure so they are tested alone: what each
  * widget is called and which icon it has, the "In this layout" list (front first, the whole-canvas ones
- * apart, the Find box), moving a widget forward or back, where the canvas labels go, snapping while
+ * apart, the Find box), moving a widget forward or back, where the names on the canvas go, snapping while
  * dragging, nudging with the arrow keys, the anchor's words, and the Undo history.
  */
 import {
@@ -25,10 +25,6 @@ export interface Rect {
 }
 
 export type Canvas = PlayerLayout["canvas"];
-
-/** S-O04, on one layout, or on the one showing now. */
-export const previewRoute = (layout?: string): string => `#overlay-preview${layout ? `/${layout}` : ""}`;
-export const previewRouteOf = (hash: string): string | null => /^#overlay-preview\/([a-z0-9-]+)$/.exec(hash)?.[1] ?? null;
 
 import { isEffects, widgetLabel } from "@showsteward/protocol";
 
@@ -125,8 +121,8 @@ export const findWords = (count: number): string => `Find among ${count} element
 
 /**
  * The list's two parts, each front first: the elements placed on the canvas, and those that fill the
- * whole canvas (Alerts, Emote wall, End credits, Wheel), which are listed with Effects and draw no
- * labelled box (UX-071). Effects is in neither: it has its own row.
+ * whole canvas (Alerts, Emote wall, End credits, Wheel), which are listed with Effects and are picked
+ * there, not on the canvas (UX-071). Effects is in neither: it has its own row.
  */
 export function listParts(widgets: readonly PlayerWidget[], canvas: Canvas): { placed: PlayerWidget[]; whole: PlayerWidget[] } {
   const listed = listedWidgets(widgets);
@@ -152,76 +148,20 @@ export function stepPlace(widgets: readonly PlayerWidget[], shown: readonly stri
   return place < 0 ? null : place;
 }
 
-/** The note on the canvas for the elements that fill it: "+ 4 that fill the whole canvas". */
-export const fillsNote = (count: number): string => `+ ${count} that fill${count === 1 ? "s" : ""} the whole canvas`;
+// ---------- the names on the canvas ----------
 
-// ---------- the canvas labels (UX-071) ----------
-
-/** A box on the canvas, in screen pixels, with the width its label needs to show its whole name. */
-export interface LabelBox extends Rect {
-  id: string;
-  /** The label's own width with its whole name, in screen pixels. */
-  natural: number;
+/** Where a box's name goes: over it, under it at the top of the canvas, or in it where there is room for neither; and at its right end near the canvas's. */
+export interface NamePlace {
+  at: "above" | "below" | "inside";
+  end: boolean;
 }
 
-/** Where a label goes: shown or not, and how wide it may be (it ends in "…" when narrower than its name). */
-export interface LabelPlace {
-  show: boolean;
-  width: number;
-  /** The whole name shows; otherwise the box shows it on hover. */
-  whole: boolean;
-}
-
-/**
- * In screen pixels: boxes narrower than `minBox` show no label; a label sits `inset` in from its box's
- * corner, is at most `height` tall, keeps `gap` from the next, and, cut short, is left out with less than `minWidth` of room.
- */
-export const LABEL = { minBox: 60, inset: 3.5, height: 18, gap: 4, minWidth: 32 } as const;
-
-/**
- * Each box's label, in its top left corner, so that no two overlap. Worked out front first: the one in
- * front keeps its label, and one behind is cut short before it, or left out when it starts under it or
- * has too little room. `blocked` are other words on the canvas that labels keep clear of (the Safe area
- * note and the whole-canvas note). Boxes under 60 px wide show their name on hover only.
- */
-export function canvasLabels(boxesFrontFirst: readonly LabelBox[], blocked: readonly Rect[] = []): Map<string, LabelPlace> {
-  const kept: Rect[] = [...blocked];
-  const places = new Map<string, LabelPlace>();
-  for (const box of boxesFrontFirst) {
-    const x = box.x + LABEL.inset;
-    const y = box.y + LABEL.inset;
-    let room = Math.min(box.natural, box.width - 2 * LABEL.inset);
-    let under = box.width < LABEL.minBox;
-    for (const k of kept) {
-      if (under) break;
-      const sameLine = k.y < y + LABEL.height && y < k.y + k.height;
-      if (!sameLine) continue;
-      if (k.x <= x + LABEL.gap && x < k.x + k.width + LABEL.gap) under = true;
-      else if (k.x > x) room = Math.min(room, k.x - LABEL.gap - x);
-    }
-    // A short name that fits whole always shows; one cut short needs room for a few letters and the "…".
-    if (under || (room < box.natural && room < LABEL.minWidth)) {
-      places.set(box.id, { show: false, width: 0, whole: false });
-      continue;
-    }
-    // Room for the whole name: its own width, rounded up so that it is never cut by a fraction of a pixel.
-    const whole = room >= box.natural;
-    const width = whole ? Math.ceil(box.natural) : Math.floor(room);
-    kept.push({ x, y, width, height: LABEL.height });
-    places.set(box.id, { show: true, width, whole });
-  }
-  return places;
-}
-
-/** Whether any label shown meets `rect`: the Safe area note gives way to the elements' names. */
-export function meetsALabel(boxes: readonly LabelBox[], places: ReadonlyMap<string, LabelPlace>, rect: Rect): boolean {
-  return boxes.some((b) => {
-    const place = places.get(b.id);
-    if (!place?.show) return false;
-    const x = b.x + LABEL.inset;
-    const y = b.y + LABEL.inset;
-    return x < rect.x + rect.width && rect.x < x + place.width && y < rect.y + rect.height && rect.y < y + LABEL.height;
-  });
+/** `room`: how tall and wide a name can be, in canvas pixels. */
+export function namePlace(box: Rect, canvas: Canvas, room: { width: number; height: number }): NamePlace {
+  return {
+    at: box.y >= room.height ? "above" : box.y + box.height + room.height <= canvas.height ? "below" : "inside",
+    end: box.x + room.width > canvas.width,
+  };
 }
 
 // ---------- snapping ----------

@@ -1,9 +1,11 @@
 /** Ko-fi's side of donations against a fake relay on a real socket: what is collected, when it is let go of, and every way the connection ends. */
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { createMemoryKeyringBackend, createSecretStore, type MemoryKeyringBackend } from "../secrets/index.js";
 import { schedulerArea } from "../scheduler/index.js";
-import { silentLogger, systemSchedule, type Clock, type Schedule } from "../ports/index.js";
+import { silentLogger, type Clock } from "../ports/index.js";
+import { networkAtRest } from "../ports/testing.js";
 import type { MemoryFileSystem, Settings } from "../settings/index.js";
+import { createFakeTime, type FakeTime } from "../twitch-fake/index.js";
 import { createFakeRelay, kofiSample, type FakeRelay } from "./fake-relay.js";
 import { keptLog, newDisk, startWorld, type World } from "./harness.js";
 import { createKofi, type Kofi } from "./kofi.js";
@@ -15,10 +17,25 @@ afterEach(async () => {
   for (const undo of cleanup.splice(0).reverse()) await undo();
 });
 
-/** Waits are a hundredth of what they are, at least 10 ms: seconds of retrying pass in a moment. */
-const quick: Schedule = (run, ms) => systemSchedule(run, Math.max(10, ms / 100));
+/** The relay's clock and timers, and those of every PC in a test: they stand still while anything is on its way. */
+let time: FakeTime;
+beforeEach(() => {
+  time = createFakeTime(Date.UTC(2026, 11, 17, 12), networkAtRest);
+});
+const relayNow = (): number => time.clock.now().getTime();
 const containing = (text: string): string => expect.stringContaining(text) as string;
-const until = (check: () => unknown): Promise<unknown> => vi.waitFor(check, { timeout: 10_000, interval: 10 });
+/** Looks once nothing is on its way, and after each second that has to pass for it: ShowSteward tries again by itself, within minutes. */
+async function until(check: () => unknown): Promise<void> {
+  await time.advance(0);
+  for (let seconds = 0; ; seconds++) {
+    try {
+      return void check();
+    } catch (err) {
+      if (seconds === 600) throw err;
+    }
+    await time.advance(1_000);
+  }
+}
 
 /** One PC: its disk, its password store and its clock outlive a restart of ShowSteward. */
 class Pc {
@@ -28,7 +45,7 @@ class Pc {
   readonly secrets = new Set<string>();
   /** How far this PC's clock is off. */
   clockOff = 0;
-  readonly clock: Clock = { now: () => new Date(Date.now() + this.clockOff), steady: () => performance.now() };
+  readonly clock: Clock = { now: () => new Date(relayNow() + this.clockOff), steady: relayNow };
   world!: World;
   kofi!: Kofi;
   /** What Twitch's live events say of this PC's internet. */
@@ -51,10 +68,10 @@ class Pc {
         twitchToken: () => (this.twitch === null ? Promise.reject(new Error("not signed in")) : Promise.resolve(this.twitch)),
         clock: this.clock,
         logger: this.log.logger,
-        schedule: quick,
+        schedule: time.schedule,
       })),
     ];
-    this.world = await startWorld({ adapters, clock: this.clock, schedule: quick, logger: this.log.logger, fs: this.fs });
+    this.world = await startWorld({ adapters, clock: this.clock, schedule: time.schedule, logger: this.log.logger, fs: this.fs });
   }
   close = (): Promise<void> => this.world.stop();
 
@@ -76,8 +93,8 @@ class Pc {
   }
 }
 
-async function setUp(options: { now?: () => number } = {}): Promise<{ relay: FakeRelay; pc: Pc }> {
-  const relay = await createFakeRelay(options);
+async function setUp(): Promise<{ relay: FakeRelay; pc: Pc }> {
+  const relay = await createFakeRelay({ now: relayNow });
   cleanup.push(() => relay.close());
   const pc = new Pc(relay);
   await pc.open();
@@ -85,8 +102,8 @@ async function setUp(options: { now?: () => number } = {}): Promise<{ relay: Fak
   return { relay, pc };
 }
 /** Set up, with Ko-fi having sent one message already. */
-async function connected({ trusting = false, ...options }: { now?: () => number; trusting?: boolean } = {}) {
-  const { relay, pc } = await setUp(options);
+async function connected({ trusting = false }: { trusting?: boolean } = {}) {
+  const { relay, pc } = await setUp();
   relay.trusting = trusting;
   const link = await pc.link();
   await until(() => expect(relay.connected()).toBe(true));
@@ -331,7 +348,7 @@ it("keeps what came while ShowSteward was closed until the next stream, and says
   await pc.close();
   for (const from_name of ["A", "B"]) await relay.fromKofi(link, kofiSample({ from_name }));
   relay.loseSome(3);
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  await time.advance(60_000);
   await pc.open();
   await until(() => expect(relay.held()).toBe(0));
   expect(pc.world.donations.state().waiting).toBe(2);
@@ -346,7 +363,7 @@ it.each([
   ["two days slow", -48 * 60 * 60_000],
   ["two days fast", 48 * 60 * 60_000],
 ])("with this PC's clock %s, a live donation plays, and only one from while it was closed is listed", async (_name, off) => {
-  const relay = await createFakeRelay();
+  const relay = await createFakeRelay({ now: relayNow });
   cleanup.push(() => relay.close());
   const pc = new Pc(relay);
   pc.clockOff = off;
@@ -360,7 +377,7 @@ it.each([
   await until(() => expect(relay.held()).toBe(0));
   await pc.close();
   await relay.fromKofi(link, kofiSample({ from_name: "Closed" }));
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await time.advance(60_000);
   await pc.open();
   await until(() => expect(pc.names).toEqual(["Closed"]));
   expect(pc.world.published[0]?.quiet).toBe("everything");
@@ -372,13 +389,18 @@ it.each([
 ])("does not fight another copy of ShowSteward for the donations, and takes them back when asked, when the relay %s", async (_name, leavesLineOpen) => {
   const { relay, pc } = await connected();
   relay.leavesLineOpen = leavesLineOpen;
+  // How long a line may take to close is the socket library's own timer.
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => void vi.useRealTimers());
   const other = new Pc(relay);
   for (const [account, value] of pc.keyring.entries) other.keyring.entries.set(account, value);
   await other.open();
   cleanup.push(() => other.close());
+  await time.settle();
+  vi.advanceTimersByTime(1_000);
   await until(() => expect(pc.card).toMatchObject({ status: "needs-you", problem: containing("Another copy"), needs: "connect-again" }));
   const { connections } = relay;
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  await time.advance(60 * 60_000);
   expect(relay.connections).toBe(connections);
   expect(other.card).toMatchObject({ status: "on" });
   await pc.world.donations.handlers["donations.retry"]({ provider: "kofi" });
@@ -468,7 +490,7 @@ it("says in plain words why no link could be made, and never keeps half of one",
 });
 
 it("makes no link and sends nothing while ShowSteward's relay isn't online, and says so", async () => {
-  const relay = await createFakeRelay();
+  const relay = await createFakeRelay({ now: relayNow });
   cleanup.push(() => relay.close());
   const pc = new Pc(relay);
   pc.waiting = true;

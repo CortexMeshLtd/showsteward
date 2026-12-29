@@ -68,11 +68,11 @@ const TEXT = {
 const ending = (...extensions: readonly string[]): RegExp => new RegExp(`(?:${extensions.map((e) => e.replaceAll(".", "\\.")).join("|")})$`, "i");
 /** ShowSteward's other files: what is only in that one, and where it goes in. */
 const OTHERS: readonly { readonly entry: string; readonly ends: RegExp; readonly text: string }[] = [
-  { entry: "theme.json", ends: ending(THEME_FILE_EXTENSION, ".html", ".htm"), text: "It is a theme. Import it from Overlay themes instead." },
+  { entry: "theme.json", ends: ending(THEME_FILE_EXTENSION, ".html", ".htm"), text: "It is a theme. Import it from Themes instead." },
   { entry: "manifest.json", ends: ending(PACKAGE_EXTENSION), text: "It is an animation. Import it from Animations instead." },
   { entry: "pack.json", ends: ending(COMMAND_PACK_EXTENSION), text: "It is a command pack. Import it from Commands instead." },
   { entry: "look.json", ends: ending(LOOK_FILE_EXTENSION), text: "It is a widget's HTML. Import it from the widget's HTML editor instead." },
-  { entry: "profile.json", ends: ending(PROFILE_EXTENSION), text: "It is a settings file. Import it from Import and export instead." },
+  { entry: "profile.json", ends: ending(PROFILE_EXTENSION), text: "It is a settings file. Open it from Backups and moving instead." },
 ];
 /** The words for a file called `name`. */
 export const refusals = (name: string) => {

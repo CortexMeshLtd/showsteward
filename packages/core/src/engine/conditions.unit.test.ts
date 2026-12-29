@@ -439,10 +439,9 @@ describe("conditions: the safe pattern", () => {
   });
 
   it("finishes quickly on input built to make backtracking matchers hang", () => {
-    const text = "a".repeat(5000);
+    // One that goes back over the text for each star would still be at it when this test's own limit ends it.
+    const text = "a".repeat(500_000);
     const pattern = `${"*a".repeat(100)}b`;
-    const started = performance.now();
     expect(textMatches(text, "pattern", pattern, false)).toBe(false);
-    expect(performance.now() - started).toBeLessThan(1000);
   });
 });

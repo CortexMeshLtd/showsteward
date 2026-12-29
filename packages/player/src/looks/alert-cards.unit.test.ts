@@ -15,9 +15,9 @@ import {
 } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { builtInLibrary } from "../animation-packs/index.js";
-import { cardGroup, cardScale, cardTimes } from "../animation/card-look.js";
+import { cardOf, cardTimes } from "../animation/card-look.js";
 import { animationStage } from "../animation/stage-widget.js";
-import { animationWidgetHarness, fakeAnimator, type FakeAnimElement } from "../animation/testing.js";
+import { animationWidgetHarness, fakePages, type FakeAnimElement } from "../animation/testing.js";
 import { createAlertCards } from "./alert-cards.js";
 import type { LookFrames, OpenLookHandlers } from "./looks.js";
 
@@ -47,7 +47,7 @@ function page({ looks = true, props = {} } = {}) {
   /** The page's frames a second, by how many looks are playing. */
   let fps = (_playing: number) => 60;
   let playing = 0;
-  const h = animationWidgetHarness([animationStage({ library: builtInLibrary, animate: fakeAnimator().animate })], {
+  const h = animationWidgetHarness([animationStage({ library: builtInLibrary, drawPage: fakePages().draw })], {
     ...(looks
       ? {
           cards: (timers) => {
@@ -76,6 +76,8 @@ function page({ looks = true, props = {} } = {}) {
                     else timers.set(() => own.closed || done(how === "blank"), 5);
                   },
                   rest: () => (own.told.push("rest"), put(false)),
+                  vars: () => undefined,
+                  place: () => false,
                   close: () => ((own.closed = true), put(false)),
                 };
               },
@@ -460,6 +462,23 @@ describe("many alerts at once", () => {
     expect(p.open().length).toBeLessThanOrEqual(LOOK_LIMITS.alerts.open);
   });
 
+  it("has a look ready for every alert of a theme that gives each its own, and still draws no more than eight at once", () => {
+    const ids = Array.from({ length: 24 }, (_, i) => `own-${i}`);
+    const p = page({ props: { cardLooks: ids.map((id) => look(id)) } });
+    expect(p.open()).toHaveLength(ids.length);
+    // One after the other: none is opened when its alert comes, so none has the built-in card.
+    for (const id of ids) p.play(id, card(id), { durationMs: 1000 });
+    p.run(25_000);
+    expect([...p.seen.values()].map((s) => s.covered)).toEqual(ids.map(() => [true]));
+    // All at the same moment.
+    for (const id of ids) p.play(`x-${id}`, card(id), { together: true });
+    p.run(100);
+    expect(ids.filter((id) => p.seen.get(`x-${id}`)!.covered[0])).toHaveLength(LOOK_LIMITS.alerts.open);
+    expect(p.cards().at(-1)).toMatchObject({ how: "crowded" });
+    p.run(40_000);
+    expect(p.open()).toHaveLength(ids.length);
+  });
+
   it("closes every frame with the stage, or when the last alert's look is taken away", () => {
     const p = page();
     p.play("a");
@@ -471,6 +490,27 @@ describe("many alerts at once", () => {
     expect(q.open()).toEqual([]);
     expect(q.cards()).toEqual([]);
   });
+
+  it("opens a stage's frame as soon as another's has gone, when there was no room for it at first", () => {
+    const p = page();
+    const stage = (id: string) => ({
+      ...{ id, type: "animation-stage", props: { lane: "alerts", cardLooks: [look(id)] } },
+      placement: { x: 0, y: 0, width: 1920, height: 1080, layer: 0, visible: true },
+    });
+    const ids = (page: string) => Array.from({ length: LOOK_LIMITS.alerts.ready }, (_, i) => `${page}-${i}`);
+    const open = () => p.open().map((frame) => frame.url.split("/")[2]);
+    // As the Studio's previews are when another page is opened: all of the new ones come, and then the old ones go.
+    p.host.apply(ids("alerts").map((id) => stage(id)));
+    p.host.apply([...ids("alerts"), ...ids("theme")].map((id) => stage(id)));
+    expect(open()).toEqual(ids("alerts"));
+    p.host.apply(ids("theme").map((id) => stage(id)));
+    expect(open().toSorted()).toEqual(ids("theme").toSorted());
+    // And when one that stays has no use for its look any more.
+    p.host.apply([...ids("theme"), "last"].map((id) => stage(id)));
+    expect(open()).not.toContain("last");
+    p.host.apply([{ ...stage("theme-0"), props: { lane: "alerts", cardLooks: [] } }, ...[...ids("theme").slice(1), "last"].map((id) => stage(id))]);
+    expect(open()).toContain("last");
+  });
 });
 
 describe("where a look goes in an animation, and when", () => {
@@ -479,12 +519,11 @@ describe("where a look goes in an animation, and when", () => {
     for (const entry of BUILT_IN_ANIMATIONS) {
       const doc = library.get(entry.id);
       if (!doc) throw new Error(entry.id);
-      const group = cardGroup(doc);
-      expect(group !== null, entry.id).toBe(animationHasCard(entry));
-      if (!group) continue;
-      const k = cardScale(doc, group);
-      expect(k, entry.id).toBeGreaterThanOrEqual(0.5);
-      expect(k, entry.id).toBeLessThanOrEqual(1.5);
+      const own = cardOf(doc);
+      expect(own !== null, entry.id).toBe(animationHasCard(entry));
+      if (!own) continue;
+      expect(own.scale, entry.id).toBeGreaterThanOrEqual(0.5);
+      expect(own.scale, entry.id).toBeLessThanOrEqual(1.5);
       const { lengthMs, inMs, outMs } = cardTimes(doc, null, false, "animation");
       expect([entry.id, lengthMs, inMs > 0 && inMs <= 2500, outMs > 0 && outMs <= 2500]).toEqual([entry.id, doc.durationMs, true, true]);
     }

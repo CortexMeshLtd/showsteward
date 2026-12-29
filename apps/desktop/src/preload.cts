@@ -17,7 +17,7 @@ import type { PACKAGE_CHANNELS } from "./bridge/packages-api.js";
 import type { THEME_CHANNELS } from "./bridge/themes-api.js";
 import type { WEB_PLAYER_CHANNELS, WebPanelState } from "./bridge/web-player-api.js";
 
-const { contextBridge, ipcRenderer, webFrame, webUtils } = electron;
+const { contextBridge, ipcRenderer, webUtils } = electron;
 
 // Same values as BRIDGE_CHANNELS in bridge/api.ts; a sandboxed preload cannot import it.
 const CH = {
@@ -40,6 +40,7 @@ const CH = {
   windowsExtrasChanged: "showsteward:windows-extras-changed",
   windowsSettle: "showsteward:windows-settle",
   windowsSettled: "showsteward:windows-settled",
+  windowsTextSize: "showsteward:windows-text-size",
   filesPick: "showsteward:files-pick",
   filesDropped: "showsteward:files-dropped",
 } as const satisfies Record<string, BridgeChannel>;
@@ -332,8 +333,7 @@ const bridge: ShowStewardBridge = {
       };
     },
     setTextSize(percent) {
-      if (typeof percent !== "number" || !Number.isFinite(percent) || percent < 50 || percent > 300) return;
-      if (Math.abs(webFrame.getZoomFactor() - percent / 100) > 0.001) webFrame.setZoomFactor(percent / 100);
+      ipcRenderer.send(CH.windowsTextSize, percent);
     },
   },
 

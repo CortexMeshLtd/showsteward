@@ -26,10 +26,8 @@ export type AlertsMethod =
   | "alerts.remove"
   | "alerts.saveVariations"
   | "alerts.reset"
-  | "alerts.useSet"
   | "alerts.tryAmount"
   | "alerts.preview"
-  | "alerts.useAnimation"
   | "alerts.test";
 
 export interface AlertsHandlerDeps {
@@ -38,6 +36,8 @@ export interface AlertsHandlerDeps {
   starterRules: Pick<StarterRules, "testAlert">;
   /** Why an alert could not be seen on stream now, in plain words (decision record 47): a test says so and plays nothing. */
   notOnStream?: () => string | null;
+  /** An overlay page is open somewhere to show it. */
+  pageOpen?: () => boolean;
 }
 
 /** AlertsError messages are plain words with no secrets in them, so they cross IPC as they are. */
@@ -59,7 +59,7 @@ function defined<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
 }
 
-export function createAlertsHandlers({ alerts, starterRules, notOnStream }: AlertsHandlerDeps): Pick<AppMethodHandlers, AlertsMethod> {
+export function createAlertsHandlers({ alerts, starterRules, notOnStream, pageOpen }: AlertsHandlerDeps): Pick<AppMethodHandlers, AlertsMethod> {
   return {
     "alerts.list": () => call(() => alerts.list()),
     "alerts.catalogue": () => call(() => alerts.catalogue()),
@@ -69,10 +69,8 @@ export function createAlertsHandlers({ alerts, starterRules, notOnStream }: Aler
     "alerts.remove": ({ id }) => call(() => alerts.remove(id)).then(() => null),
     "alerts.saveVariations": ({ id, variations, readAt }) => call(() => alerts.saveVariations(id, variations, readAt)),
     "alerts.reset": ({ id }) => call(() => alerts.reset(id)),
-    "alerts.useSet": ({ set }) => call(() => alerts.useSet(set)),
     "alerts.tryAmount": ({ id, amount }) => call(() => alerts.tryAmount(id, amount)),
-    "alerts.preview": ({ id, sample }) => call(() => alerts.preview(id, sample ? defined(sample) : undefined)),
-    "alerts.useAnimation": ({ id, animation, variation }) => call(() => alerts.useAnimation(id, animation, variation)),
+    "alerts.preview": ({ id, sample, words }) => call(() => alerts.preview(id, sample ? defined(sample) : undefined, words ? defined(words) : undefined)),
     "alerts.test": (params) =>
       call(() => {
         const problem = notOnStream?.();
@@ -81,6 +79,8 @@ export function createAlertsHandlers({ alerts, starterRules, notOnStream }: Aler
           const result = starterRules.testAlert(params.kind);
           return { played: result.played, skipped: result.skipped, message: result.message };
         }
+        if (params.onlyIfOpen && pageOpen?.() === false)
+          return { played: [], skipped: [], message: "No test was played. The overlay isn't open in OBS.", noPage: true as const };
         return alerts.test(params.id, params.sample ? defined(params.sample) : undefined);
       }),
   };

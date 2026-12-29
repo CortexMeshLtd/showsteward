@@ -515,12 +515,17 @@ describe("the list", () => {
     const service = fakeService();
     const time = newTime();
     const fs = newDisk();
-    await startWorld({ adapters: [service.adapter], ...time, fs, logger });
+    const world = await startWorld({ adapters: [service.adapter], ...time, fs, logger });
     await time.advance(MIN);
+    // A choice of the streamer's, so there is a settings file that can be exported.
+    await world.donations.handlers["donations.set"]({ provider: "tiltify", smallest: 1 });
     await service.give({ key: "secret-key", at: time.now(), message: "a private word" });
     await expect(service.give({ key: "x", at: time.now(), amount: NaN })).resolves.toBeUndefined();
     for (const hidden of ["Jo Example", "a private word", "secret-key"]) expect(text()).not.toContain(hidden);
-    for (const [file, content] of fs.files) if (!file.includes("donation-log")) expect(content).not.toContain("Jo Example");
+    await world.settings.flush();
+    const exported = [...fs.files].filter(([file]) => !file.includes("donation-log"));
+    expect(exported.length).toBeGreaterThan(0);
+    for (const [, content] of exported) expect(content).not.toContain("Jo Example");
   });
 });
 

@@ -1,11 +1,12 @@
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createConversions } from "./conversions.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createConversions, WHOLE_FILE_WAIT_MS } from "./conversions.js";
 import { createMusic, musicArea, musicSessionArea, MUSIC_DEFAULTS, type PlaybackConnection } from "../music/index.js";
 import { createFakePlaybackClient } from "../music/testing.js";
 import { silentLogger } from "../ports/index.js";
+import { until } from "../ports/testing.js";
 import { createMemoryFileSystem, createSettings } from "../settings/index.js";
 import { silentMp3 } from "./fake-plex.js";
 import { createHarness, type Harness } from "./harness.js";
@@ -174,7 +175,7 @@ describe("Plex's short-lived sign-in (JWT)", () => {
     for (const token of h.fake.jwts) expect(h.fake.requests.some((r) => r.includes(token))).toBe(false);
 
     await h.time.advance(RENEW_AFTER_MS);
-    await vi.waitFor(async () => expect((await saved()).token).toBe(h.fake.jwts[1]));
+    expect((await saved()).token).toBe(h.fake.jwts[1]);
     expect((await saved()).renewedAt).toBeGreaterThanOrEqual((first.renewedAt ?? 0) + RENEW_AFTER_MS);
     expect((await saved()).renewedAt).toBeLessThanOrEqual(h.time.clock.now().getTime());
     expect(h.registered.has(h.fake.jwts[1] ?? "")).toBe(true);
@@ -182,7 +183,7 @@ describe("Plex's short-lived sign-in (JWT)", () => {
     // The next one runs out before it is due: the next call to plex.tv renews it and is made again.
     h.fake.tokenLastsMs = 60_000;
     await h.time.advance(RENEW_AFTER_MS);
-    await vi.waitFor(async () => expect((await saved()).token).toBe(h.fake.jwts[2]));
+    expect((await saved()).token).toBe(h.fake.jwts[2]);
     await h.time.advance(120_000);
     const servers = await call()["plex.findServers"]({});
     expect(servers.servers?.map((s) => s.name)).toEqual(["Attic"]);
@@ -201,7 +202,8 @@ describe("Plex's short-lived sign-in (JWT)", () => {
     await h.secrets.set("plex.session", JSON.stringify({ v: 1, token: legacy, server: before.server }));
     const jwts = h.fake.jwts.length;
     await h.restart();
-    await vi.waitFor(async () => expect((await saved()).token).toBe(h.fake.jwts[jwts]));
+    await h.time.advance(0);
+    expect((await saved()).token).toBe(h.fake.jwts[jwts]);
     expect(h.fake.requests.filter((r) => r.startsWith("POST /api/v2/auth/jwk"))).toHaveLength(1);
     expect(h.fake.keys.size).toBe(2);
     expect((await saved()).key?.jwk.kid).toBe([...h.fake.keys.keys()][1]);
@@ -250,7 +252,7 @@ describe("servers", () => {
     expect(await call()["plex.useServer"]({ id: atticId })).toEqual({ ok: true, message: null });
     expect(await call()["plex.useServer"]({ id })).toEqual({ ok: false, message: `Your Plex server "Shed NAS" can't be reached.` });
     expect(state().server).toMatchObject({ name: "Attic", connection: "connected" });
-  }, 40_000);
+  });
 
   it("changing server takes the first one's music out", async () => {
     const attic = await h.fake.addServer({ name: "Attic" });
@@ -280,7 +282,7 @@ describe("servers", () => {
     const id = state().servers?.find((s) => s.name === "Cellar")?.id ?? "";
     expect(await call()["plex.useServer"]({ id })).toEqual({ ok: true, message: null });
     expect(state().server?.name).toBe("Cellar");
-  }, 40_000);
+  });
 
   it("going away makes its tracks unavailable with the reason and the next try; coming back puts everything right by itself", async () => {
     const attic = await h.fake.addServer();
@@ -303,7 +305,7 @@ describe("servers", () => {
     expect(state()).toMatchObject({ problem: null, server: { nextAttemptAt: null } });
     expect(h.library.why(track.id)).toBeNull();
     expect(h.plex.provider.available?.(track)).toBe(true);
-  }, 40_000);
+  });
 
   it("opens without plex.tv when the server is there, and says a starting server is starting", async () => {
     const attic = await h.fake.addServer();
@@ -321,6 +323,7 @@ describe("servers", () => {
   it("never sends the account's own token to a server, least of all someone else's", async () => {
     const seen: { url: string; token: string | null }[] = [];
     const watched = await createHarness({
+      time: h.time,
       fetch: (url, init) => {
         seen.push({ url, token: new Headers(init.headers).get("x-plex-token") });
         return fetch(url, init);
@@ -367,20 +370,21 @@ describe("libraries", () => {
   it("carries on where it stopped when the server goes in the middle of a read", async () => {
     const attic = await h.fake.addServer();
     attic.addTracks("1", 1700);
-    attic.pageDelayMs = 60;
-    const connecting = h.connect(attic);
+    attic.holdsPagesFrom = 1000;
+    await h.include(attic);
     await h.until("the second page", () => state().libraries[0]?.sync.state === "syncing" && h.library.all("plex").length === 1000);
     await attic.goAway();
     await h.until("the break", () => state().server?.connection === "offline", 30_000);
     expect(state().libraries[0]?.sync).toEqual({ state: "stopped", done: 1000, total: 1700, why: `Your Plex server "Attic" can't be reached.` });
     attic.requests.length = 0;
+    attic.holdsPagesFrom = null;
     await attic.comeBack();
     await h.until("the return", () => state().server?.connection === "connected", 5_000);
-    await connecting;
+    await h.until("the rest", () => state().libraries[0]?.sync.state === "synced");
     expect(h.library.all("plex")).toHaveLength(1700);
     const starts = attic.requests.filter((r) => r.includes("Size=500")).map((r) => /Start=(\d+)/.exec(r)?.[1]);
     expect(starts).toEqual(["1000", "1500"]);
-  }, 40_000);
+  });
 
   it.each([true, false])("later asks only for what changed, and finds what has gone (the server sorts as asked: %s)", async (sorts) => {
     const attic = await h.fake.addServer();
@@ -417,6 +421,7 @@ describe("libraries", () => {
     const [source] = h.library.all("plex").map((t) => t.source);
     h.library.removeSource(source ?? "");
     await h.restart();
+
     await h.until("the tracks", () => h.library.all("plex").length === 700 && state().libraries[0]?.sync.state === "synced");
   });
 
@@ -451,7 +456,7 @@ describe("libraries", () => {
     expect(playable()).toEqual([true, true, true, true, true, true]);
     expect(picks.map((t) => h.library.why(t.id))).toEqual([null, null]);
     expect(h.library.label({ provider: "plex", id: picks[0]?.id ?? "" })).toBe("listen-only");
-  }, 40_000);
+  });
 
   it("artwork is fetched from the server by its key, and only by a key made here", async () => {
     const attic = await h.fake.addServer();
@@ -502,14 +507,23 @@ describe("playing", () => {
   it("plays a slow conversion from the start as it arrives, and a skip waits for the rest", async () => {
     const attic = await h.fake.addServer();
     attic.addTracks("1", 1, { container: "asf", codec: "wmav2", durationMs: 60_000 });
-    attic.convertPauseMs = 3_500;
+    let convertRest = (): void => undefined;
+    attic.convertsRest = new Promise((resolve) => (convertRest = resolve));
     await h.connect(attic);
     const sound = silentMp3(60_000);
-    const { path, response } = await h.play(h.library.all("plex")[0]!);
+    const playing = h.play(h.library.all("plex")[0]!);
+    // The wait for a whole file is over before it is one.
+    await h.time.advance(WHOLE_FILE_WAIT_MS);
+    const { path, response } = await playing;
     expect(response.status).toBe(200);
     expect(response.headers.get("content-length")).toBeNull();
     expect(response.headers.get("accept-ranges")).toBe("none");
-    const skip = await h.load(path, "bytes=900000-900099");
+    let skipped = false;
+    const skipping = h.load(path, "bytes=900000-900099").finally(() => (skipped = true));
+    await h.time.settle();
+    expect(skipped).toBe(false);
+    convertRest();
+    const skip = await skipping;
     expect(skip.status).toBe(206);
     expect(await bytes(skip)).toEqual(sound.subarray(900_000, 900_100));
     expect(await bytes(response)).toEqual(sound);
@@ -533,7 +547,7 @@ describe("playing", () => {
       expect(track).toMatchObject({ done: false, error: { failure: "unreadable" } });
       expect(stopped).toBe(true);
       expect(sent).toBeLessThan(200_000);
-      await vi.waitFor(async () => expect(await readdir(dir)).toEqual([]));
+      await until(async () => expect(await readdir(dir)).toEqual([]));
 
       const whole = conversions.get("two", () => Promise.resolve(new Response(new Uint8Array(100_000), { headers: { "Content-Type": "audio/mpeg" } })));
       await whole.settled(5_000);
@@ -729,7 +743,7 @@ describe("telling Plex what was played", () => {
     await h.until("the end", () => attic.timeline.at(-1)?.state === "stopped");
     await h.time.advance(3_000);
     await h.until("the count", () => first!.viewCount === 1);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await h.time.advance(60_000);
     expect(first!.viewCount).toBe(1);
     expect(attic.scrobbled).toEqual(counts ? [] : [first!.ratingKey]);
     stop();
@@ -764,8 +778,7 @@ describe("telling Plex what was played", () => {
     connection.report({ type: "started", seq: seq(), positionSec: 0 });
     await h.time.advance(15_000);
     connection.report({ type: "ended", seq: seq() });
-    await h.time.advance(5_000);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await h.time.advance(60_000);
     expect(attic.timeline).toEqual([]);
     expect(attic.scrobbled).toEqual([]);
     stop();

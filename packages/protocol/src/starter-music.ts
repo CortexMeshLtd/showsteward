@@ -33,7 +33,6 @@ export interface StarterMusicTrack {
 /** The album every starter track is tagged with, and its album artist. */
 export const STARTER_MUSIC_ALBUM = STARTER_MUSIC_NAME;
 export const STARTER_MUSIC_ALBUM_ARTIST = "Various artists";
-export const STARTER_MUSIC_LICENCE_URL = "https://creativecommons.org/publicdomain/zero/1.0/";
 
 const track = (n: number, file: string, title: string, artist: string, page: string, durationMs: number, bytes: number): StarterMusicTrack => ({
   n,

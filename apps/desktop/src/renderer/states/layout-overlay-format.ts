@@ -54,7 +54,6 @@ export type LayoutProblem =
       how: "hand" | "nested" | "placed";
       via: string | null;
     };
-export type LayoutProblemKind = LayoutProblem["kind"];
 
 /** In its scenes, with a source, so a page that hasn't loaded is a fault. */
 const inUse = (layout: OverlayLayoutInfo): boolean => layout.obs !== null && layout.obs.source !== null && layout.obs.scenes.length > 0;

@@ -37,6 +37,8 @@ async function setup(
     fs?: ReturnType<typeof createMemoryFileSystem>;
     /** Who is signed in; null for nobody yet. */
     signedIn?: string | null;
+    /** What windows ask before it has started. */
+    before?: (wheels: ReturnType<typeof createWheels>) => void;
   } = {},
 ) {
   const time = createFakeTime();
@@ -110,6 +112,7 @@ async function setup(
     engine = createEngine({ bus, rules, actions, clock: time.clock, schedule: time.schedule, logger: silentLogger });
     engine.start();
   }
+  options.before?.(wheels);
   wheels.start();
   const kept = wheels.state().wheels[0]?.wheel.id;
   const created = kept ? { ok: true as const, id: kept } : wheels.create("Forfeits");
@@ -692,6 +695,21 @@ describe("tests and rehearsal", () => {
 });
 
 describe("saving", () => {
+  it("takes what a window kept while the Core was away, also when that comes before it has started", async () => {
+    const closed = await setup();
+    await closed.settings.flush();
+    let answer: unknown;
+    const { entry } = await setup({
+      fs: closed.fs,
+      before: (wheels) => {
+        const { wheel, rev } = wheels.state().wheels[0]!;
+        answer = wheels.save(rev, { ...wheel, name: "Typed meanwhile" });
+      },
+    });
+    expect(answer).toMatchObject({ ok: true });
+    expect(entry().wheel.name).toBe("Typed meanwhile");
+  });
+
   it("refuses a save from a window that started from an older one", async () => {
     const h = await setup();
     const { wheel, rev } = h.entry();

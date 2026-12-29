@@ -1,5 +1,5 @@
 /**
- * Command pack files (S-12 "Export a pack" and "Import a pack file", S-25 "Import a command pack", W-10): one
+ * Command pack files (S-12 "Share as a pack" and "Import a pack file", S-25 "Import a command pack", W-10): one
  * `.showsteward-pack` file with chat commands and the animations, pictures, videos, sounds and fonts they use.
  * format.ts reads and checks a file; pack-files.ts writes one and adds one through the animation packages' import.
  */

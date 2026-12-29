@@ -9,14 +9,15 @@
  *   - "Frame from your theme" (`frame`): the theme's card round it; off, the video sits on the game.
  *   - "Name under it" (`caption`): the sound's name and who played it.
  *   - how far through it is, which the theme's CSS carries on by itself from when it starts playing.
- * Changes apply at once, also to a video on show. The theme's HTML draws it all (kind "sounds"), with the video in its
- * slot.
+ * Changes apply at once, also to a video on show. The theme's HTML draws it all, or the streamer's own (decision 96),
+ * with the video at its {video}.
  *
- * `sample` is for the Studio's previews only (S-O29): a made-up video's still, "BONK!", with its name and who
+ * `sample` is for the Studio's previews only (S-O29): a made-up video's still, "BONK!" over a picture, with its name and who
  * played it, shown while no real sound plays. The Core never sends it.
  */
 import { soundsWidgetSettings, type Result, type SoundsPlayPayload, type SoundsWidgetSettings } from "@showsteward/protocol";
 import type { SoundOnScreen } from "../sounds/board.js";
+import { SAMPLE_PICTURE } from "../looks/drawings.js";
 import type { LookNow } from "../looks/look-now.js";
 import { parseLook, type OverlayLook } from "./look.js";
 import type { RawProps, WidgetContext, WidgetDefinition, WidgetInstance } from "./types.js";
@@ -53,6 +54,31 @@ export function parseSoundsProps(raw: RawProps): Result<SoundsProps> {
   return { ok: true, value: { ...settings, look: look.value, sample } };
 }
 
+/** `play`: the sound whose video is on show; without one, the previews' made-up one. */
+export function soundsNow(
+  { fit, frame, caption, sample }: SoundsProps,
+  play: SoundsPlayPayload | null = null,
+  playing: LookNow["start"] | null = null,
+): LookNow | null {
+  const what = play ?? sample;
+  if (!what) return null;
+  return {
+    texts: { name: what.name, by: what.by, still: play ? "" : SOUNDS_SAMPLE_WORDS },
+    vars: { "--length": (play?.durationMs ?? SAMPLE_MS) / 1000, "--share": play ? Math.min(1, (play.startAtMs ?? 0) / play.durationMs) : SAMPLE_SHARE },
+    classes: [
+      ...(frame ? ["framed"] : []),
+      ...(fit === "fill" ? ["fill"] : []),
+      ...(caption ? [] : ["no-caption"]),
+      ...(playing ? ["playing"] : []),
+      ...(play ? [] : ["sample"]),
+    ],
+    newness: null,
+    size: null,
+    align: "center",
+    ...(playing ? { start: playing } : {}),
+  };
+}
+
 function mountSounds(ctx: WidgetContext, initial: SoundsProps): WidgetInstance<SoundsProps> {
   let props = initial;
   /** How many have played, so each one's bar starts at its own place. */
@@ -60,13 +86,29 @@ function mountSounds(ctx: WidgetContext, initial: SoundsProps): WidgetInstance<S
   /** The real video on show, or null. `began`: when it was at its start, by the steady clock; null until it plays. */
   let showing: { readonly play: SoundsPlayPayload; readonly run: number; began: number | null } | null = null;
 
+  /** A picture where the video goes, so HTML that places it can be seen to. */
+  let still: HTMLImageElement | null = null;
+  function drawSample(): void {
+    if (showing) return;
+    if (!props.sample) ctx.place("video", null);
+    else {
+      if (!still) {
+        still = ctx.element.ownerDocument.createElement("img");
+        // Where it can't be had, it is nothing at all.
+        still.alt = "";
+        still.src = SAMPLE_PICTURE;
+      }
+      ctx.place("video", still);
+    }
+  }
+
   ctx.sounds.addScreen({
     show(video, play): SoundOnScreen {
       // The player owns its sound: this element is only shown.
       video.setAttribute("aria-hidden", "true");
       const mine = { play, run: ++runs, began: null as number | null };
       showing = mine;
-      ctx.slot("video", video);
+      ctx.place("video", video);
       ctx.listsChanged();
       return {
         playing(atMs) {
@@ -77,39 +119,23 @@ function mountSounds(ctx: WidgetContext, initial: SoundsProps): WidgetInstance<S
         remove() {
           if (showing !== mine) return;
           showing = null;
-          ctx.slot("video", null);
+          drawSample();
           ctx.listsChanged();
         },
       };
     },
   });
 
+  drawSample();
   return {
     update(next) {
       props = next;
+      drawSample();
     },
-    shows(): LookNow | null {
-      const { fit, frame, caption, sample } = props;
-      const what = showing?.play ?? sample;
-      if (!what) return null;
-      const play = showing?.play;
-      const length = (play?.durationMs ?? SAMPLE_MS) / 1000;
-      const began = showing?.began ?? null;
-      return {
-        texts: { name: what.name, by: what.by, still: play ? "" : SOUNDS_SAMPLE_WORDS },
-        vars: { "--length": length, "--share": play ? Math.min(1, (play.startAtMs ?? 0) / play.durationMs) : SAMPLE_SHARE },
-        classes: [
-          ...(frame ? ["framed"] : []),
-          ...(fit === "fill" ? ["fill"] : []),
-          ...(caption ? [] : ["no-caption"]),
-          ...(began === null ? [] : ["playing"]),
-          ...(play ? [] : ["sample"]),
-        ],
-        newness: null,
-        size: null,
-        align: "center",
-        ...(showing && began !== null ? { start: { run: showing.run, vars: { "--at": (ctx.steady() - began) / 1000 } } } : {}),
-      };
+    shows() {
+      if (!showing) return soundsNow(props);
+      const { play, run, began } = showing;
+      return soundsNow(props, play, began === null ? null : { run, vars: { "--at": (ctx.steady() - began) / 1000 } });
     },
   };
 }

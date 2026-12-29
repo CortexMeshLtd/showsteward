@@ -23,6 +23,7 @@ import {
 } from "./overlay-player.js";
 import { fail, ok, parseWith, type Result } from "./validate.js";
 import { ownThemeLook, type OwnTheme } from "./overlay-own-themes.js";
+import { animationFolderSchema, themePicksSchema } from "./theme-animations.js";
 import { GOAL_REACHED_EVENT, GOAL_REACHED_SAMPLE, goalReachedPayloadSchema } from "./goal-bar.js";
 
 const text = (max: number) => z.string().max(max);
@@ -67,6 +68,10 @@ export const overlayThemeSettingsSchema = z.strictObject({
     .record(overlayThemeRefSchema, overlayThemeTweakSchema)
     .refine((tweaks) => Object.keys(tweaks).length <= OVERLAY_THEME_TWEAKS_MAX, `must keep at most ${OVERLAY_THEME_TWEAKS_MAX} themes' changes`)
     .default(() => ({})),
+  /** Decision 92: what the streamer picked for a theme's alerts, by theme, a built-in one's or their own. One with none plays its own. */
+  picks: z.record(animationFolderSchema, themePicksSchema).default(() => ({})),
+  /** Only while a set-up from before decision 92 is being moved: its picks are worked out, and its rules still name the animations. */
+  moving: z.boolean().optional(),
 });
 export type OverlayThemeSettings = z.output<typeof overlayThemeSettingsSchema>;
 
@@ -96,10 +101,7 @@ export const overlayThemeUseParamsSchema = z.object({ theme: overlayThemeRefSche
 
 export const overlayThemeUseResultSchema = z.object({
   settings: overlayThemeSettingsSchema,
-  /**
-   * The theme's matching alert set: alerts that all used one built-in themed set move to the new
-   * theme's set; alerts on a set of the streamer's own, or mixed, stay as they are.
-   */
+  /** Every alert follows the theme (decision 92). `changed`: how many play something else now. `note` is always null. */
   alerts: z.object({ changed: z.number().int().nonnegative(), note: text(300).nullable() }),
 });
 export type OverlayThemeUseResult = z.output<typeof overlayThemeUseResultSchema>;

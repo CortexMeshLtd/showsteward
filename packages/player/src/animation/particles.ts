@@ -6,17 +6,17 @@
  * the same launch pattern, physics per 60 Hz frame and drawing, at the same 1080p scale. Confetti,
  * sparks, hearts and snow are the four presets of mock-up S-A08.
  *
- * Deterministic: random choices come from a generator seeded by the layer's `seed`, and the
+ * Deterministic: random choices come from a generator seeded by the tag's `seed`, and the
  * simulation advances in fixed 1/60 s steps of its own clock, so time t always gives the same
  * picture (the player seeks by stepping from the start). Nothing here touches the DOM; the player
- * owns the canvas, which exists only while the layer is on show.
+ * owns the canvas, which exists only while the effect is on show.
  *
  * Settings (S-A08): `count` is the most pieces on screen at once (and scales V1's "power"), never
  * more than MAX_ALIVE; size scales pieces; speed runs the preset's clock faster or slower; spread
  * narrows the area pieces come from; `from` picks where confetti and hearts start (fireworks,
  * streamers and finale launch as V1 did).
  */
-import type { ParticleLayer, ParticlePreset } from "@showsteward/protocol";
+import type { EffectTag, ParticlePreset } from "@showsteward/protocol";
 
 export const PARTICLE_STEP_MS = 1000 / 60;
 /** S-A08: "Particles stop at 400 pieces so OBS stays smooth". */
@@ -63,15 +63,18 @@ export interface Canvas2D {
 }
 
 export interface ParticleSystem {
-  /** Advance (or rewind) to `localMs` after the layer's start. */
+  /** Advance (or rewind) to `localMs` after the effect's start. */
   stepTo(localMs: number): void;
   draw(ctx: Canvas2D, pxScale: number): void;
   /** Pieces on screen now. */
   alive(): number;
 }
 
-/** A particle layer's settings, with its colours written out (theme colours resolved by the player). */
-type Settings = Pick<ParticleLayer, "preset" | "count" | "size" | "speed" | "spread" | "from" | "seed"> & { readonly colours: readonly string[] };
+/** What its tag says, with its colours written out (theme colours resolved by the player). */
+type Settings = Pick<EffectTag, "count" | "size" | "speed" | "spread" | "from" | "seed"> & {
+  readonly preset: ParticlePreset;
+  readonly colours: readonly string[];
+};
 
 interface Point {
   x: number;
@@ -125,8 +128,8 @@ function generator(seed: number): () => number {
 const easeInOut = (p: number) => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
 
 /**
- * A particle layer's simulation. `box` is the layer's size in stage px; `windowMs` how long the
- * layer is on show (sparks fade in and out at its edges; snow keeps falling for most of it).
+ * An effect's simulation. `box` is its size in stage px; `windowMs` how long
+ * it is on show (sparks fade in and out at its edges; snow keeps falling for most of it).
  */
 export function createParticleSystem(settings: Settings, box: { width: number; height: number }, windowMs: number): ParticleSystem {
   const w = Math.max(1, box.width);

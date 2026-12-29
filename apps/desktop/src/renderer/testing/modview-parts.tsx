@@ -5,6 +5,7 @@
  */
 import type { ReactElement } from "react";
 import type { ActivityEntry, RegularWho } from "@showsteward/protocol";
+import { RailPanels } from "@showsteward/ui";
 import { useTopic } from "../bridge.js";
 import { timeStyle } from "../clock.js";
 import { ClashQuestions } from "../modview-dash/clash-question.js";
@@ -25,7 +26,9 @@ export function ModViewParts({ lines }: { lines: readonly ActivityEntry[] }): Re
   return (
     <div className="window-body">
       <nav className="rail" id="rail" aria-label="Main">
-        <ModChannelsRail state={state} />
+        <RailPanels>
+          <ModChannelsRail state={state} />
+        </RailPanels>
       </nav>
       <div className="main-col">
         <header className="topbar" id="topbar">

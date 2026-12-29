@@ -45,7 +45,7 @@ export const TEST_WAIT_MS = 120_000;
 
 export interface RulesHandlerDeps {
   rules: RuleStore;
-  engine: Pick<Engine, "runRule" | "explain" | "offReason" | "whenDone" | "live" | "fire">;
+  engine: Pick<Engine, "runRule" | "explain" | "offReason" | "whenDone" | "fire">;
   actions: Pick<ActionRegistry, "check" | "list">;
   stats?: Pick<RuleStatsStore, "get">;
   /** Every command word in use, so a rule doesn't take one that is (a built-in stands aside: S-12 asks). */

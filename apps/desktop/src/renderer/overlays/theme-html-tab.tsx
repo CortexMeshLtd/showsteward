@@ -1,5 +1,5 @@
 /**
- * The HTML tab of the theme editor (S-O75, S-O79): the code on the left, the widget as viewers would see it on the right with
+ * A widget's HTML in a theme (S-O75, S-O79): the code on the left, the widget as viewers would see it on the right with
  * test data, and under it what the widget is given, the theme's style and the checks. An alert has the same with a time line
  * (alert-looks/alert-look-editor.tsx). Nothing typed here reaches the stream before the theme is saved.
  */

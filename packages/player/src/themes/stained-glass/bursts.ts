@@ -1,4 +1,6 @@
 /** The wheel in a round window's rim, and an emote that several people send at once in the middle of one that turns. */
+import { EMOTES, EMOTES_CSS } from "../floating-emotes.js";
+import { WHEEL_CSS, WHEEL_FACE } from "../turning-wheel.js";
 import { css, html, type ThemeHtml } from "../theme-html.js";
 import { GLASS, ROSE, ROSE_CSS, TEST } from "./parts.js";
 
@@ -7,14 +9,14 @@ export const WHEEL: ThemeHtml = {
   html: html`<div class="stage">
   <div class="disc">
     <div class="rim"></div>
-    <div class="face"><slot name="wheel"></slot></div>
+    <div class="face">${WHEEL_FACE}</div>
     <div class="light"></div>
     <i class="hub">${ROSE}</i>
     <i class="pointer"></i>
   </div>
   <div class="say all frame"><div class="top purple"><span class="one">{label}</span><span class="test">{test}</span></div><div class="result glass">{result}</div></div>
 </div>`,
-  css: css`${GLASS}${TEST}${ROSE_CSS}
+  css: css`${GLASS}${TEST}${ROSE_CSS}${WHEEL_CSS}
 body {
   display: block;
   padding: 0;
@@ -194,13 +196,15 @@ body {
 `,
 };
 
-export const EMOTE_COMBO: ThemeHtml = {
-  html: html`<div class="burst">
-  <div class="rose-window"><div class="outer"></div><div class="inner"></div></div>
-  <div class="big"><slot name="emote"></slot></div>
-  <div class="card"><div class="all"><b class="pane one glass">{name}</b><span class="pane sun times">{times}</span><div class="pane purple people">{people}</div></div></div>
+export const EMOTE_WALL: ThemeHtml = {
+  html: html`${EMOTES}<div class="combo" each="combo">
+  <div class="burst">
+    <div class="rose-window"><div class="outer"></div><div class="inner"></div></div>
+    <div class="big">{emote}</div>
+    <div class="card"><div class="all"><b class="pane one glass">{name}</b><span class="pane sun times">{times}</span><div class="pane purple people">{people}</div></div></div>
+  </div>
 </div>`,
-  css: css`${GLASS}
+  css: css`${GLASS}${EMOTES_CSS}
 body {
   padding: 0;
 }
@@ -269,7 +273,7 @@ body {
 }
 
 .big {
-  --ss-ewall-size: 215px;
+  --big: 215px;
   --tile: var(--red);
   position: absolute;
   top: 44%;
@@ -278,8 +282,7 @@ body {
   transform: translate(-50%, -50%);
 }
 
-::slotted(*) {
-  display: block;
+.big .ss-picture {
   animation: breathe 1.2s ease-in-out infinite alternate;
 }
 

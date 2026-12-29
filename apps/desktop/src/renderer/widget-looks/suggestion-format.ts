@@ -40,7 +40,7 @@ export function noticeText({ themeName, at }: Pick<LookSuggestionSummary, "theme
 
 /**
  * Under the title: "21:15 · in My Marquee, for the goal bar in Gameplay and Just Chatting". `inUse`: the theme is on the
- * overlay now. `alerts`: what has this HTML now, "Cheer and 2 of its 3 variations".
+ * overlay now. `alerts`: what has this HTML now, "Cheer and 2 of its 3 sizes".
  */
 export function whereText(
   { type, at, themeName, usedBy }: Pick<LookSuggestionSummary, "type" | "at" | "themeName" | "usedBy">,

@@ -853,7 +853,7 @@ export class App implements Ctl {
       case "access": {
         this.m.level = frame.level;
         this.m.ticks = new Set<ModTick>(frame.ticks);
-        // "Mods here now" names this mod's own level too, so it changes with it.
+        // "Mods here now" names this mod's own level too, so it changes with it, as "here" says from a newer ShowSteward.
         if (this.m.welcome)
           this.m.welcome = {
             ...this.m.welcome,
@@ -865,6 +865,10 @@ export class App implements Ctl {
         if (!hasArea(this.m.ticks, this.m.area)) this.go("home");
         else this.watch();
         this.m.sheet = null;
+        break;
+      }
+      case "here": {
+        if (this.m.welcome) this.m.welcome = { ...this.m.welcome, here: frame.here };
         break;
       }
       case "view": {

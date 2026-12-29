@@ -59,6 +59,16 @@ internal static class Tests
     private static void Equal<T>(T expected, T actual, string what) =>
         Check(EqualityComparer<T>.Default.Equals(expected, actual), $"{what} (expected {expected}, got {actual})");
 
+    /// <summary>Waits until something is so, however long that takes on a busy computer. The minute is only for a test that fails.</summary>
+    private static async Task Until(Func<bool> done)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+        while (!done())
+        {
+            await Task.Delay(5, limit.Token);
+        }
+    }
+
     private static void Fail(string what)
     {
         failures++;
@@ -265,7 +275,13 @@ internal static class Tests
         Check(Faces.ForKey(run, c, new RemoteState()) is { Title: "Elden Ring key", Style: FaceStyle.Normal }, "and is plain when nothing runs");
         Check(Faces.ForKey("giveaways.draw", c, open) is { Sub: "Entries open", Style: FaceStyle.Dim }, "Draw is dimmed while entries are open");
         var waiting = State($$$"""{"giveaway":{"giveaway":"gv-elden01","phase":"winner","count":214,"endsAt":null,"claimUntil":{{{soon}}}}}""");
-        Check(Faces.ForKey("giveaways.accept", c, waiting) is { Icon: "clock", Sub: "to answer", Style: FaceStyle.Lit, Big: "60:00" }, "Accept shows the winner's time to answer");
+        // The key reads the real clock: right for the moment before it was drawn, the moment after, or one between.
+        long Seconds() => (soon - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 999) / 1000;
+        var most = Seconds();
+        var accept = Faces.ForKey("giveaways.accept", c, waiting);
+        var least = Seconds();
+        Check(accept is { Icon: "clock", Sub: "to answer", Style: FaceStyle.Lit }, "Accept shows that the winner has to answer");
+        Check(Enumerable.Range((int)least, (int)(most - least) + 1).Any(s => accept.Big == $"{s / 60}:{s % 60:00}"), $"and the time left for it ({accept.Big})");
         Check(Faces.ForKey("giveaways.draw", c, waiting) is { Sub: "Waiting for Accept", Style: FaceStyle.Dim }, "and Draw waits for it");
         Equal("0:00", Faces.Countdown(1, ""), "a countdown never goes below 0:00");
     }
@@ -397,18 +413,21 @@ internal static class Tests
         {
             var file = Path.Combine(folder.FullName, ConnectionFile.Name);
             File.WriteAllText(file, ConnectionJson(Environment.ProcessId, port, SampleKey));
-            using var session = new RemoteSession(new SessionOptions { ConnectionFolder = folder.FullName, Version = "1.4.0", NotRunningRetry = TimeSpan.FromMilliseconds(50) });
-            session.Start();
-            async Task Until(Func<bool> done)
+            // Each time it reads the connection file it asks whether that process is running.
+            var looks = 0;
+            using var session = new RemoteSession(new SessionOptions
             {
-                for (var i = 0; i < 100 && !done(); i++)
-                {
-                    await Task.Delay(50);
-                }
-            }
-
+                ConnectionFolder = folder.FullName,
+                Version = "1.4.0",
+                NotRunningRetry = TimeSpan.FromMilliseconds(50),
+                IsRunning = _ => Interlocked.Increment(ref looks) > 0,
+            });
+            session.Start();
             await Until(() => session.Status == LinkStatus.Refused);
-            await Task.Delay(400);
+
+            // It has looked again and again since, at the same key.
+            var before = Volatile.Read(ref looks);
+            await Until(() => Volatile.Read(ref looks) >= before + 4);
             Equal(LinkStatus.Refused, session.Status, "the keys say ShowSteward can't connect");
             Equal(1, seen.Count, "the key is sent once");
             Check(seen.TryPeek(out var first) && first.Contains("ShowSteward-App: loupedeck.1.4.0"), "the plugin says which app it is");
@@ -448,6 +467,7 @@ internal static class Tests
         listener.Start();
         var seen = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var apiVersion = 1;
+        var sayMore = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var stopServer = new CancellationTokenSource();
         async Task Serve(System.Net.Sockets.TcpClient client)
         {
@@ -479,6 +499,9 @@ internal static class Tests
                     await ws.SendAsync(System.Text.Encoding.UTF8.GetBytes(message), System.Net.WebSockets.WebSocketMessageType.Text, true, stopServer.Token);
                 }
 
+                await sayMore.Task.WaitAsync(stopServer.Token);
+                await ws.SendAsync(System.Text.Encoding.UTF8.GetBytes(StateMessageJson), System.Net.WebSockets.WebSocketMessageType.Text, true, stopServer.Token);
+
                 await Task.Delay(Timeout.Infinite, stopServer.Token);
             }
 
@@ -501,21 +524,24 @@ internal static class Tests
             }
         });
 
-        async Task Until(Func<bool> done)
-        {
-            for (var i = 0; i < 100 && !done(); i++)
-            {
-                await Task.Delay(50);
-            }
-        }
-
         var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
         var folder = Directory.CreateTempSubdirectory("showsteward-loupedeck-");
         try
         {
             File.WriteAllText(Path.Combine(folder.FullName, ConnectionFile.Name), ConnectionJson(Environment.ProcessId, port, SampleKey));
-            SessionOptions Options() => new() { ConnectionFolder = folder.FullName, Version = "1.4.0", NotRunningRetry = TimeSpan.FromMilliseconds(50), RunTimeout = TimeSpan.FromMilliseconds(300) };
-            using (var session = new RemoteSession(Options()))
+            var looks = 0;
+            SessionOptions Options() => new()
+            {
+                ConnectionFolder = folder.FullName,
+                Version = "1.4.0",
+                NotRunningRetry = TimeSpan.FromMilliseconds(50),
+                IsRunning = _ => Interlocked.Increment(ref looks) > 0,
+            };
+            var options = Options();
+
+            // How long a press waits for its answer: short for the one that never gets any, and longer than any computer needs for the other.
+            void WaitForAnswers(TimeSpan limit) => typeof(SessionOptions).GetProperty(nameof(SessionOptions.RunTimeout))!.SetValue(options, limit);
+            using (var session = new RemoteSession(options))
             {
                 var told = 0;
                 session.StateChanged += () => throw new InvalidOperationException("the device has gone");
@@ -524,11 +550,16 @@ internal static class Tests
                 await Until(() => session.State is not null && told > 0);
                 Check(session.Status == LinkStatus.Connected && told == 1, "a listener that throws stops neither the others nor the connection");
 
+                WaitForAnswers(TimeSpan.FromMilliseconds(100));
                 var late = await session.RunAsync("alerts.skip", new ActionInput());
                 Check(late is { Ok: false, Late: true, Message: RemoteSession.LateWords }, "a press with no answer yet says it may still happen");
+                WaitForAnswers(TimeSpan.FromMinutes(1));
                 var resumed = await session.RunAsync("alerts.pause", new ActionInput(), on: false);
                 Check(resumed is { Ok: true, Message: "Alerts resumed" } && seen.Last().Contains("\"on\":false"), "a toggle says how it should be after");
-                await Task.Delay(200);
+
+                // What ShowSteward says next still comes over the same connection.
+                sayMore.SetResult();
+                await Until(() => told == 2);
                 Equal(1, seen.Count(s => s.Contains("Sec-WebSocket-Key: ")), "the connection was never dropped");
                 session.Stop();
             }
@@ -538,7 +569,8 @@ internal static class Tests
             {
                 session.Start();
                 await Until(() => session.Status == LinkStatus.UpdatePlugin);
-                await Task.Delay(300);
+                var before = Volatile.Read(ref looks);
+                await Until(() => Volatile.Read(ref looks) >= before + 4);
                 Equal(LinkStatus.UpdatePlugin, session.Status, "a newer ShowSteward says to update the plugin");
                 Equal(2, seen.Count(s => s.Contains("Sec-WebSocket-Key: ")), "and isn't asked again");
                 Equal(Faces.StatusMessage(LinkStatus.UpdatePlugin), (await session.RunAsync("alerts.pause", new ActionInput())).Message, "a press says so too");
@@ -578,8 +610,18 @@ internal static class Tests
         await latch.Press("music.lower");
         latch.Look(true, _ => false);
         Check(latch.IsHeld("music.lower"), "an old state doesn't end a hold that has just begun");
-        await Task.Delay(400);
-        Check(sent.Count >= 4 && sent[^1], "a hold left on is said again now and then");
+        await Until(() =>
+        {
+            lock (sent)
+            {
+                return sent.Count >= 5;
+            }
+        });
+        lock (sent)
+        {
+            Check(sent.Skip(2).All(down => down), "a hold left on is said again now and then");
+        }
+
         latch.Look(true, _ => true);
         latch.Look(true, _ => false);
         Check(!latch.IsHeld("music.lower"), "a hold ShowSteward ended is over here too");
@@ -610,8 +652,9 @@ internal static class Tests
                 sender.Turn("dial", turn);
             }
 
+            // What waited for the answer goes on inside SetResult, so all of it has been sent when that is done.
             answer.SetResult();
-            await Task.Delay(50);
+            await answer.Task;
             return sent;
         }
 

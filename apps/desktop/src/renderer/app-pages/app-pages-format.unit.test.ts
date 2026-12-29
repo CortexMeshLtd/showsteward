@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RESTORABLE_AREAS, type HealthReport, type ProfilesResult, type ProfileStop, type SettingsBackup } from "@showsteward/protocol";
-import { STUDIO_SIDEBAR, studioRouteOf, studioTitle } from "../studio/studio-routes.js";
+import { studioRouteOf, studioTitle } from "../studio/studio-routes.js";
 import {
   backupPoints,
   checkChip,
@@ -44,9 +44,9 @@ const backup = (
 
 describe("the Studio's App pages: routes and wording", () => {
   it("opens the App pages from the sidebar, with their titles", () => {
-    expect(["#general", "#general/backups", "#hotkeys", "#diagnostics", "#import-export", "#about", "#about/notices"].map(studioRouteOf)).toEqual([
+    expect(["#general", "#import-export/backups", "#hotkeys", "#diagnostics", "#import-export", "#about", "#about/notices"].map(studioRouteOf)).toEqual([
       "general",
-      "general",
+      "import-export",
       "hotkeys",
       "diagnostics",
       "import-export",
@@ -55,24 +55,16 @@ describe("the Studio's App pages: routes and wording", () => {
     ]);
     const none = { alertLabel: () => undefined, commandName: () => undefined };
     // Every page names itself in the title bar (decision 62, UX-032), with a path below a sidebar entry.
-    const hashes = ["#general", "#general/backups", "#hotkeys", "#diagnostics", "#import-export", "#about", "#about/notices", "#assistants"];
+    const hashes = ["#general", "#import-export/backups", "#hotkeys", "#diagnostics", "#import-export", "#about", "#about/notices", "#assistants"];
     expect(hashes.map((h) => studioTitle(h, none))).toEqual([
       "Studio · General",
-      "Studio · General · Restore from a backup",
+      "Studio · Backups and moving · Restore from a backup",
       "Studio · Hotkeys",
       "Studio · Diagnostics",
-      "Studio · Import and export",
+      "Studio · Backups and moving",
       "Studio · About and support",
       "Studio · About and support · Licences and notices",
       "Studio · AI assistants",
-    ]);
-    const app = STUDIO_SIDEBAR.find((g) => g.group === "App")!.entries;
-    expect(app.map((e) => [e.label, e.route])).toEqual([
-      ["General", "general"],
-      ["Hotkeys", "hotkeys"],
-      ["Diagnostics", "diagnostics"],
-      ["Import and export", "import-export"],
-      ["About and support", "about"],
     ]);
   });
 
@@ -102,7 +94,7 @@ describe("the Studio's App pages: routes and wording", () => {
     const t = new Date(2026, 11, 18, 19, 2, 5).getTime();
     const points = backupPoints([
       backup("a", "rules", "Alerts, commands, timers and rules", t, "manual", ["15 alerts", "23 commands"], true),
-      backup("b", "scheduler", "Queues", t + 2_000, "manual", [], false),
+      backup("b", "scheduler", "Taking turns", t + 2_000, "manual", [], false),
       backup("c", "rules", "Alerts, commands, timers and rules", t + 3_000, "rolling", ["14 alerts"], true),
     ]);
     expect(points.map((p) => [p.backups.length, p.reason])).toEqual([
@@ -110,7 +102,7 @@ describe("the Studio's App pages: routes and wording", () => {
       [1, "rolling"],
     ]);
     // X-14's line counts what each part holds, and names a part with nothing to count.
-    expect(pointLine(points[0]!)).toBe("15 alerts · 23 commands · Queues");
+    expect(pointLine(points[0]!)).toBe("15 alerts · 23 commands · Taking turns");
     const many = Object.entries(RESTORABLE_AREAS).map(([area, { label }]) => backup(area, area, label, 0));
     expect(pointLine(backupPoints(many.reverse())[0]!)).toMatch(/^Alerts, commands, timers and rules · Settings every command shares · .* and \d\d more$/);
     // Names keep their capitals in "Only …".
@@ -154,9 +146,9 @@ describe("the Studio's App pages: routes and wording", () => {
     // S-02: a set-up file comes in as a new profile; only the shared parts it replaced are counted.
     const asProfile = { imported: [], skipped: 0, restart: false, animations: 0, files: 0, filesRefused: [], profile: { id: "p-1", name: "Friday night" } };
     expect(importedTitle(asProfile)).toBe("Imported as a new profile: Friday night");
-    expect(importedText(asProfile)).toBe("Switch to it in General, Profiles, when you want to use it.");
+    expect(importedText(asProfile)).toBe("Switch to it in Backups and moving, Profiles, when you want to use it.");
     expect(importedText({ ...asProfile, imported: ["Updates"], files: 2, skipped: 1, filesRefused: ["Chime: too big"] })).toBe(
-      "Switch to it in General, Profiles, when you want to use it. 1 part of your settings replaced, 2 files added; 1 that can't be brought to this PC was left out. 1 file was not taken: Chime: too big",
+      "Switch to it in Backups and moving, Profiles, when you want to use it. 1 part of your settings replaced, 2 files added; 1 that can't be brought to this PC was left out. 1 file was not taken: Chime: too big",
     );
     expect(importedTitle({ profile: null })).toBe("Set-up imported");
     expect([1, 3].map(waitingWords)).toEqual([

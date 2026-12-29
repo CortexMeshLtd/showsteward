@@ -102,6 +102,23 @@ export async function settleWork(works: readonly OpenWork[], ask: (work: OpenWor
   return true;
 }
 
+/**
+ * The same for everything `left` finds, asked again after each round: saving one thing can be a change to another. A name box
+ * saves into its page's own draft, and only then is there a new counter that isn't saved.
+ */
+export async function settleAll(left: () => readonly OpenWork[], ask: Parameters<typeof settleWork>[1]): Promise<boolean> {
+  /** Thrown away, or left as it is: it may go on saying it isn't saved until its screen goes. */
+  const seen = new Set<OpenWork>();
+  for (;;) {
+    const works = left().filter((w) => !seen.has(w));
+    if (works.length === 0) return true;
+    if (!(await settleWork(works, ask))) return false;
+    for (const work of works) seen.add(work);
+    // What a save changed is drawn first.
+    await new Promise((drawn) => setTimeout(drawn, 0));
+  }
+}
+
 /** Watches every way out of the window's screens. Render it once, inside the toast provider. */
 export function LeaveGuardHost(): ReactElement | null {
   const bridge = useBridge();
@@ -136,9 +153,9 @@ export function LeaveGuardHost(): ReactElement | null {
     /** Told when a question opens: ShowSteward itself is waiting for the answer. */
     let asking: (() => void) | null = null;
 
-    const hold = (works: readonly OpenWork[], next: () => void): Promise<boolean> => {
+    const hold = (left: () => readonly OpenWork[], next: () => void): Promise<boolean> => {
       go = next;
-      settling ??= settleWork(works, (work, reason) => {
+      settling ??= settleAll(left, (work, reason) => {
         asking?.();
         return ask(work, reason);
       })
@@ -164,35 +181,39 @@ export function LeaveGuardHost(): ReactElement | null {
       const to = event.destination;
       if (event.navigationType === "traverse" && to.key === backTo) return;
       const route = new URL(to.url).hash;
-      const works = workLeftBy(route);
-      if (works.length === 0) return;
+      if (workLeftBy(route).length === 0) return;
       event.preventDefault();
       const kind = event.navigationType;
-      void hold(works, () => {
-        if (kind === "traverse") {
-          backTo = to.key;
-          const { committed, finished } = navigation.traverseTo(to.key);
-          const arrived = (): void => {
-            if (backTo === to.key) backTo = null;
-          };
-          committed?.then(arrived, arrived);
-          finished?.catch(() => undefined);
-        } else if (kind === "replace") location.replace(route);
-        else location.hash = route;
-      });
+      void hold(
+        () => workLeftBy(route),
+        () => {
+          if (kind === "traverse") {
+            backTo = to.key;
+            const { committed, finished } = navigation.traverseTo(to.key);
+            const arrived = (): void => {
+              if (backTo === to.key) backTo = null;
+            };
+            committed?.then(arrived, arrived);
+            finished?.catch(() => undefined);
+          } else if (kind === "replace") location.replace(route);
+          else location.hash = route;
+        },
+      );
     };
     const closing = (event: BeforeUnloadEvent): void => {
       if (letThrough) return;
-      const works = workLeftBy(null);
-      if (works.length === 0) return;
+      if (workLeftBy(null).length === 0) return;
       // The window stays open (Electron shows no question of its own); the window process lets it
       // close all the same when ShowSteward itself is quitting.
       event.preventDefault();
-      void hold(works, () => {
-        // Closing happens after this returns, so the door is left open for it.
-        removeEventListener("beforeunload", closing);
-        window.close();
-      });
+      void hold(
+        () => workLeftBy(null),
+        () => {
+          // Closing happens after this returns, so the door is left open for it.
+          removeEventListener("beforeunload", closing);
+          window.close();
+        },
+      );
     };
     const settle = async (tell: () => void): Promise<boolean> => {
       asking = tell;
@@ -201,8 +222,13 @@ export function LeaveGuardHost(): ReactElement | null {
           tell();
           if (!(await settling)) return false;
         }
-        const works = workLeftBy(null);
-        return works.length === 0 || (await hold(works, () => undefined));
+        return (
+          workLeftBy(null).length === 0 ||
+          (await hold(
+            () => workLeftBy(null),
+            () => undefined,
+          ))
+        );
       } finally {
         asking = null;
       }

@@ -1,13 +1,9 @@
 /* Private warnings and the scene for ad breaks (D-45, S-42, S-48; decision record 58), from the mock-ups' own styles. */
 
-/* ---------- S-42 Warnings, and S-48's card on the Twitch page ---------- */
+/* ---------- S-42 Warnings, with S-48's ad breaks ---------- */
 /* The rows are the shared setting rows (decision 62, UX-033, UX-100). */
 .wn-card {
   padding: var(--space-1) var(--pad);
-}
-
-.wn-card > :is(h2, h3) {
-  padding: var(--space-3) 0 var(--space-1);
 }
 
 .wn-minutes {
@@ -49,8 +45,9 @@
   margin-top: var(--space-1);
 }
 
-/* S-48 opened from S-42's Ad breaks row (#twitch/ad-breaks, UX-070): its heading is not hidden under the page's top. */
-.wn-ads {
+/* Opened from a link (#warnings/ad-breaks, #warnings/notifications): the row is not hard against the page's top. */
+#wn-ad-breaks,
+#wn-notifications {
   scroll-margin-top: var(--space-4);
 }
 

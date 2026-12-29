@@ -22,8 +22,15 @@ function page(props: Record<string, unknown> = {}) {
         show: (on) => (own.on = on),
         count: (_ms, done) => done(null),
         measure: () => undefined,
-        ...{ play: () => undefined, seek: () => undefined, leave: () => undefined, rest: () => undefined, tryAs: () => undefined },
-        ...{ play: () => undefined, seek: () => undefined, leave: () => undefined, rest: () => undefined, tryAs: () => undefined },
+        ...{
+          play: () => undefined,
+          seek: () => undefined,
+          leave: () => undefined,
+          rest: () => undefined,
+          tryAs: () => undefined,
+          vars: () => undefined,
+          place: () => false,
+        },
         close: () => ((own.closed = true), (own.on = false)),
       };
     },
@@ -36,7 +43,8 @@ function page(props: Record<string, unknown> = {}) {
   const draw: Draw = () => ({
     theme: () => undefined,
     say: (_now, lists) => void (themes = lists?.().message ?? []),
-    slot: () => undefined,
+    vars: () => undefined,
+    place: () => undefined,
     play: () => undefined,
     remove: () => undefined,
   });

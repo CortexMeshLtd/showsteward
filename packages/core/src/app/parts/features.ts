@@ -28,7 +28,6 @@ import { recapSettingsArea } from "../../recaps/index.js";
 import { ownRolesArea, regularsArea } from "../../regulars/index.js";
 import { remoteArea } from "../../remote-api/index.js";
 import { scheduleArea } from "../../schedule/index.js";
-import { schedulerArea } from "../../scheduler/index.js";
 import { quotesArea, viewerPointsArea } from "../../settings-import/index.js";
 import type { AreaDefinition } from "../../settings/index.js";
 import { createSetup } from "../../setup/index.js";
@@ -96,7 +95,6 @@ export function assembleFeatures({ deps, settings, logger, steps, cleanups }: Pi
     decks: use(remoteArea, (r) => r.clients.length > 0),
     hotkeys: changed(hotkeysArea),
     automation: rules("custom"),
-    queues: changed(schedulerArea),
     assistants: use(assistantsArea, (a) => a.enabled || a.assistants.length > 0),
   };
 

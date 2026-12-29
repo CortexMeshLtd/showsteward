@@ -7,7 +7,7 @@ import { box, inkOn, OUTLINED, PILL, SPLASH, splash, splashOf, TUBE, TUBE_HTML, 
 export const SOUNDS: ThemeHtml = {
   html: html`<div class="card">
   <div class="picture">
-    <slot name="video"></slot>
+    {video}
     <div class="still"><svg viewBox="0 0 400 400" aria-hidden="true"><path d="${BLOTS.stage}"></path></svg><b class="hd outlined">{still}</b></div>
     <div class="bar"></div>
   </div>
@@ -63,7 +63,7 @@ body {
   background: var(--glass);
 }
 
-::slotted(*) {
+.ss-video {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -71,7 +71,7 @@ body {
   object-fit: contain;
 }
 
-.fill ::slotted(*) {
+.fill .ss-video {
   object-fit: cover;
 }
 
@@ -223,7 +223,7 @@ body {
 
 export const REPLAY: ThemeHtml = {
   html: html`<div class="clip">
-  <slot name="video"></slot>
+  {video}
   <div class="frame"><svg class="one-blot" viewBox="0 0 400 400" aria-hidden="true"><path d="${BLOTS.stage}"></path></svg><svg class="two-blot" viewBox="0 0 400 400" aria-hidden="true"><path d="${BLOTS.stage}"></path></svg></div>
   ${TUBE_HTML}
 </div>
@@ -233,12 +233,12 @@ export const REPLAY: ThemeHtml = {
 .clip,
 .edge,
 .frame,
-::slotted(*) {
+.ss-video {
   position: absolute;
   inset: 0;
 }
 
-::slotted(*) {
+.ss-video {
   width: 100%;
   height: 100%;
   object-fit: cover;

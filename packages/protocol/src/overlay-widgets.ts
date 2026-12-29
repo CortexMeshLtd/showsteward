@@ -13,7 +13,6 @@
  */
 import { z } from "zod";
 import { CHAT_PICTURE_TOKEN } from "./chat-pictures.js";
-import { parseWith, type Result } from "./validate.js";
 
 /** Event types on the feed. */
 export const OVERLAY_WIDGET_EVENTS = {
@@ -114,19 +113,3 @@ export type ChatLinePayload = z.output<typeof chatMessagePayloadForOverlaySchema
 
 export const chatDeletePayloadSchema = z.object({ id: z.string().min(1).max(64) });
 export const chatClearUserPayloadSchema = z.object({ userId: z.string().min(1).max(64) });
-export const chatClearPayloadSchema = z.object({});
-
-const schemas = {
-  [OVERLAY_WIDGET_EVENTS.chatMessage]: chatMessagePayloadForOverlaySchema,
-  [OVERLAY_WIDGET_EVENTS.chatChange]: chatMessagePayloadForOverlaySchema,
-  [OVERLAY_WIDGET_EVENTS.chatDelete]: chatDeletePayloadSchema,
-  [OVERLAY_WIDGET_EVENTS.chatClearUser]: chatClearUserPayloadSchema,
-  [OVERLAY_WIDGET_EVENTS.chatClear]: chatClearPayloadSchema,
-} as const;
-
-/** Checks a widget event's payload by its type. Never throws. */
-export function parseOverlayWidgetPayload(type: string, payload: unknown): Result<unknown> {
-  const schema = Object.hasOwn(schemas, type) ? schemas[type as keyof typeof schemas] : undefined;
-  if (!schema) return { ok: false, error: `"${type.slice(0, 64)}" is not an overlay widget event` };
-  return parseWith(schema, payload, type);
-}

@@ -18,12 +18,13 @@ import {
   type WheelsResult,
   type WheelsState,
 } from "@showsteward/protocol";
-import { Button, EmptyState, Icon, MenuButton, PageHeader, SettingRow, Switch, useToaster, type MenuItem } from "@showsteward/ui";
+import { Button, Crumbs, EmptyState, Icon, MenuButton, PageHeader, SettingRow, Switch, useToaster, type MenuItem } from "@showsteward/ui";
 import type { BridgeMethod, ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
 import { ruleRoute } from "../rules/rule-routes.js";
 import { useLeaveGuard } from "../shell/leave-guard.js";
+import { isTextBox, useKeepersLeft } from "../shell/typing.js";
 import { studioCrumbs } from "../studio/studio-routes.js";
 import { CommandDialog, PasteDialog, RewardDialog, SayDialog } from "./wheel-dialogs.js";
 import { createWheelKeeper, type WheelKeeper } from "./wheel-keeper.js";
@@ -87,7 +88,11 @@ export function WheelsScreen({ hash, connection }: { hash: string; connection: C
     const { id } = entry.wheel;
     let keeper = keepers.current.get(id);
     if (!keeper) {
-      keeper = createWheelKeeper(entry, { send: (rev, wheel) => bridge.request("wheels.save", { rev, wheel }), changed: redraw });
+      keeper = createWheelKeeper(entry, {
+        send: (rev, wheel) => bridge.request("wheels.save", { rev, wheel }),
+        changed: redraw,
+        typing: () => isTextBox(document.activeElement),
+      });
       keepers.current.set(id, keeper);
     }
     return keeper;
@@ -104,6 +109,7 @@ export function WheelsScreen({ hash, connection }: { hash: string; connection: C
   useEffect(() => {
     for (const keeper of keepers.current.values()) keeper.connected(online);
   }, [online, state]);
+  useKeepersLeft(keepers);
   useEffect(() => {
     const all = keepers.current;
     // The page goes: what was typed a moment ago is sent, not dropped.
@@ -129,14 +135,15 @@ export function WheelsScreen({ hash, connection }: { hash: string; connection: C
     within: (route) => route === WHEELS_ROUTE || route.startsWith(`${WHEELS_ROUTE}/`),
   });
 
+  const wanted = readWheelsRoute(hash).wheel;
   if (!state)
     return (
       <section className="whl-page" aria-labelledby="wheels-title">
+        {wanted && <Crumbs trail={studioCrumbs("wheels", { label: "One wheel" })} />}
         <ListHead online={false} full={false} />
         <p className="muted">{online ? "Loading…" : "Your wheels show here once ShowSteward's background service is running."}</p>
       </section>
     );
-  const wanted = readWheelsRoute(hash).wheel;
   const entry = wanted ? state.wheels.find((e) => e.wheel.id === wanted) : undefined;
   if (entry) return <WheelPage key={entry.wheel.id} state={state} keeper={keeperOf(entry)} online={online} />;
   return <WheelsList state={state} online={online} gone={wanted !== null} />;
@@ -387,7 +394,7 @@ function WheelPage({ state, keeper, online }: { state: WheelsState; keeper: Whee
         </p>
       )}
       {/* The side column comes first: the keyboard reaches how it is spun before the long list of choices (UX-037). */}
-      <div className="whl-split">
+      <div className="whl-split page-beside">
         <div className="col whl-side">
           <WheelPreview wheel={wheel} online={online} />
           <section className="sec" aria-labelledby="whl-who">

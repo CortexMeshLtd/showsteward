@@ -47,6 +47,7 @@ import {
 import type { Alerts } from "../alerts/index.js";
 import { everyLayout, type Overlay } from "../overlay/index.js";
 import { emptyLook } from "./built-in.js";
+import { isStageLookType, ON_STAGES, type StageLookType } from "./looks.js";
 import { lookHash } from "../look-files/index.js";
 import { sampleValues } from "./samples.js";
 import type { Schedule } from "../ports/index.js";
@@ -99,6 +100,9 @@ const TRIED: readonly Pick<AlertSampleAsk, "big" | "longName" | "longMessage">[]
 
 /** What the page says of a look, of either kind. */
 type HowDrawn = Omit<NonNullable<LookPreviewState["items"][number]["drawn"]>, "hash">;
+
+/** The stage is no more than the box that kind is in. A replay's is all of the stage. */
+const ALONE: Readonly<Record<StageLookType, object>> = { "sound-alert": { soundAlone: true }, "name-tag": { tagAlone: true }, replay: {} };
 
 interface Came {
   /** When the preview came, or its buttons were last put back to none. */
@@ -162,7 +166,7 @@ export function createLookPreview(deps: LookPreviewDeps): LookPreview {
 
   function draw(item: LookPreviewItem): Drawing[] {
     const { canvas } = deps.saved();
-    // What is drawn in the Alerts widget has a box of its own here.
+    // What the stages draw has a box of its own here.
     const own =
       item.type && !isLookWidgetType(item.type)
         ? undefined
@@ -199,9 +203,9 @@ export function createLookPreview(deps: LookPreviewDeps): LookPreview {
       const ownWay = id !== null && hash !== null ? served.get(lookPath(id, hash))?.document.ownWay : undefined;
       return drawAlert(item, at, frame && { ...frame, ...(ownWay ? { ownWay } : {}) }, hash, gone);
     }
-    if (type === "sound-alert") {
-      const props = { lane: "alerts", plays: "animations" };
-      const live = { soundAlone: true, ...(frame ? { soundLook: frame } : {}) };
+    if (isStageLookType(type)) {
+      const props = { lane: type === "sound-alert" ? "alerts" : "effects", plays: "animations" };
+      const live = { ...ALONE[type], ...(frame ? { [ON_STAGES[type].as]: frame } : {}) };
       return [{ item, type, at, widget: { ...placed, type: "animation-stage", props, live }, sample: true, hash, gone }];
     }
     return [{ item, type, at, widget: { ...placed, ...(frame ? { lookFrame: frame } : {}) }, sample: false, hash, gone }];
@@ -281,13 +285,26 @@ export function createLookPreview(deps: LookPreviewDeps): LookPreview {
     stopWaiting = Number.isFinite(next) ? deps.schedule(refresh, next) : () => undefined;
   }
 
+  /** On a stage, only the kind's own made-up one: whatever another part of the stage has is left out. */
+  const NO_SAMPLES = { cardSample: null, soundSample: null, tagSample: null, replaySample: null };
+
   /** What a widget shows here: the stream's own values, but never what a viewer did or is called, with any test over them. */
   function filled({ item, type, at }: Drawing, widget: PlayerStateWidget): Pick<Drawing, "sample"> & { live: Record<string, unknown> } {
     const { lines: _lines, steps: _steps, sound: _sound, ...test } = item.test ?? {};
     const made = LOOK_MADE_UP[type];
     if (made) {
       const live = made.live(madeUpAt(item, drawnProps(widget)));
-      return { sample: live !== null, live: { ...widget.live, ...(type === NOW_PLAYING_WIDGET ? { at } : {}), ...live, ...test } };
+      return {
+        sample: live !== null,
+        live: {
+          ...widget.live,
+          ...(type === NOW_PLAYING_WIDGET ? { at } : {}),
+          ...(type === "emote-wall" ? { hiddenNames: [] } : {}),
+          ...(isStageLookType(type) ? NO_SAMPLES : {}),
+          ...live,
+          ...test,
+        },
+      };
     }
     const sample = sampleValues(type, drawnProps(widget));
     return {
@@ -331,7 +348,7 @@ export function createLookPreview(deps: LookPreviewDeps): LookPreview {
         theme && widget.live?.look !== undefined ? { ...widget, live: { ...widget.live, look: theme.look } } : widget,
       );
       // One that stands there is told again when only its colours have changed.
-      const live = d.type === "sound-alert" ? { ...filledIn, ...d.widget.live, themed: JSON.stringify(theme ?? state.theme ?? null) } : filledIn;
+      const live = isStageLookType(d.type) ? { ...filledIn, ...d.widget.live, themed: JSON.stringify(theme ?? state.theme ?? null) } : filledIn;
       return { ...d, sample, widget: { ...widget, ...(theme ? { theme } : {}), live } };
     });
     // Never the panic button's "Hide the overlay", and no volumes: it is a picture.

@@ -35,6 +35,7 @@ import {
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { systemSchedule, type Logger, type Schedule } from "../ports/index.js";
+import { until as untilSo } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createMemoryFileSystem, createSettings, type Settings } from "../settings/index.js";
 import { modViewArea, modViewHeldArea } from "./area.js";
@@ -117,11 +118,11 @@ afterAll(async () => {
   await standIn.stop();
 });
 
-const until = async (what: string, ready: () => boolean | Promise<boolean>, ms = 10_000): Promise<void> => {
-  for (const end = Date.now() + ms; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 25))) if (await ready()) return;
-  throw new Error(`Waited too long for: ${what}`);
-};
-const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+/** The relay is a program of its own, so the network is never seen at rest: what is meant is looked for until it is so. */
+const until = (what: string, ready: () => boolean | Promise<boolean>): Promise<void> =>
+  untilSo(async () => {
+    if (!(await ready())) throw new Error(`not yet: ${what}`);
+  });
 let visitors = 0;
 /** Each page from its own address, so the relay's limits per address are never met. */
 const anybody = (): string => `198.51.${++visitors >> 8}.${visitors & 255}`;
@@ -218,6 +219,8 @@ interface Streamer {
   asked: string[];
   /** Moves the link's clock on. */
   skew(ms: number): void;
+  /** What the link would do of itself in the next minute is done now, and everything it asked the relay has been answered. */
+  minute(): Promise<void>;
   /** A new link on the same settings, password store and clock (ShowSteward opened again), not started. */
   make(): ModViewLink;
   /** Stops this link and starts a new one: ShowSteward closed and opened. */
@@ -244,6 +247,17 @@ async function streamer(
   await until("the stand-in sign-in", () => signedIn.me() !== null);
   const twitch = through(signedIn);
   const asked: string[] = [];
+  let unanswered = 0;
+  /** How much time `minute` has gone through early. */
+  let early = 0;
+  const timers = new Set<{ at: number; run: () => void }>();
+  const kept: Schedule = (run, ms) => {
+    const timer = { at: early + ms, run: () => (stop(), run()) };
+    const cancel = schedule(timer.run, ms);
+    const stop = (): void => (timers.delete(timer), cancel());
+    timers.add(timer);
+    return stop;
+  };
   // Each streamer from their own address, so the relay's limits per address are never met.
   const address = anybody();
   const fromHere = ((input: string | URL | Request, init?: RequestInit) => {
@@ -251,7 +265,8 @@ async function streamer(
     const url = input instanceof Request ? input.url : String(input);
     asked.push(`${init?.method ?? "GET"} ${new URL(url).pathname} ${(headers.get("authorization") ?? "").split(" ")[0]}`);
     headers.set("cf-connecting-ip", address);
-    return fetch(input, { ...init, headers });
+    unanswered++;
+    return fetch(input, { ...init, headers }).finally(() => unanswered--);
   }) as typeof fetch;
   const settings = createSettings({ root: "/s", clock, logger, areas: [modViewArea, modViewHeldArea], fs: createMemoryFileSystem() });
   await settings.open();
@@ -269,7 +284,7 @@ async function streamer(
       live: () => null,
       clock,
       logger,
-      schedule,
+      schedule: kept,
       fetch: fromHere,
     });
   const made: Streamer = {
@@ -282,6 +297,19 @@ async function streamer(
     logs,
     asked,
     skew: (ms) => void (skew += ms),
+    async minute() {
+      const end = early + 60_000;
+      for (let quiet = 0; quiet < 20; quiet++) {
+        await new Promise((resolve) => setImmediate(resolve));
+        if (unanswered > 0) quiet = 0;
+        const [next] = quiet < 19 ? [] : [...timers].filter((timer) => timer.at <= end).sort((a, b) => a.at - b.at);
+        if (!next) continue;
+        early = Math.max(early, next.at);
+        next.run();
+        quiet = 0;
+      }
+      early = end;
+    },
     make,
     async restart() {
       await made.link.stop();
@@ -452,14 +480,14 @@ describe("the mod view's link: when the relay is used", () => {
     // Off: only D-53's look at start (which channels chose this account; owner, 2026-12-22): a ticket for it, then the
     // list with that ticket. No line, and the relay keeps nothing at all about somebody no channel chose.
     await until("D-53's look", () => s.link.relayRequests() === 2);
-    await pause(200);
+    await s.minute();
     expect(s.asked).toEqual(["POST /v1/mods/tickets Twitch", "GET /v1/mods/channels Ticket"]);
     expect(await relay.modPersonLook(s.user.id)).toEqual({ kept: {}, tables: {}, alarm: null });
     expect(s.link.lineUp()).toBe(false);
     expect(s.link.state().relay).toBe("off");
     // On, with nobody chosen: still nothing.
     expect((await s.link.setOn(true)).ok).toBe(true);
-    await pause(300);
+    await s.minute();
     expect(s.link.relayRequests()).toBe(2);
     expect(s.link.lineUp()).toBe(false);
     expect(s.link.state().relay).toBe("waiting");
@@ -488,7 +516,7 @@ describe("the mod view's link: when the relay is used", () => {
     // Off again: nothing more is sent.
     const sent = s.link.relayRequests();
     await s.link.readMods();
-    await pause(200);
+    await s.minute();
     expect(s.link.relayRequests()).toBe(sent);
     await noSecretsLogged(s, [page]);
   });
@@ -592,10 +620,13 @@ describe("the mod view's link: pages", () => {
     // Sealed rightly, but not a frame the mod view knows.
     await jayPage.send({ t: "act", id: randomUUID(), action: { type: "run.program", path: "C:/evil.exe" } });
     await until("the unknown frame dropped", () => s.link.droppedFrames() === dropped + 3);
-    await pause(200);
-    // Only the first was made.
+    // Only the first was made. One of Jay's own, sent after all of those, is answered after them: nothing of theirs is still to come.
     expect(s.desk.acted).toHaveLength(1);
-    expect(framesOf(jayPage, "done")).toHaveLength(0);
+    const last = randomUUID();
+    await jayPage.send({ t: "act", id: last, action: ban("lastone") });
+    await until("the answer to the last", () => doneFor(jayPage, last) !== undefined);
+    expect(s.desk.acted.map((a) => a.action)).toEqual([ban("spammer"), ban("lastone")]);
+    expect(framesOf(jayPage, "done").map((frame) => frame.id)).toEqual([last]);
   });
 
   it("cuts off a mod taken away at once: their page closes, they can't come back in, and the relay is given the new list", async () => {
@@ -745,8 +776,8 @@ describe("the mod view's link: held changes (MV-09, D-51)", () => {
     // Not answered yet: still at the relay, and a second start doesn't ask it twice.
     expect((await heldAtRelay(s.user.login)).sort()).toEqual([clash, keep].sort());
     await s.restart();
-    await until("the line", () => s.link.lineUp());
-    await pause(300);
+    // Handled a second time.
+    await until("the held list again", () => s.logs.filter((line) => line.includes("held changes handled")).length === 2);
     expect(s.link.state().clashes).toHaveLength(2);
 
     // Not now: kept, marked asked.

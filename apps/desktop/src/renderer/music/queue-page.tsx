@@ -8,7 +8,7 @@ import { timeOfDay } from "../clock.js";
 import { useMusicActions } from "./actions.js";
 import { artistLine, countWords, lastsWords, moved, numberWords, playlistHref, queueName, trackKey } from "./music-format.js";
 import { useKept } from "./library.js";
-import { PageHead, Waiting } from "./page-parts.js";
+import { PartHead, Waiting } from "./page-parts.js";
 import { timeWords, TrackRow, TrackTable, useMusicState, type TrackColumns } from "./shared.js";
 import { useMusicTopic } from "./topics.js";
 import { NameDialog } from "./track-menu.js";
@@ -295,11 +295,11 @@ export function QueuePage(): ReactElement {
   );
   return (
     <div className="stack-lg">
-      <PageHead crumb="Queue" title="Queue" text="What's playing, what's coming, and what has played this stream.">
+      <PartHead title="Queue" text="What's playing, what's coming, and what has played this stream.">
         <Button label="Shuffle" icon="shuffle" pressed={state.shuffle} onClick={() => void setMode({ shuffle: !state.shuffle })} />
         <Button label="Save as playlist" icon="save" disabled={savable === 0} onClick={() => setSaving(true)} />
         <Button label="Clear" icon="trash" variant="ghost" disabled={items.length === 0} onClick={() => void clear()} />
-      </PageHead>
+      </PartHead>
 
       {/* Two tabs; from 1,600 px wide, Played is a column beside Up next instead (UX-089, app.css .mus-queue). */}
       <div className={wide ? "mus-queue wide" : "mus-queue"} ref={setBox}>

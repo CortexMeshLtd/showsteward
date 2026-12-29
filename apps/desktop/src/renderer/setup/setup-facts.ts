@@ -83,11 +83,10 @@ export function themeFact(name: string | null, steps: Steps): SetupFact {
   return steps.theme === "done" ? ok(name) : no(`${NOT_CHOSEN} · ${name} for now`);
 }
 
-export function alertsFact(list: Pick<AlertsList, "alerts" | "set" | "enabledCount"> | null, setName: string | null, steps: Steps): SetupFact {
+export function alertsFact(list: Pick<AlertsList, "alerts" | "enabledCount"> | null, steps: Steps): SetupFact {
   if (!list) return WAIT;
   const on = `${list.enabledCount} of ${list.alerts.length} switched on`;
-  if (steps.alerts !== "done") return no(`${NOT_CHOSEN} · ${on}`);
-  return ok(`${list.set === null ? "A mix of sets" : (setName ?? list.set)} · ${on}`);
+  return steps.alerts === "done" ? ok(on) : no(`${NOT_CHOSEN} · ${on}`);
 }
 
 export interface CommandLike {

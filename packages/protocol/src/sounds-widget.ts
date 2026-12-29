@@ -18,7 +18,6 @@ export const SOUNDS_WIDGET = "sounds";
 
 /** S-O29 "Fit the video". */
 export const SOUNDS_WIDGET_FITS = ["inside", "fill"] as const;
-export type SoundsWidgetFit = (typeof SOUNDS_WIDGET_FITS)[number];
 
 export const soundsWidgetSettingsSchema = z.strictObject({
   fit: z.enum(SOUNDS_WIDGET_FITS),

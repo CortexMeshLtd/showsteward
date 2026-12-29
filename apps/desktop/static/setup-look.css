@@ -1,5 +1,5 @@
 /* W-08 to W-10: theme, alerts and commands. */
-/* Each card is a whole stream drawn small, so it is as wide as an alert set's, where the words on it can be read. */
+/* Each card is a whole stream drawn small, so it is wide enough for the words on it to be read. */
 .setup-themes {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr));
@@ -22,76 +22,6 @@
 .setup-theme .small {
   display: block;
   overflow-wrap: anywhere;
-}
-/* W-09: two by two, as drawn. */
-.setup-sets {
-  grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr));
-}
-/* A long theme name in the chip goes below rather than squeezing the set's name. */
-.setup-set > .row:first-child {
-  flex-wrap: wrap;
-}
-.setup-set > .row:first-child > .grow {
-  flex: 1 1 130px;
-}
-/* W-09: the set's name is the button that picks it, and covers the card; the play buttons sit over it. */
-.setup-set {
-  position: relative;
-}
-.thumb.setup-set-alert {
-  margin-bottom: 12px;
-}
-.thumb.setup-set-art {
-  aspect-ratio: 1;
-}
-.setup-set-pick {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-weight: var(--fw-heading);
-  text-align: left;
-  cursor: pointer;
-}
-.setup-set-pick::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: var(--r);
-}
-.setup-set-pick:focus-visible {
-  outline: none;
-}
-.setup-set-pick:focus-visible::after {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-.setup-set .btn,
-.setup-set .setup-kind {
-  position: relative;
-  z-index: 1;
-}
-.setup-kinds {
-  gap: 6px;
-  margin-top: 12px;
-}
-/* Close together: each has a play icon the drawing's chips do not. */
-.setup-kinds .chip {
-  gap: 3px;
-  padding-inline: 8px;
-}
-button.chip.setup-kind {
-  cursor: pointer;
-  font-family: inherit;
-}
-.setup-kind .i {
-  width: 10px;
-  height: 10px;
-}
-button.chip.setup-kind:hover {
-  border-color: var(--line-strong);
-  color: var(--text);
 }
 /* W-26: "How strict about swearing?" as wide as its words. */
 .seg.setup-strict {

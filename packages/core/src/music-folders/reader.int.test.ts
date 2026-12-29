@@ -3,8 +3,9 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import type { Logger } from "../ports/index.js";
+import { pretendTime, realTime, until } from "../ports/testing.js";
 import { createTagReader, type TagReader } from "./reader.js";
 import { gainOf, WORKER_DATA } from "./read-tags.js";
 import { mp3 } from "./songs.js";
@@ -27,6 +28,7 @@ beforeEach(async () => {
   warned = [];
 });
 afterEach(async () => {
+  realTime();
   for (const reader of readers.splice(0)) reader.stop();
   await rm(dir, { recursive: true, force: true });
 });
@@ -45,10 +47,12 @@ it("reads in a thread of its own, and starts it again after a rest", async () =>
     threads.push(thread);
     return thread;
   };
+  const time = pretendTime();
   const reader = make({ idleMs: 20, startWorker });
   expect(await reader.read({ file, folderName: "x" })).toMatchObject({ result: "track", title: "One" });
+  await time.advance(20);
   // A thread that has ended has no number any more.
-  await vi.waitFor(() => expect(threads.map((t) => t.threadId)).toEqual([-1]), { timeout: 10_000 });
+  await until(() => expect(threads.map((t) => t.threadId)).toEqual([-1]));
   expect(await reader.read({ file, folderName: "x" })).toMatchObject({ result: "track", title: "One" });
   expect(threads).toHaveLength(2);
   // And the thread as the app starts it: one that can't be started would be warned of.
@@ -57,8 +61,11 @@ it("reads in a thread of its own, and starts it again after a rest", async () =>
 });
 
 it("gives up on a file that takes too long, without saying anything about the file", async () => {
+  const time = pretendTime();
   const reader = make({ timeoutMs: 100, startWorker: script("require('node:worker_threads').parentPort.on('message', () => {})") });
-  expect(await reader.read({ file, folderName: "" })).toEqual({ result: "busy", code: "ETIMEDOUT" });
+  const answer = reader.read({ file, folderName: "" });
+  await time.advance(100);
+  expect(await answer).toEqual({ result: "busy", code: "ETIMEDOUT" });
 });
 
 it("calls the file that ends the thread unreadable, and reads the next ones", async () => {

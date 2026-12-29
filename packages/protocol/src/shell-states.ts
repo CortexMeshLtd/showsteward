@@ -9,7 +9,6 @@ import { z } from "zod";
 
 /** Test mode: every rule runs as a test (plays on the overlay; nothing is sent to Twitch, OBS or another service). */
 export const testModeSchema = z.object({ on: z.boolean() });
-export type TestMode = z.output<typeof testModeSchema>;
 
 /** D-21 "Chat lines": how many sample chat lines were added to the chat log. */
 export const chatTestLinesResultSchema = z.object({ added: z.number().int().nonnegative() });
@@ -38,7 +37,7 @@ export const NOTICE_EVENT_LABELS: Readonly<Record<NoticeEvent, { label: string; 
   raids: { label: "Raids coming in", detail: "" },
   donations: { label: "Donations", detail: "" },
   "follows-subs": { label: "Follows and subs", detail: "" },
-  held: { label: "Alerts held for your approval", detail: "Queues, hold for approval" },
+  held: { label: "Alerts held for your approval", detail: "Alerts, hold for approval" },
   update: { label: "Update ready", detail: "" },
 };
 
@@ -143,7 +142,6 @@ export const startupAreaSchema = z.object({
   /** The damaged file, kept beside the settings under this name; null if it could not be moved. */
   keptAs: z.string().max(120).nullable(),
 });
-export type StartupArea = z.output<typeof startupAreaSchema>;
 
 export const startupReportSchema = z.object({
   /** Parts of the settings that could not be read at start-up. Empty when all was well. */
@@ -165,7 +163,7 @@ export interface GuidanceSettings {
   lastVersion: string | null;
   /** X-16: the OBS version (its first number) the streamer chose to carry on with, so its warning shows small from then on. null: none. */
   carryOnWithObs: number | null;
-  /** Studio notes the streamer pressed "Hide this" on, by name ("widget-pages": UX-135's "Every widget has a page like this"). */
+  /** Studio notes the streamer pressed "Hide this" on, by name. An older copy may have kept "widget-pages", a note that has gone with its page. */
   hiddenNotes: string[];
   /** UX-103: the note under the chat box ("Sent as ...") was hidden, so it never shows again. */
   chatNoteHidden: boolean;

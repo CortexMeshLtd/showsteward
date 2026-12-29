@@ -10,12 +10,10 @@ import {
   type AlertLookKind,
   type AlertLookNow,
   type AlertLookState,
-  type AlertSetId,
   type AlertsTried,
   type AnyAlertKey,
   type LookOwnWay,
   type LookSummary,
-  setAnimationFor,
 } from "@showsteward/protocol";
 import type { PreviewedLook } from "../overlays/look-preview.js";
 import type { CheckRow } from "../overlays/looks-format.js";
@@ -90,12 +88,6 @@ export function tryOptions(
 export const tryKey = ({ kind, id }: Pick<AlertTry, "kind" | "id">, options: ReturnType<typeof tryOptions>): string =>
   (options.find((o) => id !== undefined && o.is.id === id) ?? options.find((o) => o.is.kind === kind))?.key ?? "";
 
-/** The animation it has in a set, unless another was asked for. A variation keeps its own: a set has none for those. */
-export function inSet({ kind, animation, variation }: AlertTry, set: AlertSetId): Pick<AlertTry, "animation"> {
-  const its = animation === undefined && variation === undefined ? setAnimationFor(set, kind) : undefined;
-  return its ? { animation: its.id } : {};
-}
-
 /** The first alert or variation that has this HTML now, so it is seen where it is used. */
 export function whereUsed(state: Pick<AlertLookState, "alerts"> | null, look: string | null): AlertTry | null {
   if (!state || look === null) return null;
@@ -107,7 +99,7 @@ export function whereUsed(state: Pick<AlertLookState, "alerts"> | null, look: st
   return null;
 }
 
-/** Which of the sets' animations "a big one" and "a small one" are: the set the alerts have, or Marquee's. */
+/** Which animations "a big one" and "a small one" are: those of the theme the alerts' own are from, or Marquee's. */
 export const setAnimation = (set: string | null, size: "big" | "small", there: (id: string) => boolean): string => {
   const mine = `${set ?? "marquee"}-${size}-cheer`;
   return there(mine) ? mine : `marquee-${size}-cheer`;
@@ -135,7 +127,7 @@ export function valueGroups(kind: AnyAlertKey, now: Pick<AlertNow, "texts"> | nu
         { written: ".has-message", text: "When there is a second line" },
         { written: ".long-name", text: `When the big line is over ${LONG_NAME_LETTERS} letters` },
         { written: ".tier-2", text: "The sub's tier: 1, 2 or 3" },
-        { written: ".variation-1", text: "Which variation it is. Each keeps its number when you move it or add another" },
+        { written: ".variation-1", text: "Which size it is. Each keeps its number when you move it or add another" },
       ],
     },
   ];

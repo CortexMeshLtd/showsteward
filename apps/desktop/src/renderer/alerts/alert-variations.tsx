@@ -1,30 +1,33 @@
 /**
- * Alert variations: mock-up S-11 (docs/v2/mockups/studio.html, section "S-11 alert variations").
- * Crumbs, heading and the alert menu; the "first one that fits" note; the ordered lines (drag the
- * grip, or use the arrow keys on it, to move one), each with its amounts, animation, Change, Test
- * and Remove; the locked "Anything else" line; Add a variation and "Try an amount".
- * Each line says how it looks (S-O77, alert-looks/variation-look.tsx, decision 76). The whole list
- * saves by itself (`alerts.saveVariations`); the Core checks it and answers "Try an amount".
+ * An alert's sizes (S-11; variations in the code): an ordered list of amounts, each with an alert of its own. Heading and the alert menu; the
+ * "first one that fits" note; the lines (drag the grip, or use the arrow keys on it, to move one), each with its amounts, what
+ * the theme on stream plays for it, Look, Test and Remove; the locked "Anything else" line; Add a size and "Try an amount".
  *
- * Decision 62 (UX-066, mock-up docs/v2/audit/mockups/alerts-variations.html): the tabs are one menu,
- * "Alert: Cheer (10)", of every alert that can have amount variations with how many each has, the
- * same whichever alert you came from. Amounts show separators ("100,000") when not being typed in,
- * and the editor footer gives the save status and Done.
+ * The amounts are the alert's, the same in every theme; which animation a line has is the theme's (decision 92), so "Look" goes
+ * to that line in the theme's own Alerts (S-O84). The whole list saves by itself (`alerts.saveVariations`); the Core checks it
+ * and answers "Try an amount".
+ *
+ * Decision 62 (UX-066): the alerts are one menu, "Alert: Cheer (10)", of every alert that can have sizes with how
+ * many each has, the same whichever alert you came from. Amounts show separators ("100,000") when not being typed in.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
-import type { Alert, AmountBasis, LookSummary } from "@showsteward/protocol";
-import { Banner, Button, EditorFooter, Icon, MenuButton, PageHeader, useToaster } from "@showsteward/ui";
+import { builtInAnimation, themePickKey, type Alert, type AmountBasis, type LookSummary } from "@showsteward/protocol";
+import { Banner, Button, Icon, MenuButton, PageHeader, useToaster } from "@showsteward/ui";
+import { artLook } from "../alert-looks/alert-looks-format.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
-import { VariationLook } from "../alert-looks/variation-look.js";
-import { AlertArt } from "./alert-art.js";
-import { AnimationPicker } from "./alert-picker.js";
+import { themeTabRoute } from "../overlays/look-routes.js";
+import { useThemeAlerts } from "../overlays/theme-alerts-data.js";
+import { plays, playsLine } from "../overlays/theme-alerts-format.js";
+import { AlertArt, type AlertArtProps } from "./alert-art.js";
 import { useLeaveGuard } from "../shell/leave-guard.js";
+import { typingIn } from "../shell/typing.js";
 import { studioCrumbs } from "../studio/studio-routes.js";
 import { useFormSaver } from "../shell/form-saver.js";
 import { ChangedElsewhere, clashReason } from "../shell/newer-version.js";
 import { openInStudio } from "./edit-in-studio.js";
 import {
+  alertLabel,
   amountShown,
   amountText,
   catchesEverything,
@@ -35,17 +38,15 @@ import {
   readDrafts,
   readSample,
   lineSample,
-  missingAnimation,
   sampleAmount,
-  secondsWords,
   tryChipText,
   unitWords,
   type VariationDraft,
 } from "./alerts-format.js";
-import { alertLabel, animationById } from "./alerts-list.js";
 import type { AlertsData, AlertsMemory, AlertsReady } from "./alerts-view.js";
 
 const AUTOSAVE_MS = 600;
+const NO_LOOKS: readonly LookSummary[] = [];
 
 const navigate = (hash: string): void => {
   location.hash = hash;
@@ -57,11 +58,8 @@ const draftsOf = (alert: Alert): VariationDraft[] =>
     key: nextKey++,
     min: amountText(v.min),
     max: v.max === null ? null : amountText(v.max),
-    animation: v.animation,
     number: v.number,
   }));
-
-const NO_LOOKS: readonly LookSummary[] = [];
 
 /** UX-066's menu order (mock-up alerts-variations): Cheer and Gift subs first, then the others with amounts. */
 const MENU_ORDER: readonly string[] = ["cheer", "gift", "resub", "subscription", "donation", "membership", "shop-order", "chat-gift", "commission"];
@@ -108,26 +106,16 @@ export function AlertVariations({ id, alerts, memory }: { id: string; alerts: Al
 
   if (failed || !alert || !data) {
     return (
-      <section className="alerts-page" aria-label="Variations">
+      <section className="alerts-page" aria-label="Sizes">
         {failed ? (
           <>
-            <PageHeader title="Variations" crumbs={studioCrumbs("alerts", { label: "Variations" })} />
-            <Banner
-              tone="warn"
-              title="This alert's variations could not be loaded"
-              text={failed}
-              asWritten
-              actions={
-                <a className="btn sm" href="#alerts">
-                  Back to Alerts
-                </a>
-              }
-            />
+            <PageHeader title="Sizes" crumbs={studioCrumbs("alerts", { label: "Sizes" })} />
+            <Banner tone="warn" title="This alert's sizes could not be loaded" text={failed} asWritten />
           </>
         ) : (
           <div className="empty">
             <span className="spinner" aria-hidden="true" />
-            <p>Loading the variations…</p>
+            <p>Loading the sizes…</p>
           </div>
         )}
       </section>
@@ -150,7 +138,9 @@ function VariationsForm({
   const bridge = useBridge();
   const toaster = useToaster();
   const looks = useTopic("alertLooks.state");
-  const allLooks = useTopic("widgetLooks.state")?.looks ?? NO_LOOKS;
+  const html = useTopic("widgetLooks.state")?.looks ?? NO_LOOKS;
+  const theme = looks?.theme ?? null;
+  const themed = useThemeAlerts(theme?.id ?? null);
   const uid = useId();
   const titleId = `alerts-var-title-${uid}`;
   const { catalogue } = data;
@@ -160,8 +150,6 @@ function VariationsForm({
   const basis = info?.variationBy ?? null;
 
   const [drafts, setDraftsState] = useState<VariationDraft[]>(() => draftsOf(initial));
-  const [doneBusy, setDoneBusy] = useState(false);
-  const [picking, setPicking] = useState<number | null>(null);
   /** The amount box being typed in, which shows its amount as typed; the others show separators (UX-066). */
   const [typing, setTyping] = useState<string | null>(null);
   const [tryText, setTryTextState] = useState(
@@ -172,11 +160,13 @@ function VariationsForm({
   const [tryAnswer, setTryAnswer] = useState<string | null>(null);
   const [focusAfter, setFocusAfter] = useState<{ key: number; part: "grip" | "min" } | "add" | null>(null);
 
+  const root = useRef<HTMLElement>(null);
   const draftsRef = useRef(drafts);
   draftsRef.current = drafts;
   /** The alert is the one it was opened as, or saved as last: what a save is made from. */
   const { saver } = useFormSaver<Alert>(bridge, {
     delayMs: AUTOSAVE_MS,
+    typing: () => typingIn(root.current),
     opened: initial,
     clash: clashReason("alert"),
     stamp: (a) => a.updated,
@@ -197,7 +187,6 @@ function VariationsForm({
             key: shown[i]?.key ?? nextKey++,
             min: shown[i] && readAmount(shown[i].min) === v.min ? shown[i].min : amountText(v.min),
             max: v.max === null ? null : shown[i]?.max && readAmount(shown[i].max) === v.max ? shown[i].max : amountText(v.max),
-            animation: v.animation,
             number: v.number,
           })),
         );
@@ -259,7 +248,7 @@ function VariationsForm({
 
   // Leaving saves what is waiting, and asks only when that can't be done.
   useLeaveGuard({
-    name: () => `the ${label} variations`,
+    name: () => `the ${label} sizes`,
     dirty: saver.dirty,
     quiet: true,
     save: async () => (await saver.save(false)) || saver.why,
@@ -267,36 +256,21 @@ function VariationsForm({
 
   useEffect(() => () => clearTimeout(tryTimer.current), []);
 
-  const crumbs = studioCrumbs("alerts", { label, href: `#alerts/${encodeURIComponent(id)}`, asWritten: true }, { label: "Variations" });
-
-  /** Done: what waits is saved, then back to the alert. Not saved: the note in red says why, and it stays. */
-  async function finish(): Promise<void> {
-    setDoneBusy(true);
-    const ok = await saver.save(true);
-    setDoneBusy(false);
-    if (ok) navigate(`#alerts/${encodeURIComponent(id)}`);
-  }
+  const crumbs = studioCrumbs("alerts", { label, href: `#alerts/${encodeURIComponent(id)}`, asWritten: true }, { label: "Sizes" });
 
   if (!basis || basis === "per-reward" || !info) {
     return (
       <section className="alerts-page" aria-labelledby={titleId}>
-        <PageHeader title="Variations" headingId={titleId} headingRef={titleEl} crumbs={crumbs} />
+        <PageHeader title="Sizes" headingId={titleId} headingRef={titleEl} crumbs={crumbs} />
         <Banner
           tone="info"
-          title={`${label} alerts have no variations`}
-          text={
-            basis === "per-reward"
-              ? "Each reward can have its own animation, set on the Channel rewards screen."
-              : `${label} alerts have no amount to choose by.`
-          }
+          title={`${label} alerts have no sizes`}
+          text={basis === "per-reward" ? "Each reward can have its own animation, set in Channel rewards." : `${label} alerts have no amount to choose by.`}
           asWritten
           actions={
-            <>
-              {basis === "per-reward" && (
-                <Button label="Open Channel rewards" size="sm" onClick={() => void openInStudio(bridge, "#rewards").catch(() => undefined)} />
-              )}
-              <a className="btn sm" href={`#alerts/${encodeURIComponent(id)}`}>{`Back to the ${label} alert`}</a>
-            </>
+            basis === "per-reward" && (
+              <Button label="Open Channel rewards" size="sm" onClick={() => void openInStudio(bridge, "#rewards").catch(() => undefined)} />
+            )
           }
         />
       </section>
@@ -318,7 +292,19 @@ function VariationsForm({
     );
   const here = menuRows.find((row) => row.id === id);
 
-  const mainOption = animationById(data, alert.animation);
+  /** What the theme on stream plays for the alert itself (null), or for one of its lines by the number that is its own. */
+  const playing = (number: number | null): { art: Pick<AlertArtProps, "animation" | "look">; words: string } => {
+    const mine = looks?.alerts.find((a) => a.id === id);
+    const look = artLook(html, number === null ? mine : mine?.variations.find((v) => v.number === number));
+    const its = themed.alerts?.find((a) => a.alert === id && a.variation === number);
+    return its && theme
+      ? {
+          art: { animation: { id: plays(its), set: builtInAnimation(plays(its))?.set ?? null, forAlert: alert.type }, look },
+          words: playsLine(its, theme.name),
+        }
+      : { art: { animation: null }, words: "" };
+  };
+  const mainPlays = playing(null);
   const parsed = readDrafts(drafts);
   const tryAmount = readAmount(tryText);
   const overlap =
@@ -352,8 +338,8 @@ function VariationsForm({
   };
   const add = (): void => {
     const read = readDrafts(drafts);
-    const v = newVariation(read.ok ? read.variations : [], alert.animation);
-    const draft: VariationDraft = { key: nextKey++, min: amountText(v.min), max: v.max === null ? null : amountText(v.max), animation: v.animation };
+    const v = newVariation(read.ok ? read.variations : []);
+    const draft: VariationDraft = { key: nextKey++, min: amountText(v.min), max: v.max === null ? null : amountText(v.max) };
     changed([...drafts, draft], true);
     setFocusAfter({ key: draft.key, part: "min" });
   };
@@ -392,7 +378,8 @@ function VariationsForm({
 
   const lines: ReactNode = drafts.map((d, i) => {
     const n = i + 1;
-    const option = animationById(data, d.animation);
+    // A line has a number of its own from when it is first saved.
+    const its = d.number === undefined ? null : playing(d.number);
     const min = readAmount(d.min) ?? 0;
     const orMore = d.max === null;
     return (
@@ -450,24 +437,15 @@ function VariationsForm({
             </>
           )}
         </div>
-        <AlertArt animation={option} alert={alert.type} icon={option?.forAlert === null ? "sparkle" : info.icon} />
+        <AlertArt animation={null} {...its?.art} alert={alert.type} icon={info.icon} />
         <div className="grow">
-          <div className="t">{option?.name ?? missingAnimation(d.animation).name}</div>
-          <div className="s">
-            {option ? [secondsWords(option.durationMs), option.sound?.name].filter(Boolean).join(" · ") : missingAnimation(d.animation).facts}
-          </div>
+          <div className="s">{its?.words}</div>
         </div>
-        {looks && (
-          <VariationLook
-            state={looks}
-            looks={allLooks}
-            alert={{ id, type: alert.type }}
-            line={{ n, number: d.number }}
-            disabled={!alert.editable}
-            before={() => saver.save(true)}
-          />
+        {theme && d.number !== undefined && (
+          <a className="btn ghost sm" href={themeTabRoute(theme.id, "alerts", themePickKey(id, d.number))} aria-label={`How line ${n} looks in ${theme.name}`}>
+            Look <Icon name="right" size="sm" />
+          </a>
         )}
-        <Button label="Change" variant="ghost" size="sm" aria-label={`Change line ${n}'s animation`} onClick={() => setPicking(i)} />
         <Button label="Test" variant="ghost" size="sm" aria-label={`Test line ${n}`} onClick={() => void test(i)} />
         <Button label={`Remove line ${n}`} icon="trash" iconOnly variant="ghost" size="sm" title="Remove" onClick={() => remove(i)} />
       </li>
@@ -475,37 +453,42 @@ function VariationsForm({
   });
 
   return (
-    <section className="cmd-editor alerts-variations" aria-labelledby={titleId}>
+    <section ref={root} className="cmd-editor alerts-variations" aria-labelledby={titleId} onBlur={saver.soon}>
       <div className="cmd-ed-body">
         <PageHeader
-          title="Variations"
+          title="Sizes"
           headingId={titleId}
           headingRef={titleEl}
           crumbs={crumbs}
-          lead="Give bigger moments a bigger animation."
+          lead="Give bigger moments an alert of their own. The amounts are the same in every theme; how each looks is the theme's."
           actions={
-            menuRows.length > 1 ? (
-              <MenuButton
-                label="Alert"
-                align="right"
-                heading="Alerts that can have variations"
-                trigger={
-                  <button className="btn" type="button">
-                    <Icon name={info.icon} size="sm" />
-                    <span>{`Alert: ${here ? rowLabel(here) : alertLabel(alert, info)}${drafts.length > 0 ? ` (${drafts.length})` : ""}`}</span>
-                    <Icon name="down" size="sm" />
-                  </button>
-                }
-                items={() =>
-                  menuRows.map((row) => ({
-                    label: rowLabel(row),
-                    checked: row.id === id,
-                    hint: countWords(row.id === id ? drafts.length : row.variations.count),
-                    onSelect: () => navigate(`#alerts/${encodeURIComponent(row.id)}/variations`),
-                  }))
-                }
-              />
-            ) : undefined
+            <>
+              <span className={saveState === "failed" ? "small alerts-saved bad" : "small alerts-saved"} role="status">
+                {saveState === "failed" ? "Not saved: see the note in red" : saveState === "pending" || saveState === "saving" ? "Saving…" : "Saved as you go"}
+              </span>
+              {menuRows.length > 1 && (
+                <MenuButton
+                  label="Alert"
+                  align="right"
+                  heading="Alerts that can have sizes"
+                  trigger={
+                    <button className="btn" type="button">
+                      <Icon name={info.icon} size="sm" />
+                      <span>{`Alert: ${here ? rowLabel(here) : alertLabel(alert, info)}${drafts.length > 0 ? ` (${drafts.length})` : ""}`}</span>
+                      <Icon name="down" size="sm" />
+                    </button>
+                  }
+                  items={() =>
+                    menuRows.map((row) => ({
+                      label: rowLabel(row),
+                      checked: row.id === id,
+                      hint: countWords(row.id === id ? drafts.length : row.variations.count),
+                      onSelect: () => navigate(`#alerts/${encodeURIComponent(row.id)}/variations`),
+                    }))
+                  }
+                />
+              )}
+            </>
           }
         />
         <Banner
@@ -518,7 +501,7 @@ function VariationsForm({
           <Banner
             tone="warn"
             title="Changed in the rule editor"
-            text="This alert was changed in the rule editor in a way this screen cannot show, so its variations cannot be changed here."
+            text="This alert was changed in the rule editor in a way this screen cannot show, so its sizes cannot be changed here."
             className="alerts-banner"
           />
         )}
@@ -527,7 +510,7 @@ function VariationsForm({
           {problem && <p className="error">{problem}</p>}
         </div>
         <fieldset className="alerts-form" disabled={!alert.editable}>
-          <legend className="sr-only">{`${label} variations`}</legend>
+          <legend className="sr-only">{`${label} sizes`}</legend>
           <div className="panel">
             <ul className="list" ref={listEl}>
               {lines}
@@ -538,10 +521,10 @@ function VariationsForm({
                   </span>
                   <span className="n" />
                   <div className="small muted alerts-var-range">Anything else</div>
-                  <AlertArt animation={mainOption} alert={alert.type} icon={info.icon} faded />
+                  <AlertArt {...mainPlays.art} alert={alert.type} icon={info.icon} faded />
                   <div className="grow">
                     <div className="t muted">{`The main ${label} alert`}</div>
-                    <div className="s">{mainOption?.name ?? missingAnimation(alert.animation).name}</div>
+                    <div className="s">{mainPlays.words}</div>
                   </div>
                   <a className="btn ghost sm" href={`#alerts/${encodeURIComponent(id)}`} aria-label={`Edit the main ${label} alert`}>
                     Edit
@@ -551,7 +534,7 @@ function VariationsForm({
             </ul>
           </div>
           <div className="row alerts-var-foot">
-            <Button ref={addButton} label="Add a variation" icon="plus" size="sm" disabled={drafts.length >= catalogue.limits.maxVariations} onClick={add} />
+            <Button ref={addButton} label="Add a size" icon="plus" size="sm" disabled={drafts.length >= catalogue.limits.maxVariations} onClick={add} />
             <span className="spacer" />
             <label className="small muted" htmlFor={`${uid}-try`}>
               Try an amount
@@ -589,25 +572,9 @@ function VariationsForm({
           </p>
         )}
         <p className="small dim alerts-note">
-          Variations can also be split by sub tier (Subscription) and by money (Donation, Membership, Shop order and Commission, in your currency).
+          Sizes can also go by sub tier (Subscription) and by money (Donation, Membership, Shop order and Commission, in your currency).
         </p>
       </div>
-      <EditorFooter
-        status={
-          saveState === "pending" || saveState === "saving" ? "Saving…" : saveState === "failed" ? "Not saved: see the note in red above" : "All changes saved"
-        }
-        tone={saveState === "failed" ? "bad" : saveState === "pending" || saveState === "saving" ? "quiet" : "saved"}
-        primary={<Button label="Done" variant="primary" busy={doneBusy} onClick={() => void finish()} />}
-      />
-      {picking !== null && drafts[picking] && (
-        <AnimationPicker
-          catalogue={catalogue}
-          type={alert.type}
-          current={drafts[picking].animation}
-          onClose={() => setPicking(null)}
-          onPick={(next) => update(picking, { animation: next }, true)}
-        />
-      )}
     </section>
   );
 }

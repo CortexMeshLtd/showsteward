@@ -9,6 +9,16 @@ body {
   background: transparent;
 }
 
+/*
+ * How far a wheel has turned changes on every frame. Not handed down by itself, so the built-in wheel is worked out again
+ * only as far as what turns (themes/turning-wheel.ts), however many slices it has. HTML of a streamer's own is a page of its
+ * own, where every part of it has the value.
+ */
+@property --turn {
+  syntax: "*";
+  inherits: false;
+}
+
 #player {
   position: fixed;
   inset: 0;
@@ -68,7 +78,7 @@ body {
 }
 
 /*
- * What is in a list, rolls or slides in is in both, at other places: a fade would show it twice, so these change over at
+ * What is in a list, rolls, turns or slides in is in both, at other places: a fade would show it twice, so these change over at
  * once. Not to be seen at all, as the built-in one's own animations would bring it back.
  */
 :is(
@@ -83,7 +93,9 @@ body {
     [data-type="event-list"],
     [data-type="leaderboard"],
     [data-type="stream-tops"],
-    [data-type="end-credits"]
+    [data-type="end-credits"],
+    [data-type="wheel"],
+    [data-type="emote-wall"]
   )
   > .ss-look,
 :is(
@@ -98,7 +110,9 @@ body {
     [data-type="event-list"],
     [data-type="leaderboard"],
     [data-type="stream-tops"],
-    [data-type="end-credits"]
+    [data-type="end-credits"],
+    [data-type="wheel"],
+    [data-type="emote-wall"]
   ):has(> .ss-look)
   > :not(.ss-look) {
   transition: none;
@@ -116,7 +130,9 @@ body {
     [data-type="event-list"],
     [data-type="leaderboard"],
     [data-type="stream-tops"],
-    [data-type="end-credits"]
+    [data-type="end-credits"],
+    [data-type="wheel"],
+    [data-type="emote-wall"]
   )[data-own-look]
   > :not(.ss-look) {
   visibility: hidden;
@@ -297,59 +313,20 @@ body {
   box-sizing: border-box;
 }
 
-.ss-anim__text {
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-}
-
-.ss-anim__words {
-  min-width: 0;
-}
-
-.ss-anim__words--shrink {
-  white-space: nowrap;
-}
-
-.ss-anim__words--ellipsis {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Wraps, then ends the last allowed line (-webkit-line-clamp, set per layer) with an ellipsis. */
-.ss-anim__words--wrap {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  overflow: hidden;
-}
-
-.ss-anim__icon {
-  flex: none;
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.ss-anim__line {
+/* Where an effect or a video of an animation is on its stage, when that isn't in its own HTML. */
+.ss-anim__tag {
   position: absolute;
-  left: 0;
-  right: 0;
 }
 
-.ss-anim__media,
-.ss-anim__canvas {
-  position: absolute;
-  inset: 0;
+.ss-anim__tag > video {
+  display: block;
   width: 100%;
   height: 100%;
 }
 
 /* ---------- What the theme's HTML draws over a stage of animations (O-05, O-06, O-14, O-30) ---------- */
 /* The name tag's corner, with 46px round it for a glow. */
-.ss-anim-tag {
+.ss-tag-box {
   position: absolute;
   bottom: calc(5% - 46px);
   left: calc(2.5% - 46px);
@@ -358,7 +335,9 @@ body {
   pointer-events: none;
 }
 
+.ss-anim-tag,
 .ss-sound-alert,
+.ss-replay-box,
 .ss-replay {
   position: absolute;
   inset: 0;
@@ -417,157 +396,21 @@ body {
   transition: opacity 250ms ease;
 }
 
-/* The Studio's preview of it: that box and nothing round it. */
+/* The streamer's own HTML for a name tag or a replay is over the theme's, in the same box (decision 96). */
+[data-own-look] > :is(.ss-anim-tag, .ss-replay) {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* The Studio's preview of a small alert or a tag: that box and nothing round it. */
+.ss-tag-alone > .ss-tag-box,
 .ss-sound-alone > .ss-sound-look {
   inset: 0;
   width: 100%;
   height: 100%;
 }
 
-/* ---------- The emote wall (O-12) ----------
-   Decision record 38. The burst of a combo is the theme's HTML (themes/classic/emote-combo.ts), over the
-   emotes that float up. */
-
-/* Each emote's holder is as tall as the wall and starts just below it, so moving it
-   up by its own height carries the emote (at the holder's top) from the bottom edge to the top. */
-.ss-ewall {
+/* The emotes come up from just below their box. */
+.ss-widget[data-type="emote-wall"] {
   overflow: hidden;
-  pointer-events: none;
-  font-family: var(--ss-font);
-}
-
-.ss-ewall__field {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-}
-
-.ss-ewall > .ss-drawn {
-  z-index: 1;
-}
-
-.ss-ewall__emote {
-  position: absolute;
-  top: 100%;
-  width: var(--ss-ewall-size, 72px);
-  height: 100%;
-  animation: ss-ewall-rise var(--ss-ewall-ms, 5000ms) linear forwards;
-}
-
-@keyframes ss-ewall-rise {
-  0% {
-    opacity: 0;
-    transform: translate(0, 0);
-  }
-  8% {
-    opacity: 1;
-  }
-  78% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--ss-ewall-drift, 0px), -100%);
-  }
-}
-
-.ss-ewall__pic {
-  display: block;
-  width: var(--ss-ewall-size, 72px);
-  height: var(--ss-ewall-size, 72px);
-  object-fit: contain;
-  transition:
-    opacity 500ms ease-in,
-    scale 500ms ease-in;
-}
-
-/* A combo's copies shrink away into the burst. */
-.ss-ewall__emote.is-gathering .ss-ewall__pic {
-  opacity: 0;
-  scale: 0.4;
-}
-
-/* An emote whose picture will not load: a tile with its name. An emoji is drawn as text. */
-.ss-ewall__tile,
-.ss-ewall__emoji {
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  text-align: center;
-  line-height: 1;
-}
-
-.ss-ewall__tile {
-  box-sizing: border-box;
-  padding: 6%;
-  border-radius: 24%;
-  background: linear-gradient(135deg, var(--tile, var(--ss-accent)), color-mix(in srgb, var(--tile, var(--ss-accent)) 55%, #000));
-  color: #ffffff;
-  font-size: calc(var(--ss-ewall-size, 72px) * 0.28);
-  font-weight: 800;
-  overflow-wrap: anywhere;
-}
-
-.ss-ewall__emoji {
-  font-size: calc(var(--ss-ewall-size, 72px) * 0.85);
-}
-
-/* ---------- Wheel (O-25, decision record 58) ----------
-   Only the wheel that turns: it goes into the theme's HTML at its slot, and what is round it, its colours and its text size
-   are the theme's (themes/classic/wheel.ts). The turn comes from widgets/wheel.ts (--ss-wheel-turn) on each frame while it
-   spins; the slices are its conic gradient (--ss-wheel-slices). */
-.ss-wheel__face {
-  position: absolute;
-  inset: 0;
-  box-sizing: border-box;
-  border-radius: 50%;
-  overflow: hidden;
-  background: conic-gradient(var(--ss-wheel-slices));
-  transform: rotate(var(--ss-wheel-turn, 0deg));
-}
-
-/* One choice's words, from near the hub out to the rim, along the middle of its slice. */
-.ss-wheel__label {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  box-sizing: border-box;
-  width: 47%;
-  padding: 0 1.6em 0 5em;
-  transform-origin: 0 0;
-  transform: rotate(var(--ss-wheel-at)) translateY(-50%);
-  text-align: right;
-  font-weight: 700;
-  color: var(--wheel-on-between);
-}
-
-.ss-wheel__label[data-tone="0"] {
-  color: var(--wheel-on-first);
-}
-
-.ss-wheel__label[data-tone="1"] {
-  color: var(--wheel-on-second);
-}
-
-.ss-wheel__label[data-tone="2"] {
-  color: var(--wheel-on-third);
-}
-
-.ss-wheel__words {
-  display: block;
-  font-size: 1.15em;
-  line-height: 1.15;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* A few choices: bigger words, up to two lines, then "…". The card under the wheel has all of it. */
-.ss-wheel__face[data-few] .ss-wheel__words {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  font-size: 1.5em;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }

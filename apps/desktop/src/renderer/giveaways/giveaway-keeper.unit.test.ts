@@ -59,6 +59,20 @@ describe("the giveaway's keeper", () => {
     expect(keeper.dirty()).toBe(false);
   });
 
+  it("waits with half-typed words until their box is left, however long that takes (decision 94)", async () => {
+    keeper = createGiveawayKeeper(ELDEN, true, { send: (base, g) => core.send(base, g), changed: () => undefined, typing: () => true });
+    keeper.change((g) => ({ ...g, prize: "Elden R" }), { key: "prize", typing: true });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(core.sends).toHaveLength(0);
+    expect(keeper.dirty()).toBe(true);
+    keeper.left();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(core.saved?.prize).toBe("Elden R");
+    keeper.left();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(core.sends).toHaveLength(1);
+  });
+
   it("keeps a mod's change and the streamer's both, and says it was changed elsewhere", async () => {
     core.elsewhere((g) => ({ ...g, winners: { ...g.winners, count: 3 } }));
     keeper.change((g) => ({ ...g, pin: true }));

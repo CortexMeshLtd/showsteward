@@ -380,7 +380,7 @@ export function v1PartWords(preview: Pick<SettingsImportPreview, "rows"> | null,
       warn: null,
       after: null,
     },
-    alerts: "The alerts you had on, with ShowSteward's own animations and sounds. Switch to the theme and its set in one go.",
+    alerts: "The alerts you had on, with ShowSteward's own animations and sounds. Switch to the theme and they come with it.",
     messages: "Become timed messages, posted as often as V1 posted them.",
     places: `Which scenes showed V1's events, commands, chat and music, and where. ShowSteward's widgets go in the same places.${
       obsConnected ? "" : " OBS isn't connected yet: you can connect it at the Places step."
@@ -438,26 +438,26 @@ export function v1AlertsRow(alerts: readonly Pick<SettingsImportPreview["alerts"
   return { count, name: `${count} ${count === 1 ? "alert" : "alerts"}`, theirs: said.charAt(0).toUpperCase() + said.slice(1) };
 }
 
-/** W-24 from V1: the animation and sound an alert gets in the set copied from `from`, named as the copy names them ("Intermission · Follow"). */
-export function v1SetRow(setName: string, from: string, target: AnyAlertKey | undefined): { animation: string | null; sound: string | null } {
+/** W-24 from V1: the animation and sound an alert gets in the theme made from `from`, named as the copy names them ("Intermission · Follow"). */
+export function v1ThemeRow(themeName: string, from: string, target: AnyAlertKey | undefined): { animation: string | null; sound: string | null } {
   const built = target ? setAnimationFor(from, target) : undefined;
   if (!built) return { animation: null, sound: null };
   const label = built.name.includes("·") ? built.name.slice(built.name.indexOf("·") + 1).trim() : built.name;
   const sound = built.sound ? (BUILT_IN_SOUNDS.find((s) => s.id === built.sound)?.name ?? null) : null;
-  return { animation: `${setName.trim() || "Intermission"} · ${label}`, sound };
+  return { animation: `${themeName.trim() || "Intermission"} · ${label}`, sound };
 }
 
-/** W-24's "Copied from": the built-in sets, Marquee first with why. */
-export const V1_SET_CHOICES: readonly { id: string; label: string }[] = ALERT_SETS.map((s) => ({
+/** W-24's "Copied from": the built-in themes, Marquee first with why. */
+export const V1_THEME_CHOICES: readonly { id: string; label: string }[] = ALERT_SETS.map((s) => ({
   id: s.id,
   label: s.id === "marquee" ? `${s.name}: pink and blue, like V1` : s.name,
 }));
 
-/** Why W-24's set name can't be used ("You have a set called Party already."); null when it can. */
-export function setNameProblem(name: string, taken: readonly string[]): string | null {
+/** Why W-24's theme name can't be used ("You have a theme called Party already."); null when it can. */
+export function themeNameProblem(name: string, taken: readonly string[]): string | null {
   const trimmed = name.trim();
-  if (!trimmed) return "Give the set a name.";
-  if (taken.some((t) => t.trim().toLowerCase() === trimmed.toLowerCase())) return `You have a set called ${trimmed} already. Choose another name.`;
+  if (!trimmed) return "Give the theme a name.";
+  if (taken.some((t) => t.trim().toLowerCase() === trimmed.toLowerCase())) return `You have a theme called ${trimmed} already. Choose another name.`;
   return null;
 }
 

@@ -1,6 +1,6 @@
 /**
  * Command pack files across two computers (two temp folders, each with its own media library, animation library,
- * rule store and commands): Export a pack, then Import a pack file in two steps. Commands already there are skipped
+ * rule store and commands): Share as a pack, then Import a pack file in two steps. Commands already there are skipped
  * and nothing of theirs is overwritten; web requests and program steps arrive held, with nothing of the sender's
  * computer; files and animations register as used. A file from a newer ShowSteward, and malformed or hostile files,
  * are refused with the reason and nothing changes; a step the receiver can't use takes everything away again.
@@ -169,16 +169,14 @@ async function computer(name: string) {
 
 const raid = (logo: string, horn: string): AnimationDocumentInput => ({
   format: "showsteward-animation",
-  version: 2,
+  version: 3,
   id: "raid-stampede",
   name: "Raid stampede",
   stage: { width: 1920, height: 1080 },
   durationMs: 8000,
-  layers: [
-    { type: "text", id: "title", name: "Title", width: 600, height: 120, text: "{user} is here", font: { face: { kind: "system", family: "Bangers" } } },
-    { type: "image", id: "logo", name: "Logo", width: 200, height: 100, asset: logo },
-    { type: "sound", id: "horn", name: "Horn", asset: horn },
-  ],
+  kind: "html" as const,
+  html: `<p class="title">{user} is here</p>\n<img src="${logo}" alt="">\n<ss-sound asset="${horn}"></ss-sound>`,
+  css: '.title { font-family: "Bangers"; }',
 });
 
 const act = (action: string, params: Record<string, unknown>): ActionNode => ({ type: "action", action, params });
@@ -513,16 +511,12 @@ describe("command pack files", () => {
 
   it("refuses to export a built-in, to a file of another kind, or with no name, writing nothing", async () => {
     const { pc } = await sender();
-    const builtIn = pc.commands.listCommands().find((c) => c.builtIn);
+    const builtIn = pc.commands.listCommands().find((c) => c.builtIn)!;
     const out = path.join(dir, "out");
     await mkdir(out, { recursive: true });
-    if (builtIn) {
-      expect(
-        await pc.h["commandPacks.export"]({ ids: [builtIn.id], name: "x", madeBy: "", note: "", path: path.join(out, "x.showsteward-pack") }),
-      ).toMatchObject({
-        saved: false,
-      });
-    }
+    expect(await pc.h["commandPacks.export"]({ ids: [builtIn.id], name: "x", madeBy: "", note: "", path: path.join(out, "x.showsteward-pack") })).toMatchObject(
+      { saved: false },
+    );
     expect(await pc.h["commandPacks.export"]({ ids: [pc.byName("gg")!.id], name: "x", madeBy: "", note: "", path: path.join(out, "x.zip") })).toMatchObject({
       saved: false,
     });
@@ -620,7 +614,7 @@ describe("command pack files", () => {
     if (!inspection.ok) throw new Error(inspection.reason);
     const prepare = to.assets.prepare.bind(to.assets);
     vi.spyOn(to.assets, "prepare").mockImplementationOnce(async (...args) => {
-      await to.library.save({ ...raid("x", "y"), layers: [] });
+      await to.library.save({ ...raid("x", "y"), html: "", css: "" });
       return prepare(...args);
     });
     const save = to.commands.saveCommand.bind(to.commands);
@@ -631,7 +625,7 @@ describe("command pack files", () => {
     });
     expect(await to.h["commandPacks.apply"]({ importId: inspection.importId })).toEqual({ added: false, reason: "Cancelled. Nothing was added." });
     expect((await to.mine()).animations).toEqual(["raid-stampede"]);
-    expect(to.library.get("raid-stampede").layers).toEqual([]);
+    expect(to.library.get("raid-stampede")).toMatchObject({ html: "" });
   });
 
   it("an import cut short by a crash at any step is taken away at the next start, except what the streamer has changed or used since", async () => {

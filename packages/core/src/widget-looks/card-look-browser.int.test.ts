@@ -6,6 +6,7 @@
  */
 import { GIVEAWAY_DRAW_MS, isLookCardType, LOOK_MADE_UP, LOOK_TYPES, type LookCardType, type LookStepId, type MadeUpAt } from "@showsteward/protocol";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { until } from "../ports/testing.js";
 import { builtInLook, emptyLook } from "./built-in.js";
 import { chatServer, HASH, png, type ChatPage, type ChatServer } from "./testing/chat-page.js";
 import { HOSTILE_NAMES } from "./testing/hostile.js";
@@ -22,6 +23,12 @@ beforeEach(async () => {
   server.pictures.clear();
   c = await server.open();
 });
+
+/** Another page, whose clock the test may stop. */
+const withClock = async (): Promise<void> => {
+  await c.page.context().close();
+  c = await server.open({ clock: true });
+};
 
 const TYPES = LOOK_TYPES.filter(isLookCardType);
 /** Each in the box it is given when it is added, in two rows on the canvas. */
@@ -70,7 +77,7 @@ describe("the looks of cards that come and go, in a real browser", () => {
       put(type, stage(type, name));
       await c.until("shown", "card");
       // Its comings and goings and its bars have settled.
-      await c.page.waitForTimeout(700);
+      await c.still("card");
       const drawn = await inLook<{ words: string; card: number[]; room: number[]; more: number }>(`(() => {
         const { top, left, right, bottom } = document.querySelector(".card").getBoundingClientRect();
         return {
@@ -164,69 +171,75 @@ describe("the looks of cards that come and go, in a real browser", () => {
     }
     expect(new Set(ofFrames())).toEqual(new Set(["/overlay/look.js"]));
     expect(await c.page.evaluate('"__ran" in window')).toBe(false);
-  }, 40_000);
+  });
 
   const WINNER = "TheOneWhoWon";
-  const draw = (over: Record<string, unknown> = {}) => ({
+  const NAMES = ["Ann1", "Bob2", "Cat3", "Dan4", "Eve5", WINNER];
+  const draw = (startedAt: number, over: Record<string, unknown> = {}) => ({
     giveaway: {
-      ...{ id: "g", phase: "drawing", prize: "A key", count: 9, winner: WINNER, startedAt: Date.now() + 300, onWheel: false, test: false },
-      shuffle: ["Ann1", "Bob2", "Cat3", "Dan4", "Eve5", WINNER],
+      ...{ id: "g", phase: "drawing", prize: "A key", count: 9, winner: WINNER, startedAt, onWheel: false, test: false },
+      shuffle: NAMES,
       ...over,
     },
   });
   /** The theme's own card, which is in a shadow root on the overlay page itself. */
   const THEMES_BODY = 'document.querySelector(".ss-drawn").shadowRoot.querySelector("body")';
-  /** When each name was first anywhere in the look, and first on the built-in card under it. */
-  const watch = (where: string) => `(() => {
-    const first = (window.first = {});
-    const look = () => {
-      if (window.first !== first) return;
-      const now = ${where};
-      for (const name of ["Ann1", "Bob2", "Cat3", "Dan4", "Eve5", "${WINNER}"]) if (!(name in first) && now.includes(name)) first[name] = Date.now();
-      requestAnimationFrame(look);
-    };
-    look();
-  })()`;
+  /** The names that are anywhere in the look now, and those on the built-in card under it. */
+  const namesNow = async (): Promise<{ look: string[]; builtIn: string[] }> => {
+    const [look, builtIn] = await Promise.all([inLook<string>("document.documentElement.outerHTML"), c.page.evaluate<string>(`${THEMES_BODY}.innerHTML`)]);
+    const among = (html: string) => NAMES.filter((name) => html.includes(name));
+    return { look: among(look), builtIn: among(builtIn) };
+  };
 
   it("never has a name of the draw anywhere in it before the built-in card shows it, says who won only once it has landed, and has nothing of a draw that is on the Wheel", async () => {
     const { html, css } = builtInLook("giveaway-card");
     // Every value there is, so a name that came early in any of them would be seen. Dan4 does, being in the look itself: the control.
     server.give("card", `${html}<p>Dan4 {name} {before} {after} {heading} {status} {label} {how} {who}</p>`, css, "giveaway-card");
+    await withClock();
     put("giveaway-card", { giveaway: { id: "g", phase: "closed", prize: "A key", count: 9, test: false } });
     await c.until("shown", "card");
-    await inLook(watch("document.documentElement.outerHTML"));
-    await c.page.evaluate(watch(`${THEMES_BODY}.innerHTML`));
-    await c.page.waitForTimeout(200);
-    const started = Date.now();
-    put("giveaway-card", draw());
+    const from = (await c.hold()) + 300;
+    const shown = new Set<string>();
+    const early = new Set<string>();
+    const note = async (): Promise<void> => {
+      const now = await namesNow();
+      now.builtIn.forEach((name) => shown.add(name));
+      now.look.filter((name) => !shown.has(name)).forEach((name) => early.add(name));
+    };
+    await note();
+    put("giveaway-card", draw(from));
     const isLanded = async (): Promise<boolean> => (await inLook<string>("document.body.className")).includes("landed");
-    while (!(await isLanded())) {
-      expect(Date.now() - started).toBeLessThan(8_000);
-      await c.page.waitForTimeout(20);
+    let passed = -300;
+    for (; !(await isLanded()); passed += 20) {
+      expect(passed).toBeLessThan(GIVEAWAY_DRAW_MS);
+      await c.pass(20);
+      await note();
     }
-    expect(Date.now() - started).toBeGreaterThanOrEqual(GIVEAWAY_DRAW_MS);
-    const [look, builtIn] = await Promise.all([inLook<Record<string, number>>("window.first"), c.page.evaluate<Record<string, number>>("window.first")]);
-    expect(Object.keys(builtIn)).toHaveLength(6);
-    // Both draw in the same frame, but don't look at the clock in the same moment of it.
-    const early = Object.keys(builtIn).filter((name) => look[name]! < builtIn[name]! - 40);
-    expect(early).toEqual(["Dan4"]);
+    expect(passed).toBeGreaterThanOrEqual(GIVEAWAY_DRAW_MS);
+    expect([...shown].sort()).toEqual([...NAMES].sort());
+    expect([...early]).toEqual(["Dan4"]);
 
     // The names on the Wheel: the card steps aside, and so does what it knows.
     put("giveaway-card", { giveaway: { id: "g2", phase: "closed", prize: "A key", count: 9, test: false } });
-    await expect.poll(() => inLook<string>("document.documentElement.outerHTML")).not.toContain(WINNER);
-    await inLook(watch("document.documentElement.outerHTML"));
-    put("giveaway-card", draw({ id: "g2", onWheel: true }));
-    await expect.poll(() => inLook("document.body.className")).toMatch(/on-wheel/);
-    await c.page.waitForTimeout(1_000);
-    expect(Object.keys(await inLook<object>("window.first"))).toEqual(["Dan4"]);
-  }, 30_000);
+    await c.sees(async () => expect((await namesNow()).look).toEqual(["Dan4"]));
+    put("giveaway-card", draw(await c.page.evaluate<number>("Date.now()"), { id: "g2", onWheel: true }));
+    await c.sees(async () => expect(await inLook("document.body.className")).toMatch(/on-wheel/));
+    for (let i = 0; i < 20; i++) {
+      await c.pass(50);
+      expect((await namesNow()).look).toEqual(["Dan4"]);
+    }
+  });
 
   it("lets the built-in card take over half-way through a draw, and gives it back, with one card on show in every frame and nothing started again", async () => {
     const { html, css } = builtInLook("giveaway-card");
     server.give("card", html, css, "giveaway-card");
+    await withClock();
     put("giveaway-card", { giveaway: { id: "g", phase: "closed", prize: "A key", count: 9, test: false } });
     await c.until("shown", "card");
-    await c.page.waitForTimeout(1_200);
+    const from = (await c.hold()) + 1_500;
+    // It has come in.
+    await c.pass(1_200);
+    await c.still("card");
     await c.page.evaluate(`(() => {
       const seen = (window.seen = new Set());
       window.came = 0;
@@ -237,29 +250,31 @@ describe("the looks of cards that come and go, in a real browser", () => {
         const frame = document.querySelector(".ss-look");
         const own = frame !== null && getComputedStyle(frame).opacity !== "0" && getComputedStyle(frame).display !== "none";
         seen.add([built && "built-in", own && "look"].filter(Boolean).join(" and "));
-        requestAnimationFrame(look);
+        window.__drawn(look);
       };
       look();
     })()`);
-    const drawing = draw();
+    const drawing = draw(from);
     put("giveaway-card", drawing);
-    await expect.poll(() => inLook("document.body.className")).toMatch(/drawing/);
-    await c.page.waitForTimeout(1_000);
+    await c.pass(1_300);
+    expect(await inLook("document.body.className")).toMatch(/drawing/);
     // It goes somewhere, which is one way for it to fail.
     await c.page.evaluate('document.querySelector("iframe.ss-look").src += "?again"');
-    await c.until("undrawn", "card");
+    await until(async () => expect(await c.page.locator("iframe.ss-look").count()).toBe(0));
     const builtIn = () => c.page.evaluate<string>(`${THEMES_BODY}.textContent`);
     expect(await builtIn()).toContain("Drawing a winner");
     put("giveaway-card", drawing, { turn: 1 });
-    await c.until("shown", "card");
+    await until(async () => expect(await c.page.locator("iframe.ss-look.is-shown").count()).toBe(1));
+    await c.caughtUp();
     const classes = await inLook<string>("document.body.className");
     expect(classes).toMatch(/drawing/);
     expect(classes).not.toMatch(/coming|landed/);
-    await expect.poll(() => inLook("document.body.className"), { timeout: 6_000 }).toMatch(/landed/);
+    await c.pass(GIVEAWAY_DRAW_MS);
+    expect(await inLook("document.body.className")).toMatch(/landed/);
     expect(await inLook("document.body.innerText")).toContain(WINNER);
     expect(await c.page.evaluate("[...window.seen].sort()")).toEqual(["built-in", "look"]);
     expect(await c.page.evaluate("window.came")).toBe(0);
-  }, 30_000);
+  });
 
   it("shows a highlighted message with its pictures as bytes, and leaves nothing of it once a mod has removed it", async () => {
     server.pictures.set("e.25", png(56));
@@ -269,22 +284,25 @@ describe("the looks of cards that come and go, in a real browser", () => {
       ...{ id: "m1", userId: "4242", name: "mossy_owl", badges: [], action: false },
       fragments: [{ text: "well played " }, { emote: "25", text: "Kappa" }],
     };
+    await withClock();
     put("chat-highlight", { message });
     await c.until("shown", "card");
     const images = () => inLook("[...document.images].map((i) => [i.alt, new URL(i.src).protocol])");
-    await expect.poll(images).toEqual([["Kappa", "blob:"]]);
+    await until(async () => expect(await images()).toEqual([["Kappa", "blob:"]]));
     expect(ofFrames()).toEqual(["/overlay/look.js"]);
+    // Its way out, and in, are only on the clock's say.
+    await c.hold();
     put("chat-highlight", { message: null });
-    await expect.poll(() => inLook("document.body.className"), { interval: 10 }).toMatch(/going/);
-    await expect.poll(() => inLook<string>("document.body.outerHTML")).not.toMatch(/mossy_owl|well played|Kappa|4242/);
-    await expect
-      .poll(() =>
-        c.page.evaluate<boolean>("(() => { const f = document.querySelector('iframe.ss-look'); return f.offsetHeight > 0 && f.matches('.is-shown'); })()"),
-      )
-      .toBe(false);
+    await c.caughtUp();
+    expect(await inLook("document.body.className")).toMatch(/going/);
+    await c.sees(async () => expect(await inLook<string>("document.body.outerHTML")).not.toMatch(/mossy_owl|well played|Kappa|4242/), 1_000);
+    expect(
+      await c.page.evaluate<boolean>("(() => { const f = document.querySelector('iframe.ss-look'); return f.offsetHeight > 0 && f.matches('.is-shown'); })()"),
+    ).toBe(false);
     // Another one comes in as a new card.
     put("chat-highlight", { message: { ...message, id: "m2", fragments: [{ text: "again" }] } });
-    await expect.poll(() => inLook("document.body.className"), { interval: 10 }).toMatch(/coming/);
+    await c.caughtUp();
+    expect(await inLook("document.body.className")).toMatch(/coming/);
     expect(await inLook("document.body.innerText")).toContain("again");
   });
 });

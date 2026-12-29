@@ -4,11 +4,11 @@
 import path from "node:path";
 import type { Rule } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import { createAnimationSets } from "../animation-sets/index.js";
 import { createAnimationsHandlers } from "../animations-ipc/index.js";
 import { IpcMethodError } from "../ipc/index.js";
 import { ANIMATION_ACTION_NAME } from "../overlay/index.js";
 import { silentLogger } from "../ports/index.js";
+import type { ThemeAlerts } from "../theme-alerts/index.js";
 import { createMemoryFileSystem, type MemoryFileSystem } from "../settings/index.js";
 import { AnimationLibraryError, createAnimationLibrary } from "./library.js";
 
@@ -51,20 +51,8 @@ async function setup(fs: MemoryFileSystem = createMemoryFileSystem()) {
   return { fs, library, tick: (ms: number) => (now += ms) };
 }
 
-/** The IPC handlers over a library, with no sets and nothing to move off a deleted animation. */
-const handlersFor = (library: ReturnType<typeof createAnimationLibrary>) =>
-  createAnimationsHandlers(
-    library,
-    createAnimationSets({
-      file: "/data/animation-sets.json",
-      fs: createMemoryFileSystem(),
-      library,
-      alerts: { forgetAnimation: () => Promise.resolve([]) },
-      rules: { list: () => [], update: () => Promise.reject(new Error("no")) },
-      clock: { now: () => new Date(0) },
-      logger: silentLogger,
-    }),
-  );
+/** The IPC handlers over a library, with nothing that plays them. */
+const handlersFor = (library: ReturnType<typeof createAnimationLibrary>) => createAnimationsHandlers(library, { folder: (folder) => folder } as ThemeAlerts);
 
 describe("animation library", () => {
   it("lists built-ins with what uses them, copies a built-in into Mine, and keeps the copy across a restart", async () => {
@@ -77,8 +65,6 @@ describe("animation library", () => {
       { kind: "command", name: "!hype" },
     ]);
     expect(list.animations.find((a) => a.id === "marquee-cheer")?.usedBy).toEqual([{ kind: "alert", name: "Follow alert" }]);
-    expect(list.sets.find((s) => s.id === "marquee")?.available).toBe(true);
-    expect(list.sets.filter((s) => !s.available)).toEqual([]);
 
     // A built-in is copied from the document the window's player built; a second copy gets a new name.
     await expect(library.duplicate("marquee-follow")).rejects.toThrow(AnimationLibraryError);
@@ -92,7 +78,7 @@ describe("animation library", () => {
       builtIn: false,
       basedOn: "marquee-follow",
     });
-    expect(copy).toMatchObject({ variables: ["user", "bits"], sound: "Soft chime", usedBy: [], createdAt: 1_000, updatedAt: 1_000 });
+    expect(copy).toMatchObject({ variables: ["user", "bits"], sound: "Your own sound", usedBy: [], createdAt: 1_000, updatedAt: 1_000 });
     tick(500);
     const second = await library.duplicate("marquee-follow", doc("marquee-follow", "Marquee · Follow"));
     expect(second).toMatchObject({ id: "marquee-follow-mine-2", name: "Marquee · Follow (mine 2)" });
@@ -122,7 +108,7 @@ describe("animation library", () => {
     await before.library.save(doc("my-raid", "My raid"));
     const raid = path.join("/data/animations", "my-raid.json");
     const newer = path.join("/data/animations", "later.json");
-    const newerText = JSON.stringify({ format: "showsteward-library-animation", version: 2, document: {} });
+    const newerText = JSON.stringify({ format: "showsteward-library-animation", version: 3, document: {} });
     before.fs.files.set(newer, newerText);
     const raidText = before.fs.files.get(raid);
 
@@ -156,6 +142,33 @@ describe("animation library", () => {
     expect(library.get("my-raid").name).toBe("My raid");
     expect(heard).toEqual([1]);
     expect([before.fs.files.get(raid), before.fs.files.get(newer)]).toEqual([raidText, newerText]);
+  });
+
+  it("reads a file from before animations were HTML and has its layers until it is saved, and writes a version the ones before leave alone", async () => {
+    const { fs } = await setup();
+    const file = path.join("/data/animations", "my-old.json");
+    const old = { format: "showsteward-library-animation", version: 1, createdAt: 5, updatedAt: 6, basedOn: null, document: doc("my-old", "My old one") };
+    fs.files.set(file, JSON.stringify(old));
+    const { library } = await setup(fs);
+    expect(library.get("my-old")).toMatchObject({ name: "My old one", kind: "html" });
+    expect(library.layersOf("my-old")).toMatchObject({ id: "my-old", layers: [{ id: "name" }, { id: "chime" }] });
+    expect(library.layersOf("marquee-raid")).toBeNull();
+    await library.save(library.get("my-old"));
+    expect(library.layersOf("my-old")).toBeNull();
+    expect(JSON.parse(fs.files.get(file)!)).toMatchObject({ version: 2 });
+    const again = await setup(fs);
+    expect([again.library.get("my-old").name, again.library.problems()]).toEqual(["My old one", []]);
+  });
+
+  it("says how many files it could make nothing of, and keeps each beside where it was", async () => {
+    const { fs } = await setup();
+    const file = path.join("/data/animations", "broken.json");
+    fs.files.set(file, "{ half of it");
+    const { library } = await setup(fs);
+    expect([fs.files.has(file), fs.files.get(`${file}.unreadable`)]).toEqual([false, "{ half of it"]);
+    expect(library.problems()).toEqual([expect.stringMatching(/could make nothing of/)]);
+    // It says so for the run that found it, not for ever.
+    expect((await setup(fs)).library.problems()).toEqual([]);
   });
 
   it("saves and removes your own, refuses built-in ids and bad documents in plain words, and maps errors for IPC", async () => {
@@ -245,15 +258,53 @@ describe("animation library", () => {
     await library.save(doc("pop", "Pop", { layers: [...doc("pop", "Pop").layers, picture, group, ...fonts] }));
     await library.save(doc("other", "Other"));
     expect(library.assetUses()).toEqual([
-      { asset: "chime.ogg", where: "animation", id: "pop", name: "Pop" },
       { asset: "logo.png", where: "animation", id: "pop", name: "Pop" },
+      { asset: "chime.ogg", where: "animation", id: "pop", name: "Pop" },
       { asset: "burst.webm", where: "animation", id: "pop", name: "Pop" },
-      { asset: "nunito-italic.ttf", where: "animation", id: "pop", name: "Pop" },
       { asset: "blocky.ttf", where: "animation", id: "pop", name: "Pop" },
+      { asset: "nunito-italic.ttf", where: "animation", id: "pop", name: "Pop" },
       { asset: "chime.ogg", where: "animation", id: "other", name: "Other" },
     ]);
     await library.remove("pop");
     expect(library.assetUses().map((u) => u.id)).toEqual(["other"]);
+  });
+
+  it("keeps each in one folder: a copy beside what it was made from, one of a theme that has gone in Base, and moving it is no change of it", async () => {
+    const { fs, library, tick } = await setup();
+    expect(library.list().animations.find((a) => a.id === "neon-raid")).toMatchObject({ folder: "neon", kind: "html" });
+    const copy = await library.duplicate("neon-raid", doc("neon-raid", "Neon · Raid"));
+    expect(copy).toMatchObject({ id: "neon-raid-mine", folder: "neon" });
+    expect(await library.duplicate(copy.id, undefined, "cosy")).toMatchObject({ folder: "cosy" });
+    expect(await library.save(doc("pop", "Pop"))).toMatchObject({ folder: "base", kind: "html" });
+    const clip = { type: "video", id: "v", name: "Burst", width: 400, height: 400, asset: "burst.webm" };
+    expect(await library.save(doc("clip", "Clip", { layers: [clip] }), undefined, "cosy")).toMatchObject({ folder: "cosy", kind: "video" });
+    tick(60_000);
+    // Whoever has it open can still save it, and a save leaves it where it is.
+    const { updatedAt } = library.openedAt("pop")!;
+    expect(await library.move("pop", "own-theme")).toMatchObject({ folder: "base", updatedAt });
+    expect(library.inFolder("own-theme")).toEqual(["pop"]);
+    await library.save(doc("pop", "Pop 2"), updatedAt, "neon");
+    const again = createAnimationLibrary({
+      dir: "/data/animations",
+      fs,
+      rules: { list: () => [] },
+      isTheme: (id) => id === "own-theme",
+      clock: { now: () => new Date(0) },
+      logger: silentLogger,
+    });
+    await again.open();
+    expect(
+      again
+        .list()
+        .animations.filter((a) => !a.builtIn)
+        .map((a) => [a.id, a.folder])
+        .sort(),
+    ).toEqual([
+      ["clip", "cosy"],
+      ["neon-raid-mine", "neon"],
+      ["neon-raid-mine-copy", "cosy"],
+      ["pop", "own-theme"],
+    ]);
   });
 
   it("tells its listeners after every change that was written, whoever asked, and not after one that failed", async () => {

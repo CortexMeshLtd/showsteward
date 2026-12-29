@@ -8,7 +8,7 @@
  */
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactElement } from "react";
 import { HUE_ACTION, type HueState } from "@showsteward/protocol";
-import { Banner, Button, Chip, Icon, PageHeader, SettingRow, useBusy, useConfirm, useToaster, spell } from "@showsteward/ui";
+import { Banner, Button, Chip, Icon, PageColumns, PageHeader, SettingRow, useBusy, useConfirm, useToaster, spell } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { useNow } from "../connections/use-now.js";
@@ -268,7 +268,7 @@ function PairWait({ endsAt, offline }: { endsAt: number; offline: boolean }): Re
         The big round button on top of the bridge you want, within 30 seconds. ShowSteward connects by itself once it is pressed.
       </span>
       <Button
-        label="Cancel"
+        label="Stop looking"
         variant="ghost"
         size="sm"
         disabled={offline}
@@ -367,8 +367,8 @@ function HueConnected({ state, offline }: { state: HueState; offline: boolean })
           }
         />
       )}
-      <div className="lt-two">
-        <div className="col lt-main">
+      <div className="lt-two page-beside">
+        <PageColumns beside className="lt-main">
           <section className="col lt-sect" aria-labelledby={`${id}-b`}>
             <h2 className="lt-h" id={`${id}-b`}>
               Your bridge
@@ -451,7 +451,7 @@ function HueConnected({ state, offline }: { state: HueState; offline: boolean })
               Rooms, zones and scenes are made in the Hue app. ShowSteward reads them when it starts and when you open a step.
             </p>
           </section>
-        </div>
+        </PageColumns>
         <UsedBy
           uses={uses}
           none="No rule or command uses the lights yet. Add a Philips Hue lights step to one, under Lights and other apps."

@@ -7,15 +7,22 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appContract, type RaidsState } from "@showsteward/protocol";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { createIpcClient } from "../ipc/index.js";
 import { systemClock, systemSchedule } from "../ports/index.js";
+import { patient, pretendTime, type PretendTime } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createFakeEventSub, createFakeRaids, createFakeTime, createFakeTwitch, type FakeRaidChannel } from "../twitch-fake/index.js";
 import { createCore } from "./core.js";
 
 const cleanup: (() => unknown)[] = [];
+/** The whole Core goes by this, and the stand-ins too: the system's own clock and timers are pretend ones here. */
+let time: PretendTime;
+beforeEach(() => {
+  time = pretendTime();
+});
 afterEach(async () => {
+  time.restore();
   for (const undo of cleanup.splice(0).reverse()) await undo();
 });
 
@@ -56,11 +63,11 @@ it("suggestions, a raid that Twitch says went, and favourites and raids sent kep
       connectWebSocket: events.connect,
       overlayPort: 0,
     });
-    expect(await core.start()).toBe("started");
-    const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+    expect(await time.during(core.start())).toBe("started");
+    const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
     const close = async (): Promise<void> => {
       client.close();
-      await core.stop();
+      await time.during(core.stop());
     };
     return { client, close };
   };
@@ -70,15 +77,13 @@ it("suggestions, a raid that Twitch says went, and favourites and raids sent kep
   const { client } = first;
   const { userCode } = await client.request("twitch.signIn", { slot: "broadcaster", features: ["chat-read", "raids"] });
   twitch.approve(userCode, { id: "1001", login: "comedymonkey", displayName: "ComedyMonkey" });
-  await vi.waitFor(
-    () =>
-      expect(
-        events
-          .subscriptions()
-          .filter((s) => s.type === "channel.raid")
-          .map((s) => s.condition),
-      ).toEqual(expect.arrayContaining([{ from_broadcaster_user_id: "1001" }])),
-    { timeout: 20_000, interval: 50 },
+  await time.sees(() =>
+    expect(
+      events
+        .subscriptions()
+        .filter((s) => s.type === "channel.raid")
+        .map((s) => s.condition),
+    ).toEqual(expect.arrayContaining([{ from_broadcaster_user_id: "1001" }])),
   );
 
   const lists = await client.request("raids.suggestions", {});
@@ -97,16 +102,12 @@ it("suggestions, a raid that Twitch says went, and favourites and raids sent kep
   expect(raid?.to.login).toBe("blockbybea");
   expect(raid!.endsAt - raid!.startedAt).toBe(90_000);
   expect(raid!.startedAt).toBeGreaterThanOrEqual(before);
-  await vi.waitFor(() => expect(heard.some((s) => s.raid?.to.login === "blockbybea")).toBe(true), { timeout: 10_000, interval: 50 });
+  await time.sees(() => expect(heard.some((s) => s.raid?.to.login === "blockbybea")).toBe(true));
 
   // Raid Now on Twitch: Twitch sends everyone and says so on EventSub.
   events.notify("channel.raid", fake.go()!);
-  await vi.waitFor(
-    async () =>
-      expect((await client.request("raids.get", {})).history).toMatchObject([
-        { to: { login: "blockbybea" }, viewers: 128, outcome: "sent", game: "Minecraft" },
-      ]),
-    { timeout: 15_000, interval: 50 },
+  await time.sees(async () =>
+    expect((await client.request("raids.get", {})).history).toMatchObject([{ to: { login: "blockbybea" }, viewers: 128, outcome: "sent", game: "Minecraft" }]),
   );
   expect((await client.request("raids.get", {})).raid).toBeNull();
   await expect(client.request("raids.cancel", {})).rejects.toThrow("There is no raid waiting to be cancelled.");
@@ -120,10 +121,7 @@ it("suggestions, a raid that Twitch says went, and favourites and raids sent kep
   cleanup.splice(cleanup.indexOf(first.close), 1);
   const second = await open();
   cleanup.push(second.close);
-  await vi.waitFor(async () => expect((await second.client.request("twitch.getAuth", {})).broadcaster.status).toBe("signed-in"), {
-    timeout: 15_000,
-    interval: 50,
-  });
+  await time.sees(async () => expect((await second.client.request("twitch.getAuth", {})).broadcaster.status).toBe("signed-in"));
   const kept = await second.client.request("raids.get", {});
   expect(kept.favourites.map((f) => f.login)).toEqual(["tinkertilly"]);
   expect(kept.history.map((h) => [h.to.login, h.outcome])).toEqual([["blockbybea", "sent"]]);

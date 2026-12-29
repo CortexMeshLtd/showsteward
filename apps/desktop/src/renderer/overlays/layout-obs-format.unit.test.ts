@@ -14,7 +14,7 @@ import {
   testTarget,
   whenWords,
 } from "./layout-obs-format.js";
-import { SAMPLES, sendWords } from "./preview-format.js";
+import { SAMPLES, sendWords } from "./layout-test-format.js";
 
 const scene = (name: string, layout: string | null, more: Partial<OverlayScene> = {}): OverlayScene => ({
   name,
@@ -152,7 +152,7 @@ describe("a layout's address and source (S-O27)", () => {
       "The same source sits in all three scenes, so switching between them doesn't reload it. Gameplay is the default layout: a scene that loses its own layout gets this source.",
     );
     expect(sourceScenesHelp(STATE, "chatting")).toBe(
-      "The same source sits in both scenes, so switching between them doesn't reload it. Choose scenes on the layout's line to change where it shows.",
+      "The same source sits in both scenes, so switching between them doesn't reload it. Press Choose scenes to change where it shows.",
     );
     expect(sourceScenesHelp(STATE, "brb")).toBeNull();
   });
@@ -315,9 +315,9 @@ describe("the one-time swap (S-O22)", () => {
   });
 });
 
-it("says a test sent to OBS plays in the scene on air, through its layout's source (S-O04)", () => {
+it("says a test sent to OBS plays in the scene on air, through its layout's source", () => {
   const gift = SAMPLES.find((s) => s.id === "gift")!;
-  expect(sendWords(gift, null, null, testTarget(STATE)).body).toBe(
+  expect(sendWords(gift, null, null, testTarget(STATE))).toBe(
     'The sample plays in the scene on air, Gameplay, through its layout\'s source, "ShowSteward Overlay: Gameplay", with its sound, so you can check it in OBS. If you are live, viewers will see and hear it. Nothing is sent to Twitch.',
   );
   expect(testTarget({ ...STATE, perLayout: false })).toEqual({ scene: "Gameplay", source: "ShowSteward Overlay", shared: true });

@@ -6,6 +6,7 @@ import type { RemoteActionId } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import type { ActionContext } from "../engine/index.js";
 import { silentLogger } from "../ports/index.js";
+import { until } from "../ports/testing.js";
 import { createFakeTime } from "../twitch-fake/index.js";
 import { createFakeMixer } from "../mixer-fake/index.js";
 import { createRemoteRunner, type CallCore, type LateOutcome, type RemoteRunnerDeps } from "./runner.js";
@@ -134,11 +135,11 @@ describe("the action runner", () => {
         }),
     };
     const reports: LateOutcome[] = [];
-    const { runner } = setup({}, { registry: { get: () => clip }, report: (o) => void reports.push(o), wait: () => new Promise((r) => setTimeout(r, 20)) });
+    const { runner } = setup({}, { registry: { get: () => clip }, report: (o) => void reports.push(o), wait: () => new Promise((r) => setImmediate(r)) });
     expect(await runner.run({ action: "twitch.clip", input: {} }, "api", "Loupedeck")).toEqual({ ok: true, done: "Clip asked for" });
     expect(reports).toEqual([]);
     finish("Made a clip.");
-    await expect.poll(() => reports).toEqual([{ action: "twitch.clip", ok: true, text: "Made a clip.", from: "api", app: "Loupedeck" }]);
+    await until(() => expect(reports).toEqual([{ action: "twitch.clip", ok: true, text: "Made a clip.", from: "api", app: "Loupedeck" }]));
     fail = () => undefined;
     expect(await runner.run({ action: "twitch.clip", input: {} }, "api")).toEqual({ ok: false, reason: "You are not live." });
     expect(reports).toHaveLength(1);
@@ -155,7 +156,7 @@ describe("the action runner", () => {
     const { runner } = setup({}, { registry: { get: () => animation } });
     expect(await runner.run({ action: "effects.play", input: { target: "confetti" } }, "deck")).toMatchObject({ ok: true });
     const again = runs[0]!.ctx.again!({ test: true, replay: true });
-    await expect.poll(() => runs.length).toBe(2);
+    await until(() => expect(runs.length).toBe(2));
     expect(runs[1]!.params).toEqual(runs[0]!.params);
     expect(again).toEqual({ fired: true, runId: runs[1]!.ctx.runId });
     expect(runs[1]!.ctx).toMatchObject({ test: true, replay: true, rule: runs[0]!.ctx.rule });
@@ -176,11 +177,11 @@ describe("the action runner", () => {
     // Its Replay says for itself what it is, whatever is on by then.
     rehearsing = false;
     runs[0]!.again!({ test: false, rehearsal: true });
-    await expect.poll(() => runs.length).toBe(2);
+    await until(() => expect(runs.length).toBe(2));
     expect(await press()).toMatchObject({ ok: true });
     rehearsing = true;
     runs[2]!.again!({ test: false });
-    await expect.poll(() => runs.length).toBe(4);
+    await until(() => expect(runs.length).toBe(4));
     expect(runs.map((ctx) => ctx.rehearsal === true)).toEqual([true, true, false, false]);
   });
 

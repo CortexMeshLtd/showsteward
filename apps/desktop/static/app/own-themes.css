@@ -19,9 +19,52 @@
   background: linear-gradient(160deg, #f4f1f7, #d6d0e0);
 }
 
-/* S-O01: Your themes */
-.ot-yours {
+/* ---------- S-O01: the themes. A card is the theme on a whole stream; pressing it opens it. ---------- */
+.th-shelf {
   margin-bottom: var(--space-6);
+}
+
+.th-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
+  gap: 18px;
+}
+
+.th-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-2);
+}
+
+.th-card.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.th-card-stage {
+  display: block;
+  overflow: hidden;
+  border-radius: var(--r);
+}
+
+.th-card > .row {
+  gap: 8px;
+}
+
+.th-card h3 {
+  min-width: 0;
+  font-size: var(--fs-h3);
+  overflow-wrap: anywhere;
+}
+
+.th-card > p {
+  flex: 1;
+  margin: 0;
 }
 
 .card.empty.ot-empty {
@@ -29,18 +72,9 @@
   padding: 28px 24px;
 }
 
-.ot-own-actions,
-.ot-copy-row {
-  gap: 8px;
-}
-
-.ot-foot {
-  margin-top: 14px;
-}
-
-/* S-O76: "1 widget with its own HTML" under a theme's name, and the question before a copy of a built-in one */
+/* S-O76: "1 widget with its own HTML" after a theme's line, and the question before a copy of a built-in one */
 .chip.ot-html {
-  margin-top: 8px;
+  margin-left: 4px;
 }
 
 .ot-edit-use {
@@ -61,6 +95,34 @@ dialog.dialog.ot-new {
 
 .input.ot-name {
   max-width: 320px;
+}
+
+/* The ways to get one: side by side while each has room. */
+.ot-ways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-3);
+}
+
+.card.pick.ot-way {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ot-way > .i {
+  color: var(--accent-fg);
+}
+
+.ot-way > span {
+  color: var(--text-2);
+  font-size: var(--fs-label);
+  line-height: 1.35;
 }
 
 .grid.ot-start-grid {
@@ -141,7 +203,204 @@ fieldset.card.ot-clash {
   max-width: 240px;
 }
 
-/* S-O75, S-O79 and S-O07: the theme editor fills the window */
+/* ---------- Inside a theme (S-O06, S-O91, S-O84, S-O07) ---------- */
+.th-head > .grow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.th-head h1 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.th-body {
+  padding-top: var(--space-4);
+}
+
+/* What is changed on the left, and the theme on a stream beside it. */
+.th-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.th-set {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  container: te-set / inline-size;
+}
+
+.th-set > :is(p, .small) {
+  margin: 0;
+}
+
+.th-see {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.th-see > p {
+  margin: 0;
+}
+
+/* Too narrow for both: the stream first, and in view, with what is changed under it. */
+@container page (max-width: 820px) {
+  .th-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .th-see {
+    position: static;
+    order: -1;
+  }
+}
+
+.th-parts {
+  align-self: flex-start;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.select.th-which {
+  width: 100%;
+}
+
+.card.th-part {
+  padding: 0;
+  overflow: hidden;
+}
+
+.th-html {
+  gap: 8px 12px;
+}
+
+.th-view {
+  gap: 8px;
+}
+
+/* An alert on a whole stream, over what else is there. */
+.stage.th-stream {
+  width: 100%;
+  container-type: inline-size;
+}
+
+/* A list of a theme's alerts, and the boxes of lines beside them. */
+.th-rows {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-2);
+  list-style: none;
+}
+
+.th-rows > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.th-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.th-row:hover {
+  background: var(--bg-3);
+}
+
+.th-row[aria-pressed="true"] {
+  background: var(--accent-soft);
+}
+
+.th-row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+:is(.th-row, .th-line) > .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+:is(.th-row, .th-line) b {
+  font-weight: 600;
+}
+
+:is(.th-row, .th-line) small {
+  display: block;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.th-under {
+  gap: 8px 12px;
+}
+
+.th-under h2 {
+  min-width: 0;
+  font-size: var(--fs-h3);
+  overflow-wrap: anywhere;
+}
+
+.th-box {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-2);
+}
+
+.th-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 52px;
+  padding: 8px 12px;
+}
+
+.th-line > .grow {
+  flex: 1 1 180px;
+}
+
+.th-line + .th-line {
+  border-top: 1px solid var(--line);
+}
+
+/* S-O07: a picture's or a font's own row takes a file dropped on it. */
+.th-file + .th-file {
+  border-top: 1px solid var(--line);
+}
+
+.th-file .setting {
+  border: 0;
+}
+
+.th-file-do {
+  gap: 8px;
+}
+
+/* ---------- a place's HTML (S-O75) and its versions (S-O66) fill the page ---------- */
 .te-main {
   flex: 1;
   min-height: 0;
@@ -151,6 +410,14 @@ fieldset.card.ot-clash {
 
 .te-main:focus {
   outline: none;
+}
+
+.th-code {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .te-ed {
@@ -168,65 +435,32 @@ fieldset.card.ot-clash {
   padding: 14px 14px 0;
 }
 
-.te-loading,
-.te-gone {
+.te-loading {
   padding: var(--space-6) var(--space-7);
 }
 
-.te-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.content-head.te-toolbar {
   flex: none;
-  min-height: 50px;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 0;
   padding: 8px 14px;
   border-bottom: 1px solid var(--line);
   background: var(--bg-2);
 }
 
-/* The smallest window: a second line. */
-@container te-ed (max-width: 940px) {
-  .te-toolbar {
-    flex-wrap: wrap;
-  }
-}
-
-/* The page itself is the name box after the crumbs; its crumb is there for screen readers. */
-.te-toolbar .crumb:last-child > b {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
-.te-toolbar > .crumbs {
-  margin: 0;
-  white-space: nowrap;
-}
-
-/* S-O06's title is the theme's name, typed in the toolbar: the h1 only holds the box. */
-h1.te-title {
-  font-size: inherit;
-  letter-spacing: normal;
-  line-height: normal;
-}
-
-/* UX-076: the name box grows with the name up to 360 px (its 40 letters), and narrows only when the toolbar runs out of room. */
-h1.te-title {
+.te-toolbar > .grow {
   display: flex;
-  flex: 0 1 auto;
-  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
 }
 
-.input.te-name {
-  field-sizing: content;
-  flex: 0 1 auto;
-  width: auto;
-  min-width: min(180px, 100%);
-  max-width: 360px;
-  height: 30px;
-  font-weight: 650;
+.te-toolbar h1 {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-lg);
+  overflow-wrap: anywhere;
 }
 
 .te-flip {
@@ -234,113 +468,8 @@ h1.te-title {
   transform: scaleX(-1);
 }
 
-.te-cols {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 218px minmax(0, 1fr);
-}
-
-.te-nav {
-  min-height: 0;
-  overflow: auto;
-  border-right: 1px solid var(--line);
-  background: var(--bg-2);
-}
-
-.te-nav h3 {
-  padding: 14px 14px 6px;
-}
-
-.te-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 34px;
-  padding: 4px 14px 4px 11px;
-  border: 0;
-  border-left: 3px solid transparent;
-  background: none;
-  color: var(--text);
-  font: 600 var(--fs-panel) var(--font);
-  text-align: left;
-  cursor: pointer;
-}
-
-.te-item:hover {
-  background: var(--bg-3);
-}
-
-.te-item.on {
-  border-left-color: var(--accent);
-  background: var(--bg-3);
-}
-
-.te-item:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
-}
-
-/* One widget or alert, under its kind. */
-.te-item.is-one {
-  min-height: 30px;
-  padding-left: 35px;
-  font-weight: 500;
-}
-
-.te-item .t {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.te-item .s {
-  display: block;
-  color: var(--text-2);
-  font-size: var(--fs-xs);
-  font-weight: 400;
-}
-
-.te-own {
-  flex: none;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--info-soft);
-  color: var(--info);
-  font: 700 var(--fs-xs) var(--mono);
-}
-
-.te-page {
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.te-head {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg-2);
-}
-
-.te-head h2 {
-  min-width: 0;
-  font-size: var(--fs-lg);
-  overflow-wrap: anywhere;
-}
-
 .select.te-pick {
-  display: none;
   width: 220px;
-}
-
-.te-tabs button {
-  min-width: 72px;
 }
 
 .te-more {
@@ -362,10 +491,6 @@ h1.te-title {
   color: var(--text);
 }
 
-.te-page > .te-loading {
-  padding: var(--pad);
-}
-
 /* A change that isn't on the page is drawn here once, for Save. */
 .te-measure {
   position: absolute;
@@ -375,23 +500,6 @@ h1.te-title {
   width: 160px;
   opacity: 0;
   pointer-events: none;
-}
-
-/* the Style tab */
-.te-style {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 326px;
-}
-
-.te-set {
-  container: te-set / inline-size;
-  position: relative;
-  min-height: 0;
-  overflow: auto;
-  border-left: 1px solid var(--line);
-  background: var(--bg-2);
 }
 
 @container te-set (min-width: 620px) {
@@ -404,53 +512,6 @@ h1.te-title {
 .stage.wl-close.te-close {
   flex: none;
   height: 340px;
-}
-
-/* A narrow window or a portrait monitor (S-O79): the list is one menu, and the settings are under the preview. */
-@container te-ed (max-width: 900px) or (orientation: portrait) {
-  .te-cols {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .te-nav,
-  .te-head h2 {
-    display: none;
-  }
-
-  .select.te-pick {
-    display: block;
-  }
-
-  .te-style {
-    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
-  }
-
-  .te-set {
-    border-top: 1px solid var(--line);
-    border-left: 0;
-  }
-
-  .te-style > .te-prev > .te-stage,
-  .te-style > .te-prev > .al-stage {
-    align-self: center;
-    max-width: 560px;
-  }
-
-  .stage.wl-close.te-close {
-    height: 260px;
-  }
-}
-
-/* and too low for both: one scrolls after the other */
-@container te-ed ((max-width: 900px) or (orientation: portrait)) and (max-height: 820px) {
-  .te-style {
-    display: block;
-    overflow: auto;
-  }
-
-  .te-style > * {
-    overflow: visible;
-  }
 }
 
 /* S-O78: start from something else */
@@ -474,39 +535,6 @@ h1.te-title {
   aspect-ratio: 21 / 9;
 }
 
-.te-dirty {
-  display: inline-block;
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--warn);
-  vertical-align: 2px;
-}
-
-.te-made {
-  padding: 12px 14px;
-}
-
-.te-prev {
-  min-width: 0;
-  min-height: 0;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px 18px;
-  background: var(--bg-0);
-}
-
-.te-prev-foot {
-  gap: 8px;
-}
-
-.te-note-name {
-  color: var(--text);
-}
-
 .te-set-h {
   display: flex;
   align-items: center;
@@ -520,8 +548,12 @@ h1.te-title {
   padding: 0 16px 16px;
 }
 
-.te-props h4 {
+.te-props h3 {
   margin: 14px 0 4px;
+}
+
+.te-props > p {
+  margin: 14px 0 0;
 }
 
 .te-prop {
@@ -682,41 +714,7 @@ h1.te-title {
   animation: none;
 }
 
-/* S-O07: the theme's files */
-.content.te-files {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 20px 24px;
-  background: var(--bg-0);
-}
-
-.te-files-lead {
-  max-width: 90ch;
-  margin: 0 0 16px;
-}
-
-.banner.te-bad {
-  margin-bottom: 14px;
-}
-
-.grid.te-file-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-  align-items: start;
-}
-
-.card.te-filecard {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-/* An h2 under "Theme files", the size a card's heading has. */
-h2.te-file-title {
-  font-size: var(--fs-h3);
-}
-
+/* S-O07 */
 .te-thumb {
   display: block;
   width: 100%;
@@ -748,25 +746,6 @@ h2.te-file-title {
   white-space: nowrap;
 }
 
-.te-fdrop {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  aspect-ratio: 16 / 9;
-  padding: 26px;
-  border: 2px dashed var(--line-strong);
-  border-radius: var(--r-lg);
-  color: var(--text-2);
-  text-align: center;
-}
-
-.te-fdrop > b {
-  color: var(--text);
-  font-size: 15px;
-}
-
 .te-used {
   gap: 6px;
 }
@@ -777,9 +756,6 @@ h2.te-file-title {
   cursor: pointer;
 }
 
-.te-files-foot {
-  margin-top: 16px;
-}
 /* ---------- end of Themes of your own ---------- */
 
 /* The kinds of game above the cards of built-in themes, wherever they are picked from (theme-games.tsx). */

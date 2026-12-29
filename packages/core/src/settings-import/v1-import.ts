@@ -1,7 +1,8 @@
 /**
  * What an import from Intermission V1 makes besides rules (decision record 59; W-21 to W-27, S-30,
- * S-49): the command videos in the media library, an animation of the streamer's own for each, an
- * alert set and an overlay theme of their own called "Intermission", and a layout for each set of
+ * S-49): the command videos in the media library, an animation of the streamer's own for each (in Base), an
+ * overlay theme of their own called "Intermission" with copies of ShowSteward's own animations in its folder, picked for
+ * its alerts (decision 92), and a layout for each set of
  * scenes that showed V1's pages, with the overlay added to those scenes in OBS. Also hiding V1's
  * sources in OBS (hidden, not deleted), and taking all of it out again, leaving what the streamer has
  * changed since.
@@ -13,20 +14,19 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
 import {
-  ALERT_SETS,
   ANIMATION_FORMAT,
   ANIMATION_VERSION,
-  BUILT_IN_ANIMATIONS,
+  type AnimationDocument,
   OVERLAY_THEME_IDS,
   OVERLAY_THEMES,
+  type AnimationDocumentInput,
+  type OverlayThemeId,
   type SettingsImportPlaces,
   type SettingsImportUndoPreview,
   type V1Page,
   type V1PlaceGroup as V1PlaceGroupView,
   type V1Record,
 } from "@showsteward/protocol";
-import type { Alerts } from "../alerts/index.js";
-import type { AnimationSets } from "../animation-sets/index.js";
 import type { AnimationLibrary } from "../animations/index.js";
 import type { AssetStore } from "../assets/index.js";
 import type { Commands } from "../commands/index.js";
@@ -53,6 +53,7 @@ import {
   type V1SceneBoxes,
 } from "../overlay/index.js";
 import type { Logger } from "../ports/index.js";
+import type { ThemeAlerts } from "../theme-alerts/index.js";
 import { andList, plural } from "./model.js";
 import type { ObsWaiting, SceneItemRecord, V1Set, V1Undo } from "./stores.js";
 import { mark, type KeptItem } from "./undo.js";
@@ -60,15 +61,14 @@ import { copyV1Videos, V1_COMMAND_VIDEOS, type V1Videos } from "./v1-program.js"
 
 export interface V1ImportDeps {
   assets: Pick<AssetStore, "import" | "remove" | "get" | "usage">;
-  /** `profilesUsing`: an animation a profile not in use plays stays (animation-sets refuses to delete it). */
+  /** `profilesUsing`: an animation a profile not in use plays stays (removeAnimation refuses to delete it). */
   library: Pick<AnimationLibrary, "addAll" | "has" | "list" | "get"> & Partial<Pick<AnimationLibrary, "profilesUsing">>;
-  sets: Pick<AnimationSets, "copyBuiltIn" | "remove" | "find" | "list" | "removeAnimation">;
-  /** A built-in set's animation documents, as the player builds them. */
-  builtInSources: (set: string) => unknown[];
+  themeAlerts: Pick<ThemeAlerts, "list" | "pick" | "removeAnimation">;
+  /** A built-in theme's animation documents, as the player builds them. */
+  builtInSources: (theme: string) => AnimationDocument[];
   ownThemes: Pick<OwnThemes, "create" | "remove" | "list">;
   overlayTheme: Pick<OverlayTheme, "get" | "use"> & Partial<Pick<OverlayTheme, "subscribe">>;
   overlay: Pick<Overlay, "saved" | "edit">;
-  alerts: Pick<Alerts, "list" | "useSet">;
   commands: Pick<Commands, "settings" | "saveSettings">;
   rules: Pick<RuleStore, "list">;
   /** Null: OBS is switched off for this Core (tests). */
@@ -89,8 +89,6 @@ export interface V1ImportDeps {
 /** What a take-out of V1's part takes away (or, in a dry run, would): S-30-v1-out's lines count only these. */
 export interface V1Goes {
   theme: boolean;
-  /** The import's own alert set goes; false when it stays with something of the streamer's in it. */
-  set: boolean;
   animations: number;
   videos: number;
   bytes: number;
@@ -108,12 +106,11 @@ function usedBy(names: readonly string[], then: string): string {
 
 const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
 
-export const emptyV1Undo = (themeBefore: string, alertSetBefore: string | null): V1Undo => ({
+export const emptyV1Undo = (themeBefore: string): V1Undo => ({
   assets: [],
   animations: [],
   videos: { count: 0, bytes: 0 },
   set: null,
-  alertSetBefore,
   theme: null,
   themeBefore,
   sharedBefore: null,
@@ -162,50 +159,19 @@ export function createV1Import(deps: V1ImportDeps) {
 
   // ---------------------------------------------------------------- what the record holds
 
-  /** Every alert set the record holds: this import's, and those of earlier imports from V1 joined into it (IMP5-2). */
+  /** The animations made for the alerts: this import's, and those of earlier imports from V1 joined into it (IMP5-2). */
   const setsOf = (undo: V1Undo): V1Set[] => [...(undo.set ? [undo.set] : []), ...(undo.earlier ?? []).flatMap((e) => (e.set ? [e.set] : []))];
   const themesOf = (undo: V1Undo): { id: string; name: string }[] => [
     ...(undo.theme ? [undo.theme] : []),
     ...(undo.earlier ?? []).flatMap((e) => (e.theme ? [e.theme] : [])),
   ];
   const themeMark = (t: ReturnType<OwnThemes["list"]>[number]): string => mark([t.name, t.parts, t.picture, t.font]);
+  const picksOf = (theme: string): Readonly<Record<string, string>> => deps.overlayTheme.get().picks[theme] ?? {};
 
-  /**
-   * The animations the import made for a set. A record from before they were kept: the set's members copied from the
-   * built-in set it came from when the set was made; one the streamer put in it since is theirs.
-   */
-  function madeIn(s: V1Set): Set<string> {
-    if (s.members) return new Set(s.members);
-    const set = deps.sets.find(s.id);
-    if (!set) return new Set();
-    const from = new Set(BUILT_IN_ANIMATIONS.filter((a) => a.set === s.from).map((a) => a.id));
-    const entries = new Map(deps.library.list().animations.map((a) => [a.id, a]));
-    return new Set(
-      Object.values(set.members).filter((id): id is string => {
-        const entry = typeof id === "string" ? entries.get(id) : undefined;
-        return entry !== undefined && entry.basedOn !== null && from.has(entry.basedOn) && entry.createdAt !== null && entry.createdAt <= set.createdAt;
-      }),
-    );
-  }
-
-  /** A set's animation the streamer changed since it came in: by its mark, or, in a record from before marks were kept for them, by its date. */
-  function memberChanged(s: V1Set, id: string, after: Record<string, string> | undefined): boolean {
+  /** An alert's animation the streamer changed since it came in. */
+  function memberChanged(id: string, after: Record<string, string> | undefined): boolean {
     const was = after?.[`setAnimation:${id}`];
-    if (was !== undefined) return was !== mark(deps.library.get(id));
-    if (s.members) return false;
-    const entry = deps.library.list().animations.find((a) => a.id === id);
-    return entry !== undefined && entry.updatedAt !== null && entry.createdAt !== null && entry.updatedAt > entry.createdAt;
-  }
-
-  /**
-   * The set the alerts go back to when the import's set comes out: the one they used before, or, when that has been
-   * deleted since, the built-in set the import's was copied from (IMP5-7).
-   */
-  function alertsBackTo(undo: V1Undo): string[] {
-    const ours = new Set(setsOf(undo).map((s) => s.id));
-    const before = undo.alertSetBefore;
-    const there = (id: string): boolean => ALERT_SETS.some((a) => a.id === id) || deps.sets.find(id) !== undefined;
-    return [...new Set([...(before && !ours.has(before) && there(before) ? [before] : []), ...setsOf(undo).map((s) => s.from)])];
+    return was !== undefined && was !== mark(deps.library.get(id));
   }
 
   /** The import's themes that the take-out keeps, because the streamer changed them since. */
@@ -215,7 +181,9 @@ export function createV1Import(deps: V1ImportDeps) {
       themesOf(undo).flatMap((t) => {
         const theme = own.find((o) => o.id === t.id);
         const was = theme ? after?.[`theme:${theme.id}`] : undefined;
-        return theme && was !== undefined && was !== themeMark(theme) ? [theme.id] : [];
+        const picks = theme ? after?.[`picks:${theme.id}`] : undefined;
+        const changed = theme && ((was !== undefined && was !== themeMark(theme)) || (picks !== undefined && picks !== mark(picksOf(theme.id))));
+        return changed ? [theme.id] : [];
       }),
     );
   }
@@ -267,24 +235,15 @@ export function createV1Import(deps: V1ImportDeps) {
             footprint: "part",
             stage: { width: 1920, height: 1080 },
             durationMs,
-            layers: [
-              {
-                type: "video",
-                id: "v1-video",
-                name: `V1's !${info.name}`,
-                asset: result.asset.id,
-                // Along the bottom, full width, as V1 played it.
-                x: 960,
-                y: 1080 - height / 2,
-                width,
-                height,
-                fit: "contain",
-                volume: 1,
-                bus: "effects",
-                duck: "lot",
-              },
-            ],
-          },
+            kind: "video",
+            video: {
+              asset: result.asset.id,
+              // Along the bottom, full width, as V1 played it.
+              box: { x: 0, y: 1080 - height, width, height },
+              bus: "effects",
+              duck: "lot",
+            },
+          } satisfies AnimationDocumentInput,
         });
       }
       if (drafts.length > 0) {
@@ -297,14 +256,7 @@ export function createV1Import(deps: V1ImportDeps) {
     }
   }
 
-  // ---------------------------------------------------------------- the set and the theme
-
-  /** A name for the set no set of the streamer's has yet. */
-  function freeSetName(name: string): string {
-    const taken = new Set(deps.sets.list().sets.map((s) => s.name.trim().toLowerCase()));
-    if (!taken.has(name.trim().toLowerCase())) return name;
-    for (let n = 2; ; n++) if (!taken.has(`${name} ${n}`.toLowerCase())) return `${name} ${n}`;
-  }
+  // ---------------------------------------------------------------- the theme and its animations
 
   function freeThemeName(name: string): string {
     const taken = new Set(deps.ownThemes.list().map((t) => t.name.trim().toLowerCase()));
@@ -312,15 +264,33 @@ export function createV1Import(deps: V1ImportDeps) {
     for (let n = 2; ; n++) if (!taken.has(`${name} ${n}`.toLowerCase())) return `${name} ${n}`;
   }
 
-  async function makeSetAndTheme(setName: string, from: string, undo: V1Undo, saved: () => Promise<void>): Promise<void> {
-    const set = await deps.sets.copyBuiltIn(from, deps.builtInSources(from), { name: setName });
-    // Its animations, so that taking it out takes only these, and not one the streamer puts in it later (IMP5-1).
-    undo.set = { id: set.id, name: set.name, from, members: [...new Set(Object.values(set.members).filter((m): m is string => typeof m === "string"))] };
-    await saved();
-    const look = (OVERLAY_THEME_IDS as readonly string[]).includes(from) ? (from as (typeof OVERLAY_THEME_IDS)[number]) : "marquee";
-    const theme = await deps.ownThemes.create(set.name, { kind: "built-in", id: look }, { ownSet: set.id, freeName: true });
+  /** The theme, copies of the built-in one's animations in its folder, and each picked for the alerts it is for. */
+  async function makeTheme(name: string, from: OverlayThemeId, undo: V1Undo, saved: () => Promise<void>): Promise<void> {
+    const theme = await deps.ownThemes.create(name, { kind: "built-in", id: from }, { freeName: true });
     undo.theme = { id: theme.id, name: theme.name };
     await saved();
+    const given = new Set<string>();
+    const base = theme.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 30);
+    const copies = new Map<string, string>();
+    const drafts = deps.builtInSources(from).map(({ set: _set, credit: _credit, ...document }) => {
+      const id = freeId(`${/^[a-z]/.test(base) ? base : "alerts"}-${document.id.replace(`${from}-`, "")}`, (i) => deps.library.has(i), given);
+      copies.set(document.id, id);
+      // "Marquee · Subscriber" becomes "Intermission · Subscriber".
+      const label = document.name.slice(document.name.indexOf("·") + 1).trim();
+      return { document: { ...document, id, name: `${theme.name} · ${label}`.slice(0, 80), group: "mine" as const }, basedOn: document.id, folder: theme.id };
+    });
+    await deps.library.addAll(drafts);
+    // Taking it out takes only these, and not one the streamer puts with them later (IMP5-1).
+    undo.set = { id: theme.id, name: theme.name, from, members: [...given] };
+    await saved();
+    for (const alert of deps.themeAlerts.list(theme.id).alerts) {
+      const copy = copies.get(alert.own);
+      if (copy) await deps.themeAlerts.pick(theme.id, alert.key, copy);
+    }
   }
 
   // ---------------------------------------------------------------- places
@@ -545,7 +515,9 @@ export function createV1Import(deps: V1ImportDeps) {
     const own = deps.ownThemes.list();
     for (const t of themesOf(undo)) {
       const theme = own.find((o) => o.id === t.id);
-      if (theme) out[`theme:${theme.id}`] = themeMark(theme);
+      if (!theme) continue;
+      out[`theme:${theme.id}`] = themeMark(theme);
+      out[`picks:${theme.id}`] = mark(picksOf(theme.id));
     }
     for (const s of setsOf(undo)) for (const id of s.members ?? []) if (deps.library.has(id)) out[`setAnimation:${id}`] = mark(deps.library.get(id));
     if (undo.sharedBefore) out.shared = mark(deps.commands.settings());
@@ -554,11 +526,9 @@ export function createV1Import(deps: V1ImportDeps) {
 
   function view(undo: V1Undo): V1Record {
     const theme = undo.theme ? deps.ownThemes.list().find((t) => t.id === undo.theme!.id) : undefined;
-    const set = undo.set ? deps.sets.find(undo.set.id) : undefined;
     const own = deps.ownThemes.list();
     const count = undo.sources.reduce((n, s) => n + s.items.length, 0);
     return {
-      set: set && undo.set ? { id: set.id, name: set.name, from: undo.set.from } : null,
       theme: theme ? { id: theme.id, name: theme.name, inUse: deps.overlayTheme.get().theme === theme.id } : null,
       themeBefore: themeName(undo.themeBefore, own).slice(0, 80),
       videos: undo.videos,
@@ -576,10 +546,8 @@ export function createV1Import(deps: V1ImportDeps) {
   // ---------------------------------------------------------------- taking it out
 
   /**
-   * Before the rules go back: the look and the alerts' set go back first, so the alerts are as the import left them.
-   * A theme of the import's that the streamer changed since stays, and stays in use (IMP5-1). The alerts go back to
-   * the set they used before, or, when that has gone, to the built-in set the import's was copied from (IMP5-7); a
-   * set that can't be used is logged and the take-out goes on.
+   * Before the rules go back, the look does, and the alerts with it. A theme of the import's that the streamer changed
+   * since stays, and stays in use (IMP5-1).
    */
   async function beforeTakeOut(undo: V1Undo, after?: Record<string, string>): Promise<void> {
     const themes = themesOf(undo);
@@ -591,19 +559,10 @@ export function createV1Import(deps: V1ImportDeps) {
       const back = !going && ((OVERLAY_THEME_IDS as readonly string[]).includes(before) || deps.ownThemes.list().some((t) => t.id === before));
       await deps.overlayTheme.use(back ? before : "marquee");
     }
-    if (!setsOf(undo).some((s) => s.id === deps.alerts.list().set)) return;
-    for (const to of alertsBackTo(undo)) {
-      try {
-        await deps.alerts.useSet(to);
-        return;
-      } catch (err) {
-        log.warn("the alerts could not go back to a set; trying the next", { set: to, error: err instanceof Error ? err.message : String(err) });
-      }
-    }
   }
 
   /**
-   * After the rules: the set, theme, animations, videos and layouts go, and OBS is put back. One
+   * After the rules: the theme, animations, videos and layouts go, and OBS is put back. One
    * changed since, or still used by something of the streamer's, stays and is named in `out.kept`
    * with why. `out.going`: the rules the take-out removes; `out.added`: the rules the import made.
    * `out.dryRun`: nothing changes, and the answer says what would go (S-30-v1-out, before the yes).
@@ -613,13 +572,13 @@ export function createV1Import(deps: V1ImportDeps) {
   async function takeOut(
     undo: V1Undo,
     after: Record<string, string> | undefined,
-    out: { kept: KeptItem[]; going: ReadonlySet<string>; added: ReadonlySet<string>; dryRun?: boolean; ruleNow?: (rule: Rule) => Rule },
+    out: { kept: KeptItem[]; going: ReadonlySet<string>; added: ReadonlySet<string>; dryRun?: boolean },
   ): Promise<{ removed: number; goes: V1Goes; obs: ObsWaiting | null; obsProblem: string | null; obsLater: boolean }> {
     const dry = out.dryRun === true;
     const kept = out.kept;
     let removed = 0;
     let obsLater = false;
-    const goes: V1Goes = { theme: false, set: false, animations: 0, videos: 0, bytes: 0, layouts: [] };
+    const goes: V1Goes = { theme: false, animations: 0, videos: 0, bytes: 0, layouts: [] };
     const changed = (key: string, now: string | null): boolean => now !== null && after?.[key] !== undefined && after[key] !== now;
     const keeping = themesKept(undo, after);
     for (const t of themesOf(undo)) {
@@ -634,81 +593,50 @@ export function createV1Import(deps: V1ImportDeps) {
       }
     }
     // What stays: the streamer's own rules, and the import's own that are kept because they changed since.
-    // In a dry run, each rule as the take-out will have it by then (the alerts back on their set).
-    const staying = deps.rules
-      .list()
-      .filter((r) => !out.going.has(r.id))
-      .map((r) => (out.ruleNow ? out.ruleNow(r) : r));
+    const staying = deps.rules.list().filter((r) => !out.going.has(r.id));
+    /** The themes that stay and pick it for an alert, by name. */
+    const goingThemes = new Set(themesOf(undo).flatMap((t) => (keeping.has(t.id) ? [] : [t.id])));
+    const inThemes = (id: string): string[] =>
+      Object.entries(deps.overlayTheme.get().picks).flatMap(([theme, picks]) =>
+        !goingThemes.has(theme) && Object.values(picks).includes(id) ? [`the theme ${themeName(theme, deps.ownThemes.list())}`] : [],
+      );
     const plays = (r: Rule, id: string): boolean => JSON.stringify(r.actions).includes(`"${id}"`);
     /** The profiles not in use that play it, as the media library names them: such an animation can't be deleted. */
     const inProfiles = (id: string): string[] => (deps.library.profilesUsing?.(id) ?? []).map((p) => `${p} (profile not in use)`);
-    // The sets: only the animations the import made that are unchanged and unused go; one the streamer put in a set,
-    // or changed, stays, and so does the set with it (IMP5-1).
-    for (const s of setsOf(undo)) {
-      const set = deps.sets.find(s.id);
-      const made = madeIn(s);
-      const ids = [...new Set([...made, ...(set ? Object.values(set.members).filter((m): m is string => typeof m === "string") : [])])];
-      const yours: string[] = [];
-      let staysHere = 0;
-      for (const id of ids) {
-        if (!deps.library.has(id)) continue;
-        const name = deps.library.list().animations.find((a) => a.id === id)?.name ?? id;
-        if (!made.has(id)) {
-          yours.push(name);
-          continue;
-        }
-        if (memberChanged(s, id, after)) {
-          kept.push({ name, why: "you changed it in Animation Studio since it came in. Delete it there if you don't want it." });
-          staysHere++;
-          continue;
-        }
-        const users = [...staying.filter((r) => plays(r, id)).map((r) => r.name), ...inProfiles(id)];
-        if (users.length > 0) {
-          kept.push({
-            name,
-            why: usedBy(users, "so it stays. Delete it in Animation Studio if you don't want it."),
-          });
-          staysHere++;
-          continue;
-        }
-        if (!dry) await deps.sets.removeAnimation(id);
-        removed++;
+    // The alerts' animations: only those the import made that are unchanged and unused go (IMP5-1).
+    for (const id of new Set(setsOf(undo).flatMap((s) => s.members ?? []))) {
+      if (!deps.library.has(id)) continue;
+      const name = deps.library.list().animations.find((a) => a.id === id)?.name ?? id;
+      if (memberChanged(id, after)) {
+        kept.push({ name, why: "you changed it since it came in. Delete it in Animations if you don't want it." });
+        continue;
       }
-      if (!set) continue;
-      if (yours.length === 0 && staysHere === 0) {
-        if (!dry) await deps.sets.remove(set.id, false);
-        if (s.id === undo.set?.id) goes.set = true;
-        removed++;
-      } else
-        kept.push({
-          name: `the alert set ${set.name}`,
-          why:
-            yours.length > 0
-              ? `you put ${yours.length === 1 ? "an animation" : "animations"} of your own in it (${andList(yours.slice(0, 3))}${yours.length > 3 ? " and more" : ""}), so it stays with ${yours.length === 1 ? "it" : "them"}. Delete it in Animation Studio, under Your sets, if you don't want it.`.slice(
-                  0,
-                  300,
-                )
-              : "some of its animations stay, so it stays with them. Delete it in Animation Studio, under Your sets, if you don't want it.",
-        });
+      const users = [...staying.filter((r) => plays(r, id)).map((r) => r.name), ...inThemes(id), ...inProfiles(id)];
+      if (users.length > 0) {
+        kept.push({ name, why: usedBy(users, "so it stays. Delete it in Animations if you don't want it.") });
+        continue;
+      }
+      if (!dry) await deps.themeAlerts.removeAnimation(id);
+      removed++;
     }
     const animationsGoing = new Set<string>();
     for (const id of undo.animations) {
       if (!deps.library.has(id)) continue;
       const name = deps.library.list().animations.find((a) => a.id === id)?.name ?? id;
       if (changed(`animation:${id}`, mark(deps.library.get(id)))) {
-        kept.push({ name, why: "you changed it in Animation Studio since it came in. Delete it there if you don't want it." });
+        kept.push({ name, why: "you changed it since it came in. Delete it in Animations if you don't want it." });
         continue;
       }
       const users = staying.filter((r: Rule) => JSON.stringify(r.actions).includes(`"${id}"`));
       // One the import's own kept command plays stays with that command, which is named already.
-      const others = [...users.filter((r) => !out.added.has(r.id)).map((r) => r.name), ...inProfiles(id)];
+      const others = [...users.filter((r) => !out.added.has(r.id)).map((r) => r.name), ...inThemes(id), ...inProfiles(id)];
       if (others.length > 0)
         kept.push({
           name,
-          why: usedBy(others, "so it stays. Delete it in Animation Studio if you don't want it."),
+          why: usedBy(others, "so it stays. Delete it in Animations if you don't want it."),
         });
       if (users.length > 0 || others.length > 0) continue;
-      if (!dry) await deps.sets.removeAnimation(id);
+      if (!dry) await deps.themeAlerts.removeAnimation(id);
       animationsGoing.add(id);
       goes.animations++;
       removed++;
@@ -746,7 +674,7 @@ export function createV1Import(deps: V1ImportDeps) {
         const print = layoutPrint(state, l.id);
         if (print && changed(`layout:${l.id}`, mark(print))) {
           keep.add(l.id);
-          kept.push({ name: `the layout ${l.name}`, why: "you changed it since it came in. Delete it in Look › Layouts if you don't want it." });
+          kept.push({ name: `the layout ${l.name}`, why: "you changed it since it came in. Delete it in Overlay layouts if you don't want it." });
         } else goes.layouts.push(l.id);
       }
       const before = undo.scenesBefore.map((s) => ({ scene: { name: s.name, uuid: s.uuid }, layout: s.layout }));
@@ -827,18 +755,11 @@ export function createV1Import(deps: V1ImportDeps) {
         detail: `The one for each command above, made from V1's videos${goes.bytes > 0 ? ` (${megabytes(goes.bytes)})` : ""}`,
       });
     if (timed.length > 0) lines.push({ title: plural(timed.length, "timed message", "timed messages"), detail: andList(timed).slice(0, 800) });
-    if (undo.set) {
-      const to = alertsBackTo(undo)[0] ?? null;
-      const name = to === null ? null : (ALERT_SETS.find((a) => a.id === to)?.name ?? deps.sets.find(to)?.name ?? themeName(to, []));
-      const detail =
-        name === null
-          ? "Your alerts go back to the animations they had before"
-          : to === undo.alertSetBefore
-            ? `Your alerts go back to ${name}, the set they used before`
-            : `Your alerts go to ${name}: the set they used before isn't there any more`;
-      lines.push(goes.set ? { title: `Alert set: ${undo.set.name}`, detail } : { title: "Alerts", detail });
-    }
-    if (undo.theme && goes.theme) lines.push({ title: `Theme: ${undo.theme.name}`, detail: `Your look goes back to ${themeName(undo.themeBefore, own)}` });
+    if (undo.theme && goes.theme)
+      lines.push({
+        title: `Theme: ${undo.theme.name}`,
+        detail: `With its animations. Your look and your alerts go back to ${themeName(undo.themeBefore, own)}`,
+      });
     const layouts = undo.layouts.filter((l) => goes.layouts.includes(l.id));
     if (layouts.length > 0) {
       const state = layoutsNow();
@@ -871,9 +792,8 @@ export function createV1Import(deps: V1ImportDeps) {
   return {
     animationIds,
     makeAnimations,
-    freeSetName,
     freeThemeName,
-    makeSetAndTheme,
+    makeTheme,
     readPlaces,
     place,
     hide,
@@ -886,13 +806,9 @@ export function createV1Import(deps: V1ImportDeps) {
     connected,
     /** Taking these layouts out now leaves their own sources in OBS to come out when it next connects (as takeOut's `obsLater`). */
     layoutsWaitForObs: (goes: V1Goes): boolean => !connected() && goes.layouts.length > 0 && (deps.layoutScenes?.perLayout() ?? false),
-    alertsBackTo,
-    setsOf,
     themesOf,
   };
 }
-
-export type V1Import = ReturnType<typeof createV1Import>;
 
 /** Which list of the record a scene item belongs to, for tests. */
 export const itemKey = (i: SceneItemRecord): string => `${i.sceneUuid}:${i.sceneItemId}`;

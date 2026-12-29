@@ -1,5 +1,5 @@
 /**
- * S-55 Mod view (Studio, Connections, after Decks; decision record 64): the page's switch, off in a new copy; what the
+ * S-55 Mod view (Studio, Safety; decision record 64): the page's switch, off in a new copy; what the
  * mod view is; the page's address for the mods with Copy link and the relay's state; "Your mods" as Twitch lists them,
  * each with a switch, a level (Helper, Trusted or Custom), when they last used it, Adjust and Take away; beside them the
  * ready-made levels (from MOD_TICKS and MOD_TICK_INFO, so the table can't drift from what the Core checks) and what is
@@ -135,14 +135,14 @@ export function ModViewPage({
   return (
     <section className={ready ? "mv-page" : "mv-page mv-waiting"} aria-labelledby="modview-title">
       {head}
-      {!ready && (
-        <div className="card row mv-wait-card" role="status">
-          <Icon name="clock" size="sm" />
-          <span className="grow">{MODVIEW_WAITING_WORDS}</span>
-        </div>
-      )}
-      <div className="mv-two">
+      <div className="mv-two page-beside">
         <div className="col mv-main">
+          {!ready && (
+            <div className="card row mv-wait-card" role="status">
+              <Icon name="clock" size="sm" />
+              <span className="grow">{MODVIEW_WAITING_WORDS}</span>
+            </div>
+          )}
           <div className="mv-how">
             <div>
               <Icon name="user" size="sm" />
@@ -501,7 +501,7 @@ function withMod(state: ModViewState, userId: string, change: Omit<ModViewSetMod
 }
 
 /** The screen: the Core's state, the changes on their way, and the questions S-55 asks. */
-export function ModViewScreen({ connection }: { hash?: string; connection: ConnectionState | null }): ReactElement {
+export function ModViewScreen({ connection }: { connection: ConnectionState | null }): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
   const [confirm, confirmDialog] = useConfirm();

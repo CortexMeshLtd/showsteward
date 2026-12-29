@@ -71,7 +71,7 @@ export interface MusicGraph {
 const JOIN_WAIT_MS = 10_000;
 /** Before each try to wake a context whose device failed: one that goes on failing must not be tried without a pause. */
 const WAKE_AGAIN_MS = 1_000;
-/** Too close to bother: the place after a pause, for one. */
+/** Too close to bother: the place after a pause, or a start that was asked for a moment ago, which would have a track still arriving wait for its end. */
 const NEAR_SEC = 1;
 
 const TONE_HZ = 440;
@@ -212,16 +212,17 @@ export function createMusicGraph(context: AudioContext, options: MusicGraphOptio
       let gone = false;
       let told = false;
       /** A place to go to once the track is whole; and, once it is being loaded again, until it is there. */
-      let skipTo: number | null = positionSec > 0 ? positionSec : null;
+      let skipTo: number | null = positionSec > NEAR_SEC ? positionSec : null;
       let reloading = false;
       let asking = false;
       /** It has played to its end, and a quiet one's sound ended with it: only loading it again brings it back. */
       let spent = false;
       let joining: ReturnType<typeof setTimeout> | null = null;
       const on = (type: string, run: () => void): void => media.addEventListener(type, () => !gone && run());
+      /** A track still arriving has no end yet, and Chromium says it can go anywhere in it: there it would fall silent until the rest has come. */
       const canGoTo = (to: number): boolean => {
         for (let i = 0; i < media.seekable.length; i++)
-          if (to >= media.seekable.start(i) && media.seekable.end(i) > 0 && to <= media.seekable.end(i) + 1) return true;
+          if (to >= media.seekable.start(i) && media.seekable.end(i) > 0 && media.seekable.end(i) < Infinity && to <= media.seekable.end(i) + 1) return true;
         return false;
       };
       /** Waits until the track is whole, and loads it again at the place asked for last. */

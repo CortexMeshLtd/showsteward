@@ -71,7 +71,7 @@ export function CommandPriceSection({
   error: string | undefined;
   errorId: string;
   amountBox: RefObject<HTMLInputElement | null>;
-  /** `now`: save at once (a switch or a choice), else after typing stops. */
+  /** `now`: save at once (a switch or a choice), else once its box is left. */
   onChange: (next: PriceForm, now: boolean) => void;
 }): ReactElement {
   const [wordsOpen, setWordsOpen] = useState(false);

@@ -9,38 +9,36 @@
  * should describe it, with an undo where the change can be put back.
  */
 import {
-  ALERT_SET_SLOTS,
   ALERT_SETS,
   ANIMATION_GROUP_LABELS,
-  ANIMATION_LIMITS,
   ANIMATION_MAX_BYTES,
   ANIMATION_TEMPLATES,
   ASSISTANT_TOOLS,
+  BASE_FOLDER,
   BUILT_IN_FONTS,
   BUILT_IN_SOUNDS,
-  DEFAULT_SET_LOOK,
-  EASINGS,
-  EXIT_MARKER,
+  EFFECT_COUNTS,
   MARQUEE_THEME_COLOURS,
-  PRESETS_BY_KIND,
-  SET_PALETTES,
+  OVERLAY_THEMES,
   SETUP_PART_WORDS,
   TEMPLATE_STAGES,
-  TEXT_ICONS,
+  TAG_ATTRIBUTES,
   THEME_COLOUR_INFO,
+  THEME_COLOUR_VARS,
   actionChildren,
-  allLayers,
   animationDocumentJsonSchema,
   animationDocumentSchema,
+  animationFaults,
+  animationFilesAndFonts,
+  animationSounds,
   animationTemplate,
-  animationTextVariables,
+  animationText,
+  animationWords,
   parseAnimationDocument,
   sameRuleData,
   type AnimationDocument,
   type AnimationEntry,
-  type AnimationLayer,
   type ActionNode,
-  type AnimationSet,
   type AppContract,
   type AssistantToolInput,
   type AssistantToolName,
@@ -60,7 +58,7 @@ import {
   type RuleView,
   RULE_TEMPLATES,
 } from "@showsteward/protocol";
-import { builtInLibrary, checkFlashing, sampleLayer, templateDocument } from "@showsteward/player";
+import { builtInLibrary, checkFlashing, templateDocument } from "@showsteward/player";
 import { actionRequest, RUN_AND_SETUP_RUNNERS, runSetupUndo, type AssistantActions, type RunAndSetupToolName, type SetupUndo } from "./run-and-setup.js";
 // Building in OBS and the overlay's layouts (decision records 19, 20 and 61): their own files, looked up by name.
 import { describeObsRequest, isObsTool, OBS_UNDO_KINDS, runObsTool, runObsUndo, type ObsToolName, type ObsUndo } from "./obs-build-tools.js";
@@ -107,8 +105,9 @@ export type ToolUndo =
   | { kind: "restore-rule"; rule: Rule; made: RuleContent }
   | { kind: "remove-rule"; id: string; left: Left[] }
   | { kind: "restore-rules"; rules: { before: Rule; made: RuleContent }[] }
-  | { kind: "remove-set"; id: string; name: string; left: Left[] }
-  | { kind: "restore-set"; id: string; name: string; members: Record<string, string | null>; before: SetContent; made: SetContent }
+  /** What an alert plays in a theme (decision 92): the pick there was before, null for the theme's own. */
+  | { kind: "restore-pick"; theme: string; key: string; animation: string | null; made: string | null }
+  | { kind: "move-animation"; id: string; name: string; folder: string; made: string }
   /** A deleted rule (alert, command, timed message, ...) comes back from its export, with its id. */
   | { kind: "import-rules"; text: string; name: string }
   | { kind: "set-rule-enabled"; id: string; enabled: boolean; before: RuleContent }
@@ -123,8 +122,6 @@ export type ToolUndo =
   | { kind: "set-source-visible"; scene: string; source: string; visible: boolean }
   | { kind: "pause-alerts"; paused: boolean; lane: QueueLane | null }
   | { kind: "restore-obs-muted"; input: string; muted: boolean; made: boolean }
-  /** A deleted set: its own animations saved again with their ids, the set put back, and the rules moved off them put back. */
-  | { kind: "restore-animation-set"; set: AnimationSet; animations: AnimationDocument[]; rules: { before: Rule; made: RuleContent }[] }
   /**
    * Command groups (S-12; stage 5 of 2026-12-23). `made`: the group as the assistant left it. `rules`: the commands the
    * change rewrote, as they were and as it left them; each is checked before anything is put back (lesson 222).
@@ -228,6 +225,39 @@ function parseDocument(raw: unknown): AnimationDocument {
   return parsed.value;
 }
 
+/** A theme by name, built in or the streamer's own. */
+async function themeNameOf(id: string, call: CallCore): Promise<string> {
+  const name = OVERLAY_THEMES.find((t) => t.id === id)?.name ?? (await call("overlayThemes.list", {})).themes.find((t) => t.id === id)?.name;
+  if (name === undefined) throw new ToolFailure(`There is no theme ${quote(id)}. list_overlay_layouts lists them.`);
+  return name;
+}
+
+/** use_animation_for with an alert: a pick in one theme (decision 92). `variation`: 1 is the top line. */
+async function pickFor(
+  alert: Rule,
+  { animation, variation, theme }: { animation: string | null; variation: number | undefined; theme: string | undefined },
+  call: CallCore,
+): Promise<ToolOutput> {
+  const on = theme ?? (await call("overlayTheme.get", {})).theme;
+  const themeName = await themeNameOf(on, call);
+  const its = (await call("themeAlerts.list", { theme: on })).alerts.filter((a) => a.alert === alert.id);
+  const before = variation === undefined ? its.find((a) => a.variation === null) : its.filter((a) => a.variation !== null)[variation - 1];
+  if (!before) throw new ToolFailure(variation === undefined ? "That alert plays no animation." : `The ${quote(alert.name)} alert has no size ${variation}.`);
+  const after = (await call("themeAlerts.pick", { theme: on, key: before.key, animation })).alerts.find((a) => a.key === before.key) ?? before;
+  const changed = after.pick !== before.pick;
+  return {
+    data: { rule: alert.id, ...(variation ? { variation } : {}), theme: on, plays: after.pick ?? after.own, name: after.name, themesOwn: after.pick === null },
+    untrusted: true,
+    title: `Set ${quote(before.label)} to play ${after.pick === null ? "the theme's own animation" : quote(after.name)} in ${themeName}`,
+    detail: changed ? `was ${quote(before.name)}` : "It did already",
+    change: changed,
+    animation: after.pick ?? after.own,
+    undo: changed ? { kind: "restore-pick", theme: on, key: before.key, animation: before.pick, made: after.pick } : null,
+    open: `#overlay-themes/${on}/alerts/${before.key}`,
+    ...(after.pick !== null ? { touches: [`animation ${after.pick}`] } : {}),
+  };
+}
+
 /** "My text pop" -> "my-text-pop", then "my-text-pop-2" and on while taken (as S-A02 does). */
 export function freeAnimationId(name: string, taken: ReadonlySet<string>): string {
   const base =
@@ -263,6 +293,8 @@ const entryView = (a: AnimationEntry) => ({
   id: a.id,
   name: a.name,
   group: a.group,
+  folder: a.folder,
+  kind: a.kind,
   set: a.set,
   forAlert: a.forAlert,
   seconds: a.durationMs / 1000,
@@ -276,42 +308,6 @@ const entryView = (a: AnimationEntry) => ({
 
 // ---------- Checks (check_animation) ----------
 
-const fontAsset = (layer: AnimationLayer): string[] => {
-  if (layer.type !== "text") return [];
-  const face = layer.font.face;
-  if (face.kind === "asset") return [face.asset];
-  if (face.kind !== "built-in") return [];
-  const font = BUILT_IN_FONTS.find((f) => f.id === face.id);
-  const file = layer.font.italic ? (font?.italicAsset ?? font?.asset) : font?.asset;
-  return file ? [file] : [];
-};
-
-/** The files a document uses, by id. */
-export function documentAssets(doc: AnimationDocument): string[] {
-  return [...new Set(allLayers(doc).flatMap((l) => ("asset" in l ? [l.asset] : fontAsset(l))))];
-}
-
-/** Layers that reach past the stage at some moment they are shown (sampled every 100 ms; groups' children are left out). */
-function reachPastStage(doc: AnimationDocument): string[] {
-  const out: string[] = [];
-  for (const layer of doc.layers) {
-    if (layer.type === "sound") continue;
-    for (let t = 0; t <= doc.durationMs; t += 100) {
-      const f = sampleLayer(layer, t, doc);
-      if (!f.visible || f.opacity <= 0.01) continue;
-      const w = layer.width * Math.abs(f.scale[0]);
-      const h = layer.height * Math.abs(f.scale[1]);
-      const left = f.position[0] - f.anchor[0] * w;
-      const top = f.position[1] - f.anchor[1] * h;
-      if (left < 0 || top < 0 || left + w > doc.stage.width || top + h > doc.stage.height) {
-        out.push(`${layer.name || layer.id} (${layer.id}) at ${(t / 1000).toFixed(1)} s`);
-        break;
-      }
-    }
-  }
-  return out;
-}
-
 async function checks(doc: AnimationDocument, call: CallCore): Promise<{ ok: boolean; problems: string[]; notes: string[]; facts: Record<string, unknown> }> {
   const problems: string[] = [];
   const notes: string[] = [];
@@ -323,12 +319,13 @@ async function checks(doc: AnimationDocument, call: CallCore): Promise<{ ok: boo
     const when = `${(f.start / 1000).toFixed(1)}–${(f.end / 1000).toFixed(1)} s`;
     const strong = f.strong;
     (strong ? problems : notes).push(
-      `${strong ? "Strong flashing" : "Flashing"} (${f.flashesPerSecond} a second, ${f.kind === "red" ? "saturated red" : "brightness"}) at ${when} in ${f.layers.join(", ")}: more than 3 flashes a second can harm viewers with photosensitive epilepsy.`,
+      `${strong ? "Strong flashing" : "Flashing"} (${f.flashesPerSecond} a second) at ${when} in ${f.parts.join(", ")}, CSS line ${f.line}: more than 3 flashes a second can harm viewers with photosensitive epilepsy.`,
     );
   }
-  if (flashing.notChecked.length > 0) notes.push(`Particle layers are not checked for flashing: ${flashing.notChecked.join(", ")}.`);
+  for (const fault of animationFaults(animationText(doc)))
+    (fault.level === "error" ? problems : notes).push(`${fault.part === "css" ? "CSS" : "HTML"}, line ${fault.line}: ${fault.text}`);
   const missing: string[] = [];
-  for (const asset of documentAssets(doc)) {
+  for (const asset of animationFilesAndFonts(doc)) {
     try {
       await call("assets.get", { id: asset });
     } catch {
@@ -336,13 +333,8 @@ async function checks(doc: AnimationDocument, call: CallCore): Promise<{ ok: boo
     }
   }
   if (missing.length > 0) problems.push(`Files it uses are not in the media library: ${missing.join(", ")}. Pick ids from list_assets.`);
-  const reach = reachPastStage(doc);
-  if (reach.length > 0) notes.push(`Reaches past the edge of the stage (fine while sliding in or out; cut off otherwise): ${reach.join("; ")}.`);
-  const layers = allLayers(doc);
-  if (layers.length >= ANIMATION_LIMITS.maxLayers - 4) notes.push(`It has ${layers.length} layers; at most ${ANIMATION_LIMITS.maxLayers}.`);
-  if (doc.untilHidden) notes.push(`It stays on screen at its "${EXIT_MARKER}" marker until it is hidden (hide_animation).`);
-  else if (!doc.markers.some((m) => m.name === EXIT_MARKER)) notes.push(`It has no "${EXIT_MARKER}" marker, so an alert cannot play it for a set time.`);
-  const variables = [...new Set(layers.flatMap((l) => (l.type === "text" ? animationTextVariables(l.text) : [])))];
+  if (doc.untilHidden) notes.push("It waits at its leavesAt until it is hidden (hide_animation).");
+  else if (doc.leavesAt === null) notes.push("It has no leavesAt, so an alert cannot play it for a set time.");
   return {
     ok: problems.length === 0,
     problems,
@@ -351,10 +343,10 @@ async function checks(doc: AnimationDocument, call: CallCore): Promise<{ ok: boo
       name: doc.name,
       stage: `${doc.stage.width} x ${doc.stage.height}`,
       seconds: doc.durationMs / 1000,
-      layers: layers.length,
-      variables,
+      kind: doc.kind,
+      variables: animationWords(doc).variables,
       sizeKb: Math.ceil(bytes / 1024),
-      sounds: layers.filter((l) => l.type === "sound").length,
+      sounds: animationSounds(doc).length,
       flashingChecked: flashing.ok,
     },
   };
@@ -370,11 +362,13 @@ const RUNNERS: {
     >
   ]: Runner<N>;
 } = {
-  async list_animations({ group, set }, { call }) {
+  async list_animations({ group, folder }, { call }) {
     const list = await call("animations.list", {});
-    const animations = list.animations.filter((a) => (group === undefined || a.group === group) && (set === undefined || a.set === set)).map(entryView);
+    const animations = list.animations
+      .filter((a) => (group === undefined || a.group === group) && (folder === undefined || a.folder === folder))
+      .map(entryView);
     return {
-      data: { animations, tabs: ANIMATION_GROUP_LABELS, sets: list.sets, maxOwn: list.limits.maxMine },
+      data: { animations, tabs: ANIMATION_GROUP_LABELS, maxOwn: list.limits.maxMine },
       untrusted: true,
       title: "Read the animation list",
     };
@@ -429,27 +423,47 @@ const RUNNERS: {
   list_theme_looks() {
     return Promise.resolve({
       data: {
-        sets: ALERT_SETS.map((s) => ({ id: s.id, name: s.title, matchesTheme: s.name, description: s.description })),
-        themeColours: THEME_COLOUR_INFO.map((c) => ({ role: c.role, label: c.label, write: { theme: c.role }, marqueeValue: MARQUEE_THEME_COLOURS[c.role] })),
-        fonts: BUILT_IN_FONTS.map((f) => ({ write: { kind: "built-in", id: f.id }, family: f.family, weights: f.weights })),
-        presets: PRESETS_BY_KIND,
-        easings: EASINGS,
-        textIcons: TEXT_ICONS,
+        themes: ALERT_SETS.map((s) => ({ id: s.id, name: s.name, description: s.description })),
+        themeColours: THEME_COLOUR_INFO.map((c) => ({
+          role: c.role,
+          label: c.label,
+          write: `var(${THEME_COLOUR_VARS[c.role]})`,
+          inEffects: c.role,
+          marqueeValue: MARQUEE_THEME_COLOURS[c.role],
+        })),
+        fonts: BUILT_IN_FONTS.map((f) => ({ write: `font-family: "${f.family}"`, family: f.family, weights: f.weights })),
+        effects: { kinds: Object.keys(EFFECT_COUNTS), canBeTold: TAG_ATTRIBUTES["ss-effect"] },
         stages: TEMPLATE_STAGES,
       },
       title: "Read the looks",
     });
   },
 
-  async list_alert_sets(_args, { call }) {
-    const list = await call("animations.list", {});
-    const sets = list.sets.map((s) => {
-      const own = list.animations.filter((a) => a.set === s.id);
-      const forAlert: Record<string, { id: string; name: string }[]> = {};
-      for (const a of own) if (a.forAlert) (forAlert[a.forAlert] ??= []).push({ id: a.id, name: a.name });
-      return { id: s.id, name: s.name, available: s.available, animations: forAlert };
-    });
-    return { data: { sets }, untrusted: true, title: "Read the alert sets" };
+  async list_theme_alerts({ theme }, { call }) {
+    const now = (await call("overlayTheme.get", {})).theme;
+    const id = theme ?? now;
+    const name = await themeNameOf(id, call);
+    const { alerts } = await call("themeAlerts.list", { theme: id });
+    return {
+      data: {
+        theme: { id, name, inUse: id === now },
+        alerts: alerts.map((a) => ({
+          rule: a.alert,
+          ...(a.variation === null ? {} : { variation: alerts.filter((b) => b.alert === a.alert && b.variation !== null).indexOf(a) + 1 }),
+          alert: a.label,
+          on: a.enabled,
+          plays: a.pickGone || a.pick === null ? a.own : a.pick,
+          name: a.name,
+          themesOwn: a.own,
+          pickedByTheStreamer: a.pick !== null,
+          ...(a.pickGone ? { pickIsGone: true } : {}),
+          seconds: a.durationMs / 1000,
+          sound: a.sound,
+        })),
+      },
+      untrusted: true,
+      title: `Read what the alerts play in ${quote(name)}`,
+    };
   },
 
   async list_animation_uses({ animation }, { call }) {
@@ -528,9 +542,9 @@ const RUNNERS: {
     };
   },
 
-  async duplicate_animation({ id, name }, { call }) {
+  async duplicate_animation({ id, name, folder }, { call }) {
     const source = builtInDocument(id);
-    let entry = await call("animations.duplicate", source ? { id, source } : { id });
+    let entry = await call("animations.duplicate", { id, ...(source ? { source } : {}), ...(folder ? { folder } : {}) });
     if (name) {
       const copy = await call("animations.get", { id: entry.id });
       entry = await call("animations.save", { document: { ...copy, name: name.trim().slice(0, 80) } });
@@ -548,11 +562,11 @@ const RUNNERS: {
     };
   },
 
-  async create_animation({ document }, { call }) {
+  async create_animation({ document, folder }, { call }) {
     const doc = parseDocument(document);
     if ((await takenIds(call)).has(doc.id))
       throw new ToolFailure(`The id "${doc.id}" is taken. Choose another, or use update_animation to replace one of the streamer's own.`);
-    const entry = await call("animations.save", { document: doc });
+    const entry = await call("animations.save", { document: doc, ...(folder ? { folder } : {}) });
     return {
       data: { id: entry.id, name: entry.name, updatedAt: entry.updatedAt },
       title: `Created the animation ${quote(entry.name)}`,
@@ -582,9 +596,9 @@ const RUNNERS: {
 
   async patch_animation({ id, changes, updatedAt }, { call }) {
     const before = await ownDocument(id, call);
-    // A patch of layers puts back every layer as it was read, so it must say which version that was.
-    if (updatedAt === undefined && "layers" in changes)
-      throw new ToolFailure("To change layers, give the updatedAt that get_animation (or your last change) gave with them.");
+    // A patch of the HTML or the CSS puts back all of it as it was read, so it must say which version that was.
+    if (updatedAt === undefined && ("html" in changes || "css" in changes))
+      throw new ToolFailure("To change the HTML or the CSS, give the updatedAt that get_animation (or your last change) gave with it.");
     if (updatedAt !== undefined && before.updatedAt !== updatedAt) throw new ToolFailure(CHANGED_SINCE);
     const merged = mergePatch(before.document, changes) as Record<string, unknown>;
     if (merged.id !== id) throw new ToolFailure("A patch cannot change the animation's id.");
@@ -615,7 +629,25 @@ const RUNNERS: {
     };
   },
 
-  async use_animation_for({ animation, rule, reward, variation }, { call }) {
+  async move_animation({ id, folder }, { call }) {
+    const { document } = await ownDocument(id, call);
+    const before = (await call("animations.list", {})).animations.find((a) => a.id === id)?.folder ?? BASE_FOLDER;
+    const entry = await call("animations.move", { id, folder });
+    const where = async (to: string): Promise<string> => (to === BASE_FOLDER ? "Base" : quote(await themeNameOf(to, call)));
+    const moved = before !== entry.folder;
+    return {
+      data: { id, folder: entry.folder },
+      title: moved ? `Moved ${quote(document.name)} to ${await where(entry.folder)}` : `${quote(document.name)} was in ${await where(entry.folder)} already`,
+      detail: moved ? `was in ${await where(before)}` : null,
+      change: moved,
+      animation: id,
+      undo: moved ? { kind: "move-animation", id, name: document.name, folder: before, made: entry.folder } : null,
+      touches: [`animation ${id}`],
+    };
+  },
+
+  async use_animation_for({ animation, rule, reward, variation, theme }, { call }) {
+    if (theme && reward) throw new ToolFailure("Only an alert plays something else in each theme. Leave theme out.");
     const name = animation === null ? null : (await documentOf(animation, call)).name;
     const what = name === null ? "no animation" : quote(name);
     if (reward) {
@@ -639,20 +671,19 @@ const RUNNERS: {
     const id = rule as string;
     const view = await call("rules.get", { id });
     const before = view.rule;
+    if (before.kind === "alert") return pickFor(before, { animation, variation, theme }, call);
     const playedBefore = (await call("rules.animationUsage", {})).uses.filter((u) => u.id === id).map((u) => u.animation);
     const was = playedBefore.length > 0 ? `was ${playedBefore.map(quote).join(", ")}` : null;
     let label: string;
-    if (before.kind === "alert") {
-      await call("alerts.useAnimation", { id, animation, ...(variation ? { variation } : {}) });
-      label = `the ${quote(before.name)} alert${variation ? ` (variation ${variation})` : ""}`;
-    } else if (before.kind === "command") {
-      if (variation) throw new ToolFailure("Only alerts have variations.");
+    if (theme) throw new ToolFailure("Only an alert plays something else in each theme. Leave theme out.");
+    if (before.kind === "command") {
+      if (variation) throw new ToolFailure("Only alerts have sizes.");
       const command = (await call("commands.list", {})).commands.find((c) => c.id === id);
       if (!command) throw new ToolFailure(`There is no command "${id}".`);
       await call("commands.save", { command: { id, name: command.name, animation } });
       label = `the !${command.name} command`;
     } else {
-      if (variation) throw new ToolFailure("Only alerts have variations.");
+      if (variation) throw new ToolFailure("Only alerts have sizes.");
       await call("rules.useAnimation", { id, animation });
       label = `${quote(before.name)}`;
     }
@@ -666,107 +697,6 @@ const RUNNERS: {
       undo: await undoRule(before, id, call),
       open: ruleRoute(before),
       touches: [`rule ${id}`],
-    };
-  },
-
-  async use_alert_set({ set }, { call }) {
-    const before = (await call("rules.list", { kind: "alert" })).rules.map((r) => r.rule);
-    const result = await call("alerts.useSet", { set });
-    const after = new Map((await call("rules.list", { kind: "alert" })).rules.map((r) => [r.rule.id, ruleContent(r.rule)]));
-    const rules = before.flatMap((rule) => {
-      const made = after.get(rule.id);
-      return made && !sameRuleData(made, ruleContent(rule)) ? [{ before: rule, made }] : [];
-    });
-    const setName = ALERT_SETS.find((s) => s.id === set)?.title ?? set;
-    return {
-      data: result,
-      title: `Used the ${quote(setName)} set for every alert`,
-      detail: `${result.changed} alerts changed${result.skipped.length > 0 ? `, ${result.skipped.length} kept their own` : ""}`,
-      change: result.changed > 0,
-      undo: rules.length > 0 ? { kind: "restore-rules", rules } : null,
-    };
-  },
-
-  async create_animation_set({ name, colours, headingFont, textFont, start, alerts, portrait }, { call }) {
-    const palette = SET_PALETTES.find((p) => p.id === (colours ?? "marquee")) ?? SET_PALETTES[1]!;
-    const look = {
-      colours: palette.colours ? { ...palette.colours } : null,
-      headingFont: headingFont ?? DEFAULT_SET_LOOK.headingFont,
-      textFont: textFont ?? DEFAULT_SET_LOOK.textFont,
-    };
-    const made = await call("animationSets.create", {
-      name,
-      look,
-      ...(start ? { start } : {}),
-      ...(alerts ? { alerts } : {}),
-      ...(portrait ? { stage: { width: 1080, height: 1920 } as const } : {}),
-    });
-    const count = Object.keys(made.members).length;
-    return {
-      data: { id: made.id, name: made.name, animations: made.members },
-      title: `Created the set ${quote(made.name)}`,
-      detail: `${count} ${count === 1 ? "animation" : "animations"} made, in ${palette.name}`,
-      change: true,
-      undo: { kind: "remove-set", id: made.id, name: made.name, left: await setLeft(made, call) },
-      open: `#animations/set/${made.id}`,
-      made: [`set ${made.id}`, ...Object.values(made.members).map((a) => `animation ${a}`)],
-    };
-  },
-  async copy_animation_set({ set, name }, { call }) {
-    const list = await call("animations.list", {});
-    const sources = list.animations.filter((a) => a.builtIn && a.set === set).map((a) => builtInDocument(a.id));
-    if (sources.length === 0 || sources.some((d) => !d)) throw new ToolFailure(`The "${set}" set cannot be copied in this copy of ShowSteward.`);
-    let made = await call("animationSets.copyBuiltIn", { set, sources });
-    if (name && name.trim() !== made.name) made = await call("animationSets.update", { id: made.id, name });
-    return {
-      data: { id: made.id, name: made.name, animations: made.members },
-      title: `Copied ${quote(ALERT_SETS.find((s) => s.id === set)?.title ?? set)} to Mine as ${quote(made.name)}`,
-      change: true,
-      undo: { kind: "remove-set", id: made.id, name: made.name, left: await setLeft(made, call) },
-      open: `#animations/set/${made.id}`,
-      made: [`set ${made.id}`, ...Object.values(made.members).map((a) => `animation ${a}`)],
-    };
-  },
-  async update_animation_set({ set, name, animations }, { call }) {
-    if (!name && !animations) throw new ToolFailure("Give a new name, or the animations to change.");
-    const before = await call("animationSets.get", { id: set });
-    const changed = await call("animationSets.update", { id: set, ...(name ? { name } : {}), ...(animations ? { members: animations } : {}) });
-    const members: Record<string, string | null> = {};
-    for (const slot of ALERT_SET_SLOTS) members[slot] = before.members[slot] ?? null;
-    return {
-      data: { id: changed.id, name: changed.name, animations: changed.members },
-      title:
-        name && before.name !== changed.name ? `Renamed the set ${quote(before.name)} to ${quote(changed.name)}` : `Changed the set ${quote(changed.name)}`,
-      change: true,
-      undo: { kind: "restore-set", id: set, name: before.name, members, before: setContent(before), made: setContent(changed) },
-      open: `#animations/set/${set}`,
-      touches: [`set ${set}`],
-    };
-  },
-  async delete_animation_set({ set, withAnimations }, { call }) {
-    const before = await call("animationSets.get", { id: set });
-    // Read before anything goes (lesson 7): the set's own animations and every rule, to put back.
-    const members = [...new Set(Object.values(before.members))].filter((id): id is string => id !== undefined && !builtInDocument(id));
-    const documents = withAnimations === true ? await Promise.all(members.map((id) => call("animations.get", { id }).catch(() => null))) : [];
-    const rulesBefore = withAnimations === true ? (await call("rules.list", {})).rules.map((r) => r.rule) : [];
-    const result = await call("animationSets.remove", { id: set, withAnimations: withAnimations === true });
-    const gone = new Set(result.animations.map((a) => a.id));
-    const after = new Map(rulesBefore.length > 0 ? (await call("rules.list", {})).rules.map((r) => [r.rule.id, ruleContent(r.rule)] as const) : []);
-    const rules = rulesBefore.flatMap((rule) => {
-      const made = after.get(rule.id);
-      return made && !sameRuleData(made, ruleContent(rule)) ? [{ before: rule, made }] : [];
-    });
-    return {
-      data: result,
-      title: `Deleted the set ${quote(before.name)}`,
-      ...(gone.size > 0 ? { detail: `and its ${gone.size} ${gone.size === 1 ? "animation" : "animations"}` } : {}),
-      change: true,
-      undo: {
-        kind: "restore-animation-set",
-        set: before,
-        animations: documents.filter((d): d is AnimationDocument => d !== null && gone.has(d.id)),
-        rules,
-      },
     };
   },
 
@@ -831,12 +761,18 @@ const RUNNERS: {
           builtIn: a.builtIn,
           editable: a.editable,
           problem: a.problem,
-          animation: a.animation,
           sound: a.sound?.name ?? null,
           variations: a.variations.count,
+          ...(a.onlyFor === undefined ? {} : { onlyFor: a.onlyFor }),
         })),
-        set: list.set,
-        types: catalogue.types.map((t) => ({ type: t.key, label: t.label, summary: t.summary, variables: t.variables, supported: t.supported })),
+        types: catalogue.types.map((t) => ({
+          type: t.key,
+          label: t.label,
+          summary: t.summary,
+          variables: t.variables,
+          supported: t.supported,
+          ...(t.onlyFor ? { onlyFor: t.onlyFor } : {}),
+        })),
         sounds: catalogue.sounds,
       },
       untrusted: true,
@@ -1432,8 +1368,6 @@ export async function describeRequest(name: AssistantToolName, args: Record<stri
         const group = ((await call("commands.list", {})).groups ?? []).find((g) => g.id === text("id"));
         return `Delete the command group ${quote(group?.name ?? text("id"))}`;
       }
-      case "delete_animation_set":
-        return `Delete the set ${quote((await call("animationSets.get", { id: text("set") })).name)}`;
       case "delete_channel_reward": {
         const page = await call("rewards.list", {});
         const reward = page.rewards.find((r) => r.id === text("id"));
@@ -1477,12 +1411,9 @@ function ruleContent({ meta: { createdAt: _createdAt, updatedAt: _updatedAt, ...
   return { ...rule, meta };
 }
 
-type SetContent = Pick<AnimationSet, "name" | "look" | "members">;
-const setContent = ({ name, look, members }: AnimationSet): SetContent => ({ name, look, members });
-
 /** One thing an assistant made, and each way assistants have left it. */
 interface Left {
-  /** "animation …", "rule …", "set …" or "reward …", with its id. */
+  /** "animation …", "rule …" or "reward …", with its id. */
   thing: string;
   as: unknown[];
 }
@@ -1490,12 +1421,6 @@ interface Left {
 async function animationLeft(id: string, call: CallCore): Promise<Left> {
   const found = await call("animations.open", { id });
   return { thing: `animation ${id}`, as: [found && parseDocument(found.document)] };
-}
-
-/** A set goes with its animations, so a change to one of them is a change to it. */
-async function setLeft(set: AnimationSet, call: CallCore): Promise<Left[]> {
-  const members = [...new Set(Object.values(set.members))].filter((id) => id !== undefined);
-  return [{ thing: `set ${set.id}`, as: [setContent(set)] }, ...(await Promise.all(members.map((id) => animationLeft(id, call))))];
 }
 
 /** What a later change did to which thing, for `noteLater`. */
@@ -1509,8 +1434,6 @@ function changesOf(step: Undo): { thing: string; before: unknown; made: unknown 
       return step.rules.map(({ before, made }) => ({ thing: `rule ${before.id}`, before: ruleContent(before), made }));
     case "set-rule-enabled":
       return [{ thing: `rule ${step.id}`, before: step.before, made: { ...step.before, enabled: !step.enabled } }];
-    case "restore-set":
-      return [{ thing: `set ${step.id}`, before: step.before, made: step.made }];
     case "restore-reward":
       return [{ thing: `reward ${step.id}`, before: step.reward, made: step.made }];
     default:
@@ -1637,21 +1560,20 @@ export async function runUndo(step: ToolUndo, call: CallCore, actions?: Assistan
       if (left === 0) break;
       return `${back.length} put back as ${back.length === 1 ? "it was" : "they were"}. ${left} ${left === 1 ? "has" : "have"} been changed or deleted since then, so ${left === 1 ? "it was" : "they were"} left.`;
     }
-    case "remove-set": {
-      const now = await call("animationSets.get", { id: step.id });
-      for (const {
-        thing,
-        as: [is],
-      } of await setLeft(now, call))
-        stillAs(is, step.left.find((l) => l.thing === thing)?.as ?? [], `The set ${quote(now.name)}`);
-      await call("animationSets.remove", { id: step.id, withAnimations: true });
-      return `"${step.name}" was removed.`;
-    }
-    case "restore-set": {
-      const now = await call("animationSets.get", { id: step.id });
-      unchanged(setContent(now), step.made, `The set ${quote(now.name)}`);
-      await call("animationSets.update", { id: step.id, name: step.name, members: step.members });
+    case "restore-pick": {
+      const { alerts } = await call("themeAlerts.list", { theme: step.theme });
+      const now = alerts.find((a) => a.key === step.key);
+      if (!now) throw new ToolFailure("That alert has been deleted since then, so nothing was undone.");
+      unchanged(now.pick, step.made, `What ${quote(now.label)} plays`);
+      await call("themeAlerts.pick", { theme: step.theme, key: step.key, animation: step.animation });
       break;
+    }
+    case "move-animation": {
+      const now = (await call("animations.list", {})).animations.find((a) => a.id === step.id);
+      if (!now) throw new ToolFailure("That animation is not in your library any more.");
+      unchanged(now.folder, step.made, "Where this animation is kept");
+      await call("animations.move", { id: step.id, folder: step.folder });
+      return `${quote(step.name)} is back where it was.`;
     }
     case "import-rules":
       await call("rules.import", { text: step.text, mode: "add" });
@@ -1697,22 +1619,6 @@ export async function runUndo(step: ToolUndo, call: CallCore, actions?: Assistan
         throw new ToolFailure(`${quote(step.input)} has been ${step.made ? "unmuted" : "muted"} since then, so it was left as it is.`);
       await call("obs.setInputMuted", { inputName: step.input, muted: step.muted });
       return `${quote(step.input)} is ${step.muted ? "muted" : "unmuted"} again.`;
-    case "restore-animation-set": {
-      const taken = await takenIds(call);
-      const back = step.animations.filter((doc) => !taken.has(doc.id));
-      if (back.length < step.animations.length) throw new ToolFailure("Some of the set's animations have been made again since then, so it was left as it is.");
-      for (const document of back) await call("animations.save", { document });
-      await call("animationSets.restore", { set: step.set });
-      if (step.rules.length > 0) {
-        const now = new Map((await call("rules.list", {})).rules.map(({ rule }) => [rule.id, rule]));
-        const rules = step.rules.flatMap(({ before, made }) => {
-          const rule = now.get(before.id);
-          return rule && sameRuleData(ruleContent(rule), made) ? [{ rule: before, readAt: rule.meta.updatedAt }] : [];
-        });
-        if (rules.length > 0) await call("rules.putBack", { rules });
-      }
-      return `The set "${step.set.name}" is back.`;
-    }
     case "remove-command-group":
       await groupStillAs(step.id, step.name, step.made, call);
       await commandsStillAs(step.rules, call);
@@ -1748,7 +1654,7 @@ export const RULE_GUIDE = [
   '- triggers: at least one { event } from the events list. chat.command needs { command: { name, aliases } }; twitch.reward.redeemed takes { reward: { id } } (null for any reward, ids from list_channel_rewards); timer.fired needs { timer: { intervalSeconds, atStreamStart } }, or to run at a time of day { timer: { intervalSeconds, mode: "daily", time: "19:30", days: [0-6, 0 is Sunday] } } or once { timer: { intervalSeconds, mode: "once", time: "20:00", date: "2027-01-31" } }, by the PC clock; twitch.reward.builtin takes { builtin: one of single_message_bypass_sub_mode, send_highlighted_message, random_sub_emote_unlock, chosen_sub_emote_unlock, chosen_modified_sub_emote_unlock } (left out for any); twitch.power_up takes { powerUp: message_effect, celebration or gigantify_an_emote } (left out for any); twitch.ad_break.soon takes { before: seconds before the ad, 10 to 600 }. show.started, show.part_started and show.ended (the running order) take { show: a show id from get_setup (running-order) } (left out for any), and show.part_started also { part: one of its part ids }; they give {show} and {part}, and a rule they start cannot move the show. {ad_left} is the seconds until an ad starts (or, once it has, ends); in an animation\'s words it counts down, and the built-in animations ad-starting and ad-playing use it and leave by themselves at zero.',
   '- conditions (all must hold): { kind: "amount", field: "amount" | "bits" | "viewers" | "months" | ..., min, max, currency }, { kind: "role", anyOf: ["subscriber", "vip", "moderator", "follower", "everyone"] }, { kind: "cooldown", per: "rule" | "user", seconds }, { kind: "live", when: "live" | "offline" }, { kind: "text", field: "message", mode: "contains" | "exact" | "startsWith" | "word", value }, { kind: "timeOfDay", from: "18:00", to: "23:00" }, { kind: "obsScene", scenes: [...], is: true }, { kind: "firstTimeChatter" }, and "all", "any", "not" to combine.',
   '- actions is a tree: { type: "sequence", steps: [...] }, { type: "parallel", branches: [...] }, { type: "random", choices: [{ weight, action }] }, { type: "wait", ms }, { type: "first", cases: [{ when: [conditions], action }], otherwise } and { type: "action", action: "<name>", params: { ... } }.',
-  '- Main actions: "overlay.animation" { animation: id from list_animations, lane: "alerts" | "effects", sound: { source: "animation" | "library" (id) | "file" (asset) | "none", volume }, wait }; "sound.play" { sound: { source: "library", id } or { source: "file", asset }, volume }; "chat.send" { text }; "obs.switch-scene" { scene }; "obs.set-source-visible" { scene, source, visible, forMs }; "obs.set-muted" { input, muted } (whatever your permissions, the streamer is asked before a rule is saved that unmutes a microphone, or that goes to a scene or shows a source where one is heard that is silent elsewhere); "obs.set-filter" { source, filter, to: "on" | "off" | "toggle", backAfterMs }; "obs.set-text" { source, text }; "obs.set-file" { source, file: a full path }; "obs.media" { source, do: "play" | "pause" | "restart" | "stop" }; "obs.set-volume" { source, percent, overMs }; "obs.recording" { start } (the streamer is asked on the dashboard each time); "obs.chapter" { name }; "obs.replay" { play, sound }; "twitch.shoutout" { who: "viewer" } or { who: "channel", channel }; "twitch.reward-done" { status: "fulfilled" | "canceled" }; "twitch.shield-mode" { to: "on" | "off" | "toggle" }; "counter.add" { counter, amount }; "wheel.spin" { wheel: the wheel name }; "overlay.widget.show" { widget: "*" (the whole overlay), to: "on" | "off" | "toggle", forMs }; "rule.run" { rule, wait }.',
+  '- Main actions: "overlay.animation" { animation: id from list_animations (the step of an alert has "theme:<alert>" there: which one it plays belongs to the theme, and use_animation_for changes it), lane: "alerts" | "effects", sound: { source: "animation" | "library" (id) | "file" (asset) | "none", volume }, wait }; "sound.play" { sound: { source: "library", id } or { source: "file", asset }, volume }; "chat.send" { text }; "obs.switch-scene" { scene }; "obs.set-source-visible" { scene, source, visible, forMs }; "obs.set-muted" { input, muted } (whatever your permissions, the streamer is asked before a rule is saved that unmutes a microphone, or that goes to a scene or shows a source where one is heard that is silent elsewhere); "obs.set-filter" { source, filter, to: "on" | "off" | "toggle", backAfterMs }; "obs.set-text" { source, text }; "obs.set-file" { source, file: a full path }; "obs.media" { source, do: "play" | "pause" | "restart" | "stop" }; "obs.set-volume" { source, percent, overMs }; "obs.recording" { start } (the streamer is asked on the dashboard each time); "obs.chapter" { name }; "obs.replay" { play, sound }; "twitch.shoutout" { who: "viewer" } or { who: "channel", channel }; "twitch.reward-done" { status: "fulfilled" | "canceled" }; "twitch.shield-mode" { to: "on" | "off" | "toggle" }; "counter.add" { counter, amount }; "wheel.spin" { wheel: the wheel name }; "overlay.widget.show" { widget: "*" (the whole overlay), to: "on" | "off" | "toggle", forMs }; "rule.run" { rule, wait }.',
   "- Words in actions may use {variables} from the event: {user}, {amount}, {message}, {bits}, {months}, {viewers}, {reward}, {input}. Donations add {service} and {charity}, memberships {tier} and {joined}, shop orders {items}.",
   '- whileRunning: "queue" (default), "parallel" or "ignore". Test a saved rule with test_rule; nothing reaches Twitch or OBS in a test.',
   "- Rules are settings only: no code runs.",
@@ -1778,15 +1684,16 @@ export function runTool<N extends AssistantToolName>(name: N, args: AssistantToo
 /** get_animation_format's guide, before the JSON Schema. */
 export const FORMAT_GUIDE = [
   "How a ShowSteward animation document works (the JSON Schema follows):",
-  '- format "showsteward-animation", version 2. id: lower-case letters, digits and hyphens. group "mine" for the streamer\'s own.',
-  "- stage: 1920 x 1080 (or 1080 x 1920 for vertical). Coordinates are stage pixels from the top left; x and y place a layer's anchor point (0.5, 0.5 is its middle).",
-  "- durationMs: 100 to 60000. Times (start, end, keyframes, markers) are milliseconds from the start.",
-  '- Put a marker named "exit" where it starts to leave, so an alert can play it for a set time. untilHidden: true holds it at "exit" until hidden.',
-  "- Layers draw in order (first is at the back): text, shape, image, animated-image, video, particles, sound and group. Each needs a unique id.",
+  '- format "showsteward-animation", version 3. id: lower-case letters, digits and hyphens. group "mine" for the streamer\'s own.',
+  '- kind "html": html and css that fill the stage, 1920 x 1080 (or 1080 x 1920 for vertical), with nothing behind them. kind "video": one video, and a sound with it if you like.',
+  "- durationMs: 100 to 60000. Everything moves by CSS animations, which start as the animation does; give each its own delay.",
+  "- leavesAt: when it starts to leave, so an alert can play it for a set time. From then on the body has the class going-out: write the way out in rules for it, such as .going-out .card { animation: leave 0.5s forwards }. untilHidden: true waits there until it is hidden.",
   "- Text can use {variables}: {user}, {amount}, {message}, {bits}, {months}, {count}, {viewers}, {tier}, {reward}, {input}. Plurals: {count|a sub|# subs}.",
-  '- Colours: "#rrggbb" or { "theme": "accent" } to follow the overlay theme. Fonts: { "kind": "built-in", "id": "nunito" } (or "bungee").',
+  '- data-line="main" or "second" on an element makes its words a line that an alert or a command can change. data-hide-blank takes an element away while its values are empty. data-fit makes its words smaller until they fit. data-keep-width keeps it as wide as it was while its words count down.',
+  '- Particles: <ss-effect kind="confetti" from="corners" count="200" at="0.2s" for="3s" colours="accent #ffd166"></ss-effect>. It fills the screen unless its CSS says where it is; what comes later in the HTML is in front.',
+  '- Sounds: <ss-sound name="fanfare" at="0s" volume="0.8"></ss-sound>, or asset="…" for a file. Videos: <ss-video asset="…" at="0s"></ss-video>.',
+  '- The streamer\'s theme: var(--ss-accent), var(--ss-accent-2), var(--ss-card-text) and var(--ss-card). Fonts: "Nunito" and "Bungee", or @font-face with a font file\'s id.',
   "- Pictures, videos, sounds and font files are used by asset id from list_assets. add_assets adds new ones.",
-  '- presets add movement: { "kind": "entrance" | "emphasis" | "exit", "preset": "pop" | "slide" | "fade" | "bounce" | "shake" | "glow", "at": ms, "durationMs": ms }.',
   "- reduceFlashing stays true. Never make anything flash more than three times a second.",
-  "- Documents are media and settings only: no scripts, no web addresses.",
+  "- No scripts, no forms, no web addresses.",
 ].join("\n");

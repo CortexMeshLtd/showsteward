@@ -32,7 +32,7 @@ import {
   sealFrom,
   type ModKeyPair,
 } from "@showsteward/protocol/modview-crypto";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { startLocalRelay, startTwitchStandIn, type LocalRelay, type TwitchStandIn } from "./index.js";
 
 /**
@@ -53,6 +53,8 @@ const { WebSocket } = createRequire(path.resolve(here, "../../../../packages/cor
   WebSocket: new (url: string, protocols: string[], options: object) => Client;
 };
 
+/** The relay's clock is held here, in the middle of a minute and of a day (UTC): its limits count by both. Only `pass` moves it. */
+const NOON = Date.UTC(2026, 11, 29, 12, 0, 30);
 const CLIENT = "showstewardclientid0000000000";
 const STREAMER = { id: "1001", login: "comedymonkey", name: "ComedyMonkey" };
 const OTHER_STREAMER = { id: "1002", login: "mossy_streams", name: "Mossy_Streams" };
@@ -74,8 +76,12 @@ let relay: LocalRelay;
 const cleanups: (() => void | Promise<void>)[] = [];
 
 beforeAll(async () => {
-  twitch = await startTwitchStandIn({ clientId: CLIENT, users: [STREAMER, OTHER_STREAMER, BUSY_STREAMER, OWL, JAY, STRANGER, WREN, FINCH, HERON, NEVER] });
-  relay = await startLocalRelay({ twitch: { url: twitch.url, clientId: CLIENT } });
+  twitch = await startTwitchStandIn({
+    clientId: CLIENT,
+    clock: () => NOON,
+    users: [STREAMER, OTHER_STREAMER, BUSY_STREAMER, OWL, JAY, STRANGER, WREN, FINCH, HERON, NEVER],
+  });
+  relay = await startLocalRelay({ twitch: { url: twitch.url, clientId: CLIENT }, now: NOON });
   twitch.setRedirectUris([`${relay.url}/mods/`]);
 });
 afterEach(async () => {
@@ -86,13 +92,16 @@ afterAll(async () => {
   await twitch.stop();
 });
 
-const until = async (what: string, ready: () => boolean | Promise<boolean>, ms = 10_000): Promise<void> => {
-  for (const end = Date.now() + ms; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 25))) if (await ready()) return;
-  throw new Error(`Waited too long for: ${what}`);
-};
+const until = (what: string, ready: () => boolean | Promise<boolean>): Promise<void> =>
+  vi.waitFor(
+    async () => {
+      if (!(await ready())) throw new Error(`Waited too long for: ${what}`);
+    },
+    { timeout: 10_000, interval: 25 },
+  );
 const DAY_MS = 24 * 60 * 60_000;
-/** Until just after the next midnight (UTC), when the relay's day starts: an object moved on by this has the whole day before it. */
-const toNextDay = (): number => DAY_MS - (Date.now() % DAY_MS) + 1000;
+/** Until just after the next midnight (UTC), when the relay's day starts. */
+const toNextDay = (): number => DAY_MS - (NOON % DAY_MS) + 1000;
 let visitors = 0;
 /** Each from its own address, so only a test about the limits meets them. */
 const anybody = (): string => `198.51.${++visitors >> 8}.${visitors & 255}`;
@@ -333,11 +342,11 @@ async function postHeld(mod: Mod, channel: string, id: string, streamer?: ModKey
   const sealed = await sealFrom(mod.device, forChannel, MODVIEW_SEAL.held + channel, {
     id,
     userId: mod.user.id,
-    at: Date.now(),
+    at: NOON,
     action: { type: "wheels.setOn", wheelId: "w1", on: true },
     copyAt: 1,
   });
-  const mine = await sealFor(mod.device.publicKey, `${MODVIEW_SEAL.mine}${channel} ${mod.user.id}`, { words: "Wheels: switch on Punishments", at: Date.now() });
+  const mine = await sealFor(mod.device.publicKey, `${MODVIEW_SEAL.mine}${channel} ${mod.user.id}`, { words: "Wheels: switch on Punishments", at: NOON });
   return fetch(`${relay.url}/v1/mods/held?channel=${channel}`, {
     method: "POST",
     headers: { "cf-connecting-ip": anybody(), "content-type": "application/json", ...sessionKey(mod) },
@@ -359,7 +368,7 @@ describe("the mod view: who gets in", () => {
     await until("the mod to have been told", async () => (await chosenIn(OWL)).length === 1);
     const owl = await signIn(OWL);
     expect(owl.session.user).toEqual({ userId: OWL.id, login: OWL.login, name: OWL.name });
-    expect(owl.session.expiresAt).toBeGreaterThan(Date.now() + MODVIEW_LIMITS.sessionMs - 60_000);
+    expect(owl.session.expiresAt).toBe(NOON + MODVIEW_LIMITS.sessionMs);
     // Chosen before: the channel is in the list that comes with the sign-in.
     expect(owl.session.channels.map((channel) => channel.login)).toEqual([STREAMER.login]);
     // The streamer hears of no device of somebody who hasn't opened their channel with it.
@@ -380,7 +389,7 @@ describe("the mod view: who gets in", () => {
       channel: { userId: STREAMER.id, login: STREAMER.login, name: STREAMER.name },
       publicKey: streamer.pair.publicKey,
       appOn: true,
-      at: expect.any(Number) as number,
+      at: NOON,
     });
     // Now the streamer's ShowSteward hears of the device, to seal a copy for it.
     await until("the device message", () => ofType(app, "device").some((message) => message.device.publicKey === owl.device.publicKey));
@@ -450,14 +459,12 @@ describe("the mod view: who gets in", () => {
     expect(phone.messages[0]?.type).toBe("hello");
     expect(laptop.messages[0]?.type).toBe("hello");
 
-    const before = Date.now();
     app.socket.send(JSON.stringify({ type: "drop", userId: JAY.id, why: "taken-away" }));
     await until("both pages to close", () => phone.ended.code !== null && laptop.ended.code !== null);
     expect(phone.ended.code).toBe(MODVIEW_CLOSE.takenAway);
     expect(laptop.ended.code).toBe(MODVIEW_CLOSE.takenAway);
     const at = Number(phone.ended.reason);
-    expect(at).toBeGreaterThanOrEqual(before);
-    expect(at).toBeLessThanOrEqual(Date.now());
+    expect(at).toBe(NOON);
 
     // Trying again gets the same answer, with the same time, and nothing else.
     const retry = await connectPage(jay, STREAMER.login);
@@ -536,8 +543,8 @@ describe("the mod view: who gets in", () => {
     await until("the page to be closed", () => page.ended.code !== null);
     expect(page.ended.code).toBe(MODVIEW_CLOSE.tooMany);
     const joins = ofType(app, "join").length;
-    expect(joins).toBeGreaterThanOrEqual(120);
-    expect(joins).toBeLessThan(200);
+    // All it had to begin with, and no more has come since: the clock is held.
+    expect(joins).toBe(120);
     expect(jay.ended.code).toBeNull();
     expect((await connectPage(owl, STREAMER.login)).messages[0]?.type).toBe("hello");
 
@@ -571,7 +578,7 @@ describe("the mod view: who gets in", () => {
   it("the copy is kept for each device and given only to that device's session", async () => {
     const app = await connectApp(streamer);
     const owl = await signIn(OWL);
-    const copy = { at: Date.now(), level: "helper", ticks: [], wheels: null, games: null, rewards: null, points: null, outcomes: [] };
+    const copy = { at: NOON, level: "helper", ticks: [], wheels: null, games: null, rewards: null, points: null, outcomes: [] };
     const sealed = await sealFor(owl.device.publicKey, `${MODVIEW_SEAL.copy}${STREAMER.login} ${OWL.id}`, copy);
     const sendCopy = () => app.socket.send(JSON.stringify({ type: "copy", userId: OWL.id, publicKey: owl.device.publicKey, sealed }));
     // For a device that never opened the channel: not stored. Another message shows when it has been read.
@@ -598,7 +605,7 @@ describe("the mod view: Twitch's ID tokens", () => {
 
   it("refuses a forged ID token: another key, another audience, another issuer, expired, the wrong nonce, alg none, and one used twice", async () => {
     const nonce = randomBytes(18).toString("base64url");
-    const now = Math.floor(Date.now() / 1000);
+    const now = Math.floor(NOON / 1000);
     const refused = async (idToken: string, withNonce = nonce): Promise<number> =>
       (await sessions({ idToken, nonce: withNonce, device: await device() })).status;
     expect(await refused(twitch.idToken(OWL.id, { nonce, forged: true }))).toBe(401);
@@ -692,8 +699,7 @@ describe("the mod view: a ShowSteward's own account (D-53)", () => {
     const made = await ticketFor(token);
     expect(made.status).toBe(201);
     const { ticket, until: ends } = mvAccountTicketSchema.parse(await made.json());
-    expect(ends).toBeGreaterThan(Date.now() + MODVIEW_LIMITS.ticketMs - 60_000);
-    expect(ends).toBeLessThanOrEqual(Date.now() + MODVIEW_LIMITS.ticketMs);
+    expect(ends).toBe(NOON + MODVIEW_LIMITS.ticketMs);
     const account = { authorization: `Ticket ${ticket}` };
     const listed = async (headers = account): Promise<string[]> => {
       const answer = await get("/v1/mods/channels", headers);
@@ -796,7 +802,7 @@ describe("the mod view: what one streamer can make the relay store", () => {
 
 describe("with donations switched off, as the relay first goes online (DONATIONS)", () => {
   it("refuses every address donations use, storing nothing, while the sounds page and the mod view work", async () => {
-    const quiet = await startLocalRelay({ twitch: { url: twitch.url, clientId: CLIENT }, donations: "off" });
+    const quiet = await startLocalRelay({ twitch: { url: twitch.url, clientId: CLIENT }, donations: "off", now: NOON });
     cleanups.push(() => quiet.stop());
     const ask = (method: string, address: string, authorization = "", body?: unknown): Promise<Response> =>
       fetch(`${quiet.url}${address}`, {

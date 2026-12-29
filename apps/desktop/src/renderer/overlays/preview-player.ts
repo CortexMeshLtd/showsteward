@@ -1,14 +1,14 @@
 /**
- * The real overlay player (@showsteward/player) for S-O04's whole-overlay preview: the same code
- * and the same styles the "ShowSteward Overlay" source in OBS runs, fed directly (no feed, no
- * sound) with applyState and emit.
+ * The real overlay player (@showsteward/player) in the app's own windows: the same code and the same styles the
+ * "ShowSteward Overlay" source in OBS runs, fed directly (no feed, no sound) with applyState and emit.
  *
  * It runs inside a shadow root so the overlay page's styles (player.css, copied beside the window's
  * script by build-window.mjs) reach only the preview. The widgets are drawn in the theme's HTML, as on
  * the page, which loads the fonts it uses into the window itself. The stage is sized to the layout's
  * canvas and scaled to fit its box, as the page scales to the OBS source.
  *
- * The widget pages (S-O12, S-O14, S-O15) use it too, for a small canvas holding just their widget.
+ * The widget pages (S-O12, S-O14, S-O15) have one that plays (`mountPreview`), for a small canvas holding just their
+ * widget. Overlay layouts (S-O02, decision 93) has a whole layout standing still (`mountStill`).
  */
 import {
   applyStageTheme,
@@ -18,11 +18,14 @@ import {
   createPlayer,
   domSurface,
   drawOnPage,
+  drawStill,
   fitToViewport,
   type Player,
+  type PlayerDeps,
   type Stage,
 } from "@showsteward/player";
 import type { AnimationDocument } from "@showsteward/protocol";
+import { stillClock } from "./still-clock.js";
 
 /** A built-in animation's document from this copy's player; undefined when no built-in has that id. */
 export const builtInDocument = (id: string): AnimationDocument | undefined => builtInLibrary().get(id);
@@ -33,13 +36,94 @@ export const builtInDocument = (id: string): AnimationDocument | undefined => bu
  */
 const PLAYER_CSS = ["js/overlay/player.css", "js/overlay/reduced-motion.css"];
 
+/**
+ * What a theme's HTML goes by on a PC with animations turned off (looks/page-look.ts), there from the first moment: the linked
+ * sheets come in after the widgets have started, and End credits looks once, as they begin.
+ */
+const CALM_STYLE = "@media (prefers-reduced-motion: reduce) { .ss-stage { --ss-calm: 1; } }";
+
 export interface PreviewPlayer {
   readonly player: Player;
   dispose(): void;
 }
 
 /** Starts the overlay player in `host` (an empty box with a size). */
-export function mountPreview(host: HTMLElement): PreviewPlayer {
+export const mountPreview = (host: HTMLElement): PreviewPlayer => mountIn(host, (win) => ({ timers: browserTimers(win), draw: drawOnPage }));
+
+/** The place in a widget's box for something this window draws in it: the streamer's own HTML (still-overlay.tsx). */
+export const slotOf = (widget: string): string => `w-${widget}`;
+
+/** Everything as it is a while after it came. */
+const STILL_STYLE = `
+[data-moving] { opacity: 0; }
+[data-covered] > :not(slot) { opacity: 0 !important; }
+`;
+
+export interface StillPlayer extends PreviewPlayer {
+  /** What time it is on it: that of the samples it shows. */
+  readonly setNow: (at: number) => void;
+  /** Time goes on, for the alerts "Play" shows, or stands still. */
+  readonly run: (on: boolean) => void;
+  /** The widget being moved isn't drawn: its box shows where it goes. */
+  moving(widget: string | null): void;
+  /** These are drawn by what is in their slot. */
+  cover(widgets: ReadonlySet<string>): void;
+}
+
+/** The same player with a whole layout that stands still. */
+export function mountStill(host: HTMLElement): StillPlayer {
+  let clock!: ReturnType<typeof stillClock>;
+  const boxes = new Map<string, HTMLElement>();
+  let moved: string | null = null;
+  let covered: ReadonlySet<string> = new Set();
+  const mark = (): void => {
+    for (const [id, box] of boxes) {
+      box.toggleAttribute("data-moving", id === moved);
+      box.toggleAttribute("data-covered", covered.has(id));
+    }
+  };
+  const made = mountIn(
+    host,
+    (win) => ({ timers: (clock = stillClock(browserTimers(win))), draw: drawStill }),
+    (surface) => ({
+      ...surface,
+      create(id, type) {
+        const box = surface.create(id, type);
+        const slot = box.ownerDocument.createElement("slot");
+        slot.name = slotOf(id);
+        box.append(slot);
+        boxes.set(id, box);
+        mark();
+        return box;
+      },
+      remove(box) {
+        for (const [id, one] of boxes) if (one === box) boxes.delete(id);
+        surface.remove(box);
+      },
+    }),
+    STILL_STYLE,
+  );
+  return {
+    ...made,
+    setNow: clock.setNow,
+    run: clock.run,
+    moving(widget) {
+      moved = widget;
+      mark();
+    },
+    cover(widgets) {
+      covered = widgets;
+      mark();
+    },
+  };
+}
+
+function mountIn(
+  host: HTMLElement,
+  ports: (win: Window) => Pick<PlayerDeps, "timers" | "draw">,
+  surface: (dom: PlayerDeps["surface"]) => PlayerDeps["surface"] = (dom) => dom,
+  style = "",
+): PreviewPlayer {
   const doc = host.ownerDocument;
   const win = doc.defaultView ?? window;
   const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
@@ -62,6 +146,10 @@ export function mountPreview(host: HTMLElement): PreviewPlayer {
   const element = doc.createElement("div");
   element.className = "ss-stage";
   frame.append(element);
+  // Not a <style>: the window's page allows none.
+  const more = new win.CSSStyleSheet();
+  more.replaceSync(CALM_STYLE + style);
+  root.adoptedStyleSheets = [more];
   root.append(...styles, frame);
 
   let region = { width: 1920, height: 1080 };
@@ -87,11 +175,10 @@ export function mountPreview(host: HTMLElement): PreviewPlayer {
   };
 
   const player = createPlayer({
-    timers: browserTimers(win),
+    ...ports(win),
     frames: browserFrames(win),
-    surface: domSurface(element),
+    surface: surface(domSurface(element)),
     stage,
-    draw: drawOnPage,
     audio: null,
     feed: null,
     view: null,

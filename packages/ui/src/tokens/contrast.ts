@@ -51,11 +51,6 @@ export function composite(fg: Rgba, bg: Rgba): Rgba {
   return { r: mix(fg.r, bg.r), g: mix(fg.g, bg.g), b: mix(fg.b, bg.b), a: 1 };
 }
 
-/** A tint as CSS `color-mix(in srgb, <color> <pct>%, transparent)` computes it. */
-export function tint(color: Rgba, percent: number): Rgba {
-  return { ...color, a: color.a * (percent / 100) };
-}
-
 function luminance({ r, g, b }: Rgba): number {
   const lin = (c: number): number => {
     const s = c / 255;

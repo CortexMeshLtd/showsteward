@@ -19,7 +19,7 @@ export interface FakeTime {
 export function createFakeTime(start = Date.UTC(2026, 11, 17, 19)): FakeTime {
   let now = start;
   let order = 0;
-  const timers: { at: number; order: number; run: () => void; live: boolean }[] = [];
+  const timers = new Set<{ at: number; order: number; run: () => void }>();
   const settle = async (): Promise<void> => {
     for (let i = 0; i < 20; i++) await new Promise<void>((resolve) => setImmediate(resolve));
   };
@@ -27,17 +27,17 @@ export function createFakeTime(start = Date.UTC(2026, 11, 17, 19)): FakeTime {
     clock: { now: () => new Date(now) },
     now: () => now,
     schedule(run, ms) {
-      const timer = { at: now + ms, order: order++, run, live: true };
-      timers.push(timer);
-      return () => void (timer.live = false);
+      const timer = { at: now + ms, order: order++, run };
+      timers.add(timer);
+      return () => void timers.delete(timer);
     },
     async advance(ms) {
       const end = now + ms;
       await settle();
       for (;;) {
-        const due = timers.filter((t) => t.live && t.at <= end).sort((a, b) => a.at - b.at || a.order - b.order)[0];
+        const due = [...timers].filter((t) => t.at <= end).sort((a, b) => a.at - b.at || a.order - b.order)[0];
         if (!due) break;
-        due.live = false;
+        timers.delete(due);
         now = due.at;
         due.run();
         await settle();
@@ -46,7 +46,7 @@ export function createFakeTime(start = Date.UTC(2026, 11, 17, 19)): FakeTime {
       await settle();
     },
     settle,
-    pending: () => timers.filter((t) => t.live).length,
+    pending: () => timers.size,
   };
 }
 

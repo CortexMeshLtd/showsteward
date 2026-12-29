@@ -6,7 +6,7 @@
  *
  * Uses the development-only switches in src/main.ts: the window is never shown on screen.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { connectCore } from "./core-launch/connect.js";
 import { readCoreHint } from "./core-launch/ensure-core.js";
 import { stopTestTree, testRunArgs } from "./core-launch/run-mark.test.js";
+import { alive, Control, controlPath, ended, gone } from "./test-control-client.test.js";
 import { faultFailure, readFaultFile } from "./window/fault-file.js";
 
 const appDir = fileURLToPath(new URL("..", import.meta.url));
@@ -30,28 +31,11 @@ const trayHelper = join(
   "release",
   process.platform === "win32" ? "showsteward-tray-helper.exe" : "showsteward-tray-helper",
 );
-/** How long the window stays open once ready. */
-const CLOSE_AFTER_MS = 1_500;
-/** The window process must be gone this soon after closing its window (the Core's exit guard would take 5 s). */
-const EXIT_WITHIN_MS = 3_000;
 
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {
   for (const step of cleanup.splice(0).reverse()) await step();
 });
-
-const alive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-function exited(child: ChildProcess): Promise<number | null> {
-  return child.exitCode !== null ? Promise.resolve(child.exitCode) : new Promise((resolve) => child.once("exit", (code) => resolve(code)));
-}
 
 describe("app shell", () => {
   it("starts the Core from the window process, which exits when its windows close while the Core runs on", async () => {
@@ -61,6 +45,9 @@ describe("app shell", () => {
     const dataRoot = await mkdtemp(join(tmpdir(), "showsteward-e2e-"));
     cleanup.push(() => rm(dataRoot, { recursive: true, force: true, maxRetries: 5 }));
     const endpoint = ipcEndpoint({ dataRoot });
+    const control = new Control(controlPath(dataRoot));
+    await control.listen();
+    cleanup.push(() => control.close());
 
     const env: NodeJS.ProcessEnv = {
       ...process.env,
@@ -75,9 +62,9 @@ describe("app shell", () => {
       SHOWSTEWARD_FIREBOT_URL: "off",
       SHOWSTEWARD_OVERLAY_PORT: "0",
       SHOWSTEWARD_HIDDEN_WINDOW: "1",
-      SHOWSTEWARD_TEST_CLOSE_AFTER_MS: String(CLOSE_AFTER_MS),
-      // The Studio opens too, as the dashboard's "Animation Studio" opens it: hidden as well.
-      SHOWSTEWARD_TEST_OPEN: "#animations",
+      SHOWSTEWARD_TEST_CONTROL: control.path,
+      // The Studio opens too, on a page the dashboard asks for: hidden as well.
+      SHOWSTEWARD_TEST_OPEN: "#overlay-themes/animations",
       // An error nobody caught in the window process goes here, not into a box (window/faults.ts).
       SHOWSTEWARD_TEST_FAULTS: join(dataRoot, "window-faults.jsonl"),
     };
@@ -85,7 +72,6 @@ describe("app shell", () => {
     let stderr = "";
     const ui = spawn(electronPath, [appDir, ...testRunArgs()], { env, stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
     ui.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
-    const uiExit = exited(ui);
     cleanup.push(() => ui.exitCode === null && stopTestTree(ui.pid));
 
     // The Core comes up and the window reports itself open once it is ready to show.
@@ -112,12 +98,11 @@ describe("app shell", () => {
       timeout: 30_000,
       interval: 100,
     });
-    const readyAt = Date.now();
 
-    // The window closes; the process exits by itself (code 0: not ended by the Core's guard).
-    const code = await Promise.race([uiExit, new Promise((resolve) => setTimeout(() => resolve("still running"), CLOSE_AFTER_MS + EXIT_WITHIN_MS + 2_000))]);
-    expect(code, stderr).toBe(0);
-    expect(Date.now() - readyAt).toBeLessThan(CLOSE_AFTER_MS + EXIT_WITHIN_MS);
+    // The windows close; the process exits by itself: the code is 0, and one ended by the Core's guard has another.
+    await vi.waitFor(() => expect(control.ready).toBe(true), { timeout: 10_000 });
+    await control.send({ op: "close" });
+    await ended(ui, 0, () => stderr);
     expect(faultFailure(readFaultFile(join(dataRoot, "window-faults.jsonl")).faults)?.message).toBeUndefined();
 
     // The Core runs on and answers.
@@ -127,7 +112,7 @@ describe("app shell", () => {
 
     // Quit from the tray's point of view: the Core exits and removes its core.json.
     expect(await client.request("app.quit", {})).toBeNull();
-    await vi.waitFor(() => expect(alive(hint.pid)).toBe(false), { timeout: 10_000 });
+    await gone(hint.pid, "the Core");
     await expect(readFile(join(dataRoot, "core.json"), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
   });
 });

@@ -5,7 +5,7 @@
  *   `overlay-theme` area's `theme` (theme.ts), which may name one of these.
  * - "Make a copy" (S-O08) takes everything from the theme it is made from: a built-in theme's look
  *   with the accent and font set on its card, or one of theirs with its picture and font. "Start from
- *   scratch" takes plain defaults. A copy keeps the alert set of the theme it came from; one from
+ *   scratch" takes plain defaults. A copy keeps the alert animations of the theme it came from; one from
  *   scratch brings Clean's.
  * - One picture and one font per theme, as media library assets (added through `assets.import`, so
  *   they are copied in and checked there, and served at /assets/<id>). The library shows the theme
@@ -58,6 +58,8 @@ import {
   type OwnThemeInspection,
   type OwnThemeParts,
   type OwnThemePicture,
+  type ThemeFilePick,
+  type ThemePicks,
   type OwnThemeSaveResult,
   type OwnThemesSettings,
   type OwnThemeStart,
@@ -70,9 +72,9 @@ import { CHANGED_SINCE_TEXT } from "../engine/index.js";
 import type { ArrivedLook, CarriedLook } from "../look-files/index.js";
 import type { Clock, Logger } from "../ports/index.js";
 import { areaChange, defineArea, setTogether, type AreaChange, type Settings } from "../settings/index.js";
-import { overlayThemeArea, type OverlayTheme } from "./theme.js";
+import { overlayThemeArea, withPicks, type OverlayTheme } from "./theme.js";
 import type { MakeSmallerPicture, SmallerPicture } from "./smaller-picture.js";
-import { looksLikeThemeFile, readThemeFile, themeFileBytes, type ThemeFileContent, type ThemeFileRead, type ThemeToWrite } from "./theme-file.js";
+import { looksLikeThemeFile, readThemeFile, refuseFile, themeFileBytes, type ThemeFileContent, type ThemeFileRead, type ThemeToWrite } from "./theme-file.js";
 import { linesToChange, readThemePage, themePageHtml } from "./theme-page.js";
 import { saveThemeAs, sizeWords } from "./theme-save.js";
 
@@ -85,11 +87,25 @@ export function parseOwnThemesSettings(data: unknown): OwnThemesSettings {
   return parsed.data;
 }
 
+/** Decision 92: a theme brings no alert set of the streamer's own any more. Which it was is kept until its animations are picks. */
+function withoutSets(data: unknown): unknown {
+  const settings = data as { themes?: unknown };
+  if (!Array.isArray(settings.themes)) return data;
+  const cameWith: Record<string, string> = {};
+  const themes = settings.themes.map((theme: { id?: unknown; ownSet?: unknown }) => {
+    const { ownSet, ...rest } = theme;
+    if (typeof ownSet === "string" && typeof theme.id === "string") cameWith[theme.id] = ownSet;
+    return rest;
+  });
+  return { ...settings, themes, ...(Object.keys(cameWith).length > 0 ? { cameWith } : {}) };
+}
+
 export const ownThemesArea = defineArea<OwnThemesSettings>({
   name: "overlay-own-themes",
-  version: 1,
+  version: 2,
   defaults: { themes: [] },
   parse: parseOwnThemesSettings,
+  migrations: [{ from: 1, migrate: withoutSets }],
 });
 
 /** Why a Save wasn't made (overlayThemes.save). */
@@ -144,6 +160,30 @@ export interface ThemeHtmlStore {
   discard(theme: OwnTheme): Promise<void>;
 }
 
+/** Animations made for a theme, and what its alerts play of them. */
+export interface BroughtAnimations {
+  /** Null: nothing was said of its alerts, so what is picked stays. */
+  readonly picks: ThemePicks | null;
+  readonly names: readonly string[];
+  /** Takes the animations away again. One used or changed since stays. */
+  readonly undo: () => Promise<void>;
+}
+
+/** Decision 92: the animations in a theme's folder and what its alerts were given (../theme-alerts/theme-folders.ts). A refusal is thrown in words for the streamer. */
+export interface ThemeFolders {
+  /** Copies of the streamer's own animations in `from`'s folder, in `to`'s, and the picks of `from` with the copies in place of what they are of. */
+  copy(from: string, to: string): Promise<BroughtAnimations>;
+  /** What goes in a file with the theme, of at most so many bytes. */
+  leaving(theme: string, mostBytes: number): Promise<{ readonly picks: ThemeFilePick[]; readonly animations: Buffer[] }>;
+  /** The names of the animations that would. */
+  names(theme: string): string[];
+  /** Checks what came in a file, as an animation file is: the animations' names. */
+  check(animations: readonly Buffer[]): Promise<string[]>;
+  bring(theme: string, from: Pick<ThemeFileContent, "settings" | "animations">, noted?: LooksForOnes["noted"]): Promise<BroughtAnimations>;
+  /** The theme has gone: its animations are moved to Base, or deleted. One another profile plays is moved. */
+  empty(theme: string, animations: "base" | "delete"): Promise<void>;
+}
+
 /** Decision 78: HTML for one widget each, which only a game's file has, beside a theme's for a kind of widget. */
 export interface LooksForOnes {
   readonly ones: readonly { readonly look: ArrivedLook; readonly widget: string }[];
@@ -181,6 +221,8 @@ export interface OwnThemesDeps {
   tempDir?: string;
   /** Decision 76: the themes' own HTML. */
   looks?: ThemeHtmlStore & ThemeLookFiles;
+  /** Decision 92: their animations. */
+  folders?: () => ThemeFolders;
   /** The built theme page (packages/player/dist/theme-page-file/theme-page.html), read when a page is made. */
   themePage: () => Promise<string>;
   /** S-O43's smaller copy of a picture too big for a page. */
@@ -194,7 +236,7 @@ export interface OwnThemes {
   /** As saved: the themes, and the kind last picked for an export. */
   settings(): OwnThemesSettings;
   /**
-   * `ownSet`: an alert set of the streamer's own the theme brings (decision record 59). `freeName`:
+   * What is picked for the alerts of the one it is made from, and the animations in its folder, are copied too. `freeName`:
    * a name already taken gets a number ("Intermission 2") instead of being refused. `useOnSave`: S-O76's copy
    * of the built-in theme in use, which its first Save puts on the overlay. `look`: how it looks from the first, in place
    * of what it is made from.
@@ -202,7 +244,7 @@ export interface OwnThemes {
   create(
     name: string,
     from: OwnThemeStart,
-    options?: { ownSet?: string; freeName?: boolean; useOnSave?: boolean; look?: Pick<OwnTheme, "parts" | "picture" | "font" | "knobs"> },
+    options?: { freeName?: boolean; useOnSave?: boolean; look?: Pick<OwnTheme, "parts" | "picture" | "font" | "knobs"> },
   ): Promise<OwnTheme>;
   /**
    * The theme and its HTML, all of it or nothing. `readAt` is the `updated` of the version the changes were made from: a
@@ -224,7 +266,10 @@ export interface OwnThemes {
   }): Promise<{ theme: OwnTheme; used: boolean }>;
   /** "Don't save": what was typed in its HTML and not saved goes. */
   discard(id: string): Promise<void>;
-  remove(id: string, switchTo: string | null): Promise<OverlayThemeSettings>;
+  /** What an import that was cut short left in the folder of a theme that never came. */
+  clearFolder(id: string): Promise<void>;
+  /** With its picks. `animations`: what becomes of the streamer's own in its folder. */
+  remove(id: string, switchTo: string | null, animations?: "base" | "delete"): Promise<OverlayThemeSettings>;
   inspect(file: string): Promise<OwnThemeInspection>;
   /**
    * `looks`: the hashes of those the streamer kept, as they saw them. Any other in the file is left out. A theme that is
@@ -236,7 +281,7 @@ export interface OwnThemes {
     clash: "keep-both" | "replace",
     looks?: readonly string[],
     game?: WithGame,
-  ): Promise<{ theme: OwnTheme; replaced: boolean; looks: AddedLook[]; leftOut: string[] }>;
+  ): Promise<{ theme: OwnTheme; replaced: boolean; looks: AddedLook[]; leftOut: string[]; animations: number }>;
   /** Takes back the last import, or one that came with a game, while the theme and its HTML are as it left them. */
   undoImport(id: string): Promise<ImportUndoResult>;
   /** Decision 78, for a game's file: an id no theme has; what windows are told of the HTML in a file; and what a theme takes along. */
@@ -292,9 +337,14 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
   /** Every change moves a theme's stamp on, also two in one millisecond. */
   const stampAfter = (theme: OwnTheme): number => Math.max(deps.clock.now().getTime(), theme.updated + 1);
   const written = (themes: readonly OwnTheme[]): AreaChange => areaChange(ownThemesArea, (saved) => ({ ...saved, themes: [...themes] }));
-  /** The themes, and the looks that go with them, in one step or not at all. */
-  const write = (themes: readonly OwnTheme[], html: AreaChange | null = null): Promise<void> =>
-    setTogether(deps.settings, [...(html ? [html] : []), written(themes)]);
+  /** The themes, and the looks and picks that go with them, in one step or not at all. */
+  const write = (themes: readonly OwnTheme[], ...more: (AreaChange | null | undefined)[]): Promise<void> =>
+    setTogether(deps.settings, [...more.filter((change) => change != null), written(themes)]);
+  const picksOf = (theme: string): ThemePicks => deps.settings.get(overlayThemeArea).picks[theme] ?? {};
+  const picked = (theme: string, picks: ThemePicks | null): AreaChange | null =>
+    picks && areaChange(overlayThemeArea, (settings) => withPicks(settings, theme, picks));
+  const samePicks = (a: ThemePicks, b: ThemePicks): boolean =>
+    Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([key, animation]) => b[key] === animation);
   const nameTaken = (name: string, except: string | null) => all().some((t) => t.id !== except && sameName(t.name, name));
   const newId = (): string => {
     for (;;) {
@@ -338,7 +388,7 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
     }
   }
 
-  function startFrom(from: OwnThemeStart): Pick<OwnTheme, "madeFrom" | "look" | "alertSet" | "ownSet" | "parts" | "picture" | "font" | "knobs"> {
+  function startFrom(from: OwnThemeStart): Pick<OwnTheme, "madeFrom" | "look" | "alertSet" | "parts" | "picture" | "font" | "knobs"> {
     if (from.kind === "scratch") return { madeFrom: null, look: "marquee", alertSet: "clean", parts: scratchThemeParts(), picture: null, font: null };
     if (from.kind === "built-in") {
       const tweak = overlayThemeTweak(deps.settings.get(overlayThemeArea), from.id);
@@ -358,7 +408,6 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
       madeFrom: source.name,
       look: source.look,
       alertSet: source.alertSet,
-      ...(source.ownSet ? { ownSet: source.ownSet } : {}),
       parts: source.parts,
       picture: source.picture,
       font: source.font,
@@ -401,7 +450,20 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
       (s) => s.size,
       () => 0,
     );
-    if (!read.ok) return { ok: false, file: { name, bytes, kind }, reason: read.reason, refusal: read.refusal };
+    const refused = (read: Extract<ThemeFileRead, { ok: false }>): OwnThemeInspection => ({
+      ok: false,
+      file: { name, bytes, kind },
+      reason: read.reason,
+      refusal: read.refusal,
+    });
+    if (!read.ok) return refused(read);
+    let animations: string[];
+    try {
+      animations = (await deps.folders?.().check(read.content.animations ?? [])) ?? [];
+    } catch (err) {
+      const why = err instanceof Error ? err.message.replace(/ Nothing was added\.$/, "") : "";
+      return refused(refuseFile(`An animation inside can't be used. ${why} Nothing was added.`) as Extract<ThemeFileRead, { ok: false }>);
+    }
     const s = read.content.settings;
     const taken = nameTaken(s.name, null);
     // The answer goes to the window in one IPC message, so the picture and the font sent for the
@@ -439,6 +501,8 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
       clash: taken ? (all().find((t) => sameName(t.name, s.name))?.name ?? s.name) : null,
       keepBothName: freeThemeName(s.name, (n) => nameTaken(n, null)),
       looks,
+      animations,
+      picks: s.picks?.length ?? 0,
     };
   }
 
@@ -452,8 +516,8 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
     });
   }
 
-  /** A theme as it was last saved, with its files. */
-  async function contentOf(id: string): Promise<{ theme: OwnTheme; content: ThemeFileContent }> {
+  /** A theme as it was last saved, with its files; with the animations that go with it when `mostBytes` says how many there is room for. */
+  async function contentOf(id: string, mostBytes: number | null = null): Promise<{ theme: OwnTheme; content: ThemeFileContent }> {
     const theme = find(id);
     const readAsset = async (asset: string | undefined): Promise<Buffer | null> => {
       if (!asset) return null;
@@ -461,9 +525,17 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
       if (!resolved) throw new OwnThemeError("One of the theme's files is missing from your media library. Open the theme and add it again.");
       return readFile(resolved.file);
     };
+    let leaving: Awaited<ReturnType<ThemeFolders["leaving"]>> | undefined;
+    try {
+      leaving = mostBytes === null ? undefined : await deps.folders?.().leaving(id, mostBytes);
+    } catch (err) {
+      throw new OwnThemeError(err instanceof Error ? err.message : String(err));
+    }
+    const { picks = [], animations = [] } = leaving ?? {};
     const settings: ThemeFileContent["settings"] = {
       format: THEME_FILE_FORMAT,
-      version: THEME_FILE_VERSION,
+      // 1 while there is nothing in it that an older ShowSteward doesn't know.
+      version: picks.length + animations.length > 0 ? THEME_FILE_VERSION : 1,
       name: theme.name,
       madeFrom: theme.madeFrom,
       look: theme.look,
@@ -472,8 +544,9 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
       ...(theme.knobs ? { knobs: theme.knobs } : {}),
       picture: theme.picture ? { name: theme.picture.name, format: theme.picture.format } : null,
       font: theme.font ? { name: theme.font.name, family: theme.font.family, format: theme.font.format } : null,
+      ...(picks.length > 0 ? { picks } : {}),
     };
-    return { theme, content: { settings, picture: await readAsset(theme.picture?.asset), font: await readAsset(theme.font?.asset) } };
+    return { theme, content: { settings, animations, picture: await readAsset(theme.picture?.asset), font: await readAsset(theme.font?.asset) } };
   }
 
   /** The last smaller copy made, by its asset: S-O43 says how big it is, and Export straight after uses the same one. */
@@ -487,7 +560,7 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
     const { settings, picture, font } = content;
     const tooBig = (what: "picture" | "font", bytes: number, limit: number): ForPage => ({
       fits: false,
-      reason: `Its ${what} is ${sizeWords(bytes)}, and a page holds up to ${sizeWords(limit)}. Pick a smaller ${what} in the theme editor to use this.`,
+      reason: `Its ${what} is ${sizeWords(bytes)}, and a page holds up to ${sizeWords(limit)}. Pick a smaller ${what} in the theme to use this.`,
     });
     if (font && font.length > THEME_PAGE_LIMITS.fontBytes) return tooBig("font", font.length, THEME_PAGE_LIMITS.fontBytes);
     if (!picture || !settings.picture || picture.length <= THEME_PAGE_LIMITS.pictureBytes) return { fits: true, content, smaller: null };
@@ -536,6 +609,9 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
     readonly brought: BroughtLooks | null;
     readonly made: readonly string[];
     readonly old: readonly (string | undefined)[];
+    readonly animations: BroughtAnimations | null;
+    /** What its alerts were given before, and by it. */
+    readonly picks: { readonly before: ThemePicks; readonly after: ThemePicks };
   }
   let last: Imported | null = null;
   /** Those that came with a game, by the theme's id. None replaced anything, so nothing is kept for them. */
@@ -560,6 +636,10 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
     return found.filter((l) => l !== null);
   };
 
+  const refusedCopy = (err: unknown): never => {
+    throw new OwnThemeError(`Its animations couldn't be copied, so no theme was made. ${err instanceof Error ? err.message : ""}`.trim());
+  };
+
   return {
     list: all,
     settings: () => deps.settings.get(ownThemesArea),
@@ -575,6 +655,7 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
       const start = startFrom(from);
       const now = deps.clock.now().getTime();
       const id = newId();
+      const animations = from.kind === "scratch" ? null : ((await deps.folders?.().copy(from.id, id).catch(refusedCopy)) ?? null);
       const copied = from.kind === "own" ? deps.looks?.copy(find(from.id), id) : undefined;
       const theme = withThemeHtml(
         {
@@ -582,7 +663,6 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
           name: clean,
           ...start,
           ...options.look,
-          ...(options.ownSet ? { ownSet: options.ownSet } : {}),
           ...(options.useOnSave && from.kind === "built-in" ? { useOnSave: true } : {}),
           origin: start.parts,
           created: now,
@@ -590,7 +670,14 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
         },
         copied?.html ?? {},
       );
-      await write([theme, ...all()], copied?.change);
+      try {
+        if (nameTaken(clean, null)) throw new OwnThemeError(`You already have a theme called ${clean}`, "name");
+        checkRoom();
+        await write([theme, ...all()], copied?.change, picked(id, animations?.picks ?? null));
+      } catch (err) {
+        await animations?.undo();
+        throw err;
+      }
       log.info("own theme made", { id: theme.id, from: from.kind });
       return theme;
     },
@@ -633,7 +720,11 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
 
     discard: async (id) => deps.looks?.discard(find(id)),
 
-    async remove(id, switchTo) {
+    async clearFolder(id) {
+      if (!all().some((t) => t.id === id)) await deps.folders?.().empty(id, "delete");
+    },
+
+    async remove(id, switchTo, animations = "base") {
       const theme = find(id);
       if (deps.theme.get().theme === id) {
         const target = switchTo ?? "clean";
@@ -645,7 +736,9 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
       await write(
         all().filter((t) => t.id !== id),
         html?.change,
+        picked(id, {}),
       );
+      await deps.folders?.().empty(id, animations);
       await html?.dropFiles();
       await dropFiles([theme.picture?.asset, theme.font?.asset]);
       log.info("own theme deleted", { id });
@@ -666,6 +759,7 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
       /** The files this import put in the media library, taken away again if a later step fails. */
       const made: string[] = [];
       let brought: BroughtLooks | null = null;
+      let animations: BroughtAnimations | null = null;
       try {
         const now = deps.clock.now().getTime();
         let pictureRef: OwnThemePicture | null = null;
@@ -699,10 +793,15 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
         };
         if (deps.looks) brought = await deps.looks.bring(chosen, `From the theme ${s.name}`, game);
 
-        // From here nothing waits until both are changed: names, ids and versions are the ones there now.
+        const into = mine()?.id ?? game?.id ?? newId();
+        animations = (await deps.folders?.().bring(into, read.content, game?.noted)) ?? null;
+
+        // From here nothing waits until all are changed: names and versions are the ones there now.
         const existing = mine();
         if (!existing) checkRoom();
-        const id = existing?.id ?? game?.id ?? newId();
+        const id = existing?.id ?? into;
+        if (id !== into) throw new OwnThemeError("Your themes were changed in another window meanwhile, so nothing was added. Try again.");
+        const picks = { before: picksOf(id), after: animations?.picks ?? picksOf(id) };
         const given = brought?.add(id, existing ?? {});
         // Replaced, it keeps its id, so a theme in use changes on stream at once.
         const theme = withThemeHtml(
@@ -711,16 +810,17 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
             : { id, name: freeThemeName(s.name, (n) => nameTaken(n, null)), ...content, created: now, updated: now },
           given?.html ?? existing ?? {},
         );
-        await write(existing ? all().map((t) => (t.id === id ? theme : t)) : [theme, ...all()], given?.change);
+        await write(existing ? all().map((t) => (t.id === id ? theme : t)) : [theme, ...all()], given?.change, picked(id, animations?.picks ?? null));
         if (!game) await letGo();
         const old = [existing?.picture?.asset, existing?.font?.asset].filter((asset) => asset !== pictureRef?.asset && asset !== fontRef?.asset);
-        const done: Imported = { theme, before: existing, brought, made, old };
+        const done: Imported = { theme, before: existing, brought, made, old, animations, picks };
         if (game) withGames.set(id, done);
         else last = done;
         const added = given?.added ?? [];
         log.info("own theme imported", { id, looks: added.length, replaced: existing !== null });
-        return { theme, replaced: existing !== null, looks: [...added], leftOut };
+        return { theme, replaced: existing !== null, looks: [...added], leftOut, animations: animations?.names.length ?? 0 };
       } catch (err) {
+        await animations?.undo();
         await brought?.dropFiles();
         await dropFiles(made);
         throw err;
@@ -732,14 +832,15 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
     async undoImport(id) {
       const done = last?.theme.id === id ? last : withGames.get(id);
       if (!done) return { ok: false, reason: "It can't be taken back any more." };
-      const { theme, before, brought, made } = done;
-      if (all().find((t) => t.id === id)?.updated !== theme.updated || brought?.changedSince(id))
+      const { theme, before, brought, made, animations, picks } = done;
+      if (all().find((t) => t.id === id)?.updated !== theme.updated || brought?.changedSince(id) || !samePicks(picksOf(id), picks.after))
         return { ok: false, reason: "The theme has been changed since, so it stays." };
       if (!before && deps.theme.get().theme === id) return { ok: false, reason: "The theme is on your stream now. Use another one first." };
       try {
         await write(
           all().flatMap((t) => (t.id !== id ? [t] : before ? [before] : [])),
           brought?.undo(id, before === null),
+          picked(id, picks.before),
         );
       } catch (err) {
         log.warn("could not take back a theme that was added", { error: err instanceof Error ? err.message : String(err) });
@@ -747,6 +848,7 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
       }
       if (done === last) last = null;
       withGames.delete(id);
+      await animations?.undo();
       await brought?.dropFiles();
       await dropFiles([...made]);
       log.info("own theme's import taken back", { id });
@@ -755,7 +857,7 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
 
     freeId: newId,
     describe: async (looks) => (await deps.looks?.describe(looks)) ?? [],
-    content: async (id) => (await contentOf(id)).content,
+    content: async (id) => (await contentOf(id, OWN_THEME_LIMITS.themeFileBytes)).content,
     async htmlLeaving(id, widgets) {
       const theme = find(id);
       const ones: (LookLeaving & { widget: string })[] = [];
@@ -777,6 +879,7 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
         font: theme.font && content.font ? { name: theme.font.name, bytes: content.font.length } : null,
         limitBytes: THEME_PAGE_LIMITS.pictureBytes,
         page: page.fits ? { fits: true, smallerPicture: page.smaller } : { fits: false, reason: page.reason },
+        animations: deps.folders?.().names(id) ?? [],
         looks: (await leavingLooks(theme)).map((l) => l.info),
         ones: Object.keys(theme.ones?.widgets ?? {}).length + Object.keys(theme.ones?.alerts ?? {}).length,
         lookRoomBytes: page.fits ? lookRoom(await deps.themePage().catch(() => ""), page.content) : 0,
@@ -784,7 +887,13 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
     },
 
     async export(id, file, { kind = "file", remember = false, replace = false, looks: ticked = [] } = {}) {
-      const { theme, content } = await contentOf(id);
+      const { theme, content } = await contentOf(id, kind === "page" ? THEME_PAGE_LIMITS.fileBytes : OWN_THEME_LIMITS.themeFileBytes).catch(
+        (err: unknown): Awaited<ReturnType<typeof contentOf>> | { theme: null; content: string } => {
+          if (!(err instanceof OwnThemeError)) throw err;
+          return { theme: null, content: err.message };
+        },
+      );
+      if (!theme) return { saved: false, bytes: 0, title: "It couldn't be exported", reason: content };
       const looks: CarriedLook[] = [];
       for (const { info, look } of ticked.length > 0 ? await leavingLooks(theme) : []) {
         if (!ticked.includes(info.id)) continue;
@@ -816,7 +925,7 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
             saved: false,
             bytes: bytes.length,
             title: "It is too big for a page",
-            reason: `The pictures and fonts in its HTML make it ${sizeWords(bytes.length)}, and a page can be up to ${sizeWords(THEME_PAGE_LIMITS.fileBytes)}. Untick some of it, or export the theme file.`,
+            reason: `${content.animations?.length ? "Its animations" : "The pictures and fonts in its HTML"} make it ${sizeWords(bytes.length)}, and a page can be up to ${sizeWords(THEME_PAGE_LIMITS.fileBytes)}. ${content.animations?.length ? "Export the theme file instead." : "Untick some of it, or export the theme file."}`,
           };
       } else {
         bytes = await themeFileBytes({ ...content, looks }, deps.clock.now());
@@ -825,7 +934,7 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
             saved: false,
             bytes: bytes.length,
             title: "It is too big for a theme file",
-            reason: `It is ${sizeWords(bytes.length)}, and a theme file can be up to ${sizeWords(OWN_THEME_LIMITS.themeFileBytes)}. Untick some of its HTML, or use smaller pictures in it.`,
+            reason: `It is ${sizeWords(bytes.length)}, and a theme file can be up to ${sizeWords(OWN_THEME_LIMITS.themeFileBytes)}. ${content.animations?.length ? "Move an animation with a large video or picture to Base first, and pick another for the alerts that play it" : "Untick some of its HTML, or use smaller pictures in it"}.`,
           };
       }
       const problem = await saveThemeAs(file, bytes, { kind, replace });
@@ -863,7 +972,7 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
         font: ownFont?.data ?? null,
       };
       const page = await forPage(content, null);
-      if (!page.fits) return { saved: false, bytes: 0, title: "It is too big for a page", reason: page.reason.replace(" in the theme editor", "") };
+      if (!page.fits) return { saved: false, bytes: 0, title: "It is too big for a page", reason: page.reason.replace(" in the theme", "") };
       const html = themePageHtml(await template(), page.content);
       const bytes = Buffer.from(html, "utf8");
       const problem = await saveThemeAs(file, bytes, { kind: "page", replace: false });

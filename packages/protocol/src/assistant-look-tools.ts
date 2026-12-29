@@ -24,7 +24,7 @@ const place = tagged(
     .string()
     .max(160)
     .refine((key) => lookPlaceOf(key) !== null, "is not a place: see list_widget_looks"),
-  'Where in the theme: a kind of widget ("goal", or "alert" for every alert and "sound-alert" for the small alert a sound plays with), one widget ("goal/widget/<widget id>"), one alert ("alert/<alert id>") or one of its variations ("alert/<alert id>/<number>").',
+  'Where in the theme: a kind of widget ("goal", or "alert" for every alert, "sound-alert" for the small alert a sound plays with, "name-tag" and "replay"), one widget ("goal/widget/<widget id>"), one alert ("alert/<alert id>") or one of its sizes ("alert/<alert id>/<number>").',
 );
 const type = tagged(lookTypeSchema, "The kind of widget it is for (list_widget_looks).");
 const html = tagged(lookContentSchema.shape.html, "All of the HTML, not only what changes. Read get_widget_look_format first.");

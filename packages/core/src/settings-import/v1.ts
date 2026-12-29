@@ -13,7 +13,7 @@
  *
  * Since decision record 59, V1's 20 commands come with their videos (v1-program.ts): each plays its
  * video as an animation of the streamer's own, on or off as it was in V1, with V1's waits and who
- * could use them. V1's alerts all come on, in an alert set and theme of the streamer's own called
+ * could use them. V1's alerts all come on, in a theme of the streamer's own called
  * Intermission, with ShowSteward's own animations and sounds (V1's whoosh and music never come).
  * `playSound` off in V1 leaves them silent.
  */
@@ -113,7 +113,7 @@ function timing(every: number, chats: number, liveOnly: boolean): string {
 
 export interface V1Parts {
   commands: boolean;
-  /** The alerts, as an alert set and theme called Intermission (decision record 59). */
+  /** The alerts, as a theme called Intermission (decision record 59). */
   alerts: boolean;
   /** The reminder and the Ko-fi message. */
   messages: boolean;

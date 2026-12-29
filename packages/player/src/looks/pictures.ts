@@ -27,6 +27,13 @@ export const PICTURES = {
 export interface LookPictures {
   /** The picture, if it is here already. Else it is fetched and `later` hears once: null when it can't be had now. */
   get(path: string, later: (picture: Blob | null) => void): Blob | null;
+  /** A file of the streamer's own, of any size the media library takes; not kept here. Null when it can't be had. */
+  own(path: string): Promise<OwnPicture | null>;
+}
+/** `density`: how many of its dots are one px of the file it was made of. */
+export interface OwnPicture {
+  readonly blob: Blob;
+  readonly density?: number;
 }
 
 /** What it is by its own first bytes; null for anything that isn't handed on, such as an SVG or a page. */
@@ -67,9 +74,11 @@ export interface LookPicturesDeps {
   readonly timers: Timers;
   /** The picture within LOOK_PICTURE_LIMITS; null when it can't be. */
   readonly fit: (picture: Blob) => Promise<Blob | null>;
+  /** An SVG as a picture of itself, so that a frame is still never given one. Null for what is no picture. */
+  readonly readOwn: (file: Blob) => Promise<OwnPicture | null>;
 }
 
-export function createLookPictures({ fetch, timers, fit }: LookPicturesDeps): LookPictures {
+export function createLookPictures({ fetch, timers, fit, readOwn }: LookPicturesDeps): LookPictures {
   const steady = (): number => timers.steady?.() ?? timers.now();
   /** The one used last is last. */
   const kept = new Map<string, Blob>();
@@ -138,6 +147,18 @@ export function createLookPictures({ fetch, timers, fit }: LookPicturesDeps): Lo
   }
 
   return {
+    async own(path) {
+      try {
+        const answer = await fetch(path, { redirect: "error" });
+        if (!answer.ok || !answer.body) return null;
+        const all = await readAll(answer.body, LOOK_PICTURE_LIMITS.own.bytes);
+        if (!all) return null;
+        const type = pictureType(all);
+        return await readOwn(new Blob([all], { type: type ?? "image/svg+xml" }));
+      } catch {
+        return null;
+      }
+    },
     get(path, later) {
       const here = kept.get(path);
       if (here) {

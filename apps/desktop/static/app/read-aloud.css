@@ -3,7 +3,7 @@
    the cards of X-18 and X-19. Ported from the approved mock-up's own styles (studio.html).
    ========================================================================================== */
 
-.ra-page > .ed > .ra-main > .sect:first-of-type {
+.ra-main > .sect:is(:first-of-type, [data-column-start]) {
   border-top: 0;
   padding-top: 0;
 }

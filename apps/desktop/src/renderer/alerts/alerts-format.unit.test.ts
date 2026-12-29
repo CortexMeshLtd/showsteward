@@ -1,10 +1,9 @@
 import { ALERT_TYPES, alertPlays, alertSummary } from "@showsteward/protocol";
-import { builtInLibrary } from "@showsteward/player";
 import { describe, expect, it } from "vitest";
 import { playsSound } from "../commands/commands-format.js";
 import {
+  alertSoundWords,
   amountShown,
-  animationFacts,
   animationSoundLabel,
   catchesEverything,
   charactersFitting,
@@ -20,10 +19,11 @@ import {
   newVariation,
   overlapNote,
   playBlocked,
-  rangeInFull,
   rangeWords,
   readDrafts,
   readSample,
+  onlyFromUnit,
+  readOnlyFrom,
   ruleBlocks,
   sampleAmount,
   sampleFields,
@@ -31,12 +31,10 @@ import {
   secondLineHelp,
   soundChoice,
   soundOf,
-  swapLines,
   tryChipText,
-  variationsCell,
-  variationsLine,
+  sizesWords,
+  variationsHeading,
   variationsSummary,
-  withCatalogueSound,
   type AnimationOption,
 } from "./alerts-format.js";
 
@@ -56,19 +54,18 @@ describe("variation words", () => {
     expect(rangeWords("bits", { min: 1000, max: null }, null)).toBe("1,000 or more");
     expect(rangeWords("money", { min: 5, max: 19.99 }, "GBP")).toBe("£5 to £19.99");
     expect(rangeWords("tier", { min: 2, max: 2 }, null)).toBe("Tier 2");
-    // Away from its column of amounts, with what they are of.
-    expect([rangeInFull("bits", { min: 1000, max: null }, null), rangeInFull("bits", { min: 1, max: 99 }, null)]).toEqual([
-      ...["1,000 bits or more", "1 to 99 bits"],
-    ]);
-    expect([rangeInFull("money", { min: 5, max: null }, "GBP"), rangeInFull("tier", { min: 2, max: 2 }, null)]).toEqual(["£5 or more", "Tier 2"]);
-    expect(variationsSummary("cheer", "bits", cheers, null)).toBe("You have 3 variations: 1 to 99, 100 to 999, and 1,000 or more.");
-    expect(variationsSummary("cheer", "bits", [], null)).toBe("None yet, so every cheer plays the main alert.");
+    expect(variationsSummary("cheer", "bits", cheers, null)).toBe("3 sizes: 1 to 99, 100 to 999, and 1,000 or more");
+    expect(variationsSummary("cheer", "bits", [], null)).toBe("None yet, so every cheer is the same");
   });
 
-  it("fills the S-09 cell", () => {
-    expect(variationsCell(3, "bits")).toEqual({ text: "3 by amount", link: true });
-    expect(variationsCell(0, "bits")).toEqual({ text: "None", link: false });
-    expect(variationsCell(0, "per-reward")).toEqual({ text: "Set per reward", link: false });
+  it("says in the list how many sizes an alert has, and what by", () => {
+    expect([sizesWords(3, "bits"), sizesWords(1, "tier"), sizesWords(0, "bits"), sizesWords(0, null), sizesWords(0, "per-reward")]).toEqual([
+      "3 sizes, by amount",
+      "1 size, by sub tier",
+      null,
+      null,
+      "Set per reward",
+    ]);
   });
 
   it("explains overlaps, the try chip, and when nothing is left for the main alert", () => {
@@ -83,11 +80,11 @@ describe("variation words", () => {
 
 describe("editing variations", () => {
   it("reads typed lines and names the first bad one", () => {
-    expect(readDrafts([{ key: 1, min: "1,000", max: null, animation: "a" }])).toEqual({ ok: true, variations: [{ min: 1000, max: null, animation: "a" }] });
+    expect(readDrafts([{ key: 1, min: "1,000", max: null, number: 4 }])).toEqual({ ok: true, variations: [{ min: 1000, max: null, number: 4 }] });
     expect(
       readDrafts([
-        { key: 1, min: "5", max: "", animation: "a" },
-        { key: 2, min: "lots", max: null, animation: "a" },
+        { key: 1, min: "5", max: "" },
+        { key: 2, min: "lots", max: null },
       ]),
     ).toEqual({
       ok: false,
@@ -97,21 +94,14 @@ describe("editing variations", () => {
   });
 
   it("adds below the lowest line and moves lines", () => {
-    expect(newVariation(cheers.slice(0, 2), "a")).toEqual({ min: 1, max: 99, animation: "a" });
-    expect(newVariation(cheers, "a")).toEqual({ min: 1, max: null, animation: "a" });
+    expect(newVariation(cheers.slice(0, 2))).toEqual({ min: 1, max: 99 });
+    expect(newVariation(cheers)).toEqual({ min: 1, max: null });
     expect(moved(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
     expect(moved(["a", "b"], 0, 5)).toEqual(["a", "b"]);
   });
 });
 
 describe("the editor", () => {
-  it("swaps only the lines still the old animation's own", () => {
-    const from = { lines: { main: "{user} cheered", second: "{message}" } } as unknown as AnimationOption;
-    const to = { lines: { main: "NEW {user}", second: null } } as unknown as AnimationOption;
-    expect(swapLines({ main: "{user} cheered", second: "my words" }, from, to)).toEqual({ main: "NEW {user}", second: "my words" });
-    expect(swapLines({ main: "{user} cheered", second: "{message}" }, from, to)).toEqual({ main: "NEW {user}", second: "" });
-  });
-
   it("keeps only sample values the Core can take", () => {
     expect(readSample({ user: "alexplays", amount: "250", tier: "4", currency: "gbp", months: "" })).toEqual({
       user: "alexplays",
@@ -159,7 +149,7 @@ describe("the editor", () => {
     ]);
     expect(readSample({ items: "3" })).toEqual({ items: 3 });
     expect(readSample({ items: "0" })).toEqual({});
-    expect(variationsSummary("shop-order", "money", [], "GBP")).toBe("None yet, so every order plays the main alert.");
+    expect(variationsSummary("shop-order", "money", [], "GBP")).toBe("None yet, so every order is the same");
     const lines = [
       { min: 10, max: null },
       { min: 5, max: null },
@@ -171,18 +161,18 @@ describe("the editor", () => {
   it("shows the rule the Core makes of an alert", () => {
     const blocks = ruleBlocks(
       { key: "cheer", events: ["twitch.cheer"], variationBy: "bits" },
-      { animationName: "Marquee · Cheer", withSound: false, variations: cheers.slice(2), currency: null },
+      { withSound: false, variations: cheers.slice(2), currency: null },
     );
     expect(blocks.triggers).toEqual([{ title: "Someone cheers", detail: "Any amount of bits" }]);
     expect(blocks.checks).toEqual([
-      { title: "Variations", detail: "1 amount range, from 1 to 99 bits. The first that fits picks the animation.", variations: true },
+      { title: "Sizes", detail: "1 amount range, from 1 to 99 bits. The first that fits is the one that plays.", variations: true },
     ]);
-    expect(blocks.actions).toEqual([{ title: 'Play "Marquee · Cheer"', detail: "In the Alerts lane, no sound, unless a variation fits" }]);
+    expect(blocks.actions).toEqual([{ title: "Play your theme's animation for it", detail: "In the Alerts lane, no sound, unless a size fits" }]);
   });
 });
 
 describe("Advanced, for every kind of alert", () => {
-  const plain = { animationName: "A", withSound: true, variations: [], currency: null };
+  const plain = { withSound: true, variations: [], currency: null };
 
   it("has words for every event an alert starts from, never its code", () => {
     for (const type of ALERT_TYPES) for (const t of ruleBlocks(type, plain).triggers) expect(t.title, type.key).not.toMatch(/[._]/);
@@ -214,16 +204,24 @@ describe("the big wins (S-09-wins, S-10-wins, decision record 60)", () => {
     expect(readSample({ won: "6,400", crew: "0", winners: "Ada, Sam", bet: "50" })).toEqual({ won: 6400, winners: "Ada, Sam", bet: 50 });
   });
 
-  it("shows a heist's Only for as a check in Advanced", () => {
-    const blocks = ruleBlocks(heist, { animationName: "Marquee · Big win", withSound: true, variations: [], currency: null, onlyFor: 5000 });
+  it("shows Only from as a check in Advanced, in what each alert counts", () => {
+    const blocks = ruleBlocks(heist, { withSound: true, variations: [], currency: null, onlyFor: 5000 });
     expect(blocks.triggers).toEqual([{ title: "A heist crew takes home a big win", detail: null }]);
-    expect(blocks.checks).toEqual([{ title: "Coins taken home is 5,000 or more", detail: "Smaller heists are said in chat without an alert" }]);
-    expect(ruleBlocks(slots, { animationName: "A", withSound: true, variations: [], currency: null }).checks).toEqual([]);
+    expect(blocks.checks).toEqual([{ title: "5,000 Coins or more", detail: "Smaller heists are said in chat without an alert" }]);
+    const only = (key: string, onlyFor: number, currency: string | null = null) =>
+      ruleBlocks(
+        ALERT_TYPES.find((t) => t.key === key)!,
+        { withSound: true, variations: [], currency, onlyFor },
+      ).checks[0];
+    expect(only("raid", 2)).toEqual({ title: "2 viewers or more", detail: "Anything less plays nothing" });
+    expect(only("cheer", 100)?.title).toBe("100 bits or more");
+    expect(only("donation", 2.5, "GBP")).toEqual({ title: "£2.50 or more", detail: "Anything less plays nothing. Money in another currency always plays" });
+    expect(ruleBlocks(slots, { withSound: true, variations: [], currency: null }).checks).toEqual([]);
   });
 
   it("names the heist's own currency in Only for, the S-09 summary and the S-10 line, not always Coins", () => {
-    const blocks = ruleBlocks(heist, { animationName: "A", withSound: true, variations: [], currency: null, onlyFor: 8000, points: "Gems" });
-    expect(blocks.checks[0]?.title).toBe("Gems taken home is 8,000 or more");
+    const blocks = ruleBlocks(heist, { withSound: true, variations: [], currency: null, onlyFor: 8000, points: "Gems" });
+    expect(blocks.checks[0]?.title).toBe("8,000 Gems or more");
     expect(alertSummary(heist, 8000, "Gems")).toBe("A heist crew takes home 8,000 Gems or more");
     expect(alertSummary(heist, null, "Gems")).toBe("A heist crew takes home a lot of Gems");
     expect(alertPlays(heist, "Gems")).toBe("Plays when a heist crew takes home a lot of Gems between them, after the heist card shows who got away.");
@@ -232,6 +230,37 @@ describe("the big wins (S-09-wins, S-10-wins, decision record 60)", () => {
     expect(alertPlays(heist)).toBe(heist.plays);
     expect(alertSummary(slots, null, "Gems")).toBe("Someone hits the top prize at slots");
     expect(alertPlays(slots, "Gems")).toBe(slots.plays);
+  });
+});
+
+describe("Only from (S-10)", () => {
+  const only = (key: string) => ALERT_TYPES.find((t) => t.key === key)!.onlyFor!;
+
+  it("is empty for any amount, except a heist's", () => {
+    for (const key of ["raid", "cheer", "donation"]) expect(readOnlyFrom(" ", only(key), "x"), key).toEqual({ ok: true, value: null });
+    expect(readOnlyFrom("", only("big-heist"), "Gems taken home")).toEqual({
+      ok: false,
+      error: "Only from: enter the Gems taken home as a whole number, 100 or more, using digits only.",
+    });
+  });
+
+  it("takes pence for money only, and says what each counts", () => {
+    expect(readOnlyFrom("£2.50", only("donation"), "x")).toEqual({ ok: true, value: 2.5 });
+    expect(readOnlyFrom("2.505", only("donation"), "x").ok).toBe(false);
+    expect(readOnlyFrom("0", only("donation"), "British pounds")).toEqual({
+      ok: false,
+      error: "Only from: enter the British pounds as an amount, 0.01 or more, using digits only, or leave it empty for any.",
+    });
+    expect(readOnlyFrom("1.5", only("raid"), "viewers")).toEqual({
+      ok: false,
+      error: "Only from: enter the viewers as a whole number, 1 or more, using digits only, or leave it empty for any.",
+    });
+    expect(["raid", "cheer", "donation", "big-heist"].map((key) => onlyFromUnit(only(key).field, "GBP", "Gems"))).toEqual([
+      "viewers",
+      "bits",
+      "British pounds",
+      "Gems taken home",
+    ]);
   });
 });
 
@@ -256,6 +285,15 @@ describe("the sound list (S-10 and S-13 Sound)", () => {
       "Comes with the animation",
       "The animation's own sound (it has none)",
     ]);
+    // An alert's own page says whose it is instead.
+    const names = [{ value: "library:soft-chime", name: "Soft chime" }];
+    expect(["animation", "library:soft-chime", "none", "library:gone"].map((c) => alertSoundWords(c, coin, names))).toEqual([
+      { title: "The theme's sound", text: "Coin drop now. Changes when your theme does" },
+      { title: "Soft chime", text: "The same in every theme" },
+      { title: "No sound", text: "In every theme" },
+      { title: "A sound that isn't here any more", text: "The same in every theme" },
+    ]);
+    expect(alertSoundWords("animation", mine, names).text).toBe("Changes when your theme does");
     // A command's animation plays with a sound when one is chosen, or when it comes with one and that is kept.
     expect([
       playsSound({ source: "animation" }, true),
@@ -263,16 +301,6 @@ describe("the sound list (S-10 and S-13 Sound)", () => {
       playsSound({ source: "library", id: "x" }, false),
       playsSound({ source: "animation" }, false),
     ]).toEqual([true, false, true, false]);
-  });
-
-  it("gives a copy of a built-in the sound that came with it, as a layer of its own", () => {
-    const cheer = builtInLibrary().get("marquee-cheer");
-    if (!cheer) throw new Error("no Marquee cheer");
-    const copy = withCatalogueSound(cheer, coin, "alerts", 0.7);
-    expect(copy.layers.slice(0, -1)).toEqual(cheer.layers);
-    expect(copy.layers.at(-1)).toMatchObject({ type: "sound", asset: "coin-drop.ogg", name: "Coin drop", volume: 0.7, bus: "alerts", whenMuted: "silent" });
-    expect(withCatalogueSound(copy, coin, "alerts", 0.7)).toBe(copy);
-    expect(withCatalogueSound(cheer, mine, "alerts", 1)).toBe(cheer);
   });
 });
 
@@ -288,10 +316,6 @@ describe("an animation the catalogue does not have, and the preview's Play", () 
       deleted: true,
     });
     expect(missingAnimation("neon-big-cheer-later")).toEqual({ name: "neon-big-cheer-later", facts: "Not in this copy of ShowSteward", deleted: false });
-    expect(animationFacts(undefined, undefined, "marquee-follow-mine")).toBe("This animation was deleted. Press Change to pick another.");
-    expect(animationFacts({ builtIn: true, durationMs: 6000 } as unknown as AnimationOption, "Themed alert sets", "marquee-cheer")).toBe(
-      "Built in · Themed alert sets · 6 seconds",
-    );
   });
 
   it("disables Play with a reason while there is nothing to play", () => {
@@ -309,20 +333,19 @@ describe("decision 62: alerts", () => {
     const rows = ["raid", "donation", "catch-up", "follow", "big-heist"].map((type) => ({ type: type as (typeof ALERT_TYPES)[number]["key"] }));
     expect(groupAlerts(rows).map((g) => [g.label, g.rows.map((r) => r.type)])).toEqual([
       ["Twitch", ["raid", "follow"]],
-      ["Donations and Ko-fi", ["donation"]],
+      ["Donations", ["donation"]],
       ["Big wins", ["big-heist"]],
       ["Catch-up", ["catch-up"]],
     ]);
   });
 
-  it("says the variations in one line, with the span they cover (UX-124, UX-065)", () => {
-    expect(variationsLine("cheer", "bits", cheers, null)).toBe("3 variations for bigger cheers, from 1 to 1,000 bits or more");
-    const blocks = ruleBlocks(
-      { key: "cheer", events: ["twitch.cheer"], variationBy: "bits" },
-      { animationName: "A", withSound: false, variations: cheers, currency: null },
-    );
+  it("says many sizes by the span they cover, and shows them as one check (UX-124, UX-065)", () => {
+    const many = [{ min: 10_000, max: null }, { min: 5_000, max: 9_999 }, ...cheers];
+    expect(variationsHeading("cheer", "bits")).toBe("Sizes for bigger cheers");
+    expect(variationsSummary("cheer", "bits", many, null)).toBe("5 sizes, from 1 to 10,000 bits or more");
+    const blocks = ruleBlocks({ key: "cheer", events: ["twitch.cheer"], variationBy: "bits" }, { withSound: false, variations: cheers, currency: null });
     expect(blocks.checks).toHaveLength(1);
-    expect(blocks.checks[0]?.title).toBe("Variations");
+    expect(blocks.checks[0]?.title).toBe("Sizes");
   });
 
   it("shows amounts with separators when not being typed (UX-066)", () => {
@@ -344,7 +367,7 @@ describe("decision 62: alerts", () => {
     expect(cutTail(fit.shown)).toBe("Thank y");
     expect(fitNotes([fit])).toEqual([
       {
-        title: "The main line is too long to read on stream",
+        title: "The first line is too long to read on stream",
         text: 'The card makes it smaller and cuts it after "Thank y". Shorten it, or move part of it to the second line.',
       },
     ]);

@@ -9,18 +9,23 @@ import { ALERT_LOOK_KINDS, ALERT_LOOK_VALUES, ALERT_LOOK_WORDS, type LookOwnWay 
 // For an exported theme page, whose script has this file and not the rest of the protocol.
 export { ALERT_LOOK_BOX, alertCardNow, ownWayIn, type AlertMoment } from "./alert-look-rules.js";
 export { SOUND_ALERT_BOX, SOUND_ALERT_WAY } from "./look-kinds/sound-alert.js";
+export { NAME_TAG_BOX } from "./look-kinds/name-tag.js";
 import { CHAT_HIGHLIGHT_LOOK } from "./look-kinds/chat-highlight.js";
 import { GIVEAWAY_CARD_LOOK } from "./look-kinds/giveaway-card.js";
 import { HEIST_CARD_LOOK } from "./look-kinds/heist-card.js";
 import { HYPE_TRAIN_LOOK } from "./look-kinds/hype-train.js";
 import { POLL_LOOK, PREDICTION_LOOK } from "./look-kinds/polls.js";
 import { END_CREDITS_LOOK } from "./look-kinds/end-credits.js";
+import { EMOTE_WALL_LOOK } from "./look-kinds/emote-wall.js";
 import { EVENT_LIST_LOOK } from "./look-kinds/event-list.js";
+import { IMAGE_LOOK, REPLAY_LOOK, SOUNDS_LOOK } from "./look-kinds/media.js";
+import { NAME_TAG_LOOK } from "./look-kinds/name-tag.js";
 import { NOW_PLAYING_LOOK } from "./look-kinds/now-playing.js";
 import { SOUND_ALERT_LOOK } from "./look-kinds/sound-alert.js";
 import { TEXT_LOOK } from "./look-kinds/text.js";
 import { COUNTDOWN_LOOK, NEXT_STREAM_LOOK } from "./look-kinds/times.js";
 import { LEADERBOARD_LOOK, STREAM_TOPS_LOOK } from "./look-kinds/tops.js";
+import { WHEEL_LOOK } from "./look-kinds/wheel.js";
 
 /**
  * The limits, in one place. Those on size keep a file from filling the PC's memory or holding the app up. Being slow is no
@@ -33,6 +38,8 @@ import { LEADERBOARD_LOOK, STREAM_TOPS_LOOK } from "./look-kinds/tops.js";
 export const LOOK_LIMITS = {
   /** HTML and CSS together, in bytes. */
   bytes: 64 * 1024,
+  /** An animation's: one made of layers before may need more. Within ANIMATION_MAX_BYTES, which is all of the document. */
+  animationBytes: 448 * 1024,
   /** Elements in the HTML. */
   parts: 2_000,
   /** What they come to once everything that is repeated is counted each time: a list's items, and drawings used again. */
@@ -43,6 +50,8 @@ export const LOOK_LIMITS = {
   attributes: 100,
   /** Pictures and fonts one look may use. */
   files: 20,
+  /** An animation's, which its sounds and videos aren't among. */
+  animationFiles: 60,
   /**
    * Pixels in all its pictures together: a browser keeps four bytes for each, however small the file, so this is 128 MB.
    * Room for fifteen as big as a whole 1920 x 1080 overlay. A drawing (SVG) isn't counted: it takes what it is drawn at.
@@ -110,9 +119,13 @@ export const LOOK_LIMITS = {
   },
   /** Looks for alerts (O-35). */
   alerts: {
-    /** Kept ready before an alert needs one: the looks the alerts have, in the order of how many have each. */
-    ready: 6,
-    /** Open at once on one page, those of alerts that play together too. One more alert has the built-in card. */
+    /**
+     * Kept ready before an alert needs one: the looks the alerts have, in the order of how many have each. More than the kinds
+     * of alert there are, as each may have its own. One waiting takes about 4 MB and nothing else (Chrome, 2026-12-29: 36 more
+     * of ShowSteward's own cards took 137 MB).
+     */
+    ready: 40,
+    /** Drawn at once on one page, by alerts that play together. One more alert has the built-in card. */
     open: 8,
     /** This many slow seconds in a row, not `slow.inARow`: most alerts are over in 6. */
     slowSeconds: 3,
@@ -282,6 +295,10 @@ export const LOOK_KINDS = {
   countdown: COUNTDOWN_LOOK,
   "text-label": TEXT_LOOK,
   "end-credits": END_CREDITS_LOOK,
+  image: IMAGE_LOOK,
+  wheel: WHEEL_LOOK,
+  "emote-wall": EMOTE_WALL_LOOK,
+  sounds: SOUNDS_LOOK,
   alert: {
     texts: { ...ALERT_LOOK_WORDS, ...ALERT_LOOK_VALUES },
     vars: {
@@ -304,7 +321,7 @@ export const LOOK_KINDS = {
       "tier-1": "Tier 1 subs and gifts",
       "tier-2": "Tier 2",
       "tier-3": "Tier 3",
-      "variation-1": "On variation 1 of the alert. The others are .variation-2, .variation-3 and so on, and each keeps its number",
+      "variation-1": "On size 1 of the alert. The others are .variation-2, .variation-3 and so on, and each keeps its number",
       "counts-down": "When its words count the seconds down",
       big: "When the animation shows it bigger than usual, in the middle of the screen",
       small: "When the animation shows it small, in a corner",
@@ -320,6 +337,8 @@ export const LOOK_KINDS = {
     },
   },
   "sound-alert": SOUND_ALERT_LOOK,
+  "name-tag": NAME_TAG_LOOK,
+  replay: REPLAY_LOOK,
 } as const satisfies Record<string, LookKind>;
 /** Every kind of widget that can have a look: what the Core, the overlay page, the Studio, files, themes and assistants go by. */
 export type LookType = keyof typeof LOOK_KINDS;
@@ -343,26 +362,45 @@ export const LOOK_TYPES = [
   "countdown",
   "text-label",
   "end-credits",
+  "image",
+  "wheel",
+  "emote-wall",
+  "sounds",
   "alert",
   "sound-alert",
+  "name-tag",
+  "replay",
 ] as const satisfies readonly LookType[];
 export const isLookType = (type: string): type is LookType => Object.hasOwn(LOOK_KINDS, type);
 export const lookKindOf = (type: LookType): LookKind => LOOK_KINDS[type];
 
-/** The kinds that are no widget of their own but are drawn in the Alerts widget, and what each is called. */
-export const LOOKS_IN_ALERTS = { alert: "Alerts", "sound-alert": "Sound alert" } as const satisfies Partial<Record<LookType, string>>;
+/** The kinds that are no widget of their own but are drawn over the stream by the Alerts widget and the stage of effects, and what each is called. */
+export const LOOKS_ON_STAGES = {
+  alert: "Alerts",
+  "sound-alert": "Sound alert",
+  "name-tag": "Name tag",
+  replay: "Instant replay",
+} as const satisfies Partial<Record<LookType, string>>;
 /** The kinds that are widgets: one of them can have HTML just for itself. */
-export type LookWidgetType = Exclude<LookType, keyof typeof LOOKS_IN_ALERTS>;
-export const isLookWidgetType = (type: string): type is LookWidgetType => isLookType(type) && !Object.hasOwn(LOOKS_IN_ALERTS, type);
+export type LookWidgetType = Exclude<LookType, keyof typeof LOOKS_ON_STAGES>;
+export const isLookWidgetType = (type: string): type is LookWidgetType => isLookType(type) && !Object.hasOwn(LOOKS_ON_STAGES, type);
 /** The kinds that are played from the top each time, in three moments (LookPlay). */
-export const lookIsPlayed = (type: LookType): boolean => !isLookWidgetType(type);
+export const lookIsPlayed = (type: LookType): type is "alert" | "sound-alert" => type === "alert" || type === "sound-alert";
 
 /**
- * The kinds whose looks are handed pictures as bytes: Twitch's own in chat and a chat highlight, and a track's cover. Only their frames may show
- * pictures made of bytes at all (packages/core/src/overlay-server/look-page.ts).
+ * The kinds whose looks are handed pictures as bytes: Twitch's own in chat, a chat highlight and the emote wall, a track's cover, and the
+ * image widget's own file. Only their frames may show pictures made of bytes at all (packages/core/src/overlay-server/look-page.ts).
  */
-const PICTURE_KINDS: ReadonlySet<LookType> = new Set<LookType>(["chat", "chat-highlight", "now-playing"]);
+const PICTURE_KINDS: ReadonlySet<LookType> = new Set<LookType>(["chat", "chat-highlight", "now-playing", "image", "emote-wall"]);
 export const lookHasPictures = (type: LookType): boolean => PICTURE_KINDS.has(type);
+
+/**
+ * The kinds that show a video ShowSteward plays (decision 96), `{video}`. A video can't be handed over as bytes and still be
+ * the one the page plays, mutes and hears the end of, so the page puts its own in the HTML. That takes a frame it may reach
+ * into, as an animation's is (decision 92): one that can run no script at all, not ShowSteward's own either.
+ */
+export const LOOK_VIDEO_KINDS = ["sounds", "replay"] as const satisfies readonly LookType[];
+export const lookHasVideo = (type: LookType): boolean => (LOOK_VIDEO_KINDS as readonly LookType[]).includes(type);
 
 /** The easy settings and the theme, as every look can read them. */
 export const LOOK_STYLE_VARS = {
@@ -387,7 +425,9 @@ export const LOOK_STYLE_VARS = {
 export type LookStyle = Record<keyof typeof LOOK_STYLE_VARS, string>;
 /** A setting only one theme has (theme-knobs.ts): `--ss-x-paint`. */
 export const isKnobVar = (name: string): boolean => /^--ss-x-[a-z][a-z0-9-]{0,23}$/.test(name);
-export const isLookStyleVar = (name: string): boolean => Object.hasOwn(LOOK_STYLE_VARS, name) || isKnobVar(name);
+/** What an animation's HTML has as well: a theme's second colour. */
+export const ANIMATION_STYLE_VARS = { "--ss-accent-2": "The second accent colour" } as const;
+export const isLookStyleVar = (name: string): boolean => Object.hasOwn(LOOK_STYLE_VARS, name) || Object.hasOwn(ANIMATION_STYLE_VARS, name) || isKnobVar(name);
 
 // ---------------------------------------------------------------- between the overlay page and the frame
 
@@ -427,6 +467,9 @@ export interface LookValues {
  * name its bytes come under (LookToFrame "picture"), never an address; the words show until they are in, and if they never
  * come. `after`: what follows the picture once it shows, a cheer's amount. `cover`: a track's. `role`: whose badge it is.
  * `channel`: another channel's, at Twitch's own address, which only the overlay page itself may ask: a frame has its words.
+ * `alone`: it is no part of a line of words (the image, an emote on the wall), so nothing is there until it is in, and its
+ * words are on a tile if it can't be had. `own`: the streamer's own file, of any size the media library takes. `emoji`: the
+ * words are one emoji, which stands alone as a picture does.
  */
 export type LookPiece =
   | string
@@ -438,6 +481,9 @@ export type LookPiece =
       readonly role?: "host" | "mod" | "vip" | "sub";
       readonly cover?: true;
       readonly channel?: true;
+      readonly alone?: true;
+      readonly own?: true;
+      readonly emoji?: true;
     };
 
 /**
@@ -469,6 +515,8 @@ export interface LookItem extends LookValues {
   readonly lines?: Readonly<Record<string, readonly LookLine[]>>;
   /** Its time is up: it fades out over LOOK_LEAVING_MS, and then isn't in the list. */
   readonly leaving?: boolean;
+  /** What it animates is all of its life (an emote that floats up), so it is never made out to have been there a while. */
+  readonly lives?: true;
 }
 export type LookLists = Readonly<Record<string, readonly LookItem[]>>;
 export const LOOK_LEAVING_MS = 700;
@@ -515,6 +563,8 @@ export const LOOK_PICTURE_LIMITS = {
   /** Kept for one frame, by number and in bytes; ones no message on show has go first. */
   inFrame: 200,
   bytesInFrame: 16 * 1024 * 1024,
+  /** The streamer's own (LookPiece "own"), which isn't counted among those: the media library's limits on one, and there is one at a time. */
+  own: { bytes: 50 * 1024 * 1024, px: 8_192 },
 } as const;
 /** The kinds of picture that are handed over. No SVG, which can hold a page of its own. */
 export const LOOK_PICTURE_TYPES = ["image/png", "image/gif", "image/webp", "image/jpeg"] as const;
@@ -553,6 +603,8 @@ export const lookDrops = ({ fps, still }: Pick<LookMoves, "fps" | "still">): boo
 
 export type LookToFrame =
   | { readonly kind: "values"; readonly state: LookState }
+  /** Only these numbers have changed, as they do on every frame while a wheel turns. */
+  | { readonly kind: "vars"; readonly vars: Readonly<Record<string, number>> }
   /** An alert's look: plays it from the top. Values sent after it change its words where they stand. */
   | { readonly kind: "play"; readonly play: LookPlay }
   /** To this moment of the alert it has, and on from there or not. */
@@ -563,7 +615,9 @@ export type LookToFrame =
   | { readonly kind: "rest" }
   | { readonly kind: "font"; readonly font: LookFont }
   /** One picture, for the pieces that name it. The frame can't ask for one itself. */
-  | { readonly kind: "picture"; readonly picture: string; readonly blob: LookPictureBlob }
+  | { readonly kind: "picture"; readonly picture: string; readonly blob: LookPictureBlob; readonly own?: true; readonly density?: number }
+  /** It can't be had just now, for one that stands alone. */
+  | { readonly kind: "no-picture"; readonly picture: string }
   | { readonly kind: "forget"; readonly pictures: readonly string[] }
   | { readonly kind: "count"; readonly id: number; readonly ms: number }
   /** S-O33's Checks: this many changes in a row, each laid out. From then on it also says what its box cuts off. */

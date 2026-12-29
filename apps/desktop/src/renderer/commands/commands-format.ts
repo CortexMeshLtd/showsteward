@@ -10,6 +10,7 @@ import {
   type ChatCommandMessage,
   type CommandPrice,
   type CommandPermissionLevel,
+  type CommandsSettingsMessage,
   type Rule,
   type RuleTestResult,
   type TimedMessageMessage,
@@ -101,8 +102,8 @@ export function foldedLine(who: string, cooldown: string): string {
   return `${who} · ${cooldown === "None" ? "no cooldown" : cooldown}`;
 }
 
-/** The same for a built-in command, whose "Who can use it" stays a list in its row: "Waits 2 min", "No wait". */
-export const foldedWait = (wait: string): string => (wait === "None" ? "No wait" : `Waits ${wait}`);
+/** The same for a built-in command, whose "Who can use it" stays a list in its row: "Cooldown 2 min", "No cooldown". */
+export const foldedWait = (wait: string): string => (wait === "None" ? "No cooldown" : `Cooldown ${wait}`);
 
 /** Text on one line, cut to `max` characters with an ellipsis. */
 export function preview(text: string, max = 60): string {
@@ -326,6 +327,11 @@ export function minutesText(seconds: number): string {
   return String(Number((seconds / 60).toFixed(2)));
 }
 
+/** "5 s, 2 min each", or "none". */
+export function sharedCooldownWords({ sharedCooldownSeconds: all, sharedUserCooldownSeconds: each }: CommandsSettingsMessage): string {
+  return [all > 0 ? `${all} s` : "", each > 0 ? `${minutesText(each)} min each` : ""].filter(Boolean).join(", ") || "none";
+}
+
 /**
  * A number box: the number, or a plain reason when it is not one. Whole numbers and ranges are
  * left to the Core, which says what is allowed in its own words.
@@ -341,15 +347,6 @@ export function readNumber(text: string, what: string): { ok: true; value: numbe
 /** A name as typed, without the "!" and spaces around it. */
 export function stripBang(text: string): string {
   return text.trim().replace(/^!+/, "");
-}
-
-/** A free name for a copy: hype -> hype2, or hype3 if that is taken. `taken` holds names and other names. */
-export function copyName(name: string, taken: ReadonlySet<string>): string {
-  const stem = name.replace(/\d+$/, "") || name;
-  for (let n = 2; ; n++) {
-    const candidate = `${stem}${n}`.slice(-50);
-    if (!taken.has(candidate)) return candidate;
-  }
 }
 
 /** Puts `token` in place of the selection and returns the new text and where the caret goes. */
@@ -444,45 +441,6 @@ export function fillReply(template: string, values: Readonly<Record<string, stri
 }
 
 // ---------- the Advanced view: the command as a rule ----------
-
-export interface RuleBlock {
-  title: string;
-  detail: string | null;
-}
-
-const cooldownWords = (all: number, each: number): string =>
-  [all > 0 && `${duration(all)} everyone`, each > 0 && `${duration(each)} each`].filter(Boolean).join(" · ");
-
-/**
- * The command's checks, in the order the Core builds its rule (packages/core/src/commands/compile.ts):
- * live, who can use it, its own cooldowns, then the cooldowns every command shares.
- */
-export function ruleChecks(
-  command: Pick<ChatCommandMessage, "permission" | "cooldownSeconds" | "userCooldownSeconds"> & { liveOnly?: boolean | undefined },
-  shared?: { sharedCooldownSeconds: number; sharedUserCooldownSeconds: number } | null,
-): RuleBlock[] {
-  const checks: RuleBlock[] = [];
-  if (command.liveOnly) checks.push({ title: "Stream is live", detail: null });
-  if (command.permission !== "everyone") {
-    const label = PERMISSION_CHOICES.find((c) => c.value === command.permission)?.label ?? "Only you";
-    checks.push({ title: "Who can use it", detail: label });
-  }
-  if (command.cooldownSeconds > 0 || command.userCooldownSeconds > 0)
-    checks.push({ title: "Cooldown has passed", detail: cooldownWords(command.cooldownSeconds, command.userCooldownSeconds) });
-  if (shared && (shared.sharedCooldownSeconds > 0 || shared.sharedUserCooldownSeconds > 0)) {
-    checks.push({ title: "Cooldown every command shares", detail: cooldownWords(shared.sharedCooldownSeconds, shared.sharedUserCooldownSeconds) });
-  }
-  return checks;
-}
-
-/** The command's actions: its animation in the Full-screen effects lane, then its reply. */
-export function ruleActions(animationName: string | null, reply: string): RuleBlock[] {
-  const actions: RuleBlock[] = [];
-  if (animationName !== null) actions.push({ title: `Play "${animationName}"`, detail: "Full-screen effects lane" });
-  // The rule editor's words for the step (UX-060), as the form calls it.
-  if (reply.trim()) actions.push({ title: "Reply in chat", detail: preview(reply, 40) });
-  return actions;
-}
 
 /**
  * "also by hand", "also when someone raids you": what else starts a command besides its chat
@@ -666,7 +624,7 @@ export function commandErrorField(message: string, typedName = ""): CommandField
   if (taken) return taken[1] === stripBang(typedName).toLowerCase() ? "name" : "aliases";
   if (/^The reply\b|^A command or timed message cannot hold\b/.test(message)) return "reply";
   if (/^Who can use it\b/.test(message)) return "permission";
-  if (/^The price\b/.test(message)) return "price";
+  if (/^(The price|Costs points)\b/.test(message)) return "price";
   if (/^The cooldown for each viewer\b/.test(message)) return "userCooldown";
   if (/^The cooldown\b/.test(message)) return "cooldown";
   return null;

@@ -1,7 +1,7 @@
 import type { StreamEvent } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { silentLogger } from "../ports/index.js";
-import { createActionRegistry, logAction, pickWeighted, startRun, type ActionDefinition, type RunRequest } from "./actions.js";
+import { createActionRegistry, pickWeighted, startRun, type ActionDefinition, type RunRequest } from "./actions.js";
 import { eventVariables } from "./events.js";
 import { createFakeTime, seededRandom } from "./fake-time.js";
 import { parseActionNode } from "./rules.js";
@@ -49,7 +49,6 @@ function setup(seed = 1) {
     run: (p, ctx) => void seen.push({ test: ctx.test, text: ctx.render(p.template) }),
   });
   registry.register({ name: "test.stuck", label: "Never finishes", timeoutMs: 1000, parse: () => null, run: () => new Promise<void>(() => undefined) });
-  registry.register(logAction);
 
   function run(tree: unknown, options: Partial<RunRequest> = {}) {
     return startRun(
@@ -249,14 +248,23 @@ describe("actions: random, variables and the test flag", () => {
 describe("actions: registry", () => {
   it("refuses duplicate or malformed names, and lists problems in a tree for the editor", () => {
     const { registry } = setup();
-    expect(() => registry.register({ ...logAction })).toThrow('An action called "log" is already registered.');
-    expect(() => registry.register({ ...logAction, name: "Bad Name" })).toThrow();
+    const note: ActionDefinition<null> = {
+      name: "test.note",
+      label: "Note",
+      parse: () => {
+        throw new Error("message must be text");
+      },
+      run: () => undefined,
+    };
+    registry.register(note);
+    expect(() => registry.register({ ...note })).toThrow('An action called "test.note" is already registered.');
+    expect(() => registry.register({ ...note, name: "Bad Name" })).toThrow();
     const problems = registry.check(
-      parseActionNode(seq(probe("ok"), { type: "action", action: "music.play", params: {} }, { type: "action", action: "log", params: {} })),
+      parseActionNode(seq(probe("ok"), { type: "action", action: "music.play", params: {} }, { type: "action", action: "test.note", params: {} })),
     );
     expect(problems).toEqual([
       { path: "actions.steps[1]", action: "music.play", reason: 'No action called "music.play" is installed in this copy of ShowSteward.' },
-      { path: "actions.steps[2]", action: "log", reason: "Its settings are not valid: message must be text of 1 to 2000 characters" },
+      { path: "actions.steps[2]", action: "test.note", reason: "Its settings are not valid: message must be text" },
     ]);
   });
 });

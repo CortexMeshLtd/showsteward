@@ -147,7 +147,6 @@ export const obsBuildSceneSchema = z.object({
   name: obsName,
   sources: z.array(obsBuildSourceSchema).max(OBS_BUILD_LIMITS.sourcesPerScene),
 });
-export type ObsBuildScene = z.output<typeof obsBuildSceneSchema>;
 
 export const obsTransitionChoiceSchema = z.object({
   /** A transition's name from obsBuild.info. */

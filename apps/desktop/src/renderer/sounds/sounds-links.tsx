@@ -3,7 +3,7 @@
  *   SoundsMovedNote   S-56-moved: the one-time note that commands which only played a sound are sounds now, on
  *                     Sounds (above the tabs) and on Commands (S-12, above the search), until Got it on either.
  *   MakeItASound      S-13: "This command only plays a sound", under What it does, with Make it a sound.
- *   SoundsAlertGroup  S-09: the Sounds row in the alerts list, after Big wins, opening Sounds' settings.
+ *   SoundsAlertRow    S-09: the Sounds row in the alerts list, after Big wins, opening Sounds' settings.
  *   RewardSoundCell   S-14 and S-15: a sound's reward "Plays the sound #bonk", opening the sound.
  */
 import { useState, type ReactElement } from "react";
@@ -162,35 +162,27 @@ export function MakeItASound({
  * S-09: Sounds' row in the alerts list, after Big wins and before Catch-up. It has no switch of its own: Sounds' own
  * switch is the one, in Sounds.
  */
-export function SoundsAlertGroup({ open }: { open: (route: string) => void }): ReactElement {
+export function SoundsAlertRow({ open }: { open: (route: string) => void }): ReactElement {
   const state = useTopic("sounds.state");
   const count = state?.sounds.length ?? null;
+  const off = Boolean(state && !state.settings.on);
   return (
-    <tbody className="alerts-group sn-alerts-group" data-testid="alerts-sounds-row">
-      <tr className="alerts-group-head">
-        <th scope="colgroup" colSpan={6} id="alerts-group-sounds">
-          Sounds
-        </th>
-      </tr>
-      <tr className={state && !state.settings.on ? "off" : undefined}>
-        <td />
-        <td>
-          <b>
-            <Icon name="volume" size="sm" /> Sound played
-          </b>
-          <div className="small muted alerts-summary">A viewer plays a sound. Set in Sounds.</div>
-          {state && !state.settings.on && <div className="small alerts-game-off">Sounds are off</div>}
-        </td>
-        {/* One cell to the end, so the button never widens the alerts' narrow Test and Edit column. */}
-        <td colSpan={4}>
-          <div className="row sn-alerts-end">
-            <span className="small sn-alerts-count">{count === null ? "" : count === 1 ? "1 sound" : `${count} sounds`}</span>
-            <span className="spacer" />
-            <Button label="Open Sounds" size="sm" onClick={() => open("#sounds/settings")} />
-          </div>
-        </td>
-      </tr>
-    </tbody>
+    <section className="sec" aria-labelledby="alerts-group-sounds" data-testid="alerts-sounds-row">
+      <h2 id="alerts-group-sounds">Sounds</h2>
+      <div className="panel alerts-rows">
+        <div className={off ? "alerts-row off" : "alerts-row"}>
+          <Icon name="volume" size="sm" className="alerts-row-icon" />
+          <span className="grow">
+            <b>Sound played</b>
+            <small>
+              {["A viewer plays a sound. Set in Sounds.", count === null ? "" : count === 1 ? "1 sound" : `${count} sounds`].filter(Boolean).join(" · ")}
+            </small>
+            {off && <small className="alerts-game-off">Sounds are off</small>}
+          </span>
+          <Button label="Open Sounds" size="sm" onClick={() => open("#sounds/settings")} />
+        </div>
+      </div>
+    </section>
   );
 }
 

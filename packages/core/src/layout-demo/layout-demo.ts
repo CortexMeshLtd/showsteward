@@ -12,24 +12,19 @@
  * - No rule hears of those scene changes (`quiet`): "when the scene is Starting soon, say so in chat" must not.
  */
 import {
-  ALERT_LOOK_KINDS,
-  alertWidgetSettingsOf,
   ANIMATION_FEED_EVENTS,
-  demoWheel,
-  drawnProps,
-  isLookType,
-  LOOK_MADE_UP,
-  PRETEND_TWITCH_BADGES,
-  WHEEL_SHOWN_MS,
+  DEMO_ID,
+  sampleChatLine,
+  withoutAnimationSound,
+  withoutSoundTags,
+  withWidgetSamples,
   type AnimationPlayPayload,
-  type ChatLinePayload,
   type LayoutDemoState,
   type LayoutDemoWait,
   type LookStep,
   type MadeUpAt,
   type OverlayScene,
   type PlayerState,
-  type PlayerStateWidget,
   type StreamEvent,
 } from "@showsteward/protocol";
 import type { Alerts } from "../alerts/index.js";
@@ -41,14 +36,13 @@ import {
   groupRef,
   hasStage,
   OVERLAY_WIDGET_EVENTS as WIDGET_EVENTS,
-  silentDocument,
   widgetEvent,
   type FindCard,
   type Overlay,
   type SceneLayouts,
 } from "../overlay/index.js";
 import type { Clock, Logger, Schedule } from "../ports/index.js";
-import { sampleValues } from "../widget-looks/index.js";
+import { alertLengthOn, sampleAlerts } from "./sample-alerts.js";
 
 export interface LayoutDemoDeps {
   /** The editor's switch, as saved. */
@@ -106,25 +100,8 @@ const CHAT_MS = 3_000;
 const TURNS = 20;
 /** More than the page keeps. */
 const CHAT_KEPT = 200;
-const WHEEL_EVERY_MS = WHEEL_SHOWN_MS + 4_000;
 const EFFECT = "hype-burst";
 
-type Line = Pick<ChatLinePayload, "name" | "color" | "badges" | "fragments">;
-const says = (name: string, color: string, text: string, badges: Line["badges"] = []): Line => ({ name, color, badges, fragments: [{ text }] });
-/** Twitch's own emotes, which every channel has: the emote wall takes them from chat. */
-const emote = (name: string, color: string, text: string, id: string): Line => ({ name, color, badges: [], fragments: [{ emote: id, text }] });
-const CHAT: readonly Line[] = [
-  says("PixelWarden", "#5fd38d", "welcome in everyone", ["moderator"]),
-  says("mossy_owl", "#8fd16f", "this is the cosiest stream"),
-  says("DeeDeeBricks", "#ff7eb6", "are we doing the nether tonight?", ["subscriber"]),
-  emote("new_neighbour", "#c9a0ff", "HeyGuys", "30259"),
-  says("alexplays", "#ffb347", "that creeper had a plan", ["vip"]),
-  emote("tin_can_tom", "#6fb7ff", "LUL", "425618"),
-  says("Rookwood", "#6fb7ff", "it's Create with a few extras, and the whole base runs off one very large water wheel"),
-  emote("mossy_owl", "#8fd16f", "Kappa", "25"),
-  says("teacup_dragon", "#e8a0a0", "what a save"),
-  says("PixelWarden", "#5fd38d", "the plan is in the pinned message", ["moderator"]),
-];
 const CHAT_AT_FIRST = 3;
 
 export function createLayoutDemo(deps: LayoutDemoDeps): LayoutDemo {
@@ -169,18 +146,8 @@ export function createLayoutDemo(deps: LayoutDemoDeps): LayoutDemo {
   const layoutOf = (id: string) => everyLayout(overlay.saved()).find((l) => l.id === id);
 
   function say(): void {
-    const line = CHAT[chatNext++ % CHAT.length]!;
-    const id = `demo-${deps.newId()}`.slice(0, 64);
-    const pictures = line.badges.flatMap((badge) => (Object.hasOwn(PRETEND_TWITCH_BADGES, badge) ? [{ badge, ...PRETEND_TWITCH_BADGES[badge] }] : []));
-    send(
-      event(WIDGET_EVENTS.chatMessage, {
-        ...line,
-        id,
-        userId: `demo-${line.name}`,
-        action: false,
-        ...(pictures.length > 0 ? { badgePictures: pictures } : {}),
-      }),
-    );
+    const id = `${DEMO_ID}${deps.newId()}`.slice(0, 64);
+    send(event(WIDGET_EVENTS.chatMessage, sampleChatLine(chatNext++, id)));
     said = [...said, id].slice(-CHAT_KEPT);
   }
   function chatOn(): void {
@@ -199,14 +166,12 @@ export function createLayoutDemo(deps: LayoutDemoDeps): LayoutDemo {
   function playAlert(): number | null {
     const widgets = layoutOf(playing!)?.widgets ?? [];
     if (!hasStage(widgets, "alerts")) return null;
-    const stage = widgets.find((w) => w.type === "animation-stage" && w.visible && (w.props.lane ?? "alerts") === "alerts");
-    const length = alertWidgetSettingsOf(stage?.props ?? {}).durationMs;
-    const rows = deps.alerts.list().alerts.filter((a) => a.enabled && a.animation !== null && Object.hasOwn(ALERT_LOOK_KINDS, a.type));
+    const length = alertLengthOn(widgets);
+    const rows = sampleAlerts(deps.alerts);
     for (let i = 0; i < rows.length; i++) {
       const row = rows[nextAlert++ % rows.length]!;
       try {
-        const kind = row.type;
-        const made = deps.alerts.sampleCard({ kind, id: row.id }, length);
+        const made = deps.alerts.sampleCard({ kind: row.kind, id: row.id }, length);
         const id = `demo-${deps.newId()}`.slice(0, 64);
         const card = deps.card({
           id,
@@ -215,14 +180,15 @@ export function createLayoutDemo(deps: LayoutDemoDeps): LayoutDemo {
           variables: made.play.variables,
         });
         const { document } = made.play;
+        const look = card?.look?.tags === undefined ? card?.look : { ...card.look, tags: withoutSoundTags(card.look.tags) };
         play(
           {
             ...made.play,
             id,
-            document: document && silentDocument(document),
+            document: document && withoutAnimationSound(document),
             sound: null,
             test: false,
-            ...(card ? { card: { ...card, values: made.values } } : {}),
+            ...(card ? { card: { ...card, ...(look ? { look } : {}), values: made.values } } : {}),
           },
           made.play.durationMs ?? TURN_MS,
         );
@@ -242,7 +208,17 @@ export function createLayoutDemo(deps: LayoutDemoDeps): LayoutDemo {
     const tag = { kind: "command", name: "tin_can_tom", what: "!hype" } as const;
     play(
       {
-        ...{ id, animation: EFFECT, document: null, first: false, together: false, lane: "effects", variables: { user: tag.name }, countdownTo: null },
+        ...{
+          id,
+          animation: EFFECT,
+          document: null,
+          first: false,
+          together: false,
+          silent: true,
+          lane: "effects",
+          variables: { user: tag.name },
+          countdownTo: null,
+        },
         ...{ text: {}, durationMs: null, sound: null, test: false, tag, startAtMs: 0 },
       },
       TURN_MS,
@@ -298,28 +274,12 @@ export function createLayoutDemo(deps: LayoutDemoDeps): LayoutDemo {
 
   function fill(state: PlayerState): PlayerState {
     if (playing === null || state.layout.id !== playing || state.hidden) return state;
-    const at = now();
-    /** What viewers did goes on turn by turn; the streamer's own words and times stay as they are. */
-    const madeUp = (widget: PlayerStateWidget): Record<string, unknown> | null | undefined => {
-      const props = drawnProps(widget);
-      if (widget.type === "wheel") {
-        const turn = Math.floor((at - began) / WHEEL_EVERY_MS);
-        return { spin: demoWheel(turn, began + turn * WHEEL_EVERY_MS) };
-      }
-      if (widget.type === "sounds") return { sample: { name: "#bonk", by: "mossy_owl" } };
-      const made = isLookType(widget.type) ? LOOK_MADE_UP[widget.type] : undefined;
-      if (!made) return sampleValues(widget.type, props);
-      const card = deps.nowPlaying();
-      if (made.viewers) return made.live({ props, steps, since: pressed.at(-1) ?? began, began, pressed, now: at, card });
-      // A countdown that is over shows nothing, so there would be no telling where it is.
-      const over = widget.type === "countdown" && typeof props.endsAt === "number" && props.endsAt <= at;
-      return made.live({ props: over ? { ...props, endsAt: null } : props, steps: [], since: began, now: at, card });
-    };
-    const widgets = state.layout.widgets.map((w): PlayerStateWidget => {
-      const live = madeUp(w);
-      return live ? { ...w, live: { ...w.live, ...live } } : w;
-    });
-    return { ...state, layout: { ...state.layout, widgets } };
+    // What viewers did goes on turn by turn; the streamer's own words and times stay as they are, and so does a real name there is.
+    return withWidgetSamples(
+      state,
+      { steps, since: pressed.at(-1) ?? began, began, pressed, now: now(), card: deps.nowPlaying(), still: false },
+      { keep: true },
+    );
   }
 
   // ---- OBS's scene ----

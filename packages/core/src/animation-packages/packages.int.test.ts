@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { appContract, type AnimationDocumentInput, type PackageImportProgress } from "@showsteward/protocol";
+import { animationFonts, appContract, type AnimationDocumentInput, type PackageImportProgress } from "@showsteward/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAnimationLibrary } from "../animations/index.js";
 import { assetsArea, createAssetStore, defaultBuiltInAssetsDir } from "../assets/index.js";
@@ -98,34 +98,18 @@ async function computer(name: string, channel: string | null, options: { builtIn
   return { root, assets, library, packages, addFile };
 }
 
-const raid = (logo: string, horn: string, extra: Partial<AnimationDocumentInput> = {}): AnimationDocumentInput => ({
+type HtmlInput = Extract<AnimationDocumentInput, { kind: "html" }>;
+const raid = (logo: string, horn: string, extra: Partial<HtmlInput> = {}): HtmlInput => ({
   format: "showsteward-animation",
-  version: 2,
+  version: 3,
   id: "raid-stampede",
   name: "Raid stampede",
   stage: { width: 1920, height: 1080 },
   durationMs: 8000,
   samples: { user: "Rookwood", viewers: "42" },
-  layers: [
-    {
-      type: "text",
-      id: "title",
-      name: "Title",
-      width: 600,
-      height: 120,
-      text: "{user} is raiding with {viewers}",
-      font: { face: { kind: "system", family: "Bangers" } },
-    },
-    {
-      type: "group",
-      id: "g",
-      name: "Card",
-      width: 400,
-      height: 300,
-      children: [{ type: "image", id: "logo", name: "Logo", width: 200, height: 100, asset: logo }],
-    },
-    { type: "sound", id: "horn", name: "Horn", asset: horn },
-  ],
+  kind: "html" as const,
+  html: `<p class="title">{user} is raiding with {viewers}</p>\n<img src="${logo}" alt="">\n<ss-sound asset="${horn}"></ss-sound>`,
+  css: '.title { font-family: "Bangers"; }',
   ...extra,
 });
 
@@ -149,7 +133,7 @@ describe("animation packages", () => {
     // S-A13: what would go in, and the form's starting values.
     const plan = await sender.packages.plan("raid-stampede");
     expect(plan).toMatchObject({
-      animation: { name: "Raid stampede", layers: 4, textLayers: 1, hasSamples: true },
+      animation: { name: "Raid stampede", kind: "html", hasSamples: true },
       defaults: { name: "Raid stampede", madeBy: "Rookwood", licence: "credit", note: "" },
       media: [
         { ref: logo, name: "channel-logo.png", kind: "image", origin: "mine", streamSafety: "unchecked" },
@@ -181,7 +165,7 @@ describe("animation packages", () => {
 
     // The other computer already has an animation of its own called "Raid stampede".
     const receiver = await computer("receiver", null);
-    await receiver.library.save({ ...raid(logo, horn), id: "mine-raid", layers: [] });
+    await receiver.library.save({ ...raid(logo, horn), id: "mine-raid", html: "", css: "" });
     const inspection = await receiver.packages.inspect(file);
     expect(appContract.parseResult("animationPackages.inspect", inspection).ok).toBe(true);
     if (!inspection.ok) throw new Error(inspection.reason);
@@ -194,7 +178,7 @@ describe("animation packages", () => {
         {
           index: 0,
           name: "Raid stampede",
-          layers: 4,
+          kind: "html",
           variables: ["user", "viewers"],
           conflict: { id: "mine-raid", name: "Raid stampede" },
           keepBothName: "Raid stampede (2)",
@@ -223,7 +207,7 @@ describe("animation packages", () => {
     const imported = receiver.library.get("raid-stampede-2");
     expect(imported.credit).toEqual({ madeBy: "Rookwood", licence: "credit", note: "Logo is mine." });
     expect(receiver.library.list().animations.find((a) => a.id === "raid-stampede-2")?.madeBy).toBe("Rookwood");
-    expect(JSON.stringify(imported.layers)).toContain(mine.find((a) => a.kind === "image")!.id);
+    expect(JSON.stringify(imported)).toContain(mine.find((a) => a.kind === "image")!.id);
     // The opened file is forgotten and its copy removed.
     expect(() => receiver.packages.document(inspection.importId, 0)).toThrow("no longer open");
     expect((await readdir(path.join(receiver.root, "media", "assets"))).filter((n) => n.startsWith("."))).toEqual([]);
@@ -239,7 +223,7 @@ describe("animation packages", () => {
       resaved: 0,
       scaled: 0,
     });
-    expect(receiver.library.get("mine-raid").layers).toHaveLength(3);
+    expect(receiver.library.get("mine-raid")).toMatchObject({ html: expect.stringContaining("is raiding with") as unknown });
 
     // Rename: a name already taken is refused; a free one is used.
     const third = await receiver.packages.inspect(file);
@@ -254,7 +238,7 @@ describe("animation packages", () => {
     });
   });
 
-  it("leaves out unticked files with their layers, and refuses a file that is not an animation without keeping anything", async () => {
+  it("leaves out unticked files with what plays them, and refuses a file that is not an animation without keeping anything", async () => {
     const sender = await computer("sender", null);
     const logo = await sender.addFile("channel-logo.png", png(64, 64));
     const horn = await sender.addFile("airhorn.mp3", mp3(10));
@@ -271,8 +255,9 @@ describe("animation packages", () => {
       madeBy: "",
       licence: "no-credit",
       counts: { pictures: 1, sounds: 0 },
-      animations: [{ name: "Quiet raid", layers: 3, conflict: null }],
+      animations: [{ name: "Quiet raid", kind: "html", conflict: null }],
     });
+    if (inspection.ok) expect(receiver.packages.document(inspection.importId, 0)).toMatchObject({ html: expect.not.stringContaining("ss-sound") as unknown });
 
     // A renamed program, and a file that is not there: refused, with nothing copied.
     const fake = path.join(receiver.root, "downloads", "mega-alert-pack.showsteward-anim");
@@ -297,16 +282,15 @@ describe("animation packages", () => {
     // Their own font: Bungee's bytes with a few more, so it is not the built-in file but still names the OFL.
     const own = Buffer.concat([await readFile(path.join(defaultBuiltInAssetsDir(), "bungee.ttf")), Buffer.alloc(4)]);
     const bangers = await sender.addFile("Bangers-Regular.ttf", own);
-    const text = (id: string, face: object) => ({ type: "text" as const, id, name: id, width: 600, height: 120, text: "{user}", font: { face } as never });
     await sender.library.save({
       ...raid("x", "y"),
       id: "font-card",
       name: "Font card",
-      layers: [
-        text("a", { kind: "asset", asset: bangers, family: "Bangers" }),
-        { type: "group", id: "g", name: "G", width: 10, height: 10, children: [text("b", { kind: "built-in", id: "bungee" })] },
-        text("c", { kind: "system", family: "Segoe UI" }),
-      ],
+      html: '<p class="a">{user}</p><p class="b">{user}</p><p class="c">{user}</p>',
+      css: `@font-face { font-family: "Bangers"; src: url("${bangers}"); }
+.a { font-family: "Bangers"; }
+.b { font-family: "Bungee"; }
+.c { font-family: "Segoe UI"; }`,
     });
 
     // S-A13: Bungee, their font file, then the font from the computer, left out.
@@ -343,18 +327,20 @@ describe("animation packages", () => {
     expect(await receiver.packages.apply({ importId: first.importId, choices: [] })).toMatchObject({ added: true });
     const fonts = (await receiver.assets.list({ origin: "mine", kind: "font" })).assets;
     expect(fonts.map((a) => a.name)).toEqual(["Bangers-Regular.ttf"]);
-    const faces = (id: string) => JSON.stringify(receiver.library.get(id).layers);
+    const faces = (id: string) => animationFonts(receiver.library.get(id));
     // Bungee is this computer's own; Bangers points at the file added; Segoe UI stays a font from the computer.
-    expect(faces("font-card")).toContain(`"face":{"kind":"asset","asset":"${fonts[0]!.id}","family":"Bangers"}`);
-    expect(faces("font-card")).toContain('"face":{"kind":"built-in","id":"bungee"}');
-    expect(faces("font-card")).toContain('"face":{"kind":"system","family":"Segoe UI"}');
+    expect(faces("font-card")).toEqual([
+      { kind: "asset", asset: fonts[0]!.id, family: "Bangers" },
+      { kind: "built-in", id: "bungee" },
+      { kind: "system", family: "Segoe UI" },
+    ]);
     // The same file again: the font is kept once.
     const second = await receiver.packages.inspect(file);
     if (!second.ok) throw new Error(second.reason);
     expect(await receiver.packages.apply({ importId: second.importId, choices: [] })).toMatchObject({ added: true, animations: [{ name: "Font card (2)" }] });
     expect((await receiver.assets.list({ origin: "mine", kind: "font" })).assets).toHaveLength(1);
 
-    // Unticked: Bungee stays a built-in face, and their font becomes a font from the computer.
+    // Unticked: Bungee stays a built-in font, and their font becomes a font from the computer.
     const plain = path.join(dir, "plain.showsteward-anim");
     expect(
       await sender.packages.export({
@@ -372,7 +358,7 @@ describe("animation packages", () => {
     expect(unticked).toMatchObject({ ok: true, files: 1, fonts: [] });
     if (unticked.ok) {
       await receiver.packages.apply({ importId: unticked.importId, choices: [] });
-      expect(faces("plain-card")).toContain('"face":{"kind":"system","family":"Bangers"}');
+      expect(faces("plain-card")).toContainEqual({ kind: "system", family: "Bangers" });
     }
 
     // A computer without the built-in files, whose library cannot save: both fonts were added, then taken away.
@@ -394,7 +380,7 @@ describe("an animation file's import while other things happen", () => {
     const file = path.join(dir, "raid.showsteward-anim");
     await sender.packages.export({ id: "raid-stampede", path: file, name: "Raid stampede", madeBy: "", licence: "credit", note: "", leaveOut: [] });
     const receiver = await computer("receiver", null);
-    const own = { ...raid("x", "y"), layers: [], durationMs: 1234 };
+    const own = raid("x", "y", { html: "", css: "", durationMs: 1234 });
     let go!: () => void;
     const held = new Promise<void>((resolve) => (go = resolve));
     const prepare = receiver.assets.prepare.bind(receiver.assets);
@@ -508,7 +494,7 @@ describe.skipIf(!real)("re-saving a shared animation's files (the real FFmpeg)",
       make("big.webm", ["-filter_complex", "testsrc2=s=2560x1440:d=1:r=30", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "1M"]),
     );
     const doc = raid(logo, horn);
-    await sender.library.save({ ...doc, layers: [...doc.layers, { type: "video", id: "clip", name: "Clip", width: 640, height: 360, asset: clip }] });
+    await sender.library.save({ ...doc, html: `${doc.html}<ss-video asset="${clip}"></ss-video>` });
     const file = path.join(dir, "raid-stampede.showsteward-anim");
     expect(
       await sender.packages.export({ id: "raid-stampede", path: file, name: "Raid stampede", madeBy: "Rookwood", licence: "credit", note: "", leaveOut: [] }),

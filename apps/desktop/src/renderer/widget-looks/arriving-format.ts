@@ -5,6 +5,7 @@
 import {
   isLookWidgetType,
   LOOK_LIMITS,
+  LOOK_TYPES,
   type AlertsTried,
   type ArrivedLookInfo,
   type LeavingLook,
@@ -30,9 +31,9 @@ export const forKind = (look: { type: LookType | null; widget?: string }): strin
 /** "2 widgets", "the alerts", "the alerts, the sound alert and 2 widgets". A kind that isn't known here is a widget's. */
 export const whoseHtml = (types: readonly (LookType | null)[]): string => {
   const widgets = types.filter((type) => type === null || isLookWidgetType(type)).length;
+  const others = LOOK_TYPES.filter((type) => !isLookWidgetType(type) && types.includes(type));
   return listOf([
-    ...(types.includes("alert") ? ["the alerts"] : []),
-    ...(types.includes("sound-alert") ? ["the sound alert"] : []),
+    ...others.map((type) => (type === "alert" ? "the alerts" : `the ${LOOK_KIND_WORDS[type].each}`)),
     ...(widgets > 0 ? [`${widgets} widget${widgets === 1 ? "" : "s"}`] : []),
   ]);
 };
@@ -158,7 +159,12 @@ const forWidgets = (type: LookType, { bytes, files, source }: Whole, draw: Insid
 /** "Two things in it aren't allowed in a widget." */
 export const notAllowed = (errors: number, type: LookType | null = null): string =>
   `${numberWord(errors)} ${errors === 1 ? "thing in it isn't" : "things in it aren't"} allowed in ${inWhat(type)}.`;
-const inWhat = (type: LookType | null): string => (type === "alert" ? "an alert" : type === "sound-alert" ? "a sound alert" : "a widget");
+/** "an alert", "a name tag"; "a widget" for all that is put on a layout by itself. */
+export function inWhat(type: LookType | null): string {
+  if (type === null || isLookWidgetType(type)) return "a widget";
+  const { each } = LOOK_KIND_WORDS[type];
+  return `${/^[aeiou]/.test(each) ? "an" : "a"} ${each}`;
+}
 
 type Arrived = Pick<ArrivedLookInfo, "state" | "type" | "name" | "widget" | "hash" | "errors">;
 /** The kinds that already have HTML in the theme "Replace mine" replaces: what isn't added leaves that as it is. */

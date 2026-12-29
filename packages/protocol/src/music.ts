@@ -340,6 +340,8 @@ export const musicSearchSchema = z.object({
 export const musicFavouriteParamsSchema = z.object({ tracks: z.array(musicTrackKeySchema).min(1).max(MUSIC_LIMITS.selection), on: z.boolean() });
 export const musicFavouritesParamsSchema = z.object(pageParams);
 export const musicTracksPageSchema = z.object({ total: whole, tracks: z.array(musicTrackSchema).max(MUSIC_LIMITS.page) });
+/** S-M01's Songs: every track, A to Z by its title. */
+export const musicSongsParamsSchema = z.object({ source: musicSourceFilterSchema.default("all"), ...pageParams });
 
 // S-M18: tracks that never play by themselves.
 export const musicExcludedPageSchema = z.object({
@@ -483,7 +485,7 @@ export const musicSettingsSchema = z.object({
   /** 0 to 12; 0 is off. */
   crossfadeSec: z.number().min(0).max(12),
   levelling: z.boolean(),
-  /** One setting, shown here only (decision record 50); Queues and scheduling links to it. */
+  /** One setting, shown here only (decision record 50); Taking turns on Alerts links to it. */
   duck: z.boolean(),
   /** How much quieter, 0.1 to 1. */
   duckBy: z.number().min(0.1).max(1),
@@ -492,9 +494,8 @@ export const musicSettingsSchema = z.object({
   listenBy: z.enum(["app", "obs", "off"]),
   /** The device's id as the browser gives it, with its name to show while it is unplugged. null: the computer's default. */
   listenDevice: z.object({ id: text(300), name: text(200) }).nullable(),
-  /** The now-playing widget's wording and behaviour; its place and look are on Overlay layouts. */
+  /** The now-playing widget's wording and behaviour, on every layout. A `theme` of its own, from before 2026-12-29, is dropped on reading. */
   card: z.object({
-    theme: text(64).nullable(),
     artwork: z.boolean(),
     artist: z.boolean(),
     always: z.boolean(),
@@ -515,7 +516,7 @@ export const MUSIC_SETTINGS_DEFAULTS: MusicSettingsView = {
   duckFadeSec: 0.3,
   listenBy: "app",
   listenDevice: null,
-  card: { theme: null, artwork: true, artist: true, always: false, seconds: 8, requestText: "Requested by {name}" },
+  card: { artwork: true, artist: true, always: false, seconds: 8, requestText: "Requested by {name}" },
 };
 export const musicSettingsChangeSchema = musicSettingsSchema.partial().extend({ card: musicSettingsSchema.shape.card.partial().optional() });
 

@@ -1,0 +1,710 @@
+/* ---------- Animations (decision 92): the folders and what is in one (S-O85, S-O86), choosing and adding one (S-O89, S-O90),
+   the HTML editor (S-O87), a video's page (S-O88) and its earlier versions. The drawing is docs/v2/mockups/redesign. ---------- */
+
+/* ---------- what narrows them down ---------- */
+.af-find {
+  position: relative;
+  flex: 0 1 auto;
+  width: 230px;
+  min-width: 140px;
+}
+
+.af-find > .i {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  color: var(--text-3);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.af-find > .input {
+  width: 100%;
+  padding-left: 32px;
+}
+
+.af-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.af-filters > .select {
+  flex: 0 1 220px;
+  min-width: 0;
+}
+
+.af-pill {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 15px;
+  background: none;
+  color: var(--text-2);
+  font: 600 var(--fs-label) var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.af-pill:hover {
+  background: var(--bg-3);
+}
+
+.af-pill:is([aria-pressed="true"], [aria-selected="true"]) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+/* ---------- a picture of one, on a whole stream ---------- */
+.af-pic {
+  display: block;
+}
+
+.af-pic > .stage.wl-fill,
+.af-pic > span > .stage.wl-fill {
+  position: absolute;
+  inset: 0;
+  background: none;
+}
+
+/* In a row's small picture it is as big as the square it is in. */
+.alert-art > .af-pic {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+}
+
+.af-still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.stage.af-shown {
+  display: grid;
+  place-items: center;
+  color: rgb(255 255 255 / 0.75);
+}
+
+.af-pic > .af-shown {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.af-kind {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  z-index: 3;
+  background: rgb(10 8 14 / 0.78);
+  color: #fff;
+}
+
+/* ---------- tiles ---------- */
+.af-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.af-tiles > li {
+  min-width: 0;
+}
+
+.af-tile {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.af-tile:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.af-tile > :is(.stage, .thumb) {
+  border-color: transparent;
+  outline: 1px solid var(--line);
+}
+
+.af-tile:hover > :is(.stage, .thumb) {
+  outline: 2px solid var(--line-strong);
+}
+
+.af-tile.on > .stage {
+  outline: 2px solid var(--accent);
+}
+
+.af-tile > b {
+  display: block;
+  margin-top: 7px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.af-tile > small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.af-tile > small > .num {
+  white-space: nowrap;
+}
+
+/* ---------- S-O85: the folders ---------- */
+.af-folders-page .content-head .af-find {
+  flex: 1 1 200px;
+}
+
+/* Themes, Animations and Your files: in the same place on all three. */
+.themes-tabs {
+  margin-bottom: 20px;
+  padding: 0;
+}
+
+.af-folders {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 20px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.af-folders > li {
+  min-width: 0;
+}
+
+.af-folders > .is-big {
+  grid-column: span 2;
+}
+
+@container page (max-width: 620px) {
+  .af-folders > .is-big {
+    grid-column: auto;
+  }
+}
+
+.af-folder {
+  position: relative;
+  display: block;
+  padding-top: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.af-folder:focus-visible {
+  border-radius: 10px;
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.af-folder-tab {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 42%;
+  height: 20px;
+  border-radius: 8px 12px 0 0;
+  background: var(--bg-4);
+}
+
+.af-folder-pic {
+  position: relative;
+  display: block;
+  padding: 7px;
+  border-radius: 0 10px 10px;
+  background: var(--bg-4);
+}
+
+.af-folder-pic.is-six {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.af-folder-pic > .stage {
+  border: 0;
+  border-radius: 5px;
+}
+
+.af-folder:hover > :is(.af-folder-tab, .af-folder-pic) {
+  background: var(--line-strong);
+}
+
+.af-folder > b {
+  display: block;
+  margin-top: 8px;
+  font-size: 14px;
+}
+
+.af-folder > small {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.chip.af-live {
+  position: absolute;
+  top: 24px;
+  right: 12px;
+  z-index: 4;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* ---------- S-O86: a folder, and the one that is picked ---------- */
+.af-lead {
+  margin-bottom: 14px;
+}
+
+.af-lib.is-wide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 286px;
+  align-items: start;
+  gap: 22px;
+}
+
+/* As high as the window at most: the buttons at its foot are never out of reach. */
+.af-details {
+  position: sticky;
+  top: 0;
+  max-height: calc(100vh - 130px);
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-2);
+}
+
+.af-about > h2 {
+  margin-top: 10px;
+  font-size: 15px;
+}
+
+.af-about > dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 14px;
+  margin: 12px 0;
+  font-size: var(--fs-label);
+}
+
+.af-about dt {
+  color: var(--text-3);
+}
+
+.af-about dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.af-about .btn {
+  justify-content: center;
+  width: 100%;
+  margin-top: 7px;
+}
+
+.af-about .cmd-menu-wrap {
+  display: block;
+}
+
+/* ---------- S-O89: choosing one ---------- */
+.af-choose {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.af-choose .af-filters {
+  margin-bottom: 0;
+}
+
+.af-choose-tiles {
+  height: min(60vh, 620px);
+  overflow: auto;
+  /* Room for the outline of the one it has. */
+  padding: 4px;
+}
+
+/* ---------- S-O90: adding one ---------- */
+.af-add {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.af-add .select {
+  width: auto;
+  max-width: 75%;
+}
+
+.af-ways {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  list-style: none;
+}
+
+.af-ways > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.af-ways button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.af-ways button:hover {
+  background: var(--bg-3);
+}
+
+.af-ways button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.af-ways .i {
+  flex: none;
+  color: var(--text-3);
+}
+
+.af-ways b {
+  font-weight: 600;
+}
+
+.af-ways small {
+  display: block;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+/* ---------- a document as it is now ---------- */
+.af-doc-box {
+  position: absolute;
+  inset: 0;
+}
+
+.af-doc-note {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgb(12 10 18 / 0.86);
+  color: #fff;
+  font-size: var(--fs-sm);
+}
+
+/* ---------- S-O87: the HTML editor, as high as the window ---------- */
+.af-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.af-page > .content-head {
+  flex: none;
+  margin-bottom: 12px;
+}
+
+.af-page > .banner {
+  flex: none;
+  margin-bottom: 12px;
+}
+
+.af-keeps {
+  min-width: 0;
+}
+
+.af-ide {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+
+.af-ide-code {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+  background: var(--bg-1);
+}
+
+.af-ide-code > .tabs {
+  padding: 0 12px;
+  background: var(--bg-2);
+}
+
+.af-ide-panel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.af-ide-panel:not([hidden]):has(> .wl-pane) {
+  display: flex;
+  overflow: hidden;
+}
+
+/* The tab says which it is. */
+.af-ide-panel .wl-pane-head {
+  display: none;
+}
+
+.af-ide-see {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  overflow: auto;
+  padding: 14px 18px;
+  background: var(--bg-2);
+}
+
+.af-ide-see > :not(.row) {
+  flex: none;
+}
+
+.af-ide-see > a.btn {
+  align-self: flex-start;
+}
+
+.af-ide-cap {
+  color: var(--text-2);
+  font-size: var(--fs-label);
+  font-weight: 600;
+}
+
+.af-ide-see > .af-ide-cap {
+  margin-top: 6px;
+}
+
+.af-insert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.af-insert > .wl-var {
+  height: 30px;
+  padding: 0 10px;
+}
+
+.af-settings,
+.af-checks {
+  padding: 6px 16px 14px;
+}
+
+.af-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.af-checks > figure {
+  max-width: 420px;
+  margin: 0;
+}
+
+.af-checks figcaption {
+  margin-top: 6px;
+}
+
+/* A long file name gives way, never the row's own words. */
+.af-settings .setting > .select {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 65%;
+}
+
+.input.af-time {
+  width: 84px;
+  text-align: right;
+}
+
+@container page (max-width: 760px) {
+  .af-page {
+    height: auto;
+  }
+
+  .af-ide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .af-ide-see {
+    order: -1;
+    overflow: visible;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .af-ide-code {
+    border-right: 0;
+  }
+
+  .af-ide-panel:not([hidden]):has(> .wl-pane) {
+    height: 420px;
+  }
+}
+
+/* ---------- its earlier versions (what is in them is widget-looks.css's, as for a widget's HTML) ---------- */
+.af-versions {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+
+@container page (max-width: 900px) {
+  .af-versions.wl-vgrid {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+
+  .af-versions .wl-cmp {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container page (max-width: 600px) {
+  .af-versions.wl-vgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .af-versions > .wl-vlist {
+    max-height: 200px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+
+/* ---------- S-O88: a video's page ---------- */
+.af-video {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  align-items: start;
+  gap: 22px;
+}
+
+.af-video-rows {
+  padding: 4px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-2);
+}
+
+.af-video-rows .slider {
+  flex: 0 1 180px;
+  min-width: 90px;
+}
+
+.af-video-rows .select {
+  flex: 0 1 200px;
+  min-width: 0;
+}
+
+.af-percent {
+  flex: none;
+  width: 42px;
+  margin-left: 0;
+  text-align: right;
+}
+
+.af-video-see {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+@container page (max-width: 820px) {
+  .af-video {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .af-video-see {
+    position: static;
+    order: -1;
+  }
+}
+
+/* ---------- Use this animation for… (S-A11), and what goes with one when it goes ---------- */
+.af-use {
+  gap: 12px;
+}
+
+.af-use-rows {
+  max-height: min(56vh, 520px);
+  overflow: auto;
+}
+
+.af-use-rows h3 {
+  margin: 12px 0 4px;
+  font-size: var(--fs-label);
+}
+
+.af-use-foot {
+  flex-wrap: wrap;
+}
+
+.own-dialog {
+  gap: 14px;
+}
+
+.own-dialog > h2 {
+  font-size: 17px;
+}
+
+.own-uses {
+  max-height: 260px;
+  overflow: auto;
+}
+
+.own-uses > .item > .i {
+  flex: none;
+  color: var(--text-2);
+}

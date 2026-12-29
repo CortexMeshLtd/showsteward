@@ -1,25 +1,23 @@
 /** S-M04: every album, as covers or as a list, and one album, whose tracks can be ticked to act on several at once. */
 import type { ReactElement } from "react";
 import type { MusicAlbum, MusicTrack } from "@showsteward/protocol";
-import { Chip, Icon, Segmented } from "@showsteward/ui";
+import { Chip, Crumbs, Icon, Segmented } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
 import { useMusicActions } from "./actions.js";
 import { NoneHere } from "./artists-page.js";
-import { useLabelling } from "./labelling.js";
 import { goneAsNull, useAnswer, useKept, usePages } from "./library.js";
-import { artistHref, countWords, folderName, keyOf, lastsWords, sameTrack, trackKey } from "./music-format.js";
+import { artistHref, countWords, keyOf, lastsWords, sameTrack, trackKey } from "./music-format.js";
 import {
   AlbumCover,
   AlbumRow,
   COVER_MIN,
   COVER_WORDS,
   CoverGap,
-  Crumbs,
   Gone,
   ListFault,
   ListGap,
-  PageHead,
-  SearchBox,
+  musicCrumbs,
+  PartHead,
   SelectionButtons,
   SourceChoice,
   Trouble,
@@ -28,22 +26,20 @@ import {
   Waiting,
   type SourceFilter,
 } from "./page-parts.js";
-import { ARTIST_COLUMN, Artwork, LabelChip, LabelChoice, RowGap, SourceChip, TrackRow, TrackTable, useNowPlaying, type TrackColumns } from "./shared.js";
-import { useAboutLabels } from "./setup/about-labels.js";
-import { useMusicTopic } from "./topics.js";
+import { ARTIST_COLUMN, Artwork, LabelChip, RowGap, SourceChip, TrackRow, TrackTable, useNowPlaying, type TrackColumns } from "./shared.js";
 import { sortedRows } from "./track-list.js";
 import { Windowed } from "./windowed.js";
 
 const SORTS = ["added", "title"] as const;
 const VIEWS = ["covers", "list"] as const;
 
-export function AlbumsPage(): ReactElement {
+/** `look`: the words in Library's search box. */
+export function AlbumsPage({ look }: { look: string }): ReactElement {
   const bridge = useBridge();
-  const [filter, setFilter] = useKept("albums:filter", "");
   const [source, setSource] = useKept<SourceFilter>("albums:source", "all");
   const [sort, setSort] = useKept<(typeof SORTS)[number]>("albums:sort", "added");
   const [view, setView] = useKept<(typeof VIEWS)[number]>("albums:view", "covers");
-  const query = useRested(filter).trim();
+  const query = useRested(look).trim();
   const albums = usePages<MusicAlbum>("albums", JSON.stringify([query, source, sort]), async (offset, limit) => {
     const page = await bridge.request("musicLibrary.albums", { source, sort, query, offset, limit });
     return { total: page.total, items: page.albums };
@@ -52,12 +48,7 @@ export function AlbumsPage(): ReactElement {
   const filtered = query !== "" || source !== "all";
   return (
     <>
-      <PageHead
-        crumb="Albums"
-        title="Albums"
-        text={`${total === null ? "" : `${countWords(total, "album")}${filtered ? " found" : ""}. `}Choose one to see its tracks.`}
-      >
-        <SearchBox label="Filter albums" placeholder="Filter albums" value={filter} onChange={setFilter} className="mus-filter" />
+      <PartHead title="Albums" text={`${total === null ? "" : `${countWords(total, "album")}${filtered ? " found" : ""}. `}Choose one to see its tracks.`}>
         <SourceChoice value={source} onChange={setSource} />
         <Segmented label="Sort" options={[{ label: "Recently added" }, { label: "A to Z" }]} value={SORTS.indexOf(sort)} onChange={(i) => setSort(SORTS[i]!)} />
         {/* UX-088: a list, one row an album, for a big library. */}
@@ -71,11 +62,11 @@ export function AlbumsPage(): ReactElement {
           value={VIEWS.indexOf(view)}
           onChange={(i) => setView(VIEWS[i]!)}
         />
-      </PageHead>
+      </PartHead>
       <ListGap
         store={albums}
         title="Your albums could not be shown"
-        none={<NoneHere what="albums" filtered={filtered} onAll={() => (setFilter(""), setSource("all"))} />}
+        none={<NoneHere what="albums" look={query} source={source} onAll={() => setSource("all")} />}
       />
       {total !== null && total > 0 && (
         <>
@@ -124,12 +115,7 @@ type AlbumAnswer = { album: MusicAlbum; where: string; format: string | null; tr
 
 function Album({ page: { album, where, format, tracks } }: { page: AlbumAnswer }): ReactElement {
   const { play } = useMusicActions();
-  const { relabel, note } = useLabelling();
-  const [about, aboutDialog] = useAboutLabels();
   const now = useNowPlaying();
-  const sources = useMusicTopic("music.sources")?.sources;
-  // An album can be in more than one folder: the label is changed for the one its first track is in.
-  const source = sources?.find((s) => s.id === tracks[0]?.track.source);
   const sort = useTrackSort("album");
   const rows = sortedRows(
     tracks,
@@ -149,30 +135,18 @@ function Album({ page: { album, where, format, tracks } }: { page: AlbumAnswer }
 
   return (
     <div className="col mus-detail-page">
-      {aboutDialog}
-      <Crumbs parts={[["Music", "#music"], ["Albums", "#music/albums"], { name: album.title }]} />
+      <Crumbs trail={musicCrumbs(["Albums", "#music/albums"], { name: album.title })} />
       <div className="row top mus-detail">
         <Artwork src={album.artwork} of={album.title} size={168} icon="disc" iconSize="xl" />
         <div className="grow col mus-detail-words">
-          <h1>{album.title}</h1>
+          <h1 tabIndex={-1}>{album.title}</h1>
           <div className="muted">
             {album.artistId ? <a href={artistHref(album.artistId)}>{album.artist || "Unknown artist"}</a> : album.artist || "Unknown artist"}
             {["", album.year, countWords(album.count, "track"), lastsWords(album.durationMs)].filter((part) => part !== null).join(" · ")}
           </div>
           <div className="row wrap">
             <SourceChip provider={album.provider} {...(album.provider === "local" && where ? { path: where } : { detail: where })} />
-            {source ? (
-              <LabelChoice
-                id="album-label"
-                name={folderName(source.name)}
-                label={source.label}
-                onLabel={(label) => relabel(source, "", label)}
-                note={note(source)}
-                onAbout={about}
-              />
-            ) : (
-              <LabelChip label={album.label} />
-            )}
+            <LabelChip label={album.label} />
             {format && <Chip>{format}</Chip>}
           </div>
           <SelectionButtons selection={{ kind: "album", id: album.id }} words={album.title} />

@@ -278,10 +278,14 @@ describe("many at once", () => {
     const h = await setup();
     await h.filters.save({ links: { on: true }, steps: [0, 60, 600] });
     await h.burst(from("spammer", 30));
+    expect(h.twitch.deleted.length).toBeGreaterThan(0);
     expect(h.twitch.deleted.length).toBeLessThanOrEqual(2);
     expect(h.timeouts.length).toBeLessThanOrEqual(2);
     expect(last(h.timeouts)).toMatchObject({ action: "timeout", seconds: 600 });
-    expect(h.filters.state().caught.newest.every((c) => c.status === "deleted")).toBe(true);
+    const { total, newest } = h.filters.state().caught;
+    expect(total).toBe(30);
+    expect(newest.length).toBeGreaterThan(0);
+    expect(newest.every((c) => c.status === "deleted")).toBe(true);
   });
 
   it("a shorter time-out never comes after a longer one", async () => {

@@ -26,17 +26,23 @@ import {
   type OwnTheme,
   type OwnThemeFontFile,
   type OwnThemeParts,
+  type OwnThemePartStyle,
   type OwnThemePicture,
+  type ThemeKnob,
   type ThemeKnobValues,
 } from "@showsteward/protocol";
+import { partUses, type OwnPlaceHtml, type PartSetting } from "@showsteward/player/theme-html";
 import { ToolFailure, type CallCore, type ToolDeps, type ToolOutput } from "./tools.js";
 
 type ThemeFields = Pick<OwnTheme, "name" | "parts" | "picture" | "font" | "knobs">;
 /** With its HTML, for one that is to be taken away again. */
 type ThemeWhole = ThemeFields & Pick<OwnTheme, "looks" | "ones">;
 
+/** An animation in a theme's folder, and when it last changed. */
+type Kept = { id: string; at: number | null };
 export type ThemeUndo =
-  { kind: "own-theme-remove"; theme: string; made: ThemeWhole } | { kind: "own-theme-change"; theme: string; to: ThemeFields; made: ThemeFields };
+  | { kind: "own-theme-remove"; theme: string; made: ThemeWhole; /** What was copied with it, as it was then. */ animations: Kept[] }
+  | { kind: "own-theme-change"; theme: string; to: ThemeFields; made: ThemeFields };
 export const THEME_UNDO_KINDS: ReadonlySet<string> = new Set(["own-theme-remove", "own-theme-change"]);
 
 const quote = (name: string): string => `"${name}"`;
@@ -85,9 +91,51 @@ async function fontOf(call: CallCore, id: string): Promise<OwnThemeFontFile> {
   return { asset: id, name, family: fontNameOf(name), format: format as OwnThemeFontFile["format"], bytes, added: addedAt ?? 0 };
 }
 
+/** Whose settings a theme has: its look's, and those of the theme its alerts are from where that is another (from scratch: Clean). */
+interface Made {
+  readonly look: OverlayThemeId;
+  readonly alertSet: OverlayThemeId;
+}
+const knobsIn = ({ look, alertSet }: Made): readonly ThemeKnob[] => {
+  const own = overlayTheme(look).knobs;
+  return look === alertSet ? own : [...own, ...overlayTheme(alertSet).knobs.filter(({ key }) => !own.some((k) => k.key === key))];
+};
+
+/** The fields of a part that each setting of the quick edit screen is. */
+const FIELDS: Readonly<Record<PartSetting, readonly (keyof OwnThemePartStyle)[]>> = {
+  text: ["text"],
+  accent: ["accent"],
+  font: ["font"],
+  size: ["size"],
+  corners: ["corners"],
+  border: ["borderWidth", "borderColour"],
+  shadow: ["shadow"],
+  background: ["fill", "colour", "top", "bottom", "fit", "opacity"],
+};
+/** The settings that change nothing in each part, which the streamer's own screen leaves out (decision 91). */
+function idleIn({ look, alertSet }: Made, own: readonly OwnPlaceHtml[] = []) {
+  const uses = OWN_THEME_PARTS.map((part) => [part, partUses(look, part, alertSet, own)] as const);
+  const parts = uses.map(
+    ([part, { settings }]) => [part, (Object.keys(FIELDS) as PartSetting[]).filter((s) => !settings.has(s)).flatMap((s) => FIELDS[s])] as const,
+  );
+  const extras = knobsIn({ look, alertSet }).filter(({ key }) => !uses.some(([, { knobs }]) => knobs.some((k) => k.key === key)));
+  return {
+    parts: Object.fromEntries(parts.filter(([, fields]) => fields.length > 0)),
+    ...(extras.length > 0 ? { extras: extras.map((k) => k.key) } : {}),
+  };
+}
+/** The HTML of the streamer's own in a theme, as it was last saved: it is what those things go by. */
+function ownHtmlIn(theme: string, looks: ToolDeps["looks"]): OwnPlaceHtml[] {
+  return (looks?.state().looks ?? []).flatMap(({ home, type, named }) => {
+    const look = home.theme === theme && named ? looks?.open(home)?.look : null;
+    if (!look) return [];
+    return [{ kind: type, html: look.current.html, css: look.current.css, instead: home.place.kind === "type" && look.passes && !look.held }];
+  });
+}
+
 /** A theme's own settings, for reading: what each is, what it can be and what it is now. */
-const extrasOf = (look: OverlayThemeId, knobs: ThemeKnobValues | undefined, hasFont: boolean) =>
-  overlayTheme(look).knobs.map((knob) => ({
+const extrasOf = (made: Made, knobs: ThemeKnobValues | undefined, hasFont: boolean) =>
+  knobsIn(made).map((knob) => ({
     key: knob.key,
     what: knob.label,
     is: knobNow(knob, knobs, hasFont),
@@ -100,16 +148,16 @@ const extrasOf = (look: OverlayThemeId, knobs: ThemeKnobValues | undefined, hasF
   }));
 
 /** Those asked for over `now`. One the theme doesn't have, or can't have that value, is told of. */
-function knobsOf(look: OverlayThemeId, now: ThemeKnobValues, asked: ThemeKnobValues, hasFont: boolean): ThemeKnobValues {
+function knobsOf(made: Made, now: ThemeKnobValues, asked: ThemeKnobValues, hasFont: boolean): ThemeKnobValues {
   for (const [key, value] of Object.entries(asked)) {
-    const knob = overlayTheme(look).knobs.find((k) => k.key === key);
+    const knob = knobsIn(made).find((k) => k.key === key);
     if (!knob) {
-      const has = overlayTheme(look).knobs.map((k) => k.key);
+      const has = knobsIn(made).map((k) => k.key);
       throw new ToolFailure(`That theme has no setting ${quote(key)}. ${has.length > 0 ? `Its extras are ${has.join(", ")}.` : "It has no extras."}`);
     }
     const same = typeof value === "string" ? value.toLowerCase() : value;
     if (knobNow(knob, asked, hasFont) !== same)
-      throw new ToolFailure(`${quote(key)} must be ${extrasOf(look, undefined, false).find((e) => e.key === key)!.canBe}.`);
+      throw new ToolFailure(`${quote(key)} must be ${extrasOf(made, undefined, false).find((e) => e.key === key)!.canBe}.`);
   }
   return { ...now, ...asked };
 }
@@ -117,7 +165,7 @@ function knobsOf(look: OverlayThemeId, now: ThemeKnobValues, asked: ThemeKnobVal
 /** The look asked for over `now`. All of it is checked here, before anything is made or changed (lesson 287). */
 async function lookOf(
   call: CallCore,
-  now: Pick<OwnTheme, "look" | "parts" | "picture" | "font" | "knobs">,
+  now: Pick<OwnTheme, "look" | "alertSet" | "parts" | "picture" | "font" | "knobs">,
   asked: Pick<AssistantToolInput<"create_overlay_theme">, "parts" | "extras" | "picture" | "font">,
 ): Promise<Pick<OwnTheme, "parts" | "picture" | "font" | "knobs">> {
   const parts = styled(now.parts, asked.parts);
@@ -127,23 +175,24 @@ async function lookOf(
     throw new ToolFailure('A part is filled with "picture" and the theme has none: give picture, or another fill.');
   if (!font && OWN_THEME_PARTS.some((p) => parts[p].font === "own"))
     throw new ToolFailure('A part has the font "own" and the theme has none: give font, or another font for the part.');
-  return { parts, picture, font, knobs: knobsOf(now.look, now.knobs ?? {}, asked.extras ?? {}, font !== null) };
+  return { parts, picture, font, knobs: knobsOf(now, now.knobs ?? {}, asked.extras ?? {}, font !== null) };
 }
 
-const view = (theme: OwnTheme, now: string) => ({
+const view = (theme: OwnTheme, now: string, looks: ToolDeps["looks"]) => ({
   id: theme.id,
   name: theme.name,
   builtIn: false,
   inUse: theme.id === now,
   madeFrom: theme.madeFrom,
   parts: theme.parts,
-  extras: extrasOf(theme.look, theme.knobs, theme.font !== null),
+  extras: extrasOf(theme, theme.knobs, theme.font !== null),
+  changesNothing: idleIn(theme, ownHtmlIn(theme.id, looks)),
   picture: theme.picture && { asset: theme.picture.asset, name: theme.picture.name },
   font: theme.font && { asset: theme.font.asset, name: theme.font.name },
   hasHtmlFor: Object.keys(theme.looks ?? {}),
 });
 
-/** "Alerts and Chat; its picture", for the list. */
+/** "Alert card and Chat; its picture", for the list. */
 function changedWords(before: ThemeFields, after: ThemeFields): string {
   const parts = OWN_THEME_PARTS.filter((p) => !sameRuleData(before.parts[p], after.parts[p])).map((p) => OWN_THEME_PART_LABELS[p]);
   return [
@@ -164,24 +213,38 @@ async function saveOver(call: CallCore, before: OwnTheme, fields: ThemeFields): 
   return saved.theme;
 }
 
+/** The streamer's own animations in a theme's folder. */
+async function keptIn(call: CallCore, theme: string): Promise<Kept[]> {
+  const { animations } = await call("animations.list", {});
+  return animations.filter((a) => !a.builtIn && a.folder === theme).map((a) => ({ id: a.id, at: a.updatedAt }));
+}
+
 const PLAIN = { accent: null, font: "theme" } as const;
 
 export const THEME_RUNNERS = {
-  async get_overlay_theme({ theme }: AssistantToolInput<"get_overlay_theme">, { call }: ToolDeps): Promise<ToolOutput> {
+  async get_overlay_theme({ theme }: AssistantToolInput<"get_overlay_theme">, { call, looks }: ToolDeps): Promise<ToolOutput> {
     const { theme: now, tweaks } = await call("overlayTheme.get", {});
     const id = theme ?? now;
     if (isBuiltIn(id)) {
       const tweak = tweaks[id] ?? PLAIN;
+      const made = { look: id, alertSet: id };
       return {
-        data: { id, builtIn: true, inUse: id === now, parts: builtInThemeParts(id, tweak), extras: extrasOf(id, builtInThemeKnobs(id, tweak), false) },
+        data: {
+          id,
+          builtIn: true,
+          inUse: id === now,
+          parts: builtInThemeParts(id, tweak),
+          extras: extrasOf(made, builtInThemeKnobs(id, tweak), false),
+          changesNothing: idleIn(made),
+        },
         title: `Read the overlay theme ${quote(id)}`,
       };
     }
     const own = await ownIn(call, id);
-    return { data: view(own, now), untrusted: true, title: `Read the overlay theme ${quote(own.name)}` };
+    return { data: view(own, now, looks), untrusted: true, title: `Read the overlay theme ${quote(own.name)}` };
   },
 
-  async create_overlay_theme({ name, from, ...asked }: AssistantToolInput<"create_overlay_theme">, { call }: ToolDeps): Promise<ToolOutput> {
+  async create_overlay_theme({ name, from, ...asked }: AssistantToolInput<"create_overlay_theme">, { call, looks }: ToolDeps): Promise<ToolOutput> {
     const { theme: now, tweaks } = await call("overlayTheme.get", {});
     const id = from ?? now;
     const start =
@@ -196,22 +259,22 @@ export const THEME_RUNNERS = {
       start.kind === "own"
         ? await ownIn(call, start.id)
         : start.kind === "scratch"
-          ? { ...none, look: "marquee" as const, parts: scratchThemeParts() }
-          : { ...none, look: start.id, parts: builtInThemeParts(start.id, tweak), knobs: builtInThemeKnobs(start.id, tweak) };
+          ? { ...none, look: "marquee" as const, alertSet: "clean" as const, parts: scratchThemeParts() }
+          : { ...none, look: start.id, alertSet: start.id, parts: builtInThemeParts(start.id, tweak), knobs: builtInThemeKnobs(start.id, tweak) };
     const look = await lookOf(call, base, asked);
     const made = await call("overlayThemes.create", { name, from: start, look });
     return {
-      data: view(made, now),
+      data: view(made, now, looks),
       untrusted: true,
       title: `Created the overlay theme ${quote(made.name)}`,
       detail: `${made.madeFrom ? `from ${quote(made.madeFrom)}` : "from scratch"}; not on your overlay yet`,
       change: true,
       open: `#overlay-themes/${made.id}`,
-      undo: { kind: "own-theme-remove", theme: made.id, made: wholeOf(made) },
+      undo: { kind: "own-theme-remove", theme: made.id, made: wholeOf(made), animations: await keptIn(call, made.id) },
     };
   },
 
-  async change_overlay_theme({ theme, name, ...asked }: AssistantToolInput<"change_overlay_theme">, { call }: ToolDeps): Promise<ToolOutput> {
+  async change_overlay_theme({ theme, name, ...asked }: AssistantToolInput<"change_overlay_theme">, { call, looks }: ToolDeps): Promise<ToolOutput> {
     if (isBuiltIn(theme))
       throw new ToolFailure(
         "That theme comes with ShowSteward and stays as it is: make a copy with create_overlay_theme and change that. set_overlay_theme can change its accent and font.",
@@ -224,7 +287,7 @@ export const THEME_RUNNERS = {
     const after = changed ? await saveOver(call, before, wanted) : before;
     const { theme: now } = await call("overlayTheme.get", {});
     return {
-      data: view(after, now),
+      data: view(after, now, looks),
       untrusted: true,
       title: changed ? `Changed the overlay theme ${quote(before.name)}` : `The overlay theme ${quote(before.name)} was already like that`,
       detail: changed ? changedWords(fieldsOf(before), fieldsOf(after)) : null,
@@ -259,6 +322,8 @@ export async function runThemeUndo(step: ThemeUndo, call: CallCore): Promise<str
     throw new ToolFailure(`Your overlay uses ${quote(theme.name)} now, so it stays. Pick another theme first.`);
   const game = (await call("gameLayouts.get", {})).games.find((g) => g.theme === theme.id);
   if (game) throw new ToolFailure(`The game ${quote(game.name)} uses ${quote(theme.name)} now, so it stays.`);
-  await call("overlayThemes.remove", { id: theme.id });
+  // The copies made with it go too, unless one has been put there or changed since: then all of them go to Base.
+  const untouched = (await keptIn(call, theme.id)).every((a) => step.animations.some((b) => sameRuleData(a, b)));
+  await call("overlayThemes.remove", { id: theme.id, animations: untouched ? "delete" : "base" });
   return `The theme ${quote(theme.name)} was deleted.`;
 }

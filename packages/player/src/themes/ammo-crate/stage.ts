@@ -1,4 +1,6 @@
 /** What takes the whole stage: the wheel, the emote everybody sends, and the end credits. */
+import { EMOTES, EMOTES_CSS } from "../floating-emotes.js";
+import { WHEEL_CSS, WHEEL_FACE } from "../turning-wheel.js";
 import { css, html, type ThemeHtml } from "../theme-html.js";
 import { box, PLATE, WORDS } from "./parts.js";
 
@@ -21,7 +23,7 @@ export const WHEEL: ThemeHtml = {
   <div class="disc">
     <i class="edge"></i>
     <i class="steel"></i>
-    <slot name="wheel"></slot>
+    ${WHEEL_FACE}
     <svg class="round" viewBox="0 0 36 72" aria-hidden="true">
       <path class="rim" d="M4 0H32V34C32 50 26 62 18 72 10 62 4 50 4 34z"/>
       <path class="case" d="M8 0H28V30H8z"/>
@@ -35,7 +37,7 @@ export const WHEEL: ThemeHtml = {
     <div class="plate foot result st">{result}</div>
   </div>
 </div>`,
-  css: css`${box("center")}${PLATE}${WORDS}
+  css: css`${WHEEL_CSS}${box("center")}${PLATE}${WORDS}
 .stage {
   --wheel-first: var(--ss-accent);
   --wheel-second: var(--brass);
@@ -102,7 +104,7 @@ export const WHEEL: ThemeHtml = {
     linear-gradient(var(--ss-fill-top), var(--ss-fill-bottom));
 }
 
-::slotted(*) {
+.wheel {
   border: 0.8em solid var(--tab);
 }
 
@@ -215,17 +217,19 @@ export const WHEEL: ThemeHtml = {
 
 const CASES = [18, 52, 97, 128, 163, 205, 241, 283, 316, 345];
 /** Several people send the same emote at once: it is slammed on a plate, and empty cases fly from it. */
-export const EMOTE_COMBO: ThemeHtml = {
-  html: html`<div class="burst">
-  <div class="cases">${CASES.map((turn, i) => `<i style="--turn: ${turn}deg; --far: ${i % 3 === 0 ? 400 : i % 3 === 1 ? 330 : 370}px"></i>`).join("")}</div>
-  <div class="steel"></div>
-  <div class="big"><slot name="emote"></slot></div>
-  <div class="card">
-    <div class="tab"><span class="one">{name}</span><b class="times st">{times}</b></div>
-    <div class="plate foot people">{people}</div>
+export const EMOTE_WALL: ThemeHtml = {
+  html: html`${EMOTES}<div class="combo" each="combo">
+  <div class="burst">
+    <div class="cases">${CASES.map((turn, i) => `<i style="--turn: ${turn}deg; --far: ${i % 3 === 0 ? 400 : i % 3 === 1 ? 330 : 370}px"></i>`).join("")}</div>
+    <div class="steel"></div>
+    <div class="big">{emote}</div>
+    <div class="card">
+      <div class="tab"><span class="one">{name}</span><b class="times st">{times}</b></div>
+      <div class="plate foot people">{people}</div>
+    </div>
   </div>
 </div>`,
-  css: css`${box("center")}${PLATE}${WORDS}
+  css: css`${EMOTES_CSS}${box("center")}${PLATE}${WORDS}
 .burst {
   position: absolute;
   inset: 0;
@@ -306,14 +310,13 @@ export const EMOTE_COMBO: ThemeHtml = {
 }
 
 .big {
-  --ss-ewall-size: 230px;
+  --big: 230px;
   --tile: var(--ss-accent);
   font-family: var(--ss-font);
   transform: translate(-50%, -50%);
 }
 
-::slotted(*) {
-  display: block;
+.big .ss-picture {
   animation: beat 0.6s ease-in-out infinite alternate;
 }
 

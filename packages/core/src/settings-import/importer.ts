@@ -19,7 +19,7 @@
  *
  * From V1 (decision record 59, v1-import.ts) the whole set-up comes: each command's video is copied
  * from V1's program (its app archive, or V1's own folder) into the media library as an animation of
- * the streamer's own; an alert set and theme called Intermission; layouts where V1's pages sat in
+ * the streamer's own; a theme called Intermission with its alerts' animations; layouts where V1's pages sat in
  * OBS, with the overlay added to those scenes (findV1, places, place); and V1's sources hidden on
  * request (hideV1). An earlier import from V1 is updated in place, not added again. undoPreview says
  * what Take it all out again will do before the yes.
@@ -50,7 +50,7 @@ import {
   type SettingsImportPreview,
   type SettingsImportRead,
 } from "@showsteward/protocol";
-import { ALERT_TAG, alertRuleInput, switchAnimation, type Alerts } from "../alerts/index.js";
+import type { Alerts } from "../alerts/index.js";
 import {
   COMMAND_REPLY_ACTION,
   commandRuleParts,
@@ -122,7 +122,7 @@ export interface SettingsImportDeps {
   builtins?: Pick<BuiltinCommands, "list" | "save">;
   /** Every command word in use. Default: the rules', the counters' and the built-ins' above. */
   words?: CommandWords;
-  alerts: Pick<Alerts, "list" | "get" | "save" | "useSet">;
+  alerts: Pick<Alerts, "list" | "get" | "save">;
   clock: Clock;
   logger: Logger;
   /** Firebot's local API (FIREBOT_URL); null never contacts Firebot (tests and builds of the Core that must not). */
@@ -132,7 +132,7 @@ export interface SettingsImportDeps {
   /** Where V1 installs itself, with its command videos (v1-program.ts defaultV1ProgramDir); null or missing: not looked for. */
   v1ProgramDir?: string | null;
   /**
-   * What V1's videos, set, theme and places need (decision record 59). Missing: V1's commands come
+   * What V1's videos, theme and places need (decision record 59). Missing: V1's commands come
    * without their videos, and nothing else is made (the importer's own tests).
    */
   v1?: Omit<V1ImportDeps, "alerts" | "commands" | "rules" | "logger" | "newId" | "tempDir"> & { tempDir?: string };
@@ -361,41 +361,12 @@ export function createSettingsImporter(deps: SettingsImportDeps): SettingsImport
     ? createV1Import({
         ...deps.v1,
         tempDir: deps.v1.tempDir ?? os.tmpdir(),
-        alerts: deps.alerts,
         commands: deps.commands,
         rules: deps.rules,
         logger: deps.logger,
         newId,
       })
     : null;
-
-  /**
-   * For S-30's list before the yes: the take-out first puts the alerts back on the set they had
-   * (V1Import.beforeTakeOut), so an alert only moved to the import's set by "Switch to Intermission"
-   * is not one changed since. Undefined when the alerts are not on the import's set.
-   */
-  function switchedBack(undo: ImportUndo): ((rule: Rule) => Rule) | undefined {
-    const own = undo.v1;
-    const now = deps.alerts.list().set;
-    const set = own && v1 ? v1.setsOf(own).find((s) => s.id === now) : undefined;
-    if (!own || !v1 || !set) return undefined;
-    // As the take-out will: the set used before, or the built-in one when that has gone (IMP5-7).
-    const back = v1.alertsBackTo(own)[0] ?? set.from;
-    return (rule) => {
-      if (rule.kind !== "alert") return rule;
-      try {
-        const alert = deps.alerts.get(rule.id);
-        const to = setAnimationFor(back, alert.type);
-        if (!alert.editable || !to || alert.animation === to.id) return rule;
-        const input = alertRuleInput(switchAnimation(alert, to, setAnimationFor(set.from, alert.type)));
-        // As the alerts' own save writes it (alerts.ts update): the streamer's own tags stay.
-        const ownTags = rule.meta.tags.filter((t) => t !== ALERT_TAG && !t.startsWith("alert:"));
-        return { ...rule, ...input, meta: { ...rule.meta, ...input.meta, tags: [...(input.meta?.tags ?? []), ...ownTags] } };
-      } catch {
-        return rule;
-      }
-    };
-  }
 
   /** The name of the profile a record's import came into, while another one is in use; null when it is this one, or gone. */
   function otherProfile(record: ImportRecord): string | null {
@@ -724,8 +695,8 @@ export function createSettingsImporter(deps: SettingsImportDeps): SettingsImport
     roles: OwnRole[];
     /** Who is in each role in Firebot (VIEW5-1), given it in Viewers once the roles are made: the role's id here. */
     gives: { role: string; name: string; people: RoleMember[] }[];
-    /** `sound`: one of ShowSteward's own sounds for it (from V1: the set's). */
-    alerts: { type: AnyAlertKey; enabled: boolean; words: string | null; silent: boolean; sound: string | null; ids: string[] }[];
+    /** `sound`: one of ShowSteward's own sounds for it (from V1: the theme's). */
+    alerts: { type: AnyAlertKey; enabled: boolean; words: string | null; silent: boolean; from: number | null; sound: string | null; ids: string[] }[];
     undo: ImportUndo;
     left: LeftLine[];
     lines: DoneLine[];
@@ -1140,8 +1111,8 @@ export function createSettingsImporter(deps: SettingsImportDeps): SettingsImport
     let alertTypes = 0;
     let alertTypesOn = 0;
     const snapped = new Set<string>();
-    // From V1: each alert plays the sound of the set it is copied from.
-    const setFrom = fromV1 ? (params.v1?.setFrom ?? null) : null;
+    // From V1: each alert plays the sound of the theme it is copied from.
+    const themeFrom = fromV1 ? (params.v1?.themeFrom ?? null) : null;
     for (const a of incoming.alerts) {
       if (a.targets.length === 0) {
         leave(`${a.theirs} alert`, "No matching alert.");
@@ -1156,8 +1127,8 @@ export function createSettingsImporter(deps: SettingsImportDeps): SettingsImport
           if (rule && !snapped.has(row.id)) undo.changedRules.push(ruleSnapshot(rule));
           snapped.add(row.id);
         }
-        const sound = setFrom ? (setAnimationFor(setFrom, type)?.sound ?? null) : null;
-        alerts.push({ type, enabled, words: a.words, silent: a.silent === true, sound, ids: rows.map((r) => r.id) });
+        const sound = themeFrom ? (setAnimationFor(themeFrom, type)?.sound ?? null) : null;
+        alerts.push({ type, enabled, words: a.words, silent: a.silent === true, from: a.from ?? null, sound, ids: rows.map((r) => r.id) });
         alertTypes++;
         if (enabled) alertTypesOn++;
       }
@@ -1331,6 +1302,7 @@ export function createSettingsImporter(deps: SettingsImportDeps): SettingsImport
         const change = {
           id,
           enabled: a.enabled,
+          ...(a.from === null ? {} : { onlyFor: a.from }),
           ...(a.silent ? { sound: { source: "none" as const } } : a.sound ? { sound: { source: "library" as const, id: a.sound } } : {}),
         };
         try {
@@ -1479,7 +1451,7 @@ export function createSettingsImporter(deps: SettingsImportDeps): SettingsImport
       quotesBefore: null,
       currenciesBefore: null,
       addedRoles: [],
-      ...(fromV1 && v1 ? { v1: emptyV1Undo(deps.v1!.overlayTheme.get().theme, deps.alerts.list().set) } : {}),
+      ...(fromV1 && v1 ? { v1: emptyV1Undo(deps.v1!.overlayTheme.get().theme) } : {}),
     };
     const animations = fromV1 && v1 && fromV1.parts.commands ? v1.animationIds(fromV1.videos) : new Map<string, string>();
     // The balances as they are now, not as last saved (PTS5-14).
@@ -1538,7 +1510,7 @@ export function createSettingsImporter(deps: SettingsImportDeps): SettingsImport
       : view;
   }
 
-  /** V1's waits, set, theme and places, after its commands and alerts. Returns why the places could not all be made. */
+  /** V1's waits, theme and places, after its commands and alerts. Returns why the places could not all be made. */
   async function bringInV1(current: Session, params: SettingsImportApply, undo: ImportUndo, record: () => Promise<void>): Promise<string | null> {
     const { incoming } = current;
     const parts = current.v1!.parts;
@@ -1550,7 +1522,7 @@ export function createSettingsImporter(deps: SettingsImportDeps): SettingsImport
       await deps.commands.saveSettings({ sharedCooldownSeconds: incoming.v1.waits.any, sharedUserCooldownSeconds: incoming.v1.waits.each });
     }
     if (parts.alerts && incoming.alerts.length > 0)
-      await v1!.makeSetAndTheme(params.v1?.setName.trim() || "Intermission", params.v1?.setFrom ?? "marquee", own, record);
+      await v1!.makeTheme(params.v1?.themeName.trim() || "Intermission", params.v1?.themeFrom ?? "marquee", own, record);
     if (!parts.places) return null;
     const places = params.v1?.places;
     if (!places) {
@@ -1590,10 +1562,9 @@ export function createSettingsImporter(deps: SettingsImportDeps): SettingsImport
             videos: { count: a.videos.count + b.videos.count, bytes: a.videos.bytes + b.videos.bytes },
             set: b.set ?? a.set,
             theme: b.theme ?? a.theme,
-            // A second set and theme don't take the first's place in the record: both come out (IMP5-2).
+            // A second theme and its animations don't take the first's place in the record: both come out (IMP5-2).
             earlier: [...(a.earlier ?? []), ...[{ set: b.set ? a.set : null, theme: b.theme ? a.theme : null }].filter((e) => e.set || e.theme)],
             themeBefore: a.themeBefore,
-            alertSetBefore: a.alertSetBefore,
             sharedBefore: a.sharedBefore ?? b.sharedBefore,
             layouts: [...a.layouts, ...b.layouts],
             // The earliest "before" for each scene: the layout it had before V1 first came across (IMP5-3).
@@ -1616,7 +1587,7 @@ export function createSettingsImporter(deps: SettingsImportDeps): SettingsImport
     };
   }
 
-  /** W-25's lines for V1: the commands, the videos, the timed messages, the set and the layouts. */
+  /** W-25's lines for V1: the commands, the videos, the timed messages, the theme and the layouts. */
   function v1Lines(work: Work, undo: ImportUndo, placeFailed = false): { lines: DoneLine[]; summary: string[] } {
     const own = undo.v1;
     const lines: DoneLine[] = [];
@@ -1632,13 +1603,13 @@ export function createSettingsImporter(deps: SettingsImportDeps): SettingsImport
     }
     const at = lines.findIndex((l) => l.kind === "note");
     const more: DoneLine[] = [];
-    if (own?.set) {
+    if (own?.theme) {
       more.push({
         kind: "set",
-        title: clip(`Alert set: ${own.set.name}`, 120),
+        title: clip(`Theme: ${own.theme.name}`, 120),
         detail: `${plural(work.alertTypes.on, "alert", "alerts")} on, with ShowSteward's own animations and sounds`,
       });
-      summary.push(`the ${own.set.name} alert set and theme`);
+      summary.push(`the theme ${own.theme.name}`);
     }
     const placed = own ? layoutsLine(own, placeFailed) : null;
     if (placed) more.push(placed);
@@ -1751,9 +1722,8 @@ export function createSettingsImporter(deps: SettingsImportDeps): SettingsImport
     return notSaved ? `${message} It isn't on the disk yet, and ShowSteward keeps trying.` : message;
   }
 
-  // "Switch to Intermission" after the import: the take-out goes back to the look and alert set in use at the switch,
-  // not those of the import's day (IMP5-8, lesson 98). The theme is saved before its set is used, so the alerts'
-  // set here is still the one before the switch.
+  // "Switch to Intermission" after the import: the take-out goes back to the look in use at the switch,
+  // not the one of the import's day (IMP5-8, lesson 98).
   function followTheme(): () => void {
     const theme = deps.v1?.overlayTheme;
     if (!theme?.subscribe) return () => undefined;
@@ -1772,9 +1742,7 @@ export function createSettingsImporter(deps: SettingsImportDeps): SettingsImport
     if (!saved || !own || otherProfile(saved) !== null) return;
     const themes = v1.themesOf(own).map((t) => t.id);
     if (!themes.includes(to) || themes.includes(was)) return;
-    const setNow = deps.alerts.list().set;
-    const ours = v1.setsOf(own).some((s) => s.id === setNow);
-    const record: ImportRecord = { ...saved, undo: { ...saved.undo, v1: { ...own, themeBefore: was, alertSetBefore: ours ? own.alertSetBefore : setNow } } };
+    const record: ImportRecord = { ...saved, undo: { ...saved.undo, v1: { ...own, themeBefore: was } } };
     void saveLast(record).catch((err: unknown) => {
       log.warn("the look before the switch to the import's theme could not be noted", { error: err instanceof Error ? err.message : String(err) });
     });
@@ -1822,13 +1790,13 @@ export function createSettingsImporter(deps: SettingsImportDeps): SettingsImport
         const withAlerts = params.parts.alerts && incoming.alerts.length > 0 && v1 !== null;
         plan.preview.v1 = {
           program: programOf(v1 ? videos : { found: false, folder: videos.folder, archive: null, videos: [], bytes: 0 }),
-          set: withAlerts ? { name: v1.freeSetName("Intermission"), from: "marquee" } : null,
-          theme: withAlerts ? { name: v1.freeThemeName("Intermission") } : null,
+          theme: withAlerts ? { name: v1.freeThemeName("Intermission"), from: "marquee" } : null,
           places: params.parts.places && v1 !== null,
           who: clip(incoming.v1?.who ?? "", 600),
           waits: incoming.v1?.waits ?? { any: 15, each: 60 },
         };
       }
+      if (params.glance) return plan.preview;
       session = {
         id,
         incoming,
@@ -1921,8 +1889,7 @@ export function createSettingsImporter(deps: SettingsImportDeps): SettingsImport
       if (!record || record.undone) return fail("There is nothing to take out: the last import has already gone.");
       onlyHere(record);
       // The same take-out as the yes, changing nothing (lesson 115): what it keeps, each with its own reason.
-      const ruleNow = switchedBack(record.undo);
-      const dry = await takeOut(record.undo, deps, { dryRun: true, ruleNow });
+      const dry = await takeOut(record.undo, deps, { dryRun: true });
       const own = record.undo.v1;
       const keptView = (kept: readonly KeptItem[]) => kept.map((k) => ({ name: clip(k.name, 120), why: clip(k.why, 300) })).slice(0, 200);
       if (!own || !v1)
@@ -1937,7 +1904,6 @@ export function createSettingsImporter(deps: SettingsImportDeps): SettingsImport
         going: new Set(dry.gone),
         added: new Set(record.undo.addedRules),
         dryRun: true,
-        ruleNow,
       });
       const views = deps.commands.listCommands();
       const timers = deps.commands.listTimedMessages();

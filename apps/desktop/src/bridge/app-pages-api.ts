@@ -1,6 +1,6 @@
 /**
  * The Studio's App pages through the bridge (S-02 General, S-23 Diagnostics, S-24 About and
- * support, S-25 Import and export): the page's `window.showsteward.appPages`. Like animation
+ * support, S-25 Backups and moving): the page's `window.showsteward.appPages`. Like animation
  * packages (packages-api.ts), anything with a file or folder is the window process's job: it shows
  * its own save and open dialogs, opens only its own folders, and hands the Core the path. A page
  * never names a path, a folder or a web address; it picks from the fixed lists below.
@@ -57,6 +57,7 @@ export const APP_LINKS = {
   donate: DONATION_URL,
   whatsNew: "https://showsteward.com/whats-new",
   guides: "https://showsteward.com/guides",
+  youtube: "https://www.youtube.com/@ShowSteward",
   report: "https://showsteward.com/report",
   licence: "https://showsteward.com/licence",
   source: "https://github.com/CortexMeshLtd/showsteward",

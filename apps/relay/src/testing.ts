@@ -12,6 +12,32 @@ import { SoundsPage as RealSoundsPage } from "./sounds.js";
 
 export { TicketKey } from "./modview/ticket-key.js";
 
+/** The moment a test holds the clock at (`now` in local/index.ts), or null for the real clock. local/index.ts writes it in as it bundles this. */
+declare const TEST_NOW: number | null;
+/** The rate limits of wrangler.jsonc, written in the same way. */
+declare const TEST_LIMITS: Record<string, { simple: { limit: number; period: number } }>;
+const realNow = Date.now.bind(Date);
+if (TEST_NOW !== null) Date.now = () => TEST_NOW;
+
+/** A moment of the test's clock as Cloudflare's runtime has it: its alarms go by the computer's own clock. */
+const realTime = (at: number): number => (TEST_NOW === null ? at : at - TEST_NOW + realNow());
+
+/** With the clock held, the limits count by it too: Cloudflare's own start afresh with every real minute. */
+const counts = new Map<string, number>();
+function limited(env: Env): Env {
+  if (TEST_NOW === null) return env;
+  const limits = Object.entries(TEST_LIMITS).map(([name, { simple }]) => {
+    const limit = ({ key }: { key: string }): Promise<{ success: boolean }> => {
+      const counted = `${name} ${Math.floor(Date.now() / (simple.period * 1000))} ${key}`;
+      const count = (counts.get(counted) ?? 0) + 1;
+      counts.set(counted, count);
+      return Promise.resolve({ success: count <= simple.limit });
+    };
+    return [name, { limit }] as const;
+  });
+  return { ...env, ...Object.fromEntries(limits) };
+}
+
 /** In storage, so it outlives the object being put to sleep. Left out of testLook. */
 const AHEAD = "test-clock-ahead";
 
@@ -25,7 +51,7 @@ export class Install extends RealInstall {
     return Date.now() + this.ahead();
   }
   protected override alarmTime(at: number): number {
-    return at - this.ahead();
+    return realTime(at - this.ahead());
   }
   private ahead(): number {
     return this.ctx.storage.kv.get<number>(AHEAD) ?? 0;
@@ -73,7 +99,7 @@ export class DonationAccount extends RealDonationAccount {
     return Date.now() + this.ahead();
   }
   protected override alarmTime(at: number): number {
-    return at - this.ahead();
+    return realTime(at - this.ahead());
   }
   private ahead(): number {
     return this.ctx.storage.kv.get<number>(AHEAD) ?? 0;
@@ -112,7 +138,7 @@ export class SoundsPage extends RealSoundsPage {
     return Date.now() + this.ahead();
   }
   protected override alarmTime(at: number): number {
-    return at - this.ahead();
+    return realTime(at - this.ahead());
   }
   private ahead(): number {
     return this.ctx.storage.kv.get<number>(AHEAD) ?? 0;
@@ -151,7 +177,7 @@ export class ModChannel extends RealModChannel {
     return Date.now() + this.ahead();
   }
   protected override alarmTime(at: number): number {
-    return at - this.ahead();
+    return realTime(at - this.ahead());
   }
   private ahead(): number {
     return this.ctx.storage.kv.get<number>(AHEAD) ?? 0;
@@ -183,7 +209,7 @@ export class ModPerson extends RealModPerson {
     return Date.now() + this.ahead();
   }
   protected override alarmTime(at: number): number {
-    return at - this.ahead();
+    return realTime(at - this.ahead());
   }
   private ahead(): number {
     return this.ctx.storage.kv.get<number>(AHEAD) ?? 0;
@@ -236,6 +262,6 @@ export default {
       if (kind === "pass") await stub.testPass(Number(url.searchParams.get("ms")));
       return new Response(await stub.testLook());
     }
-    return relay.fetch(request, env);
+    return relay.fetch(request, limited(env));
   },
 } satisfies ExportedHandler<Env>;

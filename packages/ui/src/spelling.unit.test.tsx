@@ -6,7 +6,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { ConfirmDialog, type ConfirmOptions } from "./components/dialog.js";
 import { heardWords, ToastView } from "./components/toast.js";
 import type { ToastInput } from "./components/toast-queue.js";
-import { Banner, Button, Chip, EmptyState, PageHeader, SettingRow, Segmented, setSpelling, spell, spellNode, spelling, spelt, Tooltip } from "./index.js";
+import { BackBar, Banner, Button, Chip, EmptyState, PageHeader, SettingRow, Segmented, setSpelling, spell, spellNode, spelt, Tooltip } from "./index.js";
 
 // Unit test files share their workers: another may have loaded these modules with the real part, or its own stand-in.
 vi.hoisted(() => vi.resetModules());
@@ -20,7 +20,6 @@ afterEach(() => setSpelling("en-GB"));
 
 describe("spell", () => {
   it("leaves British English as it is, and starts on it", () => {
-    expect(spelling()).toBe("en-GB");
     expect(spell("Accent colour, favourites and the centre")).toBe("Accent colour, favourites and the centre");
   });
 
@@ -63,10 +62,19 @@ describe("spell", () => {
   });
 
   it("is quick when a great many marks are never closed", () => {
-    const text = "“‘".repeat(100_000);
-    const from = performance.now();
-    expect(spell(text, "en-US")).toBe(text);
-    expect(performance.now() - from).toBeLessThan(1000);
+    // Counted, not timed: how often it looks at a letter. Searching again from every mark would be thousands of times the length.
+    const text = "“‘".repeat(2_000);
+    let looks = 0;
+    const counted = new Proxy(new String(text), {
+      get(target, key) {
+        if (typeof key === "string" && /^\d+$/.test(key)) looks++;
+        const value: unknown = Reflect.get(target, key);
+        return typeof value === "function" ? (value.bind(target) as unknown) : value;
+      },
+    }) as unknown as string;
+    expect(spell(counted, "en-US")).toBe(text);
+    expect(looks).toBeGreaterThan(text.length);
+    expect(looks).toBeLessThan(text.length * 6);
   });
 
   it("never changes words in quotation marks: somebody's names", () => {
@@ -77,10 +85,15 @@ describe("spell", () => {
   });
 
   it("takes no longer than the text is long", () => {
+    // Counted, not timed: each word is looked up once, whole, and the table is asked nothing else.
     const long = "colour favourite centre organise ".repeat(5_000) + "x".repeat(50_000);
-    const started = performance.now();
-    expect(spell(long, "en-US").startsWith("color favorite center organize ")).toBe(true);
-    expect(performance.now() - started).toBeLessThan(1_000);
+    const lookUp = vi.spyOn(Map.prototype, "get");
+    try {
+      expect(spell(long, "en-US")).toBe("color favorite center organize ".repeat(5_000) + "x".repeat(50_000));
+      expect(lookUp).toHaveBeenCalledTimes(20_001);
+    } finally {
+      lookUp.mockRestore();
+    }
   });
 
   it("spells a plain string a part draws, and leaves an element", () => {
@@ -126,16 +139,17 @@ describe("the shared parts with English (United States)", () => {
 
   it("spell a page's title, its trail and a chip, and leave a name in each", () => {
     setSpelling("en-US");
-    const page = html(
-      <PageHeader
-        title="Licences and notices"
-        crumbs={[{ label: "Colours", href: "#colours" }, { label: "Colour cycle", asWritten: true }, { label: "Favourites" }]}
+    expect(html(<PageHeader title="Licences and notices" />)).toContain("Licenses and notices</h1>");
+    const bar = html(
+      <BackBar
+        trail={[{ label: "Colours", href: "#colours" }, { label: "Colour cycle", asWritten: true }, { label: "Favourites" }]}
+        label="Back"
+        onBack={() => undefined}
       />,
     );
-    expect(page).toContain("Licenses and notices</h1>");
-    expect(page).toContain("Colors");
-    expect(page).toContain("Colour cycle");
-    expect(page).toContain("Favorites");
+    expect(bar).toContain("Colors");
+    expect(bar).toContain("Colour cycle");
+    expect(bar).toContain("Favorites");
     expect(html(<PageHeader title={<>Favourite Colour</>} />)).toContain("Favourite Colour</h1>");
     expect(html(<Chip>Cancelled</Chip>)).toContain("Canceled");
     expect(

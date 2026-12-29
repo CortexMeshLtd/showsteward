@@ -1,5 +1,5 @@
 /**
- * Animation Studio's asset importer (mock-up S-A04, docs/v2/mockups/animation.html #S-A04): drop
+ * Adding files to the media library (mock-up S-A04): drop
  * files on the window or choose them, and each one says plainly what happened to it. Each file is
  * one of the Core's import jobs (assets-data.ts): waiting ("Next in line"), being checked, being
  * converted ("Converting · 62%", with its bar and about how long is left), added (with what
@@ -16,19 +16,27 @@
  *
  * Every format in the drop area's list can be added: fonts (TTF, OTF, WOFF2) too.
  */
-import { useRef, useState, type CSSProperties, type DragEvent, type ReactElement } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactElement } from "react";
 import type { Asset } from "@showsteward/protocol";
-import { Banner, Button, Chip, Icon, useToaster } from "@showsteward/ui";
+import { Banner, Button, Chip, Icon, PageHeader, useToaster } from "@showsteward/ui";
+import type { ConnectionState } from "../../bridge/api.js";
+import { FILES_ROUTE } from "../animations/animation-routes.js";
 import { useBridge } from "../bridge.js";
-import type { AssetsData } from "./assets-data.js";
+import { studioCrumbs } from "../studio/studio-routes.js";
+import { useAssetsData } from "./assets-data.js";
 import { bytesWords, cancellable, DROP_FORMATS, fileIcon, finished, importChip, importLine, workingWords, type ImportRow } from "./assets-format.js";
 import { AssetPreviewDialog } from "./media.js";
 
-const LATER_FORMAT = "comes in a later version";
 const WAIT_LABEL = "Wait to convert videos while I am live, so the stream keeps all of the computer's power";
 
-export function AssetImporter({ assets }: { assets: AssetsData }): ReactElement {
+export function AssetImporter({ connection }: { connection: ConnectionState | null }): ReactElement {
   const bridge = useBridge();
+  const assets = useAssetsData(bridge, connection);
+  // Those that are finished have been seen by the time the page is left. The rest go on, and are here on the way back.
+  const { clearFinished } = assets;
+  const clear = useRef(clearFinished);
+  clear.current = clearFinished;
+  useEffect(() => () => clear.current(), []);
   const toaster = useToaster();
   const [over, setOver] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -72,110 +80,77 @@ export function AssetImporter({ assets }: { assets: AssetsData }): ReactElement 
 
   return (
     <div className="as">
-      <header className="as-bar">
-        <h1 className="sr-only" tabIndex={-1}>
-          Add files
-        </h1>
-        <div className="crumbs">
-          Studio / Look / <a href="#animations">Animations</a> / <a href="#animations/assets">Assets</a> / <b>Add files</b>
-        </div>
-        <span className="spacer" />
-        <span role="status" className="as-working">
-          {working && (
-            <Chip tone="info" icon="refresh">
-              {working}
-            </Chip>
-          )}
-        </span>
-        <a
-          className="btn"
-          href="#animations/assets"
-          onClick={() => {
-            assets.clearFinished();
+      <PageHeader
+        crumbs={studioCrumbs("overlay-themes", { label: "Your files", href: FILES_ROUTE }, { label: "Add files" })}
+        title="Add files"
+        actions={
+          <span role="status" className="as-working">
+            {working && (
+              <Chip tone="info" icon="refresh">
+                {working}
+              </Chip>
+            )}
+          </span>
+        }
+      />
+      <div className="col as-import-col">
+        <div
+          className={over ? "drop as-drop over" : "drop as-drop"}
+          onDragEnter={(e) => {
+            e.preventDefault();
+            depth.current += 1;
+            setOver(true);
           }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+          }}
+          onDragLeave={() => {
+            depth.current = Math.max(0, depth.current - 1);
+            if (depth.current === 0) setOver(false);
+          }}
+          onDrop={(e) => void onDrop(e)}
         >
-          Done
-        </a>
-      </header>
-      <div className="content as-import">
-        <div className="col as-import-col">
-          <div
-            className={over ? "drop as-drop over" : "drop as-drop"}
-            onDragEnter={(e) => {
-              e.preventDefault();
-              depth.current += 1;
-              setOver(true);
-            }}
-            onDragOver={(e) => {
-              e.preventDefault();
-              e.dataTransfer.dropEffect = "copy";
-            }}
-            onDragLeave={() => {
-              depth.current = Math.max(0, depth.current - 1);
-              if (depth.current === 0) setOver(false);
-            }}
-            onDrop={(e) => void onDrop(e)}
-          >
-            <Icon name="upload" size="xl" />
-            <b className="as-drop-title">Drop pictures, videos, sounds or fonts here</b>
-            <span>
-              {DROP_FORMATS.map((group, g) => (
-                <span key={g}>
-                  {g > 0 && " · "}
-                  {group.map((f, i) => (
-                    <span key={f.text}>
-                      {i > 0 && ", "}
-                      {f.later ? (
-                        <span className="as-fmt-later" title={`${f.text} ${LATER_FORMAT}`}>
-                          {f.text}
-                          <span className="sr-only"> ({LATER_FORMAT})</span>
-                        </span>
-                      ) : (
-                        f.text
-                      )}
-                    </span>
-                  ))}
-                </span>
-              ))}
-            </span>
-            <Button label="Choose files" busy={picking} onClick={() => void choose()} />
-          </div>
-          <label className="row as-wait">
-            <input
-              type="checkbox"
-              className="box"
-              checked={assets.waitWhileLive ?? true}
-              disabled={assets.waitWhileLive === null}
-              onChange={(e) => setWait(e.target.checked)}
-            />
-            <span className="small muted">{WAIT_LABEL}</span>
-          </label>
-
-          {assets.converter?.available === false && (
-            <Banner
-              tone="warn"
-              icon="alert"
-              title="Files cannot be converted on this computer"
-              text={`${assets.converter.reason ?? "ShowSteward's converter is not working, so files that need converting cannot be added."} Pictures, videos and sounds that OBS can already play are still added.`}
-              asWritten
-            />
-          )}
-
-          {assets.rows.length > 0 && (
-            <div className="panel">
-              <div className="list as-import-list" role="list" aria-label="Files">
-                {assets.rows.map((row) => (
-                  <Row key={row.id} row={row} onCancel={() => assets.cancel(row.id)} onDismiss={() => assets.dismiss(row.id)} onPreview={setPreview} />
-                ))}
-              </div>
-            </div>
-          )}
-
-          <p className="small dim">
-            Your original files are not changed. ShowSteward keeps its own copy, and keeps the original of anything it converts so it can be converted again
-            later. They are stored locally on this computer, and we have no access to them.
-          </p>
+          <Icon name="upload" size="xl" />
+          <b className="as-drop-title">Drop pictures, videos, sounds or fonts here</b>
+          <span>{DROP_FORMATS.map((group) => group.join(", ")).join(" · ")}</span>
+          <Button label="Choose files" busy={picking} onClick={() => void choose()} />
         </div>
+        <label className="row as-wait">
+          <input
+            type="checkbox"
+            className="box"
+            checked={assets.waitWhileLive ?? true}
+            disabled={assets.waitWhileLive === null}
+            onChange={(e) => setWait(e.target.checked)}
+          />
+          <span className="small muted">{WAIT_LABEL}</span>
+        </label>
+
+        {assets.converter?.available === false && (
+          <Banner
+            tone="warn"
+            icon="alert"
+            title="Files cannot be converted on this computer"
+            text={`${assets.converter.reason ?? "ShowSteward's converter is not working, so files that need converting cannot be added."} Pictures, videos and sounds that OBS can already play are still added.`}
+            asWritten
+          />
+        )}
+
+        {assets.rows.length > 0 && (
+          <div className="panel">
+            <div className="list as-import-list" role="list" aria-label="Files">
+              {assets.rows.map((row) => (
+                <Row key={row.id} row={row} onCancel={() => assets.cancel(row.id)} onDismiss={() => assets.dismiss(row.id)} onPreview={setPreview} />
+              ))}
+            </div>
+          </div>
+        )}
+
+        <p className="small dim">
+          Your original files are not changed. ShowSteward keeps its own copy, and keeps the original of anything it converts so it can be converted again
+          later. They are stored locally on this computer, and we have no access to them.
+        </p>
       </div>
       {preview && <AssetPreviewDialog asset={preview} onClose={() => setPreview(null)} />}
     </div>

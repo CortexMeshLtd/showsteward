@@ -1,7 +1,7 @@
 /**
  * Command pack files: one `.showsteward-pack` file that carries chat commands with the animations, pictures and
  * sounds they play, to share with a friend or the community (S-12 "Import a pack file" in Add from a pack, S-25
- * "Import a command pack", W-10; S-12 "Export a pack"). The format is described in docs/v2/02-architecture.md,
+ * "Import a command pack", W-10; S-12 "Share as a pack"). The format is described in docs/v2/02-architecture.md,
  * "Command packs"; this file is its written agreement (lesson 239). The Core's packages/core/src/command-pack-files
  * reads and writes it.
  *
@@ -71,10 +71,10 @@ export const COMMAND_PACK_LIMITS = {
 /** The most entries a file can have: pack.json, the animations, the media and the fonts. */
 export const COMMAND_PACK_MAX_ENTRIES = 1 + COMMAND_PACK_LIMITS.maxAnimations + COMMAND_PACK_LIMITS.maxMedia + COMMAND_PACK_LIMITS.maxFonts;
 
-/** The longest name part of a file name S-12's Export a pack offers, before ".showsteward-pack". */
+/** The longest name part of a file name S-12's Share as a pack offers, before ".showsteward-pack". */
 const FILE_NAME_LETTERS = 60;
 
-/** S-12 Export a pack: the file name offered, from the pack's name. "Friday games!" -> "friday-games.showsteward-pack". */
+/** S-12 Share as a pack: the file name offered, from the pack's name. "Friday games!" -> "friday-games.showsteward-pack". */
 export function commandPackFileName(name: string): string {
   const words = name
     .normalize("NFKD")
@@ -143,7 +143,7 @@ export type CommandPackManifest = z.output<typeof commandPackManifestSchema>;
 /** An opened file waiting for "Add". */
 export const commandPackImportIdSchema = z.string().regex(/^[0-9a-f-]{36}$/, "must be an import id");
 
-/** S-12 Export a pack, as the window sends it. The window process adds the path from its save dialog. */
+/** S-12 Share as a pack, as the window sends it. The window process adds the path from its save dialog. */
 const commandPackExportOptionsShape = z.object({
   /** The commands ticked, by id. */
   ids: z.array(commandsItemIdSchema).min(1).max(COMMAND_PACK_LIMITS.maxCommands),

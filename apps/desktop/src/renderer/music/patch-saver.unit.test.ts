@@ -19,7 +19,8 @@ function setUp() {
     failed: (err) => failures.push(err),
     changed: () => undefined,
   });
-  const answered = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+  /** The answer has been taken in: one turn of the event loop. */
+  const answered = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
   return { saver, sent, answers, failures, answered };
 }
 

@@ -12,6 +12,7 @@
  */
 import { alertsWith, ALERT_LOOK_WORDS, type LookOwnWay } from "../alert-look-rules.js";
 import {
+  ANIMATION_STYLE_VARS,
   LOOK_ELEMENTS,
   LOOK_LIMITS,
   LOOK_MATH_ELEMENTS,
@@ -27,6 +28,7 @@ import {
   type LookType,
 } from "../widget-look-rules.js";
 import type { LookCheck, LookProblem } from "../widget-looks.js";
+import { isTagName, readAnimationTags } from "../animation-tags.js";
 import { isOutside, LOOK_LOADING, lookAttributeFault, type LookAttributeFault } from "./attributes.js";
 import { readCss, type CssToken } from "./css-tokens.js";
 import { readHtml } from "./html-tokens.js";
@@ -315,13 +317,13 @@ function elementProblem(name: string, space: LookSpace): { short: string; text: 
       text: `<${name}> can't be used: a widget is a piece of a page, not a whole one. Take it out and keep what is inside.`,
     };
   if (name === "script")
-    return { short: "Scripts can't be used", text: "Scripts can't be used in a widget. Use the values on the Values tab, and CSS for movement." };
+    return { short: "Scripts can't be used", text: "Scripts can't be used in this HTML. Use the values on the Values tab, and CSS for movement." };
   if (name === "style") return { short: "CSS goes in the CSS tab", text: "<style> can't be used here. Put the CSS in the CSS tab." };
   if (name === "form") return { short, text: "<form> can't be used, as nothing can be sent from a widget. Use a <div> instead." };
   if (name === "canvas") return { short, text: "<canvas> can't be used, as nothing can draw in it. Use <svg> or CSS instead." };
-  if (FRAME.has(name)) return { short, text: `<${shown}> can't be used in a widget. It can't show another page or program.` };
-  if (MEDIA.has(name)) return { short, text: `<${shown}> can't be used in a widget. It can have pictures, moving ones too, but no video or sound.` };
-  if (UNSEEN.has(name)) return { short, text: `<${shown}> can't be used in a widget.` };
+  if (FRAME.has(name)) return { short, text: `<${shown}> can't be used in this HTML. It can't show another page or program.` };
+  if (MEDIA.has(name)) return { short, text: `<${shown}> can't be used in this HTML. It can have pictures, moving ones too, but no video or sound.` };
+  if (UNSEEN.has(name)) return { short, text: `<${shown}> can't be used in this HTML.` };
   if (space === "html" && LOOK_SVG_ELEMENTS.has(name)) return { short: `<${shown}> outside a drawing`, text: `<${shown}> only works inside <svg>.` };
   if (space === "html" && LOOK_MATH_ELEMENTS.has(name)) return { short: `<${shown}> outside a sum`, text: `<${shown}> only works inside <math>.` };
   const near = nearest(name, [...{ html: LOOK_ELEMENTS, svg: LOOK_SVG_ELEMENTS, math: LOOK_MATH_ELEMENTS }[space]]);
@@ -362,17 +364,22 @@ function attributeProblem(
         short: `${shown} can't be used`,
         text: value.trim().startsWith("#")
           ? "Links can't be used, as viewers can't click a widget."
-          : (addressProblem(value, new Set())?.text ?? `${shown} can't be used in a widget.`),
+          : (addressProblem(value, new Set())?.text ?? `${shown} can't be used in this HTML.`),
       };
     case "idle":
       return null;
   }
 }
 
+/** An animation (animation.ts) is given all an alert's HTML is, and any value at all: a command names its own. */
+export type CheckedType = LookType | "animation";
+const kindOf = (type: CheckedType): ReturnType<typeof lookKindOf> => lookKindOf(type === "animation" ? "alert" : type);
+
 /** Every value the CSS can read: the widget's own, and those on each item of its lists (a message's `--name-colour`). */
-function varsOf(type: LookType): string[] {
-  const { vars, lists } = lookKindOf(type);
-  return [vars, ...Object.values(lists).map((list) => list.vars)].flatMap((some) => Object.keys(some));
+function varsOf(type: CheckedType): string[] {
+  const { vars, lists } = kindOf(type);
+  const more = type === "animation" ? [ANIMATION_STYLE_VARS] : [];
+  return [vars, ...more, ...Object.values(lists).map((list) => list.vars)].flatMap((some) => Object.keys(some));
 }
 
 /** Where each `{name}` of one piece of text is first written, looked for once each. */
@@ -386,8 +393,8 @@ function placesIn(html: string, from: number): (value: string) => number {
 }
 
 /** Answers with how many elements there are. Each goes into `drawing` as well, a list's as often as the list may repeat it. */
-function checkHtml(html: string, type: LookType, files: ReadonlySet<string>, strict: boolean, drawing: Drawing, add: Add, declared: Set<string>): number {
-  const kind = lookKindOf(type);
+function checkHtml(html: string, type: CheckedType, files: ReadonlySet<string>, strict: boolean, drawing: Drawing, add: Add, declared: Set<string>): number {
+  const kind = kindOf(type);
   const vars = varsOf(type);
   let unknown = 0;
   const open: { name: string; at: number; inside: LookSpace; drawn: DrawnElement; fields: LookFields }[] = [];
@@ -408,7 +415,7 @@ function checkHtml(html: string, type: LookType, files: ReadonlySet<string>, str
       const placeOf = placesIn(html, token.at);
       for (const match of token.text.matchAll(LOOK_VALUE)) {
         const name = match[1]!;
-        if (Object.hasOwn(fields.texts, name)) continue;
+        if (type === "animation" || Object.hasOwn(fields.texts, name)) continue;
         // As many as are told of. More only take time.
         if (++unknown > MOST_LOOK_PROBLEMS * 4) break;
         const list = Object.keys(kind.lists).find((l) => Object.hasOwn(kind.lists[l]!.texts, name));
@@ -457,6 +464,8 @@ function checkHtml(html: string, type: LookType, files: ReadonlySet<string>, str
       const round = top?.inside ?? "html";
       const space: LookSpace = round === "html" && (name === "svg" || name === "math") ? name : round;
       const known = lookElementAllowed(space, name);
+      if (isTagName(name) && type !== "animation" && type !== "alert")
+        problem("warning", token.at, `<${name}> does nothing here`, `<${name}> only works in an alert or an animation, so it is left out.`);
       if (space !== "html" && !known && LOOK_ELEMENTS.has(name))
         problem(
           "warning",
@@ -467,7 +476,13 @@ function checkHtml(html: string, type: LookType, files: ReadonlySet<string>, str
             : `<${cut(name)}> doesn't show straight inside <math>. Put it in an <mtext>.`,
         );
       else if (!known) {
-        const wrong = elementProblem(name, space);
+        const wrong =
+          type === "animation" && MEDIA.has(name)
+            ? {
+                short: `<${cut(name)}> can't be used`,
+                text: `<${cut(name)}> can't be used here. Use <ss-video asset="…"> for a video and <ss-sound asset="…"> for a sound.`,
+              }
+            : elementProblem(name, space);
         problem("error", token.at, wrong.short, wrong.text);
       }
       if (space === "svg" && /^(?:animate|set)/.test(name) && top?.name.startsWith("fe"))
@@ -612,14 +627,15 @@ function checkForAlerts({ html, css, ownWay }: LookSourceText, add: Add): void {
 }
 
 /** What the checks say about exactly this HTML, CSS and list of files. */
-export function checkLookSource(type: LookType, source: LookSourceText): Omit<LookCheck, "hash"> {
+export function checkLookSource(type: CheckedType, source: LookSourceText): Omit<LookCheck, "hash"> {
   const { html, css, files: names } = source;
   const found: (Omit<LookProblem, "line"> & { at: number })[] = [];
   const add: Add = (problem) => void (found.length < MOST_LOOK_PROBLEMS * 4 && found.push(problem));
   const [htmlBytes, cssBytes] = [bytesOf(html), bytesOf(css)];
   const bytes = htmlBytes + cssBytes;
   let parts = 0;
-  if (bytes > LOOK_LIMITS.bytes) {
+  const most = type === "animation" ? LOOK_LIMITS.animationBytes : LOOK_LIMITS.bytes;
+  if (bytes > most) {
     // Not read any further: the limit is also what keeps the reading quick.
     const kb = Math.ceil(bytes / 1024);
     add({
@@ -627,7 +643,7 @@ export function checkLookSource(type: LookType, source: LookSourceText): Omit<Lo
       where: cssBytes > htmlBytes ? "css" : "html",
       at: 0,
       short: "Too long",
-      text: `This is ${kb} KB. The HTML and CSS together can be up to ${LOOK_LIMITS.bytes / 1024} KB.`,
+      text: `This is ${kb} KB. The HTML and CSS together can be up to ${most / 1024} KB.`,
     });
   } else {
     const files = new Set(names);
@@ -641,6 +657,11 @@ export function checkLookSource(type: LookType, source: LookSourceText): Omit<Lo
         at: 0,
         short: "Too many parts",
         text: `This HTML has ${parts.toLocaleString("en-GB")} parts. Up to ${LOOK_LIMITS.parts.toLocaleString("en-GB")} can be in one widget.`,
+      });
+    if (type === "animation" && files.size > LOOK_LIMITS.animationFiles)
+      add({
+        ...{ severity: "error", where: "html", at: 0, short: "Too many files" },
+        text: `It uses ${files.size} pictures and fonts. An animation can have up to ${LOOK_LIMITS.animationFiles}.`,
       });
     const trouble = drawingTrouble(drawing, LOOK_LIMITS.drawn);
     if (trouble)
@@ -660,6 +681,7 @@ export function checkLookSource(type: LookType, source: LookSourceText): Omit<Lo
       });
     checkCss(css, "css", files, varsOf(type), 0, add, declared);
     if (type === "alert") checkForAlerts(source, add);
+    if (type === "alert" || type === "animation") for (const fault of readAnimationTags(html).faults) add({ where: "html", ...fault });
   }
   const lineIn = { html: linesIn(html), css: linesIn(css) };
   const problems = found

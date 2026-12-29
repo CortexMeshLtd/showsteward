@@ -1,5 +1,5 @@
 /**
- * X-22 "Back on air" (decision 67, the owner's change): after any restore, from setup (W-28) or from General (X-21),
+ * X-22 "Back on air" (decision 67, the owner's change): after any restore, from setup (W-28) or from Backups and moving (X-21),
  * Home shows this walk-through at the top until it is done or closed. The Core keeps it (`backups.afterRestore`), so
  * it is there after a restart and in every dashboard window.
  *
@@ -21,6 +21,7 @@ import { useBridge, useTopic } from "../bridge.js";
 import { errorWords } from "../connections/twitch-shared.js";
 import { useGameLayouts } from "../overlays/game-layouts-data.js";
 import { asGroup } from "../overlays/layouts-format.js";
+import { SCHEDULED_BACKUPS_HASH } from "../app-pages/scheduled-backups-format.js";
 import { useUndoRestore } from "../app-pages/whole-restore.js";
 import {
   firstOpenStep,
@@ -363,18 +364,18 @@ export function BackOnAir({
               <div className="item">
                 <Icon name="clock" size="sm" />
                 <div className="grow">
-                  <div className="t">Scheduled backups are off on this copy.</div>
+                  <div className="t">Whole copies to a folder are off on this PC.</div>
                   <div className="s boa-wrap">
-                    Switch them on in General when you&apos;re ready. A backup goes only where you put it, and we have no access to it.
+                    Switch them on in Backups and moving when you&apos;re ready. A backup goes only where you put it, and we have no access to it.
                   </div>
                 </div>
-                <Button label="Open" size="sm" onClick={() => openStudio("#general")} />
+                <Button label="Open" size="sm" onClick={() => openStudio(SCHEDULED_BACKUPS_HASH)} />
               </div>
             )}
             {restore.look.length === 0 && (!backups || backups.schedule.on) && <p className="panel-body muted">Nothing else needs a look.</p>}
           </div>
           <div className="boa-foot">
-            <span className="small dim grow">Each can wait. Close takes this away from Home; Undo stays in General, Restore a whole backup.</span>
+            <span className="small dim grow">Each can wait. Close takes this away from Home; Undo stays in Backups and moving, Restore a whole backup.</span>
             <Button label="Back" variant="ghost" onClick={() => setStep("obs")} />
             <Button label="Done" variant="primary" data-testid="boa-done" onClick={() => void leaveStep("look", "done")} />
           </div>

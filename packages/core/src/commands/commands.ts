@@ -190,8 +190,6 @@ export interface Commands {
   /** Saves them and rebuilds every command the form can describe with them. */
   saveSettings(input: Partial<SharedCooldowns>): Promise<SharedCooldowns>;
 
-  /** Called after any command, timed message or shared setting changes. */
-  subscribe(listener: () => void): () => void;
   /** Moves an earlier version's commands into the rule store, adds the built-ins once, and starts the timers. Call after settings are open. */
   start(): Promise<void>;
   /** Posts no timed message until it is off again (the panic button). "Post it now" still works. */
@@ -422,7 +420,6 @@ export function createCommands(deps: CommandsDeps): Commands {
       await settings.set(commandsArea, stored).catch(() => undefined);
       throw err;
     }
-    changed();
     if (notSaved[0]) throw notSaved[0];
     const { changing: _changing, ...done } = settings.get(commandsArea);
     await settings.set(commandsArea, done);
@@ -557,17 +554,6 @@ export function createCommands(deps: CommandsDeps): Commands {
     }
     await settings.set(commandsArea, { ...settings.get(commandsArea), builtInsOffered: [...value.builtInsOffered, COMMANDS_LIST_ID] });
   }
-
-  const listeners = new Set<() => void>();
-  const changed = (): void => {
-    for (const listener of [...listeners]) {
-      try {
-        listener();
-      } catch (err) {
-        log.warn("a commands subscriber failed", { error: err instanceof Error ? err.message : String(err) });
-      }
-    }
-  };
 
   return {
     registerActions(registry) {
@@ -799,17 +785,11 @@ export function createCommands(deps: CommandsDeps): Commands {
           await settings.set(commandsArea, stored).catch(() => undefined);
           throw err;
         }
-        changed();
         if (notSaved[0]) throw notSaved[0];
         const { changing: _changing, ...done } = settings.get(commandsArea);
         await settings.set(commandsArea, done);
         return next;
       });
-    },
-
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
     },
 
     async start() {
@@ -819,11 +799,7 @@ export function createCommands(deps: CommandsDeps): Commands {
         settings.onReplaced((areas) => {
           if (areas.includes(commandsArea.name) || areas.includes(rulesArea.name)) void settle(true);
         }),
-        deps.rules.subscribe(() => {
-          timers.refresh();
-          changed();
-        }),
-        settings.subscribe(commandsArea, changed),
+        deps.rules.subscribe(() => timers.refresh()),
         // V1: a timed message that was skipped (offline, chat too quiet) is looked at again in a minute.
         deps.engine.subscribe((activity) => {
           if (activity.type === "skipped" && !activity.test && activity.eventType === "timer.fired" && activity.rule.kind === "timer")

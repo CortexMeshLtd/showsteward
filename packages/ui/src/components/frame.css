@@ -121,21 +121,17 @@
 .crumbs {
   font-size: var(--fs-label);
   color: var(--text-3);
-  margin-bottom: var(--space-2); /* titles below a path all start at the same height (UX-032) */
+  margin-bottom: var(--space-2);
 }
 
 .crumbs b {
   color: var(--text-2);
 }
 
-/* Narrow windows and high zoom: less padding, the sidebar gives up some width. */
+/* Narrow windows and high zoom: less padding. The menu keeps its width (decision 94). */
 @media (max-width: 640px) {
   .content {
     padding: var(--space-4);
-  }
-
-  .sidebar {
-    width: 180px;
   }
 
   .topbar {

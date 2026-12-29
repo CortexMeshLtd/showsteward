@@ -11,7 +11,7 @@
  */
 import { useId, useState, type ReactElement } from "react";
 import { STARTER_MUSIC_NAME, STARTER_MUSIC_TRACKS, type Asset } from "@showsteward/protocol";
-import { Button, buttonClass, Chip, Icon, PageHeader, Segmented, SettingRow, Tabs, useToaster, spell, spelt } from "@showsteward/ui";
+import { Button, buttonClass, Chip, Icon, PageColumns, PageHeader, Segmented, SettingRow, Tabs, useToaster, spell, spelt } from "@showsteward/ui";
 import type { ConnectionState, UpdateSnapshot } from "../../bridge/api.js";
 import type { AboutInfo, AppLink, Notice, Notices } from "../../bridge/app-pages-api.js";
 import { useBridge } from "../bridge.js";
@@ -62,7 +62,7 @@ export function AboutView({ connection }: { connection: ConnectionState | null }
   return (
     <div className="ap-page">
       <PageHeader title="About and support" headingId="about-title" />
-      <div className="stack-lg ap-about">
+      <PageColumns className="ap-about">
         <section className="card col ap-version" aria-label="Version">
           <span className="brand">ShowSteward</span>
           <div className="row wrap">
@@ -76,7 +76,7 @@ export function AboutView({ connection }: { connection: ConnectionState | null }
               Diagnostics
             </a>
           </div>
-          <p className="small dim">macOS and Linux versions are planned to follow the Windows one.</p>
+          <p className="small dim">ShowSteward is for Windows and Mac. A Linux version is planned.</p>
         </section>
 
         <section className="sec" aria-labelledby={`${ids}-free`}>
@@ -109,6 +109,11 @@ export function AboutView({ connection }: { connection: ConnectionState | null }
           <h2 id={`${ids}-help`}>Help</h2>
           <div className="card setting-list">
             <SettingRow title="Guides" text="Short how-tos for setting up, alerts, music and OBS." control={<LinkButton link="guides" label="Open guides" />} />
+            <SettingRow
+              title="Videos"
+              text="Help with setting up, and more, on our YouTube channel."
+              control={<LinkButton link="youtube" label="Open YouTube" />}
+            />
             <SettingRow
               title="Report a problem"
               text="A support bundle from Diagnostics helps us find it quickly."
@@ -155,7 +160,7 @@ export function AboutView({ connection }: { connection: ConnectionState | null }
           </div>
         </section>
         <p className="small dim">{NOT_AFFILIATED}</p>
-      </div>
+      </PageColumns>
     </div>
   );
 }

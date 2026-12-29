@@ -1,6 +1,6 @@
 /**
  * S-19 Appearance in every window that uses packages/ui (the dashboard with its compact strip and the setup
- * wizard; the Studio with Animation Studio and the music library). The setting is the Core's (area
+ * wizard; the Studio with the music library). The setting is the Core's (area
  * "appearance"); each window follows it with useAppearance at its root, which marks <html> for the design
  * system's CSS:
  *
@@ -16,7 +16,7 @@
  * before the Core answers starts in the streamer's look rather than flashing the default one.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { APPEARANCE_DEFAULTS, readAppearance, TEXT_SIZE, type Appearance } from "@showsteward/protocol";
+import { APPEARANCE_DEFAULTS, readAppearance, type Appearance, type TextPercent } from "@showsteward/protocol";
 import type { ConnectionState, ShowStewardBridge } from "../bridge/api.js";
 
 const STORE_KEY = "showsteward.appearance";
@@ -38,8 +38,8 @@ export function appearanceMarks(
 
 const systemDark = (): boolean => typeof matchMedia !== "function" || matchMedia("(prefers-color-scheme: dark)").matches;
 
-/** The text size this page was last set to; Chromium's own is 100. Only a change is sent, so nothing else's zoom is undone. */
-let textPercent: number = TEXT_SIZE.usual;
+/** The text size this window last asked for. Only a change is sent. */
+let textPercent: TextPercent | null = null;
 
 const themeListeners = new Set<() => void>();
 /** The panels' colour in this window's theme now. */

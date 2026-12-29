@@ -5,6 +5,7 @@ import {
   LOOK_TYPES,
   lookTestSchema,
   type Asset,
+  type LookPlace,
   type LookProblem,
   type LookSummary,
   type LookTest,
@@ -13,7 +14,7 @@ import {
 import { lookNow } from "@showsteward/player";
 import { describe, expect, it } from "vitest";
 import { LOOK_KIND_SCREENS } from "./look-kind-screens.js";
-import { lookFaults, themeEditorRouteOf, themeRoute, type EditorAt } from "./look-routes.js";
+import { lookFaults, themeRoute, themeRouteOf, themeTabRoute } from "./look-routes.js";
 import {
   afterTest,
   changeEnd,
@@ -69,31 +70,40 @@ const problem = (where: "html" | "css", line: number, severity: LookProblem["sev
   text,
 });
 
-describe("the way into a theme (S-O75)", () => {
-  it("keeps the place and the tab in the address, and nothing else opens the editor", () => {
-    const places: [EditorAt, string][] = [
+describe("the way into a theme (S-O06, S-O84, S-O91)", () => {
+  it("keeps the tab, the place and its page in the address, and nothing else opens a theme", () => {
+    const places: [LookPlace, string][] = [
       [{ kind: "type", type: "goal" }, "goal"],
       [{ kind: "type", type: "alert" }, "alert"],
+      [{ kind: "type", type: "name-tag" }, "name-tag"],
+      [{ kind: "widget", type: "wheel", widget: "w2" }, "wheel/widget/w2"],
       [{ kind: "widget", type: "now-playing", widget: "w1" }, "now-playing/widget/w1"],
       [{ kind: "alert", alert: "cheer", variation: null }, "alert/cheer"],
       [{ kind: "alert", alert: "cheer", variation: 4 }, "alert/cheer/4"],
     ];
     for (const [at, key] of places)
-      for (const tab of ["style", "html", "versions", null] as const) {
-        const route = themeRoute("own-punk", at, tab);
-        expect(route).toBe(`#overlay-themes/own-punk/${key}${tab ? `/${tab}` : ""}`);
-        expect(themeEditorRouteOf(route)).toEqual({ id: "own-punk", at, tab });
+      for (const page of ["style", "html", "versions", null] as const) {
+        const route = themeRoute("own-punk", at, page);
+        expect(route).toBe(`#overlay-themes/own-punk/${key}${page ? `/${page}` : ""}`);
+        expect(themeRouteOf(route)).toEqual({ id: "own-punk", tab: "look", at, page, alert: null });
       }
-    for (const at of ["tags", "files"] as const) expect(themeEditorRouteOf(themeRoute("own-punk", at, "html"))).toEqual({ id: "own-punk", at, tab: null });
-    expect(themeEditorRouteOf(themeRoute("own-punk"))).toEqual({ id: "own-punk", at: null, tab: null });
+    // The part's address, from before a name tag had HTML of its own.
+    expect(themeRouteOf("#overlay-themes/own-punk/tags")).toMatchObject({ at: { kind: "type", type: "name-tag" }, page: null });
+    // A built-in theme has the same four tabs.
+    for (const tab of ["look", "alerts", "animations", "files"] as const)
+      expect(themeRouteOf(themeTabRoute("marquee", tab))).toEqual({ id: "marquee", tab, at: null, page: null, alert: null });
+    expect(themeRouteOf(themeTabRoute("marquee", "alerts", "cheer/2"))).toMatchObject({ tab: "alerts", alert: "cheer/2" });
     for (const other of [
       "#overlay-themes",
-      "#overlay-themes/marquee",
+      "#overlay-themes/animations",
+      "#overlay-themes/files",
+      "#overlay-themes/marquee/animations/own-mine",
       "#overlay-themes/own-punk/looks",
+      "#overlay-themes/own-punk/alerts/Not a key",
       "#overlay-themes/own-punk/goal/widget",
-      "#widgets/main/goal",
+      "#overlay-layout/main/goal",
     ])
-      expect(themeEditorRouteOf(other), other).toBeNull();
+      expect(themeRouteOf(other), other).toBeNull();
   });
 
   it("is where the dashboard leads for HTML that failed, but only for one that a widget has", () => {
@@ -208,7 +218,7 @@ describe("the kinds whose preview is made of steps", () => {
     const screen = LOOK_KIND_SCREENS[type]!;
     expect(screen.buttons.length).toBeGreaterThanOrEqual(3);
     // One for each stage, for a card that comes and goes.
-    expect(screen.buttons.length).toBeLessThanOrEqual(isLookCardType(type) ? 7 : 4);
+    expect(screen.buttons.length).toBeLessThanOrEqual(isLookCardType(type) ? 7 : 5);
     let now: LookTest | null = null;
     const seen = [previewWords(type, drawn(type, now))];
     for (const { id, label } of screen.buttons) {

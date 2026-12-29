@@ -262,8 +262,13 @@ export function createDonations(deps: DonationsDeps): Donations {
     });
   }
 
+  /** Oldest first. The list is kept newest first, and two made at the same moment keep the order they came in. */
   const kept = (outcome: KeptDonation["outcome"]): KeptDonation[] =>
-    DONATION_PROVIDERS.flatMap((p) => book().services[p].donations.filter((d) => d.outcome === outcome)).sort((a, b) => a.at - b.at);
+    DONATION_PROVIDERS.flatMap((p) =>
+      book()
+        .services[p].donations.filter((d) => d.outcome === outcome)
+        .reverse(),
+    ).sort((a, b) => a.at - b.at);
   /** For a stream. */
   const waiting = (): KeptDonation[] => kept("waiting").filter((d) => !late.has(d.id));
   const lateOnes = (): KeptDonation[] => kept("waiting").filter((d) => late.has(d.id));

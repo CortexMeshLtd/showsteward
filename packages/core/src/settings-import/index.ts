@@ -6,6 +6,7 @@ export {
   type SettingsImportDeps,
   type SettingsImporter,
 } from "./importer.js";
+export { marksFollowing, marksOfConverted } from "./undo.js";
 export { defaultV1ConfigFile } from "./v1.js";
 export { defaultV1ProgramDir, V1_COMMAND_VIDEOS } from "./v1-program.js";
 export {

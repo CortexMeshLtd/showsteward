@@ -1,10 +1,10 @@
 /**
  * A layout's own source and address in OBS (decision record 61), on Overlay layouts (S-O02):
  *
- *   InObsLine     S-O02: under a layout's scenes, its source, where it is, the one thing to put
- *                 right, its address with Copy, and Address and source…
- *   SourceDialog  S-O27: its source, its address, each scene the source is in, and what puts each
- *                 right (`overlayLayouts.fix`)
+ *   InObsLine     S-O02: under the layouts, only while something in OBS needs putting right: which of its
+ *                 sources, what is the matter, and what puts it right
+ *   SourceDialog  S-O27 "Scenes and address…": its source, its address, each scene the source is in, what
+ *                 puts each right (`overlayLayouts.fix`), and Choose scenes…
  *   SwapDialog    S-O22: the one-time swap of the old shared source for a source for each layout
  *   SwapLine      S-O22 "After Not now": the line at the top of Overlay layouts until it is done
  *
@@ -12,7 +12,7 @@
  * what was asked: a fix that OBS refused says so.
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactElement } from "react";
-import { withoutPageKey, type AppStatus, type OverlayLayoutsState, type OverlaySwapResult } from "@showsteward/protocol";
+import type { AppStatus, OverlayLayoutsState, OverlaySwapResult } from "@showsteward/protocol";
 import { autofocus, Banner, Button, Chip, Dialog, Icon, SettingRow, useToaster } from "@showsteward/ui";
 import { copyText } from "../app-pages/app-pages-data.js";
 import { useBridge } from "../bridge.js";
@@ -21,7 +21,6 @@ import {
   ADDRESS_HELP,
   byHandWords,
   fixedWords,
-  inObsLine,
   mutedWords,
   noSourceWords,
   sourceProblems,
@@ -79,75 +78,44 @@ export function InObsLine({
   layout,
   offline,
   settle,
-  onOpen,
 }: {
   state: OverlayLayoutsState;
   layout: string;
   offline: boolean;
   settle: Settle;
-  /** Address and source… (S-O27). */
-  onOpen: () => void;
 }): ReactElement | null {
   const fix = useFix(settle);
-  const copy = useCopyAddress();
   const [busy, setBusy] = useState(false);
   const info = layoutInfo(state, layout);
-  if (!info) return null;
-  const line = inObsLine(state, layout);
-  const press = line.press;
+  const wrong = sourceProblems(state, layout)[0];
+  if (!info || !wrong) return null;
+  const source = info.obs?.source;
+  const { press } = wrong;
   return (
     <div className="ol-in-obs" role="group" aria-label={`${info.name} in OBS`} data-testid="ol-in-obs">
       <span className="ol-field-label">In OBS</span>
-      {line.source && (
+      {source && (
         <span className="ol-srcname" data-testid="ol-in-obs-source">
-          {line.source}
+          {source}
         </span>
       )}
-      {line.note && (
-        <span className="muted" data-testid="ol-in-obs-note">
-          {line.note}
-        </span>
-      )}
-      {line.status && (
-        <span data-testid="ol-in-obs-status">
-          <Chip tone={line.status.tone ?? undefined} icon={line.status.tone === "good" ? "check" : line.status.tone === "warn" ? "alert" : undefined}>
-            <>{line.status.text}</>
-          </Chip>
-        </span>
-      )}
-      {press && (
-        <Button
-          size="sm"
-          label={press.label}
-          asWritten
-          busy={busy}
-          disabled={offline}
-          data-testid="ol-in-obs-fix"
-          onClick={() => {
-            setBusy(true);
-            void fix(layout, press).finally(() => setBusy(false));
-          }}
-        />
-      )}
-      <span className="spacer" />
-      {info.address ? (
-        <span className="ol-addr" title="This layout's own address" data-testid="ol-in-obs-address">
-          <span dir="ltr">{withoutPageKey(info.address)}</span>
-        </span>
-      ) : (
-        <span className="muted" data-testid="ol-in-obs-address">
-          No address while the overlay server isn't running
-        </span>
-      )}
+      <span data-testid="ol-in-obs-status">
+        <Chip tone="warn" icon="alert">
+          <>{wrong.chip}</>
+        </Chip>
+      </span>
       <Button
         size="sm"
-        icon="copy"
-        label="Copy"
-        disabled={!info.address}
-        data-testid="ol-in-obs-copy"
-        onClick={() => info.address && void copy(info.address, info.name)}
+        label={press.label}
+        asWritten
+        busy={busy}
+        disabled={offline}
+        data-testid="ol-in-obs-fix"
+        onClick={() => {
+          setBusy(true);
+          void fix(layout, press).finally(() => setBusy(false));
+        }}
       />
-      <Button size="sm" variant="ghost" label="Address and source…" data-testid="ol-in-obs-open" onClick={onOpen} />
     </div>
   );
 }
@@ -232,14 +200,7 @@ export function SourceDialog({
         obs.source === null &&
         obs.takenOut.length === 0 && (
           <div data-testid="ol-source-none">
-            <Banner
-              tone="info"
-              icon="obs"
-              title="Not on any scene yet"
-              text={noSourceWords(state, name)}
-              asWritten
-              actions={<Button size="sm" label="Choose scenes…" onClick={onScenes} />}
-            />
+            <Banner tone="info" icon="obs" title="Not on any scene yet" text={noSourceWords(state, name)} asWritten />
           </div>
         )
       )}
@@ -387,6 +348,8 @@ export function SourceDialog({
         </>
       )}
       <div className="row end">
+        <Button label="Choose scenes…" icon="tv" onClick={onScenes} />
+        <span className="spacer" />
         <Button label="Close" onClick={() => dialog.current?.close("close")} />
       </div>
     </Dialog>

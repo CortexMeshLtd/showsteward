@@ -34,9 +34,10 @@ import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
 import { useLayoutContents, useLayouts } from "../overlays/overlay-frame.js";
-import { widgetRoute } from "../overlays/overlays-format.js";
+import { layoutRoute } from "../overlays/layouts-format.js";
 import { LineBox } from "../points/line-box.js";
 import { useLeaveGuard } from "../shell/leave-guard.js";
+import { isTextBox, useKeepersLeft } from "../shell/typing.js";
 import { studioCrumbs } from "../studio/studio-routes.js";
 import { createGiveawayKeeper, type GiveawayChange, type GiveawayKeeper } from "./giveaway-keeper.js";
 import {
@@ -94,7 +95,11 @@ export function useGiveawayKeepers(state: GiveawaysState | null, connection: Con
   const moved = useRef(false);
   if (wanted !== "new") moved.current = true;
   const make = (g: GiveawaySetup, saved: boolean): GiveawayKeeper => {
-    const keeper = createGiveawayKeeper(g, saved, { send: (base, giveaway) => bridge.request("giveaways.save", { giveaway, base }), changed: redraw });
+    const keeper = createGiveawayKeeper(g, saved, {
+      send: (base, giveaway) => bridge.request("giveaways.save", { giveaway, base }),
+      changed: redraw,
+      typing: () => isTextBox(document.activeElement),
+    });
     keeper.connected(online);
     keepers.current.set(g.id, keeper);
     return keeper;
@@ -110,6 +115,7 @@ export function useGiveawayKeepers(state: GiveawaysState | null, connection: Con
   useEffect(() => {
     for (const keeper of keepers.current.values()) keeper.connected(online);
   }, [online, state]);
+  useKeepersLeft(keepers);
   useEffect(() => {
     const all = keepers.current;
     // The page goes: what was typed a moment ago is sent, not dropped (lesson 3).
@@ -140,7 +146,11 @@ export function useGiveawayKeepers(state: GiveawaysState | null, connection: Con
         const current = draft.current ? keepers.current.get(draft.current) : undefined;
         // Still being made; or its first save has just landed and its editor is moving it to its own address, so the
         // page stays (a fresh draft here would empty the form the streamer was typing in).
-        if (current && (!current.saved() || !moved.current)) return current;
+        if (current && (!current.saved() || !moved.current)) {
+          // Come back to before it was saved: the first save from here leaves it on the page too.
+          moved.current = false;
+          return current;
+        }
         const id = newGiveawayId();
         draft.current = id;
         moved.current = false;
@@ -299,7 +309,7 @@ export function GiveawayEditor({
       : !online && keeper.dirty()
         ? { text: "Saved when ShowSteward's background service is back", tone: "warn" as const }
         : keeper.dirty()
-          ? { text: "Saving…", tone: "quiet" as const }
+          ? { text: isTextBox(document.activeElement) ? "Saves when you leave the box" : "Saving…", tone: "quiet" as const }
           : saved
             ? { text: "Saved", tone: "saved" as const }
             : { text: "Not saved yet: write the prize", tone: "quiet" as const };
@@ -947,7 +957,7 @@ function CardSettingsLink({ connection }: { connection: ConnectionState | null }
     widgets.filter((w) => w.type === GIVEAWAY_CARD_WIDGET).map((w) => ({ layout, id: w.id })),
   )[0];
   return there ? (
-    <a className={buttonClass({ size: "sm" })} href={widgetRoute(there.id, there.layout)}>
+    <a className={buttonClass({ size: "sm" })} href={layoutRoute({ layout: there.layout, widget: there.id })}>
       Card settings
     </a>
   ) : (

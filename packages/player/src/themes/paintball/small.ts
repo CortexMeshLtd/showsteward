@@ -387,7 +387,7 @@ export const IMAGE: ThemeHtml = {
   html: html`<div class="card">
   <svg class="blot one-blot" viewBox="0 0 60 60" aria-hidden="true"><path d="${BLOTS.heart}"></path></svg>
   <svg class="blot two-blot" viewBox="0 0 60 60" aria-hidden="true"><path d="${BLOTS.coin}"></path></svg>
-  <slot name="picture"></slot>
+  {picture}
   <div class="label one hd">{label}</div>
 </div>`,
   css: css`${box("center")}${WORDS}
@@ -401,7 +401,7 @@ export const IMAGE: ThemeHtml = {
   isolation: isolate;
 }
 
-::slotted(img) {
+.ss-picture {
   display: block;
   min-height: 0;
   max-width: 100%;

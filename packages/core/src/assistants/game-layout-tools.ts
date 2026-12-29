@@ -332,7 +332,7 @@ export async function runGameUndo(step: GameUndo, call: CallCore): Promise<strin
         throw new ToolFailure("Another game or theme has been picked since then, so what is on stream was left as it is.");
       if (step.to.game !== null && !state.games.some((g) => g.id === step.to.game)) throw new ToolFailure("The game there was before has been deleted since.");
       await call("gameLayouts.use", { id: step.to.game });
-      // A theme chosen on Overlay themes after the game was picked is what was on stream, not the game's own.
+      // A theme chosen on Themes after the game was picked is what was on stream, not the game's own.
       if ((await call("overlayTheme.get", {})).theme !== step.to.theme) await call("overlayTheme.use", { theme: step.to.theme });
       break;
     }

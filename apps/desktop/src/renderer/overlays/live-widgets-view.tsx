@@ -1,16 +1,16 @@
 /**
- * The S-O03 pages for the Poll and Prediction widgets (S-O17) and the Hype train bar (S-O18),
- * decision record 40, shown by widgets-view.tsx for those widgets. Each change saves at once
- * through the page's `save` (`overlayWidgets.setProps`), as on the other widget pages.
+ * S-O03's settings for the Poll and Prediction widgets (S-O17) and the Hype train bar (S-O18),
+ * decision record 40, shown by widget-settings.tsx for those widgets. Each change saves at once
+ * through `save` (`overlayWidgets.setProps`), as on every other widget.
  *
  * - The widgets show on stream only while one runs on Twitch; their previews run the real overlay
  *   player with the mock-ups' samples in the live prop the Core fills in.
  * - "Test in OBS" (`polls.testOnStream`) plays a sample on the overlay; nothing happens on Twitch.
  * - Without the permission they need ("polls"; hype trains are part of "alerts"), or on a channel
- *   that is not an Affiliate or Partner, the page says so, with "Allow it on Twitch" (X-03).
+ *   that is not an Affiliate or Partner, the settings say so, with "Allow it on Twitch" (X-03).
  * - The hype train bar's page links to its two alerts, the Hype Train row in Alerts (S-09).
  */
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import {
   HYPE_TRAIN_WIDGET_DEFAULTS,
   parseHypeTrainWidgetSettings,
@@ -273,24 +273,15 @@ const UNDER_CHOICES = [
   { value: "nothing", label: "Nothing" },
 ] as const;
 
-/** The Hype Train row in Alerts (S-09), for the "Start and end alerts" card, and the streamer's own sets for their names. */
-function useAlertsList(): { list: AlertsList | null; ownSets: readonly { id: string; name: string }[] } {
+/** The Hype Train row in Alerts (S-09), for the "Start and end alerts" card. */
+function useAlertsList(): AlertsList | null {
   const bridge = useBridge();
   const [list, setList] = useState<AlertsList | null>(null);
-  const [ownSets, setOwnSets] = useState<readonly { id: string; name: string }[]>([]);
   useEffect(() => {
     let live = true;
     const load = (): void =>
       void bridge.request("alerts.list", {}).then(
-        (l) => {
-          if (!live) return;
-          setList(l);
-          // Asked each time with the list: a set just made or renamed has its name here too.
-          bridge.request("animationSets.list", {}).then(
-            (sets) => live && setOwnSets(sets.sets),
-            () => undefined,
-          );
-        },
+        (l) => live && setList(l),
         () => undefined,
       );
     load();
@@ -302,7 +293,7 @@ function useAlertsList(): { list: AlertsList | null; ownSets: readonly { id: str
       stop();
     };
   }, [bridge]);
-  return { list, ownSets };
+  return list;
 }
 
 function HypeTrainSettings({ props, disabled, save }: { props: Props; disabled: boolean; save: Save }): ReactElement {
@@ -350,7 +341,7 @@ function HypeTrainSettings({ props, disabled, save }: { props: Props; disabled: 
           <Icon name="bell" />
           <div className="grow">
             <b>Start and end alerts</b>
-            <div className="small muted">{hypeAlertSummary(alerts.list, alerts.ownSets)}</div>
+            <div className="small muted">{hypeAlertSummary(alerts)}</div>
           </div>
           <a className={buttonClass({ size: "sm" })} href="#alerts">
             Edit in Alerts
@@ -395,18 +386,7 @@ export function TestInObs({ type }: { type: LiveWidgetType }): ReactElement {
 }
 
 /** S-O17's and S-O18's live preview (the real player, this widget only), and Test in OBS. */
-export function LiveWidgetPreview({
-  widget,
-  theme,
-  themeName,
-  note,
-}: {
-  widget: PlayerWidget;
-  theme: PlayerTheme;
-  themeName: string;
-  /** Under the preview: which layout these settings are for. */
-  note?: ReactNode;
-}): ReactElement {
+export function LiveWidgetPreview({ widget, theme, themeName }: { widget: PlayerWidget; theme: PlayerTheme; themeName: string }): ReactElement {
   const bridge = useBridge();
   const auth = useTopic("twitch.auth");
   const host = useRef<HTMLDivElement>(null);
@@ -449,7 +429,7 @@ export function LiveWidgetPreview({
   return (
     <div className="col ovs-live">
       <div className="row">
-        <h2 className="ovs-cap">Live preview</h2>
+        <h3 className="ovs-cap">Live preview</h3>
         <Chip tone="accent">
           <>{themeName}</>
         </Chip>
@@ -473,7 +453,6 @@ export function LiveWidgetPreview({
         </p>
       )}
       <TestInObs type={type} />
-      {note}
     </div>
   );
 }

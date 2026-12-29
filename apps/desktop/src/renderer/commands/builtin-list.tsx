@@ -1,8 +1,8 @@
 /**
- * The built-in commands (decision record 38): S-12's "Built in" section under the list of the
- * streamer's own commands, built to the approved mock-up (docs/v2/mockups/studio.html, S-12). Each
+ * The built-in commands (decision record 38): S-12's "Built in" section after the list of the
+ * streamer's own commands (beside it in a wide window), built to the approved mock-up (docs/v2/mockups/studio.html, S-12). Each
  * row has its On switch, its name (opening S-29), what it does, who can use it (changed straight
- * away), its wait, its uses and Settings. A built-in can be switched off and given other names, not
+ * away), its cooldown, its uses and Edit. A built-in can be switched off and given other names, not
  * deleted.
  *
  * "Two commands can't share a name": when one of the streamer's own commands answers to a built-in's
@@ -140,8 +140,8 @@ function BuiltinRow({ command, save }: { command: BuiltinCommand; save: BuiltinD
       <td className={dim("num", "cmd-uses")}>{countText(command.uses)}</td>
       <td>
         <div className="row end cmd-row-actions">
-          <a className="btn sm" href={builtinRoute(command.id)} aria-label={`${name} settings`}>
-            Settings
+          <a className="btn sm" href={builtinRoute(command.id)} aria-label={`Edit ${name}`}>
+            Edit
           </a>
         </div>
       </td>
@@ -245,13 +245,13 @@ export function BuiltinSection(): ReactElement {
                   Who can use it
                 </th>
                 <th scope="col" className="cmd-col-cooldown">
-                  Wait
+                  Cooldown
                 </th>
                 <th scope="col" className="cmd-col-uses">
                   Uses
                 </th>
                 <th scope="col" className="bi-col-acts">
-                  <span className="sr-only">Settings</span>
+                  <span className="sr-only">Edit</span>
                 </th>
               </tr>
             </thead>
@@ -265,11 +265,15 @@ export function BuiltinSection(): ReactElement {
       </>
     );
   return (
-    <section className="sec bi-section" aria-labelledby="builtin-title">
-      <h2 id="builtin-title">Built in</h2>
-      <p className="muted small bi-intro">
-        Commands ShowSteward does for you. They can be switched off and given other names, but not deleted. Only the people you choose can use them.
-      </p>
+    <section className="bi-section" aria-labelledby="builtin-title">
+      <div className="bi-head">
+        <h2 id="builtin-title" className="sec-title">
+          Built in
+        </h2>
+        <p className="muted small bi-intro">
+          Commands ShowSteward does for you. They can be switched off and given other names, but not deleted. Only the people you choose can use them.
+        </p>
+      </div>
       {body}
     </section>
   );

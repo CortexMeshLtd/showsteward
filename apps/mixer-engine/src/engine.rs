@@ -56,7 +56,7 @@ impl Sample {
         self.said = false;
     }
     /// The next block of what is being recorded.
-    fn hear(&mut self, mic: bool, block: &[f32]) {
+    fn hear(&mut self, mic: bool, block: &[f32], now: Instant) {
         if self.now != Doing::Record(mic) {
             return;
         }
@@ -67,12 +67,16 @@ impl Sample {
         };
         held.extend_from_slice(block);
         if held.len() >= blocks * BLOCK * 2 {
-            (self.now, self.at, self.said) = (Doing::Play(mic, 0), Some(Instant::now()), false);
+            (self.now, self.at, self.said) = (Doing::Play(mic, 0), Some(now), false);
         }
     }
     /// The next block to play, and whether it is the microphone's, which still needs its voice.
-    fn next(&mut self) -> Option<(bool, [f32; BLOCK * 2])> {
-        if self.at.is_some_and(|t| t.elapsed() > KEPT_FOR) && self.now == Doing::Nothing {
+    fn next(&mut self, now: Instant) -> Option<(bool, [f32; BLOCK * 2])> {
+        if self
+            .at
+            .is_some_and(|t| now.saturating_duration_since(t) > KEPT_FOR)
+            && self.now == Doing::Nothing
+        {
             *self = Self::default();
         }
         let Doing::Play(mic, n) = self.now else {
@@ -296,7 +300,11 @@ pub fn mix(shared: &Shared, joined: &Joined) {
                 if mic.voice() != voice {
                     mic.set(voice);
                 }
-                shared.sample.lock().unwrap().hear(true, &block);
+                shared
+                    .sample
+                    .lock()
+                    .unwrap()
+                    .hear(true, &block, Instant::now());
                 mic.run(&mut block);
                 let speaks = talking.hear(mic.speech, crate::dsp::rms(&block));
                 talks = speaks && channel.heard;
@@ -343,8 +351,8 @@ pub fn mix(shared: &Shared, joined: &Joined) {
             let mut sample = shared.sample.lock().unwrap();
             let mut whole = out;
             whole.iter_mut().zip(split).for_each(|(w, x)| *w += x);
-            sample.hear(false, &whole);
-            match sample.next() {
+            sample.hear(false, &whole, Instant::now());
+            match sample.next(Instant::now()) {
                 Some((mic, mut block)) => {
                     if let Some((voice, channel)) = settings
                         .channels
@@ -978,6 +986,7 @@ mod tests {
             s.message(&mut last)
                 .map(|m| serde_json::to_string(&m).unwrap())
         };
+        let now = Instant::now();
         sample.said = true;
         sample.ask(What::Again);
         assert!(say(&mut sample).unwrap().contains("failed"));
@@ -987,16 +996,16 @@ mod tests {
             r#"{"kind":"sample","what":"mic","state":"recording","kept":false}"#
         );
         for _ in 0..MIC_BLOCKS {
-            assert!(sample.next().is_none());
-            sample.hear(false, &block);
-            sample.hear(true, &block);
+            assert!(sample.next(now).is_none());
+            sample.hear(false, &block, now);
+            sample.hear(true, &block, now);
         }
         assert_eq!(
             say(&mut sample).unwrap(),
             r#"{"kind":"sample","what":"mic","state":"playing","kept":true}"#
         );
         assert_eq!(
-            std::iter::from_fn(|| sample.next())
+            std::iter::from_fn(|| sample.next(now))
                 .filter(|(mic, b)| *mic && *b == block)
                 .count(),
             MIC_BLOCKS
@@ -1007,20 +1016,21 @@ mod tests {
         );
         assert!(say(&mut sample).is_none());
         sample.ask(What::Again);
-        assert!(sample.next().is_some());
+        assert!(sample.next(now).is_some());
         sample.ask(What::Mix);
         for _ in 0..MIX_BLOCKS {
-            sample.hear(false, &block);
+            sample.hear(false, &block, now);
         }
         assert_eq!(
-            std::iter::from_fn(|| sample.next())
+            std::iter::from_fn(|| sample.next(now))
                 .filter(|(mic, _)| !mic)
                 .count(),
             MIX_BLOCKS
         );
         assert!(sample.mix.is_empty() && !sample.mic.is_empty());
-        sample.at = Instant::now().checked_sub(KEPT_FOR + Duration::from_secs(1));
-        assert!(sample.next().is_none() && sample.mic.is_empty());
+        assert!(sample.next(now + KEPT_FOR).is_none() && !sample.mic.is_empty());
+        let later = now + KEPT_FOR + Duration::from_secs(1);
+        assert!(sample.next(later).is_none() && sample.mic.is_empty());
     }
 
     #[test]

@@ -1,15 +1,12 @@
 /**
- * Where the rule editor (S-17) lives in the Studio window, and where its Done goes. Pure apart from
- * a little remembered state, so it is tested alone.
+ * Where the rule editor (S-17) lives in the Studio window, and which rule is open in it. Pure apart
+ * from the open rule's name, so it is tested alone.
  *
  *   #automation/rule/new             a new rule of the streamer's own
  *   #automation/rule/new/from-<t>    a new rule from a template (S-16 "Start from a template")
  *   #automation/rule/<id>            a rule: one of theirs, or an alert's or a command's
  *   #automation/rule/<id>/<add>      the same, with "Add a trigger", "Add a check" or "Add an action"
  *                                    open (S-10's and S-13's Advanced buttons)
- *
- * Done goes back to where the editor was opened from: the alert or command editor it came from, or
- * Automation (S-16).
  */
 export const AUTOMATION_ROUTE = "#automation";
 const PREFIX = "#automation/rule/";
@@ -51,46 +48,6 @@ export function ruleRoute(id: string | null, add: RuleAdd | null = null): string
 /** A new rule from a template (S-16 "Start from a template"). */
 export function templateRoute(template: string): string {
   return `${PREFIX}new/from-${template}`;
-}
-
-/** Where Done goes for one rule. */
-export interface RuleReturn {
-  forId: string | null;
-  to: string;
-}
-
-const isEditorOf = (hash: string): boolean => /^#(alerts|commands)\/[^/]+$/.test(hash);
-
-/**
- * After the route goes from `from` to `next`: into a rule's editor from an alert or command editor,
- * back there; from anywhere else (the list, another window: `from` null), Automation. Moving within
- * the same rule's editor keeps what it had. A new rule that is saved keeps its way back.
- */
-export function ruleReturnAfter(current: RuleReturn | null, from: string | null, next: string): RuleReturn | null {
-  const target = ruleRouteOf(next);
-  if (!target) return current;
-  const was = from === null ? null : ruleRouteOf(from);
-  if (was && current && (was.id === target.id || (was.id === null && current.forId === null))) return { forId: target.id, to: current.to };
-  return { forId: target.id, to: from !== null && isEditorOf(from) ? from : AUTOMATION_ROUTE };
-}
-
-let remembered: RuleReturn | null = null;
-
-/** Called on every route change in the Studio window (studio-app.tsx). */
-export function noteRuleRoute(from: string, to: string): void {
-  remembered = ruleReturnAfter(remembered, from, to);
-}
-
-/** Where Done goes for the rule with this id (null: a new one). */
-export function ruleDoneRoute(id: string | null): string {
-  if (!remembered) return AUTOMATION_ROUTE;
-  if (remembered.forId === id || remembered.forId === null) return remembered.to;
-  return AUTOMATION_ROUTE;
-}
-
-/** A new rule was saved and now has an id: its way back stays. */
-export function noteRuleSaved(id: string): void {
-  if (remembered && remembered.forId === null) remembered = { ...remembered, forId: id };
 }
 
 /**

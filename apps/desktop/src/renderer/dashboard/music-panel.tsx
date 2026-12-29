@@ -17,8 +17,8 @@ import { ExcludeButton } from "../music/exclude-button.js";
 import { LevelRow } from "../music/levels.js";
 import { useMusicLive, type Live } from "../music/live.js";
 import { Artwork, PROVIDER_ICONS } from "../music/shared.js";
-import { onlyYou, REPEAT, underTitle } from "./music-format.js";
-import { PlayButton, PositionRow, SkipButton, useMusicPlayer, type MusicPlayer } from "./music-player.js";
+import { REPEAT } from "./music-format.js";
+import { ModeButtons, MusicNotes, PlayButton, PositionRow, SkipButton, titles, useModes, useMusicPlayer, type MusicPlayer } from "./music-player.js";
 import { QueueTab } from "./music-queue.js";
 import { useSetupLink } from "../setup/setup-links.js";
 import { musicByPanic } from "./panic-format.js";
@@ -40,16 +40,6 @@ function useSmall(panel: RefObject<HTMLElement | null>): boolean {
     return () => watch.disconnect();
   }, [panel]);
   return small;
-}
-
-/** Shuffle and Repeat, from the full player's buttons or the small form's More menu. */
-function useModes(player: MusicPlayer): (change: { shuffle?: boolean; repeat?: MusicStateView["repeat"] }) => void {
-  const bridge = useBridge();
-  return (change) =>
-    void player.act("That was not changed", async () => {
-      await bridge.request("music.setMode", change);
-      await player.live.refresh();
-    });
 }
 
 export function MusicPanel({ connection }: { connection: ConnectionState | null }): ReactElement {
@@ -175,34 +165,8 @@ function QueueDrop({ player, live, waiting }: { player: MusicPlayer; live: Live<
   );
 }
 
-const titles = (state: MusicStateView): { title: string; under: string } =>
-  state.track
-    ? { title: state.track.title, under: underTitle(state.track, state.requestedBy) }
-    : { title: "Nothing playing", under: "Press play, or pick something in the library." };
-
-/** What the streamer should know about what is playing: why only they hear it, or why it stopped. */
-function Notes({ state }: { state: MusicStateView }): ReactElement {
-  const only = onlyYou(state);
-  return (
-    <div className="music-notes" role="status">
-      {only && (
-        <span className="small muted" id="music-only-you">
-          <Icon name="headphones" size="sm" /> {only}
-        </span>
-      )}
-      {state.problem && (
-        <span className="small music-problem">
-          <Icon name="alert" size="sm" /> {state.problem}
-        </span>
-      )}
-    </div>
-  );
-}
-
 function FullPlayer({ player, state }: { player: MusicPlayer; state: MusicStateView }): ReactElement {
   const { title, under } = titles(state);
-  const repeat = REPEAT[state.repeat];
-  const mode = useModes(player);
   return (
     <div className="panel-body col live-data">
       <div className="row music-now">
@@ -232,36 +196,9 @@ function FullPlayer({ player, state }: { player: MusicPlayer; state: MusicStateV
         )}
         <ExcludeButton state={state} connected={player.connected} />
       </div>
-      <Notes state={state} />
+      <MusicNotes state={state} onlyYouId="music-only-you" />
       <PositionRow player={player} state={state} />
-      <div className="row music-buttons">
-        <Button
-          label="Shuffle"
-          title="Shuffle"
-          icon="shuffle"
-          iconOnly
-          variant="ghost"
-          pressed={state.shuffle}
-          disabled={!player.connected}
-          onClick={() => mode({ shuffle: !state.shuffle })}
-        />
-        <span className="spacer" />
-        <SkipButton player={player} to="previous" />
-        <PlayButton player={player} state={state} round />
-        <SkipButton player={player} to="next" />
-        <span className="spacer" />
-        <Button
-          label={repeat.title}
-          title={repeat.title}
-          icon="repeat"
-          iconOnly
-          variant="ghost"
-          pressed={state.repeat !== "off"}
-          className={state.repeat === "one" ? "music-repeat-one" : undefined}
-          disabled={!player.connected}
-          onClick={() => mode({ repeat: repeat.next })}
-        />
-      </div>
+      <ModeButtons player={player} state={state} />
       <div className="grid g2 music-levels">
         <LevelRow levels={player.levels} output="stream" />
         <LevelRow levels={player.levels} output="listen" />
@@ -300,7 +237,7 @@ function SmallPlayer({ player, state }: { player: MusicPlayer; state: MusicState
         <LevelRow levels={player.levels} output="stream" small />
         <LevelRow levels={player.levels} output="listen" small />
       </div>
-      <Notes state={state} />
+      <MusicNotes state={state} onlyYouId="music-only-you" />
     </div>
   );
 }

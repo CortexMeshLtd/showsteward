@@ -80,6 +80,9 @@ import {
 } from "./engine.js";
 import {
   applyPendingRestore,
+  ANIMATION_FILE,
+  ANIMATION_ASIDE,
+  ANIMATION_FOLDERS,
   BACKUPS_DIR,
   ENTRY,
   readWalk,
@@ -99,7 +102,6 @@ export const LIVE_PACE_MS = 100;
 const RECHECK_MS = 60 * 60_000;
 /** State is sent at most this often while a run moves on. */
 const PROGRESS_EVERY_MS = 500;
-const ANIMATION_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.json$/;
 
 export type OnAir = "live" | "rehearsal" | null;
 
@@ -142,6 +144,11 @@ export interface BackupsDeps {
 export interface Backups {
   /** Right after the settings are opened, before anything else reads them: the arriving changes of a restore. */
   afterOpen(applied: ApplyResult | null): Promise<void>;
+  /**
+   * A whole backup before an update changes the streamer's set-up, named by `before` ("Before …") so that they know why it is
+   * there. It stays until they delete it. Throws when it can't be made.
+   */
+  keepBefore(before: string): Promise<string>;
   /** Once every part has started and added what it comes with. Timers, catch-up. Returns the stop. */
   start(): () => void;
   /** Stops a run under way (its .partial goes) and waits for it. */
@@ -395,7 +402,7 @@ export function createBackups(deps: BackupsDeps): Backups {
 
   /**
    * Everything a new PC needs except sign-ins: every settings area apart from NEVER_IN_BACKUP, as the values in
-   * memory at one moment (not forExport: a backup keeps viewers' names); own animations and alert sets; the media
+   * memory at one moment (not forExport: a backup keeps viewers' names); own animations, with their drafts and earlier versions; the media
    * library's own files with files.json; a snapshot of the music library's index. `files: false` (a whole backup
    * taken before a restore) leaves the media files out: a restore never removes one, so Undo has them on disk.
    */
@@ -404,14 +411,16 @@ export function createBackups(deps: BackupsDeps): Backups {
     const settingsCount = texts.length;
     const overlay = texts.find((t) => t.entry === `${ENTRY.settings}${overlayLayoutArea.name}.json`)?.text;
     const held = groupsAndGamesIn(overlay === undefined ? null : (JSON.parse(overlay) as { data?: unknown }).data);
-    const animationsDir = path.join(deps.dataRoot, "animations");
     let animations = 0;
-    for (const name of (await readdir(animationsDir).catch(() => [] as string[])).sort()) {
-      if (!ANIMATION_FILE.test(name)) continue;
-      const text = await readFile(path.join(animationsDir, name), "utf8").catch(() => null);
-      if (text === null) continue;
-      texts.push({ entry: `${ENTRY.animations}${name}`, text });
-      animations++;
+    for (const folder of ANIMATION_FOLDERS) {
+      for (const name of (await readdir(path.join(deps.dataRoot, folder)).catch(() => [] as string[])).sort()) {
+        const aside = ANIMATION_ASIDE.test(name);
+        if (!aside && !ANIMATION_FILE.test(name)) continue;
+        const text = await readFile(path.join(deps.dataRoot, folder, name), "utf8").catch(() => null);
+        if (text === null) continue;
+        texts.push({ entry: `${folder}${name}`, text });
+        if (folder === ENTRY.animations && !aside) animations++;
+      }
     }
     const sets = await readFile(path.join(deps.dataRoot, ENTRY.sets), "utf8").catch(() => null);
     if (sets !== null) texts.push({ entry: ENTRY.sets, text: sets });
@@ -563,7 +572,7 @@ export function createBackups(deps: BackupsDeps): Backups {
               name: null,
               bytes: null,
               locked: true,
-              reason: "The password isn't in this computer's secure store. Set it again under Scheduled backups.",
+              reason: "The password isn't in this computer's secure store. Set it again on Backups and moving.",
               code: "no-password",
             },
             null,
@@ -648,6 +657,8 @@ export function createBackups(deps: BackupsDeps): Backups {
   }
 
   function soon(ms: number): void {
+    // What was still being noted as ShowSteward closed is made at the next start.
+    if (quitting) return;
     soonTimer?.();
     soonTimer = schedule(() => {
       soonTimer = null;
@@ -774,29 +785,34 @@ export function createBackups(deps: BackupsDeps): Backups {
     return opened.manifest.channel && !found.includes("twitch") ? ["twitch", ...found] : found;
   }
 
-  /** The whole backup of what is here now, unlocked, in ShowSteward's own folder; the newest 3 are kept. */
-  async function takeWhole(): Promise<string> {
+  /**
+   * The whole backup of what is here now, unlocked, in ShowSteward's own folder; the newest 3 are kept. One with a name of
+   * its own (`before`) isn't counted among them, and stays.
+   */
+  async function takeWhole(before?: string): Promise<string> {
     await mkdir(wholeDir, { recursive: true });
     const source = await buildSource({ files: false, snapshot: true, tempFiles: [] });
     const temps = source.files.filter((f) => f.path.startsWith(tempDir)).map((f) => f.path);
     try {
       const written = await writeBackupFile({
         folder: wholeDir,
-        name: backupFileName(source.manifest.channel, now()),
+        name: before === undefined ? backupFileName(source.manifest.channel, now()) : `${before}, ${stampIn(backupFileName("", now()))}`,
         source,
         password: null,
         signal: new AbortController().signal,
       });
-      log.info("a whole backup of what was here was taken before a restore", { bytes: written.bytes });
-      await keepNewestWhole(written.name);
+      log.info("a whole backup of what was here was taken first", { bytes: written.bytes, before: before ?? "a restore" });
+      if (before === undefined) await keepNewestWhole(written.name);
       return written.name;
     } finally {
       for (const file of temps) await rm(file, { force: true }).catch(() => undefined);
     }
   }
 
+  const stampIn = (name: string): string => name.slice("ShowSteward backup ".length);
+
   async function keepNewestWhole(keep: string): Promise<void> {
-    const names = (await readdir(wholeDir).catch(() => [] as string[])).filter((n) => n.endsWith(BACKUP_EXTENSION));
+    const names = (await readdir(wholeDir).catch(() => [] as string[])).filter((n) => parseBackupFileName(n) !== null);
     const dated = await Promise.all(names.map(async (name) => ({ name, at: (await stat(path.join(wholeDir, name)).catch(() => null))?.mtimeMs ?? 0 })));
     dated.sort((a, b) => b.at - a.at || (a.name === keep ? -1 : b.name === keep ? 1 : b.name.localeCompare(a.name)));
     for (const old of dated.slice(WHOLE_KEEP)) {
@@ -915,6 +931,8 @@ export function createBackups(deps: BackupsDeps): Backups {
   // ---- The service ----
 
   const service: Backups = {
+    keepBefore: (before) => takeWhole(before),
+
     async afterOpen(applied) {
       walk = await readWalk(deps.dataRoot);
       await rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
@@ -1018,7 +1036,7 @@ export function createBackups(deps: BackupsDeps): Backups {
     health() {
       if (startProblem) return { state: "degraded", reason: startProblem };
       const s = sched();
-      if (!s.on || s.folder === null) return { state: "off", off: "not-set-up", reason: "Scheduled backups are not set up." };
+      if (!s.on || s.folder === null) return { state: "off", off: "not-set-up", reason: "Whole copies to a folder are not set up." };
       const problem = problemOf(s);
       if (problem) {
         const reason = problem.reason.replace(/\.$/, "");
@@ -1183,7 +1201,7 @@ export function createBackups(deps: BackupsDeps): Backups {
           .slice(0, 60),
         files: fileEntries.length,
         filesBytes: fileEntries.reduce((sum, e) => sum + e.bytes, 0),
-        animations: opened.entries.filter((e) => e.name.startsWith(ENTRY.animations)).length,
+        animations: opened.entries.filter((e) => e.name.startsWith(ENTRY.animations) && e.name.endsWith(".json")).length,
         signIns: await signInsOf(opened),
         notBack: [...NOT_BACK],
         waitsForStream: deps.onAir() !== null,

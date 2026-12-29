@@ -10,7 +10,7 @@
  * The setup wizard's W-15 (setup/donations-step.tsx) draws PasteJwt in its own frame.
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactElement } from "react";
-import { Banner, Button, Chip, Icon, SettingRow, useBusy } from "@showsteward/ui";
+import { Banner, Button, Chip, Icon, PageColumns, SettingRow, useBusy } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
 import { useNow } from "../connections/use-now.js";
 import { refusalWords, seHeldWords, seListening, STREAMELEMENTS_SITE, type ServiceOf } from "./donations-format.js";
@@ -32,37 +32,43 @@ export function StreamElementsPage(props: SeProps): ReactElement {
     return (
       <>
         {head}
-        <div className="card col don-connect">
-          <PasteJwt service={service} actions={actions} offline={offline} onDone={() => setChanging(false)} changing={connected} />
-        </div>
-        <AboutJwt />
+        <PageColumns>
+          <div className="card col don-connect">
+            <PasteJwt service={service} actions={actions} offline={offline} onDone={() => setChanging(false)} changing={connected} />
+          </div>
+          <AboutJwt />
+        </PageColumns>
       </>
     );
   const held = seHeldWords(service.held);
   return (
     <>
       {head}
-      <NeedsBanner service={service} offline={offline} onFix={() => setChanging(true)} />
-      <TroubleBanner service={service} actions={actions} offline={offline} />
-      {service.status === "on" && <Listening service={service} />}
-      {held && (
-        <div role="status">
-          <Banner tone="info" icon="clock" {...held} />
+      <PageColumns>
+        <NeedsBanner service={service} offline={offline} onFix={() => setChanging(true)} />
+        <TroubleBanner service={service} actions={actions} offline={offline} />
+        {service.status === "on" && <Listening service={service} />}
+        {held && (
+          <div role="status">
+            <Banner tone="info" icon="clock" {...held} />
+          </div>
+        )}
+        <SettingsCard service={service} state={state} actions={actions} offline={offline} />
+        <RecentEvents service={service} waiting={state.waiting} actions={actions} offline={offline} />
+        <div className="card setting-list">
+          <SettingRow
+            title="Your JWT"
+            text={
+              <>
+                {`Stored locally, in Windows' secure store on this PC. We have no access to it.${service.account ? ` It is for the StreamElements channel ${service.account}.` : ""} Paste a new one if you change it on StreamElements.`}
+              </>
+            }
+            control={() => <Button label="Paste a new JWT" disabled={offline} onClick={() => setChanging(true)} />}
+          />
         </div>
-      )}
-      <SettingsCard service={service} state={state} actions={actions} offline={offline} />
-      <RecentEvents service={service} waiting={state.waiting} actions={actions} offline={offline} />
-      <div className="card setting-list">
-        <SettingRow
-          title="Your JWT"
-          text={
-            <>{`Stored locally, in Windows' secure store on this PC. We have no access to it.${service.account ? ` It is for the StreamElements channel ${service.account}.` : ""} Paste a new one if you change it on StreamElements.`}</>
-          }
-          control={() => <Button label="Paste a new JWT" disabled={offline} onClick={() => setChanging(true)} />}
-        />
-      </div>
-      <AboutJwt />
-      <DisconnectRow provider="streamelements" actions={actions} offline={offline} />
+        <AboutJwt />
+        <DisconnectRow provider="streamelements" actions={actions} offline={offline} />
+      </PageColumns>
     </>
   );
 }
@@ -172,7 +178,7 @@ export function PasteJwt({
             setRefusal(null);
           }}
         />
-        {changing && <Button label="Cancel" variant="ghost" onClick={onDone} />}
+        {changing && <Button label="Keep the one I have" variant="ghost" onClick={onDone} />}
         <Button label="Connect" type="submit" variant="primary" busy={checking} disabled={offline} />
       </div>
       <p className="small muted">

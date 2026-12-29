@@ -2,24 +2,16 @@
  * Choosing what plays an animation (mock-up S-A11 "Use this animation for…"): the shapes behind the
  * methods that change what an alert, command or reward plays, and the test the screen sends first.
  *
- * Alerts change through `alerts.useAnimation` (the alert's form, so its words follow the animation
- * as "Use one set" does), commands through `commands.save` with an `animation`, and every other rule
+ * An alert's is picked in a theme (`themeAlerts.pick`), commands through `commands.save` with an `animation`, and every other rule
  * (a channel point reward, a timed message, a rule of the streamer's own) through
  * `rules.useAnimation`, which changes the "overlay.animation" steps in its actions.
  */
 import { z } from "zod";
-import { ALERTS_LIMITS, alertIdSchema } from "./alerts.js";
+import { ALERTS_LIMITS } from "./alerts.js";
 import { animationIdSchema } from "./animation.js";
 import { ruleIdSchema } from "./rules.js";
 
 const variationSchema = z.number().int().min(1).max(ALERTS_LIMITS.maxVariations);
-
-/**
- * `alerts.useAnimation`: the alert plays `animation` from now on, as its main animation or, with
- * `variation` (1 is S-11's top line), as that variation's. Null puts back the one ShowSteward gave
- * its type (a variation goes back to the alert's main animation).
- */
-export const alertUseAnimationParamsSchema = z.object({ id: alertIdSchema, animation: animationIdSchema.nullable(), variation: variationSchema.optional() });
 
 /**
  * `rules.useAnimation`: a rule that is not an alert or a command (a channel point reward, say)

@@ -1,5 +1,5 @@
 /**
- * The Alerts widget's page in Widgets (S-O03, the Alerts element): its words and its preview, pure so they
+ * The Alerts widget's settings in Overlay layouts (S-O03, the Alerts element): its words and its preview, pure so they
  * are tested alone. The preview is the real overlay player on the layout's canvas with just this widget, at
  * its place, playing a sample follow alert from the theme's set with the length and entrance this layout
  * gives an alert that has no time of its own (alertLengthMs), as the overlay in OBS would.
@@ -109,6 +109,12 @@ export function samplePlay(look: string, settings: AlertWidgetSettings, at: numb
     lengthMs: durationMs ?? entry?.durationMs ?? 0,
   };
 }
+
+/** Takes a sample off its stage, so the next one plays at once instead of waiting its turn, as alerts on stream do. */
+export const stopEvent = (playId: string, at: number): StreamEvent => ({
+  ...{ id: `${playId}-stop`, type: ANIMATION_FEED_EVENTS.stop, timestamp: at, source: "overlay" },
+  payload: { id: playId },
+});
 
 /** Under the preview: what the sample shows, in this layout's settings. */
 export function previewWords(settings: AlertWidgetSettings, lengthMs: number): string {

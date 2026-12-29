@@ -134,7 +134,6 @@ export interface CounterPlaceRequest {
 
 export interface CounterPlacer {
   placement(counter: string): CounterPlacement | null;
-  isShown(counter: string): boolean;
   /** Puts a counter on stream (where it was, or the first free place, unless given one) or hides it. */
   place(counter: string, request: CounterPlaceRequest): Promise<CounterPlacement | null>;
   /** Takes every widget of a counter off the layout (the counter is being deleted). */
@@ -195,7 +194,6 @@ export function createCounterPlacer(overlay: CounterOverlayPort, deps?: CounterP
 
   return {
     placement,
-    isShown: (counter) => placement(counter) !== null,
     firstFree,
 
     pretend(counter, show) {

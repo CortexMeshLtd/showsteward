@@ -1,9 +1,9 @@
 /**
- * S-O07: the picture and the font a theme has for itself (decision 37). Each is added through the media library
- * (`assets.import`, for a file the streamer chose or dropped), so the overlay serves ShowSteward's own copy and OBS needs no
- * file paths.
+ * A theme's Pictures and fonts (S-O07): the picture and the font it has for itself (decision 37). Each is added through the
+ * media library (`assets.import`, for a file the streamer chose or dropped), so the overlay serves ShowSteward's own copy and
+ * OBS needs no file paths. A built-in theme has neither: adding one makes a copy of it first.
  */
-import { useEffect, useId, useRef, useState, type DragEvent, type ReactElement } from "react";
+import { useEffect, useId, useRef, useState, type DragEvent, type ReactElement, type ReactNode } from "react";
 import {
   ownFontAlias,
   OWN_THEME_FONT_FORMATS,
@@ -14,15 +14,17 @@ import {
   type OwnThemePart,
   type OwnThemePicture,
 } from "@showsteward/protocol";
-import { autofocus, Banner, Dialog, Icon, spell, useToaster } from "@showsteward/ui";
+import { autofocus, Banner, Button, Dialog, Icon, SettingRow, useToaster } from "@showsteward/ui";
 import type { PickedFile } from "../../bridge/api.js";
-import { loadFace } from "../animations/editor/text/text-fonts.js";
-import { assetFamily } from "../animations/editor/text/text-format.js";
+import { assetFamily, loadFace } from "../assets/font-face.js";
 import { bytesWords } from "../assets/assets-format.js";
 import { useBridge } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
+import type { ThemeLook } from "./overlay-preview.js";
+import { ThemeCardStage } from "./own-theme-dialogs.js";
 import {
   fontMeta,
+  fontsIn,
   PART_ICONS,
   partsUsing,
   pictureMeta,
@@ -35,14 +37,66 @@ import {
 } from "./own-themes-format.js";
 import type { ChangeTheme } from "./use-theme-draft.js";
 
+/** The rows on the left, and the theme on a stream beside them. */
+function FilesFrame({ look, name, children }: { look: ThemeLook; name: string; children: ReactNode }): ReactElement {
+  return (
+    <div className="th-two">
+      <div className="th-set">{children}</div>
+      <div className="th-see">
+        <ThemeCardStage look={look} label={`${name} on a stream`} />
+        <p className="small muted">Real size and place on a 1920 × 1080 stream.</p>
+      </div>
+    </div>
+  );
+}
+
+const NO_PICTURE = "Shown behind the cards that ask for one. PNG, JPG or WebP.";
+
+export function BuiltInFiles({
+  draft,
+  look,
+  name,
+  disabled,
+  onAdd,
+}: {
+  draft: ThemeDraft;
+  look: ThemeLook;
+  name: string;
+  disabled: boolean;
+  /** Makes the copy that can have one. */
+  onAdd: () => void;
+}): ReactElement {
+  return (
+    <FilesFrame look={look} name={name}>
+      <div className="card ovs-settings">
+        <SettingRow
+          icon="image"
+          title="No picture"
+          text={NO_PICTURE}
+          control={<Button label="Add…" aria-label="Add a picture" size="sm" disabled={disabled} onClick={onAdd} />}
+        />
+        <SettingRow
+          icon="type"
+          title={fontsIn(draft)}
+          text="Come with this theme"
+          control={<Button label="Add a font…" size="sm" disabled={disabled} onClick={onAdd} />}
+        />
+      </div>
+      <p className="small dim">{name} comes with ShowSteward, so a picture or a font of yours goes in a copy of it.</p>
+    </FilesFrame>
+  );
+}
+
 export function ThemeFiles({
   theme,
+  look,
   draft,
   change,
   onPart,
   offline,
 }: {
   theme: OwnTheme;
+  look: ThemeLook;
   draft: ThemeDraft;
   change: ChangeTheme;
   onPart: (p: OwnThemePart) => void;
@@ -144,17 +198,24 @@ export function ThemeFiles({
     if (draft.font) loadFace({ kind: "asset", asset: draft.font.asset, family: draft.font.family });
   }, [draft.font]);
 
+  const removeFont = (): void => {
+    const words = removeFontToast(draft);
+    change("the font removed", (d) => ({ ...d, font: null, parts: withoutFont(d.parts) }));
+    toaster.show({ kind: "info", title: words, text: "Undo brings it back." });
+  };
+  const busy = offline || adding !== null;
+  const row = (kind: "picture" | "font", main: ReactElement): ReactElement => (
+    <div className="th-file" onDragOver={dragOver} onDrop={(e) => void dropOn(kind)(e)}>
+      {main}
+    </div>
+  );
+
   return (
-    <div className="content te-files">
-      <p className="muted te-files-lead">
-        A picture and a font that belong to {name}. ShowSteward keeps its own copy, stored locally on this computer where we have no access to it, and the
-        overlay serves it, so OBS needs no file paths, and moving or deleting your original changes nothing. Both go with the theme when you export it.
-      </p>
+    <FilesFrame look={look} name={name}>
       {bad && (
         <div role="alert">
           <Banner
             tone="bad"
-            className="te-bad"
             title={`"${bad.name}" couldn't be used`}
             text={bad.reason}
             asWritten
@@ -166,103 +227,81 @@ export function ThemeFiles({
           />
         </div>
       )}
-      <div className="grid g2 te-file-grid">
-        <div className="card te-filecard" onDragOver={dragOver} onDrop={(e) => void dropOn("picture")(e)}>
-          <div className="row">
-            <Icon name="image" />
-            <h2 className="grow te-file-title">Picture</h2>
-            <span className="small muted">One per theme</span>
-          </div>
-          {draft.picture ? (
-            <>
-              <img className="te-thumb" src={`/assets/${encodeURIComponent(draft.picture.asset)}`} alt={`${draft.picture.name}, the theme's picture`} />
-              <div>
-                <b>{draft.picture.name}</b>
-                <div className="small muted">{pictureMeta(draft.picture, bytesWords)}</div>
-              </div>
-              {usedBy("picture")}
-              <div className="row">
-                <button type="button" className="btn sm" disabled={offline || adding !== null} onClick={() => void add("picture")}>
-                  <Icon name="refresh" size="sm" /> {adding === "picture" ? "Adding…" : "Replace…"}
-                </button>
-                <span className="spacer" />
-                <button type="button" className="btn ghost sm danger" onClick={() => setRemoving(true)}>
-                  <Icon name="trash" size="sm" /> Remove
-                </button>
-              </div>
-            </>
+      <div className="card ovs-settings">
+        {row(
+          "picture",
+          draft.picture ? (
+            <SettingRow
+              title={<span translate="no">{draft.picture.name}</span>}
+              text={pictureMeta(draft.picture, bytesWords)}
+              className="ovs-wrap"
+              control={
+                <span className="row th-file-do">
+                  <Button
+                    label="Replace…"
+                    aria-label="Replace the picture"
+                    size="sm"
+                    busy={adding === "picture"}
+                    disabled={busy}
+                    onClick={() => void add("picture")}
+                  />
+                  <Button label="Remove" aria-label="Remove the picture" size="sm" variant="ghost" disabled={busy} onClick={() => setRemoving(true)} />
+                </span>
+              }
+              more={
+                <>
+                  <img className="te-thumb" src={`/assets/${encodeURIComponent(draft.picture.asset)}`} alt={`${draft.picture.name}, the theme's picture`} />
+                  {usedBy("picture")}
+                </>
+              }
+            />
           ) : (
-            <>
-              <div className="te-fdrop">
-                <Icon name="upload" size="xl" />
-                <b>No picture of its own</b>
-                <span>{spell("Every part uses a colour or gradient. Drop a picture here, or choose one, to use it as a background in any part.")}</span>
-                <span className="small dim">PNG, JPG or WebP</span>
-              </div>
-              <div className="row">
-                <button type="button" className="btn sm primary" disabled={offline || adding !== null} onClick={() => void add("picture")}>
-                  <Icon name="plus" size="sm" /> {adding === "picture" ? "Adding…" : "Add a picture…"}
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-        <div className="card te-filecard" onDragOver={dragOver} onDrop={(e) => void dropOn("font")(e)}>
-          <div className="row">
-            <Icon name="type" />
-            <h2 className="grow te-file-title">Font</h2>
-            <span className="small muted">One per theme</span>
-          </div>
-          {draft.font ? (
-            <>
-              <div className="te-thumb te-font-sample" style={{ fontFamily }}>
-                <span className="te-font-big">MOSSY_OWL JUST FOLLOWED</span>
-                <span className="te-font-small">Aa Bb Cc Dd 0123456789 £!?</span>
-              </div>
-              <div>
-                <b>{draft.font.name}</b>
-                <div className="small muted">{fontMeta(draft.font, bytesWords)}</div>
-              </div>
-              {usedBy("font")}
-              <div className="row">
-                <button type="button" className="btn sm" disabled={offline || adding !== null} onClick={() => void add("font")}>
-                  <Icon name="refresh" size="sm" /> {adding === "font" ? "Adding…" : "Replace…"}
-                </button>
-                <span className="spacer" />
-                <button
-                  type="button"
-                  className="btn ghost sm danger"
-                  onClick={() => {
-                    const words = removeFontToast(draft);
-                    change("the font removed", (d) => ({ ...d, font: null, parts: withoutFont(d.parts) }));
-                    toaster.show({ kind: "info", title: words });
-                  }}
-                >
-                  <Icon name="trash" size="sm" /> Remove
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="te-fdrop">
-                <Icon name="upload" size="xl" />
-                <b>No font of its own</b>
-                <span>Every part uses a built-in font. Drop a font file here, or choose one, to use it in any part.</span>
-                <span className="small dim">TTF, OTF or WOFF2</span>
-              </div>
-              <div className="row">
-                <button type="button" className="btn sm primary" disabled={offline || adding !== null} onClick={() => void add("font")}>
-                  <Icon name="plus" size="sm" /> {adding === "font" ? "Adding…" : "Add a font file…"}
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-      <p className="small dim te-files-foot">
-        {spell(
-          "Pictures bigger than 1920 × 1080 are scaled down so OBS stays smooth. Replacing a file keeps every part that uses it; removing one puts those parts back to their background colour or Nunito. Like everything in the editor, these changes reach your stream when you press Save.",
+            <SettingRow
+              icon="image"
+              title="No picture"
+              text={`${NO_PICTURE} Drop one here, or add it.`}
+              control={
+                <Button label="Add…" aria-label="Add a picture" size="sm" busy={adding === "picture"} disabled={busy} onClick={() => void add("picture")} />
+              }
+            />
+          ),
         )}
+        {row(
+          "font",
+          draft.font ? (
+            <SettingRow
+              title={<span translate="no">{draft.font.name}</span>}
+              text={fontMeta(draft.font, bytesWords)}
+              className="ovs-wrap"
+              control={
+                <span className="row th-file-do">
+                  <Button label="Replace…" aria-label="Replace the font" size="sm" busy={adding === "font"} disabled={busy} onClick={() => void add("font")} />
+                  <Button label="Remove" aria-label="Remove the font" size="sm" variant="ghost" disabled={busy} onClick={removeFont} />
+                </span>
+              }
+              more={
+                <>
+                  <div className="te-font-sample" style={{ fontFamily }} aria-hidden="true">
+                    <span className="te-font-big">MOSSY_OWL JUST FOLLOWED</span>
+                    <span className="te-font-small">Aa Bb Cc Dd 0123456789 £!?</span>
+                  </div>
+                  {usedBy("font")}
+                </>
+              }
+            />
+          ) : (
+            <SettingRow
+              icon="type"
+              title={fontsIn(draft)}
+              text="Come with ShowSteward. Drop a TTF, OTF or WOFF2 file here, or add one of yours."
+              control={<Button label="Add a font…" size="sm" busy={adding === "font"} disabled={busy} onClick={() => void add("font")} />}
+            />
+          ),
+        )}
+      </div>
+      <p className="small dim">
+        ShowSteward keeps its own copy of each, stored locally on this computer where we have no access to it, so moving or deleting your original changes
+        nothing. Both go with the theme when you export it. A picture bigger than 1920 × 1080 is scaled down so OBS stays smooth.
       </p>
       {removing && draft.picture && (
         <RemovePictureDialog
@@ -272,11 +311,11 @@ export function ThemeFiles({
             setRemoving(false);
             if (!remove) return;
             change("the picture removed", (d) => ({ ...d, picture: null, parts: withoutPicture(d.parts) }));
-            toaster.show({ kind: "info", title: "Picture removed. Save to keep the change." });
+            toaster.show({ kind: "info", title: "Picture removed", text: "Undo brings it back." });
           }}
         />
       )}
-    </div>
+    </FilesFrame>
   );
 }
 

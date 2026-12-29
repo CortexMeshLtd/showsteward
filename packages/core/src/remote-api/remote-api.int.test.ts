@@ -30,6 +30,7 @@ import { createCore, type Core } from "../app/index.js";
 import { createIpcClient, type IpcClient } from "../ipc/index.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { silentLogger, type SecretStore } from "../ports/index.js";
+import { patient, pretendTime, type PretendTime, until } from "../ports/testing.js";
 import { createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
 import { createListener, MAX_LAN_CONNECTIONS_EACH, type ListenerApi, type ListenerClient } from "./listener.js";
 
@@ -38,7 +39,11 @@ const cleanup: (() => unknown)[] = [];
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "showsteward-remote-"));
 });
+/** Where what is sent after a while counts: the test's own clock and timers, in place of the system's. */
+let time: PretendTime | null = null;
 afterEach(async () => {
+  time?.restore();
+  time = null;
   for (const step of cleanup.splice(0).reverse()) await step();
   await rm(dir, { recursive: true, force: true, maxRetries: 5 });
 });
@@ -46,14 +51,14 @@ afterEach(async () => {
 async function startCore(
   options: { deckPageDir?: string; connectionDir?: string; dataRoot?: string; secrets?: SecretStore } = {},
 ): Promise<{ ipc: IpcClient<AppContract>; port: number; core: Core }> {
-  const time = createFakeTime();
+  const { clock } = time ?? createFakeTime();
   const core: Core = createCore({
     dataRoot: options.dataRoot ?? dir,
     app: { version: "2.0.0-test" },
-    clock: time.clock,
+    clock,
     secrets: options.secrets ?? createMemorySecretStore(),
     twitchClientId: null,
-    http: createFakeTwitch(time.clock),
+    http: createFakeTwitch(clock),
     connectWebSocket: () => {
       throw new Error("no live event connection in this test");
     },
@@ -63,8 +68,8 @@ async function startCore(
     assistants: { port: 0, claudeDesktopConfig: null, appConfigs: { vscode: null, devin: null } },
   });
   cleanup.push(() => core.stop());
-  await core.start();
-  const ipc = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  await (time ? time.during(core.start()) : core.start());
+  const ipc = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
   cleanup.push(() => ipc.close());
   const state = await ipc.request("remote.get", {});
   return { ipc, port: state.loopback!.port, core };
@@ -135,6 +140,7 @@ function feed(
 
 describe("the state feed's life", () => {
   it("says something at a regular interval, and closes a feed whose other end has gone", async () => {
+    time = pretendTime();
     const client: ListenerClient = { id: "phone", name: "Phone", kind: "device", scopes: ["look"] };
     const listener = createListener({
       kind: "loopback",
@@ -149,16 +155,20 @@ describe("the state feed's life", () => {
     cleanup.push(() => listener.stop());
     const alive = await feed(port, auth("x"));
     if (!("ws" in alive)) throw new Error("refused");
-    await expect.poll(() => alive.messages.filter((m) => (m as { type: string }).type === "beat").length).toBeGreaterThan(2);
+    await time.advance(4 * 60);
+    expect(alive.messages.filter((m) => (m as { type: string }).type === "beat").length).toBeGreaterThan(2);
     // A phone that left the Wi-Fi never closes its feed: it only stops answering.
     const gone = new WebSocket(`ws://127.0.0.1:${port}/api/v1/feed`, ["showsteward.v1"], { headers: auth("x"), autoPong: false });
     cleanup.push(() => gone.terminate());
     gone.on("error", () => undefined);
-    await new Promise((resolve) => gone.on("close", resolve));
-    await expect.poll(() => listener.feeds()).toBe(1);
+    const closed = new Promise((resolve) => gone.on("close", resolve));
+    await time.during(closed, 60);
+    expect(listener.feeds()).toBe(1);
+    expect(alive.ws.readyState).toBe(WebSocket.OPEN);
   });
 
   it("sends a feed that comes back every change after it, also back to what the feed before it last heard", async () => {
+    const now = (time = pretendTime());
     const { ipc, port } = await startCore();
     const { id, token: look } = await token(ipc, ["look"]);
     const open = async () => {
@@ -170,18 +180,18 @@ describe("the state feed's life", () => {
     };
     const first = await open();
     await ipc.request("queues.pause", { lane: "alerts" });
-    await expect.poll(() => first.states().at(-1)).toBe(true);
+    await now.sees(() => expect(first.states().at(-1)).toBe(true));
     await ipc.request("queues.resume", { lane: "alerts" });
-    await expect.poll(() => first.states().at(-1)).toBe(false);
+    await now.sees(() => expect(first.states().at(-1)).toBe(false));
     // The phone sleeps, and the alerts are paused meanwhile.
     first.ws.terminate();
-    await expect.poll(async () => (await ipc.request("remote.get", {})).clients.find((c) => c.id === id)?.connected).toBe(0);
+    await now.sees(async () => expect((await ipc.request("remote.get", {})).clients.find((c) => c.id === id)?.connected).toBe(0));
     await ipc.request("queues.pause", { lane: "alerts" });
-    await new Promise((r) => setTimeout(r, 400));
+    await now.advance(10_000);
     const second = await open();
     expect(second.states()).toEqual([true]);
     await ipc.request("queues.resume", { lane: "alerts" });
-    await expect.poll(() => second.states().at(-1)).toBe(false);
+    await now.sees(() => expect(second.states().at(-1)).toBe(false));
   });
 
   it("ends what a client holds when its last feed closes", async () => {
@@ -193,7 +203,7 @@ describe("the state feed's life", () => {
     const lowered = async () => ((await call(port, "/state", { headers: auth(control) })).body.music as { lowered: boolean }).lowered;
     expect(await lowered()).toBe(true);
     opened.ws.terminate();
-    await expect.poll(lowered).toBe(false);
+    await until(async () => expect(await lowered()).toBe(false));
   });
 });
 
@@ -416,7 +426,7 @@ describe("ShowSteward's own plugins", () => {
     expect((await hardware({ devices: [{ model: "", keys: -1 }] }, streamDeck)).status).toBe(400);
     expect((await ipc.request("remote.get", {})).localApps.find((a) => a.id === "stream-deck")?.devices).toEqual([{ model: "Stream Deck +", keys: 14 }]);
     opened.ws.close();
-    await expect.poll(async () => (await ipc.request("remote.get", {})).localApps.some((a) => a.connected)).toBe(false);
+    await until(async () => expect((await ipc.request("remote.get", {})).localApps.some((a) => a.connected)).toBe(false));
     expect((await ipc.request("remote.get", {})).localApps.find((a) => a.id === "stream-deck")?.devices).toEqual([]);
     await ipc.request("diagnostics.saveBundle", { path: join(dir, "bundle.json") });
     for (const name of (await readdir(dir, { recursive: true, withFileTypes: true })).filter((e) => e.isFile() && e.name !== LOCAL_CONNECTION_FILE))
@@ -539,14 +549,7 @@ describe("pairing a phone and its deck", () => {
     await new Promise<void>((resolve) => over.once("close", () => resolve()));
     expect(held.every((s) => !s.destroyed)).toBe(true);
     for (const socket of held) socket.destroy();
-    await expect
-      .poll(() =>
-        call(lanPort, "/state").then(
-          (r) => r.status,
-          () => null,
-        ),
-      )
-      .toBe(401);
+    await until(async () => expect((await call(lanPort, "/state").catch(() => null))?.status).toBe(401));
   });
 
   it("refuses a device after five wrong codes, and slows down an address that keeps guessing", async () => {
@@ -641,7 +644,7 @@ describe("pairing a phone and its deck", () => {
     expect(await hasKey()).toBe(true);
 
     expect((await panic(device, { do: "press" })).body).toEqual({ ok: true, done: "Panic is on" });
-    await expect.poll(onDeck).toMatchObject({ phase: "on", since: expect.any(Number) as unknown, dropHeld: false, held: 0 });
+    await until(async () => expect(await onDeck()).toMatchObject({ phase: "on", since: expect.any(Number) as unknown, dropHeld: false, held: 0 }));
     expect((await ipc.request("panic.get", {})).from).toBe("deck");
     await panic(device, { do: "drop", on: true });
     expect((await onDeck()).dropHeld).toBe(true);
@@ -653,7 +656,7 @@ describe("pairing a phone and its deck", () => {
     expect((await onDeck()).phase).toBe("on");
     await ipc.request("remote.updateClient", { id, panicKey: true });
     expect((await panic(device, { do: "undo" })).body).toEqual({ ok: true, done: "Panic undone" });
-    await expect.poll(async () => (await onDeck()).phase).toBe("undone");
+    await until(async () => expect((await onDeck()).phase).toBe("undone"));
   });
 
   it("serves the web deck's page on the LAN listener only, with its CSP, and nothing outside its folder", async () => {

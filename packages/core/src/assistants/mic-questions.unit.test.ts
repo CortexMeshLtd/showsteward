@@ -91,7 +91,6 @@ async function world({ obsOpen = true } = {}) {
       logger: silentLogger,
       clock: time.clock,
       newId: () => `b${++ids}`,
-      sceneWaitMs: 50,
       overlayLayouts: () => Promise.resolve({ layouts: [], defaultLayout: "main" }),
       placeOverlay: () => Promise.resolve(null),
       leaveOverlay: () => Promise.resolve(),

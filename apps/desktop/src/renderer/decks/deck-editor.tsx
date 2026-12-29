@@ -337,15 +337,10 @@ export function DeckEditor({ connection }: { connection: ConnectionState | null 
             {saving.kind === "saved" ? "Saved. Paired devices update straight away." : saving.kind === "saving" ? "Saving…" : saving.text}
           </span>
         }
-        secondary={
-          <button type="button" className="btn ghost" disabled={offline || !draft} onClick={() => void reset()}>
+        start={
+          <button type="button" className="btn ghost sm" disabled={offline || !draft} onClick={() => void reset()}>
             Reset
           </button>
-        }
-        primary={
-          <a className="btn primary" href="#decks">
-            Done
-          </a>
         }
       />
       {confirmDialog}

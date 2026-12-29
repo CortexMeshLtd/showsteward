@@ -107,6 +107,8 @@ export interface IncomingAlert {
   /** Translated words, or null to keep ShowSteward's own. */
   words: string | null;
   note: string;
+  /** The least it played for there (Raid's viewers, Cheer's bits). */
+  from?: number;
   /** It played no sound in the other app, so it plays none here. */
   silent?: boolean;
 }

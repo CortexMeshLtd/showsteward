@@ -2,7 +2,7 @@
  * What widgets say to be drawn, for tests. A theme's HTML needs a browser, so what would go into it is kept here instead
  * (decision 91). Not exported from the package.
  */
-import type { PlayerTheme } from "@showsteward/protocol";
+import type { LookItem, PlayerTheme } from "@showsteward/protocol";
 import type { Draw, Drawing } from "../looks/drawings.js";
 import type { LookNow } from "../looks/look-now.js";
 import type { ThemeKind } from "../themes/theme-html.js";
@@ -16,20 +16,21 @@ export interface Drawn {
   now: LookNow | null;
   /** How it is played, for one with moments of its own. */
   played: { readonly times: Parameters<Drawing["play"]>[1]; readonly at: number } | null;
-  /** The live elements the theme has a place for. */
-  readonly slots: Map<string, FakeElement>;
+  /** The live elements that are in the theme's HTML. */
+  readonly places: Map<string, FakeElement>;
 }
 
 export function fakeDraw() {
   const all = new Map<unknown, Drawn>();
   const draw: Draw = (container, kind) => {
-    const drawn: Drawn = { kind, theme: null, now: null, played: null, slots: new Map() };
+    const drawn: Drawn = { kind, theme: null, now: null, played: null, places: new Map() };
     all.set(container, drawn);
     return {
       theme: (theme) => void (drawn.theme = theme),
       say: (now) => void (drawn.now = now),
       play: (now, times, at) => void Object.assign(drawn, { now, played: { times, at } }),
-      slot: (name, element) => void (element ? drawn.slots.set(name, element as unknown as FakeElement) : drawn.slots.delete(name)),
+      vars: (vars) => void (drawn.now &&= { ...drawn.now, vars: { ...drawn.now.vars, ...vars } }),
+      place: (name, element) => void (element ? drawn.places.set(name, element as unknown as FakeElement) : drawn.places.delete(name)),
       remove: () => void all.delete(container),
     };
   };
@@ -66,6 +67,8 @@ export function drawnHarness(definitions: readonly WidgetDefinition<unknown>[]) 
     /** A list's items as "their words | class class". */
     rows: (id: string, list: string): string[] =>
       (of(id).now?.lists?.[list] ?? []).map(({ texts, classes }) => `${Object.values(texts).filter(Boolean).join(" ")} | ${classes.join(" ")}`),
-    slot: (id: string, name: string) => of(id).slots.get(name),
+    /** A list's items, whole. */
+    items: (id: string, list: string): readonly LookItem[] => of(id).now?.lists?.[list] ?? [],
+    placed: (id: string, name: string) => of(id).places.get(name),
   };
 }

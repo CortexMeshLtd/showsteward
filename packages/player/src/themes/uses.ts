@@ -1,10 +1,11 @@
 /**
  * Which of a theme's settings do anything (decision 91): a setting is CSS variables (protocol theme-style.ts), so a part
  * whose HTML and CSS name none of them is drawn the same however it is set, and the quick edit screen leaves it out.
+ * Where the streamer has HTML of their own, it is that HTML which counts.
  */
 import { overlayTheme, type OverlayThemeId, type OwnThemePart, type ThemeKnob } from "@showsteward/protocol";
 import { THEME_HTML } from "./index.js";
-import { partOfKind, type ThemeKind } from "./theme-html.js";
+import { partOfKind, type ThemeHtml, type ThemeKind } from "./theme-html.js";
 
 /** What the quick edit screen has for every part. */
 export type PartSetting = "text" | "accent" | "font" | "size" | "corners" | "border" | "shadow" | "background";
@@ -34,29 +35,42 @@ export function usesIn(css: string, all: readonly ThemeKnob[], shadows: OverlayT
   return { settings, knobs: all.filter(({ key }) => new RegExp(`--ss-x-${key}(?![\\w-])`).test(words)) };
 }
 
+/** HTML of the streamer's own in a theme. */
+export interface OwnPlaceHtml {
+  readonly kind: ThemeKind;
+  readonly html: string;
+  readonly css: string;
+  /** Nothing of this kind is drawn with the theme's own HTML any more. Not so for one widget's or alert's, or for HTML that can't be drawn yet. */
+  readonly instead: boolean;
+}
+
+function workOut(theme: OverlayThemeId, part: OwnThemePart, set: OverlayThemeId, own: readonly OwnPlaceHtml[]): PartUses {
+  const gone = new Set(own.filter((o) => o.instead).map((o) => o.kind));
+  const from = (theme: OverlayThemeId, draws: (kind: ThemeKind) => boolean): PartUses => {
+    const { knobs } = overlayTheme(theme);
+    const builtIn = (Object.entries(THEME_HTML[theme]) as [ThemeKind, ThemeHtml][]).filter(([kind]) => draws(kind) && !gone.has(kind)).map(([, its]) => its);
+    const theirs = own.filter(({ kind }) => draws(kind));
+    const said = usesIn([...builtIn, ...theirs].map(({ html, css }) => html + css).join("\n"), knobs, theme);
+    return { ...said, knobs: knobs.filter((k) => said.knobs.includes(k) || k.toldTo === part) };
+  };
+  const itsAlerts = set !== theme && part === "alerts";
+  const mine = from(theme, (kind) => partOfKind(kind) === part && !(itsAlerts && kind === "alert"));
+  if (!itsAlerts) return mine;
+  const its = from(set, (kind) => kind === "alert");
+  const more = its.knobs.filter(({ key }) => !mine.knobs.some((k) => k.key === key));
+  return { settings: new Set([...mine.settings, ...its.settings]), knobs: [...more, ...mine.knobs] };
+}
+
 const known = new Map<string, PartUses>();
-/** What a part of one of ShowSteward's themes uses, in any of the things it draws. `set`: whose alerts it has, where they aren't its own. */
-export function partUses(theme: OverlayThemeId, part: OwnThemePart, set: OverlayThemeId = theme): PartUses {
+/**
+ * What a part of one of ShowSteward's themes uses, in any of the things it draws. `set`: whose alerts it has, where they
+ * aren't its own. `own`: the HTML the streamer has written for things in it.
+ */
+export function partUses(theme: OverlayThemeId, part: OwnThemePart, set: OverlayThemeId = theme, own: readonly OwnPlaceHtml[] = []): PartUses {
+  const here = own.filter(({ kind }) => partOfKind(kind) === part);
+  if (here.length > 0) return workOut(theme, part, set, here);
   const key = `${theme} ${part} ${set}`;
   let uses = known.get(key);
-  if (!uses) {
-    const kinds = Object.entries(THEME_HTML[theme]).filter(([kind]) => partOfKind(kind as ThemeKind) === part);
-    const from = (theme: OverlayThemeId, of: typeof kinds): PartUses => {
-      const { knobs } = overlayTheme(theme);
-      const said = usesIn(of.map(([, { html, css }]) => html + css).join("\n"), knobs, theme);
-      return { ...said, knobs: knobs.filter((k) => said.knobs.includes(k) || k.toldTo === part) };
-    };
-    const mine = from(
-      theme,
-      kinds.filter(([kind]) => kind !== "alert" || set === theme),
-    );
-    if (set === theme || part !== "alerts") uses = mine;
-    else {
-      const its = from(set, [["alert", THEME_HTML[set].alert]]);
-      const more = its.knobs.filter(({ key }) => !mine.knobs.some((k) => k.key === key));
-      uses = { settings: new Set([...mine.settings, ...its.settings]), knobs: [...more, ...mine.knobs] };
-    }
-    known.set(key, uses);
-  }
+  if (!uses) known.set(key, (uses = workOut(theme, part, set, [])));
   return uses;
 }

@@ -13,7 +13,7 @@
  * Applying (`applyPendingRestore`), at the next start, only moves files: what is here now goes to
  * `restore-pending/was`, and the staged copy takes its place. Every move is written to a journal before it is
  * made (lesson 7), so a failure, or a start after the power went, moves everything back as it was. It REPLACES
- * EVERYTHING: a settings area the backup doesn't hold goes back to its defaults, own animations and alert sets not
+ * EVERYTHING: a settings area the backup doesn't hold goes back to its defaults, own animations (and alert sets, from before decision 92) not
  * in it are gone, and the music library's index is the backup's. NEVER_IN_BACKUP areas are never touched. Media
  * files are named by their content, so they are only added, never replaced or removed: those already here stay
  * on disk, so Undo has them.
@@ -58,6 +58,8 @@ export const TEMP_DIR = "temp";
 export const ENTRY = {
   settings: "settings/",
   animations: "animations/",
+  /** The drafts and earlier versions of own animations, beside them. */
+  animationHistory: "animation-history/",
   sets: "animation-sets.json",
   files: "files/",
   filesList: "files.json",
@@ -66,7 +68,11 @@ export const ENTRY = {
   about: "about.json",
 } as const;
 
-const ANIMATION_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.json$/;
+/** An own animation, or what is kept of one ("my-burst.json", "my-burst.draft.json"). */
+export const ANIMATION_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.json$/;
+/** One ShowSteward could make nothing of and put aside (animations/library.ts): it goes along as it is, for whoever can. */
+export const ANIMATION_ASIDE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.json\.unreadable$/;
+export const ANIMATION_FOLDERS = [ENTRY.animations, ENTRY.animationHistory] as const;
 const ORIGINAL_FILE = /^[0-9a-f]{32}\.[a-z0-9]{1,8}$/;
 const AREA_NAME = /^[a-z][a-z0-9-]{0,31}$/;
 /** A settings document or an animation is far smaller; anything bigger is not one. */
@@ -264,14 +270,16 @@ export const LOOK_LINES = {
   remotes: () => "Decks and remote controls need pairing again.",
   foldersElsewhere: (n: number) =>
     n === 1
-      ? "1 music folder is on another computer, so it waits for you. If it's yours, press Use this folder in Music, Folders."
-      : `${n} music folders are on another computer, so they wait for you. If they're yours, press Use this folder in Music, Folders.`,
+      ? "1 music folder is on another computer, so it waits for you. If it's yours, press Use this folder in Music, Settings, Sources."
+      : `${n} music folders are on another computer, so they wait for you. If they're yours, press Use this folder in Music, Settings, Sources.`,
   foldersMissing: (n: number) =>
-    n === 1 ? "1 music folder isn't on this computer. Find it in Music, Folders." : `${n} music folders aren't on this computer. Find them in Music, Folders.`,
+    n === 1
+      ? "1 music folder isn't on this computer. Find it in Music, Settings, Sources."
+      : `${n} music folders aren't on this computer. Find them in Music, Settings, Sources.`,
   foldersUnchecked: (n: number) =>
     n === 1
-      ? "1 music folder is on a network, or on a drive that didn't answer. Check it in Music, Folders."
-      : `${n} music folders are on a network, or on a drive that didn't answer. Check them in Music, Folders.`,
+      ? "1 music folder is on a network, or on a drive that didn't answer. Check it in Music, Settings, Sources."
+      : `${n} music folders are on a network, or on a drive that didn't answer. Check them in Music, Settings, Sources.`,
   filesLeft: (n: number) =>
     n === 1
       ? "1 of your files was left out: what is in it isn't a picture, video, sound or font ShowSteward can use."
@@ -348,18 +356,20 @@ export async function stageRestore(o: StageOptions): Promise<RestorePlan> {
       areas.push(area);
     }
 
-    await mkdir(path.join(tmp, "animations"), { recursive: true });
+    for (const folder of ANIMATION_FOLDERS) await mkdir(path.join(tmp, folder), { recursive: true });
     for (const { name } of o.source.entries) {
-      if (!name.startsWith(ENTRY.animations)) continue;
-      const file = name.slice(ENTRY.animations.length);
-      if (!ANIMATION_FILE.test(file)) throw damaged(`an animation named "${file.slice(0, 40)}"`);
+      const folder = ANIMATION_FOLDERS.find((f) => name.startsWith(f));
+      if (!folder) continue;
+      const file = name.slice(folder.length);
+      const aside = ANIMATION_ASIDE.test(file);
+      if (!aside && !ANIMATION_FILE.test(file)) throw damaged(`an animation named "${file.slice(0, 40)}"`);
       const text = await o.source.readText(name, MAX_TEXT_BYTES);
       try {
-        JSON.parse(text);
+        if (!aside) JSON.parse(text);
       } catch {
         throw damaged(`the animation ${file}`);
       }
-      await writeFile(path.join(tmp, "animations", file), text);
+      await writeFile(path.join(tmp, folder, file), text);
     }
     if (o.source.entries.some((e) => e.name === ENTRY.sets)) {
       const text = await o.source.readText(ENTRY.sets, MAX_TEXT_BYTES);
@@ -567,9 +577,11 @@ export async function applyPendingRestore(deps: ApplyDeps): Promise<ApplyResult 
       for (const file of [`${area}.json`, partsName(area)]) await move(path.join(settingsDir, file), path.join(was, "settings", file));
       if (plan.areas.includes(area)) await move(path.join(pending, "settings", `${area}.json`), path.join(settingsDir, `${area}.json`));
     }
-    // Own animations and alert sets: the backup's, and only the backup's.
-    await move(path.join(deps.dataRoot, "animations"), path.join(was, "animations"));
-    await move(path.join(pending, "animations"), path.join(deps.dataRoot, "animations"));
+    // Own animations, and the alert sets of a backup from before decision 92 (moved into the themes at the next start): only the backup's.
+    for (const folder of ANIMATION_FOLDERS) {
+      await move(path.join(deps.dataRoot, folder), path.join(was, folder));
+      await move(path.join(pending, folder), path.join(deps.dataRoot, folder));
+    }
     await move(path.join(deps.dataRoot, ENTRY.sets), path.join(was, ENTRY.sets));
     await move(path.join(pending, ENTRY.sets), path.join(deps.dataRoot, ENTRY.sets));
     // The music library's index, before the library opens.

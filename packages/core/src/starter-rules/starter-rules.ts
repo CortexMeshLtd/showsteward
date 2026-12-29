@@ -5,8 +5,7 @@
  * ships. Never overwrites, re-adds or duplicates: each starter id is offered once (area.ts), and a
  * starter is not added when the streamer already has an overlay alert for that event (an imported
  * V1 pack, say), so nothing alerts twice. Membership, Shop order and Commission (decision record 51) come in straight after the
- * Donation alert, as S-09 lists them, and look like the alerts the streamer already has: the
- * Donation animation of the set their Donation alert plays, or the animation of their own it plays.
+ * Donation alert, as S-09 lists them.
  *
  * testAlert(kind): runs the streamer's own alert rules for that event against the catalogue's
  * sample event, as a test run (task 5.5), so the alert shows on the overlay with its "Test" tag.
@@ -16,18 +15,7 @@
  * scene switch) sees it.
  */
 import { randomUUID } from "node:crypto";
-import {
-  ALERT_TYPES,
-  DONATION_EVENTS,
-  DONOR_ALERT_KEYS,
-  eventCatalogue,
-  setAnimationFor,
-  TEST_ALERT_KINDS,
-  type AnyAlertKey,
-  type StreamEvent,
-  type TestAlertKind,
-} from "@showsteward/protocol";
-import { builtInCatalogue, firstAnimationIn, type AlertCatalogue } from "../alerts/index.js";
+import { ALERT_TYPES, DONATION_EVENTS, DONOR_ALERT_KEYS, eventCatalogue, TEST_ALERT_KINDS, type StreamEvent, type TestAlertKind } from "@showsteward/protocol";
 import {
   actionNamesIn,
   evaluateConditions,
@@ -41,11 +29,11 @@ import {
   type RuleSetDocument,
   type RuleStore,
 } from "../engine/index.js";
-import { ANIMATION_ACTION_NAME, findAnimation } from "../overlay/index.js";
+import { ANIMATION_ACTION_NAME } from "../overlay/index.js";
 import type { Clock, Logger } from "../ports/index.js";
 import type { Settings } from "../settings/index.js";
 import { starterRulesArea } from "./area.js";
-import { STARTER_ALERT_IDS, starterRule, starterRules } from "./rules.js";
+import { STARTER_ALERT_IDS, starterRules } from "./rules.js";
 
 export { TEST_ALERT_KINDS, type TestAlertKind };
 
@@ -111,8 +99,6 @@ export interface StarterRulesDeps {
   engine: Pick<Engine, "runRule">;
   clock: Clock;
   logger: Logger;
-  /** Where the streamer's own animations are found. Default: the built-in ones only. */
-  catalogue?: AlertCatalogue;
   /** Sample event ids. Default: random UUIDs. */
   newId?: () => string;
 }
@@ -136,25 +122,7 @@ function alertsOn(rule: Rule, eventTypes: readonly string[]): boolean {
   return rule.triggers.some((t) => eventTypes.includes(t.event)) && showsAlert(rule);
 }
 
-const donorAlert = (id: string): AnyAlertKey | undefined => DONOR_ALERT_KEYS.find((key) => STARTER_ALERT_IDS[key] === id);
-
-/**
- * The animation a new Membership, Shop order or Commission alert starts with: the set's Donation
- * animation, for the set the streamer's Donation alert plays (or, failing that, their other alerts).
- * A Donation alert playing one of the streamer's own animations lends it as it is.
- */
-export function donorAlertAnimation(type: AnyAlertKey, rules: readonly Rule[], catalogue: AlertCatalogue = builtInCatalogue): string | null {
-  const alerts = rules.filter((r) => r.kind === "alert");
-  const donation = alerts.find((r) => r.id === STARTER_ALERT_IDS.donation);
-  for (const rule of donation ? [donation, ...alerts] : alerts) {
-    const id = firstAnimationIn(rule.actions, catalogue);
-    const entry = id === null ? undefined : findAnimation(id, catalogue)?.entry;
-    if (entry && rule === donation && !catalogue.animations(entry.id)) return entry.id;
-    const same = entry?.set && catalogue.animations(entry.id) ? setAnimationFor(entry.set, type) : undefined;
-    if (same) return same.id;
-  }
-  return null;
-}
+const isDonorAlert = (id: string): boolean => DONOR_ALERT_KEYS.some((key) => STARTER_ALERT_IDS[key] === id);
 
 /**
  * The conditions a sample can be judged by: who, how much, which text, which payload value.
@@ -213,11 +181,8 @@ export function createStarterRules(deps: StarterRulesDeps): StarterRules {
     const next: Rule[] = [...deps.rules.list()];
     const newlyOffered: string[] = [];
 
-    for (const starter of starterRules(now())) {
-      if (offered.has(starter.id)) continue;
-      const donor = donorAlert(starter.id);
-      const animation = donor ? donorAlertAnimation(donor, next, deps.catalogue) : null;
-      const rule = donor && animation ? starterRule(donor, now(), animation, deps.catalogue) : starter;
+    for (const rule of starterRules(now())) {
+      if (offered.has(rule.id)) continue;
       const type = ALERT_TYPES.find((t) => STARTER_ALERT_IDS[t.key] === rule.id);
       const events = type ? type.events : rule.triggers.map((t) => t.event);
       newlyOffered.push(rule.id);
@@ -229,7 +194,7 @@ export function createStarterRules(deps: StarterRulesDeps): StarterRules {
         result.skipped.push({ id: rule.id, reason: "You already have an overlay alert for this event." });
       } else {
         // After the Donation alert and the ones that follow it; at the end without any.
-        const before = donor ? next.findLastIndex((r) => r.id === STARTER_ALERT_IDS.donation || donorAlert(r.id) !== undefined) : -1;
+        const before = isDonorAlert(rule.id) ? next.findLastIndex((r) => r.id === STARTER_ALERT_IDS.donation || isDonorAlert(r.id)) : -1;
         next.splice(before === -1 ? next.length : before + 1, 0, rule);
         result.added.push(rule.id);
       }

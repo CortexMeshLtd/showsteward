@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 import { builtInLibrary } from "../animation-packs/index.js";
 import { READ_ALOUD_GRACE_MS } from "./read-aloud.js";
 import { animationStage } from "./stage-widget.js";
-import { animationWidgetHarness, fakeAnimator } from "./testing.js";
+import { animationWidgetHarness, fakePages } from "./testing.js";
 
 const asset = "tts-5b0e9c1e-8f8a-4a43-9d7e-0d6f2b7c1a11";
 
 function setup() {
-  const h = animationWidgetHarness([animationStage({ library: builtInLibrary, animate: fakeAnimator().animate })]);
+  const h = animationWidgetHarness([animationStage({ library: builtInLibrary, drawPage: fakePages().draw })]);
   const at = (layer: number) => ({ x: 0, y: 0, width: 1920, height: 1080, layer, visible: true });
   h.host.apply([
     { id: "alerts", type: "animation-stage", props: { lane: "alerts" }, placement: at(10) },
@@ -34,7 +34,7 @@ describe("Read aloud on the overlay (decision record 40)", () => {
   });
 
   it("plays on the page's hidden sounds stage when the layout's stages play only animations, as a real layout's do", () => {
-    const h = animationWidgetHarness([animationStage({ library: builtInLibrary, animate: fakeAnimator().animate })]);
+    const h = animationWidgetHarness([animationStage({ library: builtInLibrary, drawPage: fakePages().draw })]);
     const at = (layer: number, visible = true) => ({ x: 0, y: 0, width: visible ? 1920 : 1, height: visible ? 1080 : 1, layer, visible });
     h.host.apply([
       { id: "alert-animations", type: "animation-stage", props: { lane: "alerts", plays: "animations" }, placement: at(10) },

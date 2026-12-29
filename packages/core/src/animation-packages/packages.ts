@@ -5,7 +5,7 @@
  *
  * Export (S-A13): one of the streamer's own animations, with the pictures, videos and sounds it
  * uses (built-in ones too, with their licence), written to the path the window's save dialog gave.
- * Files the streamer unticks are left out with the layers that use them; so are files no longer in
+ * Files the streamer unticks are left out with what shows or plays them; so are files no longer in
  * the media library. Fonts go in too, each with its licence and designer: a built-in font whose
  * file this ShowSteward has, and the streamer's own font files. Text keeps its font when its file is
  * left out: a built-in font is then found on the other computer by its id, and a font file of the
@@ -27,7 +27,7 @@
  *            A file the media library refuses stops the whole import, and anything already added
  *            by it is taken away again. Fonts are added the same way (the same bytes are kept
  *            once); a built-in font this computer has, or a font file with the same bytes as one,
- *            is used as it is. Text layers are pointed at the fonts as this computer holds them.
+ *            is used as it is. Its CSS is pointed at the fonts as this computer holds them.
  *            "Cancel" while it works also takes away anything added. How far it is goes to
  *            subscribers (the `animationPackages.importing` topic).
  *
@@ -39,9 +39,11 @@ import { createReadStream } from "node:fs";
 import { mkdir, open, realpath, rename, rm, stat, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import {
-  allLayers,
   ANIMATION_LIBRARY_LIMITS,
-  animationTextVariables,
+  animationFiles,
+  animationFontKey,
+  animationFonts,
+  animationWords,
   ASSET_EXTENSIONS,
   ASSET_LIMITS,
   BUILT_IN_FONTS,
@@ -55,10 +57,9 @@ import {
   parseAnimationDocument,
   oneLine,
   type AnimationDocument,
-  type AnimationLayer,
+  type FontFaceRef,
   type Asset,
   type BuiltInFontId,
-  type FontFaceRef,
   type PackageApplyParams,
   type PackageApplyResult,
   type PackageExportResult,
@@ -72,6 +73,9 @@ import {
   type PackageMedia,
   type PackagePlan,
   type PackagePlanFont,
+  withAnimationFiles,
+  withAnimationFonts,
+  withoutAnimationFiles,
 } from "@showsteward/protocol";
 import type { AnimationLibrary } from "../animations/index.js";
 import { IMPORT_CANCELLED, type AssetStore, type ByteSource } from "../assets/index.js";
@@ -80,18 +84,14 @@ import { fontInfo, type FontInfo } from "./font-info.js";
 import { createImportLine } from "./import-line.js";
 import {
   animationEntry,
-  assetsUsed,
-  faceFamily,
-  faceKey,
-  facesUsed,
   fontEntry,
+  fontFamily,
   manifestText,
   MANIFEST_ENTRY,
   measure,
   mediaEntry,
   openPackage,
   PACKAGE_REFUSALS,
-  withFaces,
   writePackage,
   type OpenedFont,
   type OpenedMedia,
@@ -159,7 +159,7 @@ export interface AnimationPackages {
   /**
    * For a command pack's Export (command-pack-files): the streamer's own animations `ids` and the files `assets`
    * names, as they go in a file. Built-in fonts stay out (every ShowSteward has them); the streamer's own font
-   * files go in. A file no longer in the media library is left out with its layers, as S-A13 does.
+   * files go in. A file no longer in the media library is left out with what uses it, as S-A13 does.
    */
   collect(ids: readonly string[], assets: readonly string[]): Promise<CollectedContents>;
   /**
@@ -293,21 +293,6 @@ export function freeName(name: string, taken: (name: string) => boolean): string
   }
 }
 
-/** The document with every layer that uses a left-out file taken away (inside groups too). */
-function withoutLayers(doc: AnimationDocument, leave: (asset: string) => boolean): AnimationDocument {
-  const keep = (layer: AnimationLayer): boolean => !("asset" in layer) || !leave(layer.asset);
-  return {
-    ...doc,
-    layers: doc.layers.filter(keep).map((layer) => (layer.type === "group" ? { ...layer, children: layer.children.filter(keep) } : layer)),
-  };
-}
-
-/** The document with its asset ids changed through `map`. */
-function withAssets(doc: AnimationDocument, map: ReadonlyMap<string, string>): AnimationDocument {
-  const swap = <L extends AnimationLayer>(layer: L): L => ("asset" in layer ? { ...layer, asset: map.get(layer.asset) ?? layer.asset } : layer);
-  return { ...doc, layers: doc.layers.map((layer) => (layer.type === "group" ? { ...layer, children: layer.children.map(swap) } : swap(layer))) };
-}
-
 function handleSource(handle: FileHandle, size: number): ByteSource {
   return {
     size,
@@ -434,7 +419,7 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
   /** S-A13's font rows: built-in fonts, then the streamer's font files, then fonts from the computer. */
   async function planFonts(doc: AnimationDocument): Promise<PackagePlanFont[]> {
     const rows = new Map<string, PackagePlanFont>();
-    for (const face of facesUsed(doc)) {
+    for (const face of animationFonts(doc)) {
       const builtInId = face.kind === "built-in" ? face.id : face.kind === "asset" ? builtInFontOfAsset(face.asset) : null;
       if (builtInId) {
         const font = builtInFont(builtInId)!;
@@ -451,7 +436,7 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
       } else if (face.kind === "asset") {
         const asset: Asset | null = await deps.assets.get(face.asset).catch(() => null);
         const usable = asset !== null && asset.kind === "font" && isPackageFontFormat(asset.format) && (await deps.assets.resolve(face.asset)) !== null;
-        rows.set(faceKey(face), {
+        rows.set(animationFontKey(face), {
           ref: face.asset,
           family: face.family,
           origin: "mine",
@@ -461,7 +446,15 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
           licence: null,
         });
       } else if (face.kind === "system") {
-        rows.set(faceKey(face), { ref: face.family, family: face.family, origin: "system", name: face.family, packable: false, bytes: 0, licence: null });
+        rows.set(animationFontKey(face), {
+          ref: face.family,
+          family: face.family,
+          origin: "system",
+          name: face.family,
+          packable: false,
+          bytes: 0,
+          licence: null,
+        });
       }
     }
     const order = { "built-in": 0, mine: 1, system: 2 } as const;
@@ -470,10 +463,9 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
 
   async function plan(id: string): Promise<PackagePlan> {
     const doc = deps.library.get(id);
-    const layers = allLayers(doc);
     const media: PackagePlan["media"] = [];
     const missing: string[] = [];
-    for (const ref of assetsUsed(doc).keys()) {
+    for (const ref of animationFiles(doc).keys()) {
       let asset: Asset;
       try {
         asset = await deps.assets.get(ref);
@@ -492,8 +484,7 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
       animation: {
         id: doc.id,
         name: doc.name,
-        layers: layers.length,
-        textLayers: layers.filter((l) => l.type === "text").length,
+        kind: doc.kind,
         hasSamples: Object.keys(doc.samples).length > 0,
         bytes: Buffer.byteLength(JSON.stringify(doc)),
       },
@@ -512,7 +503,7 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
 
   /**
    * The fonts that go in: each built-in font whose file is here, and each of the streamer's font
-   * files, once by content. `faces` says how text changes, by faceKey: a font file of theirs that is
+   * files, once by content. `faces` says how text changes, by animationFontKey: a font file of theirs that is
    * left out becomes a font from the computer; one that is a built-in font's file, a built-in face.
    */
   async function exportFonts(
@@ -540,8 +531,8 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
       const same = byHash.get(facts.sha256);
       if (same) {
         faces.set(
-          faceKey(face),
-          same.builtIn ? { kind: "built-in", id: same.ref as BuiltInFontId } : { kind: "asset", asset: same.ref, family: faceFamily(face) },
+          animationFontKey(face),
+          same.builtIn ? { kind: "built-in", id: same.ref as BuiltInFontId } : { kind: "asset", asset: same.ref, family: fontFamily(face) },
         );
         return null;
       }
@@ -550,11 +541,11 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
       packed.push({ item, file, crc: facts.crc });
       return null;
     };
-    for (const face of facesUsed(source)) {
+    for (const face of animationFonts(source)) {
       if (face.kind === "system") continue;
       const builtInId = face.kind === "built-in" ? face.id : builtInFontOfAsset(face.asset);
       if (builtInId) {
-        if (face.kind === "asset") faces.set(faceKey(face), { kind: "built-in", id: builtInId });
+        if (face.kind === "asset") faces.set(animationFontKey(face), { kind: "built-in", id: builtInId });
         if (leaveOutFonts.has(builtInId) || packed.some((p) => p.item.builtIn && p.item.ref === builtInId)) continue;
         const font = builtInFont(builtInId)!;
         const here = await builtInFontFile(builtInId);
@@ -595,7 +586,7 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
         }
       }
       if (!asset || !file || !isPackageFontFormat(asset.format)) {
-        faces.set(faceKey(face), asComputerFont);
+        faces.set(animationFontKey(face), asComputerFont);
         continue;
       }
       const { name, format } = asset;
@@ -638,7 +629,7 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
     const files = new Map<string, { item: PackageMedia; file: string; crc: number }>();
     const refOfHash = new Map<string, string>();
     const refMap = new Map<string, string>();
-    for (const [ref] of assetsUsed(source)) {
+    for (const ref of animationFiles(source).keys()) {
       if (leaveOut.has(ref)) continue;
       let asset: Asset;
       let file: string;
@@ -682,12 +673,12 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
     const fonts = await exportFonts(source, new Set(input.leaveOutFonts ?? []));
     if ("refused" in fonts) return refused(fonts.refused);
     const kept = (ref: string): boolean => files.has(ref) || refMap.has(ref);
-    const { set: _set, ...rest } = withFaces(
-      withAssets(
-        withoutLayers(source, (ref) => !kept(ref)),
+    const { set: _set, ...rest } = withAnimationFonts(
+      withAnimationFiles(
+        withoutAnimationFiles(source, (ref) => !kept(ref)),
         refMap,
       ),
-      (face) => fonts.faces.get(faceKey(face)) ?? face,
+      (face) => fonts.faces.get(animationFontKey(face)) ?? face,
     );
     const credit = { ...(madeBy ? { madeBy } : {}), licence: input.licence, ...(note ? { note } : {}) };
     const checked = parseAnimationDocument({ ...rest, name, group: "mine", credit });
@@ -857,13 +848,12 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
       const conflict = names.mine.get(lower(doc.name)) ?? null;
       const keepBothName = freeName(doc.name, (n) => names.all.has(lower(n)) || incomingNames.has(lower(n)));
       incomingNames.add(lower(keepBothName));
-      const layers = allLayers(doc);
       return {
         index,
         name: doc.name,
         durationMs: doc.durationMs,
-        layers: layers.length,
-        variables: [...new Set(layers.flatMap((l) => (l.type === "text" ? animationTextVariables(l.text) : [])))].slice(0, 64),
+        kind: doc.kind,
+        variables: animationWords(doc).variables.slice(0, 64),
         conflict,
         keepBothName,
       };
@@ -946,7 +936,7 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
   }
 
   /**
-   * Adds an opened package's fonts (S-A14 step 2) and says how its text changes, by faceKey. A
+   * Adds an opened package's fonts (S-A14 step 2) and says how its text changes, by animationFontKey. A
    * built-in font this computer has is used as it is; a font with the same bytes as one becomes
    * that built-in font; any other goes through the media library's import (the same bytes kept
    * once). Each font it adds is given to `added`, for the caller to take away again on failure.
@@ -965,7 +955,7 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
       hashes ??= await builtInFontHashes();
       const same = hashes.get(item.sha256);
       if (same) {
-        faces.set(faceKey(from), { kind: "built-in", id: same });
+        faces.set(animationFontKey(from), { kind: "built-in", id: same });
         continue;
       }
       let temp: string | null = null;
@@ -978,7 +968,7 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
         if (signal.aborted) return { refused: IMPORT_CANCELLED };
         if (!result.added) return { refused: `One of the fonts inside cannot be used. ${result.reason}` };
         if (result.asset.kind !== "font") return { refused: PACKAGE_REFUSALS.notFont };
-        faces.set(faceKey(from), { kind: "asset", asset: result.asset.id, family: item.family });
+        faces.set(animationFontKey(from), { kind: "asset", asset: result.asset.id, family: item.family });
       } catch (err) {
         if (signal.aborted) return { refused: IMPORT_CANCELLED };
         log.warn("a font from an animation file could not be added", { error: err instanceof Error ? err.message : String(err) });
@@ -1060,12 +1050,12 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
       }
     }
 
-    // The fonts, the same way; text layers point at them as this computer holds them.
+    // The fonts, the same way; the CSS brings them as this computer holds them.
     const fonts = await importFonts(s, signal, added);
     if ("refused" in fonts) return fonts;
     const toFace = (face: FontFaceRef): FontFaceRef => {
-      const to = face.kind === "system" ? undefined : fonts.faces.get(faceKey(face));
-      // A font file keeps the family its layer shows it by.
+      const to = face.kind === "system" ? undefined : fonts.faces.get(animationFontKey(face));
+      // A font file keeps the family its CSS calls it.
       return to?.kind === "asset" && face.kind === "asset" ? { ...to, family: face.family } : (to ?? face);
     };
     return { map, toFace, resaved, scaled };
@@ -1248,7 +1238,7 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
     // The animations, into Mine.
     const credit = { ...(manifest.madeBy ? { madeBy: manifest.madeBy } : {}), licence: manifest.licence, ...(manifest.note ? { note: manifest.note } : {}) };
     const made = (p: Plan): object => {
-      const { set: _set, ...rest } = withFaces(withAssets(p.doc, files.map), files.toFace);
+      const { set: _set, ...rest } = withAnimationFonts(withAnimationFiles(p.doc, files.map), files.toFace);
       return { ...rest, credit };
     };
     const added = await addAnimations(documents, params.choices, replacing, made, additions);
@@ -1335,7 +1325,7 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
       } catch {
         return { refused: "An animation one of these commands plays is no longer in your library. Choose another in that command, then try again." };
       }
-      for (const [ref] of assetsUsed(source)) {
+      for (const ref of animationFiles(source).keys()) {
         const problem = await take(ref);
         if (problem) return { refused: problem };
       }
@@ -1352,14 +1342,14 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
         fonts.push(p);
       }
       const toFace = (face: FontFaceRef): FontFaceRef => {
-        const to = packed.faces.get(faceKey(face)) ?? face;
+        const to = packed.faces.get(animationFontKey(face)) ?? face;
         const other = to.kind === "asset" ? fontRef.get(to.asset) : undefined;
         return to.kind === "asset" && other ? { ...to, asset: other } : to;
       };
-      // A file no longer in the media library is left out with its layers, as S-A13 does.
-      const { set: _set, ...rest } = withFaces(
-        withAssets(
-          withoutLayers(source, (ref) => !refOf.has(ref)),
+      // A file no longer in the media library is left out with what uses it, as S-A13 does.
+      const { set: _set, ...rest } = withAnimationFonts(
+        withAnimationFiles(
+          withoutAnimationFiles(source, (ref) => !refOf.has(ref)),
           refOf,
         ),
         toFace,
@@ -1400,7 +1390,7 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
       }
       // Each animation into Mine under a free name and id, keeping who made it.
       const made = ({ doc }: Plan): object => {
-        const { set: _set, ...rest } = withFaces(withAssets(doc, files.map), files.toFace);
+        const { set: _set, ...rest } = withAnimationFonts(withAnimationFiles(doc, files.map), files.toFace);
         const credit = doc.credit ?? (input.madeBy ? { madeBy: input.madeBy, licence: "credit" as const } : undefined);
         return { ...rest, ...(credit ? { credit } : {}) };
       };

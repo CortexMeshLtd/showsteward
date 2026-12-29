@@ -1,7 +1,8 @@
 /**
- * The Sounds widget's page in Widgets (S-O29; O-31, decision record 66): how a sound's video sits in its box, its
+ * The Sounds widget's settings in Overlay layouts (S-O29; O-31, decision record 66): how a sound's video sits in its box, its
  * frame and the line under it, with the real overlay player as the preview. "Play a video sound" plays the most
  * played video sound in the preview only, as the page in OBS would (its small alert, its picture and its sound).
+ * While the theme has HTML of its own for this widget, the preview is that instead, with a made-up sound (look-parts.tsx).
  * The sounds themselves are set on Sounds (S-56, S-57). While the theme in use has HTML of its own for the small alert, that
  * is laid over the player, as on Sounds, and the player leaves the built-in one out.
  *
@@ -26,6 +27,8 @@ import {
   withoutSmallAlert,
 } from "./sounds-widget-format.js";
 import { htmlDrawn } from "./widget-html.js";
+import { Help } from "./widget-rows.js";
+import { WidgetSplit } from "./widget-split.js";
 
 /** Where the Sounds page is (S-56). */
 const SOUNDS_ROUTE = "#sounds";
@@ -169,15 +172,15 @@ export function SoundsWidgetPage({
   widget,
   theme,
   themeName,
-  note,
+  ownHtml,
   disabled,
   save,
 }: {
   widget: PlayerWidget;
   theme: PlayerTheme;
   themeName: string;
-  /** Under the preview: which layout these settings are for. */
-  note?: ReactNode;
+  /** Its preview while its theme has HTML for it. */
+  ownHtml: ReactNode;
   disabled: boolean;
   save: (patch: Record<string, unknown>) => Promise<boolean>;
 }): ReactElement {
@@ -201,90 +204,92 @@ export function SoundsWidgetPage({
   }, [named]);
 
   return (
-    <div className="ovs-split">
-      <div className="col ovs-sounds-settings">
-        <div className="card ovs-settings">
-          <SettingRow
-            title="Fit the video"
-            text="Inside the box shows all of it; Fill the box crops the edges"
-            control={
-              <Segmented
-                label="Fit the video"
-                value={settings.fit === "fill" ? 1 : 0}
-                options={[
-                  { label: "Inside the box", disabled },
-                  { label: "Fill the box", disabled },
-                ]}
-                onChange={(i) => void save({ fit: i === 1 ? "fill" : "inside" })}
+    <WidgetSplit
+      preview={
+        ownHtml ?? (
+          <div className="col ovs-live">
+            <div className="row">
+              <h3 className="ovs-cap">Live preview</h3>
+              <Chip tone="accent">
+                <>{themeName}</>
+              </Chip>
+            </div>
+            <div className="sn-stage ovs-sounds-stage">
+              <SoundsStage state={state} play={play} label={`${themeName} preview`} />
+              {ownAlert && <SmallAlertNow html={html} place={alert.place} text={alert.text} user={SAMPLE_VIEWER} sound={named?.sound ?? SAMPLE_SOUND} />}
+            </div>
+            <div className="row">
+              <Button
+                size="sm"
+                icon="play"
+                label="Play a video sound"
+                disabled={video === null}
+                // A second press starts it again: a new play replaces the one before, as on stream.
+                onClick={() => {
+                  if (!video) return;
+                  const { name, startMs, endMs } = video.sound;
+                  setPlay(previewPlay(video, drawn, Date.now()));
+                  setNamed({ sound: `#${name}`, ms: Math.min(SOUND_ALERT_MS.max, Math.max(SOUND_ALERT_MS.min, endMs - startMs)) });
+                  toaster.show({ kind: "done", title: `#${video.sound.name} played in the preview` });
+                }}
               />
-            }
-          />
-          <SettingRow
-            toggles
-            title="Frame from your theme"
-            text="Off, the video sits on the game with no card around it"
-            control={(names) => <Switch {...names} on={settings.frame} disabled={disabled} onChange={(on) => void save({ frame: on })} />}
-          />
-          <SettingRow
-            toggles
-            title="Name under it"
-            text="The sound's name and who played it"
-            control={(names) => <Switch {...names} on={settings.caption} disabled={disabled} onChange={(on) => void save({ caption: on })} />}
-          />
-          <SettingRow title="When nothing is playing" text="Always empty and see-through on stream. In the layout editor it shows as a dashed box." />
-        </div>
-        <div className="card ovs-hint">
-          <div className="row top">
-            <Icon name="volume" size="sm" />
-            <div className="grow small">
-              <b>Your sounds</b>
-              <div className="muted">{videosLine(sounds?.sounds ?? null)}</div>
+              <span className="small muted">{video === null ? "None of your sounds is a video yet." : "The preview plays here only."}</span>
             </div>
-            <a className={buttonClass({ size: "sm" })} href={SOUNDS_ROUTE}>
-              Sounds
-            </a>
           </div>
+        )
+      }
+    >
+      <div className="card ovs-settings">
+        <SettingRow
+          title="Fit the video"
+          text={<Help uses="fit">Inside the box shows all of it; Fill the box crops the edges</Help>}
+          control={
+            <Segmented
+              label="Fit the video"
+              value={settings.fit === "fill" ? 1 : 0}
+              options={[
+                { label: "Inside the box", disabled },
+                { label: "Fill the box", disabled },
+              ]}
+              onChange={(i) => void save({ fit: i === 1 ? "fill" : "inside" })}
+            />
+          }
+        />
+        <SettingRow
+          toggles
+          title="Frame from your theme"
+          text={<Help uses="card">Off, the video sits on the game with no card around it</Help>}
+          control={(names) => <Switch {...names} on={settings.frame} disabled={disabled} onChange={(on) => void save({ frame: on })} />}
+        />
+        <SettingRow
+          toggles
+          title="Name under it"
+          text={<Help uses="caption">The sound's name and who played it</Help>}
+          control={(names) => <Switch {...names} on={settings.caption} disabled={disabled} onChange={(on) => void save({ caption: on })} />}
+        />
+        <SettingRow title="When nothing is playing" text="Always empty and see-through on stream. In the layout editor it shows as a dashed box." />
+      </div>
+      <div className="card ovs-hint">
+        <div className="row top">
+          <Icon name="volume" size="sm" />
+          <div className="grow small">
+            <b>Your sounds</b>
+            <div className="muted">{videosLine(sounds?.sounds ?? null)}</div>
+          </div>
+          <a className={buttonClass({ size: "sm" })} href={SOUNDS_ROUTE}>
+            Sounds
+          </a>
         </div>
-        <div className="card ovs-hint">
-          <div className="row top">
-            <Icon name="layers" size="sm" />
-            <div className="grow small">
-              <b>In your layouts</b>
-              <div className="muted">{layoutsLine(sounds?.layouts ?? null)}</div>
-            </div>
+      </div>
+      <div className="card ovs-hint">
+        <div className="row top">
+          <Icon name="layers" size="sm" />
+          <div className="grow small">
+            <b>In your layouts</b>
+            <div className="muted">{layoutsLine(sounds?.layouts ?? null)}</div>
           </div>
         </div>
       </div>
-      <div className="col ovs-live">
-        <div className="row">
-          <h2 className="ovs-cap">Live preview</h2>
-          <Chip tone="accent">
-            <>{themeName}</>
-          </Chip>
-        </div>
-        <div className="sn-stage ovs-sounds-stage">
-          <SoundsStage state={state} play={play} label={`${themeName} preview`} />
-          {ownAlert && <SmallAlertNow html={html} place={alert.place} text={alert.text} user={SAMPLE_VIEWER} sound={named?.sound ?? SAMPLE_SOUND} />}
-        </div>
-        <div className="row">
-          <Button
-            size="sm"
-            icon="play"
-            label="Play a video sound"
-            disabled={video === null}
-            // A second press starts it again: a new play replaces the one before, as on stream.
-            onClick={() => {
-              if (!video) return;
-              const { name, startMs, endMs } = video.sound;
-              setPlay(previewPlay(video, drawn, Date.now()));
-              setNamed({ sound: `#${name}`, ms: Math.min(SOUND_ALERT_MS.max, Math.max(SOUND_ALERT_MS.min, endMs - startMs)) });
-              toaster.show({ kind: "done", title: `#${video.sound.name} played in the preview` });
-            }}
-          />
-          <span className="small muted">{video === null ? "None of your sounds is a video yet." : "The preview plays here only."}</span>
-        </div>
-        {note}
-      </div>
-    </div>
+    </WidgetSplit>
   );
 }

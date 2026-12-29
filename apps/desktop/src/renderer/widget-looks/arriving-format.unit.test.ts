@@ -96,6 +96,11 @@ describe("HTML on its way in (S-O38, S-O52 to S-O54)", () => {
       ...["Nothing in it can run as a program", "It can't see your alerts", "It can't change when an alert plays", "Drawing it"],
     ]);
     expect([notAllowed(1, "alert"), notAllowed(2)]).toEqual(["One thing in it isn't allowed in an alert.", "Two things in it aren't allowed in a widget."]);
+    expect([notAllowed(1, "name-tag"), notAllowed(1, "replay"), notAllowed(1, "wheel")].map((words) => words.split(" allowed in ")[1])).toEqual([
+      "a name tag.",
+      "an instant replay.",
+      "a widget.",
+    ]);
     expect(standingLine(look({ type: "alert", state: "problems", errors: 1 }), undefined)).toBe("For alerts · 1 line isn't allowed in an alert");
   });
 });

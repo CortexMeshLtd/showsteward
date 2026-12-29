@@ -6,6 +6,7 @@ import {
   drawnTheme,
   isLookType,
   lookIsPlayed,
+  SAMPLE_COVER_KEY,
   themeStyle,
   type DrawnTheme,
   type LookLists,
@@ -24,6 +25,9 @@ import { createTeller } from "./teller.js";
 /** The media library's files, on the page's own server. */
 export const assetAddress = (id: string): string => `/assets/${encodeURIComponent(id)}`;
 
+/** What the Studio's previews have where there is no picture or video of the streamer's: the overlay server's own. */
+export const SAMPLE_PICTURE = `/music-art/${SAMPLE_COVER_KEY}`;
+
 /** One widget, drawn. */
 export interface Drawing {
   /** The theme it is in from now on. */
@@ -32,8 +36,10 @@ export interface Drawing {
   say(now: LookNow | null, lists?: () => LookLists): void;
   /** Plays it from `at` ms in, for one with moments of its own: a sound's small alert. */
   play(now: LookNow, times: Pick<LookPlay, "lengthMs" | "inMs" | "outMs" | "stays">, at: number): void;
-  /** A live element of the widget's, such as a video, where the theme has a place for it. Null takes it away. */
-  slot(name: string, element: HTMLElement | null): void;
+  /** Only these numbers have changed, as they do on every frame while a wheel turns. */
+  vars(vars: LookNow["vars"]): void;
+  /** An element of the widget's own, such as a video, where the HTML has this value. Null takes it away. */
+  place(name: string, element: HTMLElement | null): void;
   remove(): void;
 }
 export type Draw = (container: HTMLElement, kind: ThemeKind) => Drawing;
@@ -69,10 +75,26 @@ export const styleOf = (theme: PlayerTheme, now: Styled, asset: ((id: string) =>
 
 const NO_LISTS = (): LookLists => ({});
 
-export const drawOnPage: Draw = (container, kind) => {
-  const look = createPageLook(container, isLookType(kind) && lookIsPlayed(kind) ? { played: kind } : {});
+/** As it is a while after it came: nothing moves in or out. */
+export const STILL_CSS = "*,::before,::after{animation:none!important;transition:none!important}";
+/** The names of end credits are on show only part of the way through their roll, so that stands still where it has got to. */
+const PAUSED_CSS = "*,::before,::after{animation-play-state:paused!important;transition:none!important}";
+
+/** The emotes on the wall are each part of the way up. */
+const EMOTES_CSS = `${PAUSED_CSS}
+.emote{animation-delay:calc(var(--seconds) * -.62s)!important}
+.emote:nth-child(4n + 2){animation-delay:calc(var(--seconds) * -.3s)!important}
+.emote:nth-child(4n + 3){animation-delay:calc(var(--seconds) * -.48s)!important}
+.emote:nth-child(4n){animation-delay:calc(var(--seconds) * -.16s)!important}`;
+const STILL: Readonly<Partial<Record<ThemeKind, string>>> = { "end-credits": PAUSED_CSS, "emote-wall": EMOTES_CSS };
+
+export const drawOnPage: Draw = (container, kind) => drawing(container, kind, "");
+/** For a picture of the overlay (Overlay layouts, decision 93): the same, standing still, but for what is played moment by moment. */
+export const drawStill: Draw = (container, kind) => drawing(container, kind, STILL[kind] ?? STILL_CSS);
+
+function drawing(container: HTMLElement, kind: ThemeKind, css: string): Drawing {
+  const look = createPageLook(container, isLookType(kind) && lookIsPlayed(kind) ? { played: kind } : { css });
   const teller = createTeller();
-  const slots = new Map<string, HTMLElement>();
   let theme: PlayerTheme | null = null;
   let last: { readonly now: LookNow | null; readonly lists: () => LookLists } | null = null;
   /** What plays, and when it began by the page's clock. */
@@ -115,16 +137,8 @@ export const drawOnPage: Draw = (container, kind) => {
       run = { now, times, began: performance.now() - at };
       play();
     },
-    slot(name, element) {
-      const before = slots.get(name);
-      if (before === element) return;
-      before?.remove();
-      slots.delete(name);
-      if (!element) return;
-      element.slot = name;
-      slots.set(name, element);
-      look.element.append(element);
-    },
+    vars: (vars) => look.vars(vars),
+    place: (name, element) => look.place(name, element),
     remove: () => look.remove(),
   };
-};
+}

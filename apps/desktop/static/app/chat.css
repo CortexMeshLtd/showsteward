@@ -305,10 +305,21 @@
   background: #555;
 }
 
-.chat-people > .item {
-  width: 100%;
-  border: 0;
+/* A person's row, with their menu beside it where there is one (D-66). */
+.chat-person {
+  display: flex;
+  align-items: center;
   border-bottom: 1px solid var(--line);
+}
+
+.chat-person:last-child {
+  border-bottom: 0;
+}
+
+.chat-person > .item {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
   background: none;
   color: inherit;
   font: inherit;
@@ -316,11 +327,7 @@
   cursor: pointer;
 }
 
-.chat-people > .item:last-child {
-  border-bottom: 0;
-}
-
-.chat-people > .item:focus-visible {
+.chat-person > .item:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }

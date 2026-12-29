@@ -9,7 +9,7 @@
  */
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactElement } from "react";
 import { parseDashboardLayouts, SHOW_LIMITS, SHOW_TEMPLATES, type RulesCatalogue, type ShowEntry, type ShowPart, type ShowsState } from "@showsteward/protocol";
-import { Button, EmptyState, Icon, PageHeader, SettingRow, SkipPast, Switch, useToaster } from "@showsteward/ui";
+import { Button, Crumbs, EmptyState, Icon, PageHeader, SettingRow, SkipPast, Switch, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
@@ -21,6 +21,7 @@ import { PreshowScreen } from "../preshow/preshow-card.js";
 import { checkSummary } from "../preshow/preshow-format.js";
 import { rulesCatalogue, useRuleNames, type RuleNames } from "../rules/rule-names.js";
 import { useLeaveGuard } from "../shell/leave-guard.js";
+import { isTextBox, useKeepersLeft } from "../shell/typing.js";
 import { studioCrumbs } from "../studio/studio-routes.js";
 import { NameBox, SaveLine, UNDO_MS } from "./show-fields.js";
 import { PartScreen } from "./show-part.js";
@@ -52,7 +53,11 @@ export function ShowsScreen({ hash, connection, commands }: { hash: string; conn
     const { id } = entry.show;
     let keeper = keepers.current.get(id);
     if (!keeper) {
-      keeper = createShowKeeper(entry, { send: (rev, show) => bridge.request("shows.save", { rev, show }), changed: redraw });
+      keeper = createShowKeeper(entry, {
+        send: (rev, show) => bridge.request("shows.save", { rev, show }),
+        changed: redraw,
+        typing: () => isTextBox(document.activeElement),
+      });
       keepers.current.set(id, keeper);
     }
     return keeper;
@@ -69,6 +74,7 @@ export function ShowsScreen({ hash, connection, commands }: { hash: string; conn
   useEffect(() => {
     for (const keeper of keepers.current.values()) keeper.connected(online);
   }, [online, state]);
+  useKeepersLeft(keepers);
   useEffect(() => {
     const all = keepers.current;
     // The page goes: what was typed a moment ago is sent, not dropped.
@@ -107,6 +113,7 @@ export function ShowsScreen({ hash, connection, commands }: { hash: string; conn
   if (!state)
     return (
       <section aria-labelledby="shows-title">
+        {wanted.part && <Crumbs trail={studioCrumbs("running-order", { label: "One part" })} />}
         <Head />
         <p className="muted">{online ? "Loading…" : "Your running order shows here once ShowSteward's background service is running."}</p>
       </section>

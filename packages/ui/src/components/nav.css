@@ -16,13 +16,25 @@
   padding: 8px 0;
   gap: 4px;
   overflow-y: auto;
+  /* A short window with every icon in the bar scrolls. A scrollbar would push the icons aside. */
+  scrollbar-width: none;
+}
+
+/* Between the dashboard and the icons the streamer chose (D-62). */
+.rail > hr {
+  width: 24px;
+  flex: none;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--line-strong);
 }
 
 .rail > ul {
   display: contents;
 }
 
-.rail li {
+/* Its own lists, not one in a panel beside it (rail-panel.tsx), which is in the bar for the Tab key. */
+.rail > ul > li {
   list-style: none;
   display: contents;
 }
@@ -57,6 +69,17 @@
   background: var(--accent-soft);
 }
 
+/* Its panel, or its menu, is open. */
+.rail-item[aria-expanded="true"] {
+  background: var(--bg-4);
+  color: var(--text);
+}
+
+/* The light bar is as light as bg-4. */
+[data-theme="light"] .rail-item[aria-expanded="true"] {
+  background: var(--bg-2);
+}
+
 .rail-item[aria-disabled="true"] {
   opacity: 0.45;
   cursor: not-allowed;
@@ -65,6 +88,27 @@
 .rail-item[aria-disabled="true"]:hover {
   background: none;
   color: var(--text-3);
+}
+
+/* It wakes up by itself (D-69, D-70). */
+.rail-item.asleep {
+  opacity: 0.34;
+  cursor: default;
+}
+
+/* how many wait there */
+.rail-item > .rail-count {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: 700 10.5px / 16px var(--font);
+  text-align: center;
 }
 
 /* attention dot (an update is ready, something needs a look) */
@@ -178,7 +222,7 @@
   overflow-y: hidden;
 }
 
-.tabs > button,
+.tabs > :is(button, a),
 .tabs > [role="tablist"] > button {
   height: 38px;
   padding: 0 12px;
@@ -195,17 +239,25 @@
     border-color var(--dur-fast) var(--ease);
 }
 
-.tabs > button:hover,
+/* Tabs that are pages with addresses of their own (Music): links. */
+.tabs > a {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.tabs > :is(button, a):hover,
 .tabs > [role="tablist"] > button:hover {
   color: var(--text);
 }
 
-.tabs > button:focus-visible,
+.tabs > :is(button, a):focus-visible,
 .tabs > [role="tablist"] > button:focus-visible {
   outline-offset: -4px;
 }
 
 .tabs > button.on,
+.tabs > a[aria-current="page"],
 .tabs > button[aria-selected="true"],
 .tabs > [role="tablist"] > button[aria-selected="true"] {
   color: var(--text);

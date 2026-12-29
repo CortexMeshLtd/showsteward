@@ -1,19 +1,17 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { build, type Rolldown } from "vite";
 import { silentLogger, systemClock } from "../ports/index.js";
 import { createSettings, defineArea } from "./index.js";
 import { killArea, valueFor } from "./kill-fixture.js";
 
 /** Kill count for the crash test. The acceptance run uses SHOWSTEWARD_KILL_COUNT=1000. */
 const KILLS = Number(process.env.SHOWSTEWARD_KILL_COUNT ?? 40);
-const childScript = fileURLToPath(new URL("./kill-child.ts", import.meta.url));
-const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
-
 let dir: string;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "showsteward-settings-"));
@@ -21,6 +19,21 @@ beforeEach(async () => {
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true, maxRetries: 5 });
 });
+
+/** kill-child.ts as one plain script, made once: compiling it at each of the 40 starts was nearly all of the test's work. */
+async function childScript(): Promise<string> {
+  const built = (await build({
+    configFile: false,
+    logLevel: "error",
+    publicDir: false,
+    resolve: { conditions: ["@showsteward/source", "node", "module", "import", "default"] },
+    build: { write: false, target: "node22", minify: false, ssr: fileURLToPath(new URL("./kill-child.ts", import.meta.url)) },
+    ssr: { noExternal: true },
+  })) as Rolldown.RolldownOutput;
+  const file = join(dir, "kill-child.mjs");
+  await writeFile(file, built.output[0].code);
+  return file;
+}
 
 const area = defineArea<{ name: string; list: number[] }>({
   name: "app",
@@ -53,26 +66,27 @@ describe("settings on a real disk", () => {
   it(
     `survives being killed mid-write ${KILLS} times with no corrupt file`,
     async () => {
+      const script = await childScript();
+      const root = join(dir, "settings");
       let last = -1;
       let midWrite = 0; // kills that left a temp file behind, i.e. landed during a write
       for (let i = 0; i < KILLS; i++) {
-        const child = spawn(process.execPath, ["--conditions=@showsteward/source", "--import", "tsx", childScript, dir, String(last + 1)], {
-          cwd: repoRoot,
-          stdio: ["ignore", "pipe", "inherit"],
-        });
+        const child = spawn(process.execPath, [script, root, String(last + 1)], { stdio: ["ignore", "pipe", "inherit"] });
         const exited = once(child, "exit");
+        // Killed as soon as it says it has asked for one more save than the last one did, up to 12: mid-write, or between two.
         await new Promise<void>((resolve, reject) => {
+          let asked = 0;
           child.stdout.on("data", (chunk: Buffer) => {
-            if (chunk.toString().includes("ready")) resolve();
+            asked += chunk.toString().split("\n").length - 1;
+            if (asked > i % 12) resolve();
           });
           child.once("exit", (code) => reject(new Error(`child exited early with code ${code}`)));
         });
-        await new Promise((r) => setTimeout(r, Math.random() * 40));
         child.kill("SIGKILL");
         await exited;
-        if ((await readdir(dir)).some((f) => f.endsWith(".tmp"))) midWrite++;
+        if ((await readdir(root)).some((f) => f.endsWith(".tmp"))) midWrite++;
 
-        const reopened = createSettings({ root: dir, clock: systemClock, logger: silentLogger, areas: [killArea] });
+        const reopened = createSettings({ root, clock: systemClock, logger: silentLogger, areas: [killArea] });
         await reopened.open();
         const status = reopened.status(killArea).state;
         const value = reopened.get(killArea);
@@ -81,7 +95,7 @@ describe("settings on a real disk", () => {
         expect(value.n, `kill ${i}: went backwards`).toBeGreaterThanOrEqual(last);
         last = value.n;
       }
-      const leftovers = (await readdir(dir)).filter((f) => f.includes("corrupt") || f.endsWith(".tmp"));
+      const leftovers = (await readdir(root)).filter((f) => f.includes("corrupt") || f.endsWith(".tmp"));
       expect(leftovers).toEqual([]);
       expect(midWrite, "no kill landed during a write, so the test proved nothing").toBeGreaterThan(0);
       console.log(`kill test: ${KILLS} kills, ${midWrite} during a write, last committed value n=${last}`);

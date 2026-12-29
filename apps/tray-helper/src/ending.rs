@@ -179,16 +179,16 @@ mod tests {
 
     #[test]
     fn waits_for_the_core_to_say_saved_but_not_for_ever_and_asks_afresh_each_time() {
+        // No time at all: nothing has been said, and it does not wait for ever.
         ask(|| {});
-        assert!(!wait(Duration::from_millis(20)));
+        assert!(!wait(Duration::ZERO));
+        // The Core answers from another thread, before the wait or during it; the limit is only for a test that fails.
         ask(|| {
-            std::thread::spawn(|| {
-                std::thread::sleep(Duration::from_millis(20));
-                saved();
-            });
+            std::thread::spawn(saved);
         });
-        assert!(wait(Duration::from_secs(5)));
+        assert!(wait(Duration::from_secs(60)));
+        assert!(wait(Duration::ZERO), "it stays said");
         ask(|| {});
-        assert!(!wait(Duration::from_millis(20)));
+        assert!(!wait(Duration::ZERO));
     }
 }

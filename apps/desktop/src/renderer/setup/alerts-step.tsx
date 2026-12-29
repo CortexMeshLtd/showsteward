@@ -1,49 +1,37 @@
 /**
- * Choose your alerts (mock-up W-09): the built-in alert sets, those for one kind of
- * game at a time. The one the alerts play now is ticked,
- * which after W-08 is the theme's own. Continue gives every alert the set picked, as S-09's alert set menu
- * does (`alerts.useSet`), and asks first when that would replace an animation the streamer chose, as
- * S-A01's "Use whole set" does. Skip changes nothing: the alerts stay on, as they are. Play sends one of a
- * set's animations to OBS as a test. A set of the streamer's own (the one in use, or the one an import from
- * V1 made) is listed first, ticked while the alerts use it (UX-053).
+ * Choose your alerts (W-09): every alert as the theme just chosen has it (decision 92), each with its switch and Play, which
+ * sends it to OBS as a test. A switch works at once, as on the Alerts page. Continue and Skip change nothing more: what an
+ * alert says, how loud it is and another animation for it are in the Studio.
  */
-import { useCallback, useEffect, useId, useState, type ReactElement } from "react";
-import { ALERT_SETS, setAnimationFor, type AlertSetId, type AlertsList, type AnyAlertKey } from "@showsteward/protocol";
-import { ArtThumb, Banner, Button, Chip, Icon, useConfirm, useToaster } from "@showsteward/ui";
+import { useCallback, useEffect, useState, type ReactElement } from "react";
+import { alertSummary, builtInAnimation, type AlertRow, type AlertsList, type LookSummary, type ThemeAlert } from "@showsteward/protocol";
+import { Banner, Button, Icon, Switch, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
-import { wholeSetQuestion } from "../animations/editor/triggers/use-whole-set.js";
-import { CANNOT_LOAD_NOTE, fetchDocument } from "../animations/library-stage.js";
-import { useBridge } from "../bridge.js";
+import { artLook } from "../alert-looks/alert-looks-format.js";
+import { useAlertCatalogue } from "../alert-looks/alert-sound.js";
 import { AlertArt } from "../alerts/alert-art.js";
+import { alertLabel, groupAlerts, type AlertTypeInfoMessage } from "../alerts/alerts-format.js";
+import { useBridge, useTopic } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
-import { useThemeData } from "../overlays/own-themes-data.js";
-import { themeNameOf } from "../overlays/own-themes-format.js";
-import { builtInSet, changesFor, keptNote, moreKinds, NAMED_KINDS, playedWords, setLine } from "./alerts-format.js";
-import { ThemeGames, themesShown, useGameShown } from "../overlays/theme-games.js";
-import { AwayNote, StepFailed, stepProblem, useImportMade, useStepSave } from "./look-shared.js";
+import type { PreviewedLook } from "../overlays/look-preview.js";
+import { gameCurrencyName } from "../points/points-format.js";
+import { useThemeAlerts } from "../overlays/theme-alerts-data.js";
+import { plays } from "../overlays/theme-alerts-format.js";
+import { playedWords } from "./alerts-format.js";
+import { AwayNote, StepFailed, useStepSave } from "./look-shared.js";
 import { SetupFrame } from "./setup-frame.js";
 import type { SetupStepProps } from "./setup-step.js";
 
-const titleOf = (id: AlertSetId): string => ALERT_SETS.find((s) => s.id === id)!.title;
-
-interface AlertsNow {
-  list: AlertsList;
-  /** The name of the set of their own the alerts play, if they do. */
-  ownSet: string | null;
-  /** Every set of the streamer's own, by id and name. */
-  ownSets: readonly { id: string; name: string }[];
-}
+const NO_LOOKS: readonly LookSummary[] = [];
 
 /** The alerts as the Core has them, read again after every change to them. */
-function useAlertsNow(connection: ConnectionState | null): { now: AlertsNow | null; unread: string | null; load: () => Promise<void> } {
+function useAlertsNow(connection: ConnectionState | null): { list: AlertsList | null; unread: string | null; load: () => Promise<void> } {
   const bridge = useBridge();
-  const [now, setNow] = useState<AlertsNow | null>(null);
+  const [list, setList] = useState<AlertsList | null>(null);
   const [unread, setUnread] = useState<string | null>(null);
   const load = useCallback(async (): Promise<void> => {
     try {
-      const list = await bridge.request("alerts.list", {});
-      const own = (await bridge.request("animationSets.list", {})).sets;
-      setNow({ list, ownSet: own.find((s) => s.id === list.set)?.name ?? null, ownSets: own.map((s) => ({ id: s.id, name: s.name })) });
+      setList(await bridge.request("alerts.list", {}));
       setUnread(null);
     } catch (err) {
       setUnread(failureText(err, "change"));
@@ -59,86 +47,45 @@ function useAlertsNow(connection: ConnectionState | null): { now: AlertsNow | nu
       }),
     [bridge, load],
   );
-  return { now, unread, load };
+  return { list, unread, load };
 }
 
 export function AlertsStep({ connection, back, done, skip }: SetupStepProps): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
-  const { now, unread, load } = useAlertsNow(connection);
-  const { settings, own } = useThemeData(connection);
-  const made = useImportMade(connection);
-  const [picked, setPicked] = useState<string | null>(null);
+  const { list, unread, load } = useAlertsNow(connection);
+  const catalogue = useAlertCatalogue();
+  const looks = useTopic("alertLooks.state");
+  const html = useTopic("widgetLooks.state")?.looks ?? NO_LOOKS;
+  const theme = looks?.theme ?? null;
+  const themed = useThemeAlerts(theme?.id ?? null, connection);
+  const points = useTopic("points.state");
+  const games = useTopic("games.state");
   const [playing, setPlaying] = useState(false);
-  const [confirm, question] = useConfirm();
   const save = useStepSave();
-  // A set of the streamer's own: the one the alerts use, or else the one V1's import made, if it is still there.
-  const ownCard: { id: string; name: string; fromV1: boolean } | null = !now
-    ? null
-    : now.ownSet && now.list.set
-      ? { id: now.list.set, name: now.ownSet, fromV1: made?.set?.id === now.list.set }
-      : made?.set && now.ownSets.some((o) => o.id === made.set?.id)
-        ? { id: made.set.id, name: now.ownSets.find((o) => o.id === made.set?.id)?.name ?? made.set.name, fromV1: true }
-        : null;
-  const current = now && (builtInSet(now.list.set) ?? (ownCard && now.list.set === ownCard.id ? ownCard.id : null));
-  const set = picked ?? current;
-  const [games, setGames] = useGameShown(set);
-  const shown = themesShown(games);
-  const builtIn = builtInSet(set);
-  /** The one picked, when it is among another kind's. */
-  const unseen = builtIn && !shown.includes(builtIn) ? titleOf(builtIn) : null;
-  // The card says it: no banner as well.
-  const kept = now && !(ownCard && now.list.set === ownCard.id) ? keptNote(now.list, now.ownSet) : null;
-  // The theme's own set, which a theme of the streamer's own names too.
-  const ownTheme = own?.find((t) => t.id === settings?.theme);
-  const themeName = settings && themeNameOf(settings.theme, own ?? []);
-  const themeSet = settings && builtInSet(ownTheme ? ownTheme.alertSet : settings.theme);
+  const away = connection !== "connected";
 
   const go = (): void =>
     void save.run(async () => {
-      if (set !== null && set !== current && ownCard && set === ownCard.id) {
-        try {
-          await bridge.request("alerts.useSet", { set });
-        } catch (err) {
-          return stepProblem("Your alerts were not changed", `use the ${ownCard.name} set`, err);
-        }
-      } else if (set !== null && set !== current) {
-        const title = titleOf(set as AlertSetId);
-        try {
-          const { changes, chosen } = changesFor(await bridge.request("alerts.list", {}), set as AlertSetId);
-          if (chosen && !(await confirm(wholeSetQuestion(title, changes)))) return null;
-          const { skipped } = await bridge.request("alerts.useSet", { set });
-          if (skipped.length > 0)
-            toaster.show({
-              kind: "warning",
-              title: skipped.length === 1 ? "1 alert was left as it was" : `${skipped.length} alerts were left as they were`,
-              text: skipped[0]?.reason ?? "",
-            });
-        } catch (err) {
-          return stepProblem("Your alerts were not changed", `use the ${title} set`, err);
-        }
-      }
       await done();
       return null;
     });
 
-  const play = async (id: AlertSetId, alert: { key: AnyAlertKey; label: string }): Promise<void> => {
+  const play = async (row: AlertRow, label: string): Promise<void> => {
     if (playing) return;
     setPlaying(true);
     try {
-      const animation = setAnimationFor(id, alert.key);
-      const document = animation && (await fetchDocument(bridge, { id: animation.id, builtIn: true, updatedAt: null }));
-      if (!document) toaster.show({ kind: "problem", title: "Nothing played", text: CANNOT_LOAD_NOTE });
+      // With no overlay open nothing is sent, so what is said not to have played doesn't come up later.
+      const { played, message, noPage = false } = await bridge.request("alerts.test", { id: row.id, onlyIfOpen: true });
+      if (played.length === 0 && !noPage) toaster.show({ kind: "problem", title: "Nothing played", text: message });
       else {
-        const { pages } = await bridge.request("animations.test", { document });
-        // Sent: another can be played while OBS is read.
+        // Answered: another can be played while OBS is read. Asked afresh, as it may have opened, or the source been added, a moment ago.
         setPlaying(false);
-        // Asked afresh: OBS may have opened, or the source been added, a moment ago.
         const [obs, check] = await Promise.all([
           bridge.request("obs.getState", {}).catch(() => null),
           bridge.request("obs.checkSources", {}).catch(() => null),
         ]);
-        toaster.show(playedWords(titleOf(id), alert.label, pages, obs, check));
+        toaster.show(playedWords(label, !noPage, obs, check));
       }
     } catch (err) {
       toaster.show({ kind: "problem", title: "Nothing played", text: failureText(err, "change") });
@@ -147,29 +94,15 @@ export function AlertsStep({ connection, back, done, skip }: SetupStepProps): Re
     }
   };
 
-  if (save.problem)
-    return (
-      <>
-        <StepFailed step="alerts" problem={save.problem} onRetry={go} onSkip={skip} onBack={() => save.setProblem(null)} />
-        {question}
-      </>
-    );
-  const themes = current !== null && current === themeSet;
-  const ownOn = ownCard !== null && set === ownCard.id;
+  if (save.problem) return <StepFailed step="alerts" problem={save.problem} onRetry={go} onSkip={skip} onBack={() => save.setProblem(null)} />;
   return (
     <SetupFrame
       step="alerts"
       heading="Choose your alerts"
-      lead={
-        ownOn && ownCard.fromV1
-          ? `Each set is finished animations with sound. ${ownCard.name}, made from your V1 alerts, is ticked; pick another if you like it better. Press play to see one of the others in OBS.`
-          : themes
-            ? "Each set is finished animations with sound. The one made for your theme is ticked; pick another if you like it better. Press play to see one in OBS."
-            : "Each set is finished animations with sound. Press play to see one in OBS."
-      }
+      lead={`They look and sound as ${theme?.name ?? "your theme"} has them. Switch off any you don't want, and press play to see one in OBS.`}
       onBack={back}
       onSkip={() => void skip()}
-      primary={<Button label="Continue" variant="primary" busy={save.busy} disabled={connection !== "connected" || now === null} onClick={go} />}
+      primary={<Button label="Continue" variant="primary" busy={save.busy} disabled={away || list === null} onClick={go} />}
     >
       {unread && connection === "connected" && (
         <Banner
@@ -180,116 +113,94 @@ export function AlertsStep({ connection, back, done, skip }: SetupStepProps): Re
           actions={<Button label="Try again" size="sm" onClick={() => void load()} />}
         />
       )}
-      {kept && <Banner title={kept.title} text={kept.text} asWritten />}
-      <ThemeGames value={games} onChange={setGames} />
-      <div className="grid setup-sets" role="group" aria-label="Alert sets">
-        {ownCard && (
-          <OwnSetCard
-            name={ownCard.name}
-            line={ownCard.fromV1 ? "Yours, from V1: each alert with the closest of ShowSteward's animations and sounds." : "Yours: a set you made."}
-            chip={ownCard.fromV1 ? (made?.chip ?? "From V1") : "Yours"}
-            on={set === ownCard.id}
-            onPick={() => setPicked(ownCard.id)}
-          />
-        )}
-        {ALERT_SETS.filter((s) => shown.includes(s.id)).map((s) => (
-          <SetCard
-            key={s.id}
-            id={s.id}
-            chip={themeSet === s.id ? `Matches ${themeName ?? s.name}` : `For ${s.name}`}
-            matches={themeSet === s.id}
-            on={set === s.id}
-            onPick={() => setPicked(s.id)}
-            onPlay={(alert) => void play(s.id, alert)}
-          />
-        ))}
-      </div>
-      <p className="small dim">
-        {unseen && `${unseen} is the one picked. `}Any single alert can be swapped or edited later in Studio → Stream → Alerts.{" "}
-        {kept || (ownCard && current === ownCard.id)
-          ? "Skip this and your alerts stay as they are."
-          : current === null || themes
-            ? "Skip this and your alerts are on, in the set that matches your theme."
-            : `Skip this and your alerts stay in the ${titleOf(current as AlertSetId)} set.`}
-      </p>
+      {groupAlerts(list?.alerts ?? []).map((group) => (
+        <section key={group.id} className="alerts-group" aria-labelledby={`setup-alerts-${group.id}`}>
+          <h2 id={`setup-alerts-${group.id}`}>{group.label}</h2>
+          <ul className="panel alerts-rows">
+            {group.rows.map((row) => (
+              <StepRow
+                key={row.id}
+                row={row}
+                info={catalogue?.types.find((t) => t.key === row.type)}
+                themed={themed.alerts?.find((a) => a.alert === row.id && a.variation === null)}
+                look={artLook(
+                  html,
+                  looks?.alerts.find((a) => a.id === row.id),
+                )}
+                currency={row.type === "big-heist" ? gameCurrencyName(points, games, "heist") : row.currency}
+                away={away}
+                onPlay={(label) => void play(row, label)}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
+      <p className="small dim">What each one says, how loud it is and another animation for it are in the Studio, in Alerts and in Themes.</p>
       <AwayNote connection={connection} />
-      {question}
     </SetupFrame>
   );
 }
 
-/** A set of the streamer's own: picked like the others, without play buttons (its animations are theirs to try in Studio). */
-function OwnSetCard({ name, line, chip, on, onPick }: { name: string; line: string; chip: string; on: boolean; onPick: () => void }): ReactElement {
-  const ids = useId();
-  return (
-    <div className={on ? "card pick on setup-set" : "card pick setup-set"}>
-      <div className="row">
-        <ArtThumb icon="sparkle" tone="d" width={44} className="setup-set-art" />
-        <div className="grow">
-          <button type="button" className="setup-set-pick" aria-pressed={on} aria-describedby={`${ids}-line ${ids}-chip`} onClick={onPick}>
-            {name}
-          </button>
-          <div className="muted small" id={`${ids}-line`}>
-            {line}
-          </div>
-        </div>
-        <span id={`${ids}-chip`}>
-          <Chip tone="info">{chip}</Chip>
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function SetCard({
-  id,
-  chip,
-  matches,
-  on,
-  onPick,
+function StepRow({
+  row,
+  info,
+  themed,
+  look,
+  currency,
+  away,
   onPlay,
 }: {
-  id: AlertSetId;
-  chip: string;
-  matches: boolean;
-  on: boolean;
-  onPick: () => void;
-  onPlay: (alert: { key: AnyAlertKey; label: string }) => void;
+  row: AlertRow;
+  info: AlertTypeInfoMessage | undefined;
+  themed: ThemeAlert | undefined;
+  look: PreviewedLook;
+  /** What its "Only from" is in, for money and points. */
+  currency: string | undefined;
+  away: boolean;
+  onPlay: (label: string) => void;
 }): ReactElement {
-  const ids = useId();
-  const title = titleOf(id);
-  const follow = setAnimationFor(id, "follow");
+  const bridge = useBridge();
+  const toaster = useToaster();
+  const [on, setOn] = useState(row.enabled);
+  useEffect(() => setOn(row.enabled), [row.enabled]);
+  const label = alertLabel(row, info);
+  const animation = themed && plays(themed);
+  const turn = async (next: boolean): Promise<void> => {
+    setOn(next);
+    try {
+      await bridge.request("alerts.setEnabled", { id: row.id, enabled: next });
+    } catch (err) {
+      setOn(!next);
+      toaster.show({
+        kind: "problem",
+        title: next ? `Could not switch the ${label} alert on` : `Could not switch the ${label} alert off`,
+        text: failureText(err, "change"),
+      });
+    }
+  };
   return (
-    <div className={on ? "card pick on setup-set" : "card pick setup-set"}>
-      {follow && <AlertArt animation={{ id: follow.id, set: id, forAlert: "follow" }} alert="follow" icon="heart" width="wide" className="setup-set-alert" />}
-      <div className="row">
-        <div className="grow">
-          {/* The button covers the whole card (setup-look.css); the play buttons sit over it. */}
-          <button type="button" className="setup-set-pick" aria-pressed={on} aria-describedby={`${ids}-line ${ids}-chip`} onClick={onPick}>
-            {title}
-          </button>
-          <div className="muted small" id={`${ids}-line`}>
-            {setLine(id)}
-          </div>
-        </div>
-        <span id={`${ids}-chip`}>
-          <Chip tone={matches ? "accent" : undefined}>
-            <>{chip}</>
-          </Chip>
-        </span>
-        <button type="button" className="btn icon sm" aria-label={`Play a preview of ${title}`} title="Play a preview" onClick={() => onPlay(NAMED_KINDS[0]!)}>
-          <Icon name="play" size="sm" />
-        </button>
-      </div>
-      <div className="row wrap setup-kinds">
-        {NAMED_KINDS.map((kind) => (
-          <button key={kind.key} type="button" className="chip setup-kind" aria-label={`Play ${title}: ${kind.label}`} onClick={() => onPlay(kind)}>
-            <Icon name="play" size="sm" />
-            {kind.label}
-          </button>
-        ))}
-        <span className="chip">and {moreKinds(id)} more</span>
-      </div>
-    </div>
+    <li className={on ? "alerts-row" : "alerts-row off"} data-alert={row.id}>
+      <AlertArt
+        animation={animation === undefined ? null : { id: animation, set: builtInAnimation(animation)?.set ?? null, forAlert: row.type }}
+        alert={row.type}
+        look={look}
+        icon={info?.icon ?? "film"}
+      />
+      <span className="grow">
+        <b>{label}</b>
+        <small>{info && alertSummary(info, row.onlyFor, currency)}</small>
+      </span>
+      <button
+        type="button"
+        className="btn icon sm"
+        aria-label={`Play the ${label} alert in OBS`}
+        title={on ? "Play it in OBS" : "Switch it on to play it"}
+        disabled={away || !on}
+        onClick={() => onPlay(label)}
+      >
+        <Icon name="play" size="sm" />
+      </button>
+      <Switch label={`${label} alert on`} on={on} disabled={away} onChange={(next) => void turn(next)} />
+    </li>
   );
 }

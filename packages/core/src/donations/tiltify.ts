@@ -120,7 +120,6 @@ export interface Tiltify extends DonationAdapter<"tiltify"> {
   readonly handlers: Pick<AppMethodHandlers, "donations.tiltifySignIn" | "donations.tiltifyCancel" | "donations.tiltifyCampaign">;
   /** The campaign's total, while one is followed: a goal bar can follow it. */
   campaign(): DonationCampaign | null;
-  subscribe(listener: () => void): () => void;
 }
 
 /** Reading the pages of new donations, which can take more than one round. Only what has been handed on counts as read. */
@@ -155,7 +154,6 @@ export function createTiltify(deps: TiltifyDeps): Tiltify {
           apiBase,
           relay,
         });
-  const listeners = new Set<() => void>();
 
   let sink: DonationSink | null = null;
   let running = false;
@@ -190,7 +188,6 @@ export function createTiltify(deps: TiltifyDeps): Tiltify {
   }
   function changed(): void {
     sink?.changed();
-    for (const listener of [...listeners]) listener();
   }
 
   /** A question, unless something has changed by the time it is answered. */
@@ -637,9 +634,5 @@ export function createTiltify(deps: TiltifyDeps): Tiltify {
       "donations.tiltifyCampaign": choose,
     },
     campaign,
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
   };
 }

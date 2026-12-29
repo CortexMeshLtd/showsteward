@@ -37,7 +37,7 @@ const boxOf = (el: Element): Box => {
 };
 
 /**
- * Keeps the panel over `place` while `on`: it follows as the page scrolls, resizes, folds its sidebar
+ * Keeps the panel over `place` while `on`: it follows as the page scrolls, resizes
  * or has something in front of it. Looked at every frame, told only when it changes. When the page
  * goes, the panel comes off it and plays on. Returns whether it can be seen now.
  */

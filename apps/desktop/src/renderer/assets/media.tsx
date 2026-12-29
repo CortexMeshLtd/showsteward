@@ -161,12 +161,24 @@ export function useAssetFont(id: string | null): string | null {
 }
 
 /** Words written in a font file of the media library (S-A03's Fonts tab), in the window's own font until it has loaded. */
-export function FontSample({ asset, text, className }: { asset: Pick<Asset, "id" | "name">; text: string; className?: string }): ReactElement {
+export function FontSample({
+  asset,
+  text,
+  className,
+  picture = false,
+}: {
+  asset: Pick<Asset, "id" | "name">;
+  text: string;
+  className?: string;
+  /** Beside the font's name: its letters are only looked at. */
+  picture?: boolean;
+}): ReactElement {
   const family = useAssetFont(asset.id);
   const italic = /italic/i.test(asset.name);
   return (
     <span
       className={["md-font-sample", className, family ? "is-loaded" : null].filter(Boolean).join(" ")}
+      aria-hidden={picture || undefined}
       style={family ? { fontFamily: family, fontStyle: italic ? "italic" : undefined } : undefined}
     >
       {text}
@@ -182,7 +194,7 @@ export function AssetThumb({ asset, className, square }: { asset: Asset; classNa
   const length = asset.kind === "video" || asset.kind === "animated-image" ? lengthWords(asset.durationMs) : null;
   const cls = ["thumb", "checker", "as-thumb", square && "as-thumb-square", className].filter(Boolean).join(" ");
   let inner: ReactNode;
-  if (asset.kind === "font") inner = <FontSample asset={asset} text="Aa" className="md-font-thumb" />;
+  if (asset.kind === "font") inner = <FontSample asset={asset} text="Aa" className="md-font-thumb" picture />;
   else if (broken || asset.kind === "sound")
     inner = <Icon name={asset.kind === "sound" ? "volume" : asset.kind === "video" ? "video" : "image"} size="lg" className="as-thumb-icon" />;
   else if (asset.kind === "video")

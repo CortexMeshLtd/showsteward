@@ -9,7 +9,7 @@
  */
 import { z } from "zod";
 import { lookIdSchema, ownThemeIdSchema, playerWidgetIdSchema, variationNumberSchema } from "./overlay-player.js";
-import { isLookType, LOOK_LIMITS, LOOK_TYPES, type LookType } from "./widget-look-rules.js";
+import { isLookType, LOOK_LIMITS, LOOK_TYPES, LOOKS_ON_STAGES, type LookType } from "./widget-look-rules.js";
 
 /** A rule's id (rules.ts), which has no "/" in it. */
 const alertId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "must be an alert's id");
@@ -17,7 +17,11 @@ const alertId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "must be an alert's id
 /** Where in a theme. `type` "alert" is every alert. */
 export const lookPlaceSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("type"), type: z.enum(LOOK_TYPES) }),
-  z.object({ kind: z.literal("widget"), type: z.enum(LOOK_TYPES).exclude(["alert", "sound-alert"]), widget: playerWidgetIdSchema }),
+  z.object({
+    kind: z.literal("widget"),
+    type: z.enum(LOOK_TYPES).exclude(Object.keys(LOOKS_ON_STAGES) as (keyof typeof LOOKS_ON_STAGES)[]),
+    widget: playerWidgetIdSchema,
+  }),
   /** `variation`: its own number, never its place in the list; null for the alert itself. */
   z.object({ kind: z.literal("alert"), alert: alertId, variation: variationNumberSchema.nullable() }),
 ]);
@@ -32,7 +36,7 @@ export type ThemeLooks = z.output<typeof themeLooksSchema>;
 
 const few = (ones: object): boolean => Object.keys(ones).length <= LOOK_LIMITS.looks;
 /** "<alert>", or "<alert>/<variation's number>". */
-const alertOne = z.string().regex(/^[A-Za-z0-9_-]{1,64}(?:\/[1-9][0-9]{0,4})?$/, "must be an alert, or one of its variations");
+const alertOne = z.string().regex(/^[A-Za-z0-9_-]{1,64}(?:\/[1-9][0-9]{0,4})?$/, "must be an alert, or one of its sizes");
 /** Those for one widget, by its id, and for one alert or variation. One whose widget or alert has gone counts for nothing. */
 export const themeOnesSchema = z.object({
   widgets: z.record(playerWidgetIdSchema, lookIdSchema).refine(few, "has too many").default({}),

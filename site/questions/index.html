@@ -110,13 +110,13 @@
       <p>StreamElements, Streamer.bot and Streamlabs can't be imported. None of them offers a way to export these settings that ShowSteward could use.</p>
 
         <h2 id="backups">Can I go back to an earlier set-up, or move mine to another computer?</h2>
-      <p>Yes. ShowSteward backs up your settings by itself as they change: for each part, the 10 newest and one from each of the last 7 days. The backups are stored locally on your computer, and we have no access to them. In the Studio, under App, General, pick one to see what restoring it would change. Restoring asks first, backs up what is there now, and can be undone.</p>
-      <p>Automatic backups live on the same computer, so they can't help if it is lost or replaced. For that, switch on <b>Scheduled backups</b> in General and pick a folder: another drive, a USB drive, or your OneDrive, Dropbox or Google Drive folder, whose own app copies it to the cloud. ShowSteward makes one whole backup after each stream, every day or every week, with everything except your sign-ins, and keeps the newest ones it made (10 unless you choose). It goes only where you put it, and we have no access to it. You can lock backups with a password; if you forget it, nobody can open them, us included.</p>
-      <p>To get going again on a new computer, choose <b>Restore a backup</b> on ShowSteward's first screen, or <b>Restore a whole backup</b> in General. It checks the whole file and says once that it replaces everything in ShowSteward. ShowSteward saves a whole backup of what is there first, so you can undo it, then starts again with your backup in place and walks you through getting back on air: signing in again, Twitch first, and checking your scenes and overlay sources in OBS, putting back any that are missing.</p>
-      <p>To move to another computer, <b>Import and export</b> saves the parts you tick, from the profile you choose, as one set-up file, with the pictures, sounds, videos and fonts of your own that they use if you want them. Your sign-ins, passwords and keys never go in it. Importing the file backs up everything first and adds it as a new <a href="#profiles">profile</a>, leaving the one in use as it is; the settings every profile shares come in only if you tick them.</p>
+      <p>Yes. ShowSteward backs up your settings by itself as they change: for each part, the 10 newest and one from each of the last 7 days. The backups are stored locally on your computer, and we have no access to them. In the Studio, under App, Backups and moving, pick one to see what restoring it would change. Restoring asks first, backs up what is there now, and can be undone.</p>
+      <p>Automatic backups live on the same computer, so they can't help if it is lost or replaced. For that, switch on <b>A whole copy to a folder</b> on the same page and pick a folder: another drive, a USB drive, or your OneDrive, Dropbox or Google Drive folder, whose own app copies it to the cloud. ShowSteward makes one whole backup after each stream, every day or every week, with everything except your sign-ins, and keeps the newest ones it made (10 unless you choose). It goes only where you put it, and we have no access to it. You can lock backups with a password; if you forget it, nobody can open them, us included.</p>
+      <p>To get going again on a new computer, choose <b>Restore a backup</b> on ShowSteward's first screen, or <b>Restore a whole backup</b> in Backups and moving. It checks the whole file and says once that it replaces everything in ShowSteward. ShowSteward saves a whole backup of what is there first, so you can undo it, then starts again with your backup in place and walks you through getting back on air: signing in again, Twitch first, and checking your scenes and overlay sources in OBS, putting back any that are missing.</p>
+      <p>To move to another computer, <b>Save your set-up to a file</b>, on that page too, saves the parts you tick, from the profile you choose, as one set-up file, with the pictures, sounds, videos and fonts of your own that they use if you want them. Your sign-ins, passwords and keys never go in it. Importing the file backs up everything first and adds it as a new <a href="#profiles">profile</a>, leaving the one in use as it is; the settings every profile shares come in only if you tick them.</p>
 
         <h2 id="profiles">Can I keep a different set-up for each kind of stream?</h2>
-      <p>Yes, with profiles, in the Studio under App, General. A profile is a whole set-up: alerts, commands, overlays, layouts, game layouts and hotkeys. <b>New profile</b> copies the one in use and switches to the copy, so you can change it for a charity weekend and switch back afterwards. Your Twitch sign-in and other connections, your music and media libraries, your viewers, points and quotes, chat filters and backups are the same in every profile.</p>
+      <p>Yes, with profiles, in the Studio under App, Backups and moving. A profile is a whole set-up: alerts, commands, overlays, layouts, game layouts and hotkeys. <b>New profile</b> copies the one in use and switches to the copy, so you can change it for a charity weekend and switch back afterwards. Your Twitch sign-in and other connections, your music and media libraries, your viewers, points and quotes, chat filters and backups are the same in every profile.</p>
       <p>Switching backs up the set-up in use first. While you are live, or a running order, giveaway or heist is going, it asks before it switches and names what stops; during a rehearsal it waits until the rehearsal ends. Profiles stay on your computer, and go in your scheduled backups.</p>
 
         <h2 id="music">Can I play music on stream? What about copyright and DMCA?</h2>
@@ -139,7 +139,7 @@
       <p>It then adds its sources to your scene, where you can see and move them like any other. ShowSteward is made for OBS Studio: it cannot set up Streamlabs Desktop, Meld or XSplit for you. For the music, the Studio's OBS page has the address to copy into a browser source there by hand.</p>
 
         <h2 id="mac">Does it work on a Mac?</h2>
-      <p>Yes. ShowSteward is made for Windows and Mac. On a Mac it needs macOS 13 Ventura or later, and runs on both Apple Silicon and Intel. Your Twitch sign-in is stored locally, in the Mac's Keychain, and we have no access to it.</p>
+      <p>It will, once it has been tried on real Macs. It will need macOS 13 Ventura or later, on Apple Silicon or Intel. Your Twitch sign-in will be stored locally, in the Mac's Keychain, and we have no access to it.</p>
 
         <h2 id="decks">Does it work with a Stream Deck or a Loupedeck?</h2>
       <p>Yes. ShowSteward has its own plugins for both, and they connect by themselves when ShowSteward is running on the same computer, with nothing to paste. Each deck action, from Pause alerts to Next part, is there to put on a key.</p>
@@ -177,18 +177,18 @@
       <p>The <a href="../privacy/">privacy policy</a> has the full list and what stays on your computer.</p>
 
         <h2 id="own-files">Can I use my own pictures, sounds and fonts?</h2>
-      <p>Yes. Add pictures, animated images, videos, sounds and fonts to the Animation Studio's Assets, then use them in your own animations, alerts and commands. Files OBS cannot play well, such as MOV videos and FLAC sounds, are converted as they come in, and videos can wait until your stream has ended.</p>
-      <p>A picture and a font can also go into an <a href="../obs/#themes">overlay theme of your own</a>.</p>
+      <p>Yes. Add pictures, animated images, videos, sounds and fonts to <b>Your files</b>, in the Studio under Look, Themes, then use them in your own animations, alerts and commands. Files OBS cannot play well, such as MOV videos and FLAC sounds, are converted as they come in, and videos can wait until your stream has ended.</p>
+      <p>A picture and a font can also go into an <a href="../obs/#themes">theme of your own</a>.</p>
 
         <h2 id="themes">Can I design my own overlay?</h2>
-      <p>Yes. Make a copy of one of the four themes, or start from scratch, then style each part of the overlay on its own: alerts, chat, the now-playing card, widgets and name tags, each with its own colours, font, corners, border, shadow and background. A theme can have a background picture and a font of your own, and you can export it as a web page to share, or to use on another computer. <a href="../obs/#themes">Overlay themes</a> has the detail.</p>
+      <p>Yes. Make a copy of one of the 14 themes, or start from nothing, then style each part of the overlay on its own: alerts, chat, the now-playing card, widgets and name tags, each with its own colours, font, corners, border, shadow and background. A theme can have a background picture and a font of your own, and you can export it as a web page to share, or to use on another computer. <a href="../obs/#themes">Themes</a> has the detail.</p>
       <p>If you know HTML and CSS, a theme of your own can have its own for every widget, for your alerts and for the small alert a sound plays with. You see it beside the code as you type, and it is checked before it can go on stream. It can't hold scripts or load anything from the internet, and if it fails or slows your stream, the built-in one takes its place. HTML in a theme someone sends you is checked too, and drawn for you to look at before you add it.</p>
 
         <h2 id="code">Is ShowSteward open source?</h2>
       <p>Its code is public <a href="https://github.com/CortexMeshLtd/showsteward" rel="noopener">on GitHub</a>, for anyone to read, build and change for their own use. It is source-available rather than open source: the licence does not allow sharing copies or putting it out under another name. The <a href="../licence/">licence page</a> puts it in plain words.</p>
 
         <h2 id="when">When is it out?</h2>
-      <p>There is no date yet. Downloads will be on the <a href="../download/">download page</a>, and each version's notes on <a href="../whats-new/">What's new</a>.</p>
+      <p>There is no date yet. When it is ready, it will be a free download from the <a href="../download/">download page</a>, and each version's notes will be on <a href="../whats-new/">What's new</a>.</p>
       </div>
     </div>
   </main>
@@ -221,6 +221,7 @@
           <ul role="list">
             <li><a href="../questions/" aria-current="page">Questions</a></li>
             <li><a href="../guides/">Guides</a></li>
+            <li><a href="https://www.youtube.com/@ShowSteward" rel="noopener">YouTube channel</a></li>
             <li><a href="../report/">Report a problem</a></li>
             <li><a href="../whats-new/">What's new</a></li>
           </ul>

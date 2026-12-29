@@ -28,16 +28,16 @@ interface Box {
   height: number;
 }
 
-/** Those of the looks that are widgets of their own: alerts are drawn by the Alerts element. */
-const { alert: _alert, "sound-alert": _sound, ...LOOK_WIDGETS } = NEW_LOOK_WIDGETS;
+/** Those of the looks that are widgets of their own: alerts, name tags and replays are drawn by the stages. */
+const { alert: _alert, "sound-alert": _sound, "name-tag": _tag, replay: _replay, ...LOOK_WIDGETS } = NEW_LOOK_WIDGETS;
 
 /** What "Add widget" puts on the canvas: its size and first settings (a goal bar needs a target). */
 export const NEW_WIDGETS: Readonly<Record<AddableWidgetType, { width: number; height: number; props: Record<string, unknown> }>> = {
   // The Alerts element, for a layout that has none. Covers the whole canvas.
   "animation-stage": { width: 1920, height: 1080, props: { lane: "alerts" } },
-  image: { width: 360, height: 360, props: {} },
   // From here on, the boxes keep room around the card for its glow. Every kind that can have a look of its own.
   ...LOOK_WIDGETS,
+  image: { width: 360, height: 360, props: {} },
   // Covers the whole canvas (newWidgetBox).
   "emote-wall": { width: 1920, height: 1080, props: {} },
   chat: { width: 576, height: 454, props: {} },

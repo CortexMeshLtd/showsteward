@@ -183,7 +183,6 @@ export type WarningVoice = z.output<typeof warningVoiceSchema>;
 
 /** The last voice said; null when none has been yet. A window plays one only once, and only while it is fresh. */
 export const warningVoiceStateSchema = z.object({ voice: warningVoiceSchema.nullable() });
-export type WarningVoiceState = z.output<typeof warningVoiceStateSchema>;
 /** A voice older than this is never played: it was about then. */
 export const WARNING_VOICE_FRESH_MS = 15_000;
 

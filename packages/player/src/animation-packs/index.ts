@@ -1,43 +1,22 @@
 /**
- * Built-in animations, as data (architecture section 5; decision record 15's groups). Every
- * built-in is made only from shapes, text, ShowSteward's own particle presets and its built-in
- * fonts, so no third-party file ships with it. Their ids, names, lengths, words and sounds are the
- * protocol's catalogue (BUILT_IN_ANIMATIONS), in the same order.
+ * The built-in animations (decision 92; decision record 15's groups): the alerts of every theme (alerts.ts), and the base
+ * ones, each a file of HTML and CSS in the folder of its group. Their ids, names, lengths, words and sounds are the protocol's
+ * catalogue (BUILT_IN_ANIMATIONS), in the same order. No third-party picture, video or sound is in any of them.
  */
-import { OVERLAY_THEME_IDS, type AnimationDocument, type OverlayThemeId } from "@showsteward/protocol";
+import { OVERLAY_THEME_IDS, type AnimationDocument } from "@showsteward/protocol";
 import { createAnimationLibrary, type AnimationLibrary } from "../animation/library.js";
-import { celebrationAnimations } from "./celebrations.js";
-import { cleanAnimations } from "./clean.js";
-import { commandAnimations } from "./commands.js";
-import { cosyAnimations } from "./cosy.js";
-import { marqueeAnimations, marqueeCatchUp, marqueeVariations } from "./marquee.js";
-import { neonAnimations } from "./neon.js";
-import { textAndTransitionAnimations } from "./text-and-transitions.js";
-import { themeSet, type SetDocuments } from "./theme-set.js";
+import { alertDocuments } from "./alerts.js";
+import { baseDocuments } from "./base.js";
+import { CELEBRATIONS } from "./celebrations/index.js";
+import { COMMAND_REACTIONS } from "./command-reactions/index.js";
+import { TEXT_AND_TRANSITIONS } from "./text-and-transitions/index.js";
 
-export { marqueeAnimations, MARQUEE_EVENTS, MARQUEE_LOOK } from "./marquee.js";
 export { templateDocument, videoTemplateLength, type TemplateOptions } from "./templates.js";
-
-/** The sets with cards and particles of their own; any other theme's is made from its facts. */
-const SETS: Partial<Record<OverlayThemeId, () => SetDocuments>> = {
-  marquee: () => ({ own: [...marqueeAnimations(), marqueeCatchUp()], variations: marqueeVariations() }),
-  clean: cleanAnimations,
-  neon: neonAnimations,
-  cosy: cosyAnimations,
-};
 
 let all: readonly AnimationDocument[] | null = null;
 /** Every built-in animation document, in the catalogue's order (made on first use, then kept). */
 export function builtInAnimations(): readonly AnimationDocument[] {
-  if (!all) {
-    const sets = OVERLAY_THEME_IDS.map((id) => SETS[id]?.() ?? themeSet(id));
-    all = [
-      ...sets.flatMap(({ own, variations }) => [...own, ...variations]),
-      ...celebrationAnimations(),
-      ...commandAnimations(),
-      ...textAndTransitionAnimations(),
-    ];
-  }
+  all ??= [...OVERLAY_THEME_IDS.flatMap(alertDocuments), ...[CELEBRATIONS, COMMAND_REACTIONS, TEXT_AND_TRANSITIONS].flatMap(baseDocuments)];
   return all;
 }
 

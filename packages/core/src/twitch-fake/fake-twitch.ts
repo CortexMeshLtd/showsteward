@@ -259,27 +259,33 @@ export const endingEarly =
   (run, ms) =>
     schedule(run, Math.max(1, ms - 1));
 
-export function createFakeTime(start = Date.UTC(2026, 11, 17, 12)): FakeTime {
+/**
+ * `rest`: how what a timer set going is waited for. For a stand-in on a real network, `networkAtRest` (../ports/testing.ts);
+ * otherwise everything under it is in memory, and a few turns are enough.
+ */
+export function createFakeTime(start = Date.UTC(2026, 11, 17, 12), rest?: () => Promise<void>): FakeTime {
   let now = start;
   let order = 0;
-  const timers: { at: number; order: number; run: () => void; live: boolean }[] = [];
-  const settle = async (): Promise<void> => {
-    for (let i = 0; i < 20; i++) await new Promise<void>((resolve) => setImmediate(resolve));
-  };
+  const timers = new Set<{ at: number; order: number; run: () => void }>();
+  const settle =
+    rest ??
+    (async (): Promise<void> => {
+      for (let i = 0; i < 20; i++) await new Promise<void>((resolve) => setImmediate(resolve));
+    });
   return {
     clock: { now: () => new Date(now) },
     schedule(run, ms) {
-      const timer = { at: now + ms, order: order++, run, live: true };
-      timers.push(timer);
-      return () => void (timer.live = false);
+      const timer = { at: now + ms, order: order++, run };
+      timers.add(timer);
+      return () => void timers.delete(timer);
     },
     async advance(ms) {
       const end = now + ms;
       await settle();
       for (;;) {
-        const due = timers.filter((t) => t.live && t.at <= end).sort((a, b) => a.at - b.at || a.order - b.order)[0];
+        const due = [...timers].filter((t) => t.at <= end).sort((a, b) => a.at - b.at || a.order - b.order)[0];
         if (!due) break;
-        due.live = false;
+        timers.delete(due);
         now = due.at;
         due.run();
         await settle();

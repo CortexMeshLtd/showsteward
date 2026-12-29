@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { appContract, FEATURES, FEATURES_TO_START } from "@showsteward/protocol";
 import { afterEach, expect, it } from "vitest";
 import { createIpcClient } from "../ipc/index.js";
+import { patient, until } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createCore } from "./core.js";
 
@@ -19,7 +20,7 @@ it("a new copy has a short menu and nothing in use; setting things up puts their
   const open = async (dataRoot: string, setup = true) => {
     const core = createCore({ dataRoot, app: { version: "1.0.0-test" }, secrets: createMemorySecretStore(), overlayPort: 0, setup });
     expect(await core.start()).toBe("started");
-    const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+    const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
     let closed = false;
     const close = async (): Promise<void> => {
       if (closed) return;
@@ -40,7 +41,7 @@ it("a new copy has a short menu and nothing in use; setting things up puts their
   await mkdir(join(dir, "backups"));
   await first.client.request("backups.setFolder", { path: join(dir, "backups") });
   await first.client.request("backups.runNow", {});
-  await expect.poll(async () => (await first.client.request("backups.list", {})).files.length, { timeout: 20_000 }).toBe(1);
+  await until(async () => expect((await first.client.request("backups.list", {})).files.length).toBe(1));
   const [backup] = (await first.client.request("backups.list", {})).files;
   const replaces = async (): Promise<boolean> => {
     const { token } = await first.client.request("backups.inspect", { name: backup!.name });
@@ -50,7 +51,7 @@ it("a new copy has a short menu and nothing in use; setting things up puts their
   await first.client.request("counters.create", { name: "Deaths" });
   await first.client.request("wheels.create", { name: "What next" });
   const both = { shown: FEATURES.filter((id) => start.includes(id) || id === "counters" || id === "wheels"), inUse: ["counters", "wheels"] };
-  await expect.poll(() => first.client.request("features.get", {})).toEqual(both);
+  await until(async () => expect(await first.client.request("features.get", {})).toEqual(both));
   expect(await replaces()).toBe(true);
   await first.close();
 

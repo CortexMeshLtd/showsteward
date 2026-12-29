@@ -4,15 +4,6 @@ import { checkLookSource } from "./check.js";
 import { readHtml } from "./html-tokens.js";
 
 const names = (n: number): string => Array.from({ length: n }, (_, i) => `a${i.toString(36)}`).join(" ");
-/** The quickest of three, in ms, so that a busy computer is not taken for slow HTML. */
-const took = (run: () => unknown): number =>
-  Math.min(
-    ...[1, 2, 3].map(() => {
-      const from = Date.now();
-      run();
-      return Date.now() - from;
-    }),
-  );
 
 describe("reading a look's HTML", () => {
   it("takes the first of two attributes with one name, as a browser does", () => {
@@ -35,27 +26,27 @@ describe("reading a look's HTML", () => {
     ]);
   });
 
-  // Each of these took time by the square of its length: a second or more at this size, and minutes at ten times it.
+  // Each of these took time by the square of its length: minutes at this size, which each test's own limit ends.
   it.each([
-    ["different attributes on one tag", `<p ${names(100_000)}>`],
-    ["comments that never end", "<!-- ".repeat(100_000)],
-    ["scripts that never end", "<script>".repeat(60_000)],
+    ["different attributes on one tag", `<p ${names(500_000)}>`],
+    ["comments that never end", "<!-- ".repeat(1_000_000)],
+    ["scripts that never end", "<script>".repeat(600_000)],
   ])("takes no longer than there is of it: %s", (_name, html) => {
-    expect(took(() => readHtml(html))).toBeLessThan(1_000);
+    expect(readHtml(html).length).toBeGreaterThan(0);
   });
 
+  // No longer look is read, so each is checked many times over: half a second in all. One that holds everything up for a
+  // quarter of a second is past the test's own limit by then.
   it.each([
-    ["attributes", `<p ${names(16_000)}>x</p>`],
-    ["end tags for nothing", "<b>".repeat(4_000) + "</i>".repeat(12_000)],
-    ["values there are none of", "{nmae}".repeat(10_000)],
-    ["values nested in a list's own", `<p>${"{text}".repeat(10_000)}</p>`],
-    ["elements and rules for all of them", "<b>".repeat(7_000), "b{}".repeat(10_000)],
-    ["elements and rules with an address", `<svg id="a">${"<g/>".repeat(7_000)}</svg>`, "*{mask:url(#a)}".repeat(2_000)],
-    ["rules inside each other", "<b>{name}</b>", `${"&,b{".repeat(8_000)}mask:url(#a)${"}".repeat(8_000)}`],
-  ])("is checked in no time at its longest: %s", (_name, html, css = "") => {
-    // The first run is slower for everything.
-    checkLookSource("goal", { html: "<b>{name}</b>", css: "", files: [] });
-    expect(took(() => checkLookSource("goal", { html, css, files: [], arriving: true }))).toBeLessThan(250);
+    [50, "attributes", `<p ${names(16_000)}>x</p>`],
+    [20, "end tags for nothing", "<b>".repeat(4_000) + "</i>".repeat(12_000)],
+    [50, "values there are none of", "{nmae}".repeat(10_000)],
+    [50, "values nested in a list's own", `<p>${"{text}".repeat(10_000)}</p>`],
+    [20, "elements and rules for all of them", "<b>".repeat(7_000), "b{}".repeat(10_000)],
+    [5, "elements and rules with an address", `<svg id="a">${"<g/>".repeat(7_000)}</svg>`, "*{mask:url(#a)}".repeat(2_000)],
+    [40, "rules inside each other", "<b>{name}</b>", `${"&,b{".repeat(8_000)}mask:url(#a)${"}".repeat(8_000)}`],
+  ])("is checked in no time at its longest, %i times over: %s", (times, _name, html, css = "") => {
+    for (let i = 0; i < times; i++) expect(checkLookSource("goal", { html, css, files: [], arriving: true })).toBeDefined();
   });
 });
 

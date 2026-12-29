@@ -1,13 +1,13 @@
 /**
- * The layout editor (S-O02) and the whole-overlay preview (S-O04) as windows see them: the
- * `overlayLayout.*` and `overlayPreview.*` methods. Each change is to the layout it names (decision
+ * The layout editor (S-O02) as windows see it: the `overlayLayout.*` methods, and `overlayPreview.sendChat` of its Test
+ * menu. Each change is to the layout it names (decision
  * record 47) and goes through the `overlay-layout` settings area, so the overlay module publishes one
  * to the layout showing to OBS straight away and windows hear of them on
  * `settings.changed`. A change that would break the layout, or names a widget that has gone, fails
  * as `bad_request` with plain words.
  *
  * `overlayPreview.sendChat` puts sample chat lines on the overlay's chat, as real chat would come
- * ("Send this test to OBS" for S-O04's "Chat burst"). Nothing reaches Twitch.
+ * ("Chat burst"). Nothing reaches Twitch.
  */
 import {
   PRETEND_TWITCH_BADGES,

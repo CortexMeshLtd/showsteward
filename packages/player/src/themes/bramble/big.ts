@@ -1,4 +1,6 @@
 /** What has the screen to itself: the wheel, the emote everybody sends at once, the end credits and a picture. */
+import { EMOTES, EMOTES_CSS } from "../floating-emotes.js";
+import { WHEEL_CSS, WHEEL_FACE } from "../turning-wheel.js";
 import { css, html, type ThemeHtml } from "../theme-html.js";
 import { HEDGE, HEDGE_CSS, TWINE } from "./hedge.js";
 import { eyes, fruit, inkOn, path, PLACED, sprig, TEST, WOOD, wreath } from "./parts.js";
@@ -11,7 +13,7 @@ const round = (centre: number, radius: number, r: number, turns: readonly number
 export const WHEEL: ThemeHtml = {
   html: html`<div class="stage">
   <div class="disc">
-    <slot name="wheel"></slot>
+    ${WHEEL_FACE}
     <svg class="ring" viewBox="0 0 440 440">${path(wreath(220, 210, 7, 15))}${path(wreath(220, 204, 5, 9), "stem thin")}${round(220, 214, 9, [0.06, 0.2, 0.36, 0.5, 0.63, 0.8, 0.93])}</svg>
     <svg class="hub" viewBox="0 0 80 80"><circle class="dark" cx="40" cy="40" r="39"></circle>${fruit(40, 40, 30)}</svg>
     <svg class="pointer" viewBox="0 0 50 80"><path class="stem" d="M5 14Q25 24 45 14Q32 40 25 78Q18 40 5 14z"></path>${fruit(25, 13, 11)}</svg>
@@ -21,7 +23,7 @@ export const WHEEL: ThemeHtml = {
     <div class="result jo">{result}</div>
   </div>
 </div>`,
-  css: css`${WOOD}${TEST}${HEDGE_CSS}
+  css: css`${WOOD}${TEST}${HEDGE_CSS}${WHEEL_CSS}
 .stage {
   --wheel-first: oklch(from var(--ss-accent) 0.44 calc(c * 0.87) h);
   --wheel-second: color-mix(in srgb, var(--ss-card-text) 92%, var(--ss-x-glow));
@@ -72,7 +74,7 @@ export const WHEEL: ThemeHtml = {
   transform: translate(-50%, -50%);
 }
 
-::slotted(*) {
+.wheel {
   border: 0.9em solid #0a060a;
   font-size: 1.25em;
 }
@@ -165,17 +167,19 @@ export const WHEEL: ThemeHtml = {
 };
 
 /** The thorns make a wreath round it, and how many sent it is written under it. */
-export const EMOTE_COMBO: ThemeHtml = {
-  html: html`<div class="burst">
-  <div class="den">
-    <div class="deep"></div>
-    <svg class="ring back" viewBox="0 0 440 440">${path(wreath(220, 186, 5, 22))}</svg>
-    <svg class="ring front" viewBox="0 0 440 440">${path(wreath(220, 178, 7, 15), "stem thin")}${round(220, 190, 11, [0.03, 0.17, 0.32, 0.47, 0.61, 0.76, 0.89])}</svg>
-    <div class="big"><slot name="emote"></slot></div>
+export const EMOTE_WALL: ThemeHtml = {
+  html: html`${EMOTES}<div class="combo" each="combo">
+  <div class="burst">
+    <div class="den">
+      <div class="deep"></div>
+      <svg class="ring back" viewBox="0 0 440 440">${path(wreath(220, 186, 5, 22))}</svg>
+      <svg class="ring front" viewBox="0 0 440 440">${path(wreath(220, 178, 7, 15), "stem thin")}${round(220, 190, 11, [0.03, 0.17, 0.32, 0.47, 0.61, 0.76, 0.89])}</svg>
+      <div class="big">{emote}</div>
+    </div>
+    <div class="card hole"><div class="what"><span class="name one jo">{name}</span><b class="times jo">{times}</b></div><div class="people">{people}</div></div>
   </div>
-  <div class="card hole"><div class="what"><span class="name one jo">{name}</span><b class="times jo">{times}</b></div><div class="people">{people}</div></div>
 </div>`,
-  css: css`${WOOD}${HEDGE_CSS}
+  css: css`${WOOD}${HEDGE_CSS}${EMOTES_CSS}
 .burst {
   position: absolute;
   inset: 0;
@@ -234,7 +238,7 @@ export const EMOTE_COMBO: ThemeHtml = {
 }
 
 .big {
-  --ss-ewall-size: 220px;
+  --big: 220px;
   --tile: var(--stem);
   position: absolute;
   top: 50%;
@@ -243,8 +247,7 @@ export const EMOTE_COMBO: ThemeHtml = {
   transform: translate(-50%, -50%);
 }
 
-::slotted(*) {
-  display: block;
+.big .ss-picture {
   animation: pop 0.7s cubic-bezier(0.3, 1.6, 0.5, 1) 0.15s backwards;
 }
 
@@ -454,7 +457,7 @@ h5 {
 /** A picture in the hedge, with thorns at two of its corners. */
 export const IMAGE: ThemeHtml = {
   html: html`<div class="card hole">
-  <div class="view"><slot name="picture"></slot></div>
+  <div class="view">{picture}</div>
   <div class="words jo">{label}</div>
   ${TWINE("one-corner")}${TWINE("two-corner")}
 </div>`,
@@ -478,7 +481,7 @@ export const IMAGE: ThemeHtml = {
   min-height: 0;
 }
 
-::slotted(img) {
+.ss-picture {
   display: block;
   max-width: 100%;
   min-height: 0;

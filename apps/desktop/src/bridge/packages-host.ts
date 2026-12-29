@@ -8,7 +8,7 @@
  *   showFolder  opens the folder last saved to (or the exports folder) in the file manager
  *   given       the file ShowSteward was opened with, granted to this window (window/open-file.ts) -> animationPackages.inspect
  *   openPack    open dialog (.showsteward-pack) -> commandPacks.inspect (S-12, S-25, W-10)
- *   savePack    save dialog, in Videos\ShowSteward\Exports -> commandPacks.export (S-12 Export a pack)
+ *   savePack    save dialog, in Videos\ShowSteward\Exports -> commandPacks.export (S-12 Share as a pack)
  */
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -132,7 +132,7 @@ export function startPackagesHost(client: IpcClient<AppContract>, given: GivenPa
     const folder = exportsFolder();
     await mkdir(folder, { recursive: true }).catch(() => undefined);
     const parent = BrowserWindow.fromWebContents(event.sender);
-    const dialogOptions = { title: "Export a pack", defaultPath: path.join(lastFolder ?? folder, suggestedPackName(fileName)), filters: PACK_FILTERS };
+    const dialogOptions = { title: "Share as a pack", defaultPath: path.join(lastFolder ?? folder, suggestedPackName(fileName)), filters: PACK_FILTERS };
     const chosen = parent ? await dialog.showSaveDialog(parent, dialogOptions) : await dialog.showSaveDialog(dialogOptions);
     if (chosen.canceled || !chosen.filePath) return { ok: true, result: null };
     const target = chosen.filePath.toLowerCase().endsWith(COMMAND_PACK_EXTENSION) ? chosen.filePath : `${chosen.filePath}${COMMAND_PACK_EXTENSION}`;

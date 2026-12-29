@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createSealer, passwordOpens, SEAL_HEADER_BYTES, SEAL_SCRYPT, SealError, sealedBytes, unsealFile, type SealOptions } from "./seal.js";
+import { createSealer, SEAL_HEADER_BYTES, SEAL_SCRYPT, SealError, sealedBytes, unsealFile, type SealOptions } from "./seal.js";
 
 let dir: string | null = null;
 afterEach(async () => {
@@ -62,8 +62,6 @@ describe("the password lock", () => {
     await writeFile(file, await seal(Buffer.from("hello"), "caf\u00e9-password", quick));
     expect(await unseal(file, "cafe-password")).toBe("wrong-password");
     expect(await unseal(file, "cafe\u0301-password")).toEqual(Buffer.from("hello"));
-    expect(await passwordOpens(file, "cafe-password")).toBe(false);
-    expect(await passwordOpens(file, "caf\u00e9-password")).toBe(true);
   });
 
   it("refuses a changed byte, a cut file, reordered pieces and a changed header, never handing on a bad piece", async () => {

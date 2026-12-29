@@ -24,6 +24,7 @@ import {
 } from "@showsteward/protocol";
 import { build, type Rolldown } from "vite";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { forward, picturesSettled, withPretendClock, within } from "./look-clock.test.js";
 
 const packages = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "..", "packages");
 const player = path.join(packages, "player");
@@ -117,13 +118,14 @@ let asked: string[] = [];
 let obs: string[] = [];
 
 /**
- * A clock of its own for a look's frame, so that what is said of its speed never hangs on the computer the test runs on. Time
+ * A clock of its own for a look's frame alone, so that what is said of its speed never hangs on the computer the test runs on. Time
  * only goes on from frame to frame: 60 a second, or 10 while something runs that is slow to draw. Whether it runs, and what it
  * is drawn with, is asked of the browser itself, so a look is only quick once its blur has really gone or it really stands still.
  * In its CSS, `--frame` is how long such a frame takes instead, and `--behind` the frames the browser still has to paint once
  * nothing moves, each of `--late` ms.
  */
-function pretendClock(): void {
+const pretendClock = (context: BrowserContext): Promise<unknown> => context.addInitScript(frameClock);
+function frameClock(): void {
   if (window === window.top) return;
   let now = 0;
   let last = 0;
@@ -168,7 +170,8 @@ function pretendClock(): void {
   performance.now = () => (now += 100);
 }
 
-async function open(query = "", clock?: () => void): Promise<Page> {
+/** `clock`: withPretendClock where time matters, and then it only goes on in `forward` and `within` (look-clock.test.ts). */
+async function open(query = "", clock?: (context: BrowserContext) => Promise<unknown>): Promise<Page> {
   asked = [];
   obs = [];
   context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
@@ -177,7 +180,7 @@ async function open(query = "", clock?: () => void): Promise<Page> {
     const used = () => void (globalThis as unknown as { obsUsed(): void }).obsUsed();
     (window as unknown as { obsstudio: unknown }).obsstudio = { startStreaming: used, stopStreaming: used, setCurrentScene: used, pluginVersion: "2.24" };
   });
-  if (clock) await context.addInitScript(clock);
+  await clock?.(context);
   // What a policy stops never gets here. Nothing may leave this PC, whatever a test finds.
   await context.route("**/*", (route) => {
     asked.push(route.request().url());
@@ -209,6 +212,8 @@ const give = (id: string, html: string, css = "", files: string[] = [], type: Lo
 const reports = (): readonly LookReport[] => server.pages()[0]?.lastStatus?.looks ?? [];
 const stateOf = (id: string) => reports().find((r) => r.look === id)?.state;
 const shown = (id: string, state = "shown") => expect.poll(() => stateOf(id), { timeout: 10_000 }).toBe(state);
+/** The same with the pretend clock. */
+const shownBy = (page: Page, id: string, state = "shown", ms = 10_000) => within(page, ms, () => expect(stateOf(id), id).toBe(state));
 const frameOf = (page: Page, id: string): Frame => page.frames().find((f) => f.url().includes(`/look/${id}/`))!;
 const outside = () => asked.filter((url) => !url.startsWith(`http://127.0.0.1:${port}/`));
 
@@ -343,7 +348,7 @@ describe("a widget's own look, in a real browser", () => {
       .line { flex: none; margin: 0; animation: come 200ms both } @keyframes come { from { transform: translateX(-90px) } } ${more}`;
     give("bubbles", '<p class="line" each="message">{name} {message}</p>', css(""), [], "chat");
     give("huge", '<p class="line" each="message">{name} {message}</p>', css(".line { height: 230px; background: #000 }"), [], "chat");
-    const page = await open(`?overlay=${LOOK_PREVIEW_OVERLAY}`);
+    const page = await open(`?overlay=${LOOK_PREVIEW_OVERLAY}`, withPretendClock);
     const trial = { accent: "#6fd8ee", font: "typewriter" as const, size: 1.2 };
     const box = (id: string): PlayerStateWidget =>
       goal(id, {}, { type: "chat", width: 600, height: 200, props: {}, lookFrame: { look: id, hash: HASH, at: 1, turn: 0, measure: true, trial } });
@@ -351,8 +356,7 @@ describe("a widget's own look, in a real browser", () => {
     const lines: LookChatLine[] = [...LOOK_CHAT_START, { n: 4, line: "long" }, { n: 5, line: "gg" }];
     server.publishPreviewChat(lines, false);
     const said = (id: string) => server.previews()[0]?.lastStatus?.looks?.find((r) => r.look === id)?.cut;
-    await expect.poll(() => said("huge"), { timeout: 10_000 }).toBe(30);
-    expect(said("bubbles")).toBe(0);
+    await within(page, 10_000, () => expect([said("huge"), said("bubbles")]).toEqual([30, 0]));
     const seen = await frameOf(page, "bubbles").evaluate(() => ({
       over: document.querySelector(".line")!.getBoundingClientRect().top < 0,
       words: [...document.querySelectorAll(".line")].at(-1)!.textContent,
@@ -408,15 +412,16 @@ describe("a widget's own look, in a real browser", () => {
   });
 
   it("leaves out everything hostile with the checker switched off, and the overlay stays as it is", async () => {
-    const page = await open();
+    const page = await open("", withPretendClock);
     for (const [i, { html = "<p>{name}</p>", css = "" }] of HOSTILE_LOOKS.entries()) give(`h${i}`, html, css);
     // A few at a time, as a layout holds them.
     for (let from = 0; from < HOSTILE_LOOKS.length; from += 12) {
       const some = HOSTILE_LOOKS.slice(from, from + 12).map((h, i) => ({ ...h, id: `h${from + i}` }));
       show(...some.map(({ id }) => goal(id)));
-      for (const { id, name } of some) await expect.poll(() => stateOf(id), { timeout: 10_000, message: name }).toBe("shown");
-      await page.waitForTimeout(150);
+      for (const { id } of some) await shownBy(page, id);
+      await forward(page, 1_000);
       for (const { id, name } of some) {
+        await picturesSettled(frameOf(page, id));
         const inside = await frameOf(page, id).evaluate(() => ({
           ran: "__ran" in window,
           obs: typeof (window as { obsstudio?: unknown }).obsstudio,
@@ -464,16 +469,17 @@ describe("a widget's own look, in a real browser", () => {
     const page = await open();
     show(goal("all"));
     await shown("all");
-    await page.waitForTimeout(200);
-    const inside = await frameOf(page, "all").evaluate(() => ({
-      words: ["foreignObject p", "p#look", "textarea"].map((at) => document.querySelector(at)!.textContent),
-      used: document.querySelector("use")!.getAttribute("href"),
-      moved: document.querySelector<SVGRectElement>("#r")!.width.animVal.value,
-      sizes: [document.querySelector<HTMLElement>("my-box")!.offsetWidth, document.querySelector("img")!.naturalWidth],
-      own: [typeof document.getAnimations, typeof document.createElement],
-      sum: document.querySelector("mn")!.namespaceURI,
-    }));
-    expect(inside).toEqual({
+    // A drawing's own movement and a picture in the CSS come a moment after the look.
+    const inside = () =>
+      frameOf(page, "all").evaluate(() => ({
+        words: ["foreignObject p", "p#look", "textarea"].map((at) => document.querySelector(at)!.textContent),
+        used: document.querySelector("use")!.getAttribute("href"),
+        moved: document.querySelector<SVGRectElement>("#r")!.width.animVal.value,
+        sizes: [document.querySelector<HTMLElement>("my-box")!.offsetWidth, document.querySelector("img")!.naturalWidth],
+        own: [typeof document.getAnimations, typeof document.createElement],
+        sum: document.querySelector("mn")!.namespaceURI,
+      }));
+    await expect.poll(inside).toEqual({
       words: ["New microphone", "£35", "£65"],
       used: "#s",
       moved: 5,
@@ -523,12 +529,17 @@ describe("a widget's own look, in a real browser", () => {
             const frame = document.createElement("iframe");
             frame.setAttribute("sandbox", "allow-scripts");
             frame.src = src;
-            frame.addEventListener("load", () => setTimeout(resolve, 60));
+            frame.addEventListener("load", () => resolve());
             document.body.append(frame);
           }),
         url,
       );
       const left = page.frames().filter((f) => f !== page.mainFrame() && f.parentFrame() === page.mainFrame());
+      // What its pictures set off has run, if anything did, and so has what comes with the first few frames drawn.
+      for (const frame of left) await picturesSettled(frame).catch(() => undefined);
+      await page.evaluate(async () => {
+        for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+      });
       for (const frame of left) if (await frame.evaluate(() => "__ran" in window).catch(() => false)) blocked.push(`${name}: ran`);
       await page.evaluate(() => document.querySelectorAll("iframe").forEach((f) => f.remove()));
     }
@@ -558,20 +569,22 @@ describe("a widget's own look, in a real browser", () => {
           ws.onopen = () => resolve("open");
           ws.onerror = () => reject(new Error("no"));
         });
-      const added = () =>
-        new Promise((resolve, reject) => {
-          const s = document.createElement("script");
-          s.textContent = "window.__added=1";
-          document.body.append(s);
-          setTimeout(() => ("__added" in window ? resolve("ran") : reject(new Error("no"))), 50);
-        });
+      const added = () => {
+        const s = document.createElement("script");
+        s.textContent = "window.__added=1";
+        // A script written out in the page runs as it is put in, or never.
+        document.body.append(s);
+        if ("__added" in window) return "ran";
+        throw new Error("no");
+      };
       const framed = () =>
         new Promise((resolve, reject) => {
           const f = document.createElement("iframe");
           f.src = "/overlay/";
           document.addEventListener("securitypolicyviolation", () => reject(new Error("no")), { once: true });
+          // Refused, the policy says so before the empty frame has loaded.
+          f.addEventListener("load", () => resolve("framed"));
           document.body.append(f);
-          setTimeout(() => resolve("framed"), 1500);
         });
       return {
         origin: self.origin,
@@ -616,40 +629,45 @@ describe("a widget's own look, in a real browser", () => {
   it("gives way to the built-in look when a file is gone or it goes somewhere, and comes back when asked again", async () => {
     give("lost", `<img src="lava.png"><p>{name}</p>`, "", ["lava.png"]);
     missingFile = "lava.png";
-    const page = await open();
+    const page = await open("", withPretendClock);
     show(goal("lost"));
-    await shown("lost", "undrawn");
+    await shownBy(page, "lost", "undrawn");
     expect(reports()[0]).toMatchObject({ why: "file", file: "lava.png", tries: 1 });
     expect(reports()[0]!.next).toBeLessThanOrEqual(5_000);
     expect(await page.locator(".ss-drawn").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
-    // By itself, after five seconds.
+    // By itself, when it said it would and not before.
     missingFile = "";
-    await shown("lost");
+    await forward(page, reports()[0]!.next! - 200);
+    expect(stateOf("lost")).toBe("undrawn");
+    await shownBy(page, "lost", "shown", 2_000);
     // It never can, but if it did: anywhere else is another page, so the built-in look is back.
     await page.locator("iframe.ss-look").evaluate((f: HTMLIFrameElement) => (f.src = `${f.src}?again`));
-    await shown("lost", "undrawn");
+    await shownBy(page, "lost", "undrawn");
     expect(reports()[0]).toMatchObject({ why: "gone" });
     expect(await page.locator("iframe").count()).toBe(0);
     // "Try it again now".
     show(goal("lost", {}, { lookFrame: { look: "lost", hash: HASH, at: 1, turn: 1 } }));
-    await shown("lost");
-  }, 30_000);
+    await shownBy(page, "lost");
+  });
 
   it("is cleared by the panic button with everything else, and is there again after it", async () => {
     give("panic", "<p>{name}</p>", "body { background: rgb(255, 0, 0) }");
-    const page = await open();
+    const page = await open("", withPretendClock);
     show(goal("panic"));
-    await shown("panic");
+    await shownBy(page, "panic");
     const pixel = async () => (await page.screenshot({ clip: { x: 300, y: 300, width: 4, height: 4 }, omitBackground: true })).toString("base64");
-    await page.waitForTimeout(400);
+    // It has faded in.
+    await forward(page, 1_000);
     const red = await pixel();
     server.publishState("overlay", { hidden: true, layout: { canvas: { width: 1920, height: 1080 }, widgets: [goal("panic")] } } satisfies PlayerState);
-    await expect.poll(pixel).not.toBe(red);
+    await within(page, 1_000, async () => expect(await pixel()).not.toBe(red));
+    // All gone, and not half-way there.
+    await forward(page, 1_000);
     const clear = await pixel();
     show(goal("panic"));
-    await expect.poll(pixel).toBe(red);
+    await within(page, 2_000, async () => expect(await pixel()).toBe(red));
     show();
-    await expect.poll(pixel).toBe(clear);
+    await within(page, 2_000, async () => expect(await pixel()).toBe(clear));
   });
 
   it("draws the copy of each built-in look with nothing cut off", async () => {

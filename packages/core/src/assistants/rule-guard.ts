@@ -9,9 +9,11 @@
  * file does not know asks, so a new one is never let through by being forgotten here.
  */
 import {
+  actionChildren,
   actionNodeSchema,
   actionTreeSchema,
   assistantGroupLabel,
+  builtInAnimation,
   holdChanged,
   LOOK_FIRST_ACTIONS,
   needsLook,
@@ -48,7 +50,7 @@ import {
 import type { MicReader } from "./mic-heard.js";
 import { createMicQuestions, type MicQuestion } from "./mic-questions.js";
 import type { AssistantActions } from "./run-and-setup.js";
-import { kindWords, ToolFailure, type CallCore } from "./tools.js";
+import { builtInDocument, kindWords, ToolFailure, type CallCore } from "./tools.js";
 
 export { clip };
 
@@ -362,6 +364,9 @@ type RuleFamily =
   | "gameLayouts"
   // Decision 90: it changes the scene in OBS by itself.
   | "layoutDemo"
+  // Decision 92: what a theme's alerts play, and animations, which may be HTML.
+  | "themeAlerts"
+  | "animations"
   // Decision 81: what viewers hear. Switching it, or another microphone in it, is the streamer's to say.
   | "mixer"
   // Decision 87: not rules either, but what is on stream, and which microphone is heard with it.
@@ -373,7 +378,7 @@ export type RuleMethod = Extract<MethodName<AppContract>, `${RuleFamily}.${strin
 /**
  * What the guard does with each (lesson 24):
  * - "judged": the streamer is asked when the actions it writes or switches on do more than the assistant may, or when the
- *   theme it switches to, or from, has HTML of its own, or when it puts a microphone or capture card in the mixer or lets
+ *   theme it switches to, or from, has HTML of its own, or when it puts an animation's HTML on stream, or when it puts a microphone or capture card in the mixer or lets
  *   viewers hear one where they can't now, by the mixer, by OBS or by a game's mix. A change to a theme that is the streamer's alone is refused (themeRefusal).
  * - "asks": they are always asked.
  * - "free": it only reads, takes away or switches off, plays a test, or changes nothing but an animation.
@@ -391,7 +396,7 @@ export const RULE_METHODS: Readonly<Record<RuleMethod, "judged" | "asks" | "free
   "rules.test": "free",
   "rules.animationUsage": "free",
   "rules.channelRewards": "free",
-  "rules.useAnimation": "free",
+  "rules.useAnimation": "judged", // an animation with HTML
   "rules.testAnimation": "free",
   "rules.seenChatters": "free",
   "rules.putBack": "refused", // an Undo's, which is the streamer's own press
@@ -409,8 +414,6 @@ export const RULE_METHODS: Readonly<Record<RuleMethod, "judged" | "asks" | "free
   "alerts.test": "free",
   "alerts.preview": "free",
   "alerts.tryAmount": "free",
-  "alerts.useAnimation": "free",
-  "alerts.useSet": "free",
   "alerts.saveVariations": "refused",
   "alerts.reset": "refused",
 
@@ -482,7 +485,6 @@ export const RULE_METHODS: Readonly<Record<RuleMethod, "judged" | "asks" | "free
   "widgetLooks.open": "refused",
   "widgetLooks.start": "refused",
   "widgetLooks.source": "refused",
-  "widgetLooks.check": "refused",
   "widgetLooks.saveDraft": "refused",
   "widgetLooks.dropDraft": "refused",
   "widgetLooks.version": "refused",
@@ -516,6 +518,19 @@ export const RULE_METHODS: Readonly<Record<RuleMethod, "judged" | "asks" | "free
   "overlayThemes.makePage": "refused",
   "overlayThemes.export": "refused",
 
+  "themeAlerts.list": "free",
+  "themeAlerts.pick": "judged",
+  "animations.list": "free",
+  "animations.get": "free",
+  "animations.open": "free",
+  "animations.save": "judged", // over one that something plays
+  "animations.duplicate": "free",
+  "animations.move": "free",
+  "animations.rename": "free",
+  "animations.remove": "free",
+  "animations.test": "judged", // it shows on the overlay
+  "animations.hide": "free",
+
   "layoutGroups.create": "free",
   "layoutGroups.rename": "free",
   "layoutGroups.remove": "free", // a tool that asks first
@@ -535,6 +550,7 @@ export const RULE_METHODS: Readonly<Record<RuleMethod, "judged" | "asks" | "free
 
   "layoutDemo.show": "refused", // the layout editor's own
   "layoutDemo.setOn": "refused",
+  "layoutDemo.drawing": "refused",
 
   "mixer.get": "free",
   "mixer.choices": "free",
@@ -600,6 +616,24 @@ function stepsOf(command: Record<string, unknown>): ActionNode[] | null | undefi
 interface Subject {
   title: string;
   actions: readonly ActionNode[];
+  /** The animations played there before. */
+  had?: readonly string[];
+  /** One it plays that is no step yet: a command's own. */
+  plays?: unknown;
+}
+
+/** The animations these steps play, as they name them. */
+const animationsIn = (trees: readonly ActionNode[]): string[] =>
+  trees.flatMap((tree) => [
+    ...(tree.type === "action" && tree.action === "overlay.animation" && typeof tree.params.animation === "string" ? [tree.params.animation] : []),
+    ...animationsIn(actionChildren(tree)),
+  ]);
+
+/** An animation that is HTML: its name, and the HTML and CSS to tell whether it is still the same. Null for any other. */
+function htmlOf(document: unknown): { name: string; source: string } | null {
+  if (typeof document !== "object" || document === null || !("html" in document)) return null;
+  const { name, html, css } = document as { name?: unknown; html: unknown; css?: unknown };
+  return { name: typeof name === "string" ? name : "", source: JSON.stringify([html, css ?? null]) };
 }
 
 /** A question with what was asked about, to tell whether it is still so after the yes. */
@@ -630,9 +664,6 @@ export interface Guard {
 export type ObsChange = { [M in "obsBuild.build" | "obsBuild.arrange"]: { method: M; params: MethodParamsInput<AppContract, M> } }[
   "obsBuild.build" | "obsBuild.arrange"];
 
-export const guardRules = (call: CallCore, groups: readonly AssistantGroup[], ask: (question: RuleQuestion) => Promise<void>, mics: MicReader): CallCore =>
-  createGuard(call, groups, ask, mics).call;
-
 /**
  * The guard of one tool call. `ask` puts the question to the streamer; it throws when the answer is not yes, and then nothing is
  * changed. `mics` reads what viewers hear now.
@@ -658,7 +689,11 @@ export function createGuard(call: CallCore, groups: readonly AssistantGroup[], a
         if (tree && !tree.success) return null;
         const actions = tree?.data ?? before?.actions;
         if (!actions) return null;
-        return { title: before ? `Change ${kindWords(before)}` : `Add the rule ${named(rule.name, 120)}`, actions: [actions] };
+        return {
+          title: before ? `Change ${kindWords(before)}` : `Add the rule ${named(rule.name, 120)}`,
+          actions: [actions],
+          had: before ? animationsIn([before.actions]) : [],
+        };
       }
       case "commands.save": {
         const command = params.command as Record<string, unknown>;
@@ -667,8 +702,12 @@ export function createGuard(call: CallCore, groups: readonly AssistantGroup[], a
         // Not steps the command store would take either: it says what is wrong.
         if (steps === null) return null;
         const actions = steps ?? (before ? [before.actions] : null);
-        if (!actions) return null;
-        return { title: before ? `Change ${kindWords(before)}` : `Add the command ${named(`!${String(command.name)}`, 120)}`, actions };
+        return {
+          title: before ? `Change ${kindWords(before)}` : `Add the command ${named(`!${String(command.name)}`, 120)}`,
+          actions: actions ?? [],
+          had: before ? animationsIn([before.actions]) : [],
+          plays: command.animation,
+        };
       }
       case "commands.saveGroup": {
         // Who may use its commands changes for those in it, those moved in and those moved out.
@@ -733,7 +772,72 @@ export function createGuard(call: CallCore, groups: readonly AssistantGroup[], a
             return tree.success ? [tree.data] : [];
           }),
         );
-        return actions.length > 0 ? { title: `Save the show ${named(show.name, 120)}`, actions } : null;
+        const saved = (await call("shows.get", {})).shows.find((s) => s.show.id === (params.show as Show).id)?.show;
+        const had = animationsIn((saved?.parts ?? []).flatMap((p) => p.things.map((t) => t.action)));
+        return actions.length > 0 ? { title: `Save the show ${named(show.name, 120)}`, actions, had } : null;
+      }
+      default:
+        return null;
+    }
+  }
+
+  /** An animation of the streamer's own that is HTML, as it is now; null for a built-in one, a video, or one that isn't there. */
+  async function ownHtml(id: unknown): Promise<{ name: string; source: string } | null> {
+    if (typeof id !== "string" || builtInAnimation(id)) return null;
+    const found = await call("animations.open", { id }).catch(() => null);
+    return found && htmlOf(found.document);
+  }
+
+  /**
+   * Decisions 72 and 92: an animation can be HTML, which an assistant may have written, so it goes on stream only once the
+   * streamer has said yes: picked for something, shown as a test, or changed while something plays it. A new one that nothing
+   * plays is only kept. `had`: what plays there already.
+   */
+  async function animationQuestion(animations: readonly unknown[], had: ReadonlySet<unknown>, title: string): Promise<Asked | null> {
+    const found = (await Promise.all([...new Set(animations)].filter((id) => !had.has(id)).map(ownHtml))).filter((a) => a !== null);
+    if (found.length === 0) return null;
+    const names = listed(found.map((a) => named(a.name)));
+    const why = `${names} ${found.length === 1 ? "is an animation" : "are animations"} with HTML of ${found.length === 1 ? "its" : "their"} own, and your overlay would show ${found.length === 1 ? "it" : "them"}. Look at ${found.length === 1 ? "it" : "them"} first, in the Studio under Themes, Animations.`;
+    if (why.length > WHY_MAX) throw new ToolFailure("It plays more animations than one question can list. Do it in smaller parts.");
+    const steps = JSON.stringify(found.map((a) => a.source));
+    return may.has(steps) ? null : { title, why, steps, keys: [steps] };
+  }
+  async function animationsQuestion(method: MethodName<AppContract>, params: Record<string, unknown>): Promise<Asked | null> {
+    switch (method) {
+      case "themeAlerts.pick": {
+        const at = (await call("themeAlerts.list", { theme: String(params.theme) })).alerts.find((a) => a.key === params.key);
+        return at ? animationQuestion([params.animation], new Set([at.pick]), `Change what ${named(at.label, 120)} plays`) : null;
+      }
+      case "rules.useAnimation": {
+        const before = typeof params.id === "string" ? await existing(params.id) : null;
+        const what = before ? kindWords(before) : `the reward ${named((params.reward as { title?: unknown } | undefined)?.title)}`;
+        return animationQuestion([params.animation], new Set(before ? animationsIn([before.actions]) : []), `Change what ${what} plays`);
+      }
+      case "animations.test": {
+        const html = htmlOf(params.document);
+        // A built-in as ShowSteward has it: the id alone is only what the assistant calls it.
+        const builtIn = builtInDocument(String((params.document as { id?: unknown }).id));
+        if (!html || (builtIn && JSON.stringify(builtIn) === JSON.stringify(params.document))) return null;
+        return {
+          title: `Show ${named(html.name)} on your overlay as a test`,
+          why: "It is an animation with HTML of its own, and anybody watching would see it too.",
+          steps: html.source,
+        };
+      }
+      case "animations.save": {
+        const html = htmlOf(params.document);
+        const id = (params.document as { id?: unknown } | null)?.id;
+        if (!html || typeof id !== "string") return null;
+        const before = await ownHtml(id);
+        if (before?.source === html.source) return null;
+        const { usedBy = [] } = (await call("animations.list", {})).animations.find((a) => a.id === id) ?? {};
+        if (usedBy.length === 0) return null;
+        const names = usedBy.slice(0, 5).map((u) => named(u.name));
+        return {
+          title: `Change the HTML of the animation ${named(html.name)}`,
+          why: `Your overlay would show the new HTML from now on. ${listed(usedBy.length > 5 ? [...names, `${usedBy.length - 5} more`] : names)} ${usedBy.length === 1 ? "plays" : "play"} it.`,
+          steps: JSON.stringify([before?.source ?? null, usedBy]),
+        };
       }
       default:
         return null;
@@ -974,6 +1078,7 @@ export function createGuard(call: CallCore, groups: readonly AssistantGroup[], a
     if (method.startsWith("mixer.")) return mixerQuestion(method, params);
     if (method === "obs.toggleInputMute" || (method === "obs.setInputMuted" && params.muted !== true)) return obsQuestion(params);
     if (method.startsWith("obs")) return sceneQuestion(method, params);
+    if (method === "rules.useAnimation" || method.startsWith("animations.") || method.startsWith("themeAlerts.")) return animationsQuestion(method, params);
     if (method === "overlayTheme.use") return themeQuestion(params.theme);
     if (THEME_METHODS.has(method)) return gameQuestion(method, params);
     // A file of rules could hold anything, so it always asks.
@@ -983,13 +1088,17 @@ export function createGuard(call: CallCore, groups: readonly AssistantGroup[], a
     const rules = (await call("rules.list", {})).rules.map((r) => r.rule);
     const steps = stepsIn(subject.actions, rules);
     const reach = ruleReach(steps, groups, await heardBy.steps(steps, rules, "later"));
-    if (!reach) return null;
+    // What it plays with HTML in it, where it writes its steps (switching on or renaming one plays nothing new).
+    const plays = subject.had
+      ? await animationQuestion([...animationsIn(subject.actions), ...(subject.plays ? [subject.plays] : [])], new Set(subject.had), clip(subject.title, 300))
+      : null;
+    if (!reach) return plays;
     const why = reachWords(reach);
     if (why === null)
       throw new ToolFailure(
         "This rule does more things that need the streamer's yes than one question can list. Make it smaller, or split it into several rules.",
       );
-    return { title: clip(subject.title, 300), why, steps: reach.steps };
+    return joined({ title: clip(subject.title, 300), why, steps: reach.steps }, plays);
   }
 
   /**
@@ -1031,7 +1140,15 @@ export function createGuard(call: CallCore, groups: readonly AssistantGroup[], a
     for (const key of asked.keys ?? []) may.add(key);
   }
   const whose = (method: string): string =>
-    THEME_METHODS.has(method) ? "The overlay's themes" : method.startsWith("mixer.") ? "The mixer" : method.startsWith("obs") ? "OBS" : "Your rules";
+    THEME_METHODS.has(method)
+      ? "The overlay's themes"
+      : method.startsWith("mixer.")
+        ? "The mixer"
+        : method.startsWith("obs")
+          ? "OBS"
+          : method.startsWith("animations.")
+            ? "The animation"
+            : "Your rules";
 
   const guarded: CallCore = async <M extends MethodName<AppContract>>(
     method: M,

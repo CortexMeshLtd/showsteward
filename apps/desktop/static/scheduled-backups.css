@@ -10,7 +10,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-3);
-  padding: 4px 0 12px;
+  padding: 12px 0;
 }
 
 .sb-problem {

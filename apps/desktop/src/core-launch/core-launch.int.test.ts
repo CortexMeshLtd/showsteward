@@ -12,7 +12,16 @@ describe("Core launcher", () => {
     const dataRoot = await mkdtemp(join(tmpdir(), "showsteward-launch-"));
     cleanup.push(() => rm(dataRoot, { recursive: true, force: true, maxRetries: 5 }));
 
+    // It ran out of time once, on 2026-12-29, without saying where: a failure tells how far it got, and what the Core wrote.
+    let doing = "starting the Core";
+    cleanup.push(async () => {
+      if (doing === "") return;
+      const log = await readFile(join(dataRoot, "logs", "showsteward.log"), "utf8").catch(() => "(no log)");
+      console.error(`It stopped while ${doing}. The end of the Core's log:\n${log.trimEnd().split("\n").slice(-30).join("\n")}`);
+    });
+
     const first = await start(dataRoot);
+    doing = "asking the Core how it is";
     cleanup.push(() => first.connection.close());
     expect(first.how).toBe("started");
     // The Core writes core.json just after it starts listening, so it may be a moment behind.
@@ -29,6 +38,7 @@ describe("Core launcher", () => {
     expect((await first.connection.request("app.getStatus", {})).windowsOpen).toEqual({ dashboard: true, studio: false });
 
     // A second launch (another window process, or --background) finds the same Core: no second one.
+    doing = "finding the Core again";
     const second = await start(dataRoot);
     cleanup.push(() => second.connection.close());
     expect(second.how).toBe("found");
@@ -36,10 +46,13 @@ describe("Core launcher", () => {
     // Quit: windows hear app.stopping, the Core exits and removes its core.json.
     const stopping = new Promise((resolve) => second.connection.subscribe("app.stopping", resolve));
     // Health's snapshot comes back on the same connection after the subscription above was taken.
+    doing = "waiting for the first health snapshot";
     await new Promise((resolve) => second.connection.subscribe("diagnostics.health", resolve));
+    doing = "waiting for the Core to end";
     expect(await first.connection.request("app.quit", {})).toBeNull();
     await expect(stopping).resolves.toEqual({});
     await vi.waitFor(() => expect(alive(corePid)).toBe(false), { timeout: 10_000 });
     await expect(readFile(join(dataRoot, "core.json"), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+    doing = "";
   });
 });

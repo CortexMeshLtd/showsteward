@@ -3,7 +3,7 @@
  * image, ...) register a WidgetDefinition; the host creates, updates and removes instances from
  * the layout.
  */
-import type { DrawnTheme, LookLists, PlayerTheme, Result } from "@showsteward/protocol";
+import type { DrawnTheme, LookFrame, LookLists, PlayerTheme, Result } from "@showsteward/protocol";
 import type { AudioGraph } from "../audio/audio-graph.js";
 import type { EventHandler } from "../events/event-bus.js";
 import type { FrameCallback } from "../frames/frame-loop.js";
@@ -53,18 +53,34 @@ export interface WidgetContext {
   listsChanged(): void;
   /** The theme it is drawn in now, for a colour that has to go with it. `shows` and `lists` are asked again when it changes. */
   theme(): DrawnTheme;
-  /** A live element of the widget's own, a picture or a video, for the place the theme has for it (`<slot name="picture">`). Null takes it away. */
-  slot(name: string, element: HTMLElement | null): void;
+  /** An element of the widget's own, a video, for where the HTML it is drawn with has this value (`{video}`). Null takes it away. */
+  place(name: string, element: HTMLElement | null): void;
+  /** Only these numbers have changed, of what `shows` says: for one told on every frame, as a wheel's turn is. */
+  varsChanged(vars: LookNow["vars"]): void;
   /** The same as the page was told of it. */
   playerTheme?(): PlayerTheme;
   /** Something small of its own (a name tag, a replay's frame) in a box it made, drawn by the theme's HTML and kept in the theme. Null, or left out, where nothing is drawn. */
   draw?(container: HTMLElement, kind: ThemeKind): Drawing | null;
+  /**
+   * What lays the streamer's own HTML for such a thing over the theme's (decision 96), in a box that stays: one is ready before
+   * it is needed, and comes and goes with what `shows` says. `turned`: another HTML is on show than before (SmallCover.place).
+   */
+  cover?(container: HTMLElement, kind: ThemeKind, shows: () => LookNow | null, turned?: () => void): SmallCover | null;
   /** Draws alerts with looks of the streamer's own (decision 72). Null, or left out, on a page that can't: the built-in cards show. */
   readonly cards?: AlertCards | null;
   /** Note a problem in the page's status report; the widget carries on. */
   report(message: string): void;
-  /** Report a fault the widget cannot recover from: it is removed and the page carries on. */
-  fail(error: unknown): void;
+}
+
+/** WidgetContext.cover. */
+export interface SmallCover {
+  /** The HTML it has now; null for the theme's. */
+  look(frame: LookFrame | null): void;
+  /** What `shows` says has changed. */
+  changed(): void;
+  /** Puts an element in it. False: it isn't on show, or has no place for it. */
+  place(name: string, element: HTMLElement | null): boolean;
+  remove(): void;
 }
 
 export interface WidgetInstance<P> {

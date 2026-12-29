@@ -16,6 +16,8 @@
  * can cut them off (OVL-03), and are placed by place.ts: inside the window, above the button when
  * there is no room below, and scrolling inside themselves when the window is short. They stay where
  * they are in the page, so a page's CSS and a test's `row.getByRole("menuitem")` still reach them.
+ *
+ * The panel an icon in the main window's bar opens beside itself is rail-panel.tsx's.
  */
 import {
   cloneElement,
@@ -33,23 +35,72 @@ import {
   type RefObject,
 } from "react";
 import { Icon, type IconName } from "../icons/icons.js";
-import { placeFloating, type AnchorBox } from "./place.js";
-import { usePopoverClose } from "./popover-close.js";
+import { placeBeside, placeFloating, type AnchorBox } from "./place.js";
+import { isOver, useKeepsFocus, usePopoverClose } from "./popover-close.js";
 import { mergeRefs } from "./tooltip.js";
 
 // ---------- placing ----------
 
+export type FloatingAlign = "left" | "right" | "beside";
+
+/** The bar `el` is in: its right edge and its top. */
+export function barOf(el: Element | null, at: AnchorBox): { right: number; top: number } {
+  const bar = el?.closest(".rail")?.getBoundingClientRect();
+  return { right: bar?.right ?? at.right, top: bar?.top ?? 0 };
+}
+
+/** What a menu or panel opens from: an element, or anything with a box (the clicked point on a chat line). */
+export type FloatingAnchor = RefObject<{ getBoundingClientRect(): AnchorBox } | null>;
+
 /**
- * Keeps `floating` in the top layer and inside the window, next to `anchor`, while `open`. Placed
- * again after every render (the button's row can move in its list), when it or the window changes size, and
- * when anything but the menu itself scrolls.
+ * Keeps `floating` in the top layer and inside the window, next to `anchor`, while `open`: under or over it, or in
+ * place of it where there is no room (place.ts). "beside": to the right of the bar the button is in, for the main
+ * window's (D-62).
  */
-export function useFloating(
+export function useFloating(open: boolean, anchor: FloatingAnchor, floating: RefObject<HTMLElement | null>, align: FloatingAlign = "right"): void {
+  /** Where one beside the bar opened: choosing in it can move its own button down the bar, and it stays under the pointer. */
+  const stays = useRef<{ top: number; tall: number } | null>(null);
+  if (!open) stays.current = null;
+  useTopLayer(open, anchor, floating, (el, at) => {
+    // Its natural size, without losing how far it has been scrolled; a narrower max-width from its own class
+    // (a page sets one, as Add to playlist does) is kept.
+    el.style.maxWidth = "";
+    const own = parseFloat(getComputedStyle(el).maxWidth);
+    const height = el.scrollHeight + (el.offsetHeight - el.clientHeight);
+    const size = { width: el.offsetWidth, height };
+    const view = { width: window.innerWidth, height: window.innerHeight };
+    if (align === "beside") {
+      const to = placeBeside(at, barOf(anchor.current instanceof Element ? anchor.current : null, at), size, view);
+      if (stays.current?.tall !== view.height) stays.current = { top: to.top, tall: view.height };
+      const box = { left: `${to.left}px`, top: `${stays.current.top}px`, maxHeight: `${to.maxHeight}px`, overflowY: "auto", overflowX: "hidden" };
+      Object.assign(el.style, { position: "fixed", inset: "auto", margin: "0", ...box });
+      return;
+    }
+    const to = placeFloating(at, size, view, { align });
+    Object.assign(el.style, {
+      position: "fixed",
+      inset: "auto",
+      margin: "0",
+      left: `${to.left}px`,
+      top: `${to.top}px`,
+      maxHeight: `${to.maxHeight}px`,
+      maxWidth: `${Number.isFinite(own) ? Math.min(own, to.maxWidth) : to.maxWidth}px`,
+      overflowY: "auto",
+      overflowX: "hidden",
+    });
+    el.dataset.above = to.above ? "true" : "false";
+  });
+}
+
+/**
+ * Keeps `floating` in the top layer while `open`, and has it placed by `put`: again after every render (the button's
+ * row can move in its list), when it or the window changes size, and when anything but the menu itself scrolls.
+ */
+export function useTopLayer(
   open: boolean,
-  /** What it opens from: an element, or anything with a box (the clicked point on a chat line, a place beside the rail). */
-  anchor: RefObject<{ getBoundingClientRect(): AnchorBox } | null>,
+  anchor: FloatingAnchor,
   floating: RefObject<HTMLElement | null>,
-  align: "left" | "right" = "right",
+  put: (el: HTMLElement, at: AnchorBox) => void,
 ): void {
   const place = useRef<() => void>(() => undefined);
   place.current = (): void => {
@@ -63,24 +114,7 @@ export function useFloating(
         // Not in the page yet, or no popover support (then it is placed as fixed, which most boxes don't cut off).
       }
     }
-    // Its natural size, without losing how far it has been scrolled; a narrower max-width from its own class
-    // (a page sets one, as Add to playlist does) is kept.
-    el.style.maxWidth = "";
-    const own = parseFloat(getComputedStyle(el).maxWidth);
-    const height = el.scrollHeight + (el.offsetHeight - el.clientHeight);
-    const to = placeFloating(at, { width: el.offsetWidth, height }, { width: window.innerWidth, height: window.innerHeight }, { align });
-    Object.assign(el.style, {
-      position: "fixed",
-      inset: "auto",
-      margin: "0",
-      left: `${to.left}px`,
-      top: `${to.top}px`,
-      maxHeight: `${to.maxHeight}px`,
-      maxWidth: `${Number.isFinite(own) ? Math.min(own, to.maxWidth) : to.maxWidth}px`,
-      overflowY: "auto",
-      overflowX: "hidden",
-    });
-    el.dataset.above = to.above ? "true" : "false";
+    put(el, at);
   };
   // After every render: its items, and the button's place, can change.
   useLayoutEffect(() => {
@@ -183,8 +217,8 @@ export interface MenuButtonProps {
   filter?: MenuFilter;
   /** The menu's spoken name. */
   label: string;
-  /** Which edge lines up with the button's. */
-  align?: "left" | "right";
+  /** Which edge lines up with the button's, or beside the bar the button is in. */
+  align?: FloatingAlign;
   /** A small heading at the top of the menu (mock-up `.menu h4`). */
   heading?: string;
   /** A line at the bottom that says something and does nothing. */
@@ -458,23 +492,11 @@ export function Popover({ id, trigger, triggerClass, triggerLabel, label, classN
     if (open) panel.current?.querySelector<HTMLElement>("button, a, input, [tabindex='0']")?.focus({ preventScroll: true });
   }, [open]);
 
-  // What has the focus in the panel. Should it go away, the page would get the focus, and Esc would reach nothing.
-  const focused = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const el = panel.current;
-    if (!open || !el) return;
-    const keep = new MutationObserver(() => {
-      const at = document.activeElement;
-      if ((at === null || at === document.body) && focused.current && !focused.current.isConnected) el.focus({ preventScroll: true });
-    });
-    keep.observe(el, { childList: true, subtree: true });
-    return () => {
-      keep.disconnect();
-      focused.current = null;
-    };
-  }, [open]);
+  const heard = useKeepsFocus(open, panel);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    // A dialog opened from in here is elsewhere in the page, but React sends its keys here too: they are its own.
+    if (!event.currentTarget.contains(event.target as Node)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -516,13 +538,12 @@ export function Popover({ id, trigger, triggerClass, triggerLabel, label, classN
           aria-label={label}
           tabIndex={-1}
           onKeyDown={onKeyDown}
-          onFocus={(event) => {
-            focused.current = event.target;
-          }}
+          onFocus={heard}
           onBlur={(event) => {
-            // Tab past the end closes it; a click on its own text (no new focus) does not.
+            // Tab past the end closes it; a click on its own text (no new focus) does not, nor a dialog opened from it.
             const to = event.relatedTarget as Node | null;
-            if (to && !panel.current?.contains(to) && to !== button.current) setOpen(false);
+            if (event.currentTarget.contains(event.target) && to && !panel.current?.contains(to) && to !== button.current && !isOver(to, panel.current))
+              setOpen(false);
           }}
         >
           {children(() => close("done"))}

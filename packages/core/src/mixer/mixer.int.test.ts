@@ -14,7 +14,7 @@ import {
   mixerStateSchema,
   type MixerChannel,
 } from "@showsteward/protocol";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
 import { createMusicObsSource } from "../music-audio/index.js";
 import { createObs, obsArea } from "../obs/index.js";
@@ -27,7 +27,8 @@ import {
   settingsSceneMemory,
   settingsSourceMemory,
 } from "../obs-sources/index.js";
-import { silentLogger, systemClock, systemSchedule, type Logger } from "../ports/index.js";
+import { silentLogger, systemClock, systemSchedule, type Logger, type Schedule } from "../ports/index.js";
+import { freePort, pretendTime, until, type PretendTime } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createMemoryFileSystem, createSettings } from "../settings/index.js";
 import { mixerArea, mixerHereArea } from "./area.js";
@@ -36,7 +37,7 @@ import { fakeEngines, type FakeEngines } from "./fake-engine.js";
 import { createMixer, type MixerTimes } from "./mixer.js";
 
 const FAST: Partial<MixerTimes> = {
-  connect: 500,
+  connect: 20_000,
   start: 3_000,
   poll: 15,
   reconnect: 400,
@@ -52,24 +53,22 @@ const FAST: Partial<MixerTimes> = {
   retry: 60,
   hold: 1_500,
 };
-const soon = (check: () => unknown, timeout = 5_000): Promise<unknown> => vi.waitFor(check, { timeout, interval: 10 });
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+/** All of it runs on a pretend clock: the mixer, the engine, OBS and its browser. */
+let time: PretendTime;
+beforeEach(() => {
+  time = pretendTime();
+});
+const soon = (check: () => unknown, within = 5_000): Promise<void> => time.sees(check, 10, within);
+/** Moves time for as long as what is asked of it takes. */
+const driven = <T extends object>(it: T): T => time.driven(it, 10);
 
 /** Where each test's engine is looked for and started first. */
 let PORT = 0;
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
   for (const undo of cleanups.splice(0).reverse()) await undo();
+  time.restore();
 });
-
-/** A port nothing uses, so the tests never meet an engine of the PC's own. */
-const freePort = (): Promise<number> =>
-  new Promise((resolve) => {
-    const server = createServer().listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as { port: number };
-      server.close(() => resolve(port));
-    });
-  });
 
 /** What outlives a Core: the files, the secrets, the engine and OBS. */
 interface World {
@@ -116,9 +115,9 @@ async function core(w: World, o: { times?: Partial<MixerTimes>; platform?: NodeJ
     child: () => logger,
   };
   const settings = createSettings({ root: "/s", clock: systemClock, logger, areas: [obsArea, obsSourcesArea, mixerArea, mixerHereArea], fs: w.fs });
-  await settings.open();
-  if (settings.get(mixerHereArea).port === null) await settings.update(mixerHereArea, (value) => ({ ...value, port: PORT }));
-  const obs = createObs({
+  await time.during(settings.open());
+  if (settings.get(mixerHereArea).port === null) await time.during(settings.update(mixerHereArea, (value) => ({ ...value, port: PORT })));
+  const undrivenObs = createObs({
     settings,
     secrets: createMemorySecretStore(),
     clock: systemClock,
@@ -129,13 +128,14 @@ async function core(w: World, o: { times?: Partial<MixerTimes>; platform?: NodeJ
     locations: { platform: "win32", home: "C:\\Users\\streamer" },
     processProbe: null,
     mixed: {
-      has: (input) => mixer.isReplaced(input),
-      muted: (input) => mixer.replacedMuted(input),
-      silentIn: (input, scene) => mixer.replacedSilentIn(input, scene),
-      mute: (input, muted) => mixer.muteReplaced(input, muted),
+      has: (input) => undriven.isReplaced(input),
+      muted: (input) => undriven.replacedMuted(input),
+      silentIn: (input, scene) => undriven.replacedSilentIn(input, scene),
+      mute: (input, muted) => undriven.muteReplaced(input, muted),
     },
     schedule: (run, ms) => systemSchedule(run, Math.min(ms, 100)),
   });
+  const obs = driven(undrivenObs);
   const has = {
     music: false,
     stream: 0.45,
@@ -143,6 +143,7 @@ async function core(w: World, o: { times?: Partial<MixerTimes>; platform?: NodeJ
     gain: 1,
     muted: false,
     alerts: 70,
+    effects: 100,
     excluded: false,
     listenDevice: null as unknown,
     followed: [] as { exe: string; name: string }[],
@@ -157,7 +158,7 @@ async function core(w: World, o: { times?: Partial<MixerTimes>; platform?: NodeJ
   const tell = (): void => heard.forEach((listener) => listener());
   const sourceHeard = new Set<() => void>();
   const source = createMusicObsSource({
-    obs,
+    obs: undrivenObs,
     pageUrl: () => "http://127.0.0.1:8317/music/",
     memory: settingsSourceMemory(settings, logger, "music"),
     scenes: settingsSceneMemory(settings, logger, "music"),
@@ -174,13 +175,14 @@ async function core(w: World, o: { times?: Partial<MixerTimes>; platform?: NodeJ
   });
   source.start();
   const notes: string[] = [];
-  const mixer = createMixer({
+  /** For what is looked at while it is still being done. */
+  const undriven = createMixer({
     engine: { command: "showsteward-mixer.exe" },
     platform: o.platform ?? "win32",
     settings,
     secrets: w.secrets,
     registerSecret: () => undefined,
-    obs,
+    obs: undrivenObs,
     mixSource: { memory: settingsSourceMemory(settings, logger, "mix"), scenes: settingsSceneMemory(settings, logger, "mix") },
     music: {
       percent: (output) => Math.round(has[output] * 100),
@@ -206,10 +208,11 @@ async function core(w: World, o: { times?: Partial<MixerTimes>; platform?: NodeJ
       endVodExclusion: () => Promise.resolve({ ok: !(has.excluded = false), message: null }),
     },
     alerts: {
-      state: () => ({ muted: has.muted, alertVolume: has.alerts }),
+      state: () => ({ muted: has.muted, alertVolume: has.alerts, effectVolume: has.effects }),
       set(change) {
         if (change.muted !== undefined) has.muted = change.muted;
         if (change.alertVolume !== undefined) has.alerts = change.alertVolume;
+        if (change.effectVolume !== undefined) has.effects = change.effectVolume;
         tell();
         return Promise.resolve();
       },
@@ -236,6 +239,7 @@ async function core(w: World, o: { times?: Partial<MixerTimes>; platform?: NodeJ
     schedule: systemSchedule,
     logger,
   });
+  const mixer = driven(undriven);
   let alive = true;
   /** The Core's process ends with no goodbye. */
   const crash = (): void => {
@@ -251,14 +255,14 @@ async function core(w: World, o: { times?: Partial<MixerTimes>; platform?: NodeJ
   });
   if (o.obsLast) {
     await mixer.start();
-    await sleep(150);
+    await time.advance(150);
   }
   await obs.start();
   await soon(() => expect(obs.state().status).toBe("connected"));
   await mixer.start();
   await soon(() => expect(source.state().known).toBe(true));
   const state = () => mixerStateSchema.parse(mixer.state());
-  return { mixer, settings, obs, has, notes, written, source, tell, crash, state, game, pick };
+  return { mixer, undriven, settings, obs, has, notes, written, source: driven(source), tell, crash, state, game, pick };
 }
 
 const theirs = (fake: FakeObs) => Object.fromEntries(fake.inputs.filter((i) => i.kind.startsWith("wasapi")).map((i) => [i.name, i.muted]));
@@ -334,13 +338,14 @@ describe("a mix for each game (decision 82)", () => {
     await t.mixer.update({ id: "game", change: { volume: 20 } });
     await t.mixer.update({ id: "music", change: { volume: 10 } });
     await t.mixer.update({ id: "alerts", change: { volume: 30 } });
+    t.has.effects = 40;
     await t.mixer.update({ id: "mic", change: { muted: true } });
     const brb = t.state().scenes.at(-1)!.uuid;
     await t.mixer.setScene("game", brb, false);
 
     t.pick(null);
     await soon(() => expect(sent("game").volume01).toBeCloseTo(0.65));
-    expect([t.has.stream, t.has.alerts]).toEqual([0.45, 70]);
+    expect([t.has.stream, t.has.alerts, t.has.effects]).toEqual([0.45, 70, 100]);
     expect(channel(t.state().channels, "game").silentIn).toEqual([]);
     await soon(() => expect(sent("mic").heard).toBe(false));
     expect(channel(t.state().channels, "mic").muted).toBe(true);
@@ -351,7 +356,7 @@ describe("a mix for each game (decision 82)", () => {
     t.pick("game-blocks", "Blocks");
     await soon(() => expect(t.settings.get(mixerArea).game).toBe("game-blocks"));
     await soon(() => expect(sent("game").volume01).toBeCloseTo(0.2));
-    expect([t.has.stream, t.has.alerts]).toEqual([0.1, 30]);
+    expect([t.has.stream, t.has.alerts, t.has.effects]).toEqual([0.1, 30, 40]);
     expect(channel(t.state().channels, "game").silentIn).toEqual([brb]);
   });
 
@@ -375,7 +380,7 @@ describe("a mix for each game (decision 82)", () => {
     await t.mixer.update({ id: "music", change: { volume: 10 } });
     expect(await t.mixer.switch(false)).toMatchObject({ ok: true });
     t.pick(null);
-    await sleep(60);
+    await time.advance(60);
     expect(t.has.stream).toBe(0.1);
     // The streamer moves the player's slider, which is nobody's mix now.
     t.has.stream = 0.9;
@@ -398,10 +403,10 @@ describe("switching the mixer on and off", () => {
 
     // OBS is slow to load the page: nothing is muted while it isn't there, and nothing is heard twice.
     t.w.loads = false;
-    const pressed = t.mixer.switch(true);
+    const pressed = t.undriven.switch(true);
     await soon(() => expect(scenesWith(fake, MIX_SOURCE_NAME)).toHaveLength(3));
     expect(t.state()).toMatchObject({ on: true, running: "starting" });
-    await sleep(80);
+    await time.advance(80);
     expect(theirs(fake)).toEqual(HEARD);
     expect(
       engines
@@ -410,7 +415,7 @@ describe("switching the mixer on and off", () => {
         .channels.every((c) => !c.heard),
     ).toBe(true);
     t.w.loads = true;
-    expect(await pressed).toEqual({ ok: true, message: null });
+    expect(await time.during(pressed, 10)).toEqual({ ok: true, message: null });
 
     expect(theirs(fake)).toEqual(MIXED);
     await soon(() =>
@@ -504,7 +509,7 @@ describe("the streamer is never silent", () => {
     await soon(() => expect(theirs(t.w.fake)).toEqual(HEARD), 2_000);
     expect(t.mixer.pageLink("alerts")).toBeNull();
     await soon(() => expect(t.w.engines.now()).not.toBeNull());
-    await sleep(100);
+    await time.advance(100);
     expect(theirs(t.w.fake)).toEqual(HEARD);
     t.w.loads = true;
     await soon(() => expect(theirs(t.w.fake)).toEqual(MIXED));
@@ -546,12 +551,12 @@ describe("the streamer is never silent", () => {
     const mutes = (): number => t.w.fake.requests.filter((r) => r === "SetInputMute").length;
     const asked = mutes();
     t.w.engines.now()!.closePages(); // the browser opens it again at once
-    await sleep(300);
+    await time.advance(300);
     expect(mutes()).toBe(asked);
     t.w.loads = false;
-    const from = Date.now();
+    const from = time.now();
     await soon(() => expect(theirs(t.w.fake)).toEqual(HEARD), 3_000);
-    expect(Date.now() - from).toBeLessThan(2_000);
+    expect(time.now() - from).toBeLessThan(2_000);
     t.w.loads = true;
     await soon(() => expect(theirs(t.w.fake)).toEqual(MIXED));
   });
@@ -585,10 +590,11 @@ describe("the streamer is never silent", () => {
     const t = await on();
     const engine = t.w.engines.now()!;
     engine.dropControl();
-    await sleep(120);
+    await time.advance(120);
     expect(theirs(t.w.fake)).toEqual(MIXED);
-    engine.dropControl(300);
+    engine.dropControl(true);
     await soon(() => expect(theirs(t.w.fake)).toEqual(HEARD));
+    engine.takeControl();
     await soon(() => expect(theirs(t.w.fake)).toEqual(MIXED));
     expect(t.w.engines.now()).toBe(engine);
     expect(t.w.engines.started).toBe(1);
@@ -824,7 +830,7 @@ describe("muting the microphone", () => {
     t.w.loads = false;
     const next = await core(t.w);
     await soon(() => expect(theirs(t.w.fake)["Desktop Audio"]).toBe(false));
-    await sleep(200);
+    await time.advance(200);
     expect([theirs(t.w.fake)["Mic/Aux"], channel(next.state().channels, "mic").muted]).toEqual([true, true]);
   });
 });
@@ -997,8 +1003,8 @@ describe("the engine", () => {
     cleanups.push(() => taken.close());
     const t = await core(w);
     await t.mixer.switch(true);
-    // The next one up, as a rule; near the top of the range it starts again from the usual one.
-    expect([null, PORT]).not.toContain(t.settings.get(mixerHereArea).port);
+    // One of the next up, with none of them the app's own.
+    expect(t.settings.get(mixerHereArea).port).toBeGreaterThan(PORT);
     const keys = await keysIn(w);
     expect(new Set(Object.values(keys)).size).toBe(3);
     const everything = JSON.stringify([t.written, t.state(), t.settings.get(mixerArea), t.settings.get(mixerHereArea), t.mixer.health()]);
@@ -1048,7 +1054,7 @@ describe("the engine", () => {
     const off = t.mixer.onLevels((l) => levels.push(l));
     await soon(() => expect(levels.length).toBeGreaterThan(1));
     expect(t.w.engines.now()!.set()).toMatchObject({ mixing: false, channels: [{ id: "mic", ears01: 0, heard: false }] });
-    await sleep(350);
+    await time.advance(350);
     expect(t.w.engines.now()).not.toBeNull();
     off();
     await soon(() => expect(t.w.engines.now()).toBeNull());
@@ -1063,6 +1069,11 @@ describe("the engine as a program of its own", () => {
       command: process.execPath,
       args: ["--conditions=@showsteward/source", "--import", "tsx", fileURLToPath(new URL("./fake-engine-main.ts", import.meta.url))],
     };
+    const LOOK_AGAIN = 1;
+    const atOnce: Schedule = (run, ms) => {
+      const soonest = ms === LOOK_AGAIN ? setImmediate(run) : undefined;
+      return () => clearImmediate(soonest);
+    };
     let port: number | null = await freePort();
     const states: LinkState[] = [];
     const secrets = createMemorySecretStore();
@@ -1075,21 +1086,23 @@ describe("the engine as a program of its own", () => {
       logs: "",
       onMessage: () => undefined,
       onState: (state) => void states.push(state),
-      clock: systemClock,
-      schedule: systemSchedule,
+      // It looks again at once until the program is there, and never gives one up: how long Node takes to start is no part of this.
+      times: { poll: LOOK_AGAIN },
+      clock: { ...systemClock, now: () => new Date(0) },
+      schedule: atOnce,
       logger: silentLogger,
     });
     expect(await link.up()).toBeNull();
     expect(link.state()).toBe("up");
     await link.stop();
     // It has gone: nothing listens there.
-    await expect(fetch(`http://127.0.0.1:${port}/mix`)).rejects.toThrow();
+    await until(() => expect(fetch(`http://127.0.0.1:${port}/mix`)).rejects.toThrow());
     expect(states).toEqual(["starting", "up", "off"]);
     // Its pretend PC has no program open, so it waits, and is ended before an engine starts.
     link.restore({ "javaw.exe": 0.5 }, () => undefined);
     expect(await link.up()).toBeNull();
     await link.stop();
-  }, 20_000);
+  });
 });
 
 describe("what the streamer sets", () => {
@@ -1231,14 +1244,14 @@ describe("the headphones", () => {
     // From the mixer: Windows' slider goes there, and its echo is no news.
     await t.mixer.update({ id: "game", change: { ears: { volume: 30, muted: false } } });
     await soon(() => expect(pc.open.get("javaw.exe")).toBeCloseTo(0.3, 2));
-    await sleep(700);
+    await time.advance(700);
     expect(ears()).toEqual({ volume: 30, muted: false });
     // From Windows.
     t.w.engines.now()!.moveSlider("javaw.exe", 0.9);
     await soon(() => expect(ears()).toEqual({ volume: 90, muted: false }));
     await t.mixer.update({ id: "game", change: { ears: { volume: 90, muted: true } } });
     await soon(() => expect(pc.open.get("javaw.exe")).toBe(0));
-    await sleep(700);
+    await time.advance(700);
     expect(ears()).toEqual({ volume: 90, muted: true });
     expect(await t.mixer.setHeadphones({ id: "{out-1}", name: "Headphones (Arctis Nova)" })).toEqual({ ok: true, message: null });
     expect(t.has.listenDevice).toEqual({ id: "{out-1}", name: "Headphones (Arctis Nova)" });
@@ -1267,7 +1280,7 @@ describe("the headphones", () => {
     // On again: what the streamer had set for their headphones, not what Windows was put back to.
     await t.mixer.switch(true);
     await soon(() => expect(pc.open.get("javaw.exe")).toBeCloseTo(0.4, 1));
-    await sleep(600);
+    await time.advance(600);
     expect(channel(t.state().channels, "game").ears).toEqual({ volume: 40, muted: false });
     // Off with it open: the engine does it, and one waiting is ended before the engine starts again.
     pc.open.delete("javaw.exe");
@@ -1283,7 +1296,7 @@ describe("the headphones", () => {
     await t.mixer.update({ id: "music", change: { apps: [{ exe: "spotify.exe", name: "Spotify" }] } });
     await soon(() => expect(t.w.engines.pc.open.get("spotify.exe")).toBeCloseTo(0.8, 2));
     expect(t.has.listen).toBe(0.8);
-    await sleep(600);
+    await time.advance(600);
     t.w.engines.now()!.moveSlider("spotify.exe", 0.5);
     await soon(() => expect(t.has.listen).toBe(0.5));
   });

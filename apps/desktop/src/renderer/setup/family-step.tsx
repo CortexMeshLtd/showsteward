@@ -118,7 +118,7 @@ export function FamilyStep({ connection, setup, back, done, skip }: SetupStepPro
           {filters?.connected === false && <p className="small muted">Twitch isn&apos;t connected yet. Covering starts now, and the rest as soon as it is.</p>}
         </div>
       )}
-      <p className="small dim">Your own messages and your mods&apos; are never touched. Change any of it in Studio → Stream → Chat filters.</p>
+      <p className="small dim">Your own messages and your mods&apos; are never touched. Change any of it in Studio → Chat filters.</p>
       <AwayNote connection={connection} />
     </SetupFrame>
   );

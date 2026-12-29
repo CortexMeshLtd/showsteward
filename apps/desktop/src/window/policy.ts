@@ -18,7 +18,7 @@ export const CONTENT_SECURITY_POLICY = [
   "img-src 'self' data:",
   "media-src 'self'",
   "font-src 'self'",
-  // Only its own origin: S-A09 reads a sound file from /assets/<id> to draw its waveform.
+  // Only its own origin: the media library reads a sound file from /assets/<id> to draw its waveform.
   "connect-src 'self'",
   "object-src 'none'",
   "base-uri 'none'",
@@ -101,13 +101,11 @@ export function overlayPathOf(url: string): string | null {
 }
 
 /**
- * The permissions a window may have: reading the names of the fonts on this computer (the Local
- * Font Access API), so S-A10's font menu can list them; and the microphone, for S-32 "Make your own
- * voice" (decision record 40), sound only; and choosing the sound device a sound plays on, so a warning's voice
+ * The permissions a window may have: the microphone, for S-32 "Make your own voice" (decision record 40), sound only; and choosing the sound device a sound plays on, so a warning's voice
  * (D-45) is heard on the Listen device. Only for the app's own pages; everything else (the camera, notifications,
  * the clipboard…) is refused.
  */
-export const ALLOWED_PERMISSIONS: readonly string[] = ["local-fonts", "media", "speaker-selection"];
+export const ALLOWED_PERMISSIONS: readonly string[] = ["media", "speaker-selection"];
 
 /**
  * `mediaTypes`: for "media", what the page asks for (Electron's details.mediaTypes, or the one

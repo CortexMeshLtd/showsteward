@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { silentLogger } from "../ports/index.js";
+import { until } from "../ports/testing.js";
 import {
   formatMediaDoLine,
   formatMediaLine,
@@ -11,7 +12,7 @@ import {
   parseTrayCommand,
   trayStatusFrom,
 } from "./protocol.js";
-import { ALIVE_MS, createTray, type HelperProcess, type TrayDeps } from "./tray.js";
+import { ALIVE_MS, createTray, type HelperProcess, type Tray, type TrayDeps } from "./tray.js";
 
 interface FakeHelper extends HelperProcess {
   sent: string[];
@@ -43,6 +44,8 @@ function fakeHelper(pid: number): FakeHelper {
   return helper;
 }
 
+const made: Tray[] = [];
+
 function setup(extra: Partial<TrayDeps> = {}) {
   const helpers: FakeHelper[] = [];
   const calls: string[] = [];
@@ -64,10 +67,15 @@ function setup(extra: Partial<TrayDeps> = {}) {
     stopTimeoutMs: 500,
     ...extra,
   });
+  made.push(tray);
   return { tray, helpers, calls };
 }
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  // Ends its "alive" every few seconds, which would go on in the next file.
+  for (const tray of made.splice(0)) tray.stopping();
+  vi.useRealTimers();
+});
 
 describe("tray helper protocol", () => {
   it("parses the helper's commands, writes one clean status line, and words the status from health", () => {
@@ -256,6 +264,6 @@ it("saves when Windows says it is ending, and lets it go on once that is done, w
     for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
     expect(helpers[0]!.sent).toEqual([]);
     done(ok);
-    await vi.waitFor(() => expect(helpers[0]!.sent).toEqual(["saved\n"]));
+    await until(() => expect(helpers[0]!.sent).toEqual(["saved\n"]));
   }
 });

@@ -247,9 +247,9 @@ describe("X-22 Back on air", () => {
       html: "#overlay-themes",
       assistants: "#assistants",
       remotes: "#decks",
-      foldersElsewhere: "#music/folders",
-      foldersMissing: "#music/folders",
-      foldersUnchecked: "#music/folders",
+      foldersElsewhere: "#music/sources",
+      foldersMissing: "#music/sources",
+      foldersUnchecked: "#music/sources",
       // The files aren't here at all, so no page has them.
       filesLeft: null,
     };
@@ -258,8 +258,8 @@ describe("X-22 Back on air", () => {
       for (const words of what === "webKey" ? [line('"Raid lights"')] : [line(1), line(2)]) expect(lookPlace(words)?.route ?? null, words).toBe(pages[what]);
     // A running order has a page of its own, and a profile that isn't in use has to be switched to first.
     expect(lookPlace(LOOK_LINES.webKey!('the running order "Friday"'))?.route).toBe("#running-order");
-    expect(lookPlace(LOOK_LINES.webKey!('"Raid lights" in the profile "Charity"'))?.route).toBe("#general");
-    expect(lookPlace(LOOK_LINES.webKey!('the running order "Friday" in the profile "Charity"'))?.route).toBe("#general");
+    expect(lookPlace(LOOK_LINES.webKey!('"Raid lights" in the profile "Charity"'))?.route).toBe("#import-export");
+    expect(lookPlace(LOOK_LINES.webKey!('the running order "Friday" in the profile "Charity"'))?.route).toBe("#import-export");
     expect(lookPlace("Something new.")).toBeNull();
   });
 });

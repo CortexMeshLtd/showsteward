@@ -11,7 +11,7 @@
  * The setup wizard's W-15 (setup/donations-step.tsx) draws StreamlabsSignIn in its own frame.
  */
 import type { ReactElement } from "react";
-import { Button, useBusy } from "@showsteward/ui";
+import { Button, PageColumns, useBusy } from "@showsteward/ui";
 import { useNow } from "../connections/use-now.js";
 import { SignInProblem, SignInWaiting } from "./charity-pages.js";
 import { cardLine, type ServiceOf } from "./donations-format.js";
@@ -41,11 +41,13 @@ export function StreamlabsPage(props: PageProps<Service>): ReactElement {
     return (
       <>
         {head}
-        {service.problem && !service.signingIn && <SignInProblem problem={service.problem} />}
-        <div className="card col don-connect">
-          <h2 className="sec-title">Sign in with Streamlabs</h2>
-          <StreamlabsSignIn service={service} actions={actions} offline={offline} busy={busy} signIn={signIn} />
-        </div>
+        <PageColumns>
+          {service.problem && !service.signingIn && <SignInProblem problem={service.problem} />}
+          <div className="card col don-connect">
+            <h2 className="sec-title">Sign in with Streamlabs</h2>
+            <StreamlabsSignIn service={service} actions={actions} offline={offline} busy={busy} signIn={signIn} />
+          </div>
+        </PageColumns>
       </>
     );
 
@@ -53,31 +55,35 @@ export function StreamlabsPage(props: PageProps<Service>): ReactElement {
     return (
       <>
         {head}
-        <NeedsBanner service={service} busy={busy} offline={offline || !service.relayReady} onFix={signIn} />
-        {!service.relayReady && <RelayWaits id="don-streamlabs-waits" />}
-        <SettingsCard service={service} state={state} actions={actions} offline={offline} />
-        {foot}
+        <PageColumns>
+          <NeedsBanner service={service} busy={busy} offline={offline || !service.relayReady} onFix={signIn} />
+          {!service.relayReady && <RelayWaits id="don-streamlabs-waits" />}
+          <SettingsCard service={service} state={state} actions={actions} offline={offline} />
+          {foot}
+        </PageColumns>
       </>
     );
 
   return (
     <>
       {head}
-      {service.signingIn && (
-        <div className="card">
-          <SignInWaiting offline={offline} provider="streamlabs" />
-        </div>
-      )}
-      {service.status === "connecting" && !service.signingIn && <ListeningSoon />}
-      <TroubleBanner service={service} actions={actions} offline={offline} />
-      <AccountCard service={service} offline={offline} busy={busy} signIn={signIn} />
-      <p className="small muted don-note">
-        Only donations made to you on Streamlabs play here. The follows, subs, bits and raids Streamlabs also passes on come from Twitch itself, so nothing
-        plays twice.
-      </p>
-      <SettingsCard service={service} state={state} actions={actions} offline={offline} />
-      <RecentEvents service={service} waiting={state.waiting} actions={actions} offline={offline} />
-      {foot}
+      <PageColumns>
+        {service.signingIn && (
+          <div className="card">
+            <SignInWaiting offline={offline} provider="streamlabs" />
+          </div>
+        )}
+        {service.status === "connecting" && !service.signingIn && <ListeningSoon />}
+        <TroubleBanner service={service} actions={actions} offline={offline} />
+        <AccountCard service={service} offline={offline} busy={busy} signIn={signIn} />
+        <p className="small muted don-note">
+          Only donations made to you on Streamlabs play here. The follows, subs, bits and raids Streamlabs also passes on come from Twitch itself, so nothing
+          plays twice.
+        </p>
+        <SettingsCard service={service} state={state} actions={actions} offline={offline} />
+        <RecentEvents service={service} waiting={state.waiting} actions={actions} offline={offline} />
+        {foot}
+      </PageColumns>
     </>
   );
 }

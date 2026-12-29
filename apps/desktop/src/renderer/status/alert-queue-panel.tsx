@@ -1,9 +1,8 @@
 /**
  * The alert queue controls (mock-ups D-20 and D-28) and alert sounds (decision record 33), at the top of the dashboard's Activity panel.
  *
- * The first row is D-20's: what is playing and how many wait, then Pause, Skip, Clear and a menu
- * with Hold. The second: "Mute alert sounds" and the Alert sounds and Effect sounds volumes. Under
- * them, only when there is something: while alerts are held, D-28's strip with "Catch up in one" and
+ * One row (D-20): what is playing and how many wait, then Pause, Skip, Clear, "Mute alert sounds" and a menu
+ * with Hold. The two volumes are in the Mixer (decision 100). Under it, only when there is something: while alerts are held, D-28's strip with "Catch up in one" and
  * "Play them one by one" and each held alert marked "Held"; alerts waiting for your approval with
  * Accept and Reject; and the last few alerts with Replay, those counted in a catch-up marked "In the
  * catch-up" (decision record 36).
@@ -14,12 +13,12 @@
  *
  * The parts are shared with the dashboard's Activity panel (D-19, activity-panel.tsx), not copied:
  * `useAlertQueue` follows `queues.state` and `alertAudio.state` and acts through `queues.*` and
- * `alertAudio.set`; `AlertQueueStrip` draws the two rows, D-28's held strip and the approvals. The
+ * `alertAudio.set`; `AlertQueueStrip` draws the row, D-28's held strip and the approvals. The
  * Activity panel lists held and recent alerts in its own feed.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type { AlertAudio, HeldRelease, QueueSettings, QueueState } from "@showsteward/protocol";
-import { Button, Icon, Popover, Slider, useToaster, type MenuItem } from "@showsteward/ui";
+import { Button, Icon, Popover, useToaster, type MenuItem } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge } from "../bridge.js";
 import { useFitSteps } from "../dashboard/panel-frame.js";
@@ -27,15 +26,10 @@ import { MenuButton } from "../commands/commands-ui.js";
 import { alertQueueLook, alertsLane, clearedText, releasedText, type AlertQueueLook } from "./alert-queue-format.js";
 import { droppedSoundsText, queuedSplit, replayedText, skippedText, takenOutText, type WaitingRow } from "./sound-queue-format.js";
 
-/** A slider sends its value this long after it stops moving (and at once when let go). */
-const VOLUME_SEND_MS = 150;
-
 const errorText = (err: unknown): string => {
   const message = (err as { message?: unknown } | null)?.message;
   return typeof message === "string" && message ? message : "The background service did not answer. Try again.";
 };
-
-type VolumeKey = "alertVolume" | "effectVolume";
 
 /** Everything the alert queue controls need: the queue and sounds as the Core has them, and the actions. */
 export interface AlertQueueModel {
@@ -50,8 +44,6 @@ export interface AlertQueueModel {
   decide: (kind: "approve" | "reject", jobId: string, label: string) => Promise<void>;
   /** Replay on a recent alert or effect. */
   replay: (jobId: string, label: string) => Promise<void>;
-  /** The volume slider for one of the two sounds; `short`: its name as an icon (UX-009, a narrow strip). */
-  volume: (key: VolumeKey, label: string, short?: boolean) => ReactElement;
   toggleMute: () => Promise<void>;
 }
 
@@ -65,10 +57,6 @@ export function useAlertQueue(connection: ConnectionState | null): AlertQueueMod
   // S-18 "Letting held alerts play": which button is the main one.
   const [heldRelease, setHeldRelease] = useState<HeldRelease>("catch-up");
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
-  // A volume being dragged shows its own value until the Core has the last one.
-  const [drafts, setDrafts] = useState<Partial<Record<VolumeKey, number>>>({});
-  const timers = useRef<Partial<Record<VolumeKey, ReturnType<typeof setTimeout>>>>({});
-  const pending = useRef<Partial<Record<VolumeKey, number>>>({});
 
   useEffect(() => {
     const stops = [
@@ -103,80 +91,7 @@ export function useAlertQueue(connection: ConnectionState | null): AlertQueueMod
     }
   }
 
-  // ---------- volumes ----------
-  function sendVolume(key: VolumeKey): void {
-    clearTimeout(timers.current[key]);
-    delete timers.current[key];
-    const value = pending.current[key];
-    if (value === undefined) return;
-    delete pending.current[key];
-    bridge.request("alertAudio.set", { [key]: value }).then(
-      (state) => {
-        setAudio(state);
-        if (pending.current[key] === undefined)
-          setDrafts((d) => {
-            const next = { ...d };
-            delete next[key];
-            return next;
-          });
-      },
-      (err: unknown) => {
-        setDrafts((d) => {
-          const next = { ...d };
-          delete next[key];
-          return next;
-        });
-        toaster.show({ kind: "problem", title: "ShowSteward could not change the volume", text: errorText(err) });
-      },
-    );
-  }
-  function moveVolume(key: VolumeKey, value: number): void {
-    setDrafts((d) => ({ ...d, [key]: value }));
-    pending.current[key] = value;
-    clearTimeout(timers.current[key]);
-    timers.current[key] = setTimeout(() => sendVolume(key), VOLUME_SEND_MS);
-  }
-  // Anything still waiting goes when the panel closes.
-  const flush = useRef(sendVolume);
-  flush.current = sendVolume;
-  useEffect(
-    () => () => {
-      for (const key of ["alertVolume", "effectVolume"] as const) if (pending.current[key] !== undefined) flush.current(key);
-    },
-    [],
-  );
-
   const look = alertQueueLook(queue, connected, heldRelease);
-
-  const volume = (key: VolumeKey, label: string, short = false): ReactElement => {
-    const value = drafts[key] ?? audio?.[key] ?? 100;
-    return (
-      <label className="alert-volume">
-        {short ? (
-          <span className="muted alert-volume-name" title={label}>
-            <Icon name={key === "alertVolume" ? "bell" : "zap"} size="sm" />
-          </span>
-        ) : (
-          <span className="muted alert-volume-name">{label}</span>
-        )}
-        <Slider
-          min={0}
-          max={100}
-          step={1}
-          value={value}
-          disabled={!audio || !connected}
-          aria-label={`${label} volume`}
-          aria-valuetext={`${value}%`}
-          onChange={(event) => moveVolume(key, Number(event.currentTarget.value))}
-          onPointerUp={() => sendVolume(key)}
-          onKeyUp={() => sendVolume(key)}
-        />
-        <span className="num" aria-hidden="true">
-          {value}
-        </span>
-      </label>
-    );
-  };
 
   async function toggleMute(): Promise<void> {
     await busyWhile("mute", "ShowSteward could not change alert sounds", async () => {
@@ -194,7 +109,7 @@ export function useAlertQueue(connection: ConnectionState | null): AlertQueueMod
     });
   }
 
-  return { connected, queue, audio, look, busy, busyWhile, release, decide, replay, volume, toggleMute };
+  return { connected, queue, audio, look, busy, busyWhile, release, decide, replay, toggleMute };
 
   /** "summary": Catch up in one; "play": Play them one by one (D-28). */
   async function release(mode: "summary" | "play"): Promise<void> {
@@ -220,19 +135,18 @@ export function useAlertQueue(connection: ConnectionState | null): AlertQueueMod
 
 /**
  * The strip's ways of getting narrower (UX-009), in order: the playing chip is cut shorter, the small "Alerts" label
- * goes, then Clear, Pause and Skip move into More, named as they were. Only then are the chips cut to fit.
+ * goes, then Mute, Clear, Pause and Skip move into More, named as they were. Only then are the chips cut to fit. While
+ * alert sounds are muted Mute stays, as it is what says so.
  */
-const STRIP_STEPS = 5;
-const MOVES = { clear: 3, pause: 4, skip: 5 } as const;
+const STRIP_STEPS = 6;
+const MOVES = { mute: 3, clear: 4, pause: 5, skip: 6 } as const;
 
 /**
- * D-20's two rows (what plays and waits, Pause, Skip, Clear, the ⋯ menu with Hold; Mute alert
- * sounds and the two volumes), D-28's held strip, and the alerts waiting for your approval.
+ * D-20's row (what plays and waits, Pause, Skip, Clear, Mute alert sounds, the ⋯ menu with Hold), D-28's held strip, and the alerts waiting for your approval.
  * `title`: the first row's own heading (the Status panel's "Alerts"); without it the row starts
  * with the mock-up's small "Alerts" label, as in the Activity panel.
  *
- * UX-009: each row is one row at every width down to a 340 px panel. The first gives way as STRIP_STEPS says; the
- * second shortens the volumes' names to their icons.
+ * UX-009: one row at every width down to a 340 px panel; it gives way as STRIP_STEPS says.
  */
 export function AlertQueueStrip({ model, title, children }: { model: AlertQueueModel; title?: ReactNode; children?: ReactNode }): ReactElement {
   const bridge = useBridge();
@@ -241,17 +155,20 @@ export function AlertQueueStrip({ model, title, children }: { model: AlertQueueM
   const strip = look.heldStrip;
   const lane = { lane: "alerts" as const };
   const row = useRef<HTMLDivElement>(null);
-  const sounds = useRef<HTMLDivElement>(null);
-  const step = useFitSteps(row, STRIP_STEPS, [look.playing, look.waitingLabel, look.paused, look.held, look.known, look.canSkip, look.canClear].join("|"));
-  const shortSounds = useFitSteps(sounds, 1, "") > 0;
-  const moved = (what: keyof typeof MOVES): boolean => step >= MOVES[what];
+  const muted = audio?.muted ?? false;
+  const step = useFitSteps(
+    row,
+    STRIP_STEPS,
+    [look.playing, look.waitingLabel, look.paused, look.held, look.known, look.canSkip, look.canClear, muted].join("|"),
+  );
+  const moved = (what: keyof typeof MOVES): boolean => step >= MOVES[what] && !(what === "mute" && muted);
   // Lesson 168: a control that moves into More while it has the focus hands the focus to More.
   const moreButton = useRef<HTMLButtonElement>(null);
   const focused = useRef<keyof typeof MOVES | null>(null);
   useLayoutEffect(() => {
     const key = focused.current;
     if (key && step >= MOVES[key] && (document.activeElement === null || document.activeElement === document.body)) moreButton.current?.focus();
-  }, [step]);
+  }, [step, muted]);
   const tracks = (key: keyof typeof MOVES) => ({ onFocus: () => (focused.current = key) });
   // The same for "Waiting, in turn": when the last waiting one plays, its count goes, open or not.
   const inWaiting = useRef(false);
@@ -308,6 +225,18 @@ export function AlertQueueStrip({ model, title, children }: { model: AlertQueueM
       : []),
     ...(moved("skip") ? [{ label: "Skip this alert", icon: "skip" as const, ...(look.canSkip ? {} : { later: "Nothing playing" }), onSelect: skip }] : []),
     ...(moved("clear") ? [{ label: "Clear waiting alerts", icon: "x" as const, ...(look.canClear ? {} : { later: "Nothing waiting" }), onSelect: clear }] : []),
+    ...(moved("mute")
+      ? [
+          {
+            label: "Mute alert sounds",
+            icon: "volumeoff" as const,
+            toggle: true,
+            checked: false,
+            ...(audio && model.connected ? {} : { later: "Not connected" }),
+            onSelect: () => void model.toggleMute(),
+          },
+        ]
+      : []),
   ];
   // Held by the panic button, or no queue yet: only what moved there (Hold and letting held alerts play wait).
   const ownItems = (): MenuItem[] =>
@@ -429,6 +358,21 @@ export function AlertQueueStrip({ model, title, children }: { model: AlertQueueM
             {...tracks("clear")}
           />
         )}
+        {!moved("mute") && (
+          <Button
+            label="Mute alert sounds"
+            icon="volumeoff"
+            iconOnly
+            variant="ghost"
+            size="sm"
+            pressed={muted}
+            disabled={!audio || !model.connected}
+            title={'Mute alert sounds (sounds set to "Play anyway" still play). Their volume is in the Mixer'}
+            busy={busy.has("mute")}
+            onClick={() => void model.toggleMute()}
+            {...tracks("mute")}
+          />
+        )}
         <MenuButton
           label="More alert controls"
           heading={strip && look.known && !look.heldByPanic ? strip.menuHeading : "Alerts"}
@@ -449,22 +393,6 @@ export function AlertQueueStrip({ model, title, children }: { model: AlertQueueM
             return [...movedItems, ...own.map((item, i) => (i === 0 && movedItems.length > 0 ? { ...item, divider: true } : item))];
           }}
         />
-      </div>
-      <div ref={sounds} className="alert-sounds-row small" role="group" aria-label="Alert sounds" data-short={shortSounds ? "true" : undefined}>
-        <Button
-          label="Mute alert sounds"
-          icon="volumeoff"
-          iconOnly
-          variant="ghost"
-          size="sm"
-          pressed={audio?.muted ?? false}
-          disabled={!audio || !model.connected}
-          title={'Mute alert sounds (sounds set to "Play anyway" still play)'}
-          busy={busy.has("mute")}
-          onClick={() => void model.toggleMute()}
-        />
-        {model.volume("alertVolume", "Alert sounds", shortSounds)}
-        {model.volume("effectVolume", "Effect sounds", shortSounds)}
       </div>
       {strip && (
         <div className="alert-held-strip" role="group" aria-label="Held alerts">

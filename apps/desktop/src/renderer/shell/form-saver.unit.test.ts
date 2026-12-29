@@ -68,6 +68,24 @@ const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 describe("a form that saves by itself", () => {
   beforeEach(() => void vi.useFakeTimers());
+
+  it("waits for a half-typed box to be left, and saves a switch or a choice meanwhile (decision 94)", async () => {
+    let typing = true;
+    const f = setUp({ typing: () => typing });
+    f.type("tw");
+    await wait(5_000);
+    expect(f.sends).toEqual([]);
+    expect(f.saver.state).toBe("pending");
+    f.form.text = "two";
+    f.saver.soon();
+    await wait(0);
+    expect(f.sends).toEqual([{ text: "two", from: 1 }]);
+    await f.answer();
+    typing = false;
+    f.type("three");
+    await wait(700);
+    expect(f.sends.map((s) => s.text)).toEqual(["two", "three"]);
+  });
   afterEach(() => void vi.useRealTimers());
 
   it("saves once, a moment after the last change", async () => {

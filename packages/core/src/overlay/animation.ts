@@ -9,8 +9,8 @@
  * becomes "a, b and 3 more" and {count} the number), and whether to lower the music.
  *
  * The page cannot say when a play has ended, so it is timed here: the animation's own length, or
- * the length the rule gives (S-10 "How long it stays"), which the page reaches through the
- * animation's exit marker. A play on the alerts lane with no length of its own takes the Alerts
+ * the length the rule gives (S-10 "How long it stays"), which the page keeps to by when the
+ * animation leaves (`leavesAt`). A play on the alerts lane with no length of its own takes the Alerts
  * widget's "How long they show" in the layout on air when its turn comes (S-O03, `alertLength`,
  * decided by the protocol's alertLengthMs), and goes with it like a set time.
  * Cancelled (skip, panic, a run stopped): the page is told to stop it.
@@ -24,12 +24,15 @@
  * Sound: a sound chosen for the play (an alert's S-10 "Sound") goes with it, and only then is the
  * music lowered (or when a video in it says to: its `duck`, as V1's command videos do), for the play's length (architecture section 4: "when a lane with sound starts,
  * music is lowered for exactly as long as the effect reports it is playing"). No sound, no dip.
- * A chosen sound, or "No sound", replaces the streamer's own animation's sound layers: the
- * document goes without them, and the chosen sound counts as the first one would have (its bus,
+ * A chosen sound, or "No sound", replaces the sounds of the streamer's own animation: the
+ * page is told to leave them out (`silent`; with "No sound" its videos go without theirs too), and the chosen sound counts as the first one would have (its bus,
  * "Alert sounds" or "Effect sounds", and what it does while alerts are muted). With none to
  * replace, it counts as the play's lane: an alert's as "Alert sounds", a command's as "Effect sounds".
  *
  * Test runs play too, marked as a test, because the overlay is ShowSteward's own.
+ *
+ * An alert's step names no animation but a slot (themeSlotRef, decision 92): what the theme on stream plays for it is found
+ * with playingNow when its turn comes, so a change of theme while it waits is what counts.
  *
  * The animations are the protocol's catalogue (BUILT_IN_ANIMATIONS), played by id, and the
  * streamer's own (the `userAnimations` lookup; none until the animations store is plugged in),
@@ -43,14 +46,14 @@
  * "overlay.animation.hide" action) or for at most ANIMATION_HOLD_MAX_MS (holdTestPlay).
  *
  * Held animations (`untilHidden`, S-A02 Lower third "Stays on screen until you hide it"), played
- * for their own length: the page plays to the "exit" marker and holds there. The play takes its
- * lane turn (and any music dip) only for its entrance, up to the marker: then the lane is free, so
+ * for their own length: the page plays to where it leaves and holds there. The play takes its
+ * lane turn (and any music dip) only for its entrance, up to there: then the lane is free, so
  * a lower third never holds up the alerts behind it, and the page shows the next play while it
  * stays (packages/player's stage widget does the same). The rule's step is done once it is on
  * screen, so a later step can hide it. A page that connects meanwhile is told what is on screen
  * (heldPlayEvents), so a refreshed source shows it again and one that missed a hide takes it off. It stays until the "overlay.animation.hide" action (or
  * `animations.hide`) hides it, or for at most ANIMATION_HOLD_MAX_MS, then "overlay.animation.hide"
- * goes to the page, which plays the way out (the animation's length after its exit marker). Skip,
+ * goes to the page, which plays the way out (what is left of the animation). Skip,
  * panic or a stopped run stop it at once during its entrance; a stopped run also stops it while it
  * stays. Hidden while still waiting for its turn, it does not play at all. A play given a length
  * (S-10 "Set a time", or the scheduler's short version) is timed instead.
@@ -61,7 +64,6 @@
  * counts from when it is sent. A held one leaves at zero, and does not play if that has passed.
  */
 import {
-  ALERT_CARD_LAYERS,
   alertLengthMs,
   ANIMATION_FEED_EVENTS,
   ANIMATION_HOLD_MAX_MS,
@@ -69,7 +71,9 @@ import {
   ANIMATION_MAX_BYTES,
   ANIMATION_PLAY_LIMITS,
   animationHasCard,
+  animationSounds,
   animationTextVariables,
+  animationVideos,
   builtInAnimation,
   builtInSound,
   CATCH_UP_EVENT,
@@ -78,8 +82,13 @@ import {
   catchUpExtraMs,
   readingExtraMs,
   parseAnimationDocument,
+  slotAnimation,
   takesTitle,
+  themePickKey,
+  themeSlotOf,
   variationNumberSchema,
+  withoutAnimationSound,
+  type AlertSetSlot,
   type AnimationDocument,
   type AnimationLane,
   type AnimationPlayCard,
@@ -87,8 +96,8 @@ import {
   type AnimationPlayTag,
   type BuiltInAnimation,
   type BuiltInSound,
-  type SoundLayer,
   type StreamEvent,
+  type ThemePickKey,
 } from "@showsteward/protocol";
 import { adCountdownTo, showsTestTag, type ActionContext, type ActionDefinition } from "../engine/index.js";
 import { AS_WRITTEN, type RunWords } from "../on-stream/index.js";
@@ -124,6 +133,7 @@ export interface AnimationLines {
 
 /** Rule params. */
 export interface AnimationActionParams {
+  /** An animation's id, or what the theme plays for a slot: "theme:raid". */
   animation: string;
   lane: AnimationLane;
   /** How long it stays, ms; null for the animation's own length. */
@@ -165,6 +175,8 @@ export interface AnimationLookups {
    * built-ins can be played. A built-in with the same id is played instead.
    */
   userAnimations?: (id: string) => AnimationDocument | undefined;
+  /** Decision 92: what the theme on stream plays for a slot, with the streamer's pick for this alert or variation. Default: Marquee's own. */
+  themeAnimation?: (slot: AlertSetSlot, key: ThemePickKey | null) => string;
 }
 
 /** An animation found by id: its catalogue entry, and its document if the page needs it sent. */
@@ -180,6 +192,23 @@ export function findAnimation(id: string, lookups: AnimationLookups = {}): Found
   if (entry) return { entry, document: null };
   const document = lookups.userAnimations?.(id);
   return document ? { entry: catalogueEntryFor(document), document } : undefined;
+}
+
+/** What of a step says which animation plays, and for how long. */
+type Playing = Pick<AnimationActionParams, "animation" | "durationMs" | "variation">;
+
+/**
+ * A step's params with the animation that plays now: the one it names, or for an alert the one the theme on stream plays for
+ * it. Everything that asks what an alert plays asks here. `rule`: the alert's id. A set time goes when what plays can't
+ * change its length.
+ */
+export function playingNow<P extends Playing>(params: P, rule: string | null, lookups: AnimationLookups = {}): P {
+  const slot = themeSlotOf(params.animation);
+  if (slot === null) return params;
+  const key = rule === null ? null : themePickKey(rule, params.variation);
+  const animation = lookups.themeAnimation?.(slot, key) ?? slotAnimation("marquee", slot)?.id ?? params.animation;
+  const fixed = params.durationMs === null || findAnimation(animation, lookups)?.entry.lengthAdjustable !== false;
+  return { ...params, animation, durationMs: fixed ? params.durationMs : null };
 }
 
 /** Throws if a document is too big to send in a play (the feed carries at most about 1 MB a message). */
@@ -314,8 +343,10 @@ export function parseAnimationParams(params: Record<string, unknown>, lookups: A
   const sounds = lookups.sounds ?? builtInSound;
   const { animation, lane = "alerts", durationMs = null, variables = {}, lines = {}, sound = null, wait = true } = params;
   if (typeof wait !== "boolean") throw new Error("wait must be true or false");
-  if (typeof animation !== "string" || !ANIMATION_ID.test(animation)) throw new Error("animation must be an animation id such as marquee-follow");
-  if (!findAnimation(animation, lookups)) throw new Error(`there is no animation called "${animation}" in this copy of ShowSteward`);
+  if (typeof animation !== "string" || (themeSlotOf(animation) === null && !ANIMATION_ID.test(animation)))
+    throw new Error("animation must be an animation id such as marquee-follow, or what the theme plays, such as theme:follow");
+  if (themeSlotOf(animation) === null && !findAnimation(animation, lookups))
+    throw new Error(`there is no animation called "${animation}" in this copy of ShowSteward`);
   if (!(ANIMATION_LANES as readonly unknown[]).includes(lane)) throw new Error(`lane must be ${ANIMATION_LANES.join(" or ")}`);
   const { minDurationMs: min, maxDurationMs: max } = ANIMATION_PLAY_LIMITS;
   if (durationMs !== null && (typeof durationMs !== "number" || !Number.isInteger(durationMs) || durationMs < min || durationMs > max)) {
@@ -384,10 +415,10 @@ export type FindCard = (asked: CardAsked) => AnimationPlayCard | null;
 /**
  * O-05 and O-06: the name tag for a play on the effects lane that a viewer started, by using a
  * command ("tin_can_tom used !hype") or redeeming a channel point reward ("Rookwood redeemed
- * Hydrate!"). Null for anything else: alerts already say who they are for.
+ * Hydrate!"). Null for anything else, as alerts already say who they are for, and for a video set not to show one.
  */
-export function playTag(lane: AnimationLane, event: Pick<StreamEvent, "type" | "payload">): AnimationPlayTag | null {
-  if (lane !== "effects" || !isObj(event.payload)) return null;
+export function playTag(lane: AnimationLane, event: Pick<StreamEvent, "type" | "payload">, document: AnimationDocument | null = null): AnimationPlayTag | null {
+  if (lane !== "effects" || !isObj(event.payload) || (document?.kind === "video" && !document.nameTag)) return null;
   const user = event.payload.user;
   const name = isObj(user) && typeof user.displayName === "string" ? user.displayName.trim().slice(0, 64) : "";
   if (!name) return null;
@@ -402,47 +433,18 @@ export function playTag(lane: AnimationLane, event: Pick<StreamEvent, "type" | "
 }
 
 /**
- * The document without its sound layers (in groups too), for a play whose chosen sound replaces
- * them, and the first one that would have been heard: the chosen sound counts as that one (S-A09
- * "Counts as" and "When alerts are muted"). `layer` is null when it had none to hear.
- */
-export function withoutSoundLayers(document: AnimationDocument): { document: AnimationDocument; layer: SoundLayer | null } {
-  let layer: SoundLayer | null = null;
-  const keep = <T extends { type: string }>(l: T): boolean => {
-    if (l.type !== "sound") return true;
-    const sound = l as unknown as SoundLayer;
-    if (!layer && !sound.hidden) layer = sound;
-    return false;
-  };
-  const layers = document.layers.filter(keep).map((l) => (l.type === "group" ? { ...l, children: l.children.filter(keep) } : l));
-  return { document: { ...document, layers }, layer };
-}
-
-/** The document with nothing in it to hear: no sound layers, and its videos silent. For the layout editor's demo (decision 90). */
-export function silentDocument(from: AnimationDocument): AnimationDocument {
-  const { document } = withoutSoundLayers(from);
-  const quiet = <T extends { type: string }>(l: T): T => (l.type === "video" ? { ...l, volume: 0 } : l);
-  return { ...document, layers: document.layers.map((l) => (l.type === "group" ? { ...l, children: l.children.map(quiet) } : quiet(l))) };
-}
-
-/**
  * A video in the document lowers the music while it plays (its `duck`, decision record 59: V1's
- * command videos): one that shows, has sound and isn't set to "off".
+ * command videos): one that has sound and isn't set to "off".
  */
 export function videoDucks(document: AnimationDocument | null): boolean {
-  if (!document) return false;
-  const ducks = (l: { type: string }): boolean => {
-    if (l.type !== "video") return false;
-    const v = l as unknown as { hidden?: boolean; volume?: number; duck?: string };
-    return v.hidden !== true && (v.volume ?? 1) > 0 && v.duck !== undefined && v.duck !== "off";
-  };
-  return document.layers.some((l) => (l.type === "group" ? l.children.some(ducks) : ducks(l)));
+  return document !== null && animationVideos(document).some((video) => video.volume > 0 && video.duck !== "off");
 }
 
 /**
  * The play for these params and run variables: the variables the animation's words use (the
- * event's, then the rule's own over them), the new lines by layer, the length and the sound. Also
- * used for previews (`alerts.preview`), so a preview shows exactly what would be sent.
+ * event's, then the rule's own over them), the new words of its lines, the length and the sound. Also
+ * used for previews (`alerts.preview`), so a preview shows exactly what would be sent. An alert's
+ * params go through playingNow first.
  */
 export function buildAnimationPlay(
   params: AnimationActionParams,
@@ -456,9 +458,9 @@ export function buildAnimationPlay(
   if (document) checkSendable(document);
   const text: Record<string, string> = {};
   const { main, second } = entry.lines;
-  if (params.lines.main !== null && main) text[main.layer] = params.lines.main;
-  if (params.lines.second !== null && second) text[second.layer] = params.lines.second;
-  if (params.lines.title !== undefined && takesTitle(entry)) text[ALERT_CARD_LAYERS.title] = params.lines.title;
+  if (params.lines.main !== null && main) text.main = params.lines.main;
+  if (params.lines.second !== null && second) text.second = params.lines.second;
+  if (params.lines.title !== undefined && takesTitle(entry)) text.title = params.lines.title;
   const wanted = new Set([...entry.variables, ...Object.values(text).flatMap(animationTextVariables)]);
   const variables: Record<string, string> = {};
   for (const name of wanted) {
@@ -470,13 +472,16 @@ export function buildAnimationPlay(
   if (names.length > MAX_VARIABLES) for (const name of names.slice(MAX_VARIABLES)) delete variables[name];
   const soundId = params.sound?.source === "library" ? params.sound.id : params.sound?.source === "animation" ? entry.sound : null;
   const asset = params.sound?.source === "file" ? params.sound.asset : soundId ? (lookups.sounds ?? builtInSound)(soundId)?.asset : undefined;
-  // A chosen sound (or "No sound") plays instead of the animation's own sound layers.
-  const replaced = params.sound && params.sound.source !== "animation" && document ? withoutSoundLayers(document) : null;
-  const counts = replaced?.layer ? { bus: replaced.layer.bus, whenMuted: replaced.layer.whenMuted } : {};
+  // A chosen sound (or "No sound") plays instead of the animation's own.
+  const silent = params.sound !== null && params.sound.source !== "animation";
+  const replaced = silent && document ? animationSounds(document)[0] : undefined;
+  // "No sound" is none of its videos' either.
+  const nothingHeard = params.sound?.source === "none";
+  const counts = replaced ? { ...(replaced.bus ? { bus: replaced.bus } : {}), whenMuted: replaced.whenMuted } : {};
   return {
     play: {
       animation: entry.id,
-      document: replaced ? replaced.document : document,
+      document: document && nothingHeard ? withoutAnimationSound(document) : document,
       first: false,
       lane: params.lane,
       variables,
@@ -484,6 +489,7 @@ export function buildAnimationPlay(
       durationMs: params.durationMs,
       // The overlay page loads it from the asset store at /assets/<asset>.
       sound: asset && params.sound ? { asset, volume: params.sound.volume, ...counts } : null,
+      ...(silent ? { silent } : {}),
     },
     lengthMs: params.durationMs ?? entry.durationMs,
     exitMs: entry.exitMs ?? null,
@@ -529,6 +535,7 @@ export function createAnimationAction(deps: AnimationActionDeps): ActionDefiniti
     ...(deps.sounds ? { sounds: deps.sounds } : {}),
     ...(deps.soundFiles ? { soundFiles: deps.soundFiles } : {}),
     ...(deps.userAnimations ? { userAnimations: deps.userAnimations } : {}),
+    ...(deps.themeAnimation ? { themeAnimation: deps.themeAnimation } : {}),
   };
   const held = deps.held ?? createHeldPlays();
   const words = deps.words ?? AS_WRITTEN;
@@ -577,7 +584,8 @@ export function createAnimationAction(deps: AnimationActionDeps): ActionDefiniti
         variables = { ...variables, user: bundleNames(names.map(words.name), count), count: String(count) };
       }
       // O-05 and O-06: "tin_can_tom used !hype" in the corner, on the page's chosen look.
-      return { ...buildAnimationPlay(params, variables, (text) => run.render(text), lookups), tag: playTag(params.lane, run.event), run: variables };
+      const built = buildAnimationPlay(params, variables, (text) => run.render(text), lookups);
+      return { ...built, tag: playTag(params.lane, run.event, built.play.document), run: variables };
     };
     const built = worded();
     let { lengthMs } = built;
@@ -682,10 +690,14 @@ export function createAnimationAction(deps: AnimationActionDeps): ActionDefiniti
   }
 
   /** Waits for the turn and plays. Returns a note for the run's step list. */
-  async function turnAndPlay(params: AnimationActionParams, ctx: ActionContext, signal: AbortSignal): Promise<string | null> {
+  async function turnAndPlay(asked: AnimationActionParams, ctx: ActionContext, signal: AbortSignal): Promise<string | null> {
+    let params = playingNow(asked, ctx.rule.id, lookups);
+    const holdFor = (): Hold | null => {
+      const found = params.durationMs === null ? findAnimation(params.animation, lookups) : undefined;
+      return found?.entry.untilHidden ? held.add(found.entry.id, params.lane) : null;
+    };
     // A held play is known from now, so a hide while it waits for its turn takes it out.
-    const found = params.durationMs === null ? findAnimation(params.animation, lookups) : undefined;
-    const hold = found?.entry.untilHidden ? held.add(found.entry.id, params.lane) : null;
+    let hold = holdFor();
     let stays: Promise<void> | null = null;
     /** A held play stays on screen after its turn: it is a held play until it has gone. */
     const staying = (): string => {
@@ -721,6 +733,13 @@ export function createAnimationAction(deps: AnimationActionDeps): ActionDefiniti
       if (unseen) {
         answer.grant.release(unseen);
         return unseen;
+      }
+      // The theme on stream may be another by now.
+      const now = playingNow(asked, ctx.rule.id, lookups);
+      if (now.animation !== params.animation) {
+        params = now;
+        hold?.remove();
+        hold = holdFor();
       }
       const stop = AbortSignal.any([signal, answer.grant.signal]);
       let missed: string | undefined;
@@ -815,7 +834,7 @@ export interface AnimationTestRequest {
   lane?: AnimationLane;
   /** Words for its {variables}. Default: the document's own samples. */
   variables?: Record<string, string>;
-  /** S-O04 "Name tag": who the corner tag names while it plays. Default none. */
+  /** "Name tag" in Overlay layouts' Test: who the corner tag names while it plays. Default none. */
   tag?: AnimationPlayTag;
 }
 

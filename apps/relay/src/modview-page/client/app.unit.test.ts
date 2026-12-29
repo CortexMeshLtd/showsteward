@@ -1,4 +1,4 @@
-import { liveKeys, newKeyPair, newNonce, sealFrame, type ModKeyPair } from "@showsteward/protocol/modview-crypto";
+import { liveKeys, newKeyPair, newNonce, sealFrame, type LiveKeys, type ModKeyPair } from "@showsteward/protocol/modview-crypto";
 import { MODVIEW_SOCKET, type ModAppFrame, type MvSession } from "@showsteward/protocol/modview";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./app.js";
@@ -88,11 +88,12 @@ async function open(says: { hello?: typeof CHANNEL; welcome?: typeof CHANNEL } =
   );
   await app.boot();
   const socket = FakeSocket.all[0]!;
+  let keys: LiveKeys | null = null;
   socket.says({ type: "hello", channel: says.hello ?? CHANNEL, publicKey: showSteward.publicKey, appOn: true, at: 1 });
   await vi.waitFor(() => expect(socket.sent.length > 0 || app.m.stage.kind === "failed").toBe(true));
   if (socket.sent.length > 0) {
     const nonces = { page: (JSON.parse(socket.sent[0]!) as { nonce: string }).nonce, app: newNonce() };
-    const keys = (await liveKeys(showSteward.privateKey, device.publicKey, nonces, CHANNEL.login, MOD.userId, "app"))!;
+    keys = (await liveKeys(showSteward.privateKey, device.publicKey, nonces, CHANNEL.login, MOD.userId, "app"))!;
     const welcome: ModAppFrame = {
       t: "welcome",
       me: { ...MOD, level: "trusted", ticks: ["chat.watch", "chat.moderate"] },
@@ -103,7 +104,9 @@ async function open(says: { hello?: typeof CHANNEL; welcome?: typeof CHANNEL } =
     socket.says({ type: "frame", frame: await sealFrame(keys, welcome) });
     await vi.waitFor(() => expect(["channel", "failed"]).toContain(app.m.stage.kind));
   }
-  return { app, socket };
+  /** Another frame from the streamer's ShowSteward. */
+  const tells = async (frame: object): Promise<void> => socket.says({ type: "frame", frame: await sealFrame(keys!, frame) });
+  return { app, socket, tells };
 }
 const ban = (app: App): Promise<boolean> => app.twitch({ call: "user.ban", userId: "9" }, null, "Banned");
 const WRONG = { kind: "failed", title: "That isn't the channel you opened" };
@@ -142,6 +145,22 @@ describe("the mod's own Twitch sign-in", () => {
     expect(await ban(app)).toBe(false);
     expect(app.m.stage).toMatchObject(WRONG);
     expect(asked).toEqual([]);
+  });
+});
+
+describe("Mods here now", () => {
+  const me = { ...MOD, level: "trusted", device: "computer", me: true };
+  const rook = { userId: "2002", login: "rookwood", name: "Rookwood", level: "helper", device: "phone", me: false };
+
+  it("follows who comes and goes, and a frame from a newer ShowSteward that the page doesn't know changes nothing", async () => {
+    const { app, tells } = await open();
+    expect(app.m.welcome?.here).toEqual([]);
+    await tells({ t: "here", here: [me, rook] });
+    await vi.waitFor(() => expect(app.m.welcome?.here).toEqual([me, rook]));
+    expect(app.m.welcome?.me.level).toBe("trusted");
+    await tells({ t: "not-known-here", words: "from a newer one" });
+    await tells({ t: "here", here: [me] });
+    await vi.waitFor(() => expect(app.m.welcome?.here).toEqual([me]));
   });
 });
 

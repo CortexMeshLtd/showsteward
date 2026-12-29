@@ -8,24 +8,21 @@
  *   widget that draws in a look (chat, counters, the info cards, the text card
  *   and the animation stages' name tags), and the accent and font into the state for the page's stage. A widget's own
  *   saved `look` is overridden: the theme decides.
- * - The matching alert set (S-O01: "Each theme also brings a matching alert set. Your own
- *   animations keep their own look."): "Use this theme" moves the alerts to the new theme's
- *   built-in set only when they all play one of the built-in themed sets now. Alerts on a set
- *   of the streamer's own, or a mix, stay as they are, and the result says so.
+ * - The alerts follow it (decision 92): an alert names no animation, and what plays is the streamer's pick in the theme on
+ *   stream, or the theme's own (themePlays). Picks are here too, by theme.
  * - Themes of the streamer's own (decision 37, own-themes.ts): the saved theme id may be one of
  *   theirs. What is drawn comes from the one resolver, `resolveOverlayTheme` in the protocol: the
- *   look it was made from keeps the widgets' shapes, and its parts' styles go on the stage. Using one
- *   moves the alerts to the set it brings, as for a built-in theme.
+ *   look it was made from keeps the widgets' shapes, and its parts' styles go on the stage.
  */
 import {
-  ALERT_SETS,
-  OVERLAY_THEME_IDS,
-  OVERLAY_THEMES,
+  isBuiltInOverlayTheme,
   overlayThemeSettingsSchema,
   overlayThemeTweak,
   ownProps,
   resolveOverlayTheme,
+  slotAnimation,
   widgetTypeOf,
+  type AlertSetSlot,
   type OverlayThemeFont,
   type OverlayThemeId,
   type OverlayThemeSettings,
@@ -33,6 +30,8 @@ import {
   type OwnTheme,
   type PlayerState,
   type PlayerStateWidget,
+  type ThemePickKey,
+  type ThemePicks,
 } from "@showsteward/protocol";
 import type { Logger } from "../ports/index.js";
 import { defineArea, type Settings } from "../settings/index.js";
@@ -45,9 +44,11 @@ export function parseOverlayThemeSettings(data: unknown): OverlayThemeSettings {
 
 export const overlayThemeArea = defineArea<OverlayThemeSettings>({
   name: "overlay-theme",
-  version: 1,
+  version: 2,
   defaults: parseOverlayThemeSettings({}),
   parse: parseOverlayThemeSettings,
+  // Decision 92: no theme had picks. What the alerts played becomes picks in ../theme-alerts/move.ts, which has the rules too.
+  migrations: [{ from: 1, migrate: (data) => ({ ...(data as object), picks: {} }) }],
 });
 
 /** A copy of the state that draws in the theme: each themed widget's look, and the accent and font (or an own theme) for the stage. */
@@ -61,17 +62,35 @@ export function withTheme(state: PlayerState, settings: OverlayThemeSettings, ow
   return { ...state, layout: { ...state.layout, widgets }, theme };
 }
 
-/** What the theme needs from the alerts module (S-09's set). */
-export interface ThemeAlerts {
-  /** The one set every alert plays now, or null for a mix. */
-  list(): { readonly set: string | null };
-  useSet(set: string): Promise<{ readonly changed: number; readonly skipped: readonly { readonly reason: string }[] }>;
+/** Which built-in theme's animations are a theme's own: its own, or those of the one the streamer's was made from. */
+export function themeAnimations(theme: string, own: readonly OwnTheme[]): OverlayThemeId {
+  return isBuiltInOverlayTheme(theme) ? theme : (own.find((t) => t.id === theme)?.alertSet ?? "marquee");
+}
+
+/** What a theme plays for an alert, or a variation of one: the streamer's pick while it is there, or else the theme's own. Worked out nowhere else. */
+export function themePlays(
+  settings: OverlayThemeSettings,
+  own: readonly OwnTheme[],
+  { theme = settings.theme, slot, key }: { readonly theme?: string; readonly slot: AlertSetSlot; readonly key: ThemePickKey | null },
+  isThere: (animation: string) => boolean,
+): string {
+  const pick = key === null ? undefined : settings.picks[theme]?.[key];
+  if (pick !== undefined && isThere(pick)) return pick;
+  const set = themeAnimations(theme, own);
+  return slotAnimation(set, slot)?.id ?? `${set}-${slot}`;
+}
+
+/** The same settings with another set of picks for a theme; one with none isn't written. */
+export function withPicks(settings: OverlayThemeSettings, theme: string, picks: ThemePicks): OverlayThemeSettings {
+  const { [theme]: _had, ...others } = settings.picks;
+  return { ...settings, picks: Object.keys(picks).length > 0 ? { ...others, [theme]: picks } : others };
 }
 
 export interface OverlayThemeDeps {
   /** Must be open, with `overlayThemeArea` registered. */
   settings: Settings;
-  alerts: ThemeAlerts;
+  /** What each alert plays in a theme, by the alert's id. */
+  alertsIn: (theme: string) => ReadonlyMap<string, string>;
   logger: Logger;
   /** The streamer's own themes (own-themes.ts); none when not given. */
   ownThemes?: () => readonly OwnTheme[];
@@ -86,78 +105,20 @@ export interface OverlayTheme {
   subscribe(listener: (settings: OverlayThemeSettings) => void): () => void;
 }
 
-const themeName = (id: string): string => OVERLAY_THEMES.find((t) => t.id === id)?.name ?? id;
-const isBuiltInThemeSet = (set: string | null): set is OverlayThemeId => set !== null && (OVERLAY_THEME_IDS as readonly string[]).includes(set);
-
 export function createOverlayTheme(deps: OverlayThemeDeps): OverlayTheme {
   const log = deps.logger.child("overlay-theme");
   const get = (): OverlayThemeSettings => deps.settings.get(overlayThemeArea);
 
-  /** Moves alerts on a built-in themed set to the theme's set; anything else stays. */
-  async function matchAlerts(theme: OverlayThemeId): Promise<OverlayThemeUseResult["alerts"]> {
-    const now = deps.alerts.list().set;
-    if (now === theme) return { changed: 0, note: null };
-    if (!isBuiltInThemeSet(now)) {
-      const own = now !== null && !ALERT_SETS.some((s) => s.id === now);
-      return {
-        changed: 0,
-        note: own ? "Your alerts use a set of your own, so they keep their look." : "Your alerts use animations you chose one by one, so they keep their look.",
-      };
-    }
-    try {
-      const result = await deps.alerts.useSet(theme);
-      const skipped = result.skipped.length;
-      const note =
-        result.changed > 0
-          ? `Your alerts now use the ${themeName(theme)} set${skipped > 0 ? `; ${skipped} you changed in the rule editor stay as they are` : ""}.`
-          : skipped > 0
-            ? `Your alerts keep their look. ${result.skipped[0]?.reason ?? ""}`.trim().slice(0, 300)
-            : null;
-      return { changed: result.changed, note };
-    } catch (err) {
-      log.warn("could not move the alerts to the theme's set", { theme, error: err instanceof Error ? err.message : String(err) });
-      return {
-        changed: 0,
-        note: `Your alerts could not be moved to the ${themeName(theme)} set: ${err instanceof Error ? err.message : String(err)}`.slice(0, 300),
-      };
-    }
-  }
-
-  /**
-   * A theme of the streamer's own that brings a set of their own (decision record 59's
-   * "Intermission"): the alerts move to it, unless they use animations chosen one by one. A set that
-   * has gone since leaves them as they are.
-   */
-  async function matchOwnSet(set: string, theme: string): Promise<OverlayThemeUseResult["alerts"]> {
-    const now = deps.alerts.list().set;
-    if (now === set) return { changed: 0, note: null };
-    if (now === null) return { changed: 0, note: "Your alerts use animations you chose one by one, so they keep their look." };
-    try {
-      const result = await deps.alerts.useSet(set);
-      const skipped = result.skipped.length;
-      const note =
-        result.changed > 0
-          ? `Your alerts now use the ${theme} set${skipped > 0 ? `; ${skipped} you changed in the rule editor stay as they are` : ""}.`
-          : skipped > 0
-            ? `Your alerts keep their look. ${result.skipped[0]?.reason ?? ""}`.trim().slice(0, 300)
-            : null;
-      return { changed: result.changed, note };
-    } catch (err) {
-      log.warn("could not move the alerts to the theme's own set", { set, error: err instanceof Error ? err.message : String(err) });
-      return { changed: 0, note: "The theme's own alert set isn't there any more, so your alerts keep their look." };
-    }
-  }
-
   return {
     get,
     async use(theme) {
-      const own = (OVERLAY_THEME_IDS as readonly string[]).includes(theme) ? null : (deps.ownThemes?.().find((t) => t.id === theme) ?? null);
-      if (!own && !(OVERLAY_THEME_IDS as readonly string[]).includes(theme)) throw new Error("That theme is not there any more. Pick another.");
+      if (!isBuiltInOverlayTheme(theme) && !deps.ownThemes?.().some((t) => t.id === theme)) throw new Error("That theme is not there any more. Pick another.");
       const before = get();
+      const played = deps.alertsIn(before.theme);
       if (before.theme !== theme) await deps.settings.set(overlayThemeArea, { ...before, theme });
-      const alerts = own?.ownSet ? await matchOwnSet(own.ownSet, own.name) : await matchAlerts(own ? own.alertSet : (theme as OverlayThemeId));
-      log.info("overlay theme used", { theme, alertsChanged: alerts.changed });
-      return { settings: get(), alerts };
+      const changed = [...deps.alertsIn(theme)].filter(([alert, animation]) => played.get(alert) !== animation).length;
+      log.info("overlay theme used", { theme, alertsChanged: changed });
+      return { settings: get(), alerts: { changed, note: null } };
     },
     async tweak(theme, change) {
       const now = get();

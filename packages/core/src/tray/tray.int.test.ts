@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { silentLogger, type Logger } from "../ports/index.js";
+import { until } from "../ports/testing.js";
 import { createTray, spawnHelperProcess, type HelperProcess } from "./tray.js";
 
 /**
@@ -12,9 +13,6 @@ process.stdout.write("ready\\n");
 rl.on("line", (line) => { if (line.startsWith("status ")) process.stdout.write("open\\n"); });
 rl.on("close", () => process.exit(0));
 `;
-
-/** Starting a real process can take seconds on a busy PC. */
-const SLOW = { timeout: 10_000 };
 
 const alive = (pid: number): boolean => {
   try {
@@ -41,18 +39,19 @@ describe("tray helper process", () => {
         helpers.push(helper);
         return helper;
       },
-      restarts: { delayMs: 50 },
-      stopTimeoutMs: 10_000,
+      restarts: { delayMs: 0 },
+      // The helper is never too slow to exit by itself, however busy the PC is.
+      stopTimeoutMs: 2 ** 31 - 1,
     });
     try {
       tray.setStatus({ state: "ok", text: "Running · overlays on port 4800" });
       tray.start();
       // The status line reached the child's stdin and its "open" came back on stdout.
-      await vi.waitFor(() => expect(opens).toBe(1), SLOW);
+      await until(() => expect(opens).toBe(1));
 
       // Killed from outside: a new helper starts and is given the status again.
       helpers[0]!.kill();
-      await vi.waitFor(() => expect(opens).toBe(2), SLOW);
+      await until(() => expect(opens).toBe(2));
       expect(helpers).toHaveLength(2);
       expect(alive(helpers[0]!.pid!)).toBe(false);
 
@@ -60,7 +59,7 @@ describe("tray helper process", () => {
       warnings.length = 0;
       await tray.stop();
       expect(warnings).toEqual([]);
-      await vi.waitFor(() => expect(alive(helpers[1]!.pid!)).toBe(false), SLOW);
+      await until(() => expect(alive(helpers[1]!.pid!)).toBe(false));
       expect(helpers).toHaveLength(2);
     } finally {
       for (const helper of helpers) helper.kill();

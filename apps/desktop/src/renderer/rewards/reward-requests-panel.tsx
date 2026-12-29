@@ -6,7 +6,8 @@
  *
  * One of the dashboard's panels, added from "Add a panel" (D-24, docs/v2/mockups/dashboard.html), its head the shared
  * one-row PanelHead (UX-009).
- * Self-contained: it reads `rewards.requests` and reads again on `rewards.changed` and `twitch.auth`.
+ * Self-contained: `useRewardRequests` reads `rewards.requests` and reads again on `rewards.changed` and `twitch.auth`.
+ * The Reward requests icon (D-67) counts with it and shows the same list, small: Done is Accept there.
  * While Twitch is not connected, or the channel has no channel points, it says so in one line.
  */
 import { useCallback, useEffect, useState, type ReactElement } from "react";
@@ -18,7 +19,17 @@ import { PanelHead } from "../dashboard/panel-frame.js";
 import { clockText, failureText } from "../commands/commands-format.js";
 import { pointsText, requestLabel } from "./rewards-format.js";
 
-export function RewardRequestsPanel({ connection }: { connection: ConnectionState | null }): ReactElement {
+export interface RequestsData {
+  /** What Twitch has waiting, as last read; null before that. */
+  state: RewardRequests | null;
+  connected: boolean;
+  waiting: number;
+  /** The ones being accepted or refunded now. */
+  busy: ReadonlySet<string>;
+  resolve: (request: RewardRequest, status: "fulfilled" | "canceled") => Promise<void>;
+}
+
+export function useRewardRequests(connection: ConnectionState | null): RequestsData {
   const bridge = useBridge();
   const toaster = useToaster();
   const [state, setState] = useState<RewardRequests | null>(null);
@@ -67,7 +78,13 @@ export function RewardRequestsPanel({ connection }: { connection: ConnectionStat
     }
   }
 
-  const waiting = connected && state ? state.requests.length : 0;
+  return { state, connected, waiting: connected && state ? state.requests.length : 0, busy, resolve };
+}
+
+export function RewardRequestsPanel({ connection }: { connection: ConnectionState | null }): ReactElement {
+  const bridge = useBridge();
+  const data = useRewardRequests(connection);
+  const { waiting } = data;
   const openRewards = (): void => void bridge.windows.open("studio", "#rewards");
 
   return (
@@ -98,24 +115,62 @@ export function RewardRequestsPanel({ connection }: { connection: ConnectionStat
           },
         ]}
       />
-      {!connected && (!state || state.requests.length === 0) ? (
-        <p className="small muted reward-requests-note" role="status">
-          Reward requests show here again once ShowSteward's background service is back.
-        </p>
-      ) : !state ? (
-        <p className="small muted reward-requests-note" role="status">
-          Checking for reward requests…
-        </p>
-      ) : state.unavailable !== null ? (
-        <p className="small muted reward-requests-note" role="status">
-          {state.unavailable}
-        </p>
-      ) : state.requests.length === 0 ? (
-        <EmptyState icon="award" title="Nothing waiting" text={`Rewards set to "I'll approve each one" wait here until you accept or refund them.`} />
-      ) : (
-        <ul className="list" aria-label="Waiting redemptions">
-          {state.requests.map((r) => (
-            <li key={r.id} className="item">
+      <RequestList data={data} />
+    </section>
+  );
+}
+
+/** What waits, each with its two answers, or why nothing does. `small`: for the icon's panel (D-67). */
+export function RequestList({ data, small = false }: { data: RequestsData; small?: boolean }): ReactElement {
+  const { state, connected, busy, resolve } = data;
+  const note = (words: string): ReactElement => (
+    <p className="small muted reward-requests-note" role="status">
+      {words}
+    </p>
+  );
+  if (!connected && (!state || state.requests.length === 0)) return note("Reward requests show here again once ShowSteward's background service is back.");
+  if (!state) return note("Checking for reward requests…");
+  if (state.unavailable !== null) return note(state.unavailable);
+  if (state.requests.length === 0)
+    return small ? (
+      note("Nothing waiting.")
+    ) : (
+      <EmptyState icon="award" title="Nothing waiting" text={`Rewards set to "I'll approve each one" wait here until you accept or refund them.`} />
+    );
+  return (
+    <ul className={small ? "list rail-list" : "list"} aria-label="Waiting redemptions">
+      {state.requests.map((r) => {
+        const off = !connected || busy.has(r.id);
+        const accept = (
+          <Button
+            key="accept"
+            label={small ? "Done" : "Accept"}
+            size="sm"
+            variant="primary"
+            disabled={off}
+            aria-label={small ? `Done: ${requestLabel(r)}` : `Accept ${requestLabel(r)}`}
+            onClick={() => void resolve(r, "fulfilled")}
+          />
+        );
+        const refund = (
+          <Button
+            key="refund"
+            label="Refund"
+            size="sm"
+            variant={small ? "default" : "ghost"}
+            disabled={off}
+            aria-label={`Refund ${requestLabel(r)}`}
+            onClick={() => void resolve(r, "canceled")}
+          />
+        );
+        return (
+          <li key={r.id} className={small ? "rail-row" : "item"} data-request={r.id}>
+            {small ? (
+              <span className="grow">
+                <b>{r.rewardTitle}</b>
+                <small>{r.input ? `${r.user.name}: ${r.input}` : r.user.name}</small>
+              </span>
+            ) : (
               <div className="grow">
                 <div className="t">{requestLabel(r)}</div>
                 <div className="s">
@@ -123,26 +178,11 @@ export function RewardRequestsPanel({ connection }: { connection: ConnectionStat
                   {r.input && <q className="reward-requests-input">{r.input}</q>}
                 </div>
               </div>
-              <Button
-                label="Accept"
-                size="sm"
-                variant="primary"
-                disabled={!connected || busy.has(r.id)}
-                aria-label={`Accept ${requestLabel(r)}`}
-                onClick={() => void resolve(r, "fulfilled")}
-              />
-              <Button
-                label="Refund"
-                size="sm"
-                variant="ghost"
-                disabled={!connected || busy.has(r.id)}
-                aria-label={`Refund ${requestLabel(r)}`}
-                onClick={() => void resolve(r, "canceled")}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+            )}
+            {small ? [refund, accept] : [accept, refund]}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

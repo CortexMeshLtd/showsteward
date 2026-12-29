@@ -1,5 +1,5 @@
 /**
- * Profiles (S-02 General › Profiles; S-25 Import and export): "A profile is a complete set-up: alerts, commands,
+ * Profiles (S-25 Backups and moving): "A profile is a complete set-up: alerts, commands,
  * overlays, layouts and hotkeys. Handy if you run two kinds of stream. Your Twitch sign-in and music library are
  * shared between them."
  *
@@ -66,6 +66,8 @@ export const SHARED_AREAS: readonly string[] = [
   "overlay",
   "updates",
   "windows",
+  // D-62: the icons in the main window's bar.
+  "main-icons",
   "setup",
   "notifications",
   "guidance",

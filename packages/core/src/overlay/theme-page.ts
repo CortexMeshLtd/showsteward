@@ -8,6 +8,8 @@
  *   <script type="text/plain" id="showsteward-picture">             its own picture, as base64
  *   <script type="text/plain" id="showsteward-font">                its own font, as base64
  *   <script type="text/plain" id="showsteward-look-1-lava.png">     a look's own picture or font, as base64
+ *   <script type="text/plain" id="showsteward-picks">               what the streamer picked for its alerts (decision 92)
+ *   <script type="text/plain" id="showsteward-animations-1">        animations of their own that go with it, as base64
  *
  * Taking one out treats the file as text and nothing else: it is searched for those openings,
  * the lines go through the one strict reader the page itself uses (theme-page.ts in the protocol), and
@@ -37,6 +39,7 @@ import {
   PICTURE_BLOCK,
   readThemeLines,
   THEME_BLOCK,
+  THEME_FILE_ANIMATIONS,
   THEME_FILE_FORMAT,
   THEME_FILE_VERSION,
   THEME_PAGE_LIMITS,
@@ -76,7 +79,13 @@ export interface PageBlocks {
   readonly looks: readonly LookPageBlock[];
   readonly picture: PageBlock | null;
   readonly font: PageBlock | null;
+  readonly picks: PageBlock | null;
+  readonly animations: readonly PageBlock[];
 }
+
+/** Not shown by the page and not for changing by hand, so an older ShowSteward passes over them. */
+const PICKS_BLOCK = { type: "text/plain", id: "showsteward-picks" } as const;
+const animationsBlock = (n: number) => ({ type: "text/plain", id: `showsteward-animations-${n}` }) as const;
 
 /** The start of a script's tag, as far as a mark of ShowSteward's own may be in it. */
 const SCRIPTS = /<script([^<>]{0,440})/gi;
@@ -179,7 +188,21 @@ export function findPageBlocks(text: string): PageBlocks | Exclude<ThemePageRefu
     files[name] = take(at, tag);
     if (!files[name]) return "cut-short";
   }
-  return { theme, looks, ...files };
+  /** One block after the theme's; undefined: it has no end. */
+  const plain = (block: { readonly type: string; readonly id: string }): PageBlock | null | undefined => {
+    const at = text.indexOf(opening(block), theme.end);
+    return at < 0 ? null : (take(at, opening(block)) ?? undefined);
+  };
+  const picks = plain(PICKS_BLOCK);
+  if (picks === undefined) return "cut-short";
+  const animations: PageBlock[] = [];
+  for (let n = 1; n <= THEME_FILE_ANIMATIONS; n++) {
+    const part = plain(animationsBlock(n));
+    if (part === undefined) return "cut-short";
+    if (part === null) break;
+    animations.push(part);
+  }
+  return { theme, looks, ...files, picks, animations };
 }
 
 // ---------------------------------------------------------------- refusing
@@ -235,6 +258,15 @@ function bytesOf(block: Pick<PageBlock, "text"> | null): Buffer | null {
   return letters % 4 === 0 ? Buffer.from(text, "base64") : null;
 }
 
+/** What a block's JSON says; undefined when it is none. */
+function jsonOf(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
 async function checkedFile(bytes: Buffer, kind: MediaFacts["kind"], formats: readonly string[]): Promise<(MediaFacts & { readonly format: string }) | null> {
   const sniffed = await sniffMedia(bufferSource(bytes));
   if (!sniffed.ok || sniffed.facts.kind !== kind || !formats.includes(sniffed.facts.format)) return null;
@@ -265,6 +297,9 @@ export async function readThemePageText(text: string): Promise<ThemeFileRead> {
   if (has.font && !fontFacts) return refuse("font");
 
   const { values } = read;
+  const animations = blocks.animations.map(bytesOf);
+  const picks = blocks.picks && jsonOf(blocks.picks.text);
+  if (picks === undefined || animations.includes(null)) return refuseFile(THEME_FILE_REFUSALS.settings);
   // The settings' own schema has the last word, as it has for a theme file.
   const settings = themeFileSettingsSchema.safeParse({
     format: THEME_FILE_FORMAT,
@@ -277,6 +312,7 @@ export async function readThemePageText(text: string): Promise<ThemeFileRead> {
     ...(Object.keys(values.knobs).length > 0 ? { knobs: values.knobs } : {}),
     picture: pictureFacts ? { name: values.picture, format: pictureFacts.format } : null,
     font: fontFacts ? { name: values.font, family: values.fontFamily || fontNameOf(values.font), format: fontFacts.format } : null,
+    ...(picks === null ? {} : { picks }),
   });
   if (!settings.success) return refuse("not-theme");
   const size = pictureFacts?.width && pictureFacts.height ? { width: pictureFacts.width, height: pictureFacts.height } : null;
@@ -286,7 +322,7 @@ export async function readThemePageText(text: string): Promise<ThemeFileRead> {
     files.push({ ...look, files: look.files.map((f) => ({ name: f.name, data: bytesOf(f) })) });
   }
   const looks = await readLooks(files);
-  return { ok: true, content: { settings: settings.data, picture, font, pictureSize: size }, looks };
+  return { ok: true, content: { settings: settings.data, picture, font, pictureSize: size, animations: animations as Buffer[] }, looks };
 }
 
 /** Reads and checks a theme page. Never throws for a bad file: the result says why it was refused. */
@@ -359,6 +395,11 @@ const lookFileBlocks = (looks: readonly CarriedLook[]): string =>
     .flatMap((look, i) => look.files.map((f) => `\n${opening({ type: "text/plain", id: lookFileBlockId(i + 1, f.name) })}${wrapped(f.data)}</script>`))
     .join("");
 
+/** Its picks and animations, after everything the page shows; nothing at all for a theme with neither. */
+const animationBlocks = ({ settings, animations = [] }: Pick<ThemeFileContent, "settings" | "animations">): string =>
+  (settings.picks ? `\n${opening(PICKS_BLOCK)}${JSON.stringify(settings.picks)}</script>` : "") +
+  animations.map((data, i) => `\n${opening(animationsBlock(i + 1))}${wrapped(data)}</script>`).join("");
+
 /** The room looks take in a page. */
 export const lookPageBytes = (look: CarriedLook): number => Buffer.byteLength(lookBlocks([look])) + Buffer.byteLength(lookFileBlocks([look]));
 
@@ -366,7 +407,13 @@ export const lookPageBytes = (look: CarriedLook): number => Buffer.byteLength(lo
 export function themePageHtml(template: string, content: ThemeToWrite): string {
   const { looks = [], picture, font } = content;
   if (looks.some((l) => l.files.some((f) => !LOOK_FILE_NAME.test(f.name)))) throw new Error("a look's file has a name that can't be in a page");
-  const fill = [themePageLines(content), lookBlocks(looks), picture ? wrapped(picture) : "", font ? wrapped(font) : "", lookFileBlocks(looks)];
+  const fill = [
+    themePageLines(content),
+    lookBlocks(looks),
+    picture ? wrapped(picture) : "",
+    font ? wrapped(font) : "",
+    lookFileBlocks(looks) + animationBlocks(content),
+  ];
   // The places are found before anything is put in, so nothing in a theme can be taken for one.
   const at = SLOTS.map((slot) => template.indexOf(slot));
   if (at.some((i, n) => i < 0 || (n > 0 && i < at[n - 1]!))) throw new Error("the built theme page has no place for a theme");

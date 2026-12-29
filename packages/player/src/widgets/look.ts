@@ -27,7 +27,7 @@ export function plainTheme(look: unknown): PlayerTheme {
 }
 
 const owned = new WeakMap<object, PlayerTheme | null>();
-/** A widget's own theme among its settings (the now playing card's, S-M11), or null. */
+/** A theme among a widget's settings (the now playing card's, which the Core fills in), or null. */
 export function ownThemeOf({ theme }: RawProps): PlayerTheme | null {
   if (typeof theme !== "object" || theme === null) return null;
   let read = owned.get(theme);

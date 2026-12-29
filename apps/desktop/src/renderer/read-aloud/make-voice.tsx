@@ -6,10 +6,10 @@
  * The take is recorded in this window and sent to the Core in pieces of 16-bit samples
  * (`readAloud.takeBegin`, `takeAppend`, then `takeCheck`). "Use this recording" makes a draft voice
  * on this PC (`readAloud.voiceMake`); Test reads a line in it here only; "Save this voice" keeps it
- * (`readAloud.voiceSave`). Cancel at any step keeps nothing: the take and any draft are thrown away.
- * Any other way out asks first once there is a recording (shell/leave-guard.tsx).
+ * (`readAloud.voiceSave`). Leaving asks first once there is a recording (shell/leave-guard.tsx), and
+ * keeps nothing that wasn't saved: the take and any draft are thrown away.
  * Keyboard: each step starts on its first field; Record and Stop are one button, so Space starts
- * and stops a take; Esc is Cancel.
+ * and stops a take.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { READ_ALOUD_LIMITS, type TakeCheck } from "@showsteward/protocol";
@@ -29,7 +29,6 @@ import {
   PASSAGE,
   pcmChunks,
   problemCard,
-  READ_ALOUD_ROUTE,
   tooLow,
 } from "./read-aloud-format.js";
 import { useReadAloud, useSayHere } from "./read-aloud-step.js";
@@ -103,7 +102,7 @@ export function MakeVoiceScreen(): ReactElement {
   const session = useRef<MicSession | null>(null);
   /** Counts each opening and closing of the microphone: one that finishes late belongs to nobody and is closed. */
   const opening = useRef(0);
-  /** The page has gone, or Cancel was pressed: an answer that comes now is thrown away. */
+  /** The page has gone: an answer that comes now is thrown away. */
   const gone = useRef(false);
   const isRecording = useRef(false);
   /** The voice being made, while it is. */
@@ -192,10 +191,6 @@ export function MakeVoiceScreen(): ReactElement {
     return () => throwAway();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the page closes; what it throws away is in refs
   }, []);
-  const cancel = (): void => {
-    throwAway();
-    location.hash = READ_ALOUD_ROUTE;
-  };
 
   // ---------- recording ----------
   const sendTake = async (data: Float32Array, rate: number): Promise<void> => {
@@ -346,6 +341,7 @@ export function MakeVoiceScreen(): ReactElement {
       // The recording is kept with the voice by the Core: the take is no longer this screen's to throw away.
       take.current = null;
       samples.current = null;
+      noteVoiceSaved(saved.current);
       setStep("done");
       return true;
     } catch (err) {
@@ -413,7 +409,6 @@ export function MakeVoiceScreen(): ReactElement {
           <span className="spacer" />
           <div className="row">
             <Button ref={firstRef} label="Look again" icon="refresh" variant="primary" onClick={() => void openMic(null)} />
-            <Button label="Cancel" variant="ghost" onClick={cancel} />
           </div>
         </>
       ) : (
@@ -423,7 +418,6 @@ export function MakeVoiceScreen(): ReactElement {
           <span className="spacer" />
           <div className="row">
             <Button ref={firstRef} label="Try again" icon="refresh" variant="primary" onClick={() => void openMic(micId)} />
-            <Button label="Cancel" variant="ghost" onClick={cancel} />
           </div>
         </>
       )}
@@ -464,7 +458,6 @@ export function MakeVoiceScreen(): ReactElement {
         </span>
         <span className="spacer" />
         <div className="row end">
-          <Button label="Cancel" variant="ghost" onClick={cancel} />
           <Button label="Continue" variant="primary" onClick={goOnFromName} />
         </div>
       </Card>
@@ -498,7 +491,7 @@ export function MakeVoiceScreen(): ReactElement {
         <span className="small muted">A quiet room works best. Sit as you do on stream.</span>
         <span className="spacer" />
         <div className="row end">
-          <Button label="Back" icon="left" variant="ghost" onClick={() => setStep("name")} />
+          <Button label="Change the name" variant="ghost" onClick={() => setStep("name")} />
           <Button label="Continue" variant="primary" disabled={!session.current} onClick={() => setStep("record")} />
         </div>
       </Card>
@@ -618,8 +611,7 @@ export function MakeVoiceScreen(): ReactElement {
     foot = (
       <div className="foot ra-make-foot" data-toasts-above="">
         <Button
-          label="Back"
-          icon="left"
+          label="Change the microphone"
           variant="ghost"
           disabled={recording || checking}
           onClick={() => {
@@ -631,7 +623,6 @@ export function MakeVoiceScreen(): ReactElement {
           }}
         />
         <span className="spacer" />
-        <Button label="Cancel" variant="ghost" onClick={cancel} />
         <Button label="Use this recording" variant="primary" disabled={!check || check.problem !== null || recording || checking} onClick={() => void make()} />
       </div>
     );
@@ -671,7 +662,7 @@ export function MakeVoiceScreen(): ReactElement {
         <span className="small dim">Not quite you? Go back and record again.</span>
         <span className="spacer" />
         <div className="row end">
-          <Button label="Record again" icon="left" variant="ghost" disabled={making} onClick={backToRecord} />
+          <Button label="Record again" icon="refresh" variant="ghost" disabled={making} onClick={backToRecord} />
           {makeError ? (
             <Button ref={firstRef} label="Try again" variant="primary" onClick={() => void make()} />
           ) : (
@@ -691,6 +682,7 @@ export function MakeVoiceScreen(): ReactElement {
         <span className="spacer" />
         <div className="row end">
           <Button
+            ref={firstRef}
             label={usualSet ? "It's your usual voice" : "Make it my usual voice"}
             variant="ghost"
             disabled={usualSet || !voice}
@@ -705,31 +697,13 @@ export function MakeVoiceScreen(): ReactElement {
               );
             }}
           />
-          <Button
-            ref={firstRef}
-            label="Done"
-            variant="primary"
-            onClick={() => {
-              if (voice) noteVoiceSaved(voice);
-              location.hash = READ_ALOUD_ROUTE;
-            }}
-          />
         </div>
       </Card>
     );
   }
 
   return (
-    <section
-      className="ra-make"
-      aria-labelledby="ra-make-title"
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && step !== "done" && !(event.target instanceof HTMLSelectElement)) {
-          event.preventDefault();
-          cancel();
-        }
-      }}
-    >
+    <section className="ra-make" aria-labelledby="ra-make-title">
       <div className="ra-make-body">
         <PageHeader title={heading} headingId="ra-make-title" lead={lead} crumbs={studioCrumbs("read-aloud", { label: "Make your own voice" })} />
         <StepRow now={step} />

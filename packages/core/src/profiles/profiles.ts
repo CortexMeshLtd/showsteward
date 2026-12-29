@@ -37,7 +37,15 @@ import {
   type ProfileStop,
 } from "@showsteward/protocol";
 import { assetsIn, type AssetUseOf } from "../assets/index.js";
-import { ANIMATION_ACTION_NAME, groupsAndGamesWords, nextNumberOf, overlayLayoutArea, withOwnNumbers, type SavedOverlay } from "../overlay/index.js";
+import {
+  ANIMATION_ACTION_NAME,
+  groupsAndGamesWords,
+  nextNumberOf,
+  overlayLayoutArea,
+  overlayThemeArea,
+  withOwnNumbers,
+  type SavedOverlay,
+} from "../overlay/index.js";
 import type { Clock, Logger } from "../ports/index.js";
 import { interpret, type Settings, type SettingsDocument } from "../settings/index.js";
 import { profilesArea } from "./area.js";
@@ -105,10 +113,10 @@ export interface Profiles {
   assetUses(): AssetUseOf[];
   /**
    * The animations the profiles not in use play, once per profile: what their alerts (and alert variations), commands,
-   * rewards, timed messages and rules play, and every animation in an alert set of yours one of their themes uses
-   * (`membersOf` gives a set's). So Animation Studio counts them as used and won't delete them (lesson 25).
+   * rewards, timed messages and rules play, and what their themes pick for their alerts. So they count as used and can't
+   * be deleted (lesson 25).
    */
-  animationUses(membersOf: (set: string) => readonly string[]): { animation: string; id: string; name: string }[];
+  animationUses(): { animation: string; id: string; name: string }[];
 }
 
 /** A refusal with words for the streamer. */
@@ -139,13 +147,12 @@ const OWN_FILE = /[0-9a-f]{32}\.(?:png|jpg|webp|gif|svg|webm|mp4|mp3|ogg|wav|ttf
 
 /**
  * Every animation a stored set-up names, into `out`: an "overlay.animation" step anywhere in it (an alert and its
- * variations, a command, a reward, a timed message, a rule), and the members of an alert set of yours a theme of its
- * own uses (`ownSet`). Read whole, as each area's own version wrote it, so an older version's shape is read too.
+ * variations, a command, a reward, a timed message, a rule), and what its themes pick for its alerts. Read whole, as each area's own version wrote it, so an older version's shape is read too.
  */
-function animationsNamed(value: unknown, out: Set<string>, membersOf: (set: string) => readonly string[], depth = 0): void {
+function animationsNamed(value: unknown, out: Set<string>, depth = 0): void {
   if (depth > 64 || value === null || typeof value !== "object") return;
   if (Array.isArray(value)) {
-    for (const item of value) animationsNamed(item, out, membersOf, depth + 1);
+    for (const item of value) animationsNamed(item, out, depth + 1);
     return;
   }
   const o = value as Record<string, unknown>;
@@ -153,8 +160,7 @@ function animationsNamed(value: unknown, out: Set<string>, membersOf: (set: stri
     const animation = (o.params as { animation?: unknown } | null | undefined)?.animation;
     if (typeof animation === "string") out.add(animation);
   }
-  if (typeof o.ownSet === "string") for (const member of membersOf(o.ownSet)) out.add(member);
-  for (const item of Object.values(o)) animationsNamed(item, out, membersOf, depth + 1);
+  for (const item of Object.values(o)) animationsNamed(item, out, depth + 1);
 }
 
 /** S-02's line for a profile: "14 commands", "9 alerts", "Marquee overlay", "2 layout groups", "3 games", from what its areas hold. */
@@ -680,14 +686,16 @@ export function createProfiles(deps: ProfilesDeps): Profiles {
       return uses;
     },
 
-    animationUses(membersOf) {
+    animationUses() {
       const s = current();
       const uses: { animation: string; id: string; name: string }[] = [];
       for (const p of s.profiles) {
         const setUp = s.stored[p.id];
         if (p.id === s.inUse || !setUp) continue;
         const found = new Set<string>();
-        for (const doc of Object.values(setUp)) animationsNamed(doc.data, found, membersOf);
+        for (const doc of Object.values(setUp)) animationsNamed(doc.data, found);
+        const picks = (setUp[overlayThemeArea.name]?.data as { picks?: Record<string, Record<string, unknown>> } | undefined)?.picks;
+        for (const given of Object.values(picks ?? {})) for (const animation of Object.values(given)) if (typeof animation === "string") found.add(animation);
         for (const animation of found) uses.push({ animation, id: p.id, name: p.name });
       }
       return uses;

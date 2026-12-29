@@ -189,7 +189,7 @@ describe("hotkeys", () => {
     h["hotkeys.press"]({ keys: "Ctrl+Alt+P" });
     h["hotkeys.press"]({ keys: "Ctrl+Alt+I" });
     h["hotkeys.press"]({ keys: "MediaNextTrack" });
-    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setImmediate(r));
     expect(ran).toHaveLength(3);
     expect(ran).toEqual(
       expect.arrayContaining([
@@ -200,7 +200,7 @@ describe("hotkeys", () => {
     );
     await h["hotkeys.setMediaKeys"]({ on: false });
     h["hotkeys.press"]({ keys: "MediaNextTrack" });
-    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setImmediate(r));
     expect(ran).toHaveLength(3);
   });
 });

@@ -17,6 +17,12 @@
   container-type: inline-size;
 }
 
+.wl-bare {
+  position: absolute;
+  inset: 0;
+  container-type: inline-size;
+}
+
 .wl-picture {
   position: absolute;
 }
@@ -102,7 +108,7 @@
   color: var(--text-2);
 }
 
-/* ---------- S-O77: how it looks, on the widgets' and the alerts' pages ---------- */
+/* ---------- S-O77: how it looks, with a widget's settings and on the alerts' pages ---------- */
 .wl-settings {
   gap: 0;
   min-width: 0;
@@ -124,11 +130,6 @@
   min-width: 0;
 }
 
-.hl-card > .stage {
-  flex: none;
-  width: 170px;
-}
-
 .hl-icon {
   flex: none;
   color: var(--accent-fg);
@@ -136,16 +137,6 @@
 
 .hl-title {
   font-size: var(--fs);
-}
-
-.wl-words {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.wl-words .s {
-  color: var(--text-2);
-  font-size: var(--fs-label);
 }
 
 .wl-note {
@@ -815,6 +806,7 @@
 
 /* S-O36: the stage is as big as the place it is given. */
 .stage.wl-fill {
+  width: 100%;
   aspect-ratio: auto;
   height: 100%;
   border: 0;

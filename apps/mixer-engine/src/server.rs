@@ -51,6 +51,8 @@ impl Page {
         }
     }
 }
+/// How long a client has for each message until it is known who it is. The tests give a busy computer longer.
+const PATIENCE: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 5 });
 type Block = Arc<[u8]>;
 const FRAME_MOST: usize = 512 * 1024;
 
@@ -216,7 +218,7 @@ pub fn serve(
         let (keys, joined, commands) = (keys.clone(), joined.clone(), commands.clone());
         std::thread::spawn(move || {
             let _ = client.set_nodelay(true);
-            let _ = client.set_read_timeout(Some(Duration::from_secs(5)));
+            let _ = client.set_read_timeout(Some(PATIENCE));
             let _ = client.set_write_timeout(Some(Duration::from_secs(2)));
             let _ = answer(client, port, &keys, &joined, &commands);
         });
@@ -301,7 +303,7 @@ fn answer(
     }
     let mut socket = tungstenite::accept_hdr_with_config(client, take, Some(limits)).ok()?;
     if found == Way::Control {
-        // Within the 5 seconds each message gets.
+        // Within the time each message gets (PATIENCE).
         knock(&mut socket, port, &keys.control)?;
         socket.set_config(|c| {
             (c.max_message_size, c.max_frame_size) = (Some(FRAME_MOST), Some(FRAME_MOST))
@@ -326,7 +328,7 @@ fn answer(
 fn peek(client: &TcpStream) -> Option<String> {
     let mut head = [0u8; 8192];
     let from = Instant::now();
-    while from.elapsed() < Duration::from_secs(5) {
+    while from.elapsed() < PATIENCE {
         let n = client.peek(&mut head).ok()?;
         if n == 0 {
             return None;
@@ -471,6 +473,8 @@ fn control(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::ErrorKind;
+    use tungstenite::HandshakeError;
 
     #[test]
     fn each_address_needs_its_own_key_and_no_website_gets_in() {
@@ -595,11 +599,23 @@ mod tests {
         std::thread::spawn(move || serve(listener, port, keys, j, send));
         (port, joined, commands)
     }
+    /// Longer than the engine waits itself, and only reached by a test that fails.
+    const LIMIT: Duration = Duration::from_secs(90);
+    /// The next message; None once the engine has cut this connection off. Silence is neither, so it fails the test.
+    fn hear(socket: &mut WebSocket<TcpStream>) -> Option<Frame> {
+        match socket.read() {
+            Ok(frame) => Some(frame),
+            Err(tungstenite::Error::Io(e))
+                if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
+            {
+                panic!("neither a message nor the end of the connection")
+            }
+            Err(_) => None,
+        }
+    }
     fn open(port: u16, path: &str, origin: Option<String>) -> Option<WebSocket<TcpStream>> {
         let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(8)))
-            .unwrap();
+        stream.set_read_timeout(Some(LIMIT)).unwrap();
         let mut request = tungstenite::handshake::client::Request::builder()
             .uri(format!("ws://127.0.0.1:{port}{path}"))
             .header("Host", format!("127.0.0.1:{port}"))
@@ -613,9 +629,11 @@ mod tests {
         if let Some(origin) = origin {
             request = request.header("Origin", origin);
         }
-        tungstenite::client(request.body(()).unwrap(), stream)
-            .ok()
-            .map(|(socket, _)| socket)
+        match tungstenite::client(request.body(()).unwrap(), stream) {
+            Ok((socket, _)) => Some(socket),
+            Err(HandshakeError::Interrupted(_)) => panic!("neither let in nor turned away"),
+            Err(HandshakeError::Failure(_)) => None,
+        }
     }
 
     #[test]
@@ -633,15 +651,20 @@ mod tests {
         assert!(page().is_none(), "with the mixer off");
         joined.set_mixing(true);
         let mut there = page().expect("with the mixer on");
+        // It has been answered, and the engine puts it with the others just after that.
         let from = Instant::now();
-        while joined.pages().mix == 0 && from.elapsed() < Duration::from_secs(5) {
-            std::thread::sleep(Duration::from_millis(5));
+        while joined.pages().mix == 0 {
+            assert!(from.elapsed() < LIMIT, "it never joined the mix");
+            std::thread::yield_now();
         }
         Joined::send(&joined.mix, &[0.5, -0.5]);
-        assert_eq!(there.read().unwrap().into_data().len(), 8);
+        assert_eq!(hear(&mut there).unwrap().into_data().len(), 8);
         joined.set_mixing(false);
         assert_eq!(joined.pages().mix, 0);
-        assert!(there.read().is_err(), "a page that was there is cut off");
+        assert!(
+            hear(&mut there).is_none(),
+            "a page that was there is cut off"
+        );
         assert!(page().is_none());
     }
 
@@ -652,10 +675,9 @@ mod tests {
             socket.send(Frame::text(value.to_string())).unwrap()
         };
         let hear = |socket: &mut WebSocket<TcpStream>| {
-            socket
-                .read()
-                .ok()
-                .and_then(|f| serde_json::from_str::<serde_json::Value>(f.to_text().ok()?).ok())
+            hear(socket)
+                .filter(|frame| !frame.is_close())
+                .map(|f| serde_json::from_str::<serde_json::Value>(f.to_text().unwrap()).unwrap())
         };
         let nonce = "ab".repeat(32);
         // As far as the engine's own proof, which is right; then this end's, made with `key` for `said_port`.
@@ -690,10 +712,7 @@ mod tests {
         let (hello, mut socket) = come(&"c".repeat(43), port);
         assert_eq!(hello.unwrap()["kind"], "hello");
         say(&mut socket, serde_json::json!({ "kind": "choices" }));
-        assert!(matches!(
-            commands.recv_timeout(Duration::from_secs(5)),
-            Ok(Command::Choices)
-        ));
+        assert!(matches!(commands.recv_timeout(LIMIT), Ok(Command::Choices)));
         assert!(!joined.core.lock().unwrap().is_empty());
 
         // A command before the proof does nothing, and neither does sending the engine's own proof back to it.

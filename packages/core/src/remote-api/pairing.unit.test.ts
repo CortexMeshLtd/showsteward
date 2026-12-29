@@ -3,7 +3,7 @@
  * must allow the request, the key is handed over once, and a key nobody collected is revoked.
  */
 import { PAIRING_MAX_WRONG, PAIRING_MAX_WRONG_IN_ALL, PAIRING_MS, type RemoteDeviceForm } from "@showsteward/protocol";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPairing, deviceFormFrom, deviceNameFrom, uniqueName, type Pairing } from "./pairing.js";
 
 let now = 1_000_000;
@@ -12,6 +12,7 @@ const made: Pairing[] = [];
 afterEach(() => {
   for (const p of made.splice(0)) p.dispose();
   revoked.splice(0);
+  vi.useRealTimers();
   now = 1_000_000;
 });
 
@@ -82,6 +83,27 @@ describe("pairing a phone", () => {
     for (let i = 0; i < PAIRING_MAX_WRONG_IN_ALL; i++) p.open(wrongAgain, "Phone", `192.168.1.${100 + Math.floor(i / PAIRING_MAX_WRONG)}`);
     expect(p.open(fourth.typed, "My phone", "192.168.1.21")).toMatchObject({ ok: false });
     expect(p.state().codeExpiresAt).toBeNull();
+  });
+
+  it("a code and a request go by themselves when their time is over, and S-21 is told", () => {
+    vi.useFakeTimers({ now });
+    const onChange = vi.fn();
+    const p = createPairing({ now: () => Date.now(), pcName: () => "STREAM-PC", onChange, revoke: (id) => void revoked.push(id) });
+    made.push(p);
+    const { typed } = p.start();
+    const opened = p.open(typed, "Phone", "192.168.1.20");
+    if (!opened.ok) throw new Error(opened.reason);
+    p.ask(opened.result.request);
+    p.start();
+    expect(p.state()).toMatchObject({ codeExpiresAt: now + PAIRING_MS, asking: [{ name: "Phone" }] });
+    onChange.mockClear();
+
+    vi.advanceTimersByTime(PAIRING_MS - 1);
+    expect(onChange).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1_000);
+    expect(onChange).toHaveBeenCalled();
+    expect(p.state()).toMatchObject({ codeExpiresAt: null, asking: [] });
+    expect(p.status(opened.result.request).status).toBe("expired");
   });
 
   it("revokes a key the phone never collected, and a refused phone gets nothing", async () => {

@@ -1,5 +1,5 @@
 /**
- * S-34 Chat filters (Studio, Stream), mock-up docs/v2/mockups/studio.html "S-34": the family friendly
+ * S-34 Chat filters (Studio, Safety), mock-up docs/v2/mockups/studio.html "S-34": the family friendly
  * switch and how each of its parts is going, the four filters, what happens to somebody who is caught
  * and who is left alone, covering swear words on stream, Twitch's own blocked words and AutoMod, and
  * beside them "Try a message" and what was caught this stream. Every change saves at once and the page
@@ -23,7 +23,7 @@ import {
   type ChatFilterTryResult,
   type FamilyPart,
 } from "@showsteward/protocol";
-import { Banner, Button, Chip, Icon, PageHeader, Segmented, SettingRow, Switch, useToaster } from "@showsteward/ui";
+import { Banner, Button, Chip, Icon, PageColumns, PageHeader, Segmented, SettingRow, Switch, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge } from "../bridge.js";
 import { BlockedWordsPage } from "./blocked-words.js";
@@ -133,9 +133,9 @@ function MainPage({ data, state, offline }: FiltersPageProps): ReactElement {
   return (
     <section className="cf-page" aria-labelledby="cf-title">
       <MainHead />
-      <FiltersNotice data={data} state={state} />
-      <div className="ed">
-        <div className="stack-lg">
+      <div className="ed page-beside">
+        <PageColumns beside>
+          <FiltersNotice data={data} state={state} />
           <FamilyCard data={data} state={state} offline={offline} />
 
           <section className="sec" aria-labelledby="cf-filters">
@@ -251,7 +251,7 @@ function MainPage({ data, state, offline }: FiltersPageProps): ReactElement {
               <AutomodRow data={data} state={state} offline={offline} />
             </div>
           </section>
-        </div>
+        </PageColumns>
 
         <aside className="ed-side" aria-label="Try a message, and this stream">
           <h2 className="panel-title">Try a message</h2>
@@ -492,28 +492,37 @@ function ThisStream({ data, caught, offline }: { data: ChatFiltersData; caught: 
   const problem = useProblem();
   const [busy, setBusy] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
+  /** Whose time-out was undone. Its button goes once the Core has said so, however long that takes. */
+  const [undone, setUndone] = useState<string | null>(null);
+  const newest = caught.newest.slice(0, NEWEST);
+  const undoable = (item: ChatCaught): boolean => canUndoTimeout(item, Date.now());
+  const buttonGone = undone !== null && !newest.some((item) => item.messageId === undone && undoable(item));
+  useEffect(() => {
+    if (!buttonGone) return;
+    setUndone(null);
+    refocus(() => list.current);
+  }, [buttonGone]);
   if (caught.total === 0) return <p className="small muted">Nothing caught so far.</p>;
   const undo = async (item: ChatCaught): Promise<void> => {
     setBusy(item.messageId);
     const result = await press("chatFilters.answer", { messageId: item.messageId, answer: "undo-timeout" });
     setBusy(null);
-    if (result?.ok) toaster.show({ kind: "done", title: result.done });
-    else problem(`${item.name} is still timed out`, result);
-    // The button goes once it is undone.
-    setTimeout(() => refocus(() => list.current), 300);
+    if (!result?.ok) return problem(`${item.name} is still timed out`, result);
+    setUndone(item.messageId);
+    toaster.show({ kind: "done", title: result.done });
   };
   return (
     <>
       <div className="panel">
         <div className="list" role="list" aria-label="Caught this stream" ref={list} tabIndex={-1}>
-          {caught.newest.slice(0, NEWEST).map((item) => (
+          {newest.map((item) => (
             <div className="item" role="listitem" key={item.messageId}>
               <Icon name={FILTERS[item.filter satisfies ChatFilterId].icon} />
               <div className="grow">
                 <div className="t truncate">{item.name}</div>
                 <div className="s">{caughtLine(item)}</div>
               </div>
-              {canUndoTimeout(item, Date.now()) && (
+              {undoable(item) && (
                 <Button
                   label="Undo time-out"
                   variant="ghost"

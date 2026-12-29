@@ -78,7 +78,7 @@ button.card.pick.apr-theme {
 }
 
 .row.apr-size {
-  width: 260px;
+  width: 340px;
   max-width: 100%;
   gap: 8px;
 }
@@ -182,4 +182,8 @@ button.sw.apr-sw:disabled {
 
 [data-theme="dark"] .apr-who-2 {
   color: #ffb38a;
+}
+
+.apr-pct:empty {
+  display: none;
 }

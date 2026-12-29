@@ -8,7 +8,6 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 import { setSpelling, spell } from "@showsteward/ui";
-import { lookWords } from "./animations/sets-format.js";
 import { lastResultLine } from "./giveaways-panel/giveaway-panel-format.js";
 import { eventWords } from "./rules/rule-words.js";
 import { cancelQuestion } from "./schedule/schedule-format.js";
@@ -97,14 +96,14 @@ const NAMES = /(\.(name|title|donorName|login|displayName|sceneName|word|message
 
 /** Format functions whose words hold a name, or the Core's sentence, for want of anything in the words themselves to say so. */
 const NAMING =
-  /^(postsTo|bridgeTitle|namesLine|groupsLine|obsConnectedLine|connectedLine|adBreaksWords|bigHeistLine|alertPlays|redeemedLine|recapSubtitle|rewardText|replyNow|whereWords|widgetLayoutNote|sharedGoalWords|refusalWords|troubleWords|kofiLast|supporterLast|seListening)\(/;
+  /^(postsTo|bridgeTitle|namesLine|groupsLine|obsConnectedLine|connectedLine|adBreaksWords|bigHeistLine|alertPlays|redeemedLine|recapSubtitle|rewardText|replyNow|othersWithWords|sharedGoalWords|refusalWords|troubleWords|kofiLast|supporterLast|seListening)\(/;
 
 /** ShowSteward's own tables, and its own words that are only called a name or a title: services, filters, a page's rows. */
 const OWN_TABLE = /^[A-Z][A-Z_]+[[.]/;
 const OWN_WORDS = new Set([
   "app-pages/general-view.tsx label.title",
   "chat-filters/filter-settings.tsx name",
-  "dashboard/music-panel.tsx repeat.title",
+  "dashboard/music-player.tsx repeat.title",
   "donations/integrations-view.tsx name",
   "donations/service-parts.tsx name",
   "donations/supporter-page.tsx name",
@@ -219,12 +218,9 @@ describe("English (United States) in the pages' own words", () => {
     expect(lastResultLine(row, now)).toMatch(/Colour print\. Canceled\.$/);
   });
 
-  it("spells a trigger's words and a set's look, and leaves an event it doesn't know", () => {
+  it("spells a trigger's words, and leaves an event it doesn't know", () => {
     setSpelling("en-US");
     expect(eventWords("giveaway.cancelled", { events: new Map() })).toBe("A giveaway is canceled");
     expect(eventWords("plugin.colour", { events: new Map() })).toBe("plugin.colour");
-    expect(lookWords({ colours: null, headingFont: "Nunito", textFont: "Nunito" } as unknown as Parameters<typeof lookWords>[0])).toBe(
-      "Your overlay theme's colors, Nunito.",
-    );
   });
 });

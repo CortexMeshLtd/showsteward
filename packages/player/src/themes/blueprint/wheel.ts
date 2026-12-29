@@ -1,4 +1,6 @@
 /** The wheel, drawn with a protractor and marked with a pencil, and the burst of an emote that several people send at once. */
+import { EMOTES, EMOTES_CSS } from "../floating-emotes.js";
+import { WHEEL_CSS, WHEEL_FACE } from "../turning-wheel.js";
 import { css, html, type ThemeHtml } from "../theme-html.js";
 import { BASE, GRID, TEST } from "./parts.js";
 
@@ -7,7 +9,7 @@ export const WHEEL: ThemeHtml = {
   html: html`<div class="stage">
   <div class="disc">
     <i class="rim"></i>
-    <slot name="wheel"></slot>
+    ${WHEEL_FACE}
     <i class="ring"></i>
     <i class="hub"></i>
     <svg class="pointer" viewBox="0 0 60 104"><path class="wood" d="M12 58 30 100 48 58z"></path><path class="lead" d="M24.5 87 30 100l5.5-13z"></path><path class="body" d="M12 14h36v44q-6 7-12 0-6 7-12 0-6 7-12 0z"></path><path class="end" d="M12 4h36v12H12z"></path><path class="edge" d="M24 16v42M36 16v42"></path></svg>
@@ -17,7 +19,7 @@ export const WHEEL: ThemeHtml = {
     <div class="result">{result}</div>
   </div>
 </div>`,
-  css: css`${BASE}${TEST}
+  css: css`${BASE}${TEST}${WHEEL_CSS}
 body {
   display: block;
   padding: 0;
@@ -210,13 +212,15 @@ body {
 `,
 };
 
-export const EMOTE_COMBO: ThemeHtml = {
-  html: html`<div class="burst">
-  <div class="plan"><svg viewBox="0 0 400 400"><path d="M200 6V394M6 200H394" stroke-dasharray="16 6 4 6"></path><circle cx="200" cy="200" r="158"></circle><path class="size" d="M42 372H358M42 362V382M358 362V382M54 366 42 372 54 378M346 366 358 372 346 378"></path></svg></div>
-  <div class="big"><slot name="emote"></slot></div>
-  <div class="card sheet"><div class="words"><b class="one">{name}</b><span class="people">{people}</span></div><b class="num">{times}</b></div>
+export const EMOTE_WALL: ThemeHtml = {
+  html: html`${EMOTES}<div class="combo" each="combo">
+  <div class="burst">
+    <div class="plan"><svg viewBox="0 0 400 400"><path d="M200 6V394M6 200H394" stroke-dasharray="16 6 4 6"></path><circle cx="200" cy="200" r="158"></circle><path class="size" d="M42 372H358M42 362V382M358 362V382M54 366 42 372 54 378M346 366 358 372 346 378"></path></svg></div>
+    <div class="big">{emote}</div>
+    <div class="card sheet"><div class="words"><b class="one">{name}</b><span class="people">{people}</span></div><b class="num">{times}</b></div>
+  </div>
 </div>`,
-  css: css`${BASE}
+  css: css`${BASE}${EMOTES_CSS}
 body {
   display: block;
   padding: 0;
@@ -268,7 +272,7 @@ body {
 }
 
 .big {
-  --ss-ewall-size: 230px;
+  --big: 230px;
   --tile: var(--shade);
   position: absolute;
   left: 50%;
@@ -276,8 +280,7 @@ body {
   transform: translate(-50%, -50%);
 }
 
-::slotted(*) {
-  display: block;
+.big .ss-picture {
   animation: breathe 1.2s ease-in-out infinite alternate;
 }
 

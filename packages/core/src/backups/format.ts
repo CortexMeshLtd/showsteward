@@ -60,7 +60,7 @@ export interface BackupSourceText {
 }
 export interface BackupSource {
   manifest: Omit<BackupManifest, "format" | "formatVersion" | "id">;
-  /** "settings/<area>.json", "animations/<file>.json", "animation-sets.json", "files.json". */
+  /** "settings/<area>.json", "animations/<file>.json", "animation-history/<file>.json", "animation-sets.json", "files.json". */
   texts: BackupSourceText[];
   /** "files/<asset id>", "music/library.db". */
   files: BackupSourceFile[];

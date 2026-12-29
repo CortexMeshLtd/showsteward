@@ -92,7 +92,6 @@ export const twitchSlotStatusSchema = z.enum([
   /** The session ended on Twitch's side (expired, revoked, password changed). `reason` says so plainly. */
   "needs-sign-in",
 ]);
-export type TwitchSlotStatus = z.output<typeof twitchSlotStatusSchema>;
 
 export const twitchSlotStateSchema = z.object({
   slot: twitchSlotSchema,
@@ -144,7 +143,6 @@ export const twitchEventKindSchema = z.object({
   type: z.string().max(100),
   version: z.string().max(16),
 });
-export type TwitchEventKind = z.output<typeof twitchEventKindSchema>;
 
 /** A kind ShowSteward wants but is not receiving, and why. */
 export const twitchSkippedEventKindSchema = twitchEventKindSchema.extend({

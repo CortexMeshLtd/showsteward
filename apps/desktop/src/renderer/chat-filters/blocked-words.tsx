@@ -1,5 +1,5 @@
 /**
- * S-36 Blocked words (Studio › Stream › Chat filters › Open), mock-up docs/v2/mockups/studio.html
+ * S-36 Blocked words (Studio › Safety › Chat filters › Open), mock-up docs/v2/mockups/studio.html
  * "S-36": Twitch's own list for the channel, read and changed from here. Swear words on it are covered
  * until "Show the words", and again when the page is left; no message or label of the page says one.
  * The words family friendly added are one line until "Show", or until one of them is looked for.

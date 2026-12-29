@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LookHome, LookListState, LookSummary } from "@showsteward/protocol";
-import { alertHtmlWords, alertPlace, htmlDrawn, htmlOf, lineHtmlWords, offWords, widgetHtmlWords } from "./widget-html.js";
+import { htmlDrawn, htmlOf, offWords, widgetHtmlWords } from "./widget-html.js";
 
 const look = (id: string, home: LookHome, more: Partial<LookSummary> = {}): LookSummary => ({
   id,
@@ -54,16 +54,9 @@ describe("the words of How it looks (S-O77)", () => {
     expect(widgetHtmlWords(htmlOf(wool, state([kind])), "goal")).toBe("From your theme, My Marquee, which has its own HTML for goal bars.");
     expect(widgetHtmlWords(htmlOf(nether, state([one])), "goal")).toBe("From your theme, My Marquee, which has HTML just for this goal bar.");
     expect(widgetHtmlWords(htmlOf(nether, state([])), "goal")).toBe("From your theme, My Marquee, with the built-in HTML.");
-    expect(alertHtmlWords({ id: "marquee", name: "Marquee" }, { from: "built-in" })).toBe("From your theme, Marquee, which is built in.");
-    expect(alertHtmlWords(MINE, { from: "theme" })).toBe("From your theme, My Marquee, which has its own HTML for alerts.");
-    expect(alertHtmlWords(MINE, { from: "alert" })).toBe("From your theme, My Marquee, which has HTML just for this alert.");
-  });
-
-  it("lead to the place it is changed", () => {
-    expect(alertPlace({ from: "variation" }, "cheer", 2)).toEqual({ kind: "alert", alert: "cheer", variation: 2 });
-    expect(alertPlace({ from: "alert" }, "cheer", 2)).toEqual({ kind: "alert", alert: "cheer", variation: null });
-    expect(alertPlace({ from: "built-in" }, "cheer")).toEqual({ kind: "type", type: "alert" });
-    expect([lineHtmlWords({ from: "variation" }, "Cheer"), lineHtmlWords({ from: "theme" }, "Cheer")]).toEqual(["HTML of its own", "Same as Cheer"]);
+    expect(widgetHtmlWords(htmlOf(nether, state([], { id: "marquee", name: "Marquee", own: false })), "goal")).toBe(
+      "From your theme, Marquee, which is built in.",
+    );
   });
 
   it("say why the built-in one is showing", () => {

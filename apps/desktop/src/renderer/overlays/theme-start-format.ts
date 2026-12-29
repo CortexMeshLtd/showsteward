@@ -1,6 +1,7 @@
 /** What "Start from something else" offers (S-O78), in order: the words of each choice, and what its picture shows. */
 import { lookPlaceKey, lookPlaceType, type LookHome, type LookSource, type LookSummary, OVERLAY_THEMES, type ThemeGame } from "@showsteward/protocol";
 import type { IconName } from "@showsteward/ui";
+import { inWhat, upperFirst } from "../widget-looks/arriving-format.js";
 import type { PreviewedLook } from "./look-preview.js";
 import { typePlace } from "./theme-places.js";
 
@@ -13,7 +14,7 @@ export interface StartCard {
   readonly title: string;
   readonly text: string;
   readonly look?: PreviewedLook;
-  /** An alert set's own card shows in its own animation. */
+  /** A built-in theme's card for an alert shows that theme's own animation. */
   readonly animation?: string;
   readonly icon?: IconName;
   /** For the built-in themes' own cards: shown with the others of this kind. */
@@ -50,7 +51,7 @@ export function startCards({ theme, place }: LookHome, looks: readonly LookSumma
       key: "file",
       start: { kind: "file" },
       title: "A file…",
-      text: `${type === "alert" ? "An alert" : type === "sound-alert" ? "A sound alert" : "A widget"} somebody shared. You see it before it is used`,
+      text: `${upperFirst(inWhat(type))} somebody shared. You see it before it is used`,
       icon: "download",
     },
   ];

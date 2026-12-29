@@ -44,15 +44,12 @@
   --canvas-a: #ff3d81;
   --canvas-b: #ff8a00;
   --canvas-c: #ffd23f;
-  --canvas: linear-gradient(90deg, var(--canvas-a), var(--canvas-b) 50%, var(--canvas-c));
   /* The pool on the floor */
   --pool-a: #00c2a8;
   --pool-b: #3b6bff;
   --pool-c: #b13dff;
   --pool: linear-gradient(90deg, var(--pool-a), var(--pool-b) 50%, var(--pool-c));
   /* Labels and the cue light */
-  --today: #6ff0dc;
-  --new: #ffd76a;
   --go: #3ddc84;
 
   --display: "Fraunces", "Fraunces Fallback", Georgia, serif;
@@ -714,6 +711,10 @@ figcaption,
 .feature .pair,
 .feature .points {
   margin-top: clamp(1.75rem, 4vw, 3rem);
+}
+/* A second heading in the same part, after a picture. */
+.feature .shot + .feature-head {
+  margin-top: clamp(3rem, 7vw, 5rem);
 }
 /* Text on the left, a screenshot running off the right edge, as on the home page. */
 .split {

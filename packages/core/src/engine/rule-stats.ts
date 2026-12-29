@@ -73,8 +73,6 @@ export interface RuleStatsStore extends RuleStatsPort {
   get(ruleId: string): RuleStats;
   /** Saves now what is counted so far. */
   flush(): Promise<void>;
-  /** Called after counting changes (not on every save). */
-  subscribe(listener: (ruleId: string) => void): () => void;
   stop(): Promise<void>;
 }
 
@@ -103,7 +101,6 @@ export function createRuleStats(deps: RuleStatsDeps): RuleStatsStore {
   let writing = false;
   let stopped = false;
   let unsubscribe: (() => void) | null = null;
-  const listeners = new Set<(ruleId: string) => void>();
 
   /** Settings open after the Core is built, so the counts are read (and watched) on first use. */
   function all(): Record<string, RuleStats> {
@@ -140,16 +137,9 @@ export function createRuleStats(deps: RuleStatsDeps): RuleStatsStore {
     cancelSave ??= setTimer(() => void save(), STATS_SAVE_DELAY_MS);
   };
 
-  function changed(ruleId: string): void {
+  function changed(): void {
     dirty = true;
     saveSoon();
-    for (const listener of [...listeners]) {
-      try {
-        listener(ruleId);
-      } catch (err) {
-        log.warn("a rule stats subscriber failed", { error: err instanceof Error ? err.message : String(err) });
-      }
-    }
   }
 
   return {
@@ -159,26 +149,21 @@ export function createRuleStats(deps: RuleStatsDeps): RuleStatsStore {
       const stats = all();
       const current = stats[ruleId] ?? EMPTY;
       stats[ruleId] = { ...current, runs: current.runs + 1, lastRunAt: at, lastBy: by };
-      changed(ruleId);
+      changed();
     },
     finished(ruleId, report: RunReport) {
       const stats = all();
       const current = stats[ruleId];
       if (!current) return;
       stats[ruleId] = { ...current, lastResult: { status: report.status, actionsRun: report.actionsRun, failures: report.failures.length } };
-      changed(ruleId);
+      changed();
     },
     flush: save,
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
-    },
     async stop() {
       stopped = true;
       await save();
       unsubscribe?.();
       unsubscribe = null;
-      listeners.clear();
     },
   };
 }

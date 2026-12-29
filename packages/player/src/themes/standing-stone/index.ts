@@ -1,7 +1,7 @@
 /** Standing stone: chipped slabs of grey rock with chalked letters, moss and embers. What they are cut from is in parts.ts. */
 import type { ThemeKinds } from "../theme-html.js";
 import { ALERT } from "./alert.js";
-import { EMOTE_COMBO, WHEEL } from "./bursts.js";
+import { EMOTE_WALL, WHEEL } from "./bursts.js";
 import { CHAT, CHAT_HIGHLIGHT } from "./chat.js";
 import { COUNTER, GOAL, LATEST_DONATION, LATEST_FOLLOWER } from "./figures.js";
 import { EVENT_LIST, LEADERBOARD, STREAM_TOPS } from "./lists.js";
@@ -33,7 +33,7 @@ export const STANDING_STONE: ThemeKinds = {
   "end-credits": END_CREDITS,
   image: IMAGE,
   wheel: WHEEL,
-  "emote-combo": EMOTE_COMBO,
+  "emote-wall": EMOTE_WALL,
   alert: ALERT,
   "sound-alert": SOUND_ALERT,
   sounds: SOUNDS,

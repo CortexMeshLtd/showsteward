@@ -1,14 +1,5 @@
-/* ---------- The Heist card's and the Leaderboard's pages in Widgets (S-O25, S-O26; decision record 60) ---------- */
-.ovs-points-settings {
-  gap: 16px;
-}
-
-/* The Sounds widget's page in Widgets (S-O29; decision record 66): its settings, then two cards under them. */
-.ovs-sounds-settings {
-  gap: 16px;
-}
-
-/* S-O02-sounds: "Try a video" plays in the Sounds widget's dashed box, under its name. */
+/* ---------- The Heist card's and the Leaderboard's settings in Overlay layouts (S-O25, S-O26; decision record 60) ---------- */
+/* S-O02-sounds: "Try a video" plays in the Sounds widget's box, under its name. */
 .ol-ph:has(> .ol-sounds-video) {
   isolation: isolate;
 }
@@ -20,10 +11,6 @@
   height: 100%;
   object-fit: contain;
   pointer-events: none;
-}
-
-.ovs-points-settings .card.ovs-settings {
-  padding: 4px var(--pad);
 }
 
 .select.ovs-points-choice {
@@ -188,6 +175,29 @@
 .pt-balances-head {
   margin: 22px 0 10px;
   flex-wrap: wrap;
+}
+.pt-list {
+  min-width: 0;
+}
+/* The balances go beside how points are earned and spent once there is room for three columns (decision 98). */
+@container page (min-width: 1500px) {
+  .content[data-page] > :has(> .pt-cols) {
+    max-width: var(--page-w-2);
+  }
+}
+@container page (min-width: 2400px) {
+  .content[data-page] > :has(> .pt-cols) {
+    max-width: var(--page-w-3);
+  }
+  .pt-cols {
+    display: grid;
+    grid-template-columns: calc((200% - var(--space-7)) / 3) minmax(0, 1fr);
+    gap: var(--space-7);
+    align-items: start;
+  }
+  .pt-balances-head {
+    margin-top: 0;
+  }
 }
 .pt-undo {
   display: inline-flex;

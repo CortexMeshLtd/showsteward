@@ -389,7 +389,7 @@ describe("what Twitch makes wait, and what goes wrong", () => {
     expect(t.step("shoutout")?.detail).toMatch(/^Twitch allows the same channel one shoutout an hour\. Kettle_Kat can have another at /);
   });
 
-  it("doesn't shout out while offline or with panic on, and Try again does it again", async () => {
+  it("doesn't shout out while offline, and Try again does it again", async () => {
     const t = setup();
     t.world.live = false;
     const id = await t.raid();
@@ -459,7 +459,7 @@ describe("letting everyone chat", () => {
     const t = setup();
     const id = await t.raid();
     await t.press(id, { shoutout: false, hello: false, clip: false, chatOpen: true });
-    t.world.panic = true;
+    t.setPanic(true);
     await t.time.advance(10 * 60_000);
     expect(t.world.moderated).toHaveLength(1);
     await t.welcome.stop();

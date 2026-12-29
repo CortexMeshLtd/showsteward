@@ -74,6 +74,6 @@ export function createRestartCore(deps: RestartCoreDeps): RestartCore {
 export function pageAfterRestart(kind: "dashboard" | "studio" | "extra", url: string): string {
   const next = new URL(url);
   if (kind === "dashboard") next.hash = "#dashboard";
-  else if (next.hash.startsWith("#general/restore-whole")) next.hash = "#general";
+  else if (/^#(import-export|general)\/restore-whole/.test(next.hash)) next.hash = "#import-export";
   return next.href;
 }

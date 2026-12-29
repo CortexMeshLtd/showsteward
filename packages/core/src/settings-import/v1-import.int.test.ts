@@ -5,7 +5,7 @@
  * Nothing of V1's own is read or copied.
  *
  * An import made before the videos could come (its commands off with no animation, !hype kept as
- * !hype2 beside the streamer's own) is updated in place; then the alert set and theme, the layouts
+ * !hype2 beside the streamer's own) is updated in place; then the theme with its alerts' animations, the layouts
  * where V1's pages were, the overlay in those scenes, V1's sources hidden, and Take it all out again.
  */
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -13,14 +13,15 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appContract, type AppContract, type OverlayLayoutsState } from "@showsteward/protocol";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
 import { createCore, type Core } from "../app/index.js";
 import { createIpcClient, type IpcClient } from "../ipc/index.js";
+import { patient, pretendTime, type PretendTime } from "../ports/testing.js";
 import { createFakeObs, type FakeObs, type FakeScene } from "../obs/testing.js";
 import { DEFAULT_OVERLAY_SETTINGS, FORMER_OVERLAY_SETTINGS } from "../overlay/index.js";
 import { createMemorySecretStore } from "../secrets/index.js";
-import { createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
+import { createFakeTwitch } from "../twitch-fake/index.js";
 import { madeUpV1Videos, makeAsar } from "./fixtures.js";
 
 const V1_CONFIG = {
@@ -38,8 +39,10 @@ let core: Core;
 let client: IpcClient<AppContract>;
 let fake: FakeObs;
 let server: WebSocketServer;
-let time: ReturnType<typeof createFakeTime>;
+let time: PretendTime;
 let started: boolean;
+/** What OBS says while a test keeps it waiting for its answers. */
+let kept: (() => void)[] | null;
 
 /** V1's pages in OBS: Gameplay and Gameplay 2 with the same three in the same places, Be right back with V1's events only. */
 function v1Scenes(): void {
@@ -124,11 +127,9 @@ async function startCore(overlay: OverlayKind = "new install"): Promise<void> {
     fake.scenes.push({ name: "Starting soon", uuid: "scene-starting-soon", items: [item] });
   }
 
-  time = createFakeTime();
   core = createCore({
     dataRoot: join(dir, "data"),
     app: { version: "1.5.0-test" },
-    clock: time.clock,
     secrets: createMemorySecretStore(),
     twitchClientId: null,
     http: createFakeTwitch(time.clock),
@@ -140,14 +141,12 @@ async function startCore(overlay: OverlayKind = "new install"): Promise<void> {
     obs: true,
     settingsImport: { firebotUrl: null, v1ConfigFile: join(dir, "config.json"), v1ProgramDir: join(dir, "Intermission") },
   });
-  expect(await core.start()).toBe("started");
+  expect(await time.during(core.start())).toBe("started");
   started = true;
-  // As long as the window gives an import and a take-out (apps/desktop/src/bridge/api.ts gives them minutes), not the 10 seconds
-  // an IPC client gives a request by default: three imports of videos on a busy computer took longer than that.
-  client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, requestTimeoutMs: 120_000 });
+  client = time.driven(createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient }));
   // Once OBS has been read: an install from before has found its old source, and offers the swap (S-O22) in place of moving on.
   const ready = (s: OverlayLayoutsState): boolean => s.obsOpen && (overlay === "new install" || s.swap !== null);
-  await vi.waitFor(async () => expect(ready(await client.request("overlayLayouts.get", {}))).toBe(true), { timeout: 15_000, interval: 100 });
+  await time.sees(async () => expect(ready(await client.request("overlayLayouts.get", {}))).toBe(true));
   expect((await client.request("overlayLayouts.get", {})).perLayout).toBe(overlay === "new install");
 }
 
@@ -171,7 +170,11 @@ beforeEach(async () => {
     const link = fake.socket(`ws://127.0.0.1:${port}`, {
       open: () => undefined,
       message: (text) => {
-        if (ws.readyState === 1) ws.send(text);
+        const say = (): void => {
+          if (ws.readyState === 1) ws.send(text);
+        };
+        if (kept) kept.push(say);
+        else say();
       },
       close: ({ code, reason }) => {
         if (ws.readyState !== 1) return;
@@ -189,9 +192,12 @@ beforeEach(async () => {
   await mkdir(join(dir, "data", "settings"), { recursive: true });
   await writeFile(join(dir, "data", "settings", "obs.json"), `${JSON.stringify({ schemaVersion: 1, data: { enabled: true, port } })}\n`);
   started = false;
+  kept = null;
+  time = pretendTime();
 });
 
 afterEach(async () => {
+  time.restore();
   if (started) {
     client.close();
     await core.stop();
@@ -232,7 +238,7 @@ describe("Bringing V1's whole set-up across", () => {
     // The earlier import's !hype2 is updated under its name: not asked about again.
     expect(preview.clashes.map((c) => c.name)).not.toContain("!hype");
     expect(preview.rows.some((r) => r.name === "!hype2")).toBe(true);
-    expect(preview.v1).toMatchObject({ set: { name: "Intermission", from: "marquee" }, theme: { name: "Intermission" }, places: true });
+    expect(preview.v1).toMatchObject({ theme: { name: "Intermission", from: "marquee" }, places: true });
     const places = await client.request("settingsImport.places", {});
     expect(places).toMatchObject({ connected: true, problem: null, sources: 7 });
     expect(places.groups.map((g) => [g.name, g.scenes.map((s) => s.name)])).toEqual([
@@ -244,7 +250,7 @@ describe("Bringing V1's whole set-up across", () => {
       choices: [],
       alerts: [],
       from: "studio",
-      v1: { setName: "Intermission", setFrom: "marquee", places: { read: places.read, scenes: places.groups.flatMap((g) => g.scenes.map((s) => s.uuid)) } },
+      v1: { themeName: "Intermission", themeFrom: "marquee", places: { read: places.read, scenes: places.groups.flatMap((g) => g.scenes.map((s) => s.uuid)) } },
     });
     expect(done.backup).toBe(true);
 
@@ -264,12 +270,16 @@ describe("Bringing V1's whole set-up across", () => {
     expect((await client.request("commands.list", {})).timedMessages.length).toBe(timedBefore);
 
     const last = (await client.request("settingsImport.last", {})).last!;
-    expect(last.v1).toMatchObject({ set: { name: "Intermission" }, theme: { name: "Intermission", inUse: false }, places: "placed", videos: { count: 4 } });
-    expect((await client.request("animationSets.list", {})).sets.map((s) => s.name)).toContain("Intermission");
+    expect(last.v1).toMatchObject({ theme: { name: "Intermission", inUse: false }, places: "placed", videos: { count: 4 } });
     expect((await client.request("overlayThemes.list", {})).themes.map((t) => t.name)).toContain("Intermission");
+    // The alerts play copies of Marquee's own, in the theme's folder. V1's command videos are in Base (decision 92).
+    const { alerts } = await client.request("themeAlerts.list", { theme: last.v1!.theme!.id });
+    expect(alerts.every((a) => a.pick !== null && a.name.startsWith("Intermission · "))).toBe(true);
+    const folderOf = async (id: string | null | undefined) => (await client.request("animations.list", {})).animations.find((a) => a.id === id)?.folder;
+    expect([await folderOf(alerts[0]!.pick), await folderOf(of("party")?.animation)]).toEqual([last.v1!.theme!.id, "base"]);
     const layouts = await client.request("overlayLayouts.get", {});
     expect(layouts.layouts.map((l) => l.name)).toEqual(expect.arrayContaining(["Gameplay", "Be right back"]));
-    await vi.waitFor(() => expect(withOverlay().sort()).toEqual(["Be right back", "Gameplay", "Gameplay 2"]), { timeout: 15_000, interval: 100 });
+    await time.sees(() => expect(withOverlay().sort()).toEqual(["Be right back", "Gameplay", "Gameplay 2"]));
 
     // Hidden, not deleted.
     expect((await client.request("settingsImport.hideV1", {})).hidden).toBe(7);
@@ -277,8 +287,8 @@ describe("Bringing V1's whole set-up across", () => {
 
     // Switched to the theme, and one command changed since.
     const themeBefore = (await client.request("overlayTheme.get", {})).theme;
-    await client.request("overlayTheme.use", { theme: last.v1!.theme!.id });
-    expect((await client.request("alerts.list", {})).set).toBe(last.v1!.set!.id);
+    const used = await client.request("overlayTheme.use", { theme: last.v1!.theme!.id });
+    expect(used.alerts.changed).toBeGreaterThan(0);
     const dance = of("dance")!;
     await client.request("commands.save", { command: { ...dance, reply: "Dance changed since", cooldownSeconds: dance.cooldownSeconds + 30 } });
     // A command of the streamer's own that plays one of V1's videos.
@@ -286,13 +296,13 @@ describe("Bringing V1's whole set-up across", () => {
     await client.request("commands.save", { command: { name: "mine", animation: partyAnimation } });
     const partyName = (await client.request("animations.list", {})).animations.find((a) => a.id === partyAnimation)!.name;
 
-    // Only what changed since or is still used is kept, each with its own reason: the alerts the theme moved go back with it.
+    // Only what changed since or is still used is kept, each with its own reason.
     const out = await client.request("settingsImport.undoPreview", {});
     expect(out.kept.map((k) => k.name)).toEqual(["!dance", partyName]);
     expect(out.kept[0]?.why).toMatch(
       /^you gave it a longer wait and changed what it does on \d{1,2} [A-Z][a-z]+\. Delete it in Commands if you don't want it\.$/,
     );
-    expect(out.kept[1]).toEqual({ name: partyName, why: "still used by !mine, so it stays. Delete it in Animation Studio if you don't want it." });
+    expect(out.kept[1]).toEqual({ name: partyName, why: "still used by !mine, so it stays. Delete it in Animations if you don't want it." });
     // !dance's animation stays with !dance, and the one !mine plays stays: two of the four go.
     expect(out.lines.find((l) => l.title.includes("animation"))?.title).toBe("2 animations and videos");
     expect(out.obsLater).toBe(false);
@@ -306,8 +316,8 @@ describe("Bringing V1's whole set-up across", () => {
     expect(left.find((c) => c.name === "mine")?.animation).toBe(partyAnimation);
     expect((await client.request("animations.list", {})).animations.map((a) => a.id)).toEqual(expect.arrayContaining([partyAnimation, dance.animation]));
     expect((await client.request("overlayTheme.get", {})).theme).toBe(themeBefore);
-    expect((await client.request("animationSets.list", {})).sets.map((s) => s.name)).not.toContain("Intermission");
     expect((await client.request("overlayThemes.list", {})).themes.map((t) => t.name)).not.toContain("Intermission");
+    expect((await client.request("animations.list", {})).animations.filter((a) => a.name.startsWith("Intermission · "))).toEqual([]);
     expect((await client.request("overlayLayouts.get", {})).layouts.map((l) => l.name)).not.toContain("Be right back");
     expect(withOverlay()).toEqual([]);
     expect(v1Shown().every(Boolean)).toBe(true);
@@ -332,7 +342,7 @@ describe("Bringing V1 across while another layout group is in use (decision 77)"
       choices: [],
       alerts: [],
       from: "studio",
-      v1: { setName: "Intermission", setFrom: "marquee", places: { read: places.read, scenes } },
+      v1: { themeName: "Intermission", themeFrom: "marquee", places: { read: places.read, scenes } },
     });
     expect((await layoutsOf(null)).map((l) => [l.name, l.scenes])).toEqual(
       expect.arrayContaining([
@@ -341,7 +351,7 @@ describe("Bringing V1 across while another layout group is in use (decision 77)"
       ]),
     );
     expect(await layoutsOf(group)).toEqual(before.groups.find((g) => g.id === group)!.layouts);
-    await vi.waitFor(() => expect(withOverlay().sort()).toEqual(["Be right back", "Gameplay", "Gameplay 2"]), { timeout: 15_000, interval: 100 });
+    await time.sees(() => expect(withOverlay().sort()).toEqual(["Be right back", "Gameplay", "Gameplay 2"]));
 
     await client.request("settingsImport.undo", {});
     expect(await client.request("gameLayouts.get", {})).toEqual(before);
@@ -352,56 +362,41 @@ describe("Bringing V1 across while another layout group is in use (decision 77)"
 describe("Taking V1's import out, after the fifth review (IMP5)", () => {
   const alertsOnly = { commands: false, alerts: true, messages: false, places: false };
 
-  it("keeps what the streamer put in or changed in the set, and goes back to the look and set in use at the switch, or the built-in one when that has gone", async () => {
+  it("keeps the theme when the streamer picked for its alerts since, and what they changed, and leaves the look in use alone", async () => {
     await startCore();
-    // The streamer's own set, in use before the import (IMP5-7).
-    const mine = await client.request("animationSets.create", { name: "Mine" });
-    await client.request("alerts.useSet", { set: mine.id });
-    const preview = await client.request("settingsImport.read", { source: "v1", file: null, parts: alertsOnly });
-    await client.request("settingsImport.apply", {
-      session: preview.session,
-      choices: [],
-      alerts: [],
-      from: "studio",
-      v1: { setName: "Intermission", setFrom: "marquee", places: null },
-    });
-    const last = (await client.request("settingsImport.last", {})).last!;
-    const setId = last.v1!.set!.id;
+    const read = () => client.request("settingsImport.read", { source: "v1", file: null, parts: alertsOnly });
+    const apply = { choices: [], alerts: [], from: "studio" as const, v1: { themeName: "Intermission", themeFrom: "marquee" as const, places: null } };
+    await client.request("settingsImport.apply", { session: (await read()).session, ...apply });
+    const theme = (await client.request("settingsImport.last", {})).last!.v1!.theme!.id;
+    const alerts = async () => (await client.request("themeAlerts.list", { theme })).alerts;
+    const playing = async (alert: string) => (await alerts()).find((a) => a.slot === alert && a.variation === null)!;
 
     // Another look first, then "Switch to Intermission": the take-out goes back to that look (IMP5-8).
     await client.request("overlayTheme.use", { theme: "neon" });
-    await client.request("overlayTheme.use", { theme: last.v1!.theme!.id });
-    expect((await client.request("alerts.list", {})).set).toBe(setId);
-    // The set in use before has gone since.
-    await client.request("animationSets.remove", { id: mine.id, withAnimations: false });
-
-    // One of the streamer's own put in the set, and one of the set's renamed (IMP5-1).
-    const set = await client.request("animationSets.get", { id: setId });
-    const own = await client.request("animations.duplicate", { id: set.members.raid! });
-    await client.request("animationSets.update", { id: setId, members: { raid: own.id } });
-    await client.request("alerts.useSet", { set: setId });
-    const renamed = set.members.follow!;
+    await client.request("overlayTheme.use", { theme });
+    // One of the import's renamed, and nothing picked: only that one stays (IMP5-1).
+    const renamed = (await playing("follow")).pick!;
     await client.request("animations.rename", { id: renamed, name: "My follow" });
-    const going = set.members.cheer!;
-
-    const out = await client.request("settingsImport.undoPreview", {});
-    expect(out.kept.map((k) => k.name)).toEqual(expect.arrayContaining(["My follow", "the alert set Intermission"]));
-    expect(out.kept.find((k) => k.name === "the alert set Intermission")?.why).toMatch(/^you put an animation of your own in it \(.+\), so it stays with it\./);
+    const going = (await playing("cheer")).pick!;
+    expect((await client.request("settingsImport.undoPreview", {})).kept.map((k) => k.name)).toEqual(["My follow"]);
+    // One of the streamer's own picked for the raid: the theme is theirs now, and stays in use.
+    const raid = await playing("raid");
+    const own = await client.request("animations.duplicate", { id: raid.pick! });
+    await client.request("themeAlerts.pick", { theme, key: raid.key, animation: own.id });
+    expect((await client.request("settingsImport.undoPreview", {})).kept.map((k) => k.name)).toEqual(
+      expect.arrayContaining(["the theme Intermission", "My follow"]),
+    );
 
     const undone = await client.request("settingsImport.undo", {});
     expect(undone.message).toMatch(/What you have changed since is left as you have it/);
-    // Back to the look before the switch, and, the set before having gone, to the built-in set it came from.
-    expect((await client.request("overlayTheme.get", {})).theme).toBe("neon");
-    expect((await client.request("alerts.list", {})).set).toBe("marquee");
+    expect((await client.request("overlayTheme.get", {})).theme).toBe(theme);
+    expect((await playing("raid")).pick).toBe(own.id);
     const ids = (await client.request("animations.list", {})).animations.map((a) => a.id);
-    expect(ids).toEqual(expect.arrayContaining([own.id, renamed]));
-    expect(ids).not.toContain(going);
-    expect((await client.request("animationSets.list", {})).sets.map((s) => s.name)).toContain("Intermission");
+    expect(ids).toEqual(expect.arrayContaining([own.id, renamed, going]));
   });
 
   it.each<OverlayKind>(["new install", "from before"])(
-    "takes both sets out after two imports, keeps the streamer's changes to a command, holds the lock while placing, and puts OBS back later (overlay: %s)",
-    { timeout: 120_000 },
+    "takes both themes out after two imports, keeps the streamer's changes to a command, holds the lock while placing, and puts OBS back later (overlay: %s)",
     async (overlay) => {
       await startCore(overlay);
       const commands = async () => (await client.request("commands.list", {})).commands;
@@ -414,46 +409,51 @@ describe("Taking V1's import out, after the fifth review (IMP5)", () => {
         choices: [],
         alerts: [],
         from: "studio",
-        v1: { setName: "Intermission", setFrom: "marquee", places: { read: places.read, scenes } },
+        v1: { themeName: "Intermission", themeFrom: "marquee", places: { read: places.read, scenes } },
       });
       // The streamer switches !party off and gives it a longer wait.
       const party = (await commands()).find((c) => c.name === "party")!;
       await client.request("commands.save", { command: { ...party, enabled: false, cooldownSeconds: party.cooldownSeconds + 40 } });
 
-      // A second import: a second set, and its places left for later.
+      // A second import: a second theme, and its places left for later.
       const second = await client.request("settingsImport.read", { source: "v1", file: null, parts: { ...all, places: true } });
-      const name2 = second.v1!.set!.name;
+      const name2 = second.v1!.theme!.name;
       expect(name2).toBe("Intermission 2");
+      // The page counts what there is while the streamer still chooses: that look, though it comes last, leaves what was read alone.
+      await client.request("settingsImport.read", { source: "v1", file: null, parts: { ...all, alerts: false }, glance: true });
       await client.request("settingsImport.apply", {
         session: second.session,
         choices: [],
         alerts: [],
         from: "studio",
-        v1: { setName: name2, setFrom: "cosy", places: null },
+        v1: { themeName: name2, themeFrom: "cosy", places: null },
       });
       // Each part the streamer changed stays as they have it; the rest comes from V1 (IMP5-4).
       const partyNow = (await commands()).find((c) => c.name === "party")!;
       expect(partyNow).toMatchObject({ id: party.id, enabled: false, cooldownSeconds: party.cooldownSeconds + 40, reply: party.reply });
-      expect((await client.request("animationSets.list", {})).sets.map((s) => s.name)).toEqual(expect.arrayContaining(["Intermission", name2]));
+      expect((await client.request("overlayThemes.list", {})).themes.map((t) => t.name)).toEqual(expect.arrayContaining(["Intermission", name2]));
 
       // "Place them" holds the lock: a take-out meanwhile waits its turn (IMP5-9).
       const again = await client.request("settingsImport.places", {});
+      kept = [];
       const placing = client.request("settingsImport.place", { read: again.read, scenes: [] });
       await expect(client.request("settingsImport.undo", {})).rejects.toThrow(/Something is still coming across/);
+      const answers = kept;
+      kept = null;
+      for (const say of answers) say();
       await placing;
 
       // OBS closed: the take-out says OBS is put back when it next connects.
-      expect(withOverlay().length).toBeGreaterThan(0);
+      await time.sees(() => expect(withOverlay().length).toBeGreaterThan(0));
       fake.quit();
-      await vi.waitFor(async () => expect((await client.request("overlayLayouts.get", {})).obsOpen).toBe(false), { timeout: 15_000, interval: 100 });
+      await time.sees(async () => expect((await client.request("overlayLayouts.get", {})).obsOpen).toBe(false));
       // What it says before the yes agrees with what it says after.
       expect((await client.request("settingsImport.undoPreview", {})).obsLater).toBe(true);
       const undone = await client.request("settingsImport.undo", {});
       expect(undone.message).toMatch(/OBS is put back as it was when it next connects\.$/);
-      // Both sets out (IMP5-2), and !party, changed since, stays.
-      const setsLeft = (await client.request("animationSets.list", {})).sets.map((s) => s.name);
-      expect(setsLeft).not.toContain("Intermission");
-      expect(setsLeft).not.toContain(name2);
+      // Both themes out with their animations (IMP5-2), and !party, changed since, stays.
+      expect((await client.request("overlayThemes.list", {})).themes).toEqual([]);
+      expect((await client.request("animations.list", {})).animations.filter((a) => a.name.startsWith("Intermission"))).toEqual([]);
       expect((await commands()).find((c) => c.name === "party")).toMatchObject({ id: party.id, enabled: false });
 
       // Another import before OBS is back doesn't lose what waits for it (IMP5-6).
@@ -465,14 +465,10 @@ describe("Taking V1's import out, after the fifth review (IMP5)", () => {
       await client.request("settingsImport.apply", { session: third.session, choices: [], alerts: [], from: "studio" });
       expect(withOverlay().length).toBeGreaterThan(0);
       fake.launch();
-      await vi.waitFor(
-        async () => {
-          await time.advance(5_000);
-          expect(withOverlay()).toEqual([]);
-          expect(v1Shown().every(Boolean)).toBe(true);
-        },
-        { timeout: 20_000, interval: 200 },
-      );
+      await time.sees(() => {
+        expect(withOverlay()).toEqual([]);
+        expect(v1Shown().every(Boolean)).toBe(true);
+      });
     },
   );
 });

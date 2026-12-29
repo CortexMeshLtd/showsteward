@@ -19,7 +19,7 @@ import {
   type HaState,
   type HueState,
 } from "@showsteward/protocol";
-import { Button, buttonClass, Chip, Icon, PageHeader, SettingRow, useBusy, spell } from "@showsteward/ui";
+import { Button, buttonClass, Chip, Icon, PageColumns, PageHeader, SettingRow, useBusy, spell } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { studioCrumbs } from "../studio/studio-routes.js";
 import { useNow } from "../connections/use-now.js";
@@ -148,91 +148,93 @@ function Integrations({ live, state, actions }: { live: DonationsLive; state: Do
         title="Integrations"
         lead="Donation, charity and Discord services, and the lights in your home. Donations play your alerts, and rules and commands can use any of them."
       />
-      {(connected.length > 0 || discord?.hook || lightsOn) && (
-        <section className="sec" aria-labelledby={`${id}-on`}>
-          <h2 id={`${id}-on`}>Connected</h2>
-          <div className="grid don-cards">
-            {connected.map((service) => (
-              <ConnectedCard key={service.provider} service={service} actions={actions} offline={offline} />
-            ))}
-            {discord?.hook && <DiscordCard state={discord} />}
-            {lightsOn && <LightsCards hue={hue?.bridge ? hue : null} ha={ha?.auth ? ha : null} offline={offline} />}
-          </div>
-        </section>
-      )}
-      {(available.length > 0 || (discord && !discord.hook) || (hue && !hue.bridge) || (ha && !ha.auth)) && (
-        <section className="sec" aria-labelledby={`${id}-more`}>
-          <h2 id={`${id}-more`}>Available</h2>
-          <div className="panel">
-            <div className="list" role="list">
-              {available.map((service) => (
-                <AvailableRow key={service.provider} service={service} actions={actions} offline={offline} soon={soon(service)} />
+      <PageColumns>
+        {(connected.length > 0 || discord?.hook || lightsOn) && (
+          <section className="sec" aria-labelledby={`${id}-on`}>
+            <h2 id={`${id}-on`}>Connected</h2>
+            <div className="grid don-cards">
+              {connected.map((service) => (
+                <ConnectedCard key={service.provider} service={service} actions={actions} offline={offline} />
               ))}
-              {discord && !discord.hook && <DiscordRow />}
-              {hue && !hue.bridge && (
-                <AppRow
-                  name="Philips Hue lights"
-                  icon="bulb"
-                  art="a5"
-                  href={HUE_ROUTE}
-                  text={spell("Colours, scenes and flashes from your rules and commands. Talks to your Hue Bridge on your home network.")}
+              {discord?.hook && <DiscordCard state={discord} />}
+              {lightsOn && <LightsCards hue={hue?.bridge ? hue : null} ha={ha?.auth ? ha : null} offline={offline} />}
+            </div>
+          </section>
+        )}
+        {(available.length > 0 || (discord && !discord.hook) || (hue && !hue.bridge) || (ha && !ha.auth)) && (
+          <section className="sec" aria-labelledby={`${id}-more`}>
+            <h2 id={`${id}-more`}>Available</h2>
+            <div className="panel">
+              <div className="list" role="list">
+                {available.map((service) => (
+                  <AvailableRow key={service.provider} service={service} actions={actions} offline={offline} soon={soon(service)} />
+                ))}
+                {discord && !discord.hook && <DiscordRow />}
+                {hue && !hue.bridge && (
+                  <AppRow
+                    name="Philips Hue lights"
+                    icon="bulb"
+                    art="a5"
+                    href={HUE_ROUTE}
+                    text={spell("Colours, scenes and flashes from your rules and commands. Talks to your Hue Bridge on your home network.")}
+                  />
+                )}
+                {ha && !ha.auth && (
+                  <AppRow
+                    name="Home Assistant"
+                    icon="home"
+                    art="a2"
+                    href={HA_ROUTE}
+                    text="Lights, scenes, scripts and anything else your Home Assistant can do, from your rules and commands."
+                  />
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+        <section className="sec" aria-labelledby={`${id}-money`}>
+          <h2 id={`${id}-money`}>Your currency</h2>
+          <div className="card setting-list">
+            <SettingRow
+              title="Amounts you type are in"
+              text="Used for the smallest donation, for tests and for an alert's sizes by amount. DonorDrive doesn't say which currency it sends, so its amounts are shown in this one too."
+              control={(names) => (
+                <CurrencySelect
+                  className="select don-currency"
+                  aria-label="Your currency"
+                  aria-describedby={names["aria-describedby"]}
+                  currency={live.value?.currency}
+                  actions={actions}
+                  offline={offline}
                 />
               )}
-              {ha && !ha.auth && (
-                <AppRow
-                  name="Home Assistant"
-                  icon="home"
-                  art="a2"
-                  href={HA_ROUTE}
-                  text="Lights, scenes, scripts and anything else your Home Assistant can do, from your rules and commands."
-                />
-              )}
-            </div>
+            />
           </div>
         </section>
-      )}
-      <section className="sec" aria-labelledby={`${id}-money`}>
-        <h2 id={`${id}-money`}>Your currency</h2>
-        <div className="card setting-list">
-          <SettingRow
-            title="Amounts you type are in"
-            text="Used for the smallest donation, for tests and for an alert's variations by amount. DonorDrive doesn't say which currency it sends, so its amounts are shown in this one too."
-            control={(names) => (
-              <CurrencySelect
-                className="select don-currency"
-                aria-label="Your currency"
-                aria-describedby={names["aria-describedby"]}
-                currency={live.value?.currency}
-                actions={actions}
-                offline={offline}
-              />
-            )}
-          />
-        </div>
-      </section>
-      {/* Decision record 65: shown only while something is planned. */}
-      {PLANNED_SERVICES.length > 0 && (
-        <section className="sec" aria-labelledby={`${id}-later`}>
-          <h2 id={`${id}-later`}>Later</h2>
-          <div className="panel">
-            <div className="list" role="list">
-              {PLANNED_SERVICES.map((planned) => (
-                <div className="item" role="listitem" key={planned.name}>
-                  <div className="mus-art don-planned" aria-hidden="true">
-                    <Icon name={planned.icon} size="sm" />
+        {/* Decision record 65: shown only while something is planned. */}
+        {PLANNED_SERVICES.length > 0 && (
+          <section className="sec" aria-labelledby={`${id}-later`}>
+            <h2 id={`${id}-later`}>Later</h2>
+            <div className="panel">
+              <div className="list" role="list">
+                {PLANNED_SERVICES.map((planned) => (
+                  <div className="item" role="listitem" key={planned.name}>
+                    <div className="mus-art don-planned" aria-hidden="true">
+                      <Icon name={planned.icon} size="sm" />
+                    </div>
+                    <div className="grow">
+                      <div className="t dim">{planned.name}</div>
+                      <div className="s">{planned.text}</div>
+                    </div>
+                    <Chip>Planned</Chip>
                   </div>
-                  <div className="grow">
-                    <div className="t dim">{planned.name}</div>
-                    <div className="s">{planned.text}</div>
-                  </div>
-                  <Chip>Planned</Chip>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
-          <p className="small dim don-promise">"Planned" means we intend to add it. There is no date and no promise.</p>
-        </section>
-      )}
+            <p className="small dim don-promise">"Planned" means we intend to add it. There is no date and no promise.</p>
+          </section>
+        )}
+      </PageColumns>
     </>
   );
 }

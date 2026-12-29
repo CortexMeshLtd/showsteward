@@ -14,7 +14,7 @@ import {
   whereText,
   whoCanText,
 } from "./counters-format.js";
-import { studioRouteOf, studioTitle, STUDIO_SIDEBAR } from "../studio/studio-routes.js";
+import { studioRouteOf, studioTitle } from "../studio/studio-routes.js";
 
 const at = new Date(2026, 11, 18, 21, 4).getTime();
 const deaths: CounterView = {
@@ -70,16 +70,5 @@ describe("counters words (S-27, S-28, D-27)", () => {
     expect(studioTitle("#counters", lookups)).toBe("Studio · Counters");
     expect(studioTitle("#counters/deaths", lookups)).toBe("Studio · Counters · Deaths");
     expect(studioTitle("#counters/new", lookups)).toBe("Studio · Counters · New counter");
-    const stream = STUDIO_SIDEBAR.find((g) => g.group === "Stream")?.entries.map((e) => e.label);
-    expect(stream?.slice(stream.indexOf("Automation"), stream.indexOf("Queues") + 1)).toEqual(["Automation", "Counters", "Quotes", "Wheels", "Queues"]);
-    // Decision record 58: the pages about running a stream are a group of their own.
-    expect(STUDIO_SIDEBAR.find((g) => g.group === "Your show")?.entries.map((e) => e.label)).toEqual([
-      "Running order",
-      "Schedule",
-      "Raid welcome",
-      "Warnings",
-      "Panic button",
-      "Recaps",
-    ]);
   });
 });

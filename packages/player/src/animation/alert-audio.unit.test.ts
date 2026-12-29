@@ -18,7 +18,7 @@ import { builtInLibrary } from "../animation-packs/index.js";
 import { createAudioGraph } from "../audio/audio-graph.js";
 import { FakeAudioContext, type FakeGain } from "../testing/fakes.js";
 import { animationStage } from "./stage-widget.js";
-import { animationWidgetHarness, fakeAnimator, type FakeAnimElement } from "./testing.js";
+import { animationWidgetHarness, fakePages, type FakeAnimElement } from "./testing.js";
 
 /** A chime that keeps quiet while muted (Alert sounds) and a siren that plays anyway (Effect sounds). */
 function twoSounds(): AnimationDocument {
@@ -29,10 +29,10 @@ function twoSounds(): AnimationDocument {
     name: "Two sounds",
     stage: { width: 1920, height: 1080 },
     durationMs: 4000,
-    layers: [
-      { type: "sound", id: "chime", name: "Chime", asset: "chime.ogg", start: 0, end: 4000, volume: 0.8, duck: "off", whenMuted: "silent", bus: "alerts" },
-      { type: "sound", id: "siren", name: "Siren", asset: "siren.ogg", start: 0, end: 4000, volume: 0.5, duck: "half", whenMuted: "play", bus: "effects" },
-    ],
+    kind: "html",
+    css: "",
+    html: `<ss-sound asset="chime.ogg" volume="0.8" duck="off" bus="alerts"></ss-sound>
+<ss-sound asset="siren.ogg" volume="0.5" when-muted="play" bus="effects"></ss-sound>`,
   });
   if (!r.ok) throw new Error(r.error);
   return r.value;
@@ -50,7 +50,7 @@ class MediaContext extends FakeAudioContext {
 describe("alert sounds muted and their volumes on the overlay page", () => {
   it("keeps quiet sounds silent while muted, plays the rest through their category's volume, and follows mute changes mid-play", () => {
     const context = new MediaContext();
-    const h = animationWidgetHarness([animationStage({ library: builtInLibrary, animate: fakeAnimator().animate })], {
+    const h = animationWidgetHarness([animationStage({ library: builtInLibrary, drawPage: fakePages().draw })], {
       audio: (timers) => createAudioGraph({ createContext: () => context, timers }),
     });
     const audio = h.audio!;
@@ -90,7 +90,7 @@ describe("alert sounds muted and their volumes on the overlay page", () => {
 
   it("plays a video's own sound on the Alert sounds volume too, silent while alerts are muted, with the picture playing on", () => {
     const context = new MediaContext();
-    const h = animationWidgetHarness([animationStage({ library: builtInLibrary, animate: fakeAnimator().animate })], {
+    const h = animationWidgetHarness([animationStage({ library: builtInLibrary, drawPage: fakePages().draw })], {
       audio: (timers) => createAudioGraph({ createContext: () => context, timers }),
     });
     const audio = h.audio!;
@@ -100,7 +100,7 @@ describe("alert sounds muted and their volumes on the overlay page", () => {
     const parsed = parseAnimationDocument({
       ...twoSounds(),
       id: "clip",
-      layers: [{ type: "video", id: "clip", name: "Clip", asset: "clip.webm", x: 0, y: 0, width: 640, height: 360, volume: 0.5 }],
+      html: '<ss-video asset="clip.webm" volume="0.5"></ss-video>',
     });
     if (!parsed.ok) throw new Error(parsed.error);
     h.emit(ANIMATION_FEED_EVENTS.play, { id: "v", animation: "clip", document: parsed.value, lane: "alerts" });
@@ -124,7 +124,7 @@ describe("alert sounds muted and their volumes on the overlay page", () => {
 
   it("plays a replay's sound and a reading on their buses, so the sliders reach them while they play", () => {
     const context = new MediaContext();
-    const h = animationWidgetHarness([animationStage({ library: builtInLibrary, animate: fakeAnimator().animate })], {
+    const h = animationWidgetHarness([animationStage({ library: builtInLibrary, drawPage: fakePages().draw })], {
       audio: (timers) => createAudioGraph({ createContext: () => context, timers }),
     });
     const audio = h.audio!;
@@ -144,7 +144,7 @@ describe("alert sounds muted and their volumes on the overlay page", () => {
 
   it("plays a sound on its own on the stage of its bus, silent while muted, until it ends or is stopped", () => {
     const context = new MediaContext();
-    const h = animationWidgetHarness([animationStage({ library: builtInLibrary, animate: fakeAnimator().animate })], {
+    const h = animationWidgetHarness([animationStage({ library: builtInLibrary, drawPage: fakePages().draw })], {
       audio: (timers) => createAudioGraph({ createContext: () => context, timers }),
     });
     const audio = h.audio!;

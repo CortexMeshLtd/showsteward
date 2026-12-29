@@ -192,12 +192,12 @@ export interface SceneItemRecord {
   sceneItemId: number;
 }
 
-/** An alert set an import from V1 made. */
+/** The animations an import from V1 made for the alerts, for its theme. In a record from before decision 92, an alert set. */
 export interface V1Set {
   id: string;
   name: string;
   from: string;
-  /** The animations the import made for it; missing in a record from before they were kept. */
+  /** Missing in a record from before they were kept: then they stay. */
   members?: string[];
 }
 
@@ -216,13 +216,8 @@ export interface V1Undo {
   /** The command animations made. */
   animations: string[];
   videos: { count: number; bytes: number };
-  /**
-   * The alert set of the streamer's own made, and what it was copied from. `members`: the animations the import
-   * made for it (IMP5-1); missing in a record from before they were kept.
-   */
+  /** The animations made for the alerts, and the built-in theme they were copied from (IMP5-1). */
   set: V1Set | null;
-  /** The set the alerts used before (null: a mix). */
-  alertSetBefore: string | null;
   /** The theme of the streamer's own made. */
   theme: { id: string; name: string } | null;
   /** Sets and themes an earlier import from V1 made, joined into this record when V1 came across again (IMP5-2). */
@@ -325,7 +320,6 @@ function parseV1Undo(value: unknown): V1Undo {
     animations: ids(v.animations, "The animations made"),
     videos: { count: whole(videos.count, 0, 1000, "How many videos", 0), bytes: whole(videos.bytes, 0, Number.MAX_SAFE_INTEGER, "Their size", 0) },
     set,
-    alertSetBefore: typeof v.alertSetBefore === "string" ? v.alertSetBefore.slice(0, 40) : null,
     theme: named(v.theme),
     ...(v.earlier === undefined
       ? {}

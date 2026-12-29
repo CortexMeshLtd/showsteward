@@ -1,7 +1,8 @@
-/** S-64 before the mixer is on: the microphone with its level, the game, and what goes quiet in OBS, then "Switch the mixer on". */
+/** S-64 before the mixer is on: the microphone with its level, the game, and what goes quiet in OBS, then "Switch the mixer on". Under it, the volumes that work without it. */
 import { useId, useState, type ReactElement } from "react";
 import type { MixerApp, MixerState } from "@showsteward/protocol";
 import { Button } from "@showsteward/ui";
+import { AlertVolumesCard } from "./alert-volumes.js";
 import { appWords, inputWords, offer, replacesWords, withApp } from "./mixer-format.js";
 import type { Meters } from "./meters.js";
 import { Meter } from "./mixer-meter.js";
@@ -75,6 +76,7 @@ export function MixerSetup({
         <Button label="Switch the mixer on" variant="primary" busy={busy} disabled={disabled} onClick={onSwitchOn} />
         <span className="small muted">Your OBS sources stay where they are, muted. Switch it off and they are back.</span>
       </div>
+      <AlertVolumesCard disabled={disabled} />
     </div>
   );
 }

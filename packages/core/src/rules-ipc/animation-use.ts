@@ -5,14 +5,14 @@
  * - `rules.useAnimation`: a channel point reward, a timed message or a rule of the streamer's own
  *   plays an animation. Every "overlay.animation" step in its actions plays the new one; a rule
  *   with none gets one as its first step, which carries on without waiting (as a command's does), on
- *   the Full-screen effects lane for a reward, else the Alerts lane. Null takes every animation step out. Alerts and commands are refused here: they
- *   change through their own forms (`alerts.useAnimation`, `commands.save`), which keep the words
- *   and the reply right. Given a Twitch reward instead of a rule (S-A11 lists rewards made on
+ *   the Full-screen effects lane for a reward, else the Alerts lane. Null takes every animation step out. Alerts and commands are refused here: an
+ *   alert's is a theme's pick (`themeAlerts.pick`), and a command's is in its form (`commands.save`), which keeps
+ *   the reply right. Given a Twitch reward instead of a rule (S-A11 lists rewards made on
  *   Twitch or by another app too), its reward rule changes, or, when it has none, one is added:
  *   named after the reward, triggered when it is redeemed, playing the animation.
  * - `rules.testAnimation`: plays an animation once on the overlay, marked as a test, at once, as a
- *   rule would play it: an alert's lines and sound (with the animation switched as
- *   `alerts.useAnimation` would), or another rule's animation step with its sample event's words.
+ *   rule would play it: an alert's lines and sound (with the animation as if it
+ *   were picked), or another rule's animation step with its sample event's words.
  *   Without a rule, the animation's own sample words. Nothing is saved; nothing reaches Twitch or OBS.
  *   One that stays until hidden (S-A02 Lower third) holds like the real thing, until it is hidden
  *   (`animations.hide`) or for an hour (holdTestPlay).
@@ -20,6 +20,7 @@
 import {
   ANIMATION_FEED_EVENTS,
   COUNTDOWN_VARIABLE,
+  withoutAnimationSound,
   type ActionNode,
   type AnimationPlayPayload,
   type AnimationPlayTag,
@@ -232,7 +233,7 @@ export function createAnimationUseHandlers(deps: AnimationUseDeps): Pick<AppMeth
 
   async function useAnimation(id: string, animation: string | null): Promise<RuleUseAnimationResult> {
     const rule = ruleOf(id);
-    if (rule.kind === "alert") throw bad("Alerts change their animation on the Alerts screen or with alerts.useAnimation.");
+    if (rule.kind === "alert") throw bad("What an alert plays is picked in a theme's alerts, or with themeAlerts.pick.");
     if (rule.kind === "command") throw bad("Commands change their animation in the command editor.");
     if (animation !== null) found(animation);
     try {
@@ -255,12 +256,14 @@ export function createAnimationUseHandlers(deps: AnimationUseDeps): Pick<AppMeth
         const preview = deps.alerts.previewUse(rule.id, animation, variation);
         play = {
           animation: preview.animation,
-          document,
+          // "No sound" is none of its own either, as on stream.
+          document: document && preview.silent && !preview.sound ? withoutAnimationSound(document) : document,
           lane: preview.lane,
           variables: preview.variables,
           text: preview.text,
           durationMs: preview.durationMs === entry.durationMs ? null : preview.durationMs,
           sound: preview.sound,
+          ...(preview.silent ? { silent: true } : {}),
         };
         lengthMs = preview.durationMs;
       } else {
@@ -285,7 +288,7 @@ export function createAnimationUseHandlers(deps: AnimationUseDeps): Pick<AppMeth
         const built = buildAnimationPlay(params, variables, (text) => renderTemplate(text, variables), deps.lookups);
         play = built.play;
         lengthMs = built.lengthMs;
-        if (sampleEvent) tag = playTag(play.lane, sampleEvent);
+        if (sampleEvent) tag = playTag(play.lane, sampleEvent, play.document);
       }
     } catch (err) {
       if (err instanceof IpcMethodError) throw err;

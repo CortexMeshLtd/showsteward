@@ -13,7 +13,7 @@ import {
   namesLead,
   newNameProblem,
   problemLook,
-  setNameProblem,
+  themeNameProblem,
   stepIndex,
   stepLabels,
   studioImportOnlyQuotes,
@@ -28,7 +28,7 @@ import {
   v1OverlayNote,
   v1PartWords,
   v1PlacesLead,
-  v1SetRow,
+  v1ThemeRow,
   widenedText,
   wizardImportPage,
 } from "./import-format.js";
@@ -140,14 +140,14 @@ describe("from Intermission V1 (decision record 59: W-21 to W-27, S-49)", () => 
     expect(row).toEqual({ count: 6, name: "6 alerts", theirs: "Follows, subs and Ko-fi" });
   });
 
-  it("names each alert's animation in the new set, and says why a set name can't be used", () => {
-    const follow = v1SetRow("Party", "marquee", "follow");
+  it("names each alert's animation in the new theme, and says why a theme name can't be used", () => {
+    const follow = v1ThemeRow("Party", "marquee", "follow");
     expect(follow.animation).toMatch(/^Party · /);
-    expect(v1SetRow(" ", "marquee", "follow").animation).toMatch(/^Intermission · /);
-    expect(v1SetRow("Party", "marquee", undefined)).toEqual({ animation: null, sound: null });
-    expect(setNameProblem("  ", [])).toBe("Give the set a name.");
-    expect(setNameProblem("party ", ["Party"])).toBe("You have a set called party already. Choose another name.");
-    expect(setNameProblem("Intermission", ["Party"])).toBeNull();
+    expect(v1ThemeRow(" ", "marquee", "follow").animation).toMatch(/^Intermission · /);
+    expect(v1ThemeRow("Party", "marquee", undefined)).toEqual({ animation: null, sound: null });
+    expect(themeNameProblem("  ", [])).toBe("Give the theme a name.");
+    expect(themeNameProblem("party ", ["Party"])).toBe("You have a theme called party already. Choose another name.");
+    expect(themeNameProblem("Intermission", ["Party"])).toBeNull();
   });
 
   it("says what each of V1's pages becomes, and where the overlay goes", () => {
@@ -230,7 +230,7 @@ describe("leaving the import", () => {
 });
 
 describe("routes", () => {
-  it("open the importer in the wizard and in Studio's Import and export", () => {
+  it("open the importer in the wizard and in Studio's Backups and moving", () => {
     expect(wizardImportPage("#setup/from")).toBeNull();
     expect(wizardImportPage("#setup/v1")).toBe("v1");
     expect(wizardImportPage("#status")).toBeNull();

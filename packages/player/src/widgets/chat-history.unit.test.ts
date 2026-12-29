@@ -13,7 +13,8 @@ describe("the chat a page has had lately", () => {
     const draw: Draw = () => ({
       theme: () => undefined,
       say: (_now, lists) => void (texts = (lists?.().message ?? []).map((l) => l.texts.message)),
-      slot: () => undefined,
+      vars: () => undefined,
+      place: () => undefined,
       play: () => undefined,
       remove: () => undefined,
     });
@@ -27,7 +28,8 @@ describe("the chat a page has had lately", () => {
     });
     const show = (id: string, ...widgets: object[]) =>
       expect(player.applyState({ layout: { id, canvas: { width: 1920, height: 1080 }, widgets } })).toMatchObject({ ok: true });
-    const send = (type: string, payload: object) => player.emit({ id: `e${Math.random()}`, type, timestamp: timers.now(), source: "overlay", payload });
+    let sent = 0;
+    const send = (type: string, payload: object) => player.emit({ id: `e${++sent}`, type, timestamp: timers.now(), source: "overlay", payload });
     const line = (id: string, text: string, userId = "7") => ({ id, userId, name: "mossy_owl", badges: [], action: false, fragments: [{ text }] });
 
     show("main");

@@ -1,0 +1,106 @@
+/* ---------- small parts several screens share: a menu's words, a length over a picture, a swatch, a place on a stage ---------- */
+.chip.is-later {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.thumb .len {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font: 600 11px var(--mono);
+}
+
+.sec > h4 {
+  margin-bottom: 8px;
+}
+
+.stage .ph {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed rgb(255 255 255 / 0.35);
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.18);
+  color: rgb(255 255 255 / 0.75);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.stage .ph.sel {
+  border: 1.5px solid var(--accent);
+  background: var(--accent-soft);
+}
+
+.sw {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.sw.on {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sw:has(input:focus-visible) {
+  outline: 2px solid var(--info);
+  outline-offset: 2px;
+}
+
+.pop {
+  position: absolute;
+  z-index: 40;
+}
+
+.menu .hint {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.menu button:disabled,
+.menu button.is-later {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.menu button:disabled:hover,
+.menu button.is-later:hover {
+  background: none;
+}
+
+.menu button:focus-visible,
+.menu a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/*
+ * The animation a reward plays (S-15). Where the column is too narrow for the picture, the name and the buttons side by
+ * side, the buttons go under them, in a row.
+ */
+.cmd-anim-card {
+  container: anim-card / inline-size;
+  flex-wrap: wrap;
+}
+
+@container anim-card (max-width: 400px) {
+  .cmd-anim-card > .grow {
+    flex: 1 1 150px;
+  }
+
+  .cmd-anim-actions {
+    flex: 1 1 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}

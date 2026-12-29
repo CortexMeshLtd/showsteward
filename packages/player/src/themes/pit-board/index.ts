@@ -10,7 +10,7 @@ import { NOW_PLAYING } from "./now-playing.js";
 import { NAME_TAG, REPLAY, SOUND_ALERT, SOUNDS } from "./over-stream.js";
 import { POLL, PREDICTION } from "./polls.js";
 import { COUNTDOWN, COUNTER, GOAL, IMAGE, LATEST_DONATION, LATEST_FOLLOWER, NEXT_STREAM, TEXT_LABEL } from "./small.js";
-import { EMOTE_COMBO, WHEEL } from "./wheel.js";
+import { EMOTE_WALL, WHEEL } from "./wheel.js";
 
 export const PIT_BOARD: ThemeKinds = {
   goal: GOAL,
@@ -34,7 +34,7 @@ export const PIT_BOARD: ThemeKinds = {
   "end-credits": END_CREDITS,
   image: IMAGE,
   wheel: WHEEL,
-  "emote-combo": EMOTE_COMBO,
+  "emote-wall": EMOTE_WALL,
   alert: ALERT,
   "sound-alert": SOUND_ALERT,
   sounds: SOUNDS,

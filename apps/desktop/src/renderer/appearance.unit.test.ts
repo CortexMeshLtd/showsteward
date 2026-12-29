@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APPEARANCE_DEFAULTS, readAppearance } from "@showsteward/protocol";
+import { APPEARANCE_DEFAULTS, automaticTextPercent, readAppearance } from "@showsteward/protocol";
 import { appearanceMarks } from "./appearance.js";
 
 describe("S-19 Appearance on a window", () => {
@@ -36,5 +36,9 @@ describe("S-19 Appearance on a window", () => {
   it("reads what a window kept or was sent leniently: a part it can't use is the usual one", () => {
     expect(readAppearance({ theme: "light", accent: "nope", textPercent: 999 })).toEqual({ ...APPEARANCE_DEFAULTS, theme: "light" });
     expect(readAppearance("junk")).toEqual(APPEARANCE_DEFAULTS);
+  });
+
+  it("is the usual size until a window is very wide (decision 98)", () => {
+    expect([800, 1920, 2400, 2560, 3440, 3840].map(automaticTextPercent)).toEqual([100, 100, 100, 110, 110, 125]);
   });
 });

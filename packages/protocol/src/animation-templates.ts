@@ -1,13 +1,10 @@
 /**
- * Starting points for a new animation (mock-up S-A02 "Start from"), as plain data the windows read.
- * Each template's document is built by packages/player (animation-packs/templates.ts) from shapes,
- * text and ShowSteward's own particle presets only, plus the streamer's own picture or video where a
+ * Starting points for a new animation, for an assistant (list_templates, create_animation_from_template).
+ * Each template's document is HTML and CSS built by packages/player (animation-packs/templates.ts) with
+ * ShowSteward's own particles, plus the streamer's own picture or video where a
  * template needs one; its unit test checks every document against what is said here.
  *
- * `gets` is S-A02's "You get" list; `{user}` in its text is a variable. A line marked `later` is
- * something the template will bring once ShowSteward can do it, and is shown dimmed (none now).
- * Text pop's "Soft chime" is the built-in sound of that name, found in the media library by the
- * window (`assets.list`); the Lower third is `untilHidden`: it stays until it is hidden.
+ * `gets` is what is in each; `{user}` in its text is a variable. The Lower third is `untilHidden`: it stays until it is hidden.
  */
 
 export const ANIMATION_TEMPLATE_KEYS = ["text-pop", "image-drop-in", "video-with-sound", "full-screen-celebration", "lower-third", "blank"] as const;
@@ -36,8 +33,6 @@ export interface AnimationTemplate {
   /** Its length; null: as long as the chosen video (at least 1 s, at most 60 s). */
   readonly durationMs: number | null;
   readonly gets: readonly AnimationTemplateLine[];
-  /** "blank" opens in the editor's timeline view; the others in its simple view. */
-  readonly opensIn: "simple" | "timeline";
 }
 
 /** The stage sizes S-A02 offers. */
@@ -56,12 +51,11 @@ export const ANIMATION_TEMPLATES: readonly AnimationTemplate[] = [
     needs: null,
     durationMs: 4000,
     gets: [
-      { icon: "type", text: "A text layer showing {user}" },
+      { icon: "type", text: "A line of text showing {user}" },
       { icon: "wand", text: "Pop entrance, fade exit" },
       { icon: "volume", text: '"Soft chime" sound' },
       { icon: "clock", text: "4 seconds long" },
     ],
-    opensIn: "simple",
   },
   {
     key: "image-drop-in",
@@ -76,22 +70,20 @@ export const ANIMATION_TEMPLATES: readonly AnimationTemplate[] = [
       { icon: "wand", text: "Bounce entrance, fade exit" },
       { icon: "clock", text: "5 seconds long" },
     ],
-    opensIn: "simple",
   },
   {
     key: "video-with-sound",
     name: "Video with sound",
-    description: "One video, with its sound on a separate row so you can set the volume.",
+    description: "One video, with its sound and its own volume.",
     defaultName: "My video with sound",
     needs: "video",
     durationMs: null,
     gets: [
       { icon: "video", text: "Your video in the middle of the stage" },
-      { icon: "volume", text: "Its sound on a separate row, with its own volume" },
+      { icon: "volume", text: "Its sound, with its own volume" },
       { icon: "wand", text: "Fades in and out" },
       { icon: "clock", text: "As long as the video, up to 60 seconds" },
     ],
-    opensIn: "simple",
   },
   {
     key: "full-screen-celebration",
@@ -106,7 +98,6 @@ export const ANIMATION_TEMPLATES: readonly AnimationTemplate[] = [
       { icon: "wand", text: "Pop entrance, fade exit" },
       { icon: "clock", text: "5 seconds long" },
     ],
-    opensIn: "simple",
   },
   {
     key: "lower-third",
@@ -121,20 +112,18 @@ export const ANIMATION_TEMPLATES: readonly AnimationTemplate[] = [
       { icon: "clock", text: "6 seconds long" },
       { icon: "layers", text: "Stays on screen until you hide it" },
     ],
-    opensIn: "simple",
   },
   {
     key: "blank",
     name: "Blank",
-    description: "An empty 1920 × 1080 stage. Opens straight in the timeline view.",
+    description: "An empty 1920 × 1080 stage, for HTML and CSS of your own.",
     defaultName: "My animation",
     needs: null,
     durationMs: 5000,
     gets: [
-      { icon: "layers", text: "An empty stage with no layers" },
+      { icon: "layers", text: "An empty stage" },
       { icon: "clock", text: "5 seconds long" },
     ],
-    opensIn: "timeline",
   },
 ];
 

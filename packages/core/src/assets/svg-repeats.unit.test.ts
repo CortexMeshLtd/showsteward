@@ -81,18 +81,17 @@ describe("drawings that repeat themselves", () => {
     expect(svgTrouble('<svg xmlns="http://www.w3.org/2000/svg"><rect width=9/></svg>')).toBe("damaged");
   });
 
+  // Two million characters each. They take a second at most; by the square of their length, as they once did, it would be
+  // minutes, which each test's own limit ends.
   it.each<[string, string]>([
-    ["doctypes", "<!doctype ".repeat(20_000)],
-    ["roots", "<svg ".repeat(40_000)],
-    ["deep groups", "<g>".repeat(60_000)],
-    ["comments", "<!--".repeat(50_000)],
-    ["ids and addresses", Array.from({ length: 4_000 }, (_, i) => `<g id="i${i}"><use href="#i${i + 1}"/></g>`).join("")],
-    ["rules", `<style>${".a{fill:url(#b)}".repeat(8_000)}</style>${'<g class="a"/>'.repeat(4_000)}`],
+    ["doctypes", "<!doctype ".repeat(200_000)],
+    ["roots", "<svg ".repeat(400_000)],
+    ["deep groups", "<g>".repeat(300_000)],
+    ["comments", "<!--".repeat(500_000)],
+    ["ids and addresses", Array.from({ length: 40_000 }, (_, i) => `<g id="i${i}"><use href="#i${i + 1}"/></g>`).join("")],
+    ["rules", `<style>${".a{fill:url(#b)}".repeat(80_000)}</style>${'<g class="a"/>'.repeat(40_000)}`],
   ])("is quick on one made to be slow: %s", (_name, inside) => {
     const text = `<svg xmlns="http://www.w3.org/2000/svg">${inside}</svg>`.slice(0, 2_000_000);
-    const from = performance.now();
-    checkSvg(text);
-    svgSize(text);
-    expect(performance.now() - from).toBeLessThan(1_500);
+    expect(() => [checkSvg(text), svgSize(text)]).not.toThrow();
   });
 });

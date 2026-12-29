@@ -157,6 +157,16 @@
   border-bottom: 1px solid var(--line);
   align-items: start;
 }
+/* The smallest Studio: what is chosen goes under the words, not beside them. */
+@container (max-width: 640px) {
+  .readrow {
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+
+  .readrow > :nth-child(n + 3) {
+    grid-column: 2;
+  }
+}
 .readrow:last-child {
   border-bottom: 0;
 }
@@ -384,7 +394,8 @@ button.st.on {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-@media (max-width: 760px) {
+/* Everything here goes by the page's own width: the wizard's column, or the Studio's page beside its menu. */
+@container (max-width: 640px) {
   .si-check .si-c1 {
     width: 96px;
   }
@@ -418,7 +429,7 @@ button.st.on {
   overflow-wrap: anywhere;
 }
 /* Narrow: the choice goes under the two sides. */
-@media (max-width: 1000px) {
+@container (max-width: 860px) {
   .clash {
     grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1fr);
   }
@@ -433,7 +444,7 @@ button.st.on {
     align-items: flex-start;
   }
 }
-@media (max-width: 640px) {
+@container (max-width: 440px) {
   .clash {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -823,10 +834,10 @@ button.st.on {
 .si-v1-shown {
   padding: 8px 12px;
 }
-/* S-25: the Bring card takes the whole row under the others (UX-113); its reminders put their button under the words. */
-.si-bring {
-  grid-column: 1 / -1;
+.si-before {
+  display: block;
 }
+/* S-25: its reminders put their button under the words. */
 .si-unplaced > .grow,
 .si-v1-shown > .grow {
   display: flex;
@@ -844,13 +855,13 @@ button.st.on {
 .si-setup-places > h4 {
   margin: 0;
 }
-@media (max-width: 1100px) {
+@container (max-width: 860px) {
   .v1scenes,
   .made {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (max-width: 760px) {
+@container (max-width: 560px) {
   .v1scenes,
   .made,
   .si-obs-choice {

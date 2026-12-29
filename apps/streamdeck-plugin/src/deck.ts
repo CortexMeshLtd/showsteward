@@ -37,10 +37,10 @@ import { actionCall, actionInput, DEFAULT_DIAL_STEP, readKeySettings, type KeySe
 export type JsonObject = KeyDownEvent["payload"]["settings"];
 
 export const ASK_AGAIN_MS = 3_000;
-const DIAL_SEND_MS = 100;
+export const DIAL_SEND_MS = 100;
 const DIAL_SETTLE_MS = 1_200;
 const LET_GO_TRIES = 5;
-const LET_GO_AGAIN_MS = 1_000;
+export const LET_GO_AGAIN_MS = 1_000;
 
 interface Entry {
   info: RemoteActionInfo;

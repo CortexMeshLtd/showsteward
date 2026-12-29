@@ -72,6 +72,31 @@ export function ruleMark(rule: Rule): string {
 const counterMark = (c: { value?: unknown; min?: unknown }): string => mark([c.value, c.min]);
 const roleMark = (r: { name: string; colour: string }): string => mark([r.name, r.colour]);
 
+/**
+ * The marks after ShowSteward itself changed rules (alerts moved into their themes, decision 92): one that was as the
+ * import left it still is. The same object back when none is among them.
+ */
+export function marksFollowing(marks: Record<string, string>, changed: readonly { readonly before: Rule; readonly after: Rule }[]): Record<string, string> {
+  let next = marks;
+  for (const { before, after } of changed)
+    for (const key of [`added:${before.id}`, `rule:${before.id}`]) if (marks[key] === ruleMark(before)) next = { ...next, [key]: ruleMark(after) };
+  return next;
+}
+
+/** The marks after animations made of layers are read as HTML (0.1.0-beta.8): one that was as the import left it still is. */
+export function marksOfConverted(
+  marks: Record<string, string>,
+  { layersOf, get }: { readonly layersOf: (id: string) => unknown; readonly get: (id: string) => unknown },
+): Record<string, string> {
+  let next = marks;
+  for (const [key, was] of Object.entries(marks)) {
+    const id = /^(?:animation|setAnimation):(.+)$/.exec(key)?.[1];
+    const layers = id === undefined ? null : layersOf(id);
+    if (id !== undefined && layers !== null && was === mark(layers)) next = { ...next, [key]: mark(get(id)) };
+  }
+  return next;
+}
+
 /** A command's or timed message's parts as the import left them, to say which the streamer changed: marks for text, numbers for waits. */
 export type RuleFacts =
   | { kind: "command"; name: string; enabled: boolean; wait: number; userWait: number; who: string; words: string; does: string; when: string }
@@ -196,10 +221,8 @@ export function marksOf(undo: ImportUndo, deps: Pick<TakeOutDeps, "settings" | "
 /**
  * Takes everything in the record out. Running it twice, or on a part-finished import, is safe.
  * `dryRun`: changes nothing, and says what would be kept (S-30 "Take it all out again", before the yes).
- * `ruleNow`: a rule as it will be when the take-out reaches it (a dry run's alerts back on their set).
  */
-export async function takeOut(undo: ImportUndo, deps: TakeOutDeps, options: { dryRun?: boolean; ruleNow?: (rule: Rule) => Rule } = {}): Promise<TakenOut> {
-  const asWillBe = (rule: Rule): Rule => (options.ruleNow ? options.ruleNow(rule) : rule);
+export async function takeOut(undo: ImportUndo, deps: TakeOutDeps, options: { dryRun?: boolean } = {}): Promise<TakenOut> {
   const result: TakenOut = { removed: 0, kept: [], gone: [], notSaved: false };
   const marks = undo.after;
   const save = async (run: () => Promise<unknown>): Promise<void> => {
@@ -223,7 +246,7 @@ export async function takeOut(undo: ImportUndo, deps: TakeOutDeps, options: { dr
     const rule = deps.rules.get(id);
     if (!rule) continue;
     const was = marks?.[`added:${id}`];
-    if (was !== undefined && was !== ruleMark(asWillBe(rule))) {
+    if (was !== undefined && was !== ruleMark(rule)) {
       result.kept.push({ name: rule.name, why: ruleKeptWhy(rule, marks?.[`facts:${id}`], true) });
       continue;
     }
@@ -243,7 +266,7 @@ export async function takeOut(undo: ImportUndo, deps: TakeOutDeps, options: { dr
     const now = typeof before?.id === "string" ? deps.rules.get(before.id) : null;
     if (!now) continue;
     const kept = { name: now.name, why: ruleKeptWhy(now, marks?.[`facts:${now.id}`], false) };
-    if (!putBack(`rule:${now.id}`, ruleMark(before), ruleMark(asWillBe(now)), kept)) continue;
+    if (!putBack(`rule:${now.id}`, ruleMark(before), ruleMark(now), kept)) continue;
     putBackRules.add(before.id);
     // The shared cooldowns may have changed since: a command gets today's.
     const view = before.kind === "command" ? readCommand(before, sharedCooldownsOf(before)) : null;

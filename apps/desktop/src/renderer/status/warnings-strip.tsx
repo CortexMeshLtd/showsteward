@@ -231,7 +231,7 @@ export function WarningsStrip({
       title: adProblem.title,
       text: adProblem.text,
       className: "warning-ads-problem",
-      actions: <Button label="Choose a scene" size="sm" onClick={() => void bridge.windows.open("studio", "#twitch")} />,
+      actions: <Button label="Choose a scene" size="sm" onClick={() => void bridge.windows.open("studio", "#warnings/ad-breaks")} />,
     });
   if (adStuck)
     rows.push({

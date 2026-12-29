@@ -236,30 +236,6 @@ export function raffleExample(r: Pick<RaffleSettings, "pot" | "winners">, curren
   return `With ${count(joined)} joining and a pot of ${count(r.pot)}, ${win}. Everyone who joins has the same chance.`;
 }
 
-/** Why a raffle can't start from here now, or null; the Core checks again and says its own reason. */
-export function raffleStartWhy(
-  state: {
-    settings: { raffle: { on: boolean } };
-    pointsOn: boolean;
-    live: boolean;
-    rehearsing: boolean;
-    raffle: unknown;
-    nextRaffleAt: number | null;
-    giveawayOpen: boolean;
-  },
-  now: number,
-): string | null {
-  if (!state.settings.raffle.on) return "The raffle is switched off. Switch it on first.";
-  if (!state.pointsOn) return "Viewer points are off.";
-  // A rehearsal runs one with pretend viewers, as the Core does.
-  if (!state.live && !state.rehearsing) return "A raffle runs only while you're live.";
-  if (state.raffle) return "A raffle is running now.";
-  if (state.giveawayOpen) return "A giveaway is open. The raffle can wait until it's done.";
-  if (state.nextRaffleAt !== null && state.nextRaffleAt > now)
-    return `The next raffle can start in ${secondsWords(Math.ceil((state.nextRaffleAt - now) / 1000))}.`;
-  return null;
-}
-
 /** "Once in 30 seconds for each viewer". */
 export const waitForEach = (seconds: number): string => (seconds === 0 ? "As often as they like" : `Once in ${secondsWords(seconds)} for each viewer`);
 

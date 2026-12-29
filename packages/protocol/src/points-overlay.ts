@@ -128,9 +128,6 @@ export const POINTS_SAMPLE_PEOPLE = {
 } as const;
 const P = POINTS_SAMPLE_PEOPLE;
 
-/** How long the drawing's crew has to gather. */
-export const HEIST_SAMPLE_GATHER_MS = 60_000;
-
 /** O-28 "Crew joining", 0:42 left, for a preview at `now`: mossy_owl just joined. */
 export function sampleHeistGathering(now: number, currency = "Coins"): NonNullable<HeistOnStream> {
   return {

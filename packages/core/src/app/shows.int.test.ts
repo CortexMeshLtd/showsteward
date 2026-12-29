@@ -3,46 +3,50 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appContract, type AppContract, type Show, type ShowsState } from "@showsteward/protocol";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createIpcClient, type IpcClient } from "../ipc/index.js";
+import { systemClock } from "../ports/index.js";
+import { patient, pretendTime, type PretendTime } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { ACTION_AGAIN } from "../shows/index.js";
-import { createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
+import { createFakeTwitch } from "../twitch-fake/index.js";
 import { createCore } from "./core.js";
 
 let dir: string;
 const cleanup: (() => unknown)[] = [];
+/** The whole Core goes by this, and the stand-ins too: the system's own clock and timers are pretend ones here. */
+let time: PretendTime;
 beforeEach(async () => {
+  time = pretendTime();
   dir = await mkdtemp(join(tmpdir(), "showsteward-shows-"));
 });
 afterEach(async () => {
+  time.restore();
   for (const undo of cleanup.splice(0).reverse()) await undo();
   await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 async function open() {
-  const time = createFakeTime();
   const core = createCore({
     dataRoot: dir,
     app: { version: "1.5.0-test" },
-    clock: time.clock,
     secrets: createMemorySecretStore(),
     twitchClientId: null,
-    http: createFakeTwitch(time.clock),
+    http: createFakeTwitch(systemClock),
     connectWebSocket: () => {
       throw new Error("no live event connection in this test");
     },
     overlayPort: 0,
   });
   cleanup.push(() => core.stop());
-  expect(await core.start()).toBe("started");
-  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  expect(await time.during(core.start())).toBe("started");
+  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
   cleanup.push(() => client.close());
   let state: ShowsState | null = null;
   client.subscribe("shows.state", (next) => void (state = next));
   /** Waits for the topic to say this. */
-  const sees = (what: object) => vi.waitFor(() => expect(state).toMatchObject(what), { timeout: 10_000, interval: 20 });
-  return { core, client, time, sees, now: () => state! };
+  const sees = (what: object) => time.sees(() => expect(state).toMatchObject(what));
+  return { core, client, sees, now: () => state! };
 }
 
 const wins = async (client: IpcClient<AppContract>): Promise<number | undefined> =>
@@ -50,7 +54,7 @@ const wins = async (client: IpcClient<AppContract>): Promise<number | undefined>
 /** The check may have something to say in a Core with no OBS and no Twitch: the streamer starts anyway. */
 async function startShow({ client, sees, now }: Awaited<ReturnType<typeof open>>): Promise<void> {
   expect(await client.request("shows.start", { from: "dashboard" })).toMatchObject({ ok: true });
-  await vi.waitFor(() => expect(now().asking ?? now().running).not.toBeNull(), { timeout: 15_000, interval: 20 });
+  await time.sees(() => expect(now().asking ?? now().running).not.toBeNull());
   const { asking } = now();
   if (asking) await client.request("shows.answer", { id: asking.id, answer: "yes" });
   await sees({ starting: false, asking: null, running: { busy: false } });
@@ -79,7 +83,7 @@ describe("the running order in the Core", () => {
     await client.request("hotkeys.set", { id: row!.id, keys: "Ctrl+Alt+N" });
     await client.request("hotkeys.press", { keys: "Ctrl+Alt+N" });
     expect((await client.request("shows.get", {})).running).toMatchObject({ part: soon }); // In the same second as the start: one press.
-    await first.time.advance(2_000);
+    await time.advance(2_000);
     await client.request("hotkeys.press", { keys: "Ctrl+Alt+N" });
     // OBS is off here, so the scene can't change; the rest is done all the same.
     await first.sees({ running: { part: chat, been: [soon], busy: false, problems: [{ thing: "th-000009", title: "The scene didn't change." }] } });

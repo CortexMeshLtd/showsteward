@@ -114,9 +114,8 @@ describe("rules methods (S-17)", () => {
     const ended: unknown[] = [];
     engine.subscribe((a) => void (a.type === "finished" && ended.push(a)));
     bus.publish({ type: "twitch.follow", source: "twitch", payload: { user: { id: "1", login: "sam", displayName: "Sam" } } });
-    await expect
-      .poll(() => ended)
-      .toMatchObject([{ report: { failures: [{ action: "overlay.alert", reason: expect.stringContaining("No action called") as unknown }] } }]);
+    await engine.settled();
+    expect(ended).toMatchObject([{ report: { failures: [{ action: "overlay.alert", reason: expect.stringContaining("No action called") as unknown }] } }]);
     expect(shown).toEqual([]);
     expect(rules.get("starter-follow")?.actions).toEqual(step);
   });

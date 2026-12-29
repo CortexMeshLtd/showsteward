@@ -253,17 +253,3 @@ export async function unsealFile(file: string, password: string, onPlain: (chunk
     await handle.close();
   }
 }
-
-/** The password opens this locked file (the header's check only; the pieces are not read). Throws SealError for other problems. */
-export async function passwordOpens(file: string, password: string): Promise<boolean> {
-  const handle = await open(file, "r");
-  try {
-    const head = Buffer.alloc(HEADER_BYTES);
-    const { bytesRead } = await handle.read(head, 0, HEADER_BYTES, 0);
-    const h = readSealHeader(head.subarray(0, bytesRead));
-    const { checkKey } = await deriveKeys(password, h.salt, h.cost);
-    return timingSafeEqual(createHmac("sha256", checkKey).update(h.body).digest(), h.check);
-  } finally {
-    await handle.close();
-  }
-}

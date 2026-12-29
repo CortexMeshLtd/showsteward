@@ -828,9 +828,6 @@ const MAPPERS: Readonly<Record<string, Mapper>> = {
   "channel.charity_campaign.stop@1": charityCampaign,
 };
 
-/** The EventSub type and version pairs this module reads, as "type@version". */
-export const SUPPORTED_EVENTSUB_TYPES: readonly string[] = Object.keys(MAPPERS);
-
 export function mapTwitchEvent(type: string, version: string, event: unknown, context: MapContext = { channelUserId: null }): MapResult {
   const mapper = MAPPERS[`${type}@${version}`];
   if (!mapper) return { status: "unsupported" };

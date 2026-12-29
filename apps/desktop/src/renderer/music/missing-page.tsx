@@ -1,13 +1,13 @@
 /** S-M15: tracks whose files are no longer where they were. Nothing is removed until the streamer says so. */
 import { useState, type ReactElement } from "react";
 import type { AppContract, MethodResult } from "@showsteward/protocol";
-import { Button, Chip, EmptyState, Icon, useBusy, useConfirm, useToaster } from "@showsteward/ui";
+import { Button, Chip, Crumbs, EmptyState, Icon, useBusy, useConfirm, useToaster } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
 import { useMusicActions } from "./actions.js";
 import type { MusicFound } from "../../bridge/music-api.js";
 import { useAnswer, useLibrary } from "./library.js";
 import { countWords, dayWords, numberWords } from "./music-format.js";
-import { Crumbs, Trouble, Waiting } from "./page-parts.js";
+import { musicCrumbs, Trouble, Waiting } from "./page-parts.js";
 import { PathText } from "../shell/path-text.js";
 import { cutTitle } from "./shared.js";
 
@@ -54,10 +54,10 @@ export function MissingPage(): ReactElement {
 
   return (
     <div className="col mus-missing">
-      <Crumbs parts={[["Music", "#music"], ["Missing files"]]} />
+      <Crumbs trail={musicCrumbs("Missing files")} />
       <div className="row top wrap">
         <div className="grow">
-          <h1>{total === 0 ? "Every file is where it should be" : `${countWords(total, "track")} can't be found`}</h1>
+          <h1 tabIndex={-1}>{total === 0 ? "Every file is where it should be" : `${countWords(total, "track")} can't be found`}</h1>
           <p className="muted">
             {total === 0
               ? "When a file is moved, renamed or deleted, or its drive isn't plugged in, its track waits here."
@@ -67,15 +67,7 @@ export function MissingPage(): ReactElement {
         <Button label="Look again" icon="refresh" busy={busy} onClick={() => void run(look)} />
       </div>
       {total === 0 ? (
-        <EmptyState
-          icon="check"
-          title="Nothing is missing"
-          action={
-            <a className="btn" href="#music">
-              Back to Music
-            </a>
-          }
-        />
+        <EmptyState icon="check" title="Nothing is missing" />
       ) : (
         groups.map((group) => <MissingGroup key={group.id} group={group} onChange={again} />)
       )}

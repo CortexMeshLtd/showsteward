@@ -35,6 +35,8 @@ beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), "showsteward-pocket-"));
   asked = [];
   answer = (file) => new Response(WORDS[file]);
+  // A folder of the developer's own named here would make every call only check.
+  vi.stubEnv("SHOWSTEWARD_TTS_POCKET_DIR", "");
   vi.stubGlobal("fetch", (url: string) => {
     asked.push(url);
     return Promise.resolve(answer(url.split("/").at(-1)!));
@@ -42,6 +44,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   await rm(dir, { recursive: true, force: true });
 });
 

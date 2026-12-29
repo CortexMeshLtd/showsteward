@@ -1,29 +1,34 @@
 /**
- * S-42 Warnings (Studio, Your show; decision record 58), mock-up docs/v2/mockups/studio.html "S-42": what the
- * streamer is told about while live, and how. Every change saves at once with the whole settings
- * (`warnings.saveSettings`), one at a time (shell/change-queue.ts), and the page follows `warnings.state`, so a
- * change made in another window, or by a deck, shows here.
+ * S-42 Warnings (Studio, Safety; decision records 58 and 99), mock-ups docs/v2/mockups/studio.html "S-42" and
+ * layout-review: what the streamer is told about while live, ad breaks included (S-48, a row that opens), how, and the
+ * other messages (X-08), folded to one line. #warnings/ad-breaks and #warnings/notifications open the page at those.
+ * Every change saves at once with the whole settings (`warnings.saveSettings`), one at a time (shell/change-queue.ts),
+ * and the page follows `warnings.state`, so a change made in another window, or by a deck, shows here.
  *
  * The microphone is the one chosen for the pre-show check (S-39). Waiting scenes start as the scenes in OBS whose
  * names say they are for waiting; the first change keeps those as chosen.
  */
 import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 import { WARNING_LIMITS, type WarningsSettings, type WarningsState } from "@showsteward/protocol";
-import { Button, Chip, Icon, PageHeader, SettingRow, Switch, useToaster } from "@showsteward/ui";
+import { Button, Chip, FoldRow, Icon, PageColumns, PageHeader, SettingRow, Switch, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
+import type { AboutInfo } from "../../bridge/app-pages-api.js";
+import { useLoaded } from "../app-pages/app-pages-data.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
 import { MenuButton } from "../commands/commands-ui.js";
 import { useOutputDevices } from "../music/setup/output-devices.js";
 import { createChangeQueue, type ChangeQueue } from "../shell/change-queue.js";
+import { NotificationPrefsSection } from "../shell/notification-prefs.js";
+import { AdBreakRows } from "./ad-breaks.js";
 import { useWarnings } from "./use-warnings.js";
 import { playOnDevice } from "./voice.js";
-import { adBreaksWords, micWords, minutesFrom, voiceLook, withWaitingScene } from "./warnings-format.js";
+import { adBreaksWords, micWords, minutesFrom, voiceLook, warningsPartOf, withWaitingScene, type WarningsPart } from "./warnings-format.js";
 
 type Change = (settings: WarningsSettings) => WarningsSettings;
 
 /** Shows a change at once and saves it; null once the Core has it, else why not. */
-export function useWarningsSaves(state: WarningsState | null): { settings: WarningsSettings | null; change: (change: Change) => Promise<string | null> } {
+function useWarningsSaves(state: WarningsState | null): { settings: WarningsSettings | null; change: (change: Change) => Promise<string | null> } {
   const bridge = useBridge();
   const toaster = useToaster();
   const [settings, setSettings] = useState<WarningsSettings | null>(null);
@@ -43,14 +48,37 @@ export function useWarningsSaves(state: WarningsState | null): { settings: Warni
   };
 }
 
-export function WarningsScreen({ connection }: { hash: string; connection: ConnectionState | null }): ReactElement {
+export function WarningsScreen({ hash, connection }: { hash: string; connection: ConnectionState | null }): ReactElement {
+  const bridge = useBridge();
   const state = useWarnings(connection);
   const obs = useTopic("obs.state");
   const preshow = useTopic("preshow.state");
   const { settings, change } = useWarningsSaves(state);
   const offline = connection !== "connected";
+  const [about] = useLoaded<AboutInfo>(() => bridge.appPages.about(), connection, false);
+  const adsId = useId();
 
-  const head = <PageHeader title="Warnings" headingId="warnings-title" lead="Told to you while you are live. Viewers never see or hear them." />;
+  // Both start folded; a link to one opens it.
+  const asked = warningsPartOf(hash);
+  const [open, setOpen] = useState<ReadonlySet<WarningsPart>>(() => new Set(asked ? [asked] : []));
+  const fold = (part: WarningsPart) => (on: boolean) =>
+    setOpen((now) => {
+      const next = new Set(now);
+      if (on) next.add(part);
+      else next.delete(part);
+      return next;
+    });
+  const drawn = state !== null && settings !== null;
+  useEffect(() => {
+    if (!asked) return;
+    setOpen((now) => new Set([...now, asked]));
+    if (!drawn) return;
+    const row = document.getElementById(`wn-${asked}`);
+    row?.scrollIntoView({ block: "start" });
+    row?.focus({ preventScroll: true });
+  }, [asked, drawn]);
+
+  const head = <PageHeader title="Warnings" headingId="warnings-title" lead="Told to you, never to your viewers." />;
   if (!state || !settings)
     return (
       <section className="wn-page" aria-labelledby="warnings-title">
@@ -75,9 +103,9 @@ export function WarningsScreen({ connection }: { hash: string; connection: Conne
   return (
     <section className="wn-page" aria-labelledby="warnings-title">
       {head}
-      <div className="stack-lg">
+      <PageColumns>
         <section className="sec wn-sect" aria-labelledby="wn-about">
-          <h2 id="wn-about">What to tell you about</h2>
+          <h2 id="wn-about">What to tell you about while you&apos;re live</h2>
           <div className="card setting-list wn-card">
             <SettingRow
               title="Your microphone is silent"
@@ -126,16 +154,21 @@ export function WarningsScreen({ connection }: { hash: string; connection: Conne
                 </>
               }
             />
-            <SettingRow
-              className="wn-ads-row"
-              title="Ad breaks"
-              text={<>{adBreaksWords(settings.ads)}</>}
-              control={
-                <a className="btn sm" href="#twitch/ad-breaks">
-                  Change on the Twitch page
-                </a>
-              }
-            />
+            <div className="setting has-more wn-ads-row">
+              <FoldRow
+                id="wn-ad-breaks"
+                title="Ad breaks"
+                text={adBreaksWords(settings.ads, scenes)}
+                open={open.has("ad-breaks")}
+                onOpen={fold("ad-breaks")}
+                controls={adsId}
+              />
+              {open.has("ad-breaks") && (
+                <div className="setting-more folded-part" id={adsId} role="group" aria-label="Ad breaks">
+                  <AdBreakRows ads={settings.ads} scenes={scenes} offline={offline} change={change} />
+                </div>
+              )}
+            </div>
             <SettingRow
               title="Frames are being dropped"
               text="Viewers see the picture stutter"
@@ -189,7 +222,14 @@ export function WarningsScreen({ connection }: { hash: string; connection: Conne
             />
           </div>
         </section>
-      </div>
+
+        <NotificationPrefsSection
+          connection={connection}
+          system={about.kind === "ready" ? about.value.system : "Windows"}
+          open={open.has("notifications")}
+          onOpen={fold("notifications")}
+        />
+      </PageColumns>
     </section>
   );
 }

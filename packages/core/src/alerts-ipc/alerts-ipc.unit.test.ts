@@ -25,4 +25,22 @@ describe("alerts IPC", () => {
     expect(await handlers["alerts.test"]({ kind: "raid" })).toEqual({ played: [], skipped: [], message: "tested raid" });
     expect(await handlers["alerts.test"]({ id: "alert-cheer" })).toMatchObject({ played: [{ ruleId: "alert-cheer" }] });
   });
+
+  it("sends a test that is only for an open overlay nowhere while none is open, so nothing is left to play later", async () => {
+    const sent: string[] = [];
+    const alerts = {
+      test: (id: string) => (sent.push(id), { played: [{ ruleId: id, name: "Cheer alert" }], skipped: [], message: "Test cheer sent to your overlay." }),
+    } as unknown as Alerts;
+    let open = false;
+    const handlers = createAlertsHandlers({ alerts, starterRules: {} as never, pageOpen: () => open });
+    expect(await handlers["alerts.test"]({ id: "alert-cheer", onlyIfOpen: true })).toMatchObject({ played: [], noPage: true });
+    expect(sent).toEqual([]);
+    // The other test buttons don't ask for that: theirs waits a few seconds for the page.
+    await handlers["alerts.test"]({ id: "alert-raid" });
+    open = true;
+    const played = await handlers["alerts.test"]({ id: "alert-cheer", onlyIfOpen: true });
+    expect(played).toMatchObject({ played: [{ ruleId: "alert-cheer" }] });
+    expect(played).not.toHaveProperty("noPage");
+    expect(sent).toEqual(["alert-raid", "alert-cheer"]);
+  });
 });

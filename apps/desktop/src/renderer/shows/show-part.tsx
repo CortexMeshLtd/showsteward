@@ -6,7 +6,7 @@
 import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import { RULE_LIMITS, SHOW_LIMITS, type ActionNode, type AlertsCatalogue, type RulesCatalogue, type ShowPart, type ShowThing } from "@showsteward/protocol";
 import { EmptyState, Icon, PageHeader, SettingRow, Switch, useToaster, type IconName } from "@showsteward/ui";
-import { AnimationPicker } from "../alerts/alert-picker.js";
+import { AnimationPicker } from "../animations/animation-picker.js";
 import { useAllowOnTwitch } from "../chat/chat-tools.js";
 import { MenuButton, type MenuItem } from "../commands/commands-ui.js";
 import { useTopic } from "../bridge.js";
@@ -364,18 +364,7 @@ export function PartScreen({
             </p>
           </aside>
         </div>
-        {picking && animations && (
-          <AnimationPicker
-            catalogue={animations}
-            type={null}
-            current={picking.current}
-            onClose={() => setPicking(null)}
-            onPick={(id) => {
-              picking.onPick(id);
-              setPicking(null);
-            }}
-          />
-        )}
+        {picking && <AnimationPicker title="Choose an animation" current={picking.current} onPick={picking.onPick} onClose={() => setPicking(null)} />}
       </section>
     </EditorContext.Provider>
   );

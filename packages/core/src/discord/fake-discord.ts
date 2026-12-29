@@ -57,6 +57,8 @@ const json = (status: number, body: unknown): HttpResponse => ({
 
 export function createFakeDiscord(): FakeDiscord {
   const hooks = new Map<string, FakeWebhook>();
+  /** Ever made, those deleted since included: no two have the same id. */
+  let made = 0;
   const posts: FakePost[] = [];
   let limited = { count: 0, after: 1 };
   let requests = 0;
@@ -100,7 +102,7 @@ export function createFakeDiscord(): FakeDiscord {
       },
     },
     addWebhook(name = "Captain Hook") {
-      const id = String(100000000000000000n + BigInt(hooks.size + 1));
+      const id = String(100000000000000000n + BigInt(++made));
       const token = randomBytes(51).toString("base64url").slice(0, 68);
       const hook = { id, token, name, address: `https://discord.com/api/webhooks/${id}/${token}` };
       hooks.set(id, hook);

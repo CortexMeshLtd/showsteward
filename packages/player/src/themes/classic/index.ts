@@ -9,7 +9,7 @@ import type { ClassicHtml, ClassicTheme } from "./classic-html.js";
 import { CHAT } from "./chat.js";
 import { CHAT_HIGHLIGHT } from "./chat-highlight.js";
 import { COUNTER } from "./counter.js";
-import { EMOTE_COMBO } from "./emote-combo.js";
+import { EMOTE_WALL } from "./emote-wall.js";
 import { END_CREDITS } from "./end-credits.js";
 import { EVENT_LIST } from "./event-list.js";
 import { GIVEAWAY_CARD } from "./giveaway-card.js";
@@ -52,7 +52,7 @@ const KINDS = {
   "end-credits": END_CREDITS,
   image: IMAGE,
   wheel: WHEEL,
-  "emote-combo": EMOTE_COMBO,
+  "emote-wall": EMOTE_WALL,
   alert: ALERT,
   "sound-alert": SOUND_ALERT,
   sounds: SOUNDS,

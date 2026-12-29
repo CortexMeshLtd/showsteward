@@ -40,7 +40,7 @@ export interface FilePlaces {
   /** CSS with its files' addresses in it. */
   css(text: string): string;
 }
-const BESIDE: FilePlaces = { file: (name) => name, css: (text) => text };
+export const BESIDE: FilePlaces = { file: (name) => name, css: (text) => text };
 
 /** The CSS with each `url(lava.png)` and `image-set("lava.png" 1x)` naming the file's address instead. Every other word stays as it is. */
 export function withFiles(css: string, addresses: ReadonlyMap<string, string>): string {
@@ -66,19 +66,15 @@ export function withFiles(css: string, addresses: ReadonlyMap<string, string>): 
   return out + css.slice(from);
 }
 
+/** A drawing's words can't hold a picture, or a line of its own, and nor can a box to type in. */
+const NO_PICTURE_IN = ({ parentElement: within }: Node): boolean =>
+  within !== null && (within.namespaceURI !== HTML || /^(?:textarea|option)$/.test(within.localName));
+
 /** An attribute that a drawing is painted by may name a part of it, or one of the look's files. */
 const PAINTS = /url|\\/i;
 
 /** A copy of one element's children with only what a look may hold. `files`: the pictures it may name. */
-function copyChildren(
-  from: Node,
-  to: Node,
-  doc: Document,
-  files: ReadonlySet<string>,
-  at: FilePlaces,
-  room: { left: number; readonly slots: boolean },
-  depth: number,
-): void {
+function copyChildren(from: Node, to: Node, doc: Document, files: ReadonlySet<string>, at: FilePlaces, room: { left: number }, depth: number): void {
   for (const node of from.childNodes) {
     if (node.nodeType === 3) {
       to.appendChild(doc.createTextNode((node as Text).data));
@@ -89,7 +85,7 @@ function copyChildren(
     const name = element.localName.toLowerCase();
     const space = Object.hasOwn(SPACES, element.namespaceURI ?? "") ? SPACES[element.namespaceURI!]! : null;
     // Anything that may not stay goes with everything inside it.
-    if (space === null || !(lookElementAllowed(space, name) || (room.slots && space === "html" && name === "slot"))) continue;
+    if (space === null || !lookElementAllowed(space, name)) continue;
     if (room.left <= 0 || depth > LOOK_LIMITS.depth) continue;
     room.left--;
     const copy = doc.createElementNS(element.namespaceURI, element.localName);
@@ -128,14 +124,11 @@ export function drawsTooMuch(content: DocumentFragment, css: string): boolean {
   return drawingTrouble(drawing, LOOK_LIMITS.drawn) !== null;
 }
 
-/**
- * The look's HTML as elements of `doc`, not in the page yet. Read by a parser that runs and loads nothing. `slots`: a
- * theme of ShowSteward's may say where a picture or a video of the widget's goes, `<slot name="picture">`.
- */
-export function readLook(html: string, files: readonly string[], doc: Document, at = BESIDE, slots = false): DocumentFragment {
+/** The look's HTML as elements of `doc`, not in the page yet. Read by a parser that runs and loads nothing. */
+export function readLook(html: string, files: readonly string[], doc: Document, at = BESIDE): DocumentFragment {
   const inert = new DOMParser().parseFromString(html, "text/html");
   const out = doc.createDocumentFragment();
-  copyChildren(inert.body, out, doc, new Set(files), at, { left: LOOK_LIMITS.parts, slots }, 1);
+  copyChildren(inert.body, out, doc, new Set(files), at, { left: LOOK_LIMITS.parts }, 1);
   return out;
 }
 
@@ -148,6 +141,8 @@ interface Place {
   /** The pieces that are there, and the lines, so what hasn't changed is left as it is. */
   pieces?: string;
   lines?: { readonly said: LookLine; readonly element: HTMLElement }[];
+  /** An element of the widget's own is there, a video, and no words are. */
+  live?: HTMLElement;
 }
 interface Bound {
   /** Every place a value goes. */
@@ -169,6 +164,7 @@ interface Made {
   newness: string | undefined;
   /** Its fade, once its time is up. */
   leaving: Animation | null;
+  readonly lives: boolean;
 }
 export type ClassSetter = (now: readonly string[], pulse: readonly string[]) => void;
 
@@ -261,6 +257,11 @@ export interface BuiltLook {
   set(values: Pick<LookValues, "texts" | "pieces"> & { readonly lists: LookLists }, quiet?: boolean): void;
   /** The items there now have been there a while: none of them is still coming in. */
   settle(): void;
+  /**
+   * Puts an element of the widget's own (a video) where the HTML has this value first, in place of any words; null takes it
+   * out. False: the HTML has no place for it outside a list.
+   */
+  place(name: string, element: HTMLElement | null): boolean;
   /** Where a list's item is. */
   item(list: string, key: string): Element | null;
   /** Where each value outside the lists goes. */
@@ -335,9 +336,8 @@ export function bindLook(root: Node, doc: Document, win: Window, pulseMs: number
     const joined: Record<string, string> = {};
     for (const place of texts) {
       const { name } = place;
-      // A drawing's words can't hold a picture, or a line of its own, and nor can a box to type in.
-      const within = place.node.parentElement;
-      const plain = within !== null && (within.namespaceURI !== HTML || /^(?:textarea|option)$/.test(within.localName));
+      if (place.live) continue;
+      const plain = NO_PICTURE_IN(place.node);
       if (!plain && has(lines, name)) setLines(place, lines[name]!);
       else if (!plain && pictures !== undefined && has(pieces, name)) setPieces(place, pieces[name]!);
       else {
@@ -351,9 +351,11 @@ export function bindLook(root: Node, doc: Document, win: Window, pulseMs: number
   /** One item's words, unless nothing in it has changed. */
   const setItem = (made: Made, item: LookItem, texts: Readonly<Record<string, string>>) => {
     if (item.turn !== undefined && item.turn === made.turn) return;
+    // Where such a one started from is for good: told again on its way, it would jump.
+    const started = made.lives && made.turn !== undefined;
     made.turn = item.turn;
     setPlaces(made.bound, item, item.texts, texts);
-    setVars(made.element, item.vars);
+    if (!started) setVars(made.element, item.vars);
     setColours(made.element, item.colours ?? {});
   };
 
@@ -380,6 +382,7 @@ export function bindLook(root: Node, doc: Document, win: Window, pulseMs: number
               turn: undefined,
               newness: undefined,
               leaving: null,
+              lives: item.lives === true,
             };
             list.made.set(item.key, made);
           }
@@ -410,7 +413,20 @@ export function bindLook(root: Node, doc: Document, win: Window, pulseMs: number
       }
     },
     settle() {
-      for (const list of main.lists) finish(list.made.values());
+      for (const list of main.lists) finish([...list.made.values()].filter((made) => !made.lives));
+    },
+    place(name, element) {
+      const place = main.texts.find((t) => t.name === name && !NO_PICTURE_IN(t.node));
+      if (!place) return false;
+      if (place.live !== (element ?? undefined)) {
+        place.live?.remove();
+        if (element) makeRoom(place);
+        else delete place.live;
+      }
+      if (!element) return true;
+      place.live = element;
+      if (element.nextSibling !== place.node) place.node.before(element);
+      return true;
     },
     item: (name, key) => main.lists.find((l) => l.name === name)?.made.get(key)?.element ?? null,
   };

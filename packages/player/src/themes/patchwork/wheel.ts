@@ -1,4 +1,6 @@
 /** The wheel, in a hoop with a big button in the middle, and the burst of an emote that several people send at once. */
+import { EMOTES, EMOTES_CSS } from "../floating-emotes.js";
+import { WHEEL_CSS, WHEEL_FACE } from "../turning-wheel.js";
 import { css, html, type ThemeHtml } from "../theme-html.js";
 import { BASE, deep, dots, TEST } from "./parts.js";
 
@@ -6,7 +8,7 @@ import { BASE, deep, dots, TEST } from "./parts.js";
 export const WHEEL: ThemeHtml = {
   html: html`<div class="stage">
   <div class="disc">
-    <slot name="wheel"></slot>
+    ${WHEEL_FACE}
     <i class="ring"></i>
     <i class="hub"></i>
     <svg class="pointer" viewBox="0 0 60 66"><path d="M30 62C10 42 5 32 5 21a25 17 0 0 1 50 0c0 11-5 21-25 41z"></path><path class="thread" d="M30 53C16 38 11.5 30 11.5 22a18.5 11.5 0 0 1 37 0c0 8-4.5 16-18.5 31z"></path></svg>
@@ -16,7 +18,7 @@ export const WHEEL: ThemeHtml = {
     <div class="result">{result}</div>
   </div>
 </div>`,
-  css: css`${BASE}${TEST}
+  css: css`${BASE}${TEST}${WHEEL_CSS}
 body {
   display: block;
   padding: 0;
@@ -175,15 +177,17 @@ body {
 `,
 };
 
-export const EMOTE_COMBO: ThemeHtml = {
-  html: html`<div class="burst">
-  <div class="patch"></div>
-  <div class="big"><slot name="emote"></slot></div>
-  <div class="card">
-    <div class="linen sewn"><b class="one">{name}</b><span class="people">{people}</span></div><b class="n">{times}</b>
+export const EMOTE_WALL: ThemeHtml = {
+  html: html`${EMOTES}<div class="combo" each="combo">
+  <div class="burst">
+    <div class="patch"></div>
+    <div class="big">{emote}</div>
+    <div class="card">
+      <div class="linen sewn"><b class="one">{name}</b><span class="people">{people}</span></div><b class="n">{times}</b>
+    </div>
   </div>
 </div>`,
-  css: css`${BASE}
+  css: css`${BASE}${EMOTES_CSS}
 body {
   display: block;
   padding: 0;
@@ -228,7 +232,7 @@ body {
 }
 
 .big {
-  --ss-ewall-size: 220px;
+  --big: 220px;
   --tile: var(--rose);
   position: absolute;
   left: 50%;
@@ -237,8 +241,7 @@ body {
   filter: drop-shadow(0 6px 6px #00000059);
 }
 
-::slotted(*) {
-  display: block;
+.big .ss-picture {
   animation: breathe 1.2s ease-in-out infinite alternate;
 }
 

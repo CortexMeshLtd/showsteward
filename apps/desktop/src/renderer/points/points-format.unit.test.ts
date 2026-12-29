@@ -18,7 +18,6 @@ import {
   oneUnit,
   raffleCard,
   raffleExample,
-  raffleStartWhy,
   readLogins,
   readWhole,
   showingLine,
@@ -99,16 +98,6 @@ describe("S-51's words", () => {
     expect(raffleExample({ ...raffle, pot: 1000 }, "Coins", 17)).toBe(
       "With 17 joining and a pot of 1,000, 4 win 250 Coins each. Everyone who joins has the same chance.",
     );
-  });
-
-  it("say why a raffle can't start now", () => {
-    const ready = { settings: { raffle: { on: true } }, pointsOn: true, live: true, rehearsing: false, raffle: null, nextRaffleAt: null, giveawayOpen: false };
-    expect(raffleStartWhy(ready, NOW)).toBeNull();
-    expect(raffleStartWhy({ ...ready, settings: { raffle: { on: false } } }, NOW)).toBe("The raffle is switched off. Switch it on first.");
-    expect(raffleStartWhy({ ...ready, live: false }, NOW)).toBe("A raffle runs only while you're live.");
-    expect(raffleStartWhy({ ...ready, live: false, rehearsing: true }, NOW)).toBeNull();
-    expect(raffleStartWhy({ ...ready, giveawayOpen: true }, NOW)).toBe("A giveaway is open. The raffle can wait until it's done.");
-    expect(raffleStartWhy({ ...ready, nextRaffleAt: NOW + 90_000 }, NOW)).toMatch(/^The next raffle can start in /);
   });
 
   it("insert a word at the cursor, over what is chosen", () => {

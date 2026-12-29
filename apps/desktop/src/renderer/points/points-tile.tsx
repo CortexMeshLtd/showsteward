@@ -121,12 +121,9 @@ function ChangeField({
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Opened in place (from a button or a menu): the amount has the keyboard, once the menu has given focus back.
+  // Opened in place (from a button or a menu, which gives focus back before what was chosen is done): the amount has the keyboard.
   const amountBox = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const t = setTimeout(() => amountBox.current?.focus(), 30);
-    return () => clearTimeout(t);
-  }, []);
+  useEffect(() => amountBox.current?.focus(), []);
   const verb = how === "add" ? "Add" : "Remove";
   const n = readWhole(text);
 

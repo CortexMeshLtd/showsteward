@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatFilterSettings } from "@showsteward/protocol";
 import { CHAT_FILTER_DEFAULTS, caughtBy, partsOf } from "../chat-filters/index.js";
+import { workOf } from "../ports/testing.js";
 import { cleanUp } from "../read-aloud/index.js";
 import { COVER, coverParts, coverWords, findWords, namesList, STRONGEST_WORDS, swearWords, withoutBlockedWords } from "./index.js";
 
@@ -9,17 +10,9 @@ import { COVER, coverParts, coverWords, findWords, namesList, STRONGEST_WORDS, s
 const strong = STRONGEST_WORDS.find((w) => w.endsWith("king") || w.startsWith("fu"))!.replace(/\*/g, "");
 const catches = (text: string, level: "strong" | "everyday" | "everything", never: string[] = []) => findWords(text, swearWords(level, never)).length > 0;
 
-/** How long it takes, in ms: the best of a few, so that a busy computer is not taken for a slow word. */
-function quickest(run: () => unknown, mostMs: number): number {
-  let best = Infinity;
-  for (let turn = 0; turn < 8 && best > mostMs; turn++) {
-    const from = performance.now();
-    run();
-    best = Math.min(best, performance.now() - from);
-    if (best > 1000) break;
-  }
-  return best;
-}
+/** The most work one message may be, in plain jobs (workOf): about 100 ms on the owner's PC, and 250 ms for a whole list of words. */
+const A_WORD = 0.9;
+const A_LIST = 2.3;
 
 describe("the three levels", () => {
   it("each holds the one before it", () => {
@@ -102,17 +95,17 @@ it("looks through a long message quickly, also one made to be slow", () => {
   findWords("warm up", list);
   for (const text of ["a ".repeat(250), "a".repeat(500), "f.u.".repeat(125), "shi".repeat(160), "@$!".repeat(160), "5h1 ".repeat(125)]) {
     expect(
-      quickest(() => coverWords(text, list), 250),
+      workOf(() => coverWords(text, list), A_LIST),
       text.slice(0, 12),
-    ).toBeLessThan(250);
+    ).toBeLessThan(A_LIST);
   }
 });
 
 describe("text made to be slow (SEC2-1)", () => {
   // Anybody in chat can send these, and everything in ShowSteward waits for the answer.
   const longest = 500;
-  // A few milliseconds on a computer with nothing else to do; the rest of the tests run beside this one.
-  const MOST_MS = 30;
+  // About 30 ms of the owner's PC, where a few are usual.
+  const MOST = 0.27;
   const made = (word: string): string[] => {
     const first = [...word][0] ?? "";
     const last = [...word].at(-1) ?? "";
@@ -137,10 +130,9 @@ describe("text made to be slow (SEC2-1)", () => {
     "word %i is looked for in no time, however the message is made",
     (_i, word) => {
       for (const text of made(word)) {
-        expect(quickest(() => findWords(text, { words: [word] }), 100)).toBeLessThan(100);
+        expect(workOf(() => findWords(text, { words: [word] }), A_WORD)).toBeLessThan(A_WORD);
       }
     },
-    5000,
   );
 
   it("the whole list at once, with signs of abuse and stars all through the message", () => {
@@ -149,9 +141,9 @@ describe("text made to be slow (SEC2-1)", () => {
       for (const piece of [`${word} `, `you ${word} `, `you a ${word}. `, `${word[0]}*${word.slice(2)} `, `${word}* `, "you is a ", "you a a "]) {
         const text = piece.repeat(Math.ceil(longest / piece.length)).slice(0, longest);
         expect(
-          quickest(() => findWords(text, list), 250),
+          workOf(() => findWords(text, list), A_LIST),
           piece,
-        ).toBeLessThan(250);
+        ).toBeLessThan(A_LIST);
       }
     }
   });
@@ -211,8 +203,8 @@ describe("text made to be slow (SEC2-1)", () => {
       const slow: string[] = [];
       for (const word of new Set(ownWords)) {
         for (const text of new Set(madeAgainst(word))) {
-          const best = quickest(() => ways[name]?.(text, word), MOST_MS);
-          if (best > MOST_MS) slow.push(`${word.slice(0, 20)} in ${text.slice(0, 20)}: ${Math.round(best)} ms`);
+          const work = workOf(() => ways[name]?.(text, word), MOST);
+          if (work > MOST) slow.push(`${word.slice(0, 20)} in ${text.slice(0, 20)}: ${work.toFixed(2)} plain jobs`);
         }
         if (slow.length > 5) break;
       }

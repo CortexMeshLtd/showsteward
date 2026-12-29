@@ -1,9 +1,9 @@
 /**
- * D-59: the Mixer panel (decision 81), one the streamer adds with Edit layout. Each sound heard in the scene on air: on Stream its mute, its
- * level and its volume for viewers, on You the same sound in their headphones. At the foot the scene, or what is lower while they talk; off or
- * stopped, it says so. Everything else is on S-64.
+ * D-59: the Mixer panel (decision 81), one the streamer adds with Edit layout; its rows and its foot are the Mixer icon's panel too (D-64). Each sound heard in the scene on air: on Stream its mute, its
+ * level and its volume for viewers, on You the same sound in their headphones. Effect sounds is under Alerts. At the foot the scene, or what is lower while they talk;
+ * off or stopped, it says so under the two volumes that work without it (decision 100). Everything else is on S-64.
  */
-import { useContext, useId, useRef, useState, type ReactElement } from "react";
+import { Fragment, useContext, useId, useRef, useState, type ReactElement } from "react";
 import type { MixerState } from "@showsteward/protocol";
 import { Icon, Segmented } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
@@ -13,7 +13,8 @@ import type { Meters } from "./meters.js";
 import { heardNow, onAirWords, shortName, talkingWords } from "./mixer-format.js";
 import { useMeters, useTalkingInSight } from "./mixer-meter.js";
 import { EarsButton, EarsFader, Fader, MuteButton } from "./mixer-rows.js";
-import { useMixer } from "./use-mixer.js";
+import { AlertVolumes, EffectPanelRow } from "./alert-volumes.js";
+import { useMixer, type Mixer } from "./use-mixer.js";
 
 type Side = "stream" | "you";
 const SIDES: readonly { id: Side; icon: "tv" | "headphones"; label: string; tip: string }[] = [
@@ -29,8 +30,7 @@ export function MixerPanel({ connection }: { connection: ConnectionState | null 
   const mixer = useMixer();
   const meters = useMeters();
   const { state } = mixer;
-  const works = state !== null && state.supported && state.on && state.running !== "stopped";
-  const heard = works ? state.channels.filter((c) => heardNow(c, state.onAir)) : [];
+  const works = mixerWorks(state);
   const key = sideKey(useContext(PanelFrameContext)?.owner ?? "dashboard");
   const [side, setSide] = useState<Side>(() => (localStorage.getItem(key) === "you" ? "you" : "stream"));
   const turn = (to: Side): void => {
@@ -76,39 +76,73 @@ export function MixerPanel({ connection }: { connection: ConnectionState | null 
     <section className="panel mx-panel live-data" aria-labelledby={title}>
       <PanelHead titleId={title} title="Mixer" actions={actions} extra={[{ label: "Open the mixer", icon: "sliders", onSelect: open }]} />
       <div className="mx-panel-body">
-        {works && heard.length === 0 && <p className="small muted mx-panel-note">No sounds are heard in this scene.</p>}
-        {heard.length > 0 && (
-          <ul className="mx-panel-rows" aria-label={side === "you" ? "Sounds in this scene, in your headphones" : "Sounds in this scene, on stream"}>
-            {heard.map((c) => (
-              <li key={c.id} className={side === "stream" && c.muted ? "mx-panel-row mx-quiet" : "mx-panel-row"} data-channel={c.id}>
-                {side === "you" ? (
-                  <EarsButton mixer={mixer} channel={c} disabled={disabled} />
-                ) : (
-                  <MuteButton mixer={mixer} channel={c} disabled={disabled} ownIcon />
-                )}
-                <span className="mx-panel-name" title={c.name}>
-                  {shortName(c)}
-                </span>
-                {side === "you" ? (
-                  <EarsFader mixer={mixer} channel={c} disabled={disabled} />
-                ) : (
-                  <Fader mixer={mixer} meters={meters} channel={c} disabled={disabled} />
-                )}
-                <span className="mx-value" aria-hidden="true">
-                  {side === "you" ? c.ears.volume : c.volume}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <Foot state={state} meters={meters} onOpen={open} />
+        {works && <Sounds mixer={mixer} state={state} meters={meters} side={side} disabled={disabled} />}
+        {works ? <OnAir state={state} meters={meters} /> : <NotWorking state={state} disabled={disabled} onOpen={open} />}
       </div>
     </section>
   );
 }
 
-function Foot({ state, meters, onOpen }: { state: MixerState | null; meters: Meters; onOpen: () => void }): ReactElement {
+/** Whether there are sounds to show: the mixer runs, or is about to. */
+export const mixerWorks = (state: MixerState | null): state is MixerState => state !== null && state.supported && state.on && state.running !== "stopped";
+
+/** The sounds heard in the scene on air, a row each: mute, name, volume with its level, and the number. */
+export function Sounds({
+  mixer,
+  state,
+  meters,
+  side,
+  disabled,
+}: {
+  mixer: Mixer;
+  state: MixerState;
+  meters: Meters;
+  side: Side;
+  disabled: boolean;
+}): ReactElement {
+  const heard = state.channels.filter((c) => heardNow(c, state.onAir));
+  if (heard.length === 0) return <p className="small muted mx-panel-note">No sounds are heard in this scene.</p>;
+  return (
+    <ul className="mx-panel-rows" aria-label={side === "you" ? "Sounds in this scene, in your headphones" : "Sounds in this scene, on stream"}>
+      {heard.map((c) => (
+        <Fragment key={c.id}>
+          <li className={side === "stream" && c.muted ? "mx-panel-row mx-quiet" : "mx-panel-row"} data-channel={c.id}>
+            {side === "you" ? (
+              <EarsButton mixer={mixer} channel={c} disabled={disabled} />
+            ) : (
+              <MuteButton mixer={mixer} channel={c} disabled={disabled} ownIcon />
+            )}
+            <span className="mx-panel-name" title={c.name}>
+              {shortName(c)}
+            </span>
+            {side === "you" ? (
+              <EarsFader mixer={mixer} channel={c} disabled={disabled} />
+            ) : (
+              <Fader mixer={mixer} meters={meters} channel={c} disabled={disabled} />
+            )}
+            <span className="mx-value" aria-hidden="true">
+              {side === "you" ? c.ears.volume : c.volume}
+            </span>
+          </li>
+          {side === "stream" && c.kind === "alerts" && <EffectPanelRow quiet={c.muted} disabled={disabled} />}
+        </Fragment>
+      ))}
+    </ul>
+  );
+}
+
+/** The two volumes that work without the mixer, then why it isn't there, with the way to put that right where there is one. */
+export function NotWorking({ state, disabled, onOpen }: { state: MixerState | null; disabled: boolean; onOpen: () => void }): ReactElement {
   if (!state) return <div className="mx-panel-foot">One moment…</div>;
+  return (
+    <>
+      <AlertVolumes disabled={disabled} />
+      <WhyNot state={state} onOpen={onOpen} />
+    </>
+  );
+}
+
+function WhyNot({ state, onOpen }: { state: MixerState; onOpen: () => void }): ReactElement {
   if (!state.supported) return <div className="mx-panel-foot">{state.why ?? "The mixer can't run on this computer."}</div>;
   if (!state.on)
     return (
@@ -121,14 +155,12 @@ function Foot({ state, meters, onOpen }: { state: MixerState | null; meters: Met
         </span>
       </div>
     );
-  if (state.running === "stopped")
-    return (
-      <div className="mx-panel-foot" role="status">
-        <Icon name="alert" size="sm" />
-        <span>{state.obs ? "Stopped. OBS is using your microphone directly." : "The mixer stopped."}</span>
-      </div>
-    );
-  return <OnAir state={state} meters={meters} />;
+  return (
+    <div className="mx-panel-foot" role="status">
+      <Icon name="alert" size="sm" />
+      <span>{state.obs ? "Stopped. OBS is using your microphone directly." : "The mixer stopped."}</span>
+    </div>
+  );
 }
 
 function OnAir({ state, meters }: { state: MixerState; meters: Meters }): ReactElement {

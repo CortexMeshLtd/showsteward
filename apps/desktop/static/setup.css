@@ -6,6 +6,8 @@
 /* The frame (audit mock-up wizard-frame, decision 62): one column that starts 48 pixels under the title bar on
    every page, 940 wide (1,080 for a wide table), never centred up and down, with the foot as its last row. */
 .setup > .wizard-main {
+  /* What a step shares with the Studio goes by the page's own width (settings-import.css, restore.css). */
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   align-items: center;

@@ -1,6 +1,6 @@
 /** The importer's pure parts: Firebot's files and variables, V1's allow-list, and the check list with its name clashes. */
 import { describe, expect, it } from "vitest";
-import { firebotCommands, firebotQuotesFromCsv, firebotTimers, readSetupFile, translateVariables } from "./firebot.js";
+import { firebotAlerts, firebotCommands, firebotQuotesFromCsv, firebotTimers, readSetupFile, translateVariables } from "./firebot.js";
 import { emptyIncoming, type IncomingCommand } from "./model.js";
 import { buildPlan, type Existing } from "./plan.js";
 import { readV1File, v1Incoming } from "./v1.js";
@@ -228,5 +228,20 @@ describe("The check list", () => {
     expect(preview.rows.filter((r) => r.kind === "command").map((r) => r.status)).toEqual(["same", "cant", "clash", "clash", "clash"]);
     expect(preview.counts).toEqual({ same: 1, changed: 0, cant: 1, clash: 5 });
     expect(preview.taken.command).toEqual(expect.arrayContaining(["clip", "title", "title2", "lurk"]));
+  });
+
+  it("brings Firebot's least amount for a raid or a cheer as Only from, and no other filter", () => {
+    const event = (eventId: string, filters: unknown[], mode = "exclusive") => ({ sourceId: "twitch", eventId, active: true, filterData: { mode, filters } });
+    const viewers = (comparisonType: string, value: number) => ({ type: "firebot:raid-viewer-count", comparisonType, value });
+    const alerts = firebotAlerts({
+      events: [
+        event("raid", [viewers("greater than", 4)]),
+        event("cheer", [{ type: "firebot:cheerbitsamount", comparisonType: "greater than or equal to", value: 100 }]),
+        event("raid", [viewers("less than", 4)]),
+        event("raid", [viewers("greater than", 4), { type: "firebot:username", comparisonType: "is", value: "a" }], "inclusive"),
+      ],
+    });
+    expect(alerts.map((a) => a.from)).toEqual([5, 100, undefined, undefined]);
+    expect(alerts[0]?.note).toBe("Only from 5 viewers, as in Firebot");
   });
 });

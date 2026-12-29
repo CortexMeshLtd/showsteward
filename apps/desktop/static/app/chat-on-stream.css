@@ -210,25 +210,7 @@
 /* ---------- S-O13 chat highlight settings, and its card in the preview (O-11) ---------- */
 
 .ovs-hl-now {
-  margin-bottom: 16px;
-}
-
-.ovs-spot {
-  display: block;
-  flex: none;
-  width: 128px;
-}
-
-.ovs-spot-box {
-  position: absolute;
-  border: 1.5px dashed rgba(255, 255, 255, 0.35);
-  border-radius: 3px;
-  background: rgba(0, 0, 0, 0.18);
-}
-
-.ovs-spot-box.is-this {
-  border: 1.5px solid var(--accent);
-  background: var(--accent-soft);
+  margin: 0;
 }
 
 /* Nothing is on stream: a message that is made up. */
@@ -348,11 +330,6 @@ textarea.input.si-title-box {
 .select.ovs-pick {
   width: 220px;
 }
-.ovs-goal-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 1cqw;
-}
 .ovs-state-note {
   position: absolute;
   right: 1.2cqw;
@@ -372,9 +349,18 @@ textarea.input.si-title-box {
 /* ---------- end of decision record 38: stream info and Twitch goals ---------- */
 
 /* Decision record 38: built-in commands (S-12 "Built in", S-29). Sizes are the mock-up's. */
-/* a section of the Commands page (.sec, UX-099): its heading at the page's left edge, like the table above */
-.bi-section {
-  margin-top: var(--space-6);
+/* The heading and its line are as tall as the search row of the table beside it, so both tables start level (decision 98). */
+.bi-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: var(--ctl);
+  margin-bottom: var(--space-3);
+}
+
+.bi-head > h2 {
+  margin: 0;
 }
 
 .bi-intro {

@@ -48,6 +48,8 @@ export interface FaultHandler {
   tellCore(send: ((fault: WindowFault) => Promise<unknown>) | null): void;
   /** What the listeners do with an error. Never throws. */
   record(kind: WindowFaultKind, error: unknown): void;
+  /** Something that failed and was dealt with: a line in the window's log, and nothing in Diagnostics. Never throws. */
+  note(message: string, error: unknown): void;
 }
 
 const KIND_WORDS: Readonly<Record<WindowFaultKind, string>> = {
@@ -120,14 +122,13 @@ export function startFaultHandler(deps: FaultHandlerDeps): FaultHandler {
     void core(fault).catch(() => undefined); // it is in the window's log all the same
   };
 
-  const writeLog = (kind: WindowFaultKind, error: unknown, fault: WindowFault, time: Date): void => {
+  const writeLog = (level: "error" | "warn", message: string, error: unknown, fault: WindowFault, time: Date): void => {
     if (!deps.storage) return;
-    const what = KIND_WORDS[kind];
     const entry = {
       time: time.toISOString(),
-      level: "error",
+      level,
       scope: "window",
-      message: `Window process ${what}; carrying on`,
+      message,
       fields: { error: deps.redactor.value(error), ...(leftOut > 0 ? { leftOut } : {}) },
     };
     let line = JSON.stringify(entry);
@@ -153,7 +154,7 @@ export function startFaultHandler(deps: FaultHandlerDeps): FaultHandler {
         return;
       }
       recent.push(at);
-      quietly(() => writeLog(kind, error, fault, time));
+      quietly(() => writeLog("error", `Window process ${KIND_WORDS[kind]}; carrying on`, error, fault, time));
       leftOut = 0;
       quietly(() => send(fault));
     });
@@ -163,6 +164,7 @@ export function startFaultHandler(deps: FaultHandlerDeps): FaultHandler {
 
   return {
     record,
+    note: (message, error) => quietly(() => writeLog("warn", message, error, describeFault("exception", error, deps.redactor), now())),
     tellCore(next) {
       core = next;
       if (core) for (const fault of kept.splice(0)) quietly(() => send(fault));

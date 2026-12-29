@@ -34,6 +34,7 @@ export function sourcesView(library: Pick<MusicLibrary, "sources" | "starter">):
 export function createMusicLibraryHandlers({ library, folders, playlists }: MusicLibraryHandlersDeps): Pick<AppMethodHandlers, LibraryMethods> {
   return {
     "musicLibrary.overview": plainly(() => library.overview()),
+    "musicLibrary.songs": plainly((params) => library.songs(params)),
     "musicLibrary.artists": plainly((params) => library.artists(params)),
     "musicLibrary.artist": plainly(({ id }) => library.artist(id)),
     "musicLibrary.albums": plainly((params) => library.albums(params)),

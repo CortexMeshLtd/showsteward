@@ -206,7 +206,7 @@ body:not(.on-card) .text {
 export const IMAGE: ThemeHtml = {
   html: html`<div class="card">
   ${quilt(6, 4)}
-  <div class="mat linen sewn"><slot name="picture"></slot></div>
+  <div class="mat linen sewn">{picture}</div>
   <div class="tag linen sewn one">{label}</div>
 </div>`,
   css: css`${BASE}${quiltCss(6, 4, 5)}
@@ -238,7 +238,7 @@ export const IMAGE: ThemeHtml = {
   padding: 12px;
 }
 
-::slotted(img) {
+.ss-picture {
   display: block;
   min-height: 0;
   max-width: 100%;

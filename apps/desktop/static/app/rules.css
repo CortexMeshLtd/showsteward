@@ -682,24 +682,6 @@ textarea.wp-code {
 
 /* ---------- end of Rule editor (S-17) ---------- */
 
-/* ---------- Side-panel foot buttons ----------
-   The create and export buttons at the foot of a side panel (S-A02, S-A13, S-A15), stacked as the
-   panel stacks them. Marked data-toasts-above, so a toast sits above them and never covers one. */
-.pane-foot {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-/* A panel taller than the window scrolls; its foot buttons never squash to fit (S-A03 "Add to an animation"). */
-.pane-b > .btn,
-.pane-b > .pane-foot,
-.pkg-pane-b > .pane-foot {
-  flex-shrink: 0;
-}
-
-/* ---------- end of side-panel foot buttons ---------- */
-
 /* ---------- App pages: S-25's export ticks, X-15's search and filter ---------- */
 
 fieldset.ap-parts {

@@ -1,8 +1,4 @@
-/* ---------- End credits' page in Widgets (S-O24; decision record 58) ---------- */
-
-.ovs-credits-settings {
-  gap: 16px;
-}
+/* ---------- End credits' settings in Overlay layouts (S-O24; decision record 58) ---------- */
 
 .card.ovs-credits-groups {
   padding: 4px var(--pad);
@@ -45,10 +41,6 @@
 
 .select.ovs-credits-speed {
   width: 150px;
-}
-
-.ovs-credits-settings .setting code {
-  font: 11.5px var(--mono);
 }
 
 .card.ovs-credits-note {

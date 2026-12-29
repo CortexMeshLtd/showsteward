@@ -109,7 +109,8 @@ export function valueRows(type: LookType, props: Props, fresh: boolean): ValueRo
   const now = lookNow(type, props);
   const screen = LOOK_KIND_SCREENS[type];
   const none = screen?.none ?? (type === "goal" || type === "counter" ? "nothing yet" : "nobody yet");
-  const text = (name: string): string => now?.texts[name] || (now?.pieces?.[name]?.length ? "a picture" : none);
+  const text = (name: string): string =>
+    now?.texts[name] || (now?.pieces?.[name]?.length ? "a picture" : now && name === "video" ? "a picture in its place" : none);
   const rows: ValueRow[] = [
     ...Object.entries(kind.texts).map(([name, about]) => ({ written: `{${name}}`, text: about, now: text(name) })),
     ...Object.entries(kind.vars).map(([name, text]) => ({

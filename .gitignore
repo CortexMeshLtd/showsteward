@@ -6,6 +6,7 @@ dist/
 out/
 *.tsbuildinfo
 coverage/
+test-results/
 
 # Read aloud's Pocket TTS model and extra voice clips, put here before a release build (apps/desktop/README.md)
 apps/desktop/tts-staging/

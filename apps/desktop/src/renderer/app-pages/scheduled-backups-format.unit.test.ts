@@ -13,6 +13,7 @@ import {
   problemLook,
   runLook,
   whenLine,
+  wholeCopyTitle,
 } from "./scheduled-backups-format.js";
 
 const as = <T>(value: unknown): T => value as T;
@@ -40,6 +41,12 @@ describe("scheduled backups' words (decision 67, S-60)", () => {
       "Every day at 04:00. If you're live then, it waits until your stream ends. If ShowSteward is closed, the backup is made when it next starts.",
     );
     expect(whenLine(schedule({ when: "weekly", day: "thursday", time: "21:30" }))).toMatch(/^Every Thursday at 21:30\. /);
+  });
+
+  it("says in its title how often, once there is a folder to make them in", () => {
+    expect(wholeCopyTitle(schedule({ when: "weekly" }))).toBe("A whole copy to a folder, every week");
+    expect(wholeCopyTitle(schedule({ when: "after-stream" }))).toBe("A whole copy to a folder, after each stream");
+    expect(wholeCopyTitle(schedule({ folder: null }))).toBe("A whole copy to a folder");
   });
 
   it("works out the room the kept backups take", () => {

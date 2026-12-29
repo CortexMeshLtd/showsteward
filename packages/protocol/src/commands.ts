@@ -350,7 +350,6 @@ export const chatCommandInputSchema = z.object({
   /** In a group, "Use the group's" for the cooldowns; missing keeps it (on for a command joining a group). */
   groupWait: z.boolean().optional(),
 });
-export type ChatCommandInputMessage = z.output<typeof chatCommandInputSchema>;
 
 /**
  * `commands.saveGroup`: no id makes a group, an id changes that one; fields left out keep what it has.
@@ -396,7 +395,6 @@ export const timedMessageInputSchema = z.object({
   enabled: z.boolean().optional(),
   atStreamStart: z.boolean().optional(),
 });
-export type TimedMessageInputMessage = z.output<typeof timedMessageInputSchema>;
 
 export const commandsItemTargetSchema = z.object({ id: commandsItemIdSchema });
 export const commandsSetEnabledSchema = z.object({ id: commandsItemIdSchema, enabled: z.boolean() });

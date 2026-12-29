@@ -1,5 +1,5 @@
 /**
- * S-31 Read aloud (Studio, Stream), mock-up docs/v2/mockups/studio.html "S-31": where viewers hear
+ * S-31 Read aloud (Studio, Sound), mock-up docs/v2/mockups/studio.html "S-31": where viewers hear
  * it, the voices in three groups (a radio group: the arrow keys pick the usual voice), Test for each,
  * Rename and Delete for Your voices, the usual speed, the clean-up every step uses with Try it,
  * taking turns, and "Used by" with Test in OBS. Every control saves at once
@@ -12,7 +12,7 @@
  */
 import { useEffect, useId, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { READ_ALOUD_LIMITS, type ReadAloudSettingsPatch, type ReadAloudState, type ReadAloudVoice } from "@showsteward/protocol";
-import { Banner, Button, Chip, Icon, PageHeader, SettingRow, sliderFill, Switch, useConfirm, useToaster, type IconName } from "@showsteward/ui";
+import { Banner, Button, Chip, Icon, PageColumns, PageHeader, SettingRow, sliderFill, Switch, useConfirm, useToaster, type IconName } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
@@ -54,7 +54,7 @@ const SAVE_DELAY_MS = 350;
 const OVERLAY_SOURCE = "ShowSteward Overlay";
 const isMac = (): boolean => /Mac/i.test(navigator.userAgent);
 
-/** S-32's Done hands S-31 the voice just saved, for the "saved" banner and its New chip. */
+/** S-32 hands S-31 the voice just saved, for the "saved" banner and its New chip. */
 let justSaved: { id: string; name: string } | null = null;
 export function noteVoiceSaved(voice: { id: string; name: string }): void {
   justSaved = voice;
@@ -640,7 +640,7 @@ export function ReadAloudScreen({ connection }: { connection: ConnectionState | 
   const uses = distinctUses(state.uses);
 
   const main = (
-    <div className="ra-main">
+    <PageColumns beside className="ra-main">
       {saved && (
         <Banner
           tone="good"
@@ -817,7 +817,7 @@ export function ReadAloudScreen({ connection }: { connection: ConnectionState | 
         />
         <p className="small dim">To stop what is being read: Skip in the dashboard's Alerts strip, a hotkey or a deck button.</p>
       </Sect>
-    </div>
+    </PageColumns>
   );
 
   const aside = (
@@ -856,7 +856,7 @@ export function ReadAloudScreen({ connection }: { connection: ConnectionState | 
   return (
     <section className="ra-page" aria-labelledby="ra-title">
       <Head />
-      <div className="ed">
+      <div className="ed page-beside">
         {main}
         {aside}
       </div>

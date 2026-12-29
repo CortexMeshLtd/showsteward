@@ -47,4 +47,3 @@ export const assetOriginalSchema = z.object({
   /** As assetConversionSchema.from. */
   format: z.string().min(1).max(40),
 });
-export type AssetOriginal = z.output<typeof assetOriginalSchema>;

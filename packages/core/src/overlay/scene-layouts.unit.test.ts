@@ -9,6 +9,7 @@ import { makeScene } from "../obs/testing.js";
 import { createMemoryFileSystem } from "../settings/index.js";
 import { DEFAULT_OVERLAY_SETTINGS, FORMER_OVERLAY_SETTINGS, MAIN_LAYOUT } from "./area.js";
 import { everything, justAlerts } from "./everything.js";
+import { overlayLayoutArea } from "./area.js";
 import { overlayScenesArea } from "./scenes-area.js";
 import { OWN, PAGE, setup } from "./testing/scene-layouts.js";
 
@@ -199,6 +200,40 @@ describe("a source for each layout (decision 61)", () => {
       expect(layouts.state().layouts.find((l) => l.id === MAIN_LAYOUT)!.obs!.takenOut, `request ${nth}`).toMatchObject([{ name: "BRB" }]);
     }
     expect(asked).toBeGreaterThan(5);
+  });
+
+  it("takes in what changed in OBS while a change here was being saved, when that couldn't be saved", async () => {
+    const { call, ref, holding, layouts, fake, settle, settings } = await setup();
+    await call("overlayLayouts.setScenes", { layout: MAIN_LAYOUT, scenes: [ref("BRB")] });
+    const update = settings.update.bind(settings);
+    let refuse = (): void => undefined;
+    settings.update = ((area: { key?: string }, change: never) =>
+      (area as unknown) === overlayLayoutArea
+        ? new Promise<void>((_, reject) => (refuse = () => reject(new Error("The disk is full."))))
+        : update(area as never, change)) as typeof settings.update;
+    const saving = Promise.resolve(layouts.handlers["overlayLayouts.setSceneLayout"]({ scene: ref("Starting Soon"), layout: MAIN_LAYOUT }));
+    const said = expect(saving).rejects.toThrow("The overlay layout could not be saved. Try again.");
+    await settle();
+    fake.removeSceneItem("BRB", "ShowSteward Overlay: Main");
+    await settle();
+    const takenOut = () => layouts.state().layouts.find((l) => l.id === MAIN_LAYOUT)!.obs!.takenOut;
+    expect(takenOut()).toEqual([]);
+    refuse();
+    await said;
+    settings.update = update;
+    await settle();
+    expect(takenOut()).toMatchObject([{ name: "BRB" }]);
+    expect(holding("Starting Soon")).toEqual([]);
+  });
+
+  it("puts the overlay in each scene asked for, though OBS is read for another between saving that and doing it", async () => {
+    const { ref, given, holding, layouts, settle } = await setup();
+    const ensure = (name: string): Promise<unknown> => layouts.sources!.ensure({ scenes: [{ sceneUuid: ref(name).uuid }] });
+    // Two windows at once: the first one's look at OBS comes when the second one's scene is saved and not there yet.
+    expect(await Promise.all([ensure("BRB"), ensure("Starting Soon")])).toMatchObject([{ ok: true }, { ok: true }]);
+    await settle();
+    for (const name of ["BRB", "Starting Soon"]) expect([given()[name], holding(name)], name).toEqual([MAIN_LAYOUT, ["ShowSteward Overlay: Main"]]);
+    expect(layouts.state().layouts.find((l) => l.id === MAIN_LAYOUT)!.obs!.takenOut).toEqual([]);
   });
 
   it("renames its source with it, unless the streamer named it; deleting it swaps its scenes to the default's, and Undo brings it back", async () => {

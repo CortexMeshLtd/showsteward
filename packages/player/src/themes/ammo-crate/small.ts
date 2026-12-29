@@ -311,7 +311,7 @@ body:not(.on-card) .plate::before {
 
 export const IMAGE: ThemeHtml = {
   html: html`<div class="card">
-  <slot name="picture"></slot>
+  {picture}
   <div class="label one">{label}</div>
 </div>`,
   css: css`${box("center")}${PLATE}${WORDS}
@@ -324,7 +324,7 @@ export const IMAGE: ThemeHtml = {
   font-size: calc(21px * var(--k));
 }
 
-::slotted(img) {
+.ss-picture {
   display: block;
   min-height: 0;
   max-width: 100%;
@@ -355,7 +355,7 @@ export const IMAGE: ThemeHtml = {
   opacity: var(--ss-card-opacity);
 }
 
-.framed ::slotted(img) {
+.framed .ss-picture {
   border: 5px solid var(--ss-x-tab);
 }
 

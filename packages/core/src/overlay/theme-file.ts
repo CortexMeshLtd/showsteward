@@ -5,6 +5,8 @@
  *   picture.png|jpg|webp  the theme's own picture, when it has one
  *   font.ttf|otf|woff2    the theme's own font, when it has one
  *   looks/1.txt           each widget look (decision 73), with its own pictures and fonts in looks/1/
+ *   animations-1.showsteward-anim   the streamer's own animations that go with it (decision 92), as an animation file holds
+ *                         them, up to 20 in each. What is in one is checked as an animation file is (../theme-alerts)
  *
  * and nothing else. Never code: the reader takes only those names, checks the settings with their
  * schema, and recognises the picture and font by their content with the media library's own checks
@@ -20,6 +22,7 @@ import {
   type OWN_THEME_PICTURE_FORMATS,
   GAME_FILE_LIST,
   GAME_FILE_THEME,
+  THEME_FILE_ANIMATIONS,
   THEME_FILE_FORMAT,
   THEME_FILE_VERSION,
   LOOK_FILE_LIMITS,
@@ -37,20 +40,22 @@ export const SETTINGS_ENTRY = "theme.json";
 const PICTURE_EXT: Readonly<Record<(typeof OWN_THEME_PICTURE_FORMATS)[number], string>> = { png: "png", jpeg: "jpg", webp: "webp" };
 export const pictureEntry = (format: (typeof OWN_THEME_PICTURE_FORMATS)[number]): string => `picture.${PICTURE_EXT[format]}`;
 export const fontEntry = (format: (typeof OWN_THEME_FONT_FORMATS)[number]): string => `font.${format}`;
-const ALLOWED = /^(?:theme\.json|picture\.(?:png|jpg|webp)|font\.(?:ttf|otf|woff2))$/;
+const ALLOWED = /^(?:theme\.json|picture\.(?:png|jpg|webp)|font\.(?:ttf|otf|woff2)|animations-[1-9][0-9]?\.showsteward-anim)$/;
+const animationsEntry = (n: number): string => `animations-${n}.showsteward-anim`;
+const ANIMATIONS_ENTRY = /^animations-/;
 
 /** S-O09's reasons, each ending with what to do. */
 export const THEME_FILE_REFUSALS = {
   incomplete: "It is incomplete, probably because the download stopped early. Ask for the file again, or download it again. Nothing was added.",
   notTheme: "It isn't a ShowSteward theme. Themes end in .showsteward.html or .showsteward-theme. Nothing was added.",
-  animation: "This is an animation. Import it in Animation Studio instead. Nothing was added.",
+  animation: "This is an animation. Import it from Animations, in Themes, instead. Nothing was added.",
   game: "This is a game. Import it from Game layouts instead. Nothing was added.",
   newer: "It was made by a newer ShowSteward. Update ShowSteward first, then import it again. Nothing was added.",
   settings: "Its settings couldn't be read, so it may be damaged. Ask for the file again. Nothing was added.",
   tooLarge: "It is too large to be a theme file. Nothing was added.",
   unreadable: "ShowSteward couldn't open the file. It may have moved, or another program may have it open. Nothing was added.",
   extra: (name: string) =>
-    `It holds something a theme file never has ("${name.slice(0, 60)}"). A theme is settings, a picture, a font and HTML for widgets only, so nothing was added.`,
+    `It holds something a theme file never has ("${name.slice(0, 60)}"). A theme is settings, a picture, a font, HTML for widgets and animations only, so nothing was added.`,
   picture: (reason: string) => `The picture inside is damaged or isn't a PNG, JPG or WebP picture (${reason.replace(/\.$/, "")}). Nothing was added.`,
   font: (reason: string) => `The font inside is damaged or isn't a TTF, OTF or WOFF2 font (${reason.replace(/\.$/, "")}). Nothing was added.`,
 } as const;
@@ -61,6 +66,8 @@ export interface ThemeFileContent {
   readonly font: Buffer | null;
   /** The picture's size as read (S-O09 says it, and S-O07's scaling); absent when not read. */
   readonly pictureSize?: { readonly width: number; readonly height: number } | null;
+  /** The animations that go with it, each part an animation file; not looked into yet. The settings' picks count through them all. */
+  readonly animations?: readonly Buffer[];
 }
 
 /** A theme as it goes into a file: with the widget looks that go with it. */
@@ -101,8 +108,8 @@ export async function readThemeFile(file: string): Promise<ThemeFileRead> {
           ? OWN_THEME_LIMITS.settingsBytes
           : isLookWords(name)
             ? LOOK_FILE_LIMITS.textBytes
-            : name === GAME_FILE_THEME
-              ? OWN_THEME_LIMITS.themeFileBytes // a game's file, to be told from a broken theme
+            : name === GAME_FILE_THEME || ANIMATIONS_ENTRY.test(name)
+              ? OWN_THEME_LIMITS.themeFileBytes // the first: a game's file, to be told from a broken theme
               : OWN_THEME_LIMITS.fileBytes,
     });
   } catch (err) {
@@ -158,7 +165,11 @@ async function checkEntries(zip: ZipReader): Promise<ThemeFileRead> {
   // The files must be exactly the ones the settings name.
   const wantPicture = settings.picture ? pictureEntry(settings.picture.format) : null;
   const wantFont = settings.font ? fontEntry(settings.font.format) : null;
+  const parts = names.filter((n) => ANIMATIONS_ENTRY.test(n)).length;
+  const animationNames = Array.from({ length: parts }, (_, i) => animationsEntry(i + 1));
+  if (parts > THEME_FILE_ANIMATIONS || animationNames.some((n) => !names.includes(n))) return refuse(THEME_FILE_REFUSALS.incomplete);
   for (const name of names) {
+    if (ANIMATIONS_ENTRY.test(name)) continue;
     if (name !== SETTINGS_ENTRY && name !== wantPicture && name !== wantFont && !name.startsWith(LOOK_FOLDER)) return refuse(THEME_FILE_REFUSALS.extra(name));
   }
   if ((wantPicture && !zip.entries.has(wantPicture)) || (wantFont && !zip.entries.has(wantFont))) return refuse(THEME_FILE_REFUSALS.incomplete);
@@ -187,7 +198,9 @@ async function checkEntries(zip: ZipReader): Promise<ThemeFileRead> {
   }
   const looks = await looksInZip(zip);
   if ("refused" in looks) return refuse(looks.refused === "extra" ? THEME_FILE_REFUSALS.extra(looks.name) : THEME_FILE_REFUSALS.tooLarge);
-  return { ok: true, content: { settings, picture, font, pictureSize }, looks };
+  const animations: Buffer[] = [];
+  for (const name of animationNames) animations.push(await zip.read(name));
+  return { ok: true, content: { settings, picture, font, pictureSize, animations }, looks };
 }
 
 /** The theme file's bytes: its settings, and the picture, font and looks as they are kept. */
@@ -199,6 +212,7 @@ export async function themeFileBytes(content: ThemeToWrite, at: Date): Promise<B
     const { words, folder } = lookPlaceIn(i + 1);
     entries.push(...lookEntries(look, words, folder));
   });
+  (content.animations ?? []).forEach((data, i) => entries.push({ name: animationsEntry(i + 1), data }));
   return zipToBuffer(entries, at);
 }
 

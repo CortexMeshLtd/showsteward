@@ -31,8 +31,6 @@ export function restingAt(ask: AlertSampleAsk, now: Pick<AlertNow, "lengthMs" | 
 }
 /** Which made-up alert, without where on its time line. */
 export type AlertTry = Omit<AlertSampleAsk, keyof ClockCommand>;
-/** The same, of the alert the picture is about. */
-export const stillOf = (ask: AlertTry): AlertSampleAsk => ({ ...STILL, ...ask });
 
 /** "close": the card, as big as there is room for. "whole": the whole screen, as viewers have it. */
 export type AlertView = "close" | "whole";

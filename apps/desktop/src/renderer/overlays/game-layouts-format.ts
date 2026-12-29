@@ -41,7 +41,7 @@ export const WRONG_WORDS: Readonly<Record<GameLayoutProblem, string>> = {
   "theme-gone": "Its theme was deleted, so it uses Default's. Choose another.",
 };
 
-/** Every theme a game can have: the streamer's own above the built-in ones, as on Overlay themes. */
+/** Every theme a game can have: the streamer's own above the built-in ones, as on Themes. */
 export const themeChoices = (own: readonly OwnTheme[]): NamedTheme[] => [...newestFirst(own), ...OVERLAY_THEMES].map(({ id, name }) => ({ id, name }));
 
 /** A game in the Dashboard's drop-down: "Minecraft layouts · Creeper Cosy". What has gone is Default's. */

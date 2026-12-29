@@ -1,11 +1,11 @@
 /**
- * S-52 Quotes (Studio, Stream; decision record 63), built to the approved mock-up (docs/v2/mockups/studio.html, S-52).
+ * S-52 Quotes (Studio, Alerts and chat; decision record 63), built to the approved mock-up (docs/v2/mockups/studio.html, S-52).
  *
  * The quote book: find, add by hand, change a quote in its row (a double click, or Change it in its menu), delete
  * after a question, close the gaps in the numbers after a question, and save every quote as a CSV file. Then what
  * chat can type, who can add and who can bring quotes up, the wait, the other names, and what it says. Changing and
  * deleting happen here only, never from chat. The list follows `quotes.state` in every window; the settings save as
- * they change, the words when typing stops (lesson 48: two quick changes build on each other).
+ * they change, the words when their box is left (lesson 48: two quick changes build on each other).
  *
  * "Or anyone with" under Who can add quotes picks the streamer's own roles (Viewers, S-46): they widen who can add.
  * Each Twitch channel has its own quote book (lesson 41); with nobody signed in, a note says whose book it is.
@@ -242,219 +242,230 @@ export function QuotesScreen({ connection }: { connection: ConnectionState | nul
           <Switch label="Quote commands on" words on={s.on} disabled={offline} onChange={(on) => change({ on })} />
         </>,
       )}
-      {whose && (
-        <Banner
-          tone="info"
-          icon="tv"
-          className="qt-whose"
-          title={whose.title}
-          text={whose.text}
-          asWritten
-          actions={
-            <a className="btn sm" href="#twitch">
-              Sign in
-            </a>
-          }
-        />
-      )}
-      {banner && (
-        <Banner
-          tone="info"
-          icon="package"
-          className="qt-banner"
-          title={banner.title}
-          text={banner.text}
-          asWritten
-          actions={
-            <a className="btn sm ghost" href="#import-export/last">
-              What came across
-            </a>
-          }
-        />
-      )}
-
-      {state.count === 0 ? (
-        <div className="card qt-empty">
-          <div className="row">
-            <Icon name="quote" size="lg" />
-            <div className="grow">
-              <b>Your quote book is empty</b>
-              <div className="small muted">Add the first one here, or let chat add them with !quote add.</div>
-            </div>
-          </div>
-          <div className="row qt-empty-actions">
-            <a className="btn sm" href="#import-export/firebot/quotes">
-              Bring them from Firebot
-            </a>
-            <Button label="Add one" size="sm" variant="primary" disabled={offline} onClick={() => setAdding(true)} />
-          </div>
-        </div>
-      ) : (
-        <div className="qt-list">
-          <div className="row qt-tools long-bar" ref={bar}>
-            <div className="search qt-search">
-              <Icon name="search" size="sm" />
-              <input
-                className="input"
-                type="search"
-                placeholder="Find words, a name or a game"
-                aria-label="Find words, a name or a game"
-                maxLength={QUOTES_LIMITS.find}
-                value={find}
-                onChange={(e) => setFind(e.currentTarget.value)}
-              />
-            </div>
-            <span className="small muted">{countLine(state)}</span>
-            <span className="spacer" />
-            <select className="select qt-order" aria-label="Order" value={order} onChange={(e) => setOrder(e.currentTarget.value as QuotesOrder)}>
-              {QUOTES_ORDERS.map((o) => (
-                <option key={o} value={o}>
-                  {ORDER_LABELS[o]}
-                </option>
-              ))}
-            </select>
-          </div>
-          {list && quotes.length === 0 ? (
-            <p className="muted qt-none">{`No quote has "${find.trim()}" in its words, name or game.`}</p>
-          ) : (
-            <div className="panel qt-wrap long-wrap">
-              <table className="table qt-table long-head">
-                <thead>
-                  <tr>
-                    <th className="qt-c-no">No.</th>
-                    <th>The words</th>
-                    <th className="qt-c-by">Who said it</th>
-                    <th className="qt-c-game qt-by2">Game</th>
-                    <th className="qt-c-date">Date</th>
-                    <th className="qt-c-added qt-by2">Added by</th>
-                    <th className="qt-c-more">
-                      <span className="sr-only">More</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {quotes.map((q) =>
-                    editing === q.id ? (
-                      <EditRow
-                        key={q.id}
-                        quote={q}
-                        onDone={() => {
-                          setEditing(null);
-                          focusMore(q.id);
-                        }}
-                      />
-                    ) : (
-                      <tr
-                        key={q.id}
-                        className="qt-row"
-                        tabIndex={-1}
-                        title="Double-click to change it"
-                        onDoubleClick={(event) => !(event.target as Element).closest("button, a, input, select") && setEditing(q.id)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter" && event.target === event.currentTarget) {
-                            event.preventDefault();
-                            setEditing(q.id);
-                          }
-                        }}
-                      >
-                        <td className="qt-no">{q.id}</td>
-                        <td className="qt-w">
-                          <span>{quotedWords(q.text)}</span>
-                        </td>
-                        <td>
-                          {q.by}
-                          <span className="qt-sub2">{subLine(q)}</span>
-                        </td>
-                        <td className="qt-by2">{q.game}</td>
-                        <td>{quoteDate(q.at)}</td>
-                        <td className="qt-by2">{q.addedBy}</td>
-                        <td>
-                          <MenuButton
-                            label={`More about quote ${q.id}`}
-                            align="right"
-                            trigger={
-                              <button type="button" className="btn ghost icon sm" aria-label={`More about quote ${q.id}`} title="More" data-quote-more={q.id}>
-                                <Icon name="more" size="sm" />
-                              </button>
-                            }
-                            items={() => [
-                              { label: "Change it", icon: "edit", onSelect: () => setEditing(q.id) },
-                              {
-                                label: "Copy the words",
-                                icon: "copy",
-                                onSelect: () =>
-                                  void copyText(q.text).then((copied) =>
-                                    toaster.show(
-                                      copied ? { kind: "done", title: `Copied the words of quote ${q.id}` } : { kind: "problem", title: "Not copied" },
-                                    ),
-                                  ),
-                              },
-                              { label: "Delete", icon: "trash", danger: true, onSelect: () => void remove(q) },
-                            ]}
-                          />
-                        </td>
-                      </tr>
-                    ),
-                  )}
-                </tbody>
-              </table>
-            </div>
+      <div className="page-beside">
+        <div className="page-list">
+          {whose && (
+            <Banner
+              tone="info"
+              icon="tv"
+              className="qt-whose"
+              title={whose.title}
+              text={whose.text}
+              asWritten
+              actions={
+                <a className="btn sm" href="#twitch">
+                  Sign in
+                </a>
+              }
+            />
           )}
-          {list && quotes.length > 0 && (
-            <div className="row long-more">
-              {found > quotes.length && <Button label={`Show ${Math.min(PAGE_ROWS, found - quotes.length)} more`} size="sm" onClick={paged.more} />}
-              <span className="small muted">{shownLine(quotes.length, found, state)}</span>
-            </div>
+          {banner && (
+            <Banner
+              tone="info"
+              icon="package"
+              className="qt-banner"
+              title={banner.title}
+              text={banner.text}
+              asWritten
+              actions={
+                <a className="btn sm ghost" href="#import-export/last">
+                  What came across
+                </a>
+              }
+            />
           )}
-        </div>
-      )}
 
-      <InChat state={state} />
-      <div className="card setting-list qt-settings">
-        <SettingRow
-          title="Who can add quotes"
-          text="Each choice includes the ones to its right. You can always add."
-          control={
-            <div className="qt-who">
-              <Segmented
-                label="Who can add quotes"
-                value={LEVELS.findIndex((c) => c.value === s.addBy)}
-                options={LEVELS.map((c) => ({ label: c.label }))}
-                onChange={(i) => {
-                  const level = LEVELS[i]?.value as QuoteSettings["addBy"] | undefined;
-                  if (level && level !== s.addBy) change({ addBy: level });
-                }}
-              />
-              {/* As S-13's: roles widen the buttons, and are kept, unused, while Everyone is chosen. */}
-              {s.addBy === "everyone" ? (
-                <div className="own-roles">
-                  <span className="own-roles-label own-roles-note small">Everyone can add, so roles add nothing.</span>
+          {state.count === 0 ? (
+            <div className="card qt-empty">
+              <div className="row">
+                <Icon name="quote" size="lg" />
+                <div className="grow">
+                  <b>Your quote book is empty</b>
+                  <div className="small muted">Add the first one here, or let chat add them with !quote add.</div>
                 </div>
+              </div>
+              <div className="row qt-empty-actions">
+                <a className="btn sm" href="#import-export/firebot/quotes">
+                  Bring them from Firebot
+                </a>
+                <Button label="Add one" size="sm" variant="primary" disabled={offline} onClick={() => setAdding(true)} />
+              </div>
+            </div>
+          ) : (
+            <div className="qt-list">
+              <div className="row qt-tools long-bar" ref={bar}>
+                <div className="search qt-search">
+                  <Icon name="search" size="sm" />
+                  <input
+                    className="input"
+                    type="search"
+                    placeholder="Find words, a name or a game"
+                    aria-label="Find words, a name or a game"
+                    maxLength={QUOTES_LIMITS.find}
+                    value={find}
+                    onChange={(e) => setFind(e.currentTarget.value)}
+                  />
+                </div>
+                <span className="small muted">{countLine(state)}</span>
+                <span className="spacer" />
+                <select className="select qt-order" aria-label="Order" value={order} onChange={(e) => setOrder(e.currentTarget.value as QuotesOrder)}>
+                  {QUOTES_ORDERS.map((o) => (
+                    <option key={o} value={o}>
+                      {ORDER_LABELS[o]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {list && quotes.length === 0 ? (
+                <p className="muted qt-none">{`No quote has "${find.trim()}" in its words, name or game.`}</p>
               ) : (
-                <OwnRolesPicker picked={s.addRoles} what="Who can add quotes" disabled={offline} onChange={(addRoles) => change({ addRoles })} />
+                <div className="panel qt-wrap long-wrap">
+                  <table className="table qt-table long-head">
+                    <thead>
+                      <tr>
+                        <th className="qt-c-no">No.</th>
+                        <th>The words</th>
+                        <th className="qt-c-by">Who said it</th>
+                        <th className="qt-c-game qt-by2">Game</th>
+                        <th className="qt-c-date">Date</th>
+                        <th className="qt-c-added qt-by2">Added by</th>
+                        <th className="qt-c-more">
+                          <span className="sr-only">More</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {quotes.map((q) =>
+                        editing === q.id ? (
+                          <EditRow
+                            key={q.id}
+                            quote={q}
+                            onDone={() => {
+                              setEditing(null);
+                              focusMore(q.id);
+                            }}
+                          />
+                        ) : (
+                          <tr
+                            key={q.id}
+                            className="qt-row"
+                            tabIndex={-1}
+                            title="Double-click to change it"
+                            onDoubleClick={(event) => !(event.target as Element).closest("button, a, input, select") && setEditing(q.id)}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter" && event.target === event.currentTarget) {
+                                event.preventDefault();
+                                setEditing(q.id);
+                              }
+                            }}
+                          >
+                            <td className="qt-no">{q.id}</td>
+                            <td className="qt-w">
+                              <span>{quotedWords(q.text)}</span>
+                            </td>
+                            <td>
+                              {q.by}
+                              <span className="qt-sub2">{subLine(q)}</span>
+                            </td>
+                            <td className="qt-by2">{q.game}</td>
+                            <td>{quoteDate(q.at)}</td>
+                            <td className="qt-by2">{q.addedBy}</td>
+                            <td>
+                              <MenuButton
+                                label={`More about quote ${q.id}`}
+                                align="right"
+                                trigger={
+                                  <button
+                                    type="button"
+                                    className="btn ghost icon sm"
+                                    aria-label={`More about quote ${q.id}`}
+                                    title="More"
+                                    data-quote-more={q.id}
+                                  >
+                                    <Icon name="more" size="sm" />
+                                  </button>
+                                }
+                                items={() => [
+                                  { label: "Change it", icon: "edit", onSelect: () => setEditing(q.id) },
+                                  {
+                                    label: "Copy the words",
+                                    icon: "copy",
+                                    onSelect: () =>
+                                      void copyText(q.text).then((copied) =>
+                                        toaster.show(
+                                          copied ? { kind: "done", title: `Copied the words of quote ${q.id}` } : { kind: "problem", title: "Not copied" },
+                                        ),
+                                      ),
+                                  },
+                                  { label: "Delete", icon: "trash", danger: true, onSelect: () => void remove(q) },
+                                ]}
+                              />
+                            </td>
+                          </tr>
+                        ),
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {list && quotes.length > 0 && (
+                <div className="row long-more">
+                  {found > quotes.length && <Button label={`Show ${Math.min(PAGE_ROWS, found - quotes.length)} more`} size="sm" onClick={paged.more} />}
+                  <span className="small muted">{shownLine(quotes.length, found, state)}</span>
+                </div>
               )}
             </div>
-          }
-        />
-        <SettingRow
-          title="Who can bring quotes up"
-          text="!quote, !quote 17, !quote castle and !quote last"
-          control={
-            <Segmented
-              label="Who can bring quotes up"
-              value={LEVELS.findIndex((c) => c.value === s.askBy)}
-              options={LEVELS.map((c) => ({ label: c.label }))}
-              onChange={(i) => {
-                const level = LEVELS[i]?.value as QuoteSettings["askBy"] | undefined;
-                if (level && level !== s.askBy) change({ askBy: level });
-              }}
+          )}
+        </div>
+        <div className="qt-side">
+          <InChat state={state} />
+          <div className="card setting-list qt-settings">
+            <SettingRow
+              title="Who can add quotes"
+              text="Each choice includes the ones to its right. You can always add."
+              control={
+                <div className="qt-who">
+                  <Segmented
+                    label="Who can add quotes"
+                    value={LEVELS.findIndex((c) => c.value === s.addBy)}
+                    options={LEVELS.map((c) => ({ label: c.label }))}
+                    onChange={(i) => {
+                      const level = LEVELS[i]?.value as QuoteSettings["addBy"] | undefined;
+                      if (level && level !== s.addBy) change({ addBy: level });
+                    }}
+                  />
+                  {/* As S-13's: roles widen the buttons, and are kept, unused, while Everyone is chosen. */}
+                  {s.addBy === "everyone" ? (
+                    <div className="own-roles">
+                      <span className="own-roles-label own-roles-note small">Everyone can add, so roles add nothing.</span>
+                    </div>
+                  ) : (
+                    <OwnRolesPicker picked={s.addRoles} what="Who can add quotes" disabled={offline} onChange={(addRoles) => change({ addRoles })} />
+                  )}
+                </div>
+              }
             />
-          }
-        />
-        <WaitSetting value={s.waitSeconds} disabled={offline} save={(waitSeconds) => saveSettings({ waitSeconds })} />
-        <AliasSetting aliases={s.aliases} disabled={offline} save={(aliases) => saveSettings({ aliases })} />
+            <SettingRow
+              title="Who can bring quotes up"
+              text="!quote, !quote 17, !quote castle and !quote last"
+              control={
+                <Segmented
+                  label="Who can bring quotes up"
+                  value={LEVELS.findIndex((c) => c.value === s.askBy)}
+                  options={LEVELS.map((c) => ({ label: c.label }))}
+                  onChange={(i) => {
+                    const level = LEVELS[i]?.value as QuoteSettings["askBy"] | undefined;
+                    if (level && level !== s.askBy) change({ askBy: level });
+                  }}
+                />
+              }
+            />
+            <WaitSetting value={s.waitSeconds} disabled={offline} save={(waitSeconds) => saveSettings({ waitSeconds })} />
+            <AliasSetting aliases={s.aliases} disabled={offline} save={(aliases) => saveSettings({ aliases })} />
+          </div>
+          <Replies replies={s.replies} disabled={offline} save={(replies) => saveSettings({ replies: { ...s.replies, ...replies } })} />
+        </div>
       </div>
-      <Replies replies={s.replies} disabled={offline} save={(replies) => saveSettings({ replies: { ...s.replies, ...replies } })} />
 
       {adding && <AddDialog state={state} onClose={() => setAdding(false)} />}
       {confirmDialog}
@@ -522,7 +533,7 @@ function InChat({ state }: { state: QuotesState }): ReactElement {
   );
 }
 
-/** "Wait between quotes": seconds, saved when typing stops, on Enter and when focus leaves. */
+/** "Wait between quotes": seconds, saved on Enter and when its box is left. */
 function WaitSetting({ value, disabled, save }: { value: number; disabled: boolean; save: (n: number) => Promise<string | null> }): ReactElement {
   const ids = useId();
   const box = useSavedText(

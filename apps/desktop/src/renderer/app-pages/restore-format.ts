@@ -16,8 +16,10 @@ import { inObsLine, sourceProblems } from "../overlays/layout-obs-format.js";
 import { ownScenes, sourceNameIn, type GroupLayoutsState } from "../overlays/layouts-format.js";
 import { dayMonthWords, weekdayDayMonthWords } from "../language.js";
 
+/** X-14 in the Studio: an automatic backup, opened from Backups and moving. */
+export const RESTORE_HASH = "#import-export/backups";
 /** X-21 in the Studio: opened from X-14's "Restore a whole backup". */
-export const WHOLE_RESTORE_HASH = "#general/restore-whole";
+export const WHOLE_RESTORE_HASH = "#import-export/restore-whole";
 /** W-28 in the setup wizard: opened from W-01's main choice and W-19's card. */
 export const SETUP_RESTORE_HASH = "#setup/restore";
 
@@ -166,15 +168,15 @@ export function restoredWords(restore: Pick<NonNullable<BackupAfterRestore["rest
  */
 export function lookPlace(line: string): { route: string; label: string; icon: IconName } | null {
   if (/^\d+ steps? that run/.test(line)) return { route: "#automation", label: "Show them", icon: "eye" };
-  // Its rule is in a profile that isn't in use: General's Profiles switches to it first.
-  if (/^Type the key .+ in the profile ".*"\. A backup/.test(line)) return { route: "#general", label: "Open", icon: "layers" };
+  // Its rule is in a profile that isn't in use: Profiles switches to it first.
+  if (/^Type the key .+ in the profile ".*"\. A backup/.test(line)) return { route: "#import-export", label: "Open", icon: "layers" };
   if (/^Type the key .+ again in the running order /.test(line)) return { route: "#running-order", label: "Open", icon: "list" };
   if (/^Type the key |^\d+ more with a web request/.test(line)) return { route: "#automation", label: "Open", icon: "zap" };
   if (/^Your own HTML for/.test(line)) return { route: "#overlay-themes", label: "Look", icon: "palette" };
   if (/^AI assistants/.test(line)) return { route: "#assistants", label: "Open", icon: "sparkle" };
   if (/^Decks and remote controls/.test(line)) return { route: "#decks", label: "Open", icon: "grid" };
-  if (/music folders? (isn't|aren't) on this computer/.test(line)) return { route: "#music/folders", label: "Find it", icon: "music" };
-  if (/^\d+ music folders? (is|are) on (another computer|a network)/.test(line)) return { route: "#music/folders", label: "Look", icon: "music" };
+  if (/music folders? (isn't|aren't) on this computer/.test(line)) return { route: "#music/sources", label: "Find it", icon: "music" };
+  if (/^\d+ music folders? (is|are) on (another computer|a network)/.test(line)) return { route: "#music/sources", label: "Look", icon: "music" };
   return null;
 }
 

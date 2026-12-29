@@ -1,7 +1,7 @@
 /**
  * Choose a look (mock-up W-08): the built-in themes for one kind of game at a time, drawn as S-O01 draws them, with the accent and
- * font set for each. Continue uses the one picked, as "Use this theme" does (`overlayTheme.use`), which also
- * moves alerts on a built-in set to the theme's own set: so skipping W-09 leaves them matching. A theme of
+ * font set for each. Continue uses the one picked, as "Use on stream" does (`overlayTheme.use`); its alerts
+ * come with it (decision 92), and W-09 shows them. A theme of
  * the streamer's own that is in use is shown first, and stays unless another is picked; so is the theme an
  * import from V1 made, ticked until this step is done (UX-053).
  */
@@ -51,7 +51,7 @@ export function ThemeStep({ connection, setup, back, done, skip }: SetupStepProp
 
   const go = (): void =>
     void save.run(async () => {
-      // Pressed as in S-O01: the theme already in use is not used again, and changes no alerts.
+      // Pressed as in S-O01: the theme already in use is not used again.
       if (theme !== null && theme !== inUse) {
         try {
           await bridge.request("overlayTheme.use", { theme });
@@ -92,7 +92,7 @@ export function ThemeStep({ connection, setup, back, done, skip }: SetupStepProp
           <ThemeCard
             key={t.id}
             name={t.name}
-            line={t.id === fromV1?.id ? ownThemeLine(t).replace(/^Yours/, "Yours, from V1") : ownThemeLine(t)}
+            line={t.id === fromV1?.id ? `From V1. ${ownThemeLine(t)}` : ownThemeLine(t)}
             look={ownLook(t)}
             chip={t.id === fromV1?.id ? made?.chip : undefined}
             on={theme === t.id}
@@ -112,10 +112,10 @@ export function ThemeStep({ connection, setup, back, done, skip }: SetupStepProp
       </div>
       <p className="small dim">
         {fromV1 && theme === fromV1.id
-          ? `${fromV1.name} plays your alerts in its own set, so the next step, Choose your alerts, is ticked for it too.`
+          ? `${fromV1.name} has your alerts from V1, each with the closest of ShowSteward's animations and sounds.`
           : mine && theme === mine.id
             ? `${themeNameOf(mine.id, own ?? []) ?? "Your theme"} is yours, and stays in use unless you pick another.`
-            : `${unseen ? `${unseen} is the one picked. ` : ""}Each theme comes with a matching set of alerts, which you choose next.`}
+            : `${unseen ? `${unseen} is the one picked. ` : ""}Each theme comes with its own alerts, which you see next.`}
       </p>
       <AwayNote connection={connection} />
     </SetupFrame>

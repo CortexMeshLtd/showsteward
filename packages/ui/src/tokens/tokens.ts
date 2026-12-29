@@ -67,16 +67,9 @@ export const SIZE_TOKENS = [
   "--pad",
   "--gap",
 ] as const;
-export type SizeToken = (typeof SIZE_TOKENS)[number];
 
 export const MOTION_TOKENS = ["--dur-fast", "--dur", "--dur-slow", "--ease"] as const;
 export const LAYER_TOKENS = ["--z-tooltip", "--z-popover", "--z-drawer", "--z-dialog", "--z-toast"] as const;
-
-export type Token = ColorToken | TintToken | SizeToken | (typeof MOTION_TOKENS)[number] | (typeof LAYER_TOKENS)[number];
-
-export function setDensity(el: HTMLElement, density: Density): void {
-  el.dataset.density = density;
-}
 
 /**
  * Pairs whose contrast matters, checked in both themes against WCAG 2.2 AA:

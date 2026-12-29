@@ -1,6 +1,6 @@
 /**
  * The card of every alert (O-01 to O-04, O-09): a small line with its icon, the name, and what they wrote. The Catch-up has
- * columns of numbers where the name is. The animation moves it, brings it in and takes it out (animation/theme-card.ts);
+ * columns of numbers where the name is. The animation moves it, brings it in and takes it out (animation/html-page.ts);
  * what is here comes in on it.
  */
 import { css, html } from "../theme-html.js";

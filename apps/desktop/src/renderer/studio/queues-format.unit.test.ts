@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { QUEUE_LIMITS, type QueueLaneState } from "@showsteward/protocol";
 import { gapSpoken, gapText, laneNow, laneNowSpoken, waitChoices, waitingMoreText, waitingThatFit, waitLabel } from "./queues-format.js";
-import { foldsSidebar, STUDIO_SIDEBAR, studioRouteOf, studioTitle } from "./studio-routes.js";
+import { addressNow, pageWidthOf, STUDIO_SIDEBAR, studioRouteOf, studioTitle, TAKING_TURNS } from "./studio-routes.js";
 
 const item = (label: string, test = false) => ({
   jobId: label,
@@ -124,22 +124,31 @@ describe("S-18 Right now: chips on one line (UX-061)", () => {
   });
 });
 
-describe("the theme editor in the Studio (S-O75)", () => {
-  it("is a page of Overlay themes with the sidebar folded, whatever is open in it, and says in the title bar what it is", () => {
+describe("inside a theme in the Studio (S-O06, S-O84)", () => {
+  it("is a page of Themes, whatever is open in it, and says in the title bar what it is", () => {
     const names = { alertLabel: () => undefined, commandName: () => undefined };
-    for (const at of ["", "/goal/html", "/goal/widget/w1/html", "/alert/cheer/2/versions", "/tags", "/files"]) {
+    for (const at of ["", "/goal", "/tags", "/alerts", "/files", "/goal/html", "/goal/widget/w1/html", "/alert/cheer/2/versions"]) {
       const route = `#overlay-themes/own-mine${at}`;
-      expect([studioRouteOf(route), foldsSidebar(route), studioTitle(route, names)], at).toEqual(["overlay-themes", true, "Studio · Theme editor"]);
+      expect([studioRouteOf(route), studioTitle(route, names)], at).toEqual(["overlay-themes", "Studio · Theme"]);
     }
-    expect(foldsSidebar("#overlay-themes")).toBe(false);
   });
 });
 
 describe("S-18 in the Studio", () => {
-  it("opens at #queues from the sidebar's Queues, and names itself in the title bar", () => {
-    expect(studioRouteOf("#queues")).toBe("queues");
-    expect(studioTitle("#queues", { alertLabel: () => undefined, commandName: () => undefined })).toBe("Studio · Queues");
-    const entry = STUDIO_SIDEBAR.flatMap((g) => g.entries).find((e) => e.label === "Queues");
-    expect(entry?.route).toBe("queues");
+  it("is the second tab of Alerts, and where it was until decision 99 opens it", () => {
+    const names = { alertLabel: () => undefined, commandName: () => undefined };
+    expect(addressNow("#queues")).toBe(TAKING_TURNS);
+    expect(addressNow("#queues/anything")).toBe(TAKING_TURNS);
+    for (const hash of ["#queues", TAKING_TURNS]) {
+      expect([studioRouteOf(hash), studioTitle(hash, names), pageWidthOf(hash)], hash).toEqual(["alerts", "Studio · Alerts · Taking turns", "settings"]);
+    }
+    // An alert's own pages are as they were.
+    expect([addressNow("#alerts/alert-cheer"), pageWidthOf("#alerts/alert-cheer"), pageWidthOf("#alerts")]).toEqual([
+      "#alerts/alert-cheer",
+      "full",
+      "settings",
+    ]);
+    expect(studioTitle("#alerts/alert-cheer/variations", names)).toBe("Studio · Alerts · Sizes");
+    expect(STUDIO_SIDEBAR.flatMap((g) => g.entries).map((e) => e.label)).not.toContain("Queues");
   });
 });

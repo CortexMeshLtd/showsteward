@@ -1,4 +1,6 @@
 /** What takes the whole stage: the wheel, the emote everybody sends, and the end credits. */
+import { EMOTES, EMOTES_CSS } from "../floating-emotes.js";
+import { WHEEL_CSS, WHEEL_FACE } from "../turning-wheel.js";
 import { css, html, type ThemeHtml } from "../theme-html.js";
 import { BLOTS } from "./blots.js";
 import { box, inkOn, OUTLINED, PILL, WORDS } from "./parts.js";
@@ -10,7 +12,7 @@ export const WHEEL: ThemeHtml = {
     <svg class="behind" viewBox="0 0 400 400" aria-hidden="true"><path d="${BLOTS.stage}"></path></svg>
     <svg class="behind over" viewBox="0 0 400 400" aria-hidden="true"><path d="${BLOTS.stage}"></path></svg>
     <i class="rim"></i>
-    <slot name="wheel"></slot>
+    ${WHEEL_FACE}
     <svg class="falling" viewBox="0 0 48 70" aria-hidden="true"><path class="edge" d="M24 70C16 54 0 42 0 24a24 24 0 0 1 48 0c0 18-16 30-24 46z"></path><path class="drop" d="M24 58C18 46 6 38 6 24a18 18 0 0 1 36 0c0 14-12 22-18 34z"></path><path class="shine" d="M13 22c1-6 5-9 10-9" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"></path></svg>
     <i class="hub"></i>
   </div>
@@ -20,7 +22,7 @@ export const WHEEL: ThemeHtml = {
     <div class="result hd outlined">{result}</div>
   </div>
 </div>`,
-  css: css`${box("center")}${WORDS}${OUTLINED}
+  css: css`${WHEEL_CSS}${box("center")}${WORDS}${OUTLINED}
 .stage {
   --round: oklch(from var(--ss-fill-top) min(l, 0.26) c h);
   --wheel-first: var(--paint);
@@ -87,7 +89,7 @@ export const WHEEL: ThemeHtml = {
   border-radius: 50%;
 }
 
-::slotted(*) {
+.wheel {
   border: 0.5em solid #fff;
 }
 
@@ -200,18 +202,20 @@ export const WHEEL: ThemeHtml = {
 
 const DROPS = [15, 49, 88, 121, 160, 198, 233, 270, 305, 338];
 /** Several people send the same emote at once: it is thrown on in two paints, and drops of them fly off. */
-export const EMOTE_COMBO: ThemeHtml = {
-  html: html`<div class="burst">
-  <div class="drops">${DROPS.map((turn, i) => `<i style="--turn: ${turn}deg; --far: ${290 + (i % 3) * 45}px; --big: ${16 + ((i * 7) % 4) * 7}px"></i>`).join("")}</div>
-  <svg class="blot under" viewBox="0 0 400 400" aria-hidden="true"><path d="${BLOTS.stage}"></path></svg>
-  <svg class="blot" viewBox="0 0 400 400" aria-hidden="true"><path d="${BLOTS.stage}"></path></svg>
-  <div class="big"><slot name="emote"></slot></div>
-  <div class="card pill">
-    <div class="tab"><span class="one">{name}</span><b class="times hd">{times}</b></div>
-    <div class="people">{people}</div>
+export const EMOTE_WALL: ThemeHtml = {
+  html: html`${EMOTES}<div class="combo" each="combo">
+  <div class="burst">
+    <div class="drops">${DROPS.map((turn, i) => `<i style="--turn: ${turn}deg; --far: ${290 + (i % 3) * 45}px; --big: ${16 + ((i * 7) % 4) * 7}px"></i>`).join("")}</div>
+    <svg class="blot under" viewBox="0 0 400 400" aria-hidden="true"><path d="${BLOTS.stage}"></path></svg>
+    <svg class="blot" viewBox="0 0 400 400" aria-hidden="true"><path d="${BLOTS.stage}"></path></svg>
+    <div class="big">{emote}</div>
+    <div class="card pill">
+      <div class="tab"><span class="one">{name}</span><b class="times hd">{times}</b></div>
+      <div class="people">{people}</div>
+    </div>
   </div>
 </div>`,
-  css: css`${box("center")}${PILL}${WORDS}
+  css: css`${EMOTES_CSS}${box("center")}${PILL}${WORDS}
 .burst {
   position: absolute;
   inset: 0;
@@ -280,7 +284,7 @@ export const EMOTE_COMBO: ThemeHtml = {
 }
 
 .big {
-  --ss-ewall-size: 230px;
+  --big: 230px;
   --tile: var(--third);
   font-family: var(--ss-font);
   transform: translate(-50%, -50%);
@@ -294,8 +298,7 @@ export const EMOTE_COMBO: ThemeHtml = {
   }
 }
 
-::slotted(*) {
-  display: block;
+.big .ss-picture {
   animation: beat 0.6s ease-in-out infinite alternate;
 }
 

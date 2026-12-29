@@ -137,10 +137,8 @@ export type BuiltinCommandId = z.output<typeof builtinCommandIdSchema>;
 
 /** S-29 "Who can change it" for !title, !game and !marker, and who can use !permit: the streamer always can. */
 export const BUILTIN_CHANGE_LEVELS = ["vips", "moderators", "broadcaster"] as const;
-export type BuiltinChangeLevel = (typeof BUILTIN_CHANGE_LEVELS)[number];
 /** S-29 "Who can ask for it", and !clip, !song and !schedule's "Who can use it": each choice includes the ones to its right. */
 export const BUILTIN_USE_LEVELS = ["everyone", "followers", "subscribers", "vips", "moderators"] as const;
-export type BuiltinUseLevel = (typeof BUILTIN_USE_LEVELS)[number];
 
 export const BUILTIN_LIMITS = {
   maxAliases: 10,

@@ -65,11 +65,6 @@ export type HeldCheck =
   /** Not made: dropped with a line ("for something since deleted", "not something that can be prepared"). */
   | { kind: "drop"; words: string };
 
-export interface ModRaidSuggestionInput {
-  by: ModWho;
-  channel: { login: string; id?: string | undefined };
-}
-
 /** The desk, made once by the Core and handed to the link. */
 export interface ModDesk {
   /** Checks the tick (and panicAllowed, and never-for-mods), does it, writes the Activity line. Never throws. */

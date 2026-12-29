@@ -130,6 +130,20 @@ export function permissionRows(state: Pick<TwitchSlotState, "granted" | "missing
   });
 }
 
+/**
+ * The line S-03's list is folded to (decision 99): how many are granted. Those missing are listed over it, so it never
+ * says "all" while there is one.
+ */
+export function permissionsLine(signedIn: boolean, missing: number, rest: number): { title: string; text: string } {
+  if (!signedIn)
+    return {
+      title: `${rest} permissions, asked for once`,
+      text: "Connecting asks Twitch for all of these at once, so you approve one time. There is no developer account or key to set up.",
+    };
+  if (missing === 0) return { title: "All permissions granted", text: "Anything missing always shows here, with a button to allow it." };
+  return { title: `${rest} ${rest === 1 ? "permission" : "permissions"} granted`, text: "What is missing is above." };
+}
+
 /** "Signed in on 2 December." (or with the year when it is not this year). */
 export function signedInWords(at: number | null | undefined, now: number): string | null {
   if (at === null || at === undefined) return null;

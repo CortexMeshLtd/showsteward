@@ -1,14 +1,14 @@
 /**
  * S-43 Raid welcome (Studio, Your show; decision record 58): what Welcome them on a raid's line in Activity
  * (D-46) does. Every change saves at once with the whole settings (`raidWelcome.saveSettings`); typed numbers
- * and the hello save a moment after typing stops. The page follows `raidWelcome.state`.
+ * and the hello save when their box is left. The page follows `raidWelcome.state`.
  *
  * Everything about the clip (its switch, "Their clip", "Clips need a source in OBS") shows only once clips are
  * online (RAID_CLIPS_ONLINE in protocol/src/raid-welcome.ts).
  */
 import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 import { RAID_HELLO_DETAILS, RAID_WELCOME_LIMITS, type RaidWelcomeSettings, type RaidWelcomeState } from "@showsteward/protocol";
-import { Button, Chip, PageHeader, SettingRow, Slider, Switch, useToaster } from "@showsteward/ui";
+import { Button, Chip, PageColumns, PageHeader, SettingRow, Slider, Switch, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
@@ -20,7 +20,7 @@ import { readWhole, sourceChip } from "./raid-welcome-format.js";
 
 type Save = (patch: Partial<RaidWelcomeSettings>) => Promise<string | null>;
 
-export function RaidWelcomeScreen({ connection }: { hash: string; connection: ConnectionState | null }): ReactElement {
+export function RaidWelcomeScreen({ connection }: { connection: ConnectionState | null }): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
   const state = useTopic("raidWelcome.state");
@@ -67,82 +67,84 @@ export function RaidWelcomeScreen({ connection }: { hash: string; connection: Co
   return (
     <section className="rw-page" aria-labelledby="raid-welcome-title">
       {head}
-      <section className="sec" aria-labelledby="rw-does">
-        <h2 id="rw-does">What it does</h2>
-        <div className="card setting-list">
-          <SettingRow
-            toggles
-            title="Shout them out"
-            text="Twitch shows your viewers a Follow button for them"
-            control={(names) => <Switch {...names} on={settings.shoutout} disabled={offline} onChange={(shoutout) => set({ shoutout })} />}
-          />
-          <HelloSetting settings={settings} offline={offline} save={save} set={set} />
-          {offered && (
+      <PageColumns>
+        <section className="sec" aria-labelledby="rw-does">
+          <h2 id="rw-does">What it does</h2>
+          <div className="card setting-list">
             <SettingRow
               toggles
-              title="Play one of their clips"
-              text="The most watched from the last 30 days, or of all time if there are none"
-              control={(names) => <Switch {...names} on={settings.clip} disabled={offline} onChange={(clip) => set({ clip })} />}
+              title="Shout them out"
+              text="Twitch shows your viewers a Follow button for them"
+              control={(names) => <Switch {...names} on={settings.shoutout} disabled={offline} onChange={(shoutout) => set({ shoutout })} />}
             />
-          )}
-          <SettingRow
-            title="Let everyone chat"
-            text="Switches followers-only and subs-only off for a while, then back on"
-            control={(names) => (
-              <>
-                <NumberBox
-                  value={settings.chatMinutes}
-                  range={RAID_WELCOME_LIMITS.chatMinutes}
-                  unit="minutes"
-                  label="Minutes everyone can chat"
-                  offline={offline}
-                  save={(chatMinutes) => save({ chatMinutes })}
-                />
-                <Switch {...names} on={settings.chatOpen} disabled={offline} onChange={(chatOpen) => set({ chatOpen })} />
-              </>
+            <HelloSetting settings={settings} offline={offline} save={save} set={set} />
+            {offered && (
+              <SettingRow
+                toggles
+                title="Play one of their clips"
+                text="The most watched from the last 30 days, or of all time if there are none"
+                control={(names) => <Switch {...names} on={settings.clip} disabled={offline} onChange={(clip) => set({ clip })} />}
+              />
             )}
-          />
-        </div>
-      </section>
+            <SettingRow
+              title="Let everyone chat"
+              text="Switches followers-only and subs-only off for a while, then back on"
+              control={(names) => (
+                <>
+                  <NumberBox
+                    value={settings.chatMinutes}
+                    range={RAID_WELCOME_LIMITS.chatMinutes}
+                    unit="minutes"
+                    label="Minutes everyone can chat"
+                    offline={offline}
+                    save={(chatMinutes) => save({ chatMinutes })}
+                  />
+                  <Switch {...names} on={settings.chatOpen} disabled={offline} onChange={(chatOpen) => set({ chatOpen })} />
+                </>
+              )}
+            />
+          </div>
+        </section>
 
-      {offered && <ClipSection state={state} settings={settings} offline={offline} save={save} />}
+        {offered && <ClipSection state={state} settings={settings} offline={offline} save={save} />}
 
-      <section className="sec" aria-labelledby="rw-when">
-        <h2 id="rw-when">When to offer it</h2>
-        <div className="card setting-list">
-          <SettingRow
-            title="Raids of at least"
-            control={
-              <NumberBox
-                value={settings.minViewers}
-                range={RAID_WELCOME_LIMITS.minViewers}
-                unit="viewers"
-                label="Smallest raid"
-                offline={offline}
-                save={(minViewers) => save({ minViewers })}
-              />
-            }
-          />
-          <SettingRow
-            title="How long the button stays"
-            control={
-              <NumberBox
-                value={settings.offerMinutes}
-                range={RAID_WELCOME_LIMITS.offerMinutes}
-                unit="minutes"
-                label="Minutes the button stays"
-                offline={offline}
-                save={(offerMinutes) => save({ offerMinutes })}
-              />
-            }
-          />
-        </div>
-      </section>
-      <p className="small muted rw-also">
-        &quot;Welcome the last raid&quot; is also a <a href="#hotkeys">hotkey</a>, a <a href="#decks">deck button</a> and a{" "}
-        <a href="#automation">rule action</a>. Twitch allows one shoutout every 2 minutes and the same channel once an hour; ShowSteward waits its turn and says
-        so.
-      </p>
+        <section className="sec" aria-labelledby="rw-when">
+          <h2 id="rw-when">When to offer it</h2>
+          <div className="card setting-list">
+            <SettingRow
+              title="Raids of at least"
+              control={
+                <NumberBox
+                  value={settings.minViewers}
+                  range={RAID_WELCOME_LIMITS.minViewers}
+                  unit="viewers"
+                  label="Smallest raid"
+                  offline={offline}
+                  save={(minViewers) => save({ minViewers })}
+                />
+              }
+            />
+            <SettingRow
+              title="How long the button stays"
+              control={
+                <NumberBox
+                  value={settings.offerMinutes}
+                  range={RAID_WELCOME_LIMITS.offerMinutes}
+                  unit="minutes"
+                  label="Minutes the button stays"
+                  offline={offline}
+                  save={(offerMinutes) => save({ offerMinutes })}
+                />
+              }
+            />
+          </div>
+        </section>
+        <p className="small muted rw-also">
+          &quot;Welcome the last raid&quot; is also a <a href="#hotkeys">hotkey</a>, a <a href="#decks">deck button</a> and a{" "}
+          <a href="#automation">rule action</a>. Twitch allows one shoutout every 2 minutes and the same channel once an hour; ShowSteward waits its turn and
+          says so.
+        </p>
+      </PageColumns>
     </section>
   );
 }
@@ -230,7 +232,7 @@ function HelloSetting({
   );
 }
 
-/** A whole number with its unit after it, saved a moment after typing stops. */
+/** A whole number with its unit after it, saved when its box is left. */
 function NumberBox({
   value,
   range,
@@ -323,7 +325,7 @@ function ClipSection({
   return (
     <>
       {source !== "in-obs" && (
-        <div className="card col rw-source" role="group" aria-labelledby="rw-source-title">
+        <div className="card col page-lead rw-source" role="group" aria-labelledby="rw-source-title">
           <b id="rw-source-title">Clips need a source in OBS</b>
           <p className="muted small">{problem ?? 'ShowSteward adds "ShowSteward Clip" to every scene, hidden until a clip plays.'}</p>
           <div className="row">

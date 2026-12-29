@@ -1,6 +1,6 @@
 /**
  * What a widget's page shows of the HTML it has (S-O77; decisions 72 and 76): a test in its live preview, and which of its
- * settings that HTML takes no notice of. How it looks is changed in the theme editor, which uses some of this too.
+ * settings that HTML takes no notice of. How it looks is changed inside its theme, which uses some of this too.
  */
 import { useEffect, useState, type ReactElement } from "react";
 import type { LookSummary, LookType, PlayerWidget } from "@showsteward/protocol";

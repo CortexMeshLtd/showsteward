@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION } from "@showsteward/protocol";
+import { DEMO_ID, OVERLAY_WIDGET_EVENTS as WIDGET_EVENTS, PROTOCOL_VERSION, sampleChatLine } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { takePageKey } from "./page-key.js";
 import { readPageOptions, reloadTarget } from "./page-options.js";
@@ -106,6 +106,35 @@ describe("player", () => {
     expect(player.status().errors).toEqual(["a sound could not play"]);
     timers.advance(40_000); // and the Core is told at the next half-minute report
     expect(socket.sent.at(-1)).toMatchObject({ kind: "status", errors: [] });
+  });
+
+  it("takes away the chat lines a layout's demo made up when the Core that made them is gone, and leaves the viewers' own", () => {
+    const { sockets, player, timers, registry } = setup();
+    const gone: unknown[] = [];
+    registry.register({
+      type: "chat-spy",
+      mount: (ctx) => {
+        ctx.on(WIDGET_EVENTS.chatDelete, (event) => void gone.push((event.payload as { id: string }).id));
+        return {};
+      },
+    });
+    const socket = sockets.last();
+    socket.receive({ ...hello, run: "one" });
+    socket.receive(state({ ...label("a", "x"), type: "chat-spy" }));
+    const line = (id: string) => ({
+      kind: "event",
+      event: { id: `e-${id}`, type: WIDGET_EVENTS.chatMessage, timestamp: 1, source: "overlay", payload: sampleChatLine(0, id) },
+    });
+    for (const id of [`${DEMO_ID}1`, "from-twitch", `${DEMO_ID}2`]) socket.receive(line(id));
+    // The same Core again, after a short loss: its demo is still on.
+    socket.drop();
+    timers.advance(500);
+    sockets.last().receive({ ...hello, run: "one" });
+    expect([player.widgets(), gone]).toEqual([["a"], []]);
+    sockets.last().drop();
+    timers.advance(500);
+    sockets.last().receive({ ...hello, run: "two" });
+    expect(gone).toEqual([`${DEMO_ID}1`, `${DEMO_ID}2`]);
   });
 
   it("keeps saying a widget is missing for as long as it is, and tries it again when the Core starts again (REL-11)", () => {

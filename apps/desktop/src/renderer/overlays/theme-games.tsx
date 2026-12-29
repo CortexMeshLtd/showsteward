@@ -1,6 +1,6 @@
 /**
- * The built-in themes by the kind of game they are made for: the row of kinds above the cards wherever themes, or
- * the alert sets that go with them, are picked from pictures, so that nobody has to look through all of them.
+ * The built-in themes by the kind of game they are made for: the row of kinds above the cards
+ * wherever themes are picked from pictures, so that nobody has to look through all of them.
  */
 import { useState, type ReactElement } from "react";
 import { OVERLAY_THEMES, THEMES_BY_GAME, type OverlayThemeId, type ThemeGame } from "@showsteward/protocol";
@@ -35,15 +35,15 @@ export function ThemeGames({ value, onChange, all = false }: { value: GameShown;
   );
 }
 
-/** The built-in themes in a menu, under the kind of game each is for. */
-export function ThemeOptions(): ReactElement {
+/** The built-in themes in a menu, under the kind of game each is for. `onStream`: the one to say `says` of. */
+export function ThemeOptions({ onStream, says = "on stream" }: { onStream?: string | null; says?: string }): ReactElement {
   return (
     <>
       {THEMES_BY_GAME.map(({ game, name, themes }) => (
         <optgroup key={game} label={name}>
           {themes.map((t) => (
             <option key={t.id} value={t.id}>
-              {t.name}
+              {t.id === onStream ? `${t.name} (${says})` : t.name}
             </option>
           ))}
         </optgroup>

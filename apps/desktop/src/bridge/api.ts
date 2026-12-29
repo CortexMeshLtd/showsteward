@@ -6,7 +6,7 @@
  *
  * Shared by the main process, the preload (types only) and the page (types only).
  */
-import type { AppContract, MethodName, MethodParamsInput, MethodResult, TopicName, TopicPayload } from "@showsteward/protocol";
+import type { AppContract, MethodName, MethodParamsInput, MethodResult, TextPercent, TopicName, TopicPayload } from "@showsteward/protocol";
 import type { AppPagesBridge } from "./app-pages-api.js";
 import type { GameFilesBridge } from "./game-files-api.js";
 import type { LooksBridge } from "./looks-api.js";
@@ -85,11 +85,11 @@ export const BRIDGE_METHODS = [
   "alerts.remove",
   "alerts.saveVariations",
   "alerts.reset",
-  "alerts.useSet",
   "alerts.tryAmount",
   "alerts.preview",
-  // S-A11: an alert plays one of the animations (main or one variation), or its built-in one again.
-  "alerts.useAnimation",
+  // What each alert plays in a theme (decision 92, S-O84): the theme's own, or the streamer's pick there.
+  "themeAlerts.list",
+  "themeAlerts.pick",
   // Chat panel (tasks 2.4 and 2.4a). chat.send always sends from the streamer's own account.
   "chat.getState",
   "chat.getLog",
@@ -434,7 +434,7 @@ export const BRIDGE_METHODS = [
   "builtinCommands.save",
   "builtinCommands.resolveClash",
   "twitchGoals.get",
-  // Media library (S-A03, S-A04, S-A09). assets.import takes a path: send only one the streamer
+  // Media library (S-A03, S-A04). assets.import takes a path: send only one the streamer
   // picked in a file dialog. A refused file and a file still in use are results, not errors.
   "assets.list",
   "assets.get",
@@ -449,24 +449,23 @@ export const BRIDGE_METHODS = [
   "assets.importCancel",
   "assets.importDismiss",
   "assets.importJobs",
-  // The animation library (S-A01). Built-in documents never cross: the window's player builds them.
+  // The animations (S-O85, S-O86). Built-in documents never cross: the window's player builds them.
   "animations.list",
   "animations.get",
   "animations.open",
   "animations.save",
   "animations.duplicate",
   "animations.remove",
-  // S-A01's "..." menu on your own animations, and alert sets of your own (S-A01, S-A15, S-A16).
+  // What its HTML editor keeps between visits (S-O87): a draft, and earlier versions.
+  "animationHistory.get",
+  "animationHistory.keepDraft",
+  "animationHistory.version",
+  // The menu on your own animations, and the folder one is in (decision 92).
   "animations.rename",
-  "animationSets.list",
-  "animationSets.get",
-  "animationSets.create",
-  "animationSets.update",
-  "animationSets.copyBuiltIn",
-  "animationSets.remove",
-  // S-A12 "Send to OBS as a test": plays the Studio's document once on the overlay only, as a test.
+  "animations.move",
+  // "Test in OBS": plays the Studio's document once on the overlay only, as a test.
   "animations.test",
-  // Hides an animation that stays until hidden (S-A02 Lower third), a test or a rule's play.
+  // Hides an animation that stays until hidden, a test or a rule's play.
   "animations.hide",
   // Animation packages (S-A13, S-A14). Not offered: animationPackages.export and .inspect, which take
   // a path; the window process calls them after its own dialogs (window.showsteward.packages).
@@ -481,7 +480,6 @@ export const BRIDGE_METHODS = [
   "assistants.update",
   "assistants.remove",
   "assistants.undo",
-  "assistants.addToClaudeDesktop",
   "assistants.addToApp",
   // "Ask me first": every window shows a question an assistant is waiting on; the first answer counts.
   "assistants.answer",
@@ -553,7 +551,6 @@ export const BRIDGE_METHODS = [
   "widgetLooks.start",
   "widgetLooks.source",
   "widgetLooks.get",
-  "widgetLooks.check",
   "widgetLooks.saveDraft",
   "widgetLooks.dropDraft",
   "widgetLooks.version",
@@ -605,8 +602,10 @@ export const BRIDGE_METHODS = [
   // Decision 90: the layout open in the editor plays in OBS, without sound, while nothing is being streamed.
   "layoutDemo.show",
   "layoutDemo.setOn",
-  // S-O02 the overlay layout editor and S-O04 the whole-overlay preview. Changes arrive on settings.changed
-  // (area "overlay-layout"); the preview's chat test shows sample lines on the overlay only.
+  // Decision 93: and as the page itself draws it.
+  "layoutDemo.drawing",
+  // S-O02 the overlay layout editor. Changes arrive on settings.changed (area "overlay-layout"); its chat test shows
+  // sample lines on the overlay only.
   "overlayLayout.get",
   "overlayLayout.place",
   "overlayLayout.add",
@@ -751,6 +750,7 @@ export const BRIDGE_METHODS = [
   "mixer.choices",
   "mixer.sample",
   "musicLibrary.overview",
+  "musicLibrary.songs",
   "musicLibrary.artists",
   "musicLibrary.artist",
   "musicLibrary.albums",
@@ -1046,6 +1046,7 @@ export const BRIDGE_TOPICS = [
   "lookSuggestions.state",
   // Your own animations or sets changed (any window, an AI assistant, an import): open windows load them again.
   "animations.changed",
+  "themeAlerts.changed",
   // Channel point rewards or their waiting redemptions changed: open windows load them again.
   "rewards.changed",
   // D-21 test mode, whether the channel is live, and X-08's notices (already routed by the preferences).
@@ -1162,7 +1163,7 @@ export const WINDOW_TARGETS = ["dashboard", "studio"] as const;
 export type WindowTarget = (typeof WINDOW_TARGETS)[number];
 
 /**
- * A page's route: its location hash, "#animations" or "#alerts/alert-cheer". Lower-case words only, and
+ * A page's route: its location hash, "#overlay-themes/animations" or "#alerts/alert-cheer". Lower-case words only, and
  * escapes such as %2F, so a music folder's page ("#music/folders/local%2F…") can be opened from Activity.
  */
 export const WINDOW_ROUTE = /^#[a-z0-9](?:[a-z0-9/_-]|%[0-9A-F]{2}){0,95}$/;
@@ -1177,7 +1178,7 @@ export const WINDOW_ROUTE = /^#[a-z0-9](?:[a-z0-9/_-]|%[0-9A-F]{2}){0,95}$/;
  *   image   pictures and moving pictures
  *   video   videos
  *   sound   sounds
- *   font    font files (S-A10 "Add a font…")
+ *   font    font files ("Add a font…")
  *   firebot-setup   a Firebot Setup file (W-20 "Choose file…"; read by settingsImport.read, not added to the library)
  *   firebot-quotes  Firebot's quotes export, a CSV file (W-20)
  *   v1-config       Intermission V1's settings file, when it is not where V1 keeps it (W-21 "Use a different file")
@@ -1243,6 +1244,7 @@ export const BRIDGE_CHANNELS = {
   windowsExtrasChanged: "showsteward:windows-extras-changed",
   windowsSettle: "showsteward:windows-settle",
   windowsSettled: "showsteward:windows-settled",
+  windowsTextSize: "showsteward:windows-text-size",
   filesPick: "showsteward:files-pick",
   filesDropped: "showsteward:files-dropped",
 } as const;
@@ -1313,10 +1315,11 @@ export interface ShowStewardBridge {
      */
     onSettle(listener: (asking: () => void) => Promise<boolean>): () => void;
     /**
-     * S-19 Text size: draws this page at `percent` of its usual size (Chromium's zoom, as Ctrl and + would;
-     * every page of ShowSteward's own address follows the same). A value outside 50 to 300 is ignored.
+     * S-19 Text size: draws this window at `percent` of its usual size (Chromium's zoom, as Ctrl and + would), or,
+     * with "auto", at the size for its width, now and as it is made wider or narrower (window/text-size.ts). A value
+     * outside 50 to 300 is ignored.
      */
-    setTextSize(percent: number): void;
+    setTextSize(percent: TextPercent): void;
   };
   readonly files: {
     /**

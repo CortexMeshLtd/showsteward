@@ -1,9 +1,10 @@
 /**
- * S-M10 Music sources: where the music comes from, with each place's label and note. Folders, Plex, the
- * web player and what another app is playing. No service is refused, and nothing here is about what a
+ * S-M10 Sources (Music, Settings): where the music comes from, with each place's label and note, in three groups: the
+ * folders on this PC, Plex, and the other places. The one page that adds, removes and labels them; the Library only
+ * browses (decision 99). No service is refused, and nothing here is about what a
  * streamer may play (decision 84). "About the labels" opens S-M16.
  */
-import { useEffect, useId, useState, type ReactElement, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import {
   MUSIC_LIMITS,
   STARTER_MUSIC_NAME,
@@ -14,14 +15,22 @@ import {
   type WebPlayerSite,
   type WebPlayerState,
 } from "@showsteward/protocol";
-import { Banner, Button, buttonClass, Icon, Switch, useConfirm, useToaster } from "@showsteward/ui";
+import { Banner, Button, buttonClass, Icon, PageColumns, Progress, Switch, useConfirm, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../../bridge/api.js";
 import { useBridge, useTopic } from "../../bridge.js";
+import { MenuButton } from "../../commands/commands-ui.js";
 import { PathText } from "../../shell/path-text.js";
 import { Popover } from "../../shell/popover.js";
+import { useMusicActions } from "../actions.js";
 import { useAddFolder } from "../add-folder.js";
 import { musicFailure } from "../failure.js";
+import { useMinutes } from "../folders-page.js";
+import { useLabelling } from "../labelling.js";
+import { useAnswer, useKept, useLibrary } from "../library.js";
 import { useMusicLive, type Live } from "../live.js";
+import { countWords, folderHref, folderName, numberWords, sourceWords } from "../music-format.js";
+import { useOpenFolder } from "../open-folder.js";
+import { PartHead } from "../page-parts.js";
 import { usePatchSaver } from "../patch-saver.js";
 import { AddSiteDialog } from "../add-site.js";
 import { RemoveFolderButton, useRemoveFolder } from "../remove-folder.js";
@@ -30,7 +39,7 @@ import { useAboutLabels } from "./about-labels.js";
 import { usePlexSignOut } from "./connect-plex.js";
 import { plexName } from "./plex-format.js";
 import { ConnectionChip } from "./plex-page.js";
-import { MUSIC_ROUTES, MusicHead, NotYet } from "./setup-ui.js";
+import { go, MUSIC_ROUTES, NotYet } from "./setup-ui.js";
 import {
   foldersLook,
   otherNow,
@@ -47,21 +56,27 @@ import { useNotes, type Notes } from "./use-notes.js";
 import { usePlex, type Plex } from "./use-plex.js";
 
 export function SourcesPage({ connection }: { connection: ConnectionState | null }): ReactElement {
+  const places = useId();
   const [about, aboutDialog] = useAboutLabels();
   const live = useMusicLive("music.sources", connection);
   const notes = useNotes(live);
   const plex = usePlex(connection);
   const stale = live.value && !live.connected;
   return (
-    <section className="music-setup stack-lg" data-stale={stale ? "true" : undefined}>
-      <MusicHead crumb="Sources" title="Music sources" text="Where your music comes from, and whether each place plays on your stream.">
+    <section className="music-setup" data-stale={stale ? "true" : undefined}>
+      <PartHead title="Sources" text="Where your music comes from, and whether each place plays on your stream.">
         <Button label="About the labels" icon="info" variant="ghost" onClick={about} />
-      </MusicHead>
-      {live.value ? <FoldersPanel notes={notes} connected={live.connected} about={about} /> : <NotYet what="Your music sources" live={live} />}
-      {live.value?.starter && <StarterPanel starter={live.value.starter} live={live} />}
-      <PlexPanel plex={plex} notes={notes} about={about} />
-      <WebPanel connection={connection} notes={notes} about={about} />
-      <OtherAppsPanel connection={connection} />
+      </PartHead>
+      <PageColumns>
+        {live.value ? <FoldersGroup notes={notes} connected={live.connected} about={about} /> : <NotYet what="Your music sources" live={live} />}
+        <PlexGroup plex={plex} notes={notes} about={about} />
+        <section className="sec music-places" aria-labelledby={places}>
+          <h2 id={places}>Other places</h2>
+          {live.value?.starter && <StarterPanel starter={live.value.starter} live={live} />}
+          <WebPanel connection={connection} notes={notes} about={about} />
+          <OtherAppsPanel connection={connection} />
+        </section>
+      </PageColumns>
       {aboutDialog}
     </section>
   );
@@ -80,12 +95,20 @@ function SourceRow({
   notes,
   disabled,
   about,
+  said,
+  before,
+  under,
   children,
 }: {
   source: MusicSource;
   notes: Notes;
   disabled: boolean;
   about: () => void;
+  /** How the source is, in the row's tooltip: when it was last checked, and what it added today. */
+  said?: string;
+  before?: ReactNode;
+  /** More under its name: how far a scan is. */
+  under?: ReactNode;
   children?: ReactNode;
 }): ReactElement {
   const ids = useId();
@@ -104,9 +127,11 @@ function SourceRow({
             </div>
           )}
           {detail && <div className="s">{detail}</div>}
+          {under}
         </>
       }
-      count={sourceCount(source)}
+      before={before}
+      count={<span title={said}>{sourceCount(source)}</span>}
       label={
         <LabelChoice
           id={`${ids}-label`}
@@ -123,28 +148,40 @@ function SourceRow({
   );
 }
 
+/** How far in a row sits, for the style sheet: one step for each folder it is inside. */
+const stepIn = (level: number): CSSProperties => ({ "--d": level }) as CSSProperties;
+
 /**
- * One row grid for every source in all three cards (UX-092, mock-up music-folders.html `.srcrow`): the
+ * One row grid for every source on the page (UX-092, mock-up music-folders.html `.srcrow`): the
  * name and what is under it, the tracks, the label control and the row's own buttons, so the label
  * controls share one edge down the page. The card's title says Folders, Plex or Web player, so the row
  * does not.
  */
 function SourceGrid({
   data,
+  level = 0,
+  before,
   name,
   count = "",
   label,
   actions,
 }: {
   data?: Record<`data-${string}`, string>;
+  /** How many folders it is inside, so it sits under the one it is in. */
+  level?: number;
+  /** In front of its name: the arrow of a folder. */
+  before?: ReactNode;
   name: ReactNode;
-  count?: string;
+  count?: ReactNode;
   label?: ReactNode;
   actions?: ReactNode;
 }): ReactElement {
   return (
-    <div className="item music-src-row" role="listitem" {...data}>
-      <div className="music-src-name">{name}</div>
+    <div className="item music-src-row" role="listitem" style={stepIn(level)} {...data}>
+      <div className={before ? "music-src-name music-src-folder" : "music-src-name"}>
+        {before}
+        {before ? <div className="grow">{name}</div> : name}
+      </div>
       <span className="small muted num music-src-count">{count}</span>
       <span className="music-src-label">{label}</span>
       <span className="row music-src-acts">{actions}</span>
@@ -154,37 +191,253 @@ function SourceGrid({
 
 // ---------------------------------------------------------------- folders
 
-function FoldersPanel({ notes, connected, about }: { notes: Notes; connected: boolean; about: () => void }): ReactElement {
+/** Folders shown at once inside one that is open; the rest after "Show all". */
+const FOLDERS_PART = 200;
+
+function FoldersGroup({ notes, connected, about }: { notes: Notes; connected: boolean; about: () => void }): ReactElement {
   const id = useId();
   const [addFolder, addDialog] = useAddFolder();
   const [removeFolder, removeDialog] = useRemoveFolder();
+  const scan = useScan();
+  const now = useMinutes();
   const folders = notes.sources?.filter((s) => s.provider === "local") ?? [];
   return (
-    <section className="panel" aria-labelledby={id} id="sources-folders">
-      <div className="panel-head">
-        <Icon name="folder" />
-        <h2 id={id}>Local folders</h2>
+    <section className="sec" aria-labelledby={id} id="sources-folders">
+      <div className="sec-head">
+        <h2 id={id}>Folders on this PC</h2>
         <LookChip look={connected ? foldersLook(folders) : { tone: null, text: "Not known" }} />
         <span className="spacer" />
-        <a className={buttonClass({ variant: "ghost", size: "sm" })} href={MUSIC_ROUTES.folders}>
-          Browse folders
-        </a>
-        <Button label="Add a folder" icon="plus" size="sm" disabled={!connected} onClick={addFolder} />
+        {folders.length > 0 && (
+          <Button
+            label="Scan now"
+            title="Look for new and changed music in every folder"
+            icon="refresh"
+            size="sm"
+            disabled={!connected}
+            onClick={() => scan()}
+          />
+        )}
+        <Button label="Add a folder" icon="plus" size="sm" variant="primary" disabled={!connected} onClick={addFolder} />
       </div>
-      {folders.length > 0 ? (
-        <div className="list" role="list">
-          {folders.map((source) => (
-            <SourceRow key={source.id} source={source} notes={notes} disabled={!connected} about={about}>
-              <RemoveFolderButton source={source} disabled={!connected} onRemove={() => void removeFolder(source)} />
-            </SourceRow>
-          ))}
-        </div>
-      ) : (
-        <p className="panel-body small muted">Add a folder of music from this computer. ShowSteward reads your files and never changes them.</p>
-      )}
+      <div className="panel">
+        {folders.length > 0 ? (
+          <div className="list" role="list">
+            {folders.map((source) => (
+              <FolderRow
+                key={source.id}
+                source={source}
+                notes={notes}
+                now={now}
+                disabled={!connected}
+                about={about}
+                onRemove={() => void removeFolder(source)}
+              />
+            ))}
+          </div>
+        ) : (
+          <p className="panel-body small muted">Add a folder of music from this computer.</p>
+        )}
+      </div>
+      <p className="small muted">
+        ShowSteward watches these folders and adds new music as it appears. It never changes or moves your files.
+        {folders.length > 0 && " A folder's label is for everything inside it, and a folder inside it can have its own: press the arrow to see them."}
+        {folders.some((s) => s.network) &&
+          " A network folder can't say when something changes, so it is checked when the app starts and every 30 minutes. Press Scan now if you've just added music."}
+      </p>
+      <LeftOut />
       {addDialog}
       {removeDialog}
     </section>
+  );
+}
+
+/** The tracks that aren't played: their files have gone, or the streamer excluded them. */
+function LeftOut(): ReactElement | null {
+  const { overview } = useLibrary();
+  const missing = overview?.missing ?? 0;
+  const excluded = overview?.excluded ?? 0;
+  if (missing + excluded === 0) return null;
+  return (
+    <p className="small muted music-left-out">
+      {missing > 0 && <a href="#music/missing">{`${countWords(missing, "track")} can't be found`}</a>}
+      {excluded > 0 && <a href="#music/excluded">{`${countWords(excluded, "track")} excluded`}</a>}
+    </p>
+  );
+}
+
+/** Looking for new music now, in one folder or in all of them. */
+function useScan(): (source?: MusicSource) => void {
+  const bridge = useBridge();
+  const toaster = useToaster();
+  const { attempt } = useMusicActions();
+  return (source) =>
+    void attempt("The scan did not start", async () => {
+      await bridge.request("musicLibrary.scan", source ? { id: source.id } : {});
+      toaster.show({ kind: "done", title: source ? `Scanning ${folderName(source.name)}` : "Checking all folders for changes" });
+    });
+}
+
+/** A watched folder, and the folders inside it once its arrow is pressed. */
+function FolderRow({
+  source,
+  notes,
+  now,
+  disabled,
+  about,
+  onRemove,
+}: {
+  source: MusicSource;
+  notes: Notes;
+  now: number;
+  disabled: boolean;
+  about: () => void;
+  onRemove: () => void;
+}): ReactElement {
+  const bridge = useBridge();
+  const { attempt } = useMusicActions();
+  const [opened, setOpened] = useKept<ReadonlySet<string>>("sources:open", new Set());
+  const { status } = source;
+  const name = folderName(source.name);
+  const toggle: Toggle = { opened, toggle: (id) => setOpened(new Set(opened.has(id) ? [...opened].filter((o) => o !== id) : [...opened, id])) };
+  return (
+    <>
+      <SourceRow
+        source={source}
+        notes={notes}
+        disabled={disabled}
+        about={about}
+        said={sourceWords(source, now)}
+        before={<OpenFolders id={`${source.id}\n`} name={name} {...toggle} />}
+        under={
+          <>
+            {status.state === "scanning" && status.total !== null && (
+              <Progress value={status.total === 0 ? 1 : status.done / status.total} label={`Scanning ${name}`} />
+            )}
+            {source.held && (
+              <Button
+                label="Use this folder"
+                size="sm"
+                variant="primary"
+                disabled={disabled}
+                onClick={() => void attempt("The folder was not opened", () => bridge.request("musicLibrary.useFolder", { id: source.id }))}
+              />
+            )}
+          </>
+        }
+      >
+        <FolderMenu source={source} path="" name={name} disabled={disabled} />
+        <RemoveFolderButton source={source} disabled={disabled} onRemove={onRemove} />
+      </SourceRow>
+      {opened.has(`${source.id}\n`) && <InnerFolders source={source} path="" level={1} disabled={disabled} about={about} {...toggle} />}
+    </>
+  );
+}
+
+interface Toggle {
+  /** The folders that are open, each as its source's id, a new line and its path. */
+  opened: ReadonlySet<string>;
+  toggle: (id: string) => void;
+}
+
+function OpenFolders({ id, name, opened, toggle }: Toggle & { id: string; name: string }): ReactElement {
+  const open = opened.has(id);
+  return (
+    <button
+      type="button"
+      className="mus-arrow hit"
+      aria-expanded={open}
+      aria-label={`Folders inside ${name}`}
+      title="Folders inside it"
+      onClick={() => toggle(id)}
+    >
+      <Icon name={open ? "down" : "right"} size="sm" />
+    </button>
+  );
+}
+
+function FolderMenu({ source, path, name, disabled }: { source: MusicSource; path: string; name: string; disabled: boolean }): ReactElement {
+  const scan = useScan();
+  const [openWords, openFolder] = useOpenFolder();
+  return (
+    <MenuButton
+      trigger={<Button label={`Options for ${name}`} title="Folder options" asWritten icon="more" iconOnly variant="ghost" size="sm" disabled={disabled} />}
+      label={name}
+      items={() => [
+        ...(path ? [] : [{ label: "Scan this folder now", icon: "refresh" as const, onSelect: () => scan(source) }]),
+        { label: openWords, icon: "external", onSelect: () => openFolder(source.id, path) },
+        { label: "Show its music", icon: "music", onSelect: () => go(folderHref(source.id, path)) },
+      ]}
+    />
+  );
+}
+
+/** The folders inside one, each with a label of its own or its folder's. */
+function InnerFolders({
+  source,
+  path,
+  level,
+  disabled,
+  about,
+  ...open
+}: Toggle & { source: MusicSource; path: string; level: number; disabled: boolean; about: () => void }): ReactElement | null {
+  const bridge = useBridge();
+  const ids = useId();
+  const { relabel } = useLabelling();
+  const answer = useAnswer(`folder:${source.id}:${path}`, () => bridge.request("musicLibrary.folder", { source: source.id, path }));
+  const [all, setAll] = useState(false);
+  const folders = answer.value?.folders;
+  const says = (words: ReactNode): ReactElement => (
+    <div className="item small muted music-src-inner" role="listitem" style={stepIn(level)}>
+      {words}
+    </div>
+  );
+  if (!folders)
+    return answer.error
+      ? says(
+          <>
+            <span>This folder could not be read.</span>
+            <Button label="Try again" size="sm" variant="ghost" onClick={answer.reload} />
+          </>,
+        )
+      : null;
+  if (folders.length === 0) return says("There are no folders inside it.");
+  const shown = all ? folders : folders.slice(0, FOLDERS_PART);
+  return (
+    <>
+      {shown.map((folder, i) => {
+        const id = `${source.id}\n${folder.path}`;
+        return (
+          <Fragment key={folder.path}>
+            <SourceGrid
+              data={{ "data-folder": folder.path }}
+              level={level}
+              name={
+                <div className="t truncate" title={folder.name}>
+                  {folder.name}
+                </div>
+              }
+              before={<OpenFolders id={id} name={folder.name} {...open} />}
+              count={countWords(folder.tracks, "track")}
+              label={
+                <LabelChoice
+                  id={`${ids}-${i}`}
+                  name={folder.name}
+                  label={folder.label}
+                  disabled={disabled}
+                  onLabel={(label) => relabel(source, folder.path, label)}
+                  inside={{ own: folder.ownLabel, onFollow: () => relabel(source, folder.path, null) }}
+                  onAbout={about}
+                />
+              }
+              actions={<FolderMenu source={source} path={folder.path} name={folder.name} disabled={disabled} />}
+            />
+            {open.opened.has(id) && <InnerFolders source={source} path={folder.path} level={level + 1} disabled={disabled} about={about} {...open} />}
+          </Fragment>
+        );
+      })}
+      {shown.length < folders.length &&
+        says(<Button label={`Show all ${numberWords(folders.length)} folders`} size="sm" variant="ghost" onClick={() => setAll(true)} />)}
+    </>
   );
 }
 
@@ -211,7 +464,7 @@ function StarterPanel({ starter, live }: { starter: MusicStarter; live: Live<{ s
     <section className="panel" aria-labelledby={id} id="sources-starter">
       <div className="panel-head">
         <Icon name="music" />
-        <h2 id={id}>Starter music</h2>
+        <h3 id={id}>Starter music</h3>
         <LookChip look={!live.connected ? { tone: null, text: "Not known" } : on ? { tone: "good", text: "On" } : { tone: null, text: "Off" }} />
         <span className="small muted truncate music-src-who">{starterWords()}</span>
         <Switch on={on} disabled={!live.connected} label="Starter music" title="Switch the starter music off" onChange={(next) => saver.change({ on: next })} />
@@ -241,7 +494,7 @@ function StarterPanel({ starter, live }: { starter: MusicStarter; live: Live<{ s
 
 // ---------------------------------------------------------------- Plex
 
-function PlexPanel({ plex, notes, about }: { plex: Plex; notes: Notes; about: () => void }): ReactElement {
+function PlexGroup({ plex, notes, about }: { plex: Plex; notes: Notes; about: () => void }): ReactElement {
   const id = useId();
   const [signOut, signOutDialog] = usePlexSignOut(plex);
   const state = plex.live.value;
@@ -250,9 +503,8 @@ function PlexPanel({ plex, notes, about }: { plex: Plex; notes: Notes; about: ()
   const libraries = notes.sources?.filter((s) => s.provider === "plex") ?? [];
   const server = state?.server ?? null;
   return (
-    <section className="panel" aria-labelledby={id} id="sources-plex">
-      <div className="panel-head">
-        <Icon name="disc" />
+    <section className="sec" aria-labelledby={id} id="sources-plex">
+      <div className="sec-head">
         <h2 id={id}>Plex</h2>
         {name && server ? (
           state?.account.status === "needs-sign-in" ? (
@@ -283,19 +535,21 @@ function PlexPanel({ plex, notes, about }: { plex: Plex; notes: Notes; about: ()
         )}
         {name && <Button label="Sign out" size="sm" variant="ghost" disabled={!connected} busy={plex.busy === "sign-out"} onClick={() => void signOut()} />}
       </div>
-      {!state ? (
-        <div className="panel-body">
-          <NotYet what="Plex" live={plex.live} />
-        </div>
-      ) : libraries.length > 0 ? (
-        <div className="list" role="list">
-          {libraries.map((source) => (
-            <SourceRow key={source.id} source={source} notes={notes} disabled={!connected} about={about} />
-          ))}
-        </div>
-      ) : (
-        <p className="panel-body small muted">{name ? "No libraries are included yet." : "Play the music on your Plex server through ShowSteward."}</p>
-      )}
+      <div className="panel">
+        {!state ? (
+          <div className="panel-body">
+            <NotYet what="Plex" live={plex.live} />
+          </div>
+        ) : libraries.length > 0 ? (
+          <div className="list" role="list">
+            {libraries.map((source) => (
+              <SourceRow key={source.id} source={source} notes={notes} disabled={!connected} about={about} />
+            ))}
+          </div>
+        ) : (
+          <p className="panel-body small muted">{name ? "No libraries are included yet." : "Play the music on your Plex server through ShowSteward."}</p>
+        )}
+      </div>
       {signOutDialog}
     </section>
   );
@@ -344,7 +598,7 @@ function WebPanel({ connection, notes, about }: { connection: ConnectionState | 
     <section className="panel" aria-labelledby={id} id="sources-web">
       <div className="panel-head">
         <Icon name="external" />
-        <h2 id={id}>Web player</h2>
+        <h3 id={id}>Web player</h3>
         <LookChip look={!state || !connected ? { tone: null, text: "Not known" } : on ? { tone: "good", text: "On" } : { tone: null, text: "Off" }} />
         {state ? (
           <span className="small muted truncate music-src-who" title={webNow({ ...state, on }) || undefined}>
@@ -528,7 +782,7 @@ function OtherAppsPanel({ connection }: { connection: ConnectionState | null }):
     <section className="panel" aria-labelledby={id} id="sources-other">
       <div className="panel-head">
         <Icon name="monitor" />
-        <h2 id={id}>What another app is playing</h2>
+        <h3 id={id}>What another app is playing</h3>
         <span className="chip info">Windows</span>
         <span className="spacer" />
         <Switch

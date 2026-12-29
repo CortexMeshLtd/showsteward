@@ -217,7 +217,7 @@ export function useAssetsData(bridge: ShowStewardBridge, connection: ConnectionS
 
 /**
  * Adds one file as an import job and waits for its outcome, telling `onJob` how it goes (S-10's
- * "Choose a file…" and S-A02's pictures). It waits on the `assets.imports` topic, not on a request,
+ * "Choose a file…" and a new animation's picture). It waits on the `assets.imports` topic, not on a request,
  * so a long conversion cannot run out of time. The job also shows in S-A04's list.
  */
 export function importAndWait(bridge: ShowStewardBridge, file: PickedFile, onJob?: (job: AssetImportJob) => void): Promise<AssetImportResult> {

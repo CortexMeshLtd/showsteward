@@ -1,76 +1,70 @@
 /**
- * The alert editor, simple view: mock-up S-10 (docs/v2/mockups/studio.html, section "S-10 alert
- * editor"). Crumbs, name and On switch; Animation, Message, Sound, How long it stays, variations
- * and Advanced on the left; Preview (the real player), Play, Test in OBS and the sample viewer on
- * the right; save state, Reset to built-in and Done along the bottom. Changes save by themselves;
- * the Core checks every value and its words are shown as they are.
+ * An alert's own page (S-10, docs/v2/mockups/redesign/studio.js alertPage): what it says, when it plays, its sound, and
+ * Advanced on the left; the alert on a whole stream in the theme on stream on the right, with Play, Test in OBS and the sample
+ * viewer. Changes save by themselves; the Core checks every value and its words are shown as they are.
  *
- * Decision 62 (mock-up docs/v2/audit/mockups/alerts-editor-frame.html): Main line and Second line are
- * text boxes that grow, each with a fit guide worked out from what the preview's card did with the
- * sample's words, and an amber note under the preview names a line the card cut or made too small
- * (UX-062). Amount variations show as one line under the animation (UX-124) and as one "Variations"
- * check in Advanced (UX-065).
+ * How it looks is the theme's (decision 92): "Looks as in Hearth" says what plays, and its Change goes to this alert in the
+ * theme's own Alerts (S-O84), which has the way back here. With HTML of the streamer's own the preview is that, and the fit
+ * guides say where each line goes in it.
  *
- * The Sound row (sound-picker.tsx, shared with the command editor) takes a file from the media
- * library or a new one (the asset picker), and "Listen" plays it in the window. "Edit in Animation
- * Studio" opens the streamer's own animation in the Studio, or copies a built-in and switches the
- * alert to the copy (edit-in-studio.ts). Advanced's "Add a trigger / check / action" and "Open in
- * the rule editor" save what is waiting, then open the alert's rule in the rule editor (S-17).
+ * First line and Second line are text boxes that grow, each with a fit guide worked out from what the preview's card did with
+ * the sample's words, and an amber note under the preview names a line the card cut or made too small (UX-062). Amounts with an
+ * alert of their own are on S-11, one row here (UX-124), and one "Sizes" check in Advanced (UX-065).
  *
- * "How it looks" (S-O77, alert-looks/alert-look-part.tsx, decision 76) says where the card the words sit on comes from, and
- * opens the theme editor on it. An animation with a card has the time line under its preview in place of Play.
- *
- * "Read aloud" (decision record 40, mock-up "S-10-read") sits under Sound, off to start with: it
- * reads after the animation, before the next alert, with "Only for at least N" for alerts with an
- * amount; the preview then shows "Then read:".
+ * "Read the message aloud" (decision record 40, S-10-read) is off to start with: it reads after the animation, before the next
+ * alert, with "Only for at least N" for alerts with an amount; the preview then shows "Then read:". Advanced's "Add a trigger /
+ * check / action" and "Open in the rule editor" save what is waiting, then open the alert's rule in the rule editor (S-17).
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { alertPlays, defaultReadAloudStep, type Alert, type AlertPreview, type AlertReadAloud, type LookSummary, type Rule } from "@showsteward/protocol";
-import { Banner, Button, Chip, EditorFooter, Icon, InsertChips, PageHeader, Segmented, SettingRow, Switch, useToaster } from "@showsteward/ui";
+import { Banner, Button, Chip, Icon, InsertChips, PageHeader, Segmented, SettingRow, Switch, useToaster } from "@showsteward/ui";
 import { useBridge, useTopic } from "../bridge.js";
-import { failureText, insertAt, readNumber, savedText } from "../commands/commands-format.js";
+import { failureText, insertAt, readNumber } from "../commands/commands-format.js";
 import { gameCurrencyName } from "../points/points-format.js";
 import { PlayButton, PreviewStage } from "./alert-preview.js";
-import { AnimationPicker } from "./alert-picker.js";
 import { AlertLookFailed } from "../alert-looks/alert-look-failed.js";
-import { AlertLooksCard, LookedAlert } from "../alert-looks/alert-look-part.js";
+import { LooksAsIn } from "../alert-looks/alert-look-part.js";
 import { leavesOut, lookById, showing } from "../alert-looks/alert-looks-format.js";
-import { AlertArt } from "./alert-art.js";
+import { optionIn } from "../alert-looks/alert-sound.js";
+import { AlertStage } from "../alert-looks/alert-stage.js";
 import { TimeLine, useAlertClock } from "../alert-looks/time-line.js";
+import { StreamAround } from "../overlays/overlay-preview.js";
+import { useThemeAlerts } from "../overlays/theme-alerts-data.js";
+import { plays } from "../overlays/theme-alerts-format.js";
+import { useThemeInUse } from "../overlays/theme-in-use.js";
 import { useLookSource } from "../overlays/widget-looks.js";
-import { openInStudio, useEditInStudio } from "./edit-in-studio.js";
+import { openInStudio } from "./edit-in-studio.js";
 import { openRuleEditor, ruleRoute, type RuleAdd } from "../rules/rule-routes.js";
 import { useLeaveGuard } from "../shell/leave-guard.js";
+import { typingIn } from "../shell/typing.js";
 import { studioCrumbs } from "../studio/studio-routes.js";
 import { useFormSaver } from "../shell/form-saver.js";
 import { ChangedElsewhere, clashReason } from "../shell/newer-version.js";
-import { SoundPicker } from "./sound-picker.js";
+import { AlertSound } from "./sound-picker.js";
 import {
-  animationFacts,
+  alertLabel,
   fitGuide,
   fitNotes,
   hasViewerWords,
-  missingAnimation,
+  onlyFromUnit,
   playBlocked,
+  readOnlyFrom,
   readSample,
   ruleBlocks,
   sampleFields,
   sampleLayout,
   several,
+  SMALLER_HEISTS,
   secondLineHelp,
   secondsWords,
-  sharesDonationCard,
   soundChoice,
   soundOf,
-  swapLines,
   variationsHeading,
-  variationsLine,
   variationsSummary,
   type LineFit,
   type PreviewStatus,
   type SampleField,
 } from "./alerts-format.js";
-import { alertLabel, animationById } from "./alerts-list.js";
 import type { AlertsData, AlertsMemory, AlertsReady } from "./alerts-view.js";
 import { alertHasMessage, amountUnit } from "../read-aloud/read-aloud-format.js";
 import { Readout, sampleText, useCleanedUp } from "../read-aloud/read-aloud-preview.js";
@@ -82,7 +76,6 @@ const PREVIEW_MS = 250;
 
 /** The form's values, as the Core takes them. */
 interface Values {
-  animation: string;
   mainLine: string;
   secondLine: string;
   showMessage: boolean;
@@ -90,16 +83,15 @@ interface Values {
   volume: number;
   durationMode: "animation" | "fixed";
   seconds: string;
-  /** S-10 "Read aloud"; null when it is off. */
+  /** Null while it is not read aloud. */
   readAloud: AlertReadAloud | null;
   /** "Only for at least", as typed; empty for any amount. */
   minAmount: string;
-  /** Big heist's "Only for" (S-10-wins), the points taken home as typed; empty for the other alerts. */
+  /** The least it plays for, as typed. Empty for any, and for alerts that have no such line. */
   onlyFor: string;
 }
 
 const valuesOf = (alert: Alert): Values => ({
-  animation: alert.animation,
   mainLine: alert.mainLine,
   secondLine: alert.secondLine,
   showMessage: alert.showMessage,
@@ -152,17 +144,6 @@ function FitLine({ id, guide, fit, typed }: { id: string; guide: { text: string;
   );
 }
 
-/** "10 variations for bigger cheers, from …" with its count in bold, as S-10's mock-up draws it. */
-function VariationsWords({ text }: { text: string }): ReactElement {
-  const [, count = "", rest = text] = /^(\d[\d,]* variations?)(.*)$/.exec(text) ?? [];
-  return (
-    <span className="grow small">
-      {count && <b>{count}</b>}
-      {rest}
-    </span>
-  );
-}
-
 export function AlertEditor({ id, alerts, memory }: { id: string; alerts: AlertsData; memory: AlertsMemory }): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
@@ -203,17 +184,7 @@ export function AlertEditor({ id, alerts, memory }: { id: string; alerts: Alerts
     return (
       <section className="alerts-page" aria-labelledby="alert-failed-title">
         <PageHeader title="Alert" headingId="alert-failed-title" crumbs={studioCrumbs("alerts", { label: "Alert" })} />
-        <Banner
-          tone="warn"
-          title="This alert could not be loaded"
-          text={failed}
-          asWritten
-          actions={
-            <a className="btn sm" href="#alerts">
-              Back to Alerts
-            </a>
-          }
-        />
+        <Banner tone="warn" title="This alert could not be loaded" text={failed} asWritten />
       </section>
     );
   }
@@ -227,34 +198,19 @@ export function AlertEditor({ id, alerts, memory }: { id: string; alerts: Alerts
       </section>
     );
   }
-  return <EditorForm initial={alert} data={data} memory={memory} reload={alerts.load} refresh={alerts.refresh} />;
+  return <EditorForm initial={alert} data={data} memory={memory} reload={alerts.load} />;
 }
 
-function EditorForm({
-  initial,
-  data,
-  memory,
-  reload,
-  refresh,
-}: {
-  initial: Alert;
-  data: AlertsReady;
-  memory: AlertsMemory;
-  reload: () => Promise<void>;
-  refresh: () => Promise<void>;
-}): ReactElement {
+function EditorForm({ initial, data, memory, reload }: { initial: Alert; data: AlertsReady; memory: AlertsMemory; reload: () => Promise<void> }): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
-  const editInStudio = useEditInStudio();
   const uid = useId();
   const ids = {
     title: `alert-ed-title-${uid}`,
-    facts: `alert-anim-facts-${uid}`,
     main: `alert-main-${uid}`,
     second: `alert-second-${uid}`,
     secondHelp: `alert-second-help-${uid}`,
     mainHelp: `alert-main-help-${uid}`,
-    sound: `alert-sound-${uid}`,
     seconds: `alert-seconds-${uid}`,
     advanced: `alert-adv-${uid}`,
   };
@@ -271,10 +227,7 @@ function EditorForm({
   const [values, setValues] = useState<Values>(() => valuesOf(initial));
   const [enabled, setEnabled] = useState(initial.enabled);
 
-  const [, setTick] = useState(0);
   const [advanced, setAdvanced] = useState(false);
-  const [picker, setPicker] = useState(false);
-  const [backdrop, setBackdrop] = useState<"game" | "plain">("game");
   const [preview, setPreview] = useState<AlertPreview | null>(null);
   const [previewNote, setPreviewNote] = useState<string | null>(null);
   const [playCount, setPlayCount] = useState(0);
@@ -284,12 +237,18 @@ function EditorForm({
   const [sample, setSampleState] = useState<Record<string, string>>(
     () => memory.samples.get(id) ?? Object.fromEntries(sampleFields(info?.sample ?? {}, initial.type).map((f) => [f.key, f.value])),
   );
-  const [doneBusy, setDoneBusy] = useState(false);
   const readAloudState = useReadAloud();
   const looks = useTopic("alertLooks.state");
   const allLooks = useTopic("widgetLooks.state")?.looks ?? NO_LOOKS;
   const clock = useAlertClock();
+  // What it plays in the theme on stream.
+  const theme = looks?.theme ?? null;
+  const onStream = useThemeInUse();
+  const themed = useThemeAlerts(theme?.id ?? null);
+  const mine = themed.alerts?.find((a) => a.alert === id && a.variation === null) ?? null;
+  const animation = mine && plays(mine);
 
+  const root = useRef<HTMLElement>(null);
   const latest = useRef(values);
   latest.current = values;
   const sampleRef = useRef(sample);
@@ -311,6 +270,7 @@ function EditorForm({
   /** The alert is the one it was opened as, or saved as last: what a save is made from. */
   const { saver, checkNewer } = useFormSaver<Alert>(bridge, {
     delayMs: AUTOSAVE_MS,
+    typing: () => typingIn(root.current),
     opened: initial,
     clash: clashReason("alert"),
     stamp: (a) => a.updated,
@@ -323,19 +283,16 @@ function EditorForm({
       if (readAloud) {
         const min = v.minAmount.trim() === "" ? null : Number(v.minAmount.trim());
         if (min !== null && !(Number.isFinite(min) && min >= 0))
-          return { why: 'Read aloud: enter the amount after "at least" as 0 or more, using digits only, or leave it empty for any.' };
+          return { why: 'Read the message aloud: enter the amount after "at least" as 0 or more, using digits only, or leave it empty for any.' };
         readAloud = { ...readAloud, minAmount: min };
       }
-      // Lesson 5: "Only for" goes back only when it was changed from the value it started at.
-      let onlyFor: number | undefined;
-      const least = info?.onlyFor?.min;
-      if (least !== undefined && v.onlyFor.trim() !== valuesOf(from ?? initial).onlyFor) {
-        const n = Number(v.onlyFor.replace(/[,\s]/g, ""));
-        if (v.onlyFor.trim() === "" || !Number.isInteger(n) || n < least)
-          return {
-            why: `Only for: enter the ${heistPointsRef.current} taken home as a whole number, ${least.toLocaleString("en-GB")} or more, using digits only.`,
-          };
-        onlyFor = n;
+      // Lesson 5: "Only from" goes back only when it was changed from the value it started at.
+      let onlyFor: number | null | undefined;
+      const only = info?.onlyFor;
+      if (only && v.onlyFor.trim() !== valuesOf(from ?? initial).onlyFor) {
+        const read = readOnlyFrom(v.onlyFor, only, onlyFromUnit(only.field, initial.currency, heistPointsRef.current));
+        if (!read.ok) return { why: read.error };
+        onlyFor = read.value;
       }
       const sound = soundOf(v.sound);
       let duration: Alert["duration"] = { mode: "animation" };
@@ -347,7 +304,6 @@ function EditorForm({
       return bridge.request("alerts.save", {
         alert: {
           id,
-          animation: v.animation,
           mainLine: v.mainLine,
           secondLine: v.secondLine,
           showMessage: v.showMessage,
@@ -379,8 +335,7 @@ function EditorForm({
   const { state: saveState, problem, clash } = saver;
 
   const editable = alert.editable;
-  const option = animationById(data, values.animation);
-  const groupLabel = catalogue.groups.find((g) => g.id === option?.group)?.label;
+  const option = optionIn(catalogue, animation ?? undefined);
   const label = alertLabel(alert, info);
 
   // The card it has now. With HTML of the streamer's own, the preview is that, and a line says where its words go in it.
@@ -392,7 +347,8 @@ function EditorForm({
   // ---------- preview ----------
   async function refreshPreview(): Promise<void> {
     try {
-      const next = await bridge.request("alerts.preview", { id, sample: readSample(sampleRef.current) });
+      const { mainLine, secondLine, showMessage } = latest.current;
+      const next = await bridge.request("alerts.preview", { id, sample: readSample(sampleRef.current), words: { mainLine, secondLine, showMessage } });
       if (saver.left) return;
       setPreview(next);
       setPreviewNote(null);
@@ -406,16 +362,19 @@ function EditorForm({
     clearTimeout(previewTimer.current);
     previewTimer.current = setTimeout(() => void refreshPreview(), PREVIEW_MS);
   };
+  // Another animation, or another theme, from any window: the preview plays that.
   useEffect(() => {
     void refreshPreview();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the first preview; each change asks for its own
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the first preview, and what it plays; each change asks for its own
+  }, [animation]);
 
   // ---------- saving ----------
   function changed(next: Partial<Values>, now = false): void {
     latest.current = { ...latest.current, ...next };
     setValues(latest.current);
     saver.changed(now);
+    // It goes by what is typed. Words are saved only when their box is left.
+    previewSoon();
   }
 
   /** Saves what was typed here over the newer version. */
@@ -437,13 +396,6 @@ function EditorForm({
     quiet: true,
     save: async () => (await saver.save(false)) || saver.why,
   });
-
-  useEffect(() => {
-    const tick = setInterval(() => {
-      if (saver.savedAt !== null && !saver.edited() && !saver.busy()) setTick((n) => n + 1);
-    }, 15_000);
-    return () => clearInterval(tick);
-  }, [saver]);
 
   useEffect(() => () => clearTimeout(previewTimer.current), []);
 
@@ -517,13 +469,6 @@ function EditorForm({
     if (ok) await openRuleEditor(bridge.windows, ruleRoute(id, add));
   }
 
-  async function finish(): Promise<void> {
-    setDoneBusy(true);
-    const ok = await save();
-    setDoneBusy(false);
-    if (ok) navigate("#alerts");
-  }
-
   function setSample(key: string, value: string): void {
     const next = { ...sampleRef.current, [key]: value };
     sampleRef.current = next;
@@ -532,24 +477,15 @@ function EditorForm({
     previewSoon();
   }
 
-  // A line typed into is saved on leaving it, at once.
-  const focusValues = useRef(new WeakMap<Element, string>());
-  const commit = {
-    onFocus: (event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => focusValues.current.set(event.currentTarget, event.currentTarget.value),
-    onBlur: (event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      if (focusValues.current.get(event.currentTarget) !== event.currentTarget.value) saver.soon();
-    },
-  };
-
   // ---------- pieces ----------
   const statusText =
-    saveState === "saving" || saveState === "pending"
-      ? "Saving…"
-      : saveState === "failed"
-        ? "Not saved: see the note in red above"
-        : saver.savedAt !== null
-          ? savedText(saver.savedAt, Date.now())
-          : "All changes saved";
+    saveState === "failed"
+      ? "Not saved: see the note in red"
+      : saveState === "pending" && typingIn(root.current)
+        ? "Saves when you leave the box"
+        : saveState === "saving" || saveState === "pending"
+          ? "Saving…"
+          : "Saved as you go";
 
   const head = (
     <div className="cmd-ed-head">
@@ -563,7 +499,14 @@ function EditorForm({
         headingId={ids.title}
         headingRef={titleEl}
         lead={info ? <>{alertPlays(info, heistPoints)}</> : null}
-        actions={<Switch label="Alert on" words on={enabled} onChange={(on) => void setOn(on)} />}
+        actions={
+          <>
+            <span className={saveState === "failed" ? "small alerts-saved bad" : "small alerts-saved"} role="status">
+              {statusText}
+            </span>
+            <Switch label="Alert on" words on={enabled} onChange={(on) => void setOn(on)} />
+          </>
+        }
       />
       {alert.problem && <Banner tone="warn" title="This alert cannot play yet" text={alert.problem} asWritten className="alerts-banner" />}
       {!editable && (
@@ -601,8 +544,7 @@ function EditorForm({
 
   // The fit guide under each line, and the amber notes under the preview, from what the preview's card
   // did with the sample's words (UX-062).
-  const setName = catalogue.sets.find((s) => s.id === option?.set)?.name;
-  const card = setName ? `the ${setName} card` : "the card";
+  const card = theme && option?.set ? `${theme.name}'s card` : "the card";
   /** With HTML of the streamer's own there is no built-in card to fit: how the line is written in the HTML, or that it isn't in there. */
   const inLook = (line: "main" | "second", written: string): { text: string; warn: boolean } =>
     look && leavesOut(lookSource?.html ?? null, line, written)
@@ -621,37 +563,8 @@ function EditorForm({
   const notes = look ? [] : fitNotes(fits);
 
   const basis = info?.variationBy ?? null;
-  // Amount variations show as one line under the animation (UX-124); with none yet, or per reward, they
-  // keep their own section further down.
-  const amountBasis = basis !== null && basis !== "per-reward" && alert.variations.length > 0 ? basis : null;
-  const variationsSect =
-    basis === null || amountBasis !== null ? null : basis === "per-reward" ? (
-      <Sect>
-        <div className="row">
-          <div className="grow">
-            <h2 className="sec-title">{variationsHeading(alert.type, basis)}</h2>
-            <p className="small muted">Each reward can have its own animation, set on the Channel rewards screen.</p>
-          </div>
-          <Button label="Set per reward" size="sm" onClick={() => void openInStudio(bridge, "#rewards").catch(() => undefined)} />
-        </div>
-      </Sect>
-    ) : (
-      <Sect>
-        <div className="row">
-          <div className="grow">
-            <h2 className="sec-title">{variationsHeading(alert.type, basis)}</h2>
-            <p className="small muted">{variationsSummary(alert.type, basis, alert.variations, alert.currency)}</p>
-          </div>
-          <a className="btn sm" href={`#alerts/${encodeURIComponent(id)}/variations`}>
-            Edit variations
-          </a>
-        </div>
-      </Sect>
-    );
-
   const blocks = info
     ? ruleBlocks(info, {
-        animationName: option?.name ?? missingAnimation(values.animation).name,
         withSound: values.sound === "none" ? false : values.sound === "animation" ? Boolean(option?.sound) : true,
         variations: alert.variations,
         currency: alert.currency,
@@ -667,7 +580,7 @@ function EditorForm({
         {b.detail && <div className="small muted">{b.detail}</div>}
         {b.variations && (
           <a className="small alerts-blk-link" href={`#alerts/${encodeURIComponent(id)}/variations`}>
-            Edit variations
+            Edit sizes
           </a>
         )}
       </div>
@@ -690,86 +603,104 @@ function EditorForm({
   const variableNames = (info?.variables ?? []).map((v) => v.name);
   const hasMessage = alertHasMessage(variableNames);
   const unit = amountUnit(alert.type, alert.currency);
-  // One setting row with its switch, and what it opens under it: one "Read aloud" title (ALR-05, ALR-15).
-  const readAloudSect = (
-    <div className="sect ra-alert">
-      <SettingRow
-        title="Read aloud"
-        text="Reads after the animation, before the next alert"
-        className="ra-only"
-        control={(names) => (
-          <span className="row alerts-ra-control">
-            {ra && <Chip icon="tv">Viewers hear it</Chip>}
-            <Switch
-              {...names}
-              on={ra !== null}
-              disabled={!editable}
-              onChange={(on) =>
-                changed(
-                  {
-                    readAloud: on
-                      ? {
-                          ...defaultReadAloudStep(readAloudState?.settings),
-                          read: hasMessage ? "message" : "words",
-                          text: hasMessage ? "" : values.mainLine,
-                          minAmount: null,
-                        }
-                      : null,
-                    minAmount: "",
-                  },
-                  true,
-                )
-              }
-            />
-          </span>
-        )}
-        more={
-          ra && (
-            <>
-              {unit && (
-                <SettingRow
-                  title="Only for"
-                  text={`Smaller ${several(alert.type)} play the alert without reading`}
-                  className="ra-only"
-                  control={(names) => (
-                    <span className="row alerts-only-for">
-                      <span className="small muted">at least</span>
-                      <input
-                        {...names}
-                        id={`${uid}-ra-min`}
-                        className="input num ra-num-box"
-                        type="text"
-                        inputMode="decimal"
-                        placeholder="any"
-                        disabled={!editable}
-                        value={values.minAmount}
-                        onChange={(event) => changed({ minAmount: event.currentTarget.value })}
-                      />
-                      <span className="small muted">{unit}</span>
-                    </span>
-                  )}
-                />
-              )}
-              <ReadAloudStepCard
-                titled={false}
-                step={ra}
-                state={readAloudState}
-                messageLabel="Their message"
-                messageToken="{message}"
-                wordsStart={values.mainLine}
-                variables={(variableNames.length ? variableNames : ["user"])
-                  .filter((v) => !(v === "bits" && variableNames.includes("amount")))
-                  .map((v) => `{${v}}`)}
-                noMessage={hasMessage ? undefined : "This alert has no message of the viewer's to read."}
-                disabled={!editable}
-                onChange={(next, now) => changed({ readAloud: { ...next, minAmount: ra.minAmount } }, now)}
+  // One setting row with its switch, and what it opens under it (ALR-05, ALR-15).
+  const readAloudRow = (
+    <SettingRow
+      title={hasMessage ? "Read the message aloud" : "Read it aloud"}
+      text="After the animation, before the next alert"
+      className="ra-only ra-alert"
+      control={(names) => (
+        <span className="row alerts-ra-control">
+          {ra && <Chip icon="tv">Viewers hear it</Chip>}
+          <Switch
+            {...names}
+            on={ra !== null}
+            disabled={!editable}
+            onChange={(on) =>
+              changed(
+                {
+                  readAloud: on
+                    ? {
+                        ...defaultReadAloudStep(readAloudState?.settings),
+                        read: hasMessage ? "message" : "words",
+                        text: hasMessage ? "" : values.mainLine,
+                        minAmount: null,
+                      }
+                    : null,
+                  minAmount: "",
+                },
+                true,
+              )
+            }
+          />
+        </span>
+      )}
+      more={
+        ra && (
+          <>
+            {unit && (
+              <SettingRow
+                title="Only for"
+                text={`Smaller ${several(alert.type)} play the alert without reading`}
+                className="ra-only"
+                control={(names) => (
+                  <span className="row alerts-only-for">
+                    <span className="small muted">at least</span>
+                    <input
+                      {...names}
+                      id={`${uid}-ra-min`}
+                      className="input num ra-num-box"
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="any"
+                      disabled={!editable}
+                      value={values.minAmount}
+                      onChange={(event) => changed({ minAmount: event.currentTarget.value })}
+                    />
+                    <span className="small muted">{unit}</span>
+                  </span>
+                )}
               />
-            </>
-          )
+            )}
+            <ReadAloudStepCard
+              titled={false}
+              step={ra}
+              state={readAloudState}
+              messageLabel="Their message"
+              messageToken="{message}"
+              wordsStart={values.mainLine}
+              variables={(variableNames.length ? variableNames : ["user"])
+                .filter((v) => !(v === "bits" && variableNames.includes("amount")))
+                .map((v) => `{${v}}`)}
+              noMessage={hasMessage ? undefined : "This alert has no message of the viewer's to read."}
+              disabled={!editable}
+              onChange={(next, now) => changed({ readAloud: { ...next, minAmount: ra.minAmount } }, now)}
+            />
+          </>
+        )
+      }
+    />
+  );
+
+  /** One of its own for some amounts: the lines are on S-11, one row here (UX-124). */
+  const sizesRow =
+    basis === null ? null : basis === "per-reward" ? (
+      <SettingRow
+        title="A different one for each reward"
+        text="Each reward can have an animation of its own, set in Channel rewards."
+        control={<Button label="Set per reward" size="sm" onClick={() => void openInStudio(bridge, "#rewards").catch(() => undefined)} />}
+      />
+    ) : (
+      <SettingRow
+        title={variationsHeading(alert.type, basis)}
+        text={variationsSummary(alert.type, basis, alert.variations, alert.currency)}
+        control={
+          <a className="btn sm" href={`#alerts/${encodeURIComponent(id)}/variations`}>
+            Change…
+          </a>
         }
       />
-    </div>
-  );
+    );
 
   const main = (
     <fieldset className="alerts-form" disabled={!editable}>
@@ -777,70 +708,9 @@ function EditorForm({
       <div ref={problemEl} className="cmd-problem" role="alert" tabIndex={-1}>
         {problem && <p className="error">{problem}</p>}
       </div>
-      <Sect heading="Animation">
-        <div className="card row alerts-anim-card">
-          <AlertArt animation={option} alert={alert.type} look={drawn} icon={info?.icon ?? "film"} width={128} iconSize="lg" />
-          <div className="grow">
-            <b>{option?.name ?? missingAnimation(values.animation).name}</b>
-            <div className="small muted" id={ids.facts}>
-              {animationFacts(option, groupLabel, values.animation)}
-            </div>
-            {sharesDonationCard(alert.type, option) && <div className="small dim alerts-anim-note">The same card as Donation, with its own words.</div>}
-          </div>
-          <div className="col alerts-anim-actions">
-            <Button label="Change" size="sm" onClick={() => setPicker(true)} />
-            <Button
-              label="Edit in Animation Studio"
-              variant="ghost"
-              size="sm"
-              title={
-                option
-                  ? option.builtIn
-                    ? "Makes your own copy to edit"
-                    : "Opens it in Animation Studio"
-                  : "There is no animation here to edit. Press Change to pick another."
-              }
-              aria-disabled={option ? undefined : "true"}
-              aria-describedby={option ? undefined : ids.facts}
-              onClick={() =>
-                option &&
-                void editInStudio({
-                  id: values.animation,
-                  option,
-                  what: "alert",
-                  lane: "alerts",
-                  ownSoundVolume: values.sound === "animation" ? values.volume / 100 : null,
-                  use: (copy) => changed({ animation: copy }, true),
-                  refresh,
-                })
-              }
-            />
-          </div>
-        </div>
-        {amountBasis && (
-          <div className="row alerts-var-line">
-            <Icon name="layers" size="sm" />
-            <VariationsWords text={variationsLine(alert.type, amountBasis, alert.variations, alert.currency)} />
-            <a className="btn sm" href={`#alerts/${encodeURIComponent(id)}/variations`}>
-              Edit variations
-            </a>
-          </div>
-        )}
-      </Sect>
-      {looks && (
-        <AlertLooksCard
-          state={looks}
-          looks={allLooks}
-          alert={alert}
-          label={label}
-          animation={option?.name ?? missingAnimation(values.animation).name}
-          disabled={!editable}
-          before={async () => void (saver.dirty() && !saver.clash && (await saver.save(false)))}
-        />
-      )}
-      <Sect heading="Message">
+      <Sect heading="What it says">
         <div className="field">
-          <label htmlFor={ids.main}>Main line</label>
+          <label htmlFor={ids.main}>First line</label>
           <textarea
             ref={mainBox}
             className="input var-text-box alerts-line-box"
@@ -851,11 +721,9 @@ function EditorForm({
             aria-describedby={ids.mainHelp}
             value={values.mainLine}
             onKeyDown={oneLine}
-            onFocus={(event) => {
+            onFocus={() => {
               lastLine.current = "main";
-              commit.onFocus(event);
             }}
-            onBlur={commit.onBlur}
             onChange={(event) => changed({ mainLine: flat(event.currentTarget.value) })}
           />
           <FitLine id={ids.mainHelp} guide={mainGuide} fit={mainFit} typed={values.mainLine.length} />
@@ -872,11 +740,9 @@ function EditorForm({
             aria-describedby={ids.secondHelp}
             value={values.secondLine}
             onKeyDown={oneLine}
-            onFocus={(event) => {
+            onFocus={() => {
               lastLine.current = "second";
-              commit.onFocus(event);
             }}
-            onBlur={commit.onBlur}
             onChange={(event) => changed({ secondLine: flat(event.currentTarget.value) })}
           />
           <span className={secondGuide.warn ? "help alerts-fit warn" : "help alerts-fit"} id={ids.secondHelp}>
@@ -893,38 +759,89 @@ function EditorForm({
           />
         )}
       </Sect>
-      {info?.onlyFor && (
-        <Sect>
+      <Sect heading="When it plays">
+        <div className="panel alerts-box">
+          {info?.onlyFor && (
+            <SettingRow
+              title="Only from"
+              text={info.onlyFor.field === "won" ? SMALLER_HEISTS : undefined}
+              control={(names) => (
+                <span className="row alerts-only-for">
+                  <input
+                    {...names}
+                    id={`${uid}-only-for`}
+                    className="input num ra-num-box"
+                    type="text"
+                    inputMode={info.onlyFor?.field === "amount" ? "decimal" : "numeric"}
+                    autoComplete="off"
+                    placeholder={info.onlyFor?.start === null ? "any" : undefined}
+                    value={values.onlyFor}
+                    onChange={(event) => changed({ onlyFor: event.currentTarget.value })}
+                  />
+                  <span className="small muted">{info.onlyFor && onlyFromUnit(info.onlyFor.field, alert.currency, heistPoints)}</span>
+                </span>
+              )}
+            />
+          )}
+          {sizesRow}
           <SettingRow
-            title="Only for"
-            text="Smaller heists are said in chat without an alert"
-            control={(names) => (
-              <span className="row alerts-only-for">
-                <span className="small muted">at least</span>
-                <input
-                  id={`${uid}-only-for`}
-                  className="input num ra-num-box"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  aria-label={`Fewest ${heistPoints} taken home`}
-                  aria-describedby={names["aria-describedby"]}
-                  value={values.onlyFor}
-                  onChange={(event) => changed({ onlyFor: event.currentTarget.value })}
+            title="How long it stays"
+            // S-O03: an alert with no time of its own takes the one its layout's Alerts widget sets (alertLengthMs).
+            text={!fixed && option?.lengthAdjustable ? "Unless the Alerts widget in your layout sets a time for it" : undefined}
+            control={
+              <span className="row wrap alerts-stays">
+                <Segmented
+                  label="How long it stays"
+                  value={fixed ? 1 : 0}
+                  onChange={(index) => {
+                    const toFixed = index === 1;
+                    changed(
+                      {
+                        durationMode: toFixed ? "fixed" : "animation",
+                        seconds: toFixed && !values.seconds ? String(Math.round((mine?.durationMs ?? 6000) / 1000)) : values.seconds,
+                      },
+                      true,
+                    );
+                  }}
+                  options={[
+                    { label: "As the animation" },
+                    {
+                      label: "Set a time",
+                      ...(mine && option && !option.lengthAdjustable
+                        ? { unavailable: true, className: "is-later", tooltip: `"${mine.name}" always plays for its own length.`, asWritten: true }
+                        : {}),
+                    },
+                  ]}
                 />
-                <span className="small muted">{heistPoints} taken home</span>
+                {fixed ? (
+                  <>
+                    <input
+                      className="input num cmd-num"
+                      id={ids.seconds}
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="Seconds it stays"
+                      autoComplete="off"
+                      value={values.seconds}
+                      onChange={(event) => changed({ seconds: event.currentTarget.value })}
+                    />
+                    <span className="small muted">seconds</span>
+                  </>
+                ) : (
+                  <span className="small muted num">{mine ? secondsWords(mine.durationMs) : ""}</span>
+                )}
               </span>
-            )}
+            }
           />
-        </Sect>
-      )}
+          {alert.type !== "catch-up" && readAloudRow}
+        </div>
+      </Sect>
       <Sect heading="Sound">
-        <SoundPicker
+        <AlertSound
           catalogue={catalogue}
           option={option}
           value={values.sound}
           volume={values.volume}
-          id={ids.sound}
           listenKey={LISTEN_KEY}
           onChoose={(sound) => changed({ sound }, true)}
           onVolume={(volume) => changed({ volume })}
@@ -932,55 +849,6 @@ function EditorForm({
         <p className="small dim">Music lowers itself while the alert plays, then comes back.</p>
         {!catalogue.soundFile.available && catalogue.soundFile.reason && <p className="small dim">{catalogue.soundFile.reason}</p>}
       </Sect>
-      {alert.type !== "catch-up" && readAloudSect}
-      <Sect heading="How long it stays">
-        <div className="row">
-          <Segmented
-            label="How long it stays"
-            value={fixed ? 1 : 0}
-            onChange={(index) => {
-              const toFixed = index === 1;
-              changed(
-                {
-                  durationMode: toFixed ? "fixed" : "animation",
-                  seconds: toFixed && !values.seconds ? String(Math.round((option?.durationMs ?? 6000) / 1000)) : values.seconds,
-                },
-                true,
-              );
-            }}
-            options={[
-              { label: "As long as the animation" },
-              {
-                label: "Set a time",
-                ...(option && !option.lengthAdjustable
-                  ? { unavailable: true, className: "is-later", tooltip: `"${option.name}" always plays for its own length.`, asWritten: true }
-                  : {}),
-              },
-            ]}
-          />
-          {fixed ? (
-            <>
-              <input
-                className="input num cmd-num"
-                id={ids.seconds}
-                type="text"
-                inputMode="decimal"
-                aria-label="Seconds it stays"
-                autoComplete="off"
-                value={values.seconds}
-                onChange={(event) => changed({ seconds: event.currentTarget.value })}
-                {...commit}
-              />
-              <span className="small muted">seconds</span>
-            </>
-          ) : (
-            <span className="small muted num">{option ? secondsWords(option.durationMs) : ""}</span>
-          )}
-        </div>
-        {/* S-O03: an alert with no time of its own takes the one its layout's Alerts widget sets (alertLengthMs). */}
-        {!fixed && option?.lengthAdjustable && <p className="small dim">Unless the Alerts widget in your layout sets a time for it, in Widgets.</p>}
-      </Sect>
-      {variationsSect}
       <Sect>
         <button className="btn ghost cmd-adv-toggle" type="button" aria-expanded={advanced} aria-controls={ids.advanced} onClick={() => setAdvanced(!advanced)}>
           <Icon name="sliders" size="sm" />
@@ -1047,48 +915,52 @@ function EditorForm({
   // An animation with a card has a time line under it; a video, or a preview there is none of, has Play.
   const timeLine = now?.hasCard === true && preview !== null && previewNote === null && stageStatus !== "missing";
   const thenRead = useCleanedUp(values.readAloud ? sampleText(values.readAloud, sample, "message") : "", alert.type === "cheer");
+  const says = `${label}, as it looks in ${theme?.name ?? "your theme"}`;
+  const around = onStream && <StreamAround look={{ theme: onStream }} />;
   const aside = (
     <aside className="ed-side" aria-label="Preview">
-      <div className="row">
-        <h2 className="grow sec-title">Preview</h2>
-        {!look && (
-          <Segmented
-            label="Preview background"
-            value={backdrop === "game" ? 0 : 1}
-            onChange={(i) => setBackdrop(i === 0 ? "game" : "plain")}
-            options={[{ label: "On game" }, { label: "Plain" }]}
-          />
-        )}
-      </div>
       {look ? (
-        <LookedAlert state={looks!} looks={allLooks} alert={alert} label={label} clock={clock} />
+        <div className="stage game th-stream">
+          {around}
+          <div className="lks-lay">
+            <AlertStage
+              look={drawn}
+              ask={{ kind: alert.type, id, ...(animation === null ? {} : { animation }) }}
+              clock={clock}
+              label={says}
+              theme={onStream ?? undefined}
+              className="wl-fill"
+            />
+          </div>
+        </div>
       ) : (
-        <>
-          <PreviewStage
-            preview={preview}
-            backdrop={backdrop}
-            playCount={playCount}
-            note={previewNote}
-            onStatus={setStageStatus}
-            onFit={setFits}
-            {...(timeLine ? { clock } : {})}
-          />
-          {timeLine && <TimeLine clock={clock} />}
-        </>
+        <PreviewStage
+          preview={preview}
+          backdrop="game"
+          playCount={playCount}
+          note={previewNote}
+          onStatus={setStageStatus}
+          onFit={setFits}
+          theme={onStream ?? undefined}
+          behind={around}
+          {...(timeLine ? { clock } : {})}
+        />
       )}
+      {(look || timeLine) && <TimeLine clock={clock} />}
+      <div className="row wrap">
+        {!look && !timeLine && (
+          <PlayButton why={playBlocked({ preview: preview !== null, note: previewNote, status: stageStatus })} onPlay={() => setPlayCount((n) => n + 1)} />
+        )}
+        <Button label="Test in OBS" icon="obs" onClick={() => void test()} />
+      </div>
       {notes.map((n) => (
         <Banner key={n.title} tone="warn" title={n.title} text={n.text} asWritten className="alerts-fit-note" />
       ))}
       {ra && <Readout lead="Then read:" said={thenRead} />}
       {ra && alert.type === "cheer" && <p className="small dim">The cheer itself ("Cheer500") is never read out.</p>}
-      <div className="row">
-        {!look && !timeLine && (
-          <PlayButton why={playBlocked({ preview: preview !== null, note: previewNote, status: stageStatus })} onPlay={() => setPlayCount((n) => n + 1)} />
-        )}
-        <Button label="Test in OBS" icon="tv" onClick={() => void test()} />
-      </div>
+      {theme && <LooksAsIn theme={theme} alert={id} plays={mine} look={lookById(allLooks, now?.now.look)} />}
       <div className="card col alerts-sample">
-        <h3 className="alerts-sample-title">{samples.heading}</h3>
+        <h2 className="alerts-sample-title">{samples.heading}</h2>
         {samples.pairs.length > 0 && <div className="grid cmd-g2">{samples.pairs.map(sampleBox)}</div>}
         {samples.whole.map(sampleBox)}
         <p className="small dim">
@@ -1099,42 +971,17 @@ function EditorForm({
   );
 
   return (
-    <section className="cmd-editor alerts-editor" aria-labelledby={ids.title}>
+    <section ref={root} className="cmd-editor alerts-editor" aria-labelledby={ids.title} onBlur={saver.soon}>
       <div className="cmd-ed-body">
         {head}
         <div className="ed">
           {main}
           {aside}
         </div>
+        <div className="row alerts-reset">
+          <Button label="Reset to built-in" variant="ghost" onClick={() => void reset()} />
+        </div>
       </div>
-      <EditorFooter
-        status={statusText}
-        tone={saveState === "failed" ? "bad" : saveState === "saved" || saveState === "idle" ? "saved" : "quiet"}
-        secondary={<Button label="Reset to built-in" variant="ghost" onClick={() => void reset()} />}
-        primary={<Button label="Done" variant="primary" busy={doneBusy} onClick={() => void finish()} />}
-      />
-      {picker && (
-        <AnimationPicker
-          catalogue={catalogue}
-          type={alert.type}
-          current={values.animation}
-          onClose={() => setPicker(false)}
-          onPick={(next) => {
-            const to = animationById(data, next);
-            if (!to) return;
-            const lines = swapLines({ main: values.mainLine, second: values.secondLine }, option, to);
-            changed(
-              {
-                animation: next,
-                mainLine: lines.main,
-                secondLine: lines.second,
-                ...(values.durationMode === "fixed" && !to.lengthAdjustable ? { durationMode: "animation" as const } : {}),
-              },
-              true,
-            );
-          }}
-        />
-      )}
     </section>
   );
 }

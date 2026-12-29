@@ -145,7 +145,7 @@ describe("App pages on disk", () => {
     // Overlays with files: a zip with the profile, the animation and the sound.
     const zipped = (await h["settings.exportProfile"]({ path: path.join(dir, "with-files"), parts: ["overlays"], files: true })).path;
     const zip = await openZipFile(zipped, { maxFileBytes: 1e8, maxEntryBytes: () => 1e8 });
-    expect([...zip.entries.keys()]).toEqual(["profile.json", "animations/1.json", "files.json", `files/${SOUND}`]);
+    expect([...zip.entries.keys()]).toEqual(["profile.json", "animations/1.json", "folders.json", "files.json", `files/${SOUND}`]);
     await zip.close();
     expect(await h["settings.inspectProfile"]({ path: zipped })).toMatchObject({ areas: [], animations: 1, files: 1, filesBytes: 5 });
 

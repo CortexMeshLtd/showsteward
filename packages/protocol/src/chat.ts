@@ -21,7 +21,6 @@ export const chatSendParamsSchema = z.object({
   /** Twitch's id of the chat message being replied to. */
   replyTo: z.string().max(64).nullable().optional(),
 });
-export type ChatSendParams = z.output<typeof chatSendParamsSchema>;
 
 export const CHAT_SEND_FAILURES = ["not-ready", "invalid", "dropped", "refused", "busy", "cancelled", "unavailable"] as const;
 
@@ -43,7 +42,6 @@ export const chatSendResultSchema = z.discriminatedUnion("ok", [
     messageIds: z.array(z.string().max(64)).max(3),
   }),
 ]);
-export type ChatSendResultMessage = z.output<typeof chatSendResultSchema>;
 
 export const chatStateSchema = z.object({
   canSendTyped: z.boolean(),
@@ -128,18 +126,6 @@ export const chatLogEntrySchema = z.object({
     })
     .nullable()
     .optional(),
-});
-export type ChatLogEntryMessage = z.output<typeof chatLogEntrySchema>;
-
-/** The log's current contents: `chat.getLog`. */
-export const chatLogStateSchema = z.object({
-  entries: z.array(chatLogEntrySchema).max(1000),
-  limit: z.number().int().min(1).max(1000),
-});
-
-/** Entries added or changed, published on the `chat.log` topic. Windows key them by `key`. */
-export const chatLogChangeSchema = z.object({
-  entries: z.array(chatLogEntrySchema).max(1000),
 });
 
 // ---- The chat panel in ShowSteward's window (methods chat.getState, chat.getLog, chat.send;

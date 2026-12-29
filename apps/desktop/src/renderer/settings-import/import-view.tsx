@@ -7,12 +7,12 @@
  *   W-24  alerts                             W-27  where V1's pages were (S-49 in the Studio)
  *   W-25  done                               X-17  the problems, on the row they belong to
  *
- * What only V1 has (decision record 59: its videos, its set and theme, its places in OBS) is drawn
+ * What only V1 has (decision record 59: its videos, its theme, its places in OBS) is drawn
  * by v1-view.tsx; S-25's "Place them" opens S-49 on its own (#import-export/place).
  *
  * The same steps run in the setup wizard (WizardImport, in the main window) and in the Studio
- * (StudioImport, #import-export/firebot and #import-export/v1, with Cancel in place of Skip and a
- * backup taken first). Nothing changes in ShowSteward until "Bring it all across"; nothing in the
+ * (StudioImport, #import-export/firebot and #import-export/v1, with a backup taken first; its way out
+ * is the page's Back bar). Nothing changes in ShowSteward until "Bring it all across"; nothing in the
  * other app is ever changed. Files are chosen in the window process's own dialog (bridge.files),
  * and only those paths are read.
  */
@@ -27,14 +27,16 @@ import type {
   ImportRow,
   ImportSource,
   ImportStatus,
+  OverlayThemeId,
   SettingsImportDetect,
   SettingsImportPreview,
 } from "@showsteward/protocol";
-import { Banner, Button, buttonClass, Icon, Segmented, useConfirm, useToaster } from "@showsteward/ui";
+import { Banner, Button, buttonClass, Chip, Crumbs, Icon, Segmented, SettingRow, useConfirm, useToaster } from "@showsteward/ui";
 import type { ConnectionState, FilePickKind, PickedFile } from "../../bridge/api.js";
 import { useBridge } from "../bridge.js";
 import { errorText } from "../app-pages/app-pages-data.js";
 import { useLeaveGuard } from "../shell/leave-guard.js";
+import { studioCrumbs } from "../studio/studio-routes.js";
 import { FootButton, SetupConnection, SetupFrame } from "../setup/setup-frame.js";
 import {
   alertLabels,
@@ -143,7 +145,7 @@ interface FrameProps {
   headIcon?: ReactNode;
   children: ReactNode;
   back?: ReactNode;
-  /** Skip (wizard) or Cancel (Studio). */
+  /** Skip, in the wizard. */
   leave?: ReactNode;
   primary?: ReactNode;
   /** More buttons before the primary one: W-27's "Do this later". */
@@ -156,6 +158,14 @@ interface FrameProps {
   why?: ReactNode;
   whyId?: string;
 }
+
+/** The Studio's words for going to an earlier step. */
+const STEP_BACK: Partial<Record<ImportStep, string>> = {
+  read: "Change what is read",
+  check: "See the check again",
+  names: "Change the names",
+  alerts: "Change the alerts",
+};
 
 export function Frame({
   host,
@@ -176,9 +186,9 @@ export function Frame({
   whyId,
 }: FrameProps): ReactElement {
   const title = useRef<HTMLHeadingElement>(null);
-  // A new step: its heading is read out (the done step puts focus on its own button). The wizard's frame does its own.
+  // A new step: its heading is read out. The wizard's frame does its own.
   useEffect(() => {
-    if (host === "studio" && step !== "done") title.current?.focus();
+    if (host === "studio") title.current?.focus();
   }, [host, step]);
   const h1 = (
     <h1 className="grow" id="si-title" tabIndex={-1} ref={title}>
@@ -215,10 +225,8 @@ export function Frame({
   }
   return (
     <>
-      <main className={`content si-content si-step-${step}`} id="content" tabIndex={-1}>
-        <nav className="crumbs" aria-label="You are here">
-          App › <a href="#import-export">Import and export</a> › <b>From {sourceName(source)}</b>
-        </nav>
+      <main className={`content si-content si-step-${step}`} data-page="full" id="content" tabIndex={-1}>
+        <Crumbs trail={studioCrumbs("import-export", { label: `From ${sourceName(source)}` })} />
         <div className="content-head">
           {headIcon}
           <div className="grow">
@@ -232,19 +240,20 @@ export function Frame({
         <StepRow source={source} at={stepIndex(source, step)} />
         {children}
       </main>
-      <div className="foot si-foot">
-        {back}
-        {footNote}
-        <span className="spacer" />
-        {why && (
-          <span className="small dim si-why" id={whyId}>
-            {why}
-          </span>
-        )}
-        {leave}
-        {more}
-        {primary}
-      </div>
+      {(back || footNote || primary) && (
+        <div className="foot si-foot">
+          {back}
+          {footNote}
+          <span className="spacer" />
+          {why && (
+            <span className="small dim si-why" id={whyId}>
+              {why}
+            </span>
+          )}
+          {more}
+          {primary}
+        </div>
+      )}
     </>
   );
 }
@@ -269,6 +278,7 @@ function ProblemCard({
   useEffect(() => main.current?.focus(), []);
   const keys = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.key === "Escape") {
+      event.preventDefault();
       event.stopPropagation();
       onDismiss();
     }
@@ -576,7 +586,8 @@ export function ImportFlow({
   host: ImportHost;
   source: ImportSource;
   connection: ConnectionState | null;
-  onLeave: (why: Leave) => void;
+  /** The wizard's ways on and back. The Studio has the page's Back bar. */
+  onLeave?: (why: Leave) => void;
   /** S-52's "Bring them from Firebot": only Quotes starts ticked. */
   onlyQuotes?: boolean;
 }): ReactElement {
@@ -616,6 +627,7 @@ export function ImportFlow({
         file: v1Path,
         folder: folderPath,
         parts: { commands: true, alerts: false, messages: false, places: false },
+        glance: true,
       })
       .then(
         (p) => live && setV1Peek(p.problems.length === 0 ? p : null),
@@ -625,27 +637,29 @@ export function ImportFlow({
       live = false;
     };
   }, [bridge, source, step, offline, v1Found, v1Path, folderPath]);
-  // W-20's "2 roles ready": the roles in the Setup file chosen, read on their own. Read them waits for it, so its read is the last.
+  // W-20's "2 roles ready": the roles in the Setup file chosen, read on their own.
   const setupPath = setupOn && rolesOn ? (setupFile?.path ?? null) : null;
   const [rolesPeek, setRolesPeek] = useState<{ path: string; roles: number } | null>(null);
   const peekingRoles = setupPath !== null && rolesPeek?.path !== setupPath;
   useEffect(() => {
-    // Counted once a file: a read after Read them would take its place.
+    // Counted once a file.
     if (source !== "firebot" || step !== "read" || offline || setupPath === null || !peekingRoles) return;
     let live = true;
-    bridge.request("settingsImport.read", { source: "firebot", setupFile: setupPath, quotes: "none", quotesFile: null, points: false, roles: true }).then(
-      (p) => live && setRolesPeek({ path: setupPath, roles: p.rows.filter((r) => r.kind === "roles").length }),
-      // The Setup file's own problem shows when it is read.
-      () => live && setRolesPeek({ path: setupPath, roles: 0 }),
-    );
+    bridge
+      .request("settingsImport.read", { source: "firebot", setupFile: setupPath, quotes: "none", quotesFile: null, points: false, roles: true, glance: true })
+      .then(
+        (p) => live && setRolesPeek({ path: setupPath, roles: p.rows.filter((r) => r.kind === "roles").length }),
+        // The Setup file's own problem shows when it is read.
+        () => live && setRolesPeek({ path: setupPath, roles: 0 }),
+      );
     return () => {
       live = false;
     };
   }, [bridge, source, step, offline, setupPath, peekingRoles]);
-  // W-24 from V1: the set's name and the set it is copied from; W-27: the scenes left out, and "Do it later".
-  const [setName, setSetName] = useState("Intermission");
-  const [setFrom, setSetFrom] = useState("marquee");
-  const [setNameBad, setSetNameBad] = useState(false);
+  // W-24 from V1: the theme's name and the theme it is copied from; W-27: the scenes left out, and "Do it later".
+  const [themeName, setThemeName] = useState("Intermission");
+  const [themeFrom, setThemeFrom] = useState<OverlayThemeId>("marquee");
+  const [themeNameBad, setThemeNameBad] = useState(false);
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
   const [placeLater, setPlaceLater] = useState(false);
   const placesWanted = source === "v1" && step === "places";
@@ -680,14 +694,11 @@ export function ImportFlow({
 
   const firebotOpen = detect?.firebotOpen ?? false;
   const own = sourceOwn(source);
-  // Not while it is being brought across: leaving would not stop it, and the result would never be shown. In the wizard it
-  // says what it does (UX-052): "Skip" was also each name's own choice on W-23.
-  const leaveButton =
-    host === "wizard" ? (
-      <FootButton label="Don't bring settings" short="Don't bring" disabled={applying} onClick={() => onLeave("skip")} />
-    ) : (
-      <Button label="Cancel" variant="ghost" disabled={applying} onClick={() => onLeave("skip")} />
-    );
+  // Not while it is being brought across: leaving would not stop it, and the result would never be shown. It says what it
+  // does (UX-052): "Skip" was also each name's own choice on W-23.
+  const leaveButton = host === "wizard" && (
+    <FootButton label="Don't bring settings" short="Don't bring" disabled={applying} onClick={() => onLeave?.("skip")} />
+  );
 
   const pick = async (kind: FilePickKind): Promise<PickedFile | null> => {
     try {
@@ -780,7 +791,7 @@ export function ImportFlow({
       label="Read them"
       variant="primary"
       busy={reading}
-      disabled={!canRead || (source === "firebot" && peekingRoles)}
+      disabled={!canRead}
       aria-describedby={readWhy ? readWhyId : undefined}
       onClick={() => void read()}
     />
@@ -813,8 +824,8 @@ export function ImportFlow({
       setPreview(got);
       setChoices(new Map(got.clashes.map((c) => [c.key, { choice: c.start, newName: c.newName }])));
       setAlertsOn(new Map(got.alerts.map((a) => [a.key, a.enabled])));
-      setSetName(got.v1?.set?.name ?? "Intermission");
-      setSetFrom(got.v1?.set?.from ?? "marquee");
+      setThemeName(got.v1?.theme?.name ?? "Intermission");
+      setThemeFrom(got.v1?.theme?.from ?? "marquee");
       setUnticked(new Set());
       setPlaceLater(false);
       setTab(null);
@@ -848,7 +859,7 @@ export function ImportFlow({
         }),
         alerts: preview.alerts.filter((a) => a.targets.length > 0).map((a) => ({ key: a.key, enabled: alertsOn.get(a.key) ?? a.enabled })),
         from: host,
-        ...(source === "v1" ? { v1: { setName: setName.trim() || "Intermission", setFrom, places } } : {}),
+        ...(source === "v1" ? { v1: { themeName: themeName.trim() || "Intermission", themeFrom, places } } : {}),
       });
       across.current = true;
       setRecord(done);
@@ -870,7 +881,7 @@ export function ImportFlow({
       !across.current &&
       preview !== null &&
       (choicesMade(preview, choices, alertsOn) ||
-        (source === "v1" && (setName !== (preview.v1?.set?.name ?? "Intermission") || setFrom !== (preview.v1?.set?.from ?? "marquee")))),
+        (source === "v1" && (themeName !== (preview.v1?.theme?.name ?? "Intermission") || themeFrom !== (preview.v1?.theme?.from ?? "marquee")))),
     about: () => "Nothing has been brought across yet. Save brings it all across with the choices you made. Leave without saving, and they are lost.",
     save: () => apply(null),
   });
@@ -892,7 +903,17 @@ export function ImportFlow({
     else setStep(next);
   };
   const bringLabel = "Bring it all across";
-  const backButton = (onClick: () => void): ReactElement => <Button label="Back" icon="left" variant="ghost" disabled={applying} onClick={onClick} />;
+  /** To an earlier step. In the Studio it says which, as Back there is the page's own. */
+  const backTo = (to: ImportStep): ReactElement => (
+    <Button
+      label={host === "wizard" ? "Back" : (STEP_BACK[to] ?? "Back")}
+      icon={host === "wizard" ? "left" : undefined}
+      variant="ghost"
+      disabled={applying}
+      onClick={() => setStep(to)}
+    />
+  );
+  const backToSetup = host === "wizard" && <Button label="Back" icon="left" variant="ghost" disabled={applying} onClick={() => onLeave?.("back")} />;
   const applyBanner = applyProblem && <Banner tone="bad" title="It was not brought across" text={applyProblem} asWritten />;
 
   // ===================== W-20: what to read from Firebot =====================
@@ -913,7 +934,7 @@ export function ImportFlow({
             </span>
           )
         }
-        back={backButton(() => onLeave("back"))}
+        back={backToSetup}
         leave={leaveButton}
         primary={readButton}
         why={readWhy}
@@ -927,7 +948,7 @@ export function ImportFlow({
               onDismiss={() => clearProblem("setup")}
               secondary={
                 setupProblem.code === "nothing" ? (
-                  <Button label={host === "wizard" ? "Carry on with setup" : "Close"} variant="ghost" onClick={() => onLeave("skip")} />
+                  host === "wizard" && <Button label="Carry on with setup" variant="ghost" onClick={() => onLeave?.("skip")} />
                 ) : (
                   <Button
                     label="Leave this part out"
@@ -1100,7 +1121,7 @@ export function ImportFlow({
         source={source}
         step="read"
         heading="Your Intermission V1 set-up"
-        back={backButton(() => onLeave("back"))}
+        back={backToSetup}
         leave={leaveButton}
         primary={readButton}
         why={readWhy}
@@ -1111,7 +1132,7 @@ export function ImportFlow({
             problem={problem}
             onPrimary={() => void chooseV1()}
             onDismiss={() => setProblems([])}
-            secondary={<Button label={host === "wizard" ? "Carry on with setup" : "Close"} variant="ghost" onClick={() => onLeave("skip")} />}
+            secondary={host === "wizard" && <Button label="Carry on with setup" variant="ghost" onClick={() => onLeave?.("skip")} />}
           />
         ) : (
           <V1ReadBody
@@ -1155,7 +1176,7 @@ export function ImportFlow({
         table
         heading="Here is what comes across"
         headExtra={<Button label="Save the list" icon="download" size="sm" busy={savingList} onClick={() => void saveList(preview.session)} />}
-        back={backButton(() => setStep("read"))}
+        back={backTo("read")}
         leave={leaveButton}
         primary={
           <Button
@@ -1201,7 +1222,7 @@ export function ImportFlow({
           </div>
         </div>
         {shownKind === "alerts" ? (
-          <V1AlertsSummary alerts={preview.alerts} setName={v1?.set?.name ?? null} />
+          <V1AlertsSummary alerts={preview.alerts} themeName={v1?.theme?.name ?? null} />
         ) : v1 && shownKind === "command" ? (
           <V1CommandsTable rows={rows} filtered={filter !== null} who={v1.who || null} />
         ) : (
@@ -1268,7 +1289,7 @@ export function ImportFlow({
         table
         heading={namesHeading(preview.clashes.length)}
         lead={namesLead(preview.clashes, source)}
-        back={backButton(() => setStep("check"))}
+        back={backTo("check")}
         leave={leaveButton}
         primary={
           <Button
@@ -1372,7 +1393,7 @@ export function ImportFlow({
           <p className="small dim">&quot;Use {own}&quot; switches ShowSteward&apos;s built-in command off. You can switch it back on in Studio › Commands.</p>
         )}
         {host === "studio" && (
-          <p className="small dim">A backup of your set-up is taken before anything comes in, so you can go back from General › Automatic backups.</p>
+          <p className="small dim">A backup of your set-up is taken before anything comes in, so you can go back from Backups and moving › Backups.</p>
         )}
         {applyBanner}
       </Frame>
@@ -1387,16 +1408,16 @@ export function ImportFlow({
         source={source}
         step="alerts"
         table
-        heading={`Your alerts, in a set called ${setName.trim() || "Intermission"}`}
-        lead="V1 played the same show for every alert. Here each one gets the closest of ShowSteward's own animations and sounds, in an alert set of your own."
-        back={backButton(() => setStep(hasNames ? "names" : "check"))}
+        heading={`Your alerts, in a theme called ${themeName.trim() || "Intermission"}`}
+        lead="V1 played the same show for every alert. Here each one gets the closest of ShowSteward's own animations and sounds, in a theme of your own."
+        back={backTo(hasNames ? "names" : "check")}
         leave={leaveButton}
         primary={
           <Button
             label={afterAlerts === "apply" ? bringLabel : "Continue"}
             variant="primary"
             busy={applying}
-            disabled={offline || setNameBad}
+            disabled={offline || themeNameBad}
             onClick={() => go(afterAlerts)}
           />
         }
@@ -1406,11 +1427,11 @@ export function ImportFlow({
           alerts={preview.alerts}
           alertsOn={alertsOn}
           onAlert={(key, on) => setAlertsOn((now) => new Map(now).set(key, on))}
-          setName={setName}
-          onSetName={setSetName}
-          setFrom={setFrom}
-          onSetFrom={setSetFrom}
-          onProblem={setSetNameBad}
+          themeName={themeName}
+          onThemeName={setThemeName}
+          themeFrom={themeFrom}
+          onThemeFrom={setThemeFrom}
+          onProblem={setThemeNameBad}
         />
         {applyBanner}
       </Frame>
@@ -1429,7 +1450,7 @@ export function ImportFlow({
             ? `Each alert you had on in ${sourceName(source)} is switched on here, with your words. They play ShowSteward's animations and sounds, from the theme you choose later in setup.`
             : `Each alert you had on in ${sourceName(source)} is switched on here, with your words. They play ShowSteward's own animations and sounds.`
         }
-        back={backButton(() => setStep(hasNames ? "names" : "check"))}
+        back={backTo(hasNames ? "names" : "check")}
         leave={leaveButton}
         primary={<Button label={bringLabel} variant="primary" busy={applying} disabled={offline} onClick={() => void apply()} />}
       >
@@ -1523,7 +1544,7 @@ export function ImportFlow({
     // Before the first answer, what OBS's connection says; after it, what the read found.
     const connected = places ? places.connected : placesState.obsConnected;
     const readOk = places !== null && places.connected && !places.problem && !placesState.failed;
-    const back = backButton(() => setStep(beforePlaces));
+    const back = backTo(beforePlaces);
     const chip = (
       <span className={connected ? "chip good" : "chip warn"} role="status">
         {connected ? <Icon name="check" size="sm" /> : <span className="dot warn" aria-hidden="true" />}{" "}
@@ -1544,7 +1565,7 @@ export function ImportFlow({
           headExtra={chip}
           lead="To put ShowSteward's widgets where V1's pages were, ShowSteward needs to look at your scenes in OBS. Everything else comes across either way."
           back={back}
-          leave={host === "studio" ? leaveButton : undefined}
+
           primary={<Button label={bringLabel} variant="primary" busy={applying} disabled={offline} onClick={() => bring(false)} />}
         >
           <ConnectObsChoice host={host} connection={connection} later={placeLater} onLater={setPlaceLater} alone={false} />
@@ -1561,7 +1582,7 @@ export function ImportFlow({
         headExtra={chip}
         lead={places ? v1PlacesLead(places, placesState.inDefault) : undefined}
         back={back}
-        leave={host === "studio" ? leaveButton : undefined}
+
         more={<Button label="Do this later" variant="ghost" disabled={applying || offline} onClick={() => bring(false)} />}
         primary={<Button label={bringLabel} variant="primary" busy={applying} disabled={offline || placesState.reading} onClick={() => bring(true)} />}
       >
@@ -1594,15 +1615,13 @@ export function ImportFlow({
         table
         headIcon={host === "wizard" ? <Icon name="check" size="xl" className="si-ok" /> : undefined}
         heading="Your Intermission V1 set-up is in"
-        lead={host === "studio" && record.backup ? "A backup was taken first: General › Automatic backups." : undefined}
-        footNote={host === "studio" ? <span className="small dim">Import and export › See what came across opens this page again.</span> : undefined}
+        lead={host === "studio" && record.backup ? "A backup was taken first: Backups and moving › Backups." : undefined}
+        footNote={host === "studio" ? <span className="small dim">Backups and moving › See what came across opens this page again.</span> : undefined}
         primary={
-          host === "wizard" ? (
-            <button ref={doneButton} type="button" className={buttonClass({ variant: "primary", size: "lg" })} onClick={() => onLeave("done")}>
+          host === "wizard" && (
+            <button ref={doneButton} type="button" className={buttonClass({ variant: "primary", size: "lg" })} onClick={() => onLeave?.("done")}>
               Carry on with setup <Icon name="right" size="sm" />
             </button>
-          ) : (
-            <Button ref={doneButton} label="Done" variant="primary" onClick={() => onLeave("done")} />
           )
         }
       >
@@ -1617,8 +1636,8 @@ export function ImportFlow({
         />
         {host === "wizard" && (
           <p className="small dim">
-            Changed your mind? Studio › Import and export › See what came across can take it all out again: the commands, timed messages, set, theme, layouts
-            and copied videos. V1&apos;s sources are shown again if they were hidden here.
+            Changed your mind? Studio › Backups and moving › See what came across can take it all out again: the commands, timed messages, theme, layouts and
+            copied videos. V1&apos;s sources are shown again if they were hidden here.
           </p>
         )}
         {takingOut && (
@@ -1641,20 +1660,18 @@ export function ImportFlow({
       headIcon={<Icon name="check" size="xl" className="si-ok" />}
       heading={`Your ${sourceName(source)} settings are in`}
       primary={
-        host === "wizard" ? (
-          <button ref={doneButton} type="button" className={buttonClass({ variant: "primary", size: "lg" })} onClick={() => onLeave("done")}>
+        host === "wizard" && (
+          <button ref={doneButton} type="button" className={buttonClass({ variant: "primary", size: "lg" })} onClick={() => onLeave?.("done")}>
             Carry on with setup <Icon name="right" size="sm" />
           </button>
-        ) : (
-          <Button ref={doneButton} label="Done" variant="primary" onClick={() => onLeave("done")} />
         )
       }
     >
       <DoneBody record={record} saving={savingList} onSave={() => void saveList()} />
       <p className="small dim">
         {record.backup
-          ? "A backup was taken first: General › Automatic backups."
-          : "Changed your mind? Studio › Import and export › See what came across can take it all out again."}
+          ? "A backup was taken first: Backups and moving › Backups."
+          : "Changed your mind? Studio › Backups and moving › See what came across can take it all out again."}
       </p>
     </Frame>
   );
@@ -1772,10 +1789,6 @@ export function WizardImport({ hash, connection }: { hash: string; connection: C
 // The Studio: S-30's frame, and "See what came across".
 // ---------------------------------------------------------------------------------------------
 
-const backToTransfer = (): void => {
-  location.hash = "#import-export";
-};
-
 /** The Studio's #import-export/firebot (/firebot/quotes: only Quotes ticked), #import-export/v1 (S-30), #import-export/last and #import-export/place (S-49 on its own). */
 export function StudioImport({ hash, connection }: { hash: string; connection: ConnectionState | null }): ReactElement {
   const page = studioImportPage(hash);
@@ -1783,16 +1796,7 @@ export function StudioImport({ hash, connection }: { hash: string; connection: C
   if (page === "place") return <PlaceThemView connection={connection} />;
   const source: ImportSource = page === "v1" ? "v1" : "firebot";
   const onlyQuotes = studioImportOnlyQuotes(hash);
-  return (
-    <ImportFlow
-      key={`${source}${onlyQuotes ? "-quotes" : ""}`}
-      host="studio"
-      source={source}
-      connection={connection}
-      onLeave={backToTransfer}
-      onlyQuotes={onlyQuotes}
-    />
-  );
+  return <ImportFlow key={`${source}${onlyQuotes ? "-quotes" : ""}`} host="studio" source={source} connection={connection} onlyQuotes={onlyQuotes} />;
 }
 
 /** What an import changes: a change to any of them may be an import made elsewhere (the wizard, while this page is open). */
@@ -1890,10 +1894,8 @@ function LastImportView({ connection }: { connection: ConnectionState | null }):
 
   return (
     <>
-      <main className="content si-content" id="content" tabIndex={-1}>
-        <nav className="crumbs" aria-label="You are here">
-          App › <a href="#import-export">Import and export</a> › <b>{record ? `From ${sourceName(record.source)}` : "What came across"}</b>
-        </nav>
+      <main className="content si-content" data-page="full" id="content" tabIndex={-1}>
+        <Crumbs trail={studioCrumbs("import-export", { label: "What came across" })} />
         <div className="content-head">
           <div className="grow">
             <h1 tabIndex={-1} ref={title}>
@@ -1903,7 +1905,7 @@ function LastImportView({ connection }: { connection: ConnectionState | null }):
               <p>
                 From {sourceName(record.source)} on {dayText(record.at)}
                 {record.from === "studio" ? ", from the Studio" : ", during setup"}.{!record.canUndo && " It has been taken out again."}
-                {fromV1 && record.backup && record.canUndo && " A backup was taken first: General › Automatic backups."}
+                {fromV1 && record.backup && record.canUndo && " A backup was taken first: Backups and moving › Backups."}
               </p>
             )}
           </div>
@@ -1918,15 +1920,8 @@ function LastImportView({ connection }: { connection: ConnectionState | null }):
           ) : (
             <DoneBody record={record} saving={saving} onSave={() => void saveList()} />
           ))}
-        {record?.backup && !fromV1 && <p className="small dim si-note">A backup was taken first: General › Automatic backups.</p>}
+        {record?.backup && !fromV1 && <p className="small dim si-note">A backup was taken first: Backups and moving › Backups.</p>}
       </main>
-      <div className="foot si-foot">
-        <Button label="Back" icon="left" variant="ghost" onClick={backToTransfer} />
-        <span className="spacer" />
-        <a className={buttonClass({ variant: "primary" })} href="#import-export">
-          Done
-        </a>
-      </div>
       {confirmDialog}
       {asking && record && (
         <TakeOutDialog
@@ -1958,10 +1953,6 @@ function PlaceThemView({ connection }: { connection: ConnectionState | null }): 
   const state = usePlaces(waiting === true && placed === null, connection);
   const { places } = state;
   const connected = places ? places.connected : state.obsConnected;
-  const doneButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (placed) doneButton.current?.focus();
-  }, [placed]);
 
   const place = async (): Promise<void> => {
     if (!places) return;
@@ -1975,22 +1966,9 @@ function PlaceThemView({ connection }: { connection: ConnectionState | null }): 
       setPlacing(false);
     }
   };
-  const cancel = (
-    <a className={buttonClass({ variant: "ghost" })} href="#import-export">
-      Cancel
-    </a>
-  );
-
   if (placed)
     return (
-      <Frame
-        host="studio"
-        source="v1"
-        step="done"
-        table
-        heading="V1's pages are placed"
-        primary={<Button ref={doneButton} label="Done" variant="primary" onClick={backToTransfer} />}
-      >
+      <Frame host="studio" source="v1" step="done" table heading="V1's pages are placed">
         {placed.problem && <Banner tone="warn" title="Not every scene was placed" text={placed.problem} asWritten />}
         <LiveBanner connection={connection} />
         <V1DoneBody
@@ -2005,13 +1983,7 @@ function PlaceThemView({ connection }: { connection: ConnectionState | null }): 
     );
   if (record !== undefined && !waiting)
     return (
-      <Frame
-        host="studio"
-        source="v1"
-        step="places"
-        heading="Where V1's pages were"
-        primary={<Button label="Done" variant="primary" onClick={backToTransfer} />}
-      >
+      <Frame host="studio" source="v1" step="places" heading="Where V1's pages were">
         <p className="muted">There is nothing waiting to be placed. V1&apos;s pages are placed only after an import from V1 that left them for later.</p>
       </Frame>
     );
@@ -2033,7 +2005,6 @@ function PlaceThemView({ connection }: { connection: ConnectionState | null }): 
           ? v1PlacesLead(places, state.inDefault)
           : "To put ShowSteward's widgets where V1's pages were, ShowSteward needs to look at your scenes in OBS."
       }
-      leave={cancel}
       primary={
         <Button
           label="Place them"
@@ -2150,15 +2121,15 @@ export function SetupPlaces({ connection }: { connection: ConnectionState | null
             disabled={connection !== "connected" || !places || places.problem !== null || state.reading || tickedScenes(places, unticked).length === 0}
             onClick={() => void place()}
           />
-          <span className="small dim">Not now? A reminder waits in Studio › Import and export, with Place them.</span>
+          <span className="small dim">Not now? A reminder waits in Studio › Backups and moving, with Place them.</span>
         </div>
       )}
     </section>
   );
 }
 
-/** S-25's card: "Bring your settings from another app". */
-export function BringSettingsCard({ connection, headingId }: { connection: ConnectionState | null; headingId: string }): ReactElement {
+/** S-25's Bring things in: the two other apps, what they left for later, and what came across last. */
+export function BringSettingsRows({ connection }: { connection: ConnectionState | null }): ReactElement {
   const bridge = useBridge();
   const detect = useImportDetect(connection, false);
   const [last, setLast, , earlier] = useLastImport(connection);
@@ -2166,7 +2137,7 @@ export function BringSettingsCard({ connection, headingId }: { connection: Conne
   const [hideProblem, setHideProblem] = useState<string | null>(null);
   // S-25: V1's pages left for later wait here, with Place them (W-27-obs "Do it later").
   const unplaced = last?.source === "v1" && last.canUndo && last.v1?.places === "later";
-  // W-25's "Not now leaves them, with a reminder on Import and export": V1's sources still showing in OBS.
+  // W-25's "Not now leaves them, with a reminder on Backups and moving": V1's sources still showing in OBS.
   const shown = last?.source === "v1" && last.canUndo && last.v1?.places === "placed" && last.v1.sourceCount > 0 && !last.v1.hidden ? last.v1 : null;
   const hide = async (): Promise<void> => {
     setHiding(true);
@@ -2182,33 +2153,35 @@ export function BringSettingsCard({ connection, headingId }: { connection: Conne
     }
   };
   return (
-    // The whole row under the other cards (UX-113): it has the most to say.
-    <section className="card col si-bring" aria-labelledby={headingId}>
-      <div className="row">
-        <Icon name="history" size="lg" />
-        <h2 className="grow" id={headingId}>
-          Bring your settings from another app
-        </h2>
-      </div>
-      <p className="muted small">
-        Commands, timed messages, counters, quotes, viewer points and which alerts you had on, from Firebot or Intermission V1. From V1, its command videos and
-        where its pages sat in OBS come too. You see everything before it comes in, and nothing in the other app is changed.
-      </p>
-      <div className="row wrap">
-        <a className={buttonClass({})} href="#import-export/firebot">
-          <Icon name="download" size="sm" /> From Firebot
-        </a>
-        <a className={buttonClass({})} href="#import-export/v1">
-          <Icon name="download" size="sm" /> From Intermission V1
-        </a>
-        {detect?.v1.found && (
-          <span className="chip good">
-            <Icon name="check" size="sm" /> V1 found on this PC
-          </span>
-        )}
-      </div>
+    <>
+      <SettingRow
+        title="From Firebot"
+        text="Commands, timed messages, counters, quotes, viewer points and which alerts you had on."
+        control={
+          <a className={buttonClass({ size: "sm" })} href="#import-export/firebot" aria-label="Start, from Firebot">
+            Start
+          </a>
+        }
+      />
+      <SettingRow
+        title="From Intermission V1"
+        text="The app before this one: the same, with its command videos and where its pages sat in OBS."
+        control={
+          <>
+            {detect?.v1.found && (
+              <Chip tone="good" icon="check">
+                V1 found on this PC
+              </Chip>
+            )}
+            <a className={buttonClass({ size: "sm" })} href="#import-export/v1" aria-label="Start, from Intermission V1">
+              Start
+            </a>
+          </>
+        }
+      />
       <p className="small dim">
-        Sign-ins, tokens and keys are never read. Alerts use ShowSteward&apos;s own animations and sounds. The only files copied are V1&apos;s command videos.
+        You see everything before it comes in, and nothing in the other app is changed. Sign-ins, tokens and keys are never read. Alerts use ShowSteward&apos;s
+        own animations and sounds. The only files copied are V1&apos;s command videos.
       </p>
       {unplaced && (
         <div className="banner warn si-unplaced">
@@ -2246,30 +2219,29 @@ export function BringSettingsCard({ connection, headingId }: { connection: Conne
         </div>
       )}
       {last && (
-        <>
-          <div className="divider" />
-          <div className="row">
-            <div className="grow small">
-              <b>Last time</b>
-              <div className="muted">
-                From {sourceName(last.source)} on {shortDayText(last.at)}
-                {last.summary ? `: ${last.summary}.` : "."}
-                {!last.canUndo && " Taken out again since."}
-              </div>
+        <SettingRow
+          title="Last time"
+          text={
+            <>
+              From {sourceName(last.source)} on {shortDayText(last.at)}
+              {last.summary ? `: ${last.summary}.` : "."}
+              {!last.canUndo && " Taken out again since."}
               {/* Every app brought across that is still in, not just the last (UX-116). */}
               {earlier.map((e) => (
-                <div className="muted" key={`${e.source}-${e.at}`}>
+                <span className="si-before" key={`${e.source}-${e.at}`}>
                   Before that, from {sourceName(e.source)} on {shortDayText(e.at)}
                   {e.summary ? `: ${e.summary}.` : "."}
-                </div>
+                </span>
               ))}
-            </div>
+            </>
+          }
+          control={
             <a className={buttonClass({ variant: "ghost", size: "sm" })} href="#import-export/last">
               See what came across
             </a>
-          </div>
-        </>
+          }
+        />
       )}
-    </section>
+    </>
   );
 }

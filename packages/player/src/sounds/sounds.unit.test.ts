@@ -8,7 +8,7 @@ import { SOUNDS_FEED_EVENTS, type SoundsPlayPayload } from "@showsteward/protoco
 import { describe, expect, it } from "vitest";
 import { builtInLibrary } from "../animation-packs/index.js";
 import { animationStage } from "../animation/stage-widget.js";
-import { animationWidgetHarness, fakeAnimator, type FakeAnimElement } from "../animation/testing.js";
+import { animationWidgetHarness, fakePages, type FakeAnimElement } from "../animation/testing.js";
 import { createAudioGraph } from "../audio/audio-graph.js";
 import type { PlacedWidget } from "../layout/layout.js";
 import { FakeAudioContext, type FakeGain } from "../testing/fakes.js";
@@ -53,7 +53,7 @@ const play = (over: Partial<SoundsPlayPayload> = {}): SoundsPlayPayload => ({
 
 function setup(widgets: PlacedWidget[]) {
   const context = new MediaContext();
-  const h = animationWidgetHarness([animationStage({ library: builtInLibrary, animate: fakeAnimator().animate }), sounds], {
+  const h = animationWidgetHarness([animationStage({ library: builtInLibrary, drawPage: fakePages().draw }), sounds], {
     audio: (timers) => createAudioGraph({ createContext: () => context, timers }),
   });
   h.host.apply(widgets);
@@ -133,7 +133,7 @@ describe("a sound from Sounds on the overlay page", () => {
     expect(media().map((m) => m.tagName)).toEqual(["video"]);
     const [video] = media();
     expect(route(video!)).toEqual({ level: 0.7, bus: "alerts" });
-    expect(widget()?.slots.get("video")).toBe(video);
+    expect(widget()?.places.get("video")).toBe(video);
     expect(widget()?.now).toMatchObject({ texts: { name: "#bonk", by: "mossy_owl", still: "" }, classes: ["framed"], vars: { "--length": 2 } });
     expect(smallAlert()?.parent?.dataset.place).toBe("bottom-right");
     video!.dispatch("playing");
@@ -143,7 +143,7 @@ describe("a sound from Sounds on the overlay page", () => {
     expect(video!.paused).toBe(false);
     h.emit(SOUNDS_FEED_EVENTS.stop, { id: "v1" });
     expect(video!.paused).toBe(true);
-    expect([widget()?.now, widget()?.slots.size]).toEqual([null, 0]);
+    expect([widget()?.now, widget()?.places.size]).toEqual([null, 0]);
     expect(smallAlert()).toBeUndefined();
     expect(h.host.busy()).toBe(false);
     // Nothing of its own is left waiting: only the audio graph's rest after the last sound (idleSuspendMs).
@@ -209,7 +209,7 @@ describe("a sound from Sounds on the overlay page", () => {
     const { h, media, widget } = setup(page({ widget: {} }));
     h.emit(SOUNDS_FEED_EVENTS.play, play({ kind: "video" }));
     h.host.apply(page({ widget: { fit: "fill", frame: false, caption: false, look: "neon" } }));
-    expect([widget()?.now?.classes, widget()?.theme?.look, widget()?.slots.get("video")]).toEqual([["fill", "no-caption"], "neon", media()[0]]);
+    expect([widget()?.now?.classes, widget()?.theme?.look, widget()?.places.get("video")]).toEqual([["fill", "no-caption"], "neon", media()[0]]);
     h.host.apply(page({ widget: { fit: "stretch" } }));
     expect(h.reports.at(-1)).toMatch(/fit must be "inside" or "fill"/);
   });

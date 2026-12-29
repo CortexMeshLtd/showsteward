@@ -316,7 +316,7 @@ export function createGameLayouts(deps: GameLayoutsDeps): GameLayouts {
         };
         const shows = overlay.saved().game === id && (group !== undefined || wanted !== undefined);
         if (!shows) await overlay.edit(edit);
-        // With only new layouts, a theme chosen on Overlay themes since the game was picked stays.
+        // With only new layouts, a theme chosen on Themes since the game was picked stays.
         const note = shows ? await putOnStream(edit, wanted === undefined) : null;
         return { state: state(), note };
       }),

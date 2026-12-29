@@ -7,10 +7,12 @@ import {
   APPEARANCE_DEFAULTS,
   appearanceSchema,
   DEFAULT_APP_LANGUAGE,
+  firstUpdateChannel,
   isAppLanguage,
   isExtraWindowId,
   type AppLanguage,
   type Appearance,
+  TEXT_SIZE,
 } from "@showsteward/protocol";
 import { defineArea, type AreaDefinition } from "../settings/index.js";
 import type { LogLevel } from "../diagnostics/index.js";
@@ -45,7 +47,7 @@ import { lookSuggestionsArea, widgetLooksArea } from "../widget-looks/index.js";
 import { mediaImportArea } from "../media-convert/index.js";
 import { assistantsArea } from "../assistants/index.js";
 import { streamStatusArea } from "../stream-status/index.js";
-import { dashboardLayoutArea, guidanceArea, notificationsArea } from "../notifications/index.js";
+import { dashboardLayoutArea, guidanceArea, mainIconsArea, notificationsArea } from "../notifications/index.js";
 import { quotesArea, settingsImportArea, viewerPointsArea } from "../settings-import/index.js";
 import { quoteSettingsArea } from "../quotes/index.js";
 import { soundPlaysArea, soundsArea, soundsPageArea } from "../sounds/index.js";
@@ -139,8 +141,12 @@ export const appArea = defineArea<AppSettings>({
  */
 export const appearanceArea = defineArea<Appearance>({
   name: "appearance",
-  version: 1,
+  version: 2,
   defaults: APPEARANCE_DEFAULTS,
+  migrations: [
+    // Decision 98: until then 100% was what everybody had, chosen or not. Any other size was chosen, and stays.
+    { from: 1, migrate: (data) => (isObject(data) && data.textPercent === TEXT_SIZE.usual ? { ...data, textPercent: "auto" } : data) },
+  ],
   parse(data) {
     if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error("appearance settings must be an object");
     const given = data as Record<string, unknown>;
@@ -378,6 +384,8 @@ export const coreAreas: readonly AreaDefinition<unknown>[] = [
   guidanceArea,
   // D-01, D-02 and D-24: the dashboard's panel layouts.
   dashboardLayoutArea,
+  // D-62: the icons in the main window's bar.
+  mainIconsArea,
   // Decision record 39: what the importer brings across that has no screen of its own yet, and its last import.
   quotesArea,
   viewerPointsArea,
@@ -475,4 +483,4 @@ export const coreAreas: readonly AreaDefinition<unknown>[] = [
  * it would never hear of the next one. Nothing is saved for it, so a release that follows is back on "stable" by itself.
  */
 export const coreAreasFor = (version: string): readonly AreaDefinition<unknown>[] =>
-  /-beta\b/.test(version) ? coreAreas.map((area) => (area === updatesArea ? betaUpdatesArea : area)) : coreAreas;
+  firstUpdateChannel(version) === "beta" ? coreAreas.map((area) => (area === updatesArea ? betaUpdatesArea : area)) : coreAreas;

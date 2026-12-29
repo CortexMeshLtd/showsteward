@@ -3,23 +3,36 @@
  * say about a timer, and reading the saved giveaways back with one that can't be read left out on its own.
  */
 import { GIVEAWAY_CSV_COLUMNS, GIVEAWAY_READY_LINES, giveawayChatLine, newGiveaway, type GiveawayHistoryRow } from "@showsteward/protocol";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { parseGiveaways, type KeptRun } from "./area.js";
 import { csvCell, giveawaysCsv } from "./csv.js";
 import { CRYPTO_DRAW, drawPlaces, shuffled } from "./draw.js";
 
+/** What node:crypto was asked for. It answers with each number it may, in turn, so every run of this file is the same. */
+const crypto = vi.hoisted(() => ({ asked: [] as [min: number, max: number][] }));
+// Unit test files share their workers: another may have loaded these modules with the real part, or its own stand-in.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => vi.resetModules());
+vi.mock("node:crypto", async (original) => ({
+  ...(await original<object>()),
+  randomInt: (min: number, max: number) => min + ((crypto.asked.push([min, max]) - 1) % (max - min)),
+}));
+
 describe("the fair draw", () => {
-  it("draws with node:crypto, never Math.random: every place about as likely, and never one outside the draw", () => {
+  it("draws with node:crypto, never Math.random: its number as it comes, so every place is as likely, and never one outside the draw", () => {
     const counts = [0, 0, 0, 0, 0];
     const guessable = vi.spyOn(Math, "random");
     try {
-      for (let i = 0; i < 20_000; i++) counts[CRYPTO_DRAW.index(5)]!++;
+      for (let i = 0; i < 50; i++) counts[CRYPTO_DRAW.index(5)]!++;
       expect(guessable).not.toHaveBeenCalled();
     } finally {
       guessable.mockRestore();
     }
-    for (const c of counts) expect(c).toBeGreaterThan(3_600);
+    // Each pick is one number from node:crypto, out of exactly the five there are, with nothing done to it that would favour a place.
+    expect(crypto.asked).toEqual(Array.from({ length: 50 }, () => [0, 5]));
+    expect(counts).toEqual([10, 10, 10, 10, 10]);
     expect(() => CRYPTO_DRAW.index(0)).toThrow("There is nobody to draw from.");
+    expect(crypto.asked).toHaveLength(50);
   });
 
   it("draws different places and shuffles a copy", () => {

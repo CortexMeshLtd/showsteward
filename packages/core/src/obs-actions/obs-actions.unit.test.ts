@@ -338,6 +338,24 @@ describe("obs.state feed", () => {
     expect(sent.at(-1)?.readings?.streaming).toBe(true);
   });
 
+  it("tells a window that opened inside the second, when what it was given has changed back to what was sent before", async () => {
+    const { time, fake, obs, boot } = await setup();
+    await boot();
+    const sent: ObsWindowState[] = [];
+    startObsStateFeed({ obs, clock: time.clock, schedule: time.schedule, publish: (s) => sent.push(s) });
+    fake.setStreaming(true);
+    await time.settle();
+    expect(sent.map((s) => s.readings?.streaming)).toEqual([true]);
+    fake.setStreaming(false);
+    await time.settle();
+    // A window opens now: this is the state it starts from.
+    expect(obsWindowState(obs).readings?.streaming).toBe(false);
+    fake.setStreaming(true);
+    await time.settle();
+    await time.advance(1_000);
+    expect(sent.map((s) => s.readings?.streaming)).toEqual([true, true]);
+  });
+
   it("says when each next try is while OBS cannot be reached, so a window's countdown does not stop at zero", async () => {
     const { time, fake, obs, boot } = await setup();
     await boot();

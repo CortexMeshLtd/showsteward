@@ -103,7 +103,7 @@ const NOW_PLAYING: LookKindScreen = {
     return texts ? `a made-up track, ${said(texts.artist ? `${texts.title} by ${texts.artist}` : texts.title, texts.requested)}` : "tucked away";
   },
   unknown: { names: [".leaving"], why: "Only while it goes" },
-  notes: { "{cover}": 'A picture, while "Show artwork" is on in Now-playing display' },
+  notes: { "{cover}": 'A picture, while "Show artwork" is on for the Now playing widget' },
   note: "A made-up track. On stream, it shows what is playing to your viewers, and nothing while no music is.",
 };
 
@@ -186,6 +186,96 @@ const SOUND_ALERT: LookKindScreen = {
   note: "Who played it is made up. On stream, it shows for each sound a viewer plays.",
 };
 
+const IMAGE: LookKindScreen = {
+  buttons: [{ id: "long", icon: "type", label: "A lot of words" }, { id: "none", icon: "eyeoff", label: "No words" }, RESET],
+  settings: { label: ["{label}"], card: [".framed"], align: ["--ss-align"] },
+  none: "nothing",
+  words(props) {
+    const label = textsOf("image", props)?.label;
+    return props.asset || props.sample ? said(props.asset ? "your picture" : "a made-up picture", label && `with "${label}" under it`) : NOTHING;
+  },
+  note: "No picture is chosen yet, so nothing shows on stream. This is a made-up one.",
+};
+
+const WHILE_IT_PLAYS = "Changes as it plays";
+
+const SOUNDS: LookKindScreen = {
+  buttons: [
+    { id: "more", icon: "play", label: "Another sound" },
+    { id: "long", icon: "type", label: "A very long name" },
+    { id: "away", icon: "eyeoff", label: "It goes and comes back" },
+    RESET,
+  ],
+  settings: { fit: [".fill"], card: [".framed"], caption: ["{name}", "{by}"] },
+  none: "nothing",
+  words(props) {
+    const texts = textsOf("sounds", props);
+    return texts ? `${texts.name}, played by ${texts.by}` : "nothing playing just now";
+  },
+  unknown: { names: ["--length", "--share", "--at", ".playing"], why: WHILE_IT_PLAYS },
+  note: "The sound and who played it are made up, and a picture stands where the video goes. On stream, it shows the video of each sound that has one.",
+};
+
+const WHEEL: LookKindScreen = {
+  buttons: [
+    { id: "more", icon: "repeat", label: "Spin it" },
+    { id: "many", icon: "hash", label: "A lot of choices" },
+    { id: "long", icon: "type", label: "Very long choices" },
+    { id: "away", icon: "eyeoff", label: "It goes and comes back" },
+    RESET,
+  ],
+  settings: {},
+  none: "nothing yet",
+  words(props) {
+    const texts = textsOf("wheel", props);
+    if (!texts) return "no wheel just now";
+    return said(`a made-up wheel with ${listed("wheel", "slice", props).length} choices`, texts.result ? `it landed on ${texts.result}` : "turning");
+  },
+  unknown: { names: ["--turn", ".coming", ".spinning", ".landed", ".going"], why: "Changes as it turns" },
+  notes: { "{result}": "ShowSteward keeps it to itself until the wheel has landed" },
+  note: "This wheel is made up. On stream, it shows for each spin, and nothing in between.",
+};
+
+const EMOTE_WALL: LookKindScreen = {
+  buttons: [{ id: "more", icon: "users", label: "A combo" }, { id: "away", icon: "eyeoff", label: "A combo goes" }, RESET],
+  settings: { size: ["--size"], label: ["{name}", "{times}", "{people}"] },
+  none: "nothing",
+  words(props) {
+    const combo = listed("emote-wall", "combo", props)[0]?.texts;
+    return said("made-up emotes floating up", combo && `and a combo, ${combo.name} ${combo.times}`);
+  },
+  notes: { ".gathering": "Only for one that is part of a combo" },
+  note: "These emotes are made up. On stream, they are the ones your chat uses.",
+};
+
+const NAME_TAG: LookKindScreen = {
+  buttons: [
+    { id: "more", icon: "command", label: "Another one" },
+    { id: "long", icon: "type", label: "A very long name" },
+    { id: "away", icon: "eyeoff", label: "It goes and comes back" },
+    RESET,
+  ],
+  settings: {},
+  none: "nothing",
+  words(props) {
+    const texts = textsOf("name-tag", props);
+    return texts ? `${texts.name} ${texts.verb} ${texts.what}` : "no name tag just now";
+  },
+  note: "Who it names is made up. On stream, it shows while a command's or a reward's animation plays.",
+};
+
+const REPLAY: LookKindScreen = {
+  buttons: [{ id: "more", icon: "play", label: "It comes in" }, { id: "away", icon: "eyeoff", label: "It goes and comes back" }, RESET],
+  settings: {},
+  none: "nothing",
+  words(props) {
+    const texts = textsOf("replay", props);
+    return texts ? `a made-up replay, ${texts.at} of ${texts.length}` : "no replay just now";
+  },
+  unknown: { names: ["{at}", "--share", ".coming-in", ".on-show", ".going-out"], why: WHILE_IT_PLAYS },
+  note: "A picture stands where the clip goes. On stream, it shows each replay that you save.",
+};
+
 export const LOOK_KIND_SCREENS: Readonly<Partial<Record<LookType, LookKindScreen>>> = {
   ...LOOK_CARD_SCREENS,
   "event-list": EVENT_LIST,
@@ -197,4 +287,10 @@ export const LOOK_KIND_SCREENS: Readonly<Partial<Record<LookType, LookKindScreen
   "text-label": TEXT,
   "end-credits": END_CREDITS,
   "sound-alert": SOUND_ALERT,
+  image: IMAGE,
+  sounds: SOUNDS,
+  wheel: WHEEL,
+  "emote-wall": EMOTE_WALL,
+  "name-tag": NAME_TAG,
+  replay: REPLAY,
 };

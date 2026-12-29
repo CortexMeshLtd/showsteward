@@ -13,7 +13,7 @@
  * used !hype", "Rookwood redeemed Hydrate!") shows a small tag in the bottom left corner, drawn by the
  * theme's HTML (kind "name-tag"), for as long as it plays; the animation keeps its own look. nameTag off: no tag.
  *
- * An alert from a built-in theme's set has its card drawn by that theme's HTML too (theme-card.ts), from what the
+ * An alert from a built-in theme's set has its card drawn by that theme's HTML too (html-page.ts), from what the
  * Core sends with the play (`card`) and in the page's own colours and fonts where the page is in that theme.
  *
  * "overlay.animation.stop" ends the play with that id now (or drops it from the queue). A play
@@ -23,30 +23,30 @@
  * showing. When the latest state says alerts are muted (S-A09, D-20), sounds set to "Stay silent", and
  * the play's own sound, do not play; muting while one plays stops them at once, and unmuting brings
  * them in where they would be. While nothing plays the widget does no
- * work: the player asks for frames only while particles are on show.
+ * work: the player asks for frames only while an effect is on show.
  *
- * A play may give new words for some text layers (an alert's lines), a length (S-10 "Set a time")
- * and a sound. A different length uses the document's "exit" marker: shorter, the play jumps to it
- * early; longer, it holds there until it is time to go. Without the marker it plays its own length
+ * A play may give new words for its lines, a length (S-10 "Set a time") and a sound. A different
+ * length uses where the document leaves (`leavesAt`): shorter, the play jumps to it early; longer,
+ * it holds there until it is time to go. Where it has none it plays its own length
  * (the Core stops a shorter one at its time). The sound plays from the start, on its own clock
  * beside the animation (playSound), through the page's audio graph; its file comes from the asset
  * store at /assets/<id>.
  *
  * An animation that stays until it is hidden (`untilHidden`, S-A02 Lower third), played for its own
- * length, plays to its "exit" marker and holds there until "overlay.animation.hide" for its id; then
- * it plays its way out from the marker (hidden before it got there, it jumps to the marker) and
+ * length, plays to where it leaves and holds there until "overlay.animation.hide" for its id; then
+ * it plays its way out from there (hidden before it got there, it jumps to it) and
  * ends as usual. Once it holds, it steps aside: it stays on screen while the lane plays what comes
  * next (a lower third never holds up the alerts behind it; the Core frees the lane then too). A
  * hide or a stop still reaches it there. A hide for a waiting play drops it. What is held is state,
  * not only an event: as the page connects, the Core says which plays stay on screen
  * ("overlay.animation.held") and sends each ("overlay.animation.resume"). One held here that is not
- * named leaves, and one that is not here is shown at its marker. After ANIMATION_HOLD_MAX_MS a held
+ * named leaves, and one that is not here is shown where it waits. After ANIMATION_HOLD_MAX_MS a held
  * play leaves by itself, whether or not there is a Core to say so. A play given a length is timed as above. A `together` play that holds simply holds: it never held the lane up.
  *
  * S-O03 (the Alerts widget): `entrance` "left", "right" or "top" brings each play on the alerts lane in
  * from that side of the stage's box, over ALERT_ENTRANCE_MS, on top of the animation's own entrance
  * (player.css `.ss-anim[data-enter]`); "animation" (default) leaves it to the animation. It starts when
- * the play really starts playing; a play carried on from another layout, or shown again at its marker
+ * the play really starts playing; a play carried on from another layout, or shown again where it waits
  * as a page connects, is already on screen and does not come in again. `durationMs`, the layout's
  * "How long they show", is checked here but read by the Core, which sends each play's length
  * (alertLengthMs), so the page and the Core's timing of the lane never disagree.
@@ -78,7 +78,6 @@ import {
   ANIMATION_LANES,
   ANIMATION_VERSION,
   COUNTDOWN_VARIABLE,
-  EXIT_MARKER,
   fail,
   ok,
   parseAnimationHeld,
@@ -89,36 +88,36 @@ import {
   parseAnimationWords,
   parseSoundPlay,
   parseSoundStop,
+  readAnimationTags,
   secondsLeft,
   LOOK_LIMITS,
   lookFrameSchema,
   SOUND_FEED_EVENTS,
-  soundLayerSchema,
+  writeSound,
   type AlertEntrance,
   type AnimationDocument,
   type AnimationLane,
   type AnimationPlayCard,
   type AnimationPlayPayload,
-  type AnimationPlayTag,
   type CardSample,
   type LookFrame,
   type Result,
   type SoundPlayPayload,
+  type SoundTag,
 } from "@showsteward/protocol";
 import type { CardRun } from "../looks/alert-cards.js";
 import type { Timers } from "../ports.js";
-import type { Drawing } from "../looks/drawings.js";
-import type { LookNow } from "../looks/look-now.js";
 import { parseLook, plainTheme, type OverlayLook } from "../widgets/look.js";
 import type { RawProps, WidgetContext, WidgetDefinition } from "../widgets/types.js";
-import { cardGroup, cardSays, cardTimes } from "./card-look.js";
+import { pageAssets, type AssetResolver } from "./assets.js";
+import { cardOf, cardSays, cardTimes } from "./card-look.js";
 import { animationTime, mountCardSample, parseCardSample } from "./card-sample.js";
+import type { DrawPage } from "./html-page.js";
 import type { AnimationLibrary } from "./library.js";
 import { playAnimation, type AnimationPlayback } from "./player.js";
-import { pageAssets, type Animate, type AssetResolver } from "./render.js";
-import type { DrawCard } from "./theme-card.js";
 import { mountReadAloudStage } from "./read-aloud.js";
-import { mountReplayStage } from "./replay.js";
+import { mountNameTags, parseNameTagSample, type NameTagSample } from "./name-tags.js";
+import { mountReplayStage, parseReplaySample, type ReplaySample } from "./replay.js";
 import { mountSoundAlerts } from "../sounds/alert-spot.js";
 import { parseSoundAlertSample, type SoundAlertShown } from "../sounds/small-alert.js";
 import { mountSoundsPlayer } from "../sounds/sounds-player.js";
@@ -146,15 +145,21 @@ export interface AnimationStageProps {
   readonly entrance: AlertEntrance;
   /** Decision 72: the streamer's own looks the alerts have, to be ready before one plays. */
   readonly cardLooks: readonly LookFrame[];
+  /** Decision 96: the same for the name tag and for a replay, and the previews' made-up ones. */
+  readonly tagLook: LookFrame | null;
+  readonly tagSample: NameTagSample | null;
+  /** The stage is no bigger than the tag's own box, which fills it. */
+  readonly tagAlone: boolean;
+  readonly replayLook: LookFrame | null;
+  readonly replaySample: ReplaySample | null;
 }
 
 export interface AnimationStageOptions {
   /** Where animations are looked up by id; called when a play arrives. */
   readonly library: () => AnimationLibrary;
-  readonly animate?: Animate;
   readonly assetUrl?: AssetResolver;
   /** For tests, where nothing of the page's can be drawn. */
-  readonly drawCard?: DrawCard;
+  readonly drawPage?: DrawPage;
 }
 
 export function parseAnimationStageProps(raw: RawProps): Result<AnimationStageProps> {
@@ -176,11 +181,16 @@ export function parseAnimationStageProps(raw: RawProps): Result<AnimationStagePr
     look: look.value,
     soundSample: parseSoundAlertSample(raw.soundSample),
     soundAlone: raw.soundAlone === true,
-    soundLook: lane === "alerts" && plays !== "sounds" ? (parseLookFrames(raw.soundLook === undefined ? undefined : [raw.soundLook])[0] ?? null) : null,
+    soundLook: lane === "alerts" && plays !== "sounds" ? oneLook(raw.soundLook) : null,
     cardSample: lane === "alerts" ? parseCardSample(raw.cardSample) : null,
     entrance: alerts.value.entrance,
     // None on the page's unseen stages, nor for the effects: neither shows a card.
     cardLooks: lane === "alerts" && plays !== "sounds" ? parseLookFrames(raw.cardLooks) : [],
+    tagLook: plays === "sounds" ? null : oneLook(raw.tagLook),
+    tagSample: parseNameTagSample(raw.tagSample),
+    tagAlone: raw.tagAlone === true,
+    replayLook: lane === "effects" && plays !== "sounds" ? oneLook(raw.replayLook) : null,
+    replaySample: parseReplaySample(raw.replaySample),
   });
 }
 
@@ -188,24 +198,7 @@ const lookFrames = lookFrameSchema.array().max(LOOK_LIMITS.alerts.ready);
 /** From the Core; anything else is no looks, and the alerts have the theme's cards. */
 const parseLookFrames = (raw: unknown): readonly LookFrame[] => (raw === undefined ? [] : (lookFrames.safeParse(raw).data ?? []));
 
-/** Nothing in it is heard. */
-const soundless = (doc: AnimationDocument): AnimationDocument => ({
-  ...doc,
-  layers: doc.layers.flatMap((l) => (l.type === "sound" ? [] : l.type === "group" ? { ...l, children: l.children.filter((c) => c.type !== "sound") } : l)),
-});
-
-const TAG_VERBS: Readonly<Record<AnimationPlayTag["kind"], string>> = { command: "used", reward: "redeemed" };
-
-/** O-05 and O-06's name tag: "tin_can_tom used !hype", "Rookwood redeemed Hydrate!". */
-export const nameTagNow = ({ kind, name, what }: AnimationPlayTag): LookNow => ({
-  texts: { name, verb: TAG_VERBS[kind], what },
-  vars: {},
-  classes: [kind],
-  newness: null,
-  size: null,
-  align: "left",
-  part: "tags",
-});
+const oneLook = (raw: unknown): LookFrame | null => parseLookFrames(raw === undefined ? undefined : [raw])[0] ?? null;
 
 /** WidgetContext timers as the player's Timers port; ending the widget cancels them. */
 function contextTimers(ctx: WidgetContext): Timers {
@@ -224,7 +217,7 @@ function mountStage(ctx: WidgetContext, props: AnimationStageProps, options: Ani
   ctx.element.dataset.lane = lane;
   // O-14: only the effects stage plays a replay.
   const assetUrl = options.assetUrl ?? pageAssets;
-  const replay = mountReplayStage(ctx, {
+  const replay = mountReplayStage(ctx, props, {
     assetUrl: (asset) => assetUrl(asset) ?? `/assets/${encodeURIComponent(asset)}`,
     takes: () => lane === "effects" && tagProps.plays !== "sounds",
   });
@@ -260,43 +253,27 @@ function mountStage(ctx: WidgetContext, props: AnimationStageProps, options: Ani
   /** The theme the page is in. */
   const theme = () => ctx.playerTheme?.() ?? plainTheme(tagProps.look);
 
-  /** The name tag on show, and the play it belongs to: the latest play that has one. */
-  let tag: { play: string; element: HTMLElement; drawing: Drawing | null } | null = null;
-  const showTag = (play: AnimationPlayPayload) => {
-    if (!play.tag || !tagProps.nameTag) return;
-    if (tag?.play !== play.id) {
-      if (tag) dropTag(tag.play);
-      const element = ctx.element.ownerDocument.createElement("div");
-      element.className = "ss-anim-tag";
-      ctx.element.append(element);
-      tag = { play: play.id, element, drawing: ctx.draw?.(element, "name-tag") ?? null };
-    }
-    tag.drawing?.say(nameTagNow(play.tag));
-  };
-  const dropTag = (playId: string) => {
-    if (tag?.play !== playId) return;
-    tag.drawing?.remove();
-    tag.element.remove();
-    tag = null;
-  };
+  ctx.element.classList.toggle("ss-tag-alone", props.tagAlone);
+  const nameTags = mountNameTags(ctx, props);
   const timers = contextTimers(ctx);
   const sampleCard = mountCardSample({
     cards,
     library: options.library,
     steady: () => ctx.steady(),
     later: (run, ms) => ctx.later(run, ms),
-    draw({ play, alert, values, variation }, doc, look) {
-      const playback = playAnimation(ctx.element, soundless(doc), {
+    draw({ play, alert, values, variation, look: own }, doc, look) {
+      const sampleTags = own?.tags;
+      const playback = playAnimation(ctx.element, doc, {
         timers,
         frames: (onFrame) => ctx.frames(onFrame),
         audio: null,
         muted: true,
+        silent: true,
         autoplay: false,
         report: (message) => ctx.report(message),
-        ...(options.animate ? { animate: options.animate } : {}),
         ...(options.assetUrl ? { assetUrl: options.assetUrl } : {}),
         ...(look ? { look } : {}),
-        card: { theme: theme(), card: { alert, values, variation }, lengthMs: play.durationMs, draw: options.drawCard },
+        page: { theme: theme(), card: { alert, values, variation }, lengthMs: play.durationMs, tags: look ? sampleTags : undefined, draw: options.drawPage },
         variables: play.variables,
         text: play.text,
       });
@@ -322,21 +299,21 @@ function mountStage(ctx: WidgetContext, props: AnimationStageProps, options: Ani
     leave: (() => void) | null;
     /** A hide came for it (perhaps before it started playing). */
     hidden: boolean;
-    /** It holds at its exit marker (or is on its way out from there): it no longer keeps the page busy. */
+    /** It holds where it leaves (or is on its way out from there): it no longer keeps the page busy. */
     held: boolean;
   }
   /** The play that holds the lane (one at a time). */
   let showing: Showing | null = null;
   /**
    * Plays on show that do not hold the lane, by play id: those of a lane set to "Together", and held
-   * plays that have stepped aside, holding at their exit marker (or on their way out).
+   * plays that have stepped aside, holding where they leave (or on their way out).
    */
   const apart = new Map<string, Showing>();
   const onShow = (current: Showing): boolean => showing === current || apart.get(current.play.id) === current;
 
   const release = (current: Showing | null) => {
     if (!current) return;
-    dropTag(current.play.id);
+    nameTags.drop(current.play.id);
     current.playback.stop();
     current.look?.end();
     current.sound?.stop();
@@ -351,8 +328,7 @@ function mountStage(ctx: WidgetContext, props: AnimationStageProps, options: Ani
   };
 
   /** Whether a play stays until it is hidden, and where it waits. */
-  const holdPoint = (play: AnimationPlayPayload, doc: AnimationDocument): number | null =>
-    doc.untilHidden && play.durationMs === null ? (doc.markers.find((m) => m.name === EXIT_MARKER)?.t ?? null) : null;
+  const holdPoint = (play: AnimationPlayPayload, doc: AnimationDocument): number | null => (doc.untilHidden && play.durationMs === null ? doc.leavesAt : null);
   /** {ad_left} now. */
   const countdownWords = (play: AnimationPlayPayload): Record<string, string> =>
     play.countdownTo === null ? {} : { [COUNTDOWN_VARIABLE]: String(secondsLeft(play.countdownTo, ctx.now())) };
@@ -378,7 +354,7 @@ function mountStage(ctx: WidgetContext, props: AnimationStageProps, options: Ani
 
   /**
    * Starts a play: holding the lane, on top of whatever is showing ("together"), or already held
-   * at its exit marker ("resume": it was on screen before this page connected).
+   * where it leaves ("resume": it was on screen before this page connected).
    */
   function start(play: AnimationPlayPayload, doc: AnimationDocument, how: "lane" | "together" | "resume"): void {
     const common = {
@@ -387,14 +363,13 @@ function mountStage(ctx: WidgetContext, props: AnimationStageProps, options: Ani
       audio: ctx.audio,
       muted: ctx.audio?.alertsMuted() ?? false,
       report: (message: string) => ctx.report(message),
-      ...(options.animate ? { animate: options.animate } : {}),
       ...(options.assetUrl ? { assetUrl: options.assetUrl } : {}),
     };
     const exit = holdPoint(play, doc);
     const { card } = play;
     const ownLook = card?.look;
     const look =
-      card && ownLook && cards && cardGroup(doc)
+      card && ownLook && cards && cardOf(doc)
         ? cards.take({
             play: play.id,
             look: ownLook,
@@ -405,12 +380,16 @@ function mountStage(ctx: WidgetContext, props: AnimationStageProps, options: Ani
             takeOver: (atOnce) => playback.uncover(atOnce),
           })
         : null;
+    // Its own HTML's effects and sounds, where it has some, are the alert's.
+    const tags = look ? ownLook?.tags : undefined;
+    const ownSounds = readAnimationTags(tags ?? "").sounds.length > 0;
     // Each play is a layer of its own on the stage; one that starts later is drawn on top.
     const playback: AnimationPlayback = playAnimation(ctx.element, doc, {
       ...common,
       ...(look ? { look: { place: look.place, still: ownLook?.ownWay !== undefined } } : {}),
-      card: { theme: theme(), card, lengthMs: play.durationMs, draw: options.drawCard },
-      videoBus: play.lane,
+      page: { theme: theme(), card, lengthMs: play.durationMs, stays: exit !== null, tags, draw: options.drawPage },
+      bus: play.lane,
+      silent: play.silent && !ownSounds,
       autoplay: how !== "resume",
       variables: { ...play.variables, ...countdownWords(play) },
       text: play.text,
@@ -422,12 +401,11 @@ function mountStage(ctx: WidgetContext, props: AnimationStageProps, options: Ani
     playback.element.dataset.play = play.id;
     if (cards) for (const element of [playback.element, ...(look ? [look.place.root] : [])]) element.style.setProperty("z-index", String(++layers));
     if (play.test) playback.element.dataset.test = "true";
-    // Above the animation: appended after it.
-    showTag(play);
+    if (play.tag) nameTags.show(play.id, play.tag);
     if (how === "together") playback.element.dataset.together = "true";
-    // The play's own sound runs on its own clock, so jumping to the exit marker or holding there
+    // The play's own sound runs on its own clock, so jumping to where it leaves or holding there
     // (fitLength) never cuts it short or starts it again. It needs no place on the page.
-    const soundDoc = how === "resume" ? null : playSound(doc, play);
+    const soundDoc = how === "resume" || ownSounds ? null : playSound(doc, play);
     const sound = soundDoc ? playAnimation(ctx.element.ownerDocument.createElement("div"), soundDoc, common) : null;
     // Decision 61: it was playing on another layout's page when the scene changed, and carries on here from where it was.
     const gone = how === "resume" ? 0 : (play.startAtMs ?? 0);
@@ -599,16 +577,15 @@ function mountStage(ctx: WidgetContext, props: AnimationStageProps, options: Ani
     const current = showing?.play.id === id ? showing : apart.get(id);
     const play = current?.play ?? waiting.find((w) => w.id === id);
     if (!play) return;
+    const hadTag = play.tag !== null && play.tag !== undefined;
     Object.assign(play, now);
     if (play.card && values) play.card = { ...play.card, values };
     if (!current) return;
     current.playback.setVariables({ ...play.variables, ...countdownWords(play) }, play.card);
     const doc = documentOf(play);
     if (play.card && doc) current.look?.say(cardNow({ ...play, card: play.card }, doc));
-    if (tag?.play === id) {
-      if (play.tag) showTag(play);
-      else dropTag(id);
-    }
+    if (hadTag && !play.tag) nameTags.drop(id);
+    else if (hadTag && play.tag) nameTags.say(id, play.tag);
   });
 
   ctx.on(ANIMATION_FEED_EVENTS.hide, (event) => {
@@ -627,7 +604,9 @@ function mountStage(ctx: WidgetContext, props: AnimationStageProps, options: Ani
       tagProps = next;
       getReady(next);
       setSample(next);
-      if (!next.nameTag && tag) dropTag(tag.play);
+      ctx.element.classList.toggle("ss-tag-alone", next.tagAlone);
+      nameTags.set(next);
+      replay.set(next);
       ctx.element.classList.toggle("ss-sound-alone", next.soundAlone);
       soundAlerts.set(next);
     },
@@ -661,62 +640,47 @@ function mountStage(ctx: WidgetContext, props: AnimationStageProps, options: Ani
 }
 
 /**
- * The play's sound (an alert's S-10 "Sound") as a document of its own: one sound layer from the
- * start, as long as the play stays on screen, through the page's audio graph on the play's lane's
- * bus (or, when it replaces the animation's own sound, the bus and "when muted" of the layer it
- * replaced; the Core has already taken that layer out). Its file is the asset store's
- * (/assets/<id>). The Core lowers the music for it, so the layer does not duck by itself.
+ * One sound from the start, as a document of its own, through the page's audio graph. Its file is the asset store's
+ * (/assets/<id>). The Core lowers the music for it, so it does not duck by itself.
+ */
+const soundDocument = (name: string, durationMs: number, asset: string, sound: Partial<SoundTag>): AnimationDocument => ({
+  format: ANIMATION_FORMAT,
+  version: ANIMATION_VERSION,
+  id: "sound-only",
+  name,
+  group: "mine",
+  kind: "html",
+  stage: { width: 16, height: 16 },
+  durationMs,
+  reduceFlashing: true,
+  untilHidden: false,
+  comesInMs: 0,
+  leavesAt: null,
+  samples: {},
+  html: writeSound({ asset }, { ...sound, duck: "off" }),
+  css: "",
+  fills: "stage",
+  lines: {},
+  card: null,
+});
+
+/**
+ * The play's sound (an alert's S-10 "Sound"), as long as the play stays on screen, on the play's lane's bus, or, when it
+ * replaces the animation's own sound, with the bus and "when muted" of the one it replaced (the Core says so, S-A09).
  */
 export function playSound(doc: AnimationDocument, play: AnimationPlayPayload): AnimationDocument | null {
   if (!play.sound) return null;
-  const layer = soundLayerSchema.parse({
-    type: "sound",
-    id: "play-sound",
-    name: "Alert sound",
-    asset: play.sound.asset,
-    volume: play.sound.volume,
-    duck: "off",
-    // A sound that replaces the animation's own counts as the layer it replaced (S-A09).
-    bus: play.sound.bus ?? play.lane,
-    whenMuted: play.sound.whenMuted ?? "silent",
-  });
-  return { ...doc, name: `${doc.name} (sound)`, durationMs: Math.max(doc.durationMs, play.durationMs ?? 0), markers: [], layers: [layer] };
+  const { asset, volume, bus = play.lane, whenMuted = "silent" } = play.sound;
+  return soundDocument(`${doc.name} (sound)`, Math.max(doc.durationMs, play.durationMs ?? 0), asset, { volume, bus, whenMuted });
 }
 
-/**
- * A sound on its own as a document: one sound layer for `durationMs`, on the sound's bus, silent
- * while alert sounds are muted. The Core lowers the music for it, so the layer does not duck.
- */
-export function soundOnly(play: SoundPlayPayload): AnimationDocument {
-  const layer = soundLayerSchema.parse({
-    type: "sound",
-    id: "sound",
-    name: "Sound",
-    asset: play.asset,
-    volume: play.volume,
-    duck: "off",
-    bus: play.bus,
-    whenMuted: "silent",
-  });
-  return {
-    format: ANIMATION_FORMAT,
-    version: ANIMATION_VERSION,
-    id: "sound-only",
-    name: "Sound",
-    group: "mine",
-    stage: { width: 16, height: 16 },
-    durationMs: play.durationMs,
-    reduceFlashing: true,
-    untilHidden: false,
-    markers: [],
-    samples: {},
-    layers: [layer],
-  };
-}
+/** A sound on its own, for `durationMs`, on the sound's bus, silent while alert sounds are muted. */
+export const soundOnly = ({ asset, volume, bus, durationMs }: SoundPlayPayload): AnimationDocument =>
+  soundDocument("Sound", durationMs, asset, { volume, bus });
 
 /**
- * Plays the document for `durationMs` instead of its own length, using its exit marker: shorter,
- * it jumps to the marker early; longer, it holds at the marker. Call it when the play starts
+ * Plays the document for `durationMs` instead of its own length, using where it leaves: shorter,
+ * it jumps there early; longer, it holds there. Call it when the play starts
  * playing. Returns a function that cancels it.
  *
  * `gone`: how much of that time is over already, for a play that carries on from another page; it has been put where it is
@@ -730,8 +694,8 @@ export function fitLength(
   gone = 0,
 ): () => void {
   const own = doc.durationMs;
-  const exit = doc.markers.find((m) => m.name === EXIT_MARKER)?.t;
-  if (durationMs === null || durationMs === own || exit === undefined) return () => undefined;
+  const exit = doc.leavesAt;
+  if (durationMs === null || durationMs === own || exit === null) return () => undefined;
   // On its way out already.
   if (gone > 0 && gone >= durationMs - (own - exit)) return () => undefined;
   if (durationMs < own) {
@@ -754,9 +718,9 @@ export function fitLength(
 }
 
 /**
- * Holds a play at its "exit" marker until `leave` (an "overlay.animation.hide"), then plays its way
- * out from there; asked to leave before it got there, it jumps to the marker. Call it when the play
- * starts playing. `onHold` is called once it holds at the marker.
+ * Holds a play where it leaves until `leave` (an "overlay.animation.hide"), then plays its way
+ * out from there; asked to leave before it got there, it jumps there. Call it when the play
+ * starts playing. `onHold` is called once it holds.
  */
 export function holdAtExit(playback: AnimationPlayback, exit: number, onHold?: () => void): { cancel: () => void; leave: () => void } {
   let state: "before" | "holding" | "leaving" = "before";

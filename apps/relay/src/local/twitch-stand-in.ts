@@ -123,8 +123,9 @@ const helixError = (status: number, message: string): { status: number; body: un
   },
 });
 
-export async function startTwitchStandIn(options: { clientId: string; users?: StandInUser[] }): Promise<TwitchStandIn> {
-  const { clientId } = options;
+/** `clock`: what time it is, for how old its tokens are. Left out: the real time. */
+export async function startTwitchStandIn(options: { clientId: string; users?: StandInUser[]; clock?: () => number }): Promise<TwitchStandIn> {
+  const { clientId, clock = Date.now } = options;
   const signing = makeKey();
   const forger = makeKey();
   const users = new Map<string, StandInUser>((options.users ?? []).map((user) => [user.id, user]));
@@ -141,12 +142,12 @@ export async function startTwitchStandIn(options: { clientId: string; users?: St
 
   const issue = (userId: string, scopes: readonly string[], client = clientId): string => {
     const token = randomBytes(15).toString("hex").slice(0, 30);
-    tokens.set(token, { userId, scopes: [...scopes], clientId: client, expiresAt: Date.now() + TOKEN_MS });
+    tokens.set(token, { userId, scopes: [...scopes], clientId: client, expiresAt: clock() + TOKEN_MS });
     return token;
   };
   const tokenOf = (value: string | undefined): Token | null => {
     const found = value ? tokens.get(value) : undefined;
-    return found && found.expiresAt > Date.now() ? found : null;
+    return found && found.expiresAt > clock() ? found : null;
   };
 
   const sign = (header: object, claims: object, key: KeyObject): string => {
@@ -154,7 +155,7 @@ export async function startTwitchStandIn(options: { clientId: string; users?: St
     return `${body}.${base64Url(createSign("RSA-SHA256").update(body).sign(key))}`;
   };
   const idToken = (userId: string, given: IdTokenOptions = {}): string => {
-    const now = Math.floor(Date.now() / 1000);
+    const now = Math.floor(clock() / 1000);
     const user = users.get(userId);
     const claims: Record<string, unknown> = {
       aud: given.aud ?? clientId,
@@ -296,10 +297,10 @@ export async function startTwitchStandIn(options: { clientId: string; users?: St
         const channel = banned.get(broadcasterId) ?? new Map<string, number | null>();
         const until = channel.get(userId);
         if (until === null) return helixError(400, "The user specified in the user_id field is already banned.");
-        const end = duration === undefined ? null : Date.now() + duration * 1000;
+        const end = duration === undefined ? null : clock() + duration * 1000;
         channel.set(userId, end);
         banned.set(broadcasterId, channel);
-        const at = new Date().toISOString();
+        const at = new Date(clock()).toISOString();
         return {
           status: 200,
           body: {
@@ -321,7 +322,7 @@ export async function startTwitchStandIn(options: { clientId: string; users?: St
         const userId = query.get("user_id") ?? "";
         const channel = banned.get(broadcasterId);
         const until = channel?.get(userId);
-        if (until === undefined || (until !== null && until <= Date.now())) return helixError(400, "The user specified in the user_id field is not banned.");
+        if (until === undefined || (until !== null && until <= clock())) return helixError(400, "The user specified in the user_id field is not banned.");
         channel?.delete(userId);
         return { status: 204, body: null };
       }
@@ -344,7 +345,7 @@ export async function startTwitchStandIn(options: { clientId: string; users?: St
         if (!canModerate(token.userId, from)) return helixError(403, "The user in moderator_id is not one of the broadcaster's moderators.");
         if (from === to) return helixError(400, "The broadcaster may not give themselves a Shoutout.");
         if (!(live.get(from) ?? true)) return helixError(400, "The broadcaster is not streaming live or does not have one or more viewers.");
-        const now = Date.now();
+        const now = clock();
         if (shoutouts.some((one) => one.from === from && (now - one.at < 2 * 60_000 || (one.to === to && now - one.at < 60 * 60_000)))) {
           return helixError(429, "The broadcaster may not send a Shoutout yet.");
         }
@@ -366,7 +367,7 @@ export async function startTwitchStandIn(options: { clientId: string; users?: St
                 moderator_id: mod.id,
                 moderator_login: mod.login,
                 moderator_name: mod.name,
-                last_activated_at: new Date().toISOString(),
+                last_activated_at: new Date(clock()).toISOString(),
               },
             ],
           },
@@ -478,7 +479,7 @@ export async function startTwitchStandIn(options: { clientId: string; users?: St
             login: user.login,
             scopes: token.scopes,
             user_id: user.id,
-            expires_in: Math.floor((token.expiresAt - Date.now()) / 1000),
+            expires_in: Math.floor((token.expiresAt - clock()) / 1000),
           },
           cors,
         );
@@ -532,10 +533,7 @@ export async function startTwitchStandIn(options: { clientId: string; users?: St
     idToken,
     state: () => ({
       banned: Object.fromEntries(
-        [...banned.entries()].map(([channel, map]) => [
-          channel,
-          [...map.entries()].filter(([, until]) => until === null || until > Date.now()).map(([id]) => id),
-        ]),
+        [...banned.entries()].map(([channel, map]) => [channel, [...map.entries()].filter(([, until]) => until === null || until > clock()).map(([id]) => id)]),
       ),
       shield: Object.fromEntries(shield),
       messages: [...messages],

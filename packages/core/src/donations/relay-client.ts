@@ -243,9 +243,6 @@ export interface RelayFeedDeps {
   random?: () => number;
 }
 
-/** A time by another clock, as this PC's clock has it. `theirNow` is what the other clock said at `now`. */
-export const onThisClock = (theirs: number, theirNow: number, now: number): number => now - (theirNow - theirs);
-
 export function createRelayFeed(deps: RelayFeedDeps): RelayFeed {
   const log = deps.logger;
   const random = deps.random ?? Math.random;

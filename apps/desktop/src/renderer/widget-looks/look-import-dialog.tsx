@@ -1,5 +1,5 @@
 /**
- * S-O38, from "Start from something else" in the theme editor (S-O78): HTML from a file somebody shared. It is checked by the
+ * S-O38, from "Start from something else" in a theme (S-O78): HTML from a file somebody shared. It is checked by the
  * Core, drawn and looked at, and only then becomes the draft of the place it was chosen for: "Use it" names the hash of what
  * is on show, so nothing else can come in, and nothing goes on stream before the theme is saved. One that can't be used says
  * why by line, and can be opened in the editor all the same. HeldLookDialog is the same screen for HTML that came with a

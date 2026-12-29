@@ -34,9 +34,6 @@ export type Spelling = "en-GB" | "en-US";
 
 let current: Spelling = "en-GB";
 
-/** The spelling in use in this window. */
-export const spelling = (): Spelling => current;
-
 /** Changes this window's spelling (the window's root does it when the setting changes; tests call it directly). */
 export function setSpelling(next: Spelling): void {
   current = next;

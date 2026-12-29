@@ -49,8 +49,6 @@ export {
 export { actionNamesIn };
 
 export const MAX_RULES = RULE_LIMITS.maxRules;
-export const MAX_ACTION_DEPTH = RULE_LIMITS.maxActionDepth;
-export const MAX_ACTION_NODES = RULE_LIMITS.maxActionNodes;
 /** Longest wait one step may ask for. */
 export const MAX_WAIT_MS = RULE_LIMITS.maxWaitMs;
 /** Longest cooldown. */
@@ -122,11 +120,6 @@ export function parseRuleList(value: unknown, path = "rules", now = 0): Rule[] {
     seen.add(rule.id);
   });
   return rules;
-}
-
-/** Every event type that starts the rule. */
-export function ruleEvents(rule: Pick<Rule, "triggers">): string[] {
-  return [...new Set(rule.triggers.map((t) => t.event))];
 }
 
 /** The rule's chat command trigger, if it has one. */

@@ -6,7 +6,7 @@ import { LOOK_LIMITS, SOUNDS_FEED_EVENTS, type LookFrame, type LookPlay, type Lo
 import { describe, expect, it } from "vitest";
 import { builtInLibrary } from "../animation-packs/index.js";
 import { animationStage } from "../animation/stage-widget.js";
-import { animationWidgetHarness, fakeAnimator, type FakeAnimElement } from "../animation/testing.js";
+import { animationWidgetHarness, fakePages, type FakeAnimElement } from "../animation/testing.js";
 import { createAlertCards } from "../looks/alert-cards.js";
 import type { LookFrames, OpenLookHandlers } from "../looks/looks.js";
 
@@ -32,7 +32,7 @@ function page({
   let slow = false;
   let playing = 0;
   let align = "";
-  const h = animationWidgetHarness([animationStage({ library: builtInLibrary, animate: fakeAnimator().animate })], {
+  const h = animationWidgetHarness([animationStage({ library: builtInLibrary, drawPage: fakePages().draw })], {
     cards: (timers) => {
       const rate = () => (slow && playing > 0 ? 10 : 60);
       const browser: LookFrames = {
@@ -54,6 +54,8 @@ function page({
             seek: () => undefined,
             leave: () => undefined,
             tryAs: () => undefined,
+            vars: () => undefined,
+            place: () => false,
             rest: () => (own.told.push("rest"), put(false)),
             close: () => ((own.closed = true), put(false)),
           };

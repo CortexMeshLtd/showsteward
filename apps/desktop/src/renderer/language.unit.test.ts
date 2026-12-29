@@ -7,7 +7,6 @@ import { backupDateWords, backupListWhen } from "./app-pages/restore-format.js";
 import { setClockStyle, timeOfDay, timeStyle } from "./clock.js";
 import { dayWords } from "./giveaways/giveaways-format.js";
 import { dateLocale, dayMonthWords, language, setDateLanguage, weekdayDate, weekdayDayMonthWords } from "./language.js";
-import { longDate } from "./regulars/regulars-format.js";
 import { dateWords } from "./rules/rule-words.js";
 
 afterEach(() => {
@@ -51,12 +50,10 @@ describe("dates and times in the chosen English", () => {
   it("reach the pages' own formatters, both those that use Intl and those that build the words", () => {
     const at = new Date(2026, 11, 23, 21, 4).getTime();
     const now = new Date(2026, 11, 24, 12, 0).getTime();
-    expect(longDate(at)).toBe("23 December 2026");
     expect(backupDateWords(new Date(at).toISOString())).toBe("23 December 2026, 21:04");
     expect(dayWords(at, now)).toBe("23 Dec");
     expect(dateWords("2027-01-31", now)).toBe("Sunday 31 January 2027");
     setDateLanguage("en-US");
-    expect(longDate(at)).toBe("December 23, 2026");
     expect(backupDateWords(new Date(at).toISOString())).toBe("December 23, 2026, 21:04");
     expect(backupListWhen(new Date(new Date(2026, 11, 20, 22, 58).getTime()).toISOString(), now)).toBe("Sunday, December 20, 22:58");
     expect(dayWords(at, now)).toBe("Dec 23");

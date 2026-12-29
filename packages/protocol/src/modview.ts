@@ -1217,7 +1217,6 @@ export const modPointsFoundSchema = z.strictObject({
   currency: z.string().max(40),
   viewers: z.array(z.strictObject({ viewer: modViewerSchema.extend({ name: modNameSchema }), balance: z.number().int() })).max(MODVIEW_LIMITS.found),
 });
-export type ModPointsFound = z.output<typeof modPointsFoundSchema>;
 
 /** "stream.categories" (MV-14). */
 export const modCategoriesFoundSchema = z.strictObject({
@@ -1230,11 +1229,9 @@ export const modRaidCandidatesSchema = z.strictObject({
     .array(z.strictObject({ channel: namedViewer, game: z.string().max(100), viewers: z.number().int().nonnegative(), why: words.nullable() }))
     .max(MODVIEW_LIMITS.found),
 });
-export type ModRaidCandidates = z.output<typeof modRaidCandidatesSchema>;
 
 /** "giveaways.find" (MV-19): who entered the running giveaway, newest first. */
 export const modGiveawayFoundSchema = z.strictObject({ entrants: z.array(modGiveawayEntrySchema).max(L.found) });
-export type ModGiveawayFound = z.output<typeof modGiveawayFoundSchema>;
 
 /** The answer to each question, read by the page with zod (a Record over the union: a new question breaks the build until it has one). */
 export const MOD_ASK_ANSWER: Readonly<Record<ModAsk["type"], z.ZodType>> = {
@@ -1263,6 +1260,9 @@ export type ModPageFrame = z.output<typeof modPageFrameSchema>;
 export const MOD_REFUSALS = ["not-allowed", "changed-first", "not-found", "not-now", "invalid", "failed", "unknown"] as const;
 export type ModRefusal = (typeof MOD_REFUSALS)[number];
 
+/** Who has the page open, the page's own mod included (MV-03 "Mods here now"). */
+const modsHereSchema = z.array(modWhoSchema.extend({ level: modLevelSchema, device: z.enum(["phone", "computer", "showsteward"]), me: z.boolean() })).max(50);
+
 /** To a page. */
 export const modAppFrameSchema = z.discriminatedUnion("t", [
   z.strictObject({
@@ -1271,9 +1271,13 @@ export const modAppFrameSchema = z.discriminatedUnion("t", [
     channel: modWhoSchema.extend({
       live: z.strictObject({ since: at, category: z.string().max(100), viewers: z.number().int().nonnegative() }).nullable(),
     }),
-    /** Who else has the page open (MV-03 "Mods here now"). */
-    here: z.array(modWhoSchema.extend({ level: modLevelSchema, device: z.enum(["phone", "computer", "showsteward"]), me: z.boolean() })).max(50),
+    here: modsHereSchema,
   }),
+  /**
+   * Somebody came, went or got another level since: the whole list again. A page from before this frame drops it, as it does any
+   * frame it doesn't know, and keeps the list of its welcome; a ShowSteward from before it never sends one.
+   */
+  z.strictObject({ t: z.literal("here"), here: modsHereSchema }),
   /** The mod's level or ticks changed; the page hides what went at once (S-55 "sees the change at once"). */
   z.strictObject({ t: z.literal("access"), level: modLevelSchema, ticks: z.array(modTickSchema) }),
   z.strictObject({ t: z.literal("view"), data: modViewDataSchema }),

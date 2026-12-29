@@ -164,6 +164,8 @@ describe("slots", () => {
     await points.save({ on: false });
     games.heard(command("Alex", "slots", ["100"]), REAL);
     expect(said).toEqual([]);
+    await points.save({ on: true });
+    expect(points.balance("id-alex", "coins")).toBe(500);
   });
 });
 

@@ -10,9 +10,9 @@ import type { PlexState } from "@showsteward/protocol";
 import type { TrackRef } from "../music/index.js";
 import { createOverlayServer } from "../overlay-server/index.js";
 import type { Logger } from "../ports/index.js";
+import { pretendTime, type PretendTime } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createMemoryFileSystem, createSettings, type MemoryFileSystem } from "../settings/index.js";
-import { createFakeTime, type FakeTime } from "../twitch-fake/index.js";
 import { plexArea } from "./area.js";
 import { createFakePlex, type FakePlex, type FakePlexServer } from "./fake-plex.js";
 import { createMemoryLibrary, type MemoryLibrary } from "./memory-library.js";
@@ -26,17 +26,19 @@ export interface Harness {
   library: MemoryLibrary;
   secrets: Secrets;
   fs: MemoryFileSystem;
-  time: FakeTime;
+  time: PretendTime;
   /** Everything logged, as one text. */
   logged(): string;
   /** Values the module asked to have kept out of logs. */
   registered: Set<string>;
   /** Every state sent to windows. */
   states: PlexState[];
-  /** Waits, in real time, for something HTTP brings about. `stepMs` moves the fake clock at each look. */
+  /** Looks once nothing is on its way any more, and moves the fake clock by a step each time it isn't so yet. */
   until(what: string, met: () => boolean, stepMs?: number): Promise<void>;
   signIn(): Promise<void>;
-  /** Signs in, uses `server`, and includes these libraries, waiting until they are read. */
+  /** Signs in, uses `server`, and includes these libraries: they are being read, as far as they can be. */
+  include(server: FakePlexServer, libraries?: Record<string, "stream" | "listen-only">): Promise<void>;
+  /** The same, and they are read. */
   connect(server: FakePlexServer, libraries?: Record<string, "stream" | "listen-only">): Promise<void>;
   /** Asks for a track's address and loads it from the overlay server, as a player does. */
   play(track: TrackRef, range?: string): Promise<{ path: string; response: Response }>;
@@ -48,8 +50,9 @@ export interface Harness {
   close(): Promise<void>;
 }
 
-export async function createHarness(options: Partial<PlexDeps> = {}): Promise<Harness> {
-  const time = createFakeTime();
+/** `time`: another harness's, for a second one in a test. */
+export async function createHarness({ time: given, ...options }: Partial<PlexDeps> & { time?: PretendTime } = {}): Promise<Harness> {
+  const time = given ?? pretendTime();
   const fs = createMemoryFileSystem();
   const secrets = createMemorySecretStore();
   const library = createMemoryLibrary();
@@ -103,26 +106,22 @@ export async function createHarness(options: Partial<PlexDeps> = {}): Promise<Ha
     logged: () => lines.join("\n"),
     registered,
     states,
-    async until(what, met, stepMs = 0) {
-      const end = Date.now() + 10_000;
-      while (!met()) {
-        if (Date.now() > end) throw new Error(`Waited too long for: ${what}`);
-        if (stepMs > 0) await time.advance(stepMs);
-        await new Promise((resolve) => setTimeout(resolve, 5));
-      }
-    },
+    until: time.until,
     async signIn() {
       await now.plex.handlers["plex.signIn"]({});
       fake.approve();
       await harness.until("the sign-in", () => now.plex.state().account.status === "signed-in", 2_000);
       await harness.until("the servers", () => now.plex.state().servers?.every((s) => s.musicLibraries !== null) === true);
     },
-    async connect(server, libraries = { "1": "stream" }) {
+    async include(server, libraries = { "1": "stream" }) {
       await harness.signIn();
       const id = now.plex.state().servers?.find((s) => s.name === server.name)?.id ?? "";
       const outcome = await now.plex.handlers["plex.useServer"]({ id });
       if (!outcome.ok) throw new Error(String(outcome.message));
       await now.plex.handlers["plex.setLibraries"]({ libraries: Object.entries(libraries).map(([key, label]) => ({ key, label })) });
+    },
+    async connect(server, libraries) {
+      await harness.include(server, libraries);
       await harness.until("the libraries", () => now.plex.state().libraries.every((l) => !l.included || l.sync.state === "synced"));
     },
     async play(track, range) {

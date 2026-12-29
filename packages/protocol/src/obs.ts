@@ -103,7 +103,6 @@ export const obsStateSchema = z.object({
   /** An OBS has been found on this computer, now or before. */
   foundBefore: z.boolean().optional(),
 });
-export type ObsStateMessage = z.output<typeof obsStateSchema>;
 
 /**
  * What windows receive on `obs.state` and from `obs.getState`: the module's state, plus whether

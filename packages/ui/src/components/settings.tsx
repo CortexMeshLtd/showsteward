@@ -12,8 +12,12 @@
  *   <Switch on={x} onChange={setX} label="Show badges" />
  *       An on/off that takes effect at once, or opens more settings (then it is always a switch, not a
  *       tick). A tick is only for one choice among a list. `words` writes its state beside it ("On").
+ *
+ *   <FoldRow title="Ad breaks" text="Tells you 1 minute before." open={open} onOpen={setOpen} controls={id} />
+ *       The one line a part of a page is folded to (decision 99): what it is and how it is set now. Pressing it opens
+ *       or folds the part with the id `controls`, which the page draws under it. In a `.setting`, or as an `.item` of a list.
  */
-import { useId, useState, type InputHTMLAttributes, type ReactElement, type ReactNode } from "react";
+import { useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactElement, type ReactNode } from "react";
 import { Icon, type IconName } from "../icons/icons.js";
 import { spell, spellNode } from "../spelling.js";
 
@@ -77,6 +81,38 @@ export function SettingRow({ title, text, control, more, icon, className, id, to
       {main}
       {more && <div className="setting-more">{more}</div>}
     </div>
+  );
+}
+
+export interface FoldRowProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title" | "type" | "aria-expanded" | "aria-controls"> {
+  title: ReactNode;
+  /** How the part is set now, so it need not be opened to know. */
+  text?: ReactNode;
+  /** An icon or a dot in front. */
+  lead?: ReactNode;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  /** The id of the part it opens. */
+  controls: string;
+}
+
+export function FoldRow({ title, text, lead, open, onOpen, controls, className, ...rest }: FoldRowProps): ReactElement {
+  return (
+    <button
+      {...rest}
+      type="button"
+      className={className ? `fold-row ${className}` : "fold-row"}
+      aria-expanded={open}
+      aria-controls={open ? controls : undefined}
+      onClick={() => onOpen(!open)}
+    >
+      {lead}
+      <span className="grow">
+        <b>{spellNode(title)}</b>
+        {text && <span>{spellNode(text)}</span>}
+      </span>
+      <Icon name={open ? "up" : "down"} />
+    </button>
   );
 }
 

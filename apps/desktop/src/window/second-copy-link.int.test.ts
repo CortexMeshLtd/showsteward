@@ -1,16 +1,30 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { windowEndpoint } from "./second-copy.js";
 import { askRunningCopy, readStuckProcess, startWindowAnswer, type SecondCopyAsk, type WindowAnswerHost } from "./second-copy-link.js";
 
 const dirs: string[] = [];
 const hosts: WindowAnswerHost[] = [];
+// The time an ask is given is pretended; the sockets are real.
+beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
 afterEach(() => {
+  vi.useRealTimers();
   for (const host of hosts.splice(0)) host.close();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
+
+/** An ask, and what has become of it so far. */
+function asked(endpoint: string, ask: SecondCopyAsk, timeoutMs: number): { ended: boolean | null; answer: Promise<boolean> } {
+  const it = { ended: null as boolean | null, answer: askRunningCopy(endpoint, ask, timeoutMs) };
+  void it.answer.then((ended) => (it.ended = ended));
+  return it;
+}
+/** Nothing listened, and the ask waits to try again: that timer, and the one for its whole time. */
+async function waitsToTryAgain(): Promise<void> {
+  while (vi.getTimerCount() < 2) await new Promise((resolve) => setImmediate(resolve));
+}
 
 function place(): { endpoint: string; hintFile: string } {
   const dir = mkdtempSync(path.join(os.tmpdir(), "showsteward-second-copy-"));
@@ -35,10 +49,16 @@ describe("X-13: the running copy and a second copy (UX-098)", () => {
     const { endpoint, hintFile } = place();
     let silent = true;
     const heard: SecondCopyAsk[] = [];
-    hosts.push(await startWindowAnswer({ endpoint, hintFile, answer: (ask) => heard.push(ask), silent: () => silent }));
-    const started = Date.now();
-    expect(await askRunningCopy(endpoint, "hello", 300)).toBe(false);
-    expect(Date.now() - started).toBeGreaterThanOrEqual(250);
+    let got!: () => void;
+    const arrived = new Promise<void>((resolve) => (got = resolve));
+    const silence = () => (got(), silent);
+    hosts.push(await startWindowAnswer({ endpoint, hintFile, answer: (ask) => heard.push(ask), silent: silence }));
+    const stuck = asked(endpoint, "hello", 300);
+    await arrived;
+    await vi.advanceTimersByTimeAsync(299);
+    expect(stuck.ended).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await stuck.answer).toBe(false);
     expect(heard).toEqual([]);
     silent = false;
     expect(await askRunningCopy(endpoint, "front", 3_000)).toBe(true);
@@ -47,13 +67,19 @@ describe("X-13: the running copy and a second copy (UX-098)", () => {
 
   it("with nothing answering, the ask keeps trying until its time is up, then says no", async () => {
     const { endpoint, hintFile } = place();
-    const asking = askRunningCopy(endpoint, "hello", 1_500);
+    const asking = asked(endpoint, "hello", 1_500);
+    await waitsToTryAgain();
     // The running copy starts listening a moment later (its first moments).
-    await new Promise((resolve) => setTimeout(resolve, 400));
     hosts.push(await startWindowAnswer({ endpoint, hintFile, answer: () => undefined }));
-    expect(await asking).toBe(true);
-    const nobody = place();
-    expect(await askRunningCopy(nobody.endpoint, "hello", 300)).toBe(false);
+    expect(asking.ended).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await asking.answer).toBe(true);
+    const nobody = asked(place().endpoint, "hello", 300);
+    await waitsToTryAgain();
+    await vi.advanceTimersByTimeAsync(299);
+    expect(nobody.ended).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await nobody.answer).toBe(false);
   });
 
   it("reads the stuck copy's process only for its own channel", async () => {

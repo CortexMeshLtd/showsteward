@@ -6,6 +6,7 @@
 import {
   ANIMATION_FORMAT,
   ANIMATION_VERSION,
+  animationSounds,
   appContract,
   eventCatalogue,
   parseAnimationDocument,
@@ -25,7 +26,7 @@ import { mapTwitchEvent } from "../twitch-events/index.js";
 import { createAnimationUseHandlers } from "./animation-use.js";
 import { createChannelRewardsHandler } from "./channel-rewards.js";
 
-/** S-A02's Lower third, as the streamer's own: 6 s, held at its exit marker at 5.5 s. */
+/** S-A02's Lower third, as the streamer's own: 6 s, held where it leaves, at 5.5 s. */
 const lowerThird = (() => {
   const parsed = parseAnimationDocument({
     format: ANIMATION_FORMAT,
@@ -35,18 +36,23 @@ const lowerThird = (() => {
     stage: { width: 1920, height: 1080 },
     durationMs: 6000,
     untilHidden: true,
-    markers: [{ name: "exit", t: 5500 }],
+    leavesAt: 5500,
     samples: { user: "mossy_owl" },
-    layers: [{ type: "text", id: "big-line", name: "Name", width: 800, height: 120, text: "{user}" }],
+    kind: "html" as const,
+    html: "<p>{user}</p>",
+    css: "",
   });
   if (!parsed.ok) throw new Error(parsed.error);
   return parsed.value;
 })();
 
+/** One with a sound in it. */
+const loud = { ...lowerThird, id: "my-loud", untilHidden: false, html: '<ss-sound name="fanfare"></ss-sound>' } as typeof lowerThird;
+
 const streamer: FakeUser = { id: "1001", login: "bonesy", displayName: "Bonesy" };
 const json = (status: number, body: unknown): HttpResponse => ({ status, headers: {}, body: JSON.stringify(body) });
 
-async function setup(options: { overlay?: boolean } = {}) {
+async function setup(options: { overlay?: boolean; noSound?: boolean } = {}) {
   const h = await createTwitchHarness();
   const clock = h.time.clock;
   const settings = createSettings({ root: "/s", clock, logger: silentLogger, areas: [rulesArea], fs: createMemoryFileSystem() });
@@ -68,14 +74,15 @@ async function setup(options: { overlay?: boolean } = {}) {
             animation: "marquee-cheer",
             lane: "alerts",
             variables: { user: "alexplays" },
-            text: { "small-line": "Cheered" },
+            text: { main: "Cheered" },
             durationMs: 6000,
             sound: null,
+            ...(options.noSound ? { silent: true } : {}),
             variation: null,
           };
         },
       },
-      lookups: { userAnimations: (id) => (id === lowerThird.id ? lowerThird : undefined) },
+      lookups: { userAnimations: (id) => [lowerThird, loud].find((d) => d.id === id) },
       catalogue: eventCatalogue,
       publish: (event) => (options.overlay === false ? { ok: false, error: "the overlay is not running" } : void sent.push(event)),
       newId: () => `id-${++n}`,
@@ -163,6 +170,20 @@ describe("S-A11: what a reward plays, and Test first", () => {
     // Without a rule: the alert it was made for gives the words.
     await call("rules.testAnimation", { animation: "marquee-raid" });
     expect((sent[1]?.payload as AnimationPlayPayload).variables).toMatchObject({ user: "BlockByBlockBea", viewers: "42" });
+
+    // As an alert with No sound: the animation's own aren't heard, as they aren't on stream.
+    for (const noSound of [true, false]) {
+      const t = await setup({ noSound });
+      const alert = await t.rules.add({
+        name: "Cheer alert",
+        kind: "alert",
+        triggers: [{ event: "twitch.cheer" }],
+        actions: { type: "sequence", steps: [], stopOnError: false },
+      });
+      await t.call("rules.testAnimation", { animation: loud.id, id: alert.id });
+      const { silent, document } = t.sent[0]!.payload as AnimationPlayPayload;
+      expect([silent === true, animationSounds(document!).length]).toEqual(noSound ? [true, 0] : [false, 1]);
+    }
 
     const off = await setup({ overlay: false });
     await expect(off.call("rules.testAnimation", { animation: "marquee-follow" })).rejects.toThrow(

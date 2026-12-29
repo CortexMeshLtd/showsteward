@@ -88,7 +88,7 @@ const cleanFileName = (file: string) =>
   ).slice(0, 260);
 
 /** The line under a file that was in the library before Cancel could stop it. */
-export const ADDED_BEFORE_CANCEL = "This file was added just before you pressed Cancel. If you don't want it, remove it from Assets.";
+export const ADDED_BEFORE_CANCEL = "This file was added just before you pressed Cancel. If you don't want it, remove it from Your files, on Themes.";
 
 /** The line under an added file (S-A04). */
 export function addedMessage(result: Extract<AssetImportResult, { added: true }>): string {

@@ -775,7 +775,8 @@ export function createWheels(deps: WheelsDeps): Wheels {
     save(rev, wheel) {
       const before = byId(wheel.id);
       if (!before) return GONE;
-      if (revs.get(wheel.id)?.rev !== rev)
+      // As the state says it: a window that was open while the Core was away sends what it kept before they are numbered.
+      if ((revs.get(wheel.id)?.rev ?? 0) !== rev)
         return { ok: false, reason: "This wheel was changed somewhere else, so here it is as it is now.", changedElsewhere: true };
       const why = problem(wheel);
       if (why) return { ok: false, reason: why };

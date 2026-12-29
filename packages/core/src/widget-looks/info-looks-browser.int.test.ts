@@ -5,6 +5,7 @@
  */
 import { END_CREDITS_SAMPLE, LOOK_MADE_UP, NEW_LOOK_WIDGETS, type LookStepId, type LookType, type PlayerStateWidget } from "@showsteward/protocol";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { until } from "../ports/testing.js";
 import { builtInLook } from "./built-in.js";
 import { chatServer, HASH, png, type ChatPage, type ChatServer } from "./testing/chat-page.js";
 import { HOSTILE_NAMES } from "./testing/hostile.js";
@@ -24,6 +25,12 @@ beforeEach(async () => {
   served.pictures.set(COVER, png(400));
   c = await served.open();
 });
+
+/** Another page, whose clock the test may stop. */
+const withClock = async (): Promise<void> => {
+  await c.page.context().close();
+  c = await served.open({ clock: true });
+};
 
 type Set = readonly [what: string, props: Record<string, unknown>, steps?: readonly LookStepId[]];
 /** The settings each has, and what can happen to it. The first is what is new on an overlay. */
@@ -117,19 +124,14 @@ describe("the looks of widgets that tell of the stream, in a real browser", () =
       c.show(widget(type, props, steps));
       await c.until("shown", type);
       let said = "";
-      await expect
-        .poll(
-          async () => {
-            const [own, builtIn] = await Promise.all([says(type), builtInSays(type)]);
-            // Until the new settings arrive, both still say what they said at the last ones, and so say the same.
-            if (own === "" || noNumbers(own) === last) return `still "${own}"`;
-            if (own !== builtIn) return `${own} | ${builtIn}`;
-            said = own;
-            return "the same";
-          },
-          { message: what },
-        )
-        .toBe("the same");
+      await until(async () => {
+        const [own, builtIn] = await Promise.all([says(type), builtInSays(type)]);
+        // Until the new settings arrive, both still say what they said at the last ones, and so say the same.
+        expect(noNumbers(own), what).not.toBe(last);
+        expect(own, what).not.toBe("");
+        expect(own, what).toBe(builtIn);
+        said = own;
+      });
       last = noNumbers(said);
     }
     expect(outside()).toEqual([]);
@@ -169,14 +171,14 @@ describe("the looks of widgets that tell of the stream, in a real browser", () =
     const show = (words: string, i: number) => c.show(widget(type, {}, [], { live: { look: "marquee", ...WORDS_IN[type]!(words, i) } }));
     show("Plain words", 99);
     await c.until("shown", type);
-    await expect.poll(() => says(type).then((s) => s.toLowerCase())).toContain("plain words");
+    await until(async () => expect((await says(type)).toLowerCase()).toContain("plain words"));
     const [before, plain] = [await elements(), await all()];
     expect(plain.ran).toBe(false);
     for (const [i, words] of HOSTILE_NAMES.entries()) {
       show(words, i);
       // A marker of each that has to be there as letters. Waited for first: until the new words arrive, both still say the last ones.
-      await expect.poll(() => says(type), { message: words }).toContain(["<script>", "<img", "</div>", "{amount}", "';}body", "&lt;b"][i]);
-      await expect.poll(async () => (await says(type)) === (await builtInSays(type)), { message: words }).toBe(true);
+      await until(async () => expect(await says(type), words).toContain(["<script>", "<img", "</div>", "{amount}", "';}body", "&lt;b"][i]));
+      await until(async () => expect(await says(type), words).toBe(await builtInSays(type)));
       expect(await all(), words).toEqual(plain);
       expect(await elements(), words).toBe(before);
     }
@@ -191,12 +193,11 @@ describe("the looks of widgets that tell of the stream, in a real browser", () =
   ] as const)("%s keeps the lines it has when one comes or they change places, and starts none of them again", async (type, line, kept, fresh) => {
     const css = `${builtInLook(type).css}\n${line} { animation: arrives 200ms both } @keyframes arrives { from { opacity: 0 } }`;
     give(type, builtInLook(type).html, css);
+    await withClock();
     c.show(widget(type));
     await c.until("shown", type);
     const LINES = `[...document.querySelectorAll("${line}")].filter((l) => !l.classList.contains("leaving"))`;
-    await expect
-      .poll(() => inLook<number>(type, `document.getAnimations().filter((a) => a.animationName === "arrives" && a.playState === "running").length`))
-      .toBe(0);
+    await c.still(type);
     await inLook(
       type,
       // Every line that is ever seen part way in, in each frame drawn.
@@ -205,21 +206,22 @@ describe("the looks of widgets that tell of the stream, in a real browser", () =
         const half = (window.half = { mine: 0, fresh: 0 });
         const look = () => {
           for (const l of ${LINES}) if (getComputedStyle(l).opacity !== "1") l.mine ? half.mine++ : (half.fresh = 1);
-          requestAnimationFrame(look);
+          window.__drawn(look);
         };
         look();
       })()`,
     );
     const before = await says(type);
+    await c.hold();
     c.show(widget(type, {}, ["more"]));
     // The leaderboard changes once in three seconds at most.
-    await expect.poll(() => says(type), { timeout: 5_000 }).not.toBe(before);
-    await expect.poll(async () => (await says(type)) === (await builtInSays(type))).toBe(true);
-    await c.page.waitForTimeout(300);
+    await c.sees(async () => expect(await says(type)).not.toBe(before), 5_000);
+    await c.sees(async () => expect(await says(type)).toBe(await builtInSays(type)));
+    await c.still(type);
     expect(await inLook(type, `({ kept: ${LINES}.filter((l) => l.mine).length, half: window.half })`)).toEqual({ kept, half: { mine: 0, fresh } });
     // Taken away: nothing of it is left in the frame at all.
     c.show(widget(type, {}, ["none"], type === "event-list" ? { live: { look: "marquee", events: [] } } : {}));
-    await expect.poll(() => inLook<string>(type, "document.body.textContent")).not.toMatch(/mossy_owl|Rookwood|alexplays/);
+    await c.sees(async () => expect(await inLook<string>(type, "document.body.textContent")).not.toMatch(/mossy_owl|Rookwood|alexplays/));
   });
 
   it("keeps the names that are still in the credits where they are, and takes the others out", async () => {
@@ -228,73 +230,105 @@ describe("the looks of widgets that tell of the stream, in a real browser", () =
     await c.until("shown", "end-credits");
     await inLook("end-credits", 'document.querySelector(".group").mine = true');
     c.show(widget("end-credits", { showFollowers: true, groups: ["followers"] }));
-    await expect.poll(() => inLook<string>("end-credits", "document.body.textContent")).not.toContain("Kettle_Kat");
+    await until(async () => expect(await inLook<string>("end-credits", "document.body.textContent")).not.toContain("Kettle_Kat"));
     expect(await inLook("end-credits", '[...document.querySelectorAll(".group")].map((g) => g.mine)')).toEqual([true]);
   });
 
   it("counts down on its own, and says when it is over at the same moment as the built-in one", async () => {
     give("countdown", '<div class="time">{time}</div><i class="bar"></i>', ".bar { display: block; height: 10px; width: calc(var(--percent) * 1px) }");
-    const now = Date.now();
-    c.show(widget("countdown", {}, [], { live: { startedAt: now - 2_000, endsAt: now + 3_000, doneText: "Now" } }));
+    await withClock();
+    const counts = (now: number) => c.show(widget("countdown", {}, [], { live: { startedAt: now - 2_000, endsAt: now + 3_000, doneText: "Now" } }));
+    counts(await c.page.evaluate<number>("Date.now()"));
     await c.until("shown", "countdown");
+    counts(await c.hold());
+    await c.caughtUp();
     const bar = () => inLook<number>("countdown", 'document.querySelector(".bar").getBoundingClientRect().width');
     const first = await bar();
     expect(first).toBeGreaterThan(5);
     expect(first).toBeLessThan(65);
-    await expect.poll(() => says("countdown"), { timeout: 6_000 }).toBe("Now");
-    expect([
-      await bar(),
+    const over = async () => [
+      (await says("countdown")) === "Now",
       await inLook("countdown", 'document.querySelector(".over") !== null || document.body.classList.contains("over")'),
-      await builtInSays("countdown"),
-    ]).toEqual([0, true, "Now"]);
+      (await builtInSays("countdown")) === "Now",
+    ];
+    for (let left = 3_000; left > 0; left -= 100) {
+      expect(await over()).toEqual([false, false, false]);
+      await c.pass(100);
+    }
+    expect([await bar(), ...(await over())]).toEqual([0, true, true, true]);
   });
 
   it("rolls the credits level with the built-in ones, also from part-way, and ends when they do", async () => {
     give("end-credits");
     c.show(widget("end-credits"));
     await c.until("shown", "end-credits");
+    interface Roll {
+      /** When it was at its top, by the computer's clock, and how long it takes: the same whenever it is asked. */
+      readonly began: number;
+      readonly lengthMs: number;
+      readonly share: number;
+    }
     // The page itself and the shadow root each know only their own animations.
-    const share = (root: string) => `Math.max(...${root}.getAnimations().map((a) => a.effect.getComputedTiming().progress ?? 0))`;
-    const apart = async () => {
-      const [own, builtIn] = await Promise.all([
-        inLook<number>("end-credits", share("document")),
-        c.page.evaluate<number>(share(`${BUILT_IN("end-credits")}.getRootNode()`)),
-      ]);
-      return [own > 0.3 && own < 1, Math.abs(own - builtIn) < 0.03];
+    const roll = (root: string) => `(() => {
+      const [{ timing, at }] = ${root}.getAnimations()
+        .map((a) => ({ timing: a.effect.getComputedTiming(), at: Number(a.currentTime) }))
+        .sort((a, b) => b.timing.duration - a.timing.duration);
+      return { began: Date.now() - (at - timing.delay), lengthMs: timing.duration, share: timing.progress ?? 0 };
+    })()`;
+    const own = () => inLook<Roll>("end-credits", roll("document"));
+    const builtIn = () => c.page.evaluate<Roll>(roll(`${BUILT_IN("end-credits")}.getRootNode()`));
+    const level = async (): Promise<Roll> => {
+      const [a, b] = [await own(), await builtIn()];
+      expect(a.lengthMs).toBe(b.lengthMs);
+      expect(Math.abs(a.began - b.began)).toBeLessThan(a.lengthMs * 0.03);
+      expect(b.share).toBeLessThan(1);
+      return a;
     };
-    await expect.poll(apart).toEqual([true, true]);
+    const first = await level();
+    // From part-way.
+    expect(first.share).toBeGreaterThan(0.3);
     // Taken off and put back: it goes on from where the credits have got to.
     c.show({ ...widget("end-credits"), lookFrame: undefined });
-    await c.page.waitForTimeout(1_500);
+    await until(async () => expect((await builtIn()).share).toBeGreaterThan(first.share + 0.06));
     c.show(widget("end-credits"));
-    await expect.poll(apart, { timeout: 5_000 }).toEqual([true, true]);
+    await c.until("shown", "end-credits");
+    await level();
     // "From the top" starts both again.
     c.show(widget("end-credits", {}, ["start"]));
-    await expect.poll(() => inLook<number>("end-credits", share("document"))).toBeLessThan(0.2);
+    await until(async () => expect((await own()).began).toBeGreaterThan(first.began + first.lengthMs * 0.3));
     c.show(widget("end-credits", {}, ["start", "over"]));
-    await expect
-      .poll(async () => [
-        (await says("end-credits")) === (await builtInSays("end-credits")),
-        await inLook("end-credits", 'document.querySelector(".over") !== null || document.body.classList.contains("over")'),
-      ])
-      .toEqual([true, true]);
+    await until(async () => {
+      expect(await says("end-credits")).toBe(await builtInSays("end-credits"));
+      expect(await inLook("end-credits", 'document.querySelector(".over") !== null || document.body.classList.contains("over")')).toBe(true);
+    });
   });
 
-  it("still turns the credits on a PC set to less movement, in steps rather than rolling", async () => {
+  it("rolls the credits whatever this PC is set to, and in ShowSteward's own windows turns them in steps on one set to less movement", async () => {
+    await withClock();
     await c.page.emulateMedia({ reducedMotion: "reduce" });
     try {
       give("end-credits");
+      const isStill = () => inLook("end-credits", 'document.querySelector(".still") !== null || document.body.classList.contains("still")');
+      // On stream, what viewers see is the streamer's choice.
       c.show(widget("end-credits"));
       await c.until("shown", "end-credits");
+      expect(await isStill()).toBe(false);
+      c.show([]);
+      await until(async () => expect(await c.page.locator('[data-type="end-credits"]').count()).toBe(0));
+      // As the Studio's own previews have it (preview-player.ts).
+      await c.page.evaluate('document.documentElement.style.setProperty("--ss-calm", "1")');
+      c.show(widget("end-credits"));
       // How many boxfuls of 85% have gone up.
       const boxfuls = () =>
         inLook<number>("end-credits", "-new DOMMatrix(getComputedStyle(document.querySelector('.roll')).transform).f / (innerHeight * 0.85)");
-      expect(await inLook("end-credits", 'document.querySelector(".still") !== null || document.body.classList.contains("still")')).toBe(true);
+      await until(async () => expect(await isStill()).toBe(true));
       expect(await inLook("end-credits", "document.getAnimations().length")).toBe(0);
       const seen = new Set<number>();
-      await expect.poll(async () => seen.add(await boxfuls()).size, { interval: 100, timeout: 15_000 }).toBeGreaterThan(1);
+      await c.hold();
+      await c.sees(async () => expect(seen.add(await boxfuls()).size).toBeGreaterThan(1));
       expect([...seen].map((n) => Math.abs(n - Math.round(n)) < 0.01)).toEqual([...seen].map(() => true));
     } finally {
+      await c.page.evaluate('document.documentElement.style.removeProperty("--ss-calm")');
       await c.page.emulateMedia({ reducedMotion: null });
     }
   });
@@ -310,7 +344,7 @@ describe("the looks of widgets that tell of the stream, in a real browser", () =
     served.pictures.set(COVER, png(2000));
     c.show(widget("now-playing"));
     await c.until("shown", "now-playing");
-    await expect.poll(images).toEqual([{ from: "blob:", px: 512 }]);
+    await until(async () => expect(await images()).toEqual([{ from: "blob:", px: 512 }]));
     for (const [what, found] of [
       ["missing", null],
       ["slow", "never"],
@@ -320,7 +354,13 @@ describe("the looks of widgets that tell of the stream, in a real browser", () =
       if (found) served.pictures.set(`music-art/${what[0]}`, found);
       const { playing } = widget("now-playing", {}, ["more"]).live as { playing: Record<string, unknown> };
       c.show(widget("now-playing", {}, [], { live: { playing: { ...playing, id: what, title: what, artwork: `/music-art/${what[0]}` } } }));
-      await expect.poll(() => says("now-playing"), { message: what }).toContain(what);
+      await until(async () => expect(await says("now-playing")).toContain(what));
+      // Asked for, and answered but for the one that never is.
+      await until(() => c.asked.some((r) => r.url.endsWith(`/music-art/${what[0]}`)));
+      if (found !== "never")
+        await until(async () =>
+          expect(await c.page.evaluate("window.__handed")).toContainEqual(["no-picture", expect.stringContaining(`/music-art/${what[0]}`)]),
+        );
       expect(await images(), what).toEqual([]);
     }
     expect([...new Set(fromFrames())]).toEqual(["/overlay/look.js"]);

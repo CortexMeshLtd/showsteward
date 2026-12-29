@@ -22,7 +22,7 @@
  *
  * Pure: no files and no network (importer.ts reads them and passes the contents in).
  */
-import { REGULARS_LIMITS, type AlertTypeKey, type ImportProblem } from "@showsteward/protocol";
+import { ALERTS_LIMITS, onlyFromWords, REGULARS_LIMITS, type AlertTypeKey, type ImportProblem } from "@showsteward/protocol";
 import type { CommandPermission } from "../commands/index.js";
 import { firebotTtsToReadAloud } from "../read-aloud/index.js";
 import { sameRoleName } from "../regulars/index.js";
@@ -660,6 +660,23 @@ const stripHtml = (text: string): string =>
     .replace(/\s+/g, " ")
     .trim();
 
+/** Its filters for an amount ("Raid Viewer Count is greater than 5"), as "Only from". Any other is left out. */
+const AMOUNT_FILTERS: Readonly<Record<string, string>> = { raid: "firebot:raid-viewer-count", cheer: "firebot:cheerbitsamount" };
+function firebotFrom(eventId: string, data: unknown): number | null {
+  if (!isObj(data) || !Array.isArray(data.filters)) return null;
+  const filters = data.filters.filter(isObj);
+  // "Any of these" with another beside it can pass for less.
+  if (s(data.mode) === "inclusive" && filters.length > 1) return null;
+  const from = filters.flatMap((f) => {
+    const value = Number(f.value);
+    if (f.type !== AMOUNT_FILTERS[eventId] || !Number.isInteger(value)) return [];
+    if (f.comparisonType === "greater than or equal to") return [value];
+    return f.comparisonType === "greater than" ? [value + 1] : [];
+  });
+  const least = Math.max(0, ...from);
+  return least >= 1 && least <= ALERTS_LIMITS.maxAmount ? least : null;
+}
+
 export function firebotAlerts(components: Obj): IncomingAlert[] {
   const events = [...listOf(components, "events")];
   for (const group of listOf(components, "eventGroups")) events.push(...(Array.isArray(group.events) ? group.events.filter(isObj) : []));
@@ -692,7 +709,10 @@ export function firebotAlerts(components: Obj): IncomingAlert[] {
       else if (t.text.length > 200) note = "Its words are longer than an alert's line, so ShowSteward's own words are kept.";
       else words = t.text;
     }
-    out.push({ key: `alert:${i}`, theirs: label, targets: [...known.targets], enabled, words, note });
+    const from = firebotFrom(eventId, e.filterData);
+    if (from !== null)
+      note = [note.replace(/\.$/, ""), `Only from ${onlyFromWords(eventId === "raid" ? "viewers" : "bits", from)}, as in Firebot`].filter(Boolean).join(". ");
+    out.push({ key: `alert:${i}`, theirs: label, targets: [...known.targets], enabled, words, note, ...(from === null ? {} : { from }) });
   });
   return out;
 }

@@ -430,7 +430,7 @@ body:not(.on-card) .text {
 
 export const IMAGE: ThemeHtml = {
   html: html`<div class="card">
-  <div class="held"><slot name="picture"></slot></div>
+  <div class="held">{picture}</div>
   <div class="fu words">{label}</div>
 </div>`,
   css: css`${COLOURS}${CARD}
@@ -462,7 +462,7 @@ body {
   min-height: 0;
 }
 
-::slotted(img) {
+.ss-picture {
   display: block;
   min-height: 0;
   max-width: 100%;

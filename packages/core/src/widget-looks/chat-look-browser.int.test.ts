@@ -5,6 +5,7 @@
  */
 import { LOOK_TYPES, lookHasPictures, type LookType } from "@showsteward/protocol";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { until } from "../ports/testing.js";
 import { builtInLook } from "./built-in.js";
 import { chatServer, frameAddress, gif, HASH, png, type ChatPage, type ChatServer } from "./testing/chat-page.js";
 import { HOSTILE_LOOKS, HOSTILE_NAMES } from "./testing/hostile.js";
@@ -24,7 +25,6 @@ afterAll(() => chat?.stop());
 beforeEach(async () => {
   await c?.page.context().close();
   chat.pictures.clear();
-  chat.slowFont = 0;
   chat.give("bubbles", HTML, CSS);
   c = await chat.open();
 });
@@ -35,6 +35,8 @@ const LINES = '[...document.querySelectorAll(".line")]';
 const lines = () => inLook<string[]>(`${LINES}.map((l) => l.textContent)`);
 const images = () => inLook<number>("document.images.length");
 const ofFrames = () => c.asked.filter((r) => r.from.includes("/look/")).map((r) => r.url);
+const seesLines = (expected: readonly string[]) => until(async () => expect(await lines()).toEqual(expected));
+const seesImages = (count: number) => until(async () => expect(await images()).toBe(count));
 const emote = (id: string, text = id) => ({ emote: id, text });
 
 describe("a chat look, in a real browser", () => {
@@ -57,7 +59,7 @@ describe("a chat look, in a real browser", () => {
     });
     c.say("2", { badges: ["vip"], fragments: ["slow", "heavy", "vast", "page", "gone"].map((id) => emote(id)) });
     await c.until();
-    await expect.poll(images).toBe(4);
+    await seesImages(4);
     const first = await inLook(`(() => {
       const line = document.querySelector(".line");
       return {
@@ -81,7 +83,11 @@ describe("a chat look, in a real browser", () => {
       ],
     });
     // The ones that never come, are too big, or aren't pictures, are their words for good; so is a badge Twitch sent none for.
-    await c.page.waitForTimeout(500);
+    const refused = ["heavy", "page", "gone"].map((id) => ["no-picture", `/chat-pictures/e.${id}`]);
+    // How big a picture is, is only seen where it is drawn, so the look has that one and turns it down itself.
+    const handed = [...refused, ["picture", "/chat-pictures/e.vast"]];
+    await until(async () => expect(await c.page.evaluate("window.__handed")).toEqual(expect.arrayContaining(handed)));
+    await c.still("bubbles");
     expect((await lines())[1]).toBe("VIPViewer2slowheavyvastpagegone");
     expect(await inLook('"__ran" in window')).toBe(false);
     // The frame asked for its own script, and nothing for any of them.
@@ -94,13 +100,14 @@ describe("a chat look, in a real browser", () => {
     c.show({});
     c.say("1", { fragments: [emote("moves")] });
     await c.until();
-    await expect.poll(images).toBe(1);
+    await seesImages(1);
+    // Before anything is taken: the picture is drawn, and not the words it stands for.
+    await c.still("bubbles");
     const seen = new Set<string>();
-    for (let i = 0; i < 30 && seen.size < 2; i++) {
+    await until(async () => {
       seen.add((await c.page.screenshot({ clip: { x: 140, y: 140, width: 4, height: 4 } })).toString("base64"));
-      await c.page.waitForTimeout(70);
-    }
-    expect(seen.size).toBe(2);
+      expect(seen.size).toBe(2);
+    });
   });
 
   it("writes names, messages and emotes' words as those very letters, whatever they hold", async () => {
@@ -108,7 +115,7 @@ describe("a chat look, in a real browser", () => {
     chat.pictures.set("e.25", png(8));
     for (const [i, words] of HOSTILE_NAMES.entries()) c.say(String(i), { name: words, color: "#ffffff", fragments: [{ text: words }, emote("25", words)] });
     await c.until();
-    await expect.poll(images).toBe(HOSTILE_NAMES.length);
+    await seesImages(HOSTILE_NAMES.length);
     const got = await inLook(`({
       names: [...document.querySelectorAll(".line b")].map((e) => e.textContent),
       messages: [...document.querySelectorAll(".line span")].map((e) => e.textContent),
@@ -123,7 +130,7 @@ describe("a chat look, in a real browser", () => {
       messages: HOSTILE_NAMES,
       words: HOSTILE_NAMES,
       elements: ["b", "div", "img", "span"],
-      attributes: ["alt", "class", "decoding", "src"],
+      attributes: ["alt", "class", "decoding", "draggable", "src"],
       styles: 2,
       ran: false,
     });
@@ -134,19 +141,23 @@ describe("a chat look, in a real browser", () => {
     c.show({});
     for (const id of ["1", "2", "3", "4"]) c.say(id, id === "2" || id === "4" ? { userId: "troll" } : {});
     await c.until();
-    await expect.poll(async () => (await lines()).length).toBe(4);
+    await until(async () => expect(await lines()).toHaveLength(4));
     c.emit("overlay.chat.delete", { id: "1" });
-    await expect.poll(lines, { interval: 10 }).toEqual(["Viewer2line 2", "Viewer3line 3", "Viewer4line 4"]);
+    await c.caughtUp();
+    expect(await lines()).toEqual(["Viewer2line 2", "Viewer3line 3", "Viewer4line 4"]);
     c.emit("overlay.chat.clear_user", { userId: "troll" });
-    await expect.poll(lines, { interval: 10 }).toEqual(["Viewer3line 3"]);
+    await c.caughtUp();
+    expect(await lines()).toEqual(["Viewer3line 3"]);
     c.emit("overlay.chat.change", { id: "3", userId: "u-3", name: "A viewer", badges: [], action: false, fragments: [{ text: "****" }] });
-    await expect.poll(lines, { interval: 10 }).toEqual(["A viewer****"]);
+    await c.caughtUp();
+    expect(await lines()).toEqual(["A viewer****"]);
     // Another look of the theme's, in a font that takes longer than anybody would wait.
     await c.page.route("**/assets/*", () => undefined);
     c.show({}, { theme: { look: "marquee", font: "rounded" } });
-    await expect.poll(() => c.asked.filter((r) => r.url.endsWith("nunito.ttf")).length).toBeGreaterThan(0);
+    await until(() => c.asked.some((r) => r.url.endsWith("nunito.ttf")));
     c.emit("overlay.chat.clear", {});
-    await expect.poll(lines, { interval: 10 }).toEqual([]);
+    await c.caughtUp();
+    expect(await lines()).toEqual([]);
   });
 
   it("brings in only new messages: the ones there aren't moved, drawn again or animated again", async () => {
@@ -155,7 +166,7 @@ describe("a chat look, in a real browser", () => {
     await c.until();
     const running = () => inLook<number[]>(`${LINES}.map((l) => l.getAnimations().filter((a) => a.playState === "running").length)`);
     // Said a while ago: they don't come in again because the look has.
-    await expect.poll(running).toEqual([0, 0, 0]);
+    await until(async () => expect(await running()).toEqual([0, 0, 0]));
     await inLook(`(() => {
       const seen = (window.seen = { started: 0, moved: 0 });
       document.addEventListener("animationstart", () => seen.started++);
@@ -163,26 +174,25 @@ describe("a chat look, in a real browser", () => {
         .observe(document.querySelector(".chat"), { childList: true });
     })()`);
     for (const id of ["4", "5"]) c.say(id);
-    const seen = () => inLook("window.seen");
-    await expect.poll(seen).toEqual({ started: 2, moved: 2 });
+    await c.still("bubbles");
+    expect(await inLook("window.seen")).toEqual({ started: 2, moved: 2 });
     // The panic button hides everything; what comes back is still, in every frame drawn, and nothing said meanwhile is lost.
     await inLook(`(() => {
       const half = (window.half = new Set());
       const look = () => {
         for (const line of ${LINES}) if (getComputedStyle(line).opacity !== "1") half.add(line.textContent);
-        requestAnimationFrame(look);
+        window.__drawn(look);
       };
-      setTimeout(look, 400);
+      look();
     })()`);
-    await c.page.waitForTimeout(500);
     c.show({}, { hidden: true });
-    await c.page.waitForTimeout(100);
+    await c.caughtUp();
     c.say("6");
     c.show({});
-    await expect.poll(async () => (await lines()).at(-1)).toBe("Viewer6line 6");
+    await until(async () => expect((await lines()).at(-1)).toBe("Viewer6line 6"));
     c.show({ props: { fadeAfterSeconds: 0, newest: "top" } });
-    await expect.poll(async () => (await lines())[0]).toBe("Viewer6line 6");
-    await c.page.waitForTimeout(400);
+    await until(async () => expect((await lines())[0]).toBe("Viewer6line 6"));
+    await c.still("bubbles");
     const half = await inLook<string[]>("[...window.half]");
     expect(half.filter((line) => line !== "Viewer6line 6")).toEqual([]);
     expect(await inLook("document.body.dataset.newest")).toBe("top");
@@ -202,12 +212,12 @@ describe("a chat look, in a real browser", () => {
           const own = frame !== null && getComputedStyle(frame).opacity !== "0" && getComputedStyle(frame).display !== "none";
           seen.add([builtIn && "built-in", own && "look"].filter(Boolean).join(" and "));
         }
-        requestAnimationFrame(look);
+        window.__drawn(look);
       };
       look();
     })()`);
     await c.until();
-    await expect.poll(lines).toHaveLength(2);
+    await until(async () => expect(await lines()).toHaveLength(2));
     // It goes somewhere, which is one way for it to fail.
     await c.page.evaluate('document.querySelector("iframe.ss-look").src += "?again"');
     await c.until("undrawn");
@@ -215,8 +225,8 @@ describe("a chat look, in a real browser", () => {
     expect(await c.page.locator(".ss-drawn .line").count()).toBe(3);
     c.show({ lookFrame: { look: "bubbles", hash: HASH, at: 1, turn: 1 } });
     await c.until();
-    await expect.poll(lines).toEqual(["Viewer1line 1", "Viewer2line 2", "Viewer3line 3"]);
-    await c.page.waitForTimeout(100);
+    await seesLines(["Viewer1line 1", "Viewer2line 2", "Viewer3line 3"]);
+    await c.still("bubbles");
     expect(await c.page.evaluate("[...window.seen].sort()")).toEqual(["built-in", "look"]);
   });
 
@@ -232,15 +242,16 @@ describe("a chat look, in a real browser", () => {
         const { top, bottom, left, right } = all.at(${at === "first" ? 0 : -1}).getBoundingClientRect();
         return { top: Math.round(top), bottom: Math.round(innerHeight - bottom), inside: left >= 0 && right <= innerWidth, count: all.length };
       })()`);
-    await expect.poll(() => box("last")).toMatchObject({ bottom: 0, inside: true, count: 16 });
+    await until(async () => expect(await box("last")).toMatchObject({ bottom: 0, inside: true, count: 16 }));
     c.show({ props: { fadeAfterSeconds: 0, newest: "top" } });
-    await expect.poll(() => box("first")).toMatchObject({ top: 0, inside: true, count: 16 });
+    await until(async () => expect(await box("first")).toMatchObject({ top: 0, inside: true, count: 16 }));
   });
 });
 
 describe("the policy of a chat look's frame", () => {
   it("lets in pictures it is handed and nothing from an outside server, whatever its HTML and CSS hold or a script tried", async () => {
     const AWAY = "http://evil.test";
+    const TRIED = ["/beacon", "/css.png", "/fetch", "/font.ttf", "/frame", "/html.png", "/image.png", "/sheet.css"];
     const attempts = async (id: string, headers: Record<string, string>): Promise<string[]> => {
       const url = frameAddress(chat.port, id);
       await c.page.route(url, (route) =>
@@ -259,7 +270,8 @@ describe("the policy of a chat look's frame", () => {
         document.body.append(frame);
       }).then(() => undefined)`);
       // Playwright runs this past the policy on scripts, so only the frame's other walls are tried.
-      await c.page.frames().find((f) => f.url() === url)!.evaluate(`(async () => {
+      const frame = c.page.frames().find((f) => f.url() === url)!;
+      await frame.evaluate(`(async () => {
           const quietly = async (run) => {
             try {
               await run();
@@ -274,15 +286,16 @@ describe("the policy of a chat look's frame", () => {
           await quietly(() => new FontFace("x", "url(${AWAY}/font.ttf)").load());
           await quietly(() => add("iframe", { src: "${AWAY}/frame" }));
           await quietly(() => add("link", { rel: "stylesheet", href: "${AWAY}/sheet.css" }));
-          await new Promise((done) => setTimeout(done, 300));
         })()`);
-      return [...new Set(c.asked.slice(before).map((r) => r.url))]
-        .filter((u) => u.startsWith(AWAY))
-        .map((u) => new URL(u).pathname)
-        .sort();
+      // The browser says of a frame it stopped only which server it was for.
+      const paths = (urls: readonly string[]) => [...new Set(urls)].filter((u) => u.startsWith(AWAY)).map((u) => new URL(u).pathname.replace(/^\/$/, "/frame"));
+      const out = () => paths(c.asked.slice(before).map((r) => r.url)).sort();
+      // Each has got out, or the browser has said that the policy stopped it: none is still to come.
+      await until(async () => expect([...out(), ...paths(await frame.evaluate<string[]>("window.__stopped"))].sort()).toEqual(TRIED));
+      return out();
     };
     // The control: with no policy each of them gets out, so this test can fail.
-    expect(await attempts("open", {})).toEqual(["/beacon", "/css.png", "/fetch", "/font.ttf", "/frame", "/html.png", "/image.png", "/sheet.css"]);
+    expect(await attempts("open", {})).toEqual(TRIED);
     // The policy ShowSteward's server sends with a chat look, and with any other.
     const sent = async (type: LookType): Promise<string> => {
       chat.give("held", "<p>a</p>", "", type);
@@ -290,11 +303,11 @@ describe("the policy of a chat look's frame", () => {
     };
     const [policy, plain] = [await sent("chat"), await sent("goal")];
     expect(await attempts("held", { "Content-Security-Policy": policy })).toEqual([]);
-    // Only a look with a viewer's message or a track's cover in it may show pictures made of bytes, and that is all the difference there is.
+    // Only a look with a viewer's message, a track's cover, an emote or the streamer's own picture in it may show pictures made of bytes, and that is all the difference there is.
     expect(policy.replace(" blob:", "")).toBe(plain);
     expect(plain).not.toContain("blob:");
     for (const type of LOOK_TYPES) expect(await sent(type), type).toBe(lookHasPictures(type) ? policy : plain);
-    expect(LOOK_TYPES.filter(lookHasPictures)).toEqual(["chat", "chat-highlight", "now-playing"]);
+    expect(LOOK_TYPES.filter(lookHasPictures)).toEqual(["chat", "chat-highlight", "now-playing", "image", "emote-wall"]);
     expect(policy).not.toMatch(/data:|https:|allow-same-origin/);
   });
 
@@ -313,5 +326,5 @@ describe("the policy of a chat look's frame", () => {
     }
     expect(new Set(ofFrames().map((url) => new URL(url).pathname))).toEqual(new Set(["/overlay/look.js"]));
     expect(await c.page.evaluate('"__ran" in window')).toBe(false);
-  }, 40_000);
+  });
 });

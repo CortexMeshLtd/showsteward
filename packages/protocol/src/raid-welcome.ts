@@ -157,7 +157,6 @@ export const raidQuestionSchema = z.object({
 export type RaidQuestion = z.output<typeof raidQuestionSchema>;
 
 export const RAID_STEP_STATUSES = ["working", "waiting", "done", "failed", "skipped", "stopped"] as const;
-export type RaidStepStatus = (typeof RAID_STEP_STATUSES)[number];
 
 /** D-46 "While it happens": one line for each tick that was on. */
 export const raidStepViewSchema = z.object({

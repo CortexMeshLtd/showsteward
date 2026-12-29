@@ -4,7 +4,7 @@
  *
  *   W-21  V1's settings and program, found or chosen (V1ReadBody)
  *   W-22  the three cards, V1's commands with their videos, and the alerts in one row (V1Cards, V1CommandsTable)
- *   W-24  the alerts in an alert set of the streamer's own, with Try (V1AlertsBody)
+ *   W-24  the alerts in a theme of the streamer's own, with Try (V1AlertsBody)
  *   W-27, S-49  where V1's pages sat in OBS (usePlaces, PlacesBody)
  *   W-25, S-30  what came across, the theme to switch to and V1's sources in OBS (V1DoneBody)
  *   S-30  "Take it all out again", asked with the whole list first (TakeOutDialog)
@@ -22,6 +22,7 @@ import {
   type ImportAlert,
   type ImportRecordView,
   type ImportRow,
+  type OverlayThemeId,
   type SettingsImportDetect,
   type SettingsImportPlaces,
   type SettingsImportPreview,
@@ -41,7 +42,7 @@ import {
   alertLabels,
   andList,
   foldedText,
-  setNameProblem,
+  themeNameProblem,
   STATUS_LOOK,
   statusText,
   v1AlertsRow,
@@ -54,8 +55,8 @@ import {
   v1OverlayNote,
   v1PageName,
   v1PartWords,
-  V1_SET_CHOICES,
-  v1SetRow,
+  V1_THEME_CHOICES,
+  v1ThemeRow,
   type ImportHost,
 } from "./import-format.js";
 
@@ -176,7 +177,7 @@ export function V1ReadBody({
             {words.commands.after && ` ${words.commands.after}`}
           </>,
         )}
-        {tick("alerts", "Alerts, as a set and theme called Intermission", words.alerts)}
+        {tick("alerts", "Alerts, as a theme called Intermission", words.alerts)}
         {tick("messages", "Reminder and Ko-fi message", words.messages)}
         {tick("places", "Where V1's pages sat in OBS", words.places)}
       </div>
@@ -318,26 +319,17 @@ function MadeCard({ icon, title, chip, chipTone, text }: { icon: IconName; title
 }
 
 export function V1Cards({ v1 }: { v1: NonNullable<SettingsImportPreview["v1"]> }): ReactElement | null {
-  if (!v1.set && !v1.theme && !v1.places) return null;
-  const from = ALERT_SETS.find((s) => s.id === v1.set?.from)?.name ?? "Marquee";
+  if (!v1.theme && !v1.places) return null;
+  const from = ALERT_SETS.find((s) => s.id === v1.theme?.from)?.name ?? "Marquee";
   return (
     <div className="made">
-      {v1.set && (
-        <MadeCard
-          icon="bell"
-          title={`Alert set: ${v1.set.name}`}
-          chip="New"
-          chipTone="info"
-          text={`A copy of ShowSteward's ${from} set${from === "Marquee" ? ", the closest to V1's pink and blue" : ""}. Your alerts, with ShowSteward's own animations and sounds.`}
-        />
-      )}
       {v1.theme && (
         <MadeCard
           icon="palette"
           title={`Theme: ${v1.theme.name}`}
           chip="New"
           chipTone="info"
-          text={`A theme of your own that uses the ${v1.set?.name ?? v1.theme.name} set. Chat has ShowSteward's own look. You can switch to it at the end.`}
+          text={`A theme of your own, made from ShowSteward's ${from}${from === "Marquee" ? ", the closest to V1's pink and blue" : ""}. Your alerts, with ShowSteward's own animations and sounds. You can switch to it at the end.`}
         />
       )}
       {v1.places && (
@@ -427,7 +419,7 @@ export function V1CommandsTable({ rows, filtered, who }: { rows: readonly Import
 }
 
 /** W-22's Alerts tab from V1: all of them in one row; W-24 goes into each. */
-export function V1AlertsSummary({ alerts, setName }: { alerts: readonly ImportAlert[]; setName: string | null }): ReactElement {
+export function V1AlertsSummary({ alerts, themeName }: { alerts: readonly ImportAlert[]; themeName: string | null }): ReactElement {
   const row = v1AlertsRow(alerts);
   return (
     <div className="panel si-list" tabIndex={0} role="region" aria-label="What comes across">
@@ -450,8 +442,8 @@ export function V1AlertsSummary({ alerts, setName }: { alerts: readonly ImportAl
               </span>
             </td>
             <td className="why">
-              {setName
-                ? `They play ShowSteward's own animations and sounds, in the ${setName} set. You see each one next.`
+              {themeName
+                ? `They play ShowSteward's own animations and sounds, in the ${themeName} theme. You see each one next.`
                 : "They play ShowSteward's own animations and sounds. You see each one next."}
             </td>
           </tr>
@@ -462,7 +454,7 @@ export function V1AlertsSummary({ alerts, setName }: { alerts: readonly ImportAl
 }
 
 // ---------------------------------------------------------------------------------------------
-// W-24 from V1: the alerts in a set of the streamer's own, with Try.
+// W-24 from V1: the alerts in a theme of the streamer's own, with Try.
 // ---------------------------------------------------------------------------------------------
 
 const ALERT_ICON: Partial<Record<string, { icon: IconName; tone: string }>> = {
@@ -475,15 +467,15 @@ const ALERT_ICON: Partial<Record<string, { icon: IconName; tone: string }>> = {
   donation: { icon: "dollar", tone: " d" },
 };
 
-/** The other alert sets' names, for "A name another of your sets has is pointed out under the box". */
-function useOwnSetNames(connection: ConnectionState | null): readonly string[] {
+/** The themes' names, for "A name another of your themes has is pointed out under the box". */
+function useThemeNames(connection: ConnectionState | null): readonly string[] {
   const bridge = useBridge();
   const [names, setNames] = useState<readonly string[]>([]);
   useEffect(() => {
     if (connection !== "connected") return;
     let live = true;
-    bridge.request("animationSets.list", {}).then(
-      (r) => live && setNames(r.sets.map((s) => s.name)),
+    bridge.request("overlayThemes.list", {}).then(
+      (r) => live && setNames(r.themes.map((s) => s.name)),
       () => undefined,
     );
     return () => {
@@ -498,26 +490,26 @@ export function V1AlertsBody({
   alerts,
   alertsOn,
   onAlert,
-  setName,
-  onSetName,
-  setFrom,
-  onSetFrom,
+  themeName,
+  onThemeName,
+  themeFrom,
+  onThemeFrom,
   onProblem,
 }: {
   connection: ConnectionState | null;
   alerts: readonly ImportAlert[];
   alertsOn: ReadonlyMap<string, boolean>;
   onAlert: (key: string, on: boolean) => void;
-  setName: string;
-  onSetName: (name: string) => void;
-  setFrom: string;
-  onSetFrom: (from: string) => void;
+  themeName: string;
+  onThemeName: (name: string) => void;
+  themeFrom: string;
+  onThemeFrom: (from: OverlayThemeId) => void;
   /** Whether the name can't be used, so the step can't go on. */
   onProblem: (problem: boolean) => void;
 }): ReactElement {
   const ids = useId();
-  const taken = useOwnSetNames(connection);
-  const problem = setNameProblem(setName, taken);
+  const taken = useThemeNames(connection);
+  const problem = themeNameProblem(themeName, taken);
   const said = useRef(onProblem);
   said.current = onProblem;
   useEffect(() => said.current(problem !== null), [problem]);
@@ -526,15 +518,15 @@ export function V1AlertsBody({
     <>
       <div className="row wrap si-set-fields">
         <div className="field">
-          <label htmlFor={`${ids}-name`}>Name of the set</label>
+          <label htmlFor={`${ids}-name`}>Name of the theme</label>
           <input
             id={`${ids}-name`}
             className="input"
-            value={setName}
+            value={themeName}
             maxLength={40}
             aria-invalid={problem ? "true" : undefined}
             aria-describedby={problem ? `${ids}-name-p` : undefined}
-            onChange={(e) => onSetName(e.currentTarget.value)}
+            onChange={(e) => onThemeName(e.currentTarget.value)}
           />
           {problem && (
             <span className="small si-bad" id={`${ids}-name-p`} role="alert">
@@ -544,8 +536,8 @@ export function V1AlertsBody({
         </div>
         <div className="field">
           <label htmlFor={`${ids}-from`}>Copied from</label>
-          <select id={`${ids}-from`} className="select" value={setFrom} onChange={(e) => onSetFrom(e.currentTarget.value)}>
-            {V1_SET_CHOICES.map((c) => (
+          <select id={`${ids}-from`} className="select" value={themeFrom} onChange={(e) => onThemeFrom(e.currentTarget.value as OverlayThemeId)}>
+            {V1_THEME_CHOICES.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.label}
               </option>
@@ -574,7 +566,7 @@ export function V1AlertsBody({
             {alerts.map((a) => {
               const labels = alertLabels(a.targets);
               const target = a.targets[0];
-              const made = v1SetRow(setName, setFrom, target);
+              const made = v1ThemeRow(themeName, themeFrom, target);
               const look = ALERT_ICON[target ?? ""] ?? { icon: "bell" as IconName, tone: "" };
               const on = alertsOn.get(a.key) ?? a.enabled;
               const silent = a.note !== "";
@@ -634,27 +626,27 @@ export function V1AlertsBody({
         V1&apos;s whoosh isn&apos;t used: ShowSteward&apos;s own sounds play. Alerts V1 didn&apos;t have, like Hype Train, keep ShowSteward&apos;s own settings.
         All of them can be changed later in Studio › Alerts.
       </p>
-      {trying && <TryDialog target={trying.target} label={trying.label} setFrom={setFrom} setName={setName} onClose={() => setTrying(null)} />}
+      {trying && <TryDialog target={trying.target} label={trying.label} themeFrom={themeFrom} themeName={themeName} onClose={() => setTrying(null)} />}
     </>
   );
 }
 
 /**
- * W-24's Try: the alert as the set copied from plays it, on a stage in this window only. Nothing is
+ * W-24's Try: the alert as the theme copied from plays it, on a stage in this window only. Nothing is
  * sent to the overlay, OBS or Twitch: the alert's own preview (`alerts.preview`) only builds what it
  * would send, and the animation is the built-in one the copy will be made from.
  */
 function TryDialog({
   target,
   label,
-  setFrom,
-  setName,
+  themeFrom,
+  themeName,
   onClose,
 }: {
   target: AnyAlertKey;
   label: string;
-  setFrom: string;
-  setName: string;
+  themeFrom: string;
+  themeName: string;
   onClose: () => void;
 }): ReactElement {
   const bridge = useBridge();
@@ -663,7 +655,7 @@ function TryDialog({
   const [preview, setPreview] = useState<AlertPreview | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [plays, setPlays] = useState(0);
-  const animation = v1SetRow(setName, setFrom, target);
+  const animation = v1ThemeRow(themeName, themeFrom, target);
   useEffect(() => {
     let live = true;
     void (async () => {
@@ -672,7 +664,7 @@ function TryDialog({
         const row = rows.find((r) => r.builtIn) ?? rows[0];
         if (!row) throw new Error(`There is no ${alertType(target)?.label ?? target} alert to try.`);
         const shown = await bridge.request("alerts.preview", { id: row.id });
-        const built = setAnimationFor(setFrom, target);
+        const built = setAnimationFor(themeFrom, target);
         if (live) setPreview(built ? { ...shown, animation: built.id } : shown);
       } catch (err) {
         if (live) setProblem(errorText(err));
@@ -681,7 +673,7 @@ function TryDialog({
     return () => {
       live = false;
     };
-  }, [bridge, target, setFrom]);
+  }, [bridge, target, themeFrom]);
   return (
     <Dialog ref={dialog} className="dialog wide si-try" labelledBy={`${id}-t`} describedBy={`${id}-d`} onClose={onClose}>
       <h2 id={`${id}-t`}>{animation.animation ?? label}</h2>
@@ -981,8 +973,8 @@ export function ConnectObsChoice({
           {pick(true, laterRef, "clock", "Do it later")}
           <span className="small muted">
             {host === "wizard"
-              ? "Bring the rest across now. Place V1's pages later from Studio › Import and export, where a reminder waits. Setup's OBS step also offers it once OBS is connected."
-              : "Bring the rest across now. A reminder waits on Import and export, with Place them."}
+              ? "Bring the rest across now. Place V1's pages later from Studio › Backups and moving, where a reminder waits. Setup's OBS step also offers it once OBS is connected."
+              : "Bring the rest across now. A reminder waits on Backups and moving, with Place them."}
           </span>
           <span className="small muted">
             {host === "wizard"
@@ -1176,10 +1168,10 @@ export function V1DoneBody({
       </div>
       <span className="small muted">
         {v1.theme.inUse
-          ? `${v1.theme.name} is your look now, and your alerts use the ${v1.set?.name ?? v1.theme.name} set.`
+          ? `${v1.theme.name} is your look now, and your alerts play its animations.`
           : host === "wizard"
-            ? `Uses the ${v1.set?.name ?? v1.theme.name} set.`
-            : `You use ${v1.themeBefore} now. Switching makes ${v1.theme.name} your look, and your alerts use the ${v1.set?.name ?? v1.theme.name} set.`}
+            ? "It has your alerts' animations."
+            : `You use ${v1.themeBefore} now. Switching makes ${v1.theme.name} your look, and your alerts play its animations.`}
       </span>
       {host === "wizard" ? (
         // The look is chosen once, in the Theme step, where this theme is listed first and ticked (UX-053).

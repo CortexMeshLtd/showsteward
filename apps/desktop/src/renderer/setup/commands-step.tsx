@@ -164,7 +164,7 @@ export function CommandsStep({ connection, setup, back, done, skip }: SetupStepP
         tone="neutral"
         icon="edit"
         title="Everything here can be edited later"
-        text="Rename a command, change its reply, cooldown or animation, or delete it, in Studio → Stream → Commands."
+        text="Rename a command, change its reply, cooldown or animation, or delete it, in Studio → Commands."
       />
       <AwayNote connection={connection} />
     </SetupFrame>

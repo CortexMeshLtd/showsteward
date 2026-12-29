@@ -27,6 +27,8 @@ export interface GiveawayKeeperDeps {
   /** Something to draw again. */
   changed: () => void;
   typingMs?: number;
+  /** A text box is half typed: what was typed waits for `left` (shell/typing.ts, decision 94). */
+  typing?: () => boolean;
 }
 
 export interface GiveawayKeeper {
@@ -37,7 +39,7 @@ export interface GiveawayKeeper {
   /** The Core's newest copy; null once it isn't in the Core's list (deleted somewhere else). */
   follow(giveaway: GiveawaySetup | null): void;
   connected(on: boolean): void;
-  /** `key`: the next change with the same key takes its place. `typing`: waits for the keys to stop. */
+  /** `key`: the next change with the same key takes its place. `typing`: waits for the keys to stop and the box to be left. */
   change(change: GiveawayChange, options?: { key?: string; typing?: boolean }): void;
   /** Why the last save was refused, or null. */
   problem(): string | null;
@@ -57,6 +59,8 @@ export interface GiveawayKeeper {
   undo(): void;
   /** Throws away everything the Core doesn't have yet. */
   discard(): void;
+  /** The box being typed in was left: what was typed goes now. */
+  left(): void;
   stop(): void;
 }
 
@@ -78,6 +82,8 @@ export function createGiveawayKeeper(first: GiveawaySetup, saved: boolean, deps:
   /** The Core started again, and may count its versions from the beginning. */
   let anew = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Something typed waits for its box to be left. */
+  let typed = false;
   let sending: Promise<true | string> | null = null;
   let drawn: GiveawaySetup | null = null;
   /** Says why a New giveaway can't go yet: not a refusal, so the waiting changes stay. */
@@ -152,6 +158,7 @@ export function createGiveawayKeeper(first: GiveawaySetup, saved: boolean, deps:
   const send = (): Promise<true | string> => {
     clearTimeout(timer);
     timer = undefined;
+    typed = false;
     sending ??= run()
       .then((result) => {
         if (result === HELD) {
@@ -172,7 +179,8 @@ export function createGiveawayKeeper(first: GiveawaySetup, saved: boolean, deps:
     clearTimeout(timer);
     timer = undefined;
     if (!online) return;
-    if (typing) timer = setTimeout(() => void send(), deps.typingMs ?? TYPING_MS);
+    typed = typing;
+    if (typing) timer = setTimeout(() => void (deps.typing?.() || send()), deps.typingMs ?? TYPING_MS);
     else void send();
   };
 
@@ -238,6 +246,9 @@ export function createGiveawayKeeper(first: GiveawaySetup, saved: boolean, deps:
       problem = null;
       held = null;
       draw();
+    },
+    left() {
+      if (typed && online) void send();
     },
     stop: () => clearTimeout(timer),
   };

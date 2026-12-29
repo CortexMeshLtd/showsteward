@@ -1,51 +1,52 @@
 /**
- * The flashing check (mock-ups S-A08 "No strong flashing found" and "We'll warn you here if a
- * change flashes more than three times a second", S-A12's checks). Pure: it reads the document's
- * timeline (sample.ts, so "Reduce flashing" is applied exactly as the page plays it) and needs no
- * page.
+ * Flashing. Two things, both of what an animation's CSS says:
  *
- * Based on WCAG 2.3.1 (Three Flashes or Below Threshold):
- * - A transition is a change in relative luminance of at least 0.1 (FLASH_LUMINANCE_STEP) between a
- *   high and a low; a flash is a pair of opposing transitions. More than three flashes in any one
- *   second is too many.
- * - A red flash: a saturated red (red at least 80% of R+G+B) whose (R - G - B) x 320 changes by
- *   more than 20 counts too, however small its luminance change.
- * - It is strong (a real risk) when the flashing area together is more than a quarter of a 10°
- *   field of view: 341 x 256 px on a 1024 x 768 screen, scaled to the stage (about 57,500 px² at
- *   1920 x 1080).
+ * - softenSteps: with "Reduce flashing" on (`reduceFlashing`), a sudden step in how strongly something shows, this soon after
+ *   the last one, is a short fade on the page instead.
+ * - checkFlashing: whether anything flashes more than three times in a second. It reads the CSS and needs no page, so the Core
+ *   can ask as well as the windows.
  *
- * What it cannot see, so it assumes the worst:
- * - The scene behind the overlay: a layer is compared with the most different background (black
- *   behind light colours, white behind dark), so an opacity change counts fully.
- * - The pixels of pictures and videos: each is taken to be as bright as possible.
- * - Area: a layer's painted area is estimated from its box (text covers about a third of its box;
- *   an outline only its stroke; a glow a band around the box as wide as its size).
- * Particle layers are not checked (each particle is small and soft); they are listed in notChecked.
+ * Based on WCAG 2.3.1 (Three Flashes or Below Threshold): a flash is a pair of opposing changes in brightness of at least 0.1,
+ * and more than three in any one second is too many. It is strong, a real risk, when what flashes is more than a quarter of a
+ * 10° field of view: 341 x 256 px on a 1024 x 768 screen, scaled to the stage.
+ *
+ * What the check can't see, it takes to be as bad as it could be: what is behind the overlay, how bright a picture is, how
+ * big something is where its rule doesn't say, and the rest of an animation with more in it than is looked at (MOST_TURNS, DEEPEST).
+ * It takes a file from anybody, so whatever is written in it takes no longer than that. Particles are small and soft, and aren't checked.
  */
-import {
-  colourChannels,
-  MARQUEE_THEME_COLOURS,
-  relativeLuminance,
-  resolveColour,
-  type AnimationDocument,
-  type Colour,
-  type GroupLayer,
-  type Paint,
-  type ThemeColours,
-  type VisualLayer,
-} from "@showsteward/protocol";
-import { sampleLayer } from "./sample.js";
+import type { AnimationDocument } from "@showsteward/protocol";
 
-/** Smallest luminance change that counts as a transition. */
-export const FLASH_LUMINANCE_STEP = 0.1;
-/** Smallest change in (R - G - B) x 320 of a saturated red that counts as a red transition. */
-export const RED_FLASH_STEP = 20;
+/** Smallest change in how strongly something shows that counts. */
+export const FLASH_STEP = 0.1;
 /** More flashes than this in one second is too many. */
 export const MAX_FLASHES_PER_SECOND = 3;
-/** How often the timeline is sampled, ms (60 a second, as the page draws). */
-const STEP_MS = 1000 / 60;
-/** Share of a text box its letters cover. */
-const TEXT_COVER = 0.33;
+/** Shorter than any screen shows: a round that is, counts as this long. */
+const SHORTEST_ROUND_MS = 5;
+/** The most keyframes looked at in one animation, each round again, and the most rules inside each other. */
+const MOST_TURNS = 400_000;
+const DEEPEST = 20;
+/** With "Reduce flashing", a step this soon after the last one is a fade. */
+export const FLASH_HOLD_MS = 334;
+
+const STEPS = /^step/;
+
+/** The animations on a page now. Asked again whenever new ones start: a rule is only read once for each. */
+export function softenSteps(root: HTMLElement): void {
+  const on = (root.getRootNode?.() ?? null) as (Node & Partial<DocumentOrShadowRoot>) | null;
+  for (const { effect } of on?.getAnimations?.() ?? []) {
+    const frames = (effect as Partial<KeyframeEffect> | null)?.getKeyframes?.() ?? [];
+    const lasts = Number(effect?.getComputedTiming().duration) || 0;
+    let changed = false;
+    const soft = frames.map(({ computedOffset, ...frame }, i) => {
+      const next = frames[i + 1];
+      if (frame.opacity === undefined || next?.opacity === undefined || !STEPS.test(frame.easing)) return frame;
+      if ((next.computedOffset - computedOffset) * lasts >= FLASH_HOLD_MS) return frame;
+      changed = true;
+      return { ...frame, offset: computedOffset, easing: "linear" };
+    });
+    if (changed) (effect as KeyframeEffect).setKeyframes(soft);
+  }
+}
 
 export interface FlashFinding {
   /** When the flashing starts and ends, ms. */
@@ -53,246 +54,232 @@ export interface FlashFinding {
   readonly end: number;
   /** The most flashes in any one second in that time. */
   readonly flashesPerSecond: number;
-  /** The layers that flash then, by id. */
-  readonly layers: readonly string[];
-  /** Their flashing area together, stage px². */
-  readonly area: number;
-  /** "red": a saturated red flash; "general": a change in brightness. */
-  readonly kind: "general" | "red";
-  /** The area is over the limit: this is the strong flashing to warn about. */
+  /** What flashes: the CSS's own names for it, ".bulbs". */
+  readonly parts: readonly string[];
+  /** The line of the CSS its animation is on. */
+  readonly line: number;
+  /** It is over the limit in size: this is the strong flashing to warn about. */
   readonly strong: boolean;
 }
 
 export interface FlashCheck {
-  /** No strong flashing found (S-A08). */
+  /** No strong flashing found. */
   readonly ok: boolean;
   /** Every time something flashes more than three times a second, strong or not, in time order. */
   readonly findings: readonly FlashFinding[];
   /** The area limit for this stage, px². */
   readonly limitArea: number;
-  /** Layers the check cannot see into (particles), by id. */
-  readonly notChecked: readonly string[];
 }
 
 /** A quarter of a 10° field (341 x 256 px at 1024 x 768), scaled to a stage. */
-export function flashAreaLimit(stage: { width: number; height: number }): number {
+export function flashAreaLimit(stage: { readonly width: number; readonly height: number }): number {
   return 0.25 * ((341 * stage.width) / 1024) * ((256 * stage.height) / 768);
 }
 
-/** Something on the stage whose brightness can change: a layer's body or its glow. */
-interface Source {
-  readonly layer: string;
-  /** Brightness against the worst background, 0 to 1, at full opacity. */
-  readonly contrast: number;
-  /** (R - G - B) x 320 at full opacity, for a saturated red; 0 otherwise. */
-  readonly red: number;
-  /** Painted area at scale 1, px². */
-  readonly area: number;
-  /** How strongly it shows at one moment, 0 to 1 (opacity, glow), and its scale's area factor. */
-  readonly at: (t: number) => { strength: number; scale: number };
+interface Rule {
+  readonly at: number;
+  readonly name: string;
+  readonly inside: string;
 }
-
-const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-
-/** Contrast against the worst background, and the red value, of one colour (its own opacity included). */
-function colourFacts(hex: string): { contrast: number; red: number } {
-  const [r, g, b, a] = colourChannels(hex);
-  const L = relativeLuminance(hex);
-  const [R, G, B] = [linear(r), linear(g), linear(b)];
-  const saturatedRed = R + G + B > 0 && R / (R + G + B) >= 0.8;
-  return { contrast: Math.max(L, 1 - L) * a, red: saturatedRed ? Math.max(0, R - G - B) * 320 * a : 0 };
-}
-
-/** The most flash-prone colour of a paint: its most contrasting stop. */
-function paintFacts(paint: Paint, theme: ThemeColours): { contrast: number; red: number } {
-  const colours = paint.kind === "solid" ? [paint.colour] : paint.stops.map((s) => s.colour);
-  return colours
-    .map((c) => colourFacts(resolveColour(c, theme)))
-    .reduce((a, b) => ({ contrast: Math.max(a.contrast, b.contrast), red: Math.max(a.red, b.red) }));
-}
-
-function sourcesOf(layer: VisualLayer, group: GroupLayer | null, doc: AnimationDocument, theme: ThemeColours): Source[] {
-  const colour = (c: Colour) => colourFacts(resolveColour(c, theme));
-  const box = layer.width * layer.height;
-  let body: { contrast: number; red: number; area: number } | null = null;
-  switch (layer.type) {
-    case "text":
-      body = { ...colour(layer.colour), area: box * TEXT_COVER };
-      break;
-    case "shape":
-      if (layer.shape === "line") body = layer.stroke ? { ...colour(layer.stroke.colour), area: layer.width * layer.stroke.width } : null;
-      else if (layer.fill) body = { ...paintFacts(layer.fill, theme), area: layer.shape === "ellipse" ? (box * Math.PI) / 4 : box };
-      else if (layer.stroke) body = { ...colour(layer.stroke.colour), area: 2 * (layer.width + layer.height) * layer.stroke.width };
-      break;
-    case "image":
-    case "animated-image":
-    case "video":
-      body = { contrast: 1, red: 0, area: box };
-      break;
-    case "group":
-    case "particles":
-      body = null;
+/** The rules of some CSS, and what is in each. Comments and strings hold no braces here: they are taken out first. */
+function rulesIn(css: string, from = 0): Rule[] {
+  const rules: Rule[] = [];
+  let start = 0;
+  let depth = 0;
+  let open = 0;
+  for (let i = 0; i < css.length; i++) {
+    if (css[i] === "{" && depth++ === 0) open = i;
+    else if (css[i] === "}" && depth > 0 && --depth === 0) {
+      const name = css.slice(start, open);
+      const lead = name.length - name.trimStart().length;
+      rules.push({ at: from + start + lead, name: name.trim(), inside: css.slice(open + 1, i) });
+      start = i + 1;
+    } else if (css[i] === ";" && depth === 0) start = i + 1;
   }
-  const frame = (t: number) => {
-    const own = sampleLayer(layer, t, doc);
-    const outer = group ? sampleLayer(group, t, doc) : null;
-    const shown = own.visible && (outer?.visible ?? true);
-    const opacity = shown ? own.opacity * (outer?.opacity ?? 1) : 0;
-    const scale = Math.abs(own.scale[0] * own.scale[1] * (outer ? outer.scale[0] * outer.scale[1] : 1));
-    return { own, opacity, scale };
-  };
-  const sources: Source[] = [];
-  if (body && body.area > 0) {
-    sources.push({
-      layer: layer.id,
-      contrast: body.contrast,
-      red: body.red,
-      area: body.area,
-      at: (t) => {
-        const f = frame(t);
-        return { strength: f.opacity, scale: f.scale };
-      },
-    });
-  }
-  if (layer.tracks.glow) {
-    const facts = colour(layer.glowStyle.colour);
-    const band = 2 * (layer.width + layer.height) * layer.glowStyle.size;
-    sources.push({
-      layer: layer.id,
-      contrast: facts.contrast,
-      red: facts.red,
-      area: band,
-      at: (t) => {
-        const f = frame(t);
-        return { strength: f.opacity * f.own.glow, scale: f.scale };
-      },
-    });
-  }
-  return sources;
+  return rules;
 }
-
-/** Times at which the signal changes direction by at least `step` (hysteresis, so wobbles below the step do not count). */
-function transitions(values: readonly number[], step: number, times: readonly number[]): number[] {
-  const out: number[] = [];
-  let dir = 0;
-  let low = values[0] ?? 0;
-  let high = low;
-  let extreme = low;
-  values.forEach((v, i) => {
-    const t = times[i] ?? 0;
-    if (dir === 0) {
-      low = Math.min(low, v);
-      high = Math.max(high, v);
-      if (v - low >= step) [dir, extreme] = [1, v];
-      else if (high - v >= step) [dir, extreme] = [-1, v];
-      if (dir !== 0) out.push(t);
-    } else if (dir > 0) {
-      if (v > extreme) extreme = v;
-      else if (extreme - v >= step) {
-        [dir, extreme] = [-1, v];
-        out.push(t);
-      }
-    } else if (v < extreme) extreme = v;
-    else if (v - extreme >= step) {
-      [dir, extreme] = [1, v];
-      out.push(t);
+const blank = (text: string): string => text.replace(/[^\n]/g, " ");
+/** The CSS with its comments and strings blank, in one pass: what never ends goes on to the end, or to the end of its line. */
+function bare(css: string): string {
+  let out = "";
+  let from = 0;
+  let i = 0;
+  while (i < css.length) {
+    const sign = css[i]!;
+    let to = i;
+    if (sign === "/" && css[i + 1] === "*") {
+      const end = css.indexOf("*/", i + 2);
+      to = end < 0 ? css.length : end + 2;
+    } else if (sign === '"' || sign === "'") {
+      to = i + 1;
+      while (to < css.length && css[to] !== sign && css[to] !== "\n") to += css[to] === "\\" ? 2 : 1;
+      to = Math.min(css.length, to + 1);
     }
-  });
+    if (to === i) i++;
+    else {
+      out += css.slice(from, i) + blank(css.slice(i, to));
+      from = i = to;
+    }
+  }
+  return out + css.slice(from);
+}
+/** What it says for a property, last one first in force. */
+const valueOf = (inside: string, property: string): string | undefined =>
+  [...inside.matchAll(new RegExp(`(?:^|[;\\s])${property}\\s*:\\s*([^;]+)`, "gi"))].at(-1)?.[1]?.trim();
+
+interface Frame {
+  readonly at: number;
+  readonly value: number;
+}
+/** How strongly something shows, by its keyframes: its opacity, whether it is there, and how bright a filter makes it. */
+function strengthsOf(inside: string): Frame[] {
+  const strength = (said: string): number | null => {
+    const number = (text: string): number => Number.parseFloat(text) / (text.trim().endsWith("%") ? 100 : 1);
+    const opacity = valueOf(said, "opacity");
+    if (opacity !== undefined && Number.isFinite(number(opacity))) return Math.min(1, Math.max(0, number(opacity)));
+    const seen = valueOf(said, "visibility");
+    if (seen !== undefined) return seen.startsWith("visible") ? 1 : 0;
+    const bright = /brightness\(([^)]+)\)/.exec(valueOf(said, "filter") ?? "")?.[1];
+    return bright === undefined ? null : Math.min(1, Math.max(0, number(bright) / 2));
+  };
+  return rulesIn(inside)
+    .flatMap(({ name, inside: said }) => {
+      const value = strength(said);
+      return value === null
+        ? []
+        : name.split(",").map((at): Frame => ({ at: at.trim() === "from" ? 0 : at.trim() === "to" ? 1 : Number.parseFloat(at) / 100, value }));
+    })
+    .filter((f) => Number.isFinite(f.at))
+    .sort((a, b) => a.at - b.at);
+}
+
+const time = (text: string): number => Number.parseFloat(text) * (/ms$/i.test(text) ? 1 : 1000);
+interface Use {
+  readonly name: string;
+  readonly lasts: number;
+  readonly delay: number;
+  readonly times: number;
+  readonly turns: boolean;
+}
+/** The animations one rule starts, by the shorthand. */
+const usesIn = (value: string, names: ReadonlySet<string>): Use[] =>
+  value
+    .replace(/\([^()]*\)/g, (inside) => inside.replaceAll(",", " "))
+    .split(",")
+    .flatMap((one) => {
+      const words = one.trim().split(/\s+/);
+      const name = words.find((w) => names.has(w));
+      if (name === undefined) return [];
+      const [lasts = 0, delay = 0] = words.filter((w) => /^-?[\d.]+m?s$/i.test(w)).map(time);
+      const times = words.includes("infinite") ? Infinity : Number(words.find((w) => /^\d+(?:\.\d+)?$/.test(w)) ?? 1);
+      return [{ name, lasts, delay, times, turns: words.some((w) => w.startsWith("alternate")) }];
+    });
+
+/** When how strongly it shows turns round by enough to be seen, ms from the animation's start. */
+function turnsOf(frames: readonly Frame[], { lasts: said, times, delay: from, turns }: Use, endMs: number): number[] {
+  const lasts = Math.max(SHORTEST_ROUND_MS, said);
+  // Longer ago than this is no different, and is a number that can still be counted on from.
+  const delay = Math.max(-1e9, from);
+  const out: number[] = [];
+  let [dir, extreme] = [0, frames[0]!.value];
+  const say = (at: number, value: number): void => {
+    if (Math.sign(value - extreme) === dir || (dir === 0 && value === extreme)) return void (extreme = value);
+    if (Math.abs(value - extreme) < FLASH_STEP) return;
+    dir = Math.sign(value - extreme);
+    extreme = value;
+    out.push(at);
+  };
+  if (said <= 0) return [];
+  // Before its start there is nothing to see.
+  for (let round = Math.max(0, Math.min(times, Math.floor(-delay / lasts))); round < times && delay + round * lasts < endMs; round++) {
+    const order = turns && round % 2 === 1 ? [...frames].reverse().map((f) => ({ ...f, at: 1 - f.at })) : frames;
+    order.forEach((frame) => {
+      const at = delay + (round + frame.at) * lasts;
+      if (at <= endMs && at >= 0) say(at, frame.value);
+    });
+  }
   return out;
 }
 
-/** Stretches of time with more than MAX_FLASHES_PER_SECOND flashes in some second, and the most in one second. */
+/** Stretches of time with more than three flashes in some second, and the most in one second. */
 function tooFast(times: readonly number[]): { start: number; end: number; flashes: number }[] {
   const spans: { start: number; end: number; flashes: number }[] = [];
   let j = 0;
-  for (let i = 0; i < times.length; i++) {
-    const from = times[i] as number;
-    if (j < i) j = i;
-    while (j + 1 < times.length && (times[j + 1] as number) < from + 1000) j++;
+  times.forEach((from, i) => {
+    j = Math.max(i, j);
+    while (j + 1 < times.length && times[j + 1]! < from + 1000) j++;
     const flashes = Math.floor((j - i + 1) / 2);
-    if (flashes <= MAX_FLASHES_PER_SECOND) continue;
-    const end = times[j] as number;
-    const last = spans[spans.length - 1];
-    if (last && from <= last.end) {
-      last.end = Math.max(last.end, end);
-      last.flashes = Math.max(last.flashes, flashes);
-    } else spans.push({ start: from, end, flashes });
-  }
+    if (flashes <= MAX_FLASHES_PER_SECOND) return;
+    const last = spans.at(-1);
+    if (last && from <= last.end) Object.assign(last, { end: Math.max(last.end, times[j]!), flashes: Math.max(last.flashes, flashes) });
+    else spans.push({ start: from, end: times[j]!, flashes });
+  });
   return spans;
 }
 
-/** Checks a document for flashing. Theme colours are taken from `theme` (default: the Marquee theme). */
-export function checkFlashing(doc: AnimationDocument, theme: ThemeColours = MARQUEE_THEME_COLOURS): FlashCheck {
-  const limitArea = flashAreaLimit(doc.stage);
-  const notChecked: string[] = [];
-  const sources: Source[] = [];
-  const visit = (layer: VisualLayer, group: GroupLayer | null) => {
-    if (layer.hidden) return;
-    if (layer.type === "particles") notChecked.push(layer.id);
-    sources.push(...sourcesOf(layer, group, doc, theme));
-    if (layer.type === "group") for (const child of layer.children) if (child.type !== "sound") visit(child, layer);
+/** Checks an animation for flashing. A video isn't looked into. */
+export function checkFlashing(doc: AnimationDocument): FlashCheck {
+  const limitArea = Math.round(flashAreaLimit(doc.stage));
+  if (doc.kind !== "html") return { ok: true, findings: [], limitArea };
+  const css = bare(doc.css);
+  const frames = new Map<string, Frame[]>();
+  const rules: Rule[] = [];
+  /** There is more of it than was looked at. */
+  let more = false;
+  const read = (all: readonly Rule[], depth = 0): void => {
+    for (const rule of all) {
+      const [, name] = /^@(?:-webkit-)?keyframes\s+(\S+)/i.exec(rule.name) ?? [];
+      if (name !== undefined) frames.set(name, strengthsOf(rule.inside));
+      else if (rule.name.startsWith("@")) {
+        if (depth < DEEPEST) read(rulesIn(rule.inside, rule.at + rule.name.length + 1), depth + 1);
+        else more = true;
+      } else rules.push(rule);
+    }
   };
-  for (const layer of doc.layers) if (layer.type !== "sound") visit(layer, null);
-
-  const times: number[] = [];
-  for (let t = 0; t <= doc.durationMs; t += STEP_MS) times.push(t);
-  const spans: { kind: FlashFinding["kind"]; layer: string; area: number; start: number; end: number; flashes: number }[] = [];
-  for (const source of sources) {
-    const frames = times.map((t) => source.at(t));
-    const area = source.area * Math.max(...frames.map((f) => f.scale));
-    // A layer that grows from nothing flashes its area: brightness at a point it covers follows its scale.
-    const cover = (f: { strength: number; scale: number }) => f.strength * (area > 0 ? Math.min(1, (source.area * f.scale) / area) : 0);
-    const general = tooFast(
-      transitions(
-        frames.map((f) => cover(f) * source.contrast),
-        FLASH_LUMINANCE_STEP,
-        times,
-      ),
-    );
-    for (const span of general) spans.push({ kind: "general", layer: source.layer, area, ...span });
-    if (source.red > 0) {
-      const red = tooFast(
-        transitions(
-          frames.map((f) => cover(f) * source.red),
-          RED_FLASH_STEP,
-          times,
-        ),
-      );
-      for (const span of red) spans.push({ kind: "red", layer: source.layer, area, ...span });
-    }
-  }
-
-  // Flashing at the same time adds up: merge overlapping spans of each kind and add their areas.
+  read(rulesIn(css));
+  const names = new Set([...frames].filter(([, f]) => f.length > 1).map(([name]) => name));
   const findings: FlashFinding[] = [];
-  for (const kind of ["general", "red"] as const) {
-    const own = spans.filter((s) => s.kind === kind).sort((a, b) => a.start - b.start);
-    let current: { start: number; end: number; flashes: number; areas: Map<string, number> } | null = null;
-    const close = () => {
-      if (!current) return;
-      const area = Math.round([...current.areas.values()].reduce((a, b) => a + b, 0));
-      findings.push({
-        start: Math.round(current.start),
-        end: Math.round(current.end),
-        flashesPerSecond: current.flashes,
-        layers: [...current.areas.keys()],
-        area,
-        kind,
-        strong: area > limitArea,
-      });
-      current = null;
-    };
-    for (const span of own) {
-      if (current && span.start <= current.end) {
-        current.end = Math.max(current.end, span.end);
-        current.flashes = Math.max(current.flashes, span.flashes);
-        current.areas.set(span.layer, (current.areas.get(span.layer) ?? 0) + span.area);
-      } else {
-        close();
-        current = { start: span.start, end: span.end, flashes: span.flashes, areas: new Map([[span.layer, span.area]]) };
-      }
+  const lines: number[] = [];
+  for (let at = css.indexOf("\n"); at >= 0; at = css.indexOf("\n", at + 1)) lines.push(at);
+  const lineOf = (at: number): number => {
+    let [low, high] = [0, lines.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (lines[middle]! < at) low = middle + 1;
+      else high = middle;
     }
-    close();
+    return low + 1;
+  };
+  let left = MOST_TURNS;
+  for (const { at, name, inside } of rules) {
+    const size = (property: string, all: number): number => {
+      const [, number, unit] = /^([\d.]+)(px|%)$/.exec(valueOf(inside, property) ?? "") ?? [];
+      return number === undefined ? all : unit === "%" ? (all * Number(number)) / 100 : Number(number);
+    };
+    const area = size("width", doc.stage.width) * size("height", doc.stage.height);
+    for (const use of usesIn(valueOf(inside, "animation") ?? "", names)) {
+      const lasts = Math.max(SHORTEST_ROUND_MS, use.lasts);
+      left -= frames.get(use.name)!.length * Math.ceil(Math.min(use.times, doc.durationMs / lasts));
+      if (left < 0) {
+        more = true;
+        break;
+      }
+      for (const { start, end, flashes } of tooFast(turnsOf(frames.get(use.name)!, use, doc.durationMs)))
+        findings.push({
+          start: Math.round(start),
+          end: Math.round(end),
+          flashesPerSecond: flashes,
+          parts: [name.replace(/\s+/g, " ")],
+          line: lineOf(at),
+          strong: area > limitArea,
+        });
+    }
   }
+  if (more)
+    findings.push({
+      ...{ start: 0, end: doc.durationMs, flashesPerSecond: MAX_FLASHES_PER_SECOND + 1 },
+      ...{ parts: ["more animations than can be checked"], line: 1, strong: true },
+    });
   findings.sort((a, b) => a.start - b.start);
-  return { ok: !findings.some((f) => f.strong), findings, limitArea: Math.round(limitArea), notChecked };
+  return { ok: !findings.some((f) => f.strong), findings, limitArea };
 }

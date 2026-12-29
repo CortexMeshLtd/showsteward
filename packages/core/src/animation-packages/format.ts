@@ -21,7 +21,7 @@
  *   checked, and each media and font file's SHA-256 against its name.
  * - The manifest is checked with its schema; the set of entries must be exactly the set it lists;
  *   every document is checked with the animation schema; every file a document uses must be in the
- *   file, of the kind its layer needs (a text layer's font file of the sender's too); nothing in
+ *   file, of the kind that goes where it is used (a font file of the sender's too); nothing in
  *   the file may go unused, fonts included.
  * - Every media and font file is recognised by its content with the media library's own checks
  *   (sniffMedia, limitProblem), so it is refused for the same reasons; it must be the kind and
@@ -35,7 +35,9 @@
 import { createHash } from "node:crypto";
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 import {
-  allLayers,
+  ANIMATION_VERSION,
+  animationFiles,
+  animationFonts,
   ASSET_LIMITS,
   builtInFont,
   GAME_FILE_LIST,
@@ -46,9 +48,9 @@ import {
   packageManifestSchema,
   parseAnimationDocument,
   type AnimationDocument,
-  type AnimationLayer,
-  type AssetKind,
+  type AnimationFileUse,
   type FontFaceRef,
+  type AssetKind,
   type PackageFont,
   type PackageManifest,
   type PackageMedia,
@@ -101,7 +103,7 @@ export const PACKAGE_REFUSALS = {
   badManifest: "It is damaged: its list of what is inside cannot be read.",
   newer: "It was made by a newer version of ShowSteward. Update ShowSteward, then try again.",
   missingFile: "One of its animations uses a file that is not inside it.",
-  wrongKind: "One of its animations uses a file of the wrong kind for its layer.",
+  wrongKind: "One of its animations uses a file of the wrong kind.",
   unused: "It holds files that its animations do not use.",
   changed: "It is damaged: one of the files inside was changed after it was exported.",
   notWhatItSays: "One of the files inside is not what it says it is.",
@@ -199,40 +201,16 @@ function looksLikeFont(head: Buffer): boolean {
   return tag === "wOF2" || tag === "wOFF" || tag === "OTTO" || tag === "true" || (head.length >= 4 && head.readUInt32BE(0) === 0x00010000);
 }
 
-/** The kind of file each layer type needs. */
-export const LAYER_ASSET_KIND: Readonly<Record<string, AssetKind>> = { image: "image", "animated-image": "animated-image", video: "video", sound: "sound" };
+/** The kinds of file that go where an animation uses one. */
+const KINDS_FOR: Readonly<Record<AnimationFileUse, readonly AssetKind[]>> = { picture: ["image", "animated-image"], video: ["video"], sound: ["sound"] };
 
-/** Every asset id a document uses, with the kind its layer needs. */
-export function assetsUsed(doc: AnimationDocument): Map<string, AssetKind> {
-  const used = new Map<string, AssetKind>();
-  for (const layer of allLayers(doc)) {
-    if ("asset" in layer) used.set(layer.asset, LAYER_ASSET_KIND[layer.type]!);
-  }
-  return used;
+/** The family name a font is shown by. */
+export function fontFamily(font: FontFaceRef): string {
+  return font.kind === "built-in" ? (builtInFont(font.id)?.family ?? font.id) : font.family;
 }
 
-/** The family name a face is shown by. */
-export function faceFamily(face: FontFaceRef): string {
-  return face.kind === "built-in" ? (builtInFont(face.id)?.family ?? face.id) : face.family;
-}
-
-/** One key per face: the same built-in font, the same font file, or a font from the computer by family (any case). */
-export const faceKey = (face: FontFaceRef): string =>
-  face.kind === "built-in" ? `built-in:${face.id}` : face.kind === "asset" ? `asset:${face.asset}` : `system:${face.family.toLowerCase()}`;
-
-/** Every face a document's text uses, once each, in the order of first use. */
-export function facesUsed(doc: AnimationDocument): FontFaceRef[] {
-  const faces = new Map<string, FontFaceRef>();
-  for (const layer of allLayers(doc)) if (layer.type === "text" && !faces.has(faceKey(layer.font.face))) faces.set(faceKey(layer.font.face), layer.font.face);
-  return [...faces.values()];
-}
-
-/** The document with each text layer's face changed through `change` (inside groups too). */
-export function withFaces(doc: AnimationDocument, change: (face: FontFaceRef) => FontFaceRef): AnimationDocument {
-  const swap = <L extends AnimationLayer>(layer: L): L =>
-    layer.type === "text" ? { ...layer, font: { ...layer.font, face: change(layer.font.face) } } : layer;
-  return { ...doc, layers: doc.layers.map((layer) => (layer.type === "group" ? { ...layer, children: layer.children.map(swap) } : swap(layer))) };
-}
+/** An animation from before version 3: its hidden parts, and so their files, are not in what it becomes. */
+const isOld = (raw: unknown): boolean => typeof raw === "object" && raw !== null && Number((raw as { version?: unknown }).version) < ANIMATION_VERSION;
 
 // ---- Writing ----
 
@@ -567,7 +545,7 @@ export async function openPackage(src: ByteSource): Promise<Read<OpenedPackage>>
 /**
  * Checks everything a container holds besides its list (already read and checked by the caller): the entries
  * are exactly those on the list, each animation passes the animation schema, every file used is inside and of
- * the kind its layer needs, nothing inside goes unused, and every media and font file is recognised by its
+ * the kind that goes where it is used, nothing inside goes unused, and every media and font file is recognised by its
  * content within the media library's limits. `usedElsewhere` names media refs something besides the animations
  * uses (a command pack's steps): each must be a picture, video or sound inside, and counts as used.
  */
@@ -610,16 +588,19 @@ export async function openContents(
 
   // The animations, each checked with the animation schema.
   const documents: AnimationDocument[] = [];
+  const oldTexts: string[] = [];
   for (const [i, a] of list.animations.entries()) {
     const text = await readText(src, entries.get(animationEntry(i + 1))!);
     if (!text.ok) return text;
-    const doc = parseAnimationDocument(parseJson(text.value));
+    const raw = parseJson(text.value);
+    const doc = parseAnimationDocument(raw, { arriving: true });
     if (!doc.ok) return fail(`One of its animations cannot be used. ${doc.error.replace(DOCUMENT_MESSAGE, "")}`);
     if (doc.value.name !== a.name) return fail(R.notExport);
     documents.push(doc.value);
+    if (isOld(raw)) oldTexts.push(text.value);
   }
 
-  // Every file used is inside, of the kind its layer needs; nothing inside goes unused. A font file
+  // Every file used is inside, of a kind that goes there; nothing inside goes unused. A font file
   // of the sender's must be inside; a built-in font may be (the other computer has its own).
   const byRef = new Map(list.media.map((m) => [m.ref, m]));
   const fontByRef = new Map(list.fonts.map((f) => [f.ref, f]));
@@ -630,23 +611,27 @@ export async function openContents(
     usedRefs.add(ref);
   }
   for (const doc of documents) {
-    for (const [ref, kind] of assetsUsed(doc)) {
+    for (const [ref, use] of animationFiles(doc)) {
       const media = byRef.get(ref);
       if (!media) return fail(fontByRef.has(ref) ? R.wrongKind : R.missingFile);
-      if (media.kind !== kind) return fail(R.wrongKind);
+      if (!KINDS_FOR[use].includes(media.kind)) return fail(R.wrongKind);
       usedRefs.add(ref);
     }
-    for (const face of facesUsed(doc)) {
-      if (face.kind === "system") continue;
-      const ref = face.kind === "built-in" ? face.id : face.asset;
+    for (const used of animationFonts(doc)) {
+      if (used.kind === "system") continue;
+      const ref = used.kind === "built-in" ? used.id : used.asset;
       const font = fontByRef.get(ref);
       if (!font) {
-        if (face.kind === "asset") return fail(refs.has(ref) ? R.wrongKind : R.missingFile);
+        if (used.kind === "asset") return fail(refs.has(ref) ? R.wrongKind : R.missingFile);
         continue;
       }
-      if (font.builtIn !== (face.kind === "built-in")) return fail(R.wrongKind);
+      if (font.builtIn !== (used.kind === "built-in")) return fail(R.wrongKind);
       usedFonts.add(ref);
     }
+  }
+  for (const text of oldTexts) {
+    for (const ref of refs) if (text.includes(`"${ref}"`)) usedRefs.add(ref);
+    for (const ref of fontRefs) if (text.includes(`"${ref}"`)) usedFonts.add(ref);
   }
   if (usedRefs.size !== refs.size || usedFonts.size !== fontRefs.size) return fail(R.unused);
 

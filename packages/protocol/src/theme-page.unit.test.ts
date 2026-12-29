@@ -90,9 +90,9 @@ describe("a theme page's lines", () => {
       ":/".repeat(most / 2),
       "\r".repeat(most),
     ]) {
-      const started = Date.now();
+      // No more is read, so it is read twenty times: a moment. By the square of its length one takes a second, and the test's own limit ends it.
+      for (let i = 0; i < 19; i++) readThemeLines(hostile, rules, 1, { picture: false, font: false });
       const read = readThemeLines(hostile, rules, 1, { picture: false, font: false });
-      expect(Date.now() - started).toBeLessThan(500);
       expect(read.problems.length).toBeLessThanOrEqual(THEME_PAGE_LIMITS.problems);
       expect(read.problemCount).toBeGreaterThan(0);
     }

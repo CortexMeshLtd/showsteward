@@ -8,11 +8,13 @@
  */
 import {
   ANIMATION_FEED_EVENTS,
+  DEMO_ID,
   layoutNumberOf,
   LOOK_LIMITS,
   LOOK_PREVIEW_OVERLAY,
   ok,
   OVERLAY_MAX_INBOUND_BYTES,
+  OVERLAY_WIDGET_EVENTS as WIDGET_EVENTS,
   type PlayerAudioState,
   type PlayerTheme,
   type Result,
@@ -22,7 +24,7 @@ import { builtInLibrary } from "./animation-packs/index.js";
 import { animationStage } from "./animation/stage-widget.js";
 import type { AudioGraph } from "./audio/audio-graph.js";
 import { createEventBus } from "./events/event-bus.js";
-import { createFeedClient, type FeedClient, type FeedClientDeps, type FeedConnection, type StatusFields } from "./feed/feed-client.js";
+import { createFeedClient, type FeedClient, type FeedClientDeps, type StatusFields } from "./feed/feed-client.js";
 import { createFrameLoop } from "./frames/frame-loop.js";
 import { resolveView, type Size } from "./layout/layout.js";
 import { createAlertCards } from "./looks/alert-cards.js";
@@ -105,10 +107,7 @@ export interface Player {
   applyState(state: unknown): Result<PlayerState>;
   /** Pass a feed event to the widgets (as the feed would). */
   emit(event: StreamEvent): void;
-  /** Remove every widget and release feed ducks. */
-  clear(): void;
   status(): StatusFields;
-  connection(): FeedConnection | "none";
   /** Ids of the widgets on show. */
   widgets(): string[];
   /** Something is on show or waiting to be (an alert, an animation): not a moment to reload. */
@@ -123,6 +122,8 @@ export interface Player {
  */
 export const LAYOUT_FADE_MS = 250;
 
+/** As many of a demo's lines as a chat box may still show. */
+const DEMO_LINES_MOST = 200;
 const MAX_ERRORS = 20;
 /** Letters may take more than a byte each. */
 const STATUS_LONGEST = OVERLAY_MAX_INBOUND_BYTES / 2;
@@ -180,7 +181,13 @@ export function createPlayer(deps: PlayerDeps): Player {
   let errors: { message: string; at: number; state: boolean }[] = [];
   const events = createEventBus();
   const chatHistory = createChatHistory(() => deps.timers.now());
+  /** The chat lines a layout's demo made up (Core layout-demo.ts), which it takes away itself, unless it stops half-way. */
+  let demoLines: string[] = [];
   const emit = (event: StreamEvent) => {
+    if (event.type === WIDGET_EVENTS.chatMessage) {
+      const { id } = event.payload as { id?: unknown };
+      if (typeof id === "string" && id.startsWith(DEMO_ID)) demoLines = [...demoLines, id].slice(-DEMO_LINES_MOST);
+    }
     events.emit(event);
     chatHistory.note(event);
   };
@@ -259,7 +266,7 @@ export function createPlayer(deps: PlayerDeps): Player {
     report,
     onRecovered: () => feed?.reportStatus(),
     ...(deps.draw ? { draw: deps.draw } : {}),
-    ...(looks ? { cover: (container, lists, shows) => looks.cover(container, lists, shows) } : {}),
+    ...(looks ? { cover: (...args) => looks.cover(...args) } : {}),
   });
 
   const render = (state: PlayerState) => {
@@ -328,6 +335,9 @@ export function createPlayer(deps: PlayerDeps): Player {
     };
     // The Core drops a page that sends more than it takes. How the looks are says more than the last of a long list.
     while (said.errors.length > 0 && JSON.stringify(said).length > STATUS_LONGEST) said.errors.pop();
+    // Nor more of the alerts' than fit: those with nothing wrong are last.
+    while (said.alertLooks && said.alertLooks.looks.length > 0 && JSON.stringify(said).length > STATUS_LONGEST)
+      said.alertLooks = { ...said.alertLooks, looks: said.alertLooks.looks.slice(0, -1) };
     return said;
   };
 
@@ -346,6 +356,8 @@ export function createPlayer(deps: PlayerDeps): Player {
       onNoState: clear,
       // Nothing the old run held can be hidden by the new one, so it leaves.
       onNewRun: () => {
+        for (const id of demoLines.splice(0))
+          emit({ id: `new-run-${id}`, type: WIDGET_EVENTS.chatDelete, timestamp: deps.timers.now(), source: "overlay", payload: { id } });
         events.emit({ id: "new-run", type: ANIMATION_FEED_EVENTS.held, timestamp: deps.timers.now(), source: "overlay", payload: { plays: [] } });
         host.retry();
         looks?.retry();
@@ -365,9 +377,7 @@ export function createPlayer(deps: PlayerDeps): Player {
     audio,
     applyState,
     emit,
-    clear,
     status,
-    connection: () => feed?.connection() ?? "none",
     widgets: () => host.mounted(),
     busy: () => host.busy(),
     dispose() {

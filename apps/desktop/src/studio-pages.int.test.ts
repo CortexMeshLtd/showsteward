@@ -12,11 +12,11 @@ describe("every page of the Studio", () => {
   const ROUTES = [
     ...[
       "alerts",
+      "alerts/taking-turns",
       "commands",
       "automation",
       "rewards",
       "counters",
-      "queues",
       "read-aloud",
       "read-aloud/make",
       "chat-filters",
@@ -29,9 +29,20 @@ describe("every page of the Studio", () => {
       "mod-view",
       "mixer",
     ],
-    ...["decks/layout", "assistants", "overlay-themes", "widgets", "overlay-layout", "game-layouts", "overlay-preview", "animations", "animations/new"],
-    ...["animations/new-set", "animations/assets", "animations/assets/add", "general", "general/backups", "hotkeys", "diagnostics", "import-export"],
-    ...["import-export/firebot", "about", "about/notices"],
+    ...["decks/layout", "assistants", "overlay-themes", "overlay-layout", "game-layouts", "music", "animations", "animations/new"],
+    ...["animations/new-set", "animations/assets", "animations/assets/add", "general", "hotkeys", "diagnostics", "import-export"],
+    ...[
+      "import-export/backups",
+      "import-export/restore-whole",
+      "import-export/firebot",
+      "warnings",
+      "warnings/ad-breaks",
+      "about",
+      "about/notices",
+      "overlay-themes/marquee",
+      "overlay-themes/marquee/alerts",
+      "alerts/alert-cheer",
+    ],
   ];
   it.each(ROUTES)("#%s opens before anything is known, and stays up when the background service goes", async (route) => {
     await page.evaluate((hash) => {

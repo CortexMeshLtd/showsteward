@@ -11,7 +11,7 @@
  * - the setup help S-26 gives for each assistant app: its command or settings, and which ones
  *   ShowSteward can add itself to (ASSISTANT_APPS, each checked against the app's own docs).
  *
- * Tools cover animations and sets, alerts, commands and timed messages, rules, channel point
+ * Tools cover animations and what each theme's alerts play, alerts, commands and timed messages, rules, channel point
  * rewards, the overlay (layouts, widgets and the theme), OBS (scenes, sources, ShowSteward's overlay sources, and building
  * scenes and sources: assistant-build-tools.ts) and moderation (timeouts, bans,
  * chat modes, ads and raids), each through the same Core methods the windows use. Costly or
@@ -21,9 +21,7 @@
 import { z } from "zod";
 import { alertInputSchema, alertSampleSchema } from "./alerts.js";
 import { ANIMATION_GROUPS, ANIMATION_LANES, ANIMATION_LIMITS, animationIdSchema, assetIdSchema, variableNameSchema } from "./animation.js";
-import { ALERT_SET_SLOTS, SET_PALETTES, SET_STARTS } from "./animation-sets.js";
-import { ALERT_SETS, ALERT_TYPE_KEYS } from "./animation-catalogue.js";
-import { BUILT_IN_FONT_IDS } from "./animation-look.js";
+import { animationFolderSchema } from "./theme-animations.js";
 import { ANIMATION_TEMPLATE_KEYS } from "./animation-templates.js";
 import { LOG_VIEWS } from "./app-pages.js";
 import { ASSET_KINDS } from "./assets.js";
@@ -163,7 +161,6 @@ export const assistantSchema = z.object({
 export type Assistant = z.output<typeof assistantSchema>;
 
 export const ACTIVITY_OUTCOMES = ["done", "failed", "refused", "asked", "undone"] as const;
-export type ActivityOutcome = (typeof ACTIVITY_OUTCOMES)[number];
 
 /** One line of S-26's "What assistants have done". */
 export const assistantActivitySchema = z.object({
@@ -568,11 +565,12 @@ const variablesSchema = z
   .refine((v) => Object.keys(v).length <= ANIMATION_LIMITS.maxSamples, `can hold at most ${ANIMATION_LIMITS.maxSamples} values`);
 
 const animationRef = tagged(animationIdSchema, "An animation's id, from list_animations: a built-in one or one of the streamer's own.");
+const folderArg = tagged(animationFolderSchema, 'The folder it is kept in: "base" (the default), or the id of a theme from list_overlay_layouts.');
 const ownAnimationRef = tagged(animationIdSchema, 'The id of one of the streamer\'s own animations (group "mine" in list_animations).');
 const newName = tagged(z.string().trim().min(1).max(80), 'The name the streamer will see, such as "Falling leaves follow".');
 const documentArg = tagged(
   z.record(z.string(), z.unknown()),
-  'A whole animation document (JSON) as get_animation_format describes it: format "showsteward-animation", version 2, an id, a name, a stage, a duration and its layers. Media and settings only.',
+  'A whole animation document (JSON) as get_animation_format describes it: format "showsteward-animation", version 3, a kind (html or video), an id, a name, a stage, a duration, and its HTML and CSS or its video. No scripts and no web addresses.',
 );
 
 const viewerName = tagged(twitchLoginSchema, "The viewer's Twitch name, with or without @.");
@@ -597,14 +595,14 @@ const rewardUpdateFields = {
 export const ASSISTANT_TOOL_INPUTS = {
   list_animations: z.object({
     group: tagged(z.enum(ANIMATION_GROUPS), "Only this tab of the library.").optional(),
-    set: tagged(z.string().max(32), 'Only this themed alert set, such as "marquee".').optional(),
+    folder: tagged(animationFolderSchema, 'Only this folder: "base", or a theme\'s id.').optional(),
   }),
   get_animation: z.object({ id: animationRef }),
   get_animation_format: z.object({}),
   list_templates: z.object({}),
   list_assets: z.object({ kind: tagged(z.enum(ASSET_KINDS), "Only this kind of file.").optional() }),
   list_theme_looks: z.object({}),
-  list_alert_sets: z.object({}),
+  list_theme_alerts: z.object({ theme: tagged(animationFolderSchema, "A theme's id, from list_overlay_layouts. Default: the one on stream.").optional() }),
   list_animation_uses: z.object({ animation: tagged(animationIdSchema, "Also say how this animation would fit each alert, command and reward.").optional() }),
   list_channel_rewards: z.object({}),
   check_animation: z
@@ -619,8 +617,8 @@ export const ASSISTANT_TOOL_INPUTS = {
     vertical: tagged(z.boolean(), "Make it for a 1080 x 1920 (vertical) stage instead of 1920 x 1080.").optional(),
     asset: tagged(assetIdSchema, "The picture (image-drop-in) or video (video-with-sound) the template is built round, from list_assets.").optional(),
   }),
-  duplicate_animation: z.object({ id: animationRef, name: newName.optional() }),
-  create_animation: z.object({ document: documentArg }),
+  duplicate_animation: z.object({ id: animationRef, name: newName.optional(), folder: folderArg.optional() }),
+  create_animation: z.object({ document: documentArg, folder: folderArg.optional() }),
   update_animation: z.object({
     document: documentArg,
     updatedAt: tagged(
@@ -632,62 +630,36 @@ export const ASSISTANT_TOOL_INPUTS = {
     id: ownAnimationRef,
     changes: tagged(
       z.record(z.string(), z.unknown()),
-      "A JSON merge patch (RFC 7396) applied to the document: keys given replace those keys, null removes one, and an array (such as layers) is replaced as a whole.",
+      "A JSON merge patch (RFC 7396) applied to the document: keys given replace those keys, null removes one. html and css are each replaced as a whole.",
     ),
     updatedAt: tagged(
       z.number().int().nonnegative(),
-      "The updatedAt that get_animation (or your last change) gave for the version you changed. An older one is refused. Needed when changes has layers.",
+      "The updatedAt that get_animation (or your last change) gave for the version you changed. An older one is refused. Needed when changes has html or css.",
     ).optional(),
   }),
   rename_animation: z.object({ id: ownAnimationRef, name: newName }),
+  move_animation: z.object({ id: ownAnimationRef, folder: folderArg }),
   use_animation_for: z
     .object({
       animation: tagged(
         animationIdSchema.nullable(),
-        "The animation to play, or null to put back the alert's built-in one (or take the animation out of a command or reward).",
+        "The animation to play, or null to go back to the theme's own for an alert (or take the animation out of a command or reward).",
       ),
       rule: tagged(ruleIdSchema, "The alert, command, reward or rule that should play it: an id from list_animation_uses.").optional(),
       reward: tagged(
         z.object({ id: z.string().min(1).max(64), title: z.string().trim().min(1).max(45) }),
         "Instead of rule: a channel point reward from list_channel_rewards that has no rule yet; one is made for it.",
       ).optional(),
-      variation: tagged(z.number().int().min(1).max(20), "For an alert: change this variation (1 is the top line) instead of its main animation.").optional(),
+      variation: tagged(
+        z.number().int().min(1).max(20),
+        "For an alert with sizes (one of its own for bigger amounts): change this size (1 is the top line) instead of its main animation.",
+      ).optional(),
+      theme: tagged(
+        animationFolderSchema,
+        "For an alert: the theme it plays this in, from list_overlay_layouts. Default: the one on stream. Other themes keep what they play.",
+      ).optional(),
     })
     .refine((p) => (p.rule === undefined) !== (p.reward === undefined), "give either rule or reward"),
-  use_alert_set: z.object({ set: tagged(z.string().max(32), "A set id from list_alert_sets: every alert's main animation becomes the set's one for it.") }),
-  create_animation_set: z.object({
-    name: tagged(z.string().trim().min(1).max(40), "The new set's name."),
-    colours: tagged(
-      z.enum(SET_PALETTES.map((c) => c.id) as [string, ...string[]]),
-      `Its colours: "theme" follows the overlay's theme; the others are a theme's own (${SET_PALETTES.filter((c) => c.colours)
-        .map((c) => c.id)
-        .join(", ")}). Default "marquee".`,
-    ).optional(),
-    headingFont: tagged(z.enum(BUILT_IN_FONT_IDS), "The built-in font for the big name. Default bungee.").optional(),
-    textFont: tagged(z.enum(BUILT_IN_FONT_IDS), "The built-in font for the other lines. Default nunito.").optional(),
-    start: tagged(
-      z.enum(SET_STARTS),
-      '"card" starts each animation as the alert\'s lines on a card in that look, with its sound; "blank" as an empty stage. Default "card".',
-    ).optional(),
-    alerts: tagged(z.array(z.enum(ALERT_TYPE_KEYS)).min(1).max(ALERT_TYPE_KEYS.length), "The alerts it makes an animation for. Default: all nine.").optional(),
-    portrait: tagged(z.boolean(), "A 1080 x 1920 stage instead of 1920 x 1080.").optional(),
-  }),
-  copy_animation_set: z.object({
-    set: tagged(z.enum(ALERT_SETS.map((s) => s.id) as [string, ...string[]]), "The built-in set to copy."),
-    name: tagged(z.string().trim().min(1).max(40), "The copy's name. Default: the set's name with \"(mine)\".").optional(),
-  }),
-  update_animation_set: z.object({
-    set: tagged(z.string().max(32), "One of the streamer's own sets, from list_alert_sets."),
-    name: tagged(z.string().trim().min(1).max(40), "A new name.").optional(),
-    animations: tagged(
-      z.partialRecord(z.enum(ALERT_SET_SLOTS), animationIdSchema.nullable()),
-      "Which animation the set plays for an alert (follow, cheer, ...) or a variation (big-cheer, ...); null leaves it empty. Slots not named stay as they are.",
-    ).optional(),
-  }),
-  delete_animation_set: z.object({
-    set: tagged(z.string().max(32), "One of the streamer's own sets."),
-    withAnimations: tagged(z.boolean(), "Delete its animations too. Default false: they stay in Mine, and whatever plays them keeps playing them.").optional(),
-  }),
   send_test_to_obs: z
     .object({
       id: tagged(animationIdSchema, "Play a saved or built-in animation.").optional(),
@@ -708,7 +680,7 @@ export const ASSISTANT_TOOL_INPUTS = {
   get_alert: z.object({ id: tagged(ruleIdSchema, "An alert's id from list_alerts.") }),
   save_alert: tagged(
     alertInputSchema,
-    "Fields to change on one alert (id from list_alerts); fields left out stay as they are. Without an id, adds an alert of `type`. sound is { source: animation | none | library (id) | file (asset) }; volume 0 to 1; duration { mode: animation } or { mode: fixed, ms }.",
+    'Fields to change on one alert (id from list_alerts); fields left out stay as they are. Without an id, adds an alert of `type`. sound is { source: animation | none | library (id) | file (asset) }; volume 0 to 1; duration { mode: animation } or { mode: fixed, ms }. onlyFor is "Only from": the least it plays for, its sizes included (`variations`), for the types list_alerts gives one for (raid: viewers, cheer: bits, donation: money in the alert\'s currency, big-heist: points taken home); null for any amount.',
   ),
   list_commands: z.object({}),
   save_command: tagged(
@@ -879,14 +851,14 @@ export const ASSISTANT_TOOLS: readonly AssistantToolInfo[] = [
     group: "look",
     title: "List animations",
     readOnly: true,
-    description: `Lists every animation in ShowSteward: the built-in ones in their tabs (celebrations, alert-sets, command-reactions, text-and-transitions) and the streamer's own ("mine"), with each one's length, sound, the alert it was made for, and what plays it now. Also lists the themed alert sets. ${UNTRUSTED}`,
+    description: `Lists every animation in ShowSteward: the built-in ones in their groups (celebrations, alert-sets, command-reactions, text-and-transitions) and the streamer's own ("mine"), with each one's folder ("base", or the theme it is kept with), length, sound, the alert it was made for, and what plays it now. ${UNTRUSTED}`,
   },
   {
     name: "get_animation",
     group: "look",
     title: "Read an animation",
     readOnly: true,
-    description: `Returns one animation's whole document (JSON): its stage, length, markers and layers, and for the streamer's own its updatedAt, which update_animation needs. Works for built-in animations too, so you can study or copy one. ${UNTRUSTED}`,
+    description: `Returns one animation's whole document (JSON): its stage, length, HTML and CSS or video, and for the streamer's own its updatedAt, which update_animation needs. Works for built-in animations too, so you can study or copy one. ${UNTRUSTED}`,
   },
   {
     name: "get_animation_format",
@@ -894,7 +866,7 @@ export const ASSISTANT_TOOLS: readonly AssistantToolInfo[] = [
     title: "Animation format",
     readOnly: true,
     description:
-      "Returns the JSON Schema an animation document must match, with a short guide. Read this before writing or patching a document. Documents are media and settings only: shapes, text, pictures, videos, sounds, particles and timing; never code.",
+      "Returns the JSON Schema an animation document must match, with a short guide. Read this before writing or patching a document. A document is HTML and CSS, with tags for particles, sounds and videos, or a video by itself. It can have no scripts and no web addresses.",
   },
   {
     name: "list_templates",
@@ -909,7 +881,7 @@ export const ASSISTANT_TOOLS: readonly AssistantToolInfo[] = [
     group: "look",
     title: "List sounds, pictures and fonts",
     readOnly: true,
-    description: `Lists the media files an animation can use by id: the built-in sounds and fonts that ship with ShowSteward, and the streamer's own pictures, videos, sounds and fonts. Use an asset's id in a layer's "asset" field. If nothing fits, add_assets adds a picture you draw, or a file from the streamer's computer or the internet. ${UNTRUSTED}`,
+    description: `Lists the media files an animation can use by id: the built-in sounds and fonts that ship with ShowSteward, and the streamer's own pictures, videos, sounds and fonts. Use a picture's or a font's id as its address in the HTML and CSS, and a sound's or a video's in its tag. If nothing fits, add_assets adds a picture you draw, or a file from the streamer's computer or the internet. ${UNTRUSTED}`,
   },
   {
     name: "list_theme_looks",
@@ -917,15 +889,14 @@ export const ASSISTANT_TOOLS: readonly AssistantToolInfo[] = [
     title: "List looks",
     readOnly: true,
     description:
-      'Lists the looks animations can follow: the themed sets and the overlay theme each matches, the theme colour roles (a colour written { "theme": "accent" } follows the streamer\'s overlay theme), the built-in fonts, the entrance, emphasis and exit presets, and the easings.',
+      "Lists the looks animations can follow: the overlay themes, the theme colour roles (var(--ss-accent) follows the streamer's overlay theme), the built-in fonts, and the effects with what each can be told.",
   },
   {
-    name: "list_alert_sets",
+    name: "list_theme_alerts",
     group: "look",
-    title: "List alert sets",
+    title: "What a theme's alerts play",
     readOnly: true,
-    description:
-      "Lists the themed alert sets and, for each, which animation it has for every alert (follow, subscription, cheer, raid, ...) and its bigger variations.",
+    description: `Lists every alert, and each of its sizes, in one theme: the theme's own animation for it, the one the streamer picked there if they did, and what plays, with its length and sound. A theme owns what its alerts play, so the same alert can play something else in another theme. Change one with use_animation_for. ${UNTRUSTED}`,
   },
   {
     name: "list_animation_uses",
@@ -948,7 +919,7 @@ export const ASSISTANT_TOOLS: readonly AssistantToolInfo[] = [
     title: "Check an animation",
     readOnly: true,
     description:
-      "Checks an animation, saved (id) or not (document), the way the Studio's preview does without drawing it: whether the document is valid, flashing that could harm viewers, layers that reach past the stage, missing files, its size, length and the {variables} its words use. Returns the checks as text. It cannot show you a picture: send a test to OBS for the streamer to look at.",
+      "Checks an animation, saved (id) or not (document), the way the Studio's preview does without drawing it: whether the document is valid, flashing that could harm viewers, missing files, its size, length and the {variables} its words use. Returns the checks as text. It cannot show you a picture: send a test to OBS for the streamer to look at.",
   },
   {
     name: "create_animation_from_template",
@@ -988,7 +959,7 @@ export const ASSISTANT_TOOLS: readonly AssistantToolInfo[] = [
     title: "Change an animation",
     readOnly: false,
     description:
-      "Changes part of one of the streamer's own animations with a JSON merge patch (RFC 7396). An array such as layers is replaced whole, so send every layer when changing one. The result is checked before it is saved.",
+      "Changes part of one of the streamer's own animations with a JSON merge patch (RFC 7396). html and css are each replaced whole, so send all of one when changing part of it. The result is checked before it is saved.",
   },
   {
     name: "rename_animation",
@@ -998,50 +969,20 @@ export const ASSISTANT_TOOLS: readonly AssistantToolInfo[] = [
     description: "Gives one of the streamer's own animations a new name. Its id, and everything that plays it, stay the same.",
   },
   {
+    name: "move_animation",
+    group: "setup",
+    title: "Move an animation",
+    readOnly: false,
+    description:
+      "Moves one of the streamer's own animations to another folder: \"base\", or a theme's. An animation in a theme's folder goes with the theme when it is copied or shared. What plays it goes on playing it.",
+  },
+  {
     name: "use_animation_for",
     group: "setup",
     title: "Use an animation for",
     readOnly: false,
     description:
-      "Makes an alert, command, channel point reward or rule play an animation from now on (find their ids with list_animation_uses). For an alert, null puts back its built-in animation; for anything else null takes the animation out. Check the fit with list_animation_uses first.",
-  },
-  {
-    name: "use_alert_set",
-    group: "setup",
-    title: "Use a set for every alert",
-    readOnly: false,
-    description:
-      "Makes every alert play its animation from one themed set (list_alert_sets). Alerts the set has nothing for keep theirs; the result lists them.",
-  },
-  {
-    name: "create_animation_set",
-    group: "setup",
-    title: "Create a set",
-    readOnly: false,
-    description: 'Makes a new alert set of the streamer\'s own in one look, with a new animation for each alert it covers, named "<set> · Follow" and so on.',
-  },
-  {
-    name: "copy_animation_set",
-    group: "setup",
-    title: "Copy a set",
-    readOnly: false,
-    description: "Copies a whole built-in alert set into Mine, as a set of the streamer's own they can change.",
-  },
-  {
-    name: "update_animation_set",
-    group: "setup",
-    title: "Change a set",
-    readOnly: false,
-    description: "Renames one of the streamer's own sets, or changes which animation it has for each alert.",
-  },
-  {
-    name: "delete_animation_set",
-    group: "setup",
-    title: "Delete a set",
-    readOnly: false,
-    destructive: true,
-    askFirst: "It deletes one of your sets, and its animations if the assistant asks for that.",
-    description: "Deletes one of the streamer's own sets. ShowSteward asks the streamer on their PC first.",
+      "Makes an alert, command, channel point reward or rule play an animation from now on (find their ids with list_animation_uses). An alert's is picked in one theme and counts only there; null goes back to that theme's own. For anything else null takes the animation out. Check the fit with list_animation_uses first.",
   },
   {
     name: "send_test_to_obs",
@@ -1080,14 +1021,14 @@ export const ASSISTANT_TOOLS: readonly AssistantToolInfo[] = [
     group: "look",
     title: "List alerts",
     readOnly: true,
-    description: `Lists every alert (follow, subscription, cheer, raid, ...) with whether it is on, what it plays and its sound, plus the alert types, their {variables} and ShowSteward's own sounds. ${UNTRUSTED}`,
+    description: `Lists every alert (follow, subscription, cheer, raid, ...) with whether it is on and its sound, plus the alert types, their {variables} and ShowSteward's own sounds. Which animation each plays is the theme's: list_theme_alerts. ${UNTRUSTED}`,
   },
   {
     name: "get_alert",
     group: "look",
     title: "Read an alert",
     readOnly: true,
-    description: `Reads one alert as the Alerts editor shows it: its animation, lines, sound, volume, how long it stays and its variations. ${UNTRUSTED}`,
+    description: `Reads one alert as the Alerts editor shows it: its lines, sound, volume, how long it stays and its sizes (variations: one of its own for bigger amounts). ${UNTRUSTED}`,
   },
   {
     name: "list_commands",
@@ -1150,7 +1091,7 @@ export const ASSISTANT_TOOLS: readonly AssistantToolInfo[] = [
     title: "Change an alert",
     readOnly: false,
     description:
-      "Changes an alert (its animation, words, sound, volume, how long it stays, on or off), or adds one, through the same checks as the Alerts editor. Its words may use the alert type's {variables} (list_alerts).",
+      "Changes an alert (its words, sound, volume, how long it stays, on or off), or adds one, through the same checks as the Alerts editor. Its words may use the alert type's {variables} (list_alerts).",
   },
   {
     name: "save_command",
@@ -1303,7 +1244,8 @@ export const ASSISTANT_TOOLS: readonly AssistantToolInfo[] = [
     group: "control",
     title: "Test an alert",
     readOnly: false,
-    description: "Plays an alert on the overlay as a test, with sample words. Nothing goes to Twitch or chat, and nothing is counted.",
+    description:
+      "Plays an alert on the overlay as a test, with sample words. Nothing goes to Twitch or chat, and nothing is counted. One that is off plays too, and stays off.",
   },
   {
     name: "test_rule",

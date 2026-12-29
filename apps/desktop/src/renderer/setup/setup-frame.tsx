@@ -55,10 +55,6 @@ export interface SetupFrameProps {
   /** "Skip this step", with other words where the page has a real "later". */
   onSkip?: () => void;
   skipLabel?: string;
-  /** What the skip button says where the foot is narrow. */
-  skipShort?: string;
-  /** Not while something is under way. */
-  skipDisabled?: boolean;
   /** More buttons before the main one: W-27's "Do this later". */
   more?: ReactNode;
   /** Continue, or what the page calls it. */
@@ -150,8 +146,6 @@ export function SetupFrame(props: SetupFrameProps): ReactElement {
     left,
     onSkip,
     skipLabel = "Skip this step",
-    skipShort,
-    skipDisabled,
     more,
     primary,
     why,
@@ -167,7 +161,7 @@ export function SetupFrame(props: SetupFrameProps): ReactElement {
   }, [view]);
   const column = ["wizard-col", table && "table", centre && "center"].filter(Boolean).join(" ");
   const card = ["wizard-card", centre && "center", cardClass].filter(Boolean).join(" ");
-  const short = skipShort ?? (skipLabel === "Skip this step" ? "Skip" : undefined);
+  const short = skipLabel === "Skip this step" ? "Skip" : undefined;
   const title1 = (
     <h1 className={headIcon || headExtra ? "grow" : undefined} tabIndex={-1} ref={h1}>
       {heading}
@@ -219,7 +213,7 @@ export function SetupFrame(props: SetupFrameProps): ReactElement {
                       {why}
                     </span>
                   )}
-                  {onSkip && <FootButton label={skipLabel} short={short} disabled={skipDisabled} onClick={onSkip} />}
+                  {onSkip && <FootButton label={skipLabel} short={short} onClick={onSkip} />}
                   {more}
                   {primary}
                 </div>

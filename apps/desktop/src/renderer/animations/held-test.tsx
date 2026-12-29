@@ -1,5 +1,5 @@
 /**
- * Tests of an animation that stays until hidden (S-A02 Lower third "Stays on screen until you hide
+ * Tests of an animation that stays until hidden ("Stays until you hide
  * it"), still on the overlay. A test of one holds like the real thing (`animations.test` and
  * `rules.testAnimation` answer `holds: true`), so the screen that sent it shows "Hide it" until it
  * is hidden (`animations.hide`, which also hides the plays rules started) or until the hour the

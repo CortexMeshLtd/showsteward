@@ -1,6 +1,6 @@
 import { OVERLAY_THEMES, OWN_THEME_PARTS, type ThemeKnob } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import { partUses, usesIn } from "./uses.js";
+import { partUses, usesIn, type OwnPlaceHtml } from "./uses.js";
 
 const knob = (key: string): ThemeKnob => ({ key, label: key, kind: "colour", value: "#ffffff" });
 
@@ -26,6 +26,25 @@ describe("what a theme's part uses of its settings", () => {
     expect(keys("clean")).toEqual([]);
     expect(partUses("marquee", "alerts", "clean").settings).toContain("background");
     expect(partUses("marquee", "chat", "clean")).toEqual(partUses("marquee", "chat"));
+  });
+
+  it("goes by the streamer's own HTML where there is some", () => {
+    const own = (kind: "chat" | "alert" | "goal", css: string, instead = true): OwnPlaceHtml => ({ kind, html: "<b>{name}</b>", css, instead });
+    const accent = own("chat", "b { color: var(--ss-accent) }");
+    expect([...partUses("cosy", "chat", "cosy", [accent]).settings]).toEqual(["accent"]);
+    // One widget's own, or one that can't be drawn yet: the theme's is still drawn beside it.
+    expect(partUses("cosy", "chat", "cosy", [{ ...accent, instead: false }])).toEqual(partUses("cosy", "chat"));
+    // A setting the theme's own HTML never had in this part, and another part's HTML.
+    const bulbs = own("chat", "b { color: var(--ss-x-bulbs) }");
+    expect(partUses("marquee", "chat").knobs.map((k) => k.key)).not.toContain("bulbs");
+    expect(partUses("marquee", "chat", "marquee", [bulbs]).knobs.map((k) => k.key)).toEqual(["bulbs"]);
+    expect(partUses("marquee", "widgets", "marquee", [bulbs])).toEqual(partUses("marquee", "widgets"));
+    // The other widgets of the part are still the theme's.
+    expect(partUses("cosy", "widgets", "cosy", [own("goal", "")]).settings).toContain("background");
+    // Alerts from another theme.
+    const alert = own("alert", "b { font: 1px var(--ss-font) }");
+    expect(partUses("marquee", "alerts", "clean", [alert]).settings).toContain("font");
+    expect(partUses("marquee", "chat")).toEqual(partUses("marquee", "chat", "marquee", []));
   });
 
   it("shows every one of every theme's own settings in some part of it", () => {

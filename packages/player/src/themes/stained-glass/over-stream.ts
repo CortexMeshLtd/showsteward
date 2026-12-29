@@ -102,7 +102,7 @@ body {
 
 export const SOUNDS: ThemeHtml = {
   html: html`<div class="all frame">
-  <div class="picture"><slot name="video"></slot><div class="still">{still}</div></div>
+  <div class="picture">{video}<div class="still">{still}</div></div>
   <div class="bar"><div class="got"></div><div class="leads"></div></div>
   <div class="caption purple"><span class="num">{name}</span><span class="one">{by}</span></div>
 </div>`,
@@ -140,7 +140,7 @@ body:not(.framed) .all {
   background: var(--night);
 }
 
-::slotted(*) {
+.ss-video {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -148,7 +148,7 @@ body:not(.framed) .all {
   object-fit: contain;
 }
 
-.fill ::slotted(*) {
+.fill .ss-video {
   object-fit: cover;
 }
 
@@ -160,9 +160,10 @@ body:not(.framed) .all {
 
 /* As wide as it will get, and drawn as far as it has got. */
 .got {
+  --percent: calc(var(--share) * 100);
   height: 100%;
   background: linear-gradient(var(--ray), var(--sun) 50%, var(--dusk));
-  clip-path: inset(0 calc(100% - var(--share) * 100%) 0 0);
+  clip-path: inset(0 calc(100% - var(--percent) * 1%) 0 0);
 }
 
 .playing .got {
@@ -259,7 +260,7 @@ body {
 /** The clip over the whole stage in a frame of panes, uncovered from the left behind an edge of light. */
 export const REPLAY: ThemeHtml = {
   html: html`<div class="clip">
-  <slot name="video"></slot>
+  {video}
   <div class="frame-of"><i></i><i></i><i></i></div>
   ${BAR_HTML}
 </div>
@@ -273,12 +274,12 @@ body {
 
 .clip,
 .edge,
-::slotted(*) {
+.ss-video {
   position: absolute;
   inset: 0;
 }
 
-::slotted(*) {
+.ss-video {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -321,7 +322,7 @@ body {
 }
 
 .clip .fill {
-  width: calc(var(--share) * 100%);
+  --percent: calc(var(--share) * 100);
   transition: none;
 }
 

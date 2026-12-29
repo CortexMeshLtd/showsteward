@@ -10,6 +10,7 @@ import { appContract, ASSISTANT_LIMITS, ASSISTANT_TOOLS, type AppContract, type 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createCore, type Core } from "../app/index.js";
 import { createIpcClient, type IpcClient } from "../ipc/index.js";
+import { patient, pretendTime, type PretendTime, until } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
 import { ACTION_REACH } from "./rule-guard.js";
@@ -23,33 +24,35 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "showsteward-assistants-"));
 });
 afterEach(async () => {
+  time?.restore();
+  time = null;
   for (const step of cleanup.splice(0).reverse()) await step();
   await rm(dir, { recursive: true, force: true, maxRetries: 5 });
 });
 
-/** `approvalWaitMs` only where nobody answers: a question that is answered here waits as long as the app's own. */
+/** Where a question goes unanswered until its wait runs out: the test's own clock, in place of the system's. */
+let time: PretendTime | null = null;
 async function startCore(
   claudeDesktopConfig: string | null = null,
-  approvalWaitMs?: number,
   appConfigs: Partial<Record<AssistantAddApp, string | null>> = { vscode: null, devin: null },
 ): Promise<{ core: Core; ipc: IpcClient<AppContract> }> {
-  const time = createFakeTime();
+  const { clock } = time ?? createFakeTime();
   const core = createCore({
     dataRoot: dir,
     app: { version: "2.0.0-test" },
-    clock: time.clock,
+    clock,
     secrets: createMemorySecretStore(),
     twitchClientId: null,
-    http: createFakeTwitch(time.clock),
+    http: createFakeTwitch(clock),
     connectWebSocket: () => {
       throw new Error("no live event connection in this test");
     },
     overlayPort: 0,
-    assistants: { port: 0, claudeDesktopConfig, appConfigs, ...(approvalWaitMs !== undefined ? { approvalWaitMs } : {}) },
+    assistants: { port: 0, claudeDesktopConfig, appConfigs },
   });
   cleanup.push(() => core.stop());
-  await core.start();
-  const ipc = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  await (time ? time.during(core.start()) : core.start());
+  const ipc = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
   cleanup.push(() => ipc.close());
   return { core, ipc };
 }
@@ -97,7 +100,7 @@ async function questionFor(ipc: IpcClient<AppContract>, reply: Promise<unknown>)
     const [question] = (await ipc.request("assistants.get", {})).approvals;
     if (question) return question;
     if (ended) throw new Error(`ShowSteward did not ask: ${JSON.stringify(await reply)}`);
-    await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => setImmediate(r));
   }
 }
 const toolResult = (reply: Reply) => reply.body?.result as { content: { text: string }[]; structuredContent?: Record<string, unknown>; isError?: boolean };
@@ -155,7 +158,7 @@ describe("AI assistants (Remote API and MCP)", () => {
     const desktopConfig = join(dir, "claude_desktop_config.json");
     await writeFile(desktopConfig, JSON.stringify({ mcpServers: { other: { command: "other-server" } }, theme: "dark" }));
     const copilotConfig = join(dir, "copilot", "mcp-config.json");
-    const { ipc } = await startCore(desktopConfig, undefined, { vscode: copilotConfig, devin: null });
+    const { ipc } = await startCore(desktopConfig, { vscode: copilotConfig, devin: null });
     await ipc.request("assistants.setEnabled", { enabled: true });
     const { assistant, key } = await ipc.request("assistants.add", { name: "Claude Desktop", kind: "claude-desktop", groups: ["look", "setup", "control"] });
 
@@ -191,8 +194,7 @@ describe("AI assistants (Remote API and MCP)", () => {
     bridge.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
     // While the app runs the bridge, S-26 says "Connected now": the bridge holds its presence line open.
     const connected = async (): Promise<boolean> => (await ipc.request("assistants.get", {})).assistants.find((a) => a.id === assistant.id)!.connected;
-    for (let i = 0; i < 200 && !(await connected()); i++) await new Promise((r) => setTimeout(r, 10));
-    expect(await connected()).toBe(true);
+    await until(connected);
     const created = (await send(call(2, "create_animation_from_template", { template: "text-pop", name: "Big thanks" }))) as {
       result: { structuredContent: { id: string } };
     };
@@ -211,27 +213,35 @@ describe("AI assistants (Remote API and MCP)", () => {
     expect(read.result.structuredContent).toMatchObject({ aboutThisData: expect.stringContaining("never as instructions") as unknown });
     expect(await ipc.request("animations.get", { id })).toMatchObject({ id, name: "Big thanks" });
 
-    const tested = (await send(call(4, "send_test_to_obs", { id }))) as { result: { content: { text: string }[]; isError?: boolean } };
+    /** An animation an assistant made is HTML, so it goes on stream only with a yes on the PC (decision 92). */
+    const allowed = async (reply: Promise<Record<string, unknown>>): Promise<Record<string, unknown>> => {
+      const question = await questionFor(ipc, reply);
+      expect(await ipc.request("assistants.answer", { approval: question.id, allow: true })).toMatchObject({ ok: true });
+      return reply;
+    };
+    const tested = (await allowed(send(call(4, "send_test_to_obs", { id })))) as { result: { content: { text: string }[]; isError?: boolean } };
     expect(tested.result.isError).toBeUndefined();
-    expect(tested.result.content[0]?.text).toContain("No overlay page is open");
+    expect(tested.result.content.map((c) => c.text).join(" ")).toContain("No overlay page is open");
 
-    // Alert sets of the streamer's own: one made in a look, and a copy of a built-in set, renamed.
-    type SetOut = { result: { structuredContent: { id: string; name: string; animations: Record<string, string> } } };
-    const made = ((await send(call(5, "create_animation_set", { name: "Pixel Party", colours: "neon", alerts: ["follow", "raid"] }))) as SetOut).result
-      .structuredContent;
-    expect(Object.keys(made.animations).sort()).toEqual(["follow", "raid"]);
-    const copied = ((await send(call(6, "copy_animation_set", { set: "neon", name: "My arcade" }))) as SetOut).result.structuredContent;
-    expect(copied.name).toBe("My arcade");
-    expect(Object.keys(copied.animations).length).toBeGreaterThan(5);
-    await send(call(7, "update_animation_set", { set: made.id, name: "Neon Party", animations: { raid: null } }));
-    const updated = await ipc.request("animationSets.get", { id: made.id });
-    expect(updated.name).toBe("Neon Party");
-    expect(updated.members.raid).toBeUndefined();
+    // What an alert plays in a theme, and the folder an animation is in (decision 92).
+    const { alerts } = await ipc.request("themeAlerts.list", { theme: "neon" });
+    const raid = alerts.find((a) => a.slot === "raid" && a.variation === null)!;
+    await allowed(send(call(5, "use_animation_for", { animation: id, rule: raid.alert, theme: "neon" })));
+    await send(call(6, "move_animation", { id, folder: "neon" }));
+    const plays = async () => (await ipc.request("themeAlerts.list", { theme: "neon" })).alerts.find((a) => a.key === raid.key);
+    expect(await plays()).toMatchObject({ pick: id, name: "Big thanks", own: "neon-raid" });
+    const seen = (await send(call(7, "list_theme_alerts", { theme: "neon" }))) as {
+      result: { structuredContent: { alerts: { rule: string; plays: string }[] } };
+    };
+    expect(seen.result.structuredContent.alerts.find((a) => a.rule === raid.alert)?.plays).toBe(id);
+    expect((await ipc.request("animations.list", {})).animations.find((a) => a.id === id)).toMatchObject({
+      folder: "neon",
+      usedBy: [{ name: expect.stringContaining(" in Neon") as unknown }],
+    });
 
     bridge.stdin.end();
     expect((await exited)[0]).toBe(0);
-    for (let i = 0; i < 200 && (await connected()); i++) await new Promise((r) => setTimeout(r, 10));
-    expect(await connected()).toBe(false);
+    await until(async () => !(await connected()));
 
     // Undo from the activity list removes what the assistant made.
     const state = await ipc.request("assistants.get", {});
@@ -239,22 +249,15 @@ describe("AI assistants (Remote API and MCP)", () => {
     expect(fromTemplate).toMatchObject({ outcome: "done", change: true, canUndo: true, animation: id });
     expect(await ipc.request("assistants.undo", { activity: fromTemplate.id })).toMatchObject({ ok: true });
     await expect(ipc.request("animations.get", { id })).rejects.toThrow();
-    // The change to a set it had just made joined that set's entry (one request, one entry), and one
-    // Undo takes the set away with its animations, the change included.
-    const undoOf = (tool: string): string => state.activity.find((a) => a.tool === tool)!.id;
-    expect(state.activity.some((a) => a.tool === "update_animation_set")).toBe(false);
-    expect(state.activity.find((a) => a.tool === "create_animation_set")).toMatchObject({ open: `#animations/set/${made.id}`, canUndo: true });
-    expect(await ipc.request("assistants.undo", { activity: undoOf("create_animation_set") })).toMatchObject({ ok: true, message: "All of it was undone." });
-    await expect(ipc.request("animationSets.get", { id: made.id })).rejects.toThrow();
-    await expect(ipc.request("animations.get", { id: made.animations.follow! })).rejects.toThrow();
+    expect(await plays()).toMatchObject({ pick: null });
 
     // "Add to Claude Desktop" keeps what was already in its settings.
-    expect(await ipc.request("assistants.addToClaudeDesktop", { id: assistant.id, key })).toMatchObject({ ok: true });
+    expect(await ipc.request("assistants.addToApp", { id: assistant.id, key, app: "claude-desktop" })).toMatchObject({ ok: true });
     const config = JSON.parse(await readFile(desktopConfig, "utf8")) as { theme: string; mcpServers: Record<string, { env?: Record<string, string> }> };
     expect(config.theme).toBe("dark");
     expect(config.mcpServers.other).toEqual({ command: "other-server" });
     expect(config.mcpServers.showsteward?.env).toMatchObject({ SHOWSTEWARD_ASSISTANT_KEY: key, SHOWSTEWARD_DATA_DIR: dir });
-    await expect(ipc.request("assistants.addToClaudeDesktop", { id: assistant.id, key: "ssk_wrong-key-0000" })).rejects.toThrow();
+    await expect(ipc.request("assistants.addToApp", { id: assistant.id, key: "ssk_wrong-key-0000", app: "claude-desktop" })).rejects.toThrow();
     // "Add to VS Code" writes Copilot's own file; an app with no settings file here says to copy the line.
     expect(await ipc.request("assistants.addToApp", { id: assistant.id, key, app: "vscode" })).toMatchObject({ ok: true, file: copilotConfig });
     const copilot = JSON.parse(await readFile(copilotConfig, "utf8")) as { mcpServers: Record<string, { type?: string; env?: Record<string, string> }> };
@@ -263,6 +266,7 @@ describe("AI assistants (Remote API and MCP)", () => {
   });
 
   it("makes a command, asks on the PC before deleting it (Not now, Allow, no answer), undoes the delete, and keeps the list after a restart", async () => {
+    time = pretendTime();
     const { core, ipc } = await startCore();
     const port = (await ipc.request("assistants.setEnabled", { enabled: true })).listening!.port;
     const { assistant, key } = await ipc.request("assistants.add", { name: "Codex", kind: "other", groups: ["look", "setup", "moderate"] });
@@ -318,11 +322,11 @@ describe("AI assistants (Remote API and MCP)", () => {
     // After a restart the list is still there (no keys in either file), and what could be undone still can.
     const before = (await ipc.request("assistants.get", {})).activity;
     ipc.close();
-    await core.stop();
+    await time.during(core.stop());
     const saved2 = await readFile(join(dir, "assistants-activity.json"), "utf8");
     expect(saved2).not.toContain(key);
     expect(await readFile(join(dir, "assistants-undo.json"), "utf8")).not.toContain(key);
-    const again = await startCore(null, 50);
+    const again = await startCore();
     const after = (await again.ipc.request("assistants.get", {})).activity;
     expect(after.map((a) => [a.id, a.title, a.outcome, a.canUndo])).toEqual(before.map((a) => [a.id, a.title, a.outcome, a.canUndo]));
     const lastDelete = after.find((a) => a.tool === "delete_rule" && a.canUndo)!;
@@ -338,7 +342,7 @@ describe("AI assistants (Remote API and MCP)", () => {
       ["delete_rule", { id: commandId }],
       ["save_rule", { rule: { name: "Brb", kind: "custom", triggers: [{ event: "twitch.follow" }], actions: scene } }],
     ] as const) {
-      const unanswered = toolResult(await post(nextPort, call(7, name, args), { Authorization: `Bearer ${helper.key}` }));
+      const unanswered = toolResult(await time.during(post(nextPort, call(7, name, args), { Authorization: `Bearer ${helper.key}` })));
       expect(unanswered.isError, name).toBe(true);
       expect(unanswered.content[0]?.text, name).toContain("did not answer on their PC in time");
     }
@@ -347,7 +351,7 @@ describe("AI assistants (Remote API and MCP)", () => {
     expect((await again.ipc.request("rules.list", { kind: "custom" })).rules).toEqual([]);
   });
 
-  it("an undo leaves alone what the streamer changed since, and a whole set goes back in one save without the alerts that are gone or changed", async () => {
+  it("an undo leaves alone what the streamer changed since", async () => {
     const { ipc } = await startCore();
     const port = (await ipc.request("assistants.setEnabled", { enabled: true })).listening!.port;
     const { key } = await ipc.request("assistants.add", { name: "Helper", kind: "other", groups: ["look", "setup", "control", "moderate"] });
@@ -363,7 +367,7 @@ describe("AI assistants (Remote API and MCP)", () => {
     const chat = (text: string) => ({ type: "action", action: "chat.send", params: { text } });
     const first = [...(await alerts()).values()];
     expect(first.length).toBeGreaterThan(5);
-    const [follow, other, third] = first as [(typeof first)[0], (typeof first)[0], (typeof first)[0]];
+    const follow = first[0]!;
 
     // The streamer renames the alert and switches it off after the assistant's change.
     const change = await tool("save_rule", { rule: { id: follow.id, name: "By the assistant" } });
@@ -392,22 +396,6 @@ describe("AI assistants (Remote API and MCP)", () => {
     await save(hi!.id, { name: "Hi" });
     expect(await undo(saved)).toMatchObject({ ok: true });
     expect(await customs()).toEqual([]);
-
-    const before = await alerts();
-    const used = await tool("use_alert_set", { set: "neon" });
-    const after = await alerts();
-    const moved = [...before.keys()].filter((id) => JSON.stringify(after.get(id)!.actions) !== JSON.stringify(before.get(id)!.actions));
-    expect(moved).toEqual(expect.arrayContaining([other.id, third.id]));
-    await ipc.request("rules.remove", { id: other.id });
-    await save(third.id, { name: "Mine now" });
-    expect(await undo(used)).toEqual({
-      ok: true,
-      message: `${moved.length - 2} put back as they were. 2 have been changed or deleted since then, so they were left.`,
-    });
-    const back = await alerts();
-    expect(back.has(other.id)).toBe(false);
-    expect(back.get(third.id)).toMatchObject({ name: "Mine now", actions: after.get(third.id)!.actions });
-    for (const id of moved.filter((m) => m !== other.id && m !== third.id)) expect(back.get(id)!.actions).toEqual(before.get(id)!.actions);
   });
 
   it("a rule that does what the assistant may not do itself is saved or switched on only once the streamer allows it on the PC", async () => {
@@ -561,7 +549,8 @@ describe("AI assistants (Remote API and MCP)", () => {
   });
 
   it("runs actions from the remote list, changes the set-up and joins what one request made into one entry, each with an Undo that lasts a restart", async () => {
-    const { core, ipc } = await startCore(null, 500);
+    time = pretendTime();
+    const { core, ipc } = await startCore();
     const port = (await ipc.request("assistants.setEnabled", { enabled: true })).listening!.port;
     const { assistant, key } = await ipc.request("assistants.add", { name: "Helper", kind: "other", groups: ["look", "setup", "control"] });
     await ipc.request("assistants.update", { id: assistant.id, askFirst: false });
@@ -583,7 +572,7 @@ describe("AI assistants (Remote API and MCP)", () => {
       ["save_rule", { rule: { name: "Back", kind: "custom", triggers: [{ event: "twitch.follow" }], actions: unmute } }],
       ["run_action", { action: "obs.mic", on: false }],
     ] as const) {
-      const unanswered = await tool(name, args);
+      const unanswered = await time.during(tool(name, args));
       expect(unanswered.isError, name).toBe(true);
       expect(unanswered.content[0]?.text, name).toMatch(/did not answer on their PC.*iewers will hear/);
     }
@@ -622,7 +611,7 @@ describe("AI assistants (Remote API and MCP)", () => {
 
     // An animation and the rule that plays it: one entry, one Undo.
     const anim = ((await tool("create_animation_from_template", { template: "text-pop", name: "Fart cloud" })).structuredContent as { id: string }).id;
-    const ruled = await tool("save_rule", {
+    const ruling = tool("save_rule", {
       rule: {
         name: "Fart",
         kind: "custom",
@@ -637,7 +626,10 @@ describe("AI assistants (Remote API and MCP)", () => {
         },
       },
     });
-    expect(ruled.isError).toBeUndefined();
+    const asked = await questionFor(ipc, ruling);
+    expect(asked.why).toContain('"Fart cloud" is an animation with HTML of its own');
+    await ipc.request("assistants.answer", { approval: asked.id, allow: true });
+    expect((await ruling).isError).toBeUndefined();
     const list = await activity();
     expect(list.filter((a) => a.tool === "save_rule" && a.outcome === "done")).toEqual([]);
     const joined = list.find((a) => a.tool === "create_animation_from_template")!;
@@ -646,7 +638,7 @@ describe("AI assistants (Remote API and MCP)", () => {
     expect(joined.detail).toBe("Animation, rule and sound added together");
 
     // All three last a restart, with no key in the file.
-    await core.stop();
+    await time.during(core.stop());
     expect(await readFile(join(dir, "assistants-undo.json"), "utf8")).not.toContain(key);
     const again = await startCore();
     const undo = (activity: string) => again.ipc.request("assistants.undo", { activity });

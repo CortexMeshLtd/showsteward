@@ -6,12 +6,10 @@
  *   No `playing`: nothing shows.
  * - Only what viewers can see goes there (decision record 24): the title, the artist, the cover's path
  *   on this overlay server and the line about who asked. Never the track's id, which can be a file's path.
- * - What it says and how long it stays is `musicSettingsSchema.card` (S-M11). Its place and size are the
- *   layout's, and `textSize` is the widget's only setting of its own.
+ * - What it says and how long it stays is `musicSettingsSchema.card`, one card for every layout. Its place and
+ *   size are the layout's, and `textSize` is the widget's only setting of its own. It follows the overlay's theme.
  */
 import { z } from "zod";
-import { isBuiltInOverlayTheme, resolveOverlayTheme, type OverlayThemeSettings } from "./overlay-screens.js";
-import type { OwnTheme } from "./overlay-own-themes.js";
 import { playerThemeSchema, type PlayerTheme } from "./overlay-player.js";
 import { fail, ok, type Result } from "./validate.js";
 
@@ -61,7 +59,7 @@ export const nowPlayingAt = (x: number, y: number): NowPlayingAt => ({
 
 export interface NowPlayingWidgetProps extends NowPlayingWidgetSettings {
   readonly playing: NowPlayingOnStream | null;
-  /** The theme it is drawn in: the overlay's, or the one picked for it in S-M11. null: Marquee. */
+  /** The theme it is drawn in: the overlay's, as the Core sends it. null: Marquee. */
   readonly theme: PlayerTheme | null;
   readonly at: NowPlayingAt | null;
 }
@@ -87,16 +85,7 @@ export function parseNowPlayingWidgetProps(raw: Readonly<Record<string, unknown>
   return ok({ textSize, playing, theme, at: nowPlayingAtSchema.safeParse(raw.at).data ?? null });
 }
 
-/**
- * The theme the card is drawn in. `picked` is S-M11's choice: null follows the overlay's, and so does a
- * theme of the streamer's own that has since been removed.
- */
-export function nowPlayingTheme(picked: string | null, settings: OverlayThemeSettings, own: readonly OwnTheme[]): PlayerTheme {
-  const there = picked !== null && (isBuiltInOverlayTheme(picked) || own.some((t) => t.id === picked));
-  return resolveOverlayTheme(there ? { ...settings, theme: picked } : settings, own);
-}
-
-/** S-M11's line for a requested track: "Requested by {name}" with the name in. "" for nobody. */
+/** The line for a requested track: "Requested by {name}" with the name in. "" for nobody. */
 export function requestWords(words: string, name: string | null): string {
   if (!name) return "";
   return words.replaceAll("{name}", name).trim().slice(0, 200);

@@ -1,13 +1,13 @@
 /* ---------- Alerts screens: mock-ups S-09 (list), S-10 (editor) and S-11 (variations) ---------- */
-/* Sizes and spacing are the mock-up's (docs/v2/mockups/studio.html, its page-local styles). The
-   editor shares the Commands editor's frame (.cmd-editor, .ed, .sect, .rule, .foot). */
+/* Sizes and spacing are the mock-up's (docs/v2/mockups/redesign). The editor shares the Commands
+   editor's frame (.cmd-editor, .ed, .sect, .rule). */
 
-/* The list sits in the Studio's page box; a page of its own under a folded sidebar (a failed editor) keeps that width. */
-.alerts-page {
+/* The list sits in the Studio's page box, with columns (decision 98); a page of its own under a folded sidebar (a failed editor) keeps that width. */
+.alerts-page:not(:has(.page-cols)) {
   max-width: var(--page-w);
 }
 
-.alerts-host[data-stale="true"] .alerts-table {
+.alerts-host[data-stale="true"] .alerts-rows {
   opacity: 0.6;
 }
 
@@ -26,7 +26,13 @@
   vertical-align: -3px;
 }
 
-/* a link whose screen is not built yet: a button that reads as a link (commands-ui Later) */
+/* The tabs, in line with the page's words */
+.alerts-tabs {
+  padding: 0;
+  margin-bottom: var(--space-5);
+}
+
+/* a button that reads as a link */
 .alerts-link {
   padding: 0;
   border: 0;
@@ -37,113 +43,89 @@
   cursor: pointer;
 }
 
-.alerts-link.is-later,
-.card.pick.is-later {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
 .alerts-banner {
   margin-bottom: var(--space-3);
 }
 
-/* list (S-09) */
-.alerts-col-on {
-  width: 54px;
+/* ---------- the list (S-09), in setup (W-09) too ---------- */
+/* UX-123: in setup, a small heading over each group of rows */
+.alerts-group + .alerts-group {
+  margin-top: var(--space-5);
 }
 
-.alerts-table td > .switch {
+.alerts-group > h2 {
+  margin: 0 0 var(--space-2);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.panel.alerts-rows {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+}
+
+.alerts-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 12px;
+}
+
+.alerts-row + .alerts-row {
+  border-top: 1px solid var(--line);
+}
+
+.alerts-row > .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.alerts-row b {
+  font-weight: 600;
+}
+
+.alerts-row small {
   display: block;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
 }
 
-.alerts-table a.alerts-name {
-  color: inherit;
-}
-
-.alerts-table .i.sm {
-  vertical-align: -2px;
-}
-
+.alerts-row small.alerts-problem,
 .alerts-problem {
   margin-top: var(--space-1);
   color: var(--warn);
 }
 
+.alerts-row .i.sm {
+  vertical-align: -2px;
+}
+
+.alerts-row-icon {
+  flex: none;
+}
+
+a.alerts-name {
+  color: inherit;
+}
+
+.alerts-row.off > .thumb {
+  opacity: 0.5;
+}
+
 /* S-09-wins: a big win whose game is off is greyed, and says so at full strength */
-.alerts-table tr.is-game-off .alerts-name,
-.alerts-table tr.is-game-off .alerts-summary,
-.alerts-table tr.is-game-off > td:nth-child(3),
-.alerts-table tr.is-game-off > td:nth-child(4),
-.alerts-table tr.is-game-off > td:nth-child(5) {
+.alerts-row.is-game-off :is(.alerts-name, small:not(.alerts-game-off)) {
   color: var(--text-3);
-  --text: var(--text-3);
-  --text-2: var(--text-3);
 }
 
-.alerts-game-off {
-  margin-top: var(--space-1);
-  color: var(--text-2);
-}
-
-.alerts-row-actions {
-  flex-wrap: nowrap;
-}
-
-/* UX-123: a small heading over each group of rows (Twitch, Donations and Ko-fi, Big wins, Catch-up) */
-.alerts-table .alerts-group-head > th {
-  padding-top: var(--space-4);
-  color: var(--text-2);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  text-transform: none;
-}
-.alerts-table .alerts-group:first-of-type .alerts-group-head > th {
-  padding-top: var(--space-2);
-}
-
-/* Under 760 px of page, Sound moves under the animation's name; under 600 px, Variations too. */
-.alerts-anim-cell {
-  gap: 0;
-  min-width: 0;
-}
-.alerts-under {
-  display: none;
-}
-@container page (max-width: 759px) {
-  .alerts-table .alerts-col-sound {
+/* The smallest page: the picture says what the icon does. */
+@container page (max-width: 520px) {
+  .alerts-row > .alerts-row-icon {
     display: none;
   }
-  .alerts-table .alerts-under:not(.alerts-under-var) {
-    display: block;
-  }
-}
-@container page (max-width: 599px) {
-  .alerts-table .alerts-col-var {
-    display: none;
-  }
-  .alerts-table .alerts-under-var {
-    display: block;
-  }
-  /* Test above Edit, and closer cells, so the row fits without scrolling sideways */
-  .alerts-table th,
-  .alerts-table td {
-    padding-inline: var(--space-2);
-  }
-  .alerts-table .alerts-row-actions {
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-1);
-  }
-}
-
-/* In a narrow page the table scrolls sideways rather than cutting off its last columns (ALR-11 keeps the rest). */
-.alerts-page > .panel {
-  position: relative;
-  overflow-x: auto;
-}
-
-.alerts-foot {
-  margin-top: var(--space-3);
 }
 
 /* editor (S-10) */
@@ -159,34 +141,60 @@
   padding-top: 0;
 }
 
+/* "Saved as you go", beside the alert's own switch */
+.alerts-saved {
+  color: var(--text-2);
+}
+
+.alerts-saved.bad {
+  color: var(--bad);
+}
+
+/* Settings and alert, as wide as each other has room for. */
+.alerts-editor .ed {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+}
+
+@container page (max-width: 900px) {
+  .alerts-editor .ed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .alerts-editor .ed-side {
+    position: static;
+    order: -1;
+  }
+}
+
+/* A box of rows: when it plays, and its sound. */
+.panel.alerts-box {
+  padding: 0 var(--space-3);
+}
+
+.alerts-box > .setting:last-child {
+  border-bottom: 0;
+}
+
+.alerts-stays,
+.alerts-sound-pick,
+.alerts-sound-loud {
+  gap: var(--space-2);
+}
+
+.alerts-sound-loud {
+  flex: 0 1 260px;
+}
+
+.alerts-reset {
+  margin-top: var(--space-3);
+}
+
 /* The mock-up centres each column's "Add a ..." button under its blocks. */
 .alerts-form .rule-col > .btn {
   align-self: center;
 }
 
-.alerts-anim-card {
-  gap: var(--gap);
-}
-
-.alerts-anim-note {
-  margin-top: var(--space-1);
-}
-
-.alerts-anim-actions {
-  gap: var(--space-2);
-}
-
-/* "10 variations for bigger cheers, from ... · Edit variations" under the animation (UX-124) */
-.alerts-var-line {
-  gap: var(--space-2);
-  margin-top: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--r-sm);
-  color: var(--text-2);
-}
-
-/* The fit guide under Main line and Second line, amber when the card shrinks or cuts it (UX-062) */
+/* The fit guide under First line and Second line, amber when the card shrinks or cuts it (UX-062) */
 .alerts-fit {
   display: flex;
   align-items: center;
@@ -233,7 +241,7 @@
   max-width: 260px;
 }
 
-.alerts-sound-row .alerts-volume {
+:is(.alerts-sound-row, .alerts-sound-loud) .alerts-volume {
   flex: 1;
   min-width: 60px;
 }
@@ -271,19 +279,7 @@
   color: var(--text-3);
 }
 
-/* the animation picker (S-10 #anim-picker) */
-.card.pick.alerts-pick {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px;
-}
-
-.alerts-pick > .thumb {
-  margin-bottom: 6px;
-}
-
-/* an alert of a theme's set, drawn small as viewers see it (alerts/alert-art.tsx) */
+/* an alert as a theme has it, drawn small as viewers see it (alerts/alert-art.tsx) */
 .thumb.an.alert-art {
   container-type: inline-size;
   background: #1b2130;
@@ -291,12 +287,6 @@
 
 .thumb.an.alert-art.is-whole {
   background: linear-gradient(160deg, #1b2b3a 0%, #23405a 40%, #3a2c52 100%);
-}
-
-/* UX-127: a Clean animation is see-through; its card says so */
-.alerts-see-through {
-  display: block;
-  margin-top: var(--space-1);
 }
 
 /* variations (S-11); the alert menu is in the page header (UX-066). Amount boxes fit "100,000". */
@@ -315,17 +305,6 @@
   width: 12px;
   flex: none;
   text-align: center;
-}
-
-/* With a look on the line too, its animation's name keeps some room. */
-@container page (max-width: 1039px) {
-  .alerts-var-range {
-    width: 260px;
-  }
-
-  .alerts-var-range > .input {
-    width: 84px;
-  }
 }
 
 /* In a narrow page a line takes two rows: its amounts, then its animation and buttons under them (by the page's width). */
@@ -410,51 +389,12 @@ button.alerts-grip:hover {
   box-sizing: border-box;
 }
 
-.ss-anim__text {
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-}
-
-.ss-anim__words {
-  min-width: 0;
-}
-
-.ss-anim__words--shrink {
-  white-space: nowrap;
-}
-
-.ss-anim__words--ellipsis {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ss-anim__words--wrap {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  overflow: hidden;
-}
-
-.ss-anim__icon {
-  flex: none;
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.ss-anim__line {
+.ss-anim__tag {
   position: absolute;
-  left: 0;
-  right: 0;
 }
 
-.ss-anim__media,
-.ss-anim__canvas {
-  position: absolute;
-  inset: 0;
+.ss-anim__tag > video {
+  display: block;
   width: 100%;
   height: 100%;
 }

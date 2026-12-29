@@ -90,9 +90,6 @@ export function sizeFor(text: string, large: number, medium: number): "l" | "m" 
   return n <= large ? "l" : n <= medium ? "m" : "s";
 }
 
-/** "214 entered". */
-export const enteredWords = (n: number): string => `${numberWords(n)} entered`;
-
 /** One piece of "how to enter": words, or a word set in type (the command, the word) or lit (the reward). */
 export type HowPiece = { readonly text: string; readonly kind: "words" | "code" | "reward" };
 

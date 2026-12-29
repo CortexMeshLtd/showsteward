@@ -29,7 +29,7 @@ function AboutLabels({ onClose }: { onClose: () => void }): ReactElement {
           <div className="grow">Only you hear it. It is skipped while you're live, even if it's in a playlist or the queue.</div>
         </div>
       </div>
-      <p className="small">You can change a label at any time in Music › Sources.</p>
+      <p className="small">You can change a label at any time in Music › Settings, under Sources.</p>
       <div className="row end">
         <Button label="Close" variant="primary" onClick={() => dialog.current?.close()} />
       </div>

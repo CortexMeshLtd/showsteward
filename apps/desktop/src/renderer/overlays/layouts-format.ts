@@ -1,5 +1,5 @@
 /**
- * The words and sums of a layout for each scene (decision records 47 and 61; S-O02 to S-O04, S-O19
+ * The words and sums of a layout for each scene (decision records 47 and 61; S-O02, S-O03, S-O19
  * to S-O21), pure so they are tested alone: what each tab says, when a layout shows, the rows of the
  * scene and copy dialogs, what they send, and the routes into the editor. What a layout's own source
  * in OBS says (S-O02's In OBS line, S-O22, S-O27, S-O28) is in layout-obs-format.ts.
@@ -102,6 +102,13 @@ export function tabWords(state: State, id: string): string {
   return `Default · ${own[0]}${more > 0 ? ` and ${count(more, "more scene")}` : ""}`;
 }
 
+/** The scenes "Shows on" names, one missing from OBS first, and the names of the others. */
+export function sceneChips(state: State, id: string, most = 3): { shown: OverlayScene[]; rest: string[] } {
+  const own = ownScenes(state, id);
+  const scenes = [...own.filter((s) => !s.inObs), ...own.filter((s) => s.inObs)];
+  return { shown: scenes.slice(0, most), rest: scenes.slice(most).map((s) => s.name) };
+}
+
 /** The words after the scenes on "Shows on"; null when the scenes say it all. */
 export function alsoShowsOn(state: State, id: string): string | null {
   const own = ownScenes(state, id).length > 0;
@@ -124,7 +131,7 @@ function whenWords(state: State, id: string): string {
     if (own.length === 0 && everyScene(state)) return "It shows on every scene.";
     return `It shows when you switch to ${join([...own, "a scene without a layout of its own"], "or")}.`;
   }
-  return own.length ? `It shows when you switch to ${join(own, "or")}.` : "It isn't on a scene yet. Choose its scenes above.";
+  return own.length ? `It shows when you switch to ${join(own, "or")}.` : "It isn't on a scene yet. Press Scenes and address to choose one.";
 }
 
 /** After the swap: the scene has this layout, but its source was taken out of it in OBS. */
@@ -143,7 +150,7 @@ export function showingWords(state: State, id: string, widgets: readonly PlayerW
   if (showingNow(state) === id) return { strong: "Showing in OBS now", text: `, so changes appear straight away.${alerts ? ` ${alerts}` : ""}` };
   if (!state.obsOpen) return { strong: "OBS isn't open.", text: ` ${alerts ?? whenWords(state, id)}` };
   const air = state.scenes.find((s) => s.onAir);
-  // UX-074: the scene on air has this layout but its source was taken out; the In OBS line's Put it back is the fix, not Choose scenes.
+  // UX-074: the scene on air has this layout but its source was taken out; the In OBS line's Put it back is the fix, not Scenes and address.
   // Whatever the address shows meanwhile: with the source gone, the scene may fall back to another layout or none.
   if (air && state.perLayout && takenOutOf(state, id, air))
     return { strong: "Not showing at the moment:", text: ` its source was taken out of ${air.name}. Press Put it back above.` };
@@ -151,8 +158,8 @@ export function showingWords(state: State, id: string, widgets: readonly PlayerW
     return {
       strong: "Not showing at the moment.",
       text: state.perLayout
-        ? ` ${air.name}, the scene on air, has no overlay. Press Choose scenes to give it this layout.`
-        : ` The overlay isn't in ${air.name}, the scene on air. Press Choose scenes to add it.`,
+        ? ` ${air.name}, the scene on air, has no overlay. Press Scenes and address to give it this layout.`
+        : ` The overlay isn't in ${air.name}, the scene on air. Press Scenes and address to add it.`,
     };
   return { strong: "Not showing at the moment.", text: ` ${alerts ?? whenWords(state, id)}` };
 }
@@ -531,43 +538,12 @@ export function copiedToast(
   };
 }
 
-export interface LayoutOption {
-  layout: string;
-  label: string;
-  /** The same kind of widget there; null when it has none, so it can't be picked. */
-  widget: string | null;
-}
-
-/** S-O03's layout list: "In Gameplay", and "In Breaks (no chat)" for one without this kind. `widget` null: none is open. */
-export function layoutOptions(
-  state: State,
-  layout: string,
-  widget: PlayerWidget | null,
-  contents: ReadonlyMap<string, readonly PlayerWidget[]> | null,
-): LayoutOption[] {
-  return state.layouts.map((l) => {
-    const there = l.id === layout || !widget || !contents ? widget : (sameKind(widget, contents.get(l.id) ?? [])[0] ?? null);
-    const kind = widget ? kindName(widget) : "";
-    const none = widget && !there ? ` (no ${widget.type === "counter" ? kind : kind.charAt(0).toLowerCase() + kind.slice(1)})` : "";
-    return { layout: l.id, label: `In ${l.name}${none}`, widget: there?.id ?? null };
-  });
-}
-
-/** S-O03's note under the preview: which layout these settings are for, and who else has one. */
-export function widgetLayoutNote(
-  state: State,
-  layout: string,
-  widget: PlayerWidget,
-  label: string,
-  contents: ReadonlyMap<string, readonly PlayerWidget[]>,
-): { title: string; text: string } {
+/** At the foot of a widget's settings: who else has one, as each layout keeps its own. */
+export function othersWithWords(state: State, layout: string, widget: PlayerWidget, contents: ReadonlyMap<string, readonly PlayerWidget[]>): string {
   const kind = kindName(widget);
   const others = state.layouts.filter((l) => l.id !== layout && sameKind(widget, contents.get(l.id) ?? []).length > 0).map((l) => l.name);
-  const text =
-    others.length === 0
-      ? `No other layout has ${kind}. Copy to other layouts adds it.`
-      : `${andWords(some(others, 4))} ${others.length === 1 ? "has" : "have"} ${others.length === 1 ? "its" : "their"} own ${kind}. Pick ${others.length === 1 ? "it" : "one"} at the top, or copy these settings across.`;
-  return { title: `These settings are for ${label} in the ${layoutName(state, layout)} layout`, text };
+  if (others.length === 0) return `No other layout has ${kind}.`;
+  return `${andWords(some(others, 4))} ${others.length === 1 ? "has its" : "have their"} own ${kind}.`;
 }
 
 /** Beside a goal's "So far": the other layouts whose bar is the same goal, so its number changes with this one. Empty when there are none. */

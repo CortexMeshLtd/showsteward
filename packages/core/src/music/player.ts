@@ -203,7 +203,6 @@ export interface Music {
   replaceTracks(moves: ReadonlyMap<string, TrackRef>): void;
   /** The stream started or stopped. While on, "Do not stream" music is passed over. */
   setLive(live: boolean): void;
-  isLive(): boolean;
   /** Labelled "Do not stream" while the stream is on, so the queue passes over it. */
   heldBack(track: TrackRef): boolean;
 
@@ -1691,7 +1690,6 @@ export function createMusic(deps: MusicDeps): Music {
       sayAgain();
       notify("queue");
     },
-    isLive: () => live,
     heldBack,
 
     takeOver(source) {
@@ -2108,8 +2106,11 @@ export function createMusic(deps: MusicDeps): Music {
       ensureStarted();
       const { card, ...rest } = change;
       const before = prefs();
-      const next = { ...before, ...rest, card: { ...before.card, ...card } };
-      if (!musicSettingsSchema.safeParse(next).success) throw new MusicError("invalid", "That music setting can't be used.");
+      const asked = { ...before, ...rest, card: { ...before.card, ...card } };
+      const read = musicSettingsSchema.safeParse(asked);
+      if (!read.success) throw new MusicError("invalid", "That music setting can't be used.");
+      // Only what the card has: a theme of its own, from before it followed the overlay's, isn't kept.
+      const next = { ...asked, card: read.data.card };
       const was = { ducked: isDucked(), card: cardMode(), sound: JSON.stringify(sound()) };
       savePrefs(() => next);
       if (isDucked() !== was.ducked) broadcast({ type: "duck", ducked: isDucked() });

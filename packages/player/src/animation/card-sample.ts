@@ -6,18 +6,9 @@
  * The animation and the look each keep their own time from where they are put, as they do on stream. It has no sound, and
  * comes in by the animation itself whichever side the layout has alerts enter from.
  */
-import {
-  ALERT_STAGE,
-  alertCardNow,
-  cardSampleSchema,
-  EXIT_MARKER,
-  ownWayIn,
-  parseAnimationPlay,
-  type AnimationDocument,
-  type CardSample,
-} from "@showsteward/protocol";
+import { ALERT_STAGE, alertCardNow, cardSampleSchema, ownWayIn, parseAnimationPlay, type AnimationDocument, type CardSample } from "@showsteward/protocol";
 import type { CardAsk, CardNow, CardRun, CardStage, CardTimes } from "../looks/alert-cards.js";
-import { cardGroup, cardSays, cardScale, cardSize, cardTimes } from "./card-look.js";
+import { cardOf, cardSays, cardSize, cardTimes } from "./card-look.js";
 import type { AnimationLibrary } from "./library.js";
 import type { AnimationPlayback, PlayAnimationOptions } from "./player.js";
 
@@ -53,16 +44,16 @@ export interface CardBox {
   readonly height: number;
 }
 /** Where a look's card rests on a stage of ALERT_STAGE, which the Studio's close-up is of. Null for an animation with no card. */
-export function cardBox(doc: Pick<AnimationDocument, "layers" | "stage">): CardBox | null {
-  const group = cardGroup(doc);
-  if (!group) return null;
-  const { width, height } = cardSize(cardScale(doc, group));
+export function cardBox(doc: AnimationDocument): CardBox | null {
+  const card = cardOf(doc);
+  if (!card) return null;
+  const { width, height } = cardSize(card.scale);
   const fit = Math.min(ALERT_STAGE.width / doc.stage.width, ALERT_STAGE.height / doc.stage.height);
   const across = (ALERT_STAGE.width - doc.stage.width * fit) / 2;
   const down = (ALERT_STAGE.height - doc.stage.height * fit) / 2;
   return {
-    x: across + (group.x - group.anchor[0] * width) * fit,
-    y: down + (group.y - group.anchor[1] * height) * fit,
+    x: across + (card.x - card.anchor[0] * width) * fit,
+    y: down + (card.y - card.anchor[1] * height) * fit,
     width: width * fit,
     height: height * fit,
   };
@@ -76,19 +67,19 @@ export function cardSampleNow(raw: unknown, library: AnimationLibrary): (CardNow
 }
 
 /**
- * Plays an alert of `lengthMs` on from `at` ms into it, waiting at the exit marker as it does on stream. What it returns
+ * Plays an alert of `lengthMs` on from `at` ms into it, waiting where it leaves as it does on stream. What it returns
  * lets go of the wait, for whatever moves the animation next.
  */
 export function playOn(
   playback: Pick<AnimationPlayback, "play" | "seek" | "holdAt">,
-  doc: Pick<AnimationDocument, "durationMs" | "markers">,
+  doc: Pick<AnimationDocument, "durationMs" | "leavesAt">,
   lengthMs: number,
   at: number,
   later: (run: () => void, ms: number) => () => void,
 ): () => void {
-  const exit = doc.markers.find((m) => m.name === EXIT_MARKER)?.t;
-  const leaves = exit === undefined || lengthMs === doc.durationMs ? 0 : Math.max(0, lengthMs - (doc.durationMs - exit));
-  if (exit === undefined || at >= leaves) {
+  const exit = doc.leavesAt;
+  const leaves = exit === null || lengthMs === doc.durationMs ? 0 : Math.max(0, lengthMs - (doc.durationMs - exit));
+  if (exit === null || at >= leaves) {
     playback.play();
     return () => undefined;
   }
@@ -105,10 +96,10 @@ export function playOn(
   };
 }
 
-/** Where the animation is, `at` ms into an alert of `lengthMs`: it waits at its exit marker, or goes there early (fitLength). */
-export function animationTime(doc: Pick<AnimationDocument, "durationMs" | "markers">, lengthMs: number, at: number): number {
-  const exit = doc.markers.find((m) => m.name === EXIT_MARKER)?.t;
-  if (exit === undefined || lengthMs === doc.durationMs) return Math.min(at, doc.durationMs);
+/** Where the animation is, `at` ms into an alert of `lengthMs`: it waits where it leaves, or goes there early (fitLength). */
+export function animationTime(doc: Pick<AnimationDocument, "durationMs" | "leavesAt">, lengthMs: number, at: number): number {
+  const exit = doc.leavesAt;
+  if (exit === null || lengthMs === doc.durationMs) return Math.min(at, doc.durationMs);
   const leaves = Math.max(0, lengthMs - (doc.durationMs - exit));
   return at < leaves ? Math.min(at, exit) : Math.min(doc.durationMs, exit + at - leaves);
 }
@@ -167,7 +158,7 @@ export function mountCardSample({ cards, library, draw, steady, later }: CardSam
     line = { ...line, at, since: steady() };
     playback.pause();
     playback.seek(animationTime(doc, lengthMs, at));
-    playback.seekCard(at, !playing);
+    playback.seekPlay(at, !playing);
     look?.seek(at, !playing);
     if (!playing) return;
     const stop = playOn(playback, doc, lengthMs, at, later);
@@ -182,7 +173,7 @@ export function mountCardSample({ cards, library, draw, steady, later }: CardSam
     const { sample, key } = wanted;
     const doc = documentOf(sample, library());
     if (!doc) return;
-    const state = sample.look && cards && cardGroup(doc) ? cards.state(sample.look) : "no";
+    const state = sample.look && cards && cardOf(doc) ? cards.state(sample.look) : "no";
     if (state === "waiting") return;
     const own = state === "ready";
     const drawing = `${key} ${own}`;

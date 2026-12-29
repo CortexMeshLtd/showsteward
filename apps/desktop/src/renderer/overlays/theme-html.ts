@@ -1,5 +1,5 @@
 /**
- * The HTML of a theme that is open in the theme editor (S-O75): what each widget and alert that has been opened has, with the
+ * The HTML of the theme that is open (S-O75): what each widget and alert that has been opened has, with the
  * Core's draft of it kept the same (place-draft.ts). The editor's own draft of the theme says what is on the screen
  * (own-themes-format.ts ThemeDraft.html), so Undo goes back over the HTML as over everything else.
  */

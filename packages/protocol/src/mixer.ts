@@ -121,8 +121,14 @@ export const mixerChannelSchema = z.object({
 });
 export type MixerChannel = z.output<typeof mixerChannelSchema>;
 
-/** What each game has of its own (decision 82), by channel id: its stream volume, mute, "Lower it while I talk" and scenes. */
-export const mixerMixSchema = z.record(mixerChannelIdSchema, mixerChannelSchema.pick({ volume: true, muted: true, duck: true, silentIn: true }));
+/**
+ * What each game has of its own (decision 82), by channel id: its stream volume, mute, "Lower it while I talk" and scenes. The alerts' has
+ * the Effect sounds volume too (decision 100); absent in a mix kept before that.
+ */
+export const mixerMixSchema = z.record(
+  mixerChannelIdSchema,
+  mixerChannelSchema.pick({ volume: true, muted: true, duck: true, silentIn: true }).extend({ effects: percent.optional() }),
+);
 export type MixerMix = z.output<typeof mixerMixSchema>;
 
 export const mixerSettingsSchema = z.object({
@@ -297,7 +303,6 @@ export type MixerChoices = z.output<typeof mixerChoicesSchema>;
 export const MIXER_ENGINE_PORT = 8319;
 /** 2: /control by proof, and `set.mixing`. */
 export const MIXER_ENGINE_VERSION = 2;
-export const MIXER_SAMPLE_RATE = 48_000;
 /** The environment the engine is started with; never on its command line, which any program can read. */
 export const MIXER_ENGINE_ENV = {
   port: "SHOWSTEWARD_MIXER_PORT",

@@ -2,7 +2,7 @@
  * Blueprint's own parts: squared paper with a pencil line just inside its edge, cells ruled off from each other, dimension
  * lines and hatching. A card is drawn bigger or smaller as a whole (zoom), its lines and squares with it.
  */
-import { ICON_PATHS, ICON_VIEWBOX } from "../../animation/icons.js";
+import { ICON_PATHS, ICON_VIEWBOX } from "@showsteward/protocol";
 import { css, html } from "../theme-html.js";
 
 /** A pencil of this colour: pale on dark paper, dark on pale paper. */

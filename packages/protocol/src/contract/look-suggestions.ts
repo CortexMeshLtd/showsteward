@@ -20,7 +20,7 @@ export const lookSuggestionsMethods = {
   "lookSuggestions.get": defineMethod({ params: lookSuggestionTargetSchema, result: lookSuggestionGetResultSchema }),
   /** "Use on stream": the next version of the place's HTML, by the assistant, or its first. The theme names it from then on. */
   "lookSuggestions.use": defineMethod({ params: lookSuggestionAnswerParamsSchema, result: lookSuggestionResultSchema }),
-  /** Kept as the place's draft, for the theme editor. Nothing on stream changes. */
+  /** Kept as the place's draft, for the theme's page. Nothing on stream changes. */
   "lookSuggestions.keep": defineMethod({ params: lookSuggestionKeepParamsSchema, result: lookSuggestionResultSchema }),
   /** "Don't use it". Nothing changes; the assistant is told when it next asks. */
   "lookSuggestions.turnDown": defineMethod({ params: lookSuggestionTurnDownParamsSchema, result: lookSuggestionTurnDownResultSchema }),

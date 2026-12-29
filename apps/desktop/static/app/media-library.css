@@ -1,0 +1,570 @@
+/* ---------- Your files: the media library, what is added to it and picking from it (S-A03, S-A04), and animations shared as a
+   file (S-A13, S-A14) ---------- */
+.acard {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.acard .row {
+  gap: var(--space-1);
+  margin-top: 2px;
+}
+
+/* a thumbnail drawn by the animation player */
+.lib-thumb {
+  background: linear-gradient(160deg, #1b2b3a 0%, #23405a 40%, #3a2c52 100%);
+}
+
+.lib-thumb-box {
+  position: absolute;
+  inset: 0;
+}
+
+.drop {
+  border: 2px dashed var(--line-strong);
+  border-radius: var(--r-lg);
+  padding: 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  color: var(--text-2);
+  background: var(--bg-2);
+}
+
+.card.pick.acard {
+  display: flex;
+}
+
+/* S-A03 */
+.as-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.as-part + .as-part {
+  margin-top: var(--space-5);
+}
+
+.as-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  align-items: start;
+  gap: 22px;
+}
+
+.as-content {
+  min-width: 0;
+}
+
+.as-content:focus {
+  outline: none;
+}
+
+@container page (max-width: 700px) {
+  .as-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The chosen file, as high as the window at most. */
+.card.as-pane {
+  position: sticky;
+  top: 0;
+  max-height: calc(100vh - 130px);
+  overflow: auto;
+  padding: 0;
+}
+
+.as-pane-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 8px 8px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.as-pane-head > h2 {
+  min-width: 0;
+  font-size: 15px;
+}
+
+.as-pane-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 14px;
+}
+
+.as-pane-body > .btn {
+  flex-shrink: 0;
+}
+
+/* The four facts sit two by two even in the narrow pane; a font's three sit in one row. */
+.as-pane .grid.g2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.as-pane .grid.g3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.thumb.as-thumb {
+  position: relative;
+  width: 100%;
+}
+
+.thumb.as-thumb-square {
+  aspect-ratio: 1;
+}
+
+.as-thumb-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.as-thumb-icon {
+  color: var(--text-3);
+}
+
+.as-big {
+  position: relative;
+}
+
+.as-big-play {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+}
+
+.as-row-pick {
+  width: 200px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.as-row-pick > .t {
+  max-width: 100%;
+}
+
+/* The picker's sound rows have nothing after the name, so the name takes the rest of the row. */
+.as-picker-list .as-row-pick {
+  flex: 1;
+}
+
+.as-sounds > .item {
+  cursor: pointer;
+}
+
+/* UX-141: in the sound list the name takes the room the waveform leaves, and the waveform is the file's own. */
+.as-sounds .as-row-pick {
+  flex: 1;
+  width: auto;
+}
+
+.as-sounds {
+  container: as-sounds / inline-size;
+}
+
+.as-wave {
+  width: 300px;
+  height: 18px;
+  flex: none;
+}
+
+/* AUD-7: in a narrower window the name comes first. The waveform goes, then where it is used, which the pane beside the list says as well. */
+@container as-sounds (max-width: 699px) {
+  .as-wave {
+    display: none;
+  }
+}
+
+@container as-sounds (max-width: 379px) {
+  .as-used {
+    display: none;
+  }
+}
+
+.as-wave-bars {
+  display: block;
+  fill: var(--good);
+  opacity: 0.8;
+}
+
+/* UX-141: a card's name wraps to two lines before it is cut. */
+.as-card-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.as-used {
+  width: 150px;
+  flex: none;
+}
+
+.as-uses {
+  gap: 6px;
+}
+
+.as-uses > a,
+.as-uses > span {
+  padding: 1px 0;
+}
+
+/* S-A04 Add files */
+
+.as-import-col {
+  max-width: 980px;
+  margin: 0 auto;
+  gap: 14px;
+}
+
+.drop.as-drop.over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.as-drop-title {
+  color: var(--text);
+  font-size: 15px;
+}
+
+.as-wait {
+  cursor: pointer;
+}
+
+.as-wait > .box:disabled + span {
+  opacity: 0.6;
+}
+
+.as-working {
+  display: contents;
+}
+
+.as-import-row .t > .chip {
+  margin-left: 6px;
+}
+
+.as-import-row .t > .as-import-name + .chip {
+  margin-left: 6px;
+}
+
+.as-tone-none {
+  color: var(--text-3);
+}
+
+.as-import-main > .progress {
+  margin-top: 6px;
+}
+
+.progress.as-progress-wait > i {
+  --v: 0%;
+}
+
+.progress.as-progress-busy > i {
+  --v: 35%;
+  animation: as-busy 1.2s var(--ease) infinite alternate;
+}
+
+@keyframes as-busy {
+  from {
+    transform: translateX(-20%);
+  }
+  to {
+    transform: translateX(210%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .progress.as-progress-busy > i {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduce"] .progress.as-progress-busy > i {
+  animation: none;
+}
+
+/* the asset picker and a file shown larger */
+.as-picker .list,
+.as-picker-grid {
+  max-height: min(52vh, 420px);
+  overflow: auto;
+}
+
+.as-picker-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.as-picker-notes {
+  gap: 4px;
+}
+
+.as-preview-stage {
+  position: relative;
+}
+
+.as-preview-stage > img,
+.as-preview-stage > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.as-preview-stage > audio {
+  width: 80%;
+}
+
+.pkg-licence {
+  width: 280px;
+  flex: none;
+}
+
+/* S-A13: the name gets the room to show whole, with what arrives under it (UX-084) */
+.grid.pkg-names {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+
+.pkg-final > b {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+@container page (max-width: 640px) {
+  .grid.pkg-names {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* A small window: the note goes under the licence, so the page does not scroll sideways */
+  .row.pkg-licence-row {
+    flex-wrap: wrap;
+  }
+
+  .row.pkg-licence-row > .select.pkg-licence {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+}
+
+.pkg-item.is-out {
+  color: var(--text-3);
+  --text: var(--text-3);
+  --text-2: var(--text-3);
+}
+
+.pkg-item > .pkg-out {
+  margin-left: 30px;
+}
+
+.pkg-size {
+  width: 60px;
+  text-align: right;
+}
+
+.card.pkg-file {
+  background: var(--bg-3);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The file name breaks at its hyphens, not inside a word (UX-084) */
+.card.pkg-file > b {
+  overflow-wrap: anywhere;
+}
+
+.pkg-facts {
+  gap: 8px;
+}
+
+/* S-A14 */
+.pkg-checks {
+  gap: 9px;
+}
+
+.pkg-added {
+  gap: 10px;
+}
+
+.pkg-thumb {
+  width: 120px;
+  flex: none;
+}
+
+.grid.pkg-tiles {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.pkg-choices {
+  gap: 8px;
+  margin: 12px 0 0 30px;
+}
+
+.pkg-rename {
+  margin-left: 28px;
+  max-width: 360px;
+}
+
+/* ---------- animations as files: Export (S-A13) and Bring one in (S-A14) ---------- */
+.pkg-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  align-items: start;
+  gap: 22px;
+}
+
+@container page (max-width: 860px) {
+  .pkg-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.pkg-export,
+.pkg-import {
+  gap: 16px;
+  min-width: 0;
+}
+
+.pkg-import {
+  max-width: 980px;
+}
+
+.pkg-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pkg-pane > h2 {
+  font-size: 15px;
+}
+
+.pkg-foot {
+  gap: 8px;
+}
+
+.pkg-foot > .btn {
+  justify-content: center;
+}
+
+.pkg-add {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pkg-add > .select {
+  max-width: 260px;
+}
+
+.card.pkg-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.progress.pkg-progress-busy > i {
+  --v: 35%;
+  animation: as-busy 1.2s var(--ease) infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .progress.pkg-progress-busy > i {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduce"] .progress.pkg-progress-busy > i {
+  animation: none;
+}
+
+/* ---------- a font, written in its own face ---------- */
+.md-fonts > .item {
+  cursor: pointer;
+}
+
+.md-fonts .md-font-name {
+  width: 220px;
+}
+
+.md-font-sample {
+  font-size: 22px;
+  line-height: 1.3;
+  color: var(--text);
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.md-fonts {
+  container: md-fonts / inline-size;
+}
+
+/* No room for the sample beside the name: it goes under it, across the row. */
+@container md-fonts (max-width: 699px) {
+  .md-fonts > .item {
+    flex-wrap: wrap;
+  }
+
+  .md-fonts .md-font-name {
+    flex: 1;
+  }
+
+  .md-fonts .md-font-sample {
+    order: 1;
+    flex: 1 0 100%;
+  }
+}
+
+.md-font-sample:not(.is-loaded) {
+  color: var(--text-3);
+}
+
+.md-font-thumb {
+  font-size: 44px;
+  line-height: 1;
+}
+
+.as-big .md-font-thumb {
+  font-size: 72px;
+}
+
+.as-thumb .md-font-thumb {
+  position: relative;
+}
+
+.as-preview-stage > .md-font-preview {
+  font-size: 40px;
+  padding: 0 24px;
+  text-align: center;
+}
+
+.as-pane .sec > h3 {
+  margin-bottom: 8px;
+  font-size: var(--fs-label);
+}

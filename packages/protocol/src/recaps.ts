@@ -117,7 +117,6 @@ export const recapSegmentSchema = z.strictObject({
   /** Its past stream on Twitch, once known; null while not known or with past streams switched off. */
   video: z.string().max(40).nullable(),
 });
-export type RecapSegment = z.output<typeof recapSegmentSchema>;
 
 export const recapSchema = z.strictObject({
   id: recapIdSchema,

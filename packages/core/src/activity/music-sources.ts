@@ -1,6 +1,6 @@
 /**
  * D-01: music sources in Activity. "Plex server "Attic" went offline. Its tracks were skipped." with a Fix
- * that opens the Plex page, a music folder that can't be reached with a Fix that opens its page, and a line
+ * that opens the Plex page, a music folder that can't be reached with a Fix that opens Music's sources, and a line
  * for each when it is back (lesson 108).
  *
  * This follows the Plex state and the music sources as they change, and tells Activity only when what it

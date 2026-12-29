@@ -3,6 +3,47 @@
   margin-bottom: var(--space-3);
 }
 
+/* A table for each group of hotkeys. In one column they are drawn as one table; in more, each is a card (decision 98). */
+.hk-cols {
+  --page-gap: 0;
+}
+
+.hk-table {
+  table-layout: fixed;
+}
+
+.hk-col-keys {
+  width: 24%;
+}
+
+.hk-col-status {
+  width: 22%;
+}
+
+.hk-col-acts {
+  width: 15%;
+}
+
+.hk-part:has(+ .hk-part) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.hk-part + .hk-part {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+@container page (min-width: 1500px) {
+  .hk-cols {
+    --page-gap: var(--space-4);
+  }
+
+  .hk-cols > .hk-part {
+    border-radius: var(--r-lg);
+  }
+}
+
 .hk-table .hk-group td {
   background: var(--bg-1);
 }
@@ -104,8 +145,23 @@
   background: var(--bg-3);
 }
 
-.hk-foot {
+.hk-cols > .hk-foot {
   margin-top: var(--space-3);
+}
+
+/* The smallest Studio: the keys go on two lines before the buttons are out of the table. */
+@container page (max-width: 600px) {
+  .hk-table :is(th, td) {
+    padding-inline: var(--space-2);
+  }
+
+  .hk-caps {
+    flex-wrap: wrap;
+  }
+
+  .hk-capture {
+    min-width: 0;
+  }
 }
 
 /* Never wider than its dialog (APP-13: a 420 px minimum in a 460 px dialog scrolled 6 px sideways). */

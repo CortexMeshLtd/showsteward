@@ -224,26 +224,6 @@ function messageOf(err: unknown): string {
 
 // ---- The built-in "log" action ----
 
-export interface LogActionParams {
-  message: string;
-  level: "info" | "warn";
-}
-
-/** Writes a line (a template) to ShowSteward's log. For tests and for checking a rule fires. */
-export const logAction: ActionDefinition<LogActionParams> = {
-  name: "log",
-  label: "Write a line to ShowSteward's log",
-  parse(params) {
-    const { message, level = "info" } = params;
-    if (typeof message !== "string" || message.length === 0 || message.length > 2000) throw new Error("message must be text of 1 to 2000 characters");
-    if (level !== "info" && level !== "warn") throw new Error("level must be info or warn");
-    return { message, level };
-  },
-  run(params, context) {
-    context.logger[params.level](context.render(params.message), { rule: context.rule.id, run: context.runId, test: context.test });
-  },
-};
-
 // ---- Running a tree ----
 
 export interface ActionFailure {

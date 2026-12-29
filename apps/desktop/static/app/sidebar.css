@@ -1,11 +1,13 @@
 /*
- * S-01's sidebar groups fold (decision 62, UX-028; studio/studio-sidebar.tsx). A heading is a button with a
- * chevron; a folded one shows its page count and any badge of its pages. Compact density brings the entries to
- * --ctl (28 px) and the headings closer. The music frame's own sidebar is not .sb-folds.
+ * The Studio's menu (decisions 62 and 94; studio/studio-sidebar.tsx): the same on every page, its groups folding under
+ * their headings. A heading is a button with a chevron; a folded one shows its page count and any badge of its pages.
+ * Compact density brings the entries to --ctl (28 px) and the headings closer.
  */
 .studio-app .sidebar.sb-folds {
   gap: 0;
   padding-bottom: 0;
+  /* Add features stays over its foot. */
+  scroll-padding: var(--space-2) 0 calc(var(--ctl) + var(--space-5));
 }
 .studio-app .sidebar.sb-folds > .nav-group-box + .nav-group-box {
   margin-top: var(--space-2);
@@ -22,10 +24,8 @@
   background: none;
   color: var(--text-3);
   font-family: inherit;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-label);
   font-weight: var(--fw-heading);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   text-align: left;
   cursor: pointer;
 }
@@ -36,6 +36,12 @@
 .studio-app .sidebar.sb-folds .nav-group[aria-expanded="true"] {
   color: var(--text-2);
 }
+.studio-app .sidebar.sb-folds .nav-group > .i {
+  transition: transform var(--dur-fast) var(--ease);
+}
+.studio-app .sidebar.sb-folds .nav-group[aria-expanded="false"] > .i {
+  transform: rotate(-90deg);
+}
 .studio-app .sidebar.sb-folds .nav-group-name {
   flex: 1 1 auto;
   min-width: 0;
@@ -44,12 +50,9 @@
   height: 18px;
   padding: 0 6px;
   font-size: var(--fs-xs);
-  letter-spacing: 0;
 }
 .studio-app .sidebar.sb-folds .nav-group-n {
   font-size: var(--fs-xs);
-  letter-spacing: 0;
-  text-transform: none;
   font-variant-numeric: tabular-nums;
 }
 .studio-app .sidebar.sb-folds ul {

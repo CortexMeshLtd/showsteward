@@ -1,13 +1,6 @@
 /**
  * What the package screens show (mock-ups S-A13 Export and S-A14 Import), worked out from
- * `animationPackages.plan` and the open dialog's check. Also their routes and titles. Pure, so it is
- * tested alone.
- *
- * Routes (in Animation Studio's frame):
- *   #animations/export/<id>   S-A13, for one of the streamer's own animations
- *   #animations/import        S-A14, for the file last chosen with "Import"
- *   #animations/import/opened S-A14, for the file ShowSteward was opened with (double-clicked); the
- *                             screen takes it from the window process, then moves to #animations/import
+ * `animationPackages.plan` and the open dialog's check. Pure, so it is tested alone.
  */
 import {
   builtInFont,
@@ -19,28 +12,6 @@ import {
   type PackagePlanMedia,
 } from "@showsteward/protocol";
 import type { IconName } from "@showsteward/ui";
-
-export type PackageRoute = { kind: "export"; id: string } | { kind: "import"; given?: true };
-
-export function packageRoute(hash: string): PackageRoute | null {
-  if (hash === "#animations/import") return { kind: "import" };
-  if (hash === "#animations/import/opened") return { kind: "import", given: true };
-  const match = /^#animations\/export\/([^/]+)$/.exec(hash);
-  if (!match) return null;
-  try {
-    return { kind: "export", id: decodeURIComponent(match[1]!) };
-  } catch {
-    return null;
-  }
-}
-
-/** The title bar: "Studio · Export", "Studio · Import". */
-export function packageTitle(hash: string): string | null {
-  const route = packageRoute(hash);
-  return route ? (route.kind === "export" ? "Studio · Export" : "Studio · Import") : null;
-}
-
-export const exportRoute = (id: string): string => `#animations/export/${encodeURIComponent(id)}`;
 
 const KB = 1024;
 const MB = 1024 * 1024;
@@ -93,14 +64,6 @@ export interface IncludedRow {
   sort: Sort | null;
 }
 
-/** "6 layers, timing, movement, text settings and sample values". */
-export function animationParts(animation: PackagePlan["animation"]): string {
-  const parts = [plural(animation.layers, "layer", "layers"), "timing", "movement"];
-  if (animation.textLayers > 0) parts.push("text settings");
-  if (animation.hasSamples) parts.push("sample values");
-  return andList(parts);
-}
-
 /** S-A13's rows, in its order: the animation, its pictures, videos and sounds, then what is left out. */
 export function includedRows(plan: PackagePlan): IncludedRow[] {
   const rows: IncludedRow[] = [
@@ -108,7 +71,7 @@ export function includedRows(plan: PackagePlan): IncludedRow[] {
       key: "animation",
       icon: "film",
       title: "The animation",
-      text: animationParts(plan.animation),
+      text: andList(["How it looks", "timing", ...(plan.animation.hasSamples ? ["sample values"] : [])]),
       bytes: plan.animation.bytes,
       refs: [],
       tick: "fixed",
@@ -164,7 +127,7 @@ export function includedRows(plan: PackagePlan): IncludedRow[] {
       key: `missing-${ref}`,
       icon: "ban",
       title: "A file that is no longer in your media library",
-      text: "The layers that used it are left out.",
+      text: "Nothing shows in its place.",
       bytes: 0,
       refs: [],
       tick: "out",
@@ -226,11 +189,9 @@ const VARIABLE_WORDS: Readonly<Record<string, string>> = {
   level: "the Hype Train level",
 };
 
-/** "Uses the name, the raider count and a message. 9 layers." */
-export function usesLine(incoming: Pick<PackageIncoming, "variables" | "layers">): string {
-  const words = incoming.variables.map((v) => VARIABLE_WORDS[v] ?? `{${v}}`);
-  const layers = `${plural(incoming.layers, "layer", "layers")}.`;
-  return words.length > 0 ? `Uses ${andList(words)}. ${layers}` : layers;
+/** "Uses the name, the raider count and a message."; null when it uses none. */
+export function usesLine({ variables }: Pick<PackageIncoming, "variables">): string | null {
+  return variables.length > 0 ? `Uses ${andList(variables.map((v) => VARIABLE_WORDS[v] ?? `{${v}}`))}.` : null;
 }
 
 /** S-A14 "Sizes are sensible: 7 files, 5.3 MB once unpacked." */
@@ -297,7 +258,7 @@ export function importingLine(
   progress: { file: number; files: number; name: string; progress: number | null; secondsLeft: number | null; heldWhileLive?: boolean },
   resaving: boolean,
 ): string {
-  if (progress.files === 0 || progress.file === 0) return "Adding it to your library.";
+  if (progress.files === 0 || progress.file === 0) return "Adding it.";
   if (progress.heldWhileLive)
     return `${progress.file} of ${progress.files}: ${progress.name} is a video. It will be converted when your stream ends, so the stream keeps all of the computer's power.`;
   const verb = resaving ? "Re-saving" : "Adding";

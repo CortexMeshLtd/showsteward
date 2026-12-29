@@ -33,6 +33,10 @@ export type LookMeasured = Pick<LookReport, "ms" | "cut" | "blank" | "moves">;
 
 export interface OpenLook {
   send(state: LookState): void;
+  /** Only these numbers have changed, as they do on every frame while a wheel turns. */
+  vars(vars: LookState["vars"]): void;
+  /** Puts an element of the page's own, a video, where the look has this value. False: it has no place for it, or can take none. */
+  place(name: string, element: HTMLElement | null): boolean;
   /** In place of the built-in look, or out of the way. */
   show(on: boolean): void;
   /** Null: it isn't being drawn (outside the page, or hidden), so its count says nothing. */
@@ -63,7 +67,8 @@ export const BESIDE_MS = 500;
 
 /** The browser's part (frames.ts). */
 export interface LookFrames {
-  open(container: HTMLElement, url: string, first: () => LookState, handlers: OpenLookHandlers): OpenLook;
+  /** `type`: the kind of widget it is for, as one with a video in it has another frame. */
+  open(container: HTMLElement, url: string, first: () => LookState, handlers: OpenLookHandlers, type?: string): OpenLook;
   /** What this theme's settings are for it (drawings.ts), as they are for the theme's own HTML. `trial`: over them, in the Studio. */
   style(theme: PlayerTheme, own: Styled, trial?: LookTrial): LookState["style"];
   /** `drawing`: it changes something in every frame too, as a look did (count-frames.ts), so both are counted alike. */
@@ -76,15 +81,20 @@ export interface WidgetCover {
   set(widget: PlacedWidget): void;
   /** What is in the widget's lists has changed, or what it says has with the time. Its settings haven't. */
   changed(): void;
+  /** Only these numbers have changed, of what `shows` says. */
+  vars(vars: LookState["vars"]): void;
+  /** Puts an element of the widget's own in the look. False: no look is on show, or it has no place for it. */
+  place(name: string, element: HTMLElement | null): boolean;
   remove(): void;
 }
 
 export interface Looks {
   /**
    * `lists`: what the widget has on show now, for a look that repeats it (WidgetInstance.lists). `shows`: all it says, for
-   * one whose settings don't tell (WidgetInstance.shows).
+   * one whose settings don't tell (WidgetInstance.shows). `turned`: another look is on show than before, or none: what is to
+   * be in it (WidgetCover.place) goes there now, while the one before is still there.
    */
-  cover(container: HTMLElement, lists?: () => LookLists, shows?: () => LookNow | null): WidgetCover;
+  cover(container: HTMLElement, lists?: () => LookLists, shows?: () => LookNow | null, turned?: () => void): WidgetCover;
   /** The theme the page is in from now on, said before the widgets are (WidgetCover.set); null: the state names none. */
   theme(theme: PlayerTheme | null): void;
   /** Undefined with no looks: such a page's status is as it always was. */
@@ -128,6 +138,9 @@ interface Cover {
   /** The frame on show or loading, and the one before it, which stays until this one is drawn. */
   frame: OpenLook | null;
   before: OpenLook | null;
+  /** The one of them that is on show. */
+  on: OpenLook | null;
+  readonly turned: () => void;
   readyAt: number;
   sent: string;
   readonly teller: Teller;
@@ -237,7 +250,20 @@ export function createLooks(deps: LooksDeps): Looks {
 
   const reveal = (c: Cover) => {
     const drawn = c.state === "shown" ? c.frame : c.before;
-    drawn?.show(!c.away && !c.late && c.says() !== null);
+    const on = !c.away && !c.late && c.says() !== null;
+    drawn?.show(on);
+    seenNow(c, on ? drawn : null);
+  };
+  const seenNow = (c: Cover, now: OpenLook | null): void => {
+    if (c.on === now) return;
+    c.on = now;
+    c.turned();
+  };
+  /** What the page has in it is taken out first. */
+  const shut = (c: Cover, frame: OpenLook | null): void => {
+    if (!frame) return;
+    if (c.on === frame) seenNow(c, null);
+    frame.close();
   };
 
   const stopTimer = (c: Cover) => {
@@ -246,8 +272,8 @@ export function createLooks(deps: LooksDeps): Looks {
   };
   const close = (c: Cover) => {
     stopTimer(c);
-    c.frame?.close();
-    c.before?.close();
+    shut(c, c.frame);
+    shut(c, c.before);
     c.frame = c.before = null;
     c.away = c.late = false;
   };
@@ -309,7 +335,7 @@ export function createLooks(deps: LooksDeps): Looks {
     if (c.gone || !c.wanted) return;
     // The one on show stays until this one can take its place.
     if (c.state === "shown") c.before = c.frame;
-    else c.frame?.close();
+    else shut(c, c.frame);
     c.state = "loading";
     c.measured = {};
     c.frame = null;
@@ -329,15 +355,15 @@ export function createLooks(deps: LooksDeps): Looks {
           stopTimer(c);
           c.state = "shown";
           c.readyAt = steady();
-          c.before?.close();
-          c.before = null;
           reveal(c);
+          shut(c, c.before);
+          c.before = null;
           measure(c);
           told();
         },
         failed(why, file) {
           if (c.before === frame && (why === "stuck" || why === "beside")) {
-            frame.close();
+            shut(c, frame);
             c.before = null;
           }
           if (c.frame !== frame) return;
@@ -350,6 +376,7 @@ export function createLooks(deps: LooksDeps): Looks {
           reveal(c);
         },
       },
+      c.widget.type,
     );
     c.frame = frame;
     c.timer = timers.set(() => {
@@ -358,7 +385,7 @@ export function createLooks(deps: LooksDeps): Looks {
   };
 
   return {
-    cover(container, lists = () => ({}), shows) {
+    cover(container, lists = () => ({}), shows, turned = () => undefined) {
       let c: Cover | null = null;
       return {
         set(widget) {
@@ -383,6 +410,8 @@ export function createLooks(deps: LooksDeps): Looks {
               timer: null,
               frame: null,
               before: null,
+              on: null,
+              turned,
               readyAt: 0,
               sent: "",
               teller: createTeller(),
@@ -433,6 +462,11 @@ export function createLooks(deps: LooksDeps): Looks {
           // A card that comes or goes changes what the slow watch counts.
           if (shows) told();
         },
+        vars(vars) {
+          c?.frame?.vars(vars);
+          c?.before?.vars(vars);
+        },
+        place: (name, element) => c?.on?.place(name, element) ?? false,
         remove() {
           if (!c) return;
           close(c);

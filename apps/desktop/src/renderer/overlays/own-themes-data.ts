@@ -1,7 +1,7 @@
 /**
  * The overlay theme settings and the streamer's own themes as the Core has them, followed through
  * `settings.changed` so a change made elsewhere (the other window, a restore, a profile import)
- * shows at once. Used by S-O01, the theme editor (S-O06, S-O07) and S-O03's preview.
+ * shows at once. Used by S-O01, the pages inside a theme (S-O06, S-O07) and S-O03's preview.
  */
 import { useCallback, useEffect, useState } from "react";
 import { overlayThemeSettingsSchema, ownThemesSettingsSchema, type OverlayThemeSettings, type OwnTheme } from "@showsteward/protocol";
@@ -58,7 +58,7 @@ export function useThemeData(connection: ConnectionState | null): ThemeData {
   return { settings, own, problem, setSettings, setOwn, reload };
 }
 
-/** UX-138: the theme editor's "Saved" toasts, put away when S-O10 opens, so an export is confirmed once. */
+/** UX-138: the "Saved" toasts of a theme's HTML, put away when S-O10 opens, so an export is confirmed once. */
 const savedToasts = new Set<number>();
 export const keepSavedToast = (id: number): void => {
   savedToasts.add(id);

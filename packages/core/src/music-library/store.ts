@@ -96,8 +96,6 @@ export interface FileIndex {
   named(name: string): { source: string; path: string; track: string | null }[];
   /** Tracks' files with this size and time, in any folder: where a moved one was. */
   sameAs(size: number, mtime: number): { source: string; file: IndexedFile }[];
-  /** Tracks with no picture, with their file's place. */
-  withoutArtwork(source: string): { track: string; path: string }[];
   /** The picture beside the music in one folder of a source, as it was when last read; null: not read yet. */
   cover(source: string, folder: string): KeptCover | null;
   setCover(source: string, folder: string, cover: KeptCover): void;
@@ -152,7 +150,7 @@ export interface MusicLibrary extends LibraryStore {
   /** When it was last checked. */
   setChecked(id: string, at: number): void;
   sources(): MusicSource[];
-  /** Called after anything on `sources()` or `starter()` may have changed, at most a few times a second. */
+  /** Called after anything on `sources()` or `starter()` may have changed: at once for a change of the settings, else at most a few times a second. */
   onSources(listener: () => void): () => void;
   /**
    * ShowSteward's own starter music (STARTER_MUSIC_SOURCE): whether it is on, and how many of its tracks the library
@@ -164,6 +162,8 @@ export interface MusicLibrary extends LibraryStore {
   setStarter(on: boolean): Promise<void>;
 
   overview(): Result<"musicLibrary.overview">;
+  /** Every track, A to Z by its title. */
+  songs(params: Params<"musicLibrary.songs">): Result<"musicLibrary.songs">;
   /** `query`: only the ones with every one of these words in the name; none: all of them. */
   artists(params: MaybeFiltered<"musicLibrary.artists">): Result<"musicLibrary.artists">;
   artist(id: string): Result<"musicLibrary.artist">;
@@ -330,6 +330,16 @@ export function createMusicLibrary(deps: MusicLibraryDeps): MusicLibrary {
   let toldAt = -Infinity;
   /** What to tell `listeners` of; null: only the sources changed. */
   let news: LibraryChange | null = null;
+  function sayAll(tells: Iterable<() => void>): void {
+    for (const say of tells) {
+      try {
+        say();
+      } catch (err) {
+        log.warn("a listener to the music library threw", { error: err });
+      }
+    }
+  }
+
   /** "marks": favourites and play counts. A track excluded, or put back, is "tracks": it changes what can play. */
   function tell(changed: "tracks" | "marks" | "sources"): void {
     if (changed === "tracks") counts = null;
@@ -341,14 +351,7 @@ export function createMusicLibrary(deps: MusicLibraryDeps): MusicLibrary {
         toldAt = nowMs();
         const now = news;
         news = null;
-        const tells = [...(now ? [...listeners].map((listener) => () => listener(now)) : []), ...sourceListeners];
-        for (const say of tells) {
-          try {
-            say();
-          } catch (err) {
-            log.warn("a listener to the music library threw", { error: err });
-          }
-        }
+        sayAll([...(now ? [...listeners].map((listener) => () => listener(now)) : []), ...sourceListeners]);
       },
       Math.max(50, Math.min(TELL_EVERY_MS, toldAt + TELL_EVERY_MS - nowMs())),
     );
@@ -1031,10 +1034,6 @@ export function createMusicLibrary(deps: MusicLibraryDeps): MusicLibrary {
         source: s(row.source),
         file: toFile(row),
       })),
-    withoutArtwork: (source) =>
-      all("SELECT f.track, f.path FROM tracks t JOIN files f ON f.track = t.id WHERE t.source = ? AND t.provider = 'local' AND t.artwork IS NULL", source).map(
-        (row) => ({ track: s(row.track), path: s(row.path) }),
-      ),
     cover(source, folder) {
       const row = get("SELECT name, size, mtime, artwork FROM covers WHERE source = ? AND folder = ?", source, folder);
       return row ? { name: s(row.name), size: n(row.size), mtime: n(row.mtime), artwork: sn(row.artwork) } : null;
@@ -1180,6 +1179,8 @@ export function createMusicLibrary(deps: MusicLibraryDeps): MusicLibrary {
           for (const source of now.sources) relabel(source.id);
         }
         tell("sources");
+        // The settings are what the streamer changes: said now, or a page opened before the next tell is given the ones from before.
+        sayAll([...sourceListeners]);
       });
       const replaced = deps.settings.onReplaced((areas) => {
         if (areas.includes(musicLibraryArea.name)) saveKept();
@@ -1394,6 +1395,19 @@ export function createMusicLibrary(deps: MusicLibraryDeps): MusicLibrary {
       };
     },
 
+    songs({ source, offset, limit }) {
+      const where = source === "all" ? "" : `WHERE provider = '${source}'`;
+      return {
+        total: n(get(`SELECT COUNT(*) AS total FROM tracks ${where}`)?.total),
+        // Which ones first, so only a page of them is looked up in full.
+        tracks: all(
+          `${TRACK} ${FROM} WHERE t.n IN (SELECT n FROM tracks ${where} ORDER BY title COLLATE NOCASE, n LIMIT ? OFFSET ?)
+           ORDER BY t.title COLLATE NOCASE, t.n`,
+          limit,
+          offset,
+        ).map(toTrack),
+      };
+    },
     artists({ source, query = "", offset, limit }) {
       const look = words(query);
       const where = whereAll([...(source === "all" ? [] : [`${source}_tracks > 0`]), ...look.map(() => "instr(words, ?) > 0")]);

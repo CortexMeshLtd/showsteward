@@ -16,18 +16,7 @@ import {
   serverChoice,
 } from "./plex-format.js";
 import { crossfadeWords, duckLine, fadeWords, missingSourceText, scenesWords, silentScenes, sourceLook } from "./settings-format.js";
-import {
-  foldersLook,
-  otherNow,
-  otherSound,
-  siteAddress,
-  sourceCount,
-  sourceDetail,
-  sourceWords,
-  starterCount,
-  starterWords,
-  webNow,
-} from "./sources-format.js";
+import { foldersLook, otherNow, otherSound, siteAddress, sourceCount, sourceDetail, starterCount, starterWords, webNow } from "./sources-format.js";
 
 /** In this PC's own time, as the days in the words are. */
 const NOW = new Date(2026, 11, 19, 20, 45).getTime();
@@ -119,24 +108,22 @@ describe("Sources' words (S-M10)", () => {
     network: false,
     unplayable: 0,
   };
-  it("describes a folder, with the note in place of the reminder that it is skipped", () => {
-    expect(sourceWords(source)).toBe("412 tracks");
-    expect(sourceWords({ ...source, label: "listen-only" })).toBe("412 tracks · skipped while you're live");
-    expect(sourceWords({ ...source, label: "listen-only", note: "Mine", network: true, unplayable: 1 })).toBe(
-      '412 tracks · 1 file can\'t be played · network folder · your note: "Mine"',
-    );
-    expect(sourceWords({ ...source, status: { state: "scanning", done: 1200, total: null } })).toBe("Reading · 1,200 tracks so far");
-    expect(sourceWords({ ...source, status: { state: "unreachable", why: "The drive isn't plugged in." } })).toBe(
-      "412 tracks · can't be reached: The drive isn't plugged in.",
-    );
-  });
-
   it("puts the count in its own column and the rest under the name (UX-092)", () => {
     expect([sourceCount(source), sourceDetail(source)]).toEqual(["412 tracks", ""]);
     expect([sourceCount({ ...source, label: "listen-only" }), sourceDetail({ ...source, label: "listen-only" })]).toEqual([
       "412 tracks",
       "skipped while you're live",
     ]);
+    expect(sourceDetail({ ...source, label: "listen-only", note: "Mine", network: true, unplayable: 1 })).toBe(
+      '1 file can\'t be played · network folder · your note: "Mine"',
+    );
+    expect(sourceDetail({ ...source, status: { state: "unreachable", why: "The drive isn't plugged in." } })).toBe(
+      "can't be reached: The drive isn't plugged in.",
+    );
+    // Not a folder that has gone: one that came with a backup from another computer, and waits to be asked for.
+    expect(sourceDetail({ ...source, held: true, status: { state: "unreachable", why: "Not opened yet." } })).toBe(
+      "on another computer: it came with a backup, so it hasn't been opened",
+    );
     const reading: MusicSource = { ...source, status: { state: "scanning", done: 61, total: 96 } };
     expect([sourceCount(reading), sourceDetail(reading)]).toEqual(["", "Reading · 61 of 96 tracks"]);
   });
@@ -202,7 +189,7 @@ describe("Sources' words (S-M10)", () => {
 });
 
 describe("Settings' and routing's words (S-M12, S-M13, S-18)", () => {
-  it("words the sliders and the Queues page's line", () => {
+  it("words the sliders and Taking turns' line", () => {
     expect([crossfadeWords(0), crossfadeWords(4), fadeWords(0), fadeWords(0.30000000000000004)]).toEqual(["Off", "4 s", "At once", "0.3 s"]);
     expect(duckLine(MUSIC_SETTINGS_DEFAULTS)).toBe("On: it goes down by 60%, then comes back up by itself.");
     expect(duckLine({ duck: false, duckBy: 0.6 })).toBe("Off: the music stays as loud as it was.");

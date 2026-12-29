@@ -1,42 +1,10 @@
 /* The overlay's widgets in ShowSteward's own windows (the Studio's overlay previews), for someone who
    has turned animations off on this PC. Loaded there after player.css, and never by the page OBS
-   shows: what viewers see is the streamer's choice in ShowSteward, whatever this PC is set to. */
+   shows: what viewers see is the streamer's choice in ShowSteward, whatever this PC is set to.
+   What a theme's HTML goes by, --ss-calm (src/looks/page-look.ts), is there from the first moment, so the window
+   gives it itself (preview-player.ts). */
 @media (prefers-reduced-motion: reduce) {
-  /* For everything a theme's HTML draws (src/looks/page-look.ts). */
-  .ss-stage {
-    --ss-calm: 1;
-  }
-
   .ss-anim[data-enter] {
     animation: none;
-  }
-
-  /* Emotes fade in and out where they appear, without rising. */
-  .ss-ewall__emote {
-    top: auto;
-    bottom: 0;
-    height: auto;
-    animation-name: ss-ewall-fade;
-  }
-
-  /* The wheel (O-25) does not turn. It waits, dimmed, where it will stop, and fades up to the result when it lands. */
-  .ss-wheel__face {
-    transform: rotate(var(--ss-wheel-end, 0deg));
-    transition: opacity 0.6s ease;
-  }
-
-  .ss-wheel__face:is([data-phase="coming"], [data-phase="spinning"]) {
-    opacity: 0.35;
-  }
-}
-
-@keyframes ss-ewall-fade {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  10%,
-  80% {
-    opacity: 1;
   }
 }

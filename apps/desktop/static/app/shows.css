@@ -359,6 +359,17 @@
   margin-top: var(--space-4);
 }
 
+@container page (min-width: 1500px) {
+  .content[data-page="wide"] > :has(.sw-cols) {
+    max-width: var(--page-w-2);
+  }
+
+  .sw-cols {
+    grid-template-columns: minmax(0, 1100px) minmax(0, 1fr);
+    gap: var(--space-7);
+  }
+}
+
 .sw-order .sw-main > .card:first-child {
   margin-top: 0;
 }
@@ -775,7 +786,7 @@
 }
 
 /* Room runs out: the length goes under the name, and a thing's setting under its words. */
-@media (max-width: 900px) {
+@container page (max-width: 620px) {
   .sw-parts {
     grid-template-columns: calc(18px + var(--pad)) 22px minmax(0, 1fr) auto;
   }

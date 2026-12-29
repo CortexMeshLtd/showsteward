@@ -28,102 +28,8 @@
   scale: calc(var(--ovs-by) * tan(atan2(100cqw, 1920px)));
 }
 
-/* S-O01 Overlay themes */
 .ovs-banner {
   margin-bottom: 16px;
-}
-
-/* UX-073: as many 380 px cards as fit (four at 1920 × 1080, two in portrait), each card holding its own buttons. */
-.grid.ovs-themes {
-  grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr));
-  gap: var(--space-5);
-}
-
-.card.ovs-theme {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-3);
-}
-
-.card.ovs-theme.on {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-
-/* The picture and the name are one button that uses the theme; it grows, so the buttons under it line up across a row. */
-.ovs-theme-card {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  flex: 1 0 auto;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.ovs-theme-card:disabled {
-  cursor: default;
-}
-
-.ovs-theme-card:not(:disabled):hover .ovs-theme-name {
-  color: var(--accent-fg);
-}
-
-.ovs-theme-card:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 3px;
-}
-
-.ovs-theme-foot {
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--line);
-}
-
-/* Accent on one line and Font on the next, each label in the same column. */
-.ovs-theme-foot.ovs-tweaks {
-  display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-}
-
-.ovs-tweaks > .label {
-  margin: 0;
-}
-
-.ovs-tweak-line {
-  gap: 8px;
-  min-width: 0;
-}
-
-.ovs-tweak-line > .ovs-edit {
-  flex: none;
-}
-
-.ovs-theme-row {
-  margin-top: var(--space-3);
-  align-items: flex-start;
-}
-
-.ovs-theme-name {
-  display: block;
-  font-size: var(--fs-h3);
-  font-weight: var(--fw-heading);
-}
-
-.ovs-theme-line {
-  display: block;
-}
-
-.ovs-tweaks {
-  gap: 8px;
 }
 
 .ovs-swatches {
@@ -177,17 +83,11 @@
   flex: 0 1 170px;
 }
 
-.ovs-foot {
-  margin-top: 16px;
-}
-
-/* S-O03 Widget settings */
-.select.ovs-which {
-  width: 220px;
-}
-
-.select.ovs-layout {
-  width: 190px;
+/* What else is on the stream behind an alert (StreamAround): over the whole stage. */
+.ovs-around {
+  position: absolute;
+  inset: 0;
+  container-type: inline-size;
 }
 
 /* The lists and buttons go under the heading before they squash it. */
@@ -202,25 +102,15 @@
   align-items: start;
 }
 
-/* Two columns from 1,100 px of page; under that the live preview first, at full width, and the settings below (UX-002). */
+/* Two columns from 1,100 px of page (UX-002). */
 @container page (max-width: 1099px) {
   .ovs-split {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .ovs-split > .ovs-live {
-    order: -1;
-    position: static;
   }
 }
 
 .card.ovs-settings {
   padding: 4px var(--pad);
-}
-
-.ovs-live {
-  position: sticky;
-  top: 0;
 }
 
 .card.ovs-hint {
@@ -286,7 +176,7 @@
   margin-bottom: var(--space-1);
 }
 
-/* Group labels on the widget pages and in the theme editor ("Live preview", "Parts"): h2 under the page's h1, drawn as the small capitals label (UX-099). */
+/* Group labels in a widget's settings and in the theme editor ("Live preview", "Parts"): h2 under the page's h1, drawn as the small capitals label (UX-099). */
 :is(h2, h3).ovs-cap {
   font-size: var(--fs-sm);
   font-weight: var(--fw-heading);
@@ -318,6 +208,11 @@
 
 .ovs-rows {
   padding: 10px var(--pad) 12px;
+  container: ol-rows / inline-size;
+}
+
+.ovs-rows > .row {
+  flex-wrap: wrap;
 }
 
 .ovs-rowpick {
@@ -343,6 +238,26 @@
   height: 32px;
   font-size: 13px;
   min-width: 0;
+}
+
+/* In a narrow panel a row's label goes under what it shows. */
+@container ol-rows (max-width: 460px) {
+  .ovs-rowpick {
+    grid-template-columns: 18px 26px minmax(0, 1fr) 28px;
+    gap: 6px 8px;
+  }
+
+  .ovs-rowpick > .input {
+    grid-area: 2 / 3;
+  }
+
+  .ovs-rowpick > .btn {
+    grid-area: 1 / 4;
+  }
+
+  .ovs-rowpick.ovs-rowhead {
+    display: none;
+  }
 }
 
 .ovs-grip {

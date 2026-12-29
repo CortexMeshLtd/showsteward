@@ -82,9 +82,10 @@ describe("starting the Core again for a restore", () => {
 });
 
 describe("where the pages start afterwards", () => {
-  it("is Home on the dashboard, and General in a Studio that was restoring; other pages stay", () => {
+  it("is Home on the dashboard, and Backups and moving in a Studio that was restoring; other pages stay", () => {
     expect(pageAfterRestart("dashboard", "showsteward://app/index.html#setup/restore")).toBe("showsteward://app/index.html#dashboard");
-    expect(pageAfterRestart("studio", "showsteward://app/studio.html#general/restore-whole/2")).toBe("showsteward://app/studio.html#general");
+    for (const was of ["#import-export/restore-whole", "#general/restore-whole/2"])
+      expect(pageAfterRestart("studio", `showsteward://app/studio.html${was}`)).toBe("showsteward://app/studio.html#import-export");
     expect(pageAfterRestart("studio", "showsteward://app/studio.html#alerts")).toBe("showsteward://app/studio.html#alerts");
     expect(pageAfterRestart("extra", "showsteward://app/extra-window.html#window01")).toBe("showsteward://app/extra-window.html#window01");
   });

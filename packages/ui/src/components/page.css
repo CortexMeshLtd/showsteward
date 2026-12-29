@@ -1,24 +1,22 @@
 /*
- * The page frame (decision 62): the page box, the page header and crumbs, sections, setting rows that
+ * The page frame (decision 62): the page box, the Back bar, the page header, sections, setting rows that
  * tighten with density, the editor footer, the skip link, the menu in the top layer, dialog widths and
  * 24 px hit areas. All new classes; the web deck uses none of them (it shares this design system, so
  * nothing here changes a class or token the deck uses).
  */
 
-/* ---------- page box: one width for every page (UX-005) ---------- */
+/* ---------- page box (decision 98) ---------- */
 
 /*
- * .page-box caps what it holds at the settings width, left-aligned at the content's padding;
- * .wide for a page with a side column; .full for a canvas or an editor that sets its own widths.
- * The Studio puts it on <main class="content"> (data-page), so each page's own root keeps its place.
+ * The Studio says on <main class="content"> what kind of page it is (data-page), so each page's own root keeps its place:
+ * "settings" caps what it holds at the settings width, left-aligned at the content's padding, and "wide" is for a page with
+ * a side column. A canvas or an editor sets its own widths.
  * Its width is also the container a side column folds by (container "page").
  */
-.page-box > *,
 .content[data-page="settings"] > * {
   max-width: var(--page-w);
 }
 
-.page-box.wide > *,
 .content[data-page="wide"] > * {
   max-width: var(--page-w-wide);
 }
@@ -29,25 +27,172 @@
   position: relative;
 }
 
-/* ---------- page header (UX-032) ---------- */
-.crumbs .crumb-sep {
-  margin: 0 var(--space-1);
-  color: var(--text-3);
+/*
+ * The groups of a page of settings in columns, by the room the page has (decision 98; page-columns.tsx, which marks where
+ * each column begins). Nothing wide goes above them but the page's title: every column starts at the top. One
+ * column is the same as .stack-lg.
+ */
+.page-cols {
+  column-gap: var(--space-7);
 }
 
-.crumbs a {
-  color: var(--text-2);
+.page-cols > * {
+  break-inside: avoid;
+  margin-block: 0 var(--page-gap, var(--space-6));
 }
 
-.crumbs a:hover {
+.page-cols > :last-child {
+  margin-bottom: 0;
+}
+
+@container page (min-width: 1500px) {
+  .page-cols:not(.beside):is([data-groups="2"], [data-groups="3"]) {
+    columns: 2;
+  }
+
+  .content[data-page="settings"] > :has(.page-cols:is([data-groups="2"], [data-groups="3"])),
+  .content[data-page="wide"] > :has(.page-cols:is([data-groups="2"], [data-groups="3"])) {
+    max-width: var(--page-w-2);
+  }
+}
+
+@container page (min-width: 2400px) {
+  .page-cols:not(.beside)[data-groups="3"] {
+    columns: 3;
+  }
+
+  .content[data-page="settings"] > :has(.page-cols[data-groups="3"]),
+  .content[data-page="wide"] > :has(.page-cols[data-groups="3"]) {
+    max-width: var(--page-w-3);
+  }
+}
+
+.page-cols > [data-column-start] {
+  break-before: column;
+}
+
+/*
+ * A page with a side column (decision 98): how wide each is on a smaller page is the page's own. From 1,500 px they are
+ * two columns of the same width. From 2,400 px there are three: whichever of the two holds groups in columns
+ * (PageColumns beside) takes two of them. A list of things to pick from or look up (.page-list) takes two as well.
+ */
+@container page (min-width: 1500px) {
+  .content[data-page] .page-beside {
+    display: grid;
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-7);
+  }
+
+  .content[data-page] > :has(.page-beside) {
+    max-width: var(--page-w-2);
+  }
+}
+
+@container page (min-width: 2400px) {
+  .page-cols.beside:is([data-groups="2"], [data-groups="3"]) {
+    columns: 2;
+  }
+
+  .content[data-page] .page-beside:has(> :is(.page-list, .page-cols:is([data-groups="2"], [data-groups="3"])):first-child) {
+    grid-template-columns: calc((200% - var(--space-7)) / 3) minmax(0, 1fr);
+  }
+
+  .content[data-page] .page-beside:has(> :is(.page-list, .page-cols:is([data-groups="2"], [data-groups="3"])):last-child) {
+    grid-template-columns: minmax(0, 1fr) calc((200% - var(--space-7)) / 3);
+  }
+
+  .content[data-page] > :has(.page-beside > :is(.page-list, .page-cols:is([data-groups="2"], [data-groups="3"]))) {
+    max-width: var(--page-w-3);
+  }
+}
+
+/* Its own room decides which of the list's columns show, not the page's. */
+.page-list {
+  container: page / inline-size;
+  min-width: 0;
+}
+
+/* An editor with its preview beside it: the same two columns, and the buttons at its foot line up with them. */
+@container page (min-width: 1500px) {
+  .content[data-page="full"] .cmd-editor:has(.cmd-ed-body .ed) {
+    --editor-w: var(--page-w-2);
+  }
+
+  .content[data-page="full"] .cmd-ed-body .ed {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-7);
+  }
+}
+
+/* ---------- the Back bar (decision 94): above the page, so it never scrolls away ---------- */
+.back-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-1) var(--space-5);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-1);
+}
+
+.back-bar > .back {
+  flex: none;
+  max-width: 50%;
+}
+
+.back-bar > .back > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.back-bar > .crumbs {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.back-bar ol {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.back-bar .crumb {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* A long name of the streamer's own gives way, never the way back. */
+.back-bar .crumb:last-child {
+  flex: 0 1 auto;
+}
+
+.back-bar .crumb b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text);
-}
-
-nav.crumbs b {
-  color: var(--text-2);
   font-weight: var(--fw-strong);
 }
 
+.back-bar .crumb-sep {
+  color: var(--text-3);
+}
+
+.back-bar .crumb a {
+  color: var(--info);
+  white-space: nowrap;
+}
+
+/* ---------- page header (UX-032) ---------- */
 .page-head {
   align-items: flex-start;
 }
@@ -122,6 +267,12 @@ h2.sec-title {
   margin: var(--space-2) 0;
 }
 
+/* A row after a note about the ones above starts with a line of its own, so the note isn't read as part of it. */
+.card.setting-list > p + .setting,
+.card.setting-list > p + div > .setting:first-child {
+  border-top: 1px solid var(--line);
+}
+
 /* the heading of a dashboard panel or a Studio side panel */
 .panel-title {
   font-size: var(--fs-panel);
@@ -170,6 +321,57 @@ h2.sec-title {
   display: flex;
   flex-direction: column;
   gap: var(--gap);
+}
+
+/* ---------- the line a part of a page is folded to (FoldRow, decision 99) ---------- */
+.fold-row {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.setting > .fold-row {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.fold-row > .grow {
+  min-width: 0;
+}
+
+.fold-row > .grow > b {
+  display: block;
+  font-weight: var(--fw-strong);
+}
+
+.fold-row > .grow > span {
+  color: var(--text-2);
+  font-size: var(--fs-label);
+}
+
+.fold-row > .i {
+  flex: none;
+}
+
+.fold-row > .i:last-child {
+  color: var(--text-3);
+}
+
+.fold-row:hover > .i:last-child {
+  color: var(--text);
+}
+
+/* The rows of an opened part are its own, a step in from the line that opened them. */
+.setting > .setting-more.folded-part {
+  gap: 0;
+  padding-left: var(--space-5);
 }
 
 /* ---------- editor footer (UX-035) ---------- */

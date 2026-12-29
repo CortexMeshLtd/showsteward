@@ -40,7 +40,6 @@ const PUNCTUATION = ["Plus", "-", "=", "[", "]", ";", "'", ",", ".", "/", "\\", 
 const NUMPAD = [...DIGITS.map((d) => `num${d}`), "numdec", "numadd", "numsub", "nummult", "numdiv"];
 /** The media keys of a keyboard, and of headphones, whose buttons and "taken off" arrive as the same keys ("Use the media buttons on my headphones and keyboard"). */
 export const MEDIA_KEYS = { playPause: "MediaPlayPause", next: "MediaNextTrack", previous: "MediaPreviousTrack" } as const;
-const MEDIA = Object.values(MEDIA_KEYS) as string[];
 
 /** Every key a hotkey can end with, besides its modifiers. */
 export const HOTKEY_KEYS: readonly string[] = [...LETTERS, ...DIGITS, ...F_KEYS, ...NAMED, ...PUNCTUATION, ...NUMPAD];
@@ -131,9 +130,6 @@ function canonicalKey(bit: string): string | null {
   };
   return aliases[lower] ?? null;
 }
-
-/** A media key's name ("MediaPlayPause"), which only "Use the media buttons" binds. */
-export const isMediaKey = (keys: string): boolean => MEDIA.includes(keys);
 
 /** How a key is shown in a key cap (S-20): arrows as arrows, the Windows key as "Win". */
 export function keyCapText(part: string): string {

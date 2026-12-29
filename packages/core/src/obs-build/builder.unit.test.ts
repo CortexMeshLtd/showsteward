@@ -73,7 +73,6 @@ async function setup() {
     logger: silentLogger,
     clock: time.clock,
     newId: () => `b${++ids}`,
-    sceneWaitMs: 50,
     overlayLayouts: () => Promise.resolve({ layouts: [{ id: "main", name: "Main" }], defaultLayout: "main" }),
     // Overlay layouts puts its own source on top of the scene (decision 61).
     placeOverlay: async (scene, layout) => {
@@ -91,7 +90,7 @@ async function setup() {
   });
   const scene = (name: string) => fake.scenes.find((s) => s.name === name);
   const input = (name: string) => fake.inputs.find((i) => i.name === name);
-  return { fake, obs, settings, builder, scene, input, overlay };
+  return { time, fake, obs, settings, builder, scene, input, overlay };
 }
 
 describe("building in OBS", () => {
@@ -214,7 +213,7 @@ describe("building in OBS", () => {
   });
 
   it("removes what it made in one step, asks first when it has changed since, and never deletes a source of the streamer's", async () => {
-    const { fake, builder, scene } = await setup();
+    const { time, fake, builder, scene } = await setup();
     const made = await builder.build({
       by: "Claude Desktop",
       scenes: [
@@ -248,13 +247,13 @@ describe("building in OBS", () => {
 
     // On air: refused, whatever the answer.
     fake.switchScene("Ending");
-    await new Promise((r) => setTimeout(r, 10));
+    await time.settle();
     expect(await builder.undoBuild(made.build!, true)).toMatchObject({
       ok: false,
       message: '"Ending" is on air in OBS. Switch OBS to another scene first, then try again.',
     });
     fake.switchScene("Live Scene");
-    await new Promise((r) => setTimeout(r, 10));
+    await time.settle();
 
     expect(await builder.undoBuild(made.build!, true)).toMatchObject({ ok: true });
     expect(fake.inputs.some((i) => i.name === "Black")).toBe(false);

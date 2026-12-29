@@ -63,12 +63,16 @@ export interface FakeEngine {
   pages(of?: "mix" | "alerts" | "music"): number;
   /** The streamer moves a program's slider in Windows. */
   moveSlider(exe: string, ears01: number): void;
-  /** The control socket drops, with the engine still there. `refuse`: and nobody gets back in for this long. */
-  dropControl(refuseMs?: number): void;
+  /** The control socket drops, with the engine still there. `refuse`: and nobody gets back in until `takeControl`. */
+  dropControl(refuse?: boolean): void;
+  /** The next Core that asks may come in again. */
+  takeControl(): void;
   /** Ends as if it was killed. */
   kill(): void;
   /** `say`: the status again (a program opened or closed). */
   tell(): void;
+  /** What is recorded now plays, or what plays is over: with `sampleMs` null neither ends by itself. */
+  sampleOver(): void;
   readonly ended: boolean;
 }
 
@@ -78,8 +82,8 @@ interface Options {
   version?: number;
   /** One from before engines proved themselves: it wants the control key in the address. */
   old?: boolean;
-  /** How long a recording is, and its playing. */
-  sampleMs?: number;
+  /** How long a recording is, and its playing; null: each until `sampleOver`. */
+  sampleMs?: number | null;
   onExit: (code: number) => void;
   onListening?: (engine: FakeEngine) => void;
 }
@@ -101,7 +105,9 @@ export function startFakeEngine({ env, pc, version = MIXER_ENGINE_VERSION, old =
   /** Windows' sliders before it moved them. */
   const before = new Map<string, number>();
   let levels: ReturnType<typeof setInterval> | null = null;
-  const sampling: ReturnType<typeof setTimeout>[] = [];
+  let sampling: ReturnType<typeof setTimeout> | null = null;
+  /** What comes after the recording, or the playing, that goes on now. */
+  let next: (() => void) | null = null;
   /** A recording of the microphone is there to be played again. */
   let kept = false;
 
@@ -122,7 +128,7 @@ export function startFakeEngine({ env, pc, version = MIXER_ENGINE_VERSION, old =
     if (ended) return;
     ended = true;
     if (levels) clearInterval(levels);
-    for (const timer of sampling) clearTimeout(timer);
+    then(null);
     for (const socket of [...cores, ...pages.mix, ...pages.alerts, ...pages.music, ...browsers]) socket.terminate();
     http.closeAllConnections();
     http.close();
@@ -187,9 +193,19 @@ export function startFakeEngine({ env, pc, version = MIXER_ENGINE_VERSION, old =
     loudest.music = 0;
     return { kind: "levels", levels, inputs, talking: false };
   }
+  function then(run: (() => void) | null): void {
+    if (sampling) clearTimeout(sampling);
+    next = run;
+    sampling = run && sampleMs !== null ? setTimeout(sampleOver, sampleMs) : null;
+  }
+  function sampleOver(): void {
+    const run = next;
+    then(null);
+    run?.();
+  }
   /** A recording, and its playing for as long. */
   function onSample(what: Extract<EngineCommand, { kind: "sample" }>["what"]): void {
-    for (const timer of sampling.splice(0)) clearTimeout(timer);
+    then(null);
     const of = what === "mix" ? "mix" : "mic";
     const now = (state: "recording" | "playing" | "done" | "failed"): void => say({ kind: "sample", what: of, state, kept });
     if (what === "stop") return now("done");
@@ -197,12 +213,12 @@ export function startFakeEngine({ env, pc, version = MIXER_ENGINE_VERSION, old =
     const play = (): void => {
       if (what === "mic") kept = true;
       now("playing");
-      sampling.push(setTimeout(() => now("done"), sampleMs));
+      then(() => now("done"));
     };
     if (what === "again") return play();
     if (what === "mic") kept = false;
     now("recording");
-    sampling.push(setTimeout(play, sampleMs));
+    then(play);
   }
   function onCommand(command: EngineCommand): void {
     commands.push(command);
@@ -304,13 +320,14 @@ export function startFakeEngine({ env, pc, version = MIXER_ENGINE_VERSION, old =
       pc.open.set(exe, ears01);
       tell();
     },
-    dropControl(refuseMs = 0) {
-      refusing = refuseMs > 0;
-      if (refusing) setTimeout(() => (refusing = false), refuseMs);
+    dropControl(refuse = false) {
+      refusing = refuse;
       for (const core of cores) core.terminate();
     },
+    takeControl: () => void (refusing = false),
     kill: () => end(1),
     tell,
+    sampleOver,
     get ended() {
       return ended;
     },

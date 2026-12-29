@@ -26,11 +26,6 @@
   color: color-mix(in srgb, #b8ffcf 45%, #000);
 }
 
-/* S-O02: the selected element's name, on its raised row, in the accent's text colour (6:1, not 3.99:1). */
-[data-theme="light"] .ol-item-name[aria-current="true"] {
-  color: var(--accent-fg);
-}
-
 /*
  * On a bg-4 surface (toasts, tooltips, pressed and selected items, hovered menu rows) the light
  * theme's control edge was 2.74:1: here it is 3.3:1. light-contrast.unit.test.ts measures it.
@@ -44,7 +39,6 @@
     .seg > button[aria-checked="true"],
     .chat-placed,
     .chat-slash button.on,
-    .tx-font-opt.active,
     .compact-more[aria-expanded="true"],
     .menu .next-card .btn:not(.ghost),
     .timeline .clip

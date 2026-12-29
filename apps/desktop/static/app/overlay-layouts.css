@@ -1,4 +1,4 @@
-/* ---------- Overlay layouts and overlay preview (S-O02, S-O04, and the dialogs S-O19 to S-O22) ---------- */
+/* ---------- Overlay layouts (S-O02, and the dialogs S-O19 to S-O22) ---------- */
 .ol-main {
   flex: 1;
   min-height: 0;
@@ -27,11 +27,7 @@
   flex-wrap: wrap;
 }
 
-.ol-toolbar.ol-samples {
-  background: var(--bg-2);
-}
-
-/* S-O02 and S-O04 name themselves at the toolbar's start: the page's one h1 (OVL-18). */
+/* S-O02 names itself at the toolbar's start: the page's one h1 (OVL-18). */
 h1.ol-title {
   font-size: var(--fs-section);
   white-space: nowrap;
@@ -61,34 +57,31 @@ h1.ol-title {
   padding: var(--space-6) var(--space-7);
 }
 
-/* The layouts: a tab for each, then the scenes the open one shows on. */
-
+/* The layouts, on one line: a tab for each, then the scenes the open one shows on. */
 .ol-bar {
   border-bottom: 1px solid var(--line);
-  background: var(--bg-2);
   flex: none;
 }
 
-/* One row (UX-021): the tabs scroll sideways; All layouts, New layout and Layout options stay at its end. */
 .ol-tabs {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 14px;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 7px 14px;
 }
 
-/* Room round the tabs for their focus ring, which the scrolling would cut off. */
+/* With more tabs than there is room for they scroll sideways (UX-021). */
 .ol-tablist {
   position: relative;
   display: flex;
-  align-items: stretch;
-  gap: 6px;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
-  margin: -3px 0;
-  padding: 3px;
+  max-width: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
   overflow-x: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 
 /* More tabs to the right: the row fades out there. */
@@ -98,61 +91,42 @@ h1.ol-title {
 
 .ol-tab {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
+  align-items: center;
+  gap: 7px;
   flex: none;
-  max-width: 300px;
-  min-width: 0;
-  padding: 6px 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r);
-  background: var(--bg-1);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
+  max-width: 220px;
+  height: calc(var(--ctl-sm) - 2px);
+  padding: 0 12px;
+  border: 0;
+  border-right: 1px solid var(--line-strong);
+  background: none;
+  color: var(--text-2);
+  font: var(--fw-strong) var(--fs-label) var(--font);
   cursor: pointer;
+}
+
+.ol-tab:last-child {
+  border-right: 0;
 }
 
 .ol-tab:hover {
   background: var(--bg-3);
+  color: var(--text);
 }
 
 .ol-tab.on {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  background: var(--bg-4);
+  color: var(--text);
   box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .ol-tab:focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.ol-tab > b {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  max-width: 100%;
-  font-size: 13.5px;
+  outline-offset: -3px;
 }
 
 .ol-tab .dot {
   flex: none;
-}
-
-.ol-tab-words {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11.5px;
-  color: var(--text-2);
-}
-
-.ol-tabs .ol-tabs-btn,
-.ol-tabs .cmd-menu-wrap {
-  align-self: center;
 }
 
 .ol-tabs > :is(.ol-tabs-btn, .cmd-menu-wrap) {
@@ -180,14 +154,11 @@ h1.ol-title {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  min-height: 44px;
-  padding: 7px 14px;
-  border-top: 1px solid var(--line);
-  font-size: 12.5px;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
-/* S-O02's In OBS line (decision record 61): the open layout's source, where it is, and its address. */
+/* S-O02's In OBS line (decision record 61), while something there needs putting right. */
 .ol-in-obs {
   display: flex;
   align-items: center;
@@ -201,23 +172,6 @@ h1.ol-title {
 .ol-srcname {
   font-weight: 600;
   overflow-wrap: anywhere;
-}
-
-/* A long address is cut at its start, so the layout's number at the end stays in sight. */
-.ol-addr {
-  max-width: 100%;
-  overflow: hidden;
-  padding: 3px 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  background: var(--bg-1);
-  font-family: var(--mono);
-  font-size: 12px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  direction: rtl;
-  text-align: left;
-  user-select: all;
 }
 
 /* S-O22 "After Not now": the line at the top of Overlay layouts. */
@@ -241,32 +195,39 @@ h1.ol-title {
   color: var(--good);
 }
 
+/* In a very short window the page scrolls to it instead of squeezing it away. */
 .ol-panel {
   flex: 1;
-  min-height: 0;
+  min-height: 240px;
   display: flex;
 }
 
+/* Decisions 93 and 97: the canvas, and beside it the settings of the one that is picked, or the list, in turn. */
 .ol-cols {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr) 280px;
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 36cqw, 350px);
 }
 
-.ol-cols > aside {
-  background: var(--bg-2);
+.ol-side {
+  border-left: 1px solid var(--line);
   overflow: auto;
+  scrollbar-width: thin;
 }
 
-.ol-list-col {
-  border-right: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
+.ol-side[data-open] > .ol-list-col,
+.ol-side:not([data-open]) > .ol-props {
+  display: none;
 }
 
 .ol-list-head {
-  padding: 12px 14px 6px;
+  padding: 12px 14px 4px;
+}
+
+.ol-list-head > h2 {
+  font-size: var(--fs-h3);
 }
 
 /* S-O02's element list (UX-072): 36 px rows like the sidebar's, one Tab stop, a Find box over a long list. */
@@ -371,10 +332,6 @@ h1.ol-title {
   cursor: default;
 }
 
-.ol-copy {
-  flex: none;
-}
-
 .ol-foot-words {
   min-width: 260px;
 }
@@ -384,15 +341,166 @@ h1.ol-title {
 }
 
 .ol-props {
-  border-left: 1px solid var(--line);
-  padding: var(--pad);
+  padding: 14px;
   display: flex;
   flex-direction: column;
+  gap: 12px;
+}
+
+.ol-all {
+  margin: -6px 0 -6px -8px;
+}
+
+.ol-wname {
+  margin: 0;
+  scroll-margin-top: 14px;
+  font-size: var(--fs-h3);
+}
+
+.ol-wname:focus {
+  outline: none;
+}
+
+.ol-wname:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* A widget's settings, in the panel: its cards lie flat, a line between one and the next. */
+.ol-props > .card.ovs-settings,
+.ol-props .wl-settings > .card,
+.ol-props .wl-settings > .col > .card {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.ol-props .wl-settings,
+.ol-props .wl-settings > .col {
   gap: 14px;
 }
 
-.ol-props h3 {
-  margin: 0;
+.ol-props .wl-settings > .card + .card,
+.ol-props .wl-settings > .col > .card + .card,
+.ol-props .wl-settings > .card + .col,
+.ol-props .wl-settings > .col + .card {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+/* A row's control goes under its words sooner than either is squeezed. */
+.ol-props .setting,
+.ol-props .setting > .setting-main {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.ol-props .setting {
+  padding: 9px 0;
+}
+
+.ol-props :is(.setting, .setting-main) > .grow {
+  flex: 1 1 140px;
+}
+
+.ol-props :is(.setting, .setting-main) > :not(.grow, .switch) {
+  max-width: 100%;
+}
+
+/* With a number between the words and the switch, the switch stays beside the words and the number goes under. */
+.ol-props .setting:has(> .num-in):has(> .switch) > .grow {
+  flex-basis: calc(100% - 60px);
+}
+
+.ol-props .setting:has(> .num-in):has(> .switch) > .switch {
+  order: 1;
+}
+
+.ol-props .setting:has(> .num-in):has(> .switch) > :not(.grow, .switch) {
+  order: 2;
+}
+
+.ol-props .ovs-slider {
+  width: 160px;
+}
+
+.ol-props .input:is(.ovs-text-in, .ovs-area) {
+  flex: 1 1 100%;
+  width: 100%;
+}
+
+.ol-props .seg {
+  flex-wrap: wrap;
+  height: auto;
+}
+
+.ol-props :is(.ovs-kind-grid, .ovs-src-pick) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ol-props .banner {
+  flex-wrap: wrap;
+}
+
+/* "Place and size", folded away. */
+.ol-placing {
+  border-block: 1px solid var(--line);
+}
+
+.ol-fold {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--fw-heading);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ol-fold:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.ol-fold-body {
+  gap: 14px;
+  padding-bottom: 14px;
+}
+
+.ol-fold-body[hidden] {
+  display: none;
+}
+
+.ol-props-foot {
+  gap: 10px;
+}
+
+.ol-missing {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+/* "Look closer": the widget's live preview, as big as the window lets it be. */
+dialog.dialog.ovs-closer {
+  width: min(1100px, 92vw);
+  max-width: none;
+}
+
+.ovs-closer .ovs-live > :is(.stage, .ovs-sounds-stage) {
+  width: min(100%, max(320px, calc((100vh - 270px) * 1.7778)));
+  margin-inline: auto;
 }
 
 .ol-field-label {
@@ -401,10 +509,32 @@ h1.ol-title {
   color: var(--text-2);
 }
 
+/* The selected element's place and size, two to a line. */
+.ol-place {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.ol-place > label {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+
 .ol-num {
-  width: 76px;
-  text-align: right;
+  width: 100%;
+  height: 30px;
+  margin-top: 3px;
   font-variant-numeric: tabular-nums;
+}
+
+/* A button is one line high, which cuts the tails off its letters where long words are cut short. */
+.ol-props .btn .truncate {
+  line-height: 1.5;
+}
+
+.ol-props .row > .btn {
+  max-width: 100%;
 }
 
 /* The anchor squares: 24 px targets (UX-102, OVL-18). */
@@ -438,247 +568,266 @@ h1.ol-title {
   padding: 4px 0;
 }
 
-.ol-canvas-wrap,
-.op-canvas-wrap {
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  justify-content: center;
-  background: var(--bg-0);
-  min-width: 0;
-  overflow: auto;
-}
-
-.op-canvas-wrap {
-  flex: 1;
-  min-height: 0;
-  padding: 20px 60px;
-  container-type: size;
-}
-
-/* The whole canvas fits the space left, as wide as it can be without pushing the line below out of sight. */
-.ol-canvas-wrap {
-  min-height: 0;
-  container-type: size;
-}
-
-.ol-canvas-wrap > .ol-stage,
-.ol-canvas-wrap > .ol-foot {
-  width: min(100%, calc((100cqh - 60px) * var(--op-ratio, 1.7778)));
-  align-self: center;
-}
-
-.op-canvas-wrap > .op-stage {
-  width: min(100%, calc((100cqh - 40px) * var(--op-ratio, 1.7778)));
-  align-self: center;
-}
-
-.op-canvas-wrap > .op-foot {
-  width: min(100%, calc((100cqh - 40px) * var(--op-ratio, 1.7778)));
-  align-self: center;
-}
-
-.op-send {
-  margin-left: auto;
-}
-
 /*
- * UX-003 (decision 62): the layout editor follows its own size. From 1,400 px wide, three columns. From 1,000 to
- * 1,400 px in a landscape window the list and the selected element share one 300 px column on the right, list
- * above, each scrolling on its own, so the canvas gets the rest. Under 1,000 px, or in a portrait window, the canvas
- * takes the whole width on top, with the list and the selected element side by side under it. The Studio sidebar
- * stays at every size (decision 41). The editor's own box is the container, so the sidebar is left out.
+ * UX-003 (decisions 62 and 98): the layout editor follows its own size. The canvas has the room beside the column; from
+ * 1,700 px the settings and the list have a column each; under 760 px, or in a portrait window, the canvas takes the whole
+ * width with both under it, and they scroll together. The editor's own box is the container, so the sidebar is left out.
  */
 .ol-main {
   container: ol-ed / size;
 }
 
-@container ol-ed (min-width: 1000px) and (max-width: 1399.98px) and (orientation: landscape) {
-  .ol-cols {
-    grid-template-columns: minmax(0, 1fr) 300px;
-    grid-template-rows: 42% minmax(0, 1fr);
-  }
-
-  .ol-cols > .ol-canvas-wrap {
-    grid-column: 1;
-    grid-row: 1 / -1;
-    padding-block: var(--space-3);
-  }
-
-  /* The line under the canvas is one line here, so the canvas keeps less room for it. */
-  .ol-cols > .ol-canvas-wrap > .ol-stage,
-  .ol-cols > .ol-canvas-wrap > .ol-foot {
-    width: min(100%, calc((100cqh - 50px) * var(--op-ratio, 1.7778)));
-  }
-
-  .ol-cols > .ol-list-col {
-    grid-column: 2;
-    grid-row: 1;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-    border-left: 1px solid var(--line);
-  }
-
-  .ol-cols > .ol-props {
-    grid-column: 2;
-    grid-row: 2;
-  }
+/* The whole canvas fits the space left, as wide as it can be without pushing the lines under it out of sight. */
+.ol-canvas-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px 16px;
+  overflow: auto;
+  container-type: size;
 }
 
-@container ol-ed (max-width: 999.98px) or (orientation: portrait) {
-  /* In a short window the list and the settings keep 240 px and the page scrolls to them. */
+.ol-canvas-wrap > * {
+  width: min(100%, max(320px, calc((100cqh - 112px) * var(--op-ratio, 1.7778))));
+}
+
+.ol-canvas-wrap > .ol-caption {
+  margin-bottom: calc(-1 * var(--space-2));
+}
+
+.ol-canvas-bar {
+  flex-wrap: wrap;
+}
+
+/* As wide as the theme's name: "My Marquee (on stream)" is read whole, and a longer one on a narrow window is in the tooltip. */
+.ol-seen {
+  min-width: 0;
+}
+
+.ol-seen > .select {
+  width: auto;
+  min-width: 190px;
+  max-width: min(420px, 100%);
+  height: 30px;
+}
+
+@container ol-ed (max-width: 760px) or (orientation: portrait) {
   .ol-cols {
-    grid-template-columns: minmax(0, 300px) minmax(260px, 1fr);
-    grid-template-rows: auto minmax(240px, 1fr);
+    grid-template: max-content max-content / minmax(0, 1fr);
+    align-content: start;
+    overflow: auto;
   }
 
-  .ol-cols > .ol-canvas-wrap {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    justify-content: flex-start;
-    border-bottom: 1px solid var(--line);
+  .ol-canvas-wrap {
+    overflow: visible;
     container-type: inline-size;
   }
 
-  /* The whole width, and no taller than most of the editor when the canvas is portrait. */
-  .ol-cols > .ol-canvas-wrap > .ol-stage {
-    width: min(100%, calc(70cqh * var(--op-ratio, 1.7778)));
+  /* No taller than most of the editor when the canvas is portrait. */
+  .ol-canvas-wrap > * {
+    width: min(100%, max(320px, calc(70cqh * var(--op-ratio, 1.7778))));
   }
 
-  .ol-cols > .ol-canvas-wrap > .ol-foot {
-    width: 100%;
-  }
-
-  .ol-cols > .ol-list-col {
-    grid-column: 1;
-    grid-row: 2;
-  }
-
-  .ol-cols > .ol-props {
-    grid-column: 2;
-    grid-row: 2;
+  .ol-side {
+    border-top: 1px solid var(--line);
     border-left: 0;
-  }
-
-  /* UX-137: the preview starts under its controls, as wide as the page. */
-  .op-canvas-wrap {
-    justify-content: flex-start;
-    padding: var(--space-5);
+    overflow: visible;
   }
 }
 
-/* Undo and Redo keep their names, for screen readers and in their tooltips. */
-@container ol-ed (max-width: 999.98px) {
-  .ol-toolbar .ol-tb-word {
+/* With room for both, the settings and the list are beside each other: under the canvas, or in a wide window. */
+@container ol-ed (min-width: 1700px) or ((min-width: 600px) and ((max-width: 760px) or (orientation: portrait))) {
+  .ol-side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 260px;
+  }
+
+  .ol-side > :is(.ol-props, .ol-list-col) {
+    min-width: 0;
+  }
+
+  .ol-side:not([data-open]) > .ol-props {
+    display: flex;
+  }
+
+  .ol-side[data-open] > .ol-list-col {
+    display: block;
+  }
+
+  .ol-side > .ol-list-col {
+    border-left: 1px solid var(--line);
+  }
+
+  .ol-all,
+  .ol-list-hint {
     display: none;
   }
 }
 
-.ol-stage,
-.op-stage {
-  width: 100%;
+@container ol-ed (min-width: 1700px) and (orientation: landscape) {
+  .ol-cols {
+    grid-template-columns: minmax(0, 1fr) 660px;
+  }
+
+  .ol-side {
+    grid-template-columns: minmax(0, 1fr) 280px;
+    overflow: hidden;
+  }
+
+  .ol-side > :is(.ol-props, .ol-list-col) {
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+}
+
+.stage.ol-stage {
   flex: none;
+  color: #fff;
+  background: #41607f url("scene.svg") center / cover;
+  touch-action: none;
+  isolation: isolate;
+}
+
+/* The overlay itself, under the boxes (still-overlay.tsx). */
+.ol-still {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* An element's box (decision 93). It draws nothing over the element: only an outline and a name, under the mouse or while selected. */
+.ol-ph {
+  position: absolute;
+  border-radius: 4px;
+  cursor: grab;
+  user-select: none;
   touch-action: none;
 }
 
-.ol-stage .ph.ol-ph {
-  cursor: move;
-  user-select: none;
-  overflow: visible;
+.ol-ph:hover {
+  outline: 1.5px solid #fff;
 }
 
-/* UX-071: an element that fills the whole canvas draws no box or label over the others, only an outline while selected. */
-.ol-stage .ph.ol-ph.ol-whole {
-  background: none;
-  border-color: transparent;
+.ol-ph.sel {
+  outline: 2px solid var(--accent);
+}
+
+.ol-ph:focus-visible {
+  outline: 2px solid var(--focus, var(--accent));
+}
+
+/* UX-071: one that fills the whole canvas is picked in the list, so the mouse goes through to the others. */
+.ol-ph.ol-whole:not(.sel) {
   pointer-events: none;
 }
 
-.ol-stage .ph.ol-ph.ol-whole.sel {
-  border: 2px solid var(--accent);
-  pointer-events: auto;
+.ol-ph.ol-whole {
+  outline-offset: -2px;
 }
 
-.ol-stage .ph.ol-ph.ol-locked {
+.ol-ph.ol-locked {
   cursor: default;
 }
 
-.ol-stage .ph.ol-ph:focus-visible {
-  outline: 2px solid var(--focus, var(--accent));
-  outline-offset: 2px;
+/* Being moved or sized: the element itself isn't drawn, as this is where it goes. */
+.ol-ph.moving {
+  outline: 2px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  cursor: grabbing;
 }
 
-/* UX-071: each label in its box's top left corner on a dark chip; where they would meet, layout-format.ts's canvasLabels cuts or hides the one behind. */
-.ol-ph-label {
+.ol-name {
   position: absolute;
-  left: 2px;
-  top: 2px;
-  display: flex;
+  bottom: 100%;
+  left: -1px;
+  z-index: 2;
+  display: none;
   align-items: center;
   gap: var(--space-1);
-  max-width: calc(100% - 4px);
-  height: 16px;
-  padding: 0 var(--space-1);
-  border-radius: var(--r-xs);
-  background: rgb(12 11 18 / 0.78);
+  max-width: 220px;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 4px 4px 0 0;
+  background: rgb(10 8 14 / 0.85);
   color: #fff;
-  font-size: var(--fs-xs);
-  line-height: 16px;
+  font-size: 11.5px;
+  font-weight: 650;
   white-space: nowrap;
-  overflow: hidden;
   pointer-events: none;
 }
 
-.ol-ph-label.is-off {
-  visibility: hidden;
+.ol-ph:is(:hover, .sel) > .ol-name {
+  display: flex;
 }
 
-.ol-ph-label > .t {
+.ol-ph.sel > .ol-name {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.ol-name.below {
+  top: 100%;
+  bottom: auto;
+  border-radius: 0 0 4px 4px;
+}
+
+.ol-name.inside {
+  top: 0;
+  bottom: auto;
+  left: 0;
+  border-radius: 4px 0;
+}
+
+.ol-name.end {
+  right: -1px;
+  left: auto;
+}
+
+.ol-name > .t {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.ol-ph-label > .i {
+.ol-name > .i {
   flex: none;
-}
-
-/* "+ 4 that fill the whole canvas": opens a menu to pick one of them. */
-.ol-fills {
-  position: absolute;
-  top: var(--space-2);
-  right: var(--space-2);
-  z-index: 2;
-}
-
-.ol-fills-btn {
-  height: 20px;
-  padding: 0 var(--space-2);
-  border: 0;
-  border-radius: var(--r-pill);
-  background: rgb(0 0 0 / 0.55);
-  color: rgb(255 255 255 / 0.85);
-  font: inherit;
-  font-size: var(--fs-xs);
-  cursor: pointer;
-}
-
-.ol-fills-btn:hover {
-  background: rgb(0 0 0 / 0.75);
-  color: #fff;
 }
 
 .ol-handle {
   position: absolute;
-  right: -5px;
-  bottom: -5px;
-  width: 10px;
-  height: 10px;
+  right: -6px;
+  bottom: -6px;
+  z-index: 3;
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--accent);
+  border-radius: 3px;
   background: #fff;
-  border: 1.5px solid var(--accent);
-  border-radius: 2px;
   cursor: nwse-resize;
+}
+
+/* On the canvas's own corner, so it can be reached. */
+.ol-whole > .ol-handle {
+  right: 0;
+  bottom: 0;
+}
+
+/* Where there is nothing of an element to see: an image with no picture picked. */
+.ol-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgb(10 8 14 / 0.6);
+  color: #fff;
+  font-size: var(--fs-xs);
+  text-align: center;
 }
 
 .ol-safe {
@@ -688,7 +837,6 @@ h1.ol-title {
   pointer-events: none;
 }
 
-/* Inside the dashed box's corner, so it never sits on an element's label above the line (UX-071). */
 .ol-safe > span {
   position: absolute;
   left: 4px;
@@ -698,14 +846,11 @@ h1.ol-title {
   color: var(--info);
 }
 
-.ol-safe > span.is-off {
-  visibility: hidden;
-}
-
 .ol-guide-v,
 .ol-guide-h {
   position: absolute;
-  background: var(--accent);
+  /* The game under them is as dark in a light window. */
+  background: #6fd8ee;
   pointer-events: none;
   z-index: 2;
 }
@@ -713,13 +858,13 @@ h1.ol-title {
 .ol-guide-v {
   top: 0;
   bottom: 0;
-  width: 1px;
+  width: 1.5px;
 }
 
 .ol-guide-h {
   left: 0;
   right: 0;
-  height: 1px;
+  height: 1.5px;
 }
 
 .ol-tip {
@@ -727,17 +872,8 @@ h1.ol-title {
   z-index: 3;
 }
 
-.ol-good {
-  color: var(--good);
-}
-
-.ol-foot,
-.op-foot {
+.ol-foot {
   flex-wrap: wrap;
-}
-
-.op-stage.solid {
-  background: #0e0d12;
 }
 
 .op-player {
@@ -757,23 +893,9 @@ h1.ol-title {
   text-align: center;
 }
 
-.select.op-layout {
-  width: 225px;
-  margin-left: 8px;
-}
-
-/* Decision 37: the streamer's own themes, beside the four. */
-.select.op-own {
-  width: 180px;
-}
-
 /* S-O19 to S-O22: the scenes or layouts to tick, and the table of old views. */
 .ol-ticks {
   overflow: auto;
-}
-
-.ol-ticks.is-short {
-  max-height: 236px;
 }
 
 .ol-ticks.is-tall {
@@ -932,4 +1054,4 @@ dialog.dialog.wide.ol-swap {
   gap: 10px;
   padding: 6px 0;
 }
-/* ---------- end of Overlay layouts and overlay preview ---------- */
+/* ---------- end of Overlay layouts ---------- */

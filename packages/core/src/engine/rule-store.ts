@@ -40,10 +40,12 @@ export function upgradeRulesV1(data: unknown): unknown {
 
 /**
  * The `rules` area's version. 3: reward animations play on the Full-screen effects lane (O-06:
- * "Reward effects share the same track as command animations"). Rule files keep their own
+ * "Reward effects share the same track as command animations"). 4: an alert's theme says what it plays (decision 92). The
+ * rules themselves are moved with the themes (../theme-alerts), so nothing is changed here: the number only keeps a version
+ * from before from reading them as its own, where such an alert would show nothing. Rule files keep their own
  * version (RULES_SCHEMA_VERSION), which this change does not touch.
  */
-export const RULES_AREA_VERSION = 3;
+export const RULES_AREA_VERSION = 4;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -92,6 +94,7 @@ export const rulesArea = defineArea<RulesSettings>({
   migrations: [
     { from: 1, migrate: upgradeRulesV1 },
     { from: 2, migrate: rewardAnimationsToEffects },
+    { from: 3, migrate: (data) => data },
   ],
   // Decision record 63: a program chosen on this PC never travels in a set-up file or a support bundle, and one
   // in a set-up file is not taken in (S-17-run: the step arrives with no program chosen, and needs a look).

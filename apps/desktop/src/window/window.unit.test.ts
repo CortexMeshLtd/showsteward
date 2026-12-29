@@ -104,18 +104,17 @@ describe("window policy", () => {
     expect(CONTENT_SECURITY_POLICY).toContain("connect-src 'self'");
   });
 
-  it("gives the app's own pages the names of the computer's fonts and the microphone (sound only), and no other permission", () => {
-    expect(allowsPermission("local-fonts", "showsteward://app")).toBe(true);
+  it("gives the app's own pages the microphone (sound only) and the choice of a speaker, and no other permission", () => {
     expect(allowsPermission("media", "showsteward://app/studio.html#read-aloud/make", ["audio"])).toBe(true);
     expect(allowsPermission("media", "showsteward://app", ["audio", "video"])).toBe(false);
     expect(allowsPermission("media", "showsteward://app", ["video"])).toBe(false);
     expect(allowsPermission("media", "https://example.com", ["audio"])).toBe(false);
-    expect(allowsPermission("local-fonts", "showsteward://app/studio.html#animations")).toBe(true);
     expect(allowsPermission("speaker-selection", "showsteward://app")).toBe(true);
     for (const [permission, origin] of [
-      ["local-fonts", "https://example.com"],
-      ["local-fonts", "showsteward://other"],
-      ["local-fonts", ""],
+      ["speaker-selection", "https://example.com"],
+      ["speaker-selection", "showsteward://other"],
+      ["speaker-selection", ""],
+      ["local-fonts", "showsteward://app"],
       ["media", "showsteward://app"],
       ["clipboard-read", "showsteward://app"],
       ["notifications", "showsteward://app"],

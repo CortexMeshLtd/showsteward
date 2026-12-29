@@ -3,15 +3,17 @@
  * and the signed-in state, where Sign out and Change server are.
  *
  * Which step shows follows what the Core says (`plex.state`), so approving in the browser moves it on by
- * itself, and a window closed half way opens where it was left. Only "Change server" and Back are kept here.
+ * itself, and a window closed half way opens where it was left. Only "Change server" is kept here. Its way out is the
+ * page's Back bar.
  */
 import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { MUSIC_LABEL_WORDS, MUSIC_LABELS, type MusicLabel, type PlexState } from "@showsteward/protocol";
-import { Banner, Button, buttonClass, Icon, Progress, useConfirm, useToaster, spell } from "@showsteward/ui";
+import { Banner, Button, Crumbs, Icon, Progress, useConfirm, useToaster, spell } from "@showsteward/ui";
 import type { ConnectionState } from "../../../bridge/api.js";
 import { copyText } from "../../app-pages/app-pages-data.js";
 import { useBridge } from "../../bridge.js";
 import { useNow } from "../../connections/use-now.js";
+import { musicCrumbs } from "../page-parts.js";
 import { Artwork } from "../shared.js";
 import { useAboutLabels } from "./about-labels.js";
 import { ConnectionChip } from "./plex-page.js";
@@ -32,16 +34,18 @@ import { NoLibraries, NoServers, openPlex, PlexCode, plexStep, useFindServers, u
 import { go, MUSIC_ROUTES, NotYet } from "./setup-ui.js";
 import { usePlex, type Plex } from "./use-plex.js";
 
+const TRAIL = musicCrumbs(["Sources", MUSIC_ROUTES.sources], ["Plex", MUSIC_ROUTES.plex], "Connect Plex");
 const STEPS: readonly PlexStep[] = ["start", "approve", "server", "libraries"];
 
 export function ConnectPlex({ connection }: { connection: ConnectionState | null }): ReactElement {
   const plex = usePlex(connection);
   const state = plex.live.value;
-  // Asked for here: Back, and Change server on the last page. The Core's own step otherwise.
+  // Asked for here: Change server, and the libraries of the one picked. The Core's own step otherwise.
   const [asked, setAsked] = useState<"server" | "libraries" | null>(null);
   if (!state)
     return (
       <div className="wizard music-wizard">
+        <Crumbs trail={TRAIL} />
         <div className="wizard-main">
           <div className="wizard-card">
             <h1 tabIndex={-1}>Connect Plex</h1>
@@ -74,7 +78,7 @@ interface StepProps {
 }
 
 /** The wizard's frame: a card that says which step it is when it opens, and the foot with the steps. */
-function Frame({ step, centre, foot, children }: { step: PlexStep; centre?: boolean; foot: ReactNode; children: ReactNode }): ReactElement {
+function Frame({ step, centre, foot, children }: { step: PlexStep; centre?: boolean; foot?: ReactNode; children: ReactNode }): ReactElement {
   const card = useRef<HTMLDivElement>(null);
   const at = STEPS.indexOf(step);
   useEffect(() => {
@@ -82,6 +86,7 @@ function Frame({ step, centre, foot, children }: { step: PlexStep; centre?: bool
   }, []);
   return (
     <div className="wizard music-wizard" data-step={step}>
+      <Crumbs trail={TRAIL} />
       <div className="wizard-main">
         <div className={centre ? "wizard-card center" : "wizard-card"} ref={card}>
           {children}
@@ -106,18 +111,7 @@ function Start({ plex, state }: StepProps): ReactElement {
   const { account } = state;
   const again = account.status === "needs-sign-in" ? account : null;
   return (
-    <Frame
-      step="start"
-      centre
-      foot={
-        <>
-          <span className="spacer" />
-          <a className={buttonClass({ variant: "ghost" })} href={MUSIC_ROUTES.sources}>
-            Not now
-          </a>
-        </>
-      }
-    >
+    <Frame step="start" centre>
       <Artwork of="plex" tone="a3" size={72} icon="disc" />
       <h1 tabIndex={-1}>Connect Plex</h1>
       <p className="lead">
@@ -156,7 +150,7 @@ function Approve({ plex, account }: StepProps & { account: Extract<PlexState["ac
         <>
           <span className="spacer" />
           <Button
-            label="Cancel"
+            label="Stop signing in"
             variant="ghost"
             disabled={!plex.live.connected}
             busy={plex.busy === "cancel"}
@@ -245,13 +239,7 @@ function PickServer({ plex, state, ask }: StepProps): ReactElement {
       foot={
         <>
           <span className="spacer" />
-          {state.server ? (
-            <Button label="Back" variant="ghost" onClick={() => ask(null)} />
-          ) : (
-            <a className={buttonClass({ variant: "ghost" })} href={MUSIC_ROUTES.sources}>
-              Not now
-            </a>
-          )}
+          {state.server && <Button label={`Keep ${state.server.name}`} asWritten variant="ghost" onClick={() => ask(null)} />}
           {pick && <Button label={`Use ${pick.name}`} asWritten variant="primary" disabled={!connected} busy={plex.busy === "use"} onClick={() => use(pick)} />}
         </>
       }
@@ -329,7 +317,7 @@ function PickLibraries({ plex, state, ask }: StepProps): ReactElement {
       foot={
         <>
           <span className="spacer" />
-          <Button label="Back" variant="ghost" onClick={() => ask("server")} />
+          <Button label="Choose another server" variant="ghost" onClick={() => ask("server")} />
           <Button
             label={chosen.length === 0 ? "Add libraries" : `Add ${countWords(chosen.length, "library", "libraries")}`}
             variant="primary"
@@ -437,7 +425,6 @@ function Connected({ plex, state, server, ask }: StepProps & { server: PlexInUse
       </div>
       <div className="row wrap">
         <Button label="Open Plex libraries" variant="primary" onClick={() => go(MUSIC_ROUTES.plex)} />
-        <Button label="Back to Sources" variant="ghost" onClick={() => go(MUSIC_ROUTES.sources)} />
       </div>
       {signOutDialog}
     </Frame>

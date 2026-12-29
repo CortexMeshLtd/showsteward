@@ -292,7 +292,7 @@ export function importedText(done: Omit<ProfileImportResult, "profile"> & { prof
   const skipped =
     done.skipped > 0 ? `${parts.length > 0 ? "; " : ""}${done.skipped} that can't be brought to this PC ${done.skipped === 1 ? "was" : "were"} left out` : "";
   const line = parts.length > 0 || skipped ? `${parts.join(", ")}${skipped}.` : "";
-  const lead = done.profile ? "Switch to it in General, Profiles, when you want to use it." : "";
+  const lead = done.profile ? "Switch to it in Backups and moving, Profiles, when you want to use it." : "";
   return [lead, line ? `${line.charAt(0).toUpperCase()}${line.slice(1)}` : "", refused].filter((s) => s !== "").join(" ");
 }
 
@@ -374,7 +374,7 @@ const OBS_RETRY_FIXES: ReadonlySet<string> = new Set(["server-off", "not-reachab
  *   a donation service  donationFix, from `more.donations`; any other trouble opens its page
  *   Plex    plexFix, from `more.plex`
  *   remote controls     a listener that could not start: the Decks page
- *   widget HTML         a widget or an alert that went back to the built-in HTML (O-34, S-O71): its place in the theme editor, from
+ *   widget HTML         a widget or an alert that went back to the built-in HTML (O-34, S-O71): its place in its theme, from
  *                       `more.looks` and `more.alertLooks`
  */
 export function healthFix(

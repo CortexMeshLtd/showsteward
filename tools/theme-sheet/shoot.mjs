@@ -5,6 +5,8 @@
 //   node tools/theme-sheet/shoot.mjs <folder> --layout [--themes a,b] [--root <other checkout>]
 // The same, of eight widgets at once as on a usual stream, and how much of the picture each of them covers.
 // A theme: its id, "neon+" with another accent and font, "own-neon" a copy of it as the streamer's own, "own" one from scratch.
+//   node tools/theme-sheet/shoot.mjs <folder> --base [--themes a,b] [--only wipe,clap] [--root <other checkout>] [--at 0.05]
+// The base animations (celebrations, reactions, text and transitions), each coming in, half way and going out.
 //   node tools/theme-sheet/shoot.mjs --compare <before> <after> <where the differences go>
 /* global window, Image, OffscreenCanvas, btoa */
 import { createServer } from "node:http";
@@ -39,6 +41,7 @@ async function shoot(out) {
   const at = option("at");
   const wantedThemes = list(option("themes"));
   const layout = flag("layout");
+  const base = flag("base");
   const bundle = path.join(here, "../../node_modules/.cache/theme-sheet", String(process.pid));
   await build({
     configFile: false,
@@ -93,6 +96,12 @@ async function shoot(out) {
     const open = async () => {
       const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
       page.on("pageerror", (error) => process.stderr.write(`page: ${error.message}\n`));
+      // Twitch's emotes, from here: nothing is asked of anybody else.
+      await page.route(/static-cdn\.jtvnw\.net|\/chat-pictures\/e\./, async (route) =>
+        /gone/.test(route.request().url())
+          ? route.fulfill({ status: 404 })
+          : route.fulfill({ status: 200, contentType: "image/png", body: await readFile(path.join(here, "sheet.png")) }),
+      );
       await page.clock.setFixedTime(Date.UTC(2026, 11, 27, 19));
       await page.goto(`http://127.0.0.1:${port}/`);
       await page.waitForFunction("window.sheet");
@@ -115,7 +124,16 @@ async function shoot(out) {
       return;
     }
     const jobs = [];
-    for (const theme of themes) {
+    if (base) {
+      for (const theme of wantedThemes ?? ["marquee"]) {
+        await mkdir(path.join(out, theme), { recursive: true });
+        const all = await first.evaluate(() => window.sheet.base);
+        const moments = at === null ? ["in", "mid", "out"] : [Number(at)];
+        for (const id of all.filter((id) => !only || only.includes(id)))
+          jobs.push(...moments.map((moment) => ({ theme, how: "base", id: `${id}--${moment}`, animation: id, moment, width: 1920, height: 1080 })));
+      }
+    }
+    for (const theme of base ? [] : themes) {
       await mkdir(path.join(out, theme), { recursive: true });
       const [scenes, alerts] = await first.evaluate((set) => [window.sheet.scenes, window.sheet.alerts(set)], theme);
       const wanted = ({ id }) => !only || only.some((o) => id === o || id.startsWith(`${o}--`));
@@ -127,10 +145,14 @@ async function shoot(out) {
       for (let job = jobs.shift(); job; job = jobs.shift()) {
         const { theme, how, id, width, height } = job;
         await page.setViewportSize({ width, height });
-        const errors = await page.evaluate(
-          ([how, theme, id, at]) => (how === "alert" ? window.sheet.alert(theme, id, at === null ? undefined : Number(at)) : window.sheet.widget(theme, id)),
-          [how, theme, id, at],
-        );
+        const errors =
+          how === "base"
+            ? await page.evaluate(([theme, id, moment]) => window.sheet.animation(theme, id, moment), [theme, job.animation, job.moment])
+            : await page.evaluate(
+                ([how, theme, id, at]) =>
+                  how === "alert" ? window.sheet.alert(theme, id, at === null ? undefined : Number(at)) : window.sheet.widget(theme, id),
+                [how, theme, id, at],
+              );
         if (errors.length > 0) process.stderr.write(`${theme} ${id}: ${errors.join("; ")}\n`);
         await page.screenshot({ path: path.join(out, theme, `${id}.png`) });
         if (how === "widget") sizes[`${theme}/${id}`] = await page.evaluate(() => window.sheet.size());
@@ -154,7 +176,7 @@ async function compare(before, after, out) {
   try {
     const page = await browser.newPage();
     const rows = [];
-    for (const theme of await readdir(before)) {
+    for (const theme of (await readdir(before)).filter((name) => !name.includes("."))) {
       const there = await readdir(path.join(after, theme)).catch(() => []);
       for (const file of await readdir(path.join(before, theme))) {
         if (!there.includes(file)) continue;

@@ -16,6 +16,8 @@
  *   and Twitch not saying who is in chat.
  * - Narrower than FOLD_BELOW_PX it folds to one row (the count and time left, and the one button that moves it on);
  *   pressing the row opens the whole panel as a drawer. The panel's own width decides, never the window's (lesson 188).
+ * - The Giveaway icon's panel (D-70, dashboard/icons/giveaway-tool.tsx) is the same: useGiveaway and GiveawayBody, small:
+ *   the count and the time left as two tiles, and no list of who entered.
  *
  * Every action goes to the Core (`giveaways.*`, `games.state` for the raffle). What it answers is shown: its message as
  * a toast, or its reason (lesson 51). The draw is the Core's; this panel never chooses anyone.
@@ -87,6 +89,8 @@ export interface Shared {
   askCancel: () => void;
   openCard: (who: RegularWho) => void;
   openStudio: (route: string) => void;
+  /** In the icon's panel (D-70). */
+  small: boolean;
 }
 
 function ChipView({ chip }: { chip: HeadChip }): ReactElement {
@@ -121,7 +125,20 @@ export function askGiveawayPick(): void {
   window.dispatchEvent(new Event(PICK_EVENT));
 }
 
-export function GiveawayPanel({ connection, chatters }: { connection: ConnectionState | null; chatters: ChattersFeed }): ReactElement {
+export interface GiveawayData {
+  /** Null until the Core has said how things are. */
+  shared: Shared | null;
+  phase: ReturnType<typeof panelPhase>;
+  picking: boolean;
+  setPicking: (on: boolean) => void;
+  /** Whose card is open here, where there is no chat panel to open it. */
+  card: RegularWho | null;
+  closeCard: () => void;
+  confirmDialog: ReactNode;
+}
+
+/** The giveaway as the panel and the icon show and run it. `shown`: its time is on view, so it counts. */
+export function useGiveaway(connection: ConnectionState | null, { small = false, shown = true }: { small?: boolean; shown?: boolean } = {}): GiveawayData {
   const bridge = useBridge();
   const toaster = useToaster();
   const [confirm, confirmDialog] = useConfirm();
@@ -135,35 +152,12 @@ export function GiveawayPanel({ connection, chatters }: { connection: Connection
   const [busy, setBusy] = useState<string | null>(null);
   const busyRef = useRef<string | null>(null);
   const [card, setCard] = useState<RegularWho | null>(null);
-  const [drawer, setDrawer] = useState(false);
   const [picking, setPicking] = useState(false);
-  const section = useRef<HTMLElement>(null);
-  const width = useWidth(section);
-  const folded = isFolded(width);
   const offline = connection !== "connected";
   const now = state?.now ?? null;
   const phase = panelPhase(now);
   const ticking = phase !== "idle" || games?.raffle != null;
-  const nowMs = useNow(ticking ? 1_000 : 30_000);
-
-  // A drawer opened from the folded row goes once the panel has room for itself again.
-  useEffect(() => {
-    if (!folded) setDrawer(false);
-  }, [folded]);
-  // Asked from the Studio: the pick form, in the drawer while the panel is folded.
-  const foldedNow = useRef(folded);
-  foldedNow.current = folded;
-  useEffect(() => {
-    const take = (): void => {
-      if (!pickAsked) return;
-      pickAsked = false;
-      setPicking(true);
-      if (foldedNow.current) setDrawer(true);
-    };
-    take();
-    window.addEventListener(PICK_EVENT, take);
-    return () => window.removeEventListener(PICK_EVENT, take);
-  }, []);
+  const nowMs = useNow(!shown ? null : ticking ? 1_000 : 30_000);
   // Pick someone in chat now's form is only for when nothing runs.
   useEffect(() => {
     if (phase !== "idle") setPicking(false);
@@ -204,10 +198,39 @@ export function GiveawayPanel({ connection, chatters }: { connection: Connection
   const openStudio = (route: string): void =>
     void bridge.windows.open("studio", route).catch(() => toaster.show({ kind: "problem", title: "Studio did not open", text: NO_ANSWER }));
 
-  const shared: Shared | null = state ? { state, now, games, nowMs, offline, busy, act, askCancel, openCard, openStudio } : null;
+  const shared: Shared | null = state ? { state, now, games, nowMs, offline, busy, act, askCancel, openCard, openStudio, small } : null;
+  return { shared, phase, picking, setPicking, card, closeCard: () => setCard(null), confirmDialog };
+}
 
-  const fold = foldedRow(now, games, nowMs);
-  const foldButton = (action: FoldAction): ReactElement => {
+export function GiveawayPanel({ connection, chatters }: { connection: ConnectionState | null; chatters: ChattersFeed }): ReactElement {
+  const bridge = useBridge();
+  const data = useGiveaway(connection);
+  const { shared, phase, setPicking } = data;
+  const [drawer, setDrawer] = useState(false);
+  const section = useRef<HTMLElement>(null);
+  const folded = isFolded(useWidth(section));
+  const now = shared?.now ?? null;
+  // A drawer opened from the folded row goes once the panel has room for itself again.
+  useEffect(() => {
+    if (!folded) setDrawer(false);
+  }, [folded]);
+  // Asked from the Studio: the pick form, in the drawer while the panel is folded.
+  const foldedNow = useRef(folded);
+  foldedNow.current = folded;
+  useEffect(() => {
+    const take = (): void => {
+      if (!pickAsked) return;
+      pickAsked = false;
+      setPicking(true);
+      if (foldedNow.current) setDrawer(true);
+    };
+    take();
+    window.addEventListener(PICK_EVENT, take);
+    return () => window.removeEventListener(PICK_EVENT, take);
+  }, [setPicking]);
+
+  const fold = foldedRow(now, shared?.games ?? null, shared?.nowMs ?? Date.now());
+  const foldButton = (action: FoldAction, { act, offline, busy }: Shared): ReactElement => {
     const labels: Record<FoldAction, string> = { close: "Close", draw: "Draw", accept: "Accept", acceptAll: "Accept all", drawAnother: "Draw another" };
     const press = (): void => {
       const w = now ? latestWaiting(now) : null;
@@ -226,11 +249,10 @@ export function GiveawayPanel({ connection, chatters }: { connection: Connection
     return <Button label={labels[action]} variant="primary" size="sm" disabled={offline || busy !== null} busy={busy !== null} onClick={press} />;
   };
 
-  let body: ReactNode;
-  if (!shared) body = <p className="small muted gwp-note">{offline ? "Giveaways show here once ShowSteward's background service is running." : "Loading…"}</p>;
-  else body = <GiveawayBody shared={shared} picking={picking} setPicking={setPicking} chatters={chatters} />;
+  const body = <GiveawayView data={data} connection={connection} chatters={chatters} />;
 
-  const headActions: HeadAction[] = folded && fold.action ? [{ key: `fold-${fold.action}`, priority: 10, render: () => foldButton(fold.action!) }] : [];
+  const headActions: HeadAction[] =
+    folded && fold.action && shared ? [{ key: `fold-${fold.action}`, priority: 10, render: () => foldButton(fold.action!, shared) }] : [];
   const chip = folded ? fold.chip : headChip(now);
 
   return (
@@ -272,13 +294,24 @@ export function GiveawayPanel({ connection, chatters }: { connection: Connection
           <div className="gw-panel gw-panel-drawer">{body}</div>
         </Drawer>
       )}
-      {card && <RegularDrawer key={card.id} who={card} onClose={() => setCard(null)} />}
-      {confirmDialog}
+      {data.card && <RegularDrawer key={data.card.id} who={data.card} onClose={data.closeCard} />}
+      {data.confirmDialog}
     </section>
   );
 }
 
-/** What the panel shows under its head, the same in the panel and in the drawer of a folded one. */
+/** What the panel shows under its head, the same in the panel, in the drawer of a folded one and in the icon's. */
+export function GiveawayView({ data, connection, chatters }: { data: GiveawayData; connection: ConnectionState | null; chatters: ChattersFeed }): ReactElement {
+  const { shared, picking, setPicking } = data;
+  if (!shared)
+    return (
+      <p className="small muted gwp-note">
+        {connection !== "connected" ? "Giveaways show here once ShowSteward's background service is running." : "Loading…"}
+      </p>
+    );
+  return <GiveawayBody shared={shared} picking={picking} setPicking={setPicking} chatters={chatters} />;
+}
+
 export function GiveawayBody({
   shared,
   picking,
@@ -523,13 +556,17 @@ function OpenActs({ shared, now }: { shared: Shared; now: GiveawayNow }): ReactE
         onClick={() => void act("close", "Entries not closed", () => bridge.request("giveaways.close", {}))}
       />
       <MoreMenu shared={shared} now={now} />
-      <span className="spacer" />
-      <span className="small muted gwp-card-where">
-        <Icon name="tv" size="sm" />{" "}
-        {state.facts.cardLayouts > 0
-          ? `Card in ${state.facts.cardLayouts.toLocaleString("en-GB")} layout${state.facts.cardLayouts === 1 ? "" : "s"}`
-          : "Chat only"}
-      </span>
+      {!shared.small && (
+        <>
+          <span className="spacer" />
+          <span className="small muted gwp-card-where">
+            <Icon name="tv" size="sm" />{" "}
+            {state.facts.cardLayouts > 0
+              ? `Card in ${state.facts.cardLayouts.toLocaleString("en-GB")} layout${state.facts.cardLayouts === 1 ? "" : "s"}`
+              : "Chat only"}
+          </span>
+        </>
+      )}
     </>
   );
 }
@@ -549,24 +586,37 @@ function OpenMain({ shared, now }: { shared: Shared; now: GiveawayNow }): ReactE
           </Chip>
         ))}
       </div>
-      <div className="row gwp-count-row">
-        <div className="gwp-big grow">
-          <b className="num">{now.count.toLocaleString("en-GB")}</b>
-          <span>{countWords(now, nowMs)}</span>
-        </div>
-        {now.endsAt !== null && (
-          <div className="gwp-left">
-            <Icon name="clock" size="sm" />
-            <span className="num">{clockLeft(now.endsAt - nowMs)}</span> left
+      {shared.small ? (
+        <dl className="gwp-tiles">
+          <div>
+            <dt>Entered</dt>
+            <dd className="num">{now.count.toLocaleString("en-GB")}</dd>
           </div>
-        )}
-      </div>
-      {progress !== null && (
+          <div>
+            <dt>{now.endsAt === null ? "Closes" : "Closes in"}</dt>
+            <dd className="num">{now.endsAt === null ? "When you say" : clockLeft(now.endsAt - nowMs)}</dd>
+          </div>
+        </dl>
+      ) : (
+        <div className="row gwp-count-row">
+          <div className="gwp-big grow">
+            <b className="num">{now.count.toLocaleString("en-GB")}</b>
+            <span>{countWords(now, nowMs)}</span>
+          </div>
+          {now.endsAt !== null && (
+            <div className="gwp-left">
+              <Icon name="clock" size="sm" />
+              <span className="num">{clockLeft(now.endsAt - nowMs)}</span> left
+            </div>
+          )}
+        </div>
+      )}
+      {progress !== null && !shared.small && (
         <div className="progress gwp-progress" aria-hidden="true">
           <i style={{ "--v": `${Math.round(progress * 100)}%` } as CSSProperties} />
         </div>
       )}
-      <EntryList shared={shared} now={now} />
+      {!shared.small && <EntryList shared={shared} now={now} />}
     </>
   );
 }

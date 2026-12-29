@@ -62,8 +62,7 @@
 }
 
 /* ---------- the frame ---------- */
-/* The sidebar, the page and the player bar. Its width decides the sidebar's and the bar's shape (UX-036, UX-086):
-   under 1,000 px the sidebar is a rail (music/frame-shape.ts uses the same line) and the bar compact. */
+/* The page and the player bar. Its width decides the bar's shape (UX-086): compact under 1,000 px. */
 .mus-frame {
   flex: 1;
   min-height: 0;
@@ -72,89 +71,172 @@
   container: mus-frame / inline-size;
 }
 
-.mus-sidebar > .mus-back {
-  flex: none;
-}
-
-/* The rail: the same icons, each with its tooltip and name, and the counts as small numbers. */
-.mus-sidebar .mus-rail-li {
-  position: relative;
-}
-
-.mus-rail-n {
-  position: absolute;
-  top: -3px;
-  right: calc(-1 * var(--space-1));
-  min-width: 16px;
-  padding: 0 var(--space-1);
-  border-radius: 8px;
-  background: var(--bg-4);
-  color: var(--text-2);
-  font-size: var(--fs-xs);
-  font-weight: 700;
-  line-height: 16px;
-  text-align: center;
-  pointer-events: none;
-}
-
-.mus-rail-n.warn {
-  background: var(--warn-soft);
-  color: var(--warn);
-}
-
-/* The group headings, as a line between the groups. */
-.mus-sidebar > h4.mus-rail-head {
-  width: 28px;
-  height: 1px;
-  margin: var(--space-2) 0;
-  padding: 0;
-  overflow: hidden;
-  color: transparent;
-  background: var(--line);
-}
-
-@container mus-frame (max-width: 999.98px) {
-  .mus-sidebar {
-    width: 56px;
-    padding: var(--space-2) 0;
-    align-items: center;
-    overflow-x: hidden;
-  }
-
-  .mus-sidebar ul {
-    align-items: center;
-  }
-
-  /* Opened by the button at its top: over the page, which does not move. */
-  .mus-sidebar[data-open] {
-    position: relative;
-    z-index: 5;
-    width: var(--sidebar-w);
-    margin-right: calc(56px - var(--sidebar-w));
-    padding: var(--space-3) var(--space-2);
-    align-items: stretch;
-    box-shadow: var(--shadow-pop);
-  }
-
-  .mus-sidebar[data-open] ul {
-    align-items: stretch;
-  }
-}
-
-/* The music pages change shape by the room the content has, not the window's width (UX-095): the sidebar takes its part first. */
+/* The music pages change shape by the room the content has, not the window's width (UX-095): the menu takes its part first. */
 /* Both names: the page frame names .content[data-page] "page" (decision 62), which would otherwise win. */
 .content.mus-content {
   position: relative;
   container: mus-content page / inline-size;
 }
 
+/* Music's tabs, close under its title. */
+.mus-content > .page-head:has(+ .mus-tabs) {
+  /* As high with a button in it (Library's Manage sources) as without, so the tabs stay where they are. */
+  min-height: 36px;
+  margin-bottom: var(--space-2);
+}
+
+.mus-tabs {
+  padding: 0;
+  margin-bottom: var(--space-4);
+}
+
+/* Library: one search box, then Songs, Artists, Albums, Folders and Plex. */
+.mus-library-head {
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.mus-library-head > .mus-look {
+  flex: 0 1 320px;
+  min-width: 200px;
+}
+
+/* Songs, Artists, Albums, Folders and Plex, drawn as pills. */
+.mus-library-head > .seg {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.mus-library-head > .seg > button {
+  height: 30px;
+  border: 1px solid var(--line-strong);
+  border-radius: 15px;
+}
+
+.mus-library-head > .seg > button:focus-visible {
+  outline-offset: 2px;
+}
+
+.mus-library-head > .seg > button[aria-checked="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+  box-shadow: none;
+}
+
+/* Settings: its parts down the side, and one of them. In a narrow page the parts are a row above it. */
+.mus-set {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.mus-set-nav {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.mus-set-nav > a {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  font: var(--fw-strong) var(--fs-nav) var(--font);
+}
+
+.mus-set-nav > a:hover {
+  background: var(--bg-3);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.mus-set-nav > a[aria-current] {
+  background: var(--bg-3);
+  color: var(--text);
+}
+
+/* What a part's own rules measure is the room it has, not the whole page. */
+.mus-set-page {
+  min-width: 0;
+  container: mus-content page / inline-size;
+}
+
+.mus-set-page > * {
+  max-width: var(--page-w);
+}
+
+/*
+ * Its groups in columns (decision 98; .page-cols in page.css). The list of parts beside it has 190 px of the page, so a
+ * part goes to two and three columns at that much less, in the same windows as every other page. Its rows measure their
+ * column.
+ */
+.mus-set-page .page-cols > * {
+  container: mus-content page / inline-size;
+}
+
+@container mus-content (min-width: 1310px) {
+  .mus-set-page > :has(.page-cols > :nth-child(2)) {
+    max-width: var(--page-w-2);
+  }
+
+  .mus-set-page .page-cols:has(> :nth-child(2)) {
+    columns: 2;
+  }
+}
+
+@container mus-content (min-width: 2210px) {
+  .mus-set-page > :has(.page-cols > :nth-child(3)) {
+    max-width: var(--page-w-3);
+  }
+
+  .mus-set-page .page-cols:has(> :nth-child(3)) {
+    columns: 3;
+  }
+}
+
+@container mus-content (max-width: 760px) {
+  .mus-set {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .mus-set-nav {
+    position: static;
+    flex-flow: row wrap;
+  }
+}
+
+/* The web player: the website has all of the page below the tabs. */
+.content.mus-web {
+  display: flex;
+  flex-direction: column;
+}
+
+.mus-web > :not(.wp-page) {
+  flex: none;
+}
+
+/* Connect Plex fills the page, and its card scrolls by itself. */
+.mus-connect {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.mus-connect:focus {
+  outline: none;
+}
+
 /* The words keep room to read; the buttons go under them instead. */
 .mus-head > .grow {
   flex-basis: 260px;
-}
-
-.mus-head .mus-filter {
-  width: 220px;
 }
 
 .mus-head > :is(.btn, .seg, .search) {
@@ -191,40 +273,7 @@
   margin-left: 12px;
 }
 
-/* Four to a row as drawn, then two, then one: never three and a straggler. */
-.mus-tiles {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.mus-stream {
-  flex-wrap: wrap;
-}
-
-.mus-stream > .grow {
-  flex-basis: 300px;
-}
-
-.mus-stream.on {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.mus-stream.on > .i {
-  color: var(--accent-fg);
-}
-
-.mus-send {
-  flex: none;
-  cursor: pointer;
-}
-
-/* UX-027: Put it back and Open Audio routing, beside the words, or under them when there is no room. */
-.mus-stream-actions {
-  flex: none;
-  gap: 8px;
-}
-
-/* UX-036: missing files, one line under the banner, with Find them. */
+/* UX-036: missing files, one line above the songs, with Find them. */
 .mus-missing-line {
   align-items: center;
   padding-block: var(--space-2);
@@ -243,26 +292,6 @@
   display: inline;
 }
 
-.mus-list-card {
-  color: inherit;
-  align-items: flex-start;
-}
-
-.mus-list-card:hover {
-  border-color: var(--line-strong);
-  background: var(--bg-3);
-  text-decoration: none;
-}
-
-.mus-list-card b,
-.mus-list-card .small {
-  display: block;
-}
-
-.mus-list-card .chip {
-  margin-top: 4px;
-}
-
 /* ---------- tracks and other rows ---------- */
 .mus-rows {
   padding: 0;
@@ -271,16 +300,6 @@
 .mus-rows .item .t,
 .mus-rows .item .s {
   display: block;
-}
-
-.mus-rows .item .mus-list-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.mus-rows .item .mus-list-name > .chip {
-  flex: none;
 }
 
 /* Each row is in an element of its own, so the line under it is on all but the last of those. */
@@ -818,6 +837,60 @@
   text-decoration: none;
 }
 
+button.mus-cover {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mus-playlists {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Played lately is one row, as many covers as fit: the rest have no height. */
+.mus-lately {
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  grid-template-rows: auto;
+  grid-auto-rows: 0;
+  row-gap: 0;
+  overflow: hidden;
+}
+
+.mus-lately > [role="listitem"] {
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Its play mark says it is under the mouse; an outline would be cut off at the row's edge. */
+.mus-lately .mus-cover:hover .mus-art {
+  outline: none;
+}
+
+.mus-lately .mus-cover:focus-visible {
+  outline-offset: -2px;
+}
+
+.mus-lately-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-sm);
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+  opacity: 0;
+}
+
+.mus-cover:is(:hover, :focus-visible) .mus-lately-play {
+  opacity: 1;
+}
+
 .mus-cover-art {
   position: relative;
   display: block;
@@ -863,17 +936,6 @@
   gap: var(--space-3);
 }
 
-.mus-detail-page > .crumbs,
-.mus-missing > .crumbs,
-.stack-lg > .crumbs {
-  margin: 0;
-}
-
-/* A music page's crumbs (PageHeader's) sit close above its title, not a whole gap away. */
-.mus-content .stack-lg > .crumbs:has(+ .page-head) {
-  margin-bottom: calc(var(--space-6) * -1 + var(--space-2));
-}
-
 .mus-detail {
   gap: 20px;
   flex-wrap: wrap;
@@ -904,7 +966,7 @@
   display: block;
 }
 
-/* A playlist's head is one band (UX-087): a 64 px cover, the crumbs, name and totals beside it, and the
+/* A playlist's head is one band (UX-087): a 64 px cover, its name and totals beside it, and the
    buttons and "Use when stream starts" on the same line, which wrap under it only when there is no room. */
 .mus-pl-head {
   align-items: center;
@@ -913,10 +975,6 @@
 
 .mus-pl-head > .mus-detail-words {
   gap: var(--space-1);
-}
-
-.mus-pl-head .crumbs {
-  margin: 0;
 }
 
 .mus-pl-head .mus-buttons {
@@ -1499,25 +1557,5 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-}
-
-/* ---------- small windows ---------- */
-@media (max-width: 1180px) {
-  .mus-tiles.cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 1040px) {
-  .mus-tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 640px) {
-  .mus-tiles,
-  .mus-tiles.cards {
-    grid-template-columns: minmax(0, 1fr);
   }
 }

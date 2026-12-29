@@ -11,9 +11,10 @@ import { appContract, type AppContract } from "@showsteward/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createCore } from "../app/index.js";
 import { createIpcClient, type IpcClient } from "../ipc/index.js";
+import { patient, pretendTime, realTime } from "../ports/testing.js";
 import { createFakeEngines } from "./testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
-import { createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
+import { createFakeTwitch } from "../twitch-fake/index.js";
 
 let dir: string;
 const cleanup: (() => unknown)[] = [];
@@ -21,6 +22,7 @@ beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), "showsteward-read-aloud-"));
 });
 afterEach(async () => {
+  realTime();
   for (const step of cleanup.splice(0).reverse()) await step();
   await rm(dir, { recursive: true, force: true, maxRetries: 5 });
 });
@@ -52,7 +54,7 @@ function recording(seconds: number): string[] {
 
 describe("read aloud in the Core", () => {
   it("serves Listen's reading as a WAV, makes one of Your voices from a recording, and won't test in OBS without the overlay", async () => {
-    const time = createFakeTime();
+    const time = pretendTime();
     const core = createCore({
       dataRoot: dir,
       app: { version: "2.0.0-test" },
@@ -67,13 +69,16 @@ describe("read aloud in the Core", () => {
       tts: createFakeEngines(),
     });
     cleanup.push(() => core.stop());
-    await core.start();
-    const ipc: IpcClient<AppContract> = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+    await time.during(core.start());
+    const ipc: IpcClient<AppContract> = time.driven(createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient }));
     cleanup.push(() => ipc.close());
     const port = core.overlayAddress()?.port ?? 0;
 
-    let state = await ipc.request("readAloud.get", {});
-    for (let i = 0; i < 50 && state.looking; i++) state = await ipc.request("readAloud.lookAgain", {});
+    let state = await ipc.request("readAloud.lookAgain", {});
+    await time.sees(async () => {
+      state = await ipc.request("readAloud.get", {});
+      expect(state.looking).toBe(false);
+    });
     expect(state.voices.map((v) => v.name)).toEqual(["Stuart Bell", "System One", "System Two"]);
     expect(state.usualVoice?.id).toBe("fake:Stuart Bell");
 

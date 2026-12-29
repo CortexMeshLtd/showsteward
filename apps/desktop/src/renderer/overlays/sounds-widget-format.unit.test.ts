@@ -7,16 +7,7 @@ import {
   type PlayerWidget,
   type SoundView,
 } from "@showsteward/protocol";
-import {
-  layoutsLine,
-  mostPlayedVideo,
-  previewPlay,
-  soundsPreviewState,
-  soundsSettingsOf,
-  videosLine,
-  whereWords,
-  withoutSmallAlert,
-} from "./sounds-widget-format.js";
+import { layoutsLine, mostPlayedVideo, previewPlay, soundsPreviewState, soundsSettingsOf, videosLine, withoutSmallAlert } from "./sounds-widget-format.js";
 
 const view = (name: string, kind: "sound" | "video", plays: number, problem: string | null = null): SoundView =>
   ({
@@ -30,8 +21,7 @@ const view = (name: string, kind: "sound" | "video", plays: number, problem: str
 const widget: PlayerWidget = { id: "w1", type: "sounds", x: 1392, y: 724, width: 480, height: 302, layer: 3, visible: true, props: { fit: "fill" } };
 
 describe("the Sounds widget's page (S-O29)", () => {
-  it("says where the widget is, and fills in settings it leaves out", () => {
-    expect(whereWords("Gameplay", widget, { width: 1920, height: 1080 })).toBe("In Gameplay, bottom right.");
+  it("fills in settings the widget leaves out", () => {
     expect(soundsSettingsOf(widget)).toEqual({ fit: "fill", frame: true, caption: true });
     expect(soundsSettingsOf({ props: { fit: "stretch" } })).toEqual({ fit: "inside", frame: true, caption: true });
   });

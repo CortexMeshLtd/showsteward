@@ -181,9 +181,9 @@ export function moved<T>(list: readonly T[], from: number, to: number): T[] {
 
 // ---------- routes ----------
 
+/** Every page of Music. `songs` is #music itself, where the menu goes. */
 export const MUSIC_PAGES = [
-  "home",
-  "search",
+  "songs",
   "artists",
   "artist",
   "albums",
@@ -193,13 +193,13 @@ export const MUSIC_PAGES = [
   "favourites",
   "excluded",
   "folders",
+  "plex-music",
   "queue",
   "missing",
-  // Set-up pages and the web player (setup/, display-page.tsx, web-player-page.tsx).
+  // The settings' pages, with Plex's a page of Sources, and the web player (setup/, web-player-page.tsx).
   "plex",
   "web",
   "sources",
-  "display",
   "settings",
   "routing",
   "connect-plex",
@@ -214,10 +214,10 @@ const decode = (part: string): string => {
   }
 };
 
-/** `#music/album/<id>` as its page and the rest of its parts. An unknown page is Home. */
+/** `#music/album/<id>` as its page and the rest of its parts. An unknown page (Home and Search, before decision 94) is Songs. */
 export function musicRouteOf(hash: string): { page: MusicPage; id: string; path: string } {
-  const [, page = "home", id = "", path = ""] = hash.split("/");
-  const known = (MUSIC_PAGES as readonly string[]).includes(page) ? (page as MusicPage) : "home";
+  const [, page = "songs", id = "", path = ""] = hash.split("/");
+  const known = (MUSIC_PAGES as readonly string[]).includes(page) ? (page as MusicPage) : "songs";
   // One artist, album or playlist needs its id: without one, its list.
   if (!id && (known === "artist" || known === "album" || known === "playlist")) return { page: `${known}s`, id: "", path: "" };
   return { page: known, id: decode(id), path: decode(path) };
@@ -229,41 +229,42 @@ export const playlistHref = (id: string): string => `#music/playlist/${encodeURI
 /** S-M02 with a folder open: a source, and a folder inside it ("" for its top). */
 export const folderHref = (source: string, path = ""): string => `#music/folders/${encodeURIComponent(source)}${path ? `/${encodeURIComponent(path)}` : ""}`;
 
+export const musicHref = (page: MusicPage): string => (page === "songs" ? "#music" : `#music/${page}`);
+
 /**
- * The page box a music page sits in (decision 62, UX-005), as the Studio's pageWidthOf says for its own pages:
- * the set-up pages are settings (1,040 px), the now-playing display has a side column (1,400 px), and the
- * library's lists, the queue and the web player take the whole width. A Record, so a new page must be given one.
+ * Library's parts, Music's tabs and its settings' parts (decision 94), each with its words. Library is for browsing and
+ * playing: where music comes from is added, removed and labelled in Sources alone (decision 99).
  */
-const MUSIC_PAGE_WIDTH: Record<MusicPage, "settings" | "wide" | "full"> = {
-  home: "full",
-  search: "full",
-  artists: "full",
-  artist: "full",
-  albums: "full",
-  album: "full",
-  playlists: "full",
-  playlist: "full",
-  favourites: "full",
-  excluded: "full",
-  folders: "full",
-  queue: "full",
-  missing: "full",
-  plex: "settings",
-  web: "full",
-  sources: "settings",
-  display: "wide",
-  settings: "settings",
-  routing: "settings",
-  "connect-plex": "full",
-};
+export const LIBRARY_PARTS = [
+  ["songs", "Songs"],
+  ["artists", "Artists"],
+  ["albums", "Albums"],
+  ["folders", "Folders"],
+  ["plex-music", "Plex"],
+] as const satisfies readonly (readonly [MusicPage, string])[];
+export const SETTINGS_PARTS = [
+  ["sources", "Sources"],
+  ["settings", "Playing"],
+  ["routing", "Audio routing"],
+] as const satisfies readonly (readonly [MusicPage, string])[];
+/** Each opens its first page. */
+export const MUSIC_TABS = [
+  ["songs", "Library"],
+  ["playlists", "Playlists"],
+  ["queue", "Queue"],
+  ["web", "Web player"],
+  ["sources", "Settings"],
+] as const satisfies readonly (readonly [MusicPage, string])[];
+export type MusicTab = (typeof MUSIC_TABS)[number][0];
 
-export const musicPageWidth = (page: MusicPage): "settings" | "wide" | "full" => MUSIC_PAGE_WIDTH[page];
+const inParts = (parts: readonly (readonly [MusicPage, string])[], page: MusicPage): boolean => parts.some(([p]) => p === page);
 
-/** Which item of the music sidebar a page is under. */
-export function sidebarPageOf(page: MusicPage): MusicPage {
-  if (page === "artist") return "artists";
-  if (page === "album") return "albums";
-  if (page === "playlist" || page === "favourites") return "playlists";
-  if (page === "connect-plex") return "plex";
-  return page;
+/** The part of Settings a page is in: Plex's servers and libraries are a page of Sources. */
+export const settingsPartOf = (page: MusicPage): MusicPage => (page === "plex" ? "sources" : page);
+
+/** The tab a page is on; null for one below them (an album, the missing files), which has the Back bar instead. */
+export function musicTabOf(page: MusicPage): MusicTab | null {
+  if (inParts(LIBRARY_PARTS, page)) return "songs";
+  if (inParts(SETTINGS_PARTS, settingsPartOf(page))) return "sources";
+  return page === "playlists" || page === "queue" || page === "web" ? page : null;
 }

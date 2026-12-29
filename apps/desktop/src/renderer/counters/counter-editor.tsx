@@ -6,16 +6,16 @@
  * buttons; Show on stream (where, line up, number size). The preview on the right shows the card on
  * stream, a close-up and what chat would see.
  *
- * Every field saves by itself: text and numbers when they lose focus, on Enter or a moment after
- * typing stops; switches, choices and the slider at once. The Core checks each change and its words
- * show under the field. A new counter (#counters/new) is made when it gets a name, with the count,
- * step and lowest value typed so far; the page then carries on as that counter's editor.
+ * Every field saves by itself: text and numbers when they lose focus or on Enter; switches, choices
+ * and the slider at once. The Core checks each change and its words show under the field. A new counter
+ * (#counters/new) is made when Save is pressed, with the name, count, step and lowest value typed so
+ * far; the page then carries on as that counter's editor.
  *
  * Hotkeys (roadmap 11.2) are set here as on S-20 Hotkeys, and show there too: Add, Take away and
  * Reset, each with its status. Below them, the web deck's buttons for this counter (S-22) and "Add a
  * deck button", which puts one on the phone deck's first page of buttons and opens the deck editor.
  */
-import { useEffect, useId, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import {
   COUNTER_ALIGNS,
   COUNTER_POSITIONS,
@@ -50,6 +50,7 @@ import { useCounterChange, useCounterWhere, useSwitch, type CountersData } from 
 import { CounterHotkeys } from "../hotkeys/counter-hotkeys.js";
 import { layoutRoute } from "../overlays/layouts-format.js";
 import { useDelayedSave } from "../shell/delayed-save.js";
+import { useLeaveGuard } from "../shell/leave-guard.js";
 import { useSavedText, type SavedTextField, type SaveText } from "../shell/saved-text.js";
 import { studioCrumbs } from "../studio/studio-routes.js";
 import {
@@ -98,8 +99,15 @@ export function CounterEditor({ counter, data, onCreated }: CounterEditorProps):
   const [fromNote, setFromNote] = useState("Replies are sent from your own Twitch account, or your bot account if you set one up.");
   const id = counter?.id ?? null;
   const prefix = data.list?.prefix ?? "!";
-  // A new counter's settings before it has a name, sent when it is made.
-  const [pending, setPending] = useState({ label: null as string | null, value: 0, step: 1, min: 0 });
+  // A new counter's settings until Save makes it.
+  const [pending, setPendingState] = useState({ name: "", label: null as string | null, value: 0, step: 1, min: 0 });
+  const pendingNow = useRef(pending);
+  const setPending = (next: Partial<typeof pending>): void => {
+    pendingNow.current = { ...pendingNow.current, ...next };
+    setPendingState(pendingNow.current);
+  };
+  const [nameless, setNameless] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     void (async () => {
@@ -129,23 +137,30 @@ export function CounterEditor({ counter, data, onCreated }: CounterEditorProps):
     }
   };
 
-  const create = async (name: string): Promise<string | null> => {
+  /** Save, on a new counter. Null when it was made, else why not, which shows under the name. */
+  const create = async (): Promise<string | null> => {
+    const { label: words, name: typed, ...numbers } = pendingNow.current;
+    const refuse = (why: string): string => {
+      setSaveState("failed");
+      setNameless(why);
+      document.getElementById(ids("name"))?.focus();
+      return why;
+    };
+    if (typed.trim() === "") return refuse("Give the counter a name.");
     setSaveState("saving");
+    setCreating(true);
     try {
-      const made = await bridge.request("counters.create", {
-        name,
-        ...(pending.label !== null ? { label: pending.label } : {}),
-        value: pending.value,
-        step: pending.step,
-        min: pending.min,
-      });
+      const made = await bridge.request("counters.create", { name: typed.trim(), ...(words !== null ? { label: words } : {}), ...numbers });
       data.put(made);
       setSaveState("saved");
       onCreated(made.id);
+      // The Save button has gone.
+      document.getElementById(ids("title"))?.focus({ preventScroll: true });
       return null;
     } catch (err) {
-      setSaveState("failed");
-      return failureText(err, "save");
+      return refuse(failureText(err, "save"));
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -171,19 +186,24 @@ export function CounterEditor({ counter, data, onCreated }: CounterEditorProps):
 
   const editing = counter?.name ?? "this counter";
   const name = useSavedText(
-    counter?.name ?? "",
+    counter?.name ?? pending.name,
     (text) => {
       const trimmed = text.trim();
-      if (!trimmed) return Promise.resolve("Give the counter a name.");
-      return id ? update({ name: trimmed }) : create(trimmed);
+      if (!id) {
+        setPending({ name: text });
+        setNameless(null);
+        return Promise.resolve(null);
+      }
+      return trimmed ? update({ name: trimmed }) : Promise.resolve("Give the counter a name.");
     },
     editing,
   );
+  const nameError = name.error ?? nameless;
   const label = useSavedText(
     counter?.label ?? pending.label ?? "",
     async (text) => {
       if (!id) {
-        setPending((p) => ({ ...p, label: text }));
+        setPending({ label: text });
         return null;
       }
       return update({ label: text });
@@ -195,7 +215,7 @@ export function CounterEditor({ counter, data, onCreated }: CounterEditorProps):
     whole(
       async (n) => {
         if (!id) {
-          setPending((p) => ({ ...p, value: n }));
+          setPending({ value: n });
           return null;
         }
         return (await change({ id, op: "set", value: n })) ? null : "The count did not change.";
@@ -211,7 +231,7 @@ export function CounterEditor({ counter, data, onCreated }: CounterEditorProps):
     whole(
       async (n) => {
         if (!id) {
-          setPending((p) => ({ ...p, step: n }));
+          setPending({ step: n });
           return null;
         }
         return update({ step: n });
@@ -227,7 +247,7 @@ export function CounterEditor({ counter, data, onCreated }: CounterEditorProps):
     whole(
       async (n) => {
         if (!id) {
-          setPending((p) => ({ ...p, min: n }));
+          setPending({ min: n });
           return null;
         }
         return update({ min: n });
@@ -258,6 +278,13 @@ export function CounterEditor({ counter, data, onCreated }: CounterEditorProps):
     whole((n) => update({ chat: { waitSeconds: n } }), "The wait", 0, COUNTERS_LIMITS.maxWaitSeconds),
     editing,
   );
+
+  // After the boxes' own guards, which put what is being typed into `pending`.
+  useLeaveGuard({
+    name: () => pendingNow.current.name.trim() || "this counter",
+    dirty: () => id === null && pendingNow.current.name.trim() !== "",
+    save: async () => (await create()) ?? true,
+  });
 
   // Number size: the slider shows its own value while it moves, and saves a moment after it stops.
   const [size, setSize] = useState<number | null>(null);
@@ -339,15 +366,7 @@ export function CounterEditor({ counter, data, onCreated }: CounterEditorProps):
   };
 
   const statusText =
-    saveState === "saving"
-      ? "Saving…"
-      : saveState === "failed"
-        ? "Not saved"
-        : saveState === "saved"
-          ? "Saved a moment ago"
-          : id
-            ? "Saved"
-            : "Give it a name to make it";
+    saveState === "saving" ? "Saving…" : saveState === "failed" ? "Not saved" : saveState === "saved" ? "Saved a moment ago" : id ? "Saved" : "Not saved yet";
 
   const numberBox = (
     field: SavedTextField,
@@ -451,7 +470,7 @@ export function CounterEditor({ counter, data, onCreated }: CounterEditorProps):
         counter ? (
           <>{`Shows on stream as "${[counter.label, numberText(counter.value)].filter(Boolean).join(" ")}". Saved as it changes, stored locally on this computer where we have no access to it, so it is still there after a restart.`}</>
         ) : (
-          "Give it a name to make it. Everything saves as you change it."
+          "Give it a name, then press Save. From then on everything saves as you change it."
         )
       }
     />
@@ -470,9 +489,9 @@ export function CounterEditor({ counter, data, onCreated }: CounterEditorProps):
               maxLength={COUNTERS_LIMITS.name}
               autoFocus={!counter}
               {...name.bind}
-              {...invalidProps(ids("name-err"), name.error, ids("name-help"))}
+              {...invalidProps(ids("name-err"), nameError, ids("name-help"))}
             />
-            <ErrorLine id={ids("name-err")} text={name.error} />
+            <ErrorLine id={ids("name-err")} text={nameError} />
             <span className="help" id={ids("name-help")}>
               What you call it in ShowSteward, on the dashboard and in rules.
             </span>
@@ -737,7 +756,7 @@ export function CounterEditor({ counter, data, onCreated }: CounterEditorProps):
           </div>
         </div>
         <p className="small dim">
-          It takes the look of your overlay theme. Change the theme under <a href="#overlay-themes">Look › Overlay themes</a>.
+          It takes the look of your overlay theme. Change the theme under <a href="#overlay-themes">Look › Themes</a>.
         </p>
       </div>
     </div>
@@ -775,15 +794,7 @@ export function CounterEditor({ counter, data, onCreated }: CounterEditorProps):
         start={<Button label="Delete" icon="trash" variant="danger" size="sm" disabled={disabled} onClick={() => void remove()} />}
         status={statusText}
         tone={saveState === "failed" ? "bad" : saveState === "saved" ? "saved" : "quiet"}
-        primary={
-          <Button
-            label="Done"
-            variant="primary"
-            onClick={() => {
-              location.hash = "#counters";
-            }}
-          />
-        }
+        primary={id === null && <Button label="Save" icon="save" variant="primary" busy={creating} onClick={() => void create()} />}
       />
       {confirmDialog}
     </section>

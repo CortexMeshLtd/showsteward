@@ -1,7 +1,6 @@
 import type { AlertLookState, LookPlace, LookSummary, OwnTheme } from "@showsteward/protocol";
 import { LOOK_TYPES, lookPlaceKey, OVERLAY_THEMES } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import { atKey } from "./look-routes.js";
 import { htmlCount, htmlStep, navGroups, oneName, onesOf, placedWidgets, placeName, placesAbove, type PlacedWidget } from "./theme-places.js";
 import { startCards } from "./theme-start-format.js";
 
@@ -42,13 +41,13 @@ describe("where HTML goes in a theme (S-O75)", () => {
       ["Cheer", "alert/cheer"],
       ["Cheer, 1,000 or more", "alert/cheer/2"],
     ]);
-    // Every sound has the same small alert, in the alerts' style.
-    expect(onesOf("sound-alert", WIDGETS, ALERTS)).toEqual([]);
+    // Every sound has the same small alert, and every command and reward the same name tag.
+    for (const type of ["sound-alert", "name-tag", "replay"] as const) expect(onesOf(type, WIDGETS, ALERTS)).toEqual([]);
   });
 
   it("is called by its kind and its own name, and says when what it was for has gone", () => {
     const name = (place: LookPlace) => placeName(place, oneName(place, WIDGETS, ALERTS));
-    expect([{ kind: "type", type: "goal" } as const, nether, big].map(name)).toEqual(["Goal bar", "Goal bar: Nether fund", "Alerts: Cheer, 1,000 or more"]);
+    expect([{ kind: "type", type: "goal" } as const, nether, big].map(name)).toEqual(["Goal bar", "Goal bar: Nether fund", "Alert card: Cheer, 1,000 or more"]);
     expect(name({ kind: "widget", type: "chat", widget: "chat" })).toBe("Chat");
     // One whose animation has no card any more still has its name.
     expect(oneName({ kind: "alert", alert: "raid", variation: null }, WIDGETS, ALERTS)).toBe("Raid");
@@ -63,14 +62,14 @@ describe("where HTML goes in a theme (S-O75)", () => {
   it("lists every kind once, those on the overlay first, and one of them under its kind", () => {
     const groups = navGroups(WIDGETS, ALERTS, [nether, big]);
     expect(groups.map((g) => g.heading)).toEqual(["Parts", "Widgets on your overlay", "Other widgets"]);
-    expect(groups[0]!.items.map((i) => i.label)).toEqual(["Alerts", "Sound alert", "Chat", "Now playing", "Name tags"]);
+    expect(groups[0]!.items.map((i) => i.label)).toEqual(["Alert card", "Sound alert", "Chat", "Now playing", "Name tag", "Instant replay"]);
     expect(groups[1]!.items.map((i) => [i.label, i.ones.map((o) => o.name)])).toEqual([
       ["Goal bar", ["Nether fund"]],
       ["Counter", []],
     ]);
     expect(groups[0]!.items[0]!.ones.map((o) => o.name)).toEqual(["Cheer, 1,000 or more"]);
-    const all = groups.flatMap((g) => g.items.map((i) => atKey(i.at)));
-    expect(all.filter((key) => key !== "tags").sort()).toEqual([...LOOK_TYPES].sort());
+    const all = groups.flatMap((g) => g.items.map((i) => lookPlaceKey(i.at)));
+    expect([...all].sort()).toEqual([...LOOK_TYPES].sort());
     expect(new Set(all).size).toBe(all.length);
     // Nothing is on an empty overlay, so there is no heading for it.
     expect(navGroups([], null, []).map((g) => g.heading)).toEqual(["Parts", "Other widgets"]);
@@ -91,7 +90,10 @@ describe("where HTML goes in a theme (S-O75)", () => {
     const request = (method: string, params: { layout?: string }): Promise<unknown> =>
       Promise.resolve(method === "overlayLayouts.get" ? { layouts } : { widgets: lists[params.layout!] });
     const found = await placedWidgets({ request } as never);
-    expect(found.map((w) => [w.id, w.layout, w.width])).toEqual([["nether", "main", 1]]);
+    expect(found.map((w) => [w.id, w.layout, w.width])).toEqual([
+      ["nether", "main", 1],
+      ["pic", "main", 1],
+    ]);
     expect(found[0]!.name).toMatch(/ in Gameplay$/);
   });
 
@@ -105,6 +107,10 @@ describe("where HTML goes in a theme (S-O75)", () => {
     expect(count({ looks: { "sound-alert": "look-a" } })).toBe("Sound alert with its own HTML");
     expect(count({ looks: { "sound-alert": "look-a", alert: "look-b" } })).toBe("Alerts and the sound alert with their own HTML");
     expect(count({ looks: { "sound-alert": "look-a", goal: "look-b" } })).toBe("2 parts with their own HTML");
+    expect(count({ looks: { "name-tag": "look-a" } })).toBe("Name tag with its own HTML");
+    expect(count({ looks: { replay: "look-a", alert: "look-b" } })).toBe("Alerts and the instant replay with their own HTML");
+    expect(count({ looks: { "name-tag": "look-a", replay: "look-b" } })).toBe("2 parts with their own HTML");
+    expect(count({ looks: { wheel: "look-a", image: "look-b" } })).toBe("2 widgets with their own HTML");
   });
 });
 

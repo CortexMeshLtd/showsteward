@@ -1,5 +1,5 @@
 /** D-45, S-42 and S-48 as the windows draw them. */
-import { WARNINGS_STARTING_SETTINGS, type StreamStats, type WarningsState } from "@showsteward/protocol";
+import { NOTICE_EVENTS, WARNINGS_STARTING_SETTINGS, type NotificationPrefs, type StreamStats, type WarningsState } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { adWarning } from "../dashboard/stream-stats-format.js";
 import {
@@ -7,10 +7,12 @@ import {
   adsPlayingLook,
   micWords,
   minutesFrom,
+  noticesWords,
   ownWarningLooks,
   pillCount,
   voiceLook,
   voiceToPlay,
+  warningsPartOf,
   withWaitingScene,
 } from "./warnings-format.js";
 
@@ -120,10 +122,33 @@ describe("S-42's microphone and ad break rows (UX-130, UX-070)", () => {
     expect(micWords(null, null)).toBe("No microphone found in OBS yet. Choose one in the pre-show check.");
   });
 
-  it("says what the Ad breaks card on the Twitch page is set to do", () => {
+  it("says what the folded Ad breaks row is set to do", () => {
     const ads = WARNINGS_STARTING_SETTINGS.ads;
-    expect(adBreaksWords(ads)).toBe("Stay on your scene, tell me 1 minute before");
-    expect(adBreaksWords({ ...ads, switchScene: true })).toBe("Switch scene once one is chosen, tell me 1 minute before");
-    expect(adBreaksWords({ ...ads, switchScene: true, scene: "Be Right Back", tellBefore: 120 })).toBe("Switch to Be Right Back, tell me 2 minutes before");
+    expect(adBreaksWords(ads)).toBe("Tells you 1 minute before. Doesn't switch scene.");
+    expect(adBreaksWords({ ...ads, switchScene: true })).toBe("Tells you 1 minute before. Switches scene once one is chosen.");
+    expect(adBreaksWords({ ...ads, switchScene: true, scene: "Be Right Back", tellBefore: 120 })).toBe(
+      "Tells you 2 minutes before. Switches to Be Right Back.",
+    );
+    const gone = { ...ads, switchScene: true, scene: "Be Right Back" };
+    expect(adBreaksWords(gone, ["Gameplay"])).toBe('Tells you 1 minute before. Can\'t switch: there is no "Be Right Back" in OBS now.');
+    expect(adBreaksWords(gone, ["Gameplay", "Be Right Back"])).toBe("Tells you 1 minute before. Switches to Be Right Back.");
+  });
+
+  it("counts what the folded Other messages show, without stream problems, which this page tells its own way", () => {
+    const on = { app: true, system: true, sound: true };
+    const off = { app: false, system: false, sound: false };
+    const events = Object.fromEntries(NOTICE_EVENTS.map((event) => [event, event === "stream-problems" ? on : off])) as NotificationPrefs["events"];
+    expect(noticesWords({ events, quietWhileLive: true }, "Windows")).toBe("0 shown in the app, 0 by Windows, 0 with a sound");
+    const some = { ...events, raids: { ...on, system: false }, donations: { ...off, app: true } };
+    expect(noticesWords({ events: some, quietWhileLive: true }, "macOS")).toBe("2 shown in the app, 0 by macOS, 1 with a sound");
+  });
+
+  it("opens the part a link names, and nothing for any other address", () => {
+    expect(["#warnings/ad-breaks", "#warnings/notifications", "#warnings", "#warnings/else"].map(warningsPartOf)).toEqual([
+      "ad-breaks",
+      "notifications",
+      null,
+      null,
+    ]);
   });
 });

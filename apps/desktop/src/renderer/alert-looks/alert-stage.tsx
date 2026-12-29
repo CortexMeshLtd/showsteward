@@ -1,10 +1,10 @@
 /** An alert with a look, playing on a clock of its screen's (S-O62 to S-O71), and what goes with it: which alert to try it as. */
 import { useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
-import type { AlertLookState, AlertSetId, LookTrial, PlayerTheme } from "@showsteward/protocol";
+import type { AlertLookState, LookTrial, PlayerTheme } from "@showsteward/protocol";
 import { lessMotion } from "../less-motion.js";
 import { LookStage, type PreviewedItem, type PreviewedLook } from "../overlays/look-preview.js";
 import type { AlertClock } from "./alert-clock.js";
-import { inSet, tryAs, tryKey, tryOptions } from "./alert-looks-format.js";
+import { tryAs, tryKey, tryOptions } from "./alert-looks-format.js";
 import { alertNow, tellClock, type AlertTry, type AlertView } from "./alert-view.js";
 import { useClockCommand } from "./time-line.js";
 
@@ -26,7 +26,6 @@ export function AlertStage({
   measure,
   theme,
   trial,
-  set = null,
   leads = true,
   onItem,
   children,
@@ -41,8 +40,6 @@ export function AlertStage({
   measure?: boolean;
   theme?: PlayerTheme | undefined;
   trial?: LookTrial;
-  /** For a theme that isn't on stream: the set the alert will be of, in place of the animation it has now. */
-  set?: AlertSetId | null;
   /** False for the second of two on one clock: the first says how long the alert is. */
   leads?: boolean;
   onItem?: (item: PreviewedItem | null) => void;
@@ -53,7 +50,7 @@ export function AlertStage({
     <LookStage
       widget={ALERT_WIDGET}
       look={look}
-      alert={{ ...ask, ...(set && inSet(ask, set)), ...command }}
+      alert={{ ...ask, ...command }}
       view={view}
       label={label}
       layout={layout}

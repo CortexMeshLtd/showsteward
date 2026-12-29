@@ -1,21 +1,15 @@
-import type { ChatPanelEntry, OverlayThemeSettings, PlayerWidget } from "@showsteward/protocol";
+import type { ChatPanelEntry, PlayerWidget } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import {
   botName,
   chatPreview,
-  chosenWidget,
   leftOutWords,
   minutesToSeconds,
   numberRange,
   shownAgo,
-  spotWords,
-  themeAccent,
-  themeUsedToast,
   timeLeftWords,
   widgetName,
   widgetNames,
-  widgetRoute,
-  widgetRouteOf,
   withPatches,
 } from "./overlays-format.js";
 
@@ -33,15 +27,7 @@ describe("overlay screens' words and sums", () => {
     expect(numberRange(3, 3600, true)).toBe("Type a whole number from 3 to 3,600.");
   });
 
-  it("themes (S-O01): the accent in use, and the toast", () => {
-    const settings: OverlayThemeSettings = { theme: "neon", tweaks: { neon: { accent: null, font: "rounded" }, cosy: { accent: "#123456", font: "theme" } } };
-    expect(themeAccent(settings, "neon")).toBe("#39f3ff");
-    expect(themeAccent(settings, "cosy")).toBe("#123456");
-    expect(themeAccent(settings, "clean")).toBe("#ffffff");
-    expect(themeUsedToast("cosy", null)).toEqual({ title: "Cosy is now your theme. It is live in OBS.", text: "Your layout and settings stay as they are." });
-  });
-
-  it("widgets (S-O03): names the streamer knows, routes, and the chat preview with what it left out", () => {
+  it("widgets (S-O03): names the streamer knows, and the chat preview with what it left out", () => {
     const widgets = [
       { id: "fx", type: "animation-stage", props: { lane: "effects" } },
       { id: "goal", type: "goal", props: { label: "Nether fund" } },
@@ -52,11 +38,6 @@ describe("overlay screens' words and sums", () => {
     // A counter is called by its name, never its id.
     expect(widgetName({ type: "counter", props: { counter: "deaths-7f2c" } })).toBe("Counter");
     expect(widgetName({ type: "counter", props: { counter: "deaths-7f2c", label: "Deaths" } })).toBe("Counter: Deaths");
-    expect(widgetRouteOf(widgetRoute("goal 2"))).toEqual({ layout: null, id: "goal 2" });
-    expect(widgetRouteOf(widgetRoute("goal 2", "brb"))).toEqual({ layout: "brb", id: "goal 2" });
-    expect(widgetRouteOf(widgetRoute(null, "brb"))).toEqual({ layout: "brb", id: null });
-    expect(widgetRouteOf("#widgets")).toEqual({ layout: null, id: null });
-    expect(chosenWidget(widgets, "missing")?.id).toBe("chat");
 
     const preview = chatPreview(
       [
@@ -75,11 +56,7 @@ describe("overlay screens' words and sums", () => {
     expect(botName("two words")).toBeNull();
   });
 
-  it("chat highlight (S-O13): where its spot is and when it was shown", () => {
-    const chat = { id: "chat", type: "chat", x: 48, y: 486, width: 900, height: 540, layer: 0, visible: true, props: {} };
-    const canvas = { width: 1920, height: 1080 };
-    expect(spotWords({ x: 48, y: 230, width: 640, height: 240 }, [chat], canvas)).toBe("Top left, above Chat · 640 × 240 px. Move it changes it");
-    expect(spotWords({ x: 48, y: 786, width: 640, height: 240 }, [], canvas)).toBe("Bottom left · 640 × 240 px. Move it changes it");
+  it("chat highlight (S-O13): when it was shown", () => {
     expect([shownAgo(0, 30_000), shownAgo(0, 60_000), shownAgo(0, 180_000)]).toEqual(["shown just now", "shown 1 minute ago", "shown 3 minutes ago"]);
   });
 

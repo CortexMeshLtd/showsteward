@@ -259,7 +259,7 @@ export interface StartupLook {
   restored: boolean;
   /** The newest backup used, for "Restore the last good backup"'s line. */
   backupAt: number | null;
-  /** "Alerts, commands, timers and rules and Queues". */
+  /** "Alerts, commands, timers and rules and Taking turns". */
   parts: string;
   /** Parts with no good backup, started from the defaults. */
   resetParts: string;

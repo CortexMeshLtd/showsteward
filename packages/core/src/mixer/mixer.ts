@@ -116,10 +116,10 @@ export interface MixerMusic {
   vodExcluded(): boolean;
   endVodExclusion(): Promise<MixerOutcome>;
 }
-/** The Alert sounds volume and mute (../alert-audio). */
+/** The Alert sounds volume and mute, and the Effect sounds volume, which is only kept here for each game (../alert-audio). */
 export interface MixerAlerts {
-  state(): { muted: boolean; alertVolume: number };
-  set(change: { muted?: boolean; alertVolume?: number }): Promise<unknown>;
+  state(): { muted: boolean; alertVolume: number; effectVolume: number };
+  set(change: { muted?: boolean; alertVolume?: number; effectVolume?: number }): Promise<unknown>;
   subscribe(listener: () => void): () => void;
 }
 
@@ -370,6 +370,7 @@ export function createMixer(deps: MixerDeps): MixerCore {
     actual: channelsNow(),
     follows: follows === kept().game,
     held: new Set([...mutedFor.values()].flatMap((ids) => [...ids])),
+    effects: alerts.state().effectVolume,
   });
   /** One after another, as each starts from what the one before it put there. */
   let gameWork: Promise<void> = Promise.resolve();
@@ -385,7 +386,8 @@ export function createMixer(deps: MixerDeps): MixerCore {
         follows = to;
         const [song, alert] = [elsewhere.get("music"), elsewhere.get("alerts")];
         if (song) setMusic("stream", song, false);
-        const setting = alert && alerts.set({ alertVolume: alert.volume, muted: alert.muted });
+        const effects = alert?.effects === undefined ? {} : { effectVolume: alert.effects };
+        const setting = alert && alerts.set({ alertVolume: alert.volume, muted: alert.muted, ...effects });
         changed(); // heard at once
         await saving;
         await setting;

@@ -3,6 +3,7 @@
  * the widget's (widgets/wheel.ts), in the colours given here; the rim, the pointer and the hub are the theme's. Everything
  * is in em, of which its box's shorter side has 56.25, so it grows and shrinks with the box.
  */
+import { WHEEL_CSS, WHEEL_FACE } from "../turning-wheel.js";
 import { css, html } from "../theme-html.js";
 import type { ClassicHtml } from "./classic-html.js";
 import { BIG_CARD, LABEL } from "./parts.js";
@@ -10,7 +11,7 @@ import { BIG_CARD, LABEL } from "./parts.js";
 export const WHEEL: ClassicHtml = {
   html: html`<div class="stage">
   <div class="disc">
-    <slot name="wheel"></slot>
+    ${WHEEL_FACE}
     <i class="pointer"></i>
     <i class="hub"></i>
   </div>
@@ -19,7 +20,7 @@ export const WHEEL: ClassicHtml = {
     <div class="result">{result}</div>
   </div>
 </div>`,
-  css: css`${BIG_CARD}${LABEL}
+  css: css`${BIG_CARD}${LABEL}${WHEEL_CSS}
 .stage {
   --wheel-first: var(--ss-main);
   --wheel-second: var(--ss-accent);
@@ -71,7 +72,7 @@ export const WHEEL: ClassicHtml = {
   filter: drop-shadow(0 1em 2em #00000073);
 }
 
-::slotted(*) {
+.wheel {
   border: 0.9em solid var(--rim);
 }
 
@@ -162,7 +163,7 @@ export const WHEEL: ClassicHtml = {
 `,
   /** Bulbs round the rim. */
   marquee: css`
-::slotted(*) {
+.wheel {
   outline: 0.5em dotted color-mix(in srgb, var(--ss-x-bulbs), #fff);
   outline-offset: -0.7em;
   text-transform: uppercase;
@@ -178,6 +179,11 @@ export const WHEEL: ClassicHtml = {
   --wheel-between: color-mix(in srgb, var(--ss-x-glass) 78%, transparent);
   --rim: color-mix(in srgb, var(--ss-main) 95%, transparent);
   --hub: var(--ss-main);
+}
+
+/* The stream shows through each slice. */
+.wheel {
+  background: radial-gradient(closest-side, transparent calc(100% - 0.5px), var(--rim) 0) no-repeat;
 }
 
 .card {

@@ -5,9 +5,18 @@
  * picture a theme takes. Only an alert's small square in a list is a close-up (AlertPicture).
  */
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
-import { ALERT_LOOK_BOX, alertCardNow, alertThemeOf, overlayTheme, type OverlayThemeId, type PlayerTheme } from "@showsteward/protocol";
+import {
+  ALERT_LOOK_BOX,
+  alertCardNow,
+  alertThemeOf,
+  NOW_PLAYING_SAMPLE,
+  overlayTheme,
+  SAMPLE_CHAT,
+  type OverlayThemeId,
+  type PlayerTheme,
+} from "@showsteward/protocol";
 import type { ThemeKind } from "@showsteward/player/theme-html";
-import { loadFace } from "../animations/editor/text/text-fonts.js";
+import { loadFace } from "../assets/font-face.js";
 import type * as SampleDrawing from "./sample-drawing.js";
 import type { Sample, SampleLine, SampleNow } from "./sample-drawing.js";
 
@@ -70,7 +79,6 @@ export function Themed({
   box: [left, top, width, height],
   scale = 1,
   moves = false,
-  picture,
   className,
   now,
 }: {
@@ -79,8 +87,6 @@ export function Themed({
   /** Drawn this much bigger than on stream, in the same place: a close-up, or a label that is only there to be read. */
   scale?: number;
   moves?: boolean;
-  /** An image widget's picture. */
-  picture?: string;
   className?: string | undefined;
   now: SampleNow | ((draw: Drawing, theme: PlayerTheme) => SampleNow | null);
 }): ReactElement {
@@ -102,17 +108,11 @@ export function Themed({
     if (!draw || !place.current) return;
     const made = draw.drawSample(place.current, kind, { moves, asset: (id) => address.current ?? `/assets/${encodeURIComponent(id)}` });
     sample.current = made;
-    if (picture) {
-      const img = document.createElement("img");
-      img.src = picture;
-      img.alt = "";
-      made.slot("picture", img);
-    }
     return () => {
       sample.current = null;
       made.remove();
     };
-  }, [draw, kind, moves, picture]);
+  }, [draw, kind, moves]);
   // After every change of the page: the drawing itself leaves alone what is the same.
   useLayoutEffect(() => {
     if (!draw) return;
@@ -205,11 +205,29 @@ export function SampleNowPlaying({ className }: { className?: string | undefined
       box={[1370, 914, 520, 130]}
       className={className}
       now={{
-        texts: { title: "Paperweight Waltz", artist: "Hold Music Heroes", requested: "", cover: "" },
+        texts: { title: NOW_PLAYING_SAMPLE.title, artist: NOW_PLAYING_SAMPLE.artist, requested: "", cover: "" },
         classes: ["artwork", "at-right"],
         align: "right",
       }}
     />
+  );
+}
+
+/** The goal bar, half-way to what it is for, in its corner. */
+export function SampleGoal(): ReactElement {
+  return <SampleWidget kind="goal" props={{ label: "Nether fund", current: 35, target: 100, currency: "GBP" }} box={[1450, 36, 440, 140]} />;
+}
+
+/** What else is on a stream while an alert plays: the chat and a goal, in this theme. It fills the stage it is put on. */
+export function StreamAround({ look }: { look: ThemeLook }): ReactElement {
+  useOwnFont(look);
+  return (
+    <div className="ovs ovs-around" aria-hidden="true">
+      <Look value={look}>
+        <SampleChat lines={[SAMPLE_LINES[1]!, SAMPLE_LINES[4]!]} props={{ showBadges: false }} />
+        <SampleGoal />
+      </Look>
+    </div>
   );
 }
 
@@ -243,6 +261,7 @@ export interface PreviewLine {
 }
 
 const BADGES = { host: "broadcaster", mod: "moderator", vip: "vip", sub: "subscriber" } as const;
+const BADGE_NAMES = ["host", "mod", "vip", "sub"] as const;
 const toLine = ({ key, name, text, badge, colour }: PreviewLine): SampleLine => ({
   key,
   name,
@@ -269,12 +288,11 @@ export function SampleChat({
   return <Themed kind="chat" box={box} moves={moves} className={className} now={(draw, theme) => draw.chatSampleNow(theme, props, lines.map(toLine))} />;
 }
 
-/** The samples S-O01's cards and S-O03's preview show when there is no real chat yet. */
-export const SAMPLE_LINES: readonly PreviewLine[] = [
-  { key: "s1", name: "PixelWarden", text: "welcome in everyone", badge: "mod", colour: "#5fd38d" },
-  { key: "s2", name: "alexplays", text: "that creeper had a plan", badge: "sub", colour: "#ff8fc4" },
-  { key: "s3", name: "mossy_owl", text: "hi, just found the stream", badge: null, colour: "#9d7bff" },
-  { key: "s4", name: "Rookwood", text: "it's Create with a few extras", badge: "vip", colour: "#f2b84b" },
-  { key: "s5", name: "mossy_owl", text: "this is the cosiest stream", badge: null, colour: "#9d7bff" },
-  { key: "s6", name: "DeeDeeBricks", text: "are we doing the nether tonight?", badge: "sub", colour: "#6fd8ee" },
-];
+/** The overlay's made-up chat (protocol's widget-samples.ts), but for its lines of emotes: S-O01's cards and S-O03's preview show it when there is no real chat yet. */
+export const SAMPLE_LINES: readonly PreviewLine[] = SAMPLE_CHAT.filter((line) => line.fragments.every((f) => !("emote" in f)))
+  .slice(0, 6)
+  .map(({ name, color, badges, fragments }, i) => ({
+    ...{ key: `s${i + 1}`, name, colour: color },
+    text: fragments.map((f) => f.text).join(""),
+    badge: BADGE_NAMES.find((badge) => badges.some((b) => b === BADGES[badge])) ?? null,
+  }));

@@ -65,15 +65,6 @@ export interface MusicProviderCapabilities {
   urlsExpire: boolean;
 }
 
-/** A folder, artist, album or playlist in a provider's own tree, for browsing. */
-export interface BrowseNode {
-  kind: "folder" | "artist" | "album" | "playlist" | "track";
-  /** Pass back to `browse` to open it. */
-  path: string;
-  name: string;
-  track?: TrackRef;
-}
-
 /**
  * Any music source. Errors thrown from these methods must carry a message in plain words for the
  * streamer (it is shown as the reason a track was skipped) and never a token or a signed address.
@@ -86,9 +77,6 @@ export interface MusicProvider {
   readonly capabilities: MusicProviderCapabilities;
   /** Turns a track into something playable. Called just before it plays. */
   resolve(track: TrackRef): Promise<Playable>;
-  search?(query: string, options?: { limit?: number }): Promise<TrackRef[]>;
-  /** `path` null: the top level. */
-  browse?(path: string | null): Promise<BrowseNode[]>;
   /** Cheap and synchronous: whether the track can be played now (e.g. its file is still there). Default: yes. */
   available?(track: TrackRef): boolean;
   /** Synchronous; reports state the provider already holds. */

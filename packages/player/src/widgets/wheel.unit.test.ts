@@ -6,9 +6,10 @@ import { wheel, wheelTones } from "./wheel.js";
 
 const harness = () => {
   const h = drawnHarness([wheel]);
-  /** The wheel that turns, in the theme's place for it. */
-  const face = () => h.slot("w", "wheel");
-  return { ...h, face, turn: () => deg(face()?.styles.get("--ss-wheel-turn")), classes: () => h.shows("w")?.classes };
+  /** What the HTML of any theme draws the wheel from. */
+  const slices = () => h.items("w", "slice");
+  const words = () => slices().flatMap(({ texts }) => texts.choice || []);
+  return { ...h, slices, words, turn: () => Number(h.says("w").vars["--turn"]), classes: () => h.shows("w")?.classes };
 };
 const choices = (n: number, label = (i: number) => `Choice ${i + 1}`) => Array.from({ length: n }, (_, i) => ({ label: label(i), shares: 1 }));
 const spin = (over: Partial<WheelOnStream> = {}): WheelOnStream => ({
@@ -27,29 +28,29 @@ const spin = (over: Partial<WheelOnStream> = {}): WheelOnStream => ({
   test: false,
   ...over,
 });
-const deg = (value: string | undefined) => Number((value ?? "").replace("deg", ""));
 
 describe("the Wheel widget (O-25)", () => {
   it("comes in, turns on frames only while it spins, and stops with the landed slice under the pointer", () => {
     const h = harness();
     const s = spin();
     h.place("w", "wheel", { spin: s });
-    expect(h.classes()).toEqual(["coming"]);
-    expect(h.face()?.dataset.phase).toBe("coming");
+    expect(h.classes()).toEqual(["coming", "few"]);
     expect(h.frameSource.pending()).toBe(0);
     expect(h.says("w").texts.result).toBe("");
 
     h.timers.advance(WHEEL_TIMES.inMs);
-    expect(h.classes()).toEqual(["coming", "spinning"]);
-    expect(h.face()?.dataset.phase).toBe("spinning");
+    expect(h.classes()).toEqual(["coming", "spinning", "few"]);
     expect(h.frameSource.pending()).toBe(1);
     h.timers.advance(WHEEL_TIMES.spinMs / 2);
     h.frameSource.frame(1);
     expect(h.turn()).toBeCloseTo(wheelAt(s, h.timers.now()).turn, 2);
+    // Nothing it is told says what it will land on.
+    expect([h.says("w").texts.result, h.slices().some((x) => x.classes.includes("won"))]).toEqual(["", false]);
 
     h.timers.advance(WHEEL_TIMES.spinMs / 2);
     h.frameSource.frame(2);
-    expect(h.classes()).toEqual(["coming", "landed"]);
+    expect(h.classes()).toEqual(["coming", "landed", "few"]);
+    expect(h.slices().map((x) => x.classes.includes("won"))).toEqual([false, true, false]);
     expect(h.frameSource.pending()).toBe(0);
     const turn = h.turn();
     expect(turn).toBeCloseTo(wheelTurn(s), 2);
@@ -86,23 +87,18 @@ describe("the Wheel widget (O-25)", () => {
   it("puts words on up to 16 slices, bigger on a few, and plain slices with more", () => {
     const h = harness();
     h.place("w", "wheel", { spin: spin({ choices: choices(6), landed: 0 }) });
-    const labels = () => h.face()!.find("ss-wheel__label");
-    expect(
-      h
-        .face()!
-        .find("ss-wheel__words")
-        .map((w) => w.textContent),
-    ).toEqual(choices(6).map((c) => c.label));
-    expect(h.face()?.dataset.few).toBe("");
-    // The first slice is the top sixth: its words run along 30deg from the top, -60deg in CSS.
-    expect(labels()[0]?.styles.get("--ss-wheel-at")).toBe("-60deg");
+    expect(h.words()).toEqual(choices(6).map((c) => c.label));
+    expect(h.classes()).toContain("few");
+    // The first slice is the top sixth: its words run along 30 degrees from the top.
+    expect(h.slices()[0]).toMatchObject({ vars: { "--share": 0.166667, "--start": 0, "--middle": 30, "--end": 60 }, classes: ["first"] });
+    expect(h.slices().map((x) => x.classes[0])).toEqual(["first", "between", "second", "between", "third", "between"]);
 
     h.place("w", "wheel", { spin: spin({ id: "s2", choices: choices(16), landed: 0 }) });
-    expect(labels()).toHaveLength(16);
-    expect(h.face()?.dataset.few).toBeUndefined();
+    expect(h.words()).toHaveLength(16);
+    expect(h.classes()).not.toContain("few");
 
     h.place("w", "wheel", { spin: spin({ id: "s3", choices: choices(17), landed: 16 }) });
-    expect(labels()).toHaveLength(0);
+    expect([h.slices().length, h.words().length]).toEqual([17, 0]);
     h.timers.advance(WHEEL_TIMES.inMs + WHEEL_TIMES.spinMs);
     expect(h.says("w").texts.result).toBe("Choice 17");
   });
@@ -124,11 +120,11 @@ describe("the Wheel widget (O-25)", () => {
     h.place("w", "wheel", { spin: spin() });
     expect(h.host.busy()).toBe(true);
     h.timers.advance(WHEEL_SHOWN_MS);
-    expect(h.classes()).toEqual(["coming", "going", "landed"]);
+    expect(h.classes()).toEqual(["coming", "going", "landed", "few"]);
     h.place("w", "wheel", { spin: null });
     expect(h.host.busy()).toBe(true);
     h.timers.advance(WHEEL_TIMES.outMs);
-    expect([h.shows("w"), h.face()]).toEqual([null, undefined]);
+    expect(h.shows("w")).toBeNull();
     expect(h.host.busy()).toBe(false);
     expect(h.timers.pending()).toBe(0);
     expect(h.frameSource.pending()).toBe(0);
@@ -146,7 +142,7 @@ describe("the Wheel widget (O-25)", () => {
     b.place("w", "wheel", { spin: s });
     expect(a.turn()).toBeGreaterThan(0);
     expect(b.turn()).toBe(a.turn());
-    expect(b.classes()).toEqual(["spinning"]);
+    expect(b.classes()).toEqual(["spinning", "few"]);
 
     // Long after it ended, a page that loads shows nothing.
     const c = harness();
@@ -166,8 +162,8 @@ describe("the Wheel widget (O-25)", () => {
       const slices = wheelSlices(s.choices.map((c) => c.shares));
       // Every slice the same size: one entry each, the same chance.
       for (const slice of slices) expect(slice.end - slice.start).toBeCloseTo(360 / n, 6);
-      expect(h.face()!.find("ss-wheel__label"), String(n)).toHaveLength(n <= 16 ? n : 0);
-      if (n <= 16) expect(h.face()!.find("ss-wheel__words")[w]?.textContent).toBe("mossy_owl");
+      expect(h.words(), String(n)).toHaveLength(n <= 16 ? n : 0);
+      if (n <= 16) expect(h.words()[w]).toBe("mossy_owl");
       h.timers.advance(WHEEL_TIMES.inMs + WHEEL_TIMES.spinMs);
       h.frameSource.frame(1);
       // Landed: the winner under the pointer, and under the wheel in words, however many slices.
@@ -177,6 +173,18 @@ describe("the Wheel widget (O-25)", () => {
       expect(under).toBeLessThan(slices[w]!.end);
       expect(h.says("w").texts).toEqual({ label: "Giveaway winner", result: "mossy_owl", test: "" });
     }
+  });
+
+  it("stands where it landed for as long as the Studio's previews ask it to", () => {
+    const h = harness();
+    h.place("w", "wheel", { spin: spin(), stopped: true });
+    expect([h.classes(), h.turn()]).toEqual([["landed", "few"], wheelTurn(spin())]);
+    h.timers.advance(WHEEL_SHOWN_MS * 3);
+    expect(h.says("w").texts.result).toBe("No armour");
+    expect([h.timers.pending(), h.frameSource.pending()]).toEqual([0, 0]);
+    h.place("w", "wheel", { spin: null });
+    h.timers.advance(WHEEL_TIMES.outMs);
+    expect(h.shows("w")).toBeNull();
   });
 
   it("says what is wrong with a spin it can't read", () => {

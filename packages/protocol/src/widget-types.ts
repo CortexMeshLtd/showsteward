@@ -109,6 +109,9 @@ export const WIDGET_TYPES = {
         .optional(),
       /** The same for the look a sound's small alert has now (O-30). */
       soundLook: lookFrameSchema.omit({ measure: true, trial: true }).optional(),
+      /** And those of a name tag (O-05, O-06) and an instant replay (O-14). */
+      tagLook: lookFrameSchema.omit({ measure: true, trial: true }).optional(),
+      replayLook: lookFrameSchema.omit({ measure: true, trial: true }).optional(),
     }),
   },
   "text-label": {
@@ -397,7 +400,7 @@ export const WIDGET_TYPES = {
     /** GIVEAWAY_CARD_PROP. */
     live: z.object({ ...look, giveaway: giveawayOnStreamSchema.optional() }),
   },
-  // O-04. It draws in the theme picked for its card (S-M11), so it has a theme of its own rather than the overlay's look.
+  // O-04. The Core sends it the overlay's whole theme in `theme`, rather than the overlay's look.
   "now-playing": {
     name: "Now playing",
     onePerLayout: true,

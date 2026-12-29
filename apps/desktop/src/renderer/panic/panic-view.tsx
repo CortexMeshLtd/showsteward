@@ -1,5 +1,5 @@
 /**
- * S-33 Panic button (Studio, Your show), mock-up docs/v2/mockups/studio.html "S-33": whether the button
+ * S-33 Panic button (Studio, Safety), mock-up docs/v2/mockups/studio.html "S-33": whether the button
  * shows and how it is set off, its steps (panic-steps.tsx), what Undo does, its two hotkeys (the same
  * rows as S-20 Hotkeys), Try it, what viewers see, and where else it is. Every change saves at once
  * with the whole settings (`panic.saveSettings`) and the page follows `panic.state`.
@@ -9,7 +9,7 @@
  */
 import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 import { panicIsOn, type HotkeyRow, type PanicSettings, type PanicState } from "@showsteward/protocol";
-import { Button, Chip, Icon, PageHeader, SettingRow, Switch, useConfirm, useToaster, type IconName } from "@showsteward/ui";
+import { Button, Chip, Icon, PageColumns, PageHeader, SettingRow, Switch, useConfirm, useToaster, type IconName } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
@@ -90,8 +90,8 @@ export function PanicScreen({ hash, connection }: { hash: string; connection: Co
   return (
     <section className="pb-page" aria-labelledby="panic-title">
       {head}
-      <div className="ed">
-        <div>
+      <div className="ed page-beside">
+        <PageColumns beside>
           <section className="sec" aria-labelledby="pb-button">
             <h2 id="pb-button">The button</h2>
             <div className="card setting-list">
@@ -175,7 +175,7 @@ export function PanicScreen({ hash, connection }: { hash: string; connection: Co
               in the <a href="#decks/layout">deck layout editor</a>.
             </p>
           </section>
-        </div>
+        </PageColumns>
 
         <aside className="ed-side" aria-label="Try it, and where it is">
           <h2 className="panel-title">Try it</h2>

@@ -15,8 +15,8 @@
 import {
   NOW_PLAYING_SAMPLE,
   NOW_PLAYING_WIDGET,
-  nowPlayingTheme,
   requestWords,
+  resolveOverlayTheme,
   withLive,
   type MusicOutcome,
   type MusicSettingsView,
@@ -90,8 +90,6 @@ export function createNowPlaying(deps: NowPlayingDeps): NowPlaying {
   let loadingSince: number | null = null;
   let test: { id: string; until: number } | null = null;
   let shown: NowPlayingOnStream | null = null;
-  /** The theme picked for the card when it was last told: a new one is drawn without a new track. null before the first time. */
-  let toldTheme: ReturnType<NowPlayingDeps["card"]>["theme"] | null = null; // the settings may not be open yet
   let cancelWake: (() => void) | null = null;
   let serial = 0;
   const nextId = (): string => `${now()}-${++serial}`;
@@ -162,10 +160,8 @@ export function createNowPlaying(deps: NowPlayingDeps): NowPlaying {
         Math.min(...changes) - now(),
       );
     }
-    const { theme } = deps.card();
-    if (JSON.stringify(after) === JSON.stringify(shown) && theme === toldTheme) return;
+    if (JSON.stringify(after) === JSON.stringify(shown)) return;
     shown = after;
-    toldTheme = theme;
     for (const listener of [...listeners]) {
       try {
         listener();
@@ -184,7 +180,7 @@ export function createNowPlaying(deps: NowPlayingDeps): NowPlaying {
     },
     withNowPlaying(state, theme, ownThemes, nameOnStream) {
       if (!state.layout.widgets.some((w) => w.type === NOW_PLAYING_WIDGET)) return state;
-      const drawnIn = nowPlayingTheme(deps.card().theme, theme, ownThemes);
+      const drawnIn = resolveOverlayTheme(theme, ownThemes);
       const by = last?.track.requestedBy;
       const playing = shown && nameOnStream && by && shown.requested ? { ...shown, requested: requestWords(deps.card().requestText, nameOnStream(by)) } : shown;
       return withLive(state, NOW_PLAYING_WIDGET, () => ({ theme: drawnIn, ...(playing ? { playing } : {}) }));

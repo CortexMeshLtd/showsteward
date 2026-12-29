@@ -7,11 +7,6 @@
  * Shared by both sides; no imports, so the inspector's bundle stays small.
  */
 
-/** Inspector to plugin. */
-export type InspectorRequest =
-  /** Sent when the inspector opens, and after a setting changes: "send me the view". */
-  { type: "view" };
-
 export interface InspectorChoice {
   value: string;
   label: string;

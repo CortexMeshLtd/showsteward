@@ -1,7 +1,7 @@
 /**
- * The S-O03 pages for the event list (S-O12), the emote wall (S-O14) and Top of the stream (S-O15),
- * shown by widgets-view.tsx for those widgets. Each change saves at once through the page's `save`
- * (`overlayWidgets.setProps`), as on the other widget pages.
+ * S-O03's settings for the event list (S-O12), the emote wall (S-O14) and Top of the stream (S-O15),
+ * shown by widget-settings.tsx for those widgets. Each change saves at once through `save`
+ * (`overlayWidgets.setProps`), as on every other widget.
  *
  * Their previews run the real overlay player on a small canvas holding just the widget:
  *   Event list         the real list (`streamWidgets.state`, again on settings.changed "overlay-events"),
@@ -12,7 +12,7 @@
  *   Top of the stream  the real tops (`streamWidgets.state`, again on settings.changed "stream-tops").
  *                      "Start again now" asks first, then can be undone from the toast for 10 seconds.
  */
-import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactElement } from "react";
 import {
   EMOTE_WALL_LIMITS,
   EVENT_LIST_KIND_NAMES,
@@ -37,7 +37,7 @@ import {
   parseStreamTopsProps,
   STREAM_TOPS_DEFAULTS,
 } from "@showsteward/player";
-import { Banner, Button, Chip, Icon, Segmented, SettingRow, Switch, useConfirm, useToaster } from "@showsteward/ui";
+import { Button, Chip, Icon, Segmented, SettingRow, Switch, useConfirm, useToaster } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
 import { timeOfDay } from "../clock.js";
 import { failureText } from "../commands/commands-format.js";
@@ -224,22 +224,18 @@ function KindRow({
   );
 }
 
-/** S-O14's switch at the top: the whole wall on or off, with its state in words. */
-export function EmoteWallSwitch({ props, disabled, save }: { props: Props; disabled: boolean; save: Save }): ReactElement {
+/** S-O14's first row: the whole wall on or off, wherever it is. */
+function EmoteWallSwitch({ props, disabled, save }: { props: Props; disabled: boolean; save: Save }): ReactElement {
   const on = props.on !== false;
-  return <Switch label="Emote wall on or off" title="Emote wall on or off" words on={on} disabled={disabled} onChange={(next) => void save({ on: next })} />;
-}
-
-/** The banner under the heading while the wall is off. */
-export function EmoteWallOff({ props }: { props: Props }): ReactElement | null {
-  if (props.on !== false) return null;
   return (
-    <Banner
-      tone="neutral"
-      icon="eyeoff"
-      title="The emote wall is off"
-      text="Nothing floats on stream. Your settings are kept. A deck button, hotkey or rule can switch it on and off during a stream."
-    />
+    <div className="card ovs-settings">
+      <SettingRow
+        toggles
+        title="Emote wall on or off"
+        text={`${on ? "" : "Nothing floats on stream. Your settings are kept. "}A deck button, hotkey or rule can switch it during a stream.`}
+        control={(names) => <Switch {...names} on={on} disabled={disabled} onChange={(next) => void save({ on: next })} />}
+      />
+    </div>
   );
 }
 
@@ -248,82 +244,86 @@ function EmoteWallSettings({ props, disabled, save }: { props: Props; disabled: 
   const w = parsed.ok ? parsed.value : EMOTE_WALL_DEFAULTS;
   const L = EMOTE_WALL_LIMITS;
   return (
-    <div className={`col ovs-cards${w.on ? "" : " is-off"}`}>
-      <div className="card ovs-settings">
-        <SliderRow
-          title="On screen at once"
-          help="New ones wait for room, then are skipped"
-          value={w.max}
-          min={L.minOnScreen}
-          max={L.maxOnScreen}
-          icon="smile"
-          unit=""
-          disabled={disabled}
-          onCommit={(max) => void save({ max })}
-        />
-        <StepperRow
-          title="Per message"
-          help="The most one message can add"
-          value={w.perMessage}
-          min={L.minPerMessage}
-          max={L.maxPerMessage}
-          disabled={disabled}
-          onChange={(perMessage) => void save({ perMessage })}
-        />
-        <ChoiceRow
-          title="Speed"
-          help="How quickly they float up"
-          value={w.speed}
-          choices={[
-            { value: "slow", label: "Slow" },
-            { value: "normal", label: "Normal" },
-            { value: "fast", label: "Fast" },
-          ]}
-          disabled={disabled}
-          onChange={(speed) => void save({ speed })}
-        />
-        <SliderRow
-          title="Size"
-          help="Measured on a 1080p canvas"
-          value={w.size}
-          min={L.minSize}
-          max={L.maxSize}
-          icon="expand"
-          disabled={disabled}
-          onCommit={(size) => void save({ size })}
-        />
-        <SettingRow
-          toggles
-          title="Emoji too"
-          text="Shows emoji typed in chat as well as Twitch emotes"
-          control={(names) => <Switch {...names} on={w.emoji} disabled={disabled} onChange={(emoji) => void save({ emoji })} />}
-        />
+    <>
+      <EmoteWallSwitch props={props} disabled={disabled} save={save} />
+      <div className={`col ovs-cards${w.on ? "" : " is-off"}`}>
+        <div className="card ovs-settings">
+          <SliderRow
+            title="On screen at once"
+            help="New ones wait for room, then are skipped"
+            value={w.max}
+            min={L.minOnScreen}
+            max={L.maxOnScreen}
+            icon="smile"
+            unit=""
+            disabled={disabled}
+            onCommit={(max) => void save({ max })}
+          />
+          <StepperRow
+            title="Per message"
+            help="The most one message can add"
+            value={w.perMessage}
+            min={L.minPerMessage}
+            max={L.maxPerMessage}
+            disabled={disabled}
+            onChange={(perMessage) => void save({ perMessage })}
+          />
+          <ChoiceRow
+            title="Speed"
+            help="How quickly they float up"
+            value={w.speed}
+            choices={[
+              { value: "slow", label: "Slow" },
+              { value: "normal", label: "Normal" },
+              { value: "fast", label: "Fast" },
+            ]}
+            disabled={disabled}
+            onChange={(speed) => void save({ speed })}
+          />
+          <SliderRow
+            title="Size"
+            uses="size"
+            help="Measured on a 1080p canvas"
+            value={w.size}
+            min={L.minSize}
+            max={L.maxSize}
+            icon="expand"
+            disabled={disabled}
+            onCommit={(size) => void save({ size })}
+          />
+          <SettingRow
+            toggles
+            title="Emoji too"
+            text="Shows emoji typed in chat as well as Twitch emotes"
+            control={(names) => <Switch {...names} on={w.emoji} disabled={disabled} onChange={(emoji) => void save({ emoji })} />}
+          />
+        </div>
+        <div className="card ovs-settings">
+          <SettingRow
+            toggles
+            title="Combo burst"
+            text="The same emote from several people bursts big in the middle"
+            control={(names) => <Switch {...names} on={w.combo} disabled={disabled} onChange={(combo) => void save({ combo })} />}
+          />
+          <StepperRow
+            title="Starts at"
+            help={`Different people, within ${L.comboWindowMs / 1000} seconds`}
+            value={w.comboAt}
+            min={L.minComboAt}
+            max={L.maxComboAt}
+            unit="people"
+            disabled={disabled || !w.combo}
+            onChange={(comboAt) => void save({ comboAt })}
+          />
+          <SettingRow
+            toggles
+            title="Combo label"
+            text={<Help uses="label">“creepHug ×8” under the burst, in your theme's look</Help>}
+            control={(names) => <Switch {...names} on={w.comboLabel} disabled={disabled || !w.combo} onChange={(comboLabel) => void save({ comboLabel })} />}
+          />
+        </div>
       </div>
-      <div className="card ovs-settings">
-        <SettingRow
-          toggles
-          title="Combo burst"
-          text="The same emote from several people bursts big in the middle"
-          control={(names) => <Switch {...names} on={w.combo} disabled={disabled} onChange={(combo) => void save({ combo })} />}
-        />
-        <StepperRow
-          title="Starts at"
-          help={`Different people, within ${L.comboWindowMs / 1000} seconds`}
-          value={w.comboAt}
-          min={L.minComboAt}
-          max={L.maxComboAt}
-          unit="people"
-          disabled={disabled || !w.combo}
-          onChange={(comboAt) => void save({ comboAt })}
-        />
-        <SettingRow
-          toggles
-          title="Combo label"
-          text="“creepHug ×8” under the burst, in your theme's look"
-          control={(names) => <Switch {...names} on={w.comboLabel} disabled={disabled || !w.combo} onChange={(comboLabel) => void save({ comboLabel })} />}
-        />
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -614,15 +614,12 @@ export function StreamWidgetPreview({
   theme,
   themeName,
   widgets,
-  note: below,
 }: {
   widget: PlayerWidget;
   theme: PlayerTheme;
   themeName: string;
   /** Every widget of the layout: the emote wall leaves out what the chat boxes hide. */
   widgets: readonly PlayerWidget[];
-  /** Under the preview: which layout these settings are for. */
-  note?: ReactNode;
 }): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
@@ -721,7 +718,7 @@ export function StreamWidgetPreview({
   return (
     <div className="col ovs-live">
       <div className="row">
-        <h2 className="ovs-cap">Live preview</h2>
+        <h3 className="ovs-cap">Live preview</h3>
         <Chip tone="accent">
           <>{themeName}</>
         </Chip>
@@ -755,7 +752,6 @@ export function StreamWidgetPreview({
           </div>
         </div>
       )}
-      {below}
     </div>
   );
 }

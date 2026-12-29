@@ -29,5 +29,5 @@ export const THEME_HTML: Readonly<Record<OverlayThemeId, ThemeKinds>> = {
   "heritage-stripes": HERITAGE_STRIPES,
 };
 export const themeHtml = (theme: OverlayThemeId, kind: ThemeKind): ThemeHtml => THEME_HTML[theme][kind];
-export { partUses, type PartSetting, type PartUses } from "./uses.js";
-export { PAGE_KINDS, partOfKind, type PageKind, type ThemeHtml, type ThemeKind, type ThemeKinds } from "./theme-html.js";
+export { partUses, type OwnPlaceHtml, type PartSetting, type PartUses } from "./uses.js";
+export { partOfKind, type ThemeHtml, type ThemeKind, type ThemeKinds } from "./theme-html.js";

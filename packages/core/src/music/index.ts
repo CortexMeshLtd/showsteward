@@ -33,7 +33,6 @@ export type { PlaylistSource, SourcePlaylist } from "./playlist-source.js";
 export { seededRandom, type Random } from "./shuffle.js";
 export type {
   AfterQueue,
-  BrowseNode,
   CardMode,
   IdleReason,
   LibraryStanding,

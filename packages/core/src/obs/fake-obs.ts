@@ -275,6 +275,8 @@ export function makeScene(name: string, items: string[] = []): FakeScene {
 export function createFakeObs(): FakeObs {
   const clients = new Set<Client>();
   let changing = false;
+  /** The last start or end of a change: a start that has been followed by an end is not still to come. */
+  let turn = 0;
   const later = (fn: () => void): void => queueMicrotask(fn);
 
   const scenes = [makeScene("Starting Soon"), makeScene("Live Scene", ["Webcam", "Game Capture", "Chat Box"]), makeScene("BRB")];
@@ -491,7 +493,10 @@ export function createFakeObs(): FakeObs {
     startCollectionChange() {
       broadcast("CurrentSceneCollectionChanging", { sceneCollectionName: fake.sceneCollection });
       // What clients send once they have been told is refused; what was on its way is answered.
-      later(() => (changing = true));
+      const mine = ++turn;
+      later(() => {
+        if (mine === turn) changing = true;
+      });
       for (const scene of fake.scenes) {
         for (const item of scene.items)
           broadcast("SceneItemRemoved", { sceneName: scene.name, sceneUuid: scene.uuid, sourceName: item.sourceName, sourceUuid: item.sourceUuid });
@@ -499,6 +504,7 @@ export function createFakeObs(): FakeObs {
       }
     },
     refuseNotReady(on) {
+      turn++;
       changing = on;
     },
     endCollectionChange(name, scenes, silent = false) {
@@ -507,6 +513,7 @@ export function createFakeObs(): FakeObs {
       fake.programSceneUuid = scenes[0]!.uuid;
       for (const scene of scenes) broadcast("SceneCreated", { sceneName: scene.name, sceneUuid: scene.uuid, isGroup: false });
       broadcast("CurrentProgramSceneChanged", { sceneName: scenes[0]!.name, sceneUuid: scenes[0]!.uuid });
+      turn++;
       changing = false;
       if (!silent) broadcast("CurrentSceneCollectionChanged", { sceneCollectionName: name });
     },
@@ -1196,24 +1203,24 @@ export interface FakeTime {
 export function createFakeTime(start = Date.UTC(2026, 11, 17, 12)): FakeTime {
   let now = start;
   let order = 0;
-  const timers: { at: number; order: number; run: () => void; live: boolean }[] = [];
+  const timers = new Set<{ at: number; order: number; run: () => void }>();
   const settle = async (): Promise<void> => {
     for (let i = 0; i < 20; i++) await new Promise<void>((resolve) => setImmediate(resolve));
   };
   return {
     clock: { now: () => new Date(now) },
     schedule(run, ms) {
-      const timer = { at: now + ms, order: order++, run, live: true };
-      timers.push(timer);
-      return () => void (timer.live = false);
+      const timer = { at: now + ms, order: order++, run };
+      timers.add(timer);
+      return () => void timers.delete(timer);
     },
     async advance(ms) {
       const end = now + ms;
       await settle();
       for (;;) {
-        const due = timers.filter((t) => t.live && t.at <= end).sort((a, b) => a.at - b.at || a.order - b.order)[0];
+        const due = [...timers].filter((t) => t.at <= end).sort((a, b) => a.at - b.at || a.order - b.order)[0];
         if (!due) break;
-        due.live = false;
+        timers.delete(due);
         now = Math.max(now, due.at);
         due.run();
         await settle();

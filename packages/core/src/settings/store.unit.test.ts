@@ -511,7 +511,7 @@ describe("settings: a file that can't be read or saved (CORE-2, CORE-7)", () => 
     const tick = async (): Promise<number | undefined> => {
       const next = waiting.shift();
       next?.run();
-      await new Promise((r) => setTimeout(r, 5));
+      for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
       return next?.ms;
     };
     return { fs, fail, settings, tick, waiting };

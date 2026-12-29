@@ -1,27 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { allOpenHeight, groupOpen, readGroups } from "./sidebar-groups.js";
+import { allOpenHeight, readGroups, startingGroups, withOpen } from "./sidebar-groups.js";
 
-describe("the sidebar's folding groups (UX-028)", () => {
+describe("the groups of the Studio's menu (decision 94)", () => {
   it("reads what was remembered, and nothing from anything else", () => {
     expect(readGroups('{"Look":true,"App":false,"Music":"yes"}')).toEqual({ Look: true, App: false });
     expect([readGroups(null), readGroups("not json"), readGroups("[true]"), readGroups("null")]).toEqual([{}, {}, {}, {}]);
   });
 
-  it("opens the current page's group whatever was remembered, unless folded by hand on this page", () => {
-    const base = { remembered: { Connections: false }, current: "Connections" as const, roomForAll: false };
-    expect(groupOpen("Connections", { ...base, foldedHere: false })).toBe(true);
-    expect(groupOpen("Connections", { ...base, foldedHere: true })).toBe(false);
+  it("opens the arriving page's group and closes none", () => {
+    const left = { Sound: true, Look: true, App: false };
+    expect(withOpen(left, "App")).toEqual({ Sound: true, Look: true, App: true });
+    expect(withOpen(left, "Look")).toBe(left);
   });
 
-  it("keeps what was remembered for the others, and starts them folded unless the window has room for all", () => {
-    const at = (roomForAll: boolean, remembered = {}) => ({ remembered, current: "Stream" as const, foldedHere: false, roomForAll });
-    expect([
-      groupOpen("Look", at(false)),
-      groupOpen("Look", at(true)),
-      groupOpen("Look", at(false, { Look: true })),
-      groupOpen("Look", at(true, { Look: false })),
-    ]).toEqual([false, true, true, false]);
+  it("starts with every group open only where the window has room, and keeps what was left", () => {
+    expect(startingGroups({}, false)).toMatchObject({ Sound: false, Look: false, App: false });
+    expect(startingGroups({ Look: false }, true)).toMatchObject({ Sound: true, Look: false, App: true });
     // Everything needs a portrait monitor; a short menu less.
-    expect([allOpenHeight(41) > 1440, allOpenHeight(41) < 1920, allOpenHeight(14) < 1080]).toEqual([true, true, true]);
+    expect([allOpenHeight(40) > 1440, allOpenHeight(40) < 1920, allOpenHeight(13) < 1080]).toEqual([true, true, true]);
   });
 });

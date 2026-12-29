@@ -3,69 +3,13 @@
  * a real page: the parts page (renderer/testing/parts-page.tsx, its "modview" part) opened unseen in a browser, with
  * `window.parts` answering for the background service. The page has no network.
  */
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { chromium, type Browser, type Page } from "@playwright/test";
-import { build, type Rolldown } from "vite";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { broken, NOON as NOW, page, parts, takesPresses, usePartsPage } from "./window-parts-page.test.js";
 
-const src = path.dirname(fileURLToPath(import.meta.url));
-const STATIC = path.resolve(src, "..", "static");
-const UI = path.resolve(src, "..", "..", "..", "packages", "ui", "src");
-const HTML = `<!doctype html><link rel="stylesheet" href="/js/ui/showsteward-ui.css"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/raids.css"><link rel="stylesheet" href="/modview-dashboard.css"><div id="root"></div><script type="module" src="/parts.js"></script>`;
+usePartsPage({ sheets: ["app.css", "raids.css", "modview-dashboard.css"], viewport: { width: 1100, height: 760 } });
+/** The page's day stands still, so "48 min" stays that however long a test takes. Its timers go on. */
+beforeEach(() => page.clock.setFixedTime(NOW));
 
-let browser: Browser;
-let page: Page;
-let code = "";
-let broken: string[] = [];
-
-beforeAll(async () => {
-  const built = (await build({
-    configFile: false,
-    root: path.join(src, "renderer"),
-    mode: "production",
-    logLevel: "error",
-    publicDir: false,
-    resolve: { conditions: ["@showsteward/source", "browser", "module", "import", "default"], dedupe: ["react", "react-dom"] },
-    oxc: { jsx: { runtime: "automatic" } },
-    build: {
-      write: false,
-      target: "chrome140",
-      minify: false,
-      modulePreload: false,
-      rolldownOptions: { input: path.join(src, "renderer", "testing", "parts-page.tsx"), output: { format: "es", codeSplitting: false } },
-    },
-  })) as Rolldown.RolldownOutput | Rolldown.RolldownOutput[];
-  code = (Array.isArray(built) ? built[0]! : built).output[0].code;
-  browser = await chromium.launch({ channel: "chrome" }).catch(() => chromium.launch({ channel: "msedge" }));
-}, 120_000);
-afterAll(() => browser?.close());
-
-const parts = <T = void>(method: string, ...args: unknown[]): Promise<T> =>
-  page.evaluate(([name, given]) => (globalThis as unknown as { parts: Record<string, (...a: unknown[]) => unknown> }).parts[name]!(...given), [
-    method,
-    args,
-  ] as const) as Promise<T>;
-
-beforeEach(async () => {
-  await page?.close();
-  page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
-  page.setDefaultTimeout(8_000);
-  broken = [];
-  page.on("pageerror", (err) => broken.push(err.message));
-  await page.route("**/*", async (route) => {
-    const { pathname } = new URL(route.request().url());
-    if (pathname === "/") return route.fulfill({ contentType: "text/html", body: HTML });
-    if (pathname === "/parts.js") return route.fulfill({ contentType: "text/javascript", body: code });
-    const file = pathname.startsWith("/js/ui/") ? path.join(UI, pathname.slice(7)) : path.join(STATIC, pathname);
-    return route.fulfill({ contentType: "text/css", body: await readFile(file, "utf8").catch(() => "") });
-  });
-  await page.goto("https://parts.test/");
-  await page.waitForFunction(() => "parts" in globalThis);
-});
-
-const NOW = Date.now();
 const MOD = { userId: "11", login: "pixelwarden", name: "PixelWarden" };
 const ROOK = { userId: "12", login: "rookwood", name: "Rookwood" };
 const STATE = {
@@ -104,22 +48,20 @@ describe("the mod view on the dashboard", () => {
   it("D-49: shows how many mods are here only while some are, and lists them with Take away", async () => {
     await parts("show", "modview");
     await parts("topic", "modView.state", state({}));
-    await expect(page.locator("#mods-here-button").count()).resolves.toBe(0);
-    // From now, not from when this file was loaded: the page has been built since.
-    const now = Date.now();
+    await expect.poll(() => page.locator("#mods-here-button").count()).toBe(0);
     const here = [
-      { ...MOD, level: "trusted", device: "phone", since: now - 48 * 60_000 },
-      { ...MOD, level: "trusted", device: "computer", since: now - 5 * 60_000 },
-      { ...ROOK, level: "helper", device: "computer", since: now - 12 * 60_000 },
+      { ...MOD, level: "trusted", device: "phone", since: NOW - 48 * 60_000 },
+      { ...MOD, level: "trusted", device: "computer", since: NOW - 5 * 60_000 },
+      { ...ROOK, level: "helper", device: "computer", since: NOW - 12 * 60_000 },
     ];
     await parts("topic", "modView.state", state({ here }));
     const chip = page.locator("#mods-here-button");
-    await expect(chip.getAttribute("aria-label")).resolves.toBe("2 mods on the mod view");
-    await expect(chip.innerText()).resolves.toMatch(/2\s*mods here/);
+    await expect.poll(() => chip.getAttribute("aria-label")).toBe("2 mods on the mod view");
+    await expect.poll(() => chip.innerText()).toMatch(/2\s*mods here/);
     await chip.click();
     const list = page.getByRole("dialog", { name: "On the mod view now" });
-    await expect(list.innerText()).resolves.toContain("Trusted · phone · 48 min");
-    await expect(list.innerText()).resolves.toContain("Helper · computer · 12 min");
+    await expect.poll(() => list.innerText()).toContain("Trusted · phone · 48 min");
+    await expect.poll(() => list.innerText()).toContain("Helper · computer · 12 min");
     await parts("answer", "modView.takeAway", answer({ here: here.slice(0, 2) }));
     await list.getByRole("button", { name: "Take away Rookwood's access" }).click();
     await expect.poll(() => calls("modView.takeAway")).toEqual([{ userId: "12" }]);
@@ -143,11 +85,11 @@ describe("the mod view on the dashboard", () => {
     ]);
     await parts("show", "modview");
     const first = page.locator('[data-id="a"]');
-    await expect(first.innerText()).resolves.toMatch(/PixelWarden changed the wheel Punishments: added "Speak only in rhymes" · mod view/);
-    await expect(page.locator('[data-id="b"]').getByRole("button").innerText()).resolves.toBe("Turn off");
-    await expect(page.locator('[data-id="c"]').getByRole("button").count()).resolves.toBe(0);
-    await expect(page.locator('[data-id="d"]').innerText()).resolves.toMatch(/changed quote #213 · undone$/);
-    await expect(page.locator('[data-id="d"]').getByRole("button").count()).resolves.toBe(0);
+    await expect.poll(() => first.innerText()).toMatch(/PixelWarden changed the wheel Punishments: added "Speak only in rhymes" · mod view/);
+    await expect.poll(() => page.locator('[data-id="b"]').getByRole("button").innerText()).toBe("Turn off");
+    await expect.poll(() => page.locator('[data-id="c"]').getByRole("button").count()).toBe(0);
+    await expect.poll(() => page.locator('[data-id="d"]').innerText()).toMatch(/changed quote #213 · undone$/);
+    await expect.poll(() => page.locator('[data-id="d"]').getByRole("button").count()).toBe(0);
     await parts(
       "answer",
       "modView.undo",
@@ -178,19 +120,19 @@ describe("the mod view on the dashboard", () => {
     ]);
     await parts("show", "modview");
     const held = page.locator('[data-id="h"]');
-    await expect(held.innerText()).resolves.toMatch(/^\S+\s+3 changes PixelWarden prepared while ShowSteward was closed were made/);
-    await expect(held.locator(".mvd-who").count()).resolves.toBe(0);
+    await expect.poll(() => held.innerText()).toMatch(/^\S+\s+3 changes PixelWarden prepared while ShowSteward was closed were made/);
+    await expect.poll(() => held.locator(".mvd-who").count()).toBe(0);
     const items = page.locator(".mvd-held-items li");
-    await expect(items.count()).resolves.toBe(2);
-    await expect(items.nth(0).innerText()).resolves.toMatch(/Punishments: added "Speak only in rhymes" · held \d\d:\d\d/);
-    await expect(items.nth(1).getByRole("button").count()).resolves.toBe(0);
+    await expect.poll(() => items.count()).toBe(2);
+    await expect.poll(() => items.nth(0).innerText()).toMatch(/Punishments: added "Speak only in rhymes" · held \d\d:\d\d/);
+    await expect.poll(() => items.nth(1).getByRole("button").count()).toBe(0);
     await parts("answer", "modView.undo", answer());
     await items.nth(0).getByRole("button", { name: "Undo" }).click();
     await expect.poll(() => calls("modView.undo")).toEqual([{ undoId: "h1" }]);
     await page.getByText("Put back as it was", { exact: true }).waitFor();
     await held.getByRole("button", { name: "Hide" }).click();
-    await expect(page.locator(".mvd-held-items").count()).resolves.toBe(0);
-    await expect(held.getByRole("button", { name: "Show" }).getAttribute("aria-expanded")).resolves.toBe("false");
+    await expect.poll(() => page.locator(".mvd-held-items").count()).toBe(0);
+    await expect.poll(() => held.getByRole("button", { name: "Show" }).getAttribute("aria-expanded")).toBe("false");
     expect(broken).toEqual([]);
   });
 
@@ -208,13 +150,13 @@ describe("the mod view on the dashboard", () => {
     await parts("topic", "modView.state", state({ clashes: [clash] }));
     const dialog = page.getByRole("dialog", { name: "Rookwood changed something you changed too" });
     await dialog.waitFor();
-    await expect(dialog.innerText()).resolves.toContain("While ShowSteward was closed, Rookwood changed the wheel What to play next.");
-    await expect(dialog.innerText()).resolves.toContain("Minecraft, Stardew, Tetris, Peak, Lethal Company");
-    await expect(dialog.innerText()).resolves.toContain("Minecraft, Stardew, Peak");
-    await expect(dialog.innerText()).resolves.toContain("Rookwood sees which you chose, on their page.");
+    await expect.poll(() => dialog.innerText()).toContain("While ShowSteward was closed, Rookwood changed the wheel What to play next.");
+    await expect.poll(() => dialog.innerText()).toContain("Minecraft, Stardew, Tetris, Peak, Lethal Company");
+    await expect.poll(() => dialog.innerText()).toContain("Minecraft, Stardew, Peak");
+    await expect.poll(() => dialog.innerText()).toContain("Rookwood sees which you chose, on their page.");
     await parts("answer", "modView.answerClash", answer({ clashes: [{ ...clash, asked: true }] }));
     // A question takes no press for a moment after it opens (lesson 119).
-    await page.waitForTimeout(600);
+    await takesPresses(dialog);
     await dialog.getByRole("button", { name: "Use Rookwood's" }).click();
     await expect.poll(() => calls("modView.answerClash")).toEqual([{ clashId: clash.id, answer: "theirs" }]);
     await dialog.waitFor({ state: "detached" });
@@ -223,7 +165,7 @@ describe("the mod view on the dashboard", () => {
     const here = [{ ...MOD, level: "trusted", device: "phone", since: NOW }];
     await parts("topic", "modView.state", state({ here, clashes: [{ ...other, asked: true }] }));
     await page.locator("#mods-here-button").waitFor();
-    await expect(page.locator(".mvd-clash").count()).resolves.toBe(0);
+    await expect.poll(() => page.locator(".mvd-clash").count()).toBe(0);
     // The same one not asked yet is.
     await parts("topic", "modView.state", state({ here, clashes: [other] }));
     await dialog.waitFor();
@@ -246,9 +188,9 @@ describe("the mod view on the dashboard", () => {
     ];
     await parts("topic", "modView.state", state({ raidSuggestions: four }));
     const cards = page.locator(".mvd-sug");
-    await expect(cards.count()).resolves.toBe(3);
-    await expect(cards.nth(0).innerText()).resolves.toMatch(/PixelWarden suggests a raid\s+blockbyblockbea\s+Minecraft · 212 watching/);
-    await expect(cards.nth(2).innerText()).resolves.toContain("third");
+    await expect.poll(() => cards.count()).toBe(3);
+    await expect.poll(() => cards.nth(0).innerText()).toMatch(/PixelWarden suggests a raid\s+blockbyblockbea\s+Minecraft · 212 watching/);
+    await expect.poll(() => cards.nth(2).innerText()).toContain("third");
     await cards.nth(0).getByRole("button", { name: "Raid blockbyblockbea" }).click();
     await expect
       .poll(() => page.evaluate(() => (globalThis as unknown as { modviewOpened: unknown[] }).modviewOpened))
@@ -274,11 +216,11 @@ describe("the mod view on the dashboard", () => {
     ];
     await parts("topic", "modView.state", state({ unmuteAsks: both }));
     const cards = page.locator(".mvd-unmute > .banner");
-    await expect(cards.count()).resolves.toBe(2);
-    await expect(cards.nth(0).innerText()).resolves.toMatch(
-      /PixelWarden asks to unmute your microphone\s+Viewers will hear you as soon as you say yes\.\s+Unmute it\s+Not now/,
-    );
-    await expect(cards.nth(1).innerText()).resolves.toMatch(/Rookwood asks to unmute Guest microphone\s+Viewers will hear it as soon as you say yes\./);
+    await expect.poll(() => cards.count()).toBe(2);
+    await expect
+      .poll(() => cards.nth(0).innerText())
+      .toMatch(/PixelWarden asks to unmute your microphone\s+Viewers will hear you as soon as you say yes\.\s+Unmute it\s+Not now/);
+    await expect.poll(() => cards.nth(1).innerText()).toMatch(/Rookwood asks to unmute Guest microphone\s+Viewers will hear it as soon as you say yes\./);
     await parts("answer", "modView.answerUnmute", answer());
     await cards.nth(0).getByRole("button", { name: "Unmute it" }).click();
     await page.getByText("Microphone unmuted", { exact: true }).waitFor();
@@ -302,31 +244,31 @@ describe("the mod view on the dashboard", () => {
     await parts("show", "modview");
     await parts("topic", "modView.state", state({}));
     const shield = page.locator('#rail [aria-label="Channels you mod for"]');
-    await expect(shield.count()).resolves.toBe(0);
+    await expect.poll(() => shield.count()).toBe(0);
     const channels = [
       { userId: "21", login: "comedymonkey", name: "comedymonkey", level: "trusted", live: true, appOn: true, held: 0 },
       { userId: "22", login: "pixel_patch", name: "pixel_patch", level: "helper", live: false, appOn: false, held: 0 },
     ];
     await parts("answer", "modView.channels", answer({ channels: { asked: false, channels, open: [] } }));
     await parts("topic", "modView.state", state({ channels: { asked: false, channels, open: [] } }));
-    await expect(shield.locator(".pip").count()).resolves.toBe(1);
+    await expect.poll(() => shield.locator(".pip").count()).toBe(1);
     await shield.click();
     const list = page.getByRole("dialog", { name: "Channels you mod for" });
-    await expect(list.innerText()).resolves.toContain("See the channels you mod for?");
+    await expect.poll(() => list.innerText()).toContain("See the channels you mod for?");
     await list.getByRole("button", { name: "Ask Twitch" }).waitFor();
     // The login beside the name: anybody can call themselves anything.
-    await expect(list.innerText()).resolves.toMatch(/comedymonkey @comedymonkey\s+Live\s+Trusted\s+Open/);
-    await expect(list.innerText()).resolves.toMatch(/pixel_patch @pixel_patch\s+Offline · their ShowSteward is closed\s+Helper\s+Prepare/);
-    await expect(list.innerText()).resolves.toContain(
-      "Only channels that have given you the mod view. Each opens in its own window, with what that channel lets you use.",
-    );
+    await expect.poll(() => list.innerText()).toMatch(/comedymonkey @comedymonkey\s+Live\s+Trusted\s+Open/);
+    await expect.poll(() => list.innerText()).toMatch(/pixel_patch @pixel_patch\s+Offline · their ShowSteward is closed\s+Helper\s+Prepare/);
+    await expect
+      .poll(() => list.innerText())
+      .toContain("Only channels that have given you the mod view. Each opens in its own window, with what that channel lets you use.");
     await expect.poll(() => calls("modView.channels")).toEqual([{}]);
     await list.getByRole("button", { name: "Open comedymonkey's mod view" }).click();
     await expect.poll(() => calls("modViewWindows.open")).toEqual(["comedymonkey"]);
     // The window is open: the top bar says so, and pressing it brings it forward.
     await parts("topic", "modView.state", state({ channels: { asked: true, channels, open: ["comedymonkey"] } }));
     const modding = page.locator("#modding-button");
-    await expect(modding.getAttribute("aria-label")).resolves.toBe("Modding comedymonkey");
+    await expect.poll(() => modding.getAttribute("aria-label")).toBe("Modding comedymonkey");
     await modding.click();
     await expect.poll(() => calls("modViewWindows.open")).toEqual(["comedymonkey", "comedymonkey"]);
     // comedymonkey takes it away.

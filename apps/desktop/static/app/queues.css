@@ -1,4 +1,4 @@
-/* ---------- S-18 Queues (studio/queues-view.tsx) ---------- */
+/* ---------- S-18 Taking turns, a tab of Alerts (studio/queues-view.tsx) ---------- */
 .qs-lanes .lane {
   display: grid;
   grid-template-columns: 190px minmax(0, 1fr) 190px;
@@ -24,12 +24,6 @@
    hidden .qs-ruler copy), then "+N waiting"; a long name is cut with "…" and given in full on hover. */
 .qs-lanes .lane-head ~ .lane {
   min-height: 70px;
-}
-
-.qs-lanes .qs-lane-what {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .qs-now-cell {
@@ -115,11 +109,6 @@
   white-space: nowrap;
 }
 
-/* The settings under the lanes: one column of sections, a heading above each card (decision 62). */
-.qs-cards {
-  margin-top: var(--space-6);
-}
-
 .qs-radios {
   padding: var(--space-3) 0;
   border-bottom: 1px solid var(--line);
@@ -140,7 +129,7 @@
   text-align: right;
 }
 
-.qs-cards .select {
+:is(.qs-sel-s, .qs-sel-m, .qs-sel-l, .qs-sel-xl) {
   flex: none;
 }
 
@@ -148,7 +137,7 @@
   width: 90px;
 }
 
-/* The Queues page's middle and long selects, as S-18 draws them, so the row's words keep their room. */
+/* The page's middle and long selects, as S-18 draws them, so the row's words keep their room. */
 .qs-sel-m {
   width: 130px;
   max-width: 100%;
@@ -159,10 +148,40 @@
   max-width: 100%;
 }
 
+/* As wide as its longest choice, under the row's words where there is no room beside them. */
+.select.qs-sel-xl {
+  width: auto;
+  max-width: 100%;
+}
+
+.setting:has(.qs-sel-xl) {
+  flex-wrap: wrap;
+}
+
+.setting:has(.qs-sel-xl) > .grow {
+  flex: 1 1 220px;
+}
+
 .qs-problem {
   display: flex;
   gap: var(--space-2);
   align-items: center;
   margin-bottom: var(--space-3);
 }
-/* ---------- end of S-18 Queues ---------- */
+
+/* With no room for three columns, what is on now goes under the lane's name, across the row. */
+@container page (max-width: 639.98px) {
+  .qs-lanes .lane {
+    grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+  }
+
+  .qs-lanes .lane > .qs-now-cell {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .qs-lanes .lane-head > :nth-child(2) {
+    display: none;
+  }
+}
+/* ---------- end of S-18 Taking turns ---------- */

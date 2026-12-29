@@ -43,7 +43,7 @@ export interface AppWindowOptions {
   icon?: string;
   /** Windows, development only: the identity the window has on the taskbar, when it must not be the app's own. */
   taskbarId?: string;
-  /** A route to open at (the page's location hash, "#animations"); checked by the caller. */
+  /** A route to open at (the page's location hash, "#overlay-themes"); checked by the caller. */
   route?: string;
   platform?: NodeJS.Platform;
   /** The look the streamer chose (S-19), for the system's controls and what shows before the page draws. Dark when absent. */

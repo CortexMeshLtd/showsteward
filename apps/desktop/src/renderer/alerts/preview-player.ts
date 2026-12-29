@@ -3,8 +3,8 @@
  * alert-preview.tsx, so the player and the built-in animations cost the window nothing until an
  * alert editor opens.
  */
-import { animationTime, browserTimers, builtInLibrary, cardTimes, fitLength, playAnimation, playOn, type AnimationPlayback } from "@showsteward/player";
-import { ALERT_CARD_LAYERS, EXIT_MARKER, type AlertPreview, type AnimationDocument, type AnimationLayer } from "@showsteward/protocol";
+import { animationTime, applyStageTheme, browserTimers, cardTimes, fitLength, playAnimation, playOn, type AnimationPlayback } from "@showsteward/player";
+import type { AlertPreview, AnimationDocument, PlayerTheme } from "@showsteward/protocol";
 import type { AlertTimes, ClockCommand } from "../alert-looks/alert-clock.js";
 import { charactersFitting, stillTime, type LineFit } from "./alerts-format.js";
 
@@ -39,59 +39,27 @@ export interface PreviewRun {
   readonly fits: Promise<LineFit[]>;
 }
 
-const findLayer = (layers: readonly AnimationLayer[], id: string): AnimationLayer | undefined => {
-  for (const layer of layers) {
-    if (layer.id === id) return layer;
-    const inner = layer.type === "group" ? findLayer(layer.children, id) : undefined;
-    if (inner) return inner;
-  }
-  return undefined;
-};
-
 /** The player's layout report for the card's lines, with where each was cut. */
-function lineFits(playback: AnimationPlayback, doc: AnimationDocument): LineFit[] {
-  const report = playback.layoutReport();
-  if (!report) return [];
-  const fits: LineFit[] = [];
-  for (const [line, id] of [
-    ["main", ALERT_CARD_LAYERS.main],
-    ["second", ALERT_CARD_LAYERS.second],
-  ] as const) {
-    const layer = report.layers.find((l) => l.id === id && l.type === "text");
-    const words = playback.words(id);
-    if (!layer || !words) continue;
-    const chars = words.text.length;
-    const own = findLayer(doc.layers, id);
-    const lines = own?.type === "text" && own.overflow === "wrap" ? own.maxLines : 1;
-    fits.push({
-      line,
-      chars,
-      shrink: layer.shrink ?? 1,
-      cut: layer.overflowed,
-      shown: layer.overflowed ? words.shown : null,
-      fits: charactersFitting(chars, layer.room, layer.needed, lines),
-    });
-  }
-  return fits;
-}
-
-/** A built-in animation's document, as this copy's player builds it ("Edit in Animation Studio" copies it). */
-export function builtInDocument(id: string): AnimationDocument | undefined {
-  return builtInLibrary().get(id);
-}
+const lineFits = (playback: AnimationPlayback): LineFit[] =>
+  (playback.layoutReport()?.lines ?? []).flatMap(({ line, text, shrink, overflowed, shown, room, needed, maxLines }) =>
+    line === "title"
+      ? []
+      : [{ line, chars: text.length, shrink, cut: overflowed, shown: overflowed ? shown : null, fits: charactersFitting(text.length, room, needed, maxLines) }],
+  );
 
 /**
  * Puts the alert's animation, `doc` (a built-in or one of the streamer's own; alert-preview.tsx
  * fetches it), in `container`, paused at a still moment once the card has landed. Pictures, videos
- * and fonts come from the window's /assets/, as in the library's and the Studio's previews. Null when
- * the player cannot draw it (a damaged document).
+ * and fonts come from the window's /assets/, as in the library's previews. `theme`: what the card and the
+ * theme's colours are drawn in. Null when the player cannot draw it (a damaged document).
  */
-export function startPreview(container: HTMLElement, preview: AlertPreview, doc: AnimationDocument): PreviewRun | null {
-  const still = stillTime(doc.durationMs, doc.markers.find((m) => m.name === EXIT_MARKER)?.t);
+export function startPreview(container: HTMLElement, preview: AlertPreview, doc: AnimationDocument, theme: PlayerTheme | null = null): PreviewRun | null {
+  const still = stillTime(doc.durationMs, doc.leavesAt ?? undefined);
   const times = cardTimes(doc, preview.durationMs > 0 ? preview.durationMs : null, false, "animation");
   let followed = false;
   let cancel = (): void => {};
   let playback: AnimationPlayback;
+  if (theme) applyStageTheme(container, theme);
   try {
     playback = playAnimation(container, doc, {
       variables: preview.variables,
@@ -100,7 +68,7 @@ export function startPreview(container: HTMLElement, preview: AlertPreview, doc:
       frames,
       autoplay: false,
       muted: true,
-      card: { card: preview.card, lengthMs: times.lengthMs },
+      page: { ...(theme ? { theme } : {}), card: preview.card, lengthMs: times.lengthMs },
       onFinish: () => !followed && playback.seek(still),
     });
     playback.seek(still);
@@ -109,7 +77,7 @@ export function startPreview(container: HTMLElement, preview: AlertPreview, doc:
     return null;
   }
   const fits = playback.ready.then(
-    () => lineFits(playback, doc),
+    () => lineFits(playback),
     () => [],
   );
   return {
@@ -121,7 +89,7 @@ export function startPreview(container: HTMLElement, preview: AlertPreview, doc:
       followed = true;
       playback.pause();
       playback.seek(animationTime(doc, times.lengthMs, at));
-      playback.seekCard(at, !playing);
+      playback.seekPlay(at, !playing);
       if (playing && at < times.lengthMs) cancel = playOn(playback, doc, times.lengthMs, at, later);
     },
     play() {

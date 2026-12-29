@@ -106,7 +106,7 @@ body {
 export const SOUNDS: ThemeHtml = {
   html: html`<div class="card bk">
   <div class="view">
-    <slot name="video"></slot>
+    {video}
     <div class="still">{still}</div>
     ${CORNERS}
     <div class="bar"></div>
@@ -158,7 +158,7 @@ body:not(.framed) :is(.card::before, .corner) {
   container-type: size;
 }
 
-::slotted(*) {
+.ss-video {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -166,7 +166,7 @@ body:not(.framed) :is(.card::before, .corner) {
   object-fit: contain;
 }
 
-.fill ::slotted(*) {
+.fill .ss-video {
   object-fit: cover;
 }
 
@@ -239,7 +239,7 @@ body:not(.framed) :is(.card::before, .corner) {
 /** The clip over the whole stage, as a tape is looked at again: it is torn in from the left behind a band of noise, and off to the right. */
 export const REPLAY: ThemeHtml = {
   html: html`<div class="clip">
-  <slot name="video"></slot>
+  {video}
   <div class="scan"></div>
   ${CORNERS}
 </div>
@@ -250,12 +250,12 @@ export const REPLAY: ThemeHtml = {
 .clip,
 .edge,
 .scan,
-::slotted(*) {
+.ss-video {
   position: absolute;
   inset: 0;
 }
 
-::slotted(*) {
+.ss-video {
   width: 100%;
   height: 100%;
   object-fit: cover;

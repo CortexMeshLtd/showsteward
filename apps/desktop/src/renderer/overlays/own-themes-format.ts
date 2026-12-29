@@ -1,10 +1,14 @@
 /**
- * Themes of the streamer's own (decision 37): the words and sums for S-O01's "Your themes", the
- * theme editor (S-O06), its files (S-O07) and the new, import, export and delete dialogs (S-O08 to
+ * Themes of the streamer's own (decision 37): the words and sums for S-O01's "Your themes", a
+ * theme's Look (S-O06), its files (S-O07) and the new, import, export and delete dialogs (S-O08 to
  * S-O11). Pure, so it is tested alone. Sharing one (S-O43 to S-O48) is in theme-share-format.ts.
  */
 import {
+  knobNow,
+  lookPlaceOf,
+  lookPlaceType,
   OVERLAY_THEMES,
+  overlayTheme,
   OWN_THEME_FONT_LABELS,
   OWN_THEME_LIMITS,
   OWN_THEME_PART_LABELS,
@@ -23,7 +27,7 @@ import {
   type PlayerOwnLook,
   type ThemeKnobValues,
 } from "@showsteward/protocol";
-import { partUses } from "@showsteward/player/theme-html";
+import { partUses, type OwnPlaceHtml, type PartUses } from "@showsteward/player/theme-html";
 import { spelt, type IconName } from "@showsteward/ui";
 import { dateLocale } from "../language.js";
 import { sameContent } from "./place-draft.js";
@@ -36,12 +40,12 @@ export const draftLook = (draft: Pick<OwnTheme, "parts" | "knobs" | "picture" | 
 /** S-O01: "Your themes sit above the built-in ones, newest first." */
 export const newestFirst = (themes: readonly OwnTheme[]): OwnTheme[] => [...themes].sort((a, b) => b.created - a.created);
 
-/** S-O01's line under an own theme's name: "Yours · made from Cosy · its own picture and font". */
+/** S-O01's line under an own theme's name: "Your copy of Cosy · its own picture and font". */
 export function ownThemeLine(theme: Pick<OwnTheme, "madeFrom" | "picture" | "font">): string {
-  const from = theme.madeFrom === null ? "started from scratch" : `made from ${theme.madeFrom}`;
+  const from = theme.madeFrom === null ? "Started from scratch" : `Your copy of ${theme.madeFrom}`;
   const files =
     theme.picture && theme.font ? "its own picture and font" : theme.picture ? "its own picture, a built-in font" : theme.font ? "its own font" : null;
-  return ["Yours", from, files].filter(Boolean).join(" · ");
+  return [from, files].filter(Boolean).join(" · ");
 }
 
 /** The name the theme in use goes by, built-in or own; null when it is not there (it then draws as Marquee). */
@@ -49,18 +53,24 @@ export function themeNameOf(id: string, own: readonly Pick<OwnTheme, "id" | "nam
   return OVERLAY_THEMES.find((t) => t.id === id)?.name ?? own.find((t) => t.id === id)?.name ?? null;
 }
 
-/** S-O01's toast after using one of their own themes. */
-export function ownThemeUsedToast(name: string, alertsNote: string | null): { title: string; text: string } {
-  return { title: `${name} is now your theme. It is live in OBS.`, text: alertsNote ?? "Your layout and settings stay as they are." };
-}
+/** S-O01's toast after a theme is used. `alerts`: how many alerts play something else now (decision 92). */
+export const themeUsedToast = (name: string, alerts: number): { title: string; text: string } => ({
+  title: `${name} is on your stream`,
+  text: alerts > 0 ? "All your alerts changed with it. Your layout stays as it is." : "Your layout and settings stay as they are.",
+});
 
 // ---------------------------------------------------------------- S-O08 new theme
 
 export type StartChoice = { kind: "scratch" } | { kind: "built-in"; id: OverlayThemeId } | { kind: "own" };
 
-/** S-O08: "The name starts as the theme's name plus "copy" ("My theme" from scratch)". */
-export function startName(choice: StartChoice, ownName: string | null): string {
-  if (choice.kind === "scratch") return "My theme";
+/** S-O08: "The name starts as the theme's name plus "copy" ("My theme" from nothing)". "My theme 2" when there is one: it is made at one press. */
+export function startName(choice: StartChoice, ownName: string | null, own: readonly Pick<OwnTheme, "id" | "name">[] = []): string {
+  if (choice.kind === "scratch") {
+    for (let n = 1; ; n++) {
+      const name = n === 1 ? "My theme" : `My theme ${n}`;
+      if (nameProblem(name, own) === null) return name;
+    }
+  }
   const base = choice.kind === "built-in" ? (OVERLAY_THEMES.find((t) => t.id === choice.id)?.name ?? "Theme") : (ownName ?? "Theme");
   return `${base} copy`.slice(0, OWN_THEME_LIMITS.name);
 }
@@ -98,7 +108,7 @@ export const PART_NOTES: Readonly<Record<OwnThemePart, string>> = {
   chat: "Every line of chat on stream, in the main chat box and any other chat box you add.",
   "now-playing": 'The music card that shows the track playing through "ShowSteward Music".',
   widgets: "Text labels, countdowns, counters, goal bars, latest follower and latest donation.",
-  tags: "The tag that names the viewer when a command animation or reward effect plays.",
+  tags: "The tag that names the viewer when a command animation or reward effect plays, and the instant replay's frame and Replay tag.",
 };
 
 /** What the editor changes and keeps: the theme as it will be saved. */
@@ -131,12 +141,28 @@ export const draftOf = (theme: OwnTheme, html: PlacesHtml = {}): ThemeDraft => (
   html,
 });
 
+/** The HTML of their own in it, for what its settings do (partUses). `draws`: whether the HTML of a place can be drawn; until it can, what it follows is. */
+export const ownPlaces = ({ html }: Pick<ThemeDraft, "html">, draws: (key: string) => boolean): OwnPlaceHtml[] =>
+  Object.entries(html).flatMap(([key, content]) => {
+    const place = content && lookPlaceOf(key);
+    return place ? [{ kind: lookPlaceType(place), html: content.html, css: content.css, instead: place.kind === "type" && draws(key) }] : [];
+  });
+
+/** Its look's own settings that show in a part, with its HTML or their own: what was set stays the part's when the HTML changes. */
+const partKnobs = (draft: ThemeDraft, part: OwnThemePart): PartUses["knobs"] =>
+  partUses(
+    draft.look,
+    part,
+    draft.alertSet,
+    ownPlaces(draft, () => false),
+  ).knobs;
+
 const samePart = (a: OwnThemePartStyle, b: OwnThemePartStyle): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-/** S-O06's amber dots: each part changed since the last save. */
+/** Each part changed since the last save. */
 export function changedParts(draft: ThemeDraft, saved: ThemeDraft): OwnThemePart[] {
   return OWN_THEME_PARTS.filter(
-    (p) => !samePart(draft.parts[p], saved.parts[p]) || partUses(draft.look, p, draft.alertSet).knobs.some(({ key }) => draft.knobs[key] !== saved.knobs[key]),
+    (p) => !samePart(draft.parts[p], saved.parts[p]) || partKnobs(draft, p).some(({ key }) => draft.knobs[key] !== saved.knobs[key]),
   );
 }
 
@@ -156,8 +182,9 @@ export const withHtml = (draft: ThemeDraft, key: string, content: LookContent | 
 export const swapHtml = (draft: ThemeDraft, key: string, was: LookContent | null, now: LookContent | null): ThemeDraft =>
   key in draft.html && sameContent(draft.html[key] ?? null, was) ? withHtml(draft, key, now) : draft;
 
-export const isDirty = (draft: ThemeDraft, saved: ThemeDraft): boolean =>
-  draft.name.trim() !== saved.name.trim() || changedParts(draft, saved).length > 0 || filesChanged(draft, saved) || changedHtml(draft, saved).length > 0;
+/** Whether its name, its parts or its files wait to be saved. HTML waits for Save (changedHtml). */
+export const lookChanged = (draft: ThemeDraft, saved: ThemeDraft): boolean =>
+  draft.name.trim() !== saved.name.trim() || changedParts(draft, saved).length > 0 || filesChanged(draft, saved);
 
 /** "Alerts and Chat", "Alerts, Chat and Widgets". */
 export function listWords(words: readonly string[]): string {
@@ -165,14 +192,9 @@ export function listWords(words: readonly string[]): string {
   return `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 }
 
-/** S-O06's "Save your changes to Creeper Cosy?" body: what changed, then what not saving does. `named`: what a place's HTML is called. */
-export function leaveBody(draft: ThemeDraft, saved: ThemeDraft, named: (place: string) => string): string {
-  const what = changedParts(draft, saved).map((p) => OWN_THEME_PART_LABELS[p]);
-  if (filesChanged(draft, saved)) what.push("the theme files");
-  what.push(...changedHtml(draft, saved).map(named));
-  if (draft.name.trim() !== saved.name.trim()) what.push("the name");
-  return `You changed ${listWords(what) || "the theme"}. If you don't save, they go back to how they were, and nothing on stream changes.`;
-}
+/** S-O06's "Save your changes to Creeper Cosy?" body. `html`: what each place whose HTML changed is called. */
+export const leaveBody = (html: readonly string[]): string =>
+  `You changed the HTML of ${listWords(html)}. If you don't save, it goes back to how it was, and nothing on stream changes.`;
 
 /** S-O06's "…" menu: this part takes another part's look (its settings, as they are now). */
 export function copyPart(parts: OwnThemeParts, to: OwnThemePart, from: OwnThemePart): OwnThemeParts {
@@ -182,7 +204,7 @@ export function copyPart(parts: OwnThemeParts, to: OwnThemePart, from: OwnThemeP
 /** A part as it was in `from`, with its look's own settings. Without any there, they are as the look has them. */
 export function partBack(draft: ThemeDraft, part: OwnThemePart, from: { readonly parts: OwnThemeParts; readonly knobs?: ThemeKnobValues }): ThemeDraft {
   const knobs = { ...draft.knobs };
-  for (const { key } of partUses(draft.look, part, draft.alertSet).knobs) {
+  for (const { key } of partKnobs(draft, part)) {
     const was = from.knobs?.[key];
     if (was === undefined) delete knobs[key];
     else knobs[key] = was;
@@ -193,6 +215,28 @@ export function partBack(draft: ThemeDraft, part: OwnThemePart, from: { readonly
 /** One setting of a part. */
 export function setPart<K extends keyof OwnThemePartStyle>(parts: OwnThemeParts, part: OwnThemePart, key: K, value: OwnThemePartStyle[K]): OwnThemeParts {
   return { ...parts, [part]: { ...parts[part], [key]: value } };
+}
+
+/** One setting of every part at once: the accent and the font of the whole theme (S-O06). */
+export const setEvery = <K extends "accent" | "font">(parts: OwnThemeParts, key: K, value: OwnThemePartStyle[K]): OwnThemeParts =>
+  Object.fromEntries(OWN_THEME_PARTS.map((p) => [p, { ...parts[p], [key]: value }])) as OwnThemeParts;
+/** One font for all of it, its own big words too, as a font picked for a built-in theme is (builtInThemeKnobs). */
+export const withFont = (draft: ThemeDraft, font: OwnThemeFont): ThemeDraft => ({
+  ...draft,
+  parts: setEvery(draft.parts, "font", font),
+  knobs: {
+    ...draft.knobs,
+    ...Object.fromEntries(
+      overlayTheme(draft.look)
+        .knobs.filter((knob) => knob.kind === "font")
+        .map(({ key }) => [key, font]),
+    ),
+  },
+});
+/** What every part has; null when they differ. */
+export function everyPart<K extends "accent" | "font">(parts: OwnThemeParts, key: K): OwnThemePartStyle[K] | null {
+  const [first, ...rest] = OWN_THEME_PARTS.map((p) => parts[p][key]);
+  return rest.every((value) => value === first) ? first! : null;
 }
 
 /** "#B6F36A" from what was typed ("b6f36a", "#B6F36A", "#abc"); null when it is not a colour. */
@@ -219,18 +263,23 @@ export function fontChoices(font: Pick<OwnThemeFontFile, "family"> | null): {
   return { builtIn, own: font ? { value: "own", label: `${font.family} (this theme's own)` } : null };
 }
 
-/** "1 picture, 1 font", "1 picture, no font", "No files yet". */
-export function filesWords(draft: Pick<ThemeDraft, "picture" | "font">): string {
-  if (!draft.picture && !draft.font) return "No files yet";
-  return `${draft.picture ? "1 picture" : "no picture"}, ${draft.font ? "1 font" : "no font"}`;
-}
-
 // ---------------------------------------------------------------- S-O07 theme files
 
 /** The parts that use the theme's picture (a Picture background) or font. */
 export function partsUsing(parts: OwnThemeParts, what: "picture" | "font"): OwnThemePart[] {
   return OWN_THEME_PARTS.filter((p) => (what === "picture" ? parts[p].fill === "picture" : parts[p].font === "own"));
 }
+
+/** The fonts its words are in: "Jolly Lodger, Alegreya Sans". */
+export const fontsIn = ({ look, parts, knobs, font }: Pick<ThemeDraft, "look" | "parts" | "knobs" | "font">): string => {
+  const used = [
+    ...overlayTheme(look)
+      .knobs.filter((knob) => knob.kind === "font")
+      .map((knob) => knobNow(knob, knobs, font !== null) as OwnThemeFont),
+    ...OWN_THEME_PARTS.map((p) => parts[p].font),
+  ];
+  return [...new Set(used)].map((f) => (f === "own" && font ? font.family : OWN_THEME_FONT_LABELS[f])).join(", ");
+};
 
 /** Removing the picture: the parts that used it go back to their background colour (S-O07). */
 export function withoutPicture(parts: OwnThemeParts): OwnThemeParts {
@@ -242,23 +291,6 @@ export function withoutFont(parts: OwnThemeParts): OwnThemeParts {
   return Object.fromEntries(OWN_THEME_PARTS.map((p) => [p, parts[p].font === "own" ? { ...parts[p], font: "nunito" } : parts[p]])) as OwnThemeParts;
 }
 
-/**
- * The undo steps after a save that replaced or removed a file: the old file is deleted with it, so a
- * step that had it has the saved one instead, and a step that did nothing else goes.
- */
-export function dropGoneFiles<S extends { before: ThemeDraft; after: ThemeDraft }>(steps: readonly S[], before: ThemeDraft, now: ThemeDraft): S[] {
-  const picture = before.picture && before.picture.asset !== now.picture?.asset ? before.picture.asset : null;
-  const font = before.font && before.font.asset !== now.font?.asset ? before.font.asset : null;
-  if (!picture && !font) return [...steps];
-  const fix = (d: ThemeDraft): ThemeDraft => {
-    let next = d;
-    if (picture && next.picture?.asset === picture) next = { ...next, picture: now.picture, parts: now.picture ? next.parts : withoutPicture(next.parts) };
-    if (font && next.font?.asset === font) next = { ...next, font: now.font, parts: now.font ? next.parts : withoutFont(next.parts) };
-    return next;
-  };
-  return steps.map((s) => ({ ...s, before: fix(s.before), after: fix(s.after) })).filter((s) => JSON.stringify(s.before) !== JSON.stringify(s.after));
-}
-
 /** S-O07's remove-the-picture question. */
 export function removePictureBody(draft: ThemeDraft): string {
   const using = partsUsing(draft.parts, "picture").map((p) => OWN_THEME_PART_LABELS[p]);
@@ -268,13 +300,11 @@ export function removePictureBody(draft: ThemeDraft): string {
   return spelt`${listWords(using)} ${using.length === 1 ? "uses" : "use"} it. ${using.length === 1 ? "It" : "They"} will use ${using.length === 1 ? "its" : "their"} background colour${colour} instead. You can add a picture again at any time.`;
 }
 
-/** The toast after removing the font: "BlockyCraft removed. Alerts, Widgets and Name tags now use Nunito." */
+/** The toast after removing the font: "BlockyCraft removed. Alert card, Widgets and Name tags now use Nunito." */
 export function removeFontToast(draft: ThemeDraft): string {
   const using = partsUsing(draft.parts, "font").map((p) => OWN_THEME_PART_LABELS[p]);
   const name = draft.font?.family ?? "The font";
-  return using.length === 0
-    ? `${name} removed. Save to keep the change.`
-    : `${name} removed. ${listWords(using)} now ${using.length === 1 ? "uses" : "use"} Nunito.`;
+  return using.length === 0 ? `${name} removed` : `${name} removed. ${listWords(using)} now ${using.length === 1 ? "uses" : "use"} Nunito.`;
 }
 
 const PICTURE_EXTENSIONS = ["png", "jpg", "jpeg", "webp"];

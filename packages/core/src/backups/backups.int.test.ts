@@ -29,6 +29,7 @@ import { hueArea, type HueSettings } from "../hue/index.js";
 import { modViewArea } from "../modview/index.js";
 import { musicLibraryArea } from "../music-library/index.js";
 import { DEFAULT_OVERLAY_SETTINGS, overlayLayoutArea, type SavedOverlay } from "../overlay/index.js";
+import { networkAtRest, pretendTime, realTime, until } from "../ports/testing.js";
 import { profilesArea } from "../profiles/index.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createSettings, type AreaDefinition, type Settings } from "../settings/index.js";
@@ -60,16 +61,11 @@ const schedule = (run: () => void, ms: number): (() => void) => {
   timers.push(timer);
   return () => void (timer.live = false);
 };
-/** Waits (under load too) until `check` is true. */
-async function until(check: () => boolean): Promise<void> {
-  for (let i = 0; i < 1000 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 5));
-  expect(check()).toBe(true);
-}
 /** Waits until a timer of this length is set. */
 const armed = (ms: number): Promise<void> => until(() => timers.some((t) => t.live && t.ms === ms));
 /** Waits until the folder holds this many backups, then for the run to end. */
 async function backupsMade(copy: Copy, n: number): Promise<void> {
-  for (let i = 0; i < 1000 && (await backupsIn(folder)).length < n; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  await until(async () => (await backupsIn(folder)).length >= n);
   await settled(copy);
   expect(await backupsIn(folder)).toHaveLength(n);
 }
@@ -138,10 +134,7 @@ async function stopCopy(copy: Copy): Promise<void> {
   copies.splice(copies.indexOf(copy), 1);
 }
 /** A run answers when it starts: wait for it to end. */
-async function settled(copy: Copy): Promise<void> {
-  for (let i = 0; i < 2000 && copy.backups.running(); i++) await new Promise((resolve) => setTimeout(resolve, 5));
-  expect(copy.backups.running()).toBe(false);
-}
+const settled = (copy: Copy): Promise<void> => until(() => !copy.backups.running());
 async function backupsIn(where: string): Promise<string[]> {
   return (await readdir(where).catch(() => [] as string[])).filter((n) => n.endsWith(BACKUP_EXTENSION)).sort();
 }
@@ -190,9 +183,9 @@ async function ownFile(settings: Settings, text: string): Promise<string> {
   await settings.update(assetsArea, (index) => ({ items: [...index.items.filter((i) => i.id !== id), item] }));
   return id;
 }
-async function ownAnimation(name: string, text = '{"id":"x"}'): Promise<void> {
-  await mkdir(path.join(data, "animations"), { recursive: true });
-  await writeFile(path.join(data, "animations", name), text);
+async function ownAnimation(name: string, text = '{"id":"x"}', folder = "animations"): Promise<void> {
+  await mkdir(path.join(data, folder), { recursive: true });
+  await writeFile(path.join(data, folder, name), text);
 }
 
 /** Stops the copy, puts the staged restore in place as the next start does, and starts a new copy on it. */
@@ -214,8 +207,9 @@ beforeEach(async () => {
   diagnostics = createDiagnostics({ logDir: path.join(data, "logs"), clock, app: { version: "2.0.0" }, systemInfo: () => ({ platform: "test" }) });
 });
 afterEach(async () => {
+  realTime();
   for (const undo of cleanUp.splice(0)) undo();
-  for (const copy of [...copies]) await stopCopy(copy).catch(() => undefined);
+  for (const copy of [...copies]) await stopCopy(copy);
   await diagnostics.close();
   await rm(dir, { recursive: true, force: true });
 });
@@ -298,7 +292,11 @@ describe("the keys in web requests", () => {
     const url = `https://discord.com/api/webhooks/123456789012345678/${TOKEN}`;
     const areas = [...ALL, rulesArea, showsArea, profilesArea];
     const step = { type: "action", action: "web.request", params: { url, method: "POST", headers: [], body: "{}" } };
-    const rules = (name: string) => rulesArea.parse({ rules: [{ id: "r-1", name, triggers: [{ event: "twitch.follow" }], actions: step }] });
+    const program = { type: "action", action: "program.run", params: { program: "C:\\Tools\\lights.exe", args: "", startIn: null } };
+    const rules = (name: string) =>
+      rulesArea.parse({
+        rules: [{ id: "r-1", name, triggers: [{ event: "twitch.follow" }], actions: { type: "sequence", steps: [step, program], stopOnError: false } }],
+      });
     let copy = await startCopy({ areas });
     await copy.settings.set(rulesArea, rules("Tell Discord"));
     await copy.settings.set(profilesArea, {
@@ -323,6 +321,12 @@ describe("the keys in web requests", () => {
     expect(plan.look).toContain('Type the key in the web request again in "Tell the charity" in the profile "Charity". A backup never holds it.');
     copy = (await restart(copy, areas)).copy;
     expect(JSON.stringify(copy.settings.get(rulesArea))).not.toContain(TOKEN);
+    // Decision 67, in a profile not in use too: a web request does nothing until it is looked at, and a program has to be chosen again.
+    const stepsOf = (saved: ReturnType<typeof rules>) =>
+      (saved.rules[0]!.actions as { steps: { params: Record<string, unknown> }[] }).steps.map((s) => s.params);
+    const inProfile = rulesArea.parse(copy.settings.get(profilesArea).stored["p-1"]!.rules!.data);
+    for (const saved of [copy.settings.get(rulesArea), inProfile])
+      expect(stepsOf(saved)).toMatchObject([{ needsLook: true }, { program: null, startIn: null }]);
 
     // The copy kept on this PC for Undo is whole, and taken though all of this was set up since ShowSteward first started.
     await copy.backups.undoRestore();
@@ -341,6 +345,9 @@ describe("a restore", () => {
     await copy.settings.set(assistantsArea, { enabled: true, port: 0, assistants: [] });
     const kept = await ownFile(copy.settings, "in the backup");
     await ownAnimation("in-backup.json", '{"n":1}');
+    await ownAnimation("in-backup.draft.json", '{"html":"half a ta"}', "animation-history");
+    // One ShowSteward could make nothing of is put aside, and comes along as it is.
+    await ownAnimation("broken.json.unreadable", "{ half of it");
     await schedOn(copy);
     await copy.backups.runNow();
     await settled(copy);
@@ -355,7 +362,8 @@ describe("a restore", () => {
     await copy.settings.set(windowsArea, windows);
     const added = await ownFile(copy.settings, "added since");
     await ownAnimation("since.json", '{"n":2}');
-    await rm(path.join(data, "animations", "in-backup.json"));
+    await ownAnimation("since.json", '{"versions":[]}', "animation-history");
+    for (const name of ["in-backup.json", "broken.json.unreadable"]) await rm(path.join(data, "animations", name));
 
     const chosen = await copy.backups.inspect(name!);
     const preview = await copy.backups.preview(chosen.token);
@@ -389,8 +397,9 @@ describe("a restore", () => {
     expect(copy.settings.get(windowsArea)).toEqual(windows);
     // Assistants come back switched off.
     expect(copy.settings.get(assistantsArea).enabled).toBe(false);
-    // Own animations are the backup's, and only the backup's.
-    expect((await readdir(path.join(data, "animations"))).sort()).toEqual(["in-backup.json"]);
+    // Own animations are the backup's, and only the backup's, with what their editor kept.
+    expect((await readdir(path.join(data, "animations"))).sort()).toEqual(["broken.json.unreadable", "in-backup.json"]);
+    expect(await readdir(path.join(data, "animation-history"))).toEqual(["in-backup.draft.json"]);
     // The media library's index is the backup's; a file added since stays on disk for Undo.
     expect(copy.settings.get(assetsArea).items.map((i) => i.id)).toEqual([kept]);
     expect(existsSync(path.join(data, "media", "assets", kept))).toBe(true);
@@ -746,8 +755,9 @@ describe("a restore", () => {
       asked.push(folder);
       return folder.startsWith("Z:") ? new Promise(() => undefined) : Promise.resolve(folder === "C:\\Music");
     };
+    const time = pretendTime();
     const folders = ["\\\\192.0.2.1\\x", "//nas/music", "Z:\\Old", "Z:\\Older", "C:\\Music", "C:\\Gone"];
-    expect(await lookForFolders(folders, exists, 30)).toEqual({ missing: 1, unchecked: 4 });
+    expect(await time.during(lookForFolders(folders, exists))).toEqual({ missing: 1, unchecked: 4 });
     expect(asked.sort()).toEqual(["C:\\Gone", "C:\\Music", "Z:\\Old"]);
   });
 
@@ -793,7 +803,8 @@ describe("when backups run", () => {
     expect(daily).toHaveLength(1);
     daily[0]!.live = false;
     daily[0]!.run();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await until(() => copy.settings.get(backupScheduleArea).owedSince !== null);
+    await networkAtRest();
     expect(copy.backups.running()).toBe(false);
     expect(await backupsIn(folder)).toEqual([]);
     expect(copy.settings.get(backupScheduleArea).owedSince).not.toBeNull();
@@ -814,7 +825,7 @@ describe("when backups run", () => {
     // The stream ends: the restore goes ahead, and the owed run is made 2 minutes later.
     onAir = null;
     copy.backups.onAirChanged();
-    for (let i = 0; i < 400 && copy.restarts.length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+    await until(() => copy.restarts.length > 0);
     expect(copy.restarts).toEqual(["restore"]);
     await armed(BACKUP_AFTER_STREAM_MS);
     expect(fire(BACKUP_AFTER_STREAM_MS)).toBe(1);
@@ -832,7 +843,7 @@ describe("when backups run", () => {
     onAir = "live";
     await armed(BACKUP_AFTER_STREAM_MS);
     expect(fire(BACKUP_AFTER_STREAM_MS)).toBe(1);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await networkAtRest();
     expect(copy.backups.running()).toBe(false);
     onAir = null;
     copy.backups.streamEnded();
@@ -848,6 +859,9 @@ describe("when backups run", () => {
     copy.backups.streamEnded();
     await until(() => copy.settings.get(backupScheduleArea).owedSince !== null);
     await stopCopy(copy);
+    // Closed, it makes nothing any more: the run is the next start's to make.
+    await networkAtRest();
+    expect(timers.filter((t) => t.live)).toEqual([]);
     copy = await startCopy();
     copy.backups.start();
     await armed(BACKUP_CATCH_UP_MS);
@@ -1052,7 +1066,9 @@ describe("a backup somebody else made", () => {
       areas: [...ALL, musicLibraryArea],
       texts: [{ entry: "settings/music-library.json", text: JSON.stringify({ schemaVersion: musicLibraryArea.version, data: saved }) }],
     });
-    expect(plan.look).toEqual(["1 music folder is on another computer, so it waits for you. If it's yours, press Use this folder in Music, Folders."]);
+    expect(plan.look).toEqual([
+      "1 music folder is on another computer, so it waits for you. If it's yours, press Use this folder in Music, Settings, Sources.",
+    ]);
     const arrived = JSON.parse(await readFile(path.join(data, RESTORE_PENDING_DIR, "settings", "music-library.json"), "utf8")) as {
       data: { sources: { id: string; held?: boolean }[] };
     };

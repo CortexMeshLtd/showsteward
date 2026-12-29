@@ -45,6 +45,11 @@ body {
   white-space: pre-wrap;
 }
 
+/* Large words in a low box are drawn smaller sooner than cut. */
+.title:not(:empty) + .text {
+  font-size: clamp(16px, (100cqh / var(--ss-size) - 27px) / 0.97, 41px);
+}
+
 /* Words alone, from the top of the box: no hollow, but a dark edge round them, so they are read on anything. */
 body:not(.on-card) {
   display: block;
@@ -64,7 +69,7 @@ body:not(.on-card) .card::before {
   content: none;
 }
 
-body:not(.on-card) .text {
+body:not(.on-card) .title + .text {
   font-size: 54px;
 }
 `,
