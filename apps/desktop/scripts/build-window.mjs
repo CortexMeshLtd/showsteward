@@ -8,7 +8,7 @@
 //   modview-window.js     MV-18, the top of a mod view window (src/renderer/modview-dash/window-top.tsx)
 //   gallery/gallery.js    the design-system gallery, loaded on demand (#gallery); left out of packages
 //   ui/*.css              the design system's styles (index.html links ui/showsteward-ui.css)
-//   overlay/*.css         the overlay page's styles, for the whole-overlay preview (S-O04)
+//   overlay/*.css         the overlay page's styles, for the overlay drawn in Overlay layouts
 // and dist/deck-page/ (index.html and assets/), the web deck page the LAN listener serves (K-01 to K-05),
 // and, in dist/, build-info.json (when it was built) and third-party-components.json (src/notices/components.ts).
 // One bundle, loaded from the page's own origin, keeps the CSP as strict as it is: no inline
@@ -116,7 +116,7 @@ await cp(uiSrc, path.join(out, "ui"), {
 });
 await removeEmptyFolders(path.join(out, "ui"));
 
-// The overlay page's own styles (S-O04's preview runs the real player in a shadow root and links
+// The overlay page's own styles (the app's windows run the real player in a shadow root, preview-player.ts, and link
 // js/overlay/player.css, so it looks as the OBS source does; and, as the app's windows follow the PC's
 // "reduce motion" setting, reduced-motion.css, which the page in OBS does not load).
 await mkdir(path.join(out, "overlay"), { recursive: true });

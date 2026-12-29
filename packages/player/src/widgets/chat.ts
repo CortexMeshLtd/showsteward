@@ -77,11 +77,6 @@ export const chatSizeIsOwn = (fontSize: number): boolean => fontSize !== CHAT_DE
 /** How long a fading line takes to go. */
 export const CHAT_FADE_OUT_MS = LOOK_LEAVING_MS;
 
-/** Twitch's emote image, dark theme, 2x (as V1): for the emote wall (emote-wall.ts). */
-export function emoteUrl(id: string): string {
-  return `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(id)}/default/dark/2.0`;
-}
-
 const ALIGNS = ["left", "center", "right"] as const;
 const SURFACES = ["dark", "light"] as const;
 const NEWEST = ["bottom", "top"] as const;

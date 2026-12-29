@@ -1,6 +1,6 @@
 /**
- * A whole restore (decision 67): one flow shared by X-21 (Studio, General, from X-14's "Restore a whole backup",
- * #general/restore-whole) and W-28 (setup, from W-01's main choice and W-19's card, #setup/restore). Choose the
+ * A whole restore (decision 67): one flow shared by X-21 (Studio, Backups and moving, from X-14's "Restore a whole backup",
+ * #import-export/restore-whole) and W-28 (setup, from W-01's main choice and W-19's card, #setup/restore). Choose the
  * backup (the scheduled folder's list, the one found in the usual places on a new PC, or Choose a file…), its password
  * when it is locked (always typed), the whole file checked, a preview with the one warning, then Replace everything:
  * the Core saves a whole backup of what is here first, stages the backup, and the window process starts the Core again
@@ -25,11 +25,12 @@ import {
   NOTHING_HERE,
   otherChannelWords,
   backupDateWords,
+  RESTORE_HASH,
   warningWords,
   WHOLE_RESTORE_HASH,
 } from "./restore-format.js";
 
-export { WHOLE_RESTORE_HASH };
+export { RESTORE_HASH, WHOLE_RESTORE_HASH };
 
 /** What is picked in step 1: a file in the scheduled folder by name, or the one found in the usual places. */
 export type RestorePick = { kind: "name"; name: string } | { kind: "found" };
@@ -362,7 +363,7 @@ export function RestorePassword({ flow, buttons }: { flow: RestoreFlow; buttons:
       </p>
       {buttons && (
         <div className="row end">
-          <Button label="Back" variant="ghost" onClick={flow.back} />
+          <Button label="Choose another backup" variant="ghost" onClick={flow.back} />
           <Button label="Open" variant="primary" type="submit" busy={stage.busy} disabled={!password} data-testid="restore-open" />
         </div>
       )}
@@ -460,7 +461,7 @@ export function RestorePreview({ flow, setup }: { flow: RestoreFlow; setup: bool
       {preview.replacesHere && (
         <p className="small muted">
           The whole backup of what is here now is kept in ShowSteward&apos;s own folder, stored locally on this computer, and we have no access to it. Undo on
-          Home&apos;s Back on air, or in General&apos;s Restore a whole backup, puts it back.
+          Home&apos;s Back on air, or in Restore a whole backup on Backups and moving, puts it back.
         </p>
       )}
       {!setup && <p className="small muted">ShowSteward starts again to finish. Not while you&apos;re live: Restore waits until your stream ends.</p>}
@@ -483,7 +484,7 @@ export function WholeRestoreView({ connection }: { connection: ConnectionState |
       <PageHeader
         title="Restore a whole backup"
         headingId="whole-restore-title"
-        crumbs={studioCrumbs("general", { label: "Backups", href: "#general/backups" }, { label: "Restore a whole backup" })}
+        crumbs={studioCrumbs("import-export", { label: "Restore from a backup", href: RESTORE_HASH }, { label: "Restore a whole backup" })}
         lead={lead}
       />
       {(stage.at === "choose" || stage.at === "opening") && (
@@ -491,9 +492,6 @@ export function WholeRestoreView({ connection }: { connection: ConnectionState |
           <UndoLast />
           <RestoreChoose flow={flow} setup={false} now={now} />
           <div className="row end">
-            <a className="btn ghost" href="#general/backups">
-              Cancel
-            </a>
             <Button
               label="Continue"
               variant="primary"
@@ -510,7 +508,7 @@ export function WholeRestoreView({ connection }: { connection: ConnectionState |
       <RestorePreview flow={flow} setup={false} />
       {stage.at === "preview" && (
         <div className="row end">
-          <Button label="Cancel" variant="ghost" onClick={flow.back} />
+          <Button label="Choose another backup" variant="ghost" onClick={flow.back} />
           <Button
             label={stage.preview.replacesHere ? "Replace everything" : "Restore"}
             icon="history"
@@ -520,13 +518,6 @@ export function WholeRestoreView({ connection }: { connection: ConnectionState |
             data-testid="restore-replace"
             onClick={() => void flow.restore()}
           />
-        </div>
-      )}
-      {stage.at === "waiting" && (
-        <div className="row end">
-          <a className="btn" href="#general/backups">
-            Close
-          </a>
         </div>
       )}
       {flow.dialogs}

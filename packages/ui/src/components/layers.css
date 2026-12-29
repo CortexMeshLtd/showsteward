@@ -122,6 +122,68 @@ dialog.dialog::backdrop {
   }
 }
 
+/* ---------- the panel beside the main window's bar (rail-panel.tsx, D-62 to D-70) ---------- */
+.rail-panel {
+  /* From its side to what is in it. */
+  --side: 14px;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  background: var(--bg-2);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow);
+  animation: ss-rail-panel-in var(--dur-fast) var(--ease);
+}
+
+.rail-panel:focus {
+  outline: none;
+}
+
+.rail-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 9px 8px 9px var(--side);
+  border-bottom: 1px solid var(--line);
+}
+
+.rail-panel-head > .i {
+  flex: none;
+}
+
+.rail-panel-head > h2 {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-h3);
+}
+
+.rail-panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.rail-panel-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+}
+
+@keyframes ss-rail-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+
 /* ---------- toasts ---------- */
 .toasts {
   position: fixed;

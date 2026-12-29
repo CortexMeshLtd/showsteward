@@ -8,7 +8,7 @@
  */
 import { useId, type ReactElement } from "react";
 import type { SupporterProviderId } from "@showsteward/protocol";
-import { Banner, Button, Chip, Icon, SettingRow, useBusy } from "@showsteward/ui";
+import { Banner, Button, Chip, Icon, PageColumns, SettingRow, useBusy } from "@showsteward/ui";
 import { useNow } from "../connections/use-now.js";
 import {
   DISCONNECT_WORDS,
@@ -26,6 +26,7 @@ import {
 import { SignInProblem } from "./charity-pages.js";
 import { NeedsBanner, RecentEvents, ServiceHead, SettingsCard, TroubleBanner, useDisconnect, type PageProps } from "./service-parts.js";
 import type { DonationActions } from "./use-donations.js";
+import { TAKING_TURNS } from "../studio/studio-routes.js";
 
 type SupporterProps = PageProps<SupporterService>;
 
@@ -41,49 +42,57 @@ export function SupporterPage(props: SupporterProps): ReactElement {
     return (
       <>
         {head}
-        <div role="status">
-          <Banner
-            tone="info"
-            icon="info"
-            title="Works once ShowSteward's relay is online"
-            text="Nothing to do yet. This page offers the sign-in as soon as it can."
-          />
-        </div>
-        <SignInCard provider={service.provider} actions={actions} offline={offline} unavailable />
+        <PageColumns>
+          <div role="status">
+            <Banner
+              tone="info"
+              icon="info"
+              title="Works once ShowSteward's relay is online"
+              text="Nothing to do yet. This page offers the sign-in as soon as it can."
+            />
+          </div>
+          <SignInCard provider={service.provider} actions={actions} offline={offline} unavailable />
+        </PageColumns>
       </>
     );
   if (page === "sign-in")
     return (
       <>
         {head}
-        {service.problem && <SignInProblem problem={service.problem} />}
-        <SignInCard provider={service.provider} actions={actions} offline={offline} />
-        <AboutRelay provider={service.provider} />
+        <PageColumns>
+          {service.problem && <SignInProblem problem={service.problem} />}
+          <SignInCard provider={service.provider} actions={actions} offline={offline} />
+          <AboutRelay provider={service.provider} />
+        </PageColumns>
       </>
     );
   if (page === "waiting")
     return (
       <>
         {head}
-        <Waiting provider={service.provider} actions={actions} offline={offline} />
+        <PageColumns>
+          <Waiting provider={service.provider} actions={actions} offline={offline} />
+        </PageColumns>
       </>
     );
   if (page === "setting-up")
     return (
       <>
         {head}
-        <div className="card col don-connect" role="status">
-          <div className="row">
-            <span className="dot warn" />
-            <h2 className="sec-title grow">Setting up {SERVICE_LOOK[service.provider].name}</h2>
+        <PageColumns>
+          <div className="card col don-connect" role="status">
+            <div className="row">
+              <span className="dot warn" />
+              <h2 className="sec-title grow">Setting up {SERVICE_LOOK[service.provider].name}</h2>
+            </div>
+            <p className="muted">
+              {service.provider === "patreon"
+                ? "ShowSteward is making the webhook on Patreon. This page changes by itself."
+                : "ShowSteward is making the webhook in your shop. This page changes by itself."}
+            </p>
           </div>
-          <p className="muted">
-            {service.provider === "patreon"
-              ? "ShowSteward is making the webhook on Patreon. This page changes by itself."
-              : "ShowSteward is making the webhook in your shop. This page changes by itself."}
-          </p>
-        </div>
-        <DisconnectFoot service={service} actions={actions} offline={offline} />
+          <DisconnectFoot service={service} actions={actions} offline={offline} />
+        </PageColumns>
       </>
     );
 
@@ -93,37 +102,39 @@ export function SupporterPage(props: SupporterProps): ReactElement {
   return (
     <>
       {head}
-      {relayAway ? (
-        <RelayAway service={service} actions={actions} offline={offline} />
-      ) : (
-        <TroubleBanner service={service} actions={actions} offline={offline} />
-      )}
-      {signedOut && <NeedsYou service={service} actions={actions} offline={offline} />}
-      {service.provider === "fourthwall" && !service.noteSeen && !signedOut && <StreamlabsNote actions={actions} offline={offline} />}
-      {!signedOut && <Unpaused service={service} />}
-      {!signedOut && <Place service={service} />}
-      {service.status === "on" && <LastEvent service={service} />}
-      <SettingsCard service={service} state={state} actions={actions} offline={offline} noTest={signedOut} />
-      {!signedOut && (
-        <RecentEvents
-          service={service}
-          waiting={state.waiting}
-          actions={actions}
-          offline={offline}
-          notes={service.notes}
-          footnote={
-            service.provider === "fourthwall"
-              ? "Each time ShowSteward starts, it reads your recent Fourthwall donations and adds any it missed to Activity, without alerts."
-              : undefined
-          }
-        />
-      )}
-      {signedOut ? (
-        <DisconnectFoot service={service} actions={actions} offline={offline} />
-      ) : (
-        <MoreCard service={service} actions={actions} offline={offline} />
-      )}
-      {!signedOut && <AboutRelay provider={service.provider} />}
+      <PageColumns>
+        {relayAway ? (
+          <RelayAway service={service} actions={actions} offline={offline} />
+        ) : (
+          <TroubleBanner service={service} actions={actions} offline={offline} />
+        )}
+        {signedOut && <NeedsYou service={service} actions={actions} offline={offline} />}
+        {service.provider === "fourthwall" && !service.noteSeen && !signedOut && <StreamlabsNote actions={actions} offline={offline} />}
+        {!signedOut && <Unpaused service={service} />}
+        {!signedOut && <Place service={service} />}
+        {service.status === "on" && <LastEvent service={service} />}
+        <SettingsCard service={service} state={state} actions={actions} offline={offline} noTest={signedOut} />
+        {!signedOut && (
+          <RecentEvents
+            service={service}
+            waiting={state.waiting}
+            actions={actions}
+            offline={offline}
+            notes={service.notes}
+            footnote={
+              service.provider === "fourthwall"
+                ? "Each time ShowSteward starts, it reads your recent Fourthwall donations and adds any it missed to Activity, without alerts."
+                : undefined
+            }
+          />
+        )}
+        {signedOut ? (
+          <DisconnectFoot service={service} actions={actions} offline={offline} />
+        ) : (
+          <MoreCard service={service} actions={actions} offline={offline} />
+        )}
+        {!signedOut && <AboutRelay provider={service.provider} />}
+      </PageColumns>
     </>
   );
 }
@@ -163,7 +174,7 @@ export function SignInCard({
   );
 }
 
-/** "Finish signing in on Patreon": the browser is open; Cancel, or open it again. */
+/** "Finish signing in on Patreon": the browser is open; stop waiting, or open it again. */
 export function Waiting({ provider, actions, offline }: { provider: SupporterProviderId; actions: DonationActions; offline: boolean }): ReactElement {
   const [cancelling, cancel] = useBusy();
   const [opening, open] = useBusy();
@@ -176,7 +187,7 @@ export function Waiting({ provider, actions, offline }: { provider: SupporterPro
       </div>
       <p className="muted">{SIGN_IN_WORDS[provider].wait}</p>
       <div className="row">
-        <Button label="Cancel" variant="ghost" busy={cancelling} disabled={offline} onClick={() => void cancel(() => actions.signInCancel(provider))} />
+        <Button label="Stop waiting" variant="ghost" busy={cancelling} disabled={offline} onClick={() => void cancel(() => actions.signInCancel(provider))} />
         <Button
           label="Open it again"
           icon="external"
@@ -303,8 +314,8 @@ function MoreCard({ service, actions, offline }: Pick<SupporterProps, "service" 
           title="Donations that arrived while the app was closed"
           text="What happens to the ones the relay was holding."
           control={
-            <a className="btn ghost sm" href="#queues">
-              Set in Queues
+            <a className="btn ghost sm" href={TAKING_TURNS}>
+              Set in Taking turns
             </a>
           }
         />

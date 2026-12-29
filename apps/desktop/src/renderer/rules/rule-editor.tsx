@@ -1,17 +1,17 @@
 /**
  * The rule editor, mock-up S-17 (docs/v2/mockups/studio.html, section "S-17 rule editor"): the
  * rule's name, its plain-words line and On switch; Triggers, Checks and Actions side by side; "Test
- * this rule" and "Running" under them; Delete, Duplicate, save state and Done along the bottom.
- * Changes save by themselves ("Saved a moment ago"); the Core checks every rule and its words show
- * next to the part they are about.
+ * this rule" and "Running" under them; Delete, Duplicate, Undo changes and Save along the bottom.
+ * A rule goes live as a whole, so its changes wait for Save (decision 94); only its On switch works at
+ * once. The Core checks every rule and its words show next to the part they are about.
  *
  * It opens from Automation (S-16: New rule, a rule's name or Edit) and from the alert and command
  * editors (S-10, S-13: "Open in the rule editor" and their "Add a …" buttons), since alerts and
  * commands are rules too. The alert editor's simple form fills in an alert's rule; one changed here
  * in a way that form cannot show can no longer be changed in it (the Core compares the rule with the
- * one its form would make). So for an alert whose form still works, changes here wait for Save,
- * which says so first. A command's own editor edits its whole list of steps (decision 62, UX-001),
- * so a command's rule saves by itself like any rule; its price shows as one locked row (CMD-11).
+ * one its form would make). So for an alert whose form still works, Save says so first. A command's
+ * own editor edits its whole list of steps (decision 62, UX-001), so its rule has nothing to say
+ * first; its price shows as one locked row (CMD-11).
  * Their Delete and Duplicate stay on the Alerts and Commands screens.
  *
  * The layout (decision 62, UX-017, audit mock-up commands-rule-editor): from 1,280 px of page, a
@@ -29,10 +29,10 @@ import {
   type RulesCatalogue,
   type TwitchFeature,
 } from "@showsteward/protocol";
-import { Banner, Button, EditorFooter, Icon, PageHeader, SettingRow, Switch, useConfirm, useToaster } from "@showsteward/ui";
+import { Banner, Button, Crumbs, EditorFooter, Icon, PageHeader, SettingRow, Switch, useConfirm, useToaster } from "@showsteward/ui";
 import { currencyWords } from "../points/points-format.js";
 import type { ConnectionState, ShowStewardBridge } from "../../bridge/api.js";
-import { AnimationPicker } from "../alerts/alert-picker.js";
+import { AnimationPicker } from "../animations/animation-picker.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText, savedText } from "../commands/commands-format.js";
 import { useLeaveGuard } from "../shell/leave-guard.js";
@@ -68,10 +68,8 @@ import {
   type NodePath,
   type RuleDraft,
 } from "./rule-form.js";
-import { AUTOMATION_ROUTE, noteRuleSaved, ruleDoneRoute, ruleRoute, setOpenRule, type RuleRoute } from "./rule-routes.js";
+import { AUTOMATION_ROUTE, ruleRoute, setOpenRule, type RuleRoute } from "./rule-routes.js";
 import { deleteRuleWords, eventWords, plainWords, whoRuns, statsLine, testLines, WHILE_RUNNING_CHOICES, type TestLine } from "./rule-words.js";
-
-const AUTOSAVE_MS = 600;
 
 /** An alert's or command's rule: what it is, and whether its own form can still change it. */
 interface Origin {
@@ -190,6 +188,7 @@ export function RuleEditorScreen({
   if (loaded.kind === "loading")
     return (
       <div className="empty">
+        <Crumbs trail={studioCrumbs("automation", { label: "Rule" })} />
         <span className="spinner" aria-hidden="true" />
         <p>Opening the rule…</p>
       </div>
@@ -231,7 +230,7 @@ function RuleEditor({
   catalogue: RulesCatalogue | null;
   commands: CommandsData;
   add: RuleRoute["add"];
-  /** A new rule from this template (S-16): unsaved until it changes, or Done. */
+  /** A new rule from this template (S-16): not kept until it is saved. */
   template: RuleTemplate | null;
   onSavedNew: (id: string) => void;
 }): ReactElement {
@@ -245,10 +244,10 @@ function RuleEditor({
   const [draft, setDraft] = useState<RuleDraft>(() => (firstView ? draftFromRule(firstView.rule) : template ? draftFromTemplate(template) : newDraft()));
   const draftRef = useRef(draft);
   const [origin, setOrigin] = useState<Origin | null>(firstOrigin);
-  /** An alert's rule its own form still changes: changes wait for Save. A command's save by themselves (UX-001). */
-  const held = origin !== null && origin.what === "alert" && origin.formEditable;
-  const heldRef = useRef(held);
-  heldRef.current = held;
+  /** An alert's rule its own form still changes: Save says first what that means for the form. A command's doesn't (UX-001). */
+  const asksFirst = origin !== null && origin.what === "alert" && origin.formEditable;
+  const asksFirstRef = useRef(asksFirst);
+  asksFirstRef.current = asksFirst;
   /** Number boxes that hold something that isn't a number in range, by the box's id, and what each says. */
   const unreadable = useRef(new Map<string, string>());
   const [unreadableText, setUnreadableText] = useState<string | null>(null);
@@ -261,7 +260,7 @@ function RuleEditor({
   const [gaps, setGaps] = useState<DraftGap[]>([]);
   const [showGaps, setShowGaps] = useState(false);
   const [, setTick] = useState(0);
-  const [doneBusy, setDoneBusy] = useState(false);
+  const [saveBusy, setSaveBusy] = useState(false);
 
   const [open, setOpenKeys] = useState<ReadonlySet<string>>(() => {
     // The triggers that have settings start open, as the mock-up shows them.
@@ -335,13 +334,14 @@ function RuleEditor({
   const reloadLists = useCallback(() => void commands.load(), [commands]);
 
   const { saver, checkNewer } = useFormSaver<RuleView>(bridge, {
-    delayMs: AUTOSAVE_MS,
+    // Nothing is saved by itself: see `held`.
+    delayMs: 0,
     opened: firstView,
     ...(firstView ? { savedAt: Date.now() } : {}),
     clash: clashReason("rule"),
     stamp: (view) => view.rule.meta.updatedAt,
     same: (before, newer) => sameAsRule(draftFromRule(before.rule), { ...newer.rule, enabled: before.rule.enabled }),
-    held: () => (heldRef.current ? "Changes to it wait for Save." : null),
+    held: () => "Changes to it wait for Save.",
     dirty: (): boolean => {
       if (unreadable.current.size > 0) return true;
       if (!saver.edited()) return false;
@@ -382,7 +382,6 @@ function RuleEditor({
         setDraft((x) => ({ ...x, id: view.rule.id }));
       }
       if (first) {
-        noteRuleSaved(view.rule.id);
         // The route becomes the rule's own: this editor stays open on it (AutomationScreen).
         onSavedNew(view.rule.id);
         if (!saver.left) history.replaceState(null, "", ruleRoute(view.rule.id));
@@ -408,8 +407,8 @@ function RuleEditor({
   const { version: saved, state: saveState, problem, clash } = saver;
 
   /** Saves because the person asked. When it can't, what is wrong is gone to. */
-  async function save(confirmed = false): Promise<boolean> {
-    if (await saver.save(true, confirmed)) return allRead();
+  async function save(): Promise<boolean> {
+    if (await saver.save(true, true)) return allRead();
     if (saver.state === "failed") problemEl.current?.focus();
     return false;
   }
@@ -422,7 +421,10 @@ function RuleEditor({
   }
 
   async function keepMine(): Promise<void> {
-    if (!(await saver.keepMine()) && saver.state === "failed") problemEl.current?.focus();
+    if (await saver.keepMine()) return;
+    // Mine is what they chose, so it is saved now, unless Save has something to say first.
+    if (saver.state === "held" && !asksFirstRef.current) await save();
+    else if (saver.state === "failed") problemEl.current?.focus();
   }
 
   const change = (next: (d: RuleDraft) => RuleDraft): void => {
@@ -433,14 +435,12 @@ function RuleEditor({
     saver.changed();
   };
 
-  // Leaving saves a rule that saves by itself, and asks when it can't. An alert's or a command's own
-  // rule waits for Save, so that one asks first.
+  // Changes wait for Save, so leaving with some asks first.
   useLeaveGuard({
     name: () => origin?.name ?? (draftRef.current.name.trim() || "this rule"),
     dirty: saver.dirty,
-    quiet: !held,
-    ...(held ? { about: () => heldWords() } : {}),
-    save: async () => (await (heldRef.current ? saveHere() : save())) || (!saver.edited() && [...unreadable.current.values()][0]) || saver.why,
+    ...(asksFirst ? { about: () => formWords() } : {}),
+    save: async () => (await saveHere()) || (!saver.edited() && [...unreadable.current.values()][0]) || saver.why,
   });
 
   function focusGap(gap: DraftGap): void {
@@ -578,18 +578,19 @@ function RuleEditor({
   const name = draft.name.trim() || "this rule";
 
   const formOf = (o: Origin): string => (o.what === "alert" ? "the alert editor" : "the command editor");
-  /** What saving an alert's own rule here means for its form (only an alert's rule is held). */
-  function heldWords(): string {
+  /** What saving an alert's own rule here means for its form. */
+  function formWords(): string {
     if (!origin) return "";
     const form = formOf(origin);
     return `If ${form} can't show it, ${origin.name} is changed here from now on, and ${form} only shows it. Reset to built-in in ${form} makes it a plain alert again.`;
   }
 
-  async function confirmHeldSave(): Promise<boolean> {
-    if (!origin) return save();
+  /** Save was pressed. */
+  async function saveAsked(): Promise<boolean> {
+    if (!origin || !asksFirstRef.current) return save();
     const yes = await confirm({
       title: `Save this change to ${origin.name}?`,
-      body: heldWords(),
+      body: formWords(),
       confirmLabel: "Save here",
       cancelLabel: "Keep editing",
       tone: "primary",
@@ -598,11 +599,11 @@ function RuleEditor({
     return yes && saveHere();
   }
 
-  /** Saves an alert's or a command's own rule, and says what its form can do with it now. */
+  /** Saves, and says what an alert's own form can do with its rule now. */
   async function saveHere(): Promise<boolean> {
-    if (!origin) return save(true);
+    if (!origin || !asksFirstRef.current) return save();
     const form = formOf(origin);
-    const ok = await save(true);
+    const ok = await save();
     const view = saver.version;
     if (ok && view) {
       const next = await originOf(bridge, view);
@@ -623,19 +624,12 @@ function RuleEditor({
     toaster.show({ kind: "done", title: "Changes discarded" });
   }
 
-  async function finish(): Promise<void> {
-    const leave = (): void => {
-      location.hash = ruleDoneRoute(draftRef.current.id);
-    };
-    // A new rule left as it opened is not kept; one from a template is, once Done says so.
-    if (draftRef.current.id === null && template) saver.touch();
-    // What waits for Save, or isn't finished, is asked about on the way out (leave-guard.tsx).
-    if (!saver.dirty() || heldRef.current || draftGaps(draftRef.current).length > 0) return leave();
-    setDoneBusy(true);
+  async function pressSave(): Promise<void> {
+    setSaveBusy(true);
     try {
-      if (await save()) leave();
+      await saveAsked();
     } finally {
-      setDoneBusy(false);
+      setSaveBusy(false);
     }
   }
 
@@ -664,7 +658,6 @@ function RuleEditor({
   }
 
   async function duplicate(): Promise<void> {
-    if (saver.dirty() && !(await save())) return;
     const d = draftRef.current;
     if (!d.id) return;
     const copyName = copyRuleName(d.name, new Set(rules.map((r) => r.name)));
@@ -732,8 +725,18 @@ function RuleEditor({
     setTestBusy(true);
     try {
       if (draftRef.current.id === null || saver.dirty()) {
-        const ok = heldRef.current ? await confirmHeldSave() : await save(true);
-        if (!ok) return;
+        if (!asksFirstRef.current && draftGaps(draftRef.current).length === 0) {
+          const yes = await confirm({
+            title: `Save ${name} first?`,
+            body: "A test runs the rule as it is saved. Saved, it works on your stream as well while it is on.",
+            confirmLabel: "Save and test",
+            cancelLabel: "Keep editing",
+            tone: "primary",
+            icon: "save",
+          });
+          if (!yes) return;
+        }
+        if (!(await saveAsked())) return;
       }
       const id = draftRef.current.id;
       if (!id) return;
@@ -800,17 +803,13 @@ function RuleEditor({
         ? "Not saved: press Save to keep your changes"
         : saveState === "saving"
           ? "Saving…"
-          : saveState === "pending"
-            ? draft.id
-              ? "Saving…"
-              : "Not saved yet"
-            : saveState === "failed"
-              ? "Not saved"
-              : saveState === "incomplete"
-                ? `Not saved yet: ${(gapText ?? "").replace(/\.$/, "").toLowerCase()}`
-                : saveState === "saved" && saver.savedAt !== null
-                  ? savedText(saver.savedAt, Date.now())
-                  : "Not saved yet";
+          : saveState === "failed"
+            ? "Not saved"
+            : saveState === "incomplete"
+              ? `Not saved yet: ${(gapText ?? "").replace(/\.$/, "").toLowerCase()}`
+              : saveState === "saved" && saver.savedAt !== null
+                ? savedText(saver.savedAt, Date.now())
+                : "Not saved yet";
 
   const crumbs = origin
     ? studioCrumbs(origin.what === "alert" ? "alerts" : "commands", { label: origin.name, href: origin.back, asWritten: true }, { label: "Rule" })
@@ -911,7 +910,7 @@ function RuleEditor({
   );
 
   // An alert's rule says what changing it here does to the alert editor. A command's needs no words:
-  // its own editor shows and changes the same steps (UX-001), and the crumbs lead back to it.
+  // its own editor shows and changes the same steps (UX-001), and Back leads to it.
   const banner =
     origin?.what === "alert" ? (
       origin.formEditable ? (
@@ -919,12 +918,7 @@ function RuleEditor({
           tone="info"
           title={`This is the ${originSubject(origin)}'s rule`}
           asWritten
-          text="The alert editor fills it in. If you change something here that its form can't show, the alert can only be changed here from then on, so changes here wait until you press Save."
-          actions={
-            <a className="btn sm" href={origin.back}>
-              Back to the alert editor
-            </a>
-          }
+          text="The alert editor fills it in. If you change something here that its form can't show, the alert can only be changed here from then on."
           className="alerts-banner"
         />
       ) : (
@@ -1189,32 +1183,13 @@ function RuleEditor({
           }
           status={<>{statusText}</>}
           tone={saveState === "failed" ? "bad" : saveState === "held" ? "warn" : saveState === "saved" && !unreadableText ? "saved" : "quiet"}
-          secondary={
-            held &&
-            saveState === "held" && (
-              <>
-                <Button label="Discard changes" variant="ghost" size="sm" onClick={discard} />
-                <Button label="Save" icon="save" onClick={() => void confirmHeldSave()} />
-              </>
-            )
-          }
-          primary={<Button label="Done" variant="primary" busy={doneBusy} onClick={() => void finish()} />}
+          secondary={draft.id !== null && saver.edited() && <Button label="Undo changes" variant="ghost" size="sm" onClick={discard} />}
+          primary={<Button label="Save" icon="save" variant="primary" busy={saveBusy} onClick={() => void pressSave()} />}
         />
         <p className="sr-only" role="status" aria-live="polite">
           {announcement}
         </p>
-        {picking && animations && (
-          <AnimationPicker
-            catalogue={animations}
-            type={null}
-            current={picking.current}
-            onClose={() => setPicking(null)}
-            onPick={(id) => {
-              picking.onPick(id);
-              setPicking(null);
-            }}
-          />
-        )}
+        {picking && <AnimationPicker title="Choose an animation" current={picking.current} onPick={picking.onPick} onClose={() => setPicking(null)} />}
         {confirmDialog}
       </section>
     </EditorContext.Provider>

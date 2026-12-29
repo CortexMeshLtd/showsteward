@@ -5,7 +5,7 @@ import { silentLogger } from "../ports/index.js";
 import { createConversionGate } from "./gate.js";
 
 type Outcome = Awaited<ReturnType<PlannedConversion["run"]>>;
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 function boot() {
   const started: string[] = [];

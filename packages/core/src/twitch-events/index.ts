@@ -19,7 +19,6 @@ export {
   NOTICE_HANDLING,
   readOtherChannelLine,
   type OtherChannelLine,
-  SUPPORTED_EVENTSUB_TYPES,
   type ChatFragment,
   type ChatMessageDisplay,
   type ChatMessagePayload,

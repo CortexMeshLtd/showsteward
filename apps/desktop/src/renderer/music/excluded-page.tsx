@@ -1,12 +1,12 @@
 /** S-M18: the tracks the streamer excluded, newest first, and the way back for each. */
 import type { ReactElement } from "react";
 import { MUSIC_LIMITS, type MusicTrack } from "@showsteward/protocol";
-import { Button, EmptyState } from "@showsteward/ui";
+import { Button, EmptyState, PageHeader } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
 import { useMusicActions } from "./actions.js";
 import { usePages } from "./library.js";
 import { excludedWhen, sameTrack, trackKey } from "./music-format.js";
-import { ListFault, ListGap, PageHead } from "./page-parts.js";
+import { ListFault, ListGap, musicCrumbs } from "./page-parts.js";
 import { RowGap, TrackRow, TrackTable, useNowPlaying, type TrackColumns } from "./shared.js";
 
 interface Excluded {
@@ -31,10 +31,10 @@ export function ExcludedPage(): ReactElement {
   const { total } = list;
   return (
     <>
-      <PageHead
-        crumb="Excluded"
+      <PageHeader
+        crumbs={musicCrumbs("Excluded")}
         title="Excluded"
-        text="These tracks never play by themselves: not from the queue, a playlist, an album or shuffle. The files are still where they were."
+        lead="These tracks never play by themselves: not from the queue, a playlist, an album or shuffle. The files are still where they were."
       />
       <ListGap
         store={list}

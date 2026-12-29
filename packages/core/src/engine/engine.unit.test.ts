@@ -496,6 +496,26 @@ describe("engine: what waits its turn", () => {
     await time.advance(S);
     expect(said).toHaveLength(3); // not stuck
   });
+
+  it("gives a test of a rule that is off its turn, once asked to, and nothing else of that rule", async () => {
+    const { time, store, engine, bus, add, said, activity, user, actions } = await setup();
+    actions.register({ name: "test.slow", label: "Slow", parse: () => null, run: (_p, ctx) => ctx.sleep(10 * S).then(() => undefined) });
+    const rule = await add({ name: "Q", kind: "custom", triggers: [{ event: "twitch.follow" }], actions: { type: "action", action: "test.slow", params: {} } });
+    const event = { type: "twitch.follow", source: "twitch", payload: { user: user("ann") } } as const;
+    bus.publish(event);
+    bus.publish(event);
+    await store.setEnabled(rule.id, false);
+    const test = (options: object) => engine.runRule(rule.id, { ...event, id: "t", timestamp: 0 }, { test: true, ...options });
+    expect(test({})).toMatchObject({ fired: false, reason: "Turned off." });
+    expect(test({ evenOff: true }).fired).toBe(true);
+    // Only a test may: a button that runs a rule for real doesn't get past its switch.
+    expect(engine.runRule(rule.id, { ...event, id: "t", timestamp: 0 }, { evenOff: true })).toMatchObject({ fired: false });
+    await time.advance(60 * S);
+    expect(said).toEqual([]);
+    expect(activity.filter((a) => a.type === "dropped")).toHaveLength(1);
+    expect(activity.filter((a) => a.type === "finished")).toHaveLength(2);
+    expect(store.get(rule.id)?.enabled).toBe(false);
+  });
 });
 
 describe("engine: replays, deleted rules, long lists and a clock set back", () => {

@@ -775,7 +775,7 @@ export function stepTitle(node: ActionNode, labels: RuleLabels): string {
       return p.how === "one-by-one"
         ? "Let held alerts play one by one"
         : p.how === "queues-setting"
-          ? "Let held alerts play, as set in Queues"
+          ? "Let held alerts play, as set in Taking turns"
           : "Let held alerts play: catch up in one";
     case "alerts.sound-volume":
       return `Set ${p.category === "effects" ? "Effect sounds" : "Alert sounds"} to ${typeof p.volume === "number" ? `${p.volume}%` : "?"}`;

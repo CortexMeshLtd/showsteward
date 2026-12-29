@@ -8,20 +8,26 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appContract } from "@showsteward/protocol";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { createIpcClient } from "../ipc/index.js";
 import { systemClock, systemSchedule } from "../ports/index.js";
+import { patient, pretendTime, type PretendTime } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createFakeEventSub, createFakeStreamStats, createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
 import { createCore } from "./core.js";
 
 const cleanup: (() => unknown)[] = [];
+/** The whole Core goes by this, and the stand-ins too: the system's own clock and timers are pretend ones here. */
+let time: PretendTime;
+beforeEach(() => {
+  time = pretendTime();
+});
 afterEach(async () => {
+  time.restore();
   for (const undo of cleanup.splice(0).reverse()) await undo();
 });
 
 const CHANNEL = { broadcaster_user_id: "1001", broadcaster_user_login: "comedymonkey", broadcaster_user_name: "ComedyMonkey" };
-const WAIT = { timeout: 15_000, interval: 50 };
 
 it("!quote add from a VIP with the category, nothing for a viewer who may not add, !quote 1 and !quote last, Activity, and kept over a restart", async () => {
   const dir = await mkdtemp(join(tmpdir(), "showsteward-core-quotes-"));
@@ -46,11 +52,11 @@ it("!quote add from a VIP with the category, nothing for a viewer who may not ad
       connectWebSocket: events.connect,
       overlayPort: 0,
     });
-    expect(await core.start()).toBe("started");
-    const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+    expect(await time.during(core.start())).toBe("started");
+    const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
     const close = async (): Promise<void> => {
       client.close();
-      await core.stop();
+      await time.during(core.stop());
     };
     return { client, close };
   };
@@ -67,9 +73,9 @@ it("!quote add from a VIP with the category, nothing for a viewer who may not ad
 
   const { userCode } = await client.request("twitch.signIn", { slot: "broadcaster", features: ["chat-read", "chat-send", "stream-info"] });
   twitch.approve(userCode, { id: "1001", login: "comedymonkey", displayName: "ComedyMonkey" });
-  await vi.waitFor(() => expect(events.subscriptions().map((s) => s.type)).toContain("channel.chat.message"), { timeout: 20_000, interval: 50 });
+  await time.sees(() => expect(events.subscriptions().map((s) => s.type)).toContain("channel.chat.message"));
   // The category, from Twitch's channel information.
-  await vi.waitFor(async () => expect((await client.request("quotes.get", {})).game).toBe("Minecraft"), WAIT);
+  await time.sees(async () => expect((await client.request("quotes.get", {})).game).toBe("Minecraft"));
 
   let n = 0;
   const say = (id: string, login: string, text: string, badges: string[] = []) =>
@@ -91,7 +97,7 @@ it("!quote add from a VIP with the category, nothing for a viewer who may not ad
   // Someone who may not add: nothing happens, and nothing is said.
   say("77", "new_neighbour", "!quote add lol");
   say("44", "alexplays", "!quote add @mossy_owl The moat is decorative.", ["vip"]);
-  await vi.waitFor(() => expect(posted).toContain('Quote #1 added: "The moat is decorative." said mossy_owl'), WAIT);
+  await time.sees(() => expect(posted).toContain('Quote #1 added: "The moat is decorative." said mossy_owl'));
   const list = await client.request("quotes.list", { find: "", order: "number", limit: 50 });
   expect(list.quotes).toMatchObject([{ id: 1, text: "The moat is decorative.", by: "mossy_owl", addedBy: "alexplays", game: "Minecraft" }]);
   expect(list.quotes[0]?.at).toBeGreaterThan(0);
@@ -104,13 +110,13 @@ it("!quote add from a VIP with the category, nothing for a viewer who may not ad
   const saved = await client.request("quotes.saveSettings", { settings: { ...(await client.request("quotes.get", {})).settings, waitSeconds: 0 } });
   expect(saved.ok).toBe(true);
   say("1001", "comedymonkey", "!quote add Tea first. Then the boss.", ["broadcaster"]);
-  await vi.waitFor(() => expect(posted).toContain('Quote #2 added: "Tea first. Then the boss." said ComedyMonkey'), WAIT);
+  await time.sees(() => expect(posted).toContain('Quote #2 added: "Tea first. Then the boss." said ComedyMonkey'));
   say("77", "new_neighbour", "!quote 1");
-  await vi.waitFor(() => expect(posted.some((p) => p.startsWith('#1: "The moat is decorative." said mossy_owl, playing Minecraft, '))).toBe(true), WAIT);
+  await time.sees(() => expect(posted.some((p) => p.startsWith('#1: "The moat is decorative." said mossy_owl, playing Minecraft, '))).toBe(true));
   say("77", "new_neighbour", "!quotes last");
-  await vi.waitFor(() => expect(posted.some((p) => p.startsWith('#2: "Tea first. Then the boss." said ComedyMonkey'))).toBe(true), WAIT);
+  await time.sees(() => expect(posted.some((p) => p.startsWith('#2: "Tea first. Then the boss." said ComedyMonkey'))).toBe(true));
   say("77", "new_neighbour", "!quote 15");
-  await vi.waitFor(() => expect(posted).toContain("There's no quote #15."), WAIT);
+  await time.sees(() => expect(posted).toContain("There's no quote #15."));
 
   // Deleted on the page: a gap, kept over a restart.
   expect((await client.request("quotes.remove", { id: 1 })).ok).toBe(true);
@@ -142,19 +148,19 @@ it("anyone with a role adds and uses a built-in, deleting the role takes it off 
     connectWebSocket: events.connect,
     overlayPort: 0,
   });
-  expect(await core.start()).toBe("started");
-  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  expect(await time.during(core.start())).toBe("started");
+  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
   cleanup.push(async () => {
     client.close();
-    await core.stop();
+    await time.during(core.stop());
   });
   const signIn = async (id: string, login: string) => {
     const { userCode } = await client.request("twitch.signIn", { slot: "broadcaster", features: ["chat-read", "chat-send", "stream-info"] });
     twitch.approve(userCode, { id, login, displayName: login });
-    await vi.waitFor(async () => expect((await client.request("quotes.get", {})).channel).toBe("signed-in"), WAIT);
+    await time.sees(async () => expect((await client.request("quotes.get", {})).channel).toBe("signed-in"));
   };
   await signIn("1001", "comedymonkey");
-  await vi.waitFor(() => expect(events.subscriptions().map((s) => s.type)).toContain("channel.chat.message"), { timeout: 20_000, interval: 50 });
+  await time.sees(() => expect(events.subscriptions().map((s) => s.type)).toContain("channel.chat.message"));
 
   // Friend: a role of the streamer's own, given to one viewer, picked under "Or anyone with".
   const made = await client.request("regulars.saveRole", { name: "Friend", colour: "teal" });
@@ -181,7 +187,7 @@ it("anyone with a role adds and uses a built-in, deleting the role takes it off 
       channel_points_custom_reward_id: null,
     });
   say("55", "friendly_fern", "!quote add Friends can add.");
-  await vi.waitFor(() => expect(posted).toContain('Quote #1 added: "Friends can add." said comedymonkey'), WAIT);
+  await time.sees(() => expect(posted).toContain('Quote #1 added: "Friends can add." said comedymonkey'));
   expect((await client.request("regulars.roleUse", { id: friend })).commands).toContain("!quote add");
   // A built-in takes the role beside its level too (S-29): !watchtime for mods, or anyone with Friend.
   const watchtime = await client.request("builtinCommands.save", {
@@ -193,7 +199,7 @@ it("anyone with a role adds and uses a built-in, deleting the role takes it off 
   });
   expect(watchtime.roles).toEqual([friend]);
   say("55", "friendly_fern", "!watchtime");
-  await vi.waitFor(() => expect(posted).toContain("friendly_fern, there's no watch time for you yet. It's counted while the stream is live."), WAIT);
+  await time.sees(() => expect(posted).toContain("friendly_fern, there's no watch time for you yet. It's counted while the stream is live."));
   expect((await client.request("regulars.roleUse", { id: friend })).commands).toEqual(expect.arrayContaining(["!watchtime", "!quote add"]));
   expect(
     (await client.request("points.change", { currency: "coins", who: { id: "42", login: "mossy_owl", name: "mossy_owl" }, how: "add", amount: 500 })).ok,
@@ -201,13 +207,13 @@ it("anyone with a role adds and uses a built-in, deleting the role takes it off 
 
   // Another channel: its own empty book and nobody's balances; then back, and each has its own again.
   await client.request("twitch.signOut", { slot: "broadcaster" });
-  await vi.waitFor(async () => expect((await client.request("quotes.get", {})).channel).toBe("last"), WAIT);
+  await time.sees(async () => expect((await client.request("quotes.get", {})).channel).toBe("last"));
   expect(await client.request("quotes.get", {})).toMatchObject({ count: 1 });
   await signIn("2002", "other_channel");
   expect(await client.request("quotes.get", {})).toMatchObject({ count: 0, next: 1 });
   expect(await client.request("points.get", {})).toMatchObject({ balancesOf: "signed-in", totals: { coins: { viewers: 0 } } });
   await client.request("twitch.signOut", { slot: "broadcaster" });
-  await vi.waitFor(async () => expect((await client.request("quotes.get", {})).channel).toBe("last"), WAIT);
+  await time.sees(async () => expect((await client.request("quotes.get", {})).channel).toBe("last"));
   await signIn("1001", "comedymonkey");
   expect(await client.request("quotes.get", {})).toMatchObject({ count: 1 });
   expect(await client.request("points.get", {})).toMatchObject({ totals: { coins: { viewers: 1, points: 500 } } });

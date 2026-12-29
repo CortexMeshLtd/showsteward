@@ -77,9 +77,6 @@ export function useSetupFacts(setup: SetupState, connection: ConnectionState | n
   const otherApps = useMusicLive("otherApps.state", connection).value;
   const donations = useMusicLive("donations.state", connection).value;
   const [alerts, alertsAgain] = useAsked<AlertsList>(() => bridge.request("alerts.list", {}), connection);
-  const [sets] = useAsked(() => bridge.request("alerts.catalogue", {}).then((c) => c.sets), connection);
-  // The streamer's own sets, so a set brought across from V1 is named, not shown by its id.
-  const [ownSets] = useAsked(() => bridge.request("animationSets.list", {}).then((l) => l.sets), connection);
   const [commands, commandsAgain] = useAsked<ChatCommandMessage[]>(() => bridge.request("commands.list", {}).then((l) => l.commands), connection);
   const [linked] = useAsked(
     () => bridge.request("commands.packs", {}).then(({ packs }) => packs.flatMap((p) => p.commands.filter((c) => c.link !== null).map((c) => c.name))),
@@ -103,7 +100,7 @@ export function useSetupFacts(setup: SetupState, connection: ConnectionState | n
       twitch: twitchFact(auth),
       obs: obsFact({ obs, sources, music: routing, overlayPage }, steps, long),
       theme: themeFact(theme.settings && theme.own ? (themeNameOf(theme.settings.theme, theme.own) ?? "Your theme") : null, steps),
-      alerts: alertsFact(alerts, sets?.find((s) => s.id === alerts?.set)?.name ?? ownSets?.find((s) => s.id === alerts?.set)?.name ?? null, steps),
+      alerts: alertsFact(alerts, steps),
       commands: commandsFact(commands, linked ?? [], steps),
       family: familyFact(filters, steps),
       music: musicFact({ sources: music?.sources ?? null, plexServer: plex?.server?.name ?? null, websites }, steps),

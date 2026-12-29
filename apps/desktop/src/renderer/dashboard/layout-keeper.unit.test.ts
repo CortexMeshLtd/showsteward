@@ -106,15 +106,18 @@ describe("the dashboard and its extra windows, each with a keeper of its own (D-
   /** One Core and a keeper for each page. A save is kept when it arrives, told to every page, and answered after that. */
   async function pages(count: number, stored: DashboardLayouts) {
     const core = { stored, sent: 0 };
+    /** What waits for the Core: a save to arrive, or its answer. */
+    const waiting: (() => void)[] = [];
+    const moment = () => new Promise<void>((resolve) => void waiting.push(resolve));
     const keepers = Array.from({ length: count }, () =>
       createLayoutKeeper({
         read: () => Promise.resolve(core.stored),
         save: async (next) => {
           core.sent += 1;
-          await new Promise((resolve) => setTimeout(resolve, 10));
+          await moment();
           core.stored = next;
           for (const keeper of keepers) keeper.heard(next);
-          await new Promise((resolve) => setTimeout(resolve, 10));
+          await moment();
         },
         show: () => undefined,
         firstChoice: (l) => l,
@@ -124,16 +127,23 @@ describe("the dashboard and its extra windows, each with a keeper of its own (D-
     );
     for (const keeper of keepers) keeper.connected(true);
     await tick();
-    return { core, keepers };
+    /** Everything sent has arrived and been answered, and what was sent because of it, until nothing waits. */
+    const answered = async () => {
+      do {
+        for (const go of waiting.splice(0)) go();
+        await tick(100);
+      } while (waiting.length > 0);
+    };
+    return { core, keepers, answered };
   }
 
   it("changes made in two windows at the same moment are both kept, and every page shows them", async () => {
-    const { core, keepers } = await pages(3, { ...STORED, windows: [WINDOW] });
+    const { core, keepers, answered } = await pages(3, { ...STORED, windows: [WINDOW] });
     const [dashboard, one, two] = keepers as [(typeof keepers)[0], (typeof keepers)[0], (typeof keepers)[0]];
     dashboard.change(withShown(dashboard.now(), removePanel(shownLayout(dashboard.now()), "obs")));
     one.change(withWindowName(one.now(), "window01", "Chat"));
     two.change(withWindowLayout(two.now(), "window01", (now) => addPanel(now, "chat")));
-    await tick(500);
+    await answered();
     expect(panelsOn(shownLayout(core.stored))).not.toContain("obs");
     expect(core.stored.windows[0]!.name).toBe("Chat");
     expect(panelsOn(core.stored.windows[0]!.layout)).toEqual(["chat"]);
@@ -141,20 +151,21 @@ describe("the dashboard and its extra windows, each with a keeper of its own (D-
     // It comes to an end.
     const sent = core.sent;
     await tick(5_000);
+    await answered();
     expect(core.sent).toBe(sent);
     expect(sent).toBeLessThan(10);
   });
 
   it("a window deleted in one page stays deleted while another is changed, and one put back is where it was", async () => {
     const other: ExtraWindow = { ...WINDOW, id: "window02", name: "Window 2" };
-    const { core, keepers } = await pages(2, { ...STORED, windows: [WINDOW, other] });
+    const { core, keepers, answered } = await pages(2, { ...STORED, windows: [WINDOW, other] });
     const [dashboard, extra] = keepers as [(typeof keepers)[0], (typeof keepers)[0]];
     extra.change(withoutWindow(extra.now(), "window01"));
     dashboard.change(withWindowName(dashboard.now(), "window02", "Mixer"));
-    await tick(500);
+    await answered();
     expect(core.stored.windows.map((w) => w.name)).toEqual(["Mixer"]);
     dashboard.change(withWindow(dashboard.now(), WINDOW, 0));
-    await tick(500);
+    await answered();
     expect(core.stored.windows.map((w) => w.name)).toEqual(["Window 1", "Mixer"]);
   });
 });

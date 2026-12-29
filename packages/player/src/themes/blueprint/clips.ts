@@ -5,7 +5,7 @@ import { BASE, hatched, icon } from "./parts.js";
 export const SOUNDS: ThemeHtml = {
   html: html`<div class="card sheet">
   <div class="picture">
-    <slot name="video"></slot>
+    {video}
     <div class="still">{still}</div>
     <div class="along"></div>
   </div>
@@ -39,7 +39,7 @@ body:not(.framed) .card::before {
   container-type: size;
 }
 
-::slotted(*) {
+.ss-video {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -47,7 +47,7 @@ body:not(.framed) .card::before {
   object-fit: contain;
 }
 
-.fill ::slotted(*) {
+.fill .ss-video {
   object-fit: cover;
 }
 
@@ -170,7 +170,7 @@ body {
 
 export const REPLAY: ThemeHtml = {
   html: html`<div class="clip">
-  <slot name="video"></slot>
+  {video}
   <div class="frame"><i></i><i></i><i></i><i></i></div>
   <div class="along"><div class="fill"></div></div>
 </div>
@@ -184,12 +184,12 @@ body {
 
 .clip,
 .edge,
-::slotted(*) {
+.ss-video {
   position: absolute;
   inset: 0;
 }
 
-::slotted(*) {
+.ss-video {
   width: 100%;
   height: 100%;
   object-fit: cover;

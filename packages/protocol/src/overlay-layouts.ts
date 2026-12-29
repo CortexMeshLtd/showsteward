@@ -1,5 +1,5 @@
 /**
- * The overlay's layouts and OBS's scenes (decision records 47 and 61; S-O02 to S-O04, S-O19 to S-O22,
+ * The overlay's layouts and OBS's scenes (decision records 47 and 61; S-O02, S-O03, S-O19 to S-O22,
  * S-O27, S-O28, X-20): the `overlayLayouts.*` methods and the `overlayLayouts.state` topic.
  *
  * Decision 61: each layout has its own overlay address, `/overlay/<number>`, with a number a rename
@@ -91,7 +91,6 @@ export const overlayLayoutPlaceSchema = z.object({
   /** Its eye, or that of what holds it, is off in OBS. */
   hidden: z.boolean(),
 });
-export type OverlayLayoutPlace = z.output<typeof overlayLayoutPlaceSchema>;
 
 /** A layout's source in OBS as last read (S-O02's In OBS line, S-O27, X-20). */
 export const overlayLayoutObsSchema = z.object({
@@ -309,7 +308,6 @@ export const overlayWidgetCopyResultSchema = z.object({
     .array(z.object({ layout: overlayLayoutIdSchema, before: playerWidgetSchema.nullable(), after: playerWidgetSchema }))
     .max(OVERLAY_LAYOUT_LIMITS.layouts),
 });
-export type OverlayWidgetCopyResult = z.output<typeof overlayWidgetCopyResultSchema>;
 
 /** Undo and Redo of a copy: puts a widget in a layout exactly as given, or takes it off (`widget: null`). */
 export const overlayWidgetPutParamsSchema = z.object({

@@ -9,7 +9,7 @@ import { EVENT_LIST, LEADERBOARD, STREAM_TOPS } from "./lists.js";
 import { NOW_PLAYING } from "./now-playing.js";
 import { COUNTER, GOAL, LATEST_DONATION, LATEST_FOLLOWER } from "./small.js";
 import { HYPE_TRAIN, POLL, PREDICTION } from "./votes.js";
-import { EMOTE_COMBO, WHEEL } from "./wheel.js";
+import { EMOTE_WALL, WHEEL } from "./wheel.js";
 import { COUNTDOWN, IMAGE, NEXT_STREAM, TEXT_LABEL } from "./words.js";
 
 export const PATCHWORK: ThemeKinds = {
@@ -34,7 +34,7 @@ export const PATCHWORK: ThemeKinds = {
   image: IMAGE,
   "end-credits": END_CREDITS,
   wheel: WHEEL,
-  "emote-combo": EMOTE_COMBO,
+  "emote-wall": EMOTE_WALL,
   alert: ALERT,
   "sound-alert": SOUND_ALERT,
   sounds: SOUNDS,

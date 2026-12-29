@@ -32,10 +32,6 @@
   color: var(--warn);
 }
 
-.cf-notice {
-  margin-bottom: var(--space-5);
-}
-
 /* ---------- S-34 ---------- */
 .cf-family {
   gap: 14px;

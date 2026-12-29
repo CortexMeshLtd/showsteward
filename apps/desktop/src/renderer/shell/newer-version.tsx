@@ -1,5 +1,5 @@
 /**
- * An editor of a rule, an alert, a command or an overlay theme while the same thing is changed somewhere else: the
+ * An editor of a rule, an alert, a command, an overlay theme or an animation while the same thing is changed somewhere else: the
  * Automation list, another editor, an AI assistant. `useNewerVersion` reads it again after every
  * change to the rules; `nextStep` says what the editor does with what it got; `ChangedElsewhere` is
  * the line shown when both sides changed. The Core refuses a save made from an older version
@@ -74,7 +74,7 @@ export function useNewerVersion<T>(
   return check;
 }
 
-type Edited = "rule" | "alert" | "command" | "theme";
+type Edited = "rule" | "alert" | "command" | "theme" | "animation";
 
 /** "This rule was changed somewhere else": the newer one, or yours. */
 export function ChangedElsewhere({

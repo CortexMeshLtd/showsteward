@@ -8,6 +8,9 @@
  *   - Above the button when it doesn't fit below and there is more room above.
  *   - Taller than the room on the side it opens: as tall as that room, and it scrolls inside.
  *   - With hardly any room either side (a very short window): over the button, as tall as the window.
+ *
+ * placeBeside is for the panels of the main window's bar (rail-panel.tsx): to the right of the bar, the top level with
+ * the icon's, moved up as far as it takes to fit, never over the title bar.
  */
 
 export interface AnchorBox {
@@ -66,5 +69,27 @@ export function placeFloating(anchor: AnchorBox, size: Size, view: Size, options
     maxHeight: room,
     maxWidth,
     above: up,
+  };
+}
+
+export interface BesidePlace {
+  left: number;
+  top: number;
+  width: number;
+  /** Its middle scrolls past this. */
+  maxHeight: number;
+}
+
+/** `bar`: the bar's right edge, and its top, which is under the title bar. */
+export function placeBeside(icon: AnchorBox, bar: { right: number; top: number }, size: Size, view: Size, margin = 8): BesidePlace {
+  const left = bar.right + margin;
+  const highest = bar.top + margin;
+  const maxHeight = Math.max(0, view.height - highest - margin);
+  const height = Math.min(size.height, maxHeight);
+  return {
+    left,
+    top: Math.max(highest, Math.min(icon.top, view.height - margin - height)),
+    width: Math.max(0, Math.min(size.width, view.width - left - margin)),
+    maxHeight,
   };
 }

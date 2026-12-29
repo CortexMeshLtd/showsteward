@@ -49,6 +49,7 @@ describe("the media library's words (S-A03, S-A04)", () => {
     expect(filterAssets(files, "img", "built-in", "").map((a) => a.id)).toEqual(["2"]);
     expect(filterAssets(files, "img", "all", " GOLD ").map((a) => a.id)).toEqual(["2"]);
     expect(filterAssets(files, "fnt", "all", "")).toEqual([]);
+    expect(filterAssets(files, "all", "all", "").map((a) => a.id)).toEqual(["1", "2", "3"]);
   });
 
   it("says where a file is used, from its uses when known and its count otherwise", () => {
@@ -63,7 +64,7 @@ describe("the media library's words (S-A03, S-A04)", () => {
     expect(usedWords(4)).toBe("Used in 4 places");
     const logo: AssetUse = { where: "overlay", id: "w-logo", name: "Image: Channel logo" };
     expect(usedWords(1, [logo])).toBe("Used in 1 overlay widget");
-    expect(assetUseHref(logo)).toBe("#widgets/w-logo");
+    expect(assetUseHref(logo)).toBe("#overlay-layout/-/w-logo");
     expect(assetUseHref({ where: "timer", id: "t1", name: "Socials" })).toBe("#automation/rule/t1");
   });
 

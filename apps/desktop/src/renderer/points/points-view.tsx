@@ -1,5 +1,5 @@
 /**
- * S-50 Viewer points (Studio, Stream; decision record 60): the page's switch, the currency bar (add, rename,
+ * S-50 Viewer points (Studio, Viewers and games; decision record 60): the page's switch, the currency bar (add, rename,
  * delete a second one), the Firebot banner, how viewers earn, the chat commands and what they say, and the
  * balances: found by name, in an order, each changed in place or from its menu, with Reset everyone and its
  * undo. Every setting saves as it changes; the balances follow `points.state`'s version in every window.
@@ -58,7 +58,7 @@ const NO_ANSWER = "ShowSteward's background service did not answer. Try again.";
 
 type SaveCurrency = (id: string, change: (c: PointsCurrency) => PointsCurrency) => Promise<string | null>;
 
-export function PointsScreen({ connection }: { hash: string; connection: ConnectionState | null }): ReactElement {
+export function PointsScreen({ connection }: { connection: ConnectionState | null }): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
   const [confirm, confirmDialog] = useConfirm();
@@ -214,51 +214,56 @@ export function PointsScreen({ connection }: { hash: string; connection: Connect
         />
       </div>
 
-      {whose && (
-        <div className="banner info pt-whose">
-          <Icon name="tv" />
-          <div className="grow">
-            <b>{whose.title}</b>
-            <span>{whose.text}</span>
-          </div>
-          <a className="btn sm" href="#twitch">
-            Sign in
-          </a>
-        </div>
-      )}
-      {state.imported && (
-        <div className="banner info pt-banner">
-          <Icon name="package" />
-          <div className="grow">
-            <b>{importedTitle(state.imported.at)}</b>
-            <span>{importedBody(state.imported.viewers, state.imported.currency, state.imported.watch)}</span>
-          </div>
-          <a className="btn sm ghost" href="#import-export/last">
-            What came across
-          </a>
-        </div>
-      )}
-
-      <div className="grid g2 pt-grid">
-        <EarnCard key={currency.id} currency={currency} state={state} disabled={offline} saveCurrency={saveCurrency} onNobody={() => setNobodyOpen(true)} />
-        <div className="col pt-right">
-          <CommandsCard key={currency.id} currency={currency} disabled={offline} saveCurrency={saveCurrency} onLines={() => setLinesOpen(true)} />
-          <div className="card pt-spend">
-            <div className="row top">
-              <Icon name="dice" />
-              <div className="grow small">
-                <b>Spending them</b>
-                <div className="muted">On games (slots, a heist and a duel) and on any command you give a price.</div>
+      <div className="pt-cols">
+        <div className="grid g2 pt-grid">
+          <div>
+            {whose && (
+              <div className="banner info pt-whose">
+                <Icon name="tv" />
+                <div className="grow">
+                  <b>{whose.title}</b>
+                  <span>{whose.text}</span>
+                </div>
+                <a className="btn sm" href="#twitch">
+                  Sign in
+                </a>
               </div>
-              <a className="btn sm" href="#games">
-                Games
-              </a>
+            )}
+            {state.imported && (
+              <div className="banner info pt-banner">
+                <Icon name="package" />
+                <div className="grow">
+                  <b>{importedTitle(state.imported.at)}</b>
+                  <span>{importedBody(state.imported.viewers, state.imported.currency, state.imported.watch)}</span>
+                </div>
+                <a className="btn sm ghost" href="#import-export/last">
+                  What came across
+                </a>
+              </div>
+            )}
+            <EarnCard key={currency.id} currency={currency} state={state} disabled={offline} saveCurrency={saveCurrency} onNobody={() => setNobodyOpen(true)} />
+          </div>
+          <div className="col pt-right">
+            <CommandsCard key={currency.id} currency={currency} disabled={offline} saveCurrency={saveCurrency} onLines={() => setLinesOpen(true)} />
+            <div className="card pt-spend">
+              <div className="row top">
+                <Icon name="dice" />
+                <div className="grow small">
+                  <b>Spending them</b>
+                  <div className="muted">On games (slots, a heist and a duel) and on any command you give a price.</div>
+                </div>
+                <a className="btn sm" href="#games">
+                  Games
+                </a>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      <Balances state={state} currency={currency} offline={offline} confirm={confirm} />
+        <div className="pt-list">
+          <Balances state={state} currency={currency} offline={offline} confirm={confirm} />
+        </div>
+      </div>
 
       {adding && (
         <AddCurrencyDialog
@@ -836,12 +841,9 @@ function ChangeInPlace({
   const [text, setText] = useState(start === "set" ? count(row.balance) : "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Opened in place (from a button or a menu): the amount has the keyboard, once the menu has given focus back.
+  // Opened in place (from a button or a menu, which gives focus back before what was chosen is done): the amount has the keyboard.
   const amountBox = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const t = setTimeout(() => amountBox.current?.focus(), 30);
-    return () => clearTimeout(t);
-  }, []);
+  useEffect(() => amountBox.current?.focus(), []);
   const id = useId();
 
   const saveIt = async (): Promise<void> => {

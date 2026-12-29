@@ -11,7 +11,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { REMOTE_LIMITS, REMOTE_SCOPE_LABELS, type PairStartResult, type RemoteApiState, type RemoteScope } from "@showsteward/protocol";
-import { autofocus, Banner, Button, Chip, Dialog, Icon, PageHeader, SettingRow, Switch, useToaster } from "@showsteward/ui";
+import { autofocus, Banner, Button, Chip, Dialog, Icon, PageColumns, PageHeader, SettingRow, Switch, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { copyText } from "../app-pages/app-pages-data.js";
@@ -103,127 +103,136 @@ export function DecksView({ connection }: { connection: ConnectionState | null }
         }
       />
 
-      {state?.problem && <Banner tone="warn" title="Remote controls have a problem" text={state.problem} asWritten />}
+      <PageColumns>
+        {state?.problem && <Banner tone="warn" title="Remote controls have a problem" text={state.problem} asWritten />}
 
-      <div className="panel">
-        <div className="list" aria-label="Hardware decks">
-          {hardwareRows(state, now, !offline).map((row) => (
-            <div className="item" key={row.id} data-hardware={row.id}>
-              <Icon name={row.icon} size="lg" />
-              <div className="grow">
-                <div className="t">{row.name}</div>
-                <div className="s">{row.text}</div>
+        <div className="panel">
+          <div className="list" aria-label="Hardware decks">
+            {hardwareRows(state, now, !offline).map((row) => (
+              <div className="item" key={row.id} data-hardware={row.id}>
+                <Icon name={row.icon} size="lg" />
+                <div className="grow">
+                  <div className="t">{row.name}</div>
+                  <div className="s">{row.text}</div>
+                </div>
+                {row.connected ? (
+                  <>
+                    <Chip tone="good" icon="check">
+                      Connected
+                    </Chip>
+                    {row.open && <Button label={row.open.label} asWritten icon="external" size="sm" onClick={() => void openApp(row)} />}
+                  </>
+                ) : (
+                  <>
+                    <Chip>Not connected</Chip>
+                    <Button label="Get the plugin" aria-label={`Get the ${row.name} plugin`} icon="download" size="sm" onClick={() => void getPlugin(row)} />
+                  </>
+                )}
               </div>
-              {row.connected ? (
-                <>
-                  <Chip tone="good" icon="check">
-                    Connected
-                  </Chip>
-                  {row.open && <Button label={row.open.label} asWritten icon="external" size="sm" onClick={() => void openApp(row)} />}
-                </>
+            ))}
+          </div>
+        </div>
+
+        <section className="card dk-web" aria-labelledby="web-deck-title">
+          <div className="row">
+            <Icon name="phone" size="lg" />
+            <div className="grow">
+              <h2 id="web-deck-title">Web deck</h2>
+              <div className="small muted" id="web-deck-about">
+                Turns a phone or tablet into a deck. Nothing to install: it opens in the browser.
+              </div>
+            </div>
+            <Switch
+              label="Web deck"
+              aria-describedby="web-deck-about"
+              words
+              on={on}
+              disabled={offline || busy || state === null}
+              onChange={(lan) => void setLan(lan)}
+            />
+          </div>
+          <div className="divider" />
+          {listening && state ? (
+            <PairPanel state={state} now={now} />
+          ) : (
+            <div className="col dk-off">
+              <p className="muted">Switch it on to pair a phone or tablet. Your paired devices are kept while it is off.</p>
+              <HomeBanner />
+            </div>
+          )}
+        </section>
+
+        <section className="sec" aria-labelledby="dk-devices-title">
+          <h2 id="dk-devices-title">{devicesHeading(state)}</h2>
+          <div className="panel">
+            <div className="list" aria-label="Paired devices">
+              {devices.length === 0 ? (
+                <div className="item dim">No phones or tablets yet. Switch the web deck on and scan the code with one.</div>
               ) : (
-                <>
-                  <Chip>Not connected</Chip>
-                  <Button label="Get the plugin" aria-label={`Get the ${row.name} plugin`} icon="download" size="sm" onClick={() => void getPlugin(row)} />
-                </>
+                devices.map((c) => (
+                  <div className="item dk-device" key={c.id} data-client={c.name}>
+                    <Icon name={deviceIcon(c)} />
+                    <div className="grow">
+                      <div className="t">{c.name}</div>
+                      <div className="s">{pairedLine(c, now)}</div>
+                    </div>
+                    {c.connected > 0 && !offline ? (
+                      <Chip tone="good" dot>
+                        In use
+                      </Chip>
+                    ) : (
+                      <Chip>Idle</Chip>
+                    )}
+                    <Button label="Rename" variant="ghost" size="sm" aria-label={`Rename ${c.name}`} disabled={offline} onClick={() => setRenaming(c)} />
+                    <Button label="Revoke" variant="danger" size="sm" aria-label={`Revoke ${c.name}`} disabled={offline} onClick={() => void revoke(c)} />
+                  </div>
+                ))
               )}
             </div>
-          ))}
-        </div>
-      </div>
-
-      <section className="card dk-web" aria-labelledby="web-deck-title">
-        <div className="row">
-          <Icon name="phone" size="lg" />
-          <div className="grow">
-            <h2 id="web-deck-title">Web deck</h2>
-            <div className="small muted" id="web-deck-about">
-              Turns a phone or tablet into a deck. Nothing to install: it opens in the browser.
-            </div>
           </div>
-          <Switch
-            label="Web deck"
-            aria-describedby="web-deck-about"
-            words
-            on={on}
-            disabled={offline || busy || state === null}
-            onChange={(lan) => void setLan(lan)}
-          />
-        </div>
-        <div className="divider" />
-        {listening && state ? (
-          <PairPanel state={state} now={now} />
-        ) : (
-          <div className="col dk-off">
-            <p className="muted">Switch it on to pair a phone or tablet. Your paired devices are kept while it is off.</p>
-            <HomeBanner />
-          </div>
-        )}
-      </section>
+          <p className="small dim dk-foot">Revoking a device stops it straight away. Switching the web deck off keeps your paired devices for next time.</p>
+        </section>
 
-      <section className="sec" aria-labelledby="dk-devices-title">
-        <h2 id="dk-devices-title">{devicesHeading(state)}</h2>
-        <div className="panel">
-          <div className="list" aria-label="Paired devices">
-            {devices.length === 0 ? (
-              <div className="item dim">No phones or tablets yet. Switch the web deck on and scan the code with one.</div>
-            ) : (
-              devices.map((c) => (
+        <section className="sec" aria-labelledby="dk-apps-title">
+          <h2 id="dk-apps-title">Other apps on this PC · {apps.length}</h2>
+          <div className="panel">
+            <div className="list" aria-label="Other apps on this PC">
+              {apps.map((c) => (
                 <div className="item dk-device" key={c.id} data-client={c.name}>
-                  <Icon name={deviceIcon(c)} />
+                  <Icon name="cpu" />
                   <div className="grow">
                     <div className="t">{c.name}</div>
-                    <div className="s">{pairedLine(c, now)}</div>
+                    <div className="s">
+                      {pairedLine(c, now)} · key ending {c.keyEnd} · {c.scopes.map((s) => REMOTE_SCOPE_LABELS[s].split(":")[0]).join(", ")}
+                    </div>
                   </div>
-                  {c.connected > 0 && !offline ? (
-                    <Chip tone="good" dot>
-                      In use
-                    </Chip>
-                  ) : (
-                    <Chip>Idle</Chip>
-                  )}
                   <Button label="Rename" variant="ghost" size="sm" aria-label={`Rename ${c.name}`} disabled={offline} onClick={() => setRenaming(c)} />
                   <Button label="Revoke" variant="danger" size="sm" aria-label={`Revoke ${c.name}`} disabled={offline} onClick={() => void revoke(c)} />
                 </div>
-              ))
-            )}
-          </div>
-        </div>
-        <p className="small dim dk-foot">Revoking a device stops it straight away. Switching the web deck off keeps your paired devices for next time.</p>
-      </section>
-
-      <section className="sec" aria-labelledby="dk-apps-title">
-        <h2 id="dk-apps-title">Other apps on this PC · {apps.length}</h2>
-        <div className="panel">
-          <div className="list" aria-label="Other apps on this PC">
-            {apps.map((c) => (
-              <div className="item dk-device" key={c.id} data-client={c.name}>
-                <Icon name="cpu" />
-                <div className="grow">
-                  <div className="t">{c.name}</div>
-                  <div className="s">
-                    {pairedLine(c, now)} · key ending {c.keyEnd} · {c.scopes.map((s) => REMOTE_SCOPE_LABELS[s].split(":")[0]).join(", ")}
-                  </div>
+              ))}
+              <div className="item">
+                <div className="grow small muted">
+                  For another program on this PC, such as Bitfocus Companion or a script: give it a key, and it controls ShowSteward from this PC only. The
+                  Stream Deck and Loupedeck plugins don't need one.
                 </div>
-                <Button label="Rename" variant="ghost" size="sm" aria-label={`Rename ${c.name}`} disabled={offline} onClick={() => setRenaming(c)} />
-                <Button label="Revoke" variant="danger" size="sm" aria-label={`Revoke ${c.name}`} disabled={offline} onClick={() => void revoke(c)} />
+                <Button
+                  label="Add a key for an app"
+                  icon="plus"
+                  size="sm"
+                  variant="ghost"
+                  disabled={offline || state === null}
+                  onClick={() => setAdding(true)}
+                />
               </div>
-            ))}
-            <div className="item">
-              <div className="grow small muted">
-                For another program on this PC, such as Bitfocus Companion or a script: give it a key, and it controls ShowSteward from this PC only. The Stream
-                Deck and Loupedeck plugins don't need one.
-              </div>
-              <Button label="Add a key for an app" icon="plus" size="sm" variant="ghost" disabled={offline || state === null} onClick={() => setAdding(true)} />
             </div>
           </div>
-        </div>
-        {state?.loopback && (
-          <p className="small dim dk-foot">
-            Apps with a key find ShowSteward at <span className="mono">{state.loopback.url}</span>.
-          </p>
-        )}
-      </section>
+          {state?.loopback && (
+            <p className="small dim dk-foot">
+              Apps with a key find ShowSteward at <span className="mono">{state.loopback.url}</span>.
+            </p>
+          )}
+        </section>
+      </PageColumns>
 
       {renaming && <RenameDialog client={renaming} onDone={() => setRenaming(null)} />}
       {adding && <AddKeyDialog count={state?.clients.length ?? 0} onDone={() => setAdding(false)} />}

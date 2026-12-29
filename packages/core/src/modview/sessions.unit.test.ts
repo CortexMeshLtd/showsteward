@@ -16,7 +16,7 @@ import {
   type ModView,
   type MvAppToRelay,
 } from "@showsteward/protocol";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { silentLogger } from "../ports/index.js";
 import { createSessions, PACE_MS, type Sessions } from "./sessions.js";
 import type { ModActor, ModDesk } from "./types.js";
@@ -48,6 +48,9 @@ async function harness() {
   const keys = await newKeyPair(true);
   const entries = new Map<string, ModEntry>();
   const sent: MvAppToRelay[] = [];
+  const waiting: (() => void)[] = [];
+  /** The next message to the relay: what is sealed is ready when the real encryption is, however long that takes. */
+  const nextSent = (): Promise<void> => new Promise((resolve) => waiting.push(resolve));
   const acted: { actor: ModActor; action: ModAction }[] = [];
   const presence: boolean[] = [];
   let on = true;
@@ -93,7 +96,11 @@ async function harness() {
     on: () => on,
     isOn: (tick) => !off.has(tick),
     live: () => null,
-    send: (message) => (sent.push(message), true),
+    send(message) {
+      sent.push(message);
+      for (const heard of waiting.splice(0)) heard();
+      return true;
+    },
     joined: () => undefined,
     changed: () => undefined,
   });
@@ -147,13 +154,15 @@ async function harness() {
         const ours = (m: MvAppToRelay): m is Extract<MvAppToRelay, { type: "frame" }> => m.type === "frame" && m.session === id;
         await sessions.frame(id, await sealFrame(mine, { t: "ask", id: asked, ask: { type: "raids.candidates" } }));
         const out: ModAppFrame[] = [];
-        await vi.waitFor(async () => {
+        for (;;) {
+          const more = nextSent();
           const frames = sent.filter(ours);
           sent.splice(0, sent.length, ...sent.filter((m) => !ours(m)));
           for (const m of frames) out.push(modAppFrameSchema.parse(await openFrame(mine, m.frame)));
-          expect(out.at(-1)).toMatchObject({ t: "done", id: asked });
-        });
-        return out.slice(0, -1);
+          const last = out.at(-1);
+          if (last?.t === "done" && last.id === asked) return out.slice(0, -1);
+          await more;
+        }
       },
     };
   }
@@ -325,6 +334,41 @@ describe("the mod view's pages", () => {
     h.pass(PACE_MS);
     expect(await page.received()).toEqual([{ t: "chat", lines: Array.from({ length: 29 }, (_, n) => chatLine(n + 1)) }]);
     expect(h.looked() - looked).toBe(2);
+  });
+
+  it("tells a page who is here when it opens and again each time that changes, at most once a second", async () => {
+    const h = await harness();
+    h.entries.set("2001", entryOf("2001"));
+    h.entries.set("2002", entryOf("2002"));
+    const owl = await h.page("2001");
+    const inWords = (frame: ModAppFrame | undefined): string[] =>
+      frame?.t === "welcome" || frame?.t === "here" ? frame.here.map((m) => `${m.name}, ${m.level}${m.me ? ", me" : ""}`) : [];
+    const first = await owl.received();
+    expect(first.map((f) => f.t)).toEqual(["welcome"]);
+    expect(inWords(first[0])).toEqual(["Mod2001, helper, me"]);
+
+    // Another comes: the one who was here hears of it, and the new one has it all in the welcome.
+    const jay = await h.page("2002");
+    const came = await owl.received();
+    expect(came.map((f) => f.t)).toEqual(["here"]);
+    expect(inWords(came[0])).toEqual(["Mod2001, helper, me", "Mod2002, helper"]);
+    const welcomed = await jay.received();
+    expect(welcomed.map((f) => f.t)).toEqual(["welcome"]);
+    expect(inWords(welcomed[0])).toEqual(["Mod2001, helper", "Mod2002, helper, me"]);
+
+    // Two changes within the second go together: another level, then gone.
+    h.entries.set("2002", entryOf("2002", { level: "trusted" }));
+    h.sessions.recheck("2002");
+    expect(await owl.received()).toEqual([]);
+    h.pass(PACE_MS);
+    expect(inWords((await owl.received())[0])).toEqual(["Mod2001, helper, me", "Mod2002, trusted"]);
+    h.pass(PACE_MS);
+    h.sessions.leave(jay.id);
+    expect(inWords((await owl.received())[0])).toEqual(["Mod2001, helper, me"]);
+    // Nothing changed: nothing is sent.
+    h.pass(PACE_MS);
+    h.sessions.recheck("2001");
+    expect(await owl.received()).toEqual([]);
   });
 
   it("cuts a mod off at once: the relay is told to close each page, and later frames find no session", async () => {

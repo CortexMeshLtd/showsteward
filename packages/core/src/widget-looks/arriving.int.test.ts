@@ -24,6 +24,7 @@ import { assetsArea, createAssetStore } from "../assets/index.js";
 import { lookFileBytes, type CarriedLook } from "../look-files/index.js";
 import { createOverlay, createOverlayTheme, createOwnThemes, overlayLayoutArea, overlayThemeArea, ownThemesArea } from "../overlay/index.js";
 import { silentLogger } from "../ports/index.js";
+import { turnsOf } from "../ports/testing.js";
 import { createMemoryFileSystem, createSettings } from "../settings/index.js";
 import { createArrivingLooks, createThemeHtml, createWidgetLooks, widgetLooksArea } from "./index.js";
 import { HOSTILE_LOOKS } from "./testing/hostile.js";
@@ -89,7 +90,7 @@ async function computer(name: string) {
   const theme = createOverlayTheme({
     settings,
     logger: silentLogger,
-    alerts: { list: () => ({ set: null }), useSet: () => Promise.resolve({ changed: 0, skipped: [] }) },
+    alertsIn: () => new Map(),
     ownThemes: () => own?.list() ?? [],
   });
   own = createOwnThemes({
@@ -505,9 +506,12 @@ describe("HTML in a theme's file (S-O51 to S-O55)", () => {
     }
     const theme = await one.themeWith("Long", chosen);
     const file = await exportTheme(one, theme.id, "page", Object.values(theme.looks));
-    const started = performance.now();
-    const seen = good(await (await computer("two")).themes.inspect(file));
-    expect(performance.now() - started).toBeLessThan(4_000);
+    const two = await computer("two");
+    let answer: Awaited<ReturnType<typeof two.themes.inspect>>;
+    const { all } = await turnsOf(async () => (answer = await two.themes.inspect(file)));
+    // In plain jobs (ports/testing.ts).
+    expect(all).toBeLessThan(40);
+    const seen = good(answer!);
     expect(seen.looks?.map((l) => l.state)).toEqual(LOOK_TYPES.map(() => "ready"));
     expect(Buffer.byteLength(JSON.stringify(seen))).toBeLessThan(IPC_MAX_MESSAGE_BYTES);
   });

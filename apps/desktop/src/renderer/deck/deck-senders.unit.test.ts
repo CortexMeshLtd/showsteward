@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { createHold, createLatest } from "./deck-senders.js";
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** Every answer that is ready has been taken in: one turn of the event loop. */
+const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 describe("sending to a slow PC", () => {
   it("has one level out at a time, and ends on the newest", async () => {

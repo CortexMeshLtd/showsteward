@@ -333,8 +333,6 @@ export const backupRestoreResultSchema = z.object({
   before: z.string().max(260).nullable(),
 });
 
-/** X-22 "Back on air": the walk-through after a restore, kept until it is done or closed. */
-export const BACKUP_WALK_STEPS = ["sign-ins", "obs", "look"] as const;
 export const backupAfterRestoreSchema = z.object({
   /** Null when there is no walk-through to show. */
   restore: z

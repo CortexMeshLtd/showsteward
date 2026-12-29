@@ -1,5 +1,5 @@
 /**
- * The overlay screens' data (S-O02 to S-O04, S-O19 to S-O22; decision record 47):
+ * The overlay screens' data (S-O02, S-O03, S-O19 to S-O22; decision record 47):
  *
  *   useLayouts         every layout of the group in use, every scene and which is showing (`overlayLayouts.state`)
  *   useGroupLayouts    the same for any group of layouts (decision 77), in use or not
@@ -183,7 +183,7 @@ export function useLayoutContents(
   on = true,
 ): ReadonlyMap<string, readonly PlayerWidget[]> | null {
   const bridge = useBridge();
-  const [contents, setContents] = useState<ReadonlyMap<string, readonly PlayerWidget[]> | null>(null);
+  const [known, setKnown] = useState<{ ids: string; contents: ReadonlyMap<string, readonly PlayerWidget[]> } | null>(null);
   const ids = state?.layouts.map((l) => l.id).join(" ") ?? "";
   useEffect(() => {
     if (!on || connection !== "connected" || ids === "") return;
@@ -199,7 +199,7 @@ export function useLayoutContents(
           ),
         ),
       );
-      if (n === newest) setContents(new Map(all.flat()));
+      if (n === newest) setKnown({ ids, contents: new Map(all.flat()) });
     };
     void read();
     const stop = bridge.subscribe("settings.changed", ({ area }) => {
@@ -213,7 +213,8 @@ export function useLayoutContents(
       stop();
     };
   }, [bridge, connection, ids, on]);
-  return useMemo(() => (on ? contents : null), [on, contents]);
+  // Another group's, or from before a layout was made, says nothing of these.
+  return on && known?.ids === ids ? known.contents : null;
 }
 
 // ---------- Undo, for each layout ----------
@@ -228,7 +229,7 @@ const neverWorks = (err: unknown): boolean => {
 
 /**
  * One layout's Undo and Redo. Kept for as long as the window is open, so leaving the editor, or a
- * copy made on a widget's settings page (S-O21), does not lose it. Its steps only ask the Core; the
+ * copy made in another layout (S-O21), does not lose it. Its steps only ask the Core; the
  * editor reads the layout again after one.
  */
 export function layoutHistory(bridge: ShowStewardBridge, layout: string): History {

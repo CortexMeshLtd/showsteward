@@ -1,9 +1,9 @@
 /** What each kind of step asks for in the rule editor (D-10). */
 import type { ReactElement } from "react";
-import { type ActionNode, type AlertSound, ANIMATION_LANES, ANIMATION_PLAY_LIMITS, type AnimationLane, lookedAt, needsLook } from "@showsteward/protocol";
+import { type ActionNode, type AlertSound, ANIMATION_LANES, ANIMATION_PLAY_LIMITS, lookedAt, needsLook, unsetSound } from "@showsteward/protocol";
 import { Button, type IconName, Segmented } from "@showsteward/ui";
 import { soundChoice, soundOf } from "../alerts/alerts-format.js";
-import { useEditInStudio } from "../alerts/edit-in-studio.js";
+import { useEditAnimation } from "../alerts/edit-in-studio.js";
 import { SoundPicker } from "../alerts/sound-picker.js";
 import { WheelStepPick } from "../wheels/wheel-step.js";
 import { GiveawayStepPick } from "../giveaways/giveaway-step.js";
@@ -206,12 +206,12 @@ function WidgetShowFields({ p, put, focus }: { p: Record<string, unknown>; put: 
 /** An animation step's length, lines and words to fill in (S-10's "How long it stays" and lines, in the rule editor's fields). */
 /**
  * An animation step's sound (UX-001: what the command form had): the sound that comes with it, one of
- * ShowSteward's, one of the streamer's files or none, its volume and Listen; and Edit in Animation Studio,
+ * ShowSteward's, one of the streamer's files or none, its volume and Listen; and Edit the animation,
  * which opens the streamer's own animation, or makes a copy of a built-in and plays the copy.
  */
 function AnimationSound({ p, put }: { p: Record<string, unknown>; put: (changes: Record<string, unknown>) => void }): ReactElement {
   const api = useEditor();
-  const editInStudio = useEditInStudio();
+  const editAnimation = useEditAnimation();
   const id = typeof p.animation === "string" ? p.animation : "";
   const option = api.catalogue?.groups.flatMap((g) => g.animations).find((a) => a.id === id);
   const raw = typeof p.sound === "object" && p.sound !== null ? (p.sound as { source?: unknown; id?: unknown; asset?: unknown; volume?: unknown }) : {};
@@ -222,9 +222,10 @@ function AnimationSound({ p, put }: { p: Record<string, unknown>; put: (changes:
         ? { source: "file", asset: raw.asset }
         : raw.source === "none"
           ? { source: "none" }
-          : { source: "animation" };
+          : raw.source === "animation"
+            ? { source: "animation" }
+            : unsetSound(id);
   const volume = typeof raw.volume === "number" ? Math.round(raw.volume * 100) : 100;
-  const lane = typeof p.lane === "string" && (ANIMATION_LANES as readonly string[]).includes(p.lane) ? (p.lane as AnimationLane) : "alerts";
   if (!api.catalogue) return <p className="small dim">The sounds could not be listed just now.</p>;
   return (
     <>
@@ -245,18 +246,16 @@ function AnimationSound({ p, put }: { p: Record<string, unknown>; put: (changes:
       {id && (
         <div className="row re-anim-edit">
           <Button
-            label="Edit in Animation Studio"
+            label="Edit the animation"
             variant="ghost"
             size="sm"
             disabled={!option}
-            title={option ? (option.builtIn ? "Makes your own copy to edit" : "Opens it in Animation Studio") : "There is no animation here to edit."}
+            title={option ? (option.builtIn ? "Makes your own copy to edit" : "Opens it to change") : "There is no animation here to edit."}
             onClick={() =>
               option &&
-              void editInStudio({
-                id,
+              void editAnimation({
                 option,
-                what: "command",
-                lane,
+                what: "step",
                 ownSoundVolume: sound.source === "animation" ? volume / 100 : null,
                 use: (copy) => put({ animation: copy }),
                 refresh: api.refreshAnimations ?? (() => Promise.resolve()),
@@ -894,7 +893,7 @@ function StepFields({ node, set, focus }: { node: Extract<ActionNode, { type: "a
             choices={[
               { value: "catch-up", label: "Catch up in one" },
               { value: "one-by-one", label: "Play them one by one" },
-              { value: "queues-setting", label: "As set in Queues" },
+              { value: "queues-setting", label: "As set in Taking turns" },
             ]}
             onChange={(how) => put({ how })}
           />

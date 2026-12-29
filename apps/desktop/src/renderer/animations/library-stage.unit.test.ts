@@ -1,6 +1,8 @@
 import type { AnimationDocument } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import type { ShowStewardBridge } from "../../bridge/api.js";
+// What the first use of it loads. Loaded here, the time that takes isn't part of the test's.
+import "./library-player.js";
 import { createTurns, fetchDocumentById } from "./library-stage.js";
 
 /** A bridge that answers `animations.get` from `docs`, as the Core does, and counts the asks. */

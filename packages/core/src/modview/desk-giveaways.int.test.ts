@@ -21,9 +21,10 @@ import {
   type ModViewData,
   type ModWho,
 } from "@showsteward/protocol";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createIpcClient, type IpcClient } from "../ipc/index.js";
 import { systemClock, systemSchedule } from "../ports/index.js";
+import { patient, pretendTime, type PretendTime } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createFakeEventSub, createFakeStreamStats, createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
 import { createCore } from "../app/index.js";
@@ -32,7 +33,6 @@ import type { ModActor } from "./types.js";
 
 const PIXEL: ModWho = { userId: "201", login: "pixelwarden", name: "PixelWarden" };
 const CHANNEL = { broadcaster_user_id: "1001", broadcaster_user_login: "comedymonkey", broadcaster_user_name: "ComedyMonkey" };
-const WAIT = { timeout: 15_000, interval: 50 };
 const KEY = "gv-key0001";
 
 const actor = (ticks: readonly ModTick[], more: Partial<ModActor> = {}): ModActor => ({
@@ -50,6 +50,8 @@ const helper = actor(ticksOfLevel("helper"), { level: "helper" });
 const text = (e: ActivityEntry): string => e.words.map((w) => (w.bold ? `*${w.text}*` : w.text)).join("");
 type GiveawaysView = Extract<ModViewData, { view: "giveaways" }>;
 
+/** The whole Core goes by this, and the stand-ins too. Each test has a Core of its own. */
+let time: PretendTime;
 let desk: ModDeskRunning;
 let client: IpcClient<AppContract>;
 let close: () => Promise<void>;
@@ -59,13 +61,15 @@ const pixelSaid = async (part: string): Promise<boolean> => (await mods()).some(
 const view = async (who: ModActor = trusted): Promise<GiveawaysView> => (await desk.view(who, "giveaways")) as GiveawaysView;
 const now = async () => (await client.request("giveaways.get", {})).now;
 
-beforeAll(async () => {
+beforeEach(async () => {
+  time = pretendTime();
   const dir = await mkdtemp(join(tmpdir(), "showsteward-mod-giveaways-"));
   const twitch = createFakeTwitch(systemClock);
+  let posted = 0;
   twitch.route("POST /helix/chat/messages", () => ({
     status: 200,
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ data: [{ message_id: `msg-${Math.random()}`, is_sent: true, drop_reason: null }] }),
+    body: JSON.stringify({ data: [{ message_id: `msg-${++posted}`, is_sent: true, drop_reason: null }] }),
   }));
   twitch.route("GET /helix/chat/chatters", () => ({
     status: 200,
@@ -92,15 +96,12 @@ beforeAll(async () => {
     overlayPort: 0,
     modDeskForTests: (d) => void (made = d),
   });
-  expect(await core.start()).toBe("started");
-  desk = made!;
-  client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  expect(await time.during(core.start())).toBe("started");
+  desk = time.driven<ModDeskRunning>(made!);
+  client = time.driven(createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient }));
   const { userCode } = await client.request("twitch.signIn", { slot: "broadcaster", features: ["chat-read", "chat-send", "stream-info"] });
   twitch.approve(userCode, { id: "1001", login: "comedymonkey", displayName: "ComedyMonkey" });
-  await vi.waitFor(() => expect(events.subscriptions().map((s) => s.type)).toEqual(expect.arrayContaining(["stream.online", "channel.chat.message"])), {
-    timeout: 20_000,
-    interval: 50,
-  });
+  await time.sees(() => expect(events.subscriptions().map((s) => s.type)).toEqual(expect.arrayContaining(["stream.online", "channel.chat.message"])));
   let n = 0;
   say = (id, login, text) =>
     events.notify("channel.chat.message", {
@@ -120,18 +121,19 @@ beforeAll(async () => {
   const startedAt = new Date(Date.now() - 60_000).toISOString();
   stats.state.stream = { viewers: 12, startedAt };
   events.notify("stream.online", { ...CHANNEL, type: "live", started_at: startedAt });
-  await vi.waitFor(async () => expect((await client.request("points.get", {})).live).toBe(true), WAIT);
+  await time.sees(async () => expect((await client.request("points.get", {})).live).toBe(true));
   const raffleOn = { ...GAMES_STARTING_SETTINGS, raffle: { ...GAMES_STARTING_SETTINGS.raffle, on: true, seconds: 5, waitMinutes: 0 } };
   expect((await client.request("games.save", { settings: raffleOn })).ok).toBe(true);
   const setup = { ...newGiveaway(KEY, "Game key", "A game key"), timer: { closeMinutes: null, remindMinutes: null } };
   expect((await client.request("giveaways.save", { giveaway: setup, base: null })).ok).toBe(true);
   close = async () => {
+    time.restore();
     client.close();
     await core.stop();
     await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   };
-}, 60_000);
-afterAll(() => close());
+});
+afterEach(() => close());
 
 describe("giveaways on the mod view's desk", () => {
   it("shows a Helper the giveaway without running it, and nothing to a mod without a giveaways tick", async () => {
@@ -157,14 +159,14 @@ describe("giveaways on the mod view's desk", () => {
     expect(await now()).toBeNull();
   });
 
-  it("runs, reminds, closes, draws, draws again and accepts through the module, naming the mod", { timeout: 60_000 }, async () => {
+  it("runs, reminds, closes, draws, draws again and accepts through the module, naming the mod", async () => {
     expect(await desk.act(trusted, { type: "giveaways.run", giveawayId: KEY })).toMatchObject({ ok: true });
     const running = (await now())!;
     expect(running).toMatchObject({ phase: "open", by: "PixelWarden (mod view)" });
-    await vi.waitFor(async () => expect(await pixelSaid("PixelWarden (mod view)")).toBe(true), WAIT);
+    await time.sees(async () => expect(await pixelSaid("PixelWarden (mod view)")).toBe(true));
     say("42", "mossy_owl", "!join");
     say("43", "kettle_kat", "!join");
-    await vi.waitFor(async () => expect((await view()).now?.count).toBe(2), WAIT);
+    await time.sees(async () => expect((await view()).now?.count).toBe(2));
     expect((await view()).now?.recent.map((r) => r.user.login).sort()).toEqual(["kettle_kat", "mossy_owl"]);
     expect(await desk.ask(trusted, { type: "giveaways.find", find: "mossy" })).toMatchObject({
       ok: true,
@@ -175,22 +177,22 @@ describe("giveaways on the mod view's desk", () => {
 
     // A reminder's line is the desk's own; the module writes the rest.
     expect(await desk.act(trusted, { type: "giveaways.remind", run: running.run })).toMatchObject({ ok: true });
-    await vi.waitFor(async () => expect(await pixelSaid("sent a reminder for *Game key*")).toBe(true), WAIT);
+    await time.sees(async () => expect(await pixelSaid("sent a reminder for *Game key*")).toBe(true));
     // A press for a giveaway that has ended is refused (lesson 32).
     expect(await desk.act(trusted, { type: "giveaways.close", run: "gr-zzzzzz" })).toMatchObject({ ok: false, refusal: "not-found" });
     expect(await desk.act(trusted, { type: "giveaways.close", run: running.run })).toMatchObject({ ok: true });
     expect((await now())?.phase).toBe("closed");
 
     expect(await desk.act(trusted, { type: "giveaways.draw", run: running.run })).toMatchObject({ ok: true });
-    await vi.waitFor(async () => expect((await view()).now?.phase).toBe("winner"), WAIT);
+    await time.sees(async () => expect((await view()).now?.phase).toBe("winner"));
     const first = (await view()).now!;
     expect(first.drawnBy).toBe("you");
     expect(first.winners).toHaveLength(1);
-    await vi.waitFor(async () => expect(await pixelSaid("by PixelWarden (mod view)")).toBe(true), WAIT);
+    await time.sees(async () => expect(await pixelSaid("by PixelWarden (mod view)")).toBe(true));
 
     expect(await desk.act(trusted, { type: "giveaways.redraw", run: running.run, place: null })).toMatchObject({ ok: true });
-    await vi.waitFor(async () => expect((await view()).now?.winners.at(-1)?.state).toBe("waiting"), WAIT);
-    await vi.waitFor(async () => expect((await view()).now?.phase).toBe("winner"), WAIT);
+    await time.sees(async () => expect((await view()).now?.winners.at(-1)?.state).toBe("waiting"));
+    await time.sees(async () => expect((await view()).now?.phase).toBe("winner"));
     const second = (await view()).now!;
     expect(second.winners.map((w) => w.state)).toEqual(["redrawn", "waiting"]);
     expect(second.winners[1]!.user.id).not.toBe(second.winners[0]!.user.id);
@@ -205,26 +207,26 @@ describe("giveaways on the mod view's desk", () => {
     );
   });
 
-  it("cancels, picks someone in chat and starts a Coins raffle", { timeout: 60_000 }, async () => {
+  it("cancels, picks someone in chat and starts a Coins raffle", async () => {
     expect(await desk.act(trusted, { type: "giveaways.run", giveawayId: KEY })).toMatchObject({ ok: true });
     const run = (await now())!.run;
     // The mod is asked with the dashboard's own words: free, and nobody in yet, so nothing goes back.
-    await vi.waitFor(async () => expect((await view()).now?.cancelWords).toBe('Nobody wins. The line "Cancelled" is said in chat.'), WAIT);
+    await time.sees(async () => expect((await view()).now?.cancelWords).toBe('Nobody wins. The line "Cancelled" is said in chat.'));
     expect(await desk.act(trusted, { type: "giveaways.cancel", run })).toMatchObject({ ok: true });
     expect((await now())?.phase).toBe("done");
     expect((await now())?.cancelled).toBeTruthy();
     expect((await client.request("giveaways.history", {}))[0]).toMatchObject({ outcome: "cancelled", by: "PixelWarden (mod view)" });
 
     expect(await desk.act(trusted, { type: "giveaways.pick", prize: "A shout-out" })).toMatchObject({ ok: true });
-    await vi.waitFor(async () => expect((await view()).now?.phase).toBe("winner"), WAIT);
+    await time.sees(async () => expect((await view()).now?.phase).toBe("winner"));
     const picked = (await view()).now!;
     expect(picked).toMatchObject({ kind: "pick", prize: "A shout-out", drawnBy: "you" });
     expect(["mossy_owl", "kettle_kat"]).toContain(picked.winners[0]!.user.login);
     expect(await desk.act(trusted, { type: "giveaways.accept", run: picked.run, place: null })).toMatchObject({ ok: true });
 
-    await vi.waitFor(async () => expect((await view()).raffle.why).toBeNull(), WAIT);
+    await time.sees(async () => expect((await view()).raffle.why).toBeNull());
     expect(await desk.act(trusted, { type: "giveaways.raffle" })).toMatchObject({ ok: true });
-    await vi.waitFor(async () => expect((await view()).raffle.running).not.toBeNull(), WAIT);
+    await time.sees(async () => expect((await view()).raffle.running).not.toBeNull());
     // While it runs a giveaway can't open, and the page says why a second raffle can't start.
     expect((await view()).raffle.why).toBe("A raffle is running.");
     expect(await desk.act(trusted, { type: "giveaways.run", giveawayId: KEY })).toMatchObject({
@@ -232,7 +234,7 @@ describe("giveaways on the mod view's desk", () => {
       words: "A Coins raffle is running. Run the giveaway once it has ended.",
     });
     // The raffle writes its line, naming who started it, when it ends.
-    await vi.waitFor(async () => expect(await pixelSaid("Raffle started by PixelWarden (mod view)")).toBe(true), WAIT);
+    await time.sees(async () => expect(await pixelSaid("Raffle started by PixelWarden (mod view)")).toBe(true));
   });
 
   it("changes a saved giveaway, refuses one from an older copy, and Undo puts it back", async () => {
@@ -274,7 +276,7 @@ describe("giveaways on the mod view's desk", () => {
     expect(outcome).toMatchObject({ ok: true, words: "Raid night made." });
     desk.noteHeld(PIXEL, [{ inside: inside(makeIt), outcome }], []);
     expect((await client.request("giveaways.get", {})).saved.map((s) => s.name)).toContain("Raid night");
-    await vi.waitFor(async () => expect(await pixelSaid("prepared while ShowSteward was closed was made")).toBe(true), WAIT);
+    await time.sees(async () => expect(await pixelSaid("prepared while ShowSteward was closed was made")).toBe(true));
 
     // The streamer changed Game key after the copy was made: the mod's change waits for their answer (D-51).
     const old = copied.find((g) => g.id === KEY)!;

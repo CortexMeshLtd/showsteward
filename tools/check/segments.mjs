@@ -33,7 +33,7 @@ const PLACES = {
 export const SEGMENTS = {
   looks: {
     title: "Widget looks and theme files",
-    plan: ["86", "87", "09e", "32a", "09d"],
+    plan: ["86", "87", "09e", "32a", "09d", "12"],
     core: [
       "widget-looks",
       "alert-looks",
@@ -104,6 +104,7 @@ export const SEGMENTS = {
       "contract/game-layouts",
       "contract/layout-demo",
       "widget-types",
+      "widget-samples",
       "goal-bar",
       "end-credits",
     ],
@@ -132,7 +133,7 @@ export const SEGMENTS = {
   },
   alerts: {
     title: "Alerts",
-    plan: ["02b", "04", "05", "08b", "09a", "30", "43", "87"],
+    plan: ["02b", "04", "05", "08b", "09a", "12", "30", "43", "87"],
     core: ["alerts", "alerts-ipc", "alert-audio", "scheduler", "catch-up", "queues-ipc"],
     protocol: ["alert*", "catch-up", "queues"],
     player: ["widgets/alert*"],
@@ -141,20 +142,31 @@ export const SEGMENTS = {
   },
   animations: {
     title: "Animations",
-    plan: ["07a", "10", "11", "12", "12a", "13", "17", "18", "19", "20", "21", "22", "23", "24", "25", "27", "28", "29", "30", "31", "32-"],
-    core: ["animations", "animations-ipc", "animation-sets", "animation-packages", "animation-packages-ipc"],
-    protocol: ["animation*", "package-import-progress"],
+    plan: ["07a", "10", "11", "17", "18", "28", "29", "30", "31", "32-"],
+    core: [
+      "animations",
+      "animations-ipc",
+      "animation-history",
+      "app/parts/animation-history",
+      "theme-alerts",
+      "app/theme-alerts",
+      "app/parts/theme-alerts",
+      "animation-packages",
+      "animation-packages-ipc",
+    ],
+    protocol: ["animation*", "contract/animation-history", "text-icons", "theme-animations", "contract/theme-animations", "package-import-progress"],
     player: ["animation", "animation-packs"],
     desktop: ["bridge/packages*"],
     screens: ["animations"],
-    styles: ["app/animation*", "app/own-animations"],
+    styles: ["app/animation*"],
   },
   media: {
     title: "Media files",
-    plan: ["14", "15", "16", "26"],
+    plan: ["14", "15", "16"],
     core: ["assets", "assets-ipc", "media-convert"],
     protocol: ["asset*", "media-convert"],
     screens: ["assets"],
+    styles: ["app/media-library"],
   },
   chat: {
     title: "Chat and moderation",
@@ -384,7 +396,7 @@ export const SEGMENTS = {
   },
   shell: {
     title: "The app itself",
-    plan: ["01-", "02-", "02c", "02d", "09-studio", "09u", "32b", "32f", "34", "91", "93"],
+    plan: ["01-", "01b", "02-", "02c", "02d", "09-studio", "09u", "32b", "32f", "34", "91", "93"],
     core: ["diagnostics", "eventsub", "helix", "ipc", "notifications", "ports", "secrets", "settings", "tray", "twitch-auth", "twitch-fake", "zip"],
     protocol: [
       "app-pages",
@@ -392,6 +404,7 @@ export const SEGMENTS = {
       "dashboard-layout",
       "ipc",
       "language",
+      "main-icons",
       "one-line",
       "shell-states",
       "trim-ends",
@@ -401,7 +414,7 @@ export const SEGMENTS = {
       "window-fault",
     ],
     ui: ["*"],
-    desktop: ["app", "bridge", "core-launch", "notices", "studio", "studio-pages", "updates", "window", "window-parts*", "test-control"],
+    desktop: ["app", "bridge", "core-launch", "notices", "studio", "studio-pages", "updates", "window", "window-parts*", "test-control*"],
     screens: [
       "app-pages",
       "appearance",
@@ -473,7 +486,7 @@ export const COVERAGE_SPEC = "00-coverage.spec.ts";
 
 /** Shared set-up: no segment's own. The type check, lint and the build read it; every test is for the release (owner, 2026-12-24). */
 const SETUP =
-  /^(?:\.gitattributes|\.prettierrc\.json|\.prettierignore|eslint\.config\.js|pnpm-lock\.yaml|pnpm-workspace\.yaml|vitest\.config\.ts|tests\/plan\/playwright\.config\.ts|tools\/(?:build|check)\/.*|tools\/(?:electron-program|made-up-installer)\..*)$|(?:^|\/)(?:package|tsconfig[^/]*)\.json$|^(?:apps|packages)\/[^/]+\/scripts\//;
+  /^(?:\.gitattributes|\.prettierrc\.json|\.prettierignore|eslint\.config\.js|pnpm-lock\.yaml|pnpm-workspace\.yaml|vitest\.config\.ts|tests\/plan\/(?:playwright|alone)\.config\.ts|tools\/(?:build|check)\/.*|tools\/(?:electron-program|made-up-installer)\..*)$|(?:^|\/)(?:package|tsconfig[^/]*)\.json$|^(?:apps|packages)\/[^/]+\/scripts\//;
 
 /** Built or drawn by hand, or words: no test looks at them (docs:check reads the documents every time). */
 const UNTESTED =

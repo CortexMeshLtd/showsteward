@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { DonationOutcome } from "@showsteward/protocol";
-import { createFakeTime } from "../twitch-fake/index.js";
 import { createDonorDrive, type DonorDrive } from "./donordrive.js";
 import { createFakeDonorDrive, type FakeDonorDrive } from "./fake-donordrive.js";
-import { createCharityHarness, type CharityHarness } from "./charity-harness.js";
+import { createCharityHarness, newNetworkTime, type CharityHarness } from "./charity-harness.js";
 
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {
@@ -14,7 +13,7 @@ const PAGE = "https://www.extra-life.org/index.cfm?fuseaction=donordrive.partici
 
 /** `fast`: how far this PC's clock is ahead of DonorDrive's. */
 async function setup(fast = 0): Promise<{ h: CharityHarness<DonorDrive>; fake: FakeDonorDrive }> {
-  const time = createFakeTime();
+  const time = newNetworkTime();
   let h: CharityHarness<DonorDrive> | null = null;
   const fake = await createFakeDonorDrive({ now: () => (h ? h.time.clock : time.clock).now().getTime() - fast });
   cleanup.push(() => fake.stop());

@@ -15,10 +15,15 @@ export function TimeLine({
   clock,
   mark,
   focusFirst,
+  withPlay = true,
+  label = "Time in the alert",
 }: {
   clock: AlertClock;
   /** Where the built-in card took over, ms. */ mark?: number;
   focusFirst?: boolean;
+  /** False where the page has a Play button of its own. */
+  withPlay?: boolean;
+  label?: string;
 }): ReactElement {
   const { times, at, playing, loop } = useSyncExternalStore(clock.subscribe, clock.now);
   const line = useRef<HTMLDivElement>(null);
@@ -47,14 +52,16 @@ export function TimeLine({
   return (
     <div className="al-tp">
       <div className="al-tp-row">
-        <Button
-          label={playing ? "Pause" : "Play"}
-          icon={playing ? "pause" : "play"}
-          iconOnly
-          size="sm"
-          title={playing ? "Pause (Space)" : "Play (Space)"}
-          onClick={() => clock.toggle()}
-        />
+        {withPlay && (
+          <Button
+            label={playing ? "Pause" : "Play"}
+            icon={playing ? "pause" : "play"}
+            iconOnly
+            size="sm"
+            title={playing ? "Pause (Space)" : "Play (Space)"}
+            onClick={() => clock.toggle()}
+          />
+        )}
         <Button
           label="Play again and again"
           icon="repeat"
@@ -74,7 +81,7 @@ export function TimeLine({
           className="al-tl"
           role="slider"
           tabIndex={0}
-          aria-label="Time in the alert"
+          aria-label={label}
           aria-valuemin={0}
           aria-valuemax={Number(tenths(lengthMs))}
           aria-valuenow={Number(tenths(at))}

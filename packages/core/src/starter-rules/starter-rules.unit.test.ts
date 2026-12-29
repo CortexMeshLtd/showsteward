@@ -3,17 +3,8 @@
  * OBS); only the clock, the disk and the overlay server are fakes.
  */
 import { describe, expect, it } from "vitest";
-import {
-  ALERT_TYPES,
-  ANIMATION_FORMAT,
-  ANIMATION_VERSION,
-  DONOR_ALERT_KEYS,
-  parseAnimationDocument,
-  type AnimationDocument,
-  type AnimationPlayPayload,
-  type StreamEvent,
-} from "@showsteward/protocol";
-import { builtInCatalogue, readAlert, type AlertCatalogue } from "../alerts/index.js";
+import { ALERT_TYPES, DONOR_ALERT_KEYS, type AnimationPlayPayload, type StreamEvent } from "@showsteward/protocol";
+import { readAlert } from "../alerts/index.js";
 import { createActionRegistry, createEngine, createEventBus, createRuleStore, parseRule, RULE_SET_FORMAT, rulesArea } from "../engine/index.js";
 import { registerObsActions } from "../obs-actions/index.js";
 import { createOverlay, overlayLayoutArea } from "../overlay/index.js";
@@ -28,7 +19,7 @@ const settle = async () => {
   for (let i = 0; i < 10; i++) await new Promise<void>((resolve) => setImmediate(resolve));
 };
 
-async function boot(fs: MemoryFileSystem = createMemoryFileSystem(), catalogue?: AlertCatalogue) {
+async function boot(fs: MemoryFileSystem = createMemoryFileSystem()) {
   const settings = createSettings({ root: "/s", clock, logger: silentLogger, areas: [rulesArea, starterRulesArea, overlayLayoutArea], fs });
   await settings.open();
   let n = 0;
@@ -49,7 +40,7 @@ async function boot(fs: MemoryFileSystem = createMemoryFileSystem(), catalogue?:
   actions.register(overlay.animationAction);
   registerObsActions(actions, null);
   const engine = createEngine({ bus, rules: store, actions, clock, schedule: never, logger: silentLogger, newId });
-  const starter = createStarterRules({ settings, rules: store, engine, clock, logger: silentLogger, newId, ...(catalogue ? { catalogue } : {}) });
+  const starter = createStarterRules({ settings, rules: store, engine, clock, logger: silentLogger, newId });
   return { fs, settings, store, actions, engine, starter, plays };
 }
 
@@ -112,12 +103,12 @@ describe("starter alerts: each event plays exactly its own alert", () => {
     expect(fired).toEqual([STARTER_ALERT_IDS.gift, STARTER_ALERT_IDS.cheer]);
     await settle();
     expect(plays.map(({ animation, variables, text, test }) => ({ animation, variables, text, test }))).toEqual([
-      { animation: "marquee-gift", variables: { user: "Gifter", count: "3" }, text: { "small-line": "Gifted {count|a sub|# subs}", message: "" }, test: false },
+      { animation: "marquee-gift", variables: { user: "Gifter", count: "3" }, text: { main: "Gifted {count|a sub|# subs}", second: "" }, test: false },
       // "Show what the viewer wrote" starts off: the message is left blank, so its line is hidden.
       {
         animation: "marquee-cheer",
         variables: { user: "Gifter", bits: "250", message: "Cheer250 for the creeper's funeral" },
-        text: { "small-line": "Cheered {bits|# bit|# bits}", message: "{message}" },
+        text: { main: "Cheered {bits|# bit|# bits}", second: "{message}" },
         test: false,
       },
     ]);
@@ -203,46 +194,28 @@ describe("starter alerts: install", () => {
     expect(next.store.get("starter-raid")).toEqual(old.store.get("starter-raid"));
   });
 
-  it("puts Membership, Shop order, Commission and Gift to chat after Donation in an existing install, in the set it plays, touching nothing else", async () => {
+  it("puts Membership, Shop order, Commission and Gift to chat after Donation in an existing install, touching nothing else", async () => {
     const donors = DONOR_ALERT_KEYS.map((k) => STARTER_ALERT_IDS[k]);
-    /** An install from before them: every other starter, with the streamer's own changes. */
-    const earlier = async (animation: string, own?: AnimationDocument) => {
-      const app = await boot(createMemoryFileSystem(), own ? { ...builtInCatalogue, userAnimations: (id) => (id === own.id ? own : undefined) } : undefined);
-      const rules = starterRules(0).filter((r) => !donors.includes(r.id));
-      const donation = rules.find((r) => r.id === STARTER_ALERT_IDS.donation)!;
-      donation.name = "Thank you jar";
-      (donation.actions as { params: Record<string, unknown> }).params.animation = animation;
-      await app.store.importRules(JSON.stringify({ format: RULE_SET_FORMAT, schemaVersion: 1, exportedAt: "", rules }));
-      await app.settings.set(starterRulesArea, { offered: rules.map((r) => r.id) });
-      const before = app.store.list();
-      const result = await app.starter.install();
-      const after = app.store.list();
-      expect(result.added).toEqual(donors);
-      expect(after.filter((r) => !donors.includes(r.id))).toEqual(before);
-      const at = after.findIndex((r) => r.id === STARTER_ALERT_IDS.donation);
-      expect(after.slice(at + 1, at + 1 + donors.length).map((r) => r.id)).toEqual(donors);
-      // Switched on, and still the alert editor's to change.
-      const alerts = after.slice(at + 1, at + 1 + donors.length).map((r) => readAlert(r, own ? { ...builtInCatalogue, userAnimations: () => own } : undefined));
-      expect(alerts.every((a) => a?.enabled && a.editable)).toBe(true);
-      expect((await app.starter.install()).added).toEqual([]);
-      return alerts.map((a) => a?.animation);
-    };
-    const each = (animation: string): string[] => donors.map(() => animation);
-    expect(await earlier("neon-donation")).toEqual(each("neon-donation"));
-    // One that belongs to no set: the set their other alerts play.
-    expect(await earlier("fireworks")).toEqual(each("marquee-donation"));
-    const mine = parseAnimationDocument({
-      format: ANIMATION_FORMAT,
-      version: ANIMATION_VERSION,
-      id: "my-jar",
-      name: "My jar",
-      stage: { width: 1920, height: 1080 },
-      durationMs: 5000,
-      samples: {},
-      layers: [{ type: "text", id: "name", name: "Name", width: 800, height: 120, text: "{amount}" }],
-    });
-    if (!mine.ok) throw new Error(mine.error);
-    expect(await earlier("my-jar", mine.value)).toEqual(each("my-jar"));
+    // An install from before them: every other starter, with the streamer's own changes.
+    const app = await boot();
+    const rules = starterRules(0).filter((r) => !donors.includes(r.id));
+    rules.find((r) => r.id === STARTER_ALERT_IDS.donation)!.name = "Thank you jar";
+    await app.store.importRules(JSON.stringify({ format: RULE_SET_FORMAT, schemaVersion: 1, exportedAt: "", rules }));
+    await app.settings.set(starterRulesArea, { offered: rules.map((r) => r.id) });
+    const before = app.store.list();
+    expect((await app.starter.install()).added).toEqual(donors);
+    const after = app.store.list();
+    expect(after.filter((r) => !donors.includes(r.id))).toEqual(before);
+    const at = after.findIndex((r) => r.id === STARTER_ALERT_IDS.donation) + 1;
+    expect(after.slice(at, at + donors.length).map((r) => r.id)).toEqual(donors);
+    // Switched on, and still the alert editor's to change.
+    expect(
+      after
+        .slice(at, at + donors.length)
+        .map((r) => readAlert(r))
+        .every((a) => a?.enabled && a.editable),
+    ).toBe(true);
+    expect((await app.starter.install()).added).toEqual([]);
   });
 });
 

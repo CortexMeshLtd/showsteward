@@ -20,7 +20,6 @@ import {
   type PlayerWidget,
   type StreamEvent,
   type StreamTopKind,
-  type StreamTopLeaders,
   type WidgetType,
 } from "@showsteward/protocol";
 import type { IconName } from "@showsteward/ui";
@@ -79,16 +78,6 @@ export function sampleEventToast(n: number, newest: "top" | "bottom"): string {
   const words: Record<EventListKind, string> = { follow: "follow", sub: "sub", gift: "gift sub", cheer: "cheer", raid: "raid", donation: "donation" };
   return `A sample ${words[kind]} added to the ${newest} of the preview`;
 }
-
-/** The mock-up's tops, for a stream with none yet. */
-export const SAMPLE_LEADERS: StreamTopLeaders = {
-  "top-cheerer": { name: "tin_can_tom", amount: "1,500 bits" },
-  "top-gifter": { name: "alexplays", amount: "10 subs" },
-  "biggest-donation": { name: "DeeDeeBricks", amount: "£20.00" },
-  "top-donor": { name: "DeeDeeBricks", amount: "£35.00" },
-  "biggest-cheer": { name: "tin_can_tom", amount: "1,000 bits" },
-  "biggest-raid": { name: "BlockByBlockBea", amount: "42 raiders" },
-};
 
 // ---------------------------------------------------------------- Top of the stream rows
 

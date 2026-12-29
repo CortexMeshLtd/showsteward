@@ -48,4 +48,3 @@ export const pictureDataUrlSchema = z
 export const chatSharedPictureParamsSchema = z.object({ id: z.string().min(1).max(64) });
 /** Null while it is not known, or when Twitch has none for it. */
 export const chatSharedPictureResultSchema = z.object({ picture: pictureDataUrlSchema.nullable() });
-export type ChatSharedPictureResult = z.output<typeof chatSharedPictureResultSchema>;

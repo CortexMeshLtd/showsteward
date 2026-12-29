@@ -14,14 +14,14 @@ const LONGEST_MS = 120_000;
 export const optionIn = (catalogue: AlertsCatalogue | null, id: string | undefined): AnimationOption | undefined =>
   catalogue?.groups.flatMap((g) => g.animations).find((a) => a.id === id);
 
-/** What the preview asks of the alerts themselves: their animations, and which set they have. */
-export function useAlertSets(): { readonly catalogue: AlertsCatalogue | null; readonly set: string | null } {
+/** Every animation there is, for its sound and how long it is. Null until it is read. */
+export function useAlertCatalogue(): AlertsCatalogue | null {
   const bridge = useBridge();
-  const [read, setRead] = useState<{ catalogue: AlertsCatalogue | null; set: string | null }>({ catalogue: null, set: null });
+  const [read, setRead] = useState<AlertsCatalogue | null>(null);
   useEffect(() => {
     let here = true;
-    Promise.all([bridge.request("alerts.catalogue", {}), bridge.request("alerts.list", {})]).then(
-      ([catalogue, { set }]) => here && setRead({ catalogue, set }),
+    bridge.request("alerts.catalogue", {}).then(
+      (catalogue) => here && setRead(catalogue),
       () => undefined, // The look can still be tried in its alert's own animation, without its sound.
     );
     return () => {
@@ -31,7 +31,10 @@ export function useAlertSets(): { readonly catalogue: AlertsCatalogue | null; re
   return read;
 }
 
-/** Plays it with the clock while `on`, from wherever the time line is. `quiet`: the play nobody asked for as the screen opened. */
+/**
+ * Plays it with the clock while `on`, from wherever the time line is. `ask` names the animation it plays, as which one that is is
+ * the theme's. `quiet`: the play nobody asked for as the screen opened.
+ */
 export function useAlertSound(clock: AlertClock, ask: AlertTry, catalogue: AlertsCatalogue | null, on: boolean, quiet: () => number | null): void {
   const bridge = useBridge();
   const player = useSoundPlayer();
@@ -50,8 +53,7 @@ export function useAlertSound(clock: AlertClock, ask: AlertTry, catalogue: Alert
       here = false;
     };
   }, [bridge, id]);
-  // The variation's animation isn't asked for here: its sound is the alert's unless it comes with the animation.
-  const option = optionIn(catalogue, ask.animation ?? alert?.animation);
+  const option = optionIn(catalogue, ask.animation);
   const asset = alert ? listenAsset(soundChoice(alert.sound), option) : null;
   const now = useRef({ player, asset, volume: 1 });
   now.current = { player, asset, volume: alert?.volume ?? 1 };

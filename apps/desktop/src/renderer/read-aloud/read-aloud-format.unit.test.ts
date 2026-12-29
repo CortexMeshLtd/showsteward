@@ -3,7 +3,7 @@ import type { ReadAloudState, ReadAloudUse } from "@showsteward/protocol";
 import { appLinkUrl, isAppLink } from "../../bridge/app-pages-api.js";
 import { actionMenu, stepDetail, stepTitle } from "../rules/rule-words.js";
 import { draftGaps, newAction } from "../rules/rule-form.js";
-import { STUDIO_SIDEBAR, studioRouteOf, studioTitle } from "../studio/studio-routes.js";
+import { studioRouteOf, studioTitle } from "../studio/studio-routes.js";
 import {
   cleanUpLine,
   clockText,
@@ -155,9 +155,7 @@ describe("Read aloud's words (S-31, S-32, X-18)", () => {
 });
 
 describe("Read aloud in the Studio, the rule editor and the window process", () => {
-  it("has a page under Stream, after Queues, with S-32 under it", () => {
-    const stream = STUDIO_SIDEBAR.find((g) => g.group === "Stream")!.entries.map((e) => e.label);
-    expect(stream.slice(stream.indexOf("Queues"))).toEqual(["Queues", "Read aloud", "Chat filters", "Viewers", "Viewer points", "Games", "Giveaways"]);
+  it("has a page, with S-32 under it", () => {
     expect(studioRouteOf("#read-aloud/make")).toBe("read-aloud");
     const lookups = { alertLabel: () => undefined, commandName: () => undefined };
     expect(studioTitle("#read-aloud", lookups)).toBe("Studio · Read aloud");

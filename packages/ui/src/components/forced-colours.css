@@ -82,6 +82,11 @@
     border-left-width: 3px;
   }
 
+  /* The icon whose panel is open. */
+  .rail-item[aria-expanded="true"] {
+    border: 1px solid Highlight;
+  }
+
   .nav-item.on .i,
   .nav-item[aria-current="page"] .i,
   .rail-item.on .i,

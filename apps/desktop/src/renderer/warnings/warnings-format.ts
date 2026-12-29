@@ -2,7 +2,17 @@
  * Private warnings (D-45, S-42, S-48; decision record 58) as the windows draw them. The Core words every
  * line (packages/core/src/warnings); this only puts them in the strip's shape. Pure.
  */
-import { AD_TELL_BEFORE, WARNING_VOICE_FRESH_MS, type AdTellBefore, type WarningsSettings, type WarningsState, type WarningVoice } from "@showsteward/protocol";
+import {
+  AD_TELL_BEFORE,
+  NOTICE_EVENTS,
+  WARNING_VOICE_FRESH_MS,
+  type AdTellBefore,
+  type NoticeRoute,
+  type NotificationPrefs,
+  type WarningsSettings,
+  type WarningsState,
+  type WarningVoice,
+} from "@showsteward/protocol";
 import type { WarningLook } from "../status/stream-warnings.js";
 
 /** The Core's own warnings, as banners in the strip. */
@@ -117,10 +127,26 @@ export function micWords(chosen: string | null, found: string | null): string {
   return chosen === null ? `Listens to ${name}, found by the pre-show check.` : `Listens to ${name}, chosen in the pre-show check.`;
 }
 
-/** UX-070: S-42's Ad breaks row, saying what S-48 on the Twitch page is set to do. */
-export function adBreaksWords(ads: WarningsSettings["ads"]): string {
-  const tell = `tell me ${TELL_BEFORE_WORDS[ads.tellBefore]}`;
-  if (!ads.switchScene) return `Stay on your scene, ${tell}`;
-  if (ads.scene === null) return `Switch scene once one is chosen, ${tell}`;
-  return `Switch to ${ads.scene}, ${tell}`;
+/** The line of S-42's folded Ad breaks row: what it is set to do, without opening it. `scenes`: OBS's; null while they aren't known. */
+export function adBreaksWords(ads: WarningsSettings["ads"], scenes: readonly string[] | null = null): string {
+  const tell = `Tells you ${TELL_BEFORE_WORDS[ads.tellBefore]}.`;
+  if (!ads.switchScene) return `${tell} Doesn't switch scene.`;
+  if (ads.scene === null) return `${tell} Switches scene once one is chosen.`;
+  return scenes === null || scenes.includes(ads.scene) ? `${tell} Switches to ${ads.scene}.` : `${tell} Can't switch: there is no "${ads.scene}" in OBS now.`;
+}
+
+/** The rows of Other messages. Stream problems are told as the rest of the page says, so they have none (decision record 58). */
+export const SHOWN_NOTICES = NOTICE_EVENTS.filter((event) => event !== "stream-problems");
+
+/** Other messages' folded line: "4 shown in the app, 1 by Windows, 2 with a sound". */
+export function noticesWords(prefs: NotificationPrefs, system: string): string {
+  const n = (key: keyof NoticeRoute): number => SHOWN_NOTICES.filter((event) => prefs.events[event][key]).length;
+  return `${n("app")} shown in the app, ${n("system")} by ${system}, ${n("sound")} with a sound`;
+}
+
+/** What a link to this page asks to be open: #warnings/ad-breaks, #warnings/notifications. */
+export type WarningsPart = "ad-breaks" | "notifications";
+export function warningsPartOf(hash: string): WarningsPart | null {
+  const part = hash.split("/")[1];
+  return part === "ad-breaks" || part === "notifications" ? part : null;
 }

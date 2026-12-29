@@ -4,8 +4,9 @@
  * shown while the background service is away. A browser is opened unseen; the page has no network.
  */
 import type { Locator } from "@playwright/test";
+import { MUSIC_SETTINGS_DEFAULTS, WIDGET_TYPES, withWidgetSamples } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import { broken, focusedOn, page, parts, usePartsPage } from "./window-parts-page.test.js";
+import { broken, drawn, focusedOn, page, parts, usePartsPage } from "./window-parts-page.test.js";
 
 // Every page of the Studio is in studio-pages.int.test.ts, a file of its own so the two halves run side by side.
 usePartsPage();
@@ -89,27 +90,6 @@ describe("a row of choices", () => {
   });
 });
 
-describe("the font menu", () => {
-  it("keeps its place on the same font when the PC's fonts arrive while it is open", async () => {
-    await parts("show", "fonts");
-    await page.getByRole("button", { name: /BlockyCraft/ }).click();
-    const here = (): Promise<string | undefined> =>
-      page
-        .locator(".tx-font-opt.active")
-        .textContent()
-        .then((t) => t?.trim());
-    expect(await here()).toContain("BlockyCraft");
-    await parts("fontsIn");
-    await page.getByRole("option", { name: "Georgia" }).waitFor();
-    expect(await here()).toContain("BlockyCraft");
-    await page.keyboard.press("ArrowUp");
-    expect(await here()).toContain("Segoe UI");
-    await page.getByRole("combobox", { name: "Find a font" }).fill("geo");
-    await page.keyboard.press("Enter");
-    await page.getByRole("button", { name: /Georgia \(this computer\)/ }).waitFor();
-  });
-});
-
 const CANVAS = { width: 1920, height: 1080 };
 const box = (id: string, type: string, props: object = {}, more: object = {}): Record<string, unknown> => ({
   ...{ id, type, x: 100, y: 500, width: 300, height: 80, layer: 1, visible: true, props },
@@ -171,17 +151,23 @@ const SWAP = {
 };
 
 /** Opens a page of the Studio with three layouts. */
-async function openLayouts(state: object = LAYOUTS, hash = "overlay-layout"): Promise<void> {
+async function openLayouts(state: object = LAYOUTS, hash = "overlay-layout", contents: Record<string, unknown[]> = CONTENTS): Promise<void> {
   await parts("topic", "overlayLayouts.state", state);
   await parts("answer", "overlayLayouts.get", state);
-  for (const [id, widgets] of Object.entries(CONTENTS))
+  for (const [id, widgets] of Object.entries(contents))
     await parts("answerFor", "overlayLayout.get", "layout", id, { layout: { id, canvas: CANVAS, widgets } });
+  await parts("answer", "overlayTheme.get", { theme: "marquee", tweaks: {}, picks: {} });
+  await parts("answer", "overlayThemes.list", { themes: [] });
   await page.evaluate((to) => {
     (globalThis as unknown as { location: { hash: string } }).location.hash = to;
   }, hash);
   await parts("show", "studio");
 }
 const tab = (name: RegExp): Locator => page.getByRole("tab", { name });
+const chooseScenes = async (): Promise<void> => {
+  await page.getByRole("button", { name: "Scenes and address…" }).click();
+  await page.getByRole("button", { name: "Choose scenes…" }).click();
+};
 /** Each tick box of the open dialog: "x BRB: Moves here from Breaks…". */
 const ticks = (): Promise<string[]> =>
   page
@@ -198,14 +184,14 @@ describe("a layout for each scene", () => {
     await openLayouts();
     await tab(/Gameplay/).waitFor();
     expect(await page.getByRole("tab").allInnerTexts()).toHaveLength(3);
-    expect(await page.getByRole("tab", { selected: true }).innerText()).toContain("Default · Gameplay and 2 more scenes");
+    expect(await page.getByRole("tab", { selected: true }).getAttribute("title")).toBe("Gameplay: Default · Gameplay and 2 more scenes");
     expect(await page.locator('[role="tab"]:has(.dot)').allInnerTexts()).toEqual([expect.stringContaining("Gameplay")]);
     await tab(/Gameplay/).focus();
     await page.keyboard.press("ArrowRight");
-    await page.locator('.ol-stage [data-widget="chat2"]').waitFor();
+    await page.locator('.ol-ph[data-widget="chat2"]').waitFor();
     expect(await focusedOn(tab(/Just Chatting/))).toBe(true);
     await page.keyboard.press("End");
-    await page.locator('.ol-stage [data-widget="label"]').waitFor();
+    await page.locator('.ol-ph[data-widget="label"]').waitFor();
     await page.keyboard.press("ArrowRight");
     expect(await focusedOn(tab(/Gameplay/))).toBe(true);
     await page.keyboard.press("End");
@@ -219,7 +205,7 @@ describe("a layout for each scene", () => {
     expect(await page.getByRole("tab", { selected: true }).innerText()).toContain("Breaks");
     // Another window deletes it: the default opens.
     await parts("topic", "overlayLayouts.state", { ...LAYOUTS, layouts: LAYOUTS.layouts.slice(0, 2), scenes: SCENES.slice(0, 3) });
-    await page.locator('.ol-stage [data-widget="goal"]').waitFor();
+    await page.locator('.ol-ph[data-widget="goal"]').waitFor();
     expect(await page.getByRole("tab", { selected: true }).innerText()).toContain("Gameplay");
   });
 
@@ -253,7 +239,7 @@ describe("a layout for each scene", () => {
   it("keeps what is ticked when the scenes change while they are being chosen, and sends it all", async () => {
     await openLayouts();
     await tab(/Just Chatting/).click();
-    await page.getByRole("button", { name: "Choose scenes…" }).click();
+    await chooseScenes();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("checkbox", { name: "BRB" }).check();
     await dialog.getByRole("checkbox", { name: "Guests" }).check();
@@ -279,14 +265,14 @@ describe("a layout for each scene", () => {
   it("chooses scenes for the default layout, with OBS closed, and with a scene gone from OBS", async () => {
     const gone = SCENES.map((s) => ((s as { name: string }).name === "BRB" ? { ...s, inObs: false } : s));
     await openLayouts({ ...LAYOUTS, scenes: gone });
-    await page.getByRole("button", { name: "Choose scenes…" }).click();
+    await chooseScenes();
     const dialog = page.getByRole("dialog");
     await dialog.getByText("This is the default layout").waitFor();
     expect((await ticks()).slice(0, 2)).toEqual(["x Gameplay: Always shows this layout", "- Starting Soon: Shows this layout, because it has none of its own"]);
     await dialog.getByRole("button", { name: "Cancel" }).click();
 
     await tab(/Breaks/).click();
-    await page.getByRole("button", { name: "Choose scenes…" }).click();
+    await chooseScenes();
     expect((await ticks())[0]).toMatch(/^! BRB: Not in this OBS scene collection/);
     await dialog.getByRole("checkbox", { name: "Guests" }).check();
     await parts("answer", "overlayLayouts.setScenes", {
@@ -339,9 +325,9 @@ describe("a layout for each scene", () => {
     await page.getByRole("button", { name: "Show Effects in this layout" }).click();
     await expect.poll(() => undo.isEnabled()).toBe(true);
     await tab(/Breaks/).click();
-    await page.locator('.ol-stage [data-widget="label"]').waitFor();
+    await page.locator('.ol-ph[data-widget="label"]').waitFor();
     expect(await undo.isEnabled()).toBe(false);
-    await page.locator('.ol-stage [data-widget="label"]').focus();
+    await page.locator('.ol-ph[data-widget="label"]').focus();
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => undo.isEnabled()).toBe(true);
     await tab(/Gameplay/).click();
@@ -377,21 +363,44 @@ describe("a layout for each scene", () => {
     await page.getByText(/^Each layout gets its own source when OBS opens\./).waitFor();
   });
 
-  it("opens a widget's settings in a layout that has it, and saves to the layout picked", async () => {
+  it("opens an old link to a widget's settings in a layout that has it, and saves to the layout whose tab is open", async () => {
     // The layout showing now has no chat, so a link that names no layout opens the first that has.
-    for (const [id, widgets] of Object.entries(CONTENTS))
-      await parts("answerFor", "overlayWidgets.list", "layout", id, { canvas: CANVAS, widgets, theme: { theme: "marquee", tweaks: {} }, now: 0 });
     await openLayouts({ ...LAYOUTS, showing: "brb" }, "widgets/chat");
-    const layouts = page.getByRole("combobox", { name: "Layout" });
-    await expect.poll(() => layouts.locator("option").allInnerTexts()).toEqual(["In Gameplay", "In Just Chatting", "In Breaks (no chat)"]);
-    expect(await layouts.inputValue()).toBe("main");
-    expect(await layouts.locator("option:disabled").count()).toBe(1);
-    await layouts.selectOption("chatting");
-    await page.getByText(/^These settings are for .* in the Just Chatting layout$/).waitFor();
-    await page.getByRole("switch", { name: "Show badges" }).click();
+    const settings = page.getByRole("region", { name: "Chat: settings" });
+    await settings.getByText("Just Chatting has its own Chat.").waitFor();
+    expect(await page.getByRole("tab", { selected: true }).innerText()).toContain("Gameplay");
+    await tab(/Just Chatting/).click();
+    await page.locator('.ol-ph[data-widget="chat2"]').waitFor();
+    await page.getByRole("option", { name: "Chat", exact: true }).click();
+    await settings.getByRole("switch", { name: "Show badges" }).click();
     expect(await parts("calls", "overlayWidgets.setProps")).toEqual([
       expect.objectContaining({ layout: "chatting", id: "chat", props: { showBadges: false } }),
     ]);
+  });
+
+  it("says when a link's widget is in no layout, with the button that adds it to the one on stream", async () => {
+    await openLayouts(LAYOUTS, "widgets/wheel");
+    const missing = page.locator(".ol-missing");
+    await missing.getByText("Not in Gameplay yet").waitFor();
+    expect(await page.locator(".ol-wname").innerText()).toBe("Wheel");
+    await missing.getByRole("button", { name: "Add it to Gameplay" }).click();
+    await expect.poll(() => parts("calls", "overlayLayout.add")).toEqual([{ layout: "main", widget: { type: "wheel" } }]);
+  });
+
+  it("goes from the list to an element's settings with Enter, and back to its row with All widgets", async () => {
+    // Wide enough for the picture beside them, so the settings and the list take turns.
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await openLayouts();
+    await page.getByRole("button", { name: "All widgets" }).click();
+    const row = (name: string): Locator => page.getByRole("option", { name, exact: true });
+    expect(await focusedOn(row("Chat"))).toBe(true);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    const name = page.locator(".ol-wname");
+    await expect.poll(() => name.innerText()).toBe("Goal: Nether fund");
+    expect(await focusedOn(name)).toBe(true);
+    await page.getByRole("button", { name: "All widgets" }).click();
+    expect(await focusedOn(row("Goal: Nether fund"))).toBe(true);
   });
 });
 
@@ -483,6 +492,123 @@ describe("groups of layouts and the games that use them (decision 77)", () => {
 });
 
 describe("the overlay layout editor", () => {
+  /** The canvas's drawing of these widgets, as the Core makes it. */
+  const drawingOf = (widgets: object[], alerts: object[] = []): object => {
+    const at = Date.UTC(2026, 11, 18, 20, 0);
+    const time = { steps: [], pressed: [], since: at, began: at, now: at, card: MUSIC_SETTINGS_DEFAULTS.card, still: true };
+    const state = withWidgetSamples({ layout: { id: "main", canvas: CANVAS, widgets } } as never, time, { keep: false });
+    return { at, theme: "marquee", onStream: "marquee", state, alerts };
+  };
+  const ALERT = {
+    id: "raid",
+    name: "Raid",
+    sample: {
+      ...{ alert: "raid", values: { viewers: "42" }, variation: null, look: null },
+      play: {
+        ...{
+          id: "p1",
+          animation: "marquee-raid",
+          document: null,
+          first: true,
+          together: false,
+          lane: "alerts",
+          variables: { user: "BlockByBlockBea", viewers: "42" },
+        },
+        ...{ countdownTo: null, text: {}, durationMs: 6_000, sound: null, test: true, tag: null, startAtMs: 0 },
+      },
+    },
+  };
+
+  it("draws the overlay itself under the boxes, with something of every type of widget to see", async () => {
+    const types = Object.keys(WIDGET_TYPES);
+    const widgets = types.map((type, i) =>
+      box(type, type, type === "text-label" ? { text: "Day 47" } : {}, { x: (i % 5) * 380, y: Math.floor(i / 5) * 210, width: 360, height: 200 }),
+    );
+    await parts("answerFor", "layoutDemo.drawing", "layout", "main", drawingOf(widgets, [ALERT]));
+    await openLayouts({ ...LAYOUTS, layouts: LAYOUTS.layouts.slice(0, 1), scenes: [] }, "overlay-layout", { main: widgets });
+    const drawn = (type: string): Promise<number> =>
+      page.locator(`.op-player [data-widget="${type}"]`).evaluate((el: unknown) => {
+        // Words and pictures, in the drawing's own closed-off parts too.
+        const count = (node: { childNodes: Iterable<never>; shadowRoot?: never; nodeName: string; data?: string; src?: string }): number => {
+          if (node.nodeName === "STYLE") return 0;
+          const own =
+            node.nodeName === "#text"
+              ? (node.data ?? "").trim().length
+              : ["CANVAS", "svg"].includes(node.nodeName) || (node.nodeName === "IMG" && node.src)
+                ? 1
+                : 0;
+          return [node, node.shadowRoot].reduce((n: number, part) => n + [...(part?.childNodes ?? [])].reduce((m, c) => m + count(c), 0), own);
+        };
+        return count(el as never);
+      });
+    const empty = (): Promise<string[]> => Promise.all(types.map(async (type) => ((await drawn(type)) > 0 ? "" : type))).then((all) => all.filter(Boolean));
+    // An image is the streamer's own picture, and none is picked: its box says so.
+    await expect.poll(empty, { timeout: 8_000 }).toEqual(["image"]);
+    await page.locator('.ol-ph[data-widget="image"]').getByText("No picture yet").waitFor();
+    expect(broken).toEqual([]);
+  });
+
+  it("keeps an element where it is put while that is saved, and gives the overlay nothing to do while it is dragged", async () => {
+    await parts("answerFor", "layoutDemo.drawing", "layout", "main", drawingOf(GAMEPLAY));
+    await openLayouts();
+    const goal = page.locator('.ol-ph[data-widget="goal"]');
+    const drawn = page.locator('.op-player [data-widget="goal"]');
+    await drawn.waitFor({ state: "attached" });
+    // The window here is small: the canvas may be further down than what shows.
+    await goal.scrollIntoViewIfNeeded();
+    const left = (of: Locator): Promise<number> => of.boundingBox().then((b) => Math.round(b!.x));
+    const from = (await goal.boundingBox())!;
+    const placed = await left(drawn);
+    await page.mouse.move(from.x + 10, from.y + 5);
+    await page.mouse.down();
+    await page.keyboard.down("Alt");
+    await page.mouse.move(from.x + 40, from.y + 5, { steps: 6 });
+    await page.locator('.ol-ph.moving[data-widget="goal"]').waitFor();
+    expect(await left(drawn)).toBe(placed);
+    await page.mouse.up();
+    await page.keyboard.up("Alt");
+    // Not answered yet: both are where it was dropped, and the box is an outline again.
+    expect(await goal.getAttribute("class")).not.toContain("moving");
+    const put = await left(goal);
+    expect(put).toBeGreaterThan(from.x + 25);
+    expect(Math.abs((await left(drawn)) - placed - (put - Math.round(from.x)))).toBeLessThanOrEqual(1);
+    const [asked] = await parts<{ widgets: { x: number }[] }[]>("calls", "overlayLayout.place");
+    const saved = GAMEPLAY.map((w) => (w.id === "goal" ? { ...w, x: asked!.widgets[0]!.x } : w));
+    await parts("answer", "overlayLayout.place", { layout: { id: "main", canvas: CANVAS, widgets: saved } });
+    await expect.poll(() => page.getByRole("button", { name: "Undo", exact: true }).isEnabled()).toBe(true);
+    expect(await left(goal)).toBe(put);
+  });
+
+  it("shows the layout in another theme here only, and starts on the one it has on stream", async () => {
+    await parts("answerFor", "layoutDemo.drawing", "theme", null, drawingOf(GAMEPLAY));
+    await parts("answerFor", "layoutDemo.drawing", "theme", "neon", { ...drawingOf(GAMEPLAY), theme: "neon" });
+    await openLayouts();
+    const seen = page.getByRole("combobox", { name: "Seen in" });
+    await expect.poll(() => seen.inputValue()).toBe("marquee");
+    expect(await seen.locator("option:checked").innerText()).toBe("Marquee (on stream)");
+    await seen.selectOption("neon");
+    await page.getByText("Only here. Your stream stays on Marquee.").waitFor();
+    expect(await parts<unknown[]>("calls", "overlayTheme.use")).toEqual([]);
+    // Nothing to play in a layout without alerts of the streamer's.
+    expect(await page.getByRole("button", { name: "Play" }).getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("sends a test to OBS only once it is confirmed", async () => {
+    await parts("answer", "overlayPreview.sendChat", { pages: 1 });
+    await openLayouts();
+    const send = async (answer: string): Promise<void> => {
+      await page.getByRole("button", { name: "Test", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Chat burst" }).click();
+      const dialog = page.getByRole("dialog", { name: "Send this test to OBS?" });
+      await dialog.getByRole("button", { name: answer }).click();
+      await dialog.waitFor({ state: "detached" });
+    };
+    await send("Not now");
+    expect(await parts<unknown[]>("calls", "overlayPreview.sendChat")).toEqual([]);
+    await send("Send test");
+    await expect.poll(() => parts<unknown[]>("calls", "overlayPreview.sendChat")).toHaveLength(1);
+  });
+
   it("counts an arrow key pressed after a move was saved but before it was drawn", async () => {
     const goal = (x: number): unknown => ({
       id: "main",
@@ -491,7 +617,7 @@ describe("the overlay layout editor", () => {
     });
     await parts("answerFor", "overlayLayout.get", "layout", "main", { layout: goal(680) });
     await openLayouts({ ...LAYOUTS, layouts: LAYOUTS.layouts.slice(0, 1), scenes: [] });
-    const element = page.locator('.ol-stage [data-widget="goal"]');
+    const element = page.locator('.ol-ph[data-widget="goal"]');
     await element.focus();
     await page.keyboard.press("ArrowRight");
     // The answer comes and the next press follows it with no time to draw in between.
@@ -520,7 +646,8 @@ describe("chat", () => {
     await page.locator("#elsewhere").click();
     await menu.waitFor({ state: "detached" });
     // A frame or two, in which the old menu took the keyboard back.
-    await page.waitForTimeout(100);
+    await drawn();
+    await page.clock.runFor(1_000);
     await page.keyboard.type("bad idea");
     expect(await page.locator("#elsewhere").inputValue()).toBe("bad idea");
     expect(await parts<unknown[]>("calls", "automod.answer")).toEqual([]);
@@ -548,7 +675,7 @@ describe("chat", () => {
     await page.keyboard.press("Escape");
     await menu.waitFor({ state: "detached" });
     // Scrolling is noticed a frame later.
-    await page.waitForTimeout(100);
+    await drawn();
     await parts("chatLines", 101, 5);
     await page.locator(".chat-line").nth(105).waitFor();
     const fromBottom = await log.evaluate((el: unknown) => {
@@ -624,11 +751,11 @@ describe("chat", () => {
     await page.locator(".chat-line").nth(64).waitFor();
     const line = page.locator('[data-key="m:2020"]');
     await line.evaluate((el: unknown) => (el as { scrollIntoView(o: object): void }).scrollIntoView({ block: "start" }));
-    await page.waitForTimeout(100);
+    await drawn();
     const before = (await line.boundingBox())!.y;
     await parts("chatEntries", [caught(6)]);
     await page.locator(".chat-fold").waitFor({ state: "attached" });
-    await page.waitForTimeout(100);
+    await drawn();
     expect(Math.abs((await line.boundingBox())!.y - before)).toBeLessThan(3);
   });
 });
@@ -701,13 +828,10 @@ describe("making a voice", () => {
     await page.getByRole("button", { name: "Continue" }).click();
     await page.waitForFunction(() => "asked" in globalThis);
     await parts("show", "none");
-    const track = await page.evaluate(async () => {
-      const g = globalThis as unknown as { openMic(): void; stream: { getTracks(): { readyState: string }[] } };
-      g.openMic();
-      await new Promise((done) => setTimeout(done, 100));
-      return g.stream.getTracks().map((t) => t.readyState);
-    });
-    expect(track).toEqual(["ended"]);
+    const tracks = (): Promise<string[]> =>
+      page.evaluate(() => (globalThis as unknown as { stream: { getTracks(): { readyState: string }[] } }).stream.getTracks().map((t) => t.readyState));
+    await page.evaluate(() => (globalThis as unknown as { openMic(): void }).openMic());
+    await expect.poll(tracks).toEqual(["ended"]);
   });
 });
 
@@ -751,7 +875,9 @@ describe("the dashboard's tips", () => {
     });
     await parts("show", "tips");
     await page.getByRole("button", { name: "Next" }).click();
-    await page.getByText("Studio has your settings and editors").waitFor({ timeout: 5_000 });
+    // Looked for three times, half a second apart.
+    await page.clock.runFor(1_500);
+    await page.getByText("Studio has your settings and editors").waitFor();
     await page.getByRole("button", { name: "Done" }).click();
     expect(await parts<unknown[]>("calls", "tips.done")).toHaveLength(1);
   });

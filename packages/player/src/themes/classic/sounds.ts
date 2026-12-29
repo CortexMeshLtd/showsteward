@@ -6,7 +6,7 @@ import { ACROSS, CARD } from "./parts.js";
 export const SOUNDS: ClassicHtml = {
   html: html`<div class="card">
   <div class="picture">
-    <slot name="video"></slot>
+    {video}
     <div class="still">{still}</div>
     <div class="bar"></div>
   </div>
@@ -59,7 +59,7 @@ body:not(.framed) .card::before {
   container-type: size;
 }
 
-::slotted(*) {
+.ss-video {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -67,7 +67,7 @@ body:not(.framed) .card::before {
   object-fit: contain;
 }
 
-.fill ::slotted(*) {
+.fill .ss-video {
   object-fit: cover;
 }
 

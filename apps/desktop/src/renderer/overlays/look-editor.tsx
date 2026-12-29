@@ -1,11 +1,13 @@
 /**
  * The parts of the HTML editor (S-O75, decision 72): HTML and CSS with what the checks found, and the tabs with what a widget
- * is given, the theme's style and the checks. The theme editor puts them together, for a widget (theme-html-tab.tsx) and for
- * an alert (alert-looks/alert-look-editor.tsx). It fills the room it has, in three layouts by CSS (widget-looks.css).
+ * is given, the theme's style and the checks. A theme's HTML page puts them together, for a widget (theme-html-tab.tsx) and for
+ * an alert (alert-looks/alert-look-editor.tsx), and an animation's page for an animation (animations/html-editor.tsx). It fills
+ * the room it has, in three layouts by CSS (widget-looks.css).
  *
- * What is typed is a change to the open theme like any other, so Undo and Redo are the theme's (use-theme-draft.ts).
+ * In a theme, what is typed is a change to the open theme like any other, so Undo and Redo are the theme's (use-theme-draft.ts).
  */
 import { Fragment, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import {
   isLookCardType,
   LOOK_LIMITS,
@@ -58,46 +60,56 @@ export interface CodeOn {
   readonly type: (change: Partial<LookContent>) => void;
 }
 
-/** The two panes, and what puts something in them. */
-export function useLookCode(root: { readonly current: HTMLElement | null }, { content, check, type }: CodeOn) {
-  const toaster = useToaster();
+/** The two boxes of code, and what puts something in them. `shown`: whether a box can be seen; `show` makes it so. */
+export function useCode(problems: readonly LookProblem[], shown: (where: CodeKind) => boolean, show: (where: CodeKind) => void) {
   const html = useRef<HTMLTextAreaElement>(null);
   const css = useRef<HTMLTextAreaElement>(null);
   const areas = { html, css };
-  const [chosenView, setView] = useState<View | null>(lastPressed);
-  const low = useLow(root);
-  const view = chosenView ?? (low ? "html" : "both");
   const area = (where: CodeKind): HTMLTextAreaElement => areas[where].current!;
 
   /** Puts the keyboard in one of the panes, showing it first if the other has the room. */
   const enter = (where: CodeKind, then: (box: HTMLTextAreaElement) => void): void => {
-    if (view !== "both" && view !== where) setView(where);
-    // After the pane is on the screen: a hidden one takes no focus.
+    // At once: a hidden pane takes no focus and no text, and on a busy computer the next frame can come before React has shown it.
+    if (!shown(where)) flushSync(() => show(where));
     requestAnimationFrame(() => {
       const box = area(where);
       box.focus({ preventScroll: true });
       then(box);
     });
   };
-  const insert = (written: string): void => {
-    const { where, text } = insertion(written);
+  /** Types it where the cursor is in one of them. */
+  const put = (where: CodeKind, text: string): void =>
     enter(where, (box) => {
       typeText(text);
       showLine(box, lineAt(box.value, box.selectionStart));
     });
+  const insert = (written: string): void => {
+    const { where, text } = insertion(written);
+    put(where, text);
   };
-  const goTo = (p: LookProblem): void =>
-    enter(p.where, (box) => {
-      box.setSelectionRange(...lineSpan(box.value, p.line));
-      showLine(box, p.line);
+  const goToLine = (where: CodeKind, line: number): void =>
+    enter(where, (box) => {
+      box.setSelectionRange(...lineSpan(box.value, line));
+      showLine(box, line);
     });
+  const goTo = (p: LookProblem): void => goToLine(p.where, p.line);
   /** F8. */
   const goToNext = (): void => {
     const on = document.activeElement;
     const where: CodeKind | null = on === html.current ? "html" : on === css.current ? "css" : null;
-    const next = nextProblem(check.problems, where && { where, line: lineAt(area(where).value, area(where).selectionStart) });
+    const next = nextProblem(problems, where && { where, line: lineAt(area(where).value, area(where).selectionStart) });
     if (next) goTo(next);
   };
+  return { areas, enter, put, insert, goTo, goToLine, goToNext };
+}
+
+/** The two panes of a widget's or an alert's HTML. */
+export function useLookCode(root: { readonly current: HTMLElement | null }, { content, check, type }: CodeOn) {
+  const toaster = useToaster();
+  const [chosenView, setView] = useState<View | null>(lastPressed);
+  const low = useLow(root);
+  const view = chosenView ?? (low ? "html" : "both");
+  const { enter, ...code } = useCode(check.problems, (where) => view === "both" || view === where, setView);
   const addFile = (asset: Asset): void => {
     const there = content.files.find((f) => f.asset === asset.id);
     const name = there?.name ?? fileNameFor(asset, new Set(content.files.map((f) => f.name.toLowerCase())));
@@ -112,11 +124,11 @@ export function useLookCode(root: { readonly current: HTMLElement | null }, { co
     }
     // The picker gives the focus back as it closes; the code gets it after that.
     setTimeout(() => {
-      if (asset.kind === "font") enter("css", () => typeText(`@font-face { font-family: "${name.replace(/\.\w+$/, "")}"; src: url(${name}); }\n`));
-      else enter("html", () => typeText(`<img src="${name}" alt="">`));
+      const where = asset.kind === "font" ? "css" : "html";
+      enter(where, () => typeText(fileCode(asset.kind, name, name.replace(/\.\w+$/, ""))));
     }, 0);
   };
-  return { areas, view, setView, insert, goTo, goToNext, addFile };
+  return { ...code, view, setView, addFile };
 }
 export type LookCode = ReturnType<typeof useLookCode>;
 
@@ -169,8 +181,12 @@ export function CodeColumn({ on, code, offline }: { on: CodeOn; code: LookCode; 
   );
 }
 
+/** What puts a picture or a font of the media library in the code. */
+export const fileCode = (kind: Asset["kind"], file: string, family: string): string =>
+  kind === "font" ? `@font-face { font-family: "${family}"; src: url(${file}); }\n` : `<img src="${file}" alt="">`;
+
 /** Types text where the cursor is, as the keyboard would. */
-function typeText(text: string): void {
+export function typeText(text: string): void {
   document.execCommand("insertText", false, text);
 }
 
@@ -229,7 +245,7 @@ function showLine(box: HTMLTextAreaElement, line: number): void {
  * One pane: a see-through text box over the same text in colours, in one scrolling box with the line numbers. The box
  * itself never scrolls, so the two can't drift apart.
  */
-function CodePane({
+export function CodePane({
   where,
   box,
   source,
@@ -356,7 +372,7 @@ function CodePane({
   );
 }
 
-function Problems({ problems, onPick }: { problems: readonly LookProblem[]; onPick: (p: LookProblem) => void }): ReactElement {
+export function Problems({ problems, onPick }: { problems: readonly LookProblem[]; onPick: (p: LookProblem) => void }): ReactElement {
   const bad = problems.some(isError);
   const icon = bad
     ? { name: "alert" as const, tone: "wl-bad" }

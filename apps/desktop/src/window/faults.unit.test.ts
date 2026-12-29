@@ -50,6 +50,19 @@ afterEach(() => {
 });
 
 describe("the window process's fault handler", () => {
+  it("writes down what failed and was dealt with, redacted, and tells Diagnostics nothing", () => {
+    const { process } = electronProcess();
+    const storage = memoryStorage();
+    const told: WindowFault[] = [];
+    const handler = startFaultHandler({ process, redactor: createRedactor(), storage });
+    handler.tellCore((fault) => (told.push(fault), Promise.resolve()));
+    handler.note("Update check failed", new Error(`404 latest.yml. ${secretMessage}`));
+    expect(JSON.parse(storage.lines[0]!)).toMatchObject({ level: "warn", scope: "window", message: "Update check failed" });
+    expect(storage.lines[0]).toContain("404 latest.yml");
+    expect(storage.lines[0]).not.toContain("abc123def456ghi789");
+    expect(told).toEqual([]);
+  });
+
   it("shows no box, writes the error with its stack to the log, redacted, and carries on", async () => {
     const { process, boxes } = electronProcess();
     // Without the handler, the fake shows the box, as Electron did.

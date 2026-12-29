@@ -14,7 +14,6 @@
   align-items: start;
 }
 
-.lt-main,
 .lt-sect,
 .lt-used {
   gap: var(--space-3);
@@ -22,7 +21,7 @@
 }
 
 .lt-main {
-  gap: var(--space-6);
+  min-width: 0;
 }
 
 .lt-h {

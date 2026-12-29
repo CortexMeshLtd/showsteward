@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { appContract, EXPORT_PARTS, exportPartAreas } from "@showsteward/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { silentLogger, systemClock } from "../ports/index.js";
+import { pretendTime, realTime } from "../ports/testing.js";
 import { createSettings, type Settings } from "../settings/index.js";
 import { musicLibraryArea } from "./area.js";
 import { createArtwork } from "./artwork.js";
@@ -19,6 +20,7 @@ beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), "showsteward-library-"));
 });
 afterEach(async () => {
+  realTime();
   for (const one of open_.splice(0)) await close(one);
   await rm(dir, { recursive: true, force: true, maxRetries: 5 });
 });
@@ -95,6 +97,16 @@ describe("the library's lists", () => {
     expect(appContract.parseResult("musicLibrary.overview", library.overview()).ok).toBe(true);
     expect(library.overview()).toMatchObject({ tracks: 5, localTracks: 3, plexTracks: 2, folders: 1, plexLibraries: 1, streamTracks: 5 });
     expect(() => library.album("nothing")).toThrow();
+  });
+
+  it("lists every song A to Z, a page at a time, from everywhere or from one place", async () => {
+    const { library } = await boot();
+    fill(library);
+    const page = library.songs({ source: "all", offset: 0, limit: 3 });
+    expect([page.total, page.tracks.map((x) => x.title)]).toEqual([5, ["Low Tide", "Rain", "Sea"]]);
+    expect(appContract.parseResult("musicLibrary.songs", page).ok).toBe(true);
+    expect(library.songs({ source: "all", offset: 3, limit: 3 }).tracks.map((x) => x.title)).toEqual(["Tide", "Tideline"]);
+    expect(library.songs({ source: "plex", offset: 0, limit: 3 })).toMatchObject({ total: 2, tracks: [{ title: "Rain" }, { title: "Tide" }] });
   });
 
   it("says whether there is any music, from Plex or a folder, as its sources come and go", async () => {
@@ -258,18 +270,19 @@ describe("the library's lists", () => {
   });
 
   it("keeps a Plex library's label and why its tracks can't play, whatever is read about them", async () => {
+    const time = pretendTime();
     const { library } = await boot();
     const { plex, plexTide } = fill(library);
     let told = 0;
     expect(library.sourceLabel(PLEX.id)).toBe("stream");
     expect(library.sourceLabel("plex/not/there")).toBe("stream");
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await time.advance(10_000);
     library.onChange(() => told++);
     library.setSourceLabel(PLEX.id, "listen-only");
     expect(library.sourceLabel(PLEX.id)).toBe("listen-only");
     expect(library.label(key("plex", plexTide))).toBe("listen-only");
     expect(library.sources().find((x) => x.id === PLEX.id)?.label).toBe("listen-only");
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await time.advance(10_000);
     expect(told).toBe(1);
     expect(() => library.setSourceLabel("plex/not/there", "listen-only")).toThrow("no longer");
 
@@ -374,12 +387,13 @@ describe("the library's lists", () => {
   });
 
   it("keeps the tracks the streamer excluded, with when, and forgets them only with the track", async () => {
+    const time = pretendTime();
     const { library } = await boot();
     const { local, plex, tide, sea, loud, plexTide } = fill(library);
     const page = () => library.excludedTracks({ offset: 0, limit: 10 });
     expect(library.setExcluded({ tracks: [key("local", tide), { provider: "local", id: "gone" }], on: true })).toBe(1);
     const at = page().tracks[0]!.at;
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await time.advance(5);
     expect(library.setExcluded({ tracks: [key("local", tide)], on: true })).toBe(0);
     library.setExcluded({ tracks: [key("plex", plexTide)], on: true });
     expect(page().tracks.map((x) => x.track.title)).toEqual(["Tide", "Low Tide"]);
@@ -422,11 +436,14 @@ describe("the library's lists", () => {
   });
 
   it("tells of changes soon, once for many", async () => {
+    const time = pretendTime();
     const { library } = await boot();
     let told = 0;
     library.onChange(() => told++);
     for (let i = 0; i < 20; i++) library.source(FOLDER).upsert([track(`x${i}`, "y")]);
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await time.advance(300);
+    expect(told).toBe(1);
+    await time.advance(60_000);
     expect(told).toBe(1);
   });
 });
@@ -498,6 +515,16 @@ describe("the library's file", () => {
     for (const one of [...open_]) await close(one);
     const { library } = await boot();
     expect(library.rows([key("local", tide)])[0]).toMatchObject({ favourite: true, excluded: false });
+  });
+
+  it("says a source's new label at once, so a page opened straight after is not given the old one", async () => {
+    const { library } = await boot();
+    fill(library);
+    const heard: string[][] = [];
+    library.onSources(() => heard.push(library.sources().map((x) => x.label)));
+    const saved = library.setLabel({ source: PLEX.id, label: "listen-only" });
+    expect(heard).toEqual([["stream", "listen-only"]]);
+    await saved;
   });
 
   it("starts empty when the file is no database at all, and still has the sources and labels", async () => {

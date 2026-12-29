@@ -10,7 +10,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { silentLogger } from "../ports/index.js";
 import { bundledClips, createLocalEngines, languageName, NO_MODEL_REASON } from "./engines.js";
 import { fakeTone } from "./fake.js";
@@ -21,6 +21,7 @@ import { createWindowsEngine, windowsVoices } from "./windows.js";
 
 const dirs: string[] = [];
 afterEach(async () => {
+  vi.useRealTimers();
   for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 const tempDir = async (): Promise<string> => {
@@ -29,8 +30,8 @@ const tempDir = async (): Promise<string> => {
   return dir;
 };
 
-/** A stand-in for the PowerShell helper: answers list and speak like voices.ps1. */
-function fakeHelper(started: { count: number }, requests: Record<string, unknown>[]) {
+/** A stand-in for the PowerShell helper: answers list and speak like voices.ps1. `onStuck`: it was given the text it never answers. */
+function fakeHelper(started: { count: number }, requests: Record<string, unknown>[], onStuck = (): void => undefined) {
   return (): ChildProcessWithoutNullStreams => {
     started.count++;
     const child = new EventEmitter() as ChildProcessWithoutNullStreams & { exitCode: number | null };
@@ -44,7 +45,10 @@ function fakeHelper(started: { count: number }, requests: Record<string, unknown
         const request = JSON.parse(buffer.slice(0, nl)) as Record<string, unknown>;
         buffer = buffer.slice(nl + 1);
         requests.push(request);
-        if (request.text === "stuck") continue;
+        if (request.text === "stuck") {
+          onStuck();
+          continue;
+        }
         if (request.text === "crash") {
           child.emit("exit", 1);
           continue;
@@ -95,26 +99,28 @@ describe("read aloud engines", () => {
   });
 
   it("starts a new helper for the reading after one that got stuck, even while the old one is still ending", async () => {
+    // Only the engine's own time limits: the files and the helper's streams are real, and need no timer.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const started = { count: 0 };
-    const spawnHelper = fakeHelper(started, []);
+    let onStuck = (): void => undefined;
+    const stuck = new Promise<void>((resolve) => (onStuck = resolve));
+    const spawnHelper = fakeHelper(started, [], () => onStuck());
     /** A real process takes a moment to go after it is killed: here, until the test says so. */
     let end = (): void => undefined;
-    // Short for the one that gets no answer, and long for those that do.
-    let answerMs = 50;
     const engine = createWindowsEngine({
       tempDir: await tempDir(),
       logger: silentLogger,
-      get answerMs() {
-        return answerMs;
-      },
+      answerMs: 60_000,
       spawnHelper: () => {
         const helper = spawnHelper();
         Object.assign(helper, { kill: () => void (end = () => void helper.emit("exit", null)) });
         return helper;
       },
     });
-    await expect(engine.speak("sapi:Microsoft Zira Desktop", "stuck", 1)).rejects.toThrow("took too long to answer");
-    answerMs = 60_000;
+    const refused = expect(engine.speak("sapi:Microsoft Zira Desktop", "stuck", 1)).rejects.toThrow("took too long to answer");
+    await stuck;
+    await vi.advanceTimersByTimeAsync(60_000);
+    await refused;
     expect((await engine.speak("sapi:Microsoft Zira Desktop", "next", 1)).sampleRate).toBe(24000);
     expect(started.count).toBe(2);
     end();

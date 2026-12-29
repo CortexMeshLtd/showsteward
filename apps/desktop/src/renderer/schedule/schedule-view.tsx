@@ -27,9 +27,8 @@ import { useBuiltinCommands } from "../commands/builtin-list.js";
 import { failureText } from "../commands/commands-format.js";
 import { errorWords, SignInCode, useTwitchSignIn } from "../connections/twitch-shared.js";
 import { useNow } from "../connections/use-now.js";
-import { layoutName, openLayout, showingNow } from "../overlays/layouts-format.js";
+import { layoutName, layoutRoute, openLayout, showingNow } from "../overlays/layouts-format.js";
 import { useLayoutContents, useLayouts } from "../overlays/overlay-frame.js";
-import { widgetRoute } from "../overlays/overlays-format.js";
 import {
   blockedWords,
   blockWords,
@@ -529,7 +528,7 @@ function TellViewers({ state, connection }: { state: ScheduleState; connection: 
     try {
       const added = await bridge.request("overlayLayout.add", { layout, widget: { type: NEXT_STREAM_WIDGET } });
       toaster.show({ kind: "done", title: `Next stream added to ${layoutName(layouts, layout)}` });
-      location.hash = widgetRoute(added.widget.id, layout);
+      location.hash = layoutRoute({ layout, widget: added.widget.id });
     } catch (err) {
       toaster.show({ kind: "problem", title: "The widget was not added", text: failureText(err, "change") });
     }
@@ -570,7 +569,7 @@ function TellViewers({ state, connection }: { state: ScheduleState; connection: 
           text="A widget for your Ending scene, or anywhere you like"
           control={
             there ? (
-              <a className={buttonClass({ size: "sm" })} href={widgetRoute(there.id, there.layout)}>
+              <a className={buttonClass({ size: "sm" })} href={layoutRoute({ layout: there.layout, widget: there.id })}>
                 Open it
               </a>
             ) : (

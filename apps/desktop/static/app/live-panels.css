@@ -166,6 +166,7 @@
   min-height: 0;
   overflow-y: auto;
   position: relative;
+  container: activity-feed / inline-size;
 }
 
 .activity-list {
@@ -244,6 +245,36 @@
   }
 }
 
+.activity-list .ev-acts {
+  display: contents;
+}
+
+/* A narrow panel: the words have the line's whole width, so a name is never broken a letter at a time. A chip or a button
+   with no room beside them goes under them, and is always shown: never over the words, and never an empty space. */
+@container activity-feed (max-width: 360px) {
+  .activity-list .ev {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .activity-list .ev .grow {
+    flex: 1 1 120px;
+  }
+
+  .activity-list .ev .btn {
+    opacity: 1;
+  }
+
+  .activity-list .ev-acts {
+    display: flex;
+    gap: 4px;
+  }
+
+  .activity-list .ev > :is(.ev-acts, .grow + .btn, .grow + .chip) {
+    margin-left: auto;
+  }
+}
+
 /* "and 4 more in the catch-up" (D-28): its button is what the line is for. */
 .activity-list .ev-more .btn {
   opacity: 1;
@@ -269,7 +300,7 @@
   white-space: normal;
 }
 
-/* D-20: the queue row and the sounds row sit on the panel's lighter strip, as in the Activity panel. */
+/* D-20: the queue row sits on the panel's lighter strip, as in the Activity panel. */
 :is(.alert-queue-panel, .activity-panel) .alert-queue-row {
   background: var(--bg-1);
   gap: 8px;
@@ -297,60 +328,6 @@
   white-space: nowrap;
   max-width: 28ch;
   min-width: 0;
-}
-
-/* The sounds: one row (UX-009); when the names do not fit they become their icons (alert-queue-panel.tsx). */
-:is(.alert-queue-panel, .activity-panel) .alert-sounds-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: var(--space-2) var(--space-3);
-  padding: var(--space-1) var(--space-2) var(--space-1) var(--pad);
-  border-bottom: 1px solid var(--line);
-  background: var(--bg-1);
-}
-
-.alert-sounds-row > .btn {
-  flex: none;
-}
-
-/* Never narrower than its name, slider and figure, so a row that has no room is seen and the names shortened. */
-:is(.alert-queue-panel, .activity-panel) .alert-volume {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex: 1 1 0;
-}
-
-:is(.alert-queue-panel, .activity-panel) .alert-volume > .muted {
-  white-space: nowrap;
-}
-
-.alert-volume-name > .i {
-  display: block;
-}
-
-/* Short, the last way it has of getting narrower: the sliders give way rather than run off the side. */
-.alert-sounds-row[data-short] {
-  column-gap: var(--space-2);
-}
-
-.alert-sounds-row[data-short] .alert-volume {
-  min-width: 0;
-}
-
-.alert-sounds-row[data-short] .alert-volume > .slider {
-  min-width: 24px;
-}
-
-:is(.alert-queue-panel, .activity-panel) .alert-volume > .slider {
-  flex: 1;
-  min-width: 60px;
-}
-
-:is(.alert-queue-panel, .activity-panel) .alert-volume > .num {
-  width: 24px;
-  text-align: right;
 }
 
 :is(.alert-queue-panel, .activity-panel) .alert-queue-list {

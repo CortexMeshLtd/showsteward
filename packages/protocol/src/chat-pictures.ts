@@ -102,8 +102,8 @@ export const chatPictureResultSchema: z.ZodType<ChatPictureResult, ChatPictureRe
  * Where the overlay page asks the Core's own server for one of Twitch's badge or cheermote pictures:
  * `/chat-pictures/<key>`. The Core answers with the picture it fetched for the chat panel (`chat.getPicture`),
  * kept in memory, so OBS loads nothing from Twitch for them; no picture is "not found", and the page keeps the
- * words. The built-in chat loads emotes from Twitch's picture server itself, as it always has; only a chat look's
- * emotes come from here (overlayEmotePath), as its closed frame is handed their bytes by the page.
+ * words. The emotes in a chat message and on the emote wall come from here too (overlayEmotePath), as a streamer's own HTML
+ * for either is in a closed frame, which is handed their bytes by the page.
  */
 export const OVERLAY_CHAT_PICTURES_MOUNT = "chat-pictures";
 

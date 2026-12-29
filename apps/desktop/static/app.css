@@ -7,11 +7,11 @@
 @import "app/studio-frame.css";
 @import "app/commands.css";
 @import "app/alerts.css";
-@import "app/animations.css";
-@import "app/animation-editor.css";
+@import "app/small-parts.css";
+@import "app/animation-folders.css";
+@import "app/media-library.css";
 @import "app/assistants.css";
 @import "app/look-suggestion.css";
-@import "app/own-animations.css";
 @import "app/queues.css";
 @import "app/live-panels.css";
 @import "app/app-pages.css";
@@ -56,3 +56,4 @@
 @import "app/alert-looks.css";
 @import "app/overlay-games.css";
 @import "app/mixer.css";
+@import "app/rail.css";

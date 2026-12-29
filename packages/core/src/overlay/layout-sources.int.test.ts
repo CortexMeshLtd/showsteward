@@ -8,16 +8,18 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appContract, type AppContract } from "@showsteward/protocol";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
 import { createCore, type Core } from "../app/index.js";
 import { createIpcClient, type IpcClient } from "../ipc/index.js";
+import { patient, pretendTime, type PretendTime } from "../ports/testing.js";
 import { createFakeObs, type FakeObs } from "../obs/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
-import { createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
+import { createFakeTwitch } from "../twitch-fake/index.js";
 import { FORMER_OVERLAY_SETTINGS } from "./area.js";
 
 let dir: string;
+let time: PretendTime;
 let fake: FakeObs;
 let server: WebSocketServer;
 let core: Core | null;
@@ -55,9 +57,11 @@ beforeEach(async () => {
   await writeFile(join(dir, "data", "settings", "obs.json"), `${JSON.stringify({ schemaVersion: 1, data: { enabled: true, port } })}\n`);
   core = null;
   client = null;
+  time = pretendTime();
 });
 
 afterEach(async () => {
+  time.restore();
   client?.close();
   await core?.stop();
   for (const ws of server.clients) ws.terminate();
@@ -67,11 +71,9 @@ afterEach(async () => {
 
 async function start(overlay: unknown): Promise<IpcClient<AppContract>> {
   await writeFile(join(dir, "data", "settings", "overlay-layout.json"), `${JSON.stringify({ schemaVersion: 4, data: overlay })}\n`);
-  const time = createFakeTime();
   core = createCore({
     dataRoot: join(dir, "data"),
     app: { version: "1.5.0-test" },
-    clock: time.clock,
     secrets: createMemorySecretStore(),
     twitchClientId: null,
     http: createFakeTwitch(time.clock),
@@ -82,9 +84,9 @@ async function start(overlay: unknown): Promise<IpcClient<AppContract>> {
     overlayPageDir: join(dir, "page"),
     obs: true,
   });
-  expect(await core.start()).toBe("started");
-  client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
-  await vi.waitFor(async () => expect((await client!.request("overlayLayouts.get", {})).obsOpen).toBe(true), { timeout: 15_000, interval: 100 });
+  expect(await time.during(core.start())).toBe("started");
+  client = time.driven(createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient }));
+  await time.sees(async () => expect((await client!.request("overlayLayouts.get", {})).obsOpen).toBe(true));
   return client;
 }
 
@@ -104,13 +106,10 @@ describe("an overlay address and a source for each layout (decision 61)", () => 
 
     await ipc.request("overlayLayouts.setScenes", { layout: "main", scenes: [{ name: "Live Scene", uuid: uuidOf("Live Scene") }] });
     expect(holding("Live Scene")).toContain("ShowSteward Overlay: Main");
-    await vi.waitFor(
-      async () => {
-        const check = await ipc.request("obs.checkSources", {});
-        expect(check.inScenes.map((s) => s.sceneName).sort()).toEqual(["BRB", "Live Scene"]);
-      },
-      { timeout: 15_000, interval: 100 },
-    );
+    await time.sees(async () => {
+      const check = await ipc.request("obs.checkSources", {});
+      expect(check.inScenes.map((s) => s.sceneName).sort()).toEqual(["BRB", "Live Scene"]);
+    });
     const state = await ipc.request("overlayLayouts.get", {});
     expect(state.layouts.find((l) => l.id === made.id)?.obs).toMatchObject({ source: "ShowSteward Overlay: Breaks", scenes: [{ name: "BRB", how: "placed" }] });
 
@@ -138,10 +137,7 @@ describe("an overlay address and a source for each layout (decision 61)", () => 
       nextNumber: 3,
       scenes: [{ name: "BRB", uuid: uuidOf("BRB"), layout: "b" }],
     });
-    await vi.waitFor(async () => expect((await ipc.request("overlayLayouts.get", {})).swap?.rows.length).toBeGreaterThan(0), {
-      timeout: 15_000,
-      interval: 100,
-    });
+    await time.sees(async () => expect((await ipc.request("overlayLayouts.get", {})).swap?.rows.length).toBeGreaterThan(0));
     const { swap } = await ipc.request("overlayLayouts.get", {});
     expect(swap?.rows.map((r) => [r.name, r.has, r.layout])).toEqual([
       ["Starting Soon", "none", null],

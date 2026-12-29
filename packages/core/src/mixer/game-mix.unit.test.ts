@@ -10,6 +10,7 @@ const from = (settings: MixerSettings, over: Partial<GameMixFrom> = {}): GameMix
   actual: settings.channels,
   follows: true,
   held: new Set(),
+  effects: 100,
   ...over,
 });
 const at = (settings: MixerSettings, id: string) => settings.channels.find((c) => c.id === id)!;
@@ -65,12 +66,24 @@ describe("a mix for each game (decision 82)", () => {
   it("hands back what Alerts and Music are to be, and doesn't take volumes changed while the mixer was off for the last game's", () => {
     const actual = (music: number, alerts: number) => with_(base, { music: { volume: music }, alerts: { volume: alerts, muted: alerts === 0 } }).channels;
     const blocks = changeGame(base, "game-blocks", from(base, { actual: actual(40, 70) }));
-    expect(Object.fromEntries(blocks.elsewhere)).toEqual({ music: { volume: 40, muted: false }, alerts: { volume: 70, muted: false } });
+    expect(Object.fromEntries(blocks.elsewhere)).toEqual({ music: { volume: 40, muted: false }, alerts: { volume: 70, muted: false, effects: 100 } });
     const back = changeGame(blocks.settings, null, from(blocks.settings, { actual: actual(10, 0) }));
     expect(back.elsewhere.get("music")).toEqual({ volume: 40, muted: false });
     const off = changeGame(back.settings, "game-blocks", from(back.settings, { actual: actual(99, 99), follows: false }));
-    expect(Object.fromEntries(off.elsewhere)).toEqual({ music: { volume: 10, muted: false }, alerts: { volume: 0, muted: true } });
+    expect(Object.fromEntries(off.elsewhere)).toEqual({ music: { volume: 10, muted: false }, alerts: { volume: 0, muted: true, effects: 100 } });
     expect(changeGame(off.settings, null, from(off.settings, { actual: actual(10, 0) })).elsewhere.get("music")?.volume).toBe(40);
+  });
+
+  it("keeps the Effect sounds volume with Alerts, and leaves it alone for a mix kept before there was one (decision 100)", () => {
+    const blocks = changeGame(base, "game-blocks", from(base, { effects: 80 })).settings;
+    const back = changeGame(blocks, null, from(blocks, { effects: 20 }));
+    expect(back.elsewhere.get("alerts")?.effects).toBe(80);
+    expect(changeGame(back.settings, "game-blocks", from(back.settings, { effects: 80 })).elsewhere.get("alerts")?.effects).toBe(20);
+    // Moved while the mixer was off: nobody's.
+    expect(changeGame(back.settings, "game-blocks", from(back.settings, { effects: 5, follows: false })).settings.mixes.default!.alerts!.effects).toBe(80);
+    const { effects: _, ...older } = back.settings.mixes["game-blocks"]!.alerts!;
+    const before = { ...back.settings, mixes: { ...back.settings.mixes, "game-blocks": { ...back.settings.mixes["game-blocks"], alerts: older } } };
+    expect(changeGame(before, "game-blocks", from(before)).elsewhere.get("alerts")).not.toHaveProperty("effects");
   });
 
   it("a sound added while another game is in use keeps what it has, and mixes nobody needs are cleared", () => {

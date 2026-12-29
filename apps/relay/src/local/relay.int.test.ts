@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { RELAY_CLOSE, RELAY_LIMITS, relayInstallSchema, relayLinkSchema, relayMessageSchema, type RelayMessage } from "@showsteward/protocol";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { startLocalRelay, startTwitchVoucher, type LocalRelay, type LocalRelayOptions, type Look, type TwitchVoucher } from "./index.js";
 
 /** The real Worker in Cloudflare's own runtime, and the WebSocket client the app uses (Core's `ws`). */
@@ -25,10 +25,12 @@ const { WebSocket } = createRequire(path.resolve(here, "../../../../packages/cor
   WebSocket: new (url: string, options: object) => Client;
 };
 
+/** The relay's clock is held here, in the middle of a minute and of a day (UTC): its limits count by both. Only `pass` moves it. */
+const NOON = Date.UTC(2026, 11, 29, 12, 0, 30);
 const relays = new Set<LocalRelay>();
 const cleanups: (() => void | Promise<void>)[] = [];
 async function start(options?: LocalRelayOptions): Promise<LocalRelay> {
-  const started = await startLocalRelay({ twitch, ...options });
+  const started = await startLocalRelay({ twitch, now: NOON, ...options });
   relays.add(started);
   return started;
 }
@@ -51,10 +53,13 @@ afterAll(async () => {
   await twitch.close();
 });
 
-const until = async (what: string, ready: () => boolean | Promise<boolean>, ms = 10_000): Promise<void> => {
-  for (const end = Date.now() + ms; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 25))) if (await ready()) return;
-  throw new Error(`Waited too long for: ${what}`);
-};
+const until = (what: string, ready: () => boolean | Promise<boolean>): Promise<void> =>
+  vi.waitFor(
+    async () => {
+      if (!(await ready())) throw new Error(`Waited too long for: ${what}`);
+    },
+    { timeout: 10_000, interval: 25 },
+  );
 
 let visitors = 0;
 /** Each from its own address, so only the tests about the limits meet them. */
@@ -192,14 +197,6 @@ const post = (link: string, message: unknown, address = anybody()): Promise<Resp
   });
 const bodies = async (install: Install): Promise<Record<string, unknown>[]> => (await relay.look(install.install)).held.map((row) => install.open(row.sealed));
 
-/** Limits count by the clock's own minutes and days (UTC). Starts where one will not turn over halfway through. */
-const roomIn = async (span: number): Promise<void> => {
-  const left = span - (Date.now() % span);
-  if (left < 10_000) await new Promise((resolve) => setTimeout(resolve, left + 50));
-};
-const roomInTheMinute = (): Promise<void> => roomIn(60_000);
-const roomInTheDay = (): Promise<void> => roomIn(86_400_000);
-
 /** What a look finds where nothing is stored. With toEqual: in toMatchObject an empty `kept` matches any. */
 const nothing = { kept: {}, tables: [], alarm: null };
 const storedIn = ({ kept, tables, alarm }: Look): Pick<Look, "kept" | "tables" | "alarm"> => ({ kept, tables, alarm });
@@ -210,14 +207,12 @@ describe("donations through the relay", () => {
     expect(install.link).toMatch(new RegExp(`^${relay.url}/k/${install.install}\\.[A-Za-z0-9_-]{43}$`));
     expect(install.link).not.toContain(install.readKey);
 
-    const before = Date.now();
     expect((await post(install.link, kofi())).status).toBe(200);
     const app = await connect(install);
-    expect(app.hello).toEqual({ type: "hello", protocol: 1, held: 1, missed: 0, at: expect.any(Number) as number });
+    expect(app.hello).toEqual({ type: "hello", protocol: 1, held: 1, missed: 0, at: NOON });
     await until("the held one", () => app.events().length === 1);
     const first = app.events()[0]!;
-    expect(first).toMatchObject({ seq: 1, provider: "kofi" });
-    expect(first.receivedAt).toBeGreaterThanOrEqual(before);
+    expect(first).toMatchObject({ seq: 1, provider: "kofi", receivedAt: NOON });
 
     expect((await post(install.link, kofi({ message_id: "message-2" }))).status).toBe(200);
     await until("the live one", () => app.events().length === 2);
@@ -427,7 +422,7 @@ describe("what the relay keeps", () => {
     for (let i = 0; i < 3; i++) await post(install.link, kofi({ verification_token: "made-up", message_id: `${i}` }));
     await post(install.link, kofi({ message_id: "message-2" }));
     const back = await connect(install);
-    expect(back.hello).toMatchObject({ held: 2, missed: 0, turnedAway: { count: 3, at: expect.any(Number) as number } });
+    expect(back.hello).toMatchObject({ held: 2, missed: 0, turnedAway: { count: 3, at: NOON } });
     expect((await connect(install)).hello).not.toHaveProperty("turnedAway");
 
     // A new link may be for another Ko-fi page, so the sender is asked for afresh, and the app is told which messages came by the old one.
@@ -457,11 +452,10 @@ describe("what the relay keeps", () => {
   });
 
   it("counts what one install stores in a day by the numbers used, afresh each day", async () => {
-    await roomInTheDay();
     const install = await newInstall();
     await post(install.link, kofi({ message_id: "first" }));
     const { kept } = await relay.look(install.install);
-    expect(kept.install?.today).toEqual({ day: Math.floor(Date.now() / 86_400_000), upTo: 50 });
+    expect(kept.install?.today).toEqual({ day: Math.floor(NOON / 86_400_000), upTo: 50 });
     // Its account gave it a block, so there is no row for each message, and nobody is asked for each.
     await post(install.link, kofi({ message_id: "second" }));
     expect((await relay.look(install.install)).kept.install?.today).toEqual(kept.install?.today);
@@ -493,9 +487,8 @@ describe("what the relay keeps", () => {
   });
 
   it("counts all the installs of one Twitch account together, however many it makes, and nobody else's", async () => {
-    await roomInTheDay();
     const [one, two, other] = [await newInstall(relay, "20"), await newInstall(relay, "20"), await newInstall()];
-    const day = Math.floor(Date.now() / 86_400_000);
+    const day = Math.floor(NOON / 86_400_000);
     // Stores what is left of the day but for one block, without sending thousands: as if earlier blocks had been handed out.
     for (const install of [one, two]) expect((await post(install.link, kofi())).status).toBe(200);
     expect((await relay.accountLook("20")).kept.today).toEqual({ day, counts: { installs: 2, messages: 100 } });
@@ -528,7 +521,6 @@ describe("what the relay keeps", () => {
   });
 
   it("keeps three installs of a service for one Twitch account, the newest ones, and makes ten a day", async () => {
-    await roomInTheDay();
     const made = [];
     for (let i = 0; i < 4; i++) made.push(await newInstall(relay, "22"));
     expect((await relay.accountLook("22")).kept.made?.map((one) => one.id)).toEqual(made.slice(1).map((one) => one.install));
@@ -545,18 +537,16 @@ describe("what the relay keeps", () => {
   });
 
   it("forgets an account when its last install goes, at the end of the day its counts are for", async () => {
-    await roomInTheDay();
     const install = await newInstall(relay, "23");
     await fetch(`${relay.url}/v1/installs`, { method: "DELETE", headers: bearer(install) });
     const left = await relay.accountLook("23");
-    expect(left.kept).toEqual({ today: { day: Math.floor(Date.now() / 86_400_000), counts: { installs: 1 } } });
+    expect(left.kept).toEqual({ today: { day: Math.floor(NOON / 86_400_000), counts: { installs: 1 } } });
     expect(left.alarm).not.toBeNull();
     await relay.accountPass("23", 86_400_000);
     await until("the alarm", async () => Object.keys((await relay.accountLook("23")).kept).length === 0);
   });
 
   it("lets one install change its link fifty times a day", async () => {
-    await roomInTheDay();
     const install = await newInstall();
     const change = () => fetch(`${relay.url}/v1/links`, { method: "POST", headers: { ...bearer(install), "cf-connecting-ip": anybody() } });
     for (let i = 0; i < RELAY_LIMITS.changesEachDay; i++) expect((await change()).status).toBe(200);
@@ -589,6 +579,7 @@ describe("what the relay keeps", () => {
     expect((await post(left.link, kofi())).status).toBe(404);
     expect((await connect(left)).ended.refused).toBe(401);
 
+    // An alarm is set by this computer's clock.
     await until("its alarm to be set again", async () => ((await relay.look(used.install)).alarm ?? 0) > Date.now() + RELAY_LIMITS.heldMs);
     expect((await post(used.link, kofi())).status).toBe(200);
     await until("the donation", () => app.events().length === 1);
@@ -665,7 +656,6 @@ describe("keys", () => {
   });
 
   it("limits new installs by address, messages by link and address, and everything by address", async () => {
-    await roomInTheMinute();
     for (let i = 0; i < 5; i++) expect((await register(relay, `2001:db8:1:2::${i}`)).status).toBe(201);
     // The same home, by another of its addresses.
     expect((await register(relay, "2001:0db8:0001:0002:aaaa:bbbb:cccc:dddd")).status).toBe(429);
@@ -674,7 +664,7 @@ describe("keys", () => {
     const [busy, quiet] = [await newInstall(), await newInstall()];
     const [somebody, kofis] = [anybody(), anybody()];
     const answers = await Promise.all(Array.from({ length: 121 }, () => post(busy.link, "not json", somebody)));
-    expect(answers.filter((answer) => answer.status === 429).length).toBeGreaterThan(0);
+    expect(answers.filter((answer) => answer.status === 429)).toHaveLength(1);
     // Somebody else's flood does not use up Ko-fi's share of the same link, nor another link's.
     expect((await post(busy.link, kofi(), kofis)).status).toBe(200);
     expect((await post(quiet.link, kofi(), somebody)).status).toBe(200);
@@ -893,7 +883,8 @@ describe("signing in to Streamlabs (decision record 65)", () => {
   let server: Server;
   let broker: LocalRelay;
   let asked: { path: string; type: string | undefined; body: unknown }[] = [];
-  let answer: { status: number; headers?: Record<string, string>; body: string };
+  // Another program on this PC can ask at this port before a test has said what it answers.
+  let answer: { status: number; headers?: Record<string, string>; body: string } = { status: 404, body: "" };
 
   beforeAll(async () => {
     server = createServer((request, response) => {

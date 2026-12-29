@@ -26,13 +26,15 @@ import { createCommandsHandlers, type CommandsHandlerDeps } from "./commands-ipc
 
 async function setup() {
   const clock = { now: () => new Date(1_700_000_000_000) };
+  /** Time stands still here: a timed message's 20 minutes never start on the computer's own clock. */
+  const schedule = () => () => undefined;
   const settings = createSettings({ root: "/s", clock, logger: silentLogger, areas: [commandsArea, rulesArea], fs: createMemoryFileSystem() });
   await settings.open();
   let n = 0;
   const rules = createRuleStore({ settings, clock, logger: silentLogger });
   const bus = createEventBus({ clock, logger: silentLogger, catalogue: eventCatalogue });
   const actions = createActionRegistry();
-  const engine = createEngine({ bus, rules, actions, clock, logger: silentLogger });
+  const engine = createEngine({ bus, rules, actions, clock, schedule, logger: silentLogger });
   const sent: string[] = [];
   const commands = createCommands({
     settings,
@@ -48,6 +50,7 @@ async function setup() {
       isOwnMessage: () => false,
     },
     clock,
+    schedule,
     logger: silentLogger,
     newId: () => `d${++n}`,
   });

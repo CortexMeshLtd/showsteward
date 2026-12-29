@@ -63,7 +63,7 @@ function parseRelease(params: Record<string, unknown>): { how: ReleaseHow } {
 const HOW_WORDS: Readonly<Record<ReleaseHow, string>> = {
   "catch-up": "catch up in one",
   "one-by-one": "play them one by one",
-  "queues-setting": "let them play as Queues says",
+  "queues-setting": "let them play as set in Taking turns",
 };
 
 export function createCatchUp(deps: CatchUpDeps): CatchUp {

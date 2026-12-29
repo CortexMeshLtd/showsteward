@@ -11,6 +11,7 @@ import {
   type AssistantKind,
 } from "@showsteward/protocol";
 import type { IconName } from "@showsteward/ui";
+import { animationRouteById } from "../animations/animation-routes.js";
 import { timeOfDay } from "../clock.js";
 import { dateLocale } from "../language.js";
 
@@ -55,7 +56,7 @@ export function assistantLine(a: Assistant, now: number, allowed = true): string
 export function openHref(a: AssistantActivity): string | null {
   if (!a.change || a.outcome !== "done") return null;
   if (a.open) return a.open;
-  return a.animation && !a.tool.startsWith("use_") ? `#animations/${encodeURIComponent(a.animation)}` : null;
+  return a.animation && !a.tool.startsWith("use_") ? animationRouteById(a.animation) : null;
 }
 
 /**

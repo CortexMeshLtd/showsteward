@@ -1,22 +1,28 @@
 /**
- * S-02 General's Profiles: the list (the one in use ticked, with what each holds), New profile, Rename, Export, Delete,
+ * Backups and moving's Profiles: the list (the one in use ticked, with what each holds), New profile, Rename, Export, Delete,
  * and switching by choosing another. The Core keeps them (packages/core/src/profiles) and answers every change with its
  * outcome; a switch while live, or while a running order, a giveaway, a heist or a backup runs, comes back as a question
  * that names what the yes stops (lesson 99), and only that is then allowed.
  */
 import { useEffect, useId, useState, type ReactElement } from "react";
 import type { ProfileEntry, ProfilesResult, ProfilesState } from "@showsteward/protocol";
-import { Banner, Button, buttonClass, Icon, useConfirm, useToaster } from "@showsteward/ui";
+import { Banner, Button, Icon, useConfirm, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { NameDialog } from "../animations/own-actions.js";
 import { errorText } from "./app-pages-data.js";
 import { freeProfileName, profileLine, switchAnswer } from "./app-pages-format.js";
 
-/** S-25 opens with this profile chosen. */
-export const profileExportHash = (id: string): string => `#import-export/profile/${encodeURIComponent(id)}`;
-
-export function ProfilesSection({ connection, headingId }: { connection: ConnectionState | null; headingId: string }): ReactElement {
+export function ProfilesSection({
+  connection,
+  headingId,
+  onExport,
+}: {
+  connection: ConnectionState | null;
+  headingId: string;
+  /** Export was pressed on a profile. */
+  onExport: (id: string) => void;
+}): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
   const ids = useId();
@@ -127,13 +133,14 @@ export function ProfilesSection({ connection, headingId }: { connection: Connect
                   </div>
                 </div>
                 <Button label="Rename" variant="ghost" size="sm" aria-label={`Rename ${p.name}`} disabled={locked} onClick={() => setRenaming(p)} />
-                {p.readable ? (
-                  <a className={buttonClass({ variant: "ghost", size: "sm" })} href={profileExportHash(p.id)} aria-label={`Export ${p.name}`}>
-                    Export
-                  </a>
-                ) : (
-                  <Button label="Export" variant="ghost" size="sm" aria-label={`Export ${p.name}`} disabled />
-                )}
+                <Button
+                  label="Export"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Export ${p.name}`}
+                  disabled={offline || !p.readable}
+                  onClick={() => onExport(p.id)}
+                />
                 {!p.inUse && (
                   <Button label="Delete" variant="ghost" size="sm" aria-label={`Delete ${p.name}`} disabled={locked} onClick={() => void remove(p)} />
                 )}
@@ -142,8 +149,9 @@ export function ProfilesSection({ connection, headingId }: { connection: Connect
           </div>
         )}
         <p className="small dim ap-note">
-          <Icon name="lock" size="sm" /> Profiles are stored locally on this PC and go in your scheduled backups. A profile holds media and settings only, never
-          a sign-in. Choosing another asks first while you're live or while something is running, and a backup of your set-up is taken before it changes.
+          <Icon name="lock" size="sm" /> Profiles are stored locally on this PC, and a whole copy to a folder holds them all. A profile holds media and settings
+          only, never a sign-in. Choosing another asks first while you're live or while something is running, and a backup of your set-up is taken before it
+          changes.
         </p>
       </div>
       {renaming && (

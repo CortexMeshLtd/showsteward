@@ -41,7 +41,6 @@
   --scrim: rgb(8 6 12 / 0.62);
   --shadow: 0 12px 40px rgb(0 0 0 / 0.5);
   --shadow-sm: 0 1px 4px rgb(0 0 0 / 0.4);
-  --window-close: #c42b3a;
 
   /* strength of the -soft tints below */
   --tint-accent: 14%;
@@ -81,7 +80,6 @@
   --scrim: rgb(40 20 60 / 0.38);
   --shadow: 0 12px 40px rgb(40 20 60 / 0.18);
   --shadow-sm: 0 1px 4px rgb(40 20 60 / 0.25);
-  --window-close: #c42b3a;
 
   --tint-accent: 10%;
   --tint-info: 10%;
@@ -216,7 +214,9 @@
   --ctl-lg: 44px; /* the one big action of a first-run page */
   --target-min: 24px; /* the smallest area a pointer can hit (WCAG 2.5.8) */
   --shadow-pop: 0 8px 28px rgb(0 0 0 / 0.45); /* menus and pop-overs */
-  --page-w: 1040px; /* the page box of every settings and list page */
+  --page-w: 1040px; /* the page box of every settings and list page, in one column */
+  --page-w-2: 1840px; /* the same in two columns (decision 98): each at most about 900 px */
+  --page-w-3: 2760px; /* and in three */
   --page-w-wide: 1400px; /* a page with a side column: Home, Chat filters, Viewer points, the editors */
   --dialog-w: 460px;
   --dialog-w-wide: 680px;

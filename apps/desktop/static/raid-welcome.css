@@ -104,10 +104,6 @@ label.rws {
 }
 
 /* ---------- S-43: sections of shared setting rows, in the one page box (decision 62) ---------- */
-.rw-page > .sec ~ :is(.sec, .rw-source) {
-  margin-top: var(--space-6);
-}
-
 .rw-hello {
   display: flex;
   flex-wrap: wrap;
@@ -137,15 +133,10 @@ label.rws {
 
 .card.rw-source {
   gap: 10px;
-  margin-top: 4px;
 }
 
 .rw-source p {
   margin: 0;
-}
-
-.rw-also {
-  margin-top: 12px;
 }
 
 .menu.rw-details {

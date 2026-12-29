@@ -8,7 +8,7 @@ import { EVENT_LIST, LEADERBOARD, STREAM_TOPS } from "./lists.js";
 import { NOW_PLAYING } from "./now-playing.js";
 import { NAME_TAG, REPLAY, SOUNDS } from "./over.js";
 import { COUNTDOWN, COUNTER, IMAGE, LATEST_DONATION, LATEST_FOLLOWER, NEXT_STREAM, TEXT_LABEL } from "./small.js";
-import { EMOTE_COMBO, END_CREDITS, WHEEL } from "./stage.js";
+import { EMOTE_WALL, END_CREDITS, WHEEL } from "./stage.js";
 
 export const PAINTBALL: ThemeKinds = {
   goal: GOAL,
@@ -32,7 +32,7 @@ export const PAINTBALL: ThemeKinds = {
   "end-credits": END_CREDITS,
   image: IMAGE,
   wheel: WHEEL,
-  "emote-combo": EMOTE_COMBO,
+  "emote-wall": EMOTE_WALL,
   alert: ALERT,
   "sound-alert": SOUND_ALERT,
   sounds: SOUNDS,

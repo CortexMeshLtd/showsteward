@@ -53,11 +53,11 @@ describe("assistant tools for animations", () => {
     });
     const read = (await runTool("get_animation", { id: "pop" }, { call })).data as typeof stored;
     expect(read.updatedAt).toBe(1);
-    const layers = read.document.layers.slice(0, 1);
+    const html = "<p>{user}</p>";
     // The editor saves meanwhile: what the assistant read is old now.
     stored = { document: { ...stored.document, durationMs: 5000 }, updatedAt: 2 };
-    await expect(runTool("patch_animation", { id: "pop", changes: { layers }, updatedAt: 1 }, { call })).rejects.toThrow("has changed since you read it");
-    await expect(runTool("patch_animation", { id: "pop", changes: { layers } }, { call })).rejects.toThrow("give the updatedAt");
+    await expect(runTool("patch_animation", { id: "pop", changes: { html }, updatedAt: 1 }, { call })).rejects.toThrow("has changed since you read it");
+    await expect(runTool("patch_animation", { id: "pop", changes: { html } }, { call })).rejects.toThrow("give the updatedAt");
     await expect(runTool("update_animation", { document: read.document, updatedAt: 1 }, { call })).rejects.toThrow("has changed since you read it");
     expect(stored.document.durationMs).toBe(5000);
 
@@ -215,7 +215,7 @@ describe("assistant tools for OBS, Twitch and rules", () => {
 });
 
 describe("assistant tools added in the gap fixes", () => {
-  it("undo a mute only while OBS still has it as the assistant left it, and put back a deleted set with its animations and rules", async () => {
+  it("undo a mute only while OBS still has it as the assistant left it", async () => {
     let muted = false;
     const { call } = fakeCore({
       "obs.getInputMuted": () => ({ muted }),
@@ -229,31 +229,55 @@ describe("assistant tools added in the gap fixes", () => {
     expect(await runUndo(mute.undo!, call)).toBe('"Mic" is unmuted again.');
     expect(muted).toBe(false);
     expect((await runTool("set_obs_muted", { input: "Mic", muted: false }, { call })).undo).toBeNull();
+  });
 
-    const pop = templateDocument("text-pop", { id: "a1", name: "Party follow", stage: { width: 1920, height: 1080 } });
-    const set = { id: "s1", name: "Party", look: null, members: { follow: "a1" }, createdAt: 1, updatedAt: 1 };
-    const using = rule({ id: "r2", kind: "custom", actions: { type: "action", action: "overlay.animation", params: { animation: "a1" } } });
-    let rules = [using];
-    const saved: unknown[] = [];
-    const sets = fakeCore({
-      "animationSets.get": () => set,
-      "animations.get": () => pop,
-      "rules.list": () => ({ rules: rules.map((r) => ({ rule: r })) }),
-      "animationSets.remove": () => {
-        rules = [{ ...using, actions: { type: "sequence", steps: [], stopOnError: false } }];
-        return { animations: [{ id: "a1" }] };
-      },
-      "animations.list": () => ({ animations: [] }),
-      "animations.save": (p) => saved.push(p.document),
-      "animationSets.restore": (p) => p.set,
-      "rules.putBack": (p) => (rules = (p.rules as { rule: Rule }[]).map((r) => r.rule)),
+  it("pick what an alert plays in one theme and move an animation to another folder, and undo only their own change", async () => {
+    const row = (key: string, variation: number | null, label: string) => ({
+      key,
+      alert: "raid",
+      variation,
+      label,
+      own: "marquee-raid",
+      name: "Marquee · Raid",
     });
-    const deleted = await runTool("delete_animation_set", { set: "s1", withAnimations: true }, { call: sets.call });
-    expect(deleted).toMatchObject({ title: 'Deleted the set "Party"', detail: "and its 1 animation", undo: { kind: "restore-animation-set" } });
-    expect(await runUndo(deleted.undo!, sets.call)).toBe('The set "Party" is back.');
-    expect(saved).toEqual([pop]);
-    expect(sets.calls.find(([m]) => m === "animationSets.restore")?.[1]).toEqual({ set });
-    expect(rules).toEqual([using]);
+    const rows = [row("raid", null, "Raid"), row("raid/4", 4, "Raid, 50 or more")];
+    let pick: string | null = null;
+    let folder = "base";
+    const { call, calls } = fakeCore({
+      "rules.get": () => ({ rule: rule({ id: "raid", name: "Raid alert", kind: "alert" }) }),
+      "overlayTheme.get": () => ({ theme: "marquee", tweaks: {}, picks: {} }),
+      "overlayThemes.list": () => ({ themes: [{ id: "t1", name: "Creeper Cosy" }] }),
+      "themeAlerts.list": () => ({ theme: "t1", alerts: rows.map((r) => ({ ...r, pick: r.variation ? pick : null })) }),
+      "themeAlerts.pick": (p) => {
+        pick = p.animation as string | null;
+        return { theme: "t1", alerts: rows.map((r) => ({ ...r, pick: r.variation ? pick : null })) };
+      },
+      "animations.get": () => templateDocument("text-pop", { id: "pop", name: "Pop", stage: { width: 1920, height: 1080 } }),
+      "animations.open": () => ({ document: templateDocument("text-pop", { id: "pop", name: "Pop", stage: { width: 1920, height: 1080 } }), updatedAt: 1 }),
+      "animations.list": () => ({ animations: [{ id: "pop", name: "Pop", folder }] }),
+      "animations.move": (p) => ({ id: "pop", folder: (folder = p.folder as string) }),
+    });
+    const used = await runTool("use_animation_for", { animation: "pop", rule: "raid", variation: 1, theme: "t1" }, { call });
+    expect(used).toMatchObject({
+      change: true,
+      undo: { kind: "restore-pick", theme: "t1", key: "raid/4", animation: null, made: "pop" },
+      open: "#overlay-themes/t1/alerts/raid/4",
+    });
+    expect(used.title).toContain("in Creeper Cosy");
+    pick = "other";
+    await expect(runUndo(used.undo!, call)).rejects.toThrow("changed since then");
+    pick = "pop";
+    await runUndo(used.undo!, call);
+    expect(pick).toBeNull();
+    await expect(runTool("use_animation_for", { animation: "pop", reward: { id: "rw1", title: "Hydrate" }, theme: "t1" }, { call })).rejects.toThrow(
+      "Only an alert",
+    );
+    await expect(runTool("use_animation_for", { animation: "pop", rule: "raid", theme: "gone" }, { call })).rejects.toThrow("There is no theme");
+
+    const moved = await runTool("move_animation", { id: "pop", folder: "t1" }, { call });
+    expect(moved.title).toBe('Moved "Pop" to "Creeper Cosy"');
+    expect(await runUndo(moved.undo!, call)).toBe('"Pop" is back where it was.');
+    expect(calls.at(-1)).toEqual(["animations.move", { id: "pop", folder: "base" }]);
   });
 
   it("pass on only chat a viewer could see, and only real events", async () => {

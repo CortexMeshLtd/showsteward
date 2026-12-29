@@ -130,6 +130,12 @@
   gap: var(--space-2);
 }
 
+.cmd-group-pick {
+  width: auto;
+  min-width: 200px;
+  max-width: 100%;
+}
+
 .cmd-use-group {
   gap: var(--space-2);
   min-height: var(--ctl);
@@ -140,16 +146,46 @@
  * UX-015 (docs/v2/audit/mockups/commands-list.html): the list and the Built in table fit their
  * panel at every size. Fixed columns, so one long name can't widen the table past the panel that
  * hides what spills; one line a cell, cut with "…" (whole in the cell's title); Test and Edit in
- * a column of their own, always whole. The list uses the page's width (only the list: the editors
- * keep 1,040 px, and Phase 2's page widths may replace this).
+ * a column of their own, always whole.
+ *
+ * Yours and Built in are each as wide as a page of two columns at most, one under the other, and side by side
+ * from 2,400 px of page (decision 98). Each fits its own room, so the folding below goes by the section's width.
  */
 .cmd-host:has(> .cmd-list-page),
 .cmd-page.cmd-list-page {
-  max-width: none;
+  max-width: var(--page-w-2);
 }
 
-.cmd-list-page {
+.cmd-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.cmd-pair > section {
   container: cmd-list / inline-size;
+  min-width: 0;
+}
+
+@container page (min-width: 2400px) {
+  .cmd-host:has(> .cmd-list-page),
+  .cmd-page.cmd-list-page {
+    max-width: var(--page-w-3);
+  }
+
+  .cmd-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.cmd-toolbar > h2 {
+  margin: 0;
+}
+
+.cmd-empty-acts {
+  justify-content: center;
+  gap: var(--space-2);
 }
 
 .cmd-list {
@@ -740,8 +776,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 380px;
   grid-template-areas:
-    "when side"
-    "steps side";
+    "steps side"
+    "when side";
   grid-template-rows: auto 1fr;
   gap: var(--space-4) var(--space-6);
   align-items: start;
@@ -750,6 +786,45 @@
 .cmd-when {
   grid-area: when;
   padding: var(--space-3) var(--space-4);
+}
+
+/* Folded, the card is the line that says what is set (decision 99): its name, what is set, and the arrow. */
+.cmd-when-head {
+  margin: 0;
+  font-size: inherit;
+}
+
+.cmd-when-fold {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  width: 100%;
+  min-height: var(--ctl);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--fw-strong);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cmd-when-fold > :first-child {
+  flex: none;
+}
+
+/* The whole sentence, over as many lines as it takes: cut short, it would hide something that is set. */
+.cmd-when-words {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-2);
+  font-weight: normal;
+  overflow-wrap: anywhere;
+}
+
+.cmd-when-body {
+  margin-top: var(--space-3);
 }
 
 .cmd-preview {
@@ -799,10 +874,6 @@
 
 .cmd-when-toggle {
   cursor: pointer;
-}
-
-.cmd-shared-link {
-  color: var(--info);
 }
 
 .cmd-when-more {
@@ -898,9 +969,9 @@
   .cmd-ed-grid {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
+      "steps"
       "when"
-      "side"
-      "steps";
+      "side";
     grid-template-rows: none;
   }
 
@@ -1013,7 +1084,7 @@
   }
 }
 
-@media (max-width: 560px) {
+@container page (max-width: 440px) {
   .cmd-g2 {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1022,6 +1093,25 @@
 /* Automation (S-16): two sections, Timers and Your rules (.sec, UX-099) */
 .cmd-rules {
   margin-top: var(--space-7);
+}
+
+/* Two wide tables: they stop stretching, and go side by side once there is room for both (decision 98). */
+.auto-cols {
+  max-width: var(--page-w-2);
+}
+
+@container page (min-width: 2400px) {
+  .auto-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-7);
+    align-items: start;
+    max-width: var(--page-w-3);
+  }
+
+  .auto-cols > .cmd-rules {
+    margin-top: 0;
+  }
 }
 
 .cmd-cell-row {

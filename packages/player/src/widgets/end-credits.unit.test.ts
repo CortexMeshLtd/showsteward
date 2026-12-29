@@ -65,7 +65,9 @@ describe("the End credits widget (O-26)", () => {
 
   it("with less movement, says each second how much of their time has gone, and gives every boxful long enough to read", () => {
     const h = harness();
-    (h.doc as unknown as { defaultView: unknown }).defaultView = { matchMedia: () => ({ matches: true }) };
+    (h.doc as unknown as { defaultView: unknown }).defaultView = {
+      getComputedStyle: () => ({ getPropertyValue: (name: string) => (name === "--ss-calm" ? "1" : "") }),
+    };
     h.place("c", "end-credits", { credits: END_CREDITS_SAMPLE, speed: 30 });
     const { "--length": length, "--share": share } = h.says("c").vars;
     expect([h.says("c").classes, share]).toEqual([["rolling", "still"], 0]);

@@ -352,7 +352,7 @@ export function SettingsCard({ service, state, actions, offline, noTest }: Omit<
   );
 }
 
-/** The streamer's currency: one setting, on S-06, on General (S-02) and beside DonorDrive's address (S-07, W-15). */
+/** The streamer's currency: one setting, on S-06 and beside DonorDrive's address (S-07, W-15). */
 export function CurrencySelect({
   currency,
   actions,

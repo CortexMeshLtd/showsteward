@@ -1,11 +1,11 @@
-/** Decision 90: the layout open in the editor, playing in OBS. What it goes by is told here of every change. */
+/** Decision 90: the layout open in the editor, playing in OBS. What it goes by is told here of every change. And its drawing in the editor itself (decision 93). */
 import { randomUUID } from "node:crypto";
 import { animationHasCard, type StreamEvent } from "@showsteward/protocol";
-import { alertAnimationEntry, type AlertCatalogue, type Alerts } from "../../alerts/index.js";
-import { createLayoutDemo, type LayoutDemoDeps } from "../../layout-demo/index.js";
+import type { AlertCatalogue, Alerts } from "../../alerts/index.js";
+import { createLayoutDemo, createLayoutDrawing, type LayoutDemoDeps, type LayoutDrawingDeps } from "../../layout-demo/index.js";
 import type { Obs } from "../../obs/index.js";
 import type { PretendObs } from "../../obs-actions/index.js";
-import { overlayLayoutArea, type createOverlay, type FindCard, type SceneLayouts } from "../../overlay/index.js";
+import { findAnimation, overlayLayoutArea, type createOverlay, type FindCard, type SceneLayouts } from "../../overlay/index.js";
 import { systemSchedule } from "../../ports/index.js";
 import type { Rehearsal } from "../../rehearsal/index.js";
 import { appArea } from "../areas.js";
@@ -27,10 +27,16 @@ export interface LayoutDemoNeeds {
   nowPlaying: LayoutDemoDeps["nowPlaying"];
   /** To one overlay page, by its name. */
   toPage: (event: StreamEvent, page: string) => unknown;
+  /** What the drawing needs of the theme and of what the overlay shows. */
+  drawing: Pick<LayoutDrawingDeps, "theme" | "ownThemes" | "mainIn" | "live" | "looks" | "alertLook">;
 }
 
 export function assembleLayoutDemo({ settings, clock, logger, cleanups }: Shared, needs: LayoutDemoNeeds) {
-  const { overlayLayout, sceneLayouts, obs, quiet, live, panic, rehearsal, alerts, catalogue, card, nowPlaying, toPage } = needs;
+  const { overlayLayout, sceneLayouts, obs, quiet, live, panic, rehearsal, alerts, catalogue, card, nowPlaying, toPage, drawing } = needs;
+  const hasCard = (animation: string): boolean => {
+    const entry = findAnimation(animation, catalogue)?.entry;
+    return entry !== undefined && animationHasCard(entry);
+  };
   const demo = createLayoutDemo({
     on: () => settings.get(appArea).layoutDemo,
     overlay: overlayLayout,
@@ -42,10 +48,7 @@ export function assembleLayoutDemo({ settings, clock, logger, cleanups }: Shared
     rehearsal: () => rehearsal.active(),
     alerts,
     card,
-    hasCard: (animation) => {
-      const entry = alertAnimationEntry(catalogue, animation);
-      return entry !== undefined && animationHasCard(entry);
-    },
+    hasCard,
     nowPlaying,
     publish: toPage,
     clock,
@@ -53,6 +56,7 @@ export function assembleLayoutDemo({ settings, clock, logger, cleanups }: Shared
     newId: randomUUID,
     logger,
   });
+  const draw = createLayoutDrawing({ ...drawing, overlay: overlayLayout, alerts, hasCard, nowPlaying, now: () => clock.now().getTime(), logger });
   return {
     fill: demo.fill,
     makeWay: demo.makeWay,
@@ -67,6 +71,7 @@ export function assembleLayoutDemo({ settings, clock, logger, cleanups }: Shared
         await settings.update(appArea, (app) => ({ ...app, layoutDemo: on }));
         return null;
       },
+      "layoutDemo.drawing": ({ layout, theme }: { layout: string; theme: string | null }) => draw(layout, theme),
     },
     topics: [partTopic("layoutDemo.state", demo)],
     start(): void {

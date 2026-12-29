@@ -426,6 +426,19 @@ describe("obs: changing the scene collection", () => {
     await module.switchScene({ sceneName: "BRB" });
   });
 
+  it("is over when a change starts and ends in one go", async () => {
+    const { boot, obs, time } = setup();
+    const { module } = await boot();
+    obs.startCollectionChange();
+    obs.endCollectionChange("Charity", [makeScene("Intro"), makeScene("BRB")]);
+    await time.settle();
+    expect(obs.changingCollection).toBe(false);
+    expect(module.state()).toMatchObject({ sceneCollection: "Charity", currentScene: { name: "Intro" } });
+    await module.switchScene({ sceneName: "BRB" });
+    await time.settle();
+    expect(module.state().currentScene).toMatchObject({ name: "BRB" });
+  });
+
   it("asks OBS again after a while when it never says the change has ended, and when it only says it is not ready", async () => {
     const { boot, obs, time } = setup();
     const { module } = await boot();

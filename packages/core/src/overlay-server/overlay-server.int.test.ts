@@ -7,10 +7,11 @@ import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { PROTOCOL_VERSION, type MixerPageLink, type StreamEvent } from "@showsteward/protocol";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { silentLogger } from "../ports/index.js";
+import { freePort, until } from "../ports/testing.js";
 import { createOverlayServer, createPageKey, PAGE_KEY_SECRET, musicFileStream, OverlayServerError, readPageBuild, type OverlayServer } from "./index.js";
 
 let dir: string;
@@ -400,9 +401,9 @@ describe("overlay server on a real socket", () => {
       const told = (await next) as { mixer: { url: string } };
       expect(told).toEqual({ kind: "state", state: { scene: "live" }, mixer: link });
       expect(music).toEqual([null, { url: link.url.replace("alerts", "music") }]);
-      await vi.waitFor(() => expect(heard).toHaveLength(2));
+      await until(() => expect(heard).toHaveLength(2));
       mixing.publishState("overlay", { scene: "live" });
-      await vi.waitFor(() => expect(heard).toHaveLength(3));
+      await until(() => expect(heard).toHaveLength(3));
       expect(heard.join()).not.toMatch(/mixer|sound\/in/);
       claims.terminate();
       const worker = await script("worker");
@@ -438,7 +439,7 @@ describe("overlay server on a real socket", () => {
       scope.onmessage?.({ data: { url: told.mixer.url } });
       const { ws, url } = await joined;
       expect([url, ws.protocol]).toEqual(["/sound/in/alerts", KEY]);
-      await vi.waitFor(() => expect(said.at(-1)).toBe("open"));
+      await until(() => expect(said.at(-1)).toBe("open"));
 
       const got = new Promise<Buffer>((resolve) => ws.once("message", (data: Buffer) => resolve(data)));
       const block = new Float32Array(960).fill(0.25).buffer;
@@ -446,10 +447,10 @@ describe("overlay server on a real socket", () => {
       expect(new Float32Array(new Uint8Array(await got).buffer)).toEqual(new Float32Array(960).fill(0.25));
       expect(said.at(-1)).toEqual({ free: block });
       ws.send(new Uint8Array(new Float32Array([1, 2]).buffer));
-      await vi.waitFor(() => expect(new Float32Array(said.at(-1) as ArrayBuffer)).toEqual(new Float32Array([1, 2])));
+      await until(() => expect(new Float32Array(said.at(-1) as ArrayBuffer)).toEqual(new Float32Array([1, 2])));
 
       ws.terminate();
-      await vi.waitFor(() => expect(said.at(-1)).toBe("closed"), { timeout: 10_000 });
+      await until(() => expect(said.at(-1)).toBe("closed"));
       // Said before the wait for the next try, which is all that is left to do.
       expect([...waits.values()].map((wait) => wait.ms)).toEqual([2_000]);
       const again = new Promise((resolve) => engine.once("connection", resolve));
@@ -492,7 +493,7 @@ describe("overlay server on a real socket", () => {
     try {
       const ours = await join([PAGE_KEY]);
       const pasted = await join([]);
-      await vi.waitFor(() =>
+      await until(() =>
         expect(old.pages().map((p) => [p.ready, p.keyed])).toEqual([
           [true, true],
           [true, false],
@@ -502,7 +503,7 @@ describe("overlay server on a real socket", () => {
       now += 61_000;
       expect(reasonOf(old)).toMatch(/^degraded: An overlay page has an old address/);
       pasted.terminate();
-      await vi.waitFor(() => expect(reasonOf(old)).toMatch(/^ok/));
+      await until(() => expect(reasonOf(old)).toMatch(/^ok/));
       const music = old.feedUrl().replace("/feed", "/music-feed");
       for (let i = 0; i < 4; i++) {
         expect(await refusal(new WebSocket(music, from))).toContain("404");
@@ -521,7 +522,7 @@ describe("overlay server on a real socket", () => {
     const deps = { secrets, registerSecret: (value: string) => void known.push(value), logger: silentLogger };
     const first = (await createPageKey(deps))(8317);
     expect(first).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    await vi.waitFor(async () => expect(await secrets.get(PAGE_KEY_SECRET)).toContain(first));
+    await until(async () => expect(await secrets.get(PAGE_KEY_SECRET)).toContain(first));
     const again = await createPageKey(deps);
     expect([again(8317), again(8317)]).toEqual([first, first]);
     const moved = again(8318);
@@ -543,7 +544,7 @@ describe("overlay server on a real socket", () => {
       expect(readPageBuild(pageDir)).toBeNull();
     } finally {
       await built.stop();
-      await rm(path.join(pageDir, "page-build.json"), { force: true });
+      await rm(path.join(pageDir, "page-build.json"));
     }
   });
 
@@ -588,13 +589,13 @@ describe("overlay server on a real socket", () => {
     const oversizedClosed = closeCode(oversized);
     oversized.send("x".repeat(20 * 1024));
     expect(await oversizedClosed).toBe(1009);
-    await vi.waitFor(() => expect(server.pages()).toHaveLength(0));
+    await until(() => expect(server.pages()).toHaveLength(0));
   });
 
   it("moves to the next port when the preferred one is taken, and says so", async () => {
     const blocker = createServer();
-    await new Promise<void>((resolve) => blocker.listen(0, "127.0.0.1", resolve));
-    const taken = (blocker.address() as { port: number }).port;
+    const taken = await freePort();
+    await new Promise<void>((resolve) => blocker.listen(taken, "127.0.0.1", resolve));
     try {
       const second = createOverlayServer({ mounts: [], port: taken, portAttempts: 5 });
       const address = await second.start();

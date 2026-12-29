@@ -9,7 +9,6 @@ import {
   foldedWait,
   alsoStarts,
   commandPrice,
-  copyName,
   countdown,
   filterLabel,
   formShaped,
@@ -29,8 +28,7 @@ import {
   placeholderChips,
   ranText,
   readNumber,
-  ruleActions,
-  ruleChecks,
+  sharedCooldownWords,
   ruleSummary,
   sameCommandForm,
   savedText,
@@ -83,7 +81,7 @@ describe("Commands list (S-12) wording", () => {
     // Below 1,100 px of page, who and the cooldown fold under "What it does" (UX-015).
     expect(foldedLine("Subs, VIPs", "2 min, 60 s each")).toBe("Subs, VIPs · 2 min, 60 s each");
     expect(foldedLine("Only you", "None")).toBe("Only you · no cooldown");
-    expect([foldedWait("2 min"), foldedWait("None")]).toEqual(["Waits 2 min", "No wait"]);
+    expect([foldedWait("2 min"), foldedWait("None")]).toEqual(["Cooldown 2 min", "No cooldown"]);
     expect(whoCanUse("moderators")).toEqual({ text: "mods", badge: true });
     expect(whoCanUse("subscribers").text).toBe("Subs, VIPs");
     // Decision record 63: the button and the roles picked beside it; with Everyone the roles add nothing.
@@ -142,11 +140,11 @@ describe("command editor (S-13)", () => {
   it("reads and writes the boxes as the streamer sees them", () => {
     expect(stripBang("  !discord ")).toBe("discord");
     expect([120, 30, 90, 100].map(minutesText)).toEqual(["2", "0.5", "1.5", "1.67"]);
+    const shared = (all: number, each: number) => sharedCooldownWords({ sharedCooldownSeconds: all, sharedUserCooldownSeconds: each });
+    expect([shared(0, 0), shared(5, 0), shared(0, 90), shared(5, 120)]).toEqual(["none", "5 s", "1.5 min each", "5 s, 2 min each"]);
     expect(readNumber(" 30 ", "a number of seconds")).toEqual({ ok: true, value: 30 });
     expect(readNumber("", "a number of seconds")).toEqual({ ok: false, error: "Enter a number of seconds." });
     expect(readNumber("ten", "a number of seconds")).toEqual({ ok: false, error: "Enter a number of seconds using digits only." });
-    expect(copyName("hype", new Set(["hype", "hype2"]))).toBe("hype3");
-    expect(copyName("hype2", new Set(["hype", "hype2"]))).toBe("hype3");
     expect(insertAt("Hi !", 3, 3, "{user}")).toEqual({ value: "Hi {user}!", caret: 9 });
     expect(insertAt("Hi ", null, null, "{user}")).toEqual({ value: "Hi {user}", caret: 9 });
     const at = new Date(2026, 11, 17, 20, 43).getTime();
@@ -172,23 +170,6 @@ describe("command editor (S-13)", () => {
       "{commands}",
       "{1}",
     ]);
-    expect(
-      ruleChecks(
-        { permission: "vips", liveOnly: true, cooldownSeconds: 30, userCooldownSeconds: 120 },
-        { sharedCooldownSeconds: 5, sharedUserCooldownSeconds: 0 },
-      ),
-    ).toEqual([
-      { title: "Stream is live", detail: null },
-      { title: "Who can use it", detail: "VIPs" },
-      { title: "Cooldown has passed", detail: "30 s everyone · 2 min each" },
-      { title: "Cooldown every command shares", detail: "5 s everyone" },
-    ]);
-    expect(ruleChecks({ permission: "everyone", cooldownSeconds: 0, userCooldownSeconds: 0 })).toEqual([]);
-    expect(ruleActions("Marquee · Cheer", "{user} started the hype.")).toEqual([
-      { title: 'Play "Marquee · Cheer"', detail: "Full-screen effects lane" },
-      { title: "Reply in chat", detail: "{user} started the hype." },
-    ]);
-    expect(ruleActions(null, " ")).toEqual([]);
   });
 
   it("puts each Core message by the field it is about, in the Core's own words", () => {
@@ -199,6 +180,7 @@ describe("command editor (S-13)", () => {
     expect(commandErrorField("The reply uses {game}, which ShowSteward cannot fill in here.")).toBe("reply");
     expect(commandErrorField("The cooldown for each viewer must be a whole number from 0 to 86400.")).toBe("userCooldown");
     expect(commandErrorField("The cooldown must be a whole number from 0 to 86400.")).toBe("cooldown");
+    expect(commandErrorField("Costs points: that currency has been deleted. Choose another.")).toBe("price");
     expect(commandErrorField("ShowSteward keeps at most 200 commands.")).toBeNull();
     expect(failureText(bridgeError("bad_request", "The reply cannot be empty."), "save")).toBe("The reply cannot be empty.");
     expect(failureText(bridgeError("internal", 'The Core could not complete "commands.save".'), "save")).toMatch(/^Nothing was saved because/);

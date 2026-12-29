@@ -1,5 +1,5 @@
 /**
- * The dashboard's Activity panel (mock-ups D-19 to D-22, D-25, D-28; D-02 for the portrait look).
+ * The dashboard's Activity panel (mock-ups D-19 to D-22, D-25, D-28).
  *
  * - Head: "Activity", the tabs All, Alerts, Mod and System (D-19), Run (D-22 "Run now": a command,
  *   rule or timer played by hand, a wheel's spin, and "Start a Coins raffle" while the raffle is on,
@@ -20,9 +20,6 @@
  *   modview-dash/mod-lines.tsx, with their Undo and Open; a raid suggestion's Open opens the chat panel's Raid drawer, or
  *   one of this panel's own when no chat panel is drawn.
  *
- * `compact` is D-02's portrait look: the head has only Test, and the feed follows; the Alerts strip
- * comes back while alerts are held, so they can be let go from here.
- *
  * Mount it with the window's connection and test mode, as the top bar has them:
  *   <ActivityPanel connection={connection} testMode={testMode} />
  */
@@ -38,7 +35,6 @@ import { PanelHead, type HeadAction } from "../dashboard/panel-frame.js";
 import { offerFor } from "../raid-welcome/raid-welcome-format.js";
 import { RaidWelcomePanel, WelcomeButton } from "../raid-welcome/raid-welcome-activity.js";
 import { timeOfDay, timeStyle, type TimeStyle } from "../clock.js";
-import { folderHref } from "../music/music-format.js";
 import { ReadAloudStrip } from "../read-aloud/read-aloud-activity.js";
 import { openPersonCard, RegularDrawer } from "../regulars/person-card.js";
 import { ModActivityLine } from "../modview-dash/mod-lines.js";
@@ -77,8 +73,6 @@ export interface ActivityPanelProps {
   connection: ConnectionState | null;
   /** Test mode as the Core has it (useTestMode), for the Test button's look. */
   testMode: boolean;
-  /** D-02's portrait look. */
-  compact?: boolean;
 }
 
 /** The Core's Activity list, kept in step with `activity.log`. Null until it has arrived. */
@@ -89,7 +83,7 @@ function useActivityList(): ActivityEntry[] | null {
   return entries;
 }
 
-export function ActivityPanel({ connection, testMode, compact = false }: ActivityPanelProps): ReactElement {
+export function ActivityPanel({ connection, testMode }: ActivityPanelProps): ReactElement {
   const queue = useAlertQueue(connection);
   const entries = useActivityList();
   const [tab, setTab] = useState<ActivityTab>("all");
@@ -98,7 +92,7 @@ export function ActivityPanel({ connection, testMode, compact = false }: Activit
   const known = useRef<Map<string, ChatCaught>>(new Map());
   const caught = useMemo(() => (known.current = caughtById(filters?.caught.newest ?? [], known.current)), [filters]);
   const sites = filters?.settings.links.sites ?? [];
-  const shown = filterActivity(entries ?? [], compact ? "all" : tab);
+  const shown = filterActivity(entries ?? [], tab);
   // D-28: the catch-ups whose folded alerts are shown.
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const unfold = (key: string, open: boolean): void => setUnfolded((keys) => new Set(open ? [...keys, key] : [...keys].filter((k) => k !== key)));
@@ -117,7 +111,6 @@ export function ActivityPanel({ connection, testMode, compact = false }: Activit
     if (!openRaidBox(ask)) setRaidAsk(ask);
   }, []);
   const auth = useTopic("twitch.auth");
-  const showStrip = !compact || queue.look.held;
   // D-46: a raid still offered has Welcome them on its line.
   const raids = useTopic("raidWelcome.state");
   const source = useRunNowSource(connection);
@@ -125,33 +118,29 @@ export function ActivityPanel({ connection, testMode, compact = false }: Activit
 
   // UX-009: Run gives way first (its icon, then the More menu), then Test; the tabs stay longest.
   const actions: HeadAction[] = [
-    ...(compact
-      ? []
-      : [
-          {
-            key: "tabs",
-            priority: 30,
-            shortens: true,
-            render: (short: boolean) => (
-              <Segmented
-                label="Show"
-                className={short ? "activity-tabs short" : "activity-tabs"}
-                options={ACTIVITY_TABS.map((t) => ({ label: t.label }))}
-                value={ACTIVITY_TABS.findIndex((t) => t.id === tab)}
-                onChange={(i) => setTab(ACTIVITY_TABS[i]?.id ?? "all")}
-              />
-            ),
-            menu: (): MenuItem[] =>
-              ACTIVITY_TABS.map((t, i) => ({ label: t.label, checked: t.id === tab, ...(i === 0 ? { group: "Show" } : {}), onSelect: () => setTab(t.id) })),
-          },
-          {
-            key: "run",
-            priority: 10,
-            shortens: true,
-            render: (short: boolean) => <RunNowMenu source={source} short={short} />,
-            menu: (): MenuItem[] => [runNowMenuItem(source)],
-          },
-        ]),
+    {
+      key: "tabs",
+      priority: 30,
+      shortens: true,
+      render: (short: boolean) => (
+        <Segmented
+          label="Show"
+          className={short ? "activity-tabs short" : "activity-tabs"}
+          options={ACTIVITY_TABS.map((t) => ({ label: t.label }))}
+          value={ACTIVITY_TABS.findIndex((t) => t.id === tab)}
+          onChange={(i) => setTab(ACTIVITY_TABS[i]?.id ?? "all")}
+        />
+      ),
+      menu: (): MenuItem[] =>
+        ACTIVITY_TABS.map((t, i) => ({ label: t.label, checked: t.id === tab, ...(i === 0 ? { group: "Show" } : {}), onSelect: () => setTab(t.id) })),
+    },
+    {
+      key: "run",
+      priority: 10,
+      shortens: true,
+      render: (short: boolean) => <RunNowMenu source={source} short={short} />,
+      menu: (): MenuItem[] => [runNowMenuItem(source)],
+    },
     {
       key: "test",
       priority: 20,
@@ -162,19 +151,17 @@ export function ActivityPanel({ connection, testMode, compact = false }: Activit
   ];
 
   return (
-    <section className={compact ? "panel activity-panel compact live-data" : "panel activity-panel live-data"} aria-labelledby="activity-title">
+    <section className="panel activity-panel live-data" aria-labelledby="activity-title">
       <PanelHead titleId="activity-title" title="Activity" actions={actions} measure={testMode ? "test-on" : ""} />
-      {showStrip && (
-        <div className="activity-strip">
-          <AlertQueueStrip model={queue}>
-            <ReadAloudStrip connected={queue.connected} skipped={false} />
-          </AlertQueueStrip>
-        </div>
-      )}
+      <div className="activity-strip">
+        <AlertQueueStrip model={queue}>
+          <ReadAloudStrip connected={queue.connected} skipped={false} />
+        </AlertQueueStrip>
+      </div>
       <RaidWelcomePanel offline={!queue.connected} />
       <div className="panel-body flush activity-feed">
         {entries === null ? null : shown.length === 0 ? (
-          <p className="activity-empty small muted">{emptyText(compact ? "all" : tab, entries.length > 0)}</p>
+          <p className="activity-empty small muted">{emptyText(tab, entries.length > 0)}</p>
         ) : (
           <ul className="activity-list" aria-label="Activity">
             {feedRows(shown, plays, unfolded).map(({ entry, fold }) => {
@@ -236,8 +223,8 @@ function studioPage(entry: ActivityEntry): string | null {
     case "plex":
       return "#music/plex";
     case "music-folder":
-      // The folder's own page; one listed without its folder opens the list of folders.
-      return entry.source ? folderHref(entry.source) : "#music/folders";
+      // Where folders are looked after: what is wrong with it, scanning it again, or taking it out.
+      return "#music/sources";
     default:
       return null;
   }
@@ -333,33 +320,37 @@ const ActivityLine = memo(function ActivityLine({
         {caught && <CaughtInActivity caught={caught} allowed={allowed} offline={offline} />}
       </div>
       {look.chip && <span className={look.chip.tone ? `chip ${look.chip.tone}` : "chip"}>{look.chip.text}</span>}
-      {/* Only the Core offers: never for a Test-menu raid, and for a rehearsal's, so it can be practised (RAID4-5). */}
-      {welcome && <WelcomeButton offer={welcome} offline={offline} />}
-      {offer && (
-        <Button
-          label={offer}
-          asWritten
-          variant="ghost"
-          size="sm"
-          busy={busy}
-          disabled={offline && !OPENS_STUDIO.has(entry.offer)}
-          onClick={press}
-          {...(entry.offer === "open-card" && entry.person ? { "aria-label": `Open ${entry.person.name || entry.person.login}'s card` } : {})}
-        />
-      )}
-      {look.replay && (
-        <Button
-          label="Replay"
-          size="sm"
-          variant="ghost"
-          aria-label={`Replay ${text}`}
-          disabled={offline}
-          busy={replaying.has(`replay:${look.replay.jobId}`)}
-          onClick={() => {
-            const replay = look.replay;
-            if (replay) onReplay(replay.jobId, replay.label);
-          }}
-        />
+      {(welcome || offer || look.replay) && (
+        <span className="ev-acts">
+          {/* Only the Core offers: never for a Test-menu raid, and for a rehearsal's, so it can be practised (RAID4-5). */}
+          {welcome && <WelcomeButton offer={welcome} offline={offline} />}
+          {offer && (
+            <Button
+              label={offer}
+              asWritten
+              variant="ghost"
+              size="sm"
+              busy={busy}
+              disabled={offline && !OPENS_STUDIO.has(entry.offer)}
+              onClick={press}
+              {...(entry.offer === "open-card" && entry.person ? { "aria-label": `Open ${entry.person.name || entry.person.login}'s card` } : {})}
+            />
+          )}
+          {look.replay && (
+            <Button
+              label="Replay"
+              size="sm"
+              variant="ghost"
+              aria-label={`Replay ${text}`}
+              disabled={offline}
+              busy={replaying.has(`replay:${look.replay.jobId}`)}
+              onClick={() => {
+                const replay = look.replay;
+                if (replay) onReplay(replay.jobId, replay.label);
+              }}
+            />
+          )}
+        </span>
       )}
     </li>
   );

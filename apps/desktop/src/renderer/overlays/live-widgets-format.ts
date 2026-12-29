@@ -1,29 +1,25 @@
 /**
  * Words and samples for the Poll, Prediction and Hype train bar widget pages (S-O17, S-O18;
- * decision record 40), shown by widgets-view.tsx for those widgets. Pure, so it is tested alone.
+ * decision record 40), shown by widget-settings.tsx for those widgets. Pure, so it is tested alone.
  *
  * The previews draw the mock-ups' samples ("Where do we build next?", "Do we beat the wither first
  * try?", a level 3 train) in the widget's live prop, as the Core would fill it in on stream.
  */
-import {
-  ALERT_SETS,
-  type AlertsList,
-  type HypeTrainOnStream,
-  type PlayerState,
-  type PlayerTheme,
-  type PlayerWidget,
-  type PollOnStream,
-  type PredictionOnStream,
-  type TwitchAuthState,
+import type {
+  AlertsList,
+  HypeTrainOnStream,
+  PlayerState,
+  PlayerTheme,
+  PlayerWidget,
+  PollOnStream,
+  PredictionOnStream,
+  TwitchAuthState,
 } from "@showsteward/protocol";
 
 export const LIVE_WIDGET_TYPES = ["poll", "prediction", "hype-train"] as const;
 export type LiveWidgetType = (typeof LIVE_WIDGET_TYPES)[number];
 
 export const isLiveWidget = (type: string): type is LiveWidgetType => (LIVE_WIDGET_TYPES as readonly string[]).includes(type);
-
-/** The prop the Core fills in on stream for each. */
-export const LIVE_PROP: Readonly<Record<LiveWidgetType, "poll" | "prediction" | "train">> = { poll: "poll", prediction: "prediction", "hype-train": "train" };
 
 // ---------------------------------------------------------------- samples (O-17 to O-19)
 
@@ -132,20 +128,10 @@ export function liveWidgetNeeds(type: LiveWidgetType, auth: TwitchAuthState | nu
   return { permission, affiliate };
 }
 
-/** S-O18's "Start and end alerts" line: "Both on · Marquee · Hype Train · Whistle". `ownSets` gives the streamer's own sets their names. */
-export function hypeAlertSummary(list: AlertsList | null, ownSets: readonly { id: string; name: string }[] = []): string {
+/** S-O18's "Start and end alerts" line: "Both on · Whistle". What they look like is the theme's (decision 92). */
+export function hypeAlertSummary(list: AlertsList | null): string {
   if (!list) return "Not known yet";
   const row = list.alerts.find((a) => a.type === "hype-train");
   if (!row) return "No Hype Train alert. Add it in Alerts.";
-  const parts = [row.enabled ? "Both on" : "Off"];
-  const set = ALERT_SETS.find((s) => s.id === list.set)?.name ?? ownSets.find((s) => s.id === list.set)?.name ?? null;
-  if (set) parts.push(set);
-  // A set's animations are named "Marquee · Hype Train"; the set is already said.
-  const name = row.animation?.name ?? "No animation";
-  parts.push(set && name.startsWith(`${set} · `) ? name.slice(set.length + 3) : name);
-  parts.push(row.sound?.name ?? "No sound");
-  return parts.join(" · ");
+  return `${row.enabled ? "Both on" : "Off"} · ${row.sound?.name ?? "No sound"}`;
 }
-
-/** The text size as the slider shows it: "100%". */
-export const percent = (n: number): string => `${n}%`;

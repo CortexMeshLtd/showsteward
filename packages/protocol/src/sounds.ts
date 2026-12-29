@@ -90,7 +90,6 @@ const soundPriceShape = z.strictObject({
   amount: whole(1, SOUNDS_LIMITS.price, "The price"),
   currency: currencyIdSchema,
 });
-export type SoundPrice = z.output<typeof soundPriceShape>;
 
 /** S-57 "A channel point reward for it". `id`: the reward ShowSteward made on Twitch; null until Done sends it. */
 const soundRewardShape = z.strictObject({
@@ -99,7 +98,6 @@ const soundRewardShape = z.strictObject({
   title: z.string().max(SOUNDS_LIMITS.rewardTitle, `A reward's name can be up to ${SOUNDS_LIMITS.rewardTitle} characters.`),
   cost: whole(1, SOUNDS_LIMITS.rewardCost, "The cost"),
 });
-export type SoundReward = z.output<typeof soundRewardShape>;
 
 /** Where a sound came from, for the line under its name: its file, "Starter sound", or "was !rimshot". */
 const soundOriginShape = z.discriminatedUnion("kind", [
@@ -107,7 +105,6 @@ const soundOriginShape = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("starter"), name: soundNameSchema }),
   z.strictObject({ kind: z.literal("command"), word: z.string().regex(/^[a-z0-9_]{1,50}$/) }),
 ]);
-export type SoundOrigin = z.output<typeof soundOriginShape>;
 
 const soundShape = z.strictObject({
   id: soundIdSchema,
@@ -127,7 +124,7 @@ const soundShape = z.strictObject({
   /** "The part that plays": from and to, ms into the file. */
   startMs: z.number().int().min(0),
   endMs: z.number().int().min(1),
-  /** Its own volume, then the dashboard's Alert sounds volume. */
+  /** Its own volume, then the Mixer's Alert sounds volume. */
   volumePercent: whole(0, 100, "The volume"),
   /** Wait between plays, for everyone. */
   waitSeconds: whole(0, SOUNDS_LIMITS.waitSeconds, "The wait"),

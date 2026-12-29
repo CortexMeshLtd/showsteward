@@ -20,7 +20,8 @@ function setup(props: Record<string, unknown> = {}) {
       now = said;
       message = lists?.().message ?? [];
     },
-    slot: () => undefined,
+    vars: () => undefined,
+    place: () => undefined,
     play: () => undefined,
     remove: () => undefined,
   });

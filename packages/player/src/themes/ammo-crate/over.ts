@@ -6,7 +6,7 @@ import { BELT, box, PLATE, STRIPES, WORDS } from "./parts.js";
 export const SOUNDS: ThemeHtml = {
   html: html`<div class="card">
   <div class="picture">
-    <slot name="video"></slot>
+    {video}
     <div class="still st">{still}</div>
     <div class="bar"></div>
   </div>
@@ -72,7 +72,7 @@ body {
   border: 4px solid var(--tab);
 }
 
-::slotted(*) {
+.ss-video {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -80,7 +80,7 @@ body {
   object-fit: contain;
 }
 
-.fill ::slotted(*) {
+.fill .ss-video {
   object-fit: cover;
 }
 
@@ -209,7 +209,7 @@ body {
 
 export const REPLAY: ThemeHtml = {
   html: html`<div class="clip">
-  <slot name="video"></slot>
+  {video}
   <div class="frame"></div>
   <div class="belt"><div class="fill"></div></div>
 </div>
@@ -218,12 +218,12 @@ export const REPLAY: ThemeHtml = {
   css: css`${box("left", "flex-start")}${PLATE}${WORDS}${BELT}
 .clip,
 .edge,
-::slotted(*) {
+.ss-video {
   position: absolute;
   inset: 0;
 }
 
-::slotted(*) {
+.ss-video {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -311,7 +311,7 @@ body {
 }
 
 .fill {
-  clip-path: inset(0 calc(100% - var(--share) * 100%) 0 0);
+  --percent: calc(var(--share) * 100);
   transition: none;
 }
 

@@ -50,7 +50,7 @@ export function SetupProblem({ step, title, heading, text, details, retrying, on
       </div>
       <p className="small muted">
         Nothing you have already set up is lost. A skipped step can be finished later from{" "}
-        {step === "family" ? "Studio → Stream → Chat filters" : "Studio → Connections"}.
+        {step === "family" ? "Studio → Chat filters" : "Studio → Connections"}.
       </p>
       <p className="small">
         {details && details.length > 0 && (

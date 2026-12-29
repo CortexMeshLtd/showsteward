@@ -1,16 +1,11 @@
 /**
- * The library's moving pictures (S-A01): each card's thumbnail and the preview drawer's stage, both
- * drawn by the real animation player (library-player.ts, loaded on demand). A thumbnail shows one
- * still moment and plays while the pointer is over its card; the drawer plays, pauses and shows how
- * far it has got.
+ * An animation's document, and the pictures of one that isn't in the library: a package that is looked at before it is added
+ * (S-A14). Both by the real animation player (library-player.ts, loaded on demand).
  */
-import { useEffect, useRef, useState, type CSSProperties, type ReactElement, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
 import type { AnimationDocument, AnimationEntry } from "@showsteward/protocol";
-import { Icon } from "@showsteward/ui";
 import type { ShowStewardBridge } from "../../bridge/api.js";
-import { useBridge } from "../bridge.js";
 import { lessMotion } from "../less-motion.js";
-import { progressText } from "./animations-format.js";
 import type * as LibraryPlayer from "./library-player.js";
 import type { LibraryRun } from "./library-player.js";
 
@@ -21,7 +16,7 @@ export const loadLibraryPlayer = (): Promise<PlayerModule> => (loading ??= impor
 /** What a preview says when an animation's document cannot be had (alerts, commands and the library). */
 export const CANNOT_LOAD_NOTE = "This animation could not be loaded. It may have been deleted, or its file is damaged.";
 
-/** The streamer's own documents, by id, each as it was at one change time, so a card and its preview fetch one once. */
+/** The streamer's own documents, by id, each as it was at one change time, so a page and its preview fetch one once. */
 const ownDocuments = new Map<string, { readonly updatedAt: AnimationEntry["updatedAt"]; readonly doc: Promise<AnimationDocument | null> }>();
 
 /**
@@ -47,28 +42,11 @@ export function fetchDocument(bridge: ShowStewardBridge, entry: Pick<AnimationEn
 
 /**
  * An animation's document when only its id is known (an alert, a variation or a command names just
- * the id): a built-in's, else one of the streamer's own (Mine, or one of their alert sets), fetched
+ * the id): a built-in's, else one of the streamer's own, fetched
  * afresh so a change made in the Studio shows. Null when it cannot be had: deleted, or its file is damaged.
  */
 export async function fetchDocumentById(bridge: ShowStewardBridge, id: string): Promise<AnimationDocument | null> {
   return (await fetchDocument(bridge, { id, builtIn: true, updatedAt: null })) ?? fetchDocument(bridge, { id, builtIn: false, updatedAt: null });
-}
-
-/** undefined while it loads; null when it cannot be had. */
-export function useDocument(entry: AnimationEntry | null): AnimationDocument | null | undefined {
-  const bridge = useBridge();
-  const [doc, setDoc] = useState<{ for: AnimationEntry | null; doc: AnimationDocument | null } | null>(null);
-  useEffect(() => {
-    if (!entry) return;
-    let current = true;
-    void fetchDocument(bridge, entry).then((d) => {
-      if (current) setDoc({ for: entry, doc: d });
-    });
-    return () => {
-      current = false;
-    };
-  }, [bridge, entry]);
-  return doc && doc.for === entry ? doc.doc : undefined;
 }
 
 /** How far outside the view a card's picture is made ready, so it is there when it is scrolled to. */
@@ -135,24 +113,16 @@ export function useSeen(box: RefObject<HTMLElement | null>): boolean {
   return seen;
 }
 
-/** Runs the player in `box` for `doc` while both are there; returns the run once it has started. */
-function useRun(
-  box: RefObject<HTMLDivElement | null>,
-  doc: AnimationDocument | null | undefined,
-  variables: Readonly<Record<string, string>>,
-  onEnd?: () => void,
-): LibraryRun | null {
+/** One moment of it, and all of it while `active`, unless less movement is asked for. */
+export function LibraryThumb({ doc, active, length, label }: { doc: AnimationDocument; active: boolean; length: string; label: string }): ReactElement {
+  const box = useRef<HTMLDivElement>(null);
   const [run, setRun] = useState<LibraryRun | null>(null);
-  const ended = useRef(onEnd);
-  ended.current = onEnd;
   useEffect(() => {
-    const container = box.current;
-    if (!container || !doc) return;
     let current = true;
     let started: LibraryRun | null = null;
     void loadLibraryPlayer().then((m) => {
       if (!current) return;
-      started = m.startLibraryRun(container, doc, variables, () => ended.current?.());
+      started = m.startLibraryRun(box.current!, doc);
       setRun(started);
     });
     return () => {
@@ -160,99 +130,15 @@ function useRun(
       started?.stop();
       setRun(null);
     };
-  }, [box, doc, variables]);
-  return run;
-}
-
-const NO_VARIABLES: Readonly<Record<string, string>> = {};
-
-export interface LibraryThumbProps {
-  doc: AnimationDocument | null | undefined;
-  /** The card is pointed at: play, unless motion is reduced (Preview plays it when asked); otherwise rest on the still moment. */
-  active: boolean;
-  /** The thumbnail's colouring (S-A01 `.th-mq` for the Marquee set). */
-  look?: string;
-  /** Text over the thumbnail, bottom right (S-A01 `.len`). */
-  length?: string;
-  label: string;
-}
-
-export function LibraryThumb({ doc, active, look, length, label }: LibraryThumbProps): ReactElement {
-  const box = useRef<HTMLDivElement>(null);
-  const run = useRun(box, doc, NO_VARIABLES);
+  }, [doc]);
   useEffect(() => {
-    if (!run) return;
-    if (active && !lessMotion()) run.play();
-    else run.rest();
+    if (active && !lessMotion()) run?.play();
+    else run?.rest();
   }, [run, active]);
   return (
-    <div className={["thumb", "lib-thumb", look].filter(Boolean).join(" ")} role="img" aria-label={label}>
+    <div className="thumb lib-thumb" role="img" aria-label={label}>
       <div ref={box} className="lib-thumb-box" />
-      {doc === null && <span className="lib-thumb-note">No preview</span>}
-      {length && <span className="len">{length}</span>}
+      <span className="len">{length}</span>
     </div>
-  );
-}
-
-export interface PreviewPlayerProps {
-  doc: AnimationDocument | null | undefined;
-  variables: Readonly<Record<string, string>>;
-  durationMs: number;
-  label: string;
-  /** The theme the stage's game picture is shown with (S-A01 `.t-marquee`). */
-  stageClass?: string;
-}
-
-/** S-A01's preview: the animation over a sample game, playing from the start, with pause and progress. */
-export function PreviewPlayer({ doc, variables, durationMs, label, stageClass }: PreviewPlayerProps): ReactElement {
-  const box = useRef<HTMLDivElement>(null);
-  const [playing, setPlaying] = useState(false);
-  const [time, setTime] = useState(0);
-  const run = useRun(box, doc, variables, () => setPlaying(false));
-
-  useEffect(() => {
-    if (!run) return;
-    run.play();
-    setPlaying(true);
-  }, [run]);
-
-  useEffect(() => {
-    if (!run) return;
-    let id = requestAnimationFrame(function tick() {
-      setTime(run.time());
-      id = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(id);
-  }, [run]);
-
-  const toggle = (): void => {
-    if (!run) return;
-    run.toggle();
-    setPlaying(run.playing());
-  };
-  const shown = Math.min(time, durationMs);
-  return (
-    <>
-      <div className={["stage", "game", "lib-stage", stageClass].filter(Boolean).join(" ")} role="img" aria-label={label}>
-        <div ref={box} className="lib-thumb-box" />
-        {doc === null && <p className="alerts-stage-note">{CANNOT_LOAD_NOTE}</p>}
-      </div>
-      <div className="row">
-        <button type="button" className="btn icon" aria-label={playing ? "Pause" : "Play"} onClick={toggle} disabled={!run}>
-          <Icon name={playing ? "pause" : "play"} />
-        </button>
-        <div
-          className="progress grow"
-          role="progressbar"
-          aria-label="How far it has played"
-          aria-valuemin={0}
-          aria-valuemax={durationMs}
-          aria-valuenow={Math.round(shown)}
-        >
-          <i style={{ "--v": `${durationMs > 0 ? (shown / durationMs) * 100 : 0}%` } as CSSProperties} />
-        </div>
-        <span className="num small muted">{progressText(shown, durationMs)}</span>
-      </div>
-    </>
   );
 }

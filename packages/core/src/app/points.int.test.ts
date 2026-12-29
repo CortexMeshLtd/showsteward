@@ -8,20 +8,26 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appContract, GAMES_STARTING_SETTINGS, type PointsState } from "@showsteward/protocol";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { createIpcClient } from "../ipc/index.js";
 import { systemClock, systemSchedule } from "../ports/index.js";
+import { patient, pretendTime, type PretendTime } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createFakeEventSub, createFakeStreamStats, createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
 import { createCore } from "./core.js";
 
 const cleanup: (() => unknown)[] = [];
+/** The whole Core goes by this, and the stand-ins too: the system's own clock and timers are pretend ones here. */
+let time: PretendTime;
+beforeEach(() => {
+  time = pretendTime();
+});
 afterEach(async () => {
+  time.restore();
   for (const undo of cleanup.splice(0).reverse()) await undo();
 });
 
 const CHANNEL = { broadcaster_user_id: "1001", broadcaster_user_login: "comedymonkey", broadcaster_user_name: "ComedyMonkey" };
-const WAIT = { timeout: 15_000, interval: 50 };
 
 it("earning while live, !points in chat, a change by hand, Reset everyone and Undo, a game and a price, kept over a restart", async () => {
   const dir = await mkdtemp(join(tmpdir(), "showsteward-core-points-"));
@@ -51,11 +57,11 @@ it("earning while live, !points in chat, a change by hand, Reset everyone and Un
       connectWebSocket: events.connect,
       overlayPort: 0,
     });
-    expect(await core.start()).toBe("started");
-    const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+    expect(await time.during(core.start())).toBe("started");
+    const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
     const close = async (): Promise<void> => {
       client.close();
-      await core.stop();
+      await time.during(core.stop());
     };
     return { client, close };
   };
@@ -70,12 +76,8 @@ it("earning while live, !points in chat, a change by hand, Reset everyone and Un
 
   const { userCode } = await client.request("twitch.signIn", { slot: "broadcaster", features: ["chat-read", "chat-send", "raids", "stream-info"] });
   twitch.approve(userCode, { id: "1001", login: "comedymonkey", displayName: "ComedyMonkey" });
-  await vi.waitFor(
-    () => expect(events.subscriptions().map((s) => s.type)).toEqual(expect.arrayContaining(["stream.online", "channel.chat.message", "channel.raid"])),
-    {
-      timeout: 20_000,
-      interval: 50,
-    },
+  await time.sees(() =>
+    expect(events.subscriptions().map((s) => s.type)).toEqual(expect.arrayContaining(["stream.online", "channel.chat.message", "channel.raid"])),
   );
   let n = 0;
   const say = (id: string, login: string, text: string, badges: string[] = []) =>
@@ -98,19 +100,19 @@ it("earning while live, !points in chat, a change by hand, Reset everyone and Un
 
   // Off air nothing is earned.
   say("42", "mossy_owl", "hello");
-  await new Promise((r) => setTimeout(r, 500));
+  await time.advance(5 * 60_000);
   expect(await balance("mossy_owl")).toBeUndefined();
 
   // Live.
   const startedAt = new Date(Date.now() - 60_000).toISOString();
   stats.state.stream = { viewers: 12, startedAt };
   events.notify("stream.online", { ...CHANNEL, type: "live", started_at: startedAt });
-  await vi.waitFor(async () => expect((await client.request("points.get", {})).live).toBe(true), WAIT);
+  await time.sees(async () => expect((await client.request("points.get", {})).live).toBe(true));
   const heard: PointsState[] = [];
   client.subscribe("points.state", (state) => void heard.push(state));
 
   say("42", "mossy_owl", "hello again");
-  await vi.waitFor(async () => expect(await balance("mossy_owl")).toBe(2), WAIT);
+  await time.sees(async () => expect(await balance("mossy_owl")).toBe(2));
   events.notify("channel.raid", {
     from_broadcaster_user_id: "2002",
     from_broadcaster_user_login: "kettle_kat",
@@ -120,12 +122,12 @@ it("earning while live, !points in chat, a change by hand, Reset everyone and Un
     to_broadcaster_user_name: "ComedyMonkey",
     viewers: 42,
   });
-  await vi.waitFor(async () => expect(await balance("kettle_kat")).toBe(100), WAIT);
-  await vi.waitFor(() => expect(heard.at(-1)?.totals.coins).toEqual({ viewers: 2, points: 102 }), WAIT);
+  await time.sees(async () => expect(await balance("kettle_kat")).toBe(100));
+  await time.sees(() => expect(heard.at(-1)?.totals.coins).toEqual({ viewers: 2, points: 102 }));
 
   // !points, answered from the streamer's account.
   say("42", "mossy_owl", "!points");
-  await vi.waitFor(() => expect(posted).toContain("mossy_owl has 2 Coins, 2nd of 2."), WAIT);
+  await time.sees(() => expect(posted).toContain("mossy_owl has 2 Coins, 2nd of 2."));
 
   // A change by hand (D-09 Add), in Activity as yours.
   const added = await client.request("points.change", { currency: "coins", who: { id: "42", login: "mossy_owl", name: "mossy_owl" }, how: "add", amount: 500 });
@@ -139,7 +141,7 @@ it("earning while live, !points in chat, a change by hand, Reset everyone and Un
     true,
   );
   say("42", "mossy_owl", "!slots 5");
-  await vi.waitFor(() => expect(posted).toContain("mossy_owl, bets are from 10 to 1,000 Coins."), WAIT);
+  await time.sees(() => expect(posted).toContain("mossy_owl, bets are from 10 to 1,000 Coins."));
 
   // A command with a price: Kettle_Kat hasn't enough (100 for the raid, 2 for chatting), so it says so and doesn't reply.
   const saved = await client.request("commands.save", {
@@ -153,9 +155,9 @@ it("earning while live, !points in chat, a change by hand, Reset everyone and Un
   });
   expect(saved.price).toMatchObject({ on: true, amount: 300 });
   say("2002", "kettle_kat", "!hype");
-  await vi.waitFor(() => expect(posted).toContain("kettle_kat, !hype costs 300 Coins. You have 102."), WAIT);
+  await time.sees(() => expect(posted).toContain("kettle_kat, !hype costs 300 Coins. You have 102."));
   say("42", "mossy_owl", "!hype");
-  await vi.waitFor(() => expect(posted).toContain("HYPE!"), WAIT);
+  await time.sees(() => expect(posted).toContain("HYPE!"));
   expect(await balance("mossy_owl")).toBe(202);
 
   // Reset everyone, then Undo.

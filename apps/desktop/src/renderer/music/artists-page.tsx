@@ -1,7 +1,7 @@
 /** S-M03: every artist, and one artist with their albums and tracks. */
 import type { ReactElement } from "react";
 import type { AppContract, MethodResult, MusicArtist } from "@showsteward/protocol";
-import { Button, EmptyState } from "@showsteward/ui";
+import { Button, Crumbs, EmptyState } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
 import { goneAsNull, useAnswer, useKept, usePages } from "./library.js";
 import { countWords, lastsWords, numberWords, providersWords, sameTrack, trackKey } from "./music-format.js";
@@ -11,12 +11,11 @@ import {
   COVER_MIN,
   COVER_WORDS,
   CoverGap,
-  Crumbs,
   Gone,
   ListFault,
   ListGap,
-  PageHead,
-  SearchBox,
+  musicCrumbs,
+  PartHead,
   SelectionButtons,
   SourceChoice,
   Trouble,
@@ -32,12 +31,12 @@ import { Windowed } from "./windowed.js";
 /** One artist's tracks: their name would be on every row, so the album takes its place. */
 const ARTIST_TRACKS: Partial<TrackColumns> = { ticks: true, b: ALBUM_COLUMN, c: null };
 
-export function ArtistsPage(): ReactElement {
+/** `look`: the words in Library's search box. */
+export function ArtistsPage({ look }: { look: string }): ReactElement {
   const bridge = useBridge();
-  const [filter, setFilter] = useKept("artists:filter", "");
   const [source, setSource] = useKept<SourceFilter>("artists:source", "all");
   const [zToA, setZToA] = useKept("artists:z-to-a", false);
-  const query = useRested(filter).trim();
+  const query = useRested(look).trim();
   const artists = usePages<MusicArtist>("artists", JSON.stringify([query, source]), async (offset, limit) => {
     const page = await bridge.request("musicLibrary.artists", { source, query, offset, limit });
     return { total: page.total, items: page.artists };
@@ -48,12 +47,10 @@ export function ArtistsPage(): ReactElement {
   const at = (i: number): number => (zToA && total !== null ? total - 1 - i : i);
   return (
     <>
-      <PageHead
-        crumb="Artists"
+      <PartHead
         title="Artists"
         text={`${total === null ? "" : `${countWords(total, "artist")}${filtered ? " found" : ""}. `}An artist with music in both a folder and Plex appears once.`}
       >
-        <SearchBox label="Filter artists" placeholder="Filter artists" value={filter} onChange={setFilter} className="mus-filter" />
         <SourceChoice value={source} onChange={setSource} />
         <Button
           label={zToA ? "Sorted Z to A. Sort A to Z" : "Sorted A to Z. Sort Z to A"}
@@ -64,11 +61,11 @@ export function ArtistsPage(): ReactElement {
           pressed={zToA}
           onClick={() => setZToA(!zToA)}
         />
-      </PageHead>
+      </PartHead>
       <ListGap
         store={artists}
         title="Your artists could not be shown"
-        none={<NoneHere what="artists" filtered={filtered} onAll={() => (setFilter(""), setSource("all"))} />}
+        none={<NoneHere what="artists" look={query} source={source} onAll={() => setSource("all")} />}
       />
       {total !== null && total > 0 && (
         <Windowed
@@ -89,10 +86,12 @@ export function ArtistsPage(): ReactElement {
   );
 }
 
-/** A list with nothing in it: because of its filter, or because there is no such music. */
-export function NoneHere({ what, filtered, onAll }: { what: string; filtered: boolean; onAll: () => void }): ReactElement {
-  return filtered ? (
+/** A list with nothing in it: because of what is in the search box, because of its filter, or because there is no such music. */
+export function NoneHere({ what, look, source, onAll }: { what: string; look: string; source: SourceFilter; onAll: () => void }): ReactElement {
+  return source !== "all" ? (
     <EmptyState icon="search" title={`No ${what} found`} text="None fit this filter." action={<Button label="Show them all" onClick={onAll} />} />
+  ) : look !== "" ? (
+    <EmptyState icon="search" title={`No ${what} found for "${look}"`} asWritten text="Check the spelling, or try fewer words." />
   ) : (
     <EmptyState
       icon="music"
@@ -126,11 +125,11 @@ function Artist({ page: { artist, albums, tracks } }: { page: ArtistAnswer }): R
   const length = tracks.reduce((sum, t) => sum + t.durationMs, 0);
   return (
     <div className="stack-lg">
-      <Crumbs parts={[["Music", "#music"], ["Artists", "#music/artists"], { name: artist.name }]} />
+      <Crumbs trail={musicCrumbs(["Artists", "#music/artists"], { name: artist.name })} />
       <div className="row top mus-detail">
         <Artwork src={artist.artwork} of={artist.name} size={168} round icon="user" iconSize="xl" />
         <div className="grow col mus-detail-words">
-          <h1>{artist.name}</h1>
+          <h1 tabIndex={-1}>{artist.name}</h1>
           <div className="muted">
             {[countWords(artist.albums, "album"), countWords(artist.tracks, "track"), artist.tracks === tracks.length ? lastsWords(length) : null]
               .filter(Boolean)

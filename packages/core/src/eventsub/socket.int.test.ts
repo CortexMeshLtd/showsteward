@@ -33,9 +33,10 @@ describe("eventsub socket (Node's WebSocket)", () => {
     server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
     await once(server, "listening");
     const { port } = server.address() as AddressInfo;
-    server.on("connection", (socket) => {
+    // Only the first is closed by the server.
+    server.once("connection", (socket) => {
       socket.send(JSON.stringify({ metadata: { message_type: "session_welcome" } }));
-      setTimeout(() => socket.close(4003, "connection unused"), 20);
+      socket.close(4003, "connection unused");
     });
 
     const connect = createNodeWebSocketConnect();
@@ -53,7 +54,8 @@ describe("eventsub socket (Node's WebSocket)", () => {
     expect(b.closes()).toBe(1);
 
     // Nothing listening: onClose, never a throw.
-    server.close();
+    for (const client of server.clients) client.terminate();
+    await new Promise((resolve) => server!.close(resolve));
     const c = record();
     connect(`ws://127.0.0.1:${port}/ws`, c.events);
     await expect(c.closing).resolves.toEqual([1006, expect.any(String)]);

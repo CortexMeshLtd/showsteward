@@ -98,7 +98,6 @@ export const raidSuggestionsSchema = z.discriminatedUnion("ok", [
 export type RaidSuggestions = z.output<typeof raidSuggestionsSchema>;
 
 export const raidSearchParamsSchema = z.object({ query: z.string().trim().min(1, "type something to search for").max(R.queryMax) });
-export type RaidSearchParams = z.output<typeof raidSearchParamsSchema>;
 
 /** D-12: live channels only, the exact match first. */
 export const raidSearchResultSchema = z.discriminatedUnion("ok", [
@@ -117,10 +116,8 @@ export const raidFavouriteSchema = twitchUserRefSchema.extend({
   /** When it was starred, milliseconds since the Unix epoch. */
   at: z.number().int().nonnegative(),
 });
-export type RaidFavourite = z.output<typeof raidFavouriteSchema>;
 
 export const raidFavouriteParamsSchema = z.object({ channel: twitchUserRefSchema, on: z.boolean() });
-export type RaidFavouriteParams = z.output<typeof raidFavouriteParamsSchema>;
 
 /**
  * How a raid ended: "sent" when Twitch said it went (channel.raid), "cancelled" when it was cancelled here or by an
@@ -153,7 +150,6 @@ export const raidPendingSchema = z.object({
   /** When Twitch's countdown ends, by this PC's clock: at most 90 seconds after. */
   endsAt: z.number().int().nonnegative(),
 });
-export type RaidPending = z.output<typeof raidPendingSchema>;
 
 /** The `raids.state` topic, for the signed-in channel. */
 export const raidsStateSchema = z.object({

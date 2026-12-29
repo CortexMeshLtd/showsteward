@@ -3,12 +3,13 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { REPLAY_FEED_EVENTS, type ReplayPlayPayload, type StreamEvent } from "@showsteward/protocol";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createActionRegistry, parseActionNode, startRun } from "../engine/index.js";
 import { createObs, obsArea } from "../obs/index.js";
 import { createFakeObs, createFakeTime } from "../obs/testing.js";
 import { createOverlayServer } from "../overlay-server/index.js";
 import { silentLogger } from "../ports/index.js";
+import { until } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createMemoryFileSystem, createSettings } from "../settings/index.js";
 import { createReplays, type ReplayProbe } from "./index.js";
@@ -100,7 +101,7 @@ describe("a replay that does not play, or is stopped", () => {
     probed = { durationMs: 5_000, videoCodec: "h264" };
     const cut = run();
     // The file is checked on the real disk first.
-    await vi.waitFor(() => expect(published).toHaveLength(1), { timeout: 10_000 });
+    await until(() => expect(published).toHaveLength(1));
     cut.cancel();
     await cut.done;
     expect(notes.at(-1)).toBe("Replay stopped");
@@ -108,7 +109,7 @@ describe("a replay that does not play, or is stopped", () => {
     page.count = 0; // OBS's overlay source is gone
     const before = sends;
     const unseen = run();
-    await vi.waitFor(() => expect(sends).toBeGreaterThan(before), { timeout: 10_000 });
+    await until(() => expect(sends).toBeGreaterThan(before));
     await time.advance(11_000);
     expect((await unseen.done).steps[0]?.note).toMatch(/^No overlay page was open in OBS\./);
     expect(notes.at(-1)).toBe("Replay saved but not played");
@@ -175,7 +176,7 @@ describe("instant replay through the overlay server (O-14)", () => {
         },
       );
       // OBS's ReplayBufferSaved arrives, then the file is checked on disk.
-      await vi.waitFor(() => expect(published.map((e) => e.type)).toEqual([REPLAY_FEED_EVENTS.play]), { timeout: 10_000 });
+      await until(() => expect(published.map((e) => e.type)).toEqual([REPLAY_FEED_EVENTS.play]));
       const payload = published[0]!.payload as ReplayPlayPayload;
       expect(payload).toMatchObject({ durationMs: 12_000, sound: false, test: false });
       expect(payload.asset).toMatch(/^replay-[0-9a-f-]{36}$/);

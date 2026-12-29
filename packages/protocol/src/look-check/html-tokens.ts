@@ -9,11 +9,21 @@ export interface HtmlAttribute {
   /** With its character references read. */
   readonly value: string;
   readonly at: number;
+  /** Just after it, its closing quote included. */
+  readonly to: number;
 }
 export type HtmlToken =
   | { readonly kind: "text"; readonly text: string; readonly at: number }
-  | { readonly kind: "open"; readonly name: string; readonly attributes: readonly HtmlAttribute[]; readonly closed: boolean; readonly at: number }
-  | { readonly kind: "close"; readonly name: string; readonly at: number }
+  /** `to`: just after its ">". */
+  | {
+      readonly kind: "open";
+      readonly name: string;
+      readonly attributes: readonly HtmlAttribute[];
+      readonly closed: boolean;
+      readonly at: number;
+      readonly to: number;
+    }
+  | { readonly kind: "close"; readonly name: string; readonly at: number; readonly to: number }
   /** A comment, or `<!…>`; `ended` false when nothing closes it. */
   | { readonly kind: "comment"; readonly doctype: boolean; readonly ended: boolean; readonly at: number };
 
@@ -87,6 +97,7 @@ export function readHtml(html: string): HtmlToken[] {
       let j = i;
       while (j < end && SPACE.test(html[j]!)) j++;
       let value = "";
+      let to = i;
       if (html[j] === "=") {
         i = j + 1;
         while (i < end && SPACE.test(html[i]!)) i++;
@@ -101,11 +112,12 @@ export function readHtml(html: string): HtmlToken[] {
           while (i < end && !SPACE.test(html[i]!) && html[i] !== ">") i++;
           value = html.slice(from, i);
         }
+        to = i;
       }
       // As a browser has it: the first of a name is the one that counts.
       if (names.has(name)) continue;
       names.add(name);
-      attributes.push({ name, value: readReferences(value), at });
+      attributes.push({ name, value: readReferences(value), at, to });
     }
     if (i < end) i++;
     return { attributes, closed };
@@ -128,9 +140,9 @@ export function readHtml(html: string): HtmlToken[] {
       while (i < end && !SPACE.test(html[i]!) && html[i] !== "/" && html[i] !== ">") i++;
       const name = html.slice(from, i).toLowerCase();
       const { attributes, closed } = readAttributes();
-      if (isClose) tokens.push({ kind: "close", name, at });
+      if (isClose) tokens.push({ kind: "close", name, at, to: i });
       else {
-        tokens.push({ kind: "open", name, attributes, closed, at });
+        tokens.push({ kind: "open", name, attributes, closed, at, to: i });
         if (RAW_TEXT.has(name)) {
           const closing = new RegExp(`</${name}(?=[\\s/>]|$)`, "gi");
           closing.lastIndex = i;

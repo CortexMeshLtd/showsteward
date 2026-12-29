@@ -32,7 +32,6 @@ export const FEATURES = [
   "decks",
   "hotkeys",
   "automation",
-  "queues",
   "assistants",
 ] as const;
 export const featureSchema = z.enum(FEATURES);
@@ -66,7 +65,6 @@ export const FEATURE_LINES: Readonly<Record<FeatureId, string>> = {
   decks: "Stream Deck, Loupedeck or a phone",
   hotkeys: "Keys that work in any game",
   automation: "When this happens, do that",
-  queues: "How alerts wait their turn",
   assistants: "Let an AI assistant set things up",
 };
 
@@ -106,7 +104,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
   { id: "services", name: "Donations, Discord and lights", line: "Connect the other services you use.", toStart: false, features: ["integrations"] },
   { id: "game-looks", name: "A look for each game", line: "Your overlay changes with the game.", toStart: false, features: ["game-layouts"] },
   { id: "buttons", name: "Buttons and hotkeys", line: "Stream Deck, Loupedeck, phone or keyboard.", toStart: false, features: ["decks", "hotkeys"] },
-  { id: "automatic", name: "Automation and AI", line: "Things that happen by themselves.", toStart: false, features: ["automation", "queues", "assistants"] },
+  { id: "automatic", name: "Automation and AI", line: "Things that happen by themselves.", toStart: false, features: ["automation", "assistants"] },
 ];
 
 /** What a new copy has in its menu until it is asked. */

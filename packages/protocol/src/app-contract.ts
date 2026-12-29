@@ -15,9 +15,11 @@ import { alertLooksMethods, alertLooksTopics } from "./contract/alert-looks.js";
 import { gameLayoutsMethods, gameLayoutsTopics } from "./contract/game-layouts.js";
 import { layoutDemoMethods, layoutDemoTopics } from "./contract/layout-demo.js";
 import { mixerMethods, mixerTopics } from "./contract/mixer.js";
+import { animationHistoryMethods } from "./contract/animation-history.js";
 import { featuresMethods, featuresTopics } from "./contract/features.js";
 import { importUndoResultSchema } from "./look-arriving.js";
 import { lookSuggestionsMethods, lookSuggestionsTopics } from "./contract/look-suggestions.js";
+import { themeAnimationsMethods, themeAnimationsTopics } from "./contract/theme-animations.js";
 import {
   ALERTS_LIMITS,
   alertIdSchema,
@@ -49,27 +51,16 @@ import {
   animationDuplicateParamsSchema,
   animationEntrySchema,
   animationOpenResultSchema,
+  animationRemoveResultSchema,
+  animationRenameParamsSchema,
   animationSaveParamsSchema,
   animationsListSchema,
   animationTargetSchema,
 } from "./animation-library.js";
 import { animationHideParamsSchema, animationHideResultSchema, animationTestParamsSchema, animationTestResultSchema } from "./animation-test.js";
-import {
-  animationRemoveResultSchema,
-  animationRenameParamsSchema,
-  animationSetCopyParamsSchema,
-  animationSetCreateParamsSchema,
-  animationSetRemoveParamsSchema,
-  animationSetRemoveResultSchema,
-  animationSetSchema,
-  animationSetsListSchema,
-  animationSetTargetSchema,
-  animationSetUpdateParamsSchema,
-} from "./animation-sets.js";
 import { animationUsageParamsSchema, animationUsageSchema } from "./animation-usage.js";
 import { windowFaultSchema } from "./window-fault.js";
 import {
-  alertUseAnimationParamsSchema,
   channelRewardsSchema,
   ruleTestAnimationParamsSchema,
   ruleTestAnimationResultSchema,
@@ -343,7 +334,6 @@ import {
   assistantAddToAppParamsSchema,
   assistantAnswerParamsSchema,
   assistantAnswerResultSchema,
-  assistantInstallParamsSchema,
   assistantInstallResultSchema,
   assistantSchema,
   assistantsStateSchema,
@@ -671,6 +661,7 @@ export const WINDOW_SETTINGS_AREAS = [
   "guidance",
   "notifications",
   "dashboard-layout",
+  "main-icons",
   "scheduler",
   "rules",
   "commands",
@@ -848,20 +839,23 @@ const appMethodsA = {
   }),
   /** S-10 "Reset to built-in": the alert as ShowSteward first set it up for its type (stays on or off as it is). */
   "alerts.reset": defineMethod({ params: alertTargetSchema, result: alertSchema }),
-  /** S-09 "Use one set for every alert": each alert's main animation becomes the set's one for it. A set of the streamer's own works the same. */
-  "alerts.useSet": defineMethod({
-    params: z.object({ set: z.string().max(32) }),
-    result: z.object({ changed: z.number().int().min(0), skipped: z.array(z.object({ id: alertIdSchema, reason: z.string().max(300) })).max(1000) }),
-  }),
   /** S-11 "Try an amount": which line an amount would use. Money is in the alert's currency. */
   "alerts.tryAmount": defineMethod({
     params: z.object({ id: alertIdSchema, amount: z.number().min(0).max(ALERTS_LIMITS.maxAmount) }),
     result: z.object({ variation: z.number().int().min(1).nullable(), message: z.string().max(300) }),
   }),
-  /** S-10 "Play": what the alert would send to the overlay for a sample, for the window's own player. Plays nothing. */
-  "alerts.preview": defineMethod({ params: z.object({ id: alertIdSchema, sample: alertSampleSchema.optional() }), result: alertPreviewSchema }),
-  /** S-A11: the alert plays this animation from now on (main, or one variation); null puts back its built-in one. Returns it as saved. */
-  "alerts.useAnimation": defineMethod({ params: alertUseAnimationParamsSchema, result: alertSchema }),
+  /**
+   * S-10 "Play": what the alert would send to the overlay for a sample, for the window's own player. Plays nothing.
+   * `words`: as they are being typed, in place of the saved ones.
+   */
+  "alerts.preview": defineMethod({
+    params: z.object({
+      id: alertIdSchema,
+      sample: alertSampleSchema.optional(),
+      words: alertInputSchema.pick({ mainLine: true, secondLine: true, showMessage: true }).optional(),
+    }),
+    result: alertPreviewSchema,
+  }),
   // ---- Chat panel (tasks 2.4 and 2.4a). Reading chat needs no call: lines arrive on `chat.log`. ----
   /** Whether a typed message can be sent, who automatic messages come from, and any notice. Same as the `chat.state` topic. */
   "chat.getState": defineMethod({ params: noParams, result: chatStateSchema }),
@@ -1046,8 +1040,6 @@ const appMethodsA = {
   // [73 assistants] gap fixes 2026-12-22: what an assistant's Undo needs (S-26).
   /** Whether an OBS input is muted now. */
   "obs.getInputMuted": defineMethod({ params: obsInputTargetSchema, result: z.object({ muted: z.boolean() }) }),
-  /** Undo for deleting a set of the streamer's own: the set back with its id, once its animations are back. */
-  "animationSets.restore": defineMethod({ params: z.object({ set: animationSetSchema }), result: animationSetSchema }),
   /** S-13 Duplicate (AUD5-3): a copy made from the saved command, so it runs as the first does. */
   "commands.duplicate": defineMethod({ params: commandsItemTargetSchema, result: chatCommandSchema }),
   // ---- Command groups (S-12 "Commands in groups"). The groups come with `commands.list`; a change is announced on `settings.changed` for "commands". ----
@@ -1132,7 +1124,7 @@ const appMethodsA = {
   // ---- Command pack files (.showsteward-pack; packages/core/src/command-pack-files). Here, as appMethodsA is the
   // shortest (lesson 203). export and inspect take a path: only the window's main process calls them, with the path
   // from its own save or open dialog; pages are not offered them. ----
-  /** S-12 Export a pack: writes the ticked commands with what they play. A refusal is a result, with the reason. */
+  /** S-12 Share as a pack: writes the ticked commands with what they play. A refusal is a result, with the reason. */
   "commandPacks.export": defineMethod({ params: commandPackExportParamsSchema, result: commandPackExportResultSchema }),
   /** Import a pack file, step 1: checks a file and keeps a private copy of it; nothing is added yet. A refused file is a result, with the reason. */
   "commandPacks.inspect": defineMethod({ params: commandPackInspectParamsSchema, result: commandPackInspectionSchema }),
@@ -1430,7 +1422,7 @@ const appMethodsB = {
   // ---- The animation library (S-A01; roadmap 7.4). The Core keeps the streamer's own animations
   // ("Mine"); built-in documents come from the player. A document that breaks a rule fails as
   // bad_request with the schema's own plain words. ----
-  /** Every animation, built-in and the streamer's own, with what uses each one, and the alert sets. */
+  /** Every animation, built-in and the streamer's own, with its folder and what uses it. */
   "animations.list": defineMethod({ params: noParams, result: animationsListSchema }),
   /** One of the streamer's own animations, the whole document. */
   "animations.get": defineMethod({ params: animationTargetSchema, result: animationDocumentResultSchema }),
@@ -1442,24 +1434,12 @@ const appMethodsB = {
   "animations.duplicate": defineMethod({ params: animationDuplicateParamsSchema, result: animationEntrySchema }),
   /**
    * S-A01 "Delete": removes one of the streamer's own animations. First, everything that plays it
-   * moves off it (alerts back to their built-in animation, a variation to its alert's main one;
-   * commands, rewards and other rules stop playing it) and sets of the streamer's own leave that
-   * alert empty; the result says what changed.
+   * moves off it (an alert that picked it plays its theme's own again; commands, rewards and other
+   * rules stop playing it); the result says what changed.
    */
   "animations.remove": defineMethod({ params: animationTargetSchema, result: animationRemoveResultSchema }),
   /** S-A01 "Rename": one of the streamer's own animations gets a new name. Returns its library entry. */
   "animations.rename": defineMethod({ params: animationRenameParamsSchema, result: animationEntrySchema }),
-  // ---- Alert sets of the streamer's own (S-A01 "Your sets", S-A15, S-A16; animation-sets.ts). ----
-  "animationSets.list": defineMethod({ params: noParams, result: animationSetsListSchema }),
-  "animationSets.get": defineMethod({ params: animationSetTargetSchema, result: animationSetSchema }),
-  /** S-A15: a new set, with a new animation for each alert it covers (a card in its look, or blank). */
-  "animationSets.create": defineMethod({ params: animationSetCreateParamsSchema, result: animationSetSchema }),
-  /** S-A16: a new name or look, or other animations for some of its alerts. */
-  "animationSets.update": defineMethod({ params: animationSetUpdateParamsSchema, result: animationSetSchema }),
-  /** S-A01 "Copy to Mine": a built-in set's animations, copied as one set of the streamer's own. Sends the set's built-in documents. */
-  "animationSets.copyBuiltIn": defineMethod({ params: animationSetCopyParamsSchema, result: animationSetSchema }),
-  /** S-A16 "Delete set": the set goes; its animations go too only with withAnimations, each as animations.remove does. */
-  "animationSets.remove": defineMethod({ params: animationSetRemoveParamsSchema, result: animationSetRemoveResultSchema }),
   /**
    * S-A12 "Send to OBS as a test": plays a document, saved or not, once on the overlay, at once,
    * ahead of anything waiting, marked as a test (never sent to Twitch, never counted). A document
@@ -1538,9 +1518,7 @@ const appMethodsB = {
   "assistants.remove": defineMethod({ params: assistantTargetSchema, result: z.null() }),
   /** "Undo" on a change in the activity list. */
   "assistants.undo": defineMethod({ params: assistantUndoParamsSchema, result: assistantUndoResultSchema }),
-  /** "Add to Claude Desktop": writes ShowSteward into Claude Desktop's config file, keeping everything else in it. */
-  "assistants.addToClaudeDesktop": defineMethod({ params: assistantInstallParamsSchema, result: assistantInstallResultSchema }),
-  // S-26 "Add to VS Code" and "Add to Devin Desktop" (and Claude Desktop): ShowSteward into that app's MCP settings file.
+  // S-26 "Add to VS Code" and "Add to Devin Desktop" (and Claude Desktop): ShowSteward into that app's MCP settings file, keeping everything else in it.
   "assistants.addToApp": defineMethod({ params: assistantAddToAppParamsSchema, result: assistantInstallResultSchema }),
   /** "Ask me first": the streamer's answer to a question an assistant's call is waiting on (any open window). */
   "assistants.answer": defineMethod({ params: assistantAnswerParamsSchema, result: assistantAnswerResultSchema }),
@@ -1629,7 +1607,7 @@ const appMethodsB = {
 };
 
 const appMethodsC = {
-  // ---- The Studio's App pages (S-02 General, S-23 Diagnostics, S-25 Import and export, X-14
+  // ---- The Studio's App pages (S-02 General, S-23 Diagnostics, S-25 Backups and moving, X-14
   // Restore from backup; app-pages.ts). Methods that take a path are for the window process only,
   // with the path from its own dialog; pages are not offered them. ----
   /** S-23 "Run checks again": the health checks now. Same as the `diagnostics.health` topic. */
@@ -1673,7 +1651,7 @@ const appMethodsC = {
   // `settings.changed` (area "overlay-theme"), widget changes on area "overlay-layout". ----
   /** S-O01: the theme in use and each theme's accent and font. */
   "overlayTheme.get": defineMethod({ params: noParams, result: overlayThemeSettingsSchema }),
-  /** S-O01 "Use this theme": everything ShowSteward draws follows it; alerts on a built-in themed set move to its set. */
+  /** S-O01 "Use this theme": everything ShowSteward draws follows it, and every alert plays what it has for it. `alerts.changed`: how many play something else now. */
   "overlayTheme.use": defineMethod({ params: overlayThemeUseParamsSchema, result: overlayThemeUseResultSchema }),
   /** S-O01's accent dots, Custom colour and Font, kept with that theme. Returns the settings as saved. */
   "overlayTheme.tweak": defineMethod({ params: overlayThemeTweakParamsSchema, result: overlayThemeSettingsSchema }),
@@ -1687,7 +1665,7 @@ const appMethodsC = {
   "overlayThemes.save": defineMethod({ params: ownThemeSaveParamsSchema, result: ownThemeSaveResultSchema }),
   /** "Don't save": throws away the HTML started and not saved in this theme. Nothing on stream changes, and with nothing to throw away nothing happens. */
   "overlayThemes.discard": defineMethod({ params: ownThemeTargetSchema, result: z.object({}) }),
-  /** S-O11: deletes it, with its picture and font; one in use switches the overlay to `switchTo` (Clean when not given) first. */
+  /** S-O11: deletes it, with its picture, font and picks, and its folder's animations when asked (else they go to Base); one in use switches the overlay to `switchTo` (Clean when not given) first. */
   "overlayThemes.remove": defineMethod({ params: ownThemeRemoveParamsSchema, result: overlayThemeSettingsSchema }),
   /** S-O09, S-O45, S-O46: checks a theme page or theme file the streamer chose (a path from the file dialog or a drop only) and says what is inside, or why it can't be added. Adds nothing. Asked again, it reads the file again ("Check again"). */
   "overlayThemes.inspect": defineMethod({ params: z.object({ path: z.string().min(1).max(4096) }), result: ownThemeInspectionSchema }),
@@ -1741,7 +1719,7 @@ const appMethodsC = {
   "overlayLayouts.fix": defineMethod({ params: overlayLayoutFixParamsSchema, result: overlayLayoutFixResultSchema }),
   /** X-20 "Give it a layout" (that layout's source goes in) and "Leave it without" (null: remembered, nobody is asked again). */
   "overlayLayouts.setSceneLayout": defineMethod({ params: overlaySceneLayoutParamsSchema, result: overlayScenesResultSchema }),
-  // ---- The overlay layout editor (S-O02) and whole-overlay preview (S-O04); overlay-layout.ts. A
+  // ---- The overlay layout editor (S-O02); overlay-layout.ts. A
   // change that would break the layout fails as bad_request with plain words. Every change is
   // announced on `settings.changed` for the area "overlay-layout". ----
   /** One layout as saved: canvas and widgets (with place, order, shown, locked, anchor and settings). */
@@ -1758,7 +1736,7 @@ const appMethodsC = {
   "overlayLayout.fitCanvas": defineMethod({ params: overlayCanvasParamsSchema, result: overlayCanvasResultSchema }),
   /** Undo of a fit: the canvas and every layout's places as they were. */
   "overlayLayout.unfitCanvas": defineMethod({ params: overlayCanvasUndoParamsSchema, result: overlayLayoutResultSchema }),
-  /** S-O04 "Send this test to OBS" for "Chat burst": sample lines on the overlay's chat. Nothing reaches Twitch. */
+  /** "Chat burst" in Overlay layouts' Test: sample lines on the overlay's chat. Nothing reaches Twitch. */
   "overlayPreview.sendChat": defineMethod({ params: overlayPreviewChatParamsSchema, result: overlayPreviewSentSchema }),
   // ---- The widgets that follow the stream (decision record 38; overlay-stream-widgets.ts). Changes
   // are also on `settings.changed` for the areas "overlay-events" and "stream-tops". ----
@@ -2005,7 +1983,7 @@ const appTopics = {
   "assistants.state": defineTopic({ payload: assistantsStateSchema }),
 
   /**
-   * The streamer's own animations or alert sets changed: saved, copied, renamed, added, imported or
+   * The streamer's own animations changed: saved, copied, renamed, moved, added, imported or
    * removed, by any window or an AI assistant. Nothing arrives on subscribe. Windows ask
    * animations.list (and what depends on it: alerts.catalogue, assets.list) again.
    */
@@ -2063,7 +2041,9 @@ type AppSpec = {
     typeof gameLayoutsMethods &
     typeof layoutDemoMethods &
     typeof mixerMethods &
-    typeof featuresMethods;
+    typeof featuresMethods &
+    typeof animationHistoryMethods &
+    typeof themeAnimationsMethods;
   readonly topics: typeof appTopics &
     typeof musicTopics &
     typeof donationsTopics &
@@ -2076,7 +2056,8 @@ type AppSpec = {
     typeof gameLayoutsTopics &
     typeof layoutDemoTopics &
     typeof mixerTopics &
-    typeof featuresTopics;
+    typeof featuresTopics &
+    typeof themeAnimationsTopics;
 };
 
 export const appContract: Contract<AppSpec> = defineContract<AppSpec>({
@@ -2096,6 +2077,8 @@ export const appContract: Contract<AppSpec> = defineContract<AppSpec>({
     ...layoutDemoMethods,
     ...mixerMethods,
     ...featuresMethods,
+    ...animationHistoryMethods,
+    ...themeAnimationsMethods,
   },
   topics: {
     ...appTopics,
@@ -2111,6 +2094,7 @@ export const appContract: Contract<AppSpec> = defineContract<AppSpec>({
     ...layoutDemoTopics,
     ...mixerTopics,
     ...featuresTopics,
+    ...themeAnimationsTopics,
   },
 });
 

@@ -1,6 +1,6 @@
 /**
- * S-18 Queues (Studio, Stream): which lanes take turns and which can overlap, the timing between
- * alerts, what happens when the queue gets long, and what happens when you go offline. Every
+ * S-18 Taking turns, the second tab of Alerts (decision 99; the page Queues until then): which lanes take turns and which can
+ * overlap, the timing between alerts, what happens when the queue gets long, and what happens when you go offline. Every
  * control saves at once (`queues.saveSettings`, only the field changed); "Reset to recommended" is
  * `queues.resetSettings`. "Right now" follows the Core's `queues.state` topic.
  *
@@ -19,8 +19,9 @@ import {
   type QueueSettingsPatch,
   type QueueState,
 } from "@showsteward/protocol";
-import { Button, Icon, PageHeader, Segmented, SettingRow, sliderFill, Switch, useToaster } from "@showsteward/ui";
+import { Button, Icon, PageColumns, PageHeader, Segmented, SettingRow, sliderFill, Switch, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
+import { AlertsTabs } from "../alerts/alerts-tabs.js";
 import { useBridge } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
 import { useMusicLive } from "../music/live.js";
@@ -59,7 +60,7 @@ function merged(settings: QueueSettings, patch: QueueSettingsPatch): QueueSettin
 /** How long the gap slider waits after the last move before it saves. */
 const GAP_SAVE_DELAY_MS = 350;
 
-export function QueuesScreen({ connection }: { connection: ConnectionState | null }): ReactElement {
+export function TakingTurns({ connection }: { connection: ConnectionState | null }): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
   const ids = useId();
@@ -155,7 +156,7 @@ export function QueuesScreen({ connection }: { connection: ConnectionState | nul
     setGap(null);
     try {
       setSettings(await bridge.request("queues.resetSettings", {}));
-      toaster.show({ kind: "done", title: "Queue settings reset", text: "Every setting on this page is back to the recommended one." });
+      toaster.show({ kind: "done", title: "Taking turns is reset", text: "Every setting on this tab is back to the recommended one." });
     } catch (err) {
       toaster.show({ kind: "problem", title: "Not reset", text: failureText(err, "change") });
     }
@@ -194,211 +195,213 @@ export function QueuesScreen({ connection }: { connection: ConnectionState | nul
   ): ReactElement => <SettingRow title={title} text={text} control={list} />;
 
   return (
-    <section className="qs-page" aria-labelledby="queues-title">
+    <section className="alerts-page" aria-labelledby="alerts-title">
       <PageHeader
-        title="Queues"
-        headingId="queues-title"
-        lead="When several things happen at once, they wait in a lane. This page decides which lanes take turns and which can overlap."
+        title="Alerts"
+        headingId="alerts-title"
+        lead="When several things happen at once, they wait in a lane. Commands, animations, sounds and chat messages take turns here too, not only alerts."
         actions={<Button label="Reset to recommended" variant="ghost" size="sm" disabled={disabled} onClick={() => void reset()} />}
       />
-      {loadProblem && (
-        <p className="error qs-problem" role="alert">
-          <Icon name="alert" size="sm" /> The queue settings could not be read. {loadProblem}
-        </p>
-      )}
-
-      <div className="panel qs-lanes" role="table" aria-label="Lanes">
-        <div className="lane lane-head" role="row">
-          <span className="small dim" role="columnheader">
-            Lane
-          </span>
-          <span className="small dim" role="columnheader">
-            Right now
-          </span>
-          <span className="small dim" role="columnheader">
-            How it runs
-          </span>
-        </div>
-        {LANE_ROWS.map((row) => {
-          const now = laneNow(
-            state?.lanes.find((l) => l.id === row.id),
-            !offline,
-          );
-          const together = row.id !== "chat" && s?.modes[row.id] === "together";
-          return (
-            <div className="lane" role="row" key={row.id} data-lane={row.id}>
-              <div role="rowheader">
-                <b>
-                  <Icon name={row.icon} size="sm" /> {QUEUE_LANE_LABELS[row.id]}
-                </b>
-                <div className="small muted qs-lane-what" title={row.what}>
-                  {row.what}
-                </div>
+      <AlertsTabs tab="turns">
+        {loadProblem && (
+          <p className="error qs-problem" role="alert">
+            <Icon name="alert" size="sm" /> How things take turns could not be read. {loadProblem}
+          </p>
+        )}
+        <PageColumns>
+          <section className="sec" aria-labelledby={`${ids}-lanes`}>
+            <h2 id={`${ids}-lanes`}>Who waits for whom</h2>
+            <div className="panel qs-lanes" role="table" aria-label="Lanes">
+              <div className="lane lane-head" role="row">
+                <span className="small dim" role="columnheader">
+                  Lane
+                </span>
+                <span className="small dim" role="columnheader">
+                  Right now
+                </span>
+                <span className="small dim" role="columnheader">
+                  How it runs
+                </span>
               </div>
-              <div role="cell" className="qs-now-cell">
-                <span className="sr-only">{laneNowSpoken(now, together)}</span>
-                <LaneChips now={now} together={together} />
-              </div>
-              <div role="cell">{row.id === "chat" ? <div className="small muted">{CHAT_LANE_NOTE}</div> : modeControl(row.id)}</div>
+              {LANE_ROWS.map((row) => {
+                const now = laneNow(
+                  state?.lanes.find((l) => l.id === row.id),
+                  !offline,
+                );
+                const together = row.id !== "chat" && s?.modes[row.id] === "together";
+                return (
+                  <div className="lane" role="row" key={row.id} data-lane={row.id}>
+                    <div role="rowheader">
+                      <b>
+                        <Icon name={row.icon} size="sm" /> {QUEUE_LANE_LABELS[row.id]}
+                      </b>
+                      <div className="small muted">{row.what}</div>
+                    </div>
+                    <div role="cell" className="qs-now-cell">
+                      <span className="sr-only">{laneNowSpoken(now, together)}</span>
+                      <LaneChips now={now} together={together} />
+                    </div>
+                    <div role="cell">{row.id === "chat" ? <div className="small muted">{CHAT_LANE_NOTE}</div> : modeControl(row.id)}</div>
+                  </div>
+                );
+              })}
             </div>
-          );
-        })}
-      </div>
+          </section>
 
-      <div className="stack-lg qs-cards">
-        <section className="sec" aria-labelledby={`${ids}-timing`}>
-          <h2 id={`${ids}-timing`}>Timing</h2>
-          <div className="card setting-list">
-            <SettingRow
-              title="Gap between alerts"
-              text="A breath so two alerts don't run into each other."
-              control={(names) => (
-                <div className="row qs-gap">
-                  <input
-                    {...names}
-                    className="slider"
-                    type="range"
-                    min={0}
-                    max={GAP_MAX_MS}
-                    step={GAP_STEP_MS}
-                    value={gapShown}
-                    style={sliderFill(gapShown, 0, GAP_MAX_MS)}
-                    aria-valuetext={gapSpoken(gapShown)}
-                    disabled={disabled}
-                    onChange={(event) => moveGap(Number(event.currentTarget.value))}
-                  />
-                  <span className="num small" aria-hidden="true">
-                    {gapText(gapShown)}
-                  </span>
-                </div>
-              )}
-            />
-            {listRow("Sounds playing together", "More than this and the extra ones wait.", (names) => (
-              <select
-                {...names}
-                className="select qs-sel-s"
-                value={s?.soundsTogether ?? ""}
-                disabled={disabled}
-                onChange={(event) => void save({ soundsTogether: Number(event.currentTarget.value) })}
-              >
-                {SOUNDS_TOGETHER_CHOICES.map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-            ))}
-            {toggle("shareScreen", "Alerts and full-screen effects share the screen", "When off, an effect waits until the alert has finished.")}
-            {/* Set on Music settings and nowhere else (decision record 50); this says how it is now. */}
-            <div id="qs-duck">
+          <section className="sec" aria-labelledby={`${ids}-timing`}>
+            <h2 id={`${ids}-timing`}>Timing</h2>
+            <div className="card setting-list">
               <SettingRow
-                title="Lower the music while an alert plays"
-                text={duckLine(music.value)}
-                control={
-                  <a className="btn ghost sm" href={MUSIC_ROUTES.settings}>
-                    Music settings
-                  </a>
-                }
+                title="Gap between alerts"
+                text="A breath so two alerts don't run into each other."
+                control={(names) => (
+                  <div className="row qs-gap">
+                    <input
+                      {...names}
+                      className="slider"
+                      type="range"
+                      min={0}
+                      max={GAP_MAX_MS}
+                      step={GAP_STEP_MS}
+                      value={gapShown}
+                      style={sliderFill(gapShown, 0, GAP_MAX_MS)}
+                      aria-valuetext={gapSpoken(gapShown)}
+                      disabled={disabled}
+                      onChange={(event) => moveGap(Number(event.currentTarget.value))}
+                    />
+                    <span className="num small" aria-hidden="true">
+                      {gapText(gapShown)}
+                    </span>
+                  </div>
+                )}
               />
-            </div>
-          </div>
-        </section>
-
-        <section className="sec" aria-labelledby={`${ids}-long`}>
-          <h2 id={`${ids}-long`}>When the queue gets long</h2>
-          <div className="card setting-list">
-            {listRow("Longest an alert may wait", "After a raid or gift storm, old alerts stop making sense.", (names) => (
-              <select
-                {...names}
-                className="select qs-sel-m"
-                value={s?.alertMaxWaitMs ?? ""}
-                disabled={disabled}
-                onChange={(event) => void save({ alertMaxWaitMs: Number(event.currentTarget.value) })}
-              >
-                {waitChoices(s?.alertMaxWaitMs ?? 5 * 60_000).map((c) => (
-                  <option key={c.ms} value={c.ms}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
-            ))}
-            {listRow("If one waits too long", "Skipped alerts still appear in Activity, where you can replay them.", (names) => (
-              <select
-                {...names}
-                className="select qs-sel-l"
-                value={s?.whenWaitedTooLong ?? ""}
-                disabled={disabled}
-                onChange={(event) => void save({ whenWaitedTooLong: event.currentTarget.value as (typeof WHEN_WAITED_TOO_LONG)[number] })}
-              >
-                {WHEN_WAITED_TOO_LONG.map((v) => (
-                  <option key={v} value={v}>
-                    {WAITED_TOO_LONG_LABELS[v]}
-                  </option>
-                ))}
-              </select>
-            ))}
-            {toggle("bundleFollows", "Bundle a burst of follows", "Five or more in ten seconds become one alert.")}
-            {listRow("Letting held alerts play", "The main button when you have held alerts. Either way, both are offered.", (names) => (
-              <select
-                {...names}
-                className="select qs-sel-xl"
-                value={s?.heldRelease ?? ""}
-                disabled={disabled}
-                onChange={(event) => void save({ heldRelease: event.currentTarget.value as (typeof HELD_RELEASES)[number] })}
-              >
-                {HELD_RELEASES.map((v) => (
-                  <option key={v} value={v}>
-                    {HELD_RELEASE_LABELS[v]}
-                  </option>
-                ))}
-              </select>
-            ))}
-          </div>
-        </section>
-
-        <section className="sec" aria-labelledby={`${ids}-offline`}>
-          <h2 id={`${ids}-offline`}>When you go offline</h2>
-          <div className="card setting-list qs-offline">
-            <div className="col qs-radios" role="radiogroup" aria-labelledby={`${ids}-offline`}>
-              {OFFLINE_CHOICES.map((c) => (
-                <label className="check" key={c.value}>
-                  <input
-                    className="radio"
-                    type="radio"
-                    name={`${ids}-offline`}
-                    value={c.value}
-                    checked={s?.whenOffline === c.value}
-                    disabled={disabled}
-                    onChange={() => void save({ whenOffline: c.value })}
-                  />
-                  <span>
-                    <b>{c.title}</b> <span className="muted">· {c.text}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-            {listRow(
-              "Donations that arrive while ShowSteward is closed",
-              "The relay keeps Ko-fi donations for up to 72 hours. Choose what happens when you open the app again.",
-              (names) => (
+              {listRow("Sounds playing together", "More than this and the extra ones wait.", (names) => (
                 <select
                   {...names}
-                  className="select qs-sel-xl"
-                  value={s?.closedDonations ?? ""}
+                  className="select qs-sel-s"
+                  value={s?.soundsTogether ?? ""}
                   disabled={disabled}
-                  onChange={(event) => void save({ closedDonations: event.currentTarget.value as (typeof CLOSED_DONATIONS)[number] })}
+                  onChange={(event) => void save({ soundsTogether: Number(event.currentTarget.value) })}
                 >
-                  {CLOSED_DONATIONS.map((v) => (
-                    <option key={v} value={v}>
-                      {CLOSED_DONATION_LABELS[v]}
+                  {SOUNDS_TOGETHER_CHOICES.map((n) => (
+                    <option key={n} value={n}>
+                      {n}
                     </option>
                   ))}
                 </select>
-              ),
-            )}
-          </div>
-        </section>
-      </div>
+              ))}
+              {toggle("shareScreen", "Alerts and full-screen effects share the screen", "When off, an effect waits until the alert has finished.")}
+              {/* Set on Music settings and nowhere else (decision record 50); this says how it is now. */}
+              <div id="qs-duck">
+                <SettingRow
+                  title="Lower the music while an alert plays"
+                  text={duckLine(music.value)}
+                  control={
+                    <a className="btn ghost sm" href={MUSIC_ROUTES.settings}>
+                      Music settings
+                    </a>
+                  }
+                />
+              </div>
+            </div>
+          </section>
+
+          <section className="sec" aria-labelledby={`${ids}-long`}>
+            <h2 id={`${ids}-long`}>When the queue gets long</h2>
+            <div className="card setting-list">
+              {listRow("Longest an alert may wait", "After a raid or gift storm, old alerts stop making sense.", (names) => (
+                <select
+                  {...names}
+                  className="select qs-sel-m"
+                  value={s?.alertMaxWaitMs ?? ""}
+                  disabled={disabled}
+                  onChange={(event) => void save({ alertMaxWaitMs: Number(event.currentTarget.value) })}
+                >
+                  {waitChoices(s?.alertMaxWaitMs ?? 5 * 60_000).map((c) => (
+                    <option key={c.ms} value={c.ms}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              ))}
+              {listRow("If one waits too long", "Skipped alerts still appear in Activity, where you can replay them.", (names) => (
+                <select
+                  {...names}
+                  className="select qs-sel-l"
+                  value={s?.whenWaitedTooLong ?? ""}
+                  disabled={disabled}
+                  onChange={(event) => void save({ whenWaitedTooLong: event.currentTarget.value as (typeof WHEN_WAITED_TOO_LONG)[number] })}
+                >
+                  {WHEN_WAITED_TOO_LONG.map((v) => (
+                    <option key={v} value={v}>
+                      {WAITED_TOO_LONG_LABELS[v]}
+                    </option>
+                  ))}
+                </select>
+              ))}
+              {toggle("bundleFollows", "Bundle a burst of follows", "Five or more in ten seconds become one alert.")}
+              {listRow("Letting held alerts play", "The main button when you have held alerts. Either way, both are offered.", (names) => (
+                <select
+                  {...names}
+                  className="select qs-sel-xl"
+                  value={s?.heldRelease ?? ""}
+                  disabled={disabled}
+                  onChange={(event) => void save({ heldRelease: event.currentTarget.value as (typeof HELD_RELEASES)[number] })}
+                >
+                  {HELD_RELEASES.map((v) => (
+                    <option key={v} value={v}>
+                      {HELD_RELEASE_LABELS[v]}
+                    </option>
+                  ))}
+                </select>
+              ))}
+            </div>
+          </section>
+
+          <section className="sec" aria-labelledby={`${ids}-offline`}>
+            <h2 id={`${ids}-offline`}>When you go offline</h2>
+            <div className="card setting-list qs-offline">
+              <div className="col qs-radios" role="radiogroup" aria-labelledby={`${ids}-offline`}>
+                {OFFLINE_CHOICES.map((c) => (
+                  <label className="check" key={c.value}>
+                    <input
+                      className="radio"
+                      type="radio"
+                      name={`${ids}-offline`}
+                      value={c.value}
+                      checked={s?.whenOffline === c.value}
+                      disabled={disabled}
+                      onChange={() => void save({ whenOffline: c.value })}
+                    />
+                    <span>
+                      <b>{c.title}</b> <span className="muted">· {c.text}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {listRow(
+                "Donations that arrive while ShowSteward is closed",
+                "The relay keeps Ko-fi donations for up to 72 hours. Choose what happens when you open the app again.",
+                (names) => (
+                  <select
+                    {...names}
+                    className="select qs-sel-xl"
+                    value={s?.closedDonations ?? ""}
+                    disabled={disabled}
+                    onChange={(event) => void save({ closedDonations: event.currentTarget.value as (typeof CLOSED_DONATIONS)[number] })}
+                  >
+                    {CLOSED_DONATIONS.map((v) => (
+                      <option key={v} value={v}>
+                        {CLOSED_DONATION_LABELS[v]}
+                      </option>
+                    ))}
+                  </select>
+                ),
+              )}
+            </div>
+          </section>
+        </PageColumns>
+      </AlertsTabs>
     </section>
   );
 }

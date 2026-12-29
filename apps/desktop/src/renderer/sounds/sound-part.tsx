@@ -6,9 +6,7 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactElement } from "react";
 import type { Sound } from "@showsteward/protocol";
-import { useWave } from "../animations/editor/sound/sound-audio.js";
-import { peaksBetween } from "../animations/editor/sound/sound-format.js";
-import { barsFor, useWidth, WaveBars } from "../animations/editor/sound/sound-wave.js";
+import { barsFor, peaksBetween, useWave, useWidth, WaveBars } from "../assets/wave.js";
 import { movePart, partWords, secondsText, type Part } from "./sounds-format.js";
 
 const STEP_MS = 100;

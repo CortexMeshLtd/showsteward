@@ -181,7 +181,7 @@ body:not(.on-card) .lb {
 };
 
 export const IMAGE: ThemeHtml = {
-  html: html`<div class="all frame"><slot name="picture"></slot><div class="lb one purple">{label}</div></div>`,
+  html: html`<div class="all frame">{picture}<div class="lb one purple">{label}</div></div>`,
   css: css`${GLASS}
 .all {
   display: flex;
@@ -190,7 +190,7 @@ export const IMAGE: ThemeHtml = {
   max-height: 100%;
 }
 
-::slotted(img) {
+.ss-picture {
   display: block;
   min-height: 0;
   max-width: 100%;

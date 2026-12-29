@@ -1,5 +1,5 @@
 /**
- * Sounds (Studio, Stream, after Commands; decision record 66), built to the approved mock-ups in
+ * Sounds (Studio, Sound; decision record 66), built to the approved mock-ups in
  * docs/v2/mockups/studio.html:
  *   #sounds            S-56 the list: listen here, the kind, the wait, how chat plays it, its reward, plays and its
  *                      switch; search, filters and the order (remembered), no sounds yet, a search that finds
@@ -16,9 +16,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type 
 import { assetPath, SOUNDS_LIMITS, type SoundsResult, type SoundsState, type SoundView } from "@showsteward/protocol";
 import { Banner, Button, Icon, MenuButton, PageHeader, Segmented, Switch, useConfirm, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
-import { useWave } from "../animations/editor/sound/sound-audio.js";
-import { peaksBetween } from "../animations/editor/sound/sound-format.js";
-import { barsFor, WaveBars } from "../animations/editor/sound/sound-wave.js";
+import { barsFor, peaksBetween, useWave, WaveBars } from "../assets/wave.js";
 import { copyText } from "../app-pages/app-pages-data.js";
 import { useSoundPlayer } from "../assets/media.js";
 import { useBridge, useTopic } from "../bridge.js";

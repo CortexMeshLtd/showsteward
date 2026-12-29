@@ -1,7 +1,7 @@
 /**
- * S-19 Appearance (Studio, Look): how ShowSteward looks on this screen. The Core keeps it (area "appearance");
+ * S-19 Appearance (Studio, App): how ShowSteward looks on this screen. The Core keeps it (area "appearance");
  * every window follows it at once (appearance.ts), and it is kept across restarts. None of it reaches the
- * overlay: what viewers see lives in Overlays.
+ * overlay: what viewers see lives in Themes.
  */
 import { useId, useState, type ReactElement } from "react";
 import {
@@ -15,7 +15,7 @@ import {
   TEXT_SIZE,
   type Appearance,
 } from "@showsteward/protocol";
-import { PageHeader, Segmented, SettingRow, sliderFill, Switch, useToaster } from "@showsteward/ui";
+import { PageColumns, PageHeader, Segmented, SettingRow, sliderFill, spell, Switch, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge } from "../bridge.js";
 import { applyAppearance } from "../appearance.js";
@@ -51,7 +51,9 @@ export function AppearanceView({ connection }: { connection: ConnectionState | n
 
   const disabled = offline || value === null;
   const shown = value ?? null;
-  const percent = sliding ?? shown?.textPercent ?? TEXT_SIZE.usual;
+  const size = sliding ?? shown?.textPercent ?? "auto";
+  const automatic = size === "auto";
+  const percent = automatic ? TEXT_SIZE.usual : size;
 
   return (
     <div className="ap-page apr">
@@ -60,11 +62,11 @@ export function AppearanceView({ connection }: { connection: ConnectionState | n
         headingId="appearance-title"
         lead={
           <>
-            How ShowSteward looks on your screen. None of this changes what viewers see; that lives in <a href="#overlay-layout">Overlays</a>.
+            How ShowSteward looks on your screen. None of this changes what viewers see; that lives in <a href="#overlay-themes">Themes</a>.
           </>
         }
       />
-      <div className="stack-lg">
+      <PageColumns>
         <section className="sec" aria-labelledby={`${ids}-theme`}>
           <h2 id={`${ids}-theme`}>Theme</h2>
           <div className="row wrap apr-themes" role="radiogroup" aria-labelledby={`${ids}-theme`} onKeyDown={rovingKeys}>
@@ -92,107 +94,123 @@ export function AppearanceView({ connection }: { connection: ConnectionState | n
           </div>
         </section>
 
-        <div className="card setting-list">
-          <SettingRow
-            title="Density"
-            text="Compact fits more on screen, with smaller buttons and tighter rows."
-            control={
-              <Choice
-                label="Density"
-                keys={APPEARANCE_DENSITIES}
-                words={APPEARANCE_WORDS.density}
-                value={shown?.density}
-                disabled={disabled}
-                onChange={(density) => void save({ density })}
-              />
-            }
-          />
-          <SettingRow
-            title="Text size"
-            text="Applies to every ShowSteward window, including chat."
-            control={(names) => (
-              <div className="row apr-size">
-                <span className="small" aria-hidden="true">
-                  A
-                </span>
-                <input
-                  type="range"
-                  className="slider"
-                  min={TEXT_SIZE.min}
-                  max={TEXT_SIZE.max}
-                  step={TEXT_SIZE.step}
-                  value={percent}
+        <section className="sec" aria-labelledby={`${ids}-size`}>
+          <h2 id={`${ids}-size`}>{spell("Size and colour")}</h2>
+          <div className="card setting-list">
+            <SettingRow
+              title="Density"
+              text="Compact fits more on screen, with smaller buttons and tighter rows."
+              control={
+                <Choice
+                  label="Density"
+                  keys={APPEARANCE_DENSITIES}
+                  words={APPEARANCE_WORDS.density}
+                  value={shown?.density}
                   disabled={disabled}
-                  {...names}
-                  aria-valuetext={`${percent}%`}
-                  style={sliderFill(percent, TEXT_SIZE.min, TEXT_SIZE.max)}
-                  onChange={(event) => slide(Number(event.currentTarget.value))}
+                  onChange={(density) => void save({ density })}
                 />
-                <span className="apr-big" aria-hidden="true">
-                  A
-                </span>
-                <span className="num small muted apr-pct">{percent}%</span>
-              </div>
-            )}
-          />
-          <SettingRow
-            title="Chat text size"
-            text="Make chat larger without changing everything else."
-            control={
-              <Choice
-                label="Chat text size"
-                keys={CHAT_TEXT_SIZES}
-                words={APPEARANCE_WORDS.chatText}
-                value={shown?.chatText}
-                disabled={disabled}
-                onChange={(chatText) => void save({ chatText })}
-              />
-            }
-          />
-          <SettingRow
-            title="Accent colour"
-            text="Used for the main button on each screen, selection and the live state."
-            control={(names) => (
-              <div className="row apr-accents" role="radiogroup" aria-labelledby={names["aria-labelledby"]} onKeyDown={rovingKeys}>
-                {ACCENTS.map((accent, i) => (
+              }
+            />
+            <SettingRow
+              title="Text size"
+              text="Applies to every ShowSteward window, including chat. Automatic is a little larger in a very wide window."
+              control={(names) => (
+                <div className="row apr-size">
                   <button
-                    key={accent}
                     type="button"
-                    role="radio"
-                    aria-checked={shown?.accent === accent ? "true" : "false"}
-                    aria-label={APPEARANCE_WORDS.accent[accent]}
-                    title={APPEARANCE_WORDS.accent[accent]}
-                    className={`sw apr-sw${shown?.accent === accent ? " on" : ""}`}
-                    data-sw={accent}
-                    tabIndex={rovingTab(i, shown ? ACCENTS.indexOf(shown.accent) : -1)}
+                    className="btn sm"
+                    aria-pressed={automatic}
                     disabled={disabled}
-                    onClick={() => void save({ accent })}
+                    onClick={() => {
+                      slider.drop("textPercent");
+                      setSliding(null);
+                      void save({ textPercent: automatic ? TEXT_SIZE.usual : "auto" });
+                    }}
+                  >
+                    Automatic
+                  </button>
+                  <span className="small" aria-hidden="true">
+                    A
+                  </span>
+                  <input
+                    type="range"
+                    className="slider"
+                    min={TEXT_SIZE.min}
+                    max={TEXT_SIZE.max}
+                    step={TEXT_SIZE.step}
+                    value={percent}
+                    disabled={disabled}
+                    {...names}
+                    aria-valuetext={automatic ? "Automatic" : `${percent}%`}
+                    style={sliderFill(percent, TEXT_SIZE.min, TEXT_SIZE.max)}
+                    onChange={(event) => slide(Number(event.currentTarget.value))}
                   />
-                ))}
-              </div>
-            )}
-          />
-          <SettingRow
-            title="Reduce motion"
-            text="Turns off sliding and fading inside the app. Your stream animations are not affected."
-            control={
-              <Choice
-                label="Reduce motion"
-                keys={REDUCE_MOTION}
-                words={APPEARANCE_WORDS.reduceMotion}
-                value={shown?.reduceMotion}
-                disabled={disabled}
-                onChange={(reduceMotion) => void save({ reduceMotion })}
-              />
-            }
-          />
-          <SettingRow
-            toggles
-            title="Show colour names with status dots"
-            text="Status is always shown with a word or icon as well as a colour. This adds the word everywhere."
-            control={(names) => <Switch {...names} on={shown?.dotNames ?? false} disabled={disabled} onChange={(dotNames) => void save({ dotNames })} />}
-          />
-        </div>
+                  <span className="apr-big" aria-hidden="true">
+                    A
+                  </span>
+                  <span className="num small muted apr-pct">{automatic ? "" : `${percent}%`}</span>
+                </div>
+              )}
+            />
+            <SettingRow
+              title="Chat text size"
+              text="Make chat larger without changing everything else."
+              control={
+                <Choice
+                  label="Chat text size"
+                  keys={CHAT_TEXT_SIZES}
+                  words={APPEARANCE_WORDS.chatText}
+                  value={shown?.chatText}
+                  disabled={disabled}
+                  onChange={(chatText) => void save({ chatText })}
+                />
+              }
+            />
+            <SettingRow
+              title="Accent colour"
+              text="Used for the main button on each screen, selection and the live state."
+              control={(names) => (
+                <div className="row apr-accents" role="radiogroup" aria-labelledby={names["aria-labelledby"]} onKeyDown={rovingKeys}>
+                  {ACCENTS.map((accent, i) => (
+                    <button
+                      key={accent}
+                      type="button"
+                      role="radio"
+                      aria-checked={shown?.accent === accent ? "true" : "false"}
+                      aria-label={APPEARANCE_WORDS.accent[accent]}
+                      title={APPEARANCE_WORDS.accent[accent]}
+                      className={`sw apr-sw${shown?.accent === accent ? " on" : ""}`}
+                      data-sw={accent}
+                      tabIndex={rovingTab(i, shown ? ACCENTS.indexOf(shown.accent) : -1)}
+                      disabled={disabled}
+                      onClick={() => void save({ accent })}
+                    />
+                  ))}
+                </div>
+              )}
+            />
+            <SettingRow
+              title="Reduce motion"
+              text="Turns off sliding and fading inside the app. Your stream animations are not affected."
+              control={
+                <Choice
+                  label="Reduce motion"
+                  keys={REDUCE_MOTION}
+                  words={APPEARANCE_WORDS.reduceMotion}
+                  value={shown?.reduceMotion}
+                  disabled={disabled}
+                  onChange={(reduceMotion) => void save({ reduceMotion })}
+                />
+              }
+            />
+            <SettingRow
+              toggles
+              title="Show colour names with status dots"
+              text="Status is always shown with a word or icon as well as a colour. This adds the word everywhere."
+              control={(names) => <Switch {...names} on={shown?.dotNames ?? false} disabled={disabled} onChange={(dotNames) => void save({ dotNames })} />}
+            />
+          </div>
+        </section>
 
         <section className="sec" aria-labelledby={`${ids}-preview`}>
           <h2 id={`${ids}-preview`}>Preview</h2>
@@ -221,7 +239,7 @@ export function AppearanceView({ connection }: { connection: ConnectionState | n
             </div>
           </div>
         </section>
-      </div>
+      </PageColumns>
     </div>
   );
 }

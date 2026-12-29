@@ -1,5 +1,5 @@
 /**
- * S-35, one filter's settings (Studio › Stream › Chat filters › Change), mock-up
+ * S-35, one filter's settings (Studio › Safety › Chat filters › Change), mock-up
  * docs/v2/mockups/studio.html "S-35": the four filters as tabs, each with its switch, what it lets
  * through and what ShowSteward says. Everything saves as it is changed, and works on a filter that
  * is off too. The swear words are covered until "Show the words", and again when the page is left.
@@ -14,7 +14,7 @@ import {
   type ChatFilterId,
   type SwearLevel,
 } from "@showsteward/protocol";
-import { Button, Chip, Icon, PageHeader, Segmented, SettingRow, Switch, useToaster } from "@showsteward/ui";
+import { Button, Chip, Icon, PageColumns, PageHeader, Segmented, SettingRow, Switch, useToaster } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
 import { ClashQuestions, useBuiltinCommands } from "../commands/builtin-list.js";
 import { useSavedText } from "../shell/saved-text.js";
@@ -76,15 +76,15 @@ export function FilterSettingsPage({ filter, ...props }: FiltersPageProps & { fi
           }}
         />
       </div>
-      <FiltersNotice data={data} state={state} />
-      <div key={filter} className="stack-lg">
+      <PageColumns key={filter}>
+        <FiltersNotice data={data} state={state} />
         {settings}
-      </div>
+      </PageColumns>
     </section>
   );
 }
 
-/** "What ShowSteward says": saved a moment after typing stops. */
+/** "What ShowSteward says": saved when its box is left. */
 function SaysRow({ filter, data, state }: FiltersPageProps & { filter: ChatFilterId }): ReactElement {
   const id = useId();
   const says = useSavedText(state.settings[filter].says, (text) => data.saveBox(changeSays(filter, text)), "what ShowSteward says");

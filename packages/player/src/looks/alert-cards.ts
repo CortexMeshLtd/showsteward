@@ -4,8 +4,9 @@
  * is shown at the same moment of the alert, so an alert is never cut short, held up or played twice for a look's sake.
  *
  * A frame takes a moment to open, and an alert never waits. So the looks the alerts have are opened before they are needed
- * (LOOK_LIMITS.alerts.ready) and used again for the next alert, and no more than LOOK_LIMITS.alerts.open are ever open: an
- * alert whose look isn't ready, or that plays on top of more of them than that, has the built-in card from its start.
+ * (LOOK_LIMITS.alerts.ready), one of each, and used again for the next alert. No more than LOOK_LIMITS.alerts.open ever draw
+ * an alert or are there besides those: an alert whose look isn't ready, or that plays on top of more of them than that, has
+ * the built-in card from its start.
  *
  * A frame can't be moved to another place in the page without starting again, so each has a layer of its own on its stage
  * for as long as it is open, and the animation moves that layer as it moves the card (animation/render.ts).
@@ -313,11 +314,19 @@ export function createAlertCards(deps: AlertCardsDeps): AlertCards {
     style: styleOf(slot, align),
   });
 
+  const wants = (stage: Stage, key: string): boolean => stage.wanted.some((w) => keyOf(w) === key);
+  /** The one of a look that its stage is to have ready; any other of it is there for alerts that play together. */
+  const isKept = (slot: Slot): boolean => wants(slot.stage, slot.key) && slots.find((s) => s.stage === slot.stage && s.key === slot.key) === slot;
+
   function open(stage: Stage, look: LookFrame): void {
     const key = keyOf(look);
     const it = known.get(key);
     if (!it || it.slow || it.stuck || it.timer !== null) return;
-    if (slots.length >= LOOK_LIMITS.alerts.open) {
+    const kept = wants(stage, key) && !slots.some((s) => s.stage === stage && s.key === key);
+    const full = kept
+      ? slots.filter(isKept).length >= LOOK_LIMITS.alerts.ready
+      : slots.filter((s) => s.run !== null || !isKept(s)).length >= LOOK_LIMITS.alerts.open;
+    if (full) {
       const [oldest] = slots.filter((s) => !s.run && !s.stage.wanted.some((w) => keyOf(w) === s.key)).sort((a, b) => a.usedAt - b.usedAt);
       if (!oldest) return;
       shut(oldest);
@@ -436,9 +445,10 @@ export function createAlertCards(deps: AlertCardsDeps): AlertCards {
     const base = { play: ask.play, look: look.look, hash: look.hash, turn: look.turn, length: Math.round(times.lengthMs) };
     const mine = slots.filter((s) => s.stage === stage && s.key === key);
     const unseen = it.unseen.has(ask.kind);
-    const slot = unseen ? undefined : mine.find((s) => s.ready && !s.run && !s.late);
+    const crowded = slots.filter((s) => s.run !== null).length >= LOOK_LIMITS.alerts.open;
+    const slot = unseen || crowded ? undefined : mine.find((s) => s.ready && !s.run && !s.late);
     if (!slot || it.slow) {
-      if (!it.slow && !unseen) another(stage, look);
+      if (!it.slow && !unseen && !crowded) another(stage, look);
       report({
         ...base,
         until: 0,
@@ -446,7 +456,7 @@ export function createAlertCards(deps: AlertCardsDeps): AlertCards {
           ? { how: "slow", fps: it.slow.fps, smooth: it.slow.smooth, counts: [...it.slow.counts] }
           : unseen
             ? { how: "unseen" }
-            : mine.some((s) => s.run)
+            : crowded || mine.some((s) => s.run)
               ? { how: "crowded" }
               : { how: "late", ...(it.stuck || mine.some((s) => s.late) ? { why: "time" } : it.why.why === undefined ? {} : { why: it.why.why }) }),
       });
@@ -577,7 +587,8 @@ export function createAlertCards(deps: AlertCardsDeps): AlertCards {
           if (stage.wanted.length > 0) watch.warm();
           fill(stage);
           tidy();
-          told();
+          // Those it no longer has may have been all that kept another stage's from opening.
+          fillAll();
         },
         state(look) {
           const it = known.get(keyOf(look));
@@ -589,7 +600,8 @@ export function createAlertCards(deps: AlertCardsDeps): AlertCards {
           for (const slot of slots.filter((s) => s.stage === stage)) shut(slot);
           stages.delete(stage);
           tidy();
-          told();
+          // Another stage may have come before this one went, and found no room.
+          fillAll();
         },
       };
     },

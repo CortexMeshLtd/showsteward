@@ -3,7 +3,7 @@
  * what a theme's Save makes of them, what the overlay page is told, the closed frames' files, looks in files (S-O38, S-O51
  * to S-O55), and what AI assistants suggest (S-O36, S-O37).
  */
-import { widgetLabel, type AlertLookAlert, type PlayerState } from "@showsteward/protocol";
+import { widgetLabel, type AlertLookAlert, type LookFrame, type PlayerState } from "@showsteward/protocol";
 import { createAlertLooks, createAlertLooksHandlers } from "../../alert-looks/index.js";
 import type { AlertCatalogue, Alerts } from "../../alerts/index.js";
 import type { LookPlaceInfo } from "../../assistants/index.js";
@@ -136,6 +136,14 @@ export function assembleWidgetLooks(
   };
   return {
     withLooks: (state: PlayerState): PlayerState => alertLooks.withReady(looks.withLooks(state)),
+    /** For the layout's drawing: the same in any theme, and one alert's own HTML there. */
+    inTheme: {
+      looks: (state: PlayerState, theme: string): PlayerState => looks.withLooks(state, theme),
+      alert: (alert: string, theme: string): LookFrame | null => {
+        const { look } = looks.alertLook(alert, null, theme);
+        return look === null ? null : looks.alertFrame(look);
+      },
+    },
     /** For the action that plays an alert. */
     cardFor: (asked: Parameters<typeof alertLooks.cardFor>[0]) => alertLooks.cardFor(asked),
     /** The themes' own HTML, for the themes (decision 76). */

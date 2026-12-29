@@ -10,8 +10,8 @@
  *   #setup     the setup wizard (W-01 to W-18: setup/routes.ts), where a window opened with no hash starts while
  *              setup is new or under way (setup/opening.ts); #setup/firebot and #setup/v1 bring settings
  *              across (W-20 to W-25, decision record 39).
- * Alerts, Commands and Automation (#alerts…, #commands…, #automation…) are Studio pages: asked for
- * here, they open in the Studio.
+ * Alerts, Commands, Automation, Music and the animations (#alerts…, #commands…, #automation…, #music…, #animations…) are
+ * Studio pages: asked for here, they open in the Studio.
  *
  * Under the top bar, the connection states (X-01, X-02, X-04, X-05, X-13: connections/connection-banners.tsx)
  * and stream warnings (mock-up D-18) show while there are any; while they do, the top bar's pill
@@ -25,12 +25,13 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type Compon
 import { useClockSetting } from "./clock.js";
 import { useLanguageSetting } from "./language-setting.js";
 import type { AppStatus, HealthReport, TwitchConnectionState } from "@showsteward/protocol";
-import { Banner, Icon, navKeyDown, RailItem, ToastProvider, useToaster } from "@showsteward/ui";
+import { Banner, Icon, navKeyDown, RailItem, RailPanels, ToastProvider, useToaster } from "@showsteward/ui";
 import type { ConnectionState, ShowStewardBridge, UpdateSnapshot } from "../bridge/api.js";
 import { BridgeContext, useTopic } from "./bridge.js";
 import { useChattersFeed } from "./chat/chatters-feed.js";
 import { ConnectionBanners } from "./connections/connection-banners.js";
 import { DashboardBoard, EditBar } from "./dashboard/dashboard-board.js";
+import { MainIcons } from "./dashboard/icons/main-icons.js";
 import { addPanel, panelOf, setCollapsed, shownLayout, withShown } from "./dashboard/layout-model.js";
 import { usePanelTopics } from "./dashboard/panel-topics.js";
 import type { PanelData } from "./dashboard/panels.js";
@@ -76,7 +77,7 @@ import { useMusicTopic } from "./music/topics.js";
 import { useAppearance } from "./appearance.js";
 import { wizardImportPage } from "./settings-import/import-format.js";
 import { CompactView } from "./dashboard/compact-view.js";
-import { RehearsalDialogs, RehearsalStripe, useRehearsing } from "./rehearsal/rehearsal-ui.js";
+import { RehearsalDialogs, RehearsalStripe, useLiveForRehearsal, useRehearsing } from "./rehearsal/rehearsal-ui.js";
 import { rehearsalTitle } from "./rehearsal/rehearsal-format.js";
 import { RecapReady } from "./recaps/recap-ready.js";
 import { ClashQuestions } from "./modview-dash/clash-question.js";
@@ -90,7 +91,7 @@ type Route = "dashboard" | "gallery";
 
 /** Pages that moved to the Studio: asked for in this window (an old link, a bookmark in a test), they open there. */
 export function studioRouteOf(hash: string): string | null {
-  return /^#(alerts|commands|automation|music)(\/|$)/.test(hash) ? hash : null;
+  return /^#(alerts|animations|commands|automation|music)(\/|$)/.test(hash) ? hash : null;
 }
 
 const onHashChange = (notify: () => void): (() => void) => {
@@ -171,6 +172,8 @@ function Shell({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
   const warningsState = useWarnings(connection);
   useWarningVoice("dashboard");
   const rehearsing = useRehearsing();
+  // Live as soon as OBS streams, before Twitch has said so: the running order and the giveaway wake up then (D-69, D-70).
+  const streaming = useLiveForRehearsal();
   // Decision record 61: each overlay layout and its source in OBS, for D-17, D-18 and D-30.
   const overlayLayouts = useOverlayLayouts(connection);
 
@@ -384,18 +387,25 @@ function Shell({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
       {/* D-47: the stripes, on every ShowSteward window while rehearsing; in the dashboard with the rehearsal's buttons (UX-043). */}
       <RehearsalStripe controls={route === "dashboard"} />
       <div className="window-body">
-        {/* The main rail (D-01): the dashboard and what plays on the stream. Settings and editors are in the Studio, behind the last button. */}
+        {/* The main rail (D-01, D-62): the dashboard, then the icons the streamer chose, each opening a small panel beside it.
+            Settings and editors are in the Studio, behind the last button. */}
         <nav className="rail" id="rail" aria-label="Main" onKeyDown={navKeyDown}>
-          <RailItem label="Dashboard" icon="home" href="#dashboard" current={route === "dashboard"} />
-          <RailItem label="Music library" icon="music" onSelect={() => void bridge.windows.open("studio", "#music")} />
-          <RailItem label="Animation Studio" icon="film" onSelect={() => void bridge.windows.open("studio", "#animations")} />
-          {/* D-53: only while a channel has given you the mod view. */}
-          <ModChannelsRail state={modView} />
-          <span className="spacer" />
-          {/* X-09: only while an update is downloaded and waiting. */}
-          <UpdateReady updates={updates} />
-          {/* An open Studio comes forward where it was left (from Animation Studio, at Alerts); a new one opens on Alerts. */}
-          <RailItem label="Open Studio (settings and editors)" icon="settings" onSelect={() => void bridge.windows.open("studio", "#studio")} />
+          <RailPanels>
+            <RailItem label="Dashboard" icon="home" href="#dashboard" current={route === "dashboard"} />
+            <MainIcons
+              data={panelData}
+              music={{ state: musicState.value, routing: musicRouting.value }}
+              awake={connection === "connected" && (streaming || rehearsing)}
+              layouts={route === "dashboard" ? layouts : null}
+            />
+            {/* D-53: only while a channel has given you the mod view. */}
+            <ModChannelsRail state={modView} />
+            <span className="spacer" />
+            {/* X-09: only while an update is downloaded and waiting. */}
+            <UpdateReady updates={updates} />
+            {/* An open Studio comes forward where it was left; a new one opens on Alerts. */}
+            <RailItem label="Open Studio (settings and editors)" icon="settings" onSelect={() => void bridge.windows.open("studio", "#studio")} />
+          </RailPanels>
         </nav>
         {/* S-45: "Your recap is ready", once a stream has ended. */}
         <RecapReady />

@@ -9,15 +9,13 @@
  * - The same track with something new (the artist came a moment later, a setting changed) is the same card.
  *   Another track: the old card leaves as the new one comes in (0.4 s each).
  * - It sits against the side of the canvas its box is nearer, and comes in from there.
- * - `theme`: its card can be in another theme than the overlay (S-M11, host.ts).
+ * - `theme`: the theme the Core says it is drawn in, the overlay's (host.ts).
  */
 import { nowPlayingAt, parseNowPlayingWidgetProps, type NowPlayingAt, type NowPlayingWidgetProps, type Result } from "@showsteward/protocol";
 import { nowPlayingNow } from "../looks/kinds/now-playing.js";
-import { LIVE_CARD_MOVE_MS, mountLiveCard } from "./live-card.js";
+import { mountLiveCard } from "./live-card.js";
 import type { RawProps, WidgetContext, WidgetDefinition } from "./types.js";
 
-/** How long the card takes to come in and to go. */
-export const NOW_PLAYING_MOVE_MS = LIVE_CARD_MOVE_MS;
 export const parseNowPlayingProps = (raw: RawProps): Result<NowPlayingWidgetProps> => parseNowPlayingWidgetProps(raw);
 
 function mountNowPlaying(ctx: WidgetContext, initial: NowPlayingWidgetProps) {

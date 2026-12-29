@@ -1,18 +1,19 @@
 /**
  * S-64 Mixer (decision 81), at #mixer: the optional mixer for the microphone, games, other apps, alerts and music. Off, it is the set-up
  * (mixer-setup.tsx). On, a row for each sound with the chosen one beside them (mixer-rows.tsx, mixer-side.tsx), which scenes they are heard in
- * (mixer-scenes.tsx) and what OBS gets (mixer-output.tsx). Stopped by itself, it says that OBS uses the microphone directly.
+ * (mixer-scenes.tsx) and what OBS gets (mixer-output.tsx). The Alert sounds and Effect sounds volumes are here on or off (alert-volumes.tsx). Stopped by itself, it says that OBS uses the microphone directly.
  *
  * Every change is heard at once and saved. The levels are followed only while their bars are on screen (meters.ts).
  */
-import { useEffect, useId, useRef, useState, type ReactElement } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type ReactElement } from "react";
 import type { MixerAddParams, MixerDevice, MixerRemoved, MixerState } from "@showsteward/protocol";
 import { Banner, Button, EmptyState, Icon, MenuButton, PageHeader, Segmented, Switch, useToaster, type MenuItem } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
 import { DEFAULT_DEVICE } from "../music/setup/output-devices.js";
-import { gameWords, hasRest, mayAdd, missingWords, offer, onAirWords, stoppedWords, type ChannelView } from "./mixer-format.js";
+import { AlertVolumesCard, EffectRow } from "./alert-volumes.js";
+import { gameWords, hasRest, heardNow, mayAdd, missingWords, offer, onAirWords, stoppedWords, type ChannelView } from "./mixer-format.js";
 import { useMeters } from "./mixer-meter.js";
 import { MixerOutput } from "./mixer-output.js";
 import { ChannelRow } from "./mixer-rows.js";
@@ -65,9 +66,12 @@ export function MixerScreen({ connection }: { connection: ConnectionState | null
           {offline ? "The mixer shows once ShowSteward's background service is connected." : "One moment…"}
         </p>
       ) : !state.supported ? (
-        <div className="panel">
-          <EmptyState icon="sliders" title="The mixer can't run on this computer" text={state.why ?? undefined} asWritten />
-        </div>
+        <>
+          <div className="panel">
+            <EmptyState icon="sliders" title="The mixer can't run on this computer" text={state.why ?? undefined} asWritten />
+          </div>
+          <AlertVolumesCard disabled={offline} />
+        </>
       ) : state.on ? (
         <MixerOn mixer={mixer} state={state} meters={meters} choices={choices} connection={connection} />
       ) : (
@@ -208,16 +212,18 @@ function MixerOn({
             </div>
             <ul className="mx-rows" aria-label="Sounds" ref={list}>
               {state.channels.map((c) => (
-                <ChannelRow
-                  key={c.id}
-                  mixer={mixer}
-                  meters={meters}
-                  channel={c}
-                  onAir={state.onAir}
-                  chosen={c.id === chosen?.id}
-                  disabled={offline}
-                  onChoose={() => setChosen(c.id)}
-                />
+                <Fragment key={c.id}>
+                  <ChannelRow
+                    mixer={mixer}
+                    meters={meters}
+                    channel={c}
+                    onAir={state.onAir}
+                    chosen={c.id === chosen?.id}
+                    disabled={offline}
+                    onChoose={() => setChosen(c.id)}
+                  />
+                  {c.kind === "alerts" && <EffectRow quiet={!heardNow(c, state.onAir)} disabled={offline} />}
+                </Fragment>
               ))}
             </ul>
             <div className="mx-add">

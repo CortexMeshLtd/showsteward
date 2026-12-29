@@ -22,7 +22,7 @@
  */
 import { useCallback, useEffect, useId, useState, type ReactElement } from "react";
 import type { AppContract, MethodResult, ObsWindowState } from "@showsteward/protocol";
-import { Badge, Banner, Button, Chip, Icon, PageHeader, Segmented, SettingRow, Switch, useConfirm, useToaster } from "@showsteward/ui";
+import { Badge, Banner, Button, Chip, Icon, PageColumns, PageHeader, Segmented, SettingRow, Switch, useConfirm, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { ObsHelpBanner } from "./obs-helper.js";
@@ -72,12 +72,13 @@ export function ObsPage({ connection }: { connection: ConnectionState | null }):
   );
   return (
     <section className="conn-page" aria-labelledby="obs-title" data-stale={offline ? "true" : undefined}>
-      <ObsConnection obs={obs} offline={offline} connection={connection} />
-      {layouts.state?.perLayout ? (
-        <LayoutSources obs={obs} layouts={layouts} offline={offline} music={musicCard} />
-      ) : (
-        <ObsSources obs={obs} check={check} offline={offline} music={musicCard} />
-      )}
+      <ObsConnection obs={obs} offline={offline} connection={connection}>
+        {layouts.state?.perLayout ? (
+          <LayoutSources obs={obs} layouts={layouts} offline={offline} music={musicCard} />
+        ) : (
+          <ObsSources obs={obs} check={check} offline={offline} music={musicCard} />
+        )}
+      </ObsConnection>
     </section>
   );
 }
@@ -88,7 +89,18 @@ export function ObsPage({ connection }: { connection: ConnectionState | null }):
  * Connected, the banner names the scene collection and since when, and Reconnect says what it came to. "If OBS can't
  * be reached" also runs the OBS helper (obs-helper.tsx).
  */
-function ObsConnection({ obs, offline, connection }: { obs: ObsWindowState | null; offline: boolean; connection: ConnectionState | null }): ReactElement {
+function ObsConnection({
+  obs,
+  offline,
+  connection,
+  children,
+}: {
+  obs: ObsWindowState | null;
+  offline: boolean;
+  connection: ConnectionState | null;
+  /** S-05, beside the connection in a wide window (decision 98). */
+  children: ReactElement;
+}): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
   const ids = useId();
@@ -169,7 +181,7 @@ function ObsConnection({ obs, offline, connection }: { obs: ObsWindowState | nul
   }
 
   return (
-    <div id="S-04" className="conn-stack">
+    <>
       <PageHeader
         title="OBS"
         headingId="obs-title"
@@ -187,110 +199,115 @@ function ObsConnection({ obs, offline, connection }: { obs: ObsWindowState | nul
           )
         }
       />
-      <div aria-live="polite">{state}</div>
-      <ObsVersionNotice obs={obs} connection={connection} />
-      {obs?.available && (
-        <div className="card setting-list conn-settings">
-          <SettingRow
-            title="Where OBS is"
-            text="ShowSteward's overlay can only be reached from this PC, so OBS needs to run here too."
-            control={
-              <Segmented
-                label="Where OBS is"
-                value={0}
-                options={[
-                  { label: "This PC" },
-                  {
-                    label: "Another PC",
-                    unavailable: true,
-                    tooltip: "Not possible: the overlay is only served to this PC, so OBS on another PC could not show it.",
-                  },
-                ]}
-              />
-            }
-          />
-          <SettingRow
-            id={`${ids}-port`}
-            title="Address and port"
-            text={
-              obs.connection?.settingsFound
-                ? "Found automatically in OBS's own settings. Change the port only if OBS uses another one."
-                : "OBS's settings were not found, so ShowSteward uses OBS's usual port. Change it if OBS uses another one."
-            }
-            control={
-              <span className="row">
-                <input className="input mono" value="127.0.0.1" readOnly aria-label="Address" style={{ width: 150 }} />
-                <input
-                  className="input mono num"
-                  value={port}
-                  inputMode="numeric"
-                  aria-label="Port"
-                  style={{ width: 80 }}
-                  disabled={offline || !obs.connection}
-                  onChange={(e) => setPort(e.target.value)}
-                  onBlur={savePort}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") savePort();
-                  }}
-                />
-              </span>
-            }
-          />
-          <SettingRow
-            id={`${ids}-pw`}
-            title="Password"
-            text={
-              passwordAsked
-                ? "OBS asks for a password. In OBS, open Tools, WebSocket Server Settings, Show Connect Info, and paste it here once."
-                : source === "typed"
-                  ? "You typed it into ShowSteward. It is stored locally, in your computer's secure store, and we have no access to it."
-                  : "Handled for you. ShowSteward reads it from OBS's own settings on this PC, so you never type it."
-            }
-            control={
-              passwordAsked ? (
-                <ObsPasswordForm labelledBy={`${ids}-pw`} password={password} onChange={setPassword} />
-              ) : source === "typed" ? (
-                <>
-                  <Chip icon="lock">Typed in ShowSteward</Chip>
-                  <Button
-                    label="Forget it"
-                    size="sm"
-                    variant="ghost"
-                    busy={busy === "forget"}
-                    onClick={() =>
-                      void act(
-                        "forget",
-                        "ShowSteward could not forget the password",
-                        () => bridge.request("obs.configure", { password: null }),
-                        "Password forgotten",
-                      )
-                    }
+      <PageColumns>
+        <div id="S-04" className="conn-stack">
+          <div aria-live="polite">{state}</div>
+          <ObsVersionNotice obs={obs} connection={connection} />
+          {obs?.available && (
+            <div className="card setting-list conn-settings">
+              <SettingRow
+                title="Where OBS is"
+                text="ShowSteward's overlay can only be reached from this PC, so OBS needs to run here too."
+                control={
+                  <Segmented
+                    label="Where OBS is"
+                    value={0}
+                    options={[
+                      { label: "This PC" },
+                      {
+                        label: "Another PC",
+                        unavailable: true,
+                        tooltip: "Not possible: the overlay is only served to this PC, so OBS on another PC could not show it.",
+                      },
+                    ]}
                   />
-                </>
-              ) : (
-                <Chip tone="good" icon="lock">
-                  {source === "none" ? "None needed" : "Automatic"}
-                </Chip>
-              )
-            }
-          />
-          <SettingRow
-            toggles
-            title="Connect when ShowSteward starts"
-            text="When off, ShowSteward leaves OBS alone until you switch this on again."
-            control={(names) => (
-              <Switch
-                {...names}
-                on={obs.status !== "off"}
-                disabled={offline || busy === "enabled"}
-                onChange={(enabled) => void act("enabled", "ShowSteward could not change that", () => bridge.request("obs.configure", { enabled }))}
+                }
               />
-            )}
-          />
+              <SettingRow
+                id={`${ids}-port`}
+                title="Address and port"
+                text={
+                  obs.connection?.settingsFound
+                    ? "Found automatically in OBS's own settings. Change the port only if OBS uses another one."
+                    : "OBS's settings were not found, so ShowSteward uses OBS's usual port. Change it if OBS uses another one."
+                }
+                control={
+                  <span className="row">
+                    <input className="input mono" value="127.0.0.1" readOnly aria-label="Address" style={{ width: 150 }} />
+                    <input
+                      className="input mono num"
+                      value={port}
+                      inputMode="numeric"
+                      aria-label="Port"
+                      style={{ width: 80 }}
+                      disabled={offline || !obs.connection}
+                      onChange={(e) => setPort(e.target.value)}
+                      onBlur={savePort}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") savePort();
+                      }}
+                    />
+                  </span>
+                }
+              />
+              <SettingRow
+                id={`${ids}-pw`}
+                title="Password"
+                text={
+                  passwordAsked
+                    ? "OBS asks for a password. In OBS, open Tools, WebSocket Server Settings, Show Connect Info, and paste it here once."
+                    : source === "typed"
+                      ? "You typed it into ShowSteward. It is stored locally, in your computer's secure store, and we have no access to it."
+                      : "Handled for you. ShowSteward reads it from OBS's own settings on this PC, so you never type it."
+                }
+                control={
+                  passwordAsked ? (
+                    <ObsPasswordForm labelledBy={`${ids}-pw`} password={password} onChange={setPassword} />
+                  ) : source === "typed" ? (
+                    <>
+                      <Chip icon="lock">Typed in ShowSteward</Chip>
+                      <Button
+                        label="Forget it"
+                        size="sm"
+                        variant="ghost"
+                        busy={busy === "forget"}
+                        onClick={() =>
+                          void act(
+                            "forget",
+                            "ShowSteward could not forget the password",
+                            () => bridge.request("obs.configure", { password: null }),
+                            "Password forgotten",
+                          )
+                        }
+                      />
+                    </>
+                  ) : (
+                    <Chip tone="good" icon="lock">
+                      {source === "none" ? "None needed" : "Automatic"}
+                    </Chip>
+                  )
+                }
+              />
+              <SettingRow
+                toggles
+                title="Connect when ShowSteward starts"
+                text="When off, ShowSteward leaves OBS alone until you switch this on again."
+                control={(names) => (
+                  <Switch
+                    {...names}
+                    on={obs.status !== "off"}
+                    disabled={offline || busy === "enabled"}
+                    onChange={(enabled) => void act("enabled", "ShowSteward could not change that", () => bridge.request("obs.configure", { enabled }))}
+                  />
+                )}
+              />
+            </div>
+          )}
+          {obs?.available && <ObsHelpBanner obs={obs} offline={offline} />}
         </div>
-      )}
-      {obs?.available && <ObsHelpBanner obs={obs} offline={offline} />}
-    </div>
+        {children}
+      </PageColumns>
+    </>
   );
 }
 

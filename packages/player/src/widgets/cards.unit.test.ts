@@ -11,18 +11,25 @@ import { textLabel } from "./text-label.js";
 const widgets = () => drawnHarness([image, countdown, goal, latestFollower, latestDonation, textLabel]);
 
 describe("O-07 card widgets", () => {
-  it("image: the picture from the media library in the theme's place for it, nothing when there is none or it will not load", () => {
+  it("image: the picture from the media library for the HTML to put where it likes, nothing when there is none or it will not load", () => {
     const h = widgets();
     h.place("logo", "image", { asset: "logo.png", label: "Image" });
-    const img = h.slot("logo", "picture")!;
-    expect(img.src).toBe("/assets/logo.png");
-    expect(h.says("logo")).toMatchObject({ texts: { label: "Image" }, classes: ["framed"], align: "center" });
-    img.dispatch("error");
+    expect(h.says("logo")).toMatchObject({
+      ...{ texts: { label: "Image" }, classes: ["framed"], align: "center" },
+      pieces: { picture: [{ picture: "/assets/logo.png", own: true, alone: true }] },
+    });
+    // Tried apart from what draws it, so a broken one is nothing in any HTML.
+    const tried = h.doc.created.filter((e) => e.tagName === "img");
+    expect(tried.map((e) => e.src)).toEqual(["/assets/logo.png"]);
+    tried[0]!.dispatch("error");
     expect(h.shows("logo")).toBeNull();
     h.place("logo", "image", { asset: "other.webp", frame: false });
     expect(h.says("logo")).toMatchObject({ texts: { label: "" }, classes: [] });
     h.place("logo", "image", {});
     expect(h.shows("logo")).toBeNull();
+    // The Studio's previews have a made-up one where none is chosen.
+    h.place("logo", "image", { sample: true });
+    expect(h.says("logo").pieces?.picture).toHaveLength(1);
     h.place("logo", "image", { asset: "../secret" });
     expect(h.reports.at(-1)).toContain("asset must be a picture in the media library");
   });

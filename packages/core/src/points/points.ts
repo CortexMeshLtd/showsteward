@@ -196,8 +196,6 @@ export interface Points extends PointsWallet {
   withBoards(state: PlayerState): PlayerState;
   /** S-13 "Costs points": says the command's can't-afford line, if it has one. */
   short(price: Pick<CommandPrice, "amount" | "currency" | "short">, event: StreamEvent): void;
-  /** The chat commands' words, for clashes with other commands. */
-  words(): string[];
   start(): void;
   flush(): Promise<void>;
   stop(): Promise<void>;
@@ -1255,13 +1253,6 @@ export function createPoints(deps: PointsDeps): Points {
           .say(text, typeof replyTo === "string" ? replyTo : null, price.short)
           .catch((err: unknown) => log.warn("a price line was not sent", { error: String(err) }));
     },
-
-    words: () =>
-      data().currencies.flatMap((c) =>
-        commandsOf(c.commands)
-          .filter((cmd) => cmd.on)
-          .map((cmd) => cmd.word),
-      ),
 
     start() {
       if (started) return;

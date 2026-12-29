@@ -16,8 +16,23 @@ export const ALERT_CSS = "body{display:grid;place-items:center;place-content:cen
  */
 export const SOUND_ALERT_CSS =
   "@layer ss{body{display:grid;grid-template-columns:minmax(0,max-content);place-content:start var(--ss-align);box-sizing:border-box;padding:46px}.at-bottom{align-content:end}}";
+/**
+ * And of an animation (decision 92), which is as big as its stage. Its tags fill what they are in unless its CSS says
+ * otherwise. A page that runs no script gives a video its controls, which are never seen here.
+ */
+export const ANIMATION_CSS =
+  "body{position:relative}*,::before,::after{box-sizing:border-box}ss-effect,ss-video{display:block;position:absolute;inset:0;pointer-events:none}ss-sound{display:none}" +
+  "ss-video>video{display:block;width:100%;height:100%}video::-webkit-media-controls{display:none!important}" +
+  "[data-blank]{display:none!important}[data-card]{transition:opacity 250ms ease}[data-covered]{opacity:0!important}[data-covered] *{visibility:hidden!important}[data-at-once]{transition:none}";
 /** What a kind's page starts with, after BASE_CSS. */
-export const playedCss = (type: LookType): string => (type === "alert" ? ALERT_CSS : type === "sound-alert" ? SOUND_ALERT_CSS : "");
+export const playedCss = (type: LookType | "animation"): string =>
+  type === "animation"
+    ? ANIMATION_CSS
+    : type === "alert"
+      ? `${ALERT_CSS}ss-effect,ss-sound,ss-video{display:none}`
+      : type === "sound-alert"
+        ? SOUND_ALERT_CSS
+        : "";
 
 /** Movement written in a drawing goes by a clock of the drawing's own, and not with the CSS's animations. */
 export const MOVES_ITSELF = "animate,animateTransform,animateMotion,set";

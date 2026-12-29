@@ -2,7 +2,15 @@
  * The assistants' mixer tools (decision 81) with a mixer in memory that keeps the contract: what each changes, what Undo
  * puts back, and what the streamer is asked about on the PC every time.
  */
-import { ASSISTANT_TOOL_INPUTS, type AssistantToolInput, type RemoteActionCallInput, type RemoteState } from "@showsteward/protocol";
+import {
+  alertAudioChangeSchema,
+  alertAudioSchema,
+  ASSISTANT_TOOL_INPUTS,
+  type AlertAudio,
+  type AssistantToolInput,
+  type RemoteActionCallInput,
+  type RemoteState,
+} from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { createFakeMixer } from "../mixer-fake/index.js";
 import { createMicReader } from "./mic-heard.js";
@@ -11,8 +19,14 @@ import { runTool, runUndo, ToolFailure, type CallCore } from "./tools.js";
 
 function setup(over: Parameters<typeof createFakeMixer>[0] = {}) {
   const mixer = createFakeMixer(over);
+  let audio: AlertAudio = { muted: false, alertVolume: 80, effectVolume: 60 };
+  const answers: typeof mixer.answers = {
+    ...mixer.answers,
+    "alertAudio.get": () => audio,
+    "alertAudio.set": (change) => (audio = alertAudioSchema.parse({ ...audio, ...alertAudioChangeSchema.parse(change) })),
+  };
   const raw = (async (method: string, params: Record<string, unknown>) => {
-    const answer = mixer.answers[method];
+    const answer = answers[method];
     if (!answer) throw new ToolFailure(`no ${method} here`);
     return await answer(params);
   }) as unknown as CallCore;
@@ -36,7 +50,7 @@ function setup(over: Parameters<typeof createFakeMixer>[0] = {}) {
     return runTool("change_mixer", ASSISTANT_TOOL_INPUTS.change_mixer.parse(args), { call: own.call, hear: (...what) => own.hear(...what) });
   };
   const sound = (id: string) => mixer.state().channels.find((c) => c.id === id);
-  return { mixer, call, raw, asked, answer, change, sound };
+  return { mixer, call, raw, asked, answer, change, sound, audio: () => audio };
 }
 
 describe("the assistants' mixer tools", () => {
@@ -94,6 +108,32 @@ describe("the assistants' mixer tools", () => {
     ]);
 
     expect(await change({ sound: "Games", volume: 65 })).toMatchObject({ title: '"Games" was already like that', change: false, undo: null });
+  });
+
+  it("read and set the Alert sounds and Effect sounds volumes with the mixer on, off or not there, and Undo puts back just those", async () => {
+    for (const over of [{}, { on: false }, { on: false, supported: false, why: "Not on this computer." }]) {
+      const { mixer, call, raw, change, asked, audio } = setup(over);
+      expect((await runTool("get_mixer", {}, { call })).data).toMatchObject({ alertVolumes: { alertSounds: 80, effectSounds: 60, muted: false } });
+      const done = await change({ effectSounds: 25 });
+      expect(done).toMatchObject({ change: true, detail: "Effect sounds 25, was 60", data: { alertSounds: 80, effectSounds: 25 } });
+      expect(audio()).toEqual({ muted: false, alertVolume: 80, effectVolume: 25 });
+      await change({ alertSounds: 10 });
+      await runUndo(done.undo!, raw);
+      expect(audio()).toEqual({ muted: false, alertVolume: 10, effectVolume: 60 });
+      await expect(runUndo(done.undo!, raw)).rejects.toThrow("changed since then");
+      expect(await change({ alertSounds: 10, effectSounds: 60 })).toMatchObject({ change: false, undo: null });
+      await expect(change({ alertSounds: 10, sound: "game", volume: 5 })).rejects.toThrow("One thing in each call");
+      expect(asked).toEqual([]);
+      expect(mixer.calls).toEqual([]);
+    }
+  });
+
+  it("keep an Undo of the alert volumes to the game they were set for", async () => {
+    const { mixer, raw, change, audio } = setup();
+    const done = await change({ alertSounds: 30 });
+    mixer.set({ game: { id: "g1", name: "Hat Shop" } });
+    await expect(runUndo(done.undo!, raw)).rejects.toThrow("Another game is picked now");
+    expect(audio().alertVolume).toBe(30);
   });
 
   it("change what the streamer hears without the stream's volume or mute, and the headphones it is heard on", async () => {

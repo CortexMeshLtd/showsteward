@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { createFakeMixer } from "../mixer-fake/index.js";
 import type { AssistantActions } from "./run-and-setup.js";
 import type { MicReader } from "./mic-heard.js";
-import { createGuard, guardRules, RULE_METHODS, type RuleMethod, type RuleQuestion } from "./rule-guard.js";
-import type { CallCore } from "./tools.js";
+import { createGuard, RULE_METHODS, type RuleMethod, type RuleQuestion } from "./rule-guard.js";
+import { builtInDocument, type CallCore } from "./tools.js";
 
 const step = (action: string, params: Record<string, unknown> = {}): ActionNode => ({ type: "action", action, params });
 const PROGRAM = step("program.run", { program: "C:\\tools\\door.exe" });
@@ -66,9 +66,18 @@ function guarded() {
     enabled: true,
     triggers: [{ event: "twitch.reward.redeemed", reward: { id: "rw1" } }],
   };
-  const rules = [rule("door", PROGRAM), rule("hello", HELLO), redeems];
+  const rules = [rule("door", PROGRAM), rule("hello", HELLO), redeems, rule("boom", step("overlay.animation", { animation: "sparks" }))];
   const group = (id: string, enabled: boolean) => ({ id, name: id, enabled, permission: "moderators", cooldownSeconds: 0, userCooldownSeconds: 0 });
   const answers: Record<string, (p: Record<string, unknown>) => unknown> = {
+    // "sparks" is HTML and !boom plays it; "spare" is HTML that nothing plays; "layers" is neither.
+    "animations.open": (p) => ({ document: { id: p.id, name: p.id, ...(p.id === "layers" ? { layers: [] } : { html: "<b>Hi</b>", css: "" }) }, updatedAt: 1 }),
+    "animations.list": () => ({
+      animations: [
+        { id: "sparks", usedBy: [{ kind: "command", name: "!boom" }] },
+        { id: "spare", usedBy: [] },
+      ],
+    }),
+    "themeAlerts.list": () => ({ theme: "marquee", alerts: [{ key: "raid", label: "Raid", pick: null }] }),
     "rules.get": (p) => ({ rule: rules.find((r) => r.id === p.id) }),
     "rules.list": () => ({ rules: rules.map((r) => ({ rule: r })) }),
     "commands.list": () => ({
@@ -122,7 +131,7 @@ function guarded() {
     asked.push(question);
     return Promise.reject(new Error("Not now"));
   };
-  const call = guardRules(raw, ["look", "setup"], ask, HIDDEN_MIC) as unknown as (method: string, params: unknown) => Promise<unknown>;
+  const call = createGuard(raw, ["look", "setup"], ask, HIDDEN_MIC).call as unknown as (method: string, params: unknown) => Promise<unknown>;
   return { call, asked, saved, themes };
 }
 
@@ -169,6 +178,17 @@ describe("the guard on an assistant's rules", () => {
         { id: "rw1", reward: { enabled: false } },
       ],
       "shows.save": [show(PROGRAM), show(HELLO)],
+      // Decision 92: an animation with HTML of its own, put on stream.
+      "themeAlerts.pick": [
+        { theme: "marquee", key: "raid", animation: "spare" },
+        { theme: "marquee", key: "raid", animation: "layers" },
+      ],
+      "rules.useAnimation": [
+        { id: "hello", animation: "spare" },
+        { id: "boom", animation: "sparks" },
+      ],
+      "animations.save": [{ document: { id: "sparks", name: "sparks", html: "<i>New</i>" } }, { document: { id: "spare", name: "spare", html: "<i>New</i>" } }],
+      "animations.test": [{ document: { id: "spare", name: "spare", html: "<i>New</i>" } }, { document: { id: "layers", name: "layers", layers: [] } }],
       "overlayTheme.use": [{ theme: "punk" }, { theme: "plain" }],
       "gameLayouts.use": [{ id: "minecraft" }, { id: "chatting" }],
       "gameLayouts.update": [
@@ -219,16 +239,19 @@ describe("the guard on an assistant's rules", () => {
     expect(Object.keys(cases).sort()).toEqual(judged.sort());
     for (const [method, [powerful, harmless]] of Object.entries(cases)) {
       const { call, asked, saved } = guarded();
+      const drawn = method === "rules.useAnimation" || method.startsWith("animations.") || method.startsWith("themeAlerts.");
       const themed = method === "overlayTheme.use" || method.startsWith("gameLayouts.");
       if (powerful !== null) {
         await expect(call(method, powerful), method).rejects.toThrow("Not now");
         const why = themed
           ? "HTML of its own for 2 kinds of widget"
-          : method === "mixer.setScene" || method.startsWith("obs")
-            ? /Viewers will hear (your microphone|the microphone "Mic)/
-            : method.startsWith("mixer.")
-              ? 'the sound from "Webcam"'
-              : "run the program";
+          : drawn
+            ? /HTML/
+            : method === "mixer.setScene" || method.startsWith("obs")
+              ? /Viewers will hear (your microphone|the microphone "Mic)/
+              : method.startsWith("mixer.")
+                ? 'the sound from "Webcam"'
+                : "run the program";
         if (typeof why === "string") expect(asked[0]?.why, method).toContain(why);
         else expect(asked[0]?.why, method).toMatch(why);
         expect(saved, method).toEqual([]);
@@ -241,6 +264,16 @@ describe("the guard on an assistant's rules", () => {
         method,
       ).toEqual([method]);
     }
+  });
+
+  it("asks before an assistant's own HTML is shown under a built-in animation's id, and not for the built-in itself", async () => {
+    const { call, asked, saved } = guarded();
+    const builtIn = builtInDocument("marquee-follow")!;
+    await call("animations.test", { document: builtIn });
+    expect([asked.length, saved.length]).toEqual([0, 1]);
+    for (const change of [{ html: "<h1>ANY WORDS</h1>" }, { name: "Any words" }])
+      await expect(call("animations.test", { document: { ...builtIn, ...change } })).rejects.toThrow("Not now");
+    expect([asked.length, saved.length]).toEqual([2, 1]);
   });
 
   it("asks before a switch away from a theme with HTML of its own too, and not when nothing would change", async () => {
@@ -303,7 +336,7 @@ describe("the guard on an assistant's rules", () => {
       punk = changed;
       return Promise.resolve();
     };
-    const call = guardRules(raw, ["setup"], yes, NO_OBS);
+    const call = createGuard(raw, ["setup"], yes, NO_OBS).call;
     await expect(call("overlayTheme.use", { theme: "punk" })).rejects.toThrow("The overlay's themes changed while the streamer was being asked");
     expect(used).toEqual([]);
     await call("overlayTheme.use", { theme: "punk" });
@@ -317,6 +350,26 @@ describe("the guard on an assistant's rules", () => {
     Object.assign(themes.punk, { useOnSave: true });
     await expect(call("overlayThemes.save", { id: "punk" })).rejects.toThrow("hasn't saved it yet");
     expect([asked, saved]).toEqual([[], []]);
+  });
+
+  it("asks before a command, a rule or a show newly plays an animation with HTML of its own, once for all of it", async () => {
+    const { call, asked, saved } = guarded();
+    const plays = (animation: string) => step("overlay.animation", { animation });
+    for (const [method, params] of [
+      ["commands.save", { command: { name: "new", animation: "spare" } }],
+      ["commands.save", { command: { name: "new", steps: [plays("spare")] } }],
+      ["rules.save", { rule: { name: "x", kind: "custom", actions: { type: "sequence", steps: [plays("layers"), plays("spare")], stopOnError: false } } }],
+    ] as const)
+      await expect(call(method, params), method).rejects.toThrow("Not now");
+    expect(asked.every((a) => a.why.includes('"spare" is an animation with HTML of its own'))).toBe(true);
+    // A program step and HTML at once is one question with both.
+    await expect(call("commands.save", { command: { name: "new", animation: "spare", steps: [PROGRAM] } })).rejects.toThrow("Not now");
+    expect(asked).toHaveLength(4);
+    expect(asked[3]!.why).toMatch(/run the program[\s\S]*HTML of its own/);
+    // It plays there already, or it isn't HTML.
+    await call("rules.save", { rule: { id: "boom", name: "Boom" } });
+    await call("commands.save", { command: { name: "new", animation: "layers" } });
+    expect(saved.map(([m]) => m)).toEqual(["rules.save", "commands.save"]);
   });
 
   it("asks when a command is moved into a group, and names the group", async () => {
@@ -337,8 +390,10 @@ describe("the guard on an assistant's rules", () => {
     expect(marked("asks")).toEqual(["mixer.switch", "rules.import"]);
     // Those that go through with no question, by hand: a method joins them only by being written here too.
     const free: Record<string, string[]> = {
-      rules: ["list", "get", "catalogue", "export", "remove", "test", "animationUsage", "channelRewards", "useAnimation", "testAnimation", "seenChatters"],
-      alerts: ["list", "get", "catalogue", "remove", "test", "preview", "tryAmount", "useAnimation", "useSet"],
+      rules: ["list", "get", "catalogue", "export", "remove", "test", "animationUsage", "channelRewards", "testAnimation", "seenChatters"],
+      alerts: ["list", "get", "catalogue", "remove", "test", "preview", "tryAmount"],
+      themeAlerts: ["list"],
+      animations: ["list", "get", "open", "duplicate", "move", "rename", "remove", "hide"],
       commands: ["list", "packs", "remove"],
       timedMessages: ["remove"],
       rewards: ["list", "requests", "remove"],
@@ -378,7 +433,7 @@ describe("the guard on an assistant's rules", () => {
       saved.push(params);
       return Promise.resolve(null);
     }) as CallCore;
-    const call = guardRules(raw, ["look", "setup"], () => Promise.resolve(), NO_OBS) as unknown as (method: string, params: unknown) => Promise<unknown>;
+    const call = createGuard(raw, ["look", "setup"], () => Promise.resolve(), NO_OBS).call as unknown as (method: string, params: unknown) => Promise<unknown>;
     await call("commands.save", { command: { name: "web", steps: [web] } });
     await call("shows.save", { rev: 1, show: { id: "s1", name: "Friday", parts: [{ id: "p1", name: "Start", things: [{ id: "t1", action: web }] }] } });
     expect(JSON.stringify(saved[0])).toContain('"needsLook":true');

@@ -7,7 +7,7 @@
  * The setup wizard's W-15 (setup/donations-step.tsx) draws the exported pieces in its own frame.
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
-import { Banner, Button, useBusy, useToaster } from "@showsteward/ui";
+import { Banner, Button, PageColumns, useBusy, useToaster } from "@showsteward/ui";
 import { useBridge, useTopic } from "../bridge.js";
 import { SignInCode, usePermissionAsk, useTwitchSignIn } from "../connections/twitch-shared.js";
 import { useNow } from "../connections/use-now.js";
@@ -15,7 +15,6 @@ import {
   agoWords,
   campaignLine,
   choiceLine,
-  INTEGRATIONS_ROUTE,
   refusalWords,
   SERVICE_LOOK,
   tiltifyPage,
@@ -77,27 +76,29 @@ export function TiltifyPage(props: PageProps<ServiceOf<"tiltify">>): ReactElemen
     return (
       <>
         {head}
-        {service.problem && <SignInProblem problem={service.problem} />}
-        <div className="card col don-connect">
-          <h2 className="sec-title">Sign in with Tiltify</h2>
-          <p className="muted">
-            Tiltify opens in your browser and asks whether ShowSteward may read your campaigns and their donations. ShowSteward can't change anything there, or
-            touch the money.
-          </p>
-          <div className="row wrap">
-            <Button
-              label="Sign in with Tiltify"
-              icon="external"
-              variant="primary"
-              busy={busy}
-              disabled={offline || !service.relayReady}
-              aria-describedby={service.relayReady ? undefined : "don-tiltify-waits"}
-              onClick={signIn}
-            />
-            {service.relayReady ? <span className="small muted">You then pick a campaign here.</span> : <RelayWaits id="don-tiltify-waits" />}
+        <PageColumns>
+          {service.problem && <SignInProblem problem={service.problem} />}
+          <div className="card col don-connect">
+            <h2 className="sec-title">Sign in with Tiltify</h2>
+            <p className="muted">
+              Tiltify opens in your browser and asks whether ShowSteward may read your campaigns and their donations. ShowSteward can't change anything there,
+              or touch the money.
+            </p>
+            <div className="row wrap">
+              <Button
+                label="Sign in with Tiltify"
+                icon="external"
+                variant="primary"
+                busy={busy}
+                disabled={offline || !service.relayReady}
+                aria-describedby={service.relayReady ? undefined : "don-tiltify-waits"}
+                onClick={signIn}
+              />
+              {service.relayReady ? <span className="small muted">You then pick a campaign here.</span> : <RelayWaits id="don-tiltify-waits" />}
+            </div>
+            {waiting && <SignInWaiting offline={offline} />}
           </div>
-          {waiting && <SignInWaiting offline={offline} />}
-        </div>
+        </PageColumns>
       </>
     );
 
@@ -105,9 +106,11 @@ export function TiltifyPage(props: PageProps<ServiceOf<"tiltify">>): ReactElemen
     return (
       <>
         {head}
-        <NeedsBanner service={service} busy={busy} offline={offline} onFix={signIn} />
-        <SettingsCard service={service} state={state} actions={actions} offline={offline} />
-        {foot}
+        <PageColumns>
+          <NeedsBanner service={service} busy={busy} offline={offline} onFix={signIn} />
+          <SettingsCard service={service} state={state} actions={actions} offline={offline} />
+          {foot}
+        </PageColumns>
       </>
     );
 
@@ -115,29 +118,33 @@ export function TiltifyPage(props: PageProps<ServiceOf<"tiltify">>): ReactElemen
     return (
       <>
         {head}
-        {service.problem && service.status === "connecting" && <SignInProblem problem={service.problem} />}
-        <TroubleBanner service={service} actions={actions} offline={offline} />
-        <PickCampaign {...props} signedInAt={signedInAt} signIn={signIn} signingIn={busy} onDone={() => setChoosing(false)} />
+        <PageColumns>
+          {service.problem && service.status === "connecting" && <SignInProblem problem={service.problem} />}
+          <TroubleBanner service={service} actions={actions} offline={offline} />
+          <PickCampaign {...props} signedInAt={signedInAt} signIn={signIn} signingIn={busy} onDone={() => setChoosing(false)} />
+        </PageColumns>
       </>
     );
 
   return (
     <>
       {head}
-      {waiting && (
-        <div className="card">
-          <SignInWaiting offline={offline} />
-        </div>
-      )}
-      <NeedsBanner service={service} offline={offline} onFix={() => setChoosing(true)} />
-      <TroubleBanner service={service} actions={actions} offline={offline} />
-      <FollowedCampaign service={service} actions={actions} offline={offline}>
-        {service.campaign?.url && <OutsideLink href={service.campaign.url} label="Open" />}
-        <Button label="Change campaign" size="sm" disabled={offline} onClick={() => setChoosing(true)} />
-      </FollowedCampaign>
-      <SettingsCard service={service} state={state} actions={actions} offline={offline} />
-      <RecentEvents service={service} waiting={state.waiting} actions={actions} offline={offline} />
-      {foot}
+      <PageColumns>
+        {waiting && (
+          <div className="card">
+            <SignInWaiting offline={offline} />
+          </div>
+        )}
+        <NeedsBanner service={service} offline={offline} onFix={() => setChoosing(true)} />
+        <TroubleBanner service={service} actions={actions} offline={offline} />
+        <FollowedCampaign service={service} actions={actions} offline={offline}>
+          {service.campaign?.url && <OutsideLink href={service.campaign.url} label="Open" />}
+          <Button label="Change campaign" size="sm" disabled={offline} onClick={() => setChoosing(true)} />
+        </FollowedCampaign>
+        <SettingsCard service={service} state={state} actions={actions} offline={offline} />
+        <RecentEvents service={service} waiting={state.waiting} actions={actions} offline={offline} />
+        {foot}
+      </PageColumns>
     </>
   );
 }
@@ -192,23 +199,13 @@ export interface PickCampaignProps extends Pick<PageProps<ServiceOf<"tiltify">>,
   signIn: () => void;
   signingIn: boolean;
   onDone: () => void;
-  /** Where Cancel goes while no campaign is followed yet. */
+  /** The wizard's Cancel, which closes its open row. S-07's page has its Back bar. */
   onCancel?: () => void;
   /** In the wizard: a line of the open row in place of S-07's card and heading, and "Look again" only when there is nothing to pick. */
   compact?: boolean;
 }
 
-export function PickCampaign({
-  service,
-  actions,
-  offline,
-  signedInAt,
-  signIn,
-  signingIn,
-  onDone,
-  onCancel = () => void (location.hash = INTEGRATIONS_ROUTE),
-  compact,
-}: PickCampaignProps): ReactElement {
+export function PickCampaign({ service, actions, offline, signedInAt, signIn, signingIn, onDone, onCancel, compact }: PickCampaignProps): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
   const id = useId();
@@ -319,7 +316,11 @@ export function PickCampaign({
       )}
       {!compact && <p className="small muted don-note">Only donations made from now on play an alert. You can change campaign at any time.</p>}
       <div className="row end">
-        <Button label="Cancel" variant="ghost" onClick={() => (campaign ? onDone() : onCancel())} />
+        {campaign ? (
+          <Button label="Keep the one I follow" variant="ghost" onClick={onDone} />
+        ) : (
+          onCancel && <Button label="Cancel" variant="ghost" onClick={onCancel} />
+        )}
         <Button label="Follow this campaign" variant="primary" busy={busy} disabled={offline || marked === null} onClick={() => void run(follow)} />
       </div>
     </>
@@ -335,24 +336,28 @@ export function DonorDrivePage({ service, state, actions, offline, heading }: Pa
     return (
       <>
         {head}
-        <PasteAddress service={service} currency={state.currency} actions={actions} offline={offline} onDone={() => setChanging(false)} />
+        <PageColumns>
+          <PasteAddress service={service} currency={state.currency} actions={actions} offline={offline} onDone={() => setChanging(false)} />
+        </PageColumns>
       </>
     );
   return (
     <>
       {head}
-      <NeedsBanner service={service} offline={offline} onFix={() => setChanging(true)} />
-      <TroubleBanner service={service} actions={actions} offline={offline} />
-      <div>
-        <FollowedCampaign service={service} actions={actions} offline={offline}>
-          {service.campaign.url && <OutsideLink href={service.campaign.url} label="Open" />}
-          <Button label="Change page" size="sm" disabled={offline} onClick={() => setChanging(true)} />
-        </FollowedCampaign>
-        <p className="small muted don-note">DonorDrive allows one check every 15 seconds, so an alert can come a little after the donation.</p>
-      </div>
-      <SettingsCard service={service} state={state} actions={actions} offline={offline} />
-      <RecentEvents service={service} waiting={state.waiting} actions={actions} offline={offline} />
-      <DisconnectRow provider="donordrive" actions={actions} offline={offline} />
+      <PageColumns>
+        <NeedsBanner service={service} offline={offline} onFix={() => setChanging(true)} />
+        <TroubleBanner service={service} actions={actions} offline={offline} />
+        <div>
+          <FollowedCampaign service={service} actions={actions} offline={offline}>
+            {service.campaign.url && <OutsideLink href={service.campaign.url} label="Open" />}
+            <Button label="Change page" size="sm" disabled={offline} onClick={() => setChanging(true)} />
+          </FollowedCampaign>
+          <p className="small muted don-note">DonorDrive allows one check every 15 seconds, so an alert can come a little after the donation.</p>
+        </div>
+        <SettingsCard service={service} state={state} actions={actions} offline={offline} />
+        <RecentEvents service={service} waiting={state.waiting} actions={actions} offline={offline} />
+        <DisconnectRow provider="donordrive" actions={actions} offline={offline} />
+      </PageColumns>
     </>
   );
 }
@@ -435,7 +440,7 @@ export function PasteAddress({
               setRefusal(null);
             }}
           />
-          {changing && <Button label="Cancel" variant="ghost" onClick={onDone} />}
+          {changing && <Button label="Keep the page I have" variant="ghost" onClick={onDone} />}
           <Button label="Connect" type="submit" variant="primary" busy={checking} disabled={offline} />
         </div>
         <p className={compact ? "small dim" : "small muted"} id={`${id}-help`}>
@@ -514,23 +519,25 @@ export function TwitchCharityPage({ service, state, actions, offline, heading }:
     return (
       <>
         {head}
-        <div className="card col don-connect">
-          <h2 className="sec-title">Allow it on Twitch</h2>
-          <p className="muted">
-            Twitch asks you to allow one more thing: reading your charity campaign. If you have already allowed everything, you won't see this step.
-          </p>
-          <div className="row">
-            <Button
-              label="Allow it on Twitch"
-              icon="external"
-              variant="primary"
-              busy={busy}
-              disabled={offline || signedIn === null}
-              onClick={() => void allow()}
-            />
+        <PageColumns>
+          <div className="card col don-connect">
+            <h2 className="sec-title">Allow it on Twitch</h2>
+            <p className="muted">
+              Twitch asks you to allow one more thing: reading your charity campaign. If you have already allowed everything, you won't see this step.
+            </p>
+            <div className="row">
+              <Button
+                label="Allow it on Twitch"
+                icon="external"
+                variant="primary"
+                busy={busy}
+                disabled={offline || signedIn === null}
+                onClick={() => void allow()}
+              />
+            </div>
+            {code}
           </div>
-          {code}
-        </div>
+        </PageColumns>
         {askDialog}
       </>
     );
@@ -539,44 +546,48 @@ export function TwitchCharityPage({ service, state, actions, offline, heading }:
     return (
       <>
         {head}
-        <div className="card col don-connect">
-          <h2 className="sec-title">Connect Twitch charity</h2>
-          <p className="muted">Twitch already lets ShowSteward read your charity campaign, so there is nothing to allow.</p>
-          <div className="row">
-            <Button label="Connect" variant="primary" busy={busy} disabled={offline} onClick={() => void run(() => actions.retry("twitch-charity"))} />
+        <PageColumns>
+          <div className="card col don-connect">
+            <h2 className="sec-title">Connect Twitch charity</h2>
+            <p className="muted">Twitch already lets ShowSteward read your charity campaign, so there is nothing to allow.</p>
+            <div className="row">
+              <Button label="Connect" variant="primary" busy={busy} disabled={offline} onClick={() => void run(() => actions.retry("twitch-charity"))} />
+            </div>
           </div>
-        </div>
+        </PageColumns>
       </>
     );
 
   return (
     <>
       {head}
-      <NeedsBanner service={service} busy={busy} offline={offline} onFix={() => void allow()} />
-      {code && <div className="card">{code}</div>}
-      <TroubleBanner service={service} actions={actions} offline={offline} />
-      {service.status === "connecting" && (
-        <p className="muted" role="status">
-          Asking Twitch about your charity campaign…
-        </p>
-      )}
-      {service.campaign ? (
-        <FollowedCampaign service={service} actions={actions} offline={offline}>
-          {dashboard}
-        </FollowedCampaign>
-      ) : (
-        service.status === "on" && (
-          <Banner
-            tone="neutral"
-            title="No charity campaign is running on Twitch"
-            text="Start one in your Creator Dashboard and ShowSteward picks it up by itself. There is nothing more to do here."
-            actions={dashboard}
-          />
-        )
-      )}
-      <SettingsCard service={service} state={state} actions={actions} offline={offline} />
-      <RecentEvents service={service} waiting={state.waiting} actions={actions} offline={offline} ifAny={service.campaign === null} />
-      <DisconnectRow provider="twitch-charity" actions={actions} offline={offline} />
+      <PageColumns>
+        <NeedsBanner service={service} busy={busy} offline={offline} onFix={() => void allow()} />
+        {code && <div className="card">{code}</div>}
+        <TroubleBanner service={service} actions={actions} offline={offline} />
+        {service.status === "connecting" && (
+          <p className="muted" role="status">
+            Asking Twitch about your charity campaign…
+          </p>
+        )}
+        {service.campaign ? (
+          <FollowedCampaign service={service} actions={actions} offline={offline}>
+            {dashboard}
+          </FollowedCampaign>
+        ) : (
+          service.status === "on" && (
+            <Banner
+              tone="neutral"
+              title="No charity campaign is running on Twitch"
+              text="Start one in your Creator Dashboard and ShowSteward picks it up by itself. There is nothing more to do here."
+              actions={dashboard}
+            />
+          )
+        )}
+        <SettingsCard service={service} state={state} actions={actions} offline={offline} />
+        <RecentEvents service={service} waiting={state.waiting} actions={actions} offline={offline} ifAny={service.campaign === null} />
+        <DisconnectRow provider="twitch-charity" actions={actions} offline={offline} />
+      </PageColumns>
       {askDialog}
     </>
   );

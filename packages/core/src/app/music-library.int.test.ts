@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { appContract, type MusicSource } from "@showsteward/protocol";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createIpcClient } from "../ipc/index.js";
+import { patient, until } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
 import { createCore } from "./core.js";
@@ -41,7 +42,7 @@ it("adds a folder, tells the windows as it is read, answers every list, and show
   });
   cleanup.push(() => core.stop());
   expect(await core.start()).toBe("started");
-  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
   cleanup.push(() => client.close());
 
   let sources: MusicSource[] = [];
@@ -55,11 +56,7 @@ it("adds a folder, tells the windows as it is read, answers every list, and show
 
   expect(await client.request("musicLibrary.addFolder", { path: path.parse(dir).root })).toMatchObject({ ok: false });
   expect(await client.request("musicLibrary.addFolder", { path: music })).toEqual({ ok: true, message: null });
-  const end = Date.now() + 20_000;
-  while (!(sources[0]?.status.state === "ready" && sources[0].tracks === 2)) {
-    if (Date.now() > end) throw new Error(`not read: ${JSON.stringify(sources)}`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
+  await until(() => expect(sources).toMatchObject([{ status: { state: "ready" }, tracks: 2 }]));
   expect(states).toContain("scanning");
   expect(version).toBeGreaterThan(0);
   const id = sources[0]?.id ?? "";

@@ -62,7 +62,7 @@ export const refusedFileLine = (path: string): string => `From ${fromWords(path)
 /** Which of the two a file looks like, until the Core has read it. */
 export const kindByName = (name: string): ThemeExportKind => (/\.html?$/i.test(name) ? "page" : "file");
 
-/** S-O45's "What's inside", its alert set apart. What can't be shown in the drawing says so, as the drawing is what will be added. */
+/** S-O45's "What's inside", its alerts apart. What can't be shown in the drawing says so, as the drawing is what will be added. */
 export function insideLines(inspection: Inside): { icon: IconName; text: string }[] {
   const { theme, previewPicture, previewFont } = inspection;
   const lines: { icon: IconName; text: string }[] = [{ icon: "sliders", text: "How all five parts look" }];
@@ -86,8 +86,31 @@ export function insideLines(inspection: Inside): { icon: IconName; text: string 
   return lines;
 }
 
-/** "Uses the Cosy alert set". */
-export const alertSetLine = (id: OverlayThemeId): string => `Uses the ${OVERLAY_THEMES.find((t) => t.id === id)?.name ?? "Clean"} alert set`;
+/** What its alerts play: "Its alerts play Cosy's animations, and 2 picked for them", then the animations in the file. */
+export function alertLines({
+  theme,
+  animations = [],
+  picks = 0,
+}: Pick<Inside, "theme"> & { animations?: readonly string[] | undefined; picks?: number | undefined }): {
+  icon: IconName;
+  text: string;
+}[] {
+  const from = OVERLAY_THEMES.find((t) => t.id === theme.alertSet)?.name ?? "Clean";
+  return [
+    {
+      icon: "bell",
+      text: `Its alerts play ${from}'s animations${picks > 0 ? `, and ${picks} ${picks === 1 ? "plays one" : "play ones"} picked for ${picks === 1 ? "it" : "them"}` : ""}`,
+    },
+    ...(animations.length > 0 ? [{ icon: "film" as const, text: animationsWords(animations) }] : []),
+  ];
+}
+
+/** "2 animations: Gold rain and Our raid", at most five by name. */
+export function animationsWords(names: readonly string[]): string {
+  const shown = names.length > 5 ? [...names.slice(0, 4), `${names.length - 4} more`] : names;
+  const last = shown.length > 1 ? ` and ${shown.at(-1)!}` : "";
+  return `${names.length} ${names.length === 1 ? "animation" : "animations"}: ${(last ? shown.slice(0, -1) : shown).join(", ")}${last}`;
+}
 
 /** "The theme's values, picture and font, each one checked": only what is in it. */
 export function takesWords(theme: Pick<Inside["theme"], "picture" | "font">, looks = false): string {

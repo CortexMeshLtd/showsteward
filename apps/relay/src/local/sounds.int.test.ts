@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { RELAY_LIMITS } from "@showsteward/protocol";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { startLocalRelay, type LocalRelay } from "./index.js";
 
 /**
@@ -26,6 +26,8 @@ const TOKENS: Record<string, { client_id: string; login: string; user_id: string
   "tok-page": { client_id: CLIENT, login: "comedymonkey", user_id: "1", scopes: ["openid", "user:read:moderated_channels"] },
 };
 
+/** The relay's clock is held here, in the middle of a minute and of a day (UTC): its limits count by both. Only `pass` moves it. */
+const NOON = Date.UTC(2026, 11, 29, 12, 0, 30);
 let twitch: Server;
 const asked: string[] = [];
 const relays: LocalRelay[] = [];
@@ -48,7 +50,7 @@ afterAll(async () => {
 });
 
 async function start(stand?: { url: string; clientId: string }): Promise<LocalRelay> {
-  const started = await startLocalRelay(stand ? { twitch: stand } : {});
+  const started = await startLocalRelay({ now: NOON, ...(stand && { twitch: stand }) });
   relays.push(started);
   return started;
 }
@@ -56,11 +58,6 @@ async function start(stand?: { url: string; clientId: string }): Promise<LocalRe
 let visitors = 0;
 /** Each from its own address, so no test meets the limits. */
 const anybody = (): string => `192.0.2.${++visitors}`;
-/** Limits count by the clock's own minutes. Starts where one will not turn over halfway through. */
-const roomInTheMinute = async (): Promise<void> => {
-  const left = 60_000 - (Date.now() % 60_000);
-  if (left < 10_000) await new Promise((resolve) => setTimeout(resolve, left + 50));
-};
 
 interface List {
   channel: string;
@@ -194,10 +191,9 @@ describe("the list page of sounds", () => {
     await relay.soundsPass("oldtimer", RELAY_LIMITS.unusedMs - 60_000);
     expect((await page("oldtimer")).status).toBe(200);
     await relay.soundsPass("oldtimer", 60_000);
-    for (const end = Date.now() + 10_000; Date.now() < end && (await relay.soundsLook("oldtimer")).kept.page;)
-      await new Promise((resolve) => setTimeout(resolve, 50));
+    // Its alarm goes off by itself.
+    await vi.waitFor(async () => expect((await relay.soundsLook("oldtimer")).kept).toEqual({}), { timeout: 10_000, interval: 25 });
     expect(await relay.soundsLook("oldtimer")).toMatchObject({ alarm: null });
-    expect((await relay.soundsLook("oldtimer")).kept).toEqual({});
     expect((await page("oldtimer")).status).toBe(404);
   });
 
@@ -226,7 +222,6 @@ describe("the list page of sounds", () => {
 
   it("lets one address read 20 lists a minute, guesses at names too, and wakes no channel's page for more", async () => {
     const key = await claim(listOf("comedymonkey", ["airhorn"]), "tok-monkey");
-    await roomInTheMinute();
     const [busy, other] = [anybody(), anybody()];
     const read = (channel: string, address = busy): Promise<Response> => fetch(`${relay.url}/sounds/${channel}`, { headers: { "cf-connecting-ip": address } });
     const names = ["comedymonkey", "nobodyhere", "Not%20a%20channel"];
@@ -254,7 +249,6 @@ describe("the list page of sounds", () => {
 
   it("lets one address send or remove 10 lists a minute, more than ShowSteward ever does", async () => {
     const key = await claim(listOf("comedymonkey", ["airhorn"]), "tok-monkey");
-    await roomInTheMinute();
     const busy = anybody();
     // Wrong keys count as right ones do.
     for (let i = 0; i < 9; i++) expect((await put(listOf("comedymonkey", ["hacked"]), bearer("comedymonkey", "x".repeat(43)), relay, busy)).status).toBe(401);

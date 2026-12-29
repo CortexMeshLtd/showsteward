@@ -3,21 +3,23 @@
  * one of them beside the newest, and every line that putting it back would change. Putting one back is a change to the open
  * theme like any other: Undo takes it out again, and it goes on stream with Save, as a new version.
  */
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { LOOK_LIMITS, type AppContract, type LookContent, type LookDetail, type LookPlace, type MethodResult, type PlayerTheme } from "@showsteward/protocol";
-import { Button, Icon, Segmented, useToaster } from "@showsteward/ui";
+import { Button, Icon, useToaster } from "@showsteward/ui";
 import { AlertStage, TryAs, useTry } from "../alert-looks/alert-stage.js";
 import { firstTry } from "../alert-looks/alert-look-editor.js";
 import { TimeLine, useAlertClock } from "../alert-looks/time-line.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
 import { useNow } from "../connections/use-now.js";
-import { changedTab, diffLines } from "../widget-looks/suggestion-format.js";
+import { changedTab } from "../widget-looks/suggestion-format.js";
 import { LookStage, type PreviewedItem } from "./look-preview.js";
-import { alwaysShown, isError, problemPlace, undrawnWords, versionLine, type CodeKind } from "./looks-format.js";
+import { alwaysShown, isError, problemPlace, undrawnWords, versionLine } from "./looks-format.js";
+import { useThemeAlerts } from "./theme-alerts-data.js";
+import { playsIn } from "./theme-alerts-format.js";
 import type { PreviewedWidget } from "./theme-html-tab.js";
+import { VersionDiff, VersionList } from "./version-parts.js";
 
-const KINDS: readonly CodeKind[] = ["html", "css"];
 type Read = MethodResult<AppContract, "widgetLooks.version">;
 
 interface VersionsOf {
@@ -27,7 +29,6 @@ interface VersionsOf {
   readonly theme: PlayerTheme;
   readonly inUse: boolean;
   readonly offline: boolean;
-  readonly onBack: () => void;
   /** Its HTML is what the theme has, from now on, until it is saved or undone. */
   readonly onPut: (number: number, content: LookContent) => void;
 }
@@ -58,13 +59,14 @@ export function AlertVersions({ place, ...of }: VersionsOf & { place: LookPlace 
   const state = useTopic("alertLooks.state");
   const clock = useAlertClock();
   const [ask, tryIt] = useTry(clock, firstTry(place, state));
+  const { alerts } = useThemeAlerts(of.look.home.theme);
   return (
     <Versions
       {...of}
       draw={({ item: _item, measure = false, alone = false, onItem, ...picture }) => (
         <AlertStage
           {...picture}
-          ask={ask}
+          ask={{ ...ask, ...playsIn(ask, alerts) }}
           clock={clock}
           theme={of.theme}
           view="close"
@@ -105,7 +107,6 @@ function Versions({
   name,
   inUse,
   offline,
-  onBack,
   onPut,
   draw,
   under,
@@ -146,10 +147,6 @@ function Versions({
   /** The tab that was pressed, for the version it was pressed on; otherwise the one with something in it. */
   const [tab, setTab] = useState<{ number: number; kind: number } | null>(null);
   const kind = useMemo(() => (tab?.number === number ? tab.kind : changedTab(look.current, version_?.version ?? null)), [tab, number, look, version_]);
-  const lines = useMemo(() => {
-    const k = KINDS[kind]!;
-    return version_ ? diffLines(look.current[k], version_.version[k]) : null;
-  }, [version_, look, kind]);
 
   const [item, setItem] = useState<PreviewedItem | null>(null);
   const drawn = item?.drawn?.hash === version_?.version.hash ? (item?.drawn ?? null) : null;
@@ -175,46 +172,22 @@ function Versions({
     });
   };
 
-  const list = useRef<HTMLDivElement>(null);
-  const onKeyDown = (event: KeyboardEvent): void => {
-    const at = look.versions.findIndex((v) => v.number === number);
-    const last = look.versions.length - 1;
-    const to = { ArrowDown: Math.min(at + 1, last), ArrowUp: Math.max(at - 1, 0), Home: 0, End: last }[event.key];
-    if (to === undefined) return;
-    event.preventDefault();
-    setChosen(look.versions[to]!.number);
-    list.current?.querySelectorAll<HTMLElement>("[role=option]")[to]?.focus();
-  };
-
   return (
     <div className="wl-ed">
       <div className="te-line">
-        <Button label="Back to the HTML" icon="left" size="sm" variant="ghost" onClick={onBack} />
-        <h3 className="ovs-cap grow">
+        <h2 className="ovs-cap grow">
           Versions of <span translate="no">{name}</span>
-        </h3>
+        </h2>
         <span className="small muted">The last {LOOK_LIMITS.versions} are kept, stored locally</span>
       </div>
       <div className="wl-vgrid">
-        <div className="wl-vlist" role="listbox" aria-label="Versions" ref={list} onKeyDown={onKeyDown}>
-          {look.versions.map((v) => (
-            <button
-              key={v.number}
-              type="button"
-              role="option"
-              aria-selected={v.number === number}
-              tabIndex={v.number === number ? 0 : -1}
-              className="item"
-              onClick={() => setChosen(v.number)}
-            >
-              <span className={v.number === current && used ? "dot live" : "dot"} aria-hidden="true" />
-              <span className="grow">
-                <span className="t">Version {v.number}</span>
-                <span className="s">{versionLine(v, current, used, now)}</span>
-              </span>
-            </button>
-          ))}
-        </div>
+        <VersionList
+          versions={look.versions}
+          chosen={number}
+          live={used ? current : null}
+          words={(v) => versionLine(v, current, used, now)}
+          onChoose={setChosen}
+        />
         <div className="wl-vmain">
           <div className="wl-cmp">
             <div className="col">
@@ -242,27 +215,13 @@ function Versions({
             </div>
           </div>
           {under}
-          <div className="row">
-            <h3 className="ovs-cap grow">
-              {old ? `What putting version ${number} back would change` : used ? "This is the version on stream" : "This is the newest version"}
-            </h3>
-            <Segmented label="Show the lines of" value={kind} options={[{ label: "HTML" }, { label: "CSS" }]} onChange={(kind) => setTab({ number, kind })} />
-          </div>
-          <div className="wl-diff" tabIndex={0} role="region" aria-label={`${KINDS[kind]!.toUpperCase()}: lines that change`}>
-            <div>
-              {lines === null ? null : lines.length > 0 ? (
-                lines.map((l, i) => (
-                  <span key={i} className={`wl-d is-${l.kind}`}>
-                    {l.kind === "add" && <span className="sr-only">Comes: </span>}
-                    {l.kind === "del" && <span className="sr-only">Goes: </span>}
-                    {l.kind === "gap" ? "…" : l.text}
-                  </span>
-                ))
-              ) : (
-                <span className="wl-d is-gap">Nothing is different here</span>
-              )}
-            </div>
-          </div>
+          <VersionDiff
+            title={old ? `What putting version ${number} back would change` : used ? "This is the version on stream" : "This is the newest version"}
+            before={look.current}
+            after={version_?.version ?? null}
+            kind={kind}
+            onKind={(kind) => setTab({ number, kind })}
+          />
           {old && wrong && (
             <p className="wl-unused" role="status">
               <Icon name="alert" size="sm" /> {cant}

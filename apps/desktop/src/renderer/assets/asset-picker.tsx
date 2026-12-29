@@ -1,6 +1,6 @@
 /**
- * Choosing one file from the media library: S-10's "Choose a file…" (a sound), S-A02's
- * templates built round a picture or a video, and S-57's sound or short video (Sounds). Lists the files of that kind (`assets.list`), plays a
+ * Choosing one file from the media library: S-10's "Choose a file…" (a sound), a
+ * picture or a video for a new animation (S-O90), and S-57's sound or short video (Sounds). Lists the files of that kind (`assets.list`), plays a
  * sound, and "Add a file…" adds new ones from the system's file dialog (`files.pick`, then an
  * import job, which converts the file when it needs to and says how far it is), saying why one was
  * not added; a file just added is chosen. Closing the picker does not stop a file being added: it
@@ -16,7 +16,7 @@ import { importChip, importLine, metaLine } from "./assets-format.js";
 import { AssetThumb, PlayButton } from "./media.js";
 
 /** What the picker offers: one kind of file, or Sounds' sounds and short videos together (S-57). */
-export type AssetPickKind = Exclude<MediaPickKind, "media"> | "sound-or-video";
+export type AssetPickKind = Exclude<MediaPickKind, "media"> | "sound-or-video" | "video-or-gif";
 
 const WORDS: Readonly<Record<AssetPickKind, { title: string; one: string; many: string }>> = {
   image: { title: "Choose a picture", one: "picture", many: "pictures" },
@@ -24,6 +24,7 @@ const WORDS: Readonly<Record<AssetPickKind, { title: string; one: string; many: 
   sound: { title: "Choose a sound", one: "sound", many: "sounds" },
   font: { title: "Choose a font", one: "font", many: "fonts" },
   "sound-or-video": { title: "Choose a sound or a short video", one: "sound or video", many: "sounds and videos" },
+  "video-or-gif": { title: "Choose a video", one: "video or GIF", many: "videos and GIFs" },
 };
 
 const KINDS: Readonly<Record<AssetPickKind, readonly AssetKind[]>> = {
@@ -32,10 +33,18 @@ const KINDS: Readonly<Record<AssetPickKind, readonly AssetKind[]>> = {
   sound: ["sound"],
   font: ["font"],
   "sound-or-video": ["sound", "video"],
+  "video-or-gif": ["video", "animated-image"],
 };
 
-/** The system's file dialog for each: sounds and videos together come through the media one. */
-const PICK: Readonly<Record<AssetPickKind, MediaPickKind>> = { image: "image", video: "video", sound: "sound", font: "font", "sound-or-video": "media" };
+/** The system's file dialog for each: two kinds together come through the media one. */
+const PICK: Readonly<Record<AssetPickKind, MediaPickKind>> = {
+  image: "image",
+  video: "video",
+  sound: "sound",
+  font: "font",
+  "sound-or-video": "media",
+  "video-or-gif": "media",
+};
 
 export interface AssetPickerProps {
   kind: AssetPickKind;
@@ -129,7 +138,7 @@ export function AssetPicker({ kind, current, onPick, onClose, fallbackFocus }: A
         <p className="muted">Loading your {words.many}…</p>
       ) : assets.length === 0 ? (
         <EmptyState
-          icon={kind === "sound" || kind === "sound-or-video" ? "volume" : kind === "font" ? "type" : kind}
+          icon={kind === "sound" || kind === "sound-or-video" ? "volume" : kind === "font" ? "type" : kind === "video-or-gif" ? "video" : kind}
           title={`No ${words.many} yet`}
           text={`Add a ${words.one} from this computer to use it here.`}
         />

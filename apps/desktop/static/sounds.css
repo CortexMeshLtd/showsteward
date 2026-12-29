@@ -264,6 +264,11 @@
   min-width: 0;
 }
 
+/* As far from its card as a heading is anywhere else (.sec). */
+.sn-settings .sec-head {
+  margin: 0 0 var(--space-2);
+}
+
 .sn-side {
   gap: var(--space-3);
   min-width: 0;
@@ -1016,15 +1021,6 @@
 /* S-13: "This command only plays a sound". */
 .sn-make {
   margin-bottom: var(--space-3);
-}
-
-/* S-09: the Sounds row in the alerts list. */
-.sn-alerts-count {
-  color: var(--text-2);
-}
-.sn-alerts-end {
-  flex-wrap: wrap;
-  gap: var(--space-2);
 }
 
 /* S-14: "Plays the sound #airhorn". */

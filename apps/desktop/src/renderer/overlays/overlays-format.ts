@@ -5,31 +5,18 @@
 import {
   OVERLAY_THEME_FONT_LABELS,
   OVERLAY_THEMES,
-  overlayThemeTweak,
-  isWidgetType,
   WIDGET_TYPES,
   widgetTypeOf,
   type ChatPanelEntry,
   type OverlayThemeFont,
-  type OverlayThemeId,
-  type OverlayThemeSettings,
   type PlayerWidget,
-  type WidgetType,
 } from "@showsteward/protocol";
-import { spell, type IconName } from "@showsteward/ui";
+import { spell } from "@showsteward/ui";
 
 // ---------------------------------------------------------------- S-O01 themes
 
 /** A built-in theme's card; an id that is not a built-in (a later own theme) shows as Marquee, as it draws. */
 export const themeInfo = (id: string) => OVERLAY_THEMES.find((t) => t.id === id) ?? OVERLAY_THEMES[0]!;
-
-/** The accent a theme draws in now: the streamer's own, or the theme's first swatch. */
-export function themeAccent(settings: OverlayThemeSettings, id: string): string {
-  return overlayThemeTweak(settings, id).accent ?? themeInfo(id).accents[0]!.colour;
-}
-
-/** Whether `colour` is one of the theme's four swatches (else "Custom…" holds it). */
-export const isThemeSwatch = (id: OverlayThemeId, colour: string): boolean => themeInfo(id).accents.some((a) => a.colour === colour.toLowerCase());
 
 /** The font list, in S-O01's order. */
 export const FONT_CHOICES: readonly { value: OverlayThemeFont; label: string }[] = (Object.keys(OVERLAY_THEME_FONT_LABELS) as OverlayThemeFont[]).map(
@@ -39,47 +26,10 @@ export const FONT_CHOICES: readonly { value: OverlayThemeFont; label: string }[]
   }),
 );
 
-/** S-O01's toast after "Use this theme", and the line about the alerts when there is one. */
-export function themeUsedToast(id: OverlayThemeId, alertsNote: string | null): { title: string; text: string } {
-  return { title: `${themeInfo(id).name} is now your theme. It is live in OBS.`, text: alertsNote ?? "Your layout and settings stay as they are." };
-}
-
 // ---------------------------------------------------------------- widgets
 
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
-
-const WIDGET_ICONS: Readonly<Record<WidgetType, IconName>> = {
-  chat: "chat",
-  "animation-stage": "bell",
-  countdown: "clock",
-  goal: "flag",
-  image: "image",
-  "text-label": "type",
-  counter: "list",
-  "latest-follower": "heart",
-  "latest-donation": "dollar",
-  "chat-highlight": "pin",
-  "event-list": "list",
-  "emote-wall": "smile",
-  "stream-tops": "award",
-  poll: "sort",
-  prediction: "award",
-  "hype-train": "sparkle",
-  sounds: "volume",
-  "giveaway-card": "gift",
-  "now-playing": "music",
-  "next-stream": "calendar",
-  "end-credits": "film",
-  wheel: "repeat",
-  "heist-card": "dice",
-  leaderboard: "coin",
-};
-
-export function widgetIcon(widget: Pick<PlayerWidget, "type" | "props">): IconName {
-  if (widget.type === "animation-stage" && widget.props.lane === "effects") return "sparkle";
-  return isWidgetType(widget.type) ? WIDGET_ICONS[widget.type] : "layers";
-}
 
 /** "Chat", "Goal: Nether fund", "Command and reward effects": a widget as the streamer knows it. */
 export function widgetName(widget: Pick<PlayerWidget, "type" | "props">): string {
@@ -107,7 +57,7 @@ export function widgetName(widget: Pick<PlayerWidget, "type" | "props">): string
 
 /**
  * Each widget's name, numbered where two would read the same ("Image (2)"), in the layout's own order.
- * The widget picker (S-O03) and the layout editor's list and canvas (S-O02) both use it, so an element
+ * A widget's settings (S-O03) and the layout editor's list and canvas (S-O02) both use it, so an element
  * has one name in both places (UX-072).
  */
 export function widgetNames(widgets: readonly Pick<PlayerWidget, "id" | "type" | "props">[]): Map<string, string> {
@@ -209,54 +159,11 @@ export function widgetHeading(widget: Pick<PlayerWidget, "type" | "props">): { t
   }
 }
 
-/**
- * S-O13 "Its spot": "Bottom left, above Chat · 640 × 240 px". Where on the canvas (by thirds), and
- * the chat box it sits above when there is one.
- */
-export function spotWords(
-  spot: Pick<PlayerWidget, "x" | "y" | "width" | "height">,
-  widgets: readonly PlayerWidget[],
-  canvas: { width: number; height: number },
-): string {
-  const cx = spot.x + spot.width / 2;
-  const cy = spot.y + spot.height / 2;
-  const across = cx < canvas.width / 3 ? "left" : cx > (canvas.width * 2) / 3 ? "right" : "centre";
-  const down = cy < canvas.height / 3 ? "Top" : cy > (canvas.height * 2) / 3 ? "Bottom" : "Middle";
-  const where = down === "Middle" && across === "centre" ? "In the middle" : `${down} ${across}`;
-  const chat = widgets.find((w) => w.type === "chat" && w.visible && spot.y + spot.height <= w.y + 1 && spot.x < w.x + w.width && w.x < spot.x + spot.width);
-  return `${where}${chat ? ", above Chat" : ""} · ${Math.round(spot.width)} × ${Math.round(spot.height)} px. Move it changes it`;
-}
-
 /** S-O13's banner: "shown 1 minute ago". */
 export function shownAgo(shownAt: number, now: number): string {
   const minutes = Math.floor(Math.max(0, now - shownAt) / 60_000);
   if (minutes < 1) return "shown just now";
   return `shown ${minutes} minute${minutes === 1 ? "" : "s"} ago`;
-}
-
-/**
- * S-O03's route: #widgets, #widgets/<widget id> in whichever layout has it, or
- * #widgets/<layout>/<widget id> ("-" for a layout with none to show).
- */
-export const widgetRoute = (id: string | null, layout?: string): string =>
-  `#widgets${layout ? `/${layout}` : ""}${id ? `/${encodeURIComponent(id)}` : layout ? "/-" : ""}`;
-
-export function widgetRouteOf(hash: string): { layout: string | null; id: string | null } {
-  const [page, ...rest] = hash.split("/");
-  const part = rest.length > 1 ? rest[1] : rest[0];
-  if (page !== "#widgets" || !part) return { layout: null, id: null };
-  const layout = rest.length > 1 && rest[0] ? rest[0] : null;
-  if (part === "-") return { layout, id: null };
-  try {
-    return { layout, id: decodeURIComponent(part) };
-  } catch {
-    return { layout, id: part };
-  }
-}
-
-/** The widget S-O03 opens on: the one the route names, else chat, else the first. */
-export function chosenWidget<W extends Pick<PlayerWidget, "id" | "type">>(widgets: readonly W[], wanted: string | null): W | null {
-  return widgets.find((w) => w.id === wanted) ?? widgets.find((w) => w.type === "chat") ?? widgets[0] ?? null;
 }
 
 // ---------------------------------------------------------------- chat

@@ -52,9 +52,6 @@ export const ipcClientMessageSchema = z.discriminatedUnion("kind", [hello, reque
 export const ipcServerMessageSchema = z.discriminatedUnion("kind", [hello, z.discriminatedUnion("ok", [okResponse, errorResponse]), event]);
 
 export type IpcHello = z.output<typeof hello>;
-export type IpcRequest = z.output<typeof request>;
-export type IpcSubscribe = z.output<typeof subscribe>;
-export type IpcUnsubscribe = z.output<typeof unsubscribe>;
 export type IpcResponse = z.output<typeof okResponse> | z.output<typeof errorResponse>;
 export type IpcEvent = z.output<typeof event>;
 export type IpcClientMessage = z.output<typeof ipcClientMessageSchema>;

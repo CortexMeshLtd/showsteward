@@ -19,9 +19,10 @@ import {
   type ModTick,
   type ModWho,
 } from "@showsteward/protocol";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createIpcClient, type IpcClient } from "../ipc/index.js";
 import { systemClock, systemSchedule } from "../ports/index.js";
+import { patient, pretendTime, type PretendTime } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createFakeEventSub, createFakeRaids, createFakeTime, createFakeTwitch, type FakeRaidChannel } from "../twitch-fake/index.js";
 import { createCore } from "../app/index.js";
@@ -31,7 +32,6 @@ import type { ModActor } from "./types.js";
 const PIXEL: ModWho = { userId: "201", login: "pixelwarden", name: "PixelWarden" };
 const ROOK: ModWho = { userId: "202", login: "rookwood", name: "Rookwood" };
 const MOSSY = { id: "42", login: "mossy_owl", name: "mossy_owl" };
-const WAIT = { timeout: 15_000, interval: 50 };
 
 const actor = (ticks: readonly ModTick[], more: Partial<ModActor> = {}): ModActor => ({
   who: PIXEL,
@@ -45,6 +45,8 @@ const actor = (ticks: readonly ModTick[], more: Partial<ModActor> = {}): ModActo
 });
 const text = (e: ActivityEntry): string => e.words.map((w) => (w.bold ? `*${w.text}*` : w.text)).join("");
 
+/** The whole Core goes by this, and the stand-ins too. Each test has a Core of its own. */
+let time: PretendTime;
 let desk: ModDeskRunning;
 let client: IpcClient<AppContract>;
 let close: () => Promise<void>;
@@ -54,7 +56,8 @@ let goLive: () => void;
 const mods = async (): Promise<ActivityEntry[]> => (await client.request("activity.get", {})).entries.filter((e) => e.group === "mod");
 const newest = async (): Promise<ActivityEntry> => (await mods())[0]!;
 
-beforeAll(async () => {
+beforeEach(async () => {
+  time = pretendTime();
   const dir = await mkdtemp(join(tmpdir(), "showsteward-mod-desk-"));
   const twitch = createFakeTwitch(systemClock);
   twitch.route("DELETE /helix/moderation/bans", () => ({ status: 204, headers: {}, body: "" }));
@@ -70,13 +73,13 @@ beforeAll(async () => {
     overlayPort: 0,
     modDeskForTests: (d) => void (made = d),
   });
-  expect(await core.start()).toBe("started");
-  desk = made!;
-  client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  expect(await time.during(core.start())).toBe("started");
+  desk = time.driven<ModDeskRunning>(made!);
+  client = time.driven(createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient }));
   const { userCode } = await client.request("twitch.signIn", { slot: "broadcaster", features: ["chat-read", "chat-send", "moderation"] });
   twitch.approve(userCode, { id: "1001", login: "comedymonkey", displayName: "ComedyMonkey" });
-  await vi.waitFor(async () => expect((await client.request("regulars.get", {})).channel).toBe(true), WAIT);
-  await vi.waitFor(() => expect(events.subscriptions().map((s) => s.type)).toEqual(expect.arrayContaining(["channel.chat.message", "stream.online"])), WAIT);
+  await time.sees(async () => expect((await client.request("regulars.get", {})).channel).toBe(true));
+  await time.sees(() => expect(events.subscriptions().map((s) => s.type)).toEqual(expect.arrayContaining(["channel.chat.message", "stream.online"])));
   let n = 0;
   say = (id, login, text, badges = []) =>
     events.notify("channel.chat.message", {
@@ -120,12 +123,13 @@ beforeAll(async () => {
     });
   };
   close = async () => {
+    time.restore();
     client.close();
     await core.stop();
     await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   };
-}, 60_000);
-afterAll(() => close());
+});
+afterEach(() => close());
 
 describe("the mod view's desk", () => {
   it("refuses what the mod hasn't been given, however it is sent (lesson 42)", async () => {
@@ -181,10 +185,11 @@ describe("the mod view's desk", () => {
     // The same change again, from the copy that has gone: someone else changed it first.
     expect(await desk.act(changer, withRhymes)).toMatchObject({ ok: false, refusal: "changed-first" });
 
-    // Rookwood changes it after: PixelWarden's Undo would lose that, so it is refused with who and when.
+    // Rookwood changes it a minute after: PixelWarden's Undo would lose that, so it is refused with who and when.
     const second = await seen();
     expect(second.choices.map((c) => c.text)).toEqual(["Yes", "No", "Speak only in rhymes"]);
     const rook = { ...changer, who: ROOK };
+    await time.advance(60_000);
     expect(
       await desk.act(rook, {
         type: "wheels.save",
@@ -360,7 +365,7 @@ describe("the mod view's desk", () => {
     expect(await desk.act(trusted, { type: "panic.press" })).toEqual({ ok: true, words: "Panic is on." });
     const pressed = await newest();
     expect(text(pressed)).toBe("*PixelWarden* pressed the panic button");
-    await vi.waitFor(async () => expect((await client.request("panic.get", {})).phase).toBe("on"), WAIT);
+    await time.sees(async () => expect((await client.request("panic.get", {})).phase).toBe("on"));
     expect(await desk.undo(pressed.mod!.undoId!)).toEqual({ ok: true, message: null });
     expect(text(await newest())).toBe("You undid the panic button PixelWarden pressed");
   });
@@ -381,18 +386,18 @@ describe("the mod view's desk", () => {
     expect(await client.request("shows.save", { rev, show: { ...mine, goLive: false, endStream: false, parts } })).toMatchObject({ ok: true });
     await client.request("shows.pick", { id: mine.id });
     // Once the panic button's Undo, from the line before, is done.
-    await vi.waitFor(async () => expect((await client.request("panic.get", {})).phase).not.toMatch(/^(running|on|undoing)$/), WAIT);
-    await vi.waitFor(async () => expect(await client.request("shows.start", { from: "dashboard" })).toMatchObject({ ok: true }), WAIT);
+    await time.sees(async () => expect((await client.request("panic.get", {})).phase).not.toMatch(/^(running|on|undoing)$/));
+    await time.sees(async () => expect(await client.request("shows.start", { from: "dashboard" })).toMatchObject({ ok: true }));
     const partNow = async () => (await client.request("shows.get", {})).running?.part;
     // Its check finds OBS closed, and asks.
-    await vi.waitFor(async () => {
+    await time.sees(async () => {
       const { asking } = await client.request("shows.get", {});
       if (asking) await client.request("shows.answer", { id: asking.id, answer: "yes" });
       expect(await partNow()).toBe("pt-000001");
-    }, WAIT);
+    });
     // A press within a moment of the last move does nothing.
     const movesOn = { ok: true, words: "Now: Building." };
-    await vi.waitFor(async () => expect(await desk.act(mover, { type: "shows.move", to: "next", from: "pt-000001" })).toEqual(movesOn), WAIT);
+    await time.sees(async () => expect(await desk.act(mover, { type: "shows.move", to: "next", from: "pt-000001" })).toEqual(movesOn));
     expect(await desk.act(mover, { type: "shows.move", to: "next", from: "pt-000002" })).toEqual({
       ok: false,
       refusal: "not-allowed",
@@ -400,8 +405,8 @@ describe("the mod view's desk", () => {
     });
     expect(await partNow()).toBe("pt-000002");
     // The streamer can still start it.
-    await vi.waitFor(async () => expect(await client.request("shows.next", { from: "dashboard", in: "pt-000002" })).toMatchObject({ ok: true }), WAIT);
-    await vi.waitFor(async () => expect(await partNow()).toBe("pt-000003"), WAIT);
+    await time.sees(async () => expect(await client.request("shows.next", { from: "dashboard", in: "pt-000002" })).toMatchObject({ ok: true }));
+    await time.sees(async () => expect(await partNow()).toBe("pt-000003"));
     await client.request("shows.end", { from: "dashboard" });
   });
 
@@ -424,10 +429,11 @@ describe("the mod view's desk", () => {
   });
 
   it("sends chat with ShowSteward's extras, every view in its shape to a mod with every tick, and none to a mod without", async () => {
+    await client.request("regulars.setNote", { who: MOSSY, note: "Streamer's own note." });
     const lines: string[] = [];
     const stop = desk.subscribeChat((sent) => lines.push(...sent.map((l) => l.text)));
     say("42", "mossy_owl", "hello from the moat", ["vip"]);
-    await vi.waitFor(() => expect(lines).toContain("hello from the moat"), WAIT);
+    await time.sees(() => expect(lines).toContain("hello from the moat"));
     stop();
     expect(desk.chat().find((l) => l.text === "hello from the moat")).toMatchObject({
       viewer: { id: "42", login: "mossy_owl", name: "mossy_owl" },
@@ -468,7 +474,7 @@ describe("the mod view's desk", () => {
     // Their three links stay; somebody else's after them is caught, so theirs had been looked at.
     for (const page of ["a", "b", "c"]) say("77", "new_neighbour", `imgur.com/${page}`);
     say("78", "passer_by", "imgur.com/d");
-    await vi.waitFor(async () => expect(await caught()).toBe(before + 1), WAIT);
+    await time.sees(async () => expect(await caught()).toBe(before + 1));
     expect((await client.request("chatFilters.get", {})).caught.newest[0]).toMatchObject({ name: "passer_by" });
 
     // The default is their next link only.
@@ -477,7 +483,7 @@ describe("the mod view's desk", () => {
     expect(text(await newest())).toBe("*PixelWarden* let *one_link* post one link");
     say("79", "one_link", "imgur.com/e");
     say("79", "one_link", "imgur.com/f");
-    await vi.waitFor(async () => expect(await caught()).toBe(before + 2), WAIT);
+    await time.sees(async () => expect(await caught()).toBe(before + 2));
     expect((await client.request("chatFilters.get", {})).caught.newest[0]).toMatchObject({ name: "one_link" });
     await client.request("chatFilters.save", { links: { on: false } });
   });
@@ -506,7 +512,7 @@ describe("the mod view's desk", () => {
     expect(desk.answerRaid("6f1e0d5a-3c7b-4f2e-9a1d-2b8c4e5f6a7b", "not-now")).toEqual({ ok: false, message: "That suggestion has gone." });
 
     goLive();
-    await vi.waitFor(async () => expect(await desk.act(raider, suggest)).toEqual({ ok: true, words: "Suggested BlockByBockBea." }), WAIT);
+    await time.sees(async () => expect(await desk.act(raider, suggest)).toEqual({ ok: true, words: "Suggested BlockByBockBea." }));
     const [suggestion] = desk.raidSuggestions();
     expect(suggestion).toMatchObject({ by: PIXEL, channel: { userId: "2001", login: "blockbybockbea", name: "BlockByBockBea", viewers: 84 } });
     expect(text(await newest())).toBe("*PixelWarden* suggests raiding *BlockByBockBea*");

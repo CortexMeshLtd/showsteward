@@ -12,8 +12,6 @@ const WINDOWS = [
 /** One name in two sheets on purpose. Only take names off this list: a new screen names its classes after itself. */
 const SHARED_ON_PURPOSE: readonly string[] = [
   // The animation card's button goes under it in a narrow window: one rule for the alert's and the command's.
-  "alerts-anim-actions",
-  "alerts-anim-card",
   "cmd-anim-actions",
   "cmd-anim-card",
   // The design system's footer, which the app sticks to the foot of the window.

@@ -92,8 +92,6 @@ export const GIVEAWAY_LAST_CALL_MS = 10_000;
 export const GIVEAWAY_JOIN_WORD = "join";
 /** Mods' and the streamer's chat command: `!giveaway open [name]`, `!giveaway close`, `!giveaway draw`. */
 export const GIVEAWAY_MOD_WORD = "giveaway";
-/** The Coins raffle's own start command for mods (`!raffle 5000 30`). */
-export const RAFFLE_WORD = "raffle";
 
 /**
  * Always left out of every giveaway and of "Pick someone in chat now" (S-62 "Who never enters"): the streamer, the
@@ -264,7 +262,6 @@ export type GiveawayDrawMode = (typeof GIVEAWAY_DRAW_MODES)[number];
 
 /** S-63 "At the draw": the card's shuffle, or the names on the Wheel (50 or fewer, and a Wheel in the layout on air). */
 export const GIVEAWAY_DRAW_LOOKS = ["card", "wheel"] as const;
-export type GiveawayDrawLook = (typeof GIVEAWAY_DRAW_LOOKS)[number];
 
 export const giveawayRewardSchema = z.strictObject({
   on: z.boolean(),
@@ -273,7 +270,6 @@ export const giveawayRewardSchema = z.strictObject({
   /** Twitch's id for the reward ShowSteward made; null until it is made. Kept by the Core: what a window sends is ignored. */
   id: z.string().max(64).nullable(),
 });
-export type GiveawayReward = z.output<typeof giveawayRewardSchema>;
 
 export const giveawayEnterSchema = z.strictObject({
   /** A chat command, typed at the start of a message: `!join` to start with. */
@@ -283,7 +279,6 @@ export const giveawayEnterSchema = z.strictObject({
   /** A word anywhere in a message, any capitals, as a whole word. Off to start with. */
   anywhere: z.strictObject({ on: z.boolean(), word: giveawayAnywhereWordSchema }),
 });
-export type GiveawayEnter = z.output<typeof giveawayEnterSchema>;
 
 export const giveawayWhoSchema = z.strictObject({
   who: z.enum(GIVEAWAY_WHO),
@@ -436,7 +431,6 @@ export type GiveawayEntryRow = z.output<typeof giveawayEntryRowSchema>;
 
 /** A winner's state. "answered": said something in chat since the draw. "timedOut": the claim timer ran out. */
 export const GIVEAWAY_WINNER_STATES = ["waiting", "answered", "timedOut", "accepted", "redrawn"] as const;
-export type GiveawayWinnerState = (typeof GIVEAWAY_WINNER_STATES)[number];
 
 export const giveawayWinnerSchema = z.strictObject({
   /** 1 for the first winner drawn, counting the places, not the tries ("2 of 3 drawn"). */
@@ -932,8 +926,6 @@ export const GIVEAWAY_ACTIONS = {
   draw: "giveaway.draw",
   raffle: "raffle.start",
 } as const;
-/** "giveaway.run" params. */
-export const giveawayRunActionParamsSchema = z.object({ giveaway: giveawayIdSchema });
 /** "raffle.start" params: the pot and seconds, each left out for the raffle's own. */
 export const raffleStartParamsSchema = z.object({
   pot: z.number().int().min(1).max(1_000_000_000_000).optional(),

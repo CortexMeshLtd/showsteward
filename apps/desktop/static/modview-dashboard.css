@@ -47,7 +47,7 @@
 
 /* Take away, Open, Prepare and the feet's buttons keep their own size: a pop-over's .menu button rules (full width,
    left aligned) reach whatever is put in it, and stretched Take away over the mod's name (as the music queue's). */
-:is(.mvd-here-pop, .mvd-channels-pop, .mvd-modding-pop) .btn {
+:is(.mvd-here-pop, .mvd-modding-pop) .btn {
   flex: none;
   width: auto;
   display: inline-flex;
@@ -259,28 +259,8 @@
   background: var(--good);
 }
 
-.mvd-channels-pop {
-  width: min(420px, calc(100vw - var(--rail-w) - 24px));
-  padding: 0;
-}
-
-.mvd-channels-head {
-  padding: 12px 12px 8px;
-  gap: 8px;
-}
-
-.mvd-channels-head h2 {
-  margin: 0;
-  font-size: var(--fs-h3, 15px);
-}
-
-.mvd-channels-pop > .banner {
-  margin: 0 12px 8px;
-}
-
-/* The list sits inside the rail, whose `.rail li { display: contents }` would reach these rows too. */
-.mvd-channels > li.row {
-  display: flex;
+.mvd-channels-pop .banner {
+  margin: 12px;
 }
 
 .mvd-channels .chip {
@@ -293,12 +273,6 @@
 
 .mvd-channels > li.mvd-off .mvd-channel-name {
   color: var(--text-2);
-}
-
-.mvd-channels-foot {
-  margin: 0;
-  padding: 10px 12px;
-  border-top: 1px solid var(--line);
 }
 
 .mvd-taken {

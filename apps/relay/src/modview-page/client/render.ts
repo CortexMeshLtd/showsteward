@@ -1,7 +1,7 @@
 /**
  * Draws the whole page from the model, each time something changes. What a person is doing survives a redraw:
- * the focused field (by its key) with its caret, what was typed (drafts), and each scrolled list's place, with chat
- * kept at its newest line while it was there.
+ * the focused field (by its key) with its caret, the focused button (by what it says), what was typed (drafts), and each
+ * scrolled list's place, with chat kept at its newest line while it was there.
  */
 import { AREA_INFO, moreFor, navFor, phoneTabs, tabOf, type Area, type OfflineArea } from "./areas.js";
 import { append, avatar, button, h, icon, type Child } from "./dom.js";
@@ -43,11 +43,19 @@ const SCREENS: Readonly<Record<Area | OfflineArea, Screen>> = {
   waiting: waitingScreen,
 };
 
+/** The buttons on the page that say the same as this one, in order. A button has no key, so that is how it is known again. */
+function alike(root: HTMLElement, button: HTMLElement): HTMLElement[] {
+  const says = (each: HTMLElement): string => each.getAttribute("aria-label") ?? each.textContent;
+  return [...root.querySelectorAll("button")].filter((each) => says(each) === says(button));
+}
+
 export function render(app: App): void {
   const root = document.getElementById("app");
   if (!root) return;
   const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const focusKey = active?.dataset.key;
+  const focusButton =
+    !focusKey && active instanceof HTMLButtonElement && root.contains(active) ? { button: active, place: alike(root, active).indexOf(active) } : null;
   const caret = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? { start: active.selectionStart, end: active.selectionEnd } : null;
   const scrolls = new Map<string, { top: number; bottom: boolean }>();
   for (const element of root.querySelectorAll<HTMLElement>("[data-scroll]")) {
@@ -63,6 +71,8 @@ export function render(app: App): void {
     if (element.dataset.stick === "bottom" && (was === undefined || was.bottom)) element.scrollTop = element.scrollHeight;
     else if (was !== undefined) element.scrollTop = was.top;
   }
+  // Without this, somebody who uses the keyboard would be sent back to the top of the page by each change on it.
+  if (focusButton) alike(root, focusButton.button)[focusButton.place]?.focus({ preventScroll: true });
   if (focusKey) {
     const again = root.querySelector<HTMLElement>(`[data-key="${CSS.escape(focusKey)}"]`);
     if (again) {

@@ -32,7 +32,15 @@ import { app, BrowserWindow, dialog, globalShortcut, Menu, nativeTheme, Notifica
 import type { UpdatesSettings, WindowsSettings } from "@showsteward/core";
 import { ipcEndpoint, ipcKeyFile } from "@showsteward/core/ipc-client";
 import { createFileLogStorage, createRedactor, WINDOW_LOG_FILES } from "@showsteward/core/log-files";
-import { parseNotificationPrefs, readAppearance, routeNotice, warningKey, webPlayerInTests, webPlayerTestOrigin } from "@showsteward/protocol";
+import {
+  firstUpdateChannel,
+  parseNotificationPrefs,
+  readAppearance,
+  routeNotice,
+  warningKey,
+  webPlayerInTests,
+  webPlayerTestOrigin,
+} from "@showsteward/protocol";
 import { isWindowRoute } from "./bridge/allow-list.js";
 import { BRIDGE_CHANNELS } from "./bridge/api.js";
 import { createFileGrants } from "./bridge/file-grants.js";
@@ -43,6 +51,7 @@ import {
   startExtraWindowsHost,
   startFilesHost,
   startSettleHost,
+  startTextSizeHost,
   startUpdatesHost,
   startWindowsHost,
 } from "./bridge/host.js";
@@ -83,6 +92,7 @@ import { startWindowAnswer, type WindowAnswerHost } from "./window/second-copy-l
 import { runSecondCopy } from "./window/second-copy-window.js";
 import { denyPermissions, hardenAllContents, registerAppScheme, serveAppFiles } from "./window/security.js";
 import { createSettler } from "./window/settle.js";
+import { setTextSize } from "./window/text-size.js";
 import { startFaultHandler } from "./window/faults.js";
 import { dropDevelopmentVariables } from "./window/installed-environment.js";
 import { pageOf } from "./window/page-of.js";
@@ -116,7 +126,7 @@ const background =
 /**
  * Development and tests only, never honoured in a packaged build:
  *   SHOWSTEWARD_TEST_CLOSE_AFTER_MS=<n>   close the windows n ms after the dashboard is ready (as the X button does)
- *   SHOWSTEWARD_TEST_OPEN=<route>         also open the Studio at this route (#animations), as the dashboard does
+ *   SHOWSTEWARD_TEST_OPEN=<route>         also open the Studio at this route (#overlay-themes), as the dashboard does
  *   SHOWSTEWARD_DEBUG_EXIT=1              log what keeps the event loop busy at will-quit and quit
  *   SHOWSTEWARD_TEST_LAUNCHER=<file>      start the Core through this tray helper, as an installed copy does, also when
  *                                         SHOWSTEWARD_TRAY_HELPER leaves the tray icon out
@@ -407,7 +417,11 @@ async function stopTheCore(client: CoreClient, endpoint: string): Promise<void> 
  * (resources/app-update.yml) or, run from source, SHOWSTEWARD_UPDATE_URL; see updates/policy.ts.
  */
 async function createUpdates(client: CoreClient, endpoint: string, settle: () => Promise<boolean>): Promise<UpdateController> {
-  const log = (message: string, error?: unknown): void => console.error(error === undefined ? message : `${message}: ${errorText(error)}`);
+  const log = (message: string, error?: unknown): void => {
+    console.error(error === undefined ? message : `${message}: ${errorText(error)}`);
+    // Why a check failed is on no screen, and an installed copy has no console.
+    if (error !== undefined) faults.note(message, error);
+  };
   const builtIn = app.isPackaged ? await readFile(path.join(process.resourcesPath, "app-update.yml"), "utf8").catch(() => null) : null;
   const feed = decideFeed({
     overrideUrl: process.env.SHOWSTEWARD_UPDATE_URL,
@@ -417,7 +431,7 @@ async function createUpdates(client: CoreClient, endpoint: string, settle: () =>
     platform: process.platform,
     macSigned: await macSigned(),
   });
-  let prefs: UpdatesSettings = { channel: "stable", checkAutomatically: true };
+  let prefs: UpdatesSettings = { channel: firstUpdateChannel(app.getVersion()), checkAutomatically: true };
   try {
     prefs = (await client.request("settings.get", { area: "updates" })).value as UpdatesSettings;
   } catch (err) {
@@ -591,6 +605,7 @@ async function runWindow(opening = true): Promise<void> {
       })),
   );
   startSettleHost(settler.answer);
+  startTextSizeHost(setTextSize);
   const updates = await createUpdates(client, endpoint, settler.settle);
   // Decision 67: quitting while a scheduled backup is being made asks once, "Wait for it" or "Close now", before the
   // windows settle their unsaved work (window/backup-quit.ts).

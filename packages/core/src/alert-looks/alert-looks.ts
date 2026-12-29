@@ -26,7 +26,7 @@ import {
   type PlayerState,
   type StreamEvent,
 } from "@showsteward/protocol";
-import { alertAnimationEntry, alertTypeOf, rangeWords, readAlert, typeInfo, type AlertCatalogue } from "../alerts/index.js";
+import { alertTypeOf, rangeWords, readAlert, settleAlert, stepEntry, typeInfo, type AlertCatalogue } from "../alerts/index.js";
 import type { Rule, RuleStore } from "../engine/index.js";
 import { overlayThemeArea, ownThemesArea, type CardAsked } from "../overlay/index.js";
 import type { Logger } from "../ports/index.js";
@@ -100,10 +100,15 @@ export function createAlertLooks(deps: AlertLooksDeps): AlertLooks {
 
   // ---------------------------------------------------------------- which look
 
-  const cardIn = (animation: string): boolean => {
-    const entry = alertAnimationEntry(catalogue, animation);
-    return entry !== undefined && animationHasCard(entry);
-  };
+  /** Whether what plays for the alert, or for a variation of it, has a card for a look to take the place of. */
+  function hasCardFor(rule: Rule): (variation: number | null) => boolean {
+    const { steps } = settleAlert(rule);
+    return (variation) => {
+      const step = steps.find((s) => s.variation === variation);
+      const entry = step && stepEntry(step, catalogue);
+      return entry !== undefined && animationHasCard(entry);
+    };
+  }
 
   interface AlertNow extends AlertLookAlert {
     readonly enabled: boolean;
@@ -115,7 +120,10 @@ export function createAlertLooks(deps: AlertLooksDeps): AlertLooks {
     const list = rules.list("alert");
     const areas = [settings.get(widgetLooksArea), settings.get(overlayThemeArea), settings.get(ownThemesArea)];
     if (kept && alike(kept.areas, areas) && alike(kept.rules, list)) return kept.alerts;
-    const read = list.flatMap((rule) => readAlert(rule, catalogue) ?? []);
+    const read = list.flatMap((rule) => {
+      const alert = readAlert(rule, catalogue);
+      return alert ? [{ ...alert, cardFor: hasCardFor(rule) }] : [];
+    });
     const lookOf = (alert: string, variation: number | null): AlertLookNow => deps.looks().alertLook(alert, variation);
     const alerts = read.map((alert): AlertNow => {
       const { label } = ALERT_LOOK_KINDS[alert.type];
@@ -129,12 +137,12 @@ export function createAlertLooks(deps: AlertLooksDeps): AlertLooks {
         enabled: alert.enabled,
         editable: alert.editable,
         now: lookOf(alert.id, null),
-        hasCard: cardIn(alert.animation),
+        hasCard: alert.cardFor(null),
         variations: alert.variations.map((v, i): AlertLookVariation => ({
           number: v.number ?? i + 1,
           words: rangeWords(basis, v, alert.currency),
           now: lookOf(alert.id, v.number ?? i + 1),
-          hasCard: cardIn(v.animation),
+          hasCard: alert.cardFor(v.number ?? i + 1),
         })),
       };
     });

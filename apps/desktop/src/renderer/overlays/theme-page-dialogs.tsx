@@ -27,24 +27,27 @@ const FONT_ENDING = /\.(?:ttf|otf|woff2?|ttc|fon)$/i;
 
 export function MakePageDialog({
   settings,
+  called,
   takeDrop,
   onMake,
   onEditor,
   onClose,
 }: {
   settings: OverlayThemeSettings | null;
+  /** The name already given to it in New theme. */
+  called: string | null;
   /** Files dropped on the window while this is open come here. */
   takeDrop: RefObject<((files: readonly PickedFile[]) => void) | null>;
   /** Resolves to why the page couldn't be made, or null. */
   onMake: (page: ThemePageToMake) => Promise<{ title: string; text: string } | null>;
-  /** "Use the theme editor". */
+  /** "Make it in ShowSteward". */
   onEditor: () => void;
   onClose: () => void;
 }): ReactElement {
   const bridge = useBridge();
   const ids = useId();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [name, setName] = useState("My first theme");
+  const [name, setName] = useState(called ?? "My first theme");
   const [start, setStart] = useState("scratch");
   const [games, setGames] = useGameShown(settings?.theme);
   const starts = pageStarts(themesShown(games));
@@ -188,9 +191,9 @@ export function MakePageDialog({
         <span className="small muted grow">
           Rather not touch a file?{" "}
           <button type="button" className="tsh-link" onClick={onEditor}>
-            Use the theme editor
+            Make it in ShowSteward
           </button>{" "}
-          and export from there.
+          and export it from there.
         </span>
         <button type="button" className="btn ghost" onClick={() => dialog.current?.close("cancel")}>
           Cancel

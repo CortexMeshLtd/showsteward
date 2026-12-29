@@ -9,7 +9,7 @@
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { HA_ACTION, type HaCertificate, type HaState } from "@showsteward/protocol";
-import { Banner, Button, Chip, Icon, PageHeader, SettingRow, useBusy, useConfirm, useToaster } from "@showsteward/ui";
+import { Banner, Button, Chip, Icon, PageColumns, PageHeader, SettingRow, useBusy, useConfirm, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { useNow } from "../connections/use-now.js";
@@ -139,7 +139,7 @@ export function HaPage({ connection }: { connection: ConnectionState | null }): 
               to={signInTo}
               state={state}
               offline={offline || !state.available}
-              backLabel={chosen && doing.kind !== "again" && !chosen.moved ? "Choose another" : "Cancel"}
+              backLabel={chosen && doing.kind !== "again" && !chosen.moved ? "Choose another" : "Keep the one I have"}
               onBack={() => (chosen && doing.kind !== "again" && !chosen.moved ? setChosen(null) : done())}
             />
           ) : page === "connected" ? (
@@ -378,7 +378,7 @@ function Which({
       )}
       {onCancel && (
         <div className="row">
-          <Button label="Cancel" variant="ghost" size="sm" onClick={onCancel} />
+          <Button label="Keep the one I have" variant="ghost" size="sm" onClick={onCancel} />
         </div>
       )}
     </div>
@@ -449,7 +449,7 @@ function TrustCard({
           disabled={offline}
           onClick={onTrust}
         />
-        <Button label="Cancel" variant="ghost" size="sm" onClick={onCancel} />
+        <Button label="Don't trust it" variant="ghost" size="sm" onClick={onCancel} />
       </div>
     </div>
   );
@@ -508,7 +508,7 @@ function SignIn({
           <span className="small dim">If you close the page, open it again from here. It stops waiting after 10 minutes.</span>
           <div className="row">
             <Button label="Open the page again" size="sm" busy={busy} disabled={offline} onClick={() => void start()} />
-            <Button label="Cancel" variant="ghost" size="sm" busy={cancelling} disabled={offline} onClick={() => void stop().then(onBack)} />
+            <Button label="Stop waiting" variant="ghost" size="sm" busy={cancelling} disabled={offline} onClick={() => void stop().then(onBack)} />
           </div>
         </>
       ) : (
@@ -608,8 +608,8 @@ function HaConnected({
           }
         />
       )}
-      <div className="lt-two">
-        <div className="col lt-main">
+      <div className="lt-two page-beside">
+        <PageColumns beside className="lt-main">
           <section className="col lt-sect" aria-labelledby={`${id}-b`}>
             <h2 className="lt-h" id={`${id}-b`}>
               Your Home Assistant
@@ -722,7 +722,7 @@ function HaConnected({
               {lists?.areas === null && " Your Home Assistant didn't share its list of areas, so lights are listed one by one."}
             </p>
           </section>
-        </div>
+        </PageColumns>
         <UsedBy
           uses={uses}
           none="No rule or command uses Home Assistant yet. Add a Home Assistant step to one, under Lights and other apps."

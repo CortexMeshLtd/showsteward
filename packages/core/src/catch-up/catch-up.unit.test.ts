@@ -48,7 +48,7 @@ const notes = () => {
 };
 
 describe("catch-up: letting held alerts play (D-28)", () => {
-  it("catches up in one with the held follows, subs and bits, or plays them one by one when asked, when the Catch-up alert is off, or as Queues says", () => {
+  it("catches up in one with the held follows, subs and bits, or plays them one by one when asked, when the Catch-up alert is off, or as Taking turns says", () => {
     const a = setup();
     expect(a.catchUp.release("catch-up")).toMatchObject({ lanes: [], total: 0, caughtUp: 0 }); // not held
     expect(a.catchUp.hold()).toBe(true);

@@ -2,7 +2,6 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
-import { systemSchedule } from "../ports/index.js";
 import { connectObs, ObsConnectError } from "./client.js";
 import { SUBPROTOCOL } from "./protocol.js";
 import { createWsSocketFactory } from "./socket.js";
@@ -22,20 +21,17 @@ function closeHttp(server: Server): Promise<void> {
   return new Promise((resolve) => server.close(() => resolve()));
 }
 
-async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const port = portOf(server);
-  await closeHttp(server);
-  return port;
-}
+/** Nothing listens here on any computer, and no other test can take it. */
+const CLOSED_PORT = 1;
+/** Nobody here keeps the app waiting, so its limits never come. */
+const never = () => () => undefined;
 
 const connect = (port: number, password: string | null) =>
-  connectObs({ socket: createWsSocketFactory(), url: `ws://127.0.0.1:${port}`, password, eventSubscriptions: 0, schedule: systemSchedule, timeoutMs: 2_000 });
+  connectObs({ socket: createWsSocketFactory(), url: `ws://127.0.0.1:${port}`, password, eventSubscriptions: 0, schedule: never, timeoutMs: 2_000 });
 
 describe("obs socket over ws", () => {
   it("tells a closed port from another program, and completes the v5 handshake with a password", async () => {
-    await expect(connect(await freePort(), null)).rejects.toMatchObject({ kind: "refused" });
+    await expect(connect(CLOSED_PORT, null)).rejects.toMatchObject({ kind: "refused" });
 
     const http = createServer((_req, res) => res.writeHead(404).end("not here"));
     await new Promise<void>((resolve) => http.listen(0, "127.0.0.1", resolve));

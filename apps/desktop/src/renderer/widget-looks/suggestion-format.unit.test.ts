@@ -33,8 +33,8 @@ describe("suggested HTML's words", () => {
     expect(where([], false)).toBe("21:15 · in My Marquee, which isn't on your overlay now");
     // An alert's HTML is used by alerts, not in a layout.
     const alert = { ...s, type: "alert" as const, usedBy: [] };
-    const alerts = "Cheer and 2 of its 3 variations";
-    expect(whereText(alert, now, { inUse: true, alerts })).toBe("21:15 · in My Marquee, used by Cheer and 2 of its 3 variations");
+    const alerts = "Cheer and 2 of its 3 sizes";
+    expect(whereText(alert, now, { inUse: true, alerts })).toBe("21:15 · in My Marquee, used by Cheer and 2 of its 3 sizes");
     expect(whereText(alert, now, { inUse: true })).toBe("21:15 · in My Marquee");
   });
 

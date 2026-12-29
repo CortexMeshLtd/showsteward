@@ -41,6 +41,14 @@ export const THEME_COLOUR_INFO: readonly ThemeColourInfo[] = [
   { role: "card", label: "Card", property: "--ss-card" },
 ];
 
+/** The values an animation's own CSS has them by, as a widget's HTML does: `var(--ss-accent)`. */
+export const THEME_COLOUR_VARS: Readonly<Record<ThemeColourRole, string>> = {
+  accent: "--ss-accent",
+  "accent-2": "--ss-accent-2",
+  text: "--ss-card-text",
+  card: "--ss-card",
+};
+
 /** The Marquee theme (O-01; S-A05's swatches: lights, small line, name, card). Also the page's defaults. */
 export const MARQUEE_THEME_COLOURS: ThemeColours = {
   accent: "#ff5fa8",
@@ -64,31 +72,6 @@ export function resolveColour(colour: ColourValue, theme: ThemeColours = MARQUEE
   const base = (HEX.test(theme[colour.theme]) ? theme[colour.theme] : MARQUEE_THEME_COLOURS[colour.theme]).toLowerCase().slice(0, 7);
   const alpha = colour.alpha;
   return alpha === undefined || alpha >= 1 ? base : `${base}${hex2(alpha * 255)}`;
-}
-
-/** [r, g, b, a], each 0 to 1, of a "#rrggbb" or "#rrggbbaa" colour. */
-export function colourChannels(hex: string): [number, number, number, number] {
-  const v = (i: number) => parseInt(hex.slice(i, i + 2), 16) / 255;
-  return [v(1), v(3), v(5), hex.length >= 9 ? v(7) : 1];
-}
-
-/** WCAG relative luminance of a colour, 0 (black) to 1 (white); its own opacity is ignored. */
-export function relativeLuminance(hex: string): number {
-  const [r, g, b] = colourChannels(hex).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) as [number, number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-/**
- * S-A05 "Match my theme": the role a written-out colour matches in this theme (same red, green and
- * blue; its own opacity is kept as `alpha`), or the colour unchanged.
- */
-export function matchThemeColour(colour: ColourValue, theme: ThemeColours = MARQUEE_THEME_COLOURS): ColourValue {
-  if (typeof colour !== "string") return colour;
-  const rgb = colour.toLowerCase().slice(0, 7);
-  const role = THEME_COLOUR_ROLES.find((r) => theme[r].toLowerCase().slice(0, 7) === rgb);
-  if (!role) return colour;
-  const alpha = colour.length === 9 ? Math.round((parseInt(colour.slice(7, 9), 16) / 255) * 1000) / 1000 : undefined;
-  return alpha === undefined || alpha >= 1 ? { theme: role } : { theme: role, alpha };
 }
 
 // ---- Fonts ----
@@ -153,15 +136,4 @@ export const FALLBACK_FONT: BuiltInFontId = "nunito";
 
 export function builtInFont(id: string): BuiltInFont | undefined {
   return BUILT_IN_FONTS.find((f) => f.id === id);
-}
-
-/**
- * Whether a font has an italic of its own: a built-in font does when it ships an italic file
- * (Bungee does not). Null when it is not known here: a font on the computer or a streamer's own
- * file. Italic text in a font without one stays upright; its letters are never slanted for it.
- */
-export function fontHasItalic(face: { readonly kind: string; readonly id?: string }): boolean | null {
-  if (face.kind !== "built-in") return null;
-  const font = builtInFont(face.id ?? "");
-  return font ? font.italicAsset !== null : null;
 }

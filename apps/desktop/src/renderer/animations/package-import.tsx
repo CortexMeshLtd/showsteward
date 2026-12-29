@@ -1,21 +1,18 @@
 /**
- * Import a shared animation (mock-up S-A14). "Import" in the library asks the window process for its
- * open dialog; the Core checks the chosen file before anything is added (`animationPackages.inspect`,
- * called by the window process with the path) and this screen shows what it found. "Add to library"
- * adds it (`animationPackages.apply`), with the streamer's choice for any name already taken;
- * "Cancel" forgets the file (`animationPackages.cancel`). Double-clicking a file opens this screen at
- * #animations/import/opened (`given`): the screen asks the window process for the file the window was
- * opened with (`packages.given`, checked the same way), then moves to #animations/import.
+ * Import a shared animation (mock-up S-A14), from "Bring one in from a file". The window process shows its open dialog; the Core
+ * checks the chosen file before anything is added (`animationPackages.inspect`, called by the window process with the path) and
+ * this page shows what it found. "Add it" adds it (`animationPackages.apply`) to the folder chosen, with the streamer's choice for
+ * any name already taken. Double-clicking a file opens this page at /import/opened (`given`): it asks the window process for the
+ * file the window was opened with (`packages.given`, checked the same way), then moves to /import.
  *
- * As it is added, each picture, video and sound inside is opened and re-saved by ShowSteward, and a
- * video larger than 1080p is scaled to 1080p (S-A14's two lines, said before adding as what will
- * happen, and after adding as what did). That can take a while, so the screen shows how far it is
- * (the `animationPackages.importing` topic) and "Cancel" stops it, taking away anything already
- * added. Without ShowSteward's converter the files are added as they are, and the lines say so.
- * Fonts in the file are added with it (S-A14 "Fonts included").
+ * As it is added, each picture, video and sound inside is opened and re-saved by ShowSteward, and a video larger than 1080p is
+ * scaled to 1080p (S-A14's two lines, said before adding as what will happen, and after adding as what did). That can take a
+ * while, so the page shows how far it is (the `animationPackages.importing` topic) and "Stop" takes away anything already added.
+ * Without ShowSteward's converter the files are added as they are, and the lines say so. Fonts in the file are added with it.
  */
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import {
+  BASE_FOLDER,
   PACKAGE_LIMITS,
   type AnimationDocument,
   type PackageConflictAction,
@@ -23,13 +20,16 @@ import {
   type PackageIncoming,
   type PackageInspection,
 } from "@showsteward/protocol";
-import { Banner, Icon, useToaster, spell, type IconName } from "@showsteward/ui";
+import { Banner, Icon, PageHeader, useToaster, type IconName } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import type { PackageOpened } from "../../bridge/packages-api.js";
 import { useBridge } from "../bridge.js";
 import { invalidProps } from "../commands/commands-ui.js";
-import { seconds } from "./animations-format.js";
-import type { AnimationsData } from "./animations-view.js";
+import { animationsCrumbs } from "./animation-crumbs.js";
+import { ANIMATIONS_ROUTE, folderRoute, IMPORT_ROUTE } from "./animation-routes.js";
+import { foldersOf, seconds } from "./animations-format.js";
+import { useAnimations } from "./animations-data.js";
+import { showInFolder } from "./folder-view.js";
 import { LibraryThumb } from "./library-stage.js";
 import {
   addedLines,
@@ -45,22 +45,18 @@ import {
   sizeText,
   usesLine,
 } from "./package-format.js";
-import { openedPackage, openLibraryOn, setOpenedPackage } from "./package-state.js";
+import { importFolder, openedPackage, setImportFolder, setOpenedPackage } from "./package-state.js";
 
 type Inspected = PackageInspection & { ok: true };
 type Choice = { action: PackageConflictAction; name: string };
 
-const LIBRARY = "#animations";
-const IMPORT = "#animations/import";
-
 interface ImportProps {
-  library: AnimationsData;
   connection: ConnectionState | null;
-  /** At #animations/import/opened: take the file ShowSteward was opened with. */
-  given?: boolean;
+  /** At /import/opened: take the file ShowSteward was opened with. */
+  given: boolean;
 }
 
-export function PackageImport({ library, connection, given = false }: ImportProps): ReactElement {
+export function PackageImportScreen({ connection, given }: ImportProps): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
   const [opened, setOpened] = useState<PackageOpened | null>(() => openedPackage());
@@ -86,7 +82,7 @@ export function PackageImport({ library, connection, given = false }: ImportProp
       )
       .finally(() => {
         // So opening another file the same way changes the route again.
-        if (location.hash === `${IMPORT}/opened`) location.replace(IMPORT);
+        if (location.hash === `${IMPORT_ROUTE}/opened`) location.replace(IMPORT_ROUTE);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each arrival at the route
   }, [bridge, given]);
@@ -105,90 +101,77 @@ export function PackageImport({ library, connection, given = false }: ImportProp
     }
   };
 
-  const leave = (): void => {
+  /** The file is done with: added, or stopped. */
+  const forget = (): void => {
     setOpenedPackage(null);
-    location.hash = LIBRARY;
+    setImportFolder(BASE_FOLDER);
+    setOpened(null);
   };
 
   const inspection = opened?.inspection ?? null;
   return (
-    <div className="as">
-      <header className="as-bar">
-        <div className="crumbs">
-          Studio / Look / <a href={LIBRARY}>Animations</a> / <b>Import</b>
-        </div>
-      </header>
-      <div className="pkg-body">
-        <main className="content pkg-content" id="content" tabIndex={-1}>
-          <div className="col pkg-col pkg-import">
-            <h1 className="sr-only">Import a shared animation</h1>
-            <div className="card">
-              <div className="row">
-                <Icon name="package" size="lg" />
-                <div className="grow">
-                  {opened && inspection ? (
-                    <>
-                      <b className="mono">{inspection.fileName}</b>
-                      <div className="small muted">
-                        <span className="num">{sizeText(inspection.bytes)}</span> · from {opened.from}
-                      </div>
-                    </>
-                  ) : given ? (
-                    <>
-                      <b>Opening the file</b>
-                      <div className="small muted">It is checked before anything is added.</div>
-                    </>
-                  ) : (
-                    <>
-                      <b>No file chosen</b>
-                      <div className="small muted">Choose a .showsteward-anim file someone shared with you.</div>
-                    </>
-                  )}
-                </div>
-                <button type="button" className="btn sm" aria-busy={choosing ? "true" : undefined} onClick={() => void choose()}>
-                  {opened ? "Choose a different file" : "Choose a file"}
-                </button>
-              </div>
+    <>
+      <PageHeader
+        crumbs={animationsCrumbs({ label: "Bring one in" })}
+        title="Bring one in from a file"
+        lead="It's checked before anything is added, and nothing plays it until you choose it for something."
+      />
+      <div className="col pkg-import">
+        <div className="card">
+          <div className="row">
+            <Icon name="package" size="lg" />
+            <div className="grow">
+              {opened && inspection ? (
+                <>
+                  <b className="mono">{inspection.fileName}</b>
+                  <div className="small muted">
+                    <span className="num">{sizeText(inspection.bytes)}</span> · from {opened.from}
+                  </div>
+                </>
+              ) : given ? (
+                <>
+                  <b>Opening the file</b>
+                  <div className="small muted">It is checked before anything is added.</div>
+                </>
+              ) : (
+                <>
+                  <b>No file chosen</b>
+                  <div className="small muted">Choose a .showsteward-anim file someone shared with you.</div>
+                </>
+              )}
             </div>
-            {inspection?.ok === false && (
-              <div role="alert">
-                <Banner
-                  tone="bad"
-                  icon="ban"
-                  title={`"${inspection.fileName}" was not added`}
-                  text={refusedText(inspection.reason)}
-                  asWritten
-                  actions={
-                    <button type="button" className="btn sm" onClick={leave}>
-                      Dismiss
-                    </button>
-                  }
-                />
-              </div>
-            )}
-            {inspection?.ok === true && (
-              <ImportDetails key={inspection.importId} inspection={inspection} library={library} connection={connection} onDone={leave} />
-            )}
+            <button type="button" className="btn sm" aria-busy={choosing ? "true" : undefined} onClick={() => void choose()}>
+              {opened ? "Choose a different file" : "Choose a file"}
+            </button>
           </div>
-        </main>
+        </div>
+        {inspection?.ok === false && (
+          <div role="alert">
+            <Banner tone="bad" icon="ban" title={`"${inspection.fileName}" was not added`} text={refusedText(inspection.reason)} asWritten />
+          </div>
+        )}
+        {inspection?.ok === true && <ImportDetails key={inspection.importId} inspection={inspection} connection={connection} onDone={forget} />}
       </div>
-    </div>
+    </>
   );
 }
 
 interface DetailsProps {
   inspection: Inspected;
-  library: AnimationsData;
   connection: ConnectionState | null;
   onDone: () => void;
 }
 
-function ImportDetails({ inspection, library, connection, onDone }: DetailsProps): ReactElement {
+function ImportDetails({ inspection, connection, onDone }: DetailsProps): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
   const ids = useId();
+  const { entries, own, settings } = useAnimations();
+  const folders = foldersOf(entries ?? [], own, settings?.theme ?? "");
+  const [asked, setFolder] = useState(importFolder);
+  const folder = folders.some((f) => f.id === asked) ? asked : BASE_FOLDER;
   const first = inspection.animations[0]!;
-  const [doc, setDoc] = useState<AnimationDocument | null | undefined>(undefined);
+  const [doc, setDoc] = useState<AnimationDocument | null>(null);
   const [playing, setPlaying] = useState(false);
   const [choices, setChoices] = useState<ReadonlyMap<number, Choice>>(
     () => new Map(inspection.animations.filter((a) => a.conflict).map((a) => [a.index, { action: "keep-both", name: a.name }])),
@@ -199,7 +182,7 @@ function ImportDetails({ inspection, library, connection, onDone }: DetailsProps
   const [progress, setProgress] = useState<PackageImportProgress | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
-  // How far "Add to library" is, while it re-saves the files inside.
+  // How far adding is, while it re-saves the files inside.
   useEffect(
     () =>
       bridge.subscribe("animationPackages.importing", (p) => {
@@ -236,8 +219,7 @@ function ImportDetails({ inspection, library, connection, onDone }: DetailsProps
 
   const taken = (name: string, index: number): boolean => {
     const lower = name.trim().toLowerCase();
-    const list = library.state.kind === "ready" ? library.state.list.animations : [];
-    if (list.some((e) => e.name.trim().toLowerCase() === lower)) return true;
+    if (entries?.some((e) => e.name.trim().toLowerCase() === lower)) return true;
     return inspection.animations.some((a) => a.index !== index && a.name.trim().toLowerCase() === lower);
   };
 
@@ -272,22 +254,35 @@ function ImportDetails({ inspection, library, connection, onDone }: DetailsProps
       });
       if (!result.added) {
         if (cancelledRef.current) {
-          // Cancelled while adding: the Core took away what it had added and forgot the file.
-          toaster.show({ kind: "info", title: spell("Cancelled"), text: result.reason });
+          // Stopped while adding: the Core took away what it had added and forgot the file.
+          toaster.show({ kind: "info", title: "Stopped", text: result.reason });
           onDone();
+          location.hash = ANIMATIONS_ROUTE;
           return;
         }
         toaster.show({ kind: "problem", title: "Not added", text: result.reason });
         return;
       }
-      openLibraryOn("mine");
-      await library.load();
+      // They are added to Base. One that replaced one of the streamer's own stays where that one is.
+      const added = result.animations.filter((a) => !a.replaced);
+      let inBase = false;
+      if (folder !== BASE_FOLDER)
+        for (const { id } of added)
+          await bridge.request("animations.move", { id, folder }).catch(() => {
+            inBase = true;
+          });
+      const shown = added[0] ?? result.animations[0];
       toaster.show({
-        kind: "done",
-        title: `Added to your library as ${andList(result.animations.map((a) => a.name))}`,
-        text: addedLines(result, inspection.largeVideos),
+        kind: inBase ? "problem" : "done",
+        title: `Added as ${andList(result.animations.map((a) => a.name))}`,
+        text: inBase
+          ? "They couldn't be put in that folder, so they are in Base animations. Move them from there with their menus."
+          : addedLines(result, inspection.largeVideos),
       });
       onDone();
+      const at = added.length > 0 ? (inBase ? BASE_FOLDER : folder) : (entries?.find((e) => e.id === shown?.id)?.folder ?? BASE_FOLDER);
+      if (shown) showInFolder({ id: shown.id, folder: at });
+      else location.hash = folderRoute(at);
     } catch (err) {
       toaster.show({ kind: "problem", title: "Not added", text: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -298,16 +293,11 @@ function ImportDetails({ inspection, library, connection, onDone }: DetailsProps
     }
   };
 
-  const cancel = (): void => {
-    if (adding) {
-      // Stops adding; the answer to "Add to library" says when everything is taken away again.
-      cancelledRef.current = true;
-      setCancelling(true);
-      void bridge.request("animationPackages.cancel", { importId: inspection.importId }).catch(() => undefined);
-      return;
-    }
+  /** The answer to adding it says when everything is taken away again. */
+  const stop = (): void => {
+    cancelledRef.current = true;
+    setCancelling(true);
     void bridge.request("animationPackages.cancel", { importId: inspection.importId }).catch(() => undefined);
-    onDone();
   };
 
   const large = largeVideosLine(inspection.largeVideos, inspection.resave);
@@ -321,7 +311,7 @@ function ImportDetails({ inspection, library, connection, onDone }: DetailsProps
         tone="good"
         icon="shield"
         title="Safe to add"
-        text="This file contains media and settings only. There is no code in it, and nothing in it can run on your computer or in OBS."
+        text="There are no scripts in this file, and nothing in it can run as a program on your computer or in OBS."
       />
 
       <div className="grid g2">
@@ -332,7 +322,7 @@ function ImportDetails({ inspection, library, connection, onDone }: DetailsProps
             </h3>
           </div>
           <div className="panel-body col small pkg-checks">
-            <CheckLine>Only pictures, video, sound, fonts and settings inside. No code or web pages.</CheckLine>
+            <CheckLine>Its HTML only draws: no scripts, no forms and no pages from elsewhere.</CheckLine>
             <CheckLine icon={resave.ok ? "check" : "info"}>{resave.text}</CheckLine>
             <CheckLine>{sizesLine(inspection.files, inspection.unpackedBytes)}</CheckLine>
             <CheckLine>No links to the internet. Everything it needs is in the file.</CheckLine>
@@ -349,7 +339,7 @@ function ImportDetails({ inspection, library, connection, onDone }: DetailsProps
           <div className="panel-body col pkg-added">
             <div className="row">
               <div className="pkg-thumb">
-                <LibraryThumb doc={doc} active={playing} length={seconds(first.durationMs)} label={`${first.name}, ${seconds(first.durationMs)}`} />
+                {doc && <LibraryThumb doc={doc} active={playing} length={seconds(first.durationMs)} label={`${first.name}, ${seconds(first.durationMs)}`} />}
               </div>
               <div>
                 <b>{first.name}</b>
@@ -366,7 +356,7 @@ function ImportDetails({ inspection, library, connection, onDone }: DetailsProps
                 </div>
               ))}
             </div>
-            <div className="small muted">{usesLine(first)}</div>
+            {usesLine(first) && <div className="small muted">{usesLine(first)}</div>}
             <button type="button" className="btn sm" onClick={preview} disabled={!doc}>
               <Icon name="play" size="sm" /> Preview before adding
             </button>
@@ -392,29 +382,36 @@ function ImportDetails({ inspection, library, connection, onDone }: DetailsProps
         <div className="card pkg-progress" role="status">
           <div className="small">
             {cancelling
-              ? spell("Cancelling. Taking away anything already added.")
+              ? "Stopping. Taking away anything already added."
               : importingLine(progress ?? { file: 0, files: 0, name: "", progress: null, secondsLeft: null }, inspection.resave?.available === true)}
           </div>
           {percent === null || cancelling ? (
-            <div className="progress pkg-progress-busy" role="progressbar" aria-label="Adding to your library">
+            <div className="progress pkg-progress-busy" role="progressbar" aria-label="Adding it">
               <i />
             </div>
           ) : (
-            <div className="progress" role="progressbar" aria-label="Adding to your library" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+            <div className="progress" role="progressbar" aria-label="Adding it" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
               <i style={{ "--v": `${percent}%` } as CSSProperties} />
             </div>
           )}
         </div>
       )}
 
-      <div className="row" data-toasts-above="">
-        <span className="small muted">
-          {many ? 'They go into "Mine" and are not used by anything until you choose.' : 'It goes into "Mine" and is not used by anything until you choose.'}
-        </span>
+      <div className="row pkg-add" data-toasts-above="">
+        <label htmlFor={`${ids}-folder`}>Goes in</label>
+        <select id={`${ids}-folder`} className="select" value={folder} disabled={adding} onChange={(e) => setFolder(e.currentTarget.value)}>
+          {folders.map((f) => (
+            <option key={f.id} value={f.id} translate="no">
+              {f.name}
+            </option>
+          ))}
+        </select>
         <span className="spacer" />
-        <button type="button" className="btn ghost" onClick={cancel} disabled={cancelling}>
-          Cancel
-        </button>
+        {adding && (
+          <button type="button" className="btn ghost" onClick={stop} disabled={cancelling}>
+            Stop
+          </button>
+        )}
         <button
           type="button"
           className="btn primary lg"
@@ -422,22 +419,19 @@ function ImportDetails({ inspection, library, connection, onDone }: DetailsProps
           aria-disabled={adding ? "true" : undefined}
           onClick={() => void add()}
         >
-          Add to library
+          {many ? "Add them" : "Add it"}
         </button>
       </div>
     </>
   );
 }
 
-/** One line of "What we checked"; `later` dims what this version does not do yet. */
-function CheckLine({ icon = "check", later, children }: { icon?: IconName; later?: string; children: ReactNode }): ReactElement {
+/** One line of "What we checked". */
+function CheckLine({ icon = "check", children }: { icon?: IconName; children: ReactNode }): ReactElement {
   return (
     <div className="row top">
       <Icon name={icon} size="sm" />
-      <span>
-        {children}
-        {later && <span className="dim pkg-later"> {later} comes in a later version.</span>}
-      </span>
+      <span>{children}</span>
     </div>
   );
 }

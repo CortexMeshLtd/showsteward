@@ -13,6 +13,7 @@ export function NameDialog({
   confirm,
   maxLength = GAME_LAYOUT_LIMITS.name,
   placeholder = "Minecraft",
+  sameIsNew = false,
   problemOf,
   onSave,
   onClose,
@@ -28,6 +29,8 @@ export function NameDialog({
   confirm: string;
   maxLength?: number;
   placeholder?: string;
+  /** The name it starts with is only suggested, so it is saved as it is. Else nothing is saved when it wasn't changed. */
+  sameIsNew?: boolean;
   /** Why it can't be this name; null when it can. */
   problemOf: (name: string) => string | null;
   /** Saves it. The dialog closes when it is done, and says why when it fails. */
@@ -54,7 +57,7 @@ export function NameDialog({
       box.current?.focus();
       return;
     }
-    if (start !== "" && name.trim() === start) {
+    if (!sameIsNew && start !== "" && name.trim() === start) {
       dialog.current?.close("same");
       return;
     }

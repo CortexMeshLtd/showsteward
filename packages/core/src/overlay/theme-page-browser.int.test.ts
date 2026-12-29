@@ -24,6 +24,7 @@ import {
 } from "@showsteward/protocol";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { CarriedLook } from "../look-files/index.js";
+import { plainJobs, until } from "../ports/testing.js";
 import { readThemePage, themePageHtml } from "./theme-page.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -44,6 +45,9 @@ const DOT = (() => {
 })();
 /** Would leave a mark, whichever way it got to run. */
 const HOSTILE = `</script><img src=x onerror="ran=1"><script>ran=1</script>`;
+
+/** The most work a page may be to open, in plain jobs (ports/testing.ts). */
+const QUICK = 80;
 
 let template = "";
 let browser: Browser;
@@ -71,14 +75,21 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-async function open(options: { reducedMotion?: "reduce" }): Promise<void> {
+/** `clock`: the page's clock, its timers and what it draws by itself go on only as the test says (`passes`). */
+async function open({ clock, ...options }: { reducedMotion?: "reduce"; clock?: boolean }): Promise<void> {
   await page?.close();
   page = await browser.newPage({ viewport: { width: 1280, height: 800 }, ...options });
+  if (clock) {
+    await page.clock.install({ time: 0 });
+    await page.clock.pauseAt(1_000);
+  }
   page.setDefaultTimeout(8_000);
   broken = [];
   asked = [];
   page.on("pageerror", (err) => broken.push(err.message));
-  page.on("console", (m) => m.type() === "error" && broken.push(m.text()));
+  // The test's clock would go into every frame too, and a look's lets nothing run in it.
+  const ofClock = (text: string) => clock === true && text.startsWith("Blocked script execution in 'about:srcdoc'");
+  page.on("console", (m) => m.type() === "error" && !ofClock(m.text()) && broken.push(m.text()));
   page.on("dialog", (d) => void d.dismiss().then(() => broken.push("a dialog")));
   page.on("request", (r) => asked.push(r.url()));
 }
@@ -113,6 +124,17 @@ async function show(html: string, name = "theme.showsteward.html"): Promise<stri
   await page.locator("html[data-ready]").waitFor();
   return file;
 }
+/** What `check` says, after as much time on the page's clock as it takes, up to a minute. */
+async function passes(check: () => unknown): Promise<void> {
+  for (let left = 600; ; left--) {
+    try {
+      return void (await check());
+    } catch (err) {
+      if (left === 0) throw err;
+    }
+    await page.clock.runFor(100);
+  }
+}
 const text = (selector: string) => page.locator(selector).first().innerText();
 /** What the theme's own widget in this place is drawn with. */
 const drawnWith = (place: string, name: string): Promise<string> =>
@@ -130,7 +152,7 @@ describe("an exported theme page", () => {
     const file = await show(htmlOf("Midnight Arcade", { parts, files: true }));
     expect(await page.title()).toBe("Midnight Arcade: a ShowSteward theme");
     await page.getByRole("button", { name: "Follower" }).click();
-    await expect.poll(() => page.locator("#ov-alert body").textContent()).toContain("mossy_owl");
+    await until(async () => expect(await page.locator("#ov-alert body").textContent()).toContain("mossy_owl"));
     expect(await drawnWith("#ov-alert", "--ss-card-text")).toBe("#102030");
     expect(await drawnWith("#ov-alert", "--ss-border-width")).toBe("7px");
     expect(await drawnWith("#ov-alert", "--ss-card")).toContain('url("blob:');
@@ -227,21 +249,36 @@ describe("an exported theme page", () => {
   it("keeps still when the computer asks for less motion, and in ShowSteward's own picture of it", async () => {
     const moving = `document.getAnimations().filter((a) => a.playState === "running").length`;
     const canvas = `document.querySelector("#game").toDataURL()`;
-    const still = async (): Promise<void> => {
+    const goesOn = async (): Promise<boolean> => {
       const before = await page.evaluate(canvas);
-      await page.waitForTimeout(400);
-      expect(await page.evaluate(canvas)).toBe(before);
+      await page.clock.runFor(1_000);
+      return (await page.evaluate(canvas)) !== before;
+    };
+    const still = async (): Promise<void> => {
+      expect(await goesOn()).toBe(false);
       expect(await page.evaluate(moving)).toBe(0);
       expect(await page.locator("#ov-alert body").isVisible()).toBe(true);
     };
-    await open({ reducedMotion: "reduce" });
+    await open({ clock: true });
     const file = await show(htmlOf("Midnight Arcade"));
+    // As it does without either.
+    expect(await goesOn()).toBe(true);
+    await open({ reducedMotion: "reduce", clock: true });
+    await show(htmlOf("Midnight Arcade"));
     await still();
-    await open({});
+    await open({ clock: true });
     await page.goto(`${pathToFileURL(file).href}#still=1`);
     await page.locator("html[data-ready]").waitFor();
     await still();
   });
+
+  /** What the browser has spent of the processor's time so far, over all its processes, in ms. */
+  const spent = async (): Promise<number> => {
+    const cdp = await browser.newBrowserCDPSession();
+    const { processInfo } = await cdp.send("SystemInfo.getProcessInfo");
+    await cdp.detach();
+    return processInfo.reduce((all, one) => all + one.cpuTime * 1_000, 0);
+  };
 
   it("opens in good time with a picture and font at their largest", async () => {
     const pad = (file: Buffer, bytes: number) => Buffer.concat([file, Buffer.alloc(bytes - file.length, 7)]);
@@ -261,9 +298,9 @@ describe("an exported theme page", () => {
       font: pad(font, THEME_PAGE_LIMITS.fontBytes),
     });
     expect(html.length).toBeLessThan(THEME_PAGE_LIMITS.fileBytes);
-    const started = Date.now();
+    const before = await spent();
     const file = await show(html);
-    expect(Date.now() - started).toBeLessThan(8_000);
+    expect(plainJobs((await spent()) - before)).toBeLessThan(QUICK);
     expect(await readThemePage(file)).toMatchObject({ ok: true });
   });
 });
@@ -307,7 +344,7 @@ describe("widget looks on an exported theme page", () => {
     // A viewer's name is only ever words.
     await page.getByLabel("Your name in lights").fill("<img onerror=ran=1>");
     await page.getByRole("button", { name: "Follower" }).click();
-    await expect.poll(() => inFrame(1, "d.body.innerHTML")).toBe("<b>&lt;img onerror=ran=1&gt;</b>");
+    await until(async () => expect(await inFrame(1, "d.body.innerHTML")).toBe("<b>&lt;img onerror=ran=1&gt;</b>"));
     expect(await readThemePage(file)).toMatchObject({ ok: true, looks: [{ ok: true, files: [{ name: "lava.png" }, { name: "Own.ttf" }] }, { ok: true }] });
     expect(asked.filter((url) => !url.startsWith("blob:"))).toEqual([pathToFileURL(file).href]);
     expect(broken).toEqual([]);
@@ -378,7 +415,7 @@ describe("widget looks on an exported theme page", () => {
     const typed = "<img src=x onerror=ran=1> {name}";
     await page.getByLabel("Say something in chat").fill(typed);
     await page.getByRole("button", { name: "Send" }).click();
-    for (const nth of [0, 1]) await expect.poll(async () => (await said(nth)).some((line) => line.endsWith(typed))).toBe(true);
+    for (const nth of [0, 1]) await until(async () => (await said(nth)).some((line) => line.endsWith(typed)));
     // A mod among them has the class, and each name its viewer's own colour.
     const colours = `new Set([...d.querySelectorAll("b")].map((b) => getComputedStyle(b).color)).size`;
     expect(await inFrame(0, colours)).toBeGreaterThan(1);
@@ -387,7 +424,7 @@ describe("widget looks on an exported theme page", () => {
       await page.getByLabel("Say something in chat").fill(`again ${i}`);
       await page.getByRole("button", { name: "Send" }).click();
     }
-    await expect.poll(async () => (await said(0)).some((l) => l.endsWith("again 13"))).toBe(true);
+    await until(async () => (await said(0)).some((l) => l.endsWith("again 13")));
     expect((await said(0)).length).toBeLessThanOrEqual(12);
     expect(await page.evaluate("typeof ran")).toBe("undefined");
     expect(await readThemePage(file)).toMatchObject({ ok: true, looks: [{ ok: true, type: "chat" }] });
@@ -403,6 +440,7 @@ describe("widget looks on an exported theme page", () => {
       css: ".card { width: 900px; height: 300px; background: #123 } .coming-in b { animation: in var(--alert-in) both } @keyframes in { from { opacity: 0 } }",
       files: [],
     };
+    await open({ clock: true });
     const file = await show(htmlOf("Photocopy Punk", { looks: [board] }));
     expect(await page.locator(".spot.look p").allInnerTexts()).toEqual(["HTML and CSS for alerts"]);
     // The sticker shows one that has been on for a while, and the telly none until there is an alert.
@@ -421,16 +459,16 @@ describe("widget looks on an exported theme page", () => {
     const typed = "<img onerror=ran=1>";
     await page.getByLabel("Your name in lights").fill(typed);
     await page.getByRole("button", { name: "Follower" }).click();
-    await expect.poll(() => words(telly)).toContain(typed);
+    await passes(async () => expect(await words(telly)).toContain(typed));
     expect(await page.locator("#ov-alert .ss-drawn").isHidden()).toBe(true);
-    // The page plays one of its own now and then, which may have come first.
-    await expect.poll(() => page.evaluate("moments.slice(0, 3)"), { timeout: 8_000 }).toEqual(["coming-in", "on-show", "going-out"]);
-    await expect.poll(() => words(telly), { timeout: 12_000 }).toBe("");
+    // A name written there plays one too, which makes way for the button's; and the page plays one of its own now and then.
+    await passes(async () => expect(await page.evaluate("moments.slice(-3)")).toEqual(["coming-in", "on-show", "going-out"]));
+    await passes(async () => expect(await words(telly)).toBe(""));
     expect(await page.evaluate("typeof ran")).toBe("undefined");
     expect(await readThemePage(file)).toMatchObject({ ok: true, looks: [{ ok: true, type: "alert" }] });
     expect(asked.filter((url) => !url.startsWith("blob:"))).toEqual([pathToFileURL(file).href]);
     expect(broken).toEqual([]);
-  }, 30_000);
+  });
 
   it("keeps still with the page, and when it is paused", async () => {
     const spin = { ...POSTER, css: "b { animation: a 1s linear infinite } @keyframes a { to { opacity: 0 } }" };
@@ -475,8 +513,8 @@ describe("widget looks on an exported theme page", () => {
       const plain = path.join(dir, "plain.html");
       for (const { html, css } of looks) {
         await writeFile(plain, `<!DOCTYPE html><body>${html}<style>${css}</style></body>`);
-        await page.goto(pathToFileURL(plain).href, { waitUntil: "commit" }).catch(() => undefined);
-        await page.waitForTimeout(40);
+        // Once all it asked for has come, or been refused. One that goes somewhere else is no answer.
+        await page.goto(pathToFileURL(plain).href, { waitUntil: "load" }).catch(() => undefined);
         if (hits.length > 3 && (await page.evaluate("window.__ran").catch(() => 0)) === 1) break;
       }
       expect(hits.length).toBeGreaterThan(3);
@@ -498,7 +536,13 @@ describe("widget looks on an exported theme page", () => {
         )) as unknown[];
         expect(inside, look.what).toEqual(["about:srcdoc", undefined, ""]);
       }
-      await page.waitForTimeout(300);
+      // All the last of them could ask for or run, it has: it is there, and has been drawn.
+      await page.evaluate(`(async () => {
+        const inside = document.querySelector(".lk iframe").contentDocument;
+        await inside.fonts.ready;
+        await Promise.allSettled([...inside.images].map((i) => i.decode()));
+        for (let i = 0; i < 2; i++) await new Promise((done) => requestAnimationFrame(done));
+      })()`);
       expect(await page.evaluate("[typeof ran, typeof __ran]")).toEqual(["undefined", "undefined"]);
       expect(hits).toEqual([]);
       // What the browser did stop, it stopped for the page's policy. Nothing else went wrong.

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { DonationOutcome } from "@showsteward/protocol";
-import { createFakeTime } from "../twitch-fake/index.js";
-import { createCharityHarness, type CharityHarness } from "./charity-harness.js";
+import { createCharityHarness, newNetworkTime, type CharityHarness } from "./charity-harness.js";
 import { createFakeStreamElements, type FakeSeChannel, type FakeStreamElements } from "./fake-streamelements.js";
 import { createStreamElements, type StreamElements } from "./streamelements.js";
 
@@ -11,14 +10,15 @@ afterEach(async () => {
 });
 
 async function setup(): Promise<{ h: CharityHarness<StreamElements>; fake: FakeStreamElements; channel: FakeSeChannel }> {
-  const fake = await createFakeStreamElements({ pingMs: 200 });
+  const time = newNetworkTime();
+  const fake = await createFakeStreamElements({ now: () => time.clock.now().getTime(), schedule: time.schedule });
   cleanup.push(() => fake.stop());
-  const h = await createCharityHarness((deps) => createStreamElements({ ...deps, mode: { fake: fake.url }, random: () => 0.5 }), createFakeTime());
+  const h = await createCharityHarness((deps) => createStreamElements({ ...deps, mode: { fake: fake.url }, random: () => 0.5 }), time);
   cleanup.push(() => h.close());
   return { h, fake, channel: fake.addChannel() };
 }
 
-/** The connection is real, so the fake clock moves meanwhile only for the adapter's own timers. */
+/** The connection is real, and the fake clock moves only for the adapter's and StreamElements' own timers. */
 async function connect(h: CharityHarness<StreamElements>, token: string): Promise<DonationOutcome> {
   let outcome: DonationOutcome | null = null;
   void Promise.resolve(h.adapter.handlers["donations.streamElementsConnect"]({ token })).then((o) => (outcome = o));

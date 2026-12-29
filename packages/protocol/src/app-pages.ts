@@ -1,5 +1,5 @@
 /**
- * The Studio's App pages (mock-ups S-02 General, S-23 Diagnostics, S-25 Import and export and X-14
+ * The Studio's App pages (mock-ups S-02 General, S-23 Diagnostics, S-25 Backups and moving and X-14
  * Restore from backup): settings backups, profile files, the recent log and the support bundle.
  *
  * Backups are per settings area (packages/core/src/settings/backups.ts): before a part of the
@@ -23,7 +23,7 @@ export const RESTORABLE_AREAS: Readonly<Record<string, RestorableArea>> = {
   "builtin-commands": { label: "ShowSteward's own chat commands", restart: false },
   "rule-stats": { label: "How often each command and rule ran", restart: false },
   "starter-rules": { label: "Starter rules already added", restart: false },
-  scheduler: { label: "Queues", restart: false },
+  scheduler: { label: "Taking turns", restart: false },
   counters: { label: "Counters", restart: false },
   quotes: { label: "Quotes", restart: false },
   "quote-settings": { label: "The quote commands and what they say", restart: false },
@@ -55,6 +55,7 @@ export const RESTORABLE_AREAS: Readonly<Record<string, RestorableArea>> = {
   hotkeys: { label: "Hotkeys", restart: false },
   deck: { label: "The web deck's buttons", restart: false },
   "dashboard-layout": { label: "Dashboard layouts", restart: false },
+  "main-icons": { label: "The icons in the main window's bar", restart: false },
   notifications: { label: "Notification preferences", restart: false },
   guidance: { label: "Tips and what's new already seen", restart: false },
   music: { label: "Music settings", restart: false },
@@ -129,7 +130,7 @@ const OTHER_AREA_LABELS: Readonly<Record<string, string>> = {
   "mod-view": "The mod view: your mods, what each may do, and their devices",
   "mod-view-held": "Changes your mods prepared that wait for an answer",
   // Decision 67.
-  "backup-schedule": "Scheduled backups: the folder, when, and how many to keep",
+  "backup-schedule": "Whole copies to a folder: the folder, when, and how many to keep",
   // S-02 Profiles.
   profiles: "Your profiles: their names, and the set-up of each one not in use",
   // D-35.
@@ -200,7 +201,6 @@ export const restoreResultSchema = z.object({
   /** The backups of what was there before, so the restore can be undone (restore these). */
   undo: z.array(backupNameSchema).max(100),
 });
-export type RestoreResult = z.output<typeof restoreResultSchema>;
 
 /** A file the window process chose in its own dialog; pages are never offered the methods that take one. */
 export const filePathParamsSchema = z.object({ path: z.string().min(1).max(1024) });
@@ -363,6 +363,7 @@ export const WINDOW_WRITABLE_AREAS: readonly string[] = [
   "appearance",
   "dashboard-layout",
   "guidance",
+  "main-icons",
   "media-import",
   "notifications",
   "updates",
@@ -508,3 +509,6 @@ export const supportBundleResultSchema = z.object({
   logEntries: z.number().int().nonnegative(),
 });
 export type SupportBundleResult = z.output<typeof supportBundleResultSchema>;
+
+/** The updates a copy looks for until its streamer says otherwise: a beta looks for betas. */
+export const firstUpdateChannel = (version: string): "stable" | "beta" => (/-beta\b/.test(version) ? "beta" : "stable");

@@ -69,10 +69,10 @@ export function parseEndCreditsProps(raw: RawProps): Result<EndCreditsProps> {
   return ok({ ...endCreditsSettings(raw), credits: credits.data, next: next.data, run, from, look: look.value });
 }
 
-/** Whether the viewer's system asks for no moving pictures. */
+/** In ShowSteward's own windows, for someone who has turned animations off on this PC (--ss-calm, looks/page-look.ts). Never on stream. */
 function stillWanted(element: HTMLElement): boolean {
   const view = (element.ownerDocument as Document | undefined)?.defaultView;
-  return typeof view?.matchMedia === "function" && view.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return typeof view?.getComputedStyle === "function" && view.getComputedStyle(element).getPropertyValue("--ss-calm").trim() === "1";
 }
 
 function mountEndCredits(ctx: WidgetContext, first: EndCreditsProps) {

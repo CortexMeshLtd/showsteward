@@ -88,6 +88,18 @@
   align-items: start;
 }
 
+/* A longer slider is a finer one. */
+@container page (min-width: 1500px) {
+  .content[data-page="wide"] > :has(> .mx-cols) {
+    max-width: var(--page-w-2);
+  }
+
+  .mx-cols {
+    grid-template-columns: minmax(0, 1fr) 420px;
+    gap: var(--space-6);
+  }
+}
+
 .mx-card {
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
@@ -135,7 +147,16 @@
   grid-column: 6 / 9;
 }
 
-.mx-row > .mx-side-icon {
+.mx-row > .mx-with {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  grid-column: 6 / 9;
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--line);
+}
+
+.mx-row .mx-side-icon {
   display: none;
   color: var(--text-3);
 }
@@ -189,7 +210,7 @@
     grid-template-columns: 20px minmax(96px, 170px) 18px minmax(0, 1fr) 28px var(--ctl-sm);
   }
 
-  .mx-row > .mx-side-icon {
+  .mx-row .mx-side-icon {
     display: block;
   }
 
@@ -201,6 +222,22 @@
     padding-left: 0;
     border-left: 0;
   }
+
+  .mx-row > .mx-with {
+    grid-column: 3 / -1;
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+/* Effect sounds goes with Alerts, so there is nothing to choose or mute in it. */
+.mx-row.mx-effects,
+.mx-effects > .mx-name {
+  cursor: default;
+}
+
+.mx-row.mx-effects:hover {
+  background: none;
 }
 
 .mx-row:hover {
@@ -624,6 +661,25 @@
 .mx-panel-row > .mx-value {
   color: var(--text-2);
   font-size: var(--fs-sm);
+}
+
+/* In line with the icons of the buttons over and under it. */
+.mx-own-icon {
+  box-sizing: content-box;
+  padding-inline: calc((var(--ctl-sm) - 14px) / 2);
+}
+
+/* On the page the two have their whole names' room and the card's own sides. */
+.mx-volumes {
+  max-width: 640px;
+}
+
+.mx-volumes .mx-panel-row {
+  padding-inline: 0;
+}
+
+.mx-volumes > .mx-panel-rows {
+  margin-top: var(--space-2);
 }
 
 .mx-panel-note {

@@ -1,7 +1,7 @@
 /**
  * S-19 Appearance: how ShowSteward's own windows look on the streamer's screen. Kept by the Core in the
  * settings area "appearance", so every window (the dashboard and its compact strip, the setup wizard, the
- * Studio, Animation Studio and the music library) shows the same, and it is there after a restart. None of
+ * Studio) shows the same, and it is there after a restart. None of
  * it reaches the overlay or anything viewers see.
  */
 import { z } from "zod";
@@ -28,16 +28,25 @@ export type ReduceMotion = (typeof REDUCE_MOTION)[number];
 /** Text size in percent: the smallest, the largest, and the step between. */
 export const TEXT_SIZE = { min: 80, max: 130, step: 5, usual: 100 } as const;
 
+/** "auto": worked out for each window from its own width (decision 98). A size the streamer picked is always the one used. */
+export type TextPercent = number | "auto";
+
+/** What "auto" is in a window this wide, in the monitor's own pixels. A maximised window is a little under the monitor's 2,560 or 3,840 where the taskbar is at the side. */
+export const automaticTextPercent = (windowWidth: number): number => (windowWidth >= 3700 ? 125 : windowWidth >= 2450 ? 110 : TEXT_SIZE.usual);
+
 export const appearanceSchema = z.strictObject({
   theme: z.enum(APPEARANCE_THEMES),
   density: z.enum(APPEARANCE_DENSITIES),
-  /** Percent of the usual size, for every ShowSteward window. */
-  textPercent: z
-    .number()
-    .int()
-    .min(TEXT_SIZE.min)
-    .max(TEXT_SIZE.max)
-    .refine((n) => n % TEXT_SIZE.step === 0, `text size goes in steps of ${TEXT_SIZE.step}`),
+  /** Percent of the usual size, for every ShowSteward window; "auto" is each window's own. */
+  textPercent: z.union([
+    z.literal("auto"),
+    z
+      .number()
+      .int()
+      .min(TEXT_SIZE.min)
+      .max(TEXT_SIZE.max)
+      .refine((n) => n % TEXT_SIZE.step === 0, `text size goes in steps of ${TEXT_SIZE.step}`),
+  ]),
   chatText: z.enum(CHAT_TEXT_SIZES),
   accent: z.enum(ACCENTS),
   reduceMotion: z.enum(REDUCE_MOTION),
@@ -46,11 +55,11 @@ export const appearanceSchema = z.strictObject({
 });
 export type Appearance = z.output<typeof appearanceSchema>;
 
-/** How ShowSteward looked before S-19 existed, so nothing changes until the streamer changes it. */
+/** How ShowSteward looks until the streamer changes it. */
 export const APPEARANCE_DEFAULTS: Appearance = {
   theme: "dark",
   density: "comfortable",
-  textPercent: TEXT_SIZE.usual,
+  textPercent: "auto",
   chatText: "same",
   accent: "pink",
   reduceMotion: "system",

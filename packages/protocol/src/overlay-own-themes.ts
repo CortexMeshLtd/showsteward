@@ -5,8 +5,9 @@
  * - A theme of their own is a copy of a built-in theme or of one of theirs, or one started from
  *   scratch. Each part (alerts, chat, now playing, widgets, name tags) has its own colours, font,
  *   size, corners, border, shadow and background (overlay-player.ts `ownThemePartSchema`).
- * - It keeps the alert set of the theme it was copied from (Clean's from scratch), and the look its
- *   widgets keep their shapes from (Marquee from scratch).
+ * - It keeps the alert animations of the theme it was copied from (Clean's from scratch), and the look its
+ *   widgets keep their shapes from (Marquee from scratch). What the streamer picked for its alerts is in the
+ *   `overlay-theme` area, as a built-in theme's is (decision 92, theme-animations.ts).
  * - One picture and one font per theme, kept in the media library (copied in, served by the overlay
  *   at /assets/<id>), so OBS needs no file paths.
  * - Shared as a web page anyone can open (decision 73; theme-page.ts), or as one file,
@@ -35,6 +36,9 @@ import {
 import { COMPACT_SIZES, overlayTheme, themePartsOf, themeParts } from "./overlay-themes.js";
 import type { ThemeKnobValues } from "./theme-knobs.js";
 import { THEME_FONTS } from "./theme-fonts.js";
+import { ALERT_SET_SLOTS } from "./animation-catalogue.js";
+import { animationIdSchema } from "./animation.js";
+import { themePickKeySchema } from "./theme-animations.js";
 import { addedLookSchema, arrivedLookSchema, leavingLookSchema } from "./look-arriving.js";
 import { lookPlaceKey, lookPlaceSchema, themeLooksSchema, themeOnesSchema } from "./look-places.js";
 import { readAtSchema } from "./rules.js";
@@ -84,7 +88,8 @@ export function themePictureFit(width: number, height: number): { width: number;
 }
 
 export const OWN_THEME_PART_LABELS: Readonly<Record<OwnThemePart, string>> = {
-  alerts: "Alerts",
+  // Not "Alerts", which is a theme's page of what each alert plays (decision 99).
+  alerts: "Alert card",
   chat: "Chat",
   "now-playing": "Now playing",
   widgets: "Widgets",
@@ -149,18 +154,8 @@ export const ownThemeSchema = z.strictObject({
   madeFrom: text(OWN_THEME_LIMITS.name).nullable(),
   /** The built-in look its widgets keep their shapes from (a copy's; Marquee from scratch). */
   look: builtInId,
-  /** The alert set it brings (decision 37: the copied theme's; Clean's from scratch). */
+  /** The built-in theme whose alert animations are its own (decision 37: the copied theme's; Clean's from scratch). */
   alertSet: builtInId,
-  /**
-   * An alert set of the streamer's own it brings instead, by id (decision record 59: the
-   * "Intermission" theme brings the "Intermission" set). While that set is there, using the theme
-   * moves the alerts to it; `alertSet` is what a shared theme file names in its place.
-   */
-  ownSet: z
-    .string()
-    .regex(/^[a-z][a-z0-9-]{0,31}$/, "must be a set's id")
-    .nullable()
-    .optional(),
   parts: ownThemePartsSchema,
   /** How each part looked when the theme was made: S-O06's "Back to Cosy's look". */
   origin: ownThemePartsSchema,
@@ -188,6 +183,8 @@ export const ownThemesSettingsSchema = z.strictObject({
   themes: z.array(ownThemeSchema).max(OWN_THEME_LIMITS.themes, `can keep at most ${OWN_THEME_LIMITS.themes} themes of your own`).default([]),
   /** S-O43: the kind picked the last time a theme was exported; the theme page until one is picked. */
   exportKind: themeExportKindSchema.optional(),
+  /** From before decision 92, until the move has been made: the alert set each theme brought (packages/core/src/theme-alerts/move.ts). */
+  cameWith: z.record(ownThemeIdSchema, z.string().max(32)).optional(),
 });
 export type OwnThemesSettings = z.output<typeof ownThemesSettingsSchema>;
 
@@ -345,6 +342,8 @@ export const ownThemeRemoveParamsSchema = z.object({
     .regex(/^[a-z0-9][a-z0-9-]{0,39}$/, "must be a theme id")
     .nullable()
     .default(null),
+  /** What becomes of the streamer's own animations in its folder: moved to Base, or deleted too. */
+  animations: z.enum(["base", "delete"]).default("base"),
 });
 
 /** A line of a theme page, as plain text (S-O46, S-O48). */
@@ -421,6 +420,9 @@ export const ownThemeInspectionSchema = z.discriminatedUnion("ok", [
      * Always given; optional so screens made before looks still type check.
      */
     looks: z.array(arrivedLookSchema).max(LOOK_TEXT_LIMITS.looks).optional(),
+    /** Decision 92: the animations in the file, by name, which are added to the theme's folder, and how many alerts and variations it has a pick for. Always given. */
+    animations: z.array(text(80)).max(1000).optional(),
+    picks: z.number().int().nonnegative().optional(),
   }),
   z.object({
     ok: z.literal(false),
@@ -451,6 +453,8 @@ export const ownThemeImportResultSchema = z.object({
   looks: z.array(addedLookSchema).max(LOOK_TYPES.length).default([]),
   /** The names of the looks in the file that were not added. */
   leftOut: z.array(text(200)).max(LOOK_TEXT_LIMITS.looks).default([]),
+  /** How many animations came with it. */
+  animations: z.number().int().nonnegative().default(0),
 });
 
 const filePath = z.string().min(1).max(4096);
@@ -489,6 +493,8 @@ export const ownThemeExportCheckSchema = z.object({
   ones: z.number().int().nonnegative().optional(),
   /** The room there is for looks in a page, of which each takes its `pageBytes`. Ticks that come to more make the page too big. */
   lookRoomBytes: z.number().int().nonnegative().optional(),
+  /** Decision 92: the streamer's own animations that go with it: those in its folder and those its alerts play. Always given. */
+  animations: z.array(text(80)).max(1000).optional(),
 });
 export type OwnThemeExportCheck = z.output<typeof ownThemeExportCheckSchema>;
 
@@ -525,7 +531,19 @@ export type OwnThemeExportResult = z.output<typeof ownThemeExportResultSchema>;
 
 export const THEME_FILE_EXTENSION = ".showsteward-theme";
 export const THEME_FILE_FORMAT = "showsteward-theme";
-export const THEME_FILE_VERSION = 1;
+/** 2: with what the streamer picked for its alerts, or animations of their own (decision 92). A theme with neither is still 1, which an older ShowSteward reads. */
+export const THEME_FILE_VERSION = 2;
+/** The animations beside the settings, as animation files of up to 20 each (animation-packages.ts). */
+export const THEME_FILE_ANIMATIONS = 40;
+
+/** A pick in a file: the alert or variation, what it is for (another computer's variations have other numbers), and a built-in animation or the place, from 1, of one in the file. */
+export const themeFilePickSchema = z.strictObject({
+  key: themePickKeySchema,
+  slot: z.enum(ALERT_SET_SLOTS),
+  animation: z.union([animationIdSchema, z.number().int().min(1).max(1000)]),
+});
+export type ThemeFilePick = z.output<typeof themeFilePickSchema>;
+export const themeFilePicksSchema = z.array(themeFilePickSchema).max(1000);
 
 /** theme.json inside the file: settings only. The picture and font sit beside it as files of their own. */
 export const themeFileSettingsSchema = z.strictObject({
@@ -539,6 +557,7 @@ export const themeFileSettingsSchema = z.strictObject({
   knobs: themeKnobValuesSchema.optional(),
   picture: z.strictObject({ name: text(120).min(1), format: z.enum(OWN_THEME_PICTURE_FORMATS) }).nullable(),
   font: z.strictObject({ name: text(120).min(1), family: text(120).min(1), format: z.enum(OWN_THEME_FONT_FORMATS) }).nullable(),
+  picks: themeFilePicksSchema.optional(),
 });
 export type ThemeFileSettings = z.output<typeof themeFileSettingsSchema>;
 

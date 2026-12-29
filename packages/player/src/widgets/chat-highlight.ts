@@ -33,7 +33,7 @@ import {
 } from "@showsteward/protocol";
 import { themeDrawn } from "../looks/drawings.js";
 import { messageItem, wordsOf } from "./chat-items.js";
-import { LIVE_CARD_MOVE_MS, mountLiveCard } from "./live-card.js";
+import { mountLiveCard } from "./live-card.js";
 import { parseLook, plainTheme, surfaceOf, type OverlayLook } from "./look.js";
 import { classesOf, type CardNow } from "./on-show.js";
 import type { RawProps, WidgetContext, WidgetDefinition } from "./types.js";
@@ -43,8 +43,6 @@ export interface ChatHighlightProps extends ChatHighlightSettings {
   readonly message: ChatHighlightMessage | null;
 }
 
-/** How long the card takes to come in and to go (O-11: 0.4 s each). */
-export const CHAT_HIGHLIGHT_MOVE_MS = LIVE_CARD_MOVE_MS;
 /** A message longer than this gets the smaller text (O-11 "Long message"). */
 export const LONG_MESSAGE_CHARACTERS = 120;
 

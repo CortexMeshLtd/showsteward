@@ -17,8 +17,16 @@ span.ss-badge{display:inline-block;margin-right:.35em;padding:.05em .35em;border
 }`;
 
 /** What a picture, or the words in its place, can be styled by. A badge is also `ss-mod`, by whose it is. */
-export const pictureClass = ({ badge, role, cover, channel }: Exclude<LookPiece, string>): string =>
-  badge ? `ss-badge${role ? ` ss-${role}` : ""}` : cover ? "ss-cover" : channel ? "ss-channel" : "ss-emote";
+export const pictureClass = ({ badge, role, cover, channel, alone }: Exclude<LookPiece, string>): string =>
+  badge ? `ss-badge${role ? ` ss-${role}` : ""}` : cover ? "ss-cover" : channel ? "ss-channel" : alone ? "ss-picture" : "ss-emote";
+/** What stands in for a picture that stands alone and can't be had, or that is an emoji: its words, on a tile. Nothing for one with none. */
+export function standIn(doc: Document, { text, emoji }: Exclude<LookPiece, string>): ChildNode {
+  if (text === "") return doc.createTextNode("");
+  const words = doc.createElement("span");
+  words.className = `ss-picture ${emoji ? "ss-emoji" : "ss-tile"}`;
+  words.textContent = text;
+  return words;
+}
 /** A cheer's amount, after its picture. */
 export function afterPicture(doc: Document, after: string | undefined): readonly HTMLElement[] {
   if (after === undefined) return [];
@@ -34,7 +42,10 @@ const MOST_WAITING = 400;
 export interface FramePictures {
   /** What stands for a piece now. It changes itself once the picture is in. */
   node(piece: LookPiece): Node;
-  add(name: string, picture: unknown): void;
+  /** `own`: the streamer's own file, which may be bigger. `density`: how many of its dots are one px. */
+  add(name: string, picture: unknown, more?: { readonly own?: boolean; readonly density?: number }): void;
+  /** It can't be had now. */
+  missing(name: string): void;
   forget(names: readonly string[]): void;
 }
 
@@ -42,6 +53,9 @@ export function createFramePictures(doc: Document): FramePictures {
   const here = new Map<string, string>();
   const reading = new Map<string, HTMLImageElement>();
   const waiting = new Map<string, Map<ChildNode, Exclude<LookPiece, string>>>();
+  /** Those that couldn't be had, so far. */
+  const missed = new Set<string>();
+  const densities = new Map<string, number>();
   let count = 0;
 
   const drawn = (address: string, piece: Exclude<LookPiece, string>): Node => {
@@ -51,6 +65,10 @@ export function createFramePictures(doc: Document): FramePictures {
     // A cheer's amount is written beside its picture, so it isn't said twice.
     img.alt = after !== undefined && text.endsWith(after) && text.length > after.length ? text.slice(0, -after.length) : text;
     img.decoding = "async";
+    img.draggable = false;
+    // By how dense it is, so it is as big by itself as the drawing it was made of.
+    const density = densities.get(piece.picture ?? "");
+    if (density !== undefined) img.srcset = `${address} ${density}x`;
     img.src = address;
     if (after === undefined) return img;
     const both = doc.createDocumentFragment();
@@ -79,9 +97,12 @@ export function createFramePictures(doc: Document): FramePictures {
     node(piece) {
       if (typeof piece === "string") return doc.createTextNode(piece);
       const name = piece.picture;
+      if (piece.emoji) return standIn(doc, piece);
       const address = name === undefined ? undefined : here.get(name);
       if (address !== undefined) return drawn(address, piece);
-      const node = words(piece);
+      if (piece.alone && (name === undefined || missed.has(name))) return standIn(doc, piece);
+      // One that stands alone has nothing there until it is known whether it can be had.
+      const node = piece.alone ? doc.createTextNode("") : words(piece);
       // Another channel's picture is one no frame is ever given.
       if (name === undefined || piece.channel) return node;
       if (count >= MOST_WAITING) tidy();
@@ -92,9 +113,12 @@ export function createFramePictures(doc: Document): FramePictures {
       return node;
     },
 
-    add(name, picture) {
+    add(name, picture, { own = false, density } = {}) {
       if (here.has(name) || reading.has(name)) return;
-      if (!(picture instanceof Blob) || !(LOOK_PICTURE_TYPES as readonly string[]).includes(picture.type) || picture.size > LOOK_PICTURE_LIMITS.bytes) return;
+      const { bytes, px } = own ? LOOK_PICTURE_LIMITS.own : LOOK_PICTURE_LIMITS;
+      if (!(picture instanceof Blob) || !(LOOK_PICTURE_TYPES as readonly string[]).includes(picture.type) || picture.size > bytes) return;
+      missed.delete(name);
+      if (density !== undefined && density > 0) densities.set(name, density);
       const address = URL.createObjectURL(picture);
       // Its size is known before any of it is drawn, so a small file can't be made into a huge picture.
       const probe = new Image();
@@ -105,19 +129,38 @@ export function createFramePictures(doc: Document): FramePictures {
         const nodes = waiting.get(name);
         waiting.delete(name);
         count -= nodes?.size ?? 0;
-        if (!fits) return URL.revokeObjectURL(address);
+        if (!fits) {
+          missed.add(name);
+          for (const [node, piece] of nodes ?? []) if (piece.alone && node.isConnected) node.replaceWith(standIn(doc, piece));
+          return URL.revokeObjectURL(address);
+        }
         here.set(name, address);
         for (const [node, piece] of nodes ?? []) if (node.isConnected) node.replaceWith(drawn(address, piece));
       };
-      const { px } = LOOK_PICTURE_LIMITS;
       probe.addEventListener("load", () => over(probe.naturalWidth > 0 && probe.naturalHeight > 0 && probe.naturalWidth <= px && probe.naturalHeight <= px));
       probe.addEventListener("error", () => over(false));
       probe.src = address;
     },
 
+    missing(name) {
+      if (here.has(name) || reading.has(name)) return;
+      missed.add(name);
+      if (missed.size > LOOK_PICTURE_LIMITS.inFrame) missed.delete(missed.values().next().value!);
+      // Those in lines of words stay in the list: they are words already, and it may come after all.
+      const nodes = waiting.get(name);
+      for (const [node, piece] of nodes ?? []) {
+        if (!piece.alone) continue;
+        if (node.isConnected) node.replaceWith(standIn(doc, piece));
+        nodes!.delete(node);
+        count--;
+      }
+      if (nodes?.size === 0) waiting.delete(name);
+    },
+
     forget(names) {
       for (const name of names) {
         reading.delete(name);
+        densities.delete(name);
         const address = here.get(name);
         if (address === undefined) continue;
         here.delete(name);

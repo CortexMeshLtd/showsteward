@@ -154,7 +154,6 @@ export const counterCreateSchema = z.object({
   /** D-27 "Show in compact mode"; on when left out. */
   inCompact: z.boolean().optional(),
 });
-export type CounterCreate = z.output<typeof counterCreateSchema>;
 
 /** Changes to a counter's settings. Fields left out stay as they are. The count changes with counters.change. */
 export const counterUpdateSchema = z.object({
@@ -197,4 +196,3 @@ export const counterPlaceSchema = z.object({
   align: counterAlignSchema.optional(),
   fontSize: whole(L.minFontSize, L.maxFontSize).optional(),
 });
-export type CounterPlace = z.output<typeof counterPlaceSchema>;

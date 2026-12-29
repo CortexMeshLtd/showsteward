@@ -22,7 +22,7 @@
  */
 import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 import type { AppStatus, HealthReport, LogView, RecentLog } from "@showsteward/protocol";
-import { Button, Chip, Icon, PageHeader, Segmented, useToaster } from "@showsteward/ui";
+import { Button, Chip, Icon, PageColumns, PageHeader, Segmented, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import type { BundleSaved } from "../../bridge/app-pages-api.js";
 import { useBridge, useTopic } from "../bridge.js";
@@ -182,162 +182,167 @@ export function DiagnosticsView({ connection }: { connection: ConnectionState | 
         }
       />
 
-      <div className="grid g3 ap-tiles" role="group" aria-label="Health check totals">
-        <Tile
-          label="Problems"
-          count={totals?.problems}
-          tone={totals && totals.problems > 0 ? "bad" : null}
-          note={totals && totals.problems > 0 ? "something isn't working" : "nothing is broken"}
-          onJump={totals && totals.problems > 0 ? () => jumpTo("failed") : null}
-        />
-        <Tile
-          label="Warnings"
-          count={report ? totals?.warnings : undefined}
-          tone={totals && totals.warnings > 0 ? "warn" : null}
-          note={asOf ?? (gone ? "not known" : totals && totals.warnings > 0 ? "worth a look" : "none")}
-          onJump={totals && totals.warnings > 0 ? () => jumpTo("degraded") : null}
-        />
-        <Tile
-          label="Not set up"
-          count={report ? totals?.notSetUp : undefined}
-          tone={null}
-          note={asOf ?? (gone ? "not known" : "off until you connect them")}
-          onJump={totals && totals.notSetUp > 0 ? () => jumpTo("off") : null}
-        />
-        <Tile
-          label="Passed"
-          count={report ? totals?.passed : undefined}
-          tone={null}
-          note={asOf ?? (gone ? "not known" : report ? `checked at ${checkedAt}` : "checking…")}
-          onJump={totals && totals.passed > 0 ? () => jumpTo("ok") : null}
-        />
-      </div>
+      <PageColumns className="ap-cols">
+        <div className="ap-checks">
+          <div className="grid g3 ap-tiles" role="group" aria-label="Health check totals">
+            <Tile
+              label="Problems"
+              count={totals?.problems}
+              tone={totals && totals.problems > 0 ? "bad" : null}
+              note={totals && totals.problems > 0 ? "something isn't working" : "nothing is broken"}
+              onJump={totals && totals.problems > 0 ? () => jumpTo("failed") : null}
+            />
+            <Tile
+              label="Warnings"
+              count={report ? totals?.warnings : undefined}
+              tone={totals && totals.warnings > 0 ? "warn" : null}
+              note={asOf ?? (gone ? "not known" : totals && totals.warnings > 0 ? "worth a look" : "none")}
+              onJump={totals && totals.warnings > 0 ? () => jumpTo("degraded") : null}
+            />
+            <Tile
+              label="Not set up"
+              count={report ? totals?.notSetUp : undefined}
+              tone={null}
+              note={asOf ?? (gone ? "not known" : "off until you connect them")}
+              onJump={totals && totals.notSetUp > 0 ? () => jumpTo("off") : null}
+            />
+            <Tile
+              label="Passed"
+              count={report ? totals?.passed : undefined}
+              tone={null}
+              note={asOf ?? (gone ? "not known" : report ? `checked at ${checkedAt}` : "checking…")}
+              onJump={totals && totals.passed > 0 ? () => jumpTo("ok") : null}
+            />
+          </div>
 
-      <section className="panel" aria-label="Health checks">
-        {rows.length === 0 ? (
-          <p className="panel-body muted">Checking…</p>
-        ) : (
-          <div className="list" role="list" ref={listRef}>
-            {shown.map(({ check, old, overlayCheck, remedy, x20 }) => {
-              const look = CHECK_LOOK[check.state];
-              return (
-                <div className={old ? "item ap-old" : "item"} role="listitem" key={check.name} data-state={check.state} tabIndex={-1}>
-                  <span className={old ? "ap-check" : `ap-check ${look.tone}`}>
-                    <Icon name={look.icon} />
-                  </span>
-                  <div className="grow">
-                    <div className="t">{checkTitle(check)}</div>
-                    <div className="s">{check.reason}</div>
-                    {overlayCheck && layoutLine && (
-                      <div className="s" data-testid="diag-layout-sources">
-                        {layoutLine}
+          <section className="panel" aria-label="Health checks">
+            {rows.length === 0 ? (
+              <p className="panel-body muted">Checking…</p>
+            ) : (
+              <div className="list" role="list" ref={listRef}>
+                {shown.map(({ check, old, overlayCheck, remedy, x20 }) => {
+                  const look = CHECK_LOOK[check.state];
+                  return (
+                    <div className={old ? "item ap-old" : "item"} role="listitem" key={check.name} data-state={check.state} tabIndex={-1}>
+                      <span className={old ? "ap-check" : `ap-check ${look.tone}`}>
+                        <Icon name={look.icon} />
+                      </span>
+                      <div className="grow">
+                        <div className="t">{checkTitle(check)}</div>
+                        <div className="s">{check.reason}</div>
+                        {overlayCheck && layoutLine && (
+                          <div className="s" data-testid="diag-layout-sources">
+                            {layoutLine}
+                          </div>
+                        )}
                       </div>
-                    )}
+                      {old && <span className="small muted num">as of {checkedAt}</span>}
+                      <Chip tone={old ? undefined : look.tone}>{checkChip(check)}</Chip>
+                      {remedy && (
+                        <Button
+                          label={check.name === LOOKS_CHECK ? remedy.says : "Fix"}
+                          size="sm"
+                          aria-label={check.name === LOOKS_CHECK ? "See why the built-in HTML is showing" : `Fix: ${remedy.says}`}
+                          title={remedy.says}
+                          busy={fixing === check.name}
+                          onClick={() => void fix(check.name, remedy)}
+                        />
+                      )}
+                      {x20 && (
+                        <Button
+                          label="Fix"
+                          size="sm"
+                          aria-label="Fix: put the overlay right in OBS"
+                          title="Put the overlay right in OBS"
+                          data-testid="diag-layout-fix"
+                          onClick={() => setX20(x20)}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+                {passed.length > 0 && (
+                  <div className="item ap-passed-fold" role="listitem">
+                    <span className="ap-check good">
+                      <Icon name="check" />
+                    </span>
+                    <div className="grow">
+                      <b>
+                        {passed.length} {passed.length === 1 ? "check" : "checks"} passed
+                      </b>{" "}
+                      {!showPassed && <span className="small muted">{passedNames(passed.map((r) => r.check))}</span>}
+                    </div>
+                    <Button
+                      label={showPassed ? "Hide them" : "Show them"}
+                      variant="ghost"
+                      size="sm"
+                      aria-expanded={showPassed}
+                      onClick={() => setShowPassed((on) => !on)}
+                    />
                   </div>
-                  {old && <span className="small muted num">as of {checkedAt}</span>}
-                  <Chip tone={old ? undefined : look.tone}>{checkChip(check)}</Chip>
-                  {remedy && (
-                    <Button
-                      label={check.name === LOOKS_CHECK ? remedy.says : "Fix"}
-                      size="sm"
-                      aria-label={check.name === LOOKS_CHECK ? "See why the built-in HTML is showing" : `Fix: ${remedy.says}`}
-                      title={remedy.says}
-                      busy={fixing === check.name}
-                      onClick={() => void fix(check.name, remedy)}
-                    />
-                  )}
-                  {x20 && (
-                    <Button
-                      label="Fix"
-                      size="sm"
-                      aria-label="Fix: put the overlay right in OBS"
-                      title="Put the overlay right in OBS"
-                      data-testid="diag-layout-fix"
-                      onClick={() => setX20(x20)}
-                    />
-                  )}
-                </div>
-              );
-            })}
-            {passed.length > 0 && (
-              <div className="item ap-passed-fold" role="listitem">
-                <span className="ap-check good">
-                  <Icon name="check" />
-                </span>
-                <div className="grow">
-                  <b>
-                    {passed.length} {passed.length === 1 ? "check" : "checks"} passed
-                  </b>{" "}
-                  {!showPassed && <span className="small muted">{passedNames(passed.map((r) => r.check))}</span>}
-                </div>
-                <Button
-                  label={showPassed ? "Hide them" : "Show them"}
-                  variant="ghost"
-                  size="sm"
-                  aria-expanded={showPassed}
-                  onClick={() => setShowPassed((on) => !on)}
-                />
+                )}
               </div>
             )}
-          </div>
-        )}
-      </section>
-
-      {x20Problem && layouts.state && <LayoutProblemDialog problem={x20Problem} state={layouts.state} settle={layouts.settle} onClose={() => setX20(null)} />}
-
-      <BackgroundService connection={connection} />
-
-      <div className="row ap-log-head">
-        <h2 className="grow" id={`${ids}-log`}>
-          Recent log
-        </h2>
-        <Segmented
-          label="Show"
-          options={VIEWS.map((v) => ({ label: v.label }))}
-          value={VIEWS.findIndex((v) => v.key === view)}
-          onChange={(i) => setView(VIEWS[i]?.key ?? "warnings")}
-        />
-        <Button
-          label="Copy"
-          icon="copy"
-          variant="ghost"
-          size="sm"
-          disabled={log.kind !== "ready" || log.value.lines.length === 0}
-          onClick={() => void copyLog()}
-        />
-        <Button label="Open log folder" icon="folder" variant="ghost" size="sm" onClick={openLogs} />
-      </div>
-      <section className="panel" aria-labelledby={`${ids}-log`}>
-        {log.kind === "loading" ? (
-          <p className="panel-body muted">Reading the log…</p>
-        ) : log.kind === "failed" ? (
-          <p className="panel-body muted">{log.reason}</p>
-        ) : log.value.lines.length === 0 ? (
-          <p className="panel-body muted">{view === "warnings" ? "No warnings or problems since ShowSteward started." : "Nothing logged yet."}</p>
-        ) : (
-          <div className="ap-log mono" role="log" tabIndex={0} aria-labelledby={`${ids}-log`}>
-            {log.value.lines.map((line, i) => (
-              <div key={`${line.time}-${i}`} className={line.level === "warn" || line.level === "error" ? "w" : undefined}>
-                {logText(line)}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="card row ap-bundle" aria-labelledby={`${ids}-bundle`}>
-        <Icon name="package" size="xl" className="ap-bundle-icon" />
-        <div className="grow">
-          <h3 id={`${ids}-bundle`}>Create a support bundle</h3>
-          <p className="small muted">
-            One zip file with the recent logs, the errors ShowSteward's windows logged, these check results and your settings. Sign-in tokens, passwords, keys,
-            email addresses and your Windows user name are removed before it is saved, and the lists about your viewers are left out. The file is saved locally
-            on your computer and nothing is sent anywhere, so we have no access to it unless you choose to give it to us. You can open it first to see what is
-            inside.
-          </p>
+          </section>
         </div>
-        <Button label="Create bundle" icon="download" variant="ghost" busy={saving} disabled={offline} onClick={() => void saveBundle()} />
-      </section>
+
+        <BackgroundService connection={connection} />
+
+        <div className="ap-log-part">
+          <div className="row ap-log-head">
+            <h2 className="grow" id={`${ids}-log`}>
+              Recent log
+            </h2>
+            <Segmented
+              label="Show"
+              options={VIEWS.map((v) => ({ label: v.label }))}
+              value={VIEWS.findIndex((v) => v.key === view)}
+              onChange={(i) => setView(VIEWS[i]?.key ?? "warnings")}
+            />
+            <Button
+              label="Copy"
+              icon="copy"
+              variant="ghost"
+              size="sm"
+              disabled={log.kind !== "ready" || log.value.lines.length === 0}
+              onClick={() => void copyLog()}
+            />
+            <Button label="Open log folder" icon="folder" variant="ghost" size="sm" onClick={openLogs} />
+          </div>
+          <section className="panel" aria-labelledby={`${ids}-log`}>
+            {log.kind === "loading" ? (
+              <p className="panel-body muted">Reading the log…</p>
+            ) : log.kind === "failed" ? (
+              <p className="panel-body muted">{log.reason}</p>
+            ) : log.value.lines.length === 0 ? (
+              <p className="panel-body muted">{view === "warnings" ? "No warnings or problems since ShowSteward started." : "Nothing logged yet."}</p>
+            ) : (
+              <div className="ap-log mono" role="log" tabIndex={0} aria-labelledby={`${ids}-log`}>
+                {log.value.lines.map((line, i) => (
+                  <div key={`${line.time}-${i}`} className={line.level === "warn" || line.level === "error" ? "w" : undefined}>
+                    {logText(line)}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+
+        <section className="card row ap-bundle" aria-labelledby={`${ids}-bundle`}>
+          <Icon name="package" size="xl" className="ap-bundle-icon" />
+          <div className="grow">
+            <h3 id={`${ids}-bundle`}>Create a support bundle</h3>
+            <p className="small muted">
+              One zip file with the recent logs, the errors ShowSteward's windows logged, these check results and your settings. Sign-in tokens, passwords,
+              keys, email addresses and your Windows user name are removed before it is saved, and the lists about your viewers are left out. The file is saved
+              locally on your computer and nothing is sent anywhere, so we have no access to it unless you choose to give it to us. You can open it first to see
+              what is inside.
+            </p>
+          </div>
+          <Button label="Create bundle" icon="download" variant="ghost" busy={saving} disabled={offline} onClick={() => void saveBundle()} />
+        </section>
+      </PageColumns>
+      {x20Problem && layouts.state && <LayoutProblemDialog problem={x20Problem} state={layouts.state} settle={layouts.settle} onClose={() => setX20(null)} />}
     </div>
   );
 }

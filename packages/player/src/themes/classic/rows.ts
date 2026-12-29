@@ -1,6 +1,6 @@
 /** What the lists have in common: the event list, the leaderboard and Top of the stream. */
 import type { TextIcon } from "@showsteward/protocol";
-import { ICON_PATHS, ICON_STROKE, ICON_VIEWBOX } from "../../animation/icons.js";
+import { ICON_PATHS, ICON_STROKE, ICON_VIEWBOX } from "@showsteward/protocol";
 import { css, html } from "../theme-html.js";
 import type { ClassicTheme } from "./classic-html.js";
 

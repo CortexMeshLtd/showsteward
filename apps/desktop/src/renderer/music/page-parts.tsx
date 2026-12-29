@@ -1,10 +1,11 @@
 /**
- * What the library's pages are put together from (mock-up music.html): the heading with its crumbs,
- * the filter box, the source choice, covers, and the Play, Play next and Add to queue buttons.
+ * What Music's pages are put together from: the head of a tab's part, the path of a page below one, the search box, the
+ * source choice, covers, and the Play, Play next and Add to queue buttons.
  */
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import type { MusicAlbum, MusicArtist, MusicPlaylist, MusicSelection } from "@showsteward/protocol";
-import { Button, Crumbs as SharedCrumbs, EmptyState, Icon, PageHeader, Segmented, type Crumb, type IconName } from "@showsteward/ui";
+import { Button, EmptyState, Icon, Segmented, spellNode, type Crumb, type IconName } from "@showsteward/ui";
+import { studioCrumbs } from "../studio/studio-routes.js";
 import { useMusicActions } from "./actions.js";
 import { musicFailure } from "./failure.js";
 import { useKept } from "./library.js";
@@ -17,36 +18,27 @@ import { AddToPlaylistButton } from "./track-menu.js";
 // ---------- headings ----------
 
 /** A page and where it goes, or `name`: what the page shows is called that (an album's title), left as written. */
-type MusicCrumb = readonly [label: string, href?: string] | { readonly name: string };
+type MusicCrumb = readonly [label: string, href: string] | string | { readonly name: string };
 
-/**
- * The music frame's trail, "Studio › Music › Albums › Evening Light", for the shared crumbs: the frame is
- * reached from the Studio (its sidebar's Music entry, the main window's Music library), so its root is the
- * Studio, as the music sidebar's "‹ Studio" says. Each part before the last goes to its page.
- */
-export function musicCrumbs(...parts: readonly MusicCrumb[]): Crumb[] {
-  const crumb = (part: MusicCrumb, i: number): Crumb => {
-    if ("name" in part) return { label: part.name, asWritten: true };
-    const [label, href] = part;
-    return href && i < parts.length - 1 ? { label, href } : { label };
-  };
-  return [{ label: "Studio", href: "#alerts" }, ...parts.map(crumb)];
-}
+/** The path of a page below Music, for its Back bar: "Music › Albums › Evening Light". Each part before the last goes to its page. */
+export const musicCrumbs = (...parts: readonly MusicCrumb[]): Crumb[] =>
+  studioCrumbs(
+    "music",
+    ...parts.map((part): Crumb =>
+      typeof part === "string" ? { label: part } : "name" in part ? { label: part.name, asWritten: true } : { label: part[0], href: part[1] },
+    ),
+  );
 
-/** The trail above a music page's title (the shared crumbs: a nav named "You are here"). */
-export function Crumbs({ parts }: { parts: readonly MusicCrumb[] }): ReactElement {
-  return <SharedCrumbs trail={musicCrumbs(...parts)} />;
-}
-
-export function PageHead({ crumb, title, text, children }: { crumb?: string; title: string; text: string; children?: ReactNode }): ReactElement {
+/** The head of one part of a tab ("Artists", "Audio routing"): its name, a line about it, and its controls on the right. The page's own title is Music. */
+export function PartHead({ title, text, children }: { title: string; text?: ReactNode; children?: ReactNode }): ReactElement {
   return (
-    <PageHeader
-      className="mus-head"
-      crumbs={musicCrumbs(...(crumb ? ([["Music", "#music"], [crumb]] as const) : ([["Music"]] as const)))}
-      title={title}
-      lead={text}
-      actions={children}
-    />
+    <div className="content-head page-head mus-head">
+      <div className="grow">
+        <h2 className="sec-title">{spellNode(title)}</h2>
+        {text && <p>{spellNode(text)}</p>}
+      </div>
+      {children && <div className="page-actions">{children}</div>}
+    </div>
   );
 }
 
@@ -115,26 +107,17 @@ export function SearchBox({
   value,
   onChange,
   className,
-  focus,
 }: {
   label: string;
   placeholder?: string;
   value: string;
   onChange: (text: string) => void;
   className?: string;
-  focus?: boolean;
 }): ReactElement {
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (!focus) return;
-    input.current?.focus();
-    input.current?.select();
-  }, [focus]);
   return (
     <div className={className ? `search ${className}` : "search"}>
       <Icon name="search" size="sm" />
       <input
-        ref={input}
         className="input"
         type="search"
         aria-label={label}
@@ -286,8 +269,8 @@ export const PlaylistArt = ({
   iconSize,
 }: {
   playlist: Pick<MusicPlaylist, "name" | "artwork">;
-  size: number;
-  iconSize?: "sm" | "xl";
+  size: number | "fill";
+  iconSize?: "sm" | "lg" | "xl";
 }): ReactElement => <Artwork src={playlist.artwork} of={playlist.name} size={size} icon="list" iconSize={iconSize} />;
 
 // ---------- what an album, an artist or a folder can do ----------

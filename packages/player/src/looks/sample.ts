@@ -10,7 +10,7 @@ import type { ChatLine } from "../widgets/feed-events.js";
 import { surfaceOf } from "../widgets/look.js";
 import { partOfKind, themeHtml } from "../themes/index.js";
 import type { ThemeKind } from "../themes/theme-html.js";
-import { assetAddress, themeDrawn } from "./drawings.js";
+import { assetAddress, STILL_CSS, themeDrawn } from "./drawings.js";
 import type { LookNow } from "./look-now.js";
 import { createPageLook } from "./page-look.js";
 import { createTeller } from "./teller.js";
@@ -26,12 +26,11 @@ export interface SampleOptions {
 }
 export interface Sample {
   draw(theme: PlayerTheme, now: SampleNow): void;
-  /** A picture or a video of its own, where the theme has a place for one. */
-  slot(name: string, element: HTMLElement): void;
+  /** An element of the page's own, a video, where the theme has a place for one. */
+  place(name: string, element: HTMLElement): void;
   remove(): void;
 }
 
-const STILL_CSS = "*,::before,::after{animation:none!important;transition:none!important}";
 /** An alert is on show from its way in until it is told to go; a still one has been there for a while. */
 const ALERT = { lengthMs: 5_000, stays: true } as const;
 const WAY = { inMs: 600, outMs: 600 } as const;
@@ -66,10 +65,9 @@ export function drawSample(container: HTMLElement, kind: ThemeKind, { asset = as
       } else look.show(state, first || !moves);
       first = false;
     },
-    slot(name, element) {
-      if (element.parentNode === look.element) return;
-      element.slot = name;
-      look.element.append(element);
+    place(name, element) {
+      element.classList.add(`ss-${name}`);
+      look.place(name, element);
     },
     remove: () => look.remove(),
   };

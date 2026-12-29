@@ -12,9 +12,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import type * as BackupsModule from "../backups/index.js";
 import { createIpcClient, ipcKeyFile, type IpcClient } from "../ipc/index.js";
-import { createMemorySecretStore } from "../secrets/index.js";
+import { silentLogger } from "../ports/index.js";
+import { patient, pretendTime, realTime, until } from "../ports/testing.js";
+import { createMemoryKeyringBackend, createMemorySecretStore, createSecretStore } from "../secrets/index.js";
 import type * as StreamStatusModule from "../stream-status/index.js";
-import { createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
+import { createFakeTwitch } from "../twitch-fake/index.js";
 import type * as WheelsModule from "../wheels/index.js";
 import { createCore } from "./core.js";
 
@@ -57,8 +59,17 @@ vi.mock("../stream-status/index.js", async (importOriginal) => {
   };
 });
 
-/** Lets one test hold the Core just before it opens its settings. */
+/** Lets a test hold the Core just before it opens its settings. */
 const beforeSettings = vi.hoisted(() => ({ wait: null as Promise<void> | null }));
+function holdBeforeSettings(): () => void {
+  let open!: () => void;
+  beforeSettings.wait = new Promise((resolve) => (open = resolve));
+  cleanup.push(() => {
+    open();
+    beforeSettings.wait = null;
+  });
+  return open;
+}
 vi.mock("../backups/index.js", async (importOriginal) => {
   const real = await importOriginal<typeof BackupsModule>();
   return {
@@ -112,12 +123,14 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "showsteward-core-"));
 });
 afterEach(async () => {
+  realTime();
   for (const step of cleanup.splice(0).reverse()) await step();
   await rm(dir, { recursive: true, force: true, maxRetries: 5 });
 });
 
 function connect(endpoint: string): IpcClient<AppContract> {
-  const client = createIpcClient({ contract: appContract, endpoint, keyFile: ipcKeyFile(dir) });
+  // However long the Core takes to answer: one of its own process, or a backup packed on another thread.
+  const client = createIpcClient({ contract: appContract, endpoint, keyFile: ipcKeyFile(dir), ...patient });
   cleanup.push(() => client.close());
   return client;
 }
@@ -131,8 +144,10 @@ describe("Core process", () => {
     const endpoint = ready.endpoint!;
 
     const window1 = connect(endpoint);
+    const before = Date.now();
     const ping = await window1.request("app.ping", {});
-    expect(Math.abs(ping.time - Date.now())).toBeLessThan(60_000);
+    expect(ping.time).toBeGreaterThanOrEqual(before);
+    expect(ping.time).toBeLessThanOrEqual(Date.now());
     const status = await window1.request("app.getStatus", {});
     expect(status).toMatchObject({ protocolVersion: 1, versions: { app: "1.5.0-test" }, windowsOpen: { dashboard: false, studio: false } });
 
@@ -212,9 +227,19 @@ describe("Core process", () => {
       message: expect.stringContaining("Connect Twitch first") as unknown,
     });
 
-    // A change to your own animations or sets reaches every open window, so none shows an old list.
+    // A change to your own animations reaches every open window, so none shows an old list.
     const animations = new Promise((resolve) => window1.subscribe("animations.changed", resolve));
-    await window1.request("animationSets.create", { name: "Pixel Party", alerts: ["raid"] });
+    await window1.request("animations.save", {
+      document: {
+        format: "showsteward-animation",
+        version: 1,
+        id: "pop",
+        name: "Pop",
+        stage: { width: 1920, height: 1080 },
+        durationMs: 4000,
+        layers: [{ type: "text", id: "name", name: "Name", width: 400, height: 80, text: "{user}" }],
+      },
+    });
     expect(await animations).toEqual({});
 
     // Held messages, pins and the chat highlight (D-29, D-30, O-11) are wired through, and say plainly what they cannot do.
@@ -255,6 +280,10 @@ describe("Core process", () => {
       problem: "not-signed-in",
     });
     await expect(window1.request("polls.testOnStream", { widget: "hype-train" })).resolves.toMatchObject({ ok: true });
+    // W-09's play, with no overlay page open: nothing played, and nothing waits in the queue to come up later.
+    const [alert] = (await window1.request("alerts.list", {})).alerts.filter((a) => a.enabled);
+    expect(await window1.request("alerts.test", { id: alert!.id, onlyIfOpen: true })).toMatchObject({ played: [], noPage: true });
+    expect((await window1.request("queues.getState", {})).lanes.flatMap((l) => [...l.running, ...l.queued, ...l.recent])).toEqual([]);
     // D-19, D-21 and D-22: a test alert never reaches the bus, but Activity lists it, marked Test; Run now refuses a rule that isn't there.
     expect((await window1.request("alerts.test", { kind: "follow" })).played).not.toEqual([]);
     expect((await window1.request("activity.get", {})).entries.find((e) => e.test)).toMatchObject({
@@ -283,7 +312,7 @@ describe("Core process", () => {
     // app.quit is how the shell and tray stop the Core on Windows (no SIGTERM there): answer, then a clean exit.
     expect(await window2.request("app.quit", {})).toBeNull();
     expect((await core.exited)[0]).toBe(0);
-    await vi.waitFor(() => expect(window2.state).toBe("connecting"));
+    await until(() => expect(window2.state).toBe("connecting"));
     await expect(readyFile()).rejects.toMatchObject({ code: "ENOENT" });
     await expect(stat(connectionFile)).rejects.toMatchObject({ code: "ENOENT" });
 
@@ -297,8 +326,9 @@ describe("Core process", () => {
   it("says who it is while it starts, and after an error with every window closed has itself started again, unless that would go round and round (FIXC3-5)", async () => {
     const asked = join(dir, "asked.txt");
     const script = `require("node:fs").appendFileSync(${JSON.stringify(asked)}, process.argv.slice(1).join(" ") + "\\n")`;
+    const time = pretendTime();
     const run = async (minutes: number, failed: boolean): Promise<void> => {
-      const time = createFakeTime();
+      const open = holdBeforeSettings();
       const core = createCore({
         dataRoot: dir,
         app: { version: "1.5.0-test" },
@@ -315,32 +345,28 @@ describe("Core process", () => {
       });
       cleanup.push(() => core.stop());
       const started = core.start();
-      const starting = await vi.waitFor(async () => JSON.parse(await readFile(join(dir, "core-starting.json"), "utf8")) as unknown, { interval: 5 });
-      expect(starting).toEqual({ pid: process.pid, endpoint: core.endpoint });
-      await started;
+      const starting = async () => JSON.parse(await readFile(join(dir, "core-starting.json"), "utf8")) as unknown;
+      await time.sees(async () => expect(await starting()).toEqual({ pid: process.pid, endpoint: core.endpoint }));
+      open();
+      await time.during(started);
       await expect(stat(join(dir, "core-starting.json"))).rejects.toMatchObject({ code: "ENOENT" });
       await time.advance(minutes * 60_000);
-      await core.stop({ failed });
+      await time.during(core.stop({ failed }));
     };
     await run(6, false);
     await run(4, true);
     await run(6, true);
-    // The last run's line is there after any an earlier one asked for.
-    await vi.waitFor(async () => expect(await readFile(asked, "utf8")).toContain("6-minutes-failed"), { timeout: 10_000 });
-    expect(await readFile(asked, "utf8")).toBe("6-minutes-failed --background\n");
+    await time.sees(async () => expect(await readFile(asked, "utf8")).toBe("6-minutes-failed --background\n"), 0, Infinity);
+    // And only that one was started: another could still be on its way to the file.
+    expect((await readFile(join(dir, "logs", "showsteward.log"), "utf8")).match(/Starting the window program/g)).toHaveLength(1);
   });
 
-  it("gives a window that connects before the settings are open its states once they are, and a later listener too", async () => {
-    let open!: () => void;
-    beforeSettings.wait = new Promise((resolve) => (open = resolve));
-    cleanup.push(() => {
-      open();
-      beforeSettings.wait = null;
-    });
-    const time = createFakeTime();
+  it("gives a window that connects before the settings are open its answers and states once they are, and a later listener too", async () => {
+    const open = holdBeforeSettings();
+    const time = pretendTime();
     const core = createCore({
       dataRoot: dir,
-      app: { version: "1.5.0-test" },
+      app: { version: "1.5.0-beta.1" },
       clock: time.clock,
       secrets: createMemorySecretStore(),
       twitchClientId: null,
@@ -362,25 +388,54 @@ describe("Core process", () => {
           if (!first.has(topic)) first.set(topic, isState);
         }),
       );
-    await client.request("app.ping", {}); // answered after the subscribes, on the same connection
+    await time.during(client.request("app.ping", {})); // answered after the subscribes, on the same connection
     expect([...first.keys()]).toEqual([]);
+    // What the window process reads as it opens. "Not yet" was once taken for "stable", so a beta never heard of the next one.
+    let updates: unknown;
+    const asked = client.request("settings.get", { area: "updates" }).then(({ value }) => (updates = value));
+    await client.request("app.ping", {});
+    expect(updates).toBeUndefined();
 
     open();
-    expect(await started).toBe("started");
-    await vi.waitFor(() => expect([...first.keys()].sort()).toEqual([...topics].sort()));
+    expect(await time.during(started)).toBe("started");
+    await time.during(asked);
+    expect(updates).toEqual({ channel: "beta", checkAutomatically: true });
+    await time.sees(() => expect([...first.keys()].sort()).toEqual([...topics].sort()));
     // A page opened later shares that connection: it is told at once, without waiting for a change.
     const later = new Set<string>();
     for (const topic of topics) cleanup.push(client.subscribe(topic, () => later.add(topic)));
-    await vi.waitFor(() => expect([...later].sort()).toEqual([...topics].sort()));
+    await time.sees(() => expect([...later].sort()).toEqual([...topics].sort()));
     client.close();
-    await core.stop();
+    await time.during(core.stop());
     expect(await readFile(join(dir, "logs", "showsteward.log"), "utf8")).not.toContain("snapshot failed");
+  });
+
+  it("says in the health checks when the PC won't keep the sign-ins", async () => {
+    const backend = createMemoryKeyringBackend();
+    backend.failWith = Object.assign(new Error("no storage access"), { code: "NoStorageAccess" });
+    const time = pretendTime();
+    const core = createCore({
+      dataRoot: dir,
+      app: { version: "1.5.0-test" },
+      clock: time.clock,
+      secrets: createSecretStore({ service: "test", logger: silentLogger, backend }),
+      twitchClientId: null,
+      http: createFakeTwitch(time.clock),
+      overlayPort: 0,
+    });
+    cleanup.push(() => core.stop());
+    expect(await time.during(core.start())).toBe("started");
+    const client = connect(core.endpoint);
+    const kept = async () => (await client.request("diagnostics.getHealth", {})).checks.find((c) => c.name === "kept sign-ins");
+    await time.sees(async () => expect(await kept()).toMatchObject({ state: "degraded" }));
+    expect((await kept())!.reason).toContain("so your sign-ins won't be kept");
+    client.close();
   });
 
   it("closes and has itself started again to finish a restore when every window is closed (REL-19)", async () => {
     const asked = join(dir, "asked.txt");
     const script = `require("node:fs").appendFileSync(${JSON.stringify(asked)}, process.argv.slice(1).join(" ") + "\\n")`;
-    const time = createFakeTime();
+    const time = pretendTime();
     const core = createCore({
       dataRoot: dir,
       app: { version: "1.5.0-test" },
@@ -395,29 +450,28 @@ describe("Core process", () => {
       windowCommand: { command: process.execPath, args: ["-e", script, "--"] },
     });
     cleanup.push(() => core.stop());
-    await core.start();
-    const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
-    cleanup.push(() => client.close());
+    await time.during(core.start());
+    const client = connect(core.endpoint);
     const folder = join(dir, "my backups");
     await mkdir(folder);
     await client.request("backups.setFolder", { path: folder });
     await client.request("backups.runNow", {});
-    const file = await vi.waitFor(async () => {
-      const [made] = (await client.request("backups.list", {})).files;
-      expect(made).toBeDefined();
+    let made: string[] = [];
+    await time.sees(async () => {
+      made = (await client.request("backups.list", {})).files.map((f) => f.name);
+      expect(made).not.toEqual([]);
       expect((await client.request("backups.get", {})).running).toBeNull();
-      return made!;
-    }, 15_000);
-    const chosen = await client.request("backups.inspectPath", { path: join(folder, file.name) });
-    expect(await client.request("backups.restore", { token: chosen.token, fromSetup: false })).toMatchObject({ state: "restarting" });
-    await vi.waitFor(async () => expect(await readFile(asked, "utf8")).toBe("--background\n"), { timeout: 10_000 });
+    });
+    const chosen = await client.request("backups.inspectPath", { path: join(folder, made[0]!) });
+    expect(await time.during(client.request("backups.restore", { token: chosen.token, fromSetup: false }))).toMatchObject({ state: "restarting" });
+    await time.sees(async () => expect(await readFile(asked, "utf8")).toBe("--background\n"), 250, Infinity);
     // It has let go of the files, so the Core that window process starts puts the restore in place.
     await expect(stat(join(dir, "core.json"))).rejects.toMatchObject({ code: "ENOENT" });
     expect((await stat(join(dir, "restore-pending"))).isDirectory()).toBe(true);
   });
 
   it("opens without a part that fails to start and names it in Diagnostics, then stops everything", async () => {
-    const time = createFakeTime();
+    const time = pretendTime();
     const core = createCore({
       dataRoot: dir,
       app: { version: "1.5.0-test" },
@@ -436,7 +490,7 @@ describe("Core process", () => {
       return core.stop();
     });
 
-    expect(await core.start()).toBe("started");
+    expect(await time.during(core.start())).toBe("started");
     const client = connect(core.endpoint);
     const health = await client.request("diagnostics.getHealth", {});
     expect(health.checks.find((c) => c.name === "ShowSteward itself")).toMatchObject({
@@ -445,7 +499,7 @@ describe("Core process", () => {
     });
     // What starts after the wheels started all the same.
     expect(await client.request("giveaways.get", {})).toMatchObject({ saved: [] });
-    await core.stop();
+    await time.during(core.stop());
 
     expect(core.overlayAddress()).toBeNull();
     const refused = await new Promise<boolean>((resolve) => {
@@ -463,7 +517,7 @@ describe("Core process", () => {
   });
 
   it("stops the rules before the parts they use", async () => {
-    const time = createFakeTime();
+    const time = pretendTime();
     const core = createCore({
       dataRoot: dir,
       app: { version: "1.5.0-test" },
@@ -477,8 +531,8 @@ describe("Core process", () => {
       overlayPort: 0,
     });
     cleanup.push(() => core.stop());
-    await core.start();
-    await core.stop();
+    await time.during(core.start());
+    await time.during(core.stop());
     const log = await readFile(join(dir, "logs", (await readdir(join(dir, "logs")))[0]!), "utf8");
     expect(log.indexOf("rule engine stopped")).toBeGreaterThan(-1);
     expect(log.indexOf("the wheels are closing")).toBeGreaterThan(log.indexOf("rule engine stopped"));
@@ -488,7 +542,7 @@ describe("Core process", () => {
     const musicPageDir = join(dir, "music-page");
     await mkdir(musicPageDir);
     await writeFile(join(musicPageDir, "index.html"), "<!doctype html><title>music</title>");
-    const time = createFakeTime();
+    const time = pretendTime();
     const core = createCore({
       dataRoot: dir,
       app: { version: "1.5.0-test" },
@@ -503,7 +557,7 @@ describe("Core process", () => {
       musicPageDir,
     });
     cleanup.push(() => core.stop());
-    expect(await core.start()).toBe("started");
+    expect(await time.during(core.start())).toBe("started");
     const client = connect(core.endpoint);
     const port = core.overlayAddress()!.port;
     expect((await fetch(`http://127.0.0.1:${port}/music/`)).status).toBe(200);
@@ -519,32 +573,32 @@ describe("Core process", () => {
       if (message.kind === "hello") page.send(JSON.stringify({ kind: "ready", protocolVersion: PROTOCOL_VERSION, client: "stream", page: "the-page-in-obs" }));
       if (message.command) commands.push(message.command);
     });
-    await vi.waitFor(() => expect(commands.map((c) => c.type)).toContain("idle"));
+    await time.sees(() => expect(commands.map((c) => c.type)).toContain("idle"));
     const last = (type: string) => commands.findLast((c) => c.type === type);
 
     await client.request("remote.run", { action: "music.lower", down: true });
-    await vi.waitFor(() => expect(last("duck")).toEqual({ type: "duck", ducked: true }));
+    await time.sees(() => expect(last("duck")).toEqual({ type: "duck", ducked: true }));
     await client.request("remote.run", { action: "music.lower", down: false });
-    await vi.waitFor(() => expect(last("duck")).toEqual({ type: "duck", ducked: false }));
+    await time.sees(() => expect(last("duck")).toEqual({ type: "duck", ducked: false }));
     await client.request("remote.run", { action: "music.mute" });
-    await vi.waitFor(() => expect(last("volume")).toMatchObject({ volume: 0 }));
+    await time.sees(() => expect(last("volume")).toMatchObject({ volume: 0 }));
     await client.request("remote.run", { action: "music.mute" });
-    await vi.waitFor(() => expect(last("volume")!.volume).toBeGreaterThan(0));
+    await time.sees(() => expect(last("volume")!.volume).toBeGreaterThan(0));
     await client.request("panic.press", { from: "dashboard" });
-    await vi.waitFor(() => expect(last("volume")).toMatchObject({ volume: 0 }));
+    await time.sees(() => expect(last("volume")).toMatchObject({ volume: 0 }));
 
     const routing: MusicRouting = await new Promise((resolve) => client.subscribe("music.routing", resolve));
     expect(routing).toMatchObject({ source: "unknown", listening: false, problem: null });
     expect(await client.request("music.testTone", { output: "stream" })).toMatchObject({ ok: false });
     const wanted: (string | null)[] = [];
     client.subscribe("music.listenPlayer", ({ page: address }) => void wanted.push(address));
-    await vi.waitFor(() => expect(wanted).toEqual([null]));
-    void client.request("music.testTone", { output: "listen" }, { timeoutMs: 30_000 }).catch(() => undefined);
-    await vi.waitFor(() => expect(wanted.at(-1)).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${port}/music/\\?key=${key}&listen=[0-9a-f-]{36}$`)));
+    await time.sees(() => expect(wanted).toEqual([null]));
+    void client.request("music.testTone", { output: "listen" }).catch(() => undefined);
+    await time.sees(() => expect(wanted.at(-1)).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${port}/music/\\?key=${key}&listen=[0-9a-f-]{36}$`)));
   });
 
   it("starts a new install with just Alerts in its layout, and leaves one that was used before layouts with what it had", async () => {
-    const time = createFakeTime();
+    const time = pretendTime();
     const start = async (root: string) => {
       const core = createCore({
         dataRoot: root,
@@ -559,7 +613,7 @@ describe("Core process", () => {
         overlayPort: 0,
       });
       cleanup.push(() => core.stop());
-      expect(await core.start()).toBe("started");
+      expect(await time.during(core.start())).toBe("started");
       const client = connect(core.endpoint);
       const { layouts } = await client.request("overlayLayouts.get", {});
       return { core, client, layouts };
@@ -570,7 +624,7 @@ describe("Core process", () => {
     const own = { id: "main", name: "Main", number: 1, address: null, obs: null, alerts: true, effects: true };
     expect(fresh.layouts).toEqual([{ ...own, widgets: 0 }]);
     expect((await fresh.client.request("overlayLayouts.get", {})).perLayout).toBe(true);
-    await fresh.core.stop();
+    await time.during(fresh.core.stop());
 
     // The same install as if from before: other settings saved, and the overlay never touched, so no file for it.
     const folder = join(dir, "settings");
@@ -581,6 +635,6 @@ describe("Core process", () => {
     const before = await start(dir);
     expect(before.layouts).toEqual([{ ...own, widgets: 1 }]);
     expect((await before.client.request("overlayLayouts.get", {})).perLayout).toBe(false); // until the swap (S-O22)
-    await before.core.stop();
+    await time.during(before.core.stop());
   });
 });

@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OBS, the overlay and music · ShowSteward</title>
-  <meta name="description" content="ShowSteward finds OBS on the same computer, adds its sources for you, watches the stream's health, warns you when something goes wrong and plays your music. Dress the overlay in one of four themes, or one you make.">
+  <meta name="description" content="ShowSteward finds OBS on the same computer, adds its sources for you, watches the stream's health, warns you when something goes wrong and plays your music. Dress the overlay in one of 14 themes, or one you make.">
   <link rel="canonical" href="https://showsteward.com/obs/">
   <meta name="theme-color" content="#150B33">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="ShowSteward">
   <meta property="og:title" content="OBS, the overlay and music · ShowSteward">
-  <meta property="og:description" content="ShowSteward finds OBS on the same computer, adds its sources for you, watches the stream's health, warns you when something goes wrong and plays your music. Dress the overlay in one of four themes, or one you make.">
+  <meta property="og:description" content="ShowSteward finds OBS on the same computer, adds its sources for you, watches the stream's health, warns you when something goes wrong and plays your music. Dress the overlay in one of 14 themes, or one you make.">
   <meta property="og:url" content="https://showsteward.com/obs/">
   <meta property="og:image" content="https://showsteward.com/img/share/obs.png">
   <meta property="og:image:width" content="1200">
@@ -118,17 +118,18 @@
     <div class="feature-head">
       <h2 id="overlay-title">An overlay for each scene</h2>
       <div>
-        <p>What viewers see is laid out on a live preview of your stream, instead of typed into OBS as sizes. Make a layout for each kind of scene: big chat on your break screen, only alerts while you play. Each layout has its own browser source, named ShowSteward Overlay with the layout's name, and ShowSteward puts it in the scenes you give it.</p>
+        <p>You lay out the real overlay, drawn as viewers see it, instead of typing sizes into OBS. Drag a widget and it moves in OBS too. Make a layout for each kind of scene: big chat on your break screen, only alerts while you play. Each layout has its own browser source, named ShowSteward Overlay with the layout's name, and ShowSteward puts it in the scenes you give it.</p>
         <p>Because each scene holds its own layout, OBS's transitions work as they should: as one scene fades into the next, each side shows its own overlay. Alerts and their sounds play only in the scene on air, so nothing plays twice. A layout shared by several scenes is one source, so it doesn't reload as you switch between them.</p>
         <p>A new layout starts with just alerts, and you add what you want. Its sounds play through OBS, so they go out on stream and show on OBS's audio mixer.</p>
       </div>
     </div>
     <figure class="shot">
-      <div class="frame"><img src="../img/shots/layout-editor-800.webp" srcset="../img/shots/layout-editor-800.webp 800w, ../img/shots/layout-editor-1600.webp 1600w" sizes="(max-width: 82rem) 100vw, 78rem" width="1600" height="1000" loading="lazy" decoding="async" alt="The Overlay layouts page in the Studio. The layout Main shows on the scenes Starting Soon, Live Scene and BRB, through the OBS source ShowSteward Overlay: Main, which is in all three scenes. A canvas shows where each widget sits: latest follower, a goal, a line of text, the event list, a leaderboard, chat, a countdown and now playing. The chat is selected, with its position, size and anchor on the right."></div>
+      <div class="frame"><img src="../img/shots/layout-editor-800.webp" srcset="../img/shots/layout-editor-800.webp 800w, ../img/shots/layout-editor-1600.webp 1600w" sizes="(max-width: 82rem) 100vw, 78rem" width="1600" height="1000" loading="lazy" decoding="async" alt="The Overlay layouts page in the Studio, on the layout Main, which shows on the scenes Starting Soon, Live Scene and BRB. The picture is the real overlay over a pretend game: a follow alert, the latest follower, a goal, recent events, a leaderboard, chat, a line of text, a countdown and the song now playing. Chat is chosen, with its settings on the right."></div>
       <figcaption>Laying out an overlay. Development build, sample data.</figcaption>
     </figure>
     <ul class="points" role="list">
-      <li><b>One look for all of it</b> Choose an overlay theme, and alerts, chat, widgets and name tags match. Change its accent colour and font, or <a href="#themes">make a theme of your own</a>.</li>
+      <li><b>See it in OBS as you work</b> While you aren't streaming or recording, the layout you have open can play in OBS without sound, with made-up events, so you see it over your own scene.</li>
+      <li><b>One look for all of it</b> Choose a theme, and alerts, chat, widgets and name tags match. Change its accent colour and font, or <a href="#themes">make a theme of your own</a>.</li>
       <li><b>Show and hide by rule</b> A command, rule, hotkey or deck button can show or hide one widget or the whole overlay, for good or for a while.</li>
       <li><b>Alerts your way</b> For each layout, choose how long alerts stay up, from 1 to 60 seconds or as long as their animation, and whether they come in from the left, the right or the top.</li>
       <li><b>Layouts for each game</b> Give a game its own set of layouts and its own theme, then pick it from a list at the top of the dashboard, with a hotkey or with a deck button. Everything moves and changes style at once, and nothing in OBS is touched, so it's safe while you're live.</li>
@@ -162,18 +163,23 @@
 
   <section class="feature" id="themes" aria-labelledby="themes-title">
     <div class="feature-head">
-      <h2 id="themes-title">An overlay theme of your own</h2>
+      <h2 id="themes-title">14 themes, or one of your own</h2>
       <div>
-        <p>The four themes are a place to start. Make a copy of one, or start from scratch with plain defaults, and style each part of the overlay on its own: alerts (the card they appear on), chat, the now-playing card, widgets and name tags.</p>
+        <p>Themes are sorted by the kind of game they suit: any game, shooters, fantasy, cosy games, horror and racing. Each is shown as it looks on a whole stream, with an alert, chat, a goal and a song. <a href="../alerts/#sets">See all 14</a>.</p>
+        <p>To make your own, copy one, or start from nothing, and style each part on its own: the alert card, chat, the now-playing card, widgets and name tags.</p>
         <p>Each part has its own colours, font, text size, corners, border, shadow and background, and a live preview shows each change as you make it. A row of the colours already in the theme keeps them easy to reuse, and any part can copy another part's look or go back to where it started.</p>
-        <p>A copy keeps the alerts of the theme it came from. A theme started from scratch uses Clean's.</p>
+        <p>A theme also holds how each alert looks and what it plays, so changing theme changes all of it together.</p>
       </div>
     </div>
+    <figure class="shot">
+      <div class="frame"><img src="../img/shots/themes-800.webp" srcset="../img/shots/themes-800.webp 800w, ../img/shots/themes-1600.webp 1600w" sizes="(max-width: 82rem) 100vw, 78rem" width="1600" height="1000" loading="lazy" decoding="async" alt="The Themes page in the Studio, showing the themes that come with ShowSteward, with a filter for Any game, Shooters, Fantasy, Cosy games, Horror and Racing. Each card shows a whole stream in that theme, with an alert, chat, a goal and a song. Marquee is marked On stream; the others have Open and Use on stream."></div>
+      <figcaption>Themes, in the Studio. Development build, sample data.</figcaption>
+    </figure>
     <ul class="points" role="list">
       <li><b>Your own picture and font</b> Give a theme a background picture and a font file from your computer. ShowSteward keeps its own copy, stored locally on your computer, and we have no access to it, and the overlay shows them, so there is nothing to point OBS at. A picture bigger than 1920 × 1080 is scaled down so OBS stays smooth.</li>
       <li><b>Share it as a web page</b> Export a theme as one web page with its picture and font inside. Anyone can open it in a browser and play with it, no ShowSteward needed. Import it on another computer, and ShowSteward takes only the theme's settings, picture, font and any HTML it has for widgets, which you see first, and leaves the rest of the page behind.</li>
-      <li><b>The four stay as they are</b> On a built-in theme you can change the accent colour and font. For anything more, make a copy, and the original stays as it was.</li>
-      <li><b>No code needed</b> Themes are made with colour pickers and settings, not CSS. If you know HTML and CSS and want to go further, a theme of your own can have its own for every widget, for alerts and for the small alert a sound plays with.</li>
+      <li><b>The built-in ones stay as they are</b> On a built-in theme you can change the accent colour and font, and pick another animation for any alert. For anything more, make a copy, and the original stays as it was.</li>
+      <li><b>No code needed, and no limit if you know some</b> Colour pickers and settings do the everyday changes. Every widget and alert is also HTML and CSS you can open and rewrite, in a theme of your own.</li>
     </ul>
   </section>
 
@@ -252,6 +258,7 @@
           <ul role="list">
             <li><a href="../questions/">Questions</a></li>
             <li><a href="../guides/">Guides</a></li>
+            <li><a href="https://www.youtube.com/@ShowSteward" rel="noopener">YouTube channel</a></li>
             <li><a href="../report/">Report a problem</a></li>
             <li><a href="../whats-new/">What's new</a></li>
           </ul>

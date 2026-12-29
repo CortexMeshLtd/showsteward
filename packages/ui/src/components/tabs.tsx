@@ -118,15 +118,14 @@ export interface TabsProps {
   label: string;
   tabs: readonly TabItem[];
   value?: number;
-  defaultValue?: number;
   onChange?: (index: number) => void;
   /** The class of each panel. */
   panelClassName?: string;
 }
 
 /** A `.tabs` list and its panels (the other panels are hidden). */
-export function Tabs({ label, tabs, value, defaultValue = 0, onChange, panelClassName = "panel-body" }: TabsProps): ReactElement {
-  const group = useRovingGroup(tabs, value, defaultValue, onChange);
+export function Tabs({ label, tabs, value, onChange, panelClassName = "panel-body" }: TabsProps): ReactElement {
+  const group = useRovingGroup(tabs, value, 0, onChange);
   const base = useId();
   return (
     <>

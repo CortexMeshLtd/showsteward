@@ -20,6 +20,7 @@ import {
   LEFT_OUT_SECRET_REF,
   POINTS_TAKE_ACTION,
   RUN_PROGRAM_ACTION,
+  themeSlotOf,
   WEB_REQUEST_ACTION,
   type ActionNode,
   type CommandPackManifest,
@@ -54,13 +55,13 @@ export const FILE_PATH_ACTION = "obs.set-file";
 export const COMMAND_PACK_REFUSALS: ContainerRefusals = {
   notPackage: "It is not a ShowSteward command pack, or it is damaged.",
   damaged: PACKAGE_REFUSALS.damaged,
-  notExport: "It was not made by ShowSteward's Export a pack, or it was changed after it was made.",
+  notExport: "It was not made by ShowSteward's Share as a pack, or it was changed after it was made.",
   locked: "It is locked with a password, which ShowSteward command packs never are.",
   tooLarge: `It is larger than ${COMMAND_PACK_LIMITS.maxFileBytes / MB} MB, the most a command pack can be.`,
   tooLargeUnpacked: `Unpacked, it would be larger than ${COMMAND_PACK_LIMITS.maxUnpackedBytes / MB} MB, the most a command pack can hold.`,
   tooMany: `It holds more files than a command pack can (at most ${COMMAND_PACK_MAX_ENTRIES}).`,
   entryTooLarge: "One of the files inside is larger than a command pack allows.",
-  duplicate: "It contains the same thing twice, which ShowSteward's Export a pack never does.",
+  duplicate: "It contains the same thing twice, which ShowSteward's Share as a pack never does.",
   outside: "It contains a file stored in a folder of its own, outside the pack, which is not allowed.",
   notListed: PACKAGE_REFUSALS.notListed,
   missing: PACKAGE_REFUSALS.missing,
@@ -78,7 +79,7 @@ export const COMMAND_PACK_REFUSALS: ContainerRefusals = {
 /** Further reasons only a command pack has. */
 export const PACK_REFUSALS = {
   animationFile: "It is an animation file, not a command pack. Import it from Animations instead.",
-  sameWord: "Two of its commands answer to the same word, which ShowSteward's Export a pack never makes.",
+  sameWord: "Two of its commands answer to the same word, which ShowSteward's Share as a pack never makes.",
   tooDeep: "One of its commands has more steps, or steps inside steps deeper, than ShowSteward allows.",
   program: "One of its commands names a program or a folder on another computer, which a command pack never carries.",
   secret: "One of its commands has a web request that points at a kept-secret value, which a command pack never carries.",
@@ -147,7 +148,10 @@ type Step = Extract<ActionNode, { type: "action" }>;
 
 /** The animation a step plays or hides, if it names one. */
 export function animationOf(step: Step): string | null {
-  return ANIMATION_ACTIONS.includes(step.action) && typeof step.params.animation === "string" ? step.params.animation : null;
+  // An alert's step names none: which one plays is the theme's (decision 92).
+  return ANIMATION_ACTIONS.includes(step.action) && typeof step.params.animation === "string" && !themeSlotOf(step.params.animation)
+    ? step.params.animation
+    : null;
 }
 
 /** Why one step cannot come in from a pack, or null. */

@@ -25,7 +25,7 @@ export {
 export { createWidgetRegistry, type WidgetRegistry } from "./widgets/registry.js";
 export { createWidgetHost, describeError, type Surface, type WidgetHost, type WidgetHostDeps, type WidgetServices } from "./widgets/host.js";
 export { textLabel, parseTextLabelProps, TEXT_CARD_SIZE, type TextLabelProps } from "./widgets/text-label.js";
-export { chat, emoteUrl, parseChatProps, CHAT_DEFAULTS, CHAT_FADE_OUT_MS, chatSizeIsOwn, type ChatProps } from "./widgets/chat.js";
+export { chat, parseChatProps, CHAT_DEFAULTS, CHAT_FADE_OUT_MS, chatSizeIsOwn, type ChatProps } from "./widgets/chat.js";
 export { OVERLAY_LOOKS, DEFAULT_LOOK, parseLook, type OverlayLook } from "./widgets/look.js";
 export { image, parseImageProps, type ImageProps } from "./widgets/image.js";
 export { countdown, formatTimeLeft, parseCountdownProps, type CountdownProps } from "./widgets/countdown.js";
@@ -34,20 +34,19 @@ export { latestFollower, latestDonation, type LatestProps } from "./widgets/late
 // Decision 72: what a look is told, for the Studio's Values tab and the words beside a preview.
 export { lookNow, type LookNow } from "./looks/values.js";
 // Decision 91: a theme's own HTML, drawn on the page.
-export { drawOnPage, type Draw, type Drawing } from "./looks/drawings.js";
+export { drawOnPage, drawStill, type Draw, type Drawing } from "./looks/drawings.js";
 export { chatSampleNow, drawSample, type Sample, type SampleLine, type SampleNow } from "./looks/sample.js";
 export { animationTime, cardSampleNow, playOn, type CardBox } from "./animation/card-sample.js";
 export { cardTimes } from "./animation/card-look.js";
-export { cardPicture } from "./animation/theme-card.js";
-export { nowPlaying, NOW_PLAYING_MOVE_MS } from "./widgets/now-playing.js";
+export { cardPicture } from "./animation/html-page.js";
+export { nowPlaying } from "./widgets/now-playing.js";
 export { nextStream, parseNextStreamProps, type NextStreamProps } from "./widgets/next-stream.js";
 export { endCredits, parseEndCreditsProps, type EndCreditsProps } from "./widgets/end-credits.js";
-export { parseWheelProps, wheel, wheelGradient, wheelTones, type WheelProps } from "./widgets/wheel.js";
+export { parseWheelProps, wheel, wheelTones, type WheelProps } from "./widgets/wheel.js";
 export { crewWords, gotAwayWords, heistCard, heistRows, parseHeistCardProps, type HeistCardProps } from "./widgets/heist-card.js";
 export {
   agoWords,
   cardName,
-  enteredWords,
   giveawayCard,
   howPieces,
   parseGiveawayCardProps,
@@ -59,7 +58,7 @@ export {
   type HowPiece,
 } from "./widgets/giveaway-card.js";
 export { leaderboard, nobodyWords, parseLeaderboardProps, type LeaderboardProps } from "./widgets/leaderboard.js";
-export { chatHighlight, parseChatHighlightProps, CHAT_HIGHLIGHT_MOVE_MS, type ChatHighlightProps } from "./widgets/chat-highlight.js";
+export { chatHighlight, parseChatHighlightProps, type ChatHighlightProps } from "./widgets/chat-highlight.js";
 export {
   eventList,
   eventListRows,
@@ -97,7 +96,6 @@ export type { RawProps, WidgetContext, WidgetDefinition, WidgetInstance } from "
 export {
   playAnimation,
   readTheme,
-  fontFamilies,
   DUCK_LEVELS,
   FONT_WAIT_MS,
   SCRUB_SNIPPET_MS,
@@ -105,32 +103,9 @@ export {
   type PlayAnimationOptions,
   type PlaybackState,
 } from "./animation/player.js";
-export {
-  renderAnimation,
-  domAnimate,
-  pageAssets,
-  plainFontFamily,
-  FONT_FALLBACK,
-  type Animate,
-  type AnimationLike,
-  type AssetResolver,
-  type MediaCue,
-  type Measured,
-  type Rect,
-  type Rendered,
-  type RenderOptions,
-  type TextFit,
-} from "./animation/render.js";
-export { layoutReport, verticalSafeArea, REACH_STEP_MS, type LayerReport, type LayoutReport } from "./animation/layout-report.js";
-export {
-  checkFlashing,
-  flashAreaLimit,
-  FLASH_LUMINANCE_STEP,
-  RED_FLASH_STEP,
-  MAX_FLASHES_PER_SECOND,
-  type FlashCheck,
-  type FlashFinding,
-} from "./animation/flashing.js";
+export { pageAssets, type AssetResolver } from "./animation/assets.js";
+export { layoutReport, verticalSafeArea, type LayoutReport, type LineReport } from "./animation/layout-report.js";
+export { checkFlashing, flashAreaLimit, MAX_FLASHES_PER_SECOND, type FlashCheck, type FlashFinding } from "./animation/flashing.js";
 export {
   animationStage,
   fitLength,
@@ -140,33 +115,9 @@ export {
   type AnimationStageProps,
 } from "./animation/stage-widget.js";
 export { createAnimationLibrary, type AnimationLibrary } from "./animation/library.js";
-export { ease, cssEasing, cubicBezier, EASING_SAMPLES } from "./animation/easing.js";
-export {
-  sampleTrack,
-  sampleLayer,
-  layerWindow,
-  shownAt,
-  arrivalEasing,
-  FLASH_HOLD_MS,
-  type LayerFrame,
-  type LayerWindow,
-  type TrackFrame,
-  type Vec,
-} from "./animation/sample.js";
 export { fillText, isBlank, variablesIn, type Variables } from "./animation/text.js";
-export { expandPreset, applyPreset, movementTrack, presetTracks, type RestState } from "./animation/presets.js";
 export { createParticleSystem, DEFAULT_COUNTS, MAX_ALIVE, PARTICLE_STEP_MS, type Canvas2D, type ParticleSystem } from "./animation/particles.js";
-export { ICON_PATHS, ICON_VIEWBOX, ICON_STROKE } from "./animation/icons.js";
-export {
-  builtInAnimations,
-  builtInLibrary,
-  marqueeAnimations,
-  MARQUEE_EVENTS,
-  MARQUEE_LOOK,
-  templateDocument,
-  videoTemplateLength,
-  type TemplateOptions,
-} from "./animation-packs/index.js";
+export { builtInAnimations, builtInLibrary, templateDocument, videoTemplateLength, type TemplateOptions } from "./animation-packs/index.js";
 
 export {
   createAudioGraph,

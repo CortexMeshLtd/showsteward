@@ -791,7 +791,6 @@ export const runReportSchema = z.object({
   endedAt: z.number().int().nonnegative(),
   steps: z.array(runStepSchema).max(RULE_LIMITS.maxActionNodes * 2),
 });
-export type RunReportMessage = z.output<typeof runReportSchema>;
 
 // ---- `rules.*` methods ----
 
@@ -811,7 +810,6 @@ export const ruleStatsSchema = z.object({
     })
     .nullable(),
 });
-export type RuleStatsMessage = z.output<typeof ruleStatsSchema>;
 
 /** A rule as the rule editor sees it: the rule, how often it ran, and anything that would stop an action running. */
 export const ruleViewSchema = z.object({

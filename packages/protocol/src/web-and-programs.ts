@@ -132,9 +132,6 @@ export const PROGRAM_NUMBER_VARIABLES: readonly string[] = [
 export const PROGRAM_NUMBERS_ONLY = "Only numbers from the event. Nothing a viewer typed can be passed to a program.";
 /** S-17-run: said under the step. */
 export const PROGRAM_NO_SHELL = "It runs the program itself, never through a command prompt, so the arguments can't start anything else.";
-/** Windows starts .bat and .cmd files through a command prompt, which ShowSteward never uses. */
-export const PROGRAM_BATCH_REFUSED =
-  "ShowSteward can't run .bat or .cmd files: Windows starts them through a command prompt, which ShowSteward never uses. Choose the program itself.";
 
 const TOKEN = /\{\{|\}\}|\{([^{}]{0,40})\}/g;
 

@@ -105,11 +105,5 @@ export function refusalWords(kind: GiveawayRefusal, detail?: { days?: number; mi
   }
 }
 
-/** "1:05" for a time left. */
-export function clockWords(ms: number): string {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
-
 /** Whole minutes left, at least 1 while any time is left. */
 export const minutesLeft = (ms: number): number => Math.max(ms > 0 ? 1 : 0, Math.ceil(ms / 60_000));

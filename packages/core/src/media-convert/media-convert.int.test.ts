@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { assetsArea, createAssetStore, type ConversionProgress } from "../assets/index.js";
 import { mp4, png, webm } from "./fixtures.js";
 import { silentLogger } from "../ports/index.js";
+import { pretendTime } from "../ports/testing.js";
 import { createSettings } from "../settings/index.js";
 import { createMediaConverter } from "./converter.js";
 import { defaultFfmpegDir, ffmpegIn, type FfmpegPaths } from "./locate.js";
@@ -219,6 +220,7 @@ describe("converting on import (fake FFmpeg)", () => {
 
 describe("the process runner", () => {
   it("passes arguments as they are (no shell), gives a clean environment, and kills on cancel and time-out", { timeout: 60_000 }, async () => {
+    const time = pretendTime();
     const run = createNodeProcessRunner();
     const node = process.execPath;
     const echo = await run(
@@ -229,20 +231,25 @@ describe("the process runner", () => {
         "a b;&|$(x)",
       ],
       // The runner starts every program below normal priority, as FFmpeg must be on a streaming PC, so while the computer
-      // is busy (the unit tests alongside) even this one line can wait many seconds for a turn. Its time-out is not what is
-      // tested here: the two runs below are.
-      { timeoutMs: 50_000, onStdoutLine: () => undefined },
+      // is busy (the unit tests alongside) even this one line can wait many seconds for a turn, and the test's limit is as long.
+      { timeoutMs: 1_000, onStdoutLine: () => undefined },
     );
     expect(echo.code).toBe(0);
     expect(JSON.parse(echo.stdout.split("\n")[0] ?? "")).toEqual(["a b;&|$(x)", []]);
+    // A program that never ends by itself, so an answer at all means it was ended.
+    const forever = ["-e", "console.log('running'); setInterval(() => {}, 1000)"];
     const abort = new AbortController();
-    const started = Date.now();
-    const cancelling = run(node, ["-e", "setTimeout(() => {}, 20000)"], { timeoutMs: 20_000, signal: abort.signal });
-    setTimeout(() => abort.abort(), 100);
-    expect(await cancelling).toMatchObject({ cancelled: true, code: null });
-    const slow = await run(node, ["-e", "setTimeout(() => {}, 20000)"], { timeoutMs: 200 });
-    expect(slow).toMatchObject({ timedOut: true, code: null });
-    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(await run(node, forever, { timeoutMs: 1_000, signal: abort.signal, onStdoutLine: () => abort.abort() })).toMatchObject({
+      cancelled: true,
+      timedOut: false,
+      code: null,
+    });
+    let running = (): void => undefined;
+    const runs = new Promise<void>((resolve) => (running = resolve));
+    const slow = run(node, forever, { timeoutMs: 1_000, onStdoutLine: running });
+    await runs;
+    await time.advance(1_000);
+    expect(await slow).toMatchObject({ timedOut: true, cancelled: false, code: null });
     expect((await run(path.join(dir, "no-such-program"), [], { timeoutMs: 1000 })).startError).not.toBeNull();
   });
 });

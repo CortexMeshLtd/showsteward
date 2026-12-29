@@ -19,6 +19,7 @@ import { defaultBuiltInAssetsDir } from "../assets/index.js";
 import { sourcesView } from "../music-ipc/index.js";
 import { createArtwork, createMusicLibrary, musicLibraryArea, type MusicLibrary } from "../music-library/index.js";
 import { silentLogger, systemClock } from "../ports/index.js";
+import { pretendTime, realTime, until as untilSo } from "../ports/testing.js";
 import { createSettings, type Settings } from "../settings/index.js";
 import { createMusicFolders, type MusicFolders } from "./folders.js";
 import { readTags } from "./read-tags.js";
@@ -75,6 +76,7 @@ beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), "showsteward-starter-"));
 });
 afterEach(async () => {
+  realTime();
   for (const one of running.splice(0)) {
     await one.folders.stop();
     one.library.close();
@@ -106,14 +108,14 @@ async function boot(starterDir = STARTER_DIR) {
   return one;
 }
 
-async function until<T>(look: () => T | Promise<T>, ok: (value: T) => boolean = Boolean, ms = 30_000): Promise<T> {
-  const end = Date.now() + ms;
-  for (;;) {
-    const value = await look();
-    if (ok(value)) return value;
-    if (Date.now() > end) throw new Error(`It did not happen in time. Last: ${JSON.stringify(value)?.slice(0, 600)}`);
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
+/** Looks until it is so. The reader's thread decides when, so only the test's own limit ends it. */
+async function until<T>(look: () => T | Promise<T>, ok: (value: T) => boolean = Boolean): Promise<T> {
+  let value: T;
+  await untilSo(async () => {
+    value = await look();
+    if (!ok(value)) throw new Error("not so yet; it was", { cause: value });
+  });
+  return value!;
 }
 
 const starterTracks = (library: MusicLibrary) => library.all("local").filter((t) => t.source === STARTER_MUSIC_SOURCE);
@@ -184,8 +186,9 @@ describe("the starter music in the library", () => {
     await one.settings.flush();
     running = [];
 
+    const time = pretendTime();
     const again = await boot();
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await time.advance(60_000);
     expect(starterTracks(again.library)).toEqual([]);
     expect(again.library.starter()).toEqual({ on: false, tracks: 0 });
   });

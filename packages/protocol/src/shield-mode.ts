@@ -52,7 +52,6 @@ export const SHIELD_MODE_UNKNOWN: ShieldModeState = { active: null, by: null, by
 
 /** `shield.set`: turn shield mode on or off. */
 export const shieldModeSetParamsSchema = z.object({ on: z.boolean() });
-export type ShieldModeSetParams = z.output<typeof shieldModeSetParamsSchema>;
 
 /** Never fails as a call: a refusal says why in plain words, with the feature when a permission is missing. */
 export const shieldModeSetResultSchema = z.discriminatedUnion("ok", [

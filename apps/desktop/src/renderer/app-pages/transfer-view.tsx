@@ -1,28 +1,38 @@
 /**
- * S-25 Import and export (Studio, App): the set-up to a file and back, packs (a shared animation, or a command pack
- * through S-12's Add from a pack, as the mock-up's "Import a command pack" opens it), and bringing settings across from Firebot or Intermission V1 (decision record 39, settings-import/).
+ * S-25 Backups and moving (Studio, App; decision 99): everything about copies of the set-up, on one page. Its address is
+ * still #import-export, from when it was Import and export.
  *
- * Export takes a profile (S-02; the one in use unless another is chosen, or #import-export/profile/<id> names one) and
- * the ticked parts (settings.exportPlan counts what each holds), and, when ticked, the sound, picture, video and font
+ *   Profiles            the set-ups to switch between (profiles-section.tsx).
+ *   Backups             the automatic ones, with Restore (X-14, #import-export/backups), and a whole copy to a folder on a
+ *                       schedule (decision 67, scheduled-backups.tsx).
+ *   Move to another PC  the set-up to a file and back.
+ *   Bring things in     from Firebot or Intermission V1 (decision record 39, settings-import/), and packs somebody made.
+ *
+ * Export asks which profile (the one in use unless its own Export was pressed, or #import-export/profile/<id> names one)
+ * and which parts (settings.exportPlan counts what each holds), and, when ticked, the sound, picture, video and font
  * files of the streamer's own that those parts use. A file is chosen in the window process's own dialogs
  * (window.showsteward.appPages); importing asks first, and the Core takes a backup first, then adds the file's set-up as
  * a new profile, leaving the one in use as it is. The settings every profile shares come in only when ticked.
  */
 import { useEffect, useId, useRef, useState, type ReactElement } from "react";
-import { EXPORT_PARTS, type ExportPart, type ExportPlan, type ProfileImportResult } from "@showsteward/protocol";
-import { Banner, Button, buttonClass, Dialog, Icon, PageHeader, useToaster, spell } from "@showsteward/ui";
+import { EXPORT_PARTS, type ExportPart, type ExportPlan, type ProfileImportResult, type SettingsBackups } from "@showsteward/protocol";
+import { Banner, Button, buttonClass, Chip, Dialog, Icon, PageColumns, PageHeader, SettingRow, useToaster, spell } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import type { ProfilePicked } from "../../bridge/app-pages-api.js";
 import { useBridge, useTopic } from "../bridge.js";
+import { ANIMATIONS_ROUTE, IMPORT_ROUTE } from "../animations/animation-routes.js";
 import { sizeText } from "../animations/package-format.js";
-import { errorText } from "./app-pages-data.js";
-import { importedText, importedTitle, waitingWords } from "./app-pages-format.js";
-import { BringSettingsCard } from "../settings-import/import-view.js";
+import { errorText, useLoaded } from "./app-pages-data.js";
+import { importedText, importedTitle, reasonWords, waitingWords, whenWords } from "./app-pages-format.js";
+import { BringSettingsRows } from "../settings-import/import-view.js";
 import { PackDialog } from "../commands/pack-dialog.js";
 import { usePackFileImport } from "../commands/pack-file.js";
 import { dateLocale } from "../language.js";
+import { ProfilesSection } from "./profiles-section.js";
+import { RESTORE_HASH } from "./restore-format.js";
+import { ScheduledBackupRows } from "./scheduled-backups.js";
 
-/** S-02's Export opens this page with its profile chosen: "#import-export/profile/<id>". */
+/** A link from before the profiles were on this page: "#import-export/profile/<id>" asks what to save of that one. */
 export function profileOfHash(hash: string): string | null {
   const [, kind, id] = hash.split("/");
   if (kind !== "profile" || !id) return null;
@@ -38,13 +48,206 @@ export function TransferView({ connection, hash = "" }: { connection: Connection
   const toaster = useToaster();
   const ids = useId();
   const offline = connection !== "connected";
-  // S-25's Profile: whose set-up is exported. Null: the one in use.
-  const profiles = useTopic("profiles.state");
-  const [chosenProfile, setChosenProfile] = useState<string | null>(() => profileOfHash(hash));
+  /** Whose set-up is being exported: a profile's id, or null for the one in use. Undefined: nobody's. */
+  const [exporting, setExporting] = useState<string | null | undefined>(() => profileOfHash(hash) ?? undefined);
   useEffect(() => {
     const named = profileOfHash(hash);
-    if (named !== null) setChosenProfile(named);
+    if (named !== null) setExporting(named);
   }, [hash]);
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<ProfilePicked | null>(null);
+  const chooseButton = useRef<HTMLButtonElement>(null);
+  const [packsOpen, setPacksOpen] = useState(false);
+  const packFile = usePackFileImport();
+
+  const pick = async (): Promise<void> => {
+    setPicking(true);
+    try {
+      const found = await bridge.appPages.pickProfile();
+      if (found) setPicked(found);
+    } catch (err) {
+      toaster.show({ kind: "problem", title: "That file can't be imported", text: errorText(err) });
+    } finally {
+      setPicking(false);
+    }
+  };
+
+  return (
+    <div className="ap-page">
+      <PageHeader
+        title="Backups and moving"
+        headingId="transfer-title"
+        lead="Copies of your set-up, and taking it somewhere else. Everything is stored locally, and we have no access to it."
+      />
+      <PageColumns>
+        <ProfilesSection connection={connection} headingId={`${ids}-profiles`} onExport={setExporting} />
+
+        <section className="sec" aria-labelledby={`${ids}-backups`}>
+          <h2 id={`${ids}-backups`}>Backups</h2>
+          <div className="card setting-list">
+            <AutomaticBackupRows connection={connection} />
+            <ScheduledBackupRows connection={connection} />
+          </div>
+        </section>
+
+        <section className="sec" aria-labelledby={`${ids}-move`}>
+          <h2 id={`${ids}-move`}>Move to another PC</h2>
+          <div className="card setting-list">
+            <SettingRow
+              title="Save your set-up to a file"
+              text="You tick what goes in. Never your sign-ins or your music."
+              control={<Button label="Export…" icon="save" variant="primary" size="sm" disabled={offline} onClick={() => setExporting(null)} />}
+            />
+            <SettingRow
+              title="Open one from another PC"
+              text="A .showsteward-profile file comes in as a new profile. Yours is left as it is, and a backup is taken first. Your own animations and files in it are added."
+              control={
+                <Button ref={chooseButton} label="Choose a file…" icon="download" size="sm" busy={picking} disabled={offline} onClick={() => void pick()} />
+              }
+            />
+          </div>
+        </section>
+
+        <section className="sec" aria-labelledby={`${ids}-bring`} data-testid="bring-things-in">
+          <h2 id={`${ids}-bring`}>Bring things in</h2>
+          <div className="card setting-list">
+            <BringSettingsRows connection={connection} />
+            <SettingRow
+              title="A pack somebody made"
+              text="Commands with their animations, or one animation (a .showsteward-anim file). Packs hold pictures, video, sound and settings only. They can't hold programs, so they can't do anything to your PC. Videos inside may be converted as they arrive, so they play smoothly."
+              control={
+                <span className="row wrap end">
+                  <Button label="Commands…" icon="command" size="sm" disabled={offline} onClick={() => setPacksOpen(true)} />
+                  <a className={buttonClass({ size: "sm" })} href={IMPORT_ROUTE}>
+                    <Icon name="film" size="sm" /> An animation…
+                  </a>
+                </span>
+              }
+            />
+            <SettingRow
+              title="Share one of yours"
+              text="Export any animation of yours, from Themes."
+              control={
+                <a className={buttonClass({ variant: "ghost", size: "sm" })} href={ANIMATIONS_ROUTE}>
+                  Open Animations
+                </a>
+              }
+            />
+          </div>
+        </section>
+      </PageColumns>
+
+      {packsOpen && <PackDialog connection={connection} onImportFile={() => void packFile.choose()} onClose={() => setPacksOpen(false)} />}
+      {packFile.dialog}
+      {exporting !== undefined && (
+        <ExportDialog
+          key={exporting ?? ""}
+          connection={connection}
+          profile={exporting}
+          onClose={() => {
+            setExporting(undefined);
+            // The link that asked is answered, so it asks again when it is next pressed.
+            if (profileOfHash(hash) !== null) location.replace("#import-export");
+          }}
+        />
+      )}
+      {picked && (
+        <ImportDialog
+          picked={picked}
+          onClose={() => setPicked(null)}
+          fallbackFocus={() => chooseButton.current}
+          onImported={(done) =>
+            toaster.show(
+              done.restart
+                ? { kind: "warning", title: importedTitle(done), text: `${importedText(done)} Quit ShowSteward from the tray and open it again to finish.` }
+                : { kind: "done", title: importedTitle(done), text: importedText(done) },
+            )
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+/** The copies kept of each part of the settings before it changes: always on, so there is nothing to switch. */
+function AutomaticBackupRows({ connection }: { connection: ConnectionState | null }): ReactElement {
+  const bridge = useBridge();
+  const toaster = useToaster();
+  const [backups] = useLoaded<SettingsBackups>(() => bridge.request("settings.backups", {}), connection);
+  const latest = backups.kind === "ready" ? backups.value.backups[0] : undefined;
+  return (
+    <>
+      <SettingRow
+        title="Before every change"
+        text={
+          <>
+            Always on. A copy of each part of your settings is kept before it changes, at most once an hour, and before every import or restore. Backups are
+            stored locally on this computer, and we have no access to them.
+            {backups.kind === "ready" ? ` The newest ${backups.value.keepRecent} of each part are kept, and one a day for ${backups.value.keepDays} days.` : ""}
+          </>
+        }
+        control={
+          <Chip tone="good" icon="check">
+            On
+          </Chip>
+        }
+      />
+      <SettingRow
+        title="Latest backup"
+        text={
+          backups.kind === "loading"
+            ? "Looking…"
+            : backups.kind === "failed"
+              ? backups.reason
+              : latest
+                ? `${whenWords(latest.time, Date.now())} · ${latest.label} · ${reasonWords(latest.reason).toLowerCase()} · stored locally on this PC`
+                : "None yet. The first is made when your settings first change."
+        }
+        control={
+          <>
+            <Button
+              label="Open folder"
+              icon="folder"
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                void bridge.appPages
+                  .open("backups")
+                  .catch((err: unknown) => toaster.show({ kind: "problem", title: "Could not open the folder", text: errorText(err) }))
+              }
+            />
+            <a className={buttonClass({ size: "sm" })} href={RESTORE_HASH}>
+              <Icon name="history" size="sm" /> Restore
+            </a>
+          </>
+        }
+      />
+      <p className="small dim ap-note" data-testid="automatic-backups-note">
+        Automatic backups hold your settings, not your animations, pictures, sounds or music, and never your sign-in details. They undo a change. They are on
+        the same disk as ShowSteward, so they can't help if this computer is lost or replaced: a whole copy to a folder can.
+      </p>
+    </>
+  );
+}
+
+/** What to save of a profile, then where. It stays open until the file is saved or it is cancelled. */
+function ExportDialog({
+  connection,
+  profile: asked,
+  onClose,
+}: {
+  connection: ConnectionState | null;
+  /** The profile's id; null for the one in use. */
+  profile: string | null;
+  onClose: () => void;
+}): ReactElement {
+  const bridge = useBridge();
+  const toaster = useToaster();
+  const ids = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const offline = connection !== "connected";
+  const profiles = useTopic("profiles.state");
+  const [chosenProfile, setChosenProfile] = useState<string | null>(asked);
   const profile = profiles?.profiles.find((p) => p.id === chosenProfile) ?? profiles?.profiles.find((p) => p.inUse) ?? null;
   const profileId = profile && !profile.inUse ? profile.id : null;
   const planFor = profile?.id ?? "";
@@ -53,12 +256,8 @@ export function TransferView({ connection, hash = "" }: { connection: Connection
   const [kept, setKept] = useState<{ readonly of: string; readonly plan: ExportPlan } | null>(null);
   /** What the chosen profile's parts hold; null while it is asked for, never another profile's. */
   const plan = kept?.of === planFor ? kept.plan : null;
-  const [exporting, setExporting] = useState(false);
-  const [picking, setPicking] = useState(false);
-  const [picked, setPicked] = useState<ProfilePicked | null>(null);
-  const chooseButton = useRef<HTMLButtonElement>(null);
-  const [packsOpen, setPacksOpen] = useState(false);
-  const packFile = usePackFileImport();
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const partsKey = EXPORT_PARTS.filter((p) => parts.has(p)).join(",");
 
   // What the ticked parts hold, and the size of the files they use.
@@ -90,7 +289,8 @@ export function TransferView({ connection, hash = "" }: { connection: Connection
     });
 
   const exportProfile = async (): Promise<void> => {
-    setExporting(true);
+    setSaving(true);
+    setProblem(null);
     try {
       const saved = await bridge.appPages.exportProfile({
         parts: EXPORT_PARTS.filter((p) => parts.has(p)),
@@ -98,23 +298,13 @@ export function TransferView({ connection, hash = "" }: { connection: Connection
         files: files && plan?.files !== 0,
         ...(profileId ? { profile: profileId } : {}),
       });
-      if (saved) toaster.show({ kind: "done", title: `Saved ${saved.name}`, text: `In ${saved.folder}` });
+      if (!saved) return;
+      toaster.show({ kind: "done", title: `Saved ${saved.name}`, text: `In ${saved.folder}` });
+      dialog.current?.close("saved");
     } catch (err) {
-      toaster.show({ kind: "problem", title: "Could not export the profile", text: errorText(err) });
+      setProblem(errorText(err));
     } finally {
-      setExporting(false);
-    }
-  };
-
-  const pick = async (): Promise<void> => {
-    setPicking(true);
-    try {
-      const found = await bridge.appPages.pickProfile();
-      if (found) setPicked(found);
-    } catch (err) {
-      toaster.show({ kind: "problem", title: "That file can't be imported", text: errorText(err) });
-    } finally {
-      setPicking(false);
+      setSaving(false);
     }
   };
 
@@ -132,122 +322,50 @@ export function TransferView({ connection, hash = "" }: { connection: Connection
   };
 
   return (
-    <div className="ap-page">
-      <PageHeader title="Import and export" headingId="transfer-title" lead="Move your set-up to another PC, share a pack with a friend, or bring things in." />
-      <div className="grid g2 ap-transfer">
-        <section className="card col" aria-labelledby={`${ids}-export`}>
-          <div className="row">
-            <Icon name="upload" size="lg" />
-            <h2 id={`${ids}-export`}>Export a profile</h2>
-          </div>
-          <p className="muted small">Saves one file with the parts of a profile you tick, ready for another PC or for safe keeping.</p>
-          <div className="field">
-            <label htmlFor={`${ids}-profile`}>Profile</label>
-            <select
-              id={`${ids}-profile`}
-              className="select"
-              value={profile?.id ?? ""}
-              disabled={!profiles || offline}
-              onChange={(e) => setChosenProfile(e.currentTarget.value)}
-            >
-              {(profiles?.profiles ?? []).map((p) => (
-                <option key={p.id} value={p.id} disabled={!p.readable}>
-                  {p.inUse ? `${p.name} (in use)` : p.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <fieldset className="col ap-parts">
-            <legend className="sr-only">What to export</legend>
-            {EXPORT_PARTS.map(partLine)}
-            <label className="check">
-              <input type="checkbox" className="box" checked={files} disabled={!plan || plan.files === 0} onChange={(e) => setFiles(e.currentTarget.checked)} />
-              <span>
-                Sound and picture files these use{" "}
-                {plan && (
-                  <span className="dim small">
-                    · {plan.files === 0 ? "none of your own" : `${plan.files} ${plan.files === 1 ? "file" : "files"} · ${sizeText(plan.filesBytes)}`}
-                  </span>
-                )}
-              </span>
-            </label>
-          </fieldset>
-          <p className="small dim">
-            Never included: your Twitch sign-in, other sign-ins and keys, and your music, its folders and labels. You sign in and add your music again on the
-            new PC. Shared animations go one by one from Animation Studio.
-          </p>
-          <div className="row">
-            <Button label="Export" icon="save" variant="primary" busy={exporting} disabled={offline || parts.size === 0} onClick={() => void exportProfile()} />
-          </div>
-        </section>
-
-        <section className="card col" aria-labelledby={`${ids}-import`}>
-          <div className="row">
-            <Icon name="download" size="lg" />
-            <h2 id={`${ids}-import`}>Import a profile</h2>
-          </div>
-          <p className="muted small">
-            Brings in a profile file as a new profile. Your current one is left as it is, and a backup is taken first. Your own animations and files in it are
-            added.
-          </p>
-          <div className="empty ap-drop">
-            <Icon name="download" size="lg" />
-            <b>A .showsteward-profile file</b>
-            <Button ref={chooseButton} label="Choose a file" size="sm" busy={picking} disabled={offline} onClick={() => void pick()} />
-          </div>
-        </section>
-
-        <section className="card col" aria-labelledby={`${ids}-packs`}>
-          <div className="row">
-            <Icon name="package" size="lg" />
-            <h2 id={`${ids}-packs`}>Packs</h2>
-          </div>
-          <p className="muted small">
-            A pack is a bundle made by someone else: animations, or commands with their animations. Packs hold pictures, video, sound and settings only. They
-            can't contain code, so they can't do anything to your PC.
-          </p>
-          <div className="row wrap">
-            <a className={buttonClass({})} href="#animations/import">
-              <Icon name="film" size="sm" /> Import an animation
-            </a>
-            <Button label="Import a command pack" icon="command" disabled={offline} onClick={() => setPacksOpen(true)} />
-          </div>
-          <p className="small dim">
-            Animations are shared as a single .showsteward-anim file. Videos inside may be converted when they arrive so they play smoothly.
-          </p>
-          <div className="divider" />
-          <div className="row">
-            <div className="grow small">
-              <b>Share one of yours</b>
-              <div className="muted">Export any animation from Animation Studio.</div>
-            </div>
-            <a className={buttonClass({ variant: "ghost", size: "sm" })} href="#animations">
-              Open Animation Studio
-            </a>
-          </div>
-        </section>
-
-        <BringSettingsCard connection={connection} headingId={`${ids}-bring`} />
+    <Dialog ref={dialog} size="wide" labelledBy={`${ids}-title`} describedBy={`${ids}-body`} onClose={onClose}>
+      <h2 id={`${ids}-title`}>Save your set-up to a file</h2>
+      <p id={`${ids}-body`}>One file with the parts of a profile you tick, ready for another PC or for safe keeping.</p>
+      <div className="field">
+        <label htmlFor={`${ids}-profile`}>Profile</label>
+        <select
+          id={`${ids}-profile`}
+          className="select"
+          value={profile?.id ?? ""}
+          disabled={!profiles || offline}
+          onChange={(e) => setChosenProfile(e.currentTarget.value)}
+        >
+          {(profiles?.profiles ?? []).map((p) => (
+            <option key={p.id} value={p.id} disabled={!p.readable}>
+              {p.inUse ? `${p.name} (in use)` : p.name}
+            </option>
+          ))}
+        </select>
       </div>
-
-      {packsOpen && <PackDialog connection={connection} onImportFile={() => void packFile.choose()} onClose={() => setPacksOpen(false)} />}
-      {packFile.dialog}
-
-      {picked && (
-        <ImportDialog
-          picked={picked}
-          onClose={() => setPicked(null)}
-          fallbackFocus={() => chooseButton.current}
-          onImported={(done) =>
-            toaster.show(
-              done.restart
-                ? { kind: "warning", title: importedTitle(done), text: `${importedText(done)} Quit ShowSteward from the tray and open it again to finish.` }
-                : { kind: "done", title: importedTitle(done), text: importedText(done) },
-            )
-          }
-        />
-      )}
-    </div>
+      <fieldset className="col ap-parts">
+        <legend className="sr-only">What to export</legend>
+        {EXPORT_PARTS.map(partLine)}
+        <label className="check">
+          <input type="checkbox" className="box" checked={files} disabled={!plan || plan.files === 0} onChange={(e) => setFiles(e.currentTarget.checked)} />
+          <span>
+            Sound and picture files these use{" "}
+            {plan && (
+              <span className="dim small">
+                · {plan.files === 0 ? "none of your own" : `${plan.files} ${plan.files === 1 ? "file" : "files"} · ${sizeText(plan.filesBytes)}`}
+              </span>
+            )}
+          </span>
+        </label>
+      </fieldset>
+      <p className="small dim">
+        Never included: your Twitch sign-in, other sign-ins and keys, and your music, its folders and labels. You sign in and add your music again on the new
+        PC. Shared animations go one by one, from Animations in Themes.
+      </p>
+      {problem && <Banner tone="bad" title="Could not export the profile" text={problem} asWritten />}
+      <div className="row end">
+        <Button label="Cancel" variant="ghost" onClick={() => dialog.current?.close("cancel")} />
+        <Button label="Export" icon="save" variant="primary" busy={saving} disabled={offline || parts.size === 0} onClick={() => void exportProfile()} />
+      </div>
+    </Dialog>
   );
 }
 
@@ -299,7 +417,7 @@ export function ImportDialog({
         {newProfile
           ? `It will be added as a new profile called "${inspection.profileName}", beside the one in use, which is left as it is. It contains:`
           : inspection.areas.length > 0 || inspection.viewers.length > 0 || inspection.shared.length > 0
-            ? "It holds no part of a profile's set-up, only settings every profile shares: they come in when ticked, replacing yours, each backed up first so you can restore it from General, Backups."
+            ? "It holds no part of a profile's set-up, only settings every profile shares: they come in when ticked, replacing yours, each backed up first so you can put it back from Backups and moving."
             : "It holds no settings."}
       </p>
       <ul className="ap-ticks small">

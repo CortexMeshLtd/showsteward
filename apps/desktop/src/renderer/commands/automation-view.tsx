@@ -1084,60 +1084,62 @@ export function AutomationView({ state, reload, stale }: { state: LoadState; rel
         headingId="automation-title"
         lead="Things ShowSteward does by itself: messages on a timer, and your own rules for when something happens."
       />
-      <div role="status">{problem}</div>
-      <section className="sec auto-timers" aria-labelledby={`${ids}-timers`} data-folded={timersOpenNow ? undefined : "true"}>
-        <div className="sec-head auto-timers-head">
-          <h2 id={`${ids}-timers`}>
-            <Icon name="clock" size="sm" />
-            <span>Timers</span>
-          </h2>
-          <span className="small muted auto-head-count">{timersHead}</span>
-          <Button ref={newTimer} label="New timer" icon="plus" size="sm" data-focus-key="new-timer" disabled={atLimit} onClick={() => openTimer(null)} />
-          {foldable && (
-            <button
-              className="btn ghost sm"
-              type="button"
-              aria-expanded={timersOpenNow}
-              aria-controls={`${ids}-timer-list`}
-              data-focus-key="timers-fold"
-              onClick={() => setTimersShown(!timersOpenNow)}
-            >
-              <span>{timersOpenNow ? "Hide" : "Show"}</span>
-              <Icon name={timersOpenNow ? "up" : "down"} size="sm" />
-            </button>
-          )}
-        </div>
-        <div id={`${ids}-timer-list`} hidden={!timersOpenNow}>
-          <div className="panel">{panel}</div>
-          {note && <p className="small dim">{note}</p>}
-        </div>
-      </section>
-      <section className="sec cmd-rules" aria-labelledby={`${ids}-rules`}>
-        <div className="sec-head cmd-rules-head">
-          <h2 id={`${ids}-rules`}>Your rules</h2>
-          <span className="small muted auto-head-count">{rulesCount}</span>
-          <MenuButton
-            label="Templates"
-            heading="Templates"
-            align="right"
-            trigger={
-              <button className="btn sm" type="button" data-focus-key="rule-templates">
-                <span>Start from a template</span>
-                <Icon name="down" size="sm" />
+      <div className="auto-cols">
+        <section className="sec auto-timers" aria-labelledby={`${ids}-timers`} data-folded={timersOpenNow ? undefined : "true"}>
+          <div className="sec-head auto-timers-head">
+            <h2 id={`${ids}-timers`}>
+              <Icon name="clock" size="sm" />
+              <span>Timers</span>
+            </h2>
+            <span className="small muted auto-head-count">{timersHead}</span>
+            <Button ref={newTimer} label="New timer" icon="plus" size="sm" data-focus-key="new-timer" disabled={atLimit} onClick={() => openTimer(null)} />
+            {foldable && (
+              <button
+                className="btn ghost sm"
+                type="button"
+                aria-expanded={timersOpenNow}
+                aria-controls={`${ids}-timer-list`}
+                data-focus-key="timers-fold"
+                onClick={() => setTimersShown(!timersOpenNow)}
+              >
+                <span>{timersOpenNow ? "Hide" : "Show"}</span>
+                <Icon name={timersOpenNow ? "up" : "down"} size="sm" />
               </button>
-            }
-            items={() =>
-              RULE_TEMPLATES.map((t) => ({ label: t.label, icon: t.icon, onSelect: () => void openRuleEditor(bridge.windows, templateRoute(t.id)) }))
-            }
-          />
-          <Button ref={newRuleButton} label="New rule" icon="plus" variant="primary" size="sm" data-focus-key="new-rule" onClick={newRule} />
-        </div>
-        <p className="muted small">
-          A rule has Triggers (when it runs), Checks (only if) and Actions (what it does). Alerts and commands are rules too; these are the extra ones you have
-          made. They run in this order.
-        </p>
-        {rulesPanel}
-      </section>
+            )}
+          </div>
+          <div role="status">{problem}</div>
+          <div id={`${ids}-timer-list`} hidden={!timersOpenNow}>
+            <div className="panel">{panel}</div>
+            {note && <p className="small dim">{note}</p>}
+          </div>
+        </section>
+        <section className="sec cmd-rules" aria-labelledby={`${ids}-rules`}>
+          <div className="sec-head cmd-rules-head">
+            <h2 id={`${ids}-rules`}>Your rules</h2>
+            <span className="small muted auto-head-count">{rulesCount}</span>
+            <MenuButton
+              label="Templates"
+              heading="Templates"
+              align="right"
+              trigger={
+                <button className="btn sm" type="button" data-focus-key="rule-templates">
+                  <span>Start from a template</span>
+                  <Icon name="down" size="sm" />
+                </button>
+              }
+              items={() =>
+                RULE_TEMPLATES.map((t) => ({ label: t.label, icon: t.icon, onSelect: () => void openRuleEditor(bridge.windows, templateRoute(t.id)) }))
+              }
+            />
+            <Button ref={newRuleButton} label="New rule" icon="plus" variant="primary" size="sm" data-focus-key="new-rule" onClick={newRule} />
+          </div>
+          <p className="muted small">
+            A rule has Triggers (when it runs), Checks (only if) and Actions (what it does). Alerts and commands are rules too; these are the extra ones you
+            have made. They run in this order.
+          </p>
+          {rulesPanel}
+        </section>
+      </div>
       {editing && ready.current && (
         <TimerDialog timer={editing.timer} limits={ready.current.limits} reload={reload} newTimer={() => newTimer.current} onDone={() => setEditing(null)} />
       )}

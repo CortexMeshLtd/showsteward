@@ -4,6 +4,7 @@
  * it is added.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { until } from "../ports/testing.js";
 import { builtInLook } from "./built-in.js";
 import { chatServer, HASH, png, type ChatPage, type ChatServer } from "./testing/chat-page.js";
 
@@ -132,18 +133,17 @@ const look = (): Promise<Drawn | null> =>
 /** Both, once they have come in and have stopped changing. */
 async function settled(): Promise<{ builtIn: Drawn; look: Drawn }> {
   await c.until("shown", worn);
-  let last = "";
-  let same = 0;
-  for (let i = 0; i < 100; i++) {
-    const now = { builtIn: await builtIn(), look: await look() };
-    const words = JSON.stringify(now);
-    same = words === last ? same + 1 : 0;
-    // The built-in card and the look come in for 0.4 seconds.
-    if (now.builtIn && now.look && now.builtIn.text === now.look.text && same >= 8) return { builtIn: now.builtIn, look: now.look };
-    last = words;
-    await c.page.waitForTimeout(80);
-  }
-  throw new Error(`never settled: ${last}`);
+  let drawn: { builtIn: Drawn | null; look: Drawn | null } | null = null;
+  await until(async () => {
+    // Its pictures come one at a time, and the words are fitted again: once both have them all, and that has been drawn.
+    await c.still(worn);
+    const before = drawn;
+    drawn = { builtIn: await builtIn(), look: await look() };
+    expect(drawn.builtIn).not.toBeNull();
+    expect(drawn.look?.text).toBe(drawn.builtIn?.text);
+    expect(drawn).toEqual(before);
+  });
+  return drawn! as { builtIn: Drawn; look: Drawn };
 }
 
 it("the word Host, in place of Twitch's picture, can be read on the built-in card in every theme", async () => {
@@ -205,7 +205,7 @@ describe("a chat highlight too long for its box, in a real browser", () => {
     const small = await settled();
     turn--;
     show(LONG["500 characters of ordinary words"]!, "marquee", { width: 1100, height: 330 });
-    await expect.poll(async () => (await look())?.size).toBeGreaterThan(small.look.size);
+    await until(async () => expect((await look())?.size).toBeGreaterThan(small.look.size));
     const { builtIn: card, look: own } = await settled();
     expect(card).toMatchObject({ cut: false, inBox: true, more: false });
     expect(own).toMatchObject({ cut: false, inBox: true, more: false });

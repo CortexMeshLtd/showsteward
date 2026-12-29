@@ -5,8 +5,9 @@
  * lowest value…, Show on stream, Show in compact mode (a row in D-03's compact strip) and Edit in Studio (the shared
  * menu, UX-105). Manage opens Studio › Counters (S-27); in a narrow panel it is in the panel's More menu (UX-009).
  *
- * A dashboard panel ("Add panel", D-24). Self-contained: it follows
- * `counters.state` itself and acts through `counters.change` and `counters.place`.
+ * A dashboard panel ("Add panel", D-24). Self-contained: `CounterRows` follows
+ * `counters.state` itself and acts through `counters.change` and `counters.place`. The Counters icon's panel
+ * (D-65) is the same rows, small: the name, −, the count and +.
  */
 import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 import type { CounterView } from "@showsteward/protocol";
@@ -18,7 +19,8 @@ import { failureText } from "../commands/commands-format.js";
 import { useCountersData, useCounterChange } from "../counters/counters-data.js";
 import { numberText, panelLine, readWhole, resetLabel } from "../counters/counters-format.js";
 
-export function CountersPanel({ connection }: { connection: ConnectionState | null }): ReactElement {
+/** Every counter in a row of its own, or why there are none. `small`: without who changed it last and its menu. */
+export function CounterRows({ connection, small = false }: { connection: ConnectionState | null; small?: boolean }): ReactElement {
   const bridge = useBridge();
   const data = useCountersData(bridge, connection);
   const offline = connection !== "connected";
@@ -27,7 +29,6 @@ export function CountersPanel({ connection }: { connection: ConnectionState | nu
   const [confirm, confirmDialog] = useConfirm();
   const [setting, setSetting] = useState<string | null>(null);
   const counters = data.list?.counters ?? [];
-  const manage = (): void => void bridge.windows.open("studio", "#counters");
 
   const done = (counter: CounterView, ok: boolean): void => {
     if (ok) toaster.show({ kind: "done", title: `${counter.name}: ${numberText(counter.value)}` });
@@ -65,28 +66,28 @@ export function CountersPanel({ connection }: { connection: ConnectionState | nu
     }
   };
 
-  let body: ReactElement;
-  if (data.state.kind === "loading") body = <p className="small muted ctr-panel-note">Loading counters…</p>;
-  else if (data.state.kind === "error" && !data.list)
-    body = (
+  if (data.state.kind === "loading") return <p className="small muted ctr-panel-note">Loading counters…</p>;
+  if (data.state.kind === "error" && !data.list)
+    return (
       <p className="small muted ctr-panel-note" role="alert">
         The counters could not be loaded. They come back when the background service answers.
       </p>
     );
-  else if (counters.length === 0)
-    body = (
+  if (counters.length === 0)
+    return (
       <div className="ctr-panel-note row wrap">
         <span className="small muted grow">No counters yet, such as deaths, wins or boss attempts.</span>
         <Button label="Make a counter" icon="plus" size="sm" onClick={() => void bridge.windows.open("studio", "#counters/new")} />
       </div>
     );
-  else
-    body = (
-      <ul className="ctr-rows" aria-label="Counters">
+  return (
+    <>
+      <ul className={small ? "ctr-rows ctr-small" : "ctr-rows"} aria-label="Counters">
         {counters.map((counter) => (
           <CounterRow
             key={counter.id}
             counter={counter}
+            small={small}
             offline={offline}
             setting={setting === counter.id}
             onSetting={(on) => setSetting(on ? counter.id : null)}
@@ -103,8 +104,14 @@ export function CountersPanel({ connection }: { connection: ConnectionState | nu
           />
         ))}
       </ul>
-    );
+      {confirmDialog}
+    </>
+  );
+}
 
+export function CountersPanel({ connection }: { connection: ConnectionState | null }): ReactElement {
+  const bridge = useBridge();
+  const manage = (): void => void bridge.windows.open("studio", "#counters");
   return (
     <section className="panel ctr-panel live-data" aria-labelledby="counters-panel-title">
       {/* UX-009: one row; narrow, Manage becomes its icon, then moves into the More menu as "Manage". */}
@@ -121,14 +128,16 @@ export function CountersPanel({ connection }: { connection: ConnectionState | nu
           },
         ]}
       />
-      <div className="panel-body flush">{body}</div>
-      {confirmDialog}
+      <div className="panel-body flush">
+        <CounterRows connection={connection} />
+      </div>
     </section>
   );
 }
 
 interface RowProps {
   counter: CounterView;
+  small: boolean;
   /** The background service is gone: the count shown may be old, and nothing can change it. */
   offline: boolean;
   setting: boolean;
@@ -141,7 +150,7 @@ interface RowProps {
   onEdit: () => void;
 }
 
-function CounterRow({ counter, offline, setting, onSetting, onStep, onSet, onReset, onShow, onCompact, onEdit }: RowProps): ReactElement {
+function CounterRow({ counter, small, offline, setting, onSetting, onStep, onSet, onReset, onShow, onCompact, onEdit }: RowProps): ReactElement {
   const line = panelLine(counter);
   const s = numberText(counter.step);
   const valueRef = useRef<HTMLButtonElement>(null);
@@ -160,12 +169,14 @@ function CounterRow({ counter, offline, setting, onSetting, onStep, onSet, onRes
       <div className={line.offStream ? "ctr dimmed" : "ctr"}>
         <div className="nm">
           <b>{counter.name}</b>
-          <span className="ctr-last">
-            <span>
-              {line.offStream && <Icon name="eyeoff" size="sm" />}
-              {line.text}
+          {!small && (
+            <span className="ctr-last">
+              <span>
+                {line.offStream && <Icon name="eyeoff" size="sm" />}
+                {line.text}
+              </span>
             </span>
-          </span>
+          )}
         </div>
         <div className="ctr-ctl">
           <Button
@@ -174,6 +185,7 @@ function CounterRow({ counter, offline, setting, onSetting, onStep, onSet, onRes
             title={`Take ${s} away`}
             icon="min"
             iconOnly
+            size={small ? "sm" : "md"}
             disabled={offline || counter.value <= counter.min}
             onClick={() => onStep("subtract")}
           />
@@ -189,8 +201,27 @@ function CounterRow({ counter, offline, setting, onSetting, onStep, onSet, onRes
           >
             <span aria-live="polite">{numberText(counter.value)}</span>
           </button>
-          <Button label={`Add ${s} to ${counter.name}`} title={`Add ${s}`} asWritten icon="plus" iconOnly disabled={offline} onClick={() => onStep("add")} />
-          <RowMenu counter={counter} offline={offline} onSet={() => onSetting(true)} onReset={onReset} onShow={onShow} onCompact={onCompact} onEdit={onEdit} />
+          <Button
+            label={`Add ${s} to ${counter.name}`}
+            title={`Add ${s}`}
+            asWritten
+            icon="plus"
+            iconOnly
+            size={small ? "sm" : "md"}
+            disabled={offline}
+            onClick={() => onStep("add")}
+          />
+          {!small && (
+            <RowMenu
+              counter={counter}
+              offline={offline}
+              onSet={() => onSetting(true)}
+              onReset={onReset}
+              onShow={onShow}
+              onCompact={onCompact}
+              onEdit={onEdit}
+            />
+          )}
         </div>
       </div>
       {setting && <SetRow counter={counter} offline={offline} onDone={() => onSetting(false)} onSet={onSet} />}

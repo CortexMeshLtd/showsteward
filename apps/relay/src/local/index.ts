@@ -17,6 +17,11 @@ export interface LocalRelayOptions {
   donations?: string;
   /** A free one is found when left out. Give the same one to start a stopped relay again. */
   port?: number;
+  /**
+   * Holds the relay's clock at this moment: its minutes, its days, how old a sign-in is and how fast a connection may
+   * send. Only `pass` moves it, for one object. Left out: the real clock.
+   */
+  now?: number;
   /** Where to keep what is held, so it is still there after `stop` and a new start. Left out: forgotten on `stop`. */
   dataDir?: string;
   /** The stand-in for Tiltify. Left out: not set up, as before the owner has put the secrets in. */
@@ -154,7 +159,7 @@ const load = createRequire(path.join(PACKAGE, "package.json"));
 /** The one wrangler itself bundles with, so what is tested is what would go online. */
 const loadEsbuild = (): Esbuild => createRequire(load.resolve("wrangler"))("esbuild") as Esbuild;
 
-async function bundle(): Promise<string> {
+async function bundle(now: number | undefined, limits: object | undefined): Promise<string> {
   const built = await loadEsbuild().build({
     entryPoints: [path.join(PACKAGE, "src", "testing.ts")],
     bundle: true,
@@ -162,6 +167,7 @@ async function bundle(): Promise<string> {
     format: "esm",
     target: "es2024",
     external: ["cloudflare:*"],
+    define: { TEST_NOW: JSON.stringify(now ?? null), TEST_LIMITS: JSON.stringify(limits ?? {}) },
     // The protocol from source, so no build is needed first.
     conditions: ["@showsteward/source", "workerd", "worker", "browser"],
     logLevel: "silent",
@@ -170,8 +176,8 @@ async function bundle(): Promise<string> {
 }
 
 export async function startLocalRelay(options: LocalRelayOptions = {}): Promise<LocalRelay> {
-  const script = await bundle();
   const { workerOptions } = (load("wrangler") as Wrangler).unstable_getMiniflareWorkerOptions(path.join(PACKAGE, "wrangler.jsonc"));
+  const script = await bundle(options.now, workerOptions.ratelimits);
   const { tiltify, twitch, streamlabs, patreon, fourthwall, fourthwallWebhookKey } = options;
   const bindings: Record<string, string> = {
     DONATIONS: options.donations ?? "on",

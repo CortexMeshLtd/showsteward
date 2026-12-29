@@ -87,10 +87,8 @@ export const hueTargetSchema = z.object({ kind: z.enum(["room", "zone", "light"]
 export type HueTarget = z.output<typeof hueTargetSchema>;
 
 export const HUE_DO = ["on", "off", "colour", "scene", "flash"] as const;
-export type HueDo = (typeof HUE_DO)[number];
 /** "Blink", "Blink in a colour", "Swap between two colours", "Breathe once" (S-17-lights). */
 export const HUE_FLASH = ["blink", "blink-colour", "swap", "breathe"] as const;
-export type HueFlash = (typeof HUE_FLASH)[number];
 
 /** The Hue step's settings (action "hue.lights"). */
 export const hueStepSchema = z.object({
@@ -232,9 +230,7 @@ export const haTargetSchema = z.object({ kind: z.enum(["area", "light"]), id, na
 export type HaTarget = z.output<typeof haTargetSchema>;
 
 export const HA_WHAT = ["lights", "scene", "script", "action"] as const;
-export type HaWhat = (typeof HA_WHAT)[number];
 export const HA_DO = ["flash", "on", "off", "colour"] as const;
-export type HaDo = (typeof HA_DO)[number];
 
 const haData = z
   .record(z.string(), z.unknown())

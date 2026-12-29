@@ -271,7 +271,7 @@ export function GameLayoutsView({ connection }: { connection: ConnectionState | 
         </div>
       )}
       <p className="small muted gl-foot">
-        Make layouts for a game in <a href="#overlay-layout">Overlay layouts</a>, and themes in <a href="#overlay-themes">Overlay themes</a>.
+        Make layouts for a game in <a href="#overlay-layout">Overlay layouts</a>, and themes in <a href="#overlay-themes">Themes</a>.
       </p>
 
       {state && dialog?.kind === "add" && (

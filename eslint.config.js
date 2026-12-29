@@ -2,6 +2,8 @@
 import js from "@eslint/js";
 import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
+import testRules from "./tools/check/test-rules.mjs";
+import { TESTS } from "./tools/check/waits.mjs";
 
 /** Deep imports into another workspace package (only its main entry is public). */
 const noDeepPackageImports = {
@@ -102,14 +104,25 @@ export default tseslint.config(
       "tools/**/*.mjs",
       "tools/**/*.mts",
       "tools/theme-sheet/*.ts",
+      "tests/plan/support/*.cjs",
       "assets/**/*.mjs",
       "site/**/*.js",
     ],
     ...tseslint.configs.disableTypeChecked,
   },
 
+  // Read by Node before the Core (`--require`), so it has to be CommonJS.
+  { files: ["tests/plan/support/*.cjs"], rules: { "no-undef": "off", "@typescript-eslint/no-require-imports": "off" } },
+
   // The on-demand test-plan suite (tests/plan): Playwright's fixtures take an object pattern even when none are used.
   { files: ["tests/plan/**/*.ts"], rules: { "no-empty-pattern": "off" } },
+
+  // Every test and what only tests use: no fixed waits and no measuring of real time (TESTING.md, Waiting).
+  {
+    files: TESTS,
+    plugins: { showsteward: testRules },
+    rules: { "showsteward/no-real-waiting": "error" },
+  },
 
   // Everywhere: no deep imports into workspace packages.
   {

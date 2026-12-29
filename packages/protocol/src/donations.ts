@@ -344,4 +344,3 @@ export const supporterSchema = z.object({
 });
 export type Supporter = z.output<typeof supporterSchema>;
 export const supportersResultSchema = z.object({ supporters: z.array(supporterSchema).max(1000) });
-export type SupportersResult = z.output<typeof supportersResultSchema>;

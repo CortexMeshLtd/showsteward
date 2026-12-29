@@ -1,11 +1,13 @@
 /** The wheel, on a racing tyre held by its nut, and the burst of an emote several people sent at once. */
+import { EMOTES, EMOTES_CSS } from "../floating-emotes.js";
+import { WHEEL_CSS, WHEEL_FACE } from "../turning-wheel.js";
 import { css, html, type ThemeHtml } from "../theme-html.js";
 import { BOARD, COLOURS } from "./parts.js";
 
 export const WHEEL: ThemeHtml = {
   html: html`<div class="stage">
   <div class="tyre">
-    <div class="face"><slot name="wheel"></slot></div>
+    <div class="face">${WHEEL_FACE}</div>
     <i class="pointer"></i>
     <i class="nut"><i></i></i>
   </div>
@@ -14,7 +16,7 @@ export const WHEEL: ThemeHtml = {
     <div class="pl ye result">{result}</div>
   </div>
 </div>`,
-  css: css`${COLOURS}${BOARD}
+  css: css`${COLOURS}${BOARD}${WHEEL_CSS}
 /* In em, of which the box's shorter side has 56.25. */
 .stage {
   --wheel-first: var(--ss-accent);
@@ -81,8 +83,9 @@ export const WHEEL: ThemeHtml = {
   border-radius: 50%;
 }
 
-::slotted(*) {
-  border: 0.7em solid var(--ss-x-metal);
+.wheel {
+  --rim: var(--ss-x-metal);
+  border: 0.7em solid var(--rim);
   font-weight: 700;
 }
 
@@ -193,16 +196,18 @@ export const WHEEL: ThemeHtml = {
 `,
 };
 
-export const EMOTE_COMBO: ThemeHtml = {
-  html: html`<div class="burst">
-  <div class="rings"></div>
-  <div class="big"><slot name="emote"></slot></div>
-  <div class="card">
-    <div class="row"><b class="pl one name">{name}</b><b class="pl ye num times">{times}</b></div>
-    <div class="lb">{people}</div>
+export const EMOTE_WALL: ThemeHtml = {
+  html: html`${EMOTES}<div class="combo" each="combo">
+  <div class="burst">
+    <div class="rings"></div>
+    <div class="big">{emote}</div>
+    <div class="card">
+      <div class="row"><b class="pl one name">{name}</b><b class="pl ye num times">{times}</b></div>
+      <div class="lb">{people}</div>
+    </div>
   </div>
 </div>`,
-  css: css`${COLOURS}${BOARD}
+  css: css`${COLOURS}${BOARD}${EMOTES_CSS}
 .burst {
   position: absolute;
   inset: 0;
@@ -257,7 +262,7 @@ export const EMOTE_COMBO: ThemeHtml = {
 }
 
 .big {
-  --ss-ewall-size: 250px;
+  --big: 250px;
   --tile: var(--ss-accent);
   position: absolute;
   left: 50%;
@@ -275,9 +280,8 @@ export const EMOTE_COMBO: ThemeHtml = {
   background: radial-gradient(closest-side, color-mix(in srgb, var(--ss-accent) 75%, transparent) 30%, transparent);
 }
 
-::slotted(*) {
+.big .ss-picture {
   position: relative;
-  display: block;
   animation: breathe 1.2s ease-in-out infinite alternate;
 }
 

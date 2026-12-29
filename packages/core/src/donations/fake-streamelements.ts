@@ -19,6 +19,7 @@ import { randomUUID } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo, Socket } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
+import { systemSchedule, type Schedule } from "../ports/index.js";
 
 export interface FakeSeChannel {
   /** The channel's id: 24 hexadecimal characters, as StreamElements' are. */
@@ -106,7 +107,10 @@ interface Line {
   lastCommand: number;
 }
 
-export async function createFakeStreamElements(options: { pingMs?: number } = {}): Promise<FakeStreamElements> {
+/** `now` and `schedule`: a test's own clock, in place of the computer's. */
+export async function createFakeStreamElements(options: { pingMs?: number; now?: () => number; schedule?: Schedule } = {}): Promise<FakeStreamElements> {
+  const now = options.now ?? Date.now;
+  const schedule = options.schedule ?? systemSchedule;
   const channels = new Map<string, FakeSeChannel>();
   const revoked = new Set<string>();
   const lines = new Set<Line>();
@@ -123,7 +127,7 @@ export async function createFakeStreamElements(options: { pingMs?: number } = {}
     socket.on("close", () => sockets.delete(socket));
   });
 
-  const stamp = (): { id: string; ts: string } => ({ id: hex(26).toUpperCase(), ts: new Date().toISOString().replace(/\.\d+Z$/, "Z") });
+  const stamp = (): { id: string; ts: string } => ({ id: hex(26).toUpperCase(), ts: new Date(now()).toISOString().replace(/\.\d+Z$/, "Z") });
   const send = (line: Line, message: object): void => {
     if (line.ws.readyState === line.ws.OPEN) line.ws.send(JSON.stringify(message));
   };
@@ -190,7 +194,7 @@ export async function createFakeStreamElements(options: { pingMs?: number } = {}
         const token = hex(40);
         tokens.set(token, new Map(line.subs));
         send(line, { ...stamp(), type: "reconnect", data: { message: "server shutting down, please reconnect", reconnect_token: token } });
-        setTimeout(() => line.ws.close(1001, "going away"), 300).unref();
+        schedule(() => line.ws.close(1001, "going away"), 300);
       }
     },
     forgetTokens() {
@@ -200,7 +204,7 @@ export async function createFakeStreamElements(options: { pingMs?: number } = {}
       for (const line of [...lines]) line.ws.terminate();
     },
     async stop() {
-      clearInterval(pinger);
+      stopPinging();
       for (const line of [...lines]) line.ws.terminate();
       for (const socket of sockets) socket.destroy();
       await new Promise<void>((resolve) => wss.close(() => resolve()));
@@ -209,7 +213,7 @@ export async function createFakeStreamElements(options: { pingMs?: number } = {}
   };
 
   function tipData(channel: FakeSeChannel, id: string, tip: FakeSeTip): Record<string, unknown> {
-    const at = new Date().toISOString();
+    const at = new Date(now()).toISOString();
     return {
       donation: {
         user: { username: tip.name ?? "Styler", geo: "GB", email: tip.email ?? "styler@example.com", channel: hex(24) },
@@ -244,7 +248,7 @@ export async function createFakeStreamElements(options: { pingMs?: number } = {}
     const nonce = typeof body.nonce === "string" ? body.nonce : "";
     const reply = (error: string | null, data: object): void =>
       send(line, { ...stamp(), type: "response", ...(nonce ? { nonce } : {}), ...(error ? { error } : {}), data });
-    const at = Date.now();
+    const at = now();
     // "1 command per 100 ms" (with a burst of 100 per 10 seconds, which this does not count).
     const tooSoon = at - line.lastCommand < 100;
     line.lastCommand = at;
@@ -283,7 +287,7 @@ export async function createFakeStreamElements(options: { pingMs?: number } = {}
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const token = url.searchParams.get("reconnect_token");
     wss.handleUpgrade(request, socket, head, (ws) => {
-      const line: Line = { ws, subs: new Map(), alive: Date.now(), lastCommand: 0 };
+      const line: Line = { ws, subs: new Map(), alive: now(), lastCommand: 0 };
       if (token !== null) {
         const subs = tokens.get(token);
         tokens.delete(token);
@@ -293,9 +297,9 @@ export async function createFakeStreamElements(options: { pingMs?: number } = {}
         resumed++;
       }
       lines.add(line);
-      ws.on("pong", () => (line.alive = Date.now()));
+      ws.on("pong", () => (line.alive = now()));
       ws.on("message", (data, binary) => {
-        line.alive = Date.now();
+        line.alive = now();
         if (!binary) onCommand(line, (Array.isArray(data) ? Buffer.concat(data) : Buffer.isBuffer(data) ? data : Buffer.from(data)).toString("utf8"));
       });
       ws.on("close", () => lines.delete(line));
@@ -303,13 +307,17 @@ export async function createFakeStreamElements(options: { pingMs?: number } = {}
     });
   });
 
-  const pinger = setInterval(() => {
-    for (const line of [...lines]) {
-      if (Date.now() - line.alive > SILENT_AFTER_MS) line.ws.terminate();
-      else if (!fake.quiet) line.ws.ping();
-    }
-  }, options.pingMs ?? 30_000);
-  pinger.unref();
+  let stopPinging = (): void => undefined;
+  const pingLater = (): void => {
+    stopPinging = schedule(() => {
+      for (const line of [...lines]) {
+        if (now() - line.alive > SILENT_AFTER_MS) line.ws.terminate();
+        else if (!fake.quiet) line.ws.ping();
+      }
+      pingLater();
+    }, options.pingMs ?? 30_000);
+  };
+  pingLater();
 
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;

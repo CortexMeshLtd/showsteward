@@ -2,8 +2,7 @@
  * Small pieces the Commands screens share: the mock-up icons the design system does not have yet,
  * the "not built yet" marking, an error line under a field, and a drop-down menu.
  */
-import { cloneElement, type KeyboardEvent, type MouseEvent, type ReactElement } from "react";
-import { Tooltip } from "@showsteward/ui";
+import { type ReactElement } from "react";
 import { LATER } from "./commands-format.js";
 
 // ---------- icons from the mock-ups (docs/v2/mockups/assets/ds.js) not yet in @showsteward/ui ----------
@@ -27,50 +26,6 @@ export function ExtraIcon({ name, size = "md" }: { name: ExtraIconName; size?: "
 }
 
 // ---------- not built yet ----------
-
-interface LaterTarget {
-  "aria-label"?: string;
-  className?: string;
-  href?: string;
-  "aria-disabled"?: boolean | "true" | "false";
-  onClickCapture?: (event: MouseEvent<HTMLElement>) => void;
-  onKeyDownCapture?: (event: KeyboardEvent<HTMLElement>) => void;
-}
-
-/**
- * Marks a control from the mock-up whose feature is not built yet: it stays visible and
- * focusable, does nothing, and says why on hover and focus (as the rail's later items do).
- */
-export function Later({
-  what,
-  reason,
-  asWritten,
-  children,
-}: {
-  what: string;
-  reason?: string;
-  /** The words hold a name: left as written. */
-  asWritten?: boolean;
-  children: ReactElement<LaterTarget>;
-}): ReactElement {
-  const stop = (event: { preventDefault(): void; stopPropagation(): void }): void => {
-    event.preventDefault();
-    event.stopPropagation();
-  };
-  const control = cloneElement(children, {
-    "aria-disabled": "true",
-    className: [children.props.className, "is-later"].filter(Boolean).join(" "),
-    href: undefined,
-    onClickCapture: stop,
-    // A checkbox or switch would toggle on Space.
-    onKeyDownCapture: children.type === "input" ? (event: KeyboardEvent<HTMLElement>) => event.key === " " && stop(event) : undefined,
-  });
-  return (
-    <Tooltip text={reason ?? `${what} ${LATER}.`} asWritten={asWritten}>
-      {control}
-    </Tooltip>
-  );
-}
 
 /** The "not built yet" marking for one option of a Segmented group. */
 export const laterOption = (what: string): { unavailable: true; className: string; tooltip: string } => ({

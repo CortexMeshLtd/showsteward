@@ -5,7 +5,7 @@ import { BOX, CARD, LABEL } from "./parts.js";
 
 export const IMAGE: ClassicHtml = {
   html: html`<div class="card">
-  <slot name="picture"></slot>
+  {picture}
   <div class="label">{label}</div>
 </div>`,
   css: css`${BOX}${CARD}${LABEL}
@@ -28,7 +28,7 @@ body {
   text-align: center;
 }
 
-::slotted(img) {
+.ss-picture {
   display: block;
   min-height: 0;
   max-width: 100%;
@@ -37,9 +37,17 @@ body {
   border-radius: 7px;
 }
 
-/* The picture gives way, never the words. */
-.label {
+/* The picture gives way, never the words, which go on to another line when they are long. */
+.label:not(:empty) {
+  display: -webkit-box;
   flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 body:not(.framed) .card {
@@ -53,7 +61,7 @@ body:not(.framed) .card::before {
   content: none;
 }
 
-body:not(.framed) ::slotted(img) {
+body:not(.framed) .ss-picture {
   border-radius: 0;
 }
 `,

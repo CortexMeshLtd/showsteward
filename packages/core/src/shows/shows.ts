@@ -996,7 +996,8 @@ export function createShows(deps: ShowsDeps): Shows {
     save(rev, show) {
       const { shows: list, picked } = settings.get(showsArea);
       if (!list.some((s) => s.id === show.id)) return GONE;
-      if (revs.get(show.id)?.rev !== rev)
+      // As `state` says it: a window that was open while the Core was away sends what it kept before `start` has numbered them.
+      if ((revs.get(show.id)?.rev ?? 0) !== rev)
         return { ok: false, reason: "This running order was changed somewhere else, so here it is as it is now.", changedElsewhere: true };
       const problem = showProblem(show);
       if (problem) return { ok: false, reason: problem };

@@ -8,17 +8,24 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appContract, DISCORD_DEFAULT_WORDS, type RecapNow } from "@showsteward/protocol";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { createFakeDiscord } from "../discord/testing.js";
 import { createIpcClient } from "../ipc/index.js";
 import { systemClock, systemSchedule } from "../ports/index.js";
+import { patient, pretendTime, type PretendTime } from "../ports/testing.js";
 import { newRecord } from "../recaps/index.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createFakeEventSub, createFakeStreamStats, createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
 import { createCore } from "./core.js";
 
 const cleanup: (() => unknown)[] = [];
+/** The whole Core goes by this, and the stand-ins too: the system's own clock and timers are pretend ones here. */
+let time: PretendTime;
+beforeEach(() => {
+  time = pretendTime();
+});
 afterEach(async () => {
+  time.restore();
   for (const undo of cleanup.splice(0).reverse()) await undo();
 });
 
@@ -52,20 +59,16 @@ it("a raid welcomed, chat bots left out, and the recap posted to Discord once, b
     discordHttp: discord.http,
   });
   cleanup.push(() => core.stop());
-  expect(await core.start()).toBe("started");
-  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  expect(await time.during(core.start())).toBe("started");
+  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
   cleanup.push(() => client.close());
   const { userCode } = await client.request("twitch.signIn", {
     slot: "broadcaster",
     features: ["chat-read", "chat-send", "raids", "stream-info", "shoutouts"],
   });
   twitch.approve(userCode, { id: "1001", login: "comedymonkey", displayName: "ComedyMonkey" });
-  await vi.waitFor(
-    () => expect(events.subscriptions().map((s) => s.type)).toEqual(expect.arrayContaining(["stream.online", "channel.chat.message", "channel.raid"])),
-    {
-      timeout: 20_000,
-      interval: 50,
-    },
+  await time.sees(() =>
+    expect(events.subscriptions().map((s) => s.type)).toEqual(expect.arrayContaining(["stream.online", "channel.chat.message", "channel.raid"])),
   );
   await client.request("discord.connect", { address: discord.addWebhook("Stream news").address });
 
@@ -73,7 +76,7 @@ it("a raid welcomed, chat bots left out, and the recap posted to Discord once, b
   const startedAt = new Date(Date.now() - 30 * MIN).toISOString();
   stats.state.stream = { viewers: 12, startedAt };
   events.notify("stream.online", { ...CHANNEL, type: "live", started_at: startedAt });
-  await vi.waitFor(async () => expect((await client.request("recaps.get", {})).live).toBe(true), { timeout: 15_000, interval: 50 });
+  await time.sees(async () => expect((await client.request("recaps.get", {})).live).toBe(true));
 
   let n = 0;
   const say = (id: string, login: string, text: string, badges: string[] = []) =>
@@ -102,30 +105,21 @@ it("a raid welcomed, chat bots left out, and the recap posted to Discord once, b
     to_broadcaster_user_name: "ComedyMonkey",
     viewers: 42,
   });
-  await vi.waitFor(
-    async () => {
-      const { credits } = await client.request("recaps.credits", {});
-      expect(credits?.raids.map((c) => c.name)).toEqual(["Kettle_Kat"]);
-      expect(credits?.mods.map((c) => c.name)).toEqual(["kind_mod"]);
-      expect(credits?.chatters.map((c) => c.name)).toEqual(["kind_mod"]);
-    },
-    { timeout: 15_000, interval: 50 },
-  );
+  await time.sees(async () => {
+    const { credits } = await client.request("recaps.credits", {});
+    expect(credits?.raids.map((c) => c.name)).toEqual(["Kettle_Kat"]);
+    expect(credits?.mods.map((c) => c.name)).toEqual(["kind_mod"]);
+    expect(credits?.chatters.map((c) => c.name)).toEqual(["kind_mod"]);
+  });
   // Raid welcome's one press: the recap's raid says "You welcomed them".
-  await vi.waitFor(async () => expect(await client.request("remote.run", { action: "twitch.welcome-raid" })).toMatchObject({ ok: true }), {
-    timeout: 15_000,
-    interval: 100,
-  });
+  await time.sees(async () => expect(await client.request("remote.run", { action: "twitch.welcome-raid" })).toMatchObject({ ok: true }));
   // "You welcomed them" is noted once a step of the welcome is done (RAID4-15).
-  await vi.waitFor(async () => expect((await client.request("raidWelcome.get", {})).run?.steps.some((s) => s.status === "done")).toBe(true), {
-    timeout: 15_000,
-    interval: 100,
-  });
+  await time.sees(async () => expect((await client.request("raidWelcome.get", {})).run?.steps.some((s) => s.status === "done")).toBe(true));
 
   // Ended.
   stats.state.stream = null;
   events.notify("stream.offline", CHANNEL);
-  await vi.waitFor(async () => expect((await client.request("recaps.get", {})).recaps).toHaveLength(1), { timeout: 15_000, interval: 50 });
+  await time.sees(async () => expect((await client.request("recaps.get", {})).recaps).toHaveLength(1));
   const { id } = (await client.request("recaps.get", {})).recaps[0]!;
   const recap = (await client.request("recaps.read", { id })).recap!;
   expect(recap.moments).toEqual([expect.objectContaining({ kind: "raid", name: "Kettle_Kat", viewers: 42, welcomed: true })]);
@@ -133,17 +127,14 @@ it("a raid welcomed, chat bots left out, and the recap posted to Discord once, b
 
   // Post to Discord, by hand: on its way, then taken, and noted on the recap.
   expect(await client.request("recaps.postToDiscord", { id })).toMatchObject({ ok: true });
-  await vi.waitFor(async () => expect((await client.request("recaps.read", { id })).recap?.postedAt).toEqual(expect.any(Number)), {
-    timeout: 15_000,
-    interval: 50,
-  });
+  await time.sees(async () => expect((await client.request("recaps.read", { id })).recap?.postedAt).toEqual(expect.any(Number)));
   const [post] = recapPosts(discord);
   expect(post!.body).toMatchObject({ flags: 4, content: expect.stringContaining("Thank you to Kettle\\_Kat!") as unknown });
   // Pressed again without saying yes to a second post: refused.
   expect(await client.request("recaps.postToDiscord", { id })).toMatchObject({ ok: false, reason: "It was posted to Discord already." });
   expect((await client.request("recaps.get", {})).sending).toEqual([]);
   expect(recapPosts(discord)).toHaveLength(1);
-}, 60_000);
+});
 
 /** The data folder of a ShowSteward that was closed `endedAgo` after its stream ended, with the recap's switch on. */
 async function closedAfterStream(endedAgo: number) {
@@ -154,7 +145,7 @@ async function closedAfterStream(endedAgo: number) {
   const secrets = createMemorySecretStore();
   // Where Discord keeps the webhook's address in the secure store (discord.ts DISCORD_SECRET).
   await secrets.set("discord-webhook", hook.address);
-  const end = Date.now() - endedAgo;
+  const end = time.now() - endedAgo;
   const since = end - 90 * MIN;
   const record: RecapNow = {
     ...newRecord("rc-abcdef123456", "1001", since),
@@ -189,34 +180,29 @@ async function closedAfterStream(endedAgo: number) {
     discordHttp: discord.http,
   });
   cleanup.push(() => core.stop());
-  expect(await core.start()).toBe("started");
-  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  expect(await time.during(core.start())).toBe("started");
+  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
   cleanup.push(() => client.close());
   return { client, discord, id: record.id };
 }
 
 it("opened 20 minutes after the stream ended, the recap goes to Discord by itself, once, and the recap says when", async () => {
   const { client, discord, id } = await closedAfterStream(20 * MIN);
-  await vi.waitFor(async () => expect((await client.request("recaps.read", { id })).recap?.postedAt).toEqual(expect.any(Number)), {
-    timeout: 15_000,
-    interval: 50,
-  });
+  await time.sees(async () => expect((await client.request("recaps.read", { id })).recap?.postedAt).toEqual(expect.any(Number)));
   expect(recapPosts(discord).map((p) => p.body.content)).toEqual([
     "Thanks for watching Building the nether hub: 1 hour 30 minutes of Minecraft, and 3 new followers. Thank you to Kettle\\_Kat!",
   ]);
   expect((await client.request("recaps.get", {})).ready?.id).toBe(id);
-}, 30_000);
+});
 
 it("opened a day after the stream ended, the recap isn't posted by itself, and Activity says so", async () => {
   const { client, discord, id } = await closedAfterStream(24 * 60 * MIN);
-  await vi.waitFor(async () => expect((await client.request("recaps.get", {})).recaps.map((r) => r.id)).toEqual([id]), { timeout: 15_000, interval: 50 });
-  await vi.waitFor(
-    async () =>
-      expect((await client.request("activity.get", {})).entries.map((e) => e.words.map((w) => w.text).join(""))).toContainEqual(
-        expect.stringMatching(/^The recap of \w+ \d+ \w+ wasn't posted to Discord because ShowSteward was closed\. Post it from Recaps\.$/),
-      ),
-    { timeout: 15_000, interval: 50 },
+  await time.sees(async () => expect((await client.request("recaps.get", {})).recaps.map((r) => r.id)).toEqual([id]));
+  await time.sees(async () =>
+    expect((await client.request("activity.get", {})).entries.map((e) => e.words.map((w) => w.text).join(""))).toContainEqual(
+      expect.stringMatching(/^The recap of \w+ \d+ \w+ wasn't posted to Discord because ShowSteward was closed\. Post it from Recaps\.$/),
+    ),
   );
   expect(recapPosts(discord)).toEqual([]);
   expect((await client.request("recaps.read", { id })).recap?.postedAt).toBeNull();
-}, 30_000);
+});

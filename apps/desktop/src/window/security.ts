@@ -24,7 +24,7 @@ import {
 /**
  * Before the app is ready: the scheme is treated like https (secure, standard origin), and its
  * responses can be streamed, so video and sound from the media asset store can seek; and a page
- * can fetch() its own files (S-A09 reads a sound to draw its waveform).
+ * can fetch() its own files (the media library reads a sound to draw its waveform).
  */
 export function registerAppScheme(): void {
   protocol.registerSchemesAsPrivileged([{ scheme: APP_SCHEME, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } }]);

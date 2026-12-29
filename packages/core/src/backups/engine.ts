@@ -26,7 +26,6 @@ export {
 export {
   createSealer,
   isLockedHead,
-  passwordOpens,
   readSealHeader,
   SEAL_PIECE_BYTES,
   SEAL_SCRYPT,

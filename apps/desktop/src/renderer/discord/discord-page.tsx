@@ -22,7 +22,7 @@ import {
   type DiscordResult,
   type DiscordState,
 } from "@showsteward/protocol";
-import { autofocus, Banner, Button, Dialog, Icon, PageHeader, SettingRow, Switch, useBusy, useConfirm, useToaster, spell } from "@showsteward/ui";
+import { autofocus, Banner, Button, Dialog, Icon, PageColumns, PageHeader, SettingRow, Switch, useBusy, useConfirm, useToaster, spell } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge } from "../bridge.js";
 import { Choice } from "../chat-filters/parts.js";
@@ -180,7 +180,7 @@ function Connect({ title, offline, onCancel }: { title: string; offline: boolean
       )}
       <div className="row">
         <Button type="submit" label="Connect and send a test" variant="primary" busy={busy} disabled={offline} />
-        {onCancel && <Button label="Cancel" variant="ghost" onClick={onCancel} />}
+        {onCancel && <Button label="Keep the one I have" variant="ghost" onClick={onCancel} />}
       </div>
     </form>
   );
@@ -220,8 +220,8 @@ function Connected({ data, state, offline }: { data: DiscordData; state: Discord
         </div>
       )}
       {pasting && <Connect title={state.needs ? "Paste a new address" : "Change the address"} offline={offline} onCancel={stopPasting} />}
-      <div className="dsc-grid">
-        <div className="dsc-main">
+      <div className="dsc-grid page-beside">
+        <PageColumns beside className="dsc-main">
           <section className="sec" aria-labelledby={`${ids}-channel`}>
             <h2 id={`${ids}-channel`}>Your channel</h2>
             <div className="card setting-list dsc-card-list">
@@ -271,7 +271,7 @@ function Connected({ data, state, offline }: { data: DiscordData; state: Discord
             <h2 id={`${ids}-pinged`}>Who gets pinged</h2>
             <Pinged data={data} state={state} offline={offline} />
           </section>
-        </div>
+        </PageColumns>
         <LivePreview state={state} offline={offline} />
       </div>
       {words && <WordsDialog post={words} state={state} offline={offline} onDone={() => setWords(null)} />}

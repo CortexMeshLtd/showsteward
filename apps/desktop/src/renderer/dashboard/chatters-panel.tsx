@@ -12,7 +12,7 @@ import type { RegularWho, TwitchAuthState } from "@showsteward/protocol";
 import { Button } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { isOtherChannel } from "../chat/chat-format.js";
-import { talkers } from "../chat/chat-people.js";
+import { talkers, type Talker } from "../chat/chat-people.js";
 import type { ChatStore } from "../chat/chat-store.js";
 import { ChattersList } from "../chat/chatters-list.js";
 import type { ChattersFeed } from "../chat/chatters-feed.js";
@@ -20,6 +20,32 @@ import { useNow } from "../connections/use-now.js";
 import { openPersonCard, RegularDrawer } from "../regulars/person-card.js";
 import { channelSignedIn, ConnectTwitch } from "./ads-panel.js";
 import { PanelHead } from "./panel-frame.js";
+
+/** Who the list is made of: who has talked in this window's chat lines, and the streamer, who is never in Watching. */
+export function useChatters({ auth, chat, feed }: { auth: TwitchAuthState | null; chat: ChatStore; feed: ChattersFeed }): {
+  talking: readonly Talker[];
+  own: string | null;
+  signedIn: boolean | null;
+  now: number;
+} {
+  const version = useSyncExternalStore(chat.subscribe, chat.getVersion);
+  // Other channels' viewers in shared chat are not in your chat (D-35).
+  const talking = useMemo(
+    () => talkers(chat.lines.order.map((key) => chat.lines.byKey.get(key)!).filter((l) => !isOtherChannel(l))),
+    // The store changes in place; its version says when.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [chat, version],
+  );
+  const own = auth?.broadcaster.status === "signed-in" ? (auth.broadcaster.account?.userId ?? null) : null;
+  // "2m ago" moves on while the list shows.
+  const now = useNow(30_000);
+  const { canAsk, load } = feed;
+  // Fresh when it opens, as the drawer is.
+  useEffect(() => {
+    if (canAsk) void load();
+  }, [canAsk, load]);
+  return { talking, own, signedIn: channelSignedIn(auth), now };
+}
 
 export function ChattersPanel({
   connection,
@@ -32,24 +58,9 @@ export function ChattersPanel({
   chat: ChatStore;
   feed: ChattersFeed;
 }): ReactElement {
-  const version = useSyncExternalStore(chat.subscribe, chat.getVersion);
-  // Other channels' viewers in shared chat are not in your chat (D-35).
-  const talking = useMemo(
-    () => talkers(chat.lines.order.map((key) => chat.lines.byKey.get(key)!).filter((l) => !isOtherChannel(l))),
-    // The store changes in place; its version says when.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [chat, version],
-  );
-  const own = auth?.broadcaster.status === "signed-in" ? (auth.broadcaster.account?.userId ?? null) : null;
-  const signedIn = channelSignedIn(auth);
-  // "2m ago" moves on while the panel shows.
-  const now = useNow(30_000);
+  const { talking, own, signedIn, now } = useChatters({ auth, chat, feed });
   const [card, setCard] = useState<RegularWho | null>(null);
   const { canAsk, load } = feed;
-  // Fresh when the panel opens, as the drawer is.
-  useEffect(() => {
-    if (canAsk) void load();
-  }, [canAsk, load]);
   const refresh = (): void => void load();
 
   return (

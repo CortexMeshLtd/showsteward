@@ -6,7 +6,7 @@ import { createAlertCards } from "../looks/alert-cards.js";
 import type { LookMeasured, OpenLookHandlers } from "../looks/looks.js";
 import { animationTime, cardSampleNow } from "./card-sample.js";
 import { animationStage } from "./stage-widget.js";
-import { animationWidgetHarness, fakeAnimator, type FakeAnimElement } from "./testing.js";
+import { animationWidgetHarness, fakePages, type FakeAnimElement } from "./testing.js";
 
 const LENGTH = 9_000;
 const look = (hash: string, more: Partial<LookFrame> = {}): LookFrame => ({ look: "ticket", hash: hash.repeat(64), at: 0, turn: 0, measure: true, ...more });
@@ -37,8 +37,8 @@ function page() {
   })[] = [];
   /** What comes of trying it as an alert with these classes: nobody sees it, or it never finishes. */
   let how = (_classes: readonly string[]): "seen" | "blank" | "stuck" => "seen";
-  const animator = fakeAnimator();
-  const h = animationWidgetHarness([animationStage({ library: builtInLibrary, animate: animator.animate })], {
+  const pages = fakePages();
+  const h = animationWidgetHarness([animationStage({ library: builtInLibrary, drawPage: pages.draw })], {
     cards: (timers) =>
       createAlertCards({
         timers,
@@ -50,7 +50,7 @@ function page() {
             const own: (typeof frames)[number] = { ...handlers, url, told: [], tried: [], measured: null, closed: false };
             frames.push(own);
             return {
-              ...{ send: () => undefined, show: () => undefined, count: () => undefined, leave: () => undefined },
+              ...{ send: () => undefined, show: () => undefined, count: () => undefined, leave: () => undefined, vars: () => undefined, place: () => false },
               close: () => void (own.closed = true),
               tryAs(play, done) {
                 own.tried.push(play);
@@ -74,18 +74,19 @@ function page() {
   });
   const show = (cardSample: CardSample | undefined) => h.place("stage", "animation-stage", { lane: "alerts", plays: "animations", cardSample });
   const drawn = () => (h.root("stage").find("ss-anim") as FakeAnimElement[]).filter((e) => !e.classList.contains("ss-anim-look"));
-  /** Where the animation is, by its longest-running part. */
-  const at = () => Math.max(...animator.live().map((a) => Number(a.currentTime)));
+  /** Where the alert's own card is, and whether it stands there. */
+  const at = () => pages.last().plays.at(-1)!.at;
+  const held = () => pages.last().plays.at(-1)!.held;
   const covered = () => drawn().map((e) => e.find("ss-anim__under").some((u) => u.dataset.covered !== undefined));
-  return { ...h, frames, animator, show, drawn, at, covered, how: (next: typeof how) => (how = next) };
+  return { ...h, frames, held, show, drawn, at, covered, how: (next: typeof how) => (how = next) };
 }
 
 describe("a made-up alert on the preview", () => {
   it("knows where an animation is in an alert of another length", () => {
-    const doc = { durationMs: 6_000, markers: [{ name: "exit", t: 5_000 }] } as Parameters<typeof animationTime>[0];
+    const doc = { durationMs: 6_000, leavesAt: 5_000 };
     const at = (length: number, ...times: number[]) => times.map((t) => animationTime(doc, length, t));
     expect(at(6_000, 0, 5_500, 9_000)).toEqual([0, 5_500, 6_000]);
-    // Longer waits at the marker; shorter goes there early.
+    // Longer waits where it leaves; shorter goes there early.
     expect(at(9_000, 4_000, 7_000, 8_500, 9_000)).toEqual([4_000, 5_000, 5_500, 6_000]);
     expect(at(3_000, 1_000, 2_000, 3_000)).toEqual([1_000, 5_000, 6_000]);
   });
@@ -103,7 +104,7 @@ describe("a made-up alert on the preview", () => {
       { at: 3_000, lengthMs: LENGTH, state: { texts: { title: "Wren", number: "500" }, classes: ["cheer", "has-message", "at-top"] } },
     ]);
     expect(second).toEqual(["seek", 3_000, true]);
-    expect([p.at(), p.animator.live().some((a) => a.playing)]).toEqual([3_000, false]);
+    expect([p.at(), p.held()]).toEqual([3_000, true]);
     p.timers.advance(5_000);
     p.show(sample(look("a"), { at: 1_250, turn: 2 }));
     expect([p.frames[0]!.told.at(-1), p.at(), p.drawn().length]).toEqual([["seek", 1_250, true], 1_250, 1]);

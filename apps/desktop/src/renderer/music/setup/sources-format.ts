@@ -27,7 +27,7 @@ export function sourceDetail(source: MusicSource): string {
       );
       break;
     case "unreachable":
-      parts.push(source.held ? "not opened yet: check it in Folders" : `can't be reached: ${source.status.why}`);
+      parts.push(source.held ? "on another computer: it came with a backup, so it hasn't been opened" : `can't be reached: ${source.status.why}`);
   }
   if (source.unplayable > 0) parts.push(`${countWords(source.unplayable, "file")} can't be played`);
   if (source.network) parts.push("network folder");
@@ -35,9 +35,6 @@ export function sourceDetail(source: MusicSource): string {
   else if (source.label === "listen-only") parts.push("skipped while you're live");
   return parts.join(" · ");
 }
-
-/** A source's line: how many tracks, how it is, and the streamer's own note. */
-export const sourceWords = (source: MusicSource): string => [sourceCount(source), sourceDetail(source)].filter(Boolean).join(" · ");
 
 export interface PanelLook {
   tone: "good" | "warn" | "info" | null;
@@ -53,7 +50,7 @@ export function starterWords(): string {
 /** The tracks column of the starter music's row: how many are in the library now; "" while they are first read. */
 export const starterCount = (starter: MusicStarter): string => (!starter.on ? "Off" : starter.tracks === 0 ? "" : tracksWords(starter.tracks));
 
-/** The chip on Local folders. */
+/** The chip on Folders on this PC. */
 export function foldersLook(folders: readonly MusicSource[]): PanelLook {
   if (folders.length === 0) return { tone: null, text: "No folders yet" };
   const lost = folders.filter((f) => f.status.state === "unreachable").length;

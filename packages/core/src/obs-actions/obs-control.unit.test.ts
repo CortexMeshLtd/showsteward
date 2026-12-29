@@ -1,5 +1,5 @@
 import type { ObsRecordingActivity, StreamEvent } from "@showsteward/protocol";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createActionRegistry, parseActionNode, startRun } from "../engine/index.js";
 import { createObs, obsArea } from "../obs/index.js";
 import { createFakeObs, createFakeTime, type FakeObs } from "../obs/testing.js";
@@ -17,6 +17,7 @@ import {
   REPLAY_BUFFER_OFF,
   ruleWhen,
 } from "./index.js";
+import { REPLAY_SAVED_WAIT_MS } from "./replay.js";
 
 /** A real OBS module talking to the fake OBS, on fake time (as obs-actions.unit.test.ts). */
 async function setup(change?: (fake: FakeObs) => void) {
@@ -60,7 +61,6 @@ async function setup(change?: (fake: FakeObs) => void) {
     newId: () => `id-${++n}`,
     now: () => time.clock.now().getTime(),
     note: (line) => recording.note(line),
-    savedWaitMs: 50,
   });
   const registry = createActionRegistry();
   registerObsSourceActions(registry, obs, time.schedule);
@@ -308,14 +308,21 @@ describe("Instant replay (O-14)", () => {
     // No ReplayBufferSaved event: ShowSteward asks OBS where it saved it.
     fake.replayBuffer.sendsSavedEvent = false;
     fake.replayBuffer.nextPath = onDisk("Z", "nowhere", "Replay 2026-12-18.mp4");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
     const going = run(replay);
-    await new Promise((resolve) => setTimeout(resolve, 80));
     await time.settle();
+    expect(fake.requests).toContain("SaveReplayBuffer");
+    expect(fake.requests).not.toContain("GetLastReplayBufferReplay");
+    vi.advanceTimersByTime(REPLAY_SAVED_WAIT_MS);
     expect((await going.done).failures[0]?.reason).toBe("ShowSteward can't read the replay OBS saved (Replay 2026-12-18.mp4). Check OBS's recording folder.");
     expect(fake.requests).toContain("GetLastReplayBufferReplay");
 
     // Only saving: no file is read and nothing plays.
-    expect((await run(act("obs.replay", { play: false })).done).steps[0]?.note).toBe('Saved the replay as "Replay 2026-12-18.mp4".');
+    const saving = run(act("obs.replay", { play: false }));
+    await time.settle();
+    vi.advanceTimersByTime(REPLAY_SAVED_WAIT_MS);
+    expect((await saving.done).steps[0]?.note).toBe('Saved the replay as "Replay 2026-12-18.mp4".');
     expect(published).toEqual([]);
     expect(await replays.resolve("replay-00000000-0000-4000-8000-000000000000")).toBeNull();
     expect(await replays.resolve("../secret.txt")).toBeNull();

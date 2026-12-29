@@ -1,5 +1,5 @@
 /**
- * D-10's list of who is in chat, shared by the Chat panel's Chatters drawer and the Chatters panel (D-24-panels):
+ * D-10's list of who is in chat, shared by the Chat panel's Chatters drawer, the Chatters panel (D-24-panels) and the Chatters icon's (D-66):
  * "Find someone", the line with Twitch's count ("143 people are in chat. 31 have talked this stream."), "Chatting"
  * with each person's messages, last line and how long ago, and "Watching": the rest of Twitch's list.
  *
@@ -10,8 +10,8 @@
  * "talked recently" (Viewers counts messages only while live).
  */
 import { useEffect, useState, type ReactElement } from "react";
-import { REGULARS_LIMITS, type ChatChattersResult, type Chatter, type RegularsTalked } from "@showsteward/protocol";
-import { Badge, Banner, Button, Drawer, Icon } from "@showsteward/ui";
+import { REGULARS_LIMITS, type ChatChattersResult, type Chatter, type RegularsTalked, type ViewerRole } from "@showsteward/protocol";
+import { Badge, Banner, Button, Drawer, Icon, MenuButton, type MenuItem } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { agoShort, chatting, chattersSummary, KNOWN_BOTS, matches, messagesWords, peopleCount, watchers, type Talker } from "./chat-people.js";
@@ -60,9 +60,11 @@ export interface ChattersListProps {
   now: number;
   connection: ConnectionState | null;
   onOpen: (person: Person) => void;
+  /** A "More for …" menu on each row (the icon's panel, D-66). `roles`: null when they aren't known here. */
+  menu?: (person: Person, roles: readonly ViewerRole[] | null) => MenuItem[];
 }
 
-export function ChattersList({ answer, loading, talking, own, now, connection, onOpen }: ChattersListProps): ReactElement {
+export function ChattersList({ answer, loading, talking, own, now, connection, onOpen, menu }: ChattersListProps): ReactElement {
   const [search, setSearch] = useState("");
   const allow = useAllowOnTwitch();
   const talked = useTalkedThisStream(connection, search);
@@ -70,6 +72,21 @@ export function ChattersList({ answer, loading, talking, own, now, connection, o
   const people = chatting(talked, talking, search);
   const quiet = watchers(list, people.rows, own).filter((c) => matches(search, c.login, c.displayName));
   const total = answer?.ok ? answer.total : null;
+  /** The row, with its menu beside it where there is one. */
+  const withMenu = (person: Person, roles: readonly ViewerRole[] | null, row: ReactElement): ReactElement =>
+    menu ? (
+      <div key={person.id} className="chat-person">
+        {row}
+        <MenuButton
+          label={`More for ${person.name}`}
+          heading={person.name}
+          trigger={<Button label={`More for ${person.name}`} title={`More for ${person.name}`} asWritten icon="more" iconOnly variant="ghost" size="sm" />}
+          items={() => menu(person, roles)}
+        />
+      </div>
+    ) : (
+      row
+    );
   return (
     <div className="chatters-list" data-counts={people.thisStream ? "stream" : "recent"}>
       <div className="search">
@@ -96,38 +113,43 @@ export function ChattersList({ answer, loading, talking, own, now, connection, o
       <h4 className="chatters-chatting-head">Chatting · {peopleCount(people.found)}</h4>
       {people.rows.length > 0 && (
         <div className="list chat-people chatters-chatting">
-          {people.rows.map((t) => (
-            <button key={t.id} type="button" className="item hover" data-person={t.id} onClick={() => onOpen({ id: t.id, login: t.login, name: t.name })}>
-              <Avatar name={t.name} size="sm" />
-              <span className="grow">
-                <span className="t">
-                  {t.name}{" "}
-                  {t.roles
-                    .flatMap((r) => (r in ROLE_BADGE ? [ROLE_BADGE[r as keyof typeof ROLE_BADGE]] : []))
-                    .map(([label, kind]) => (
-                      <Badge key={label} kind={kind}>
-                        {label}
+          {people.rows.map((t) => {
+            const person = { id: t.id, login: t.login, name: t.name };
+            return withMenu(
+              person,
+              t.lastAt === null ? null : t.roles,
+              <button key={t.id} type="button" className="item hover" data-person={t.id} onClick={() => onOpen(person)}>
+                <Avatar name={t.name} size="sm" />
+                <span className="grow">
+                  <span className="t">
+                    {t.name}{" "}
+                    {t.roles
+                      .flatMap((r) => (r in ROLE_BADGE ? [ROLE_BADGE[r as keyof typeof ROLE_BADGE]] : []))
+                      .map(([label, kind]) => (
+                        <Badge key={label} kind={kind}>
+                          {label}
+                        </Badge>
+                      ))}
+                    {t.firstTime && (
+                      <Badge kind="new" title="Their first message in your chat is in the chat panel">
+                        new
                       </Badge>
-                    ))}
-                  {t.firstTime && (
-                    <Badge kind="new" title="Their first message in your chat is in the chat panel">
-                      new
-                    </Badge>
+                    )}
+                  </span>
+                  {t.lastText && <span className="s truncate">{t.lastText}</span>}
+                </span>
+                <span className="small dim chat-people-when">
+                  <span className="chatters-msgs">{messagesWords(t.messages)}</span>
+                  {t.lastAt !== null && (
+                    <>
+                      <br />
+                      <span className="chatters-ago">{agoShort(t.lastAt, now)}</span>
+                    </>
                   )}
                 </span>
-                {t.lastText && <span className="s truncate">{t.lastText}</span>}
-              </span>
-              <span className="small dim chat-people-when">
-                <span className="chatters-msgs">{messagesWords(t.messages)}</span>
-                {t.lastAt !== null && (
-                  <>
-                    <br />
-                    <span className="chatters-ago">{agoShort(t.lastAt, now)}</span>
-                  </>
-                )}
-              </span>
-            </button>
-          ))}
+              </button>,
+            );
+          })}
         </div>
       )}
       {people.found > people.rows.length && (
@@ -138,20 +160,19 @@ export function ChattersList({ answer, loading, talking, own, now, connection, o
           <h4 className="chatters-watching-head">Watching · {peopleCount(quiet.length)}</h4>
           {quiet.length > 0 && (
             <div className="list chat-people chatters-watching">
-              {quiet.slice(0, SHOWN_WATCHING).map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className="item hover"
-                  data-person={c.id}
-                  onClick={() => onOpen({ id: c.id, login: c.login, name: c.displayName || c.login })}
-                >
-                  <Avatar name={c.displayName || c.login} size="sm" />
-                  <span className="grow t">
-                    {c.displayName || c.login} {KNOWN_BOTS.has(c.login.toLowerCase()) && <Badge>bot</Badge>}
-                  </span>
-                </button>
-              ))}
+              {quiet.slice(0, SHOWN_WATCHING).map((c) => {
+                const person = { id: c.id, login: c.login, name: c.displayName || c.login };
+                return withMenu(
+                  person,
+                  null,
+                  <button key={c.id} type="button" className="item hover" data-person={c.id} onClick={() => onOpen(person)}>
+                    <Avatar name={person.name} size="sm" />
+                    <span className="grow t">
+                      {person.name} {KNOWN_BOTS.has(c.login.toLowerCase()) && <Badge>bot</Badge>}
+                    </span>
+                  </button>,
+                );
+              })}
             </div>
           )}
           {quiet.length > SHOWN_WATCHING && (

@@ -22,7 +22,6 @@ import {
   PLAIN_MEMBER,
   type CatchUpPayload,
   COUNTDOWN_VARIABLE,
-  RULE_ROLE_NAMES,
   secondsLeft,
   TEXT_FIELDS,
   type AmountField,
@@ -70,7 +69,6 @@ export interface EventCatalogue {
 
 /** Roles a rule can ask about: the four chat badges, plus following (which is often unknown). */
 export type ViewerRoleName = RuleRoleName;
-export const VIEWER_ROLE_NAMES: readonly ViewerRoleName[] = RULE_ROLE_NAMES;
 const BADGE_ROLES: readonly ViewerRoleName[] = ["broadcaster", "moderator", "vip", "subscriber"];
 
 /** The person an event is about, as far as the payload says. */

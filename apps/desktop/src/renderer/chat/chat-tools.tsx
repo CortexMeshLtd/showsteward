@@ -6,7 +6,16 @@
  * shows as a toast, with "Allow on Twitch" when Twitch's permission is missing.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
-import type { ChatModerateParams, ChatModes, ChatPanelEntry, ChatSettingsState, ChatUserResult, ChatUserTarget, TwitchFeature } from "@showsteward/protocol";
+import type {
+  ChatModerateParams,
+  ChatModes,
+  ChatPanelEntry,
+  ChatSettingsState,
+  ChatUserResult,
+  ChatUserTarget,
+  TwitchFeature,
+  ViewerRole,
+} from "@showsteward/protocol";
 import { MAX_MODERATION_TEXT } from "@showsteward/protocol";
 import { Banner, Button, Dialog, Drawer, Icon, Popover as SharedPopover, useFloating, useToaster, type IconName, type MenuItem } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
@@ -217,6 +226,13 @@ function Item({ icon, label, danger, hint, onSelect }: { icon: IconName; label: 
   );
 }
 
+/** How long a timeout can be, from a menu. */
+const TIMEOUTS = [
+  ["1m", 60, "1 minute"],
+  ["10m", 600, "10 minutes"],
+  ["1h", 3600, "1 hour"],
+] as const;
+
 /** The moderation part of a line's menu: delete, timeout, warn and ban. */
 function ModerationItems({
   person,
@@ -241,13 +257,7 @@ function ModerationItems({
         <span className="grow" aria-hidden="true">
           Timeout
         </span>
-        {(
-          [
-            ["1m", 60, "1 minute"],
-            ["10m", 600, "10 minutes"],
-            ["1h", 3600, "1 hour"],
-          ] as const
-        ).map(([label, seconds, words]) => (
+        {TIMEOUTS.map(([label, seconds, words]) => (
           <button
             key={label}
             type="button"
@@ -373,6 +383,56 @@ export function MessageMenu({
       )}
     </LineMenu>
   );
+}
+
+// ---------- D-66 a person's menu ----------
+
+/**
+ * What a chat line's menu offers about the person, for a list of people (the Chatters icon's panel). VIP and moderator
+ * only when `roles` are known: Twitch refuses to give somebody what they have.
+ */
+export function personMenu({
+  person,
+  roles,
+  onProfile,
+  onNote,
+  onDialog,
+  moderate,
+}: {
+  person: Person;
+  roles: readonly ViewerRole[] | null;
+  onProfile: () => void;
+  onNote: () => void;
+  onDialog: (kind: DialogKind) => void;
+  moderate: Moderate;
+}): MenuItem[] {
+  const user = targetOf(person);
+  const vip = roles?.includes("vip") ?? false;
+  const moderator = roles?.includes("moderator") ?? false;
+  return [
+    { label: "View profile", icon: "user", onSelect: onProfile },
+    { label: "Write a note", icon: "edit", onSelect: onNote },
+    { label: "Shoutout", icon: "megaphone", onSelect: () => void moderate({ action: "shoutout", user }) },
+    {
+      label: "Timeout",
+      icon: "clock",
+      divider: true,
+      submenu: () =>
+        TIMEOUTS.map(([, seconds, words]) => ({ label: words, icon: "clock", onSelect: () => void moderate({ action: "timeout", user, seconds }) })),
+    },
+    { label: "Warn…", icon: "alert", onSelect: () => onDialog({ kind: "warn", person }) },
+    { label: "Ban…", icon: "ban", danger: true, onSelect: () => onDialog({ kind: "ban", person }) },
+    ...(roles === null
+      ? []
+      : ([
+          { label: vip ? "Remove VIP" : "Make VIP", icon: "star", divider: true, onSelect: () => void moderate({ action: "vip", user, on: !vip }) },
+          {
+            label: moderator ? "Remove moderator…" : "Make moderator…",
+            icon: "shield",
+            onSelect: () => onDialog({ kind: moderator ? "unmod" : "mod", person }),
+          },
+        ] satisfies MenuItem[])),
+  ];
 }
 
 // ---------- D-35 a line from another channel ----------

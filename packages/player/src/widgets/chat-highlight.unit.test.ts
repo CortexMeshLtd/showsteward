@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { drawnHarness } from "../testing/drawn.js";
-import { chatHighlight, CHAT_HIGHLIGHT_MOVE_MS, parseChatHighlightProps } from "./chat-highlight.js";
+import { chatHighlight, parseChatHighlightProps } from "./chat-highlight.js";
+import { LIVE_CARD_MOVE_MS } from "./live-card.js";
 
 const message = (id: string, over: Record<string, unknown> = {}) => ({
   id,
@@ -42,7 +43,7 @@ describe("chat highlight widget (O-11)", () => {
 
     h.place("spot", "chat-highlight", {});
     expect(h.says("spot").classes).toContain("going");
-    h.timers.advance(CHAT_HIGHLIGHT_MOVE_MS);
+    h.timers.advance(LIVE_CARD_MOVE_MS);
     expect(h.shows("spot")).toBeNull();
   });
 

@@ -4,14 +4,16 @@
  */
 import { useId, useRef, useState, type ReactElement } from "react";
 import { findSoundDevice, type MusicOutcome, type MusicSettingsView } from "@showsteward/protocol";
-import { Banner, Button, Dialog, Icon, SettingRow, useToaster, type IconName } from "@showsteward/ui";
+import { Banner, Button, Dialog, Icon, PageColumns, SettingRow, Switch, useToaster, type IconName } from "@showsteward/ui";
 import type { ConnectionState } from "../../../bridge/api.js";
 import { useBridge } from "../../bridge.js";
+import { useMusicActions } from "../actions.js";
 import { musicFailure } from "../failure.js";
 import { LevelSlider, useLevels } from "../levels.js";
 import { useMusicLive } from "../live.js";
+import { PartHead } from "../page-parts.js";
 import { DEFAULT_DEVICE, useOutputDevices } from "./output-devices.js";
-import { MusicHead, NotYet } from "./setup-ui.js";
+import { NotYet } from "./setup-ui.js";
 import { silentScenes, sourceLook } from "./settings-format.js";
 import { useMusicSettings } from "./use-settings.js";
 import { useVod, VodRows } from "./vod-setting.js";
@@ -29,6 +31,7 @@ export function RoutingPage({ connection }: { connection: ConnectionState | null
   const bridge = useBridge();
   const ids = useId();
   const state = useMusicLive("music.state", connection);
+  const { setMode } = useMusicActions();
   const { live, settings, change } = useMusicSettings(connection);
   const levels = useLevels(state);
   const { connected } = live;
@@ -47,58 +50,75 @@ export function RoutingPage({ connection }: { connection: ConnectionState | null
   };
 
   return (
-    <section className="music-setup stack-lg" data-stale={settings && !connected ? "true" : undefined}>
-      <MusicHead
-        crumb="Audio routing"
-        title="Audio routing"
-        text="Where the music goes. It takes two paths: one to your stream, one to your ears. Each has its own volume."
-      >
+    <section className="music-setup" data-stale={settings && !connected ? "true" : undefined}>
+      <PartHead title="Audio routing" text="Where the music goes. It takes two paths: one to your stream, one to your ears. Each has its own volume.">
         <Button label="Play a test tone" icon="volume" variant="primary" disabled={!settings || !connected} busy={testing} onClick={() => void test()} />
-      </MusicHead>
+      </PartHead>
 
-      <div className="card music-route-card">
-        <Route />
-      </div>
-
-      <section className="sec" aria-labelledby={`${ids}-sliders`}>
-        <h2 id={`${ids}-sliders`}>The two sliders</h2>
-        <div className="card setting-list">
-          <SettingRow
-            icon="tv"
-            title="Stream"
-            text="How loud the music is for viewers. It doesn't change what you hear."
-            control={(names) => (
-              <div className="row music-slider-200">
-                <LevelSlider levels={levels} output="stream" names={names} />
-              </div>
-            )}
-          />
-          <SettingRow
-            icon="headphones"
-            title="Listen"
-            text="How loud the music is for you. Viewers don't hear a difference."
-            control={(names) => (
-              <div className="row music-slider-200">
-                <LevelSlider levels={levels} output="listen" names={names} />
-              </div>
-            )}
-          />
-          <p className="small muted music-sliders-note">
-            The same two sliders are on the player bar below and on the dashboard. The "ShowSteward Music" source also has its own slider in the OBS mixer.
-            Leave that one where it is and use Stream here, unless you prefer mixing in OBS.
-          </p>
+      <PageColumns>
+        <div className="col music-cards">
+          <div className="card music-route-card">
+            <Route />
+          </div>
+          <div className="card setting-list">
+            <SettingRow
+              toggles
+              icon="tv"
+              title="Send music to stream"
+              text="Off, only you hear the music, whatever its label says."
+              control={(names) => (
+                <Switch
+                  {...names}
+                  on={state.value?.sendToStream ?? false}
+                  disabled={!state.value || !state.connected}
+                  onChange={(sendToStream) => void setMode({ sendToStream })}
+                />
+              )}
+            />
+          </div>
+          <SourceCard connection={connection} />
         </div>
-      </section>
-      <SourceCard connection={connection} />
-      <VodCard connection={connection} />
-      {settings ? <HowYouHear settings={settings} disabled={!connected} change={change} /> : <NotYet what="How you hear the music" live={live} />}
-      <Banner
-        tone="info"
-        title="If viewers hear the music twice"
-        text={
-          'OBS may be capturing your desktop sound as well as the music source. Choose a "Play to" device that OBS doesn\'t capture, or switch to OBS monitoring.'
-        }
-      />
+        <section className="sec" aria-labelledby={`${ids}-sliders`}>
+          <h2 id={`${ids}-sliders`}>The two sliders</h2>
+          <div className="card setting-list">
+            <SettingRow
+              icon="tv"
+              title="Stream"
+              text="How loud the music is for viewers. It doesn't change what you hear."
+              control={(names) => (
+                <div className="row music-slider-200">
+                  <LevelSlider levels={levels} output="stream" names={names} />
+                </div>
+              )}
+            />
+            <SettingRow
+              icon="headphones"
+              title="Listen"
+              text="How loud the music is for you. Viewers don't hear a difference."
+              control={(names) => (
+                <div className="row music-slider-200">
+                  <LevelSlider levels={levels} output="listen" names={names} />
+                </div>
+              )}
+            />
+            <p className="small muted music-sliders-note">
+              The same two sliders are on the player bar below and on the dashboard. The "ShowSteward Music" source also has its own slider in the OBS mixer.
+              Leave that one where it is and use Stream here, unless you prefer mixing in OBS.
+            </p>
+          </div>
+        </section>
+        <VodCard connection={connection} />
+        <div className="col music-cards">
+          {settings ? <HowYouHear settings={settings} disabled={!connected} change={change} /> : <NotYet what="How you hear the music" live={live} />}
+          <Banner
+            tone="info"
+            title="If viewers hear the music twice"
+            text={
+              'OBS may be capturing your desktop sound as well as the music source. Choose a "Play to" device that OBS doesn\'t capture, or switch to OBS monitoring.'
+            }
+          />
+        </div>
+      </PageColumns>
       {result && <ToneDialog result={result} onClose={() => setResult(null)} />}
     </section>
   );

@@ -3,22 +3,24 @@
  * importer) and the asset picker. Pure, so it is tested alone.
  */
 import { spell } from "@showsteward/ui";
+import { animationRouteById } from "../animations/animation-routes.js";
 import type { Asset, AssetFormat, AssetImportJob, AssetKind, AssetUse } from "@showsteward/protocol";
 
-/** S-A03's tabs. */
-export type AssetTab = "img" | "vid" | "snd" | "fnt";
-export const ASSET_TABS: readonly { tab: AssetTab; label: string; kinds: readonly AssetKind[] }[] = [
-  { tab: "img", label: "Images", kinds: ["image", "animated-image"] },
+/** S-A03's kinds of file, each with a pill; "all" shows them one under the other. */
+export type AssetKindTab = "img" | "vid" | "snd" | "fnt";
+export type AssetTab = "all" | AssetKindTab;
+export const ASSET_TABS: readonly { tab: AssetKindTab; label: string; kinds: readonly AssetKind[] }[] = [
+  { tab: "img", label: "Pictures", kinds: ["image", "animated-image"] },
   { tab: "vid", label: "Videos", kinds: ["video"] },
   { tab: "snd", label: "Sounds", kinds: ["sound"] },
   { tab: "fnt", label: "Fonts", kinds: ["font"] },
 ];
 
-/** S-A03 "All / Built-in / Mine". */
+/** S-A03 "Mine only" and "Built-in only"; "all" with neither pressed. */
 export type OriginFilter = "all" | "built-in" | "mine";
 
 export function filterAssets(assets: readonly Asset[], tab: AssetTab, origin: OriginFilter, search: string): Asset[] {
-  const kinds = ASSET_TABS.find((t) => t.tab === tab)?.kinds ?? [];
+  const kinds = ASSET_TABS.flatMap((t) => (tab === "all" || t.tab === tab ? t.kinds : []));
   const words = search.trim().toLowerCase();
   return assets.filter((a) => kinds.includes(a.kind) && (origin === "all" || a.origin === origin) && (!words || a.name.toLowerCase().includes(words)));
 }
@@ -72,6 +74,11 @@ export function metaLine(asset: Asset): string {
   return [ORIGIN_WORDS[asset.origin], formatWords(asset), size, bytesWords(asset.bytes)].filter(Boolean).join(" · ");
 }
 
+/** S-A03's line under a font: "Built-in · WOFF2 · 38 KB". */
+export const fontLine = (font: Asset): string => [ORIGIN_WORDS[font.origin], formatWords(font), bytesWords(font.bytes)].join(" · ");
+/** The text S-A03 shows each font in. */
+export const FONT_SAMPLE = "mossy_owl just followed";
+
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 /**
@@ -105,7 +112,7 @@ export function usedWords(useCount: number, uses?: readonly AssetUse[]): string 
 export function assetUseHref(use: AssetUse): string {
   switch (use.where) {
     case "animation":
-      return `#animations/${encodeURIComponent(use.id)}`;
+      return animationRouteById(use.id);
     case "alert":
       return `#alerts/${encodeURIComponent(use.id)}`;
     case "command":
@@ -113,7 +120,7 @@ export function assetUseHref(use: AssetUse): string {
     case "theme":
       return `#overlay-themes/${encodeURIComponent(use.id)}/files`;
     case "overlay":
-      return `#widgets/${encodeURIComponent(use.id)}`;
+      return `#overlay-layout/-/${encodeURIComponent(use.id)}`;
     case "look":
       // Decision 76: it is in one of the themes, which the use's name says.
       return "#overlay-themes";
@@ -122,8 +129,8 @@ export function assetUseHref(use: AssetUse): string {
     case "sound":
       return `#sounds/${encodeURIComponent(use.id)}`;
     case "profile":
-      // S-02: switch to it there to change what it uses.
-      return "#general";
+      // Switch to it there to change what it uses.
+      return "#import-export";
     case "timer":
     case "reward":
     case "rule":
@@ -145,15 +152,12 @@ export function fileIcon(name: string, kind?: AssetKind): "image" | "video" | "v
   return "alert";
 }
 
-/**
- * S-A04's drop area line, with the formats the media library cannot take yet marked. None now: MOV and
- * FLAC are converted as they are added, and fonts are taken as they are.
- */
-export const DROP_FORMATS: readonly (readonly { text: string; later?: true }[])[] = [
-  [{ text: "PNG" }, { text: "JPG" }, { text: "WebP" }, { text: "GIF" }],
-  [{ text: "MP4" }, { text: "MOV" }, { text: "WebM" }],
-  [{ text: "MP3" }, { text: "WAV" }, { text: "OGG" }, { text: "FLAC" }],
-  [{ text: "TTF" }, { text: "OTF" }, { text: "WOFF2" }],
+/** S-A04's drop area line. MOV and FLAC are converted as they are added, and fonts are taken as they are. */
+export const DROP_FORMATS: readonly (readonly string[])[] = [
+  ["PNG", "JPG", "WebP", "GIF"],
+  ["MP4", "MOV", "WebM"],
+  ["MP3", "WAV", "OGG", "FLAC"],
+  ["TTF", "OTF", "WOFF2"],
 ];
 
 /**

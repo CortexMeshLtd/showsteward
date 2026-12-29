@@ -71,7 +71,7 @@ function fakeStore(plan: Record<string, { kind?: "image" | "video" | "sound"; vi
   return { store, steps, prepared, discarded };
 }
 
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 function boot(plan: Parameters<typeof fakeStore>[0], waitWhileLive = true) {
   const fake = fakeStore(plan);

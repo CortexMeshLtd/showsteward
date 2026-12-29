@@ -23,7 +23,7 @@ describe("App pages: wording", () => {
       ["returns", 'Timed message: "Socials"'],
     ]);
     expect(restoreChanges("rules", then, then)).toEqual([{ kind: "same", title: "Alerts, commands, timers and rules", detail: "Already as it was then" }]);
-    expect(restoreChanges("scheduler", { a: 1 }, { a: 2 })).toEqual([{ kind: "back", title: "Queues", detail: "Goes back to how it was then" }]);
+    expect(restoreChanges("scheduler", { a: 1 }, { a: 2 })).toEqual([{ kind: "back", title: "Taking turns", detail: "Goes back to how it was then" }]);
     // X-14's counts, in the mock-up's order.
     expect(settingsSummary("rules", now)).toEqual(["1 alert", "2 commands"]);
     expect(settingsSummary("counters", { counters: [{}, {}] })).toEqual(["2 counters"]);

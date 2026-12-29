@@ -1,12 +1,10 @@
 /**
- * S-A03's sound rows (UX-141): each sound's own waveform, read from the file as the editor's sound
- * screen reads it (sound-audio.ts keeps one per file), drawn with the editor's bars. A row starts
+ * S-A03's sound rows (UX-141): each sound's own waveform, read from the file as the sounds pages
+ * read it (wave.ts keeps one per file). A row starts
  * reading its file once it scrolls into view, so a long list does not decode every sound at once.
  */
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import { useWave } from "../animations/editor/sound/sound-audio.js";
-import { peaksBetween } from "../animations/editor/sound/sound-format.js";
-import { barsFor, WaveBars } from "../animations/editor/sound/sound-wave.js";
+import { barsFor, peaksBetween, useWave, WaveBars } from "./wave.js";
 
 /** The waveform's width and height, px. */
 export const ASSET_WAVE_WIDTH = 300;

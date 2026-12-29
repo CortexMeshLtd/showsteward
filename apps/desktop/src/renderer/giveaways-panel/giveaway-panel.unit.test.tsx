@@ -72,7 +72,7 @@ function state(now: GiveawayNow | null, patch: Partial<GiveawaysState> = {}): Gi
 
 const feed: ChattersFeed = { answer: null, busy: false, canAsk: false, load: () => Promise.resolve() };
 
-function draw(s: GiveawaysState, picking = false, chatters: ChattersFeed = feed): string {
+function draw(s: GiveawaysState, picking = false, chatters: ChattersFeed = feed, small = false): string {
   const shared: Shared = {
     state: s,
     now: s.now,
@@ -84,6 +84,7 @@ function draw(s: GiveawaysState, picking = false, chatters: ChattersFeed = feed)
     askCancel: () => undefined,
     openCard: () => undefined,
     openStudio: () => undefined,
+    small,
   };
   return renderToStaticMarkup(
     <BridgeContext.Provider value={{} as ShowStewardBridge}>
@@ -204,5 +205,15 @@ describe("the Giveaway panel", () => {
     expect(html).toContain(
       "How many of them follow you isn&#x27;t shown: Twitch would have to be asked about each person. You, your bot account and known bots are left out.",
     );
+  });
+
+  it("in the small panel of its icon says how many entered and the time left, with the same buttons and no list (D-70)", () => {
+    const now = giveaway({ recent: [{ user: person("Mossy_Owl"), at: NOW - 4_000, via: "command", refused: null }] });
+    const small = draw(state(now), false, feed, true);
+    expect(small).toContain("Entered");
+    expect(small).toContain("214");
+    expect(small).toContain("Close entries");
+    expect(small).not.toContain("Mossy_Owl");
+    expect(draw(state(now))).toContain("Mossy_Owl");
   });
 });

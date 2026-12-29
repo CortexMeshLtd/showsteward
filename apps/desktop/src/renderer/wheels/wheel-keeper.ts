@@ -21,6 +21,8 @@ export interface WheelKeeperDeps {
   /** Something to draw again. */
   changed: () => void;
   typingMs?: number;
+  /** A text box is half typed: what was typed waits for `left` (shell/typing.ts, decision 94). */
+  typing?: () => boolean;
 }
 
 interface Waiting {
@@ -34,7 +36,7 @@ export interface WheelKeeper {
   /** The Core's newest. */
   follow(entry: WheelEntry): void;
   connected(on: boolean): void;
-  /** `key`: the next change with the same key takes its place. `typing`: waits for the keys to stop. */
+  /** `key`: the next change with the same key takes its place. `typing`: waits for the keys to stop and the box to be left. */
   change(change: WheelChange, options?: { key?: string; typing?: boolean }): void;
   /** Why the last save was refused, or null. */
   problem(): string | null;
@@ -46,6 +48,8 @@ export interface WheelKeeper {
   undo(): void;
   /** Throws away everything the Core doesn't have yet. */
   discard(): void;
+  /** The box being typed in was left: what was typed goes now. */
+  left(): void;
   stop(): void;
 }
 
@@ -57,6 +61,8 @@ export function createWheelKeeper(first: WheelEntry, deps: WheelKeeperDeps): Whe
   /** The Core started again, and may count its revisions from the beginning. */
   let anew = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Something typed waits for its box to be left. */
+  let typed = false;
   let sending: Promise<true | string> | null = null;
   let drawn: Wheel | null = null;
 
@@ -114,6 +120,7 @@ export function createWheelKeeper(first: WheelEntry, deps: WheelKeeperDeps): Whe
   const send = (): Promise<true | string> => {
     clearTimeout(timer);
     timer = undefined;
+    typed = false;
     sending ??= run()
       .then((result) => {
         problem = result === true || result === NO_ANSWER ? null : result;
@@ -130,7 +137,8 @@ export function createWheelKeeper(first: WheelEntry, deps: WheelKeeperDeps): Whe
     clearTimeout(timer);
     timer = undefined;
     if (!online) return;
-    if (typing) timer = setTimeout(() => void send(), deps.typingMs ?? TYPING_MS);
+    typed = typing;
+    if (typing) timer = setTimeout(() => void (deps.typing?.() || send()), deps.typingMs ?? TYPING_MS);
     else void send();
   };
 
@@ -177,6 +185,9 @@ export function createWheelKeeper(first: WheelEntry, deps: WheelKeeperDeps): Whe
       waiting = [];
       problem = null;
       draw();
+    },
+    left() {
+      if (typed && online) void send();
     },
     stop: () => clearTimeout(timer),
   };

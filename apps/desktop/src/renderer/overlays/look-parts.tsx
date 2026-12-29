@@ -1,11 +1,12 @@
 /**
- * S-O77 on a widget's page: "How it looks" under its settings, and the live preview while its theme has HTML for it. That
- * preview is drawn by the overlay's page with people made up, so it takes the place of the page's own, which may show what
- * happened on stream. With the built-in HTML the page keeps its own.
+ * S-O77 in a widget's settings: the button to how it looks in its theme, with whose HTML it has, and the preview that "Look
+ * closer" shows while its theme has HTML for it. That preview is drawn by the overlay's page with people made up, so it takes
+ * the place of the kind's own, which may show what happened on stream.
  */
 import type { ReactElement, ReactNode } from "react";
+import type { LookType } from "@showsteward/protocol";
 import { Button, Chip, Icon } from "@showsteward/ui";
-import { HowItLooks } from "./how-it-looks.js";
+import { useEditTheme } from "./edit-theme.js";
 import { LOOK_KIND_SCREENS } from "./look-kind-screens.js";
 import { LookStage } from "./look-preview.js";
 import { hasNoTarget } from "./looks-format.js";
@@ -13,77 +14,69 @@ import { widgetHeading } from "./overlays-format.js";
 import { htmlDrawn, widgetHtmlWords, type WidgetHtml } from "./widget-html.js";
 import type { LookWidget, useLookTest } from "./widget-looks.js";
 
-type Test = ReturnType<typeof useLookTest>;
-
-export interface LookParts {
-  /** Under the settings. */
-  readonly card: ReactNode;
-  /** In place of the page's own preview; null with the built-in HTML. */
-  readonly preview: ReactNode;
-}
-
 /** The chip beside the theme's name on a preview that is drawn with the theme's own HTML. */
 export const OwnHtmlChip = (): ReactElement => <Chip>Its own HTML</Chip>;
 
-export function WidgetLooksCard({ widget, html, test, disabled }: { widget: LookWidget; html: WidgetHtml; test: Test; disabled: boolean }): ReactElement {
+/** "Edit its look in Marquee": the theme's Look, on this kind of widget (or on this one, when it has HTML of its own). */
+export function EditLook({ html, disabled }: { html: WidgetHtml; disabled: boolean }): ReactElement {
+  const [edit, dialog] = useEditTheme();
   return (
-    <HowItLooks theme={html.theme} at={html.place} text={widgetHtmlWords(html, widget.type)} disabled={disabled}>
-      {html.look && test.item && hasNoTarget(widget.type, test.item.props) && (
+    <>
+      <Button
+        label={`Edit its look in ${html.theme.name}`}
+        asWritten
+        icon="palette"
+        size="sm"
+        variant="primary"
+        disabled={disabled}
+        onClick={() => edit(html.theme, html.place)}
+      />
+      {dialog}
+    </>
+  );
+}
+
+/** Whose HTML it has. `props`: what the widget is drawn with now, or null until that is known. */
+export function LookWords({ type, html, props }: { type: LookType; html: WidgetHtml; props: Readonly<Record<string, unknown>> | null }): ReactElement {
+  return (
+    <>
+      <p className="small muted">
+        <b>How it looks</b> {widgetHtmlWords(html, type)}
+      </p>
+      {html.look && props && hasNoTarget(type, props) && (
         <p className="small wl-note" role="note">
           <Icon name="info" size="sm" /> This goal has no target, so there is nothing to fill: the built-in one shows on stream until it has one.
         </p>
       )}
-    </HowItLooks>
+    </>
   );
 }
 
-export function lookParts({
+/** A widget drawn by the overlay's own page, with the one test it has. */
+export function LookPreview({
   layout,
   widget,
   html,
   test,
   themeName,
-  note,
-  disabled,
+  more,
 }: {
   layout: string;
   widget: LookWidget;
   html: WidgetHtml;
-  test: Test;
+  test: ReturnType<typeof useLookTest>;
   themeName: string;
-  /** Under the preview: which layout these settings are for. */
-  note: ReactNode;
-  disabled: boolean;
-}): LookParts {
-  return {
-    card: <WidgetLooksCard {...{ widget, html, test, disabled }} />,
-    preview: htmlDrawn(html) === "built-in" ? null : <OwnHtmlPreview {...{ layout, widget, html, test, themeName, note }} />,
-  };
-}
-
-function OwnHtmlPreview({
-  layout,
-  widget,
-  html,
-  test,
-  themeName,
-  note,
-}: {
-  layout: string;
-  widget: LookWidget;
-  html: WidgetHtml;
-  test: Test;
-  themeName: string;
-  note: ReactNode;
+  /** Under it. */
+  more?: ReactNode;
 }): ReactElement {
   return (
     <div className="col ovs-live">
       <div className="row">
-        <h2 className="ovs-cap">Live preview</h2>
+        <h3 className="ovs-cap">Live preview</h3>
         <Chip tone="accent">
           <>{themeName}</>
         </Chip>
-        <OwnHtmlChip />
+        {htmlDrawn(html) !== "built-in" && <OwnHtmlChip />}
         <span className="spacer" />
         {test.button && test.press && <Button label={test.button.label} icon={test.button.icon} size="sm" onClick={test.press} />}
       </div>
@@ -99,7 +92,7 @@ function OwnHtmlPreview({
       <p className="small muted" role="status">
         {test.item?.sample ? LOOK_KIND_SCREENS[widget.type]?.note : "This is how it looks in your theme. Where it sits on stream is set in the layout."}
       </p>
-      {note}
+      {more}
     </div>
   );
 }

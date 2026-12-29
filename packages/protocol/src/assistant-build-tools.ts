@@ -162,7 +162,10 @@ export const BUILD_TOOL_INPUTS = {
   get_overlay_theme: z.object({ theme: tagged(themeRef, "A theme's id from list_overlay_layouts. Left out: the one in use.").optional() }),
   create_overlay_theme: z.object({
     name: tagged(ownThemeNameSchema, 'The new theme\'s name, such as "Creeper Cosy".'),
-    from: tagged(themeRef, 'The theme to copy, by id, its HTML with it; or "scratch" for plain dark cards. Left out: the one in use.').optional(),
+    from: tagged(
+      themeRef,
+      'The theme to copy, by id, its HTML, its animations and what its alerts play with it; or "scratch" for plain dark cards. Left out: the one in use.',
+    ).optional(),
     parts: themeParts.optional(),
     extras: themeExtras.optional(),
     picture: themePicture.optional(),
@@ -333,14 +336,14 @@ export const OVERLAY_TOOLS: readonly BuildToolInfo[] = [
     title: "Set the overlay theme",
     readOnly: false,
     description:
-      "Uses another theme for everything ShowSteward draws on the overlay (alerts on a built-in themed set move to the new theme's set), or changes a built-in theme's accent colour or font.",
+      "Uses another theme for everything ShowSteward draws on the overlay, its alerts' animations too, or changes a built-in theme's accent colour or font.",
   },
   {
     name: "get_overlay_theme",
     group: "look",
     title: "Read an overlay theme",
     readOnly: true,
-    description: `Reads a theme: how each part looks (alerts, chat, now playing, widgets, name tags), the settings only that theme has (extras), its picture and font, and which widgets have HTML of its own. ${TYPED}`,
+    description: `Reads a theme: how each part looks (alerts, chat, now playing, widgets, name tags), the settings only that theme has (extras), its picture and font, and which widgets have HTML of its own. changesNothing names the settings that its HTML makes no use of, so setting them changes nothing. What its alerts play is in list_theme_alerts. ${TYPED}`,
   },
   {
     name: "create_overlay_theme",
@@ -356,7 +359,7 @@ export const OVERLAY_TOOLS: readonly BuildToolInfo[] = [
     title: "Change an overlay theme",
     readOnly: false,
     description:
-      "Changes how a theme of the streamer's own looks: its name, any part's style, its extras, its picture or font. What you leave out stays. If it is the theme in use, viewers see it at once. A theme that comes with ShowSteward can't be changed: copy it with create_overlay_theme. Its widgets' HTML is suggested with suggest_widget_look.",
+      "Changes how a theme of the streamer's own looks: its name, any part's style, its extras, its picture or font. What you leave out stays, and a setting that get_overlay_theme has under changesNothing does nothing. What its alerts play is changed with use_animation_for. If it is the theme in use, viewers see it at once. A theme that comes with ShowSteward can't be changed: copy it with create_overlay_theme. Its widgets' HTML is suggested with suggest_widget_look.",
   },
   {
     name: "add_assets",

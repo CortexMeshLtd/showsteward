@@ -191,7 +191,7 @@ export const BUILTIN_DEFAULTS: Readonly<Record<BuiltinCommandId, Stored>> = {
     who: "everyone",
     roles: [],
     askBy: "everyone",
-    reply: "{user}, you were first here on {firstseen}. That's {streams} streams so far.",
+    reply: "{user}, you've been here since {firstseen}. That's {streams} streams so far.",
     askReply: "",
     waitSeconds: 120,
     alsoMarker: false,
@@ -291,10 +291,22 @@ export function parseBuiltinCommandsSettings(data: unknown): BuiltinCommandsSett
   return { commands: Object.fromEntries(BUILTIN_COMMAND_IDS.map((id) => [id, readStored(id, commands[id])])) as BuiltinCommandsSettings["commands"] };
 }
 
+/** What !firstseen said until version 2: with a day only known as "before", it came out as "first here on before 11 Jan 2026". */
+const FIRST_SEEN_REPLY_V1 = "{user}, you were first here on {firstseen}. That's {streams} streams so far.";
+
+/** Version 1 to 2: !firstseen's starting reply reads right for a "before" day too. Any other reply is the streamer's own, and stays. */
+function newFirstSeenReply(data: unknown): unknown {
+  if (!isObj(data) || !isObj(data.commands)) return data;
+  const { firstseen } = data.commands;
+  if (!isObj(firstseen) || firstseen.reply !== FIRST_SEEN_REPLY_V1) return data;
+  return { ...data, commands: { ...data.commands, firstseen: { ...firstseen, reply: BUILTIN_DEFAULTS.firstseen.reply } } };
+}
+
 /** The `builtin-commands` settings area. */
 export const builtinCommandsArea = defineArea<BuiltinCommandsSettings>({
   name: "builtin-commands",
-  version: 1,
+  version: 2,
+  migrations: [{ from: 1, migrate: newFirstSeenReply }],
   defaults: parseBuiltinCommandsSettings({}),
   parse: parseBuiltinCommandsSettings,
   forExport: ({ commands }) => ({
@@ -540,7 +552,7 @@ export function createBuiltinCommands(deps: BuiltinCommandsDeps): BuiltinCommand
       const facts = deps.viewerFacts?.(person.id) ?? null;
       const vars = {
         watchtime: watchTimeWords(facts?.watchMinutes ?? 0),
-        // Somebody with no record yet was first here today.
+        // Somebody with no record yet has been here since today.
         firstseen: firstSeenWords(facts?.firstSeen ?? now(), facts?.before ?? false),
         streams: (facts?.streams ?? 0).toLocaleString("en-GB"),
         messages: (facts?.messages ?? 0).toLocaleString("en-GB"),

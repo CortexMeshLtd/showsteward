@@ -11,8 +11,8 @@
  *   in it (commands, the reminder, the Ko-fi announcement, whether alerts played a sound). Tokens,
  *   keys and secrets are never read. Its 20 command videos are copied out of V1's program (inside its
  *   app.asar, or V1's own folder when it was run from there) into the media library, each as an
- *   animation of the streamer's own. Its alerts become an alert set and an overlay theme of the
- *   streamer's own called "Intermission", with ShowSteward's own animations and sounds. Where V1's
+ *   animation of the streamer's own, in the Base folder. Its alerts become an overlay theme of the
+ *   streamer's own called "Intermission", with copies of ShowSteward's own animations in its folder, picked for them. Where V1's
  *   pages sat in OBS (W-27, S-49) is read through the OBS connection: only browser sources showing
  *   V1's pages on this PC are looked at, and only those are hidden, when the streamer asks.
  *
@@ -22,8 +22,8 @@
  */
 import { z } from "zod";
 import { alertTypeSchema } from "./alerts.js";
-import { ALERT_SETS } from "./animation-catalogue.js";
-import { ANIMATION_SET_LIMITS } from "./animation-sets.js";
+import { OWN_THEME_LIMITS } from "./overlay-own-themes.js";
+import { OVERLAY_THEME_IDS } from "./overlay-player.js";
 
 export const IMPORT_SOURCES = ["firebot", "v1"] as const;
 export const importSourceSchema = z.enum(IMPORT_SOURCES);
@@ -77,9 +77,11 @@ export type SettingsImportDetect = z.output<typeof settingsImportDetectSchema>;
 
 /** W-20: where quotes come from. */
 export const QUOTE_SOURCES = ["firebot", "csv", "none"] as const;
-export type QuoteSource = (typeof QUOTE_SOURCES)[number];
 
-/** `settingsImport.read`: reads everything chosen. Nothing changes in ShowSteward until `settingsImport.apply`. */
+/**
+ * `settingsImport.read`: reads everything chosen. Nothing changes in ShowSteward until `settingsImport.apply`.
+ * `glance`: only to say what there is, while the streamer still chooses. It can't be brought in, and leaves what was read before alone.
+ */
 export const settingsImportReadSchema = z.discriminatedUnion("source", [
   z.object({
     source: z.literal("firebot"),
@@ -92,6 +94,7 @@ export const settingsImportReadSchema = z.discriminatedUnion("source", [
     points: z.boolean(),
     /** W-20 "Your viewer roles" (decision record 63): the roles made in Firebot, from the Setup file. Missing: brought. */
     roles: z.boolean().optional(),
+    glance: z.boolean().optional(),
   }),
   z.object({
     source: z.literal("v1"),
@@ -104,6 +107,7 @@ export const settingsImportReadSchema = z.discriminatedUnion("source", [
      * the reminder and Ko-fi message, and where V1's pages sat in OBS (read at W-27).
      */
     parts: z.object({ commands: z.boolean(), alerts: z.boolean(), messages: z.boolean(), places: z.boolean() }),
+    glance: z.boolean().optional(),
   }),
 ]);
 
@@ -117,7 +121,6 @@ export type SettingsImportRead = z.output<typeof settingsImportReadSchema>;
 
 /** The parts of W-20 and W-21 a problem (X-17) belongs to. */
 export const IMPORT_PARTS = ["setup", "quotes", "points", "v1"] as const;
-export type ImportPart = (typeof IMPORT_PARTS)[number];
 
 /**
  * X-17's problems: "firebot-closed" (quotes or viewer points need Firebot open), "not-setup" (a
@@ -126,7 +129,6 @@ export type ImportPart = (typeof IMPORT_PARTS)[number];
  * "unreadable" (the file couldn't be opened at all).
  */
 export const IMPORT_PROBLEMS = ["firebot-closed", "not-setup", "damaged", "newer", "v1-missing", "nothing", "unreadable"] as const;
-export type ImportProblemCode = (typeof IMPORT_PROBLEMS)[number];
 
 export const importProblemSchema = z.object({
   part: z.enum(IMPORT_PARTS),
@@ -213,18 +215,15 @@ export type ImportAlert = z.output<typeof importAlertSchema>;
 
 const count = z.number().int().nonnegative();
 
-/** The built-in alert sets the Intermission set can be copied from (W-24 "Copied from"). */
-export const V1_SET_SOURCES = ALERT_SETS.map((s) => s.id) as [string, ...string[]];
-export const v1SetSourceSchema = z.enum(V1_SET_SOURCES);
+/** The built-in themes the Intermission theme can be made from (W-24 "Copied from"). */
+export const v1ThemeSourceSchema = z.enum(OVERLAY_THEME_IDS);
 
 /** What V1 brings besides commands, timed messages and alerts (W-22's cards), before anything is made. */
 export const v1PreviewSchema = z.object({
   /** V1's videos found, and where. Without them the commands come switched off, with no animation. */
   program: v1ProgramSchema,
-  /** The alert set of the streamer's own to make: its name (free among their sets) and the built-in set it is copied from. */
-  set: z.object({ name: z.string().max(ANIMATION_SET_LIMITS.maxNameLength), from: v1SetSourceSchema }).nullable(),
-  /** The theme of the streamer's own to make, using that set. */
-  theme: z.object({ name: z.string().max(60) }).nullable(),
+  /** The theme of the streamer's own to make for the alerts: its name (free among their themes) and the built-in theme it and its animations are copied from. */
+  theme: z.object({ name: z.string().max(OWN_THEME_LIMITS.name), from: v1ThemeSourceSchema }).nullable(),
   /** The places are read at W-27. */
   places: z.boolean(),
   /** W-22's line under the commands: who could use them, and V1's waits. */
@@ -232,7 +231,6 @@ export const v1PreviewSchema = z.object({
   /** V1's waits, in seconds: between any two commands, and for each viewer. */
   waits: z.object({ any: z.number().int().min(0).max(3600), each: z.number().int().min(0).max(3600) }),
 });
-export type V1Preview = z.output<typeof v1PreviewSchema>;
 
 // ---- Intermission V1's places in OBS (decision record 59; W-27, S-49) ----
 
@@ -303,16 +301,13 @@ export const settingsImportPlaceSchema = z.object({
   read: z.string().max(64),
   scenes: z.array(z.string().max(64)).max(200),
 });
-export type SettingsImportPlace = z.output<typeof settingsImportPlaceSchema>;
 
 /** V1's sources in one scene, by the names the streamer gave them in OBS (W-25 "V1's sources in OBS"). */
 export const v1SceneSourcesSchema = z.object({ scene: sceneName, names: z.array(z.string().max(300)).max(40) });
 
 /** What came from V1 besides commands and timed messages: W-25, S-30, S-25. */
 export const v1RecordSchema = z.object({
-  /** The alert set made; null when alerts were left out (or it has gone since). */
-  set: z.object({ id: z.string().max(40), name: z.string().max(80), from: z.string().max(40) }).nullable(),
-  /** The theme made, and whether it is the one in use. */
+  /** The theme made, and whether it is the one in use; null when alerts were left out (or it has gone since). */
   theme: z.object({ id: z.string().max(80), name: z.string().max(80), inUse: z.boolean() }).nullable(),
   /** The look before (S-30: "You use Marquee now"). */
   themeBefore: z.string().max(80),
@@ -373,11 +368,11 @@ export const settingsImportApplySchema = z.object({
   alerts: z.array(z.object({ key: z.string().max(80), enabled: z.boolean() })).max(60),
   /** From the setup wizard or from the Studio (S-30: a backup is taken first). */
   from: z.enum(["wizard", "studio"]),
-  /** From V1 (W-24, W-27): the set's name and the set it is copied from, and the places, or null for "Do this later". */
+  /** From V1 (W-24, W-27): the theme's name and the built-in theme it is copied from, and the places, or null for "Do this later". */
   v1: z
     .object({
-      setName: z.string().trim().min(1, "Give the set a name.").max(ANIMATION_SET_LIMITS.maxNameLength),
-      setFrom: v1SetSourceSchema,
+      themeName: z.string().trim().min(1, "Give the theme a name.").max(OWN_THEME_LIMITS.name),
+      themeFrom: v1ThemeSourceSchema,
       places: settingsImportPlaceSchema.nullable(),
     })
     .optional(),
@@ -414,7 +409,6 @@ export const settingsImportHideV1Schema = z.object({
   problem: z.string().max(600).nullable(),
   last: importRecordViewSchema,
 });
-export type SettingsImportHideV1 = z.output<typeof settingsImportHideV1Schema>;
 
 /** `settingsImport.place`'s answer: the record with the places made, and why some could not be. */
 export const settingsImportPlacedSchema = z.object({
@@ -459,7 +453,6 @@ export const settingsImportUndoSchema = z.object({
   /** "Took out 34 commands, 6 timed messages and 3 counters. Your alerts are as they were before." */
   message: z.string().max(400),
 });
-export type SettingsImportUndo = z.output<typeof settingsImportUndoSchema>;
 
 /** "Save the list": every item with what happens to it and why, as plain text, from a read (session) or the last import. */
 export const settingsImportListParamsSchema = z.object({ session: z.string().max(64).optional() });

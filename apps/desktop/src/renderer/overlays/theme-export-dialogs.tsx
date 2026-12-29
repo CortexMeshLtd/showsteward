@@ -1,6 +1,6 @@
 /**
  * Exporting a theme (decision 73): S-O43 asks whether it goes as a web page or a file, and S-O44 says
- * where it went, or why it didn't. The Overlay themes page (themes-view.tsx) opens them and does the
+ * where it went, or why it didn't. theme-actions.tsx opens them and does the
  * work, so an export carries on if its dialog is closed.
  */
 import { useEffect, useId, useRef, useState, type ReactElement } from "react";
@@ -11,7 +11,7 @@ import { leavingLine, notInIt, onesLeftOut, pageTooBig, sayKind, saysWords } fro
 import { LookMini, type ThemeLooksShown } from "../widget-looks/look-rows.js";
 import { ExportedDialog } from "./exported-dialog.js";
 import { takeSavedToasts } from "./own-themes-data.js";
-import { exportCardLines, inItWords, KIND_WORDS, smallerPictureWords } from "./theme-share-format.js";
+import { animationsWords, exportCardLines, inItWords, KIND_WORDS, smallerPictureWords } from "./theme-share-format.js";
 import { DialogBody, PagePictureBox, PickCards, type PagePicture } from "./theme-share-parts.js";
 
 // ---------------------------------------------------------------- S-O43 Export
@@ -169,7 +169,7 @@ export function ExportThemeDialog({
           <Banner
             tone="info"
             title={`Only the card goes in ${sayKind(kind)}`}
-            text="Your alerts' words, sounds, amounts and animations stay yours. Someone who adds this theme keeps their own."
+            text="Your alerts' words, amounts and sounds stay yours. Someone who adds this theme keeps their own."
           />
         )}
         <div role="status" className="lks-news">
@@ -195,6 +195,12 @@ export function ExportThemeDialog({
               )}
             </span>
           </div>
+          {(check.animations ?? []).length > 0 && (
+            <div>
+              <Icon name="film" size="sm" />
+              <span>{animationsWords(check.animations!)}</span>
+            </div>
+          )}
           {ones && (
             <div>
               <Icon name="info" size="sm" />
@@ -256,7 +262,7 @@ export function ThemeExportedDialog({
   /** Once is enough: again would only make another copy with a number on it. */
   const [fileToo, setFileToo] = useState(false);
   const { saved } = exported.result;
-  // UX-138: the dialog says it is saved, so the theme editor's "Saved" toast goes.
+  // UX-138: the dialog says it is saved, so the theme's own "Saved" toast goes.
   useEffect(() => {
     if (!saved) return;
     for (const toast of takeSavedToasts()) toaster.dismiss(toast);
@@ -266,7 +272,7 @@ export function ThemeExportedDialog({
   };
   const again = { name, exported, kind: exported.kind, onClose, onTryAgain, onSaveElsewhere, onShow };
   if (exported.kind !== "page")
-    return <ExportedDialog {...again} below={<p className="small">Anyone with ShowSteward can add it with &quot;Import a theme…&quot;.</p>} />;
+    return <ExportedDialog {...again} below={<p className="small">Anyone with ShowSteward can add it on Themes: New theme, then Open a file.</p>} />;
   return (
     <ExportedDialog
       {...again}

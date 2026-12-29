@@ -152,7 +152,6 @@ export type ReadAloudSettingsPatch = z.output<typeof readAloudSettingsPatchSchem
 // ---- A Read aloud step (S-13, S-10, S-17) ----
 
 export const READ_MODES = ["message", "words"] as const;
-export type ReadMode = (typeof READ_MODES)[number];
 
 /**
  * One Read aloud step, the same in commands, rules and alerts. These are also the rule action's
@@ -177,7 +176,6 @@ export type ReadAloudStep = z.output<typeof readAloudStepSchema>;
 
 /** S-10 "Only for at least N bits": an alert's reading only when the event's number is at least `min`. */
 export const readAloudMinAmountSchema = z.object({ field: z.enum(AMOUNT_FIELDS), min: z.number().min(0).max(1_000_000_000) });
-export type ReadAloudMinAmount = z.output<typeof readAloudMinAmountSchema>;
 
 /** The rule action's params. Missing fields take the defaults: usual voice, speed 1, volume 1, their message. */
 export const readAloudParamsSchema = readAloudStepSchema.extend({
@@ -323,7 +321,6 @@ export const readAloudSayResultSchema = z.discriminatedUnion("ok", [
   }),
   z.object({ ok: z.literal(false), reason: z.string().max(600) }),
 ]);
-export type ReadAloudSayResult = z.output<typeof readAloudSayResultSchema>;
 
 // ---- Making your own voice (S-32) ----
 

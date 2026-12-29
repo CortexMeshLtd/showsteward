@@ -310,11 +310,11 @@ describe("chat pictures: the fetcher", () => {
       logger: silentLogger,
     });
     const asks = Array.from({ length: 10 }, (_, i) => pictures.get({ kind: "emote", id: String(i), animated: false, theme: "dark" }));
-    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setImmediate(r));
     expect(started).toBe(6);
     while (waiting.length > 0) {
       waiting.shift()!();
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => setImmediate(r));
     }
     expect(started).toBe(10);
     expect((await Promise.all(asks)).every((a) => a.picture !== null)).toBe(true);

@@ -1,10 +1,10 @@
 /**
- * Animation Studio in the real Studio window, end to end: the built app starts hidden, with its own
- * Core and data folder, and the test drives the Studio page through every Animation Studio route
- * over the development-only test control (src/test-control.ts). On each route it collects console
+ * Animations and the media library in the real Studio window, end to end: the built app starts hidden, with its own
+ * Core and data folder, and the test drives the Studio page through each of their routes over the
+ * development-only test control (src/test-control.ts). On each route it collects console
  * errors, CSP violations and media that failed to load, and captures the page as a PNG. It also
  * checks the app scheme serves the media library (a built-in sound fetched and decoded, played and
- * sought; a built-in font loaded as a FontFace), the Local Font Access permission, and that files
+ * sought; a built-in font loaded as a FontFace), and that files
  * chosen in the file dialog are added while a path the window was never given is refused.
  *
  * The app is started as a double-click on a shared animation starts it (the file as its argument):
@@ -15,19 +15,17 @@
  * without the tray helper. Set SHOWSTEWARD_E2E_SHOTS to a folder to keep the screenshots; without
  * it they go to a temporary folder that is removed afterwards.
  */
-import { spawn, type ChildProcess } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { stopTestTree, testRunArgs } from "./core-launch/run-mark.test.js";
+import { alive, Control, controlPath, ended, gone } from "./test-control-client.test.js";
 import { faultFailure, readFaultFile } from "./window/fault-file.js";
 
 const appDir = fileURLToPath(new URL("..", import.meta.url));
@@ -39,103 +37,6 @@ const cleanup: (() => unknown)[] = [];
 afterEach(async () => {
   for (const step of cleanup.splice(0).reverse()) await step();
 });
-
-const alive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-const exited = (child: ChildProcess): Promise<unknown> => (child.exitCode !== null ? Promise.resolve() : new Promise((resolve) => child.once("exit", resolve)));
-
-interface ConsoleEvent {
-  event: "console";
-  window: string;
-  level: string;
-  message: string;
-  source: string;
-}
-
-/** The test's end of src/test-control.ts: a local socket the app connects to. */
-class Control {
-  private socket: Socket | null = null;
-  private next = 1;
-  private readonly pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
-  readonly console: ConsoleEvent[] = [];
-  readonly connected: Promise<void>;
-  readonly server: Server;
-
-  constructor(readonly path: string) {
-    let connected!: () => void;
-    this.connected = new Promise((resolve) => (connected = resolve));
-    this.server = createServer((socket) => {
-      this.socket = socket;
-      createInterface({ input: socket }).on("line", (line) => {
-        const msg = JSON.parse(line) as { event?: string; id?: number; ok?: boolean; value?: unknown; error?: string };
-        if (msg.event === "ready") return connected();
-        if (msg.event === "console") return void this.console.push(msg as ConsoleEvent);
-        const waiting = this.pending.get(msg.id!);
-        this.pending.delete(msg.id!);
-        if (msg.ok) waiting?.resolve(msg.value);
-        else waiting?.reject(new Error(msg.error));
-      });
-    });
-  }
-
-  listen(): Promise<void> {
-    return new Promise((resolve) => this.server.listen(this.path, resolve));
-  }
-
-  send<T>(command: Record<string, unknown>, timeoutMs = 20_000): Promise<T> {
-    const socket = this.socket;
-    if (!socket) return Promise.reject(new Error("the app has not connected"));
-    return new Promise<T>((resolve, reject) => {
-      const id = this.next++;
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        reject(new Error(`no answer to ${JSON.stringify(command).slice(0, 120)}`));
-      }, timeoutMs);
-      this.pending.set(id, {
-        resolve: (v) => (clearTimeout(timer), resolve(v as T)),
-        reject: (e) => (clearTimeout(timer), reject(e)),
-      });
-      socket.write(`${JSON.stringify({ id, ...command })}\n`);
-    });
-  }
-
-  /** Runs script in the Studio page and gives back its (JSON) value. */
-  eval<T>(js: string): Promise<T> {
-    return this.send<T>({ op: "eval", window: "studio", js });
-  }
-
-  /** Waits until script in the Studio page gives something truthy, and gives that back. */
-  async waitFor<T>(js: string, what: string, timeoutMs = 15_000): Promise<T> {
-    const end = Date.now() + timeoutMs;
-    let last: unknown;
-    for (;;) {
-      try {
-        const value = await this.eval<T>(js);
-        if (value) return value;
-      } catch (err) {
-        last = err;
-      }
-      if (Date.now() > end) throw new Error(`timed out waiting for ${what}${last instanceof Error ? `: ${last.message}` : ""}`);
-      await sleep(150);
-    }
-  }
-
-  async capture(file: string): Promise<void> {
-    await writeFile(file, Buffer.from(await this.send<string>({ op: "capture", window: "studio" }), "base64"));
-  }
-
-  close(): void {
-    this.socket?.destroy();
-    this.server.close();
-  }
-}
 
 /** A small valid PNG (one colour), for the importer. */
 function png(width: number, height: number): Buffer {
@@ -241,14 +142,28 @@ const BROKEN_MEDIA = `JSON.stringify([
   ...[...document.fonts].filter((f) => f.status === "error").map((f) => "font " + f.family),
 ])`;
 
+/**
+ * What of the page is still on its way: pictures, type, players and entrances. With how much there is on it, which has to be
+ * the same twice running, as a list or a preview may still be being filled in.
+ */
+const ON_ITS_WAY = `JSON.stringify({
+  coming: [
+    ...[...document.images].filter((i) => i.src && !i.complete && i.loading !== "lazy").map((i) => "image " + i.src),
+    ...[...document.querySelectorAll("audio, video")].filter((m) => m.networkState === 2 && m.readyState === 0 && !m.error).map((m) => "media " + m.currentSrc),
+    ...(document.fonts.status === "loading" ? ["fonts"] : []),
+    ...(document.readyState === "complete" ? [] : ["the page"]),
+  ],
+  there: [document.querySelectorAll("*").length, performance.getEntriesByType("resource").length],
+})`;
+
 const js = (value: unknown): string => JSON.stringify(value);
 const clickButton = (text: string): string =>
   `(() => { const b = [...document.querySelectorAll("button, [role=tab], a")].find((e) => e.textContent.trim().startsWith(${js(text)}) && !e.disabled); b?.click(); return !!b; })()`;
 const bodyHas = (text: string): string => `document.body.innerText.includes(${js(text)})`;
 
-describe("Animation Studio in the real Studio window", () => {
+describe("the animations in the real Studio window", () => {
   it(
-    "opens every Animation Studio screen with no errors, blocked loads or missing media",
+    "opens every one of their pages with no errors, blocked loads or missing media",
     async () => {
       expect(existsSync(join(appDir, "dist", "main.js")), "run pnpm build first").toBe(true);
       expect(existsSync(join(appDir, "dist", "renderer", "studio.js")), "run pnpm build first").toBe(true);
@@ -270,7 +185,7 @@ describe("Animation Studio in the real Studio window", () => {
       await sharedAnimation(shared, "E2E thanks");
       await sharedAnimation(sharedAgain, "E2E thanks again");
 
-      const control = new Control(process.platform === "win32" ? `\\\\.\\pipe\\showsteward-e2e-${randomUUID()}` : join(dataRoot, "control.sock"));
+      const control = new Control(controlPath(dataRoot));
       await control.listen();
       cleanup.push(() => control.close());
 
@@ -298,7 +213,6 @@ describe("Animation Studio in the real Studio window", () => {
       // Started with a shared animation: the Studio opens on Import with it (and no Dashboard).
       const ui = spawn(electronPath, [appDir, shared, ...testRunArgs()], { env, stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
       ui.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
-      const uiExit = exited(ui);
       const cap = setTimeout(() => ui.exitCode === null && stopTestTree(ui.pid), TIME_CAP_MS);
       cleanup.push(() => clearTimeout(cap));
       // Last: the window process and the Core (its pid is in core.json), whatever happened above.
@@ -310,16 +224,17 @@ describe("Animation Studio in the real Studio window", () => {
           () => null,
         );
         if (hint && alive(hint.pid)) stopTestTree(hint.pid);
-        await sleep(500);
+        // Their files can be deleted once they have gone.
+        await gone(ui.pid!, "the app");
+        if (hint) await gone(hint.pid, "the Core");
       });
 
       await Promise.race([
-        control.connected,
-        uiExit.then(() => Promise.reject(new Error(`the app exited: ${stderr}`))),
-        sleep(60_000).then(() => Promise.reject(new Error(`the app never connected: ${stderr}`))),
+        vi.waitFor(() => expect(control.ready, `the app has connected: ${stderr}`).toBe(true), { timeout: 60_000, interval: 50 }),
+        new Promise((_, failed) => ui.once("exit", () => failed(new Error(`the app exited: ${stderr}`)))),
       ]);
       const opened = (file: string): string =>
-        `location.hash === "#animations/import" && ${bodyHas(file)} && ${bodyHas("Safe to add")} && ${bodyHas("What will be added")}`;
+        `location.hash === "#overlay-themes/animations/import" && ${bodyHas(file)} && ${bodyHas("Safe to add")} && ${bodyHas("What will be added")}`;
       await control.waitFor(
         `document.readyState === "complete" && ${opened("e2e shared.showsteward-anim")}`,
         "the Import screen with the file the app was started with",
@@ -333,7 +248,18 @@ describe("Animation Studio in the real Studio window", () => {
       let consoleFrom = 0;
       /** After a screen: its console errors and warnings, CSP violations and broken media; then its picture. */
       const check = async (name: string): Promise<void> => {
-        await sleep(800); // let players, thumbnails and fonts start
+        // Its players, thumbnails and fonts have come.
+        let was = "";
+        await vi.waitFor(
+          async () => {
+            const now = await control.eval<string>(ON_ITS_WAY);
+            const same = now === was;
+            was = now;
+            expect((JSON.parse(now) as { coming: string[] }).coming, `${name}: still on its way`).toEqual([]);
+            expect(same, `${name}: still being filled in`).toBe(true);
+          },
+          { timeout: 15_000, interval: 100 },
+        );
         const route = await control.eval<string>("location.hash");
         for (const e of control.console.slice(consoleFrom)) {
           if (e.level === "error" || e.level === "warning") problems.push(`${name} (${route}): console ${e.level}: ${e.message} at ${e.source}`);
@@ -374,31 +300,28 @@ describe("Animation Studio in the real Studio window", () => {
       });
       try { const f = new FontFace("E2eFace", "url(assets/" + ${js(font.id)} + ")"); await f.load(); out.font = f.status; } catch (e) { out.font = "failed: " + e; }
       out.missing = String(await fetch("showsteward://app/assets/not-there.png").then((r) => r.status, (e) => "failed: " + e));
-      try { out.localFonts = (await window.queryLocalFonts()).length > 0 ? "listed" : "none listed"; } catch (e) { out.localFonts = "failed: " + e; }
       return out;
     })()`);
-      expect(media).toEqual({ decoded: "200 has length", played: "sought", font: "loaded", missing: "404", localFonts: "listed" });
+      expect(media).toEqual({ decoded: "200 has length", played: "sought", font: "loaded", missing: "404" });
       // The page's console is heard (a probe); anything those checks logged (the 404 above) is expected and not counted.
       await control.eval(`console.error("e2e console probe"); true`);
       await control.waitFor("true", "the console messages to arrive");
       expect(control.console.some((e) => e.level === "error" && e.message === "e2e console probe")).toBe(true);
       consoleFrom = control.console.length;
 
-      // ---- S-A14 with the file the app was opened with; "Cancel" goes back to the library. ----
+      // ---- S-A14 with the file the app was opened with; then the folders (S-O85) and Base (S-O86), at their old address. ----
       await check("import-opened");
-      expect(await control.eval(clickButton("Cancel"))).toBe(true);
-      await control.waitFor(`location.hash === "#animations" && ${bodyHas("Duplicate and edit")}`, "the library");
+      await go("#animations", "Base animations", "folders");
+      await go("#overlay-themes/animations/base", "Make a copy to edit", "folder");
 
-      // ---- S-A01 library, S-A02 templates, S-A03 assets and its Fonts tab, S-A04 add files. ----
-      await check("library");
-      await go("#animations/new", "Start from", "templates");
-      await go("#animations/assets", "Add files", "assets");
+      // ---- S-A03 the media library and its Fonts, S-A04 add files. ----
+      await go("#overlay-themes/files", "Add files", "files");
       expect(await control.eval(clickButton("Fonts")), "the Fonts tab").toBe(true);
       await control.waitFor(`document.querySelectorAll(".md-font-sample.is-loaded").length >= 2`, "font samples in their own faces");
-      await check("assets-fonts");
+      await check("files-fonts");
 
       // Files chosen in the file dialog are granted to this window and added; a path never given is refused.
-      await go("#animations/assets/add", "Choose files", "assets-add");
+      await go("#overlay-themes/files/add", "Choose files", "files-add");
       // (The code comes through the context bridge too: preload.cts failure().)
       const refused = await control.eval<string>(
         `window.showsteward.request("assets.importStart", { path: ${js(picture)} }).then(() => "added", (e) => e.code)`,
@@ -411,55 +334,33 @@ describe("Animation Studio in the real Studio window", () => {
         "the chosen files to be added",
         60_000,
       );
-      await check("assets-add-done");
+      await check("files-add-done");
 
-      // ---- A built-in animation, duplicated, in the editor (S-A05) and each of its screens. ----
-      await go("#animations", "Duplicate and edit", "library-again");
-      expect(await control.eval(clickButton("Duplicate and edit"))).toBe(true);
-      const editorHash = await control.waitFor<string>(
-        `/^#animations\\/(?!new$|assets|export|import)[^/]+$/.test(location.hash) && location.hash`,
+      // ---- One that comes with ShowSteward, copied, in its HTML editor (S-O87) and each of its tabs. ----
+      await go("#overlay-themes/animations/base", "Make a copy to edit", "folder-again");
+      expect(await control.eval(clickButton("Make a copy to edit"))).toBe(true);
+      const editor = await control.waitFor<string>(
+        `/^#overlay-themes\\/animations\\/base\\/[^/]+$/.test(location.hash) && location.hash`,
         "the copy in the editor",
       );
-      const id = editorHash.split("/")[1]!;
-      await control.waitFor(bodyHas("Open timeline"), "the Simple view");
-      await check("editor-simple");
-      const screens: [string, string][] = [
-        ["timeline", "Layers"],
-        ["timeline-detail", "Add marker"],
-        ["effects", "Particles"],
-        ["sound", "Pick a sound"],
-        ["text", "Sample values"],
-        ["use", "Use this animation for"],
-        ["preview", "Send to OBS as a test"],
-      ];
-      for (const [screen, marker] of screens) {
-        await go(`#animations/${id}/${screen}`, marker, `editor-${screen}`);
-        if (screen === "sound") {
-          // Choosing a built-in sound draws its waveform from the file, read over the app scheme.
-          expect(
-            await control.eval(
-              `(() => { const row = [...document.querySelectorAll("button, [role=option], .item")].find((e) => e.textContent.trim().startsWith("Soft chime") && !e.querySelector("button")); row?.click(); return !!row; })()`,
-            ),
-          ).toBe(true);
-          await control.waitFor(`(document.querySelector(".snd-bigwave-bars path")?.getAttribute("d") ?? "").length > 100`, "the waveform");
-          await check("editor-sound-chosen");
-        }
+      await control.waitFor(bodyHas("Put in where the cursor is"), "the editor");
+      await check("editor-html");
+      for (const [tab, marker] of [
+        ["CSS", "Put in where the cursor is"],
+        ["Settings", "Stays until you hide it"],
+        ["Checks", "With a long name and a large amount"],
+      ] as const) {
+        expect(await control.eval(clickButton(tab)), tab).toBe(true);
+        await control.waitFor(bodyHas(marker), `the ${tab} tab`);
+        await check(`editor-${tab.toLowerCase()}`);
       }
-      // Done goes back where the editor was opened from: the library, on Mine where the copy is.
-      await control.eval(`location.hash = ${js(`#animations/${id}`)}; true`);
-      await control.waitFor(bodyHas("Open timeline"), "the Simple view again");
-      expect(await control.eval(clickButton("Done"))).toBe(true);
-      await control.waitFor(
-        `location.hash === "#animations" && document.querySelector("[role=tab][aria-selected=true]")?.textContent.startsWith("Mine")`,
-        "the library on Mine after Done",
-      );
-      await go(`#animations/export/${id}`, "Export to share", "export");
+      await go(`${editor}/versions`, "Earlier versions", "versions");
+      await go(`${editor}/export`, "Export to share", "export");
 
       // ---- A second double-click while the app runs: the second start hands its file over and exits. ----
       const second = spawn(electronPath, [appDir, sharedAgain, ...testRunArgs()], { env, stdio: "ignore", windowsHide: true });
       cleanup.push(() => second.exitCode === null && stopTestTree(second.pid));
-      await Promise.race([exited(second), sleep(20_000)]);
-      expect(second.exitCode, "the second start leaves it to the running one").toBe(0);
+      await ended(second, 0, () => "the second start leaves it to the running one");
       await control.waitFor(opened("e2e second.showsteward-anim"), "the Import screen with the second file", 30_000);
       await check("import-second");
 
@@ -469,20 +370,21 @@ describe("Animation Studio in the real Studio window", () => {
 
       // ---- The windows close; the window process exits; the Core quits on request. ----
       await control.send({ op: "close" }, 5_000);
-      await Promise.race([uiExit, sleep(10_000)]);
-      if (ui.exitCode === null) stopTestTree(ui.pid); // a Core started straight from it can hold it open (launch-core.ts)
       expect(faultFailure(readFaultFile(join(dataRoot, "window-faults.jsonl")).faults)?.message).toBeUndefined();
       const hint = JSON.parse(await readFile(join(dataRoot, "core.json"), "utf8")) as { pid: number };
       const { connectCore } = await import("./core-launch/connect.js");
       const { ipcEndpoint, ipcKeyFile } = await import("@showsteward/core/ipc-client");
-      const client = await connectCore(ipcEndpoint({ dataRoot }), ipcKeyFile(dataRoot), 5_000);
-      if (client) {
-        await client.request("app.quit", {}).catch(() => null);
-        client.close();
-      }
-      const end = Date.now() + 10_000;
-      while (alive(hint.pid) && Date.now() < end) await sleep(100);
-      expect(alive(hint.pid), "the Core has stopped").toBe(false);
+      const client = (await connectCore(ipcEndpoint({ dataRoot }), ipcKeyFile(dataRoot), 5_000))!;
+      expect(client, "the Core still answers").not.toBeNull();
+      await vi.waitFor(async () => expect((await client.request("app.getStatus", {})).windowsOpen).toEqual({ dashboard: false, studio: false }), {
+        timeout: 10_000,
+        interval: 50,
+      });
+      await client.request("app.quit", {});
+      client.close();
+      await gone(hint.pid, "the Core");
+      // The Core was started straight from it and could hold it open till now (launch-core.ts).
+      await ended(ui, 0, () => `the window process has ended: ${stderr}`);
       if (keepShots) console.log(`Studio screenshots: ${shots}`);
     },
     TIME_CAP_MS + 20_000,

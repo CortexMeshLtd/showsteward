@@ -5,8 +5,8 @@
  * Decision record 63 adds !watchtime, !firstseen and !messages (S-29-lookups) as a second group, "About themselves", after them,
  * and "Or anyone with" under each one's own Who can (the streamer's roles, as S-13-roles draws them).
  *
- * Every field saves by itself: switches and choices at once; replies and waits when they lose focus,
- * on Enter or a moment after typing stops. The Core checks each change and its words show under the
+ * Every field saves by itself: switches and choices at once; replies and waits when they lose focus
+ * or on Enter. The Core checks each change and its words show under the
  * field. The "In chat" panel shows what chat would see with the settings as they are.
  */
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
@@ -750,11 +750,6 @@ export function BuiltinEditor({ id }: { id: BuiltinCommandId }): ReactElement {
         start={<span className="small muted">Built-in commands can't be deleted. Switch one off to stop it.</span>}
         status={saveState === "saving" ? "Saving…" : saveState === "failed" ? "Not saved" : saveState === "saved" ? "Saved a moment ago" : "Saved"}
         tone={saveState === "failed" ? "bad" : saveState === "saved" ? "saved" : "quiet"}
-        primary={
-          <a className="btn primary" href="#commands">
-            Done
-          </a>
-        }
       />
     </section>
   );

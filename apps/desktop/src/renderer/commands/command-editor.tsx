@@ -3,10 +3,13 @@
  * decision record 4 at the owner's word). A command is edited as its own list of steps, the rule
  * editor's own (rules/rule-steps StepList, hosted with rules/steps-host), so it can grow without
  * leaving this screen and is never read-only. Its heading holds the name viewers type and its other
- * names; one "When it runs" card holds who can use it, the cooldowns, the price (decision record 60),
- * Mods skip and Only while live, with any other triggers and checks as chips; the preview shows the
- * animation and every chat line the steps send, in order, with the waits. Changes save by themselves
- * ("Saved a moment ago"); the Core checks every command and its words show next to what they are about.
+ * names; what it does comes first; under it, "When it runs" holds who can use it, the cooldowns, the price
+ * (decision record 60), Mods skip and Only while live, with any other triggers and checks as chips. That card
+ * is folded to one line that says what is set (command-when-format, decision 99), and opens by itself when
+ * something in it is wrong. The preview shows the animation and every chat line the steps send, in order,
+ * with the waits. A new command waits for Save;
+ * from then on its changes save as they are made, typed ones as their box is left (decision 94). The
+ * Core checks every command and its words show next to what they are about.
  *
  * The Core keeps the price round the steps, its check last, and whatever else the rule editor gave the
  * command (packages/core/src/commands/compile.ts), so nothing done in either editor is lost in the other.
@@ -37,6 +40,7 @@ import {
   failureText,
   fillReply,
   minutesText,
+  sharedCooldownWords,
   PERMISSION_CHOICES,
   placeholderChips,
   readNumber,
@@ -60,14 +64,17 @@ import { readAloudStepOf } from "../rules/read-aloud-words.js";
 import { useStepsHost } from "../rules/steps-host.js";
 import { useLeaveGuard } from "../shell/leave-guard.js";
 import { useFormSaver } from "../shell/form-saver.js";
+import { typingIn } from "../shell/typing.js";
 import { ChangedElsewhere, clashReason } from "../shell/newer-version.js";
 import { COMMAND_SAMPLE } from "../read-aloud/read-aloud-format.js";
 import { ReadAloudPreview } from "../read-aloud/read-aloud-preview.js";
 import { studioCrumbs } from "../studio/studio-routes.js";
 import { CommandPriceSection, priceFormOf, priceOut, priceProblem, type PriceForm } from "./command-price.js";
 import { OwnRolesPicker, pickedRoleNames, useOwnRoles } from "./own-roles.js";
-import { groupDefaults } from "./command-groups-format.js";
+import { deleteGroupQuestion, groupDefaults } from "./command-groups-format.js";
+import { refusedInWhen, whenItRunsWords } from "./command-when-format.js";
 import { GroupDialog } from "./group-dialog.js";
+import { SharedCooldownDialog } from "./shared-cooldown.js";
 import { MakeItASound } from "../sounds/sounds-links.js";
 
 export interface CommandEditorProps {
@@ -77,7 +84,7 @@ export interface CommandEditorProps {
   /** The animations to pick from (the Alerts screens' catalogue); null if the Core did not send it. */
   catalogue: () => AlertsCatalogue | null;
   reload: () => Promise<void>;
-  /** Fetches the lists and the animation catalogue again (a copy made for "Edit in Animation Studio"). */
+  /** Fetches the lists and the animation catalogue again (a copy made to edit). */
   refresh: () => Promise<void>;
   /** A new command has been saved for the first time and has this id. */
   onSaved: (id: string) => void;
@@ -236,6 +243,7 @@ export function CommandEditor({ command: openedAs, data, catalogue, reload, refr
     name: `cmd-name-${uid}`,
     aliasLabel: `cmd-alias-label-${uid}`,
     when: `cmd-when-${uid}`,
+    whenBody: `cmd-when-body-${uid}`,
     steps: `cmd-steps-${uid}`,
     who: `cmd-who-${uid}`,
     cooldown: `cmd-cd-${uid}`,
@@ -259,17 +267,29 @@ export function CommandEditor({ command: openedAs, data, catalogue, reload, refr
   const { name, aliases, permission, roles, cooldown, userCooldown, modsSkip, liveOnly, enabled, price } = form;
   const { steps, extraTriggers, extraChecks, checksMode, group, groupWho, groupWait } = form;
   const [groupDialog, setGroupDialog] = useState(false);
+  /** Group settings, open on the group it is in. */
+  const [groupSettings, setGroupSettings] = useState<CommandGroupMessage | null>(null);
+  /** Delete the group was pressed in Group settings: asked once that dialog has closed. */
+  const deleteGroupAfter = useRef<CommandGroupMessage | null>(null);
+  const [cooldownDialog, setCooldownDialog] = useState(false);
   const points = useTopic("points.state");
   const ownRoles = useOwnRoles();
   const roleName = (id: string): string | undefined => ownRoles.find((r) => r.id === id)?.name;
   const [aliasOpen, setAliasOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  /** "When it runs" opened from its line. */
+  const [whenOpen, setWhenOpen] = useState(false);
+  /** The Core refused something in it that isn't one of its boxes. */
+  const [whenRefused, setWhenRefused] = useState(false);
+  /** The boxes of its other triggers and checks that can't be read. */
+  const whenBoxes = useRef(new Set<string>());
+  const [whenUnreadable, setWhenUnreadable] = useState(false);
   const [previewFolded, setPreviewFolded] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<CommandField, string>>>({});
   /** The Core's words about one step, shown on it. */
   const [stepNote, setStepNote] = useState<{ key: string; text: string } | null>(null);
   const [, setTick] = useState(0);
-  const [doneBusy, setDoneBusy] = useState(false);
+  const [saveBusy, setSaveBusy] = useState(false);
   const [testBusy, setTestBusy] = useState(false);
   const [playCount, setPlayCount] = useState(0);
   const [stageStatus, setStageStatus] = useState<PreviewStatus>("loading");
@@ -306,6 +326,8 @@ export function CommandEditor({ command: openedAs, data, catalogue, reload, refr
     same: sameCommandForm,
     // Only a command whose chat command was taken away in the rule editor is changed there instead.
     readOnly: (c) => c?.editable === false,
+    held: (): string | null => (saver.version ? null : "A new command waits for Save."),
+    typing: () => typingIn(root.current),
     dirty: (): boolean => host.unreadable !== null || (saver.version ? saver.edited() : touched()),
     read: async (): Promise<ChatCommandMessage | null> => {
       const current = saver.version?.id;
@@ -318,22 +340,23 @@ export function CommandEditor({ command: openedAs, data, catalogue, reload, refr
         saver.renew({ ...before, problems: newer.problems });
     },
     send: (from, ask) => {
-      if (!from && !startedEnough() && !ask) return { why: "", state: "idle" };
       if (host.unreadable) return { why: host.unreadable };
       const v = (sent.current = values.current);
       setErrors({});
       setStepNote(null);
+      setWhenRefused(false);
       const all = readNumber(v.cooldown, "a number of seconds");
       const each = readNumber(v.userCooldown, "a number of minutes");
       if (!all.ok || !each.ok) {
         setErrors({ ...(all.ok ? {} : { cooldown: all.error }), ...(each.ok ? {} : { userCooldown: each.error }) });
-        if (ask) (all.ok ? userCooldownBox : cooldownBox).current?.focus();
+        // After the drawing: its part may be folded until then.
+        if (ask) focusLater(() => (all.ok ? userCooldownBox : cooldownBox).current);
         return { why: !all.ok ? all.error : !each.ok ? each.error : "", shown: true };
       }
       const priceWrong = priceProblem(v.price);
       if (priceWrong) {
         setErrors({ price: priceWrong });
-        if (ask) priceBox.current?.focus();
+        if (ask) focusLater(() => priceBox.current);
         return { why: priceWrong, shown: true };
       }
       return bridge.request("commands.save", {
@@ -349,12 +372,13 @@ export function CommandEditor({ command: openedAs, data, catalogue, reload, refr
       const at = step ? sendableSteps(sent.current.steps).at[Number(step[1]) - 1] : undefined;
       if (at !== undefined) setStepNote({ key: pathKey(["steps", at]), text: why });
       else if (key && key !== "reply") setErrors({ [key]: why });
+      else setWhenRefused(refusedInWhen(why));
       if (!key || key === "reply") {
         if (ask) problemEl.current?.focus();
         return { why, shown: at !== undefined };
       }
       const box = { name: nameBox, aliases: addAlias, permission: null, cooldown: cooldownBox, userCooldown: userCooldownBox, price: priceBox }[key];
-      if (ask) box?.current?.focus();
+      if (ask) focusLater(() => box?.current);
       return { why, shown: true };
     },
     saved: (saved, { first }) => {
@@ -437,7 +461,17 @@ export function CommandEditor({ command: openedAs, data, catalogue, reload, refr
     lookFor: (key) => stepProblems.get(key) ?? null,
   });
   const stepsApi: EditorApi = { ...host.api, refreshAnimations: refresh };
-  const moreApi: EditorApi = { ...host.api, draft: moreDraft, change: changeMore };
+  const moreApi: EditorApi = {
+    ...host.api,
+    draft: moreDraft,
+    change: changeMore,
+    setUnreadable: (box, text) => {
+      if (text === null) whenBoxes.current.delete(box);
+      else whenBoxes.current.add(box);
+      setWhenUnreadable(whenBoxes.current.size > 0);
+      host.api.setUnreadable(box, text);
+    },
+  };
 
   // ---------- Preview: the chat lines, and the animation as the overlay would get it ----------
   const list = (data()?.commands ?? [])
@@ -505,8 +539,7 @@ export function CommandEditor({ command: openedAs, data, catalogue, reload, refr
     if (saver.version?.editable !== false) saver.changed(now);
   }
 
-  /** A new command is first saved once it has a name and something to do, so half-typed ones do not pile up. */
-  const startedEnough = (): boolean => stripBang(values.current.name) !== "" && meaningful(values.current.steps);
+  /** A new command nobody has begun is nothing to lose. */
   const touched = (): boolean => stripBang(values.current.name) !== "" || values.current.aliases.length > 0 || meaningful(values.current.steps);
 
   /** The command as the Core takes it (without the id and name). */
@@ -535,24 +568,32 @@ export function CommandEditor({ command: openedAs, data, catalogue, reload, refr
     })(),
   });
 
-  /** Saves because the streamer asked (Done, Duplicate, Test). When it can't, what is wrong is gone to. */
+  /** Saves because the streamer asked (Save, Duplicate, Test, leaving). When it can't, what is wrong is gone to. */
   async function save(): Promise<boolean> {
     // A box that can't be read never reached the form, so it is no change yet.
     if (host.unreadable) saver.touch();
-    const ok = await saver.save(true);
+    const ok = await saver.save(true, true);
     if (!ok && saver.problem) problemEl.current?.focus();
     return ok;
+  }
+  /** Save, on a new command: from here on it is an ordinary one, and stays open. */
+  async function saveNew(): Promise<void> {
+    setSaveBusy(true);
+    const ok = await save();
+    setSaveBusy(false);
+    // The button has gone.
+    if (ok) titleEl.current?.focus({ preventScroll: true });
   }
   /** Saves the form over the newer version. */
   async function keepMine(): Promise<void> {
     if (!(await saver.keepMine()) && saver.problem) problemEl.current?.focus();
   }
 
-  // Leaving saves what is waiting, and asks only when that can't be done (lessons 1 to 5).
+  // Leaving saves what is waiting, and asks only when that can't be done (lessons 1 to 5), or when the command is new.
   useLeaveGuard({
     name: () => (saver.version ? `!${saver.version.name}` : "this command"),
     dirty: saver.dirty,
-    quiet: true,
+    quiet: saver.version !== null,
     save: async () => (await save()) || saver.why,
   });
 
@@ -580,16 +621,7 @@ export function CommandEditor({ command: openedAs, data, catalogue, reload, refr
     const current = saver.version?.id;
     if (ok && current) await openRuleEditor(bridge.windows, ruleRoute(current, null));
   }
-  const notYet = id === null ? "Give the command a name and something to do first." : undefined;
-
-  async function finish(): Promise<void> {
-    if (!saver.version && !touched()) return navigate("#commands");
-    setDoneBusy(true);
-    await save();
-    setDoneBusy(false);
-    // Saved or not, it goes: when it could not be saved the leave guard asks, with why, as from anywhere else (lesson 2).
-    navigate("#commands");
-  }
+  const notYet = id === null ? "Save the command first." : undefined;
 
   async function remove(): Promise<void> {
     const current = saver.version?.id;
@@ -668,17 +700,19 @@ export function CommandEditor({ command: openedAs, data, catalogue, reload, refr
     ? "Changed in the rule editor"
     : saveState === "saving"
       ? "Saving…"
-      : saveState === "pending"
-        ? id
-          ? "Saving…"
-          : "Not saved yet"
-        : saveState === "failed"
-          ? "Not saved: see the note in red above"
-          : saveState === "saved" && saver.savedAt !== null
-            ? savedText(saver.savedAt, Date.now())
-            : id
-              ? "All changes saved"
-              : "Not saved yet";
+      : saveState === "held"
+        ? "Not saved: press Save to keep it"
+        : saveState === "pending"
+          ? typingIn(root.current)
+            ? "Saves when you leave the box"
+            : "Saving…"
+          : saveState === "failed"
+            ? "Not saved: see the note in red above"
+            : saveState === "saved" && saver.savedAt !== null
+              ? savedText(saver.savedAt, Date.now())
+              : id
+                ? "All changes saved"
+                : "Not saved yet";
 
   // A change made while in a box is committed (saved at once) on leaving it, like the native change event.
   const focusValues = useRef(new WeakMap<Element, string>());
@@ -901,6 +935,21 @@ export function CommandEditor({ command: openedAs, data, catalogue, reload, refr
     put({ groupWait: on });
     changed(true);
   }
+  async function deleteGroup(g: CommandGroupMessage): Promise<void> {
+    const count = (data()?.commands ?? []).filter((c) => c.group === g.id).length;
+    const yes = await confirm({ ...deleteGroupQuestion(g, count), confirmLabel: "Delete the group", cancelLabel: "Keep it", tone: "danger", icon: "trash" });
+    if (!yes) return;
+    // What is waiting goes first, so the group's going is the only change left to follow.
+    await saver.settle();
+    try {
+      await bridge.request("commands.removeGroup", { id: g.id });
+      toaster.show({ kind: "done", title: `${g.name} deleted` });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: `Could not delete ${g.name}`, text: failureText(err, "delete") });
+    }
+    await reload();
+    checkNewer(true);
+  }
   async function groupOn(g: CommandGroupMessage): Promise<void> {
     try {
       await bridge.request("commands.setGroupEnabled", { id: g.id, enabled: true });
@@ -935,11 +984,7 @@ export function CommandEditor({ command: openedAs, data, catalogue, reload, refr
           ))}
         <option value={NEW_GROUP}>New group…</option>
       </select>
-      {inGroup && (
-        <a className="small cmd-shared-link" href="#commands">
-          Group settings
-        </a>
-      )}
+      {inGroup && <Button label="Group settings" variant="ghost" size="sm" onClick={() => setGroupSettings(inGroup)} />}
     </div>
   );
   const groupBox = (on: boolean, words: string, set: (on: boolean) => void): ReactElement => (
@@ -951,190 +996,244 @@ export function CommandEditor({ command: openedAs, data, catalogue, reload, refr
     </label>
   );
 
-  // "When it runs" (UX-016): who, cooldowns and the price in three columns, then the other triggers and checks.
+  // Open whatever was pressed while something in it is wrong: a note in red is never behind the fold.
+  const whenWrong = Boolean(errors.permission || errors.cooldown || errors.userCooldown || errors.price) || whenRefused || whenUnreadable;
+  const whenShown = whenOpen || whenWrong;
+  // It stays open once that is put right, so the box just typed in doesn't go.
+  useEffect(() => {
+    if (whenWrong) setWhenOpen(true);
+  }, [whenWrong]);
+  // Its group being off stops it, so that is shown too; it can be folded away again, and its line still says so.
+  const groupOff = inGroup?.enabled === false;
+  useEffect(() => {
+    if (groupOff) setWhenOpen(true);
+  }, [groupOff]);
+  const whenWords = whenItRunsWords(
+    {
+      name: stripBang(name),
+      permission,
+      roleNames: pickedRoleNames(roles, ownRoles),
+      cooldown,
+      userCooldown,
+      modsSkip,
+      liveOnly,
+      price: { ...price, currency: pointsName ?? "Coins" },
+      pointsOff: points?.on === false,
+      group: inGroup && {
+        name: inGroup.name,
+        enabled: inGroup.enabled,
+        who: groupWho ? { permission: inGroup.permission, roleNames: pickedRoleNames(inGroup.roles, ownRoles) } : null,
+        wait: groupWait ? inGroup : null,
+      },
+      triggers: extraTriggers,
+      checks: extraChecks,
+      checksMode,
+      shared: shared && shared.sharedCooldownSeconds + shared.sharedUserCooldownSeconds > 0 ? sharedCooldownWords(shared) : null,
+      ...(pointsName === undefined ? {} : { pointsName }),
+    },
+    { ...host.api.labels, roleName },
+  );
+
+  // "When it runs" (UX-016): one line until it is opened, then who, cooldowns and the price, and the other triggers and checks.
   const when = (
     <section className="card cmd-when" aria-labelledby={ids.when}>
-      <h2 id={ids.when} className="sr-only">
-        When it runs
+      <h2 className="cmd-when-head">
+        <button
+          type="button"
+          className="cmd-when-fold"
+          aria-expanded={whenShown}
+          aria-controls={ids.whenBody}
+          title={whenWrong ? "Something in here needs putting right first" : undefined}
+          onClick={() => {
+            if (!whenWrong) setWhenOpen(!whenOpen);
+          }}
+        >
+          <span id={ids.when}>When it runs</span>
+          <span className="cmd-when-words">{whenWords}</span>
+          <Icon name={whenShown ? "up" : "down"} size="sm" />
+        </button>
       </h2>
-      {inGroup && !inGroup.enabled && (
-        <Banner
-          tone="warn"
-          title={`Its group ${inGroup.name} is off`}
-          asWritten
-          text="So this command doesn't run, even while its own switch is on."
-          actions={<Button label="Switch the group on" size="sm" onClick={() => void groupOn(inGroup)} />}
-        />
-      )}
-      <fieldset className="cmd-when-grid" disabled={!editable}>
-        {groupRow}
-        <div className="cmd-when-cell">
-          <span className="cmd-when-label" id={ids.who}>
-            Who can use it
-          </span>
-          {inGroup && groupWords && groupBox(groupWho, groupWords.whoWords, followGroupWho)}
-          {!followWho && (
-            <>
-              <Segmented
-                label="Who can use it"
-                className="cmd-who"
-                value={whoIndexOf(permission)}
-                onChange={(index) => {
-                  const value = PERMISSION_CHOICES[index]?.value;
-                  if (!value) return;
-                  put({ permission: value });
-                  changed(true);
-                }}
-                options={PERMISSION_CHOICES.map((c) => ({ label: c.label }))}
-              />
-              <p className="small muted" hidden={permission !== "broadcaster"}>
-                Right now only you can use it. Choose who else can.
-              </p>
-              {/* S-13-roles: roles widen the button, and are kept, unused, while Everyone is chosen. */}
-              {permission === "everyone" ? (
-                <div className="own-roles">
-                  <span className="own-roles-label own-roles-note small">Everyone can use it, so roles add nothing.</span>
-                </div>
-              ) : (
-                <OwnRolesPicker
-                  picked={roles}
-                  what="Who can use it"
-                  disabled={!editable}
-                  onChange={(next) => {
-                    put({ roles: next });
+      <div id={ids.whenBody} className="cmd-when-body" hidden={!whenShown}>
+        {inGroup && !inGroup.enabled && (
+          <Banner
+            tone="warn"
+            title={`Its group ${inGroup.name} is off`}
+            asWritten
+            text="So this command doesn't run, even while its own switch is on."
+            actions={<Button label="Switch the group on" size="sm" onClick={() => void groupOn(inGroup)} />}
+          />
+        )}
+        <fieldset className="cmd-when-grid" disabled={!editable}>
+          {groupRow}
+          <div className="cmd-when-cell">
+            <span className="cmd-when-label" id={ids.who}>
+              Who can use it
+            </span>
+            {inGroup && groupWords && groupBox(groupWho, groupWords.whoWords, followGroupWho)}
+            {!followWho && (
+              <>
+                <Segmented
+                  label="Who can use it"
+                  className="cmd-who"
+                  value={whoIndexOf(permission)}
+                  onChange={(index) => {
+                    const value = PERMISSION_CHOICES[index]?.value;
+                    if (!value) return;
+                    put({ permission: value });
                     changed(true);
                   }}
+                  options={PERMISSION_CHOICES.map((c) => ({ label: c.label }))}
                 />
-              )}
-            </>
-          )}
-          <ErrorLine id={errorId("permission")} text={errors.permission} />
-        </div>
-        <div className="cmd-when-cell">
-          <span className="cmd-when-label">Cooldown</span>
-          {inGroup && groupWords && groupBox(groupWait, groupWords.cooldownWords, followGroupWait)}
-          <div className="row wrap cmd-when-line" hidden={followWait}>
-            {numberBox(cooldownBox, ids.cooldown, ids.cooldownUnit, "cooldown", "numeric", cooldown, (text) => put({ cooldown: text }))}
-            <label className="muted small" id={ids.cooldownUnit} htmlFor={ids.cooldown}>
-              s for everyone
-            </label>
-            {numberBox(userCooldownBox, ids.userCooldown, ids.userCooldownUnit, "userCooldown", "decimal", userCooldown, (text) => put({ userCooldown: text }))}
-            <label className="muted small" id={ids.userCooldownUnit} htmlFor={ids.userCooldown}>
-              min each
-            </label>
+                <p className="small muted" hidden={permission !== "broadcaster"}>
+                  Right now only you can use it. Choose who else can.
+                </p>
+                {/* S-13-roles: roles widen the button, and are kept, unused, while Everyone is chosen. */}
+                {permission === "everyone" ? (
+                  <div className="own-roles">
+                    <span className="own-roles-label own-roles-note small">Everyone can use it, so roles add nothing.</span>
+                  </div>
+                ) : (
+                  <OwnRolesPicker
+                    picked={roles}
+                    what="Who can use it"
+                    disabled={!editable}
+                    onChange={(next) => {
+                      put({ roles: next });
+                      changed(true);
+                    }}
+                  />
+                )}
+              </>
+            )}
+            <ErrorLine id={errorId("permission")} text={errors.permission} />
           </div>
-          <ErrorLine id={errorId("cooldown")} text={errors.cooldown} />
-          <ErrorLine id={errorId("userCooldown")} text={errors.userCooldown} />
-        </div>
-        <div className="cmd-when-cell">
-          <CommandPriceSection
-            form={price}
-            name={stripBang(name)}
-            points={points}
-            editable={editable}
-            error={errors.price}
-            errorId={errorId("price")}
-            amountBox={priceBox}
-            onChange={(next, now) => {
-              put({ price: next });
-              changed(now);
-            }}
-          />
-        </div>
-        <label
-          className="row cmd-when-line cmd-when-toggle"
-          title="You and your mods can always use every command; with this on they don't wait for the cooldown either."
-        >
-          <Switch
-            on={modsSkip}
-            onChange={(on) => {
-              put({ modsSkip: on });
-              changed(true);
-            }}
-          />
-          <span>Mods skip the cooldown</span>
-        </label>
-        <label className="row cmd-when-line cmd-when-toggle" title="Off stream, the command is ignored.">
-          <Switch
-            on={liveOnly}
-            onChange={(on) => {
-              put({ liveOnly: on });
-              changed(true);
-            }}
-          />
-          <span>Only while I'm live</span>
-        </label>
-        <div className="row cmd-when-line">
-          {shared && shared.sharedCooldownSeconds + shared.sharedUserCooldownSeconds > 0 && (
-            <a className="small cmd-shared-link" href="#commands">
-              {`Shared cooldown for every command: ${[
-                shared.sharedCooldownSeconds ? `${shared.sharedCooldownSeconds} s` : "",
-                shared.sharedUserCooldownSeconds ? `${minutesText(shared.sharedUserCooldownSeconds)} min each` : "",
-              ]
-                .filter(Boolean)
-                .join(", ")}`}
-            </a>
-          )}
-        </div>
-      </fieldset>
-      <div className="cmd-when-more">
-        <div className="row wrap cmd-when-row">
-          <span className="small muted cmd-when-label">Also starts when</span>
-          {extraTriggers.map((t, i) =>
-            chip(triggerTitle(t, host.api.labels), () => changeMore((d) => ({ ...d, triggers: d.triggers.filter((_, j) => j !== i) })), `t${i}`),
-          )}
-          {!moreOpen && (
-            <Button
-              label="Add a trigger"
-              icon="plus"
-              variant="ghost"
-              size="sm"
-              disabled={!editable}
-              onClick={() => {
-                setMoreOpen(true);
-                host.api.setOpenMenu("trigger");
+          <div className="cmd-when-cell">
+            <span className="cmd-when-label">Cooldown</span>
+            {inGroup && groupWords && groupBox(groupWait, groupWords.cooldownWords, followGroupWait)}
+            <div className="row wrap cmd-when-line" hidden={followWait}>
+              {numberBox(cooldownBox, ids.cooldown, ids.cooldownUnit, "cooldown", "numeric", cooldown, (text) => put({ cooldown: text }))}
+              <label className="muted small" id={ids.cooldownUnit} htmlFor={ids.cooldown}>
+                s for everyone
+              </label>
+              {numberBox(userCooldownBox, ids.userCooldown, ids.userCooldownUnit, "userCooldown", "decimal", userCooldown, (text) =>
+                put({ userCooldown: text }),
+              )}
+              <label className="muted small" id={ids.userCooldownUnit} htmlFor={ids.userCooldown}>
+                min each
+              </label>
+            </div>
+            <ErrorLine id={errorId("cooldown")} text={errors.cooldown} />
+            <ErrorLine id={errorId("userCooldown")} text={errors.userCooldown} />
+          </div>
+          <div className="cmd-when-cell">
+            <CommandPriceSection
+              form={price}
+              name={stripBang(name)}
+              points={points}
+              editable={editable}
+              error={errors.price}
+              errorId={errorId("price")}
+              amountBox={priceBox}
+              onChange={(next, now) => {
+                put({ price: next });
+                changed(now);
               }}
             />
-          )}
-        </div>
-        <div className="row wrap cmd-when-row">
-          <span className="small muted cmd-when-label">Only if</span>
-          {extraChecks.length > 1 && <span className="small dim">{checksMode === "all" ? "all of these" : "any one of these"}</span>}
-          {extraChecks.map((c, i) =>
-            chip(conditionTitle(c, pointsName, roleName), () => changeMore((d) => ({ ...d, checks: d.checks.filter((_, j) => j !== i) })), `c${i}`),
-          )}
-          {!moreOpen && (
-            <Button
-              label="Add a check"
-              icon="plus"
-              variant="ghost"
-              size="sm"
-              disabled={!editable}
-              onClick={() => {
-                setMoreOpen(true);
-                host.api.setOpenMenu("check");
+          </div>
+          <label
+            className="row cmd-when-line cmd-when-toggle"
+            title="You and your mods can always use every command; with this on they don't wait for the cooldown either."
+          >
+            <Switch
+              on={modsSkip}
+              onChange={(on) => {
+                put({ modsSkip: on });
+                changed(true);
               }}
             />
-          )}
-          {(extraTriggers.length > 0 || extraChecks.length > 0 || moreOpen) && (
-            <button
-              className="linklike small cmd-more-toggle"
-              type="button"
-              aria-expanded={moreOpen}
-              aria-controls={ids.more}
-              onClick={() => setMoreOpen(!moreOpen)}
-            >
-              {moreOpen ? "Hide their settings" : "Show their settings"}
-            </button>
-          )}
-        </div>
-        <div id={ids.more} className="cmd-more-cols" hidden={!moreOpen}>
-          {moreOpen && (
-            <EditorContext.Provider value={moreApi}>
-              <TriggersColumn />
-              <ChecksColumn />
-            </EditorContext.Provider>
-          )}
+            <span>Mods skip the cooldown</span>
+          </label>
+          <label className="row cmd-when-line cmd-when-toggle" title="Off stream, the command is ignored.">
+            <Switch
+              on={liveOnly}
+              onChange={(on) => {
+                put({ liveOnly: on });
+                changed(true);
+              }}
+            />
+            <span>Only while I'm live</span>
+          </label>
+          <div className="row cmd-when-line">
+            {shared && shared.sharedCooldownSeconds + shared.sharedUserCooldownSeconds > 0 && (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="clock"
+                label={`Cooldown for every command: ${sharedCooldownWords(shared)}`}
+                onClick={() => setCooldownDialog(true)}
+              />
+            )}
+          </div>
+        </fieldset>
+        <div className="cmd-when-more">
+          <div className="row wrap cmd-when-row">
+            <span className="small muted cmd-when-label">Also starts when</span>
+            {extraTriggers.map((t, i) =>
+              chip(triggerTitle(t, host.api.labels), () => changeMore((d) => ({ ...d, triggers: d.triggers.filter((_, j) => j !== i) })), `t${i}`),
+            )}
+            {!moreOpen && (
+              <Button
+                label="Add a trigger"
+                icon="plus"
+                variant="ghost"
+                size="sm"
+                disabled={!editable}
+                onClick={() => {
+                  setMoreOpen(true);
+                  host.api.setOpenMenu("trigger");
+                }}
+              />
+            )}
+          </div>
+          <div className="row wrap cmd-when-row">
+            <span className="small muted cmd-when-label">Only if</span>
+            {extraChecks.length > 1 && <span className="small dim">{checksMode === "all" ? "all of these" : "any one of these"}</span>}
+            {extraChecks.map((c, i) =>
+              chip(conditionTitle(c, pointsName, roleName), () => changeMore((d) => ({ ...d, checks: d.checks.filter((_, j) => j !== i) })), `c${i}`),
+            )}
+            {!moreOpen && (
+              <Button
+                label="Add a check"
+                icon="plus"
+                variant="ghost"
+                size="sm"
+                disabled={!editable}
+                onClick={() => {
+                  setMoreOpen(true);
+                  host.api.setOpenMenu("check");
+                }}
+              />
+            )}
+            {(extraTriggers.length > 0 || extraChecks.length > 0 || moreOpen) && (
+              <button
+                className="linklike small cmd-more-toggle"
+                type="button"
+                aria-expanded={moreOpen}
+                aria-controls={ids.more}
+                onClick={() => setMoreOpen(!moreOpen)}
+              >
+                {moreOpen ? "Hide their settings" : "Show their settings"}
+              </button>
+            )}
+          </div>
+          <div id={ids.more} className="cmd-more-cols" hidden={!moreOpen}>
+            {moreOpen && (
+              <EditorContext.Provider value={moreApi}>
+                <TriggersColumn />
+                <ChecksColumn />
+              </EditorContext.Provider>
+            )}
+          </div>
         </div>
       </div>
     </section>
@@ -1284,13 +1383,13 @@ export function CommandEditor({ command: openedAs, data, catalogue, reload, refr
   );
 
   return (
-    <section ref={root} className="cmd-editor cmd-editor-steps" aria-labelledby={ids.title}>
+    <section ref={root} className="cmd-editor cmd-editor-steps" aria-labelledby={ids.title} onBlur={() => saver.soon()}>
       <div className="cmd-ed-body">
         {head}
         <div className="cmd-ed-grid">
+          {stepsSection}
           {when}
           {aside}
-          {stepsSection}
         </div>
       </div>
       <EditorFooter
@@ -1301,11 +1400,12 @@ export function CommandEditor({ command: openedAs, data, catalogue, reload, refr
           </>
         }
         status={statusText}
-        tone={saveState === "failed" ? "bad" : saveState === "saved" ? "saved" : "quiet"}
-        primary={<Button label="Done" variant="primary" busy={doneBusy} onClick={() => void finish()} />}
+        tone={saveState === "failed" ? "bad" : saveState === "held" ? "warn" : saveState === "saved" ? "saved" : "quiet"}
+        primary={id === null && <Button label="Save" icon="save" variant="primary" busy={saveBusy} onClick={() => void saveNew()} />}
       />
       {host.overlays}
       {confirmDialog}
+      {cooldownDialog && shared && <SharedCooldownDialog settings={shared} onSaved={() => void reload()} onClose={() => setCooldownDialog(false)} />}
       {groupDialog && (
         <GroupDialog
           group={null}
@@ -1317,6 +1417,27 @@ export function CommandEditor({ command: openedAs, data, catalogue, reload, refr
             void reload();
           }}
           onClose={() => setGroupDialog(false)}
+        />
+      )}
+      {groupSettings && (
+        <GroupDialog
+          group={groupSettings}
+          groups={groups}
+          commands={data()?.commands ?? []}
+          onSaved={(saved) => {
+            toaster.show({ kind: "done", title: `${saved.name} saved` });
+            // Its tick may have been taken off this command.
+            void reload().then(() => checkNewer(true));
+          }}
+          onDelete={(g) => {
+            deleteGroupAfter.current = g;
+          }}
+          onClose={() => {
+            setGroupSettings(null);
+            const g = deleteGroupAfter.current;
+            deleteGroupAfter.current = null;
+            if (g) void deleteGroup(g);
+          }}
         />
       )}
     </section>

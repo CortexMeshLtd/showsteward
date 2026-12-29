@@ -1,7 +1,7 @@
 /** The Studio's menu and the pages that can be left out of it (decision 85; W-29, S-65, S-66). Pure, so it is tested alone. */
 import { FEATURE_GROUPS, isFeature, type FeatureId } from "@showsteward/protocol";
 import type { IconName } from "@showsteward/ui";
-import { foldsSidebar, STUDIO_SIDEBAR, studioRouteOf, type SidebarEntry, type StudioGroup } from "./studio-routes.js";
+import { STUDIO_SIDEBAR, studioRouteOf, type SidebarEntry, type StudioGroup } from "./studio-routes.js";
 
 /** Each of W-29's cards and its icon. */
 export const GROUP_LOOK: Readonly<Record<string, IconName>> = {
@@ -50,12 +50,8 @@ export const ALWAYS: readonly SidebarEntry[] = STUDIO_SIDEBAR.flatMap(({ entries
 /** A feature's entry in the menu: its name and icon. */
 export const entryOf = (id: FeatureId): SidebarEntry => STUDIO_SIDEBAR.flatMap(({ entries }) => entries).find((e) => e.route === id)!;
 
-/**
- * S-66: the page this address opens, when it isn't in the menu. Not on the editors, where the menu is folded away, and in the
- * music library only on its settings, which is what the Studio's menu opens: the library has its own way in, on the dashboard.
- */
+/** S-66: the page this address opens, or the one it is below, when it isn't in the menu. */
 export function missingFromMenu(hash: string, shown: readonly FeatureId[] | null): FeatureId | null {
   const route = studioRouteOf(hash);
-  if (!shown || !isFeature(route) || shown.includes(route) || foldsSidebar(hash)) return null;
-  return route === "music" && hash !== "#music/settings" ? null : route;
+  return !shown || !isFeature(route) || shown.includes(route) ? null : route;
 }

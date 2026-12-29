@@ -110,11 +110,6 @@ export class Connection {
     void this.#connect();
   }
 
-  stop(): void {
-    this.#generation++;
-    this.#drop();
-  }
-
   /** Runs an action. Never throws: a refusal is `{ ok: false, reason }` in plain words. */
   async run(call: RemoteActionCallInput): Promise<RemoteActionResult> {
     const client = this.#client;

@@ -1,5 +1,5 @@
 /**
- * S-18 Queues: the words and choices the page shows, from the Core's queue settings and state
+ * S-18 Taking turns: the words and choices the page shows, from the Core's queue settings and state
  * (`queues.getSettings`, `queues.state`). Pure, so it is tested alone.
  */
 import type { IconName } from "@showsteward/ui";

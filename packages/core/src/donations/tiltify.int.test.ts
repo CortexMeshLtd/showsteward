@@ -1,9 +1,8 @@
 import { request } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
-import { createFakeTime } from "../twitch-fake/index.js";
 import { charitiesArea } from "./charities-area.js";
 import { createFakeTiltify, type FakeTiltify, type FakeTiltifyCampaign } from "./fake-tiltify.js";
-import { createCharityHarness, type CharityHarness } from "./charity-harness.js";
+import { createCharityHarness, newNetworkTime, type CharityHarness } from "./charity-harness.js";
 import { createTiltify, type Tiltify } from "./tiltify.js";
 
 const cleanup: (() => unknown)[] = [];
@@ -15,7 +14,7 @@ type Harness = CharityHarness<Tiltify>;
 
 /** `fast`: how far this PC's clock is ahead of Tiltify's. */
 async function setup(fast = 0, relayReady = true): Promise<{ h: Harness; fake: FakeTiltify }> {
-  const time = createFakeTime();
+  const time = newNetworkTime();
   let h: Harness | null = null;
   const fake = await createFakeTiltify({ now: () => (h ? h.time.clock : time.clock).now().getTime() - fast });
   cleanup.push(() => fake.stop());

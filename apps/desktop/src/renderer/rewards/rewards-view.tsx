@@ -149,7 +149,7 @@ export interface RewardsScreenProps {
   connection: ConnectionState | null;
   /** The animations to pick from (the Alerts screens' catalogue); null until it has loaded. */
   catalogue: AlertsCatalogue | null;
-  /** Reads the catalogue again (a copy made for "Edit in Animation Studio"). */
+  /** Reads the catalogue again (a copy made to edit). */
   refreshCatalogue: () => Promise<void>;
 }
 

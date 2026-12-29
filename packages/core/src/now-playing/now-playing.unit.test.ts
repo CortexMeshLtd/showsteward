@@ -2,6 +2,7 @@
 import {
   MUSIC_SETTINGS_DEFAULTS,
   drawnProps,
+  resolveOverlayTheme,
   type NowPlayingOnStream,
   type OtherAppsState,
   type OverlayThemeSettings,
@@ -16,7 +17,7 @@ import { createNowPlaying, LOADING_MS, type OwnMusic } from "./index.js";
 const widget: PlayerWidget = { id: "np", type: "now-playing", x: 0, y: 0, width: 860, height: 300, layer: 1, visible: true, props: { textSize: 120 } };
 const overlay = pageState([widget]);
 const song = (id: string) => ({ provider: "folder", id, title: `Song ${id}`, artist: "Band", artwork: `/music-art/${id}` });
-const THEME: OverlayThemeSettings = { theme: "marquee", tweaks: {} };
+const THEME: OverlayThemeSettings = { theme: "marquee", tweaks: {}, picks: {} };
 const silent: OwnMusic = { status: "stopped", onStream: false, requestedBy: null, track: null };
 
 function setup() {
@@ -203,14 +204,15 @@ describe("the now-playing card, Core side (O-04)", () => {
     expect(h.title()).toBeNull();
   });
 
-  it("is drawn in the theme picked for it, and leaves a layout without the widget alone", () => {
+  it("is drawn in the overlay's theme with its own colours, whatever theme an old card had, and leaves a layout without the widget alone", () => {
     const h = setup();
-    expect(h.props().theme).toMatchObject({ look: "marquee" });
+    const cosy: OverlayThemeSettings = { theme: "cosy", tweaks: { cosy: { accent: "#33cc99", font: "theme" } }, picks: {} };
+    const themeIn = (theme: OverlayThemeSettings): unknown => drawnProps(h.np.withNowPlaying(overlay, theme, []).layout.widgets[0]!).theme;
+    expect([themeIn(THEME), themeIn(cosy)]).toEqual([resolveOverlayTheme(THEME, []), resolveOverlayTheme(cosy, [])]);
     const before = h.changes();
-    h.card({ theme: "cosy" });
-    // The overlay is told, though the track is the same.
-    expect(h.changes()).toBe(before + 1);
-    expect(h.props().theme).toMatchObject({ look: "cosy" });
+    h.card({ theme: "neon" } as object);
+    expect(h.changes()).toBe(before);
+    expect(themeIn(cosy)).toEqual(resolveOverlayTheme(cosy, []));
     const without = pageState([{ ...widget, type: "chat" }]);
     expect(h.np.withNowPlaying(without, THEME, [])).toBe(without);
   });

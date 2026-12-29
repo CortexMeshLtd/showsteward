@@ -1,6 +1,7 @@
 /**
- * A text box that saves itself: a moment after typing stops, on Enter, when focus leaves it, and when
- * the screen goes. Shared by the editors that work this way (counters, built-in commands).
+ * A text box that saves itself: when focus leaves it, on Enter, and when the screen goes, so nothing
+ * half-typed is ever on stream (decision 94). A value a button put in it, with the focus elsewhere, is
+ * saved a moment later. Shared by the editors that work this way (counters, built-in commands).
  *
  * "Editing" means typed, not focused: until something is typed the box follows the Core, and only
  * what the person changed, compared with the value they started from, is ever sent. So clicking in and
@@ -9,6 +10,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useLeaveGuard } from "./leave-guard.js";
 
+/** For words put in by a button while the box doesn't have the focus. */
 const AUTOSAVE_MS = 700;
 
 /** What a box's save says: null when saved, else why not, in plain words. Never throws. */
@@ -114,7 +116,7 @@ export function createSavedText({
       typed = text;
       kept = null;
       clearTimeout(timer);
-      timer = setTimeout(() => void commit(), delayMs);
+      if (!focused) timer = setTimeout(() => void commit(), delayMs);
       draw();
     },
     focus() {

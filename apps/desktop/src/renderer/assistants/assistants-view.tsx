@@ -35,6 +35,7 @@ import {
   Dialog,
   EmptyState,
   Icon,
+  PageColumns,
   PageHeader,
   Segmented,
   SettingRow,
@@ -185,140 +186,142 @@ export function AssistantsScreen({ hash, connection }: { hash: string; connectio
         }
       />
 
-      <LookSuggestionNotices onLook={(s) => void (window.location.hash = suggestionRoute(s.id))} />
-      {state?.problem && <Banner tone="warn" title="Assistants cannot connect" text={state.problem} asWritten />}
-      <Banner
-        tone="info"
-        icon="shield"
-        title="You choose what each assistant may do"
-        text="An assistant never sees your sign-ins or keys. Anything costly or hard to undo, such as running an ad or banning someone, asks you on this PC first, and so does a rule that does something you have not allowed the assistant to do. Everything it does is listed below. Changes to your set-up can be undone; what has already happened on stream, such as an ad, can't."
-      />
+      <PageColumns>
+        <LookSuggestionNotices onLook={(s) => void (window.location.hash = suggestionRoute(s.id))} />
+        {state?.problem && <Banner tone="warn" title="Assistants cannot connect" text={state.problem} asWritten />}
+        <Banner
+          tone="info"
+          icon="shield"
+          title="You choose what each assistant may do"
+          text="An assistant never sees your sign-ins or keys. Anything costly or hard to undo, such as running an ad or banning someone, asks you on this PC first, and so does a rule that does something you have not allowed the assistant to do. Everything it does is listed below. Changes to your set-up can be undone; what has already happened on stream, such as an ad, can't."
+        />
 
-      <section className="panel" aria-labelledby="ai-connected">
-        <div className="panel-head">
-          <Icon name="sparkle" />
-          <h2 className="panel-title" id="ai-connected">
-            Connected assistants
-          </h2>
-          <span className="spacer" />
-          <Button
-            ref={connectButton}
-            label="Connect an assistant"
-            variant="primary"
-            size="sm"
-            icon="plus"
-            disabled={offline || state === null}
-            onClick={() => void connect()}
-          />
-        </div>
-        {assistants.length === 0 ? (
-          <EmptyState icon="sparkle" title="No assistants yet" text="Connect one, then ask it to build you an animation." />
-        ) : (
-          <div className="list" role="list">
-            {assistants.map((a) => (
-              <div className="item" role="listitem" key={a.id}>
-                <span className={a.connected && enabled ? "dot good" : "dot"} aria-hidden="true" />
-                <div className="grow">
-                  <div className="t">{a.name}</div>
-                  <div className="s">{assistantLine(a, now, enabled)}</div>
+        <section className="panel" aria-labelledby="ai-connected">
+          <div className="panel-head">
+            <Icon name="sparkle" />
+            <h2 className="panel-title" id="ai-connected">
+              Connected assistants
+            </h2>
+            <span className="spacer" />
+            <Button
+              ref={connectButton}
+              label="Connect an assistant"
+              variant="primary"
+              size="sm"
+              icon="plus"
+              disabled={offline || state === null}
+              onClick={() => void connect()}
+            />
+          </div>
+          {assistants.length === 0 ? (
+            <EmptyState icon="sparkle" title="No assistants yet" text="Connect one, then ask it to build you an animation." />
+          ) : (
+            <div className="list" role="list">
+              {assistants.map((a) => (
+                <div className="item" role="listitem" key={a.id}>
+                  <span className={a.connected && enabled ? "dot good" : "dot"} aria-hidden="true" />
+                  <div className="grow">
+                    <div className="t">{a.name}</div>
+                    <div className="s">{assistantLine(a, now, enabled)}</div>
+                  </div>
+                  <span className="ai-chips">
+                    {groupChips(a.groups, ASSISTANT_GROUPS).map((chip) => (
+                      <Chip key={chip.label} tone={chip.on ? "good" : undefined}>
+                        {chip.label}
+                      </Chip>
+                    ))}
+                  </span>
+                  <Button label="Permissions" variant="ghost" size="sm" aria-label={`Permissions for ${a.name}`} onClick={() => setEditing(a.id)} />
+                  <Button label="Remove" variant="ghost" size="sm" className="danger" aria-label={`Remove ${a.name}`} onClick={() => void remove(a)} />
                 </div>
-                <span className="ai-chips">
-                  {groupChips(a.groups, ASSISTANT_GROUPS).map((chip) => (
-                    <Chip key={chip.label} tone={chip.on ? "good" : undefined}>
-                      {chip.label}
-                    </Chip>
-                  ))}
-                </span>
-                <Button label="Permissions" variant="ghost" size="sm" aria-label={`Permissions for ${a.name}`} onClick={() => setEditing(a.id)} />
-                <Button label="Remove" variant="ghost" size="sm" className="danger" aria-label={`Remove ${a.name}`} onClick={() => void remove(a)} />
+              ))}
+            </div>
+          )}
+        </section>
+
+        <div className="grid g2">
+          <div className="card col">
+            <h2 className="panel-title">Things you can ask for</h2>
+            {EXAMPLES.map((e) => (
+              <div className="row small" key={e.text}>
+                <Icon name={e.icon} size="sm" /> {e.text}
               </div>
             ))}
           </div>
-        )}
-      </section>
-
-      <div className="grid g2">
-        <div className="card col">
-          <h2 className="panel-title">Things you can ask for</h2>
-          {EXAMPLES.map((e) => (
-            <div className="row small" key={e.text}>
-              <Icon name={e.icon} size="sm" /> {e.text}
-            </div>
-          ))}
-        </div>
-        <div className="card col">
-          <h2 className="panel-title">What the six permissions mean</h2>
-          {ASSISTANT_GROUP_INFO.map((g) => (
-            <div className="row small ai-perm" key={g.key}>
-              <b>{g.label}</b>
-              <span className="muted">{g.meaning}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <section className="panel" aria-labelledby="ai-done">
-        <div className="panel-head">
-          <Icon name="history" />
-          <h2 className="panel-title" id="ai-done">
-            What assistants have done
-          </h2>
-          <span className="spacer" />
-          <Segmented
-            label="Show"
-            options={ACTIVITY_FILTERS.map((f) => ({ label: f.label }))}
-            value={ACTIVITY_FILTERS.findIndex((f) => f.key === filter)}
-            onChange={(i) => setFilter(ACTIVITY_FILTERS[i]?.key ?? "all")}
-          />
-        </div>
-        {shown.length === 0 ? (
-          <p className="panel-body muted small">
-            {filter === "all"
-              ? "Nothing yet. What assistants read and change shows here. It is stored locally on this computer, where we have no access to it, and stays after ShowSteward restarts."
-              : filter === "changes"
-                ? "No changes yet."
-                : "Nothing has needed asking yet."}
-          </p>
-        ) : (
-          <div className="list" role="list">
-            {shown.map((entry) => {
-              const chip = outcomeChip(entry);
-              const open = openHref(entry);
-              const suggestion = entry.suggestion !== undefined && waits.has(entry.suggestion) ? entry.suggestion : null;
-              return (
-                <div className="item" role="listitem" key={entry.id}>
-                  <span className="small dim num ai-time">{clockTime(entry.at, now)}</span>
-                  <Icon name={activityIcon(entry)} />
-                  <div className="grow">
-                    <div className="t">{entry.title}</div>
-                    <div className="s">{activityLine(entry, suggestion !== null)}</div>
-                  </div>
-                  {chip && <Chip tone={chip.tone}>{chip.text}</Chip>}
-                  {open && (
-                    <a className={buttonClass({ variant: "ghost", size: "sm" })} href={open} aria-label={`Open: ${entry.title}`}>
-                      Open
-                    </a>
-                  )}
-                  {suggestion && (
-                    <a className={buttonClass({ variant: "ghost", size: "sm" })} href={suggestionRoute(suggestion)} aria-label={`Look at it: ${entry.title}`}>
-                      Look at it
-                    </a>
-                  )}
-                  {entry.tool === "build_in_obs" && entry.change && entry.outcome === "done" && (
-                    <a className={buttonClass({ variant: "ghost", size: "sm" })} href="#obs">
-                      See what was made
-                    </a>
-                  )}
-                  {entry.canUndo && <Button label="Undo" variant="ghost" size="sm" aria-label={`Undo: ${entry.title}`} onClick={() => void undo(entry)} />}
-                </div>
-              );
-            })}
+          <div className="card col">
+            <h2 className="panel-title">What the six permissions mean</h2>
+            {ASSISTANT_GROUP_INFO.map((g) => (
+              <div className="row small ai-perm" key={g.key}>
+                <b>{g.label}</b>
+                <span className="muted">{g.meaning}</span>
+              </div>
+            ))}
           </div>
-        )}
-      </section>
-      <p className="small dim">
-        Chat messages and viewer names are passed to an assistant marked as untrusted text, so a viewer can't give it instructions by typing in chat.
-      </p>
+        </div>
+
+        <section className="panel" aria-labelledby="ai-done">
+          <div className="panel-head">
+            <Icon name="history" />
+            <h2 className="panel-title" id="ai-done">
+              What assistants have done
+            </h2>
+            <span className="spacer" />
+            <Segmented
+              label="Show"
+              options={ACTIVITY_FILTERS.map((f) => ({ label: f.label }))}
+              value={ACTIVITY_FILTERS.findIndex((f) => f.key === filter)}
+              onChange={(i) => setFilter(ACTIVITY_FILTERS[i]?.key ?? "all")}
+            />
+          </div>
+          {shown.length === 0 ? (
+            <p className="panel-body muted small">
+              {filter === "all"
+                ? "Nothing yet. What assistants read and change shows here. It is stored locally on this computer, where we have no access to it, and stays after ShowSteward restarts."
+                : filter === "changes"
+                  ? "No changes yet."
+                  : "Nothing has needed asking yet."}
+            </p>
+          ) : (
+            <div className="list" role="list">
+              {shown.map((entry) => {
+                const chip = outcomeChip(entry);
+                const open = openHref(entry);
+                const suggestion = entry.suggestion !== undefined && waits.has(entry.suggestion) ? entry.suggestion : null;
+                return (
+                  <div className="item" role="listitem" key={entry.id}>
+                    <span className="small dim num ai-time">{clockTime(entry.at, now)}</span>
+                    <Icon name={activityIcon(entry)} />
+                    <div className="grow">
+                      <div className="t">{entry.title}</div>
+                      <div className="s">{activityLine(entry, suggestion !== null)}</div>
+                    </div>
+                    {chip && <Chip tone={chip.tone}>{chip.text}</Chip>}
+                    {open && (
+                      <a className={buttonClass({ variant: "ghost", size: "sm" })} href={open} aria-label={`Open: ${entry.title}`}>
+                        Open
+                      </a>
+                    )}
+                    {suggestion && (
+                      <a className={buttonClass({ variant: "ghost", size: "sm" })} href={suggestionRoute(suggestion)} aria-label={`Look at it: ${entry.title}`}>
+                        Look at it
+                      </a>
+                    )}
+                    {entry.tool === "build_in_obs" && entry.change && entry.outcome === "done" && (
+                      <a className={buttonClass({ variant: "ghost", size: "sm" })} href="#obs">
+                        See what was made
+                      </a>
+                    )}
+                    {entry.canUndo && <Button label="Undo" variant="ghost" size="sm" aria-label={`Undo: ${entry.title}`} onClick={() => void undo(entry)} />}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+        <p className="small dim">
+          Chat messages and viewer names are passed to an assistant marked as untrusted text, so a viewer can't give it instructions by typing in chat.
+        </p>
+      </PageColumns>
 
       {connecting && state && (
         <ConnectDialog

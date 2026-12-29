@@ -48,6 +48,7 @@ async function setup(
     live?: () => boolean | null;
     /** Chat can't be reached now. */
     chatAway?: () => boolean;
+    layouts?: () => { id: string; name: string; widget: string | null; onAir: boolean }[];
   } = {},
 ) {
   const time = createFakeTime();
@@ -90,7 +91,7 @@ async function setup(
     },
     cannotShow: () => null,
     notOnStream: () => null,
-    layouts: () => [],
+    layouts: () => options.layouts?.() ?? [],
     asset: (id) => Promise.resolve({ id, name: id, kind: "sound", durationMs: 2000, bytes: 1000, width: null, height: null } as never),
     points: {
       on: () => true,
@@ -210,6 +211,21 @@ describe("names", () => {
     expect(t.sounds.checkName({ name: "hype", command: "rule-hype" }).problem).toBeNull();
     expect(t.sounds.checkName({ name: "sounds" }).problem).toMatch(/^#sounds is ShowSteward's own/);
     expect(t.sounds.checkName({ name: "big wow!" }).problem).toBe('Only letters, numbers and dashes: "big wow!" has a space and a !. #big-wow would work.');
+    t.stop();
+  });
+});
+
+describe("the layouts' Sounds widgets", () => {
+  it("says so when a layout gets one, and nothing when a layout changes in another way", async () => {
+    let widget: string | null = null;
+    const t = await setup([], { layouts: () => [{ id: "main", name: "Gameplay", widget, onAir: true }] });
+    const said: (string | null)[] = [];
+    t.sounds.subscribe((s) => said.push(s.layouts[0]!.widget));
+    t.sounds.layoutsChanged();
+    widget = "in the middle";
+    t.sounds.layoutsChanged();
+    t.sounds.layoutsChanged();
+    expect(said).toEqual([null, "in the middle"]);
     t.stop();
   });
 });

@@ -1,6 +1,7 @@
 /**
- * S-O06: one part's settings in the theme editor: its colours, its text, its shape and its background, and among them what
- * only its look has. A setting that the look does nothing with in this part isn't here (player themes/uses.ts).
+ * S-O06: one part's settings in a theme's Look: its colours, its text, its shape and its background, and among them what
+ * only its look has. A setting that nothing in this part does anything with isn't here (player themes/uses.ts): the look's HTML
+ * counts, and the streamer's own where there is some.
  */
 import { useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import {
@@ -15,7 +16,7 @@ import {
   type OwnThemePartStyle,
   type ThemeKnob,
 } from "@showsteward/protocol";
-import { partUses, type PartSetting } from "@showsteward/player/theme-html";
+import { partUses, type OwnPlaceHtml, type PartSetting } from "@showsteward/player/theme-html";
 import { Icon, Segmented, Slider, spell, spelt } from "@showsteward/ui";
 import { MenuButton, type MenuItem } from "../commands/commands-ui.js";
 import { copyPart, fontChoices, parseHex, PART_ICONS, partBack, setPart, type ThemeDraft } from "./own-themes-format.js";
@@ -33,18 +34,18 @@ type KnobOf<K extends ThemeKnob["kind"]> = Extract<ThemeKnob, { kind: K }>;
 export function PartSettings({
   part,
   draft,
-  saved,
-  origin,
-  madeFrom,
+  own,
+  back,
   filesRoute,
   change,
   toast,
 }: {
   part: OwnThemePart;
   draft: ThemeDraft;
-  saved: ThemeDraft;
-  origin: OwnTheme["origin"];
-  madeFrom: string | null;
+  /** The HTML of the streamer's own in the theme. */
+  own: readonly OwnPlaceHtml[];
+  /** What it can go back to: how it was when the theme was opened, and how it started. Null for a built-in theme, which never leaves that. */
+  back: { readonly opened: ThemeDraft; readonly origin: OwnTheme["origin"]; readonly madeFrom: string | null } | null;
   filesRoute: string;
   change: ChangeTheme;
   toast: (title: string) => void;
@@ -53,12 +54,15 @@ export function PartSettings({
   const style = draft.parts[part];
   const label = OWN_THEME_PART_LABELS[part];
 
-  const uses = partUses(draft.look, part, draft.alertSet);
+  const uses = useMemo(() => partUses(draft.look, part, draft.alertSet, own), [draft.look, part, draft.alertSet, own]);
   const has = (...any: PartSetting[]): boolean => any.some((setting) => uses.settings.has(setting));
   const knobs = <K extends ThemeKnob["kind"]>(kind: K): KnobOf<K>[] => uses.knobs.filter((k): k is KnobOf<K> => k.kind === kind);
 
   /** The colour that "In this theme" changes: the one last touched. */
-  const [active, setActive] = useState<ColourKey | { readonly knob: ThemeKnob }>(has("accent") ? "accent" : "text");
+  const [touched, setActive] = useState<ColourKey | { readonly knob: ThemeKnob } | null>(null);
+  const [knob] = knobs("colour");
+  const first = has("accent") ? "accent" : has("text") ? "text" : knob ? { knob } : null;
+  const active = touched ?? first ?? (has("background") ? "colour" : has("border") ? "borderColour" : null);
   const colours = useMemo(() => coloursInTheme(draft.parts), [draft.parts]);
   const fonts = fontChoices(draft.font);
 
@@ -82,13 +86,16 @@ export function PartSettings({
         toast(`Copied the style of ${OWN_THEME_PART_LABELS[from]}. Undo puts it back.`);
       },
     })),
+    ...(back ? backItems(back) : []),
+  ];
+  const backItems = ({ opened, origin, madeFrom }: NonNullable<typeof back>): MenuItem[] => [
     {
-      label: "Back to how it was saved",
+      label: "Back to how it was when you opened it",
       icon: "history",
       divider: true,
       onSelect: () => {
-        change(`${label} back to how it was saved`, (d) => partBack(d, part, saved));
-        toast("Back to how it was when you last saved");
+        change(`${label} back to how it was`, (d) => partBack(d, part, opened));
+        toast("Back to how it was when you opened the theme");
       },
     },
     {
@@ -104,7 +111,7 @@ export function PartSettings({
   const head = (
     <div className="te-set-h">
       <Icon name={PART_ICONS[part]} />
-      <h3 className="grow">{label}</h3>
+      <h2 className="grow">{label}</h2>
       <MenuButton
         label={`Copy or reset ${label}`}
         heading="Copy settings from"
@@ -120,7 +127,7 @@ export function PartSettings({
 
   const colourProps = (
     <>
-      <h4>{spell("Colours")}</h4>
+      {active && <h3>{spell("Colours")}</h3>}
       {has("text") && <Prop label="Text">{colour("text", spell("text colour"), spell("Text colour"))}</Prop>}
       {has("accent") && <Prop label="Accent">{colour("accent", spell("accent colour"), spell("Accent colour"))}</Prop>}
       {knobs("colour").map((knob) => (
@@ -128,22 +135,24 @@ export function PartSettings({
           <ColourField value={String(knobIs(knob))} label={knob.label} onFocus={() => setActive({ knob })} onChange={(v) => setKnob(knob, v)} />
         </Prop>
       ))}
-      <Prop label="In this theme" title={spell("Colours already used in this theme. Click one to use it.")}>
-        <div className="row te-theme-colours">
-          {colours.map((c) => (
-            <button
-              key={c}
-              type="button"
-              className="te-sw te-sw-sm"
-              style={{ background: c }}
-              title={c}
-              aria-label={`Use ${c}`}
-              onClick={() => (typeof active === "string" ? set(active, c.toLowerCase(), "colour") : setKnob(active.knob, c.toLowerCase()))}
-            />
-          ))}
-        </div>
-      </Prop>
-      {(has("font", "size") || knobs("font").length > 0) && <h4>Text</h4>}
+      {active && (
+        <Prop label="In this theme" title={spell("Colours already used in this theme. Click one to use it.")}>
+          <div className="row te-theme-colours">
+            {colours.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className="te-sw te-sw-sm"
+                style={{ background: c }}
+                title={c}
+                aria-label={`Use ${c}`}
+                onClick={() => (typeof active === "string" ? set(active, c.toLowerCase(), "colour") : setKnob(active.knob, c.toLowerCase()))}
+              />
+            ))}
+          </div>
+        </Prop>
+      )}
+      {(has("font", "size") || knobs("font").length > 0) && <h3>Text</h3>}
       {has("font") && (
         <Prop label="Font" htmlFor={`${ids}-font`}>
           <FontSelect
@@ -169,7 +178,7 @@ export function PartSettings({
 
   const shapeProps = (
     <>
-      {(has("corners", "border", "shadow") || knobs("slider").length > 0) && <h4>Shape</h4>}
+      {(has("corners", "border", "shadow") || knobs("slider").length > 0) && <h3>Shape</h3>}
       {has("corners") && (
         <Prop label="Corners">
           <RangeField
@@ -225,7 +234,7 @@ export function PartSettings({
 
   const backgroundProps = (
     <>
-      <h4>Background</h4>
+      <h3>Background</h3>
       <Prop label="Fill" stack>
         <Segmented
           label={`${label} background`}
@@ -293,6 +302,15 @@ export function PartSettings({
     </>
   );
 
+  if (uses.settings.size === 0 && uses.knobs.length === 0)
+    return (
+      <>
+        {head}
+        <div className="te-props">
+          <p className="small muted">Your HTML for this part uses none of the theme&apos;s settings, so there is nothing to set here.</p>
+        </div>
+      </>
+    );
   return (
     <>
       {head}

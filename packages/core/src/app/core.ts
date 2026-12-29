@@ -8,10 +8,12 @@
  */
 import { assembleFeatures } from "./parts/features.js";
 import { assembleGameLayouts } from "./parts/game-layouts.js";
+import { assembleThemeAlerts } from "./parts/theme-alerts.js";
 import { assembleLayoutDemo } from "./parts/layout-demo.js";
 import { assembleRemote } from "./parts/remote.js";
 import { assembleViewerGames } from "./parts/viewer-games.js";
 import { assembleCharities, assembleDonations } from "./parts/donations.js";
+import { assembleAnimationHistory } from "./parts/animation-history.js";
 import { assembleMixer } from "./parts/mixer.js";
 import { assembleMusic, assembleMusicSound } from "./parts/music.js";
 import { assembleLights } from "./parts/lights.js";
@@ -58,6 +60,7 @@ import {
   layoutOverlayName,
   LOOK_PREVIEW_OVERLAY,
   type OverlayLayoutsState,
+  type OverlayThemeSettings,
   type PlayerState,
   type ObsSourceCheck,
   type StreamEvent,
@@ -77,7 +80,7 @@ import {
 import { createEventSub, createNodeWebSocketConnect, DEFAULT_SUBSCRIPTIONS, onListening } from "../eventsub/index.js";
 import { createHelixClient } from "../helix/index.js";
 import { systemClock, systemSchedule, type Logger } from "../ports/index.js";
-import { createSecretStore } from "../secrets/index.js";
+import { createSecretStore, watchSecrets } from "../secrets/index.js";
 import { createWebAndPrograms, createWebAndProgramsHandlers } from "../web-and-programs/index.js";
 import { STEP_PLACES } from "./step-places.js";
 import { createNodeFileSystem, createSettings } from "../settings/index.js";
@@ -111,6 +114,7 @@ import {
   FORMER_OVERLAY_SETTINGS,
   everyLayout,
   overlayLayoutArea,
+  overlayThemeArea,
   overlayScenesArea,
   createOverlayLatest,
   createOverlayScreensHandlers,
@@ -242,7 +246,6 @@ import { createStarterRules, showsAlert, starterRulesArea } from "../starter-rul
 import { builtInCatalogue, createAlerts } from "../alerts/index.js";
 import { createAlertsHandlers } from "../alerts-ipc/index.js";
 import { createAnimationLibrary } from "../animations/index.js";
-import { createAnimationSets } from "../animation-sets/index.js";
 import { createAnimationsHandlers, createAnimationTestHandler } from "../animations-ipc/index.js";
 import { createAnimationPackages } from "../animation-packages/index.js";
 import { createAnimationPackagesHandlers } from "../animation-packages-ipc/index.js";
@@ -379,7 +382,8 @@ export function createCore(deps: CoreDeps): Core {
   const settings = createSettings({ root: path.join(deps.dataRoot, "settings"), clock, logger, areas, fs });
   // For the modules that need tokens (twitch, later integrations). Creating it touches nothing:
   // the keychain library loads on first use. Never exposed over IPC.
-  const secrets = deps.secrets ?? createSecretStore({ service: deps.secretService ?? "ShowSteward", logger });
+  const kept = watchSecrets(deps.secrets ?? createSecretStore({ service: deps.secretService ?? "ShowSteward", logger }), { now: () => clock.now().getTime() });
+  const secrets = kept.store;
   const http = deps.http ?? createFetchHttpClient();
   const twitch = createTwitchAuth({
     clientId: deps.twitchClientId === undefined ? resolveTwitchClientId({}) : deps.twitchClientId,
@@ -408,6 +412,8 @@ export function createCore(deps: CoreDeps): Core {
   let settingsOpen = false;
   /** The settings are open and are the right profile's: windows may be told states. */
   let statesReady = false;
+  let settingsWereRead = (): void => undefined;
+  const settingsRead = new Promise<void>((resolve) => (settingsWereRead = resolve));
   let startedAt: Date | null = null;
   let starting: Promise<CoreStartResult> | null = null;
   let stopping: Promise<void> | null = null;
@@ -490,9 +496,10 @@ export function createCore(deps: CoreDeps): Core {
     settingsHealth(
       settings,
       () => settingsOpen,
-      () => [...animationLibrary.problems(), ...animationSets.problems(), ...activity.problems(), ...assistants.problems()],
+      () => [...animationLibrary.problems(), ...themeAlerts.problems(), ...activity.problems(), ...assistants.problems()],
     ),
   );
+  diagnostics.registerHealth("kept sign-ins", () => kept.health());
   diagnostics.registerHealth("overlay", () => {
     if (overlay) return overlay.health();
     if (overlayError) return { state: "failed", reason: overlayError };
@@ -748,7 +755,12 @@ export function createCore(deps: CoreDeps): Core {
     }
   };
   // An alert's sound may be one of the streamer's own files in the media library.
-  const animationLookups: AnimationLookups = { soundFiles: (asset) => assets.soundFile(asset), userAnimations };
+  // What an alert plays is the theme's (decision 92; themeAlerts is created further down).
+  const animationLookups: AnimationLookups = {
+    soundFiles: (asset) => assets.soundFile(asset),
+    userAnimations,
+    themeAnimation: (slot, key) => themeAlerts.plays(slot, key),
+  };
   // D-20: mute alert sounds and the Alert sounds / Effect sounds volumes, kept with the overlay's
   // audio (so the page gets them), with "Mute alert sounds" and "Set ... volume" actions for decks and rules.
   const alertAudio = createAlertAudio({ settings, logger });
@@ -857,11 +869,10 @@ export function createCore(deps: CoreDeps): Core {
     logger,
   });
   const overlayLatest = createOverlayLatest({ settings, bus, overlay: overlayLayout, counters, rehearsal, clock, logger });
-  // S-O01: one theme for everything drawn on stream; "Use this theme" moves alerts on a built-in
-  // themed set to its set (alerts are created further down; only called once the Core runs).
+  // S-O01: one theme for everything drawn on stream, the alerts included.
   const overlayTheme = createOverlayTheme({
     settings,
-    alerts: { list: () => alerts.list(), useSet: (set) => alerts.useSet(set) },
+    alertsIn: (theme) => themeAlerts.alertsIn(theme),
     logger,
     ownThemes: () => ownThemes.list(),
   });
@@ -874,6 +885,7 @@ export function createCore(deps: CoreDeps): Core {
     clock,
     logger,
     looks: widgetLooks.themeLooks,
+    folders: () => themeFolders,
     // Decision 73: a theme as a web page, and the smaller copy of its picture when that is too big for one.
     themePage: () => readFile(deps.themePageFile ?? defaultThemePageFile(), "utf8"),
     smallerPicture: createSmallerPicture({ paths: ffmpegIn(deps.ffmpegDir ?? defaultFfmpegDir()), run: createNodeProcessRunner(), logger }),
@@ -902,21 +914,24 @@ export function createCore(deps: CoreDeps): Core {
   });
   for (const action of createPollActions(polls)) actions.register(action);
   const hypeTrainBar = createHypeTrainBar({ bus, clock, schedule: systemSchedule, logger });
-  /** The overlay state as the page gets it: counters' numbers, the latest follower and donation, the event list, the tops and the theme filled in. */
-  function withLiveValues(state: PlayerState): PlayerState {
+  /**
+   * The overlay state as the page gets it: counters' numbers, the latest follower and donation, the event list, the tops and the theme filled in.
+   * `theme`: another than the one in use, for a drawing of it.
+   */
+  function withLiveValues(state: PlayerState, theme = overlayTheme.get()): PlayerState {
     // A counter a rehearsal shows or hides (D-47).
-    const whole = withLiveWidgets(counterPlacer.withPretend(state));
+    const whole = withLiveWidgets(counterPlacer.withPretend(state), theme);
     if (!state.oldViews) return onStream.state(whole);
     // S-O22: the old view sources go on showing what they did, with today's numbers, until they are swapped.
     const oldViews = Object.fromEntries(
       Object.entries(state.oldViews).map(([name, view]) => [
         name,
-        { ...view, widgets: withLiveWidgets({ layout: { canvas: state.layout.canvas, widgets: view.widgets } }).layout.widgets },
+        { ...view, widgets: withLiveWidgets({ layout: { canvas: state.layout.canvas, widgets: view.widgets } }, theme).layout.widgets },
       ]),
     );
     return onStream.state({ ...whole, oldViews });
   }
-  function withLiveWidgets(state: PlayerState): PlayerState {
+  function withLiveWidgets(state: PlayerState, theme: OverlayThemeSettings): PlayerState {
     // O-26: this stream's people (a rehearsal's while one runs), and the next stream for the last card.
     const credited = withEndCredits(twitchSchedule.withNextStream(state), recaps.credits(), twitchSchedule.nextOnStream());
     const live = withLatestValues(withCounterValues(credited, counters.list()), overlayLatest.values(), overlayLatest.goalsOnTop(), counters.list());
@@ -937,13 +952,13 @@ export function createCore(deps: CoreDeps): Core {
           ),
         ),
       ),
-      overlayTheme.get(),
+      theme,
       ownThemes.list(),
     );
     // [60 points] The Leaderboard's board and the Heist card's heist (O-28, O-29).
     // Decision 68: the Giveaway card's giveaway (O-32).
     return giveaways.withGiveaway(
-      points.withBoards(games.withHeist(wheels.withWheel(nowPlaying.withNowPlaying(themed, overlayTheme.get(), ownThemes.list(), onStream.words.name)))),
+      points.withBoards(games.withHeist(wheels.withWheel(nowPlaying.withNowPlaying(themed, theme, ownThemes.list(), onStream.words.name)))),
     );
   }
   // D-30 "Show on stream" (O-11): one chat message on the overlay's chat highlight spot, and its rule actions.
@@ -1379,7 +1394,7 @@ export function createCore(deps: CoreDeps): Core {
   /** The channel whose blocked terms were last read, once the permission is there. */
   let blockedTermsAskedFor: string | null = null;
   diagnostics.registerHealth("commands", () => commands.health());
-  const starterRules = createStarterRules({ settings, rules, engine, clock, logger, catalogue: { ...builtInCatalogue, ...animationLookups } });
+  const starterRules = createStarterRules({ settings, rules, engine, clock, logger });
   // The Alerts screens (S-09 to S-11): alert rules through the alert editor's form.
   // Its picker's "Mine" tab lists the streamer's own animations (S-10, S-A11); alerts may play them.
   const mineEntries = () =>
@@ -1395,11 +1410,10 @@ export function createCore(deps: CoreDeps): Core {
     engine,
     clock,
     logger,
-    catalogue: { ...builtInCatalogue, userAnimations },
+    catalogue: { ...builtInCatalogue, userAnimations, themeAnimation: animationLookups.themeAnimation },
     soundFiles: { list: () => assets.soundFiles(), get: (asset) => assets.soundFile(asset) },
     mine: mineEntries,
-    // The streamer's own alert sets: "Use whole set" and S-09's "Alert set" line know them too.
-    ownSets: { get: (id) => animationSets.find(id), setOf: (animation) => animationSets.setOf(animation) },
+    keepNamed: (steps) => themeAlerts.keepNamed(steps),
     currency: donationCurrency,
     // Decision record 60: a big win's test names the game's own currency. (Points and games are made further
     // down; this is only asked once the Core runs.)
@@ -1409,20 +1423,18 @@ export function createCore(deps: CoreDeps): Core {
     },
   });
   // The animation library (S-A01): the streamer's own animation documents, one file each.
-  const animationLibrary = createAnimationLibrary({ dir: path.join(deps.dataRoot, "animations"), fs, rules, clock, logger });
-  // A picture, video or sound one of your own animations uses is "used" (S-A03) and cannot be removed.
-  assets.addUsageSource(() => animationLibrary.assetUses());
-  // The streamer's own alert sets (S-A15, S-A16), and deleting an animation without leaving
-  // anything playing one that is gone.
-  const animationSets = createAnimationSets({
-    file: path.join(deps.dataRoot, "animation-sets.json"),
+  const animationLibrary = createAnimationLibrary({
+    dir: path.join(deps.dataRoot, "animations"),
     fs,
-    library: animationLibrary,
-    alerts,
     rules,
+    plays: (rule, params) => themeAlerts.stepPlays(rule, params),
+    picks: () => themeAlerts.pickUses(),
+    isTheme: (id) => settingsOpen && ownThemes.list().some((t) => t.id === id),
     clock,
     logger,
   });
+  // A picture, video or sound one of your own animations uses is "used" (S-A03) and cannot be removed.
+  assets.addUsageSource(() => animationLibrary.assetUses());
   // Sharing (S-A13, S-A14): one .showsteward-anim file. Files being checked wait in the media
   // library's own folder under ".import-" names, which the media library clears at start-up.
   const animationPackages = createAnimationPackages({
@@ -1437,7 +1449,17 @@ export function createCore(deps: CoreDeps): Core {
     clock,
     logger,
   });
-  // Command packs (S-12 Export a pack and Import a pack file, S-25, W-10): one .showsteward-pack file, read as strictly as
+  // Decision 92: what each theme's alerts play, and the animations in its folder.
+  const { themeAlerts, themeFolders, ...themeAnimations } = assembleThemeAlerts(shared, {
+    rules,
+    alerts,
+    library: animationLibrary,
+    packages: animationPackages,
+    lookups: animationLookups,
+    backup: (before) => backups.keepBefore(before),
+    fs,
+  });
+  // Command packs (S-12 Share as a pack and Import a pack file, S-25, W-10): one .showsteward-pack file, read as strictly as
   // an animation file, its animations and files added through the same import. Its copies wait in the same folder.
   const commandPackFiles = createCommandPackFiles({
     commands,
@@ -1453,9 +1475,9 @@ export function createCore(deps: CoreDeps): Core {
       rules,
       canTell: () =>
         commandsStarted &&
-        animationSets.problems().length === 0 &&
-        ["rules", showsArea].every((area) => !["unreadable", "too-new"].includes(settings.status(area).state)),
-      animationUsed: (id) => animationSets.setOf(id) !== null || JSON.stringify(settings.get(showsArea).shows).includes(JSON.stringify(id)),
+        themeAlerts.problems().length === 0 &&
+        ["rules", showsArea, overlayThemeArea].every((area) => !["unreadable", "too-new"].includes(settings.status(area).state)),
+      animationUsed: (id) => JSON.stringify([settings.get(overlayThemeArea).picks, settings.get(showsArea).shows]).includes(JSON.stringify(id)),
     },
     clock,
     logger,
@@ -1560,6 +1582,8 @@ export function createCore(deps: CoreDeps): Core {
   // Decision 77: every group's layouts, scenes and sources, which that state has only the group in use of.
   let refreshGameLayouts: () => void = () => undefined;
   let lastPerLayout: boolean | null = null;
+  /** The overlay's page is open somewhere: in OBS or in a browser. */
+  const overlayPageOpen = (): boolean => overlay?.pages().some((page) => page.ready && page.overlay !== null && isOverlayPage(page.overlay)) ?? false;
   /** OBS itself has loaded the overlay's page. Any other page, the streamer's own browser included, says nothing about that. */
   const overlayPageReady = (): boolean =>
     overlay?.pages().some((page) => page.ready && page.obs && page.overlay !== null && isOverlayPage(page.overlay)) ?? false;
@@ -1628,7 +1652,7 @@ export function createCore(deps: CoreDeps): Core {
   });
   const gameLayouts = assembleGameLayouts(shared, { overlayLayout, sceneLayouts, overlayTheme, ownThemes, assets, counters, rules, fs });
   // Decision record 39: settings brought across from Firebot or Intermission V1 (W-19 to W-25, S-30).
-  // Decision record 59: from V1, its command videos, an alert set and theme of the streamer's own,
+  // Decision record 59: from V1, its command videos, a theme of the streamer's own with its alerts,
   // and a layout for each set of scenes that showed V1's pages in OBS (W-27, S-49).
   const settingsImporter = createSettingsImporter({
     settings,
@@ -1646,8 +1670,8 @@ export function createCore(deps: CoreDeps): Core {
     v1: {
       assets,
       library: animationLibrary,
-      sets: animationSets,
-      builtInSources: (set) => BUILT_IN_ANIMATIONS.filter((a) => a.set === set).map((a) => builtInLibrary().get(a.id)),
+      themeAlerts,
+      builtInSources: (set) => BUILT_IN_ANIMATIONS.flatMap((a) => (a.set === set ? (builtInLibrary().get(a.id) ?? []) : [])),
       ownThemes,
       overlayTheme,
       overlay: overlayLayout,
@@ -1678,6 +1702,7 @@ export function createCore(deps: CoreDeps): Core {
     mixer: () => mixer,
   });
   const { musicOutputs, musicObsSource, musicChannel, musicFile } = musicSound;
+  const animationHistory = assembleAnimationHistory(shared, { library: animationLibrary, assets, fs });
   // Decision 81: the mixer.
   const mixerParts = assembleMixer(shared, {
     obs,
@@ -1774,7 +1799,7 @@ export function createCore(deps: CoreDeps): Core {
         ? { scene: answer.sceneName, hasOverlay: answer.status === "on-air" || answer.status === "hidden", hidden: answer.status === "hidden" }
         : null;
     return {
-      connected: overlay?.pages().some((page) => page.ready && page.overlay !== null && isOverlayPage(page.overlay)) ?? false,
+      connected: overlayPageOpen(),
       muted: overlayMute?.muted() ?? null,
       onAir,
     };
@@ -2110,6 +2135,15 @@ export function createCore(deps: CoreDeps): Core {
     card: (asked) => widgetLooks.cardFor(asked),
     nowPlaying: () => musicPlayback.settings().card,
     toPage: (event, page) => toOverlay(event, page),
+    // Decision 93: and as Overlay layouts itself draws it, in any theme.
+    drawing: {
+      theme: () => overlayTheme.get().theme,
+      ownThemes: () => ownThemes.list(),
+      mainIn: (theme) => themeAlerts.mainIn(theme),
+      live: (state, theme) => withLiveValues(state, { ...overlayTheme.get(), theme }),
+      looks: widgetLooks.inTheme.looks,
+      alertLook: widgetLooks.inTheme.alert,
+    },
   });
   // Private warnings and the scene for ad breaks (D-45, S-42, S-48).
   const warnings = createWarnings({
@@ -2690,7 +2724,7 @@ export function createCore(deps: CoreDeps): Core {
       // Together: a pack's animations and files wait in the animation imports' line.
       await step("Imports", () => Promise.all([commandPackFiles.stop(), animationPackages.stop(), gameLayouts.files.stop()]));
       await saveAll();
-      await steps.stop("Alert sets", () => animationSets.stop());
+      await steps.stop("Your alerts in your themes", () => themeAlerts.stop());
       await steps.stop("Animations", () => animationLibrary.stop());
       await steps.stop("Rule counts", () => ruleStats.stop());
       await steps.stop("Who has chatted", () => seenChatters.stop());
@@ -2926,14 +2960,10 @@ export function createCore(deps: CoreDeps): Core {
   });
   // The files a profile not in use plays or shows can't be deleted from under it (lesson 25).
   assets.addUsageSource(() => (settingsOpen ? profiles.assetUses() : []));
-  // And the animations they play, or that an alert set of yours one of their themes uses: Animation Studio counts
-  // them as used ("Friday night (profile not in use)") and won't delete them.
-  animationLibrary.addProfileUses(() =>
-    settingsOpen
-      ? profiles.animationUses((set) => Object.values(animationSets.find(set)?.members ?? {}).filter((m): m is string => typeof m === "string"))
-      : [],
-  );
-  diagnostics.registerHealth("Scheduled backups", () =>
+  // And the animations they play, or that one of their themes picks: they count as used ("Friday night (profile not in
+  // use)") and can't be deleted.
+  animationLibrary.addProfileUses(() => (settingsOpen ? profiles.animationUses() : []));
+  diagnostics.registerHealth("whole copies to a folder", () =>
     settingsOpen ? backups.health() : { state: "off", off: "waiting", reason: "Waiting for the settings to be read." },
   );
   const twitchManage = createTwitchManageHandlers({ helix, broadcasterId, logger });
@@ -2962,7 +2992,7 @@ export function createCore(deps: CoreDeps): Core {
       running: () => phase === "running",
       windowsOpen: deps.windowsOpen ?? (() => windows.current()),
       overlay: overlayAddress,
-      overlayPage: () => overlay?.pages().some((page) => page.ready && page.overlay !== null && isOverlayPage(page.overlay)) ?? false,
+      overlayPage: overlayPageOpen,
       quit: () => {
         logger.info("Quit requested over IPC");
         requestQuit();
@@ -3070,8 +3100,9 @@ export function createCore(deps: CoreDeps): Core {
     // S-O80, S-O81 and D-58: layout groups and game layouts (decision 77).
     ...gameLayouts.handlers,
     ...layoutDemo.handlers,
-    ...createAlertsHandlers({ alerts, starterRules, notOnStream: () => notOnStream("alerts") }),
-    ...createAnimationsHandlers(animationLibrary, animationSets),
+    ...createAlertsHandlers({ alerts, starterRules, notOnStream: () => notOnStream("alerts"), pageOpen: overlayPageOpen }),
+    ...createAnimationsHandlers(animationLibrary, themeAlerts),
+    ...animationHistory.handlers,
     // S-A12 "Send to OBS as a test": the Studio's document, saved or not, once on the overlay page.
     // animations.hide: a held one (S-A02 Lower third) leaves, a test or a rule's play.
     ...createAnimationTestHandler({
@@ -3098,7 +3129,7 @@ export function createCore(deps: CoreDeps): Core {
     }),
     // S-O12 and S-O15: the event list's events, the tops, and "Start again now".
     ...createStreamWidgetsHandlers({ events: overlayEvents, tops: streamTops }),
-    // S-O02 and S-O04: the layout editor's changes, and the preview's chat test on the overlay page.
+    // S-O02: the layout editor's changes, and its chat test on the overlay page.
     ...createOverlayLayoutHandlers({
       overlay: overlayLayout,
       publish: (event) => toOverlay(event) ?? undefined,
@@ -3140,7 +3171,13 @@ export function createCore(deps: CoreDeps): Core {
     ...createAssetsHandlers(assets),
     // S-A05, S-A10, S-A11: who uses an animation, and how it would fit each alert, command and reward.
     "rules.animationUsage": ({ animation }) =>
-      animationUsage(rules.list(), animation, animation === undefined ? undefined : findAnimation(animation, animationLookups)?.entry, COMMAND_PLACEHOLDERS),
+      animationUsage(
+        rules.list(),
+        animation,
+        animation === undefined ? undefined : findAnimation(animation, animationLookups)?.entry,
+        COMMAND_PLACEHOLDERS,
+        (rule, params) => themeAlerts.stepPlays(rule.id, params),
+      ),
     // S-A11: what plays an animation, for rules with no form of their own, and its "Test first".
     ...createAnimationUseHandlers({
       rules,
@@ -3332,6 +3369,9 @@ export function createCore(deps: CoreDeps): Core {
       remote.heard(topic);
     },
     snapshots: snapshotsOf(topics, () => statesReady),
+    // It listens before the settings are read. Asked in that moment for the update channel, it said that it couldn't tell, and
+    // the window looked for updates in the wrong place until it was next opened. What is asked of the Core itself can't wait.
+    answerAfter: (method) => (statesReady || /^(?:app|diagnostics)\./.test(method) ? null : settingsRead),
     onFollowed: { "mixer.levels": (followed) => mixerParts.followLevels(followed), "layoutDemo.state": (followed) => layoutDemo.follow(followed) },
   });
 
@@ -3444,9 +3484,11 @@ export function createCore(deps: CoreDeps): Core {
       throw err;
     }
     settingsOpen = true;
+    // Not waited for: a keyring that is locked can take its time to say so.
+    void kept.check();
     cleanups.push(...followTopics(topics, (topic, payload) => server.publish(topic, payload)));
     // Before setup starts: a restore from setup (W-28) marks it finished, so the rest of the wizard is skipped.
-    await steps.start("Scheduled backups", () => backups.afterOpen(restoreApplied));
+    await steps.start("Whole copies to a folder", () => backups.afterOpen(restoreApplied));
     // S-02 Profiles: before any part reads the set-up, a switch that didn't finish puts back the profile it came from.
     cleanups.push(() => profiles.stop());
     await steps.start("Profiles", () => profiles.start());
@@ -3455,12 +3497,13 @@ export function createCore(deps: CoreDeps): Core {
     await featureParts.start(settings.get(starterRulesArea).offered.length > 0);
     // A window that connected before now has been told nothing yet.
     statesReady = true;
+    settingsWereRead();
     server.sendStates();
     await steps.start("The overlay's first layout", seedOverlay);
     // From here each part starts on its own (steps.ts): one that fails is named in Diagnostics and the rest opens without it.
     await steps.start("The media library", () => assets.open());
     await steps.start("Your animations", () => animationLibrary.open());
-    await steps.start("Alert sets", () => animationSets.open());
+    await animationHistory.start();
     await musicParts.start(obs);
     // "Take it all out again" from V1 while OBS was closed: the overlay comes out and V1's sources show again when it connects.
     if (obs) {
@@ -3579,11 +3622,13 @@ export function createCore(deps: CoreDeps): Core {
       // D-54: the marks' places follow the alert queue.
       scheduler.subscribe(() => sounds.queueChanged()),
     );
-    cleanups.push(overlayLayout.subscribe(publishCounters));
+    cleanups.push(
+      overlayLayout.subscribe(publishCounters),
+      overlayLayout.subscribe(() => sounds.layoutsChanged()),
+    );
     cleanups.push(settings.subscribe(mediaImportArea, () => conversions.recheck()));
-    // Any change to your own animations or sets, from any window or an AI assistant, so open windows show it.
+    // Any change to your own animations, from any window or an AI assistant, so open windows show it.
     cleanups.push(animationLibrary.subscribe(() => server.publish("animations.changed", {})));
-    cleanups.push(animationSets.subscribe(() => server.publish("animations.changed", {})));
     // Rewards changed, or a redemption arrived or finished: open windows ask again.
     cleanups.push(rewards.subscribe((change) => server.publish("rewards.changed", change)));
     await steps.start("Channel point rewards", () => {
@@ -3606,11 +3651,8 @@ export function createCore(deps: CoreDeps): Core {
     await steps.start("Starter rules", () => starterRules.install());
     // Decision record 40: a Hype Train alert from before no longer plays on each new level.
     await alerts.dropHypeTrainLevelUps().catch((err: unknown) => logger.warn("Hype Train alerts were not updated", { error: err }));
-    // Decision 72: variations from before they had numbers get theirs, also those of rules that come in from a file later.
-    const numberVariations = (): Promise<unknown> =>
-      alerts.numberVariations().catch((err: unknown) => logger.warn("alert variations were not given their numbers", { error: err }));
-    await numberVariations();
-    cleanups.push(rules.subscribe(() => void numberVariations()));
+    // Decision 92: alerts from before a theme owned them are moved into it, in the background, after a backup.
+    await steps.start("Your alerts in your themes", () => themeAnimations.start());
     // "£20 and over" follows "Your currency", one change after another.
     let variationsIn = alerts.useCurrency();
     await variationsIn;
@@ -3913,7 +3955,7 @@ export function createCore(deps: CoreDeps): Core {
     cleanups.push(bus.subscribe(() => twitchSchedule.changed(), { types: ["twitch.channel.updated"] }));
     await steps.start("Live events from Twitch", () => eventSub.start());
     // [67 backups] After stream status: a run never starts while live or rehearsing, and "after each stream" follows stream.ended.
-    await steps.start("Scheduled backups", () => {
+    await steps.start("Whole copies to a folder", () => {
       cleanups.push(
         backups.start(),
         () => backups.stop(),

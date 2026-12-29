@@ -28,8 +28,8 @@ import {
   recapCardLine,
   seeAbove,
   setUpRows,
+  setUpSummary,
   summaryLine,
-  summaryText,
   type AttentionFacts,
   type SetUpFacts,
 } from "./home-format.js";
@@ -52,6 +52,8 @@ const sourcesMissing = as<ObsSourceCheck>({
   missing: [{ sceneName: "Starting Soon", sceneUuid: "s1" }],
 });
 const noFacts: AttentionFacts = { health: null, obs: null, auth: null, sources: null, warnings: [], music: null, plex: null, updates: null };
+
+const summaryText = (parts: ReturnType<typeof summaryLine>): string => parts.map((p) => (typeof p === "string" ? p : p.label)).join("");
 
 describe("Studio Home's greeting", () => {
   it("says the part of the day and the channel's name", () => {
@@ -100,6 +102,17 @@ describe("Needs attention", () => {
     expect(items[3]!.text).toBe("Version 2.0.4 installs next time you close ShowSteward. Nothing to do.");
   });
 
+  it("says when the PC won't keep the sign-ins", () => {
+    const health = as<HealthReport>({
+      overall: "degraded",
+      checkedAt: 1,
+      checks: [{ name: "kept sign-ins", state: "degraded", reason: "Your sign-ins won't be kept." }],
+    });
+    expect(attentionItems({ ...noFacts, health })).toMatchObject([
+      { tone: "warn", title: "Your sign-ins aren't being kept", text: "Your sign-ins won't be kept.", action: { kind: "page", href: "#diagnostics" } },
+    ]);
+  });
+
   it("only says a version is out in a copy that isn't signed", () => {
     const updates = as<UpdateSnapshot>({ state: { kind: "out", version: "2.0.4" }, deferred: false, tellsOnly: true });
     const items = attentionItems({ ...noFacts, updates });
@@ -133,7 +146,7 @@ describe("Needs attention", () => {
     const health = as<HealthReport>({
       overall: "degraded",
       checkedAt: 1,
-      checks: [{ name: "Scheduled backups", state: "degraded", reason: "E:\\ShowSteward backups can't be found." }],
+      checks: [{ name: "whole copies to a folder", state: "degraded", reason: "E:\\ShowSteward backups can't be found." }],
     });
     const problem = { reason: "E:\\ShowSteward backups can't be found.", code: "folder-missing", missed: 1, attention: false };
     const oneMiss = as<BackupsState>({ problem, lastGoodAt: "2026-12-19T23:40:00" });
@@ -147,7 +160,7 @@ describe("Needs attention", () => {
         icon: "save",
         title: "Backups aren't being made",
         text: "None made since Saturday. E:\\ShowSteward backups can't be found.",
-        action: { kind: "page", label: "Show me", href: "#general/scheduled-backups" },
+        action: { kind: "page", label: "Show me", href: "#import-export/scheduled-backups" },
       },
     ]);
   });
@@ -158,7 +171,7 @@ describe("What's set up", () => {
     auth: signedIn,
     obs: obsConnected,
     sources: sourcesMissing,
-    alerts: { list: as({ enabledCount: 14, alerts: Array.from({ length: 17 }) }), setName: "Marquee" },
+    alerts: { list: as({ enabledCount: 14, alerts: Array.from({ length: 17 }) }) },
     commands: { commands: as(Array.from({ length: 14 })), timedMessages: as(Array.from({ length: 3 })) },
     rewards: as<RewardsPage>({ status: "ready", message: null, rewards: Array.from({ length: 12 }, (_, i) => ({ madeHere: i < 5 })), checkedAt: 1 }),
     music: as<MusicSource[]>([
@@ -209,7 +222,7 @@ describe("What's set up", () => {
     expect(setUpRows(facts).map((row) => [row.title, row.tone, row.text])).toEqual([
       ["Twitch", "good", "Signed in as comedymonkey · Affiliate"],
       ["OBS", "warn", "Connected to OBS 33.0.3 · one thing needs a look"],
-      ["Alerts", "good", "14 of 17 switched on · Marquee alert set"],
+      ["Alerts", "good", "14 of 17 switched on"],
       ["Commands", "good", "14 commands · 3 timers"],
       ["Channel rewards", "good", "12 of 50 used · 5 made in ShowSteward"],
       ["Music", "good", "1,284 tracks from 2 folders and Plex"],
@@ -262,6 +275,48 @@ describe("What's set up", () => {
     expect(row({ ...facts, homeAssistant: null }, "home-assistant")).toMatchObject({ tone: "neutral", text: null });
   });
 
+  it("folds to one line that counts what is set up, and leaves out what never was (decision 99)", () => {
+    const named = (f: SetUpFacts, connected: boolean | null = true) => {
+      const { line, tone, rows, wrong, startsOpen } = setUpSummary(setUpRows(f), connected);
+      return { line, tone, rows: rows.map((r) => r.key), wrong: wrong.map((r) => r.key), startsOpen };
+    };
+    const fine = { ...facts, sources: null };
+    expect(named(fine)).toMatchObject({ line: "13 things set up, all working", tone: "good", wrong: [], startsOpen: false });
+    // Never set up: gone from the list and the count. Discord with every post off was set up.
+    const off = { on: false };
+    const few: SetUpFacts = {
+      ...fine,
+      donations: as<DonationsState>({ services: [{ provider: "kofi", status: "off" }] }),
+      hue: as<HueState>({ available: true, bridge: null, health: null, lists: null }),
+      homeAssistant: null,
+      music: [],
+      discord: as<DiscordState>({ hook: { name: "ShowSteward" }, failed: null, needs: null, posts: { live: off, recap: off, schedule: off, clip: off } }),
+    };
+    expect(named(few)).toMatchObject({
+      line: "9 things set up, all working",
+      rows: ["twitch", "obs", "alerts", "commands", "rewards", "read-aloud", "chat-filters", "discord", "decks"],
+    });
+    // What is wrong is named apart, so it shows while the list is folded.
+    expect(named(facts)).toMatchObject({ line: "13 things set up, one needs a look", tone: "warn", wrong: ["obs"] });
+  });
+
+  it("starts open while Twitch or OBS isn't connected, with both in it, and folded while nothing is known", () => {
+    const nothing: SetUpFacts = { ...facts };
+    for (const key of Object.keys(nothing) as (keyof SetUpFacts)[]) nothing[key] = null;
+    expect(setUpSummary(setUpRows(nothing), null)).toEqual({ line: "Looking at what's set up…", tone: "neutral", rows: [], wrong: [], startsOpen: false });
+    const fresh: SetUpFacts = {
+      ...nothing,
+      auth: as<TwitchAuthState>({ available: true, broadcaster: { status: "signed-out", account: null }, bot: { status: "signed-out" } }),
+      obs: as<SetUpFacts["obs"]>({ available: true, status: "off", problem: null }),
+    };
+    const summary = setUpSummary(setUpRows(fresh), false);
+    expect(summary).toMatchObject({ line: "Nothing set up yet", tone: "neutral", startsOpen: true });
+    expect(summary.rows.map((r) => [r.key, r.text])).toEqual([
+      ["twitch", "Not signed in"],
+      ["obs", "Not connected"],
+    ]);
+  });
+
   it("leaves a line out while the Core hasn't said, rather than make one up", () => {
     const rows = setUpRows({ ...facts, rewards: null, discord: null });
     expect(rows.find((r) => r.key === "rewards")).toMatchObject({ tone: "neutral", text: null });
@@ -292,7 +347,7 @@ describe("the top row and the last stream", () => {
       next: { startsAt: at("2026-12-28T19:00:00Z"), title: "Building the nether hub", category: { id: "1", name: "Minecraft" }, show: "mc" },
     });
     expect(nextStreamCard(schedule, shows, at("2026-12-23T12:00:00Z"))).toEqual({
-      title: "Next stream: Monday 19:00",
+      title: "Monday 19:00",
       line: "Building the nether hub · Minecraft · from your Twitch schedule",
       show: { line: "Running order: Minecraft night, 6 parts", href: "#running-order/mc" },
       empty: null,

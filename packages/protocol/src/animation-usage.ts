@@ -5,7 +5,8 @@
  *
  * Alerts, chat commands, channel rewards and timed messages are all rules (decision record 4); a
  * rule plays an animation with an "overlay.animation" action, anywhere in its action tree (an
- * alert's variations are cases of a "first" node). Pure: give it the rules and, for the fit, the
+ * alert's variations are cases of a "first" node). An alert's step names what it is for, not an animation, so what it
+ * plays with the theme on stream is asked for (`playing`, decision 92). Pure: give it the rules and, for the fit, the
  * animation's catalogue entry (BUILT_IN_ANIMATIONS, or catalogueEntryFor a document).
  */
 import { z } from "zod";
@@ -105,26 +106,23 @@ function animationActions(node: ActionNode, depth = 0): Record<string, unknown>[
   return actionChildren(node).flatMap((child) => animationActions(child, depth + 1));
 }
 
-const animationOf = (params: Record<string, unknown>): string | null => (typeof params.animation === "string" ? params.animation : null);
+/** The animation a step's params play now, for this rule: what they name, or for an alert's what its theme has for it. */
+export type PlayingNow = (rule: Rule, params: Record<string, unknown>) => string | null;
+const asNamed: PlayingNow = (_rule, params) => (typeof params.animation === "string" ? params.animation : null);
 
 /** Every rule that plays an animation, once per animation it plays. */
-export function animationUses(rules: readonly Rule[]): AnimationUse[] {
+export function animationUses(rules: readonly Rule[], playing: PlayingNow = asNamed): AnimationUse[] {
   const uses: AnimationUse[] = [];
   for (const rule of rules) {
     const seen = new Set<string>();
     for (const params of animationActions(rule.actions)) {
-      const animation = animationOf(params);
+      const animation = playing(rule, params);
       if (animation === null || seen.has(animation)) continue;
       seen.add(animation);
       uses.push({ where: WHERE[rule.kind], id: rule.id, name: rule.name, animation });
     }
   }
   return uses;
-}
-
-/** The rules that play this animation (S-A05's "Used by" chip, S-A01's cards). */
-export function animationUsedBy(rules: readonly Rule[], animation: string): AnimationUse[] {
-  return animationUses(rules).filter((u) => u.animation === animation);
 }
 
 /**
@@ -200,12 +198,13 @@ export function animationRuleFits(
   rules: readonly Rule[],
   entry: Pick<BuiltInAnimation, "variables" | "lines" | "title"> | null,
   commandVariables?: readonly string[],
+  playing: PlayingNow = asNamed,
 ): AnimationRuleFit[] {
   const fits: AnimationRuleFit[] = [];
   for (const rule of rules) {
     const actions = animationActions(rule.actions);
     if (actions.length === 0 && rule.kind !== "alert" && rule.kind !== "command" && rule.kind !== "reward") continue;
-    const uses = [...new Set(actions.map(animationOf).filter((a): a is string => a !== null))];
+    const uses = [...new Set(actions.map((params) => playing(rule, params)).filter((a): a is string => a !== null))];
     const offered = offeredVariables(rule, commandVariables);
     let fit: AnimationFit | null = null;
     if (entry && offered) {
@@ -265,10 +264,11 @@ export function animationUsage(
   animation: string | undefined,
   entry: BuiltInAnimation | undefined,
   commandVariables?: readonly string[],
+  playing?: PlayingNow,
 ): AnimationUsage {
   return {
-    uses: animationUses(rules),
-    fits: animation === undefined ? [] : animationRuleFits(rules, entry ?? null, commandVariables),
+    uses: animationUses(rules, playing),
+    fits: animation === undefined ? [] : animationRuleFits(rules, entry ?? null, commandVariables, playing),
     known: animation === undefined || entry !== undefined,
   };
 }

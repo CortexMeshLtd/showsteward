@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import {
   isLookWidgetType,
   LOOK_LIMITS,
-  LOOKS_IN_ALERTS,
+  LOOKS_ON_STAGES,
   lookHomeKey,
   lookNamedAt,
   lookPlaceType,
@@ -16,6 +16,7 @@ import {
   type LookVersion,
   type LookWidgetType,
   type OwnTheme,
+  type PlayerWidget,
   type SavedLook,
 } from "@showsteward/protocol";
 import { lookHash } from "../look-files/index.js";
@@ -31,10 +32,29 @@ export const contentFor = (type: LookType, { html, css, files, ownWay }: LookCon
   ...(type === "alert" && ownWay ? { ownWay: { inMs: ownWay.inMs, outMs: ownWay.outMs } } : {}),
 });
 
-/** What the HTML of a kind is called: "Goal bar". Alerts, and a sound's small alert, are no widgets. */
-export const lookKindName = (type: LookType): string => (isLookWidgetType(type) ? WIDGET_TYPES[type].name : LOOKS_IN_ALERTS[type]);
+/** What the HTML of a kind is called: "Goal bar". Alerts, a sound's small alert, a name tag and a replay are no widgets. */
+export const lookKindName = (type: LookType): string => (isLookWidgetType(type) ? WIDGET_TYPES[type].name : LOOKS_ON_STAGES[type]);
 /** "a goal bar", "alerts": what the HTML is for. */
-export const whatFor = (type: LookType): string => (type === "alert" ? "alerts" : `a ${lookKindName(type).toLowerCase()}`);
+export function whatFor(type: LookType): string {
+  if (type === "alert") return "alerts";
+  const name = lookKindName(type).toLowerCase();
+  return `${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`;
+}
+
+type Stage = Pick<PlayerWidget, "props">;
+const laneOf = ({ props }: Stage): unknown => props.lane ?? "alerts";
+/**
+ * The kinds the stages draw besides alerts: which stages each is on, and what the page is told its look as (WIDGET_TYPES
+ * "animation-stage"). Every stage of animations has name tags; only that of effects has a replay (O-14).
+ */
+export const ON_STAGES = {
+  "sound-alert": { as: "soundLook", on: (stage: Stage) => laneOf(stage) === "alerts" },
+  "name-tag": { as: "tagLook", on: () => true },
+  replay: { as: "replayLook", on: (stage: Stage) => laneOf(stage) === "effects" },
+} as const satisfies Record<Exclude<LookType, LookWidgetType | "alert">, { readonly as: string; readonly on: (stage: Stage) => boolean }>;
+export type StageLookType = keyof typeof ON_STAGES;
+export const STAGE_LOOK_TYPES = Object.keys(ON_STAGES) as StageLookType[];
+export const isStageLookType = (type: string): type is StageLookType => Object.hasOwn(ON_STAGES, type);
 
 /** The kind of look a widget of this type can have; null for one that can have none. */
 export const lookTypeOf = (widgetType: string): LookWidgetType | null => (isLookWidgetType(widgetType) ? widgetType : null);

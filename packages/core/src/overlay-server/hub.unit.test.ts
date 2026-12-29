@@ -2,7 +2,7 @@ import {
   LOOK_CHAT_START,
   LOOK_PREVIEW_OVERLAY,
   OVERLAY_MAX_OUTBOUND_BYTES,
-  parseOverlayWidgetPayload,
+  chatMessagePayloadForOverlaySchema,
   PROTOCOL_VERSION,
   READ_ALOUD_FEED_EVENTS,
   REPLAY_FEED_EVENTS,
@@ -290,7 +290,7 @@ describe("overlay hub", () => {
       ["overlay.chat.message", "alexplays"],
       ["overlay.chat.message", "DeeDeeBricks"],
     ]);
-    for (const { type, payload } of first()) expect(parseOverlayWidgetPayload(type, payload)).toMatchObject({ ok: true });
+    for (const { payload } of first().slice(1)) expect(chatMessagePayloadForOverlaySchema.safeParse(payload)).toMatchObject({ success: true });
     // One more, then that one off again: nothing else moves.
     hub.publishPreviewChat([...LOOK_CHAT_START, { n: 4, line: "gg" }], false);
     hub.publishPreviewChat(LOOK_CHAT_START, false);

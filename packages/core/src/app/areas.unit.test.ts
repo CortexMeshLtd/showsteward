@@ -117,6 +117,7 @@ const BACKED_UP: readonly string[] = [
   "notifications",
   "guidance",
   "dashboard-layout",
+  "main-icons",
   // Music: the player's settings, what played (with who asked), the apps it names, the folders and Plex libraries with their labels.
   "music",
   "music-history",
@@ -322,5 +323,15 @@ describe("S-19 Appearance's area", () => {
     expect(() => appearanceArea.parse({ textPercent: 400 })).toThrow(/appearance textPercent/);
     expect(() => appearanceArea.parse({ textPercent: 102 })).toThrow(/appearance textPercent/);
     expect(() => appearanceArea.parse(null)).toThrow();
+  });
+
+  it("makes a text size nobody had changed automatic, and keeps one that was picked (decision 98)", () => {
+    const step = appearanceArea.migrations![0]!;
+    expect([{ theme: "light", textPercent: 100 }, { textPercent: 115 }, {}].map((data) => step.migrate(data))).toEqual([
+      { theme: "light", textPercent: "auto" },
+      { textPercent: 115 },
+      {},
+    ]);
+    expect(appearanceArea.parse({ textPercent: 100 }).textPercent).toBe(100);
   });
 });

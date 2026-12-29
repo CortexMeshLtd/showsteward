@@ -5,19 +5,24 @@
  * layouts is being edited, which needn't be the one on stream. Under it:
  *
  *   The swap line    S-O22 after "Not now": the old shared source is still in OBS (layout-source.tsx)
- *   The layouts      a tab for each, the scenes it shows on and its In OBS line (layout-bar.tsx); the
+ *   The layouts      a tab for each, the scenes it shows on, and Scenes and address… (layout-bar.tsx); the
  *                    dialogs they open are in layout-dialogs.tsx (S-O19 to S-O21, S-O28) and
  *                    layout-source.tsx (S-O22, S-O27)
+ *   Canvas           the overlay itself, standing still over a drawn game (still-overlay.tsx, decision 93), with
+ *                    every widget's sample. An element shows an outline and its name under the mouse; the one
+ *                    selected has a corner to size it by. Drag it to move it; it snaps to the edges, the middle, the
+ *                    safe area and the other elements (guides, and a note saying what it snapped to), and stays where
+ *                    it was put while that is saved. Arrow keys nudge it by 1 px, Shift for 10; Delete removes it.
+ *                    Over it: Play (a few alerts in turn, without a sound), Test (a sample to OBS, layout-test.tsx)
+ *                    and Seen in: another theme, in this drawing only.
  *   In this layout   every element, front first ("top is in front"): drag a row (or Alt+Up/Down) to
  *                    change the order; the eye shows or hides it, the lock stops it being moved.
  *                    Effects fill the canvas, so they have their own row with only the eye.
- *   Canvas           the overlay's canvas over a game stand-in. Drag an element to move it, its
- *                    corner to size it; it snaps to the edges, the middle, the safe area and the
- *                    other elements (pink guides, and a note saying what it snapped to). Arrow keys
- *                    nudge the selected one by 1 px, Shift for 10; Delete removes it.
- *   Selected         position and size in pixels, the anchor, layer order, Show in this layout, Lock
- *                    in place, Copy to other layouts (S-O21), Reset position and Remove; "Settings"
- *                    opens the widget's settings (S-O03).
+ *   Selected         everything the picked one has to set (S-O03, widget-panel.tsx), with its place and size
+ *                    folded, Look closer, Copy to other layouts (S-O21) and Remove.
+ *
+ * With room for it the settings and the list are both beside the canvas. In a middling window they take turns: a press on
+ * an element opens its settings, and "All widgets" goes back. In portrait both are under the canvas (overlay-layouts.css).
  *
  * Toolbar: Undo and Redo (Ctrl+Z, Ctrl+Y), one history for each layout; Snapping, Safe area, Demo in OBS
  * (decision 90: while this page is open the layout plays there with made-up content), the
@@ -25,16 +30,8 @@
  * the layout) and shows in OBS straight away when that layout is showing.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactElement } from "react";
-import {
-  ADDABLE_WIDGET_TYPES,
-  widgetAnchorOf,
-  type AddableWidgetType,
-  type CounterView,
-  type PlayerLayout,
-  type PlayerWidget,
-  type WidgetPlace,
-} from "@showsteward/protocol";
-import { Banner, Button, Chip, Dialog, Icon, MenuButton, SettingRow, Switch, Tooltip, useToaster, spell, type MenuItem } from "@showsteward/ui";
+import { ADDABLE_WIDGET_TYPES, type AddableWidgetType, type CounterView, type PlayerWidget, type WidgetPlace } from "@showsteward/protocol";
+import { Banner, Button, Chip, Dialog, Icon, MenuButton, Tooltip, useToaster, spell, type MenuItem } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
@@ -47,43 +44,37 @@ import { CopyDialog, DeleteDialog, NewLayoutDialog, RenameDialog, ScenesDialog }
 import { LayoutGroups } from "./layout-groups.js";
 import { swapAsksItself } from "./layout-obs-format.js";
 import { SourceDialog, SwapDialog, SwapLine } from "./layout-source.js";
+import { LayoutTest } from "./layout-test.js";
+import { THEMES_ROUTE } from "./look-routes.js";
+import { isAlertsStage } from "./alerts-widget-format.js";
 import {
   ADD_MENU,
   ALERTS_MENU,
   chatHighlightAdded,
   liveCardAdded,
   ONE_PER_MENU,
-  ANCHOR_NAMES,
-  anchorWords,
   canvasChip,
-  canvasLabels,
   countersToAdd,
   dropPlaces,
-  meetsALabel,
   FIND_AFTER,
   fillsCanvas,
-  fillsNote,
   findsName,
   findWords,
-  layerWords,
   listedWidgets,
   listParts,
   MIN_SIZE,
   moveInList,
+  namePlace,
   nudge,
-  placeOf,
-  previewRoute,
   rectOf,
   SAFE_INSET,
   snapMove,
   snapResize,
   stepPlace,
-  WIDGET_ANCHORS,
   widgetIcon,
   withCounterNames,
   type Canvas,
   type HistoryStep,
-  type LabelBox,
   type Rect,
   type Snapped,
 } from "./layout-format.js";
@@ -102,16 +93,25 @@ import {
   type LayoutRoute,
 } from "./layouts-format.js";
 import { groupOfLayout, layoutHistory, useGroupLayouts, useLayoutContents, useOverlayLayout } from "./overlay-frame.js";
-import { widgetName, widgetNames, widgetRoute } from "./overlays-format.js";
-import { SoundsWidgetTried, SoundsWidgetTry, type TriedVideo } from "./sounds-widget.js";
+import { widgetName, widgetNames } from "./overlays-format.js";
+import { useThemeData } from "./own-themes-data.js";
+import { themeNameOf } from "./own-themes-format.js";
+import { SoundsWidgetTried, type TriedVideo } from "./sounds-widget.js";
+import { emptyWords } from "./still-overlay-format.js";
+import { StillOverlay, useLayoutDrawing } from "./still-overlay.js";
+import { ThemeOptions } from "./theme-games.js";
+import { useWidgetSettings } from "./use-widget-settings.js";
+import { MissingWidget, WidgetPanel } from "./widget-panel.js";
 
 /** Kept while the window is open: the toolbar's two switches, the group of layouts being edited (undefined: not known yet) and the layout. */
 const view: { snapping: boolean; safe: boolean; group: string | null | undefined; layout: string | null } = {
   snapping: true,
-  safe: true,
+  safe: false,
   group: undefined,
   layout: null,
 };
+
+const NONE_HELD: ReadonlyMap<string, Rect> = new Map();
 
 const isAddable = (type: string): type is AddableWidgetType => (ADDABLE_WIDGET_TYPES as readonly string[]).includes(type);
 const pct = (n: number, of: number): string => `${(n / of) * 100}%`;
@@ -138,7 +138,7 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
   const [chosenGroup, setChosenGroup] = useState(view.group);
   // Default when the one chosen has gone.
   const group = !chosenGroup || !all || all.groups.some((g) => g.id === chosenGroup) ? chosenGroup : null;
-  const { state, settle } = useGroupLayouts(connection, group, all);
+  const { state, inUse, settle } = useGroupLayouts(connection, group, all);
   const [chosen, setChosen] = useState(view.layout);
   const layoutId = state ? openLayout(state, chosen) : null;
   const data = useOverlayLayout(connection, layoutId);
@@ -147,12 +147,29 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
   const counterList = counters.list?.counters ?? null;
   const layout = useMemo(() => (data.layout ? withCounterNames(data.layout, counterList) : null), [data.layout, counterList]);
   const [pickingCounter, setPickingCounter] = useState(false);
-  /** What is selected in each layout: a widget's id, or the one a link into this page meant. */
-  const [picks, setPicks] = useState<Readonly<Record<string, string | LayoutRoute | null>>>({});
+  /** What is selected in each layout: a widget's id, or the one a link into this page meant. Null: none, by a click on the empty canvas; nothing here: the first. */
+  const [picks, setPicks] = useState<Readonly<Record<string, string | LayoutRoute | null | undefined>>>({});
+  /** The picked one's settings are open, where they and the list take turns. */
+  const [opened, setOpened] = useState(true);
+  /** Where the focus goes once that is drawn: a row that opened its settings may have gone from view. */
+  const [goTo, setGoTo] = useState<{ to: "settings" | "settings-if-alone" | "list" } | null>(null);
+  const listRef = useRef<HTMLElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const sideRef = useRef<HTMLElement>(null);
+  const propsRef = useRef<HTMLElement>(null);
+  /** How many links to a widget were followed, and the last whose settings were brought into view. */
+  const [arrival, setArrival] = useState(0);
+  const arrived = useRef(0);
   const [dialog, setDialog] = useState<{ kind: LayoutDialogKind; layout: string; widget: PlayerWidget | null } | null>(null);
   const [snapping, setSnapping] = useState(view.snapping);
   const [safe, setSafe] = useState(view.safe);
+  /** Where the element being dragged is. */
   const [draft, setDraft] = useState<{ id: string; rect: Rect } | null>(null);
+  /** Where elements were put, until that is saved. */
+  const [held, setHeld] = useState<ReadonlyMap<string, Rect>>(NONE_HELD);
+  /** "Seen in": a theme to draw the layout in, here only; null is the one it has on stream. */
+  const [theme, setTheme] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
   /** S-O02-sounds: a video sound tried in a Sounds widget's box, in this window only. */
   const [tried, setTried] = useState<{ layout: string; video: TriedVideo } | null>(null);
   const [guide, setGuide] = useState<Snapped | null>(null);
@@ -183,6 +200,7 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
     // What was half done belongs to the layout just left.
     drag.current = null;
     setDraft(null);
+    setHeld(NONE_HELD);
     setGuide(null);
     setPickingCounter(false);
   }, []);
@@ -211,7 +229,7 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
     view.group = first;
     setChosenGroup(first);
   }, [first]);
-  const select = useCallback((id: string | null, of = layoutId): void => setPicks((now) => (of === null ? now : { ...now, [of]: id })), [layoutId]);
+  const select = useCallback((id: string | null | undefined, of = layoutId): void => setPicks((now) => (of === null ? now : { ...now, [of]: id })), [layoutId]);
 
   // The one showing to begin with, and that one still when the scene changes.
   const showing = state?.showing ?? null;
@@ -224,24 +242,33 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
   const [followed, setFollowed] = useState<string | null>(null);
   const wantsWidget = route.widget !== null || route.counter !== null;
   const following = followed !== hash && (wantsWidget || route.layout !== null);
-  const contents = useLayoutContents(connection, state, following && route.layout === null);
+  const many = state !== null && state.layouts.length > 1;
+  /** The layout a link names; null for none, or one that has been deleted since. */
+  const linked =
+    route.layout !== null && state && all && !layoutInfo(state, route.layout) && groupOfLayout(all, route.layout) === undefined ? null : route.layout;
+  const contents = useLayoutContents(connection, state, many || (following && linked === null));
+  const changes = useWidgetSettings(data, layoutId, state, contents);
   useEffect(() => {
     if (!following || !state) return;
     // A layout says its group. A link that names none means what is on stream.
-    if (route.layout === null || !layoutInfo(state, route.layout)) {
-      if (!all && route.layout !== null) return;
-      const of = route.layout === null ? all?.group : groupOfLayout(all, route.layout);
+    if (linked === null || !layoutInfo(state, linked)) {
+      if (!all && linked !== null) return;
+      const of = linked === null ? all?.group : groupOfLayout(all, linked);
       if (of !== undefined && of !== (state.group ?? null)) {
         openGroup(of);
         return;
       }
     }
-    if (route.layout === null && !contents) return;
-    const target = route.layout ?? layoutWith(state, contents!, (widgets) => routedWidget(route, widgets) !== null) ?? state.showing;
+    if (linked === null && !contents) return;
+    const target = linked ?? layoutWith(state, contents!, (widgets) => routedWidget(route, widgets) !== null) ?? state.showing;
     setFollowed(hash);
     open(target);
-    if (wantsWidget) setPicks((now) => ({ ...now, [target]: route }));
-  }, [following, state, all, contents, route, hash, wantsWidget, open, openGroup]);
+    if (wantsWidget) {
+      setPicks((now) => ({ ...now, [target]: route }));
+      setOpened(true);
+      setArrival((n) => n + 1);
+    }
+  }, [following, state, all, contents, route, linked, hash, wantsWidget, open, openGroup]);
 
   // S-O22 opens by itself, the first time this page shows after the update. "Not now" is remembered by the Core.
   const swapAsked = useRef(false);
@@ -283,6 +310,19 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
     [bridge, data, layoutId, problem],
   );
 
+  /** Keeps an element where it was put while that is being saved, so it doesn't go back first. */
+  const hold = (id: string, rect: Rect, saved: Promise<void>): void => {
+    setHeld((now) => new Map(now).set(id, rect));
+    void saved.finally(() =>
+      setHeld((now) => {
+        if (now.get(id) !== rect) return now;
+        const rest = new Map(now);
+        rest.delete(id);
+        return rest;
+      }),
+    );
+  };
+
   const step = useCallback(
     async (way: "undo" | "redo", only?: HistoryStep): Promise<void> => {
       if (layoutId === null) return;
@@ -307,18 +347,55 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
   );
 
   const widgets = useMemo(() => layout?.widgets ?? [], [layout]);
-  // The widget picker's names (UX-072): two images are "Image" and "Image (2)" here and on S-O03.
+  // The widgets' names (UX-072): two images are "Image" and "Image (2)" here and on S-O03.
   const names = useMemo(() => widgetNames(widgets), [widgets]);
   const nameOf = useCallback((w: PlayerWidget): string => names.get(w.id) ?? widgetName(w), [names]);
+  const labelOf = (w: PlayerWidget): string => (isEffects(w) ? "Effects" : nameOf(w));
   const canvas = layout?.canvas ?? { width: 1920, height: 1080 };
   const find = (id: string | null): PlayerWidget | undefined => widgets.find((w) => w.id === id);
   const listed = useMemo(() => listedWidgets(widgets), [widgets]);
   const effects = widgets.find(isEffects);
   const name = state && layoutId !== null ? layoutName(state, layoutId) : "";
   // Chat is selected first, as in the mock-up, when there is one.
-  const pick = layoutId === null ? null : (picks[layoutId] ?? null);
-  const current = (typeof pick === "string" ? find(pick) : pick ? routedWidget(pick, listed) : undefined) ?? listed.find((w) => w.type === "chat") ?? listed[0];
+  const pick = layoutId === null ? undefined : picks[layoutId];
+  const picked = typeof pick === "string" ? find(pick) : pick ? routedWidget(pick, effects ? [...listed, effects] : listed) : undefined;
+  /** The kind a link named, when this layout has none. */
+  const missing = layout && pick && typeof pick === "object" && !picked && pick.widget !== null && isAddable(pick.widget) ? pick.widget : null;
+  // One that has gone (in another window, or by Undo) leaves none picked: its settings don't turn into another's under the pointer.
+  const lost = typeof pick === "string" && !picked;
+  const current = pick === null || missing || lost ? undefined : (picked ?? listed.find((w) => w.type === "chat") ?? listed[0]);
   const selected = current?.id ?? null;
+
+  /** Opens an element's settings. With a key pressed, the focus goes there. */
+  const openSettings = (id: string, key: boolean): void => {
+    select(id);
+    setOpened(true);
+    setGoTo({ to: key ? "settings" : "settings-if-alone" });
+  };
+  const openList = (): void => {
+    setOpened(false);
+    setGoTo({ to: "list" });
+  };
+  useEffect(() => {
+    if (!goTo) return;
+    if (goTo.to === "list") listRef.current?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')?.focus();
+    else if (goTo.to === "settings" || listRef.current?.offsetParent === null) headingRef.current?.focus();
+  }, [goTo]);
+  // Another widget's settings start at their top, however far down the last one's were read.
+  useLayoutEffect(() => {
+    if (opened && sideRef.current) sideRef.current.scrollTop = 0;
+    if (propsRef.current) propsRef.current.scrollTop = 0;
+  }, [layoutId, selected, opened]);
+  // Where the settings are under the picture, a link to them has to bring them into view. Beside it they are there already.
+  useEffect(() => {
+    const heading = headingRef.current;
+    // They may not be drawn yet.
+    if (arrived.current === arrival || !heading) return;
+    arrived.current = arrival;
+    const { top } = heading.getBoundingClientRect();
+    const over = heading.closest(".ol-cols")?.getBoundingClientRect().top ?? 0;
+    if (top < over || top > window.innerHeight * 0.6) heading.scrollIntoView({ block: "start" });
+  });
 
   // ---- actions ----
 
@@ -328,19 +405,23 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
       const label = nameOf(w);
       const target = { layout: layoutId, id: w.id };
       let made: HistoryStep | undefined;
+      /** As it was when it last went: its settings may be others by the time Redo takes it away again. */
+      let gone: PlayerWidget;
       try {
         // Ctrl+Z pressed before the answer waits for it, and brings this one back.
-        await layoutHistory(bridge, layoutId).make(
-          bridge.request("overlayLayout.remove", target),
-          (removed) =>
-            (made = {
-              label: `removed ${label}`,
-              undo: () => bridge.request("overlayLayout.add", { layout: layoutId, widget: asAdded(removed.widget) }),
-              redo: () => bridge.request("overlayLayout.remove", target),
-            }),
-        );
+        await layoutHistory(bridge, layoutId).make(bridge.request("overlayLayout.remove", target), (removed) => {
+          gone = removed.widget;
+          return (made = {
+            label: `removed ${label}`,
+            undo: () => bridge.request("overlayLayout.add", { layout: layoutId, widget: asAdded(gone) }),
+            redo: async () => {
+              gone = (await bridge.request("overlayLayout.remove", target)).widget;
+            },
+          });
+        });
         changed();
-        select(null);
+        select(undefined);
+        setOpened(false);
         // The box that had the focus is gone: the canvas takes it, so Ctrl+Z is heard.
         stageRef.current?.focus({ preventScroll: true });
         toaster.show({
@@ -360,14 +441,21 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
   /** Adds a widget to the open layout, selects it and remembers how to take it off again. */
   const addWidget = async (widget: { type: AddableWidgetType; props?: PlayerWidget["props"] }, called?: string) => {
     if (layoutId === null) return null;
-    const added = await layoutHistory(bridge, layoutId).make(bridge.request("overlayLayout.add", { layout: layoutId, widget }), (added) => ({
-      // Named as it is now, among the others: a second image is "Image (2)".
-      label: `added ${called ?? widgetNames(added.layout.widgets).get(added.widget.id) ?? widgetName(added.widget)}`,
-      undo: () => bridge.request("overlayLayout.remove", { layout: layoutId, id: added.widget.id }),
-      redo: () => bridge.request("overlayLayout.add", { layout: layoutId, widget: asAdded(added.widget) }),
-    }));
+    const added = await layoutHistory(bridge, layoutId).make(bridge.request("overlayLayout.add", { layout: layoutId, widget }), (added) => {
+      /** With the settings it has had since, for Redo. */
+      let gone = added.widget;
+      return {
+        // Named as it is now, among the others: a second image is "Image (2)".
+        label: `added ${called ?? widgetNames(added.layout.widgets).get(added.widget.id) ?? widgetName(added.widget)}`,
+        undo: async () => {
+          gone = (await bridge.request("overlayLayout.remove", { layout: layoutId, id: added.widget.id })).widget;
+        },
+        redo: () => bridge.request("overlayLayout.add", { layout: layoutId, widget: asAdded(gone) }),
+      };
+    });
     data.set(layoutId, added.layout);
     select(added.widget.id);
+    setOpened(true);
     changed();
     return added;
   };
@@ -390,7 +478,8 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
     addButton.current?.focus();
   };
 
-  const add = async (type: AddableWidgetType, words: string): Promise<void> => {
+  /** `stay`: from its own settings, where the focus stays; else it goes back to Add widget. */
+  const add = async (type: AddableWidgetType, words: string, stay = false): Promise<void> => {
     if (type === "counter") {
       setPickingCounter(true);
       return;
@@ -405,11 +494,15 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
               ? chatHighlightAdded(added.widget, added.layout.widgets)
               : liveCardAdded(added.widget, added.layout.widgets, words);
         toaster.show({ kind: "done", title });
+        if (stay) {
+          setGoTo({ to: "settings" });
+          return;
+        }
       }
     } catch (err) {
       problem(err);
     }
-    addButton.current?.focus();
+    if (!stay) addButton.current?.focus();
   };
 
   const reset = async (w: PlayerWidget): Promise<void> => {
@@ -493,7 +586,7 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
   };
 
   const toggle = (w: PlayerWidget, field: "visible" | "locked"): void => {
-    const label = isEffects(w) ? "Effects" : nameOf(w);
+    const label = labelOf(w);
     if (field === "visible")
       void change(w.visible ? `hid ${label}` : `showed ${label}`, [{ id: w.id, visible: !w.visible }], [{ id: w.id, visible: w.visible }]);
     else void change(w.locked ? `unlocked ${label}` : `locked ${label}`, [{ id: w.id, locked: !w.locked }], [{ id: w.id, locked: w.locked === true }]);
@@ -523,6 +616,11 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
       if (isAddable(w.type)) void remove(w);
       return;
     }
+    if (event.key === "Enter" && event.target === event.currentTarget) {
+      event.preventDefault();
+      openSettings(w.id, true);
+      return;
+    }
     // A key held down goes on from the place last asked for, then from the one last saved, which may not be drawn yet.
     const saved = rectOf(data.now()?.widgets.find((x) => x.id === w.id) ?? w);
     const held = nudging.current?.layout === layoutId && nudging.current.id === w.id ? nudging.current : null;
@@ -536,21 +634,24 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
     }
     const asked = { layout: layoutId, id: w.id, x: to.x, y: to.y };
     nudging.current = asked;
-    void change(`moved ${nameOf(w)}`, [{ id: w.id, x: to.x, y: to.y }], [{ id: w.id, x: from.x, y: from.y }], `nudge:${w.id}`).finally(() => {
+    const saving = change(`moved ${nameOf(w)}`, [{ id: w.id, x: to.x, y: to.y }], [{ id: w.id, x: from.x, y: from.y }], `nudge:${w.id}`).finally(() => {
       if (nudging.current === asked) nudging.current = null;
     });
+    hold(w.id, to, saving);
   };
 
   // ---- dragging on the canvas ----
 
   const others = (id: string): { rect: Rect; label: string }[] =>
-    widgets
-      .filter((o) => o.id !== id && o.visible && !fillsCanvas(o, canvas) && o.type !== "animation-stage")
-      .map((o) => ({ rect: rectOf(o), label: nameOf(o) }));
+    widgets.filter((o) => o.id !== id && o.visible && !fillsCanvas(o, canvas) && o.type !== "animation-stage").map((o) => ({ rect: at(o), label: nameOf(o) }));
+
+  /** Where an element is on the page: being dragged, just put there, or as saved. */
+  const at = (w: PlayerWidget): Rect => (draft?.id === w.id ? draft.rect : (held.get(w.id) ?? rectOf(w)));
 
   const startDrag = (event: PointerEvent<HTMLElement>, w: PlayerWidget, mode: Drag["mode"]): void => {
     if (event.button !== 0 || layoutId === null) return;
     select(w.id);
+    setOpened(true);
     if (w.locked || stepping.current > 0) return;
     const stage = stageRef.current;
     if (!stage) return;
@@ -561,9 +662,9 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
     } catch {
       // A pointer that is no longer down: the drag still follows moves over the element.
     }
-    event.currentTarget.closest<HTMLElement>(".ph")?.focus();
+    event.currentTarget.closest<HTMLElement>(".ol-ph")?.focus();
     const scale = canvas.width / stage.clientWidth;
-    drag.current = { layout: layoutId, id: w.id, mode, startX: event.clientX, startY: event.clientY, from: rectOf(w), scale, moved: false };
+    drag.current = { layout: layoutId, id: w.id, mode, startX: event.clientX, startY: event.clientY, from: at(w), scale, moved: false };
   };
 
   const onDragMove = (event: PointerEvent<HTMLElement>): void => {
@@ -579,7 +680,7 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
         : { ...d.from, width: Math.max(MIN_SIZE, Math.round(d.from.width + dx)), height: Math.max(MIN_SIZE, Math.round(d.from.height + dy)) };
     // Alt held: no snapping for this move.
     if (snapping && !event.altKey) {
-      const snapped = (d.mode === "move" ? snapMove : snapResize)(raw, canvas, others(d.id), safe, 8 * d.scale);
+      const snapped = (d.mode === "move" ? snapMove : snapResize)(raw, canvas, others(d.id), true, 8 * d.scale);
       setDraft({ id: d.id, rect: snapped.rect });
       setGuide(snapped.note ? snapped : null);
     } else {
@@ -598,33 +699,43 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
     const w = data.now()?.widgets.find((x) => x.id === d.id) ?? find(d.id);
     if (!w) return;
     const { after, before } = dropPlaces(w, rect);
-    void change(`${d.mode === "move" ? "moved" : "resized"} ${nameOf(w)}`, after, before);
+    hold(d.id, rect, change(`${d.mode === "move" ? "moved" : "resized"} ${nameOf(w)}`, after, before));
   };
 
-  // ---- the canvas labels: measured after each drawing, so each is placed by its real width ----
+  // ---- the overlay under it (decision 93) ----
 
-  const labelEls = useRef(new Map<string, HTMLElement>());
-  const keepLabel =
-    (key: string) =>
-    (el: HTMLElement | null): void => {
-      if (el) labelEls.current.set(key, el);
-      else labelEls.current.delete(key);
-    };
-  const [labelSizes, setLabelSizes] = useState<LabelSizes>(NO_SIZES);
-  // Measured again when what is drawn changes: the elements and their names, the Safe area note, and the canvas's size (stage -1, below).
-  useLayoutEffect(() => {
-    const now = measureLabels(stageRef.current, labelEls.current);
-    setLabelSizes((was) => (sameSizes(was, now) ? was : now));
-  }, [layoutId, widgets, names, safe, labelSizes.stage]);
-  // A window or column that changes size moves the labels too.
+  // How many canvas pixels one on the screen is, for the room the names need.
+  const [pixel, setPixel] = useState(0);
   const hasStage = layout !== null;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!hasStage || !stage) return;
-    const watch = new ResizeObserver(() => setLabelSizes((was) => (was.stage === stage.clientWidth ? was : { ...was, stage: -1 })));
-    watch.observe(stage);
-    return () => watch.disconnect();
-  }, [hasStage]);
+    const measure = (): void => setPixel(stage.clientWidth > 0 ? canvas.width / stage.clientWidth : 0);
+    measure();
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(stage);
+    return () => sizes.disconnect();
+  }, [hasStage, canvas.width]);
+
+  const themes = useThemeData(connection);
+  const own = themes.own ?? [];
+  // One deleted meanwhile is the one on stream again.
+  const seen = theme !== null && themeNameOf(theme, own) !== null ? theme : null;
+  const { drawing, failed: notDrawn } = useLayoutDrawing(connection, data.layout, seen, themes);
+  const onStream = drawing?.onStream ?? null;
+  const seenIn = seen ?? onStream;
+  /** A group that isn't in use has the theme of its own game, which isn't the one on stream now. */
+  const offStream = group !== undefined && all !== null && group !== all.group;
+  const itsOwn = offStream ? "its own" : "on stream";
+  const themeName = seenIn === null ? null : themeNameOf(seenIn, own);
+  // The same one all through a drag, so the overlay has nothing to draw meanwhile.
+  const drawn = useMemo(
+    () => layout && (held.size === 0 ? layout : { ...layout, widgets: layout.widgets.map((w) => (held.has(w.id) ? { ...w, ...held.get(w.id) } : w)) }),
+    [layout, held],
+  );
+  const hasAlerts = widgets.some((w) => w.visible && isAlertsStage(w));
+  const canPlay = hasAlerts && (drawing?.alerts.length ?? 0) > 0;
+  if (playing && drawing && !canPlay) setPlaying(false);
 
   // ---- render ----
 
@@ -633,25 +744,10 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
   const [chipSize, chipFrom] = chip.text.split(" · ");
   const parts = listParts(widgets, canvas);
   const wholeIds = new Set(parts.whole.map((w) => w.id));
-  const fills = parts.whole.filter((w) => w.visible);
   const boxes = listed.filter((w) => w.visible);
-  // Whole-canvas elements sit underneath; the rest back to front, so the one in front is drawn last and its label wins.
+  // Whole-canvas elements sit underneath; the rest back to front, so the one in front is drawn last.
   const ordered = [...boxes.filter((w) => wholeIds.has(w.id)), ...boxes.filter((w) => !wholeIds.has(w.id)).reverse()];
-  // The canvas labels (UX-071): each in its box's top left corner, placed front first so that none overlap.
-  const scale = labelSizes.stage / canvas.width;
-  const labelBoxes = boxes
-    .filter((w) => !wholeIds.has(w.id))
-    .map((w): LabelBox => {
-      const r = draft?.id === w.id ? draft.rect : rectOf(w);
-      return { id: w.id, x: r.x * scale, y: r.y * scale, width: r.width * scale, height: r.height * scale, natural: labelSizes.widths.get(w.id) ?? 0 };
-    });
-  // The whole-canvas note is a button, so the names keep clear of it; the Safe area note gives way to them.
-  const fillsAt = labelSizes.notes.get(FILLS_NOTE);
-  const labels = canvasLabels(labelBoxes, fillsAt ? [fillsAt] : []);
-  const safeAt = labelSizes.notes.get(SAFE_NOTE);
-  const safeNote = !safeAt || !meetsALabel(labelBoxes, labels, safeAt);
-  // On a small canvas the note is only "+ 4", its words on hover.
-  const fillsShort = labelSizes.stage > 0 && labelSizes.stage < 640;
+  const nameRoom = { width: 220 * pixel, height: 24 * pixel };
   const foot = state && layoutId !== null ? showingWords(state, layoutId, widgets) : null;
   const ask = (kind: LayoutDialogKind): void => setDialog({ kind, layout: layoutId ?? "", widget: kind === "copy" ? (current ?? null) : null });
   const asking = state && dialog ? { state, settle, onClose: () => setDialog(null), fallbackFocus: () => optionsButton.current } : null;
@@ -716,7 +812,7 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
             disabled={offline || !demo}
             onClick={() => void bridge.request("layoutDemo.setOn", { on: !demo?.on }).catch(problem)}
           >
-            <Icon name="play" size="sm" /> <span className="ol-tb-side">Demo in OBS</span>
+            <Icon name="obs" size="sm" /> <span className="ol-tb-side">Demo in OBS</span>
           </button>
         </Tooltip>
         <Tooltip text={chip.tooltip}>
@@ -803,68 +899,77 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
           <p className="muted ol-problem">{offline ? "Your layouts show once ShowSteward's background service is connected." : "Reading the overlay…"}</p>
         ) : (
           <div className="ol-cols">
-            <aside className="ol-list-col" aria-labelledby={`${ids}-list`}>
-              <div className="row ol-list-head">
-                <h2 className="ovs-cap" id={`${ids}-list`}>
-                  In this layout
-                </h2>
+            <div className="ol-canvas-wrap" style={{ ["--op-ratio" as string]: canvas.width / canvas.height }}>
+              <div className="row ol-canvas-bar" role="toolbar" aria-label="The drawing">
+                <Tooltip
+                  text={
+                    canPlay || !drawing
+                      ? "Shows a few alerts in turn, without a sound"
+                      : "This layout has no Alerts element that shows, so there is nothing to play"
+                  }
+                >
+                  <button type="button" className="btn sm" aria-pressed={playing} aria-disabled={!canPlay} onClick={() => canPlay && setPlaying(!playing)}>
+                    <Icon name={playing ? "stop" : "play"} size="sm" /> {playing ? "Stop" : "Play"}
+                  </button>
+                </Tooltip>
+                <LayoutTest connection={connection} layout={data.layout} inUse={inUse} counters={counterList} onCounter={counters.put} />
                 <span className="spacer" />
-                <span className="small dim">top is in front</span>
+                <label className="row small muted ol-seen">
+                  Seen in
+                  <select
+                    className="select"
+                    title={themeName === null ? undefined : seenIn === onStream ? `${themeName} (${itsOwn})` : themeName}
+                    value={seenIn ?? ""}
+                    disabled={offline || seenIn === null}
+                    onChange={(e) => setTheme(e.currentTarget.value === onStream ? null : e.currentTarget.value)}
+                  >
+                    {seenIn === null && <option value="" />}
+                    {own.length > 0 && (
+                      <optgroup label="Your themes">
+                        {own.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.id === onStream ? `${t.name} (${itsOwn})` : t.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    <ThemeOptions onStream={onStream} says={itsOwn} />
+                  </select>
+                </label>
               </div>
-              {listed.length === 0 && !effects && <p className="small muted ol-list-note">Nothing yet. Add widget puts something in it.</p>}
-              <ElementList
-                key={layoutId}
-                layoutName={name}
-                widgets={widgets}
-                placed={parts.placed}
-                whole={parts.whole}
-                effects={effects}
-                nameOf={nameOf}
-                selected={selected}
-                onSelect={select}
-                onToggle={toggle}
-                onMove={moveTo}
-              />
-            </aside>
-
-            <div className="ol-canvas-wrap">
               <div
                 ref={stageRef}
-                className="stage game ol-stage"
+                className="stage ol-stage"
                 tabIndex={-1}
-                style={{ aspectRatio: `${canvas.width} / ${canvas.height}`, ["--op-ratio" as string]: canvas.width / canvas.height }}
+                style={{ aspectRatio: `${canvas.width} / ${canvas.height}` }}
                 onPointerDown={(e) => {
                   if (e.target === e.currentTarget) select(null);
                 }}
               >
+                {drawing && drawn && <StillOverlay key={layoutId} drawing={drawing} layout={drawn} moving={draft?.id ?? null} playing={playing} />}
+                {!drawing && notDrawn && <p className="op-note">The overlay couldn't be drawn here. Its elements can still be moved.</p>}
                 {safe && (
                   <div className="ol-safe" style={{ inset: `${SAFE_INSET * 100}%` }} aria-hidden="true">
-                    <span ref={keepLabel(SAFE_NOTE)} className={safeNote ? undefined : "is-off"}>
-                      Safe area
-                    </span>
+                    <span>Safe area</span>
                   </div>
                 )}
-                {guide?.vertical != null && <div className="ol-guide-v" style={{ left: pct(guide.vertical, canvas.width) }} aria-hidden="true" />}
-                {guide?.horizontal != null && <div className="ol-guide-h" style={{ top: pct(guide.horizontal, canvas.height) }} aria-hidden="true" />}
                 {ordered.map((w) => {
-                  const r = draft?.id === w.id ? draft.rect : rectOf(w);
+                  const r = at(w);
                   const label = nameOf(w);
-                  // Filling the whole canvas (UX-071): no labelled box, only an outline while selected. It is picked in the list or the note.
                   const whole = wholeIds.has(w.id);
-                  const place = labels.get(w.id);
                   const on = w.id === selected;
+                  const name = namePlace(r, canvas, nameRoom);
+                  const empty = emptyWords(w);
                   return (
                     <div
                       key={`${layoutId}/${w.id}`}
-                      className={["ph", "ol-ph", on ? "sel" : "", whole ? "ol-whole" : "", w.locked ? "ol-locked" : ""].filter(Boolean).join(" ")}
+                      className={["ol-ph", on && "sel", whole && "ol-whole", w.locked && "ol-locked", draft?.id === w.id && "moving"].filter(Boolean).join(" ")}
                       style={{
                         left: pct(r.x, canvas.width),
                         top: pct(r.y, canvas.height),
                         width: pct(r.width, canvas.width),
                         height: pct(r.height, canvas.height),
                       }}
-                      // A name cut short or left out shows on hover.
-                      title={!whole && !place?.whole ? label : undefined}
                       role="button"
                       tabIndex={whole && !on ? -1 : 0}
                       aria-pressed={on}
@@ -878,20 +983,14 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
                       onFocus={() => select(w.id)}
                       onKeyDown={(e) => onBoxKey(e, w)}
                     >
-                      {!whole && (
-                        <span
-                          ref={keepLabel(w.id)}
-                          className={place?.show ? "ol-ph-label" : "ol-ph-label is-off"}
-                          style={place?.show ? { maxWidth: place.width } : undefined}
-                          aria-hidden="true"
-                        >
-                          {w.locked && <Icon name="lock" size="sm" />}
-                          <span className="t">{label}</span>
-                        </span>
-                      )}
+                      {empty && <span className="ol-empty">{empty}</span>}
                       {tried?.layout === layoutId && tried.video.widget === w.id && (
                         <SoundsWidgetTried key={tried.video.n} video={tried.video} onEnd={() => setTried(null)} />
                       )}
+                      <span className={`ol-name ${name.at}${name.end ? " end" : ""}`} aria-hidden="true">
+                        {w.locked && <Icon name="lock" size="sm" />}
+                        <span className="t">{label}</span>
+                      </span>
                       {on && !w.locked && (
                         <span
                           className="ol-handle"
@@ -905,56 +1004,82 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
                     </div>
                   );
                 })}
-                {fills.length > 0 && (
-                  <div className="ol-fills" ref={keepLabel(FILLS_NOTE)}>
-                    <MenuButton
-                      label="Elements that fill the whole canvas"
-                      heading="Fills the whole canvas"
-                      trigger={
-                        <button
-                          type="button"
-                          className="ol-fills-btn"
-                          aria-label={fillsNote(fills.length)}
-                          title={fillsShort ? fillsNote(fills.length) : undefined}
-                        >
-                          {fillsShort ? `+ ${fills.length}` : fillsNote(fills.length)}
-                        </button>
-                      }
-                      items={() => fills.map((w) => ({ label: nameOf(w), icon: widgetIcon(w), checked: w.id === selected, onSelect: () => select(w.id) }))}
-                    />
-                  </div>
-                )}
+                {guide?.vertical != null && <div className="ol-guide-v" style={{ left: pct(guide.vertical, canvas.width) }} aria-hidden="true" />}
+                {guide?.horizontal != null && <div className="ol-guide-h" style={{ top: pct(guide.horizontal, canvas.height) }} aria-hidden="true" />}
                 {guide?.note && draft && <SnapTip rect={draft.rect} canvas={canvas} note={guide.note} />}
               </div>
+              <p className="small muted ol-caption">
+                {seen === null || onStream === null
+                  ? "Drawn by the overlay itself, with made-up names. Click a widget to set it up."
+                  : offStream
+                    ? `Only here. On stream these layouts have ${themeNameOf(onStream, own) ?? "their own theme"}.`
+                    : `Only here. Your stream stays on ${themeNameOf(onStream, own) ?? "its own theme"}.`}
+              </p>
               <div className="row small muted ol-foot">
                 <span className="grow ol-foot-words">
                   <b>{foot?.strong}</b>
                   {foot?.text}
                 </span>
-                <span id={`${ids}-keys`}>Arrow keys nudge by 1 px, Shift for 10</span>
-                <a href={previewRoute(layoutId ?? undefined)}>Preview with sample events</a>
+                <span id={`${ids}-keys`}>Arrow keys nudge by 1 px, Shift for 10. Enter opens its settings</span>
               </div>
             </div>
 
-            <aside className="ol-props" aria-label={current ? `${nameOf(current)}: place and size` : "The selected element"}>
-              {current && layoutId !== null ? (
-                <SelectedPanel
-                  key={`${layoutId}/${current.id}`}
-                  widget={current}
-                  name={nameOf(current)}
+            <aside ref={sideRef} className="ol-side" data-open={opened && (current !== undefined || missing !== null) ? "" : undefined}>
+              <section ref={propsRef} className="ol-props" aria-label={current ? `${labelOf(current)}: settings` : "The selected widget"}>
+                {current && changes.layout && state && layoutId !== null ? (
+                  <WidgetPanel
+                    key={`${layoutId}/${current.id}`}
+                    {...{ connection, state, layoutId, contents, themes, drawing, changes, nameOf, headingRef }}
+                    counters={counterList}
+                    layout={changes.layout}
+                    widget={current}
+                    name={labelOf(current)}
+                    theme={themeName === null ? null : { name: themeName, route: `${THEMES_ROUTE}/${seenIn}/alerts` }}
+                    onAll={openList}
+                    onShow={() => toggle(current, "visible")}
+                    onChange={(label, after, before) => void change(label, after, before)}
+                    onMove={moveTo}
+                    onReset={() => void reset(current)}
+                    onCopy={() => ask("copy")}
+                    onRemove={isAddable(current.type) && !isEffects(current) ? () => void remove(current) : null}
+                    onTry={(video) => setTried({ layout: layoutId, video })}
+                  />
+                ) : missing !== null ? (
+                  <MissingWidget
+                    {...{ connection, headingRef }}
+                    type={missing}
+                    layoutName={name}
+                    several={many}
+                    onAll={openList}
+                    onAdd={() => void add(missing, spell([...ADD_MENU, ...ONE_PER_MENU].find((m) => m.type === missing)?.added ?? ""), true)}
+                  />
+                ) : (
+                  <p className="small muted">Pick one to change what it does.</p>
+                )}
+              </section>
+              <section ref={listRef} className="ol-list-col" aria-labelledby={`${ids}-list`}>
+                <div className="row ol-list-head">
+                  <h2 id={`${ids}-list`}>In this layout</h2>
+                  <span className="spacer" />
+                  <span className="small dim">top is in front</span>
+                </div>
+                {listed.length === 0 && !effects && <p className="small muted ol-list-note">Nothing yet. Add widget puts something in it.</p>}
+                <ElementList
+                  key={layoutId}
+                  layoutName={name}
+                  widgets={widgets}
+                  placed={parts.placed}
+                  whole={parts.whole}
+                  effects={effects}
                   nameOf={nameOf}
-                  layoutId={layoutId}
-                  layout={layout}
-                  onChange={(label, after, before) => void change(label, after, before)}
+                  selected={selected}
+                  onSelect={select}
+                  onOpen={openSettings}
+                  onToggle={toggle}
                   onMove={moveTo}
-                  onCopy={state && state.layouts.length > 1 ? () => ask("copy") : null}
-                  onReset={() => void reset(current)}
-                  onRemove={() => void remove(current)}
-                  onTry={(video) => setTried({ layout: layoutId, video })}
                 />
-              ) : (
-                <p className="small muted">Select an element on the canvas or in the list to move it, size it or hide it.</p>
-              )}
+                {listed.length > 0 && <p className="small muted ol-list-note ol-list-hint">Pick one to change what it does.</p>}
+              </section>
             </aside>
           </div>
         )}
@@ -983,52 +1108,6 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
       )}
     </div>
   );
-}
-
-// ---------- the canvas labels ----------
-
-/** The Safe area note and the whole-canvas note, measured with the labels. Not widget ids, which have no colon. */
-const SAFE_NOTE = ":safe";
-const FILLS_NOTE = ":fills";
-
-interface LabelSizes {
-  /** The canvas's width on screen. */
-  stage: number;
-  /** Each label's width with its whole name. */
-  widths: ReadonlyMap<string, number>;
-  /** The notes' boxes on the canvas. */
-  notes: ReadonlyMap<string, Rect>;
-}
-const NO_SIZES: LabelSizes = { stage: 0, widths: new Map(), notes: new Map() };
-
-/** Each label's whole width (its words may be cut short on screen) and where the notes are, in screen pixels from the canvas's corner. */
-function measureLabels(stage: HTMLElement | null, els: ReadonlyMap<string, HTMLElement>): LabelSizes {
-  if (!stage) return NO_SIZES;
-  const at = stage.getBoundingClientRect();
-  const widths = new Map<string, number>();
-  const notes = new Map<string, Rect>();
-  for (const [key, el] of els) {
-    if (key === SAFE_NOTE || key === FILLS_NOTE) {
-      const r = el.getBoundingClientRect();
-      notes.set(key, { x: r.left - at.left - stage.clientLeft, y: r.top - at.top - stage.clientTop, width: r.width, height: r.height });
-      continue;
-    }
-    const words = el.querySelector<HTMLElement>(".t");
-    // scrollWidth is rounded down: a pixel more, or a name a fraction wider ends in "…".
-    widths.set(key, (words ? el.offsetWidth - words.offsetWidth + words.scrollWidth : el.offsetWidth) + 1);
-  }
-  return { stage: stage.clientWidth, widths, notes };
-}
-
-function sameSizes(a: LabelSizes, b: LabelSizes): boolean {
-  const near = (x: number, y: number): boolean => Math.abs(x - y) < 0.5;
-  if (!near(a.stage, b.stage) || a.widths.size !== b.widths.size || a.notes.size !== b.notes.size) return false;
-  for (const [key, w] of a.widths) if (!near(w, b.widths.get(key) ?? -1)) return false;
-  for (const [key, r] of a.notes) {
-    const o = b.notes.get(key);
-    if (!o || !near(r.x, o.x) || !near(r.y, o.y) || !near(r.width, o.width) || !near(r.height, o.height)) return false;
-  }
-  return true;
 }
 
 /** The note beside a dragged element saying what it snapped to. */
@@ -1109,7 +1188,7 @@ function RowButton({
 /**
  * "In this layout" (UX-071, UX-072): the elements placed on the canvas, front first, then those that
  * fill the whole canvas with Effects. One Tab stop: Up and Down move between rows (and pick the
- * element), Space shows or hides it, L locks it, Alt+Up and Alt+Down move it forward or back. Rows
+ * element), Enter opens its settings, Space shows or hides it, L locks it, Alt+Up and Alt+Down move it forward or back. Rows
  * also drag to change the order. More than 12 elements and a Find box narrows the list by name.
  */
 function ElementList({
@@ -1121,6 +1200,7 @@ function ElementList({
   nameOf,
   selected,
   onSelect,
+  onOpen,
   onToggle,
   onMove,
 }: {
@@ -1132,13 +1212,13 @@ function ElementList({
   nameOf: (w: PlayerWidget) => string;
   selected: string | null;
   onSelect: (id: string) => void;
+  /** Its settings; `key`: with Enter, so the focus goes to them. */
+  onOpen: (id: string, key: boolean) => void;
   onToggle: (w: PlayerWidget, field: "visible" | "locked") => void;
   onMove: (w: PlayerWidget, to: number, label: string) => void;
 }): ReactElement {
   const ids = useId();
   const [query, setQuery] = useState("");
-  /** The row last given the focus while `selected` was what it is now (Effects, which can't be selected). */
-  const [cursor, setCursor] = useState<{ id: string; with: string | null } | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const rows = useRef(new Map<string, HTMLDivElement>());
@@ -1151,8 +1231,7 @@ function ElementList({
   const shownWhole = whole.filter((w) => findsName(nameOf(w), q));
   const showEffects = effects !== undefined && findsName("Effects", q);
   const order = [...shownPlaced, ...shownWhole, ...(effects && showEffects ? [effects] : [])].map((w) => w.id);
-  const active =
-    cursor && cursor.with === selected && order.includes(cursor.id) ? cursor.id : selected !== null && order.includes(selected) ? selected : (order[0] ?? null);
+  const active = selected !== null && order.includes(selected) ? selected : (order[0] ?? null);
 
   useLayoutEffect(() => {
     const m = moved.current;
@@ -1190,7 +1269,10 @@ function ElementList({
     else if (event.key === "ArrowUp") go(order[at - 1]);
     else if (event.key === "Home") go(order[0]);
     else if (event.key === "End") go(order.at(-1));
-    else if (event.key === " ") {
+    else if (event.key === "Enter") {
+      event.preventDefault();
+      onOpen(w.id, true);
+    } else if (event.key === " ") {
       event.preventDefault();
       onToggle(w, "visible");
     } else if (event.key.toLowerCase() === "l" && !fx) {
@@ -1249,13 +1331,9 @@ function ElementList({
           setDragging(null);
           setOver(null);
         }}
-        onClick={() => {
-          if (!fx) onSelect(w.id);
-        }}
+        onClick={() => onOpen(w.id, false)}
         onFocus={(e) => {
-          if (e.target !== e.currentTarget) return;
-          if (fx) setCursor({ id: w.id, with: selected });
-          else if (!on) onSelect(w.id);
+          if (e.target === e.currentTarget && !on) onSelect(w.id);
         }}
         onKeyDown={(e) => onKey(e, w)}
       >
@@ -1318,7 +1396,8 @@ function ElementList({
         )}
       </div>
       <span className="sr-only" id={`${ids}-keys`}>
-        Up and Down move between elements. Space shows or hides one, L locks it, and Alt with Up or Down moves it forward or back.
+        Up and Down move between elements. Enter opens an element's settings, Space shows or hides one, L locks it, and Alt with Up or Down moves it forward or
+        back.
       </span>
       {effects && showEffects && (
         <p className="small dim ol-list-note">
@@ -1328,232 +1407,6 @@ function ElementList({
         </p>
       )}
     </>
-  );
-}
-
-// ---------- the selected element ----------
-
-function SelectedPanel({
-  widget: w,
-  name: label,
-  nameOf,
-  layoutId,
-  layout,
-  onChange,
-  onMove,
-  onCopy,
-  onReset,
-  onRemove,
-  onTry,
-}: {
-  widget: PlayerWidget;
-  /** Its name in this layout, as the list gives it ("Image (2)"). */
-  name: string;
-  nameOf: (w: PlayerWidget) => string;
-  layoutId: string;
-  layout: PlayerLayout;
-  onChange: (label: string, after: WidgetPlace[], before: WidgetPlace[]) => void;
-  onMove: (w: PlayerWidget, to: number, label: string) => void;
-  /** Null while there is only one layout. */
-  onCopy: (() => void) | null;
-  onReset: () => void;
-  onRemove: () => void;
-  /** The Sounds widget's "Try a video" (S-O02-sounds). */
-  onTry: (video: TriedVideo) => void;
-}): ReactElement {
-  const ids = useId();
-  const listed = listedWidgets(layout.widgets);
-  const at = listed.findIndex((x) => x.id === w.id);
-  const anchor = widgetAnchorOf(w, layout.canvas);
-  const before = placeOf(w);
-  const set = (what: string, after: WidgetPlace): void => onChange(`${what} ${label}`, [after], [before]);
-
-  return (
-    <>
-      <div className="row">
-        <Icon name={widgetIcon(w)} />
-        <h3 className="grow truncate">{label}</h3>
-        <a className="btn sm" href={widgetRoute(w.id, layoutId)}>
-          <Icon name="sliders" size="sm" /> Settings
-        </a>
-      </div>
-      {w.type === "sounds" && <SoundsWidgetTry widget={w} onTry={onTry} />}
-      <div className="field">
-        <span className="ol-field-label" id={`${ids}-pos`}>
-          Position
-        </span>
-        <div className="row" role="group" aria-labelledby={`${ids}-pos`}>
-          <NumberBox name="X" value={w.x} disabled={w.locked === true} onCommit={(x) => set("moved", { id: w.id, x })} />
-          <NumberBox name="Y" value={w.y} disabled={w.locked === true} onCommit={(y) => set("moved", { id: w.id, y })} />
-          <span className="dim small">px</span>
-        </div>
-      </div>
-      <div className="field">
-        <span className="ol-field-label" id={`${ids}-size`}>
-          Size
-        </span>
-        <div className="row" role="group" aria-labelledby={`${ids}-size`}>
-          <NumberBox
-            name="W"
-            spoken="Width"
-            value={w.width}
-            min={MIN_SIZE}
-            disabled={w.locked === true}
-            onCommit={(width) => set("resized", { id: w.id, width })}
-          />
-          <NumberBox
-            name="H"
-            spoken="Height"
-            value={w.height}
-            min={MIN_SIZE}
-            disabled={w.locked === true}
-            onCommit={(height) => set("resized", { id: w.id, height })}
-          />
-          <span className="dim small">px</span>
-        </div>
-      </div>
-      <div className="field">
-        <span className="ol-field-label" id={`${ids}-anchor`}>
-          Anchor
-        </span>
-        <div className="row top">
-          <AnchorGrid labelledBy={`${ids}-anchor`} value={anchor} onPick={(a) => set("anchored", { id: w.id, anchor: a })} />
-          <span className="help grow ol-anchor-help">{anchorWords(w, layout.canvas, label)}</span>
-        </div>
-      </div>
-      <div className="field">
-        <span className="ol-field-label">Layer order</span>
-        <div className="row">
-          <button type="button" className="btn sm" disabled={at <= 0} onClick={() => onMove(w, at - 1, `moved ${label} forward`)}>
-            <Icon name="up" size="sm" /> Forward
-          </button>
-          <button type="button" className="btn sm" disabled={at < 0 || at >= listed.length - 1} onClick={() => onMove(w, at + 1, `moved ${label} back`)}>
-            <Icon name="down" size="sm" /> Back
-          </button>
-        </div>
-        <span className="help">{layerWords(layout.widgets, w.id, nameOf)}</span>
-      </div>
-      <div className="divider" />
-      <SettingRow
-        toggles
-        className="ol-setting"
-        title="Show in this layout"
-        control={(names) => <Switch {...names} on={w.visible} onChange={() => set(w.visible ? "hid" : "showed", { id: w.id, visible: !w.visible })} />}
-      />
-      <SettingRow
-        toggles
-        className="ol-setting"
-        title="Lock in place"
-        text="Stops it being moved by mistake"
-        control={(names) => (
-          <Switch {...names} on={w.locked === true} onChange={() => set(w.locked ? "unlocked" : "locked", { id: w.id, locked: !w.locked })} />
-        )}
-      />
-      {onCopy && <Button label="Copy to other layouts…" icon="copy" size="sm" className="ol-copy" onClick={onCopy} />}
-      <div className="row">
-        <button type="button" className="btn ghost sm" disabled={w.locked === true} onClick={onReset}>
-          Reset position
-        </button>
-        <span className="spacer" />
-        {isAddable(w.type) && (
-          <button type="button" className="btn ghost sm danger" onClick={onRemove}>
-            <Icon name="trash" size="sm" /> Remove
-          </button>
-        )}
-      </div>
-    </>
-  );
-}
-
-/** A whole number in pixels, saved when it is left or Enter is pressed. */
-function NumberBox({
-  name,
-  spoken,
-  value,
-  min,
-  disabled,
-  onCommit,
-}: {
-  name: string;
-  spoken?: string;
-  value: number;
-  min?: number;
-  disabled: boolean;
-  onCommit: (value: number) => void;
-}): ReactElement {
-  const [text, setText] = useState(String(Math.round(value)));
-  useEffect(() => setText(String(Math.round(value))), [value]);
-  const commit = (): void => {
-    const n = Number.parseInt(text, 10);
-    if (!Number.isFinite(n) || (min !== undefined && n < min)) {
-      setText(String(Math.round(value)));
-      return;
-    }
-    if (n !== Math.round(value)) onCommit(n);
-  };
-  return (
-    <>
-      <span className="dim small" aria-hidden="true">
-        {name}
-      </span>
-      <input
-        className="input ol-num"
-        inputMode="numeric"
-        aria-label={`${spoken ?? name}, pixels`}
-        value={text}
-        disabled={disabled}
-        onChange={(e) => setText(e.currentTarget.value.replace(/[^\d-]/g, ""))}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") commit();
-          if (e.key === "Escape") setText(String(Math.round(value)));
-        }}
-      />
-    </>
-  );
-}
-
-/** The 3 × 3 anchor picker: a radio group, arrow keys move between corners and edges. */
-function AnchorGrid({
-  labelledBy,
-  value,
-  onPick,
-}: {
-  labelledBy: string;
-  value: (typeof WIDGET_ANCHORS)[number];
-  onPick: (a: (typeof WIDGET_ANCHORS)[number]) => void;
-}): ReactElement {
-  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
-  const at = WIDGET_ANCHORS.indexOf(value);
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const step: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 };
-    const by = step[event.key];
-    if (by === undefined) return;
-    event.preventDefault();
-    const next = at + by;
-    if (next < 0 || next > 8 || (Math.abs(by) === 1 && Math.floor(next / 3) !== Math.floor(at / 3))) return;
-    onPick(WIDGET_ANCHORS[next]!);
-    buttons.current[next]?.focus();
-  };
-  return (
-    <div className="ol-anchor" role="radiogroup" aria-labelledby={labelledBy} onKeyDown={onKeyDown}>
-      {WIDGET_ANCHORS.map((a, i) => (
-        <button
-          key={a}
-          ref={(el) => {
-            buttons.current[i] = el;
-          }}
-          type="button"
-          role="radio"
-          aria-checked={a === value}
-          aria-label={ANCHOR_NAMES[a]}
-          title={ANCHOR_NAMES[a]}
-          tabIndex={a === value ? 0 : -1}
-          className={a === value ? "on" : undefined}
-          onClick={() => onPick(a)}
-        />
-      ))}
-    </div>
   );
 }
 

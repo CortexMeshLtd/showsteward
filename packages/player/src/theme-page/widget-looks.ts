@@ -10,7 +10,7 @@
  */
 import { drawnTheme, overlayTheme, themeStyle, type LookState, type PlayerTheme } from "@showsteward/protocol";
 import { LOOK_KIND_WORDS, type LookReading } from "@showsteward/protocol/look-text";
-import { ALERT_LOOK_BOX, alertCardNow, lookHasPictures, ownWayIn, type LookFont, type LookType } from "@showsteward/protocol/widget-look-rules";
+import { ALERT_LOOK_BOX, alertCardNow, lookHasPictures, lookHasVideo, ownWayIn, type LookFont, type LookType } from "@showsteward/protocol/widget-look-rules";
 import type { ThemePageValues } from "@showsteward/protocol/theme-page";
 import { BASE_CSS, drawsTooMuch, readLook, withFiles } from "../look-frame/build.js";
 import { playedCss } from "../look-frame/moments.js";
@@ -21,8 +21,8 @@ import { partOfKind, themeHtml } from "../themes/index.js";
 import { CARD_BOXES, CARD_STARTS } from "./card-samples.js";
 import { SAMPLE_BOXES, SAMPLE_COVER, SAMPLE_STARTS, sampleCover, type Now, type Sayer } from "./look-samples.js";
 
-/** What this page draws: every kind a look can be for, and the name tag, which only a theme has. */
-type Kind = LookType | "name-tag";
+/** What this page draws: every kind a look can be for. */
+type Kind = LookType;
 
 /** How big each is on a 1920 × 1080 stream, about as ShowSteward puts it there. */
 const BOX: Readonly<Record<Kind, readonly [number, number]>> = {
@@ -34,8 +34,8 @@ const BOX: Readonly<Record<Kind, readonly [number, number]>> = {
   ...CARD_BOXES,
   ...SAMPLE_BOXES,
   alert: [ALERT_LOOK_BOX.width, ALERT_LOOK_BOX.height],
-  "name-tag": [470, 180],
 };
+const WHOLE_STREAM: ReadonlySet<Kind> = new Set<Kind>(["end-credits", "wheel", "emote-wall", "replay"]);
 /** Kept out of a look's way: its own rules can't undo these. */
 const STILL_CSS =
   "@layer ss{.ss-still *,.ss-still *::before,.ss-still *::after{animation:none!important;transition:none!important}.ss-held *,.ss-held *::before,.ss-held *::after{animation-play-state:paused!important}}";
@@ -50,7 +50,6 @@ const START: Readonly<Record<Kind, Now>> = {
   ...CARD_STARTS,
   ...SAMPLE_STARTS,
   alert: alertCardNow({ alert: "follow", values: { user: "mossy_owl" } }, { title: "mossy_owl", main: "New follower", second: "" }),
-  "name-tag": { texts: { name: "Pip", verb: "used", what: "!hello" }, vars: {}, classes: ["command"] },
 };
 /** An alert's sticker shows one that has been on show for a while; on the telly there is nothing between alerts. */
 const STICKER = { lengthMs: 5_000, inMs: 600, outMs: 600, stays: true, at: 2_500, held: true } as const;
@@ -76,6 +75,8 @@ interface Drawer {
   readonly telly: boolean;
   /** Says what its kind says now. `quiet`: none of it is new. */
   readonly fill: (pulse: boolean, quiet?: boolean) => void;
+  /** Only these numbers have changed. */
+  readonly vars: (vars: Now["vars"]) => void;
   /** An alert's: from the top, for this long. */
   readonly play: (lengthMs: number, inMs: number, outMs: number) => void;
   readonly rest: () => void;
@@ -120,8 +121,8 @@ export function createPageLooks(deps: {
 }): PageLooks {
   const isSticker = (place: HTMLElement): boolean => place.classList.contains("sticker");
   const placeOf = (type: LookType): HTMLElement | null =>
-    // The end credits would cover all of the telly.
-    type === "end-credits" ? null : (deps.places.find((p) => p.dataset.kind === type && !isSticker(p)) ?? deps.more);
+    // These would cover all of the telly.
+    WHOLE_STREAM.has(type) ? null : (deps.places.find((p) => p.dataset.kind === type && !isSticker(p)) ?? deps.more);
   const now = { ...START } as Record<Kind, Now>;
   const fonts: LookFont[] = [];
   /** The cover for the made-up song, for what is drawn on this page. */
@@ -202,6 +203,9 @@ export function createPageLooks(deps: {
       host,
       telly,
       fill,
+      vars(vars) {
+        look.vars(vars);
+      },
       mood,
       rest: look.rest,
       play: (lengthMs, inMs, outMs) => look.play({ state: stateOf(kind, style), lengthMs, inMs, outMs, stays: false, at: 0, held: false }),
@@ -278,13 +282,20 @@ export function createPageLooks(deps: {
       root.removeAttribute("style");
       body.className = "";
       const own = createFramePictures(f.doc);
-      if (kind === "now-playing") void cover.then((picture) => picture && own.add(SAMPLE_COVER, picture));
+      if (lookHasPictures(kind)) void cover.then((picture) => picture && own.add(SAMPLE_COVER, picture));
       // Timers are this page's: the frame, which may run nothing, has none that go off.
       view = createView({ root, body, animations: () => f.doc.getAnimations() }, fragment, {
         played: kind === "alert",
         win: window,
         pictures: own,
       });
+      if (lookHasVideo(kind)) {
+        // There is no video in the file: a picture stands where it would be.
+        const still = f.doc.createElement("img");
+        still.className = "ss-video";
+        view.place("video", still);
+        void cover.then((picture) => picture && (still.src = URL.createObjectURL(picture)));
+      }
       mood();
       if (kind === "alert" && !telly) view.play({ state: stateOf(kind, style), ...STICKER });
       else fill(false, true);
@@ -306,6 +317,7 @@ export function createPageLooks(deps: {
       host,
       telly,
       fill,
+      vars: (vars) => view?.vars(vars),
       mood,
       play: (lengthMs, inMs, outMs) => view?.play({ state: stateOf(kind, style), lengthMs, inMs, outMs, stays: false, at: 0, held: false }),
       rest: () => view?.rest(),
@@ -388,6 +400,10 @@ export function createPageLooks(deps: {
     say(type, next, pulse = false) {
       now[type] = { ...now[type], ...next, texts: { ...now[type].texts, ...next.texts } };
       for (const drawer of all()) if (drawer.kind === type) drawer.fill(pulse);
+    },
+    vars(type, vars) {
+      now[type] = { ...now[type], vars: { ...now[type].vars, ...vars } };
+      for (const drawer of all()) if (drawer.kind === type) drawer.vars(vars);
     },
     alert(next, lengthMs, ways) {
       now.alert = next;

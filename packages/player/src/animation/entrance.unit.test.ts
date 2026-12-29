@@ -7,10 +7,10 @@ import { ALERT_ENTRANCE_MS, ANIMATION_FEED_EVENTS } from "@showsteward/protocol"
 import { describe, expect, it } from "vitest";
 import { builtInLibrary } from "../animation-packs/index.js";
 import { animationStage, parseAnimationStageProps } from "./stage-widget.js";
-import { animationWidgetHarness, fakeAnimator } from "./testing.js";
+import { animationWidgetHarness, fakePages } from "./testing.js";
 
 function setup(props: Record<string, unknown>) {
-  const h = animationWidgetHarness([animationStage({ library: builtInLibrary, animate: fakeAnimator().animate })]);
+  const h = animationWidgetHarness([animationStage({ library: builtInLibrary, drawPage: fakePages().draw })]);
   h.place("alerts", "animation-stage", props);
   const play = (id: string, extra: Record<string, unknown> = {}) =>
     h.emit(ANIMATION_FEED_EVENTS.play, { id, animation: "marquee-follow", lane: props.lane ?? "alerts", variables: { user: "mossy_owl" }, ...extra });

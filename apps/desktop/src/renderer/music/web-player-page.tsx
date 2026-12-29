@@ -1,21 +1,19 @@
 /**
- * Web player (S-M17, decision record 50): a music service's own website inside the Studio, with its
- * sound on ShowSteward's music outputs. The website is not part of this page: the window process lays
+ * Web player (S-M17, decisions 50 and 94): a music service's own website inside the Studio, with its
+ * sound on ShowSteward's music outputs. It has the whole page below Music's tabs; what there is to say
+ * about it opens from "How it works". The website is not part of this page: the window process lays
  * it over `.wp-panel` (web-player/panel.ts), and this page only says where.
  */
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 import { MUSIC_LABEL_WORDS, type WebPlayerSite, type WebPlayerState } from "@showsteward/protocol";
-import { Banner, Button, buttonClass, Chip, EmptyState, Icon, useToaster, spell } from "@showsteward/ui";
+import { Banner, Button, buttonClass, Chip, Dialog, EmptyState, Icon, useToaster, spell } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import type { WebPanelState } from "../../bridge/web-player-api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { AddSiteDialog } from "./add-site.js";
-import { Crumbs } from "./page-parts.js";
 import { usePanelPlace, useWebPanel } from "./use-web-panel.js";
 
 const SOURCES = "#music/sources";
-/** Reached from the music frame's sidebar (Library › Web player), so its trail is the frame's: Studio › Music › Web player. */
-const TRAIL = [["Music", "#music"], ["Web player"]] as const;
 
 const said = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -54,8 +52,8 @@ function NotHeard({ state, site }: { state: WebPlayerState; site: WebPlayerSite 
       asWritten
       text={off ? "You hear this in Listen, and viewers don't." : "\"ShowSteward Music\" isn't running in OBS, or isn't connected yet."}
       actions={
-        <a className={buttonClass({ size: "sm" })} href={off ? "#music" : "#music/routing"}>
-          {off ? "Open Music" : "Check the sound"}
+        <a className={buttonClass({ size: "sm" })} href="#music/routing">
+          {off ? "Open Audio routing" : "Check the sound"}
         </a>
       }
     />
@@ -69,6 +67,7 @@ export function WebPlayerPage({ connection }: { connection: ConnectionState | nu
   const { panel, open } = useWebPanel();
   const [chosen, setChosen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [explaining, setExplaining] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const connected = connection === null || connection === "connected";
 
@@ -96,10 +95,6 @@ export function WebPlayerPage({ connection }: { connection: ConnectionState | nu
   if (!state || !site)
     return (
       <div className="wp-page">
-        <Crumbs parts={TRAIL} />
-        <h1 className="wp-title" tabIndex={-1}>
-          Web player
-        </h1>
         <p className="muted">{connected ? "Opening the web player…" : "The web player opens once ShowSteward's background service is back."}</p>
       </div>
     );
@@ -107,16 +102,7 @@ export function WebPlayerPage({ connection }: { connection: ConnectionState | nu
 
   return (
     <div className="wp-page">
-      <Crumbs parts={TRAIL} />
       <div className="row wrap wp-head">
-        {/* The page's one heading, kept small as drawn, so the site has the room (MUS-16). */}
-        <h1 className="wp-title" tabIndex={-1}>
-          Web player
-        </h1>
-        <Chip tone={site.label === "stream" ? "good" : undefined} icon={site.label === "stream" ? "check" : "headphones"}>
-          {MUSIC_LABEL_WORDS[site.label]}
-        </Chip>
-        <span className="spacer" />
         <div className="seg wp-sites" role="group" aria-label="Site">
           {sites
             .filter((s) => s.withdrawn === null || s.id === site.id)
@@ -129,6 +115,11 @@ export function WebPlayerPage({ connection }: { connection: ConnectionState | nu
             + Add a site
           </button>
         </div>
+        <Chip tone={site.label === "stream" ? "good" : undefined} icon={site.label === "stream" ? "check" : "headphones"}>
+          {MUSIC_LABEL_WORDS[site.label]}
+        </Chip>
+        <span className="spacer" />
+        <Button label="How it works" icon="info" variant="ghost" size="sm" onClick={() => setExplaining(true)} />
         <a className={buttonClass({ variant: "ghost", size: "sm" })} href={SOURCES}>
           Source settings
         </a>
@@ -164,15 +155,6 @@ export function WebPlayerPage({ connection }: { connection: ConnectionState | nu
         />
       ) : (
         <>
-          <Banner
-            title={`This is ${site.name}'s own website`}
-            asWritten
-            text={`You browse, search and play on their page, signed in to your own account. ShowSteward doesn't read or change the page and keeps nothing from it. ${
-              site.label === "stream"
-                ? 'It carries the sound to "ShowSteward Music" in OBS, and lowers it while an alert plays.'
-                : spell('It is labelled "Do not stream", so only you hear it.')
-            }`}
-          />
           {connected && state.problem && state.problem !== shown?.failed && <Banner tone="warn" title={site.name} text={state.problem} asWritten />}
           {connected && <NotHeard state={state} site={site} />}
           <SitePanel
@@ -189,35 +171,10 @@ export function WebPlayerPage({ connection }: { connection: ConnectionState | nu
               )
             }
           />
-          <div className="grid g2">
-            <div className="card col">
-              <h2 className="panel-title">What ShowSteward can do here</h2>
-              {state.controls && (
-                <>
-                  <Can text="Play, pause and skip, from the dashboard, decks and hotkeys" />
-                  <Can text="Show the track title on your now-playing widget, when the site shares it" />
-                </>
-              )}
-              <Can text="Stream and Listen volumes, and dipping under alerts" />
-              {!state.controls && <Can text="Pause from the dashboard, decks and hotkeys, by holding its sound back while the site plays on" />}
-              {/Windows/.test(navigator.userAgent) && (
-                <p className="small muted">
-                  Windows may ask whether to let ShowSteward or OBS through its firewall. Either answer works, as the two only talk to each other on this
-                  computer.
-                </p>
-              )}
-            </div>
-            <div className="card col">
-              <h2 className="panel-title">What stays on their page</h2>
-              {!state.controls && <Cannot text={`Play, pause and skip, and the track title. ${state.noControls ?? "ShowSteward can't reach them just now"}`} />}
-              <Cannot text="Searching, playlists and choosing what plays next" />
-              <Cannot text="Mixing these tracks into ShowSteward's queue or playlists" />
-              <p className="small muted">While the web player is playing, ShowSteward's own queue waits, so two things never play at once.</p>
-            </div>
-          </div>
         </>
       )}
 
+      {explaining && <HowItWorks site={site} state={state} onClose={() => setExplaining(false)} />}
       {adding && (
         <AddSiteDialog
           onClose={() => setAdding(false)}
@@ -232,6 +189,45 @@ export function WebPlayerPage({ connection }: { connection: ConnectionState | nu
         />
       )}
     </div>
+  );
+}
+
+/** What this is, what ShowSteward can do here and what stays on their page: beside the website there is no room for it. */
+function HowItWorks({ site, state, onClose }: { site: WebPlayerSite; state: WebPlayerState; onClose: () => void }): ReactElement {
+  const id = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  return (
+    <Dialog ref={dialog} className="dialog wp-about" labelledBy={id} onClose={onClose}>
+      <h2 id={id}>{`This is ${site.name}'s own website`}</h2>
+      <p>
+        You browse, search and play on their page, signed in to your own account. ShowSteward doesn't read or change the page and keeps nothing from it.{" "}
+        {site.label === "stream"
+          ? 'It carries the sound to "ShowSteward Music" in OBS, and lowers it while an alert plays.'
+          : spell('It is labelled "Do not stream", so only you hear it.')}
+      </p>
+      <h3>What ShowSteward can do here</h3>
+      {state.controls && (
+        <>
+          <Can text="Play, pause and skip, from the dashboard, decks and hotkeys" />
+          <Can text="Show the track title on your now-playing widget, when the site shares it" />
+        </>
+      )}
+      <Can text="Stream and Listen volumes, and dipping under alerts" />
+      {!state.controls && <Can text="Pause from the dashboard, decks and hotkeys, by holding its sound back while the site plays on" />}
+      {/Windows/.test(navigator.userAgent) && (
+        <p className="small muted">
+          Windows may ask whether to let ShowSteward or OBS through its firewall. Either answer works, as the two only talk to each other on this computer.
+        </p>
+      )}
+      <h3>What stays on their page</h3>
+      {!state.controls && <Cannot text={`Play, pause and skip, and the track title. ${state.noControls ?? "ShowSteward can't reach them just now"}`} />}
+      <Cannot text="Searching, playlists and choosing what plays next" />
+      <Cannot text="Mixing these tracks into ShowSteward's queue or playlists" />
+      <p className="small muted">While the web player is playing, ShowSteward's own queue waits, so two things never play at once.</p>
+      <div className="row end">
+        <Button label="Close" variant="primary" onClick={() => dialog.current?.close()} />
+      </div>
+    </Dialog>
   );
 }
 

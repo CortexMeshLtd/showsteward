@@ -17,6 +17,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createNodeProcessRunner, defaultFfmpegDir, ffmpegIn } from "../media-convert/index.js";
 import { silentLogger } from "../ports/index.js";
+import { turnsOf } from "../ports/testing.js";
 import { createSmallerPicture } from "./smaller-picture.js";
 import type { ThemeFileContent } from "./theme-file.js";
 import { font, PAGE_TEMPLATE, png } from "./theme-fixtures.test.js";
@@ -41,6 +42,10 @@ const page = (files: { picture?: Buffer; font?: Buffer } = {}): string => {
   };
   return themePageHtml(PAGE_TEMPLATE, content);
 };
+
+/** The most a page may take to read, and the most of it with nothing else having its turn, in plain jobs (ports/testing.ts). */
+const QUICK = 40;
+const A_TURN = 3;
 
 let dir: string;
 beforeEach(async () => {
@@ -147,34 +152,13 @@ describe("importing a theme page", () => {
       good.replace('id="showsteward-font">', `id="showsteward-font">${fill("= \n")}`),
       good.replace("[chat]", fill("\n")),
     ]) {
-      const started = performance.now();
-      const read = await readThemePageText(hostile);
-      expect(performance.now() - started, hostile.slice(0, 60)).toBeLessThan(4_000);
-      expect(typeof read.ok).toBe("boolean");
+      const { all } = await turnsOf(async () => expect(typeof (await readThemePageText(hostile)).ok).toBe("boolean"));
+      expect(all, hostile.slice(0, 60)).toBeLessThan(QUICK);
     }
   });
 });
 
 describe("what else waits while a page is read", () => {
-  /** The longest that nothing else could run, and how long it took in all. */
-  async function held(run: () => Promise<unknown>): Promise<{ held: number; total: number }> {
-    let worst = 0;
-    let last = performance.now();
-    let going = true;
-    const tick = (): void => {
-      const now = performance.now();
-      worst = Math.max(worst, now - last);
-      last = now;
-      if (going) setImmediate(tick);
-    };
-    tick();
-    const from = performance.now();
-    await run();
-    const total = performance.now() - from;
-    await new Promise((r) => setImmediate(r));
-    going = false;
-    return { held: worst, total };
-  }
   const names = Array.from({ length: 12_500 }, (_, i) => `a${i.toString(36)}`).join(" ");
 
   // Forty looks of 64 KB: one took a third of a second or more to read, and they were all read before anything else had its turn.
@@ -186,9 +170,9 @@ describe("what else waits while a page is read", () => {
     const block = (n: number): string =>
       `<script type="${LOOK_BLOCK.type}" id="${LOOK_BLOCK.id}${n}">\nname: a\nfor: alert\n[html]\n${html}\n[css]\n</script>\n`;
     const text = page().replace("</head>", `${Array.from({ length: LOOK_TEXT_LIMITS.looks }, (_, i) => block(i + 1)).join("")}</head>`);
-    const took = await held(async () => expect(await readThemePageText(text)).toMatchObject({ ok: true }));
-    expect(took.total).toBeLessThan(5_000);
-    expect(took.held).toBeLessThan(400);
+    const took = await turnsOf(async () => expect(await readThemePageText(text)).toMatchObject({ ok: true }));
+    expect(took.all).toBeLessThan(QUICK);
+    expect(took.most).toBeLessThan(A_TURN);
   });
 
   it("a page of nothing but script tags is given up on, not read to its end", async () => {

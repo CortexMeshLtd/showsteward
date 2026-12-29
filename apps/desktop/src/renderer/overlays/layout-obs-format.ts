@@ -1,8 +1,8 @@
 /**
  * The words of a layout's own source and address in OBS (decision record 61), pure so they are
- * tested alone: S-O02's In OBS line, S-O27's address and source dialog, the OBS part of S-O28's
+ * tested alone: S-O02's In OBS line, S-O27's scenes and address dialog, the OBS part of S-O28's
  * Rename and Delete, S-O22's one-time swap and the line Overlay layouts keeps after "Not now", and
- * S-O04's Send this test to OBS.
+ * where S-O02's Test plays.
  *
  * Every sentence says only what the state shows: a layout's `obs` is null while OBS is closed and
  * before the swap, so nothing here guesses where its source is then.
@@ -64,7 +64,7 @@ export function sourceProblems(state: State, id: string): Problem[] {
   ];
 }
 
-// ---------------------------------------------------------------- S-O02's In OBS line
+// ---------------------------------------------------------------- a layout in OBS, in a line
 
 export interface InObsLine {
   /** The source's name in OBS; null when there is none to name. */
@@ -72,11 +72,11 @@ export interface InObsLine {
   /** Muted words in place of the source: before the swap, while OBS is closed, before OBS was read. */
   note: string | null;
   status: { tone: "good" | "warn" | null; text: string } | null;
-  /** The worst problem's button; the rest are in Address and source… (S-O27). */
+  /** The worst problem's button; the rest are in Scenes and address… (S-O27). */
   press: FixPress | null;
 }
 
-/** S-O02's In OBS line: the layout's source, where it is, and the one thing to put right. */
+/** X-22's line for a layout: its source, where it is, and the one thing to put right. */
 export function inObsLine(state: State, id: string): InObsLine {
   const info = layoutInfo(state, id);
   const none = { source: null, status: null, press: null };
@@ -161,7 +161,7 @@ export function sourceScenesHelp(state: State, id: string): string | null {
   const parts = [
     n >= 2 && `The same source sits in ${n === 2 ? "both scenes" : `all ${NUMBER_WORDS[n] ?? n} scenes`}, so switching between them doesn't reload it.`,
     isDefault && `${layoutName(state, id)} is the default layout: a scene that loses its own layout gets this source.`,
-    !isDefault && n >= 2 && "Choose scenes on the layout's line to change where it shows.",
+    !isDefault && n >= 2 && "Press Choose scenes to change where it shows.",
   ].filter(Boolean);
   return parts.length ? parts.join(" ") : null;
 }
@@ -398,7 +398,7 @@ export function swapDoneRows(
   ];
 }
 
-// ---------------------------------------------------------------- S-O04 Send this test to OBS
+// ---------------------------------------------------------------- S-O02's Test
 
 /**
  * Where a test sent to OBS plays: the scene on air and the source that shows its layout there; before

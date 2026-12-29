@@ -54,6 +54,8 @@ export interface FormSaverOptions<V extends object> {
   show(version: V): void;
   /** Carries on from this version with what is in the form. `before` is the one it was made from. */
   adopt?(version: V, before: V | null): void;
+  /** A text box is half typed: a save of its own waits for `soon`, which the editor calls as the box is left (typing.ts). */
+  typing?(): boolean;
   /** Why changes to it wait for a Save of the person's own; null when they save by themselves. */
   held?(): string | null;
   /** Only shown, never changed here. */
@@ -89,7 +91,7 @@ export interface FormSaver<V extends object> {
   readonly dirty: () => boolean;
   readonly busy: () => boolean;
   /** What waits is saved now rather than in a moment. */
-  soon(): void;
+  readonly soon: () => void;
   /** True when the Core has everything. Never throws. `confirmed`: the person pressed Save on one that is held. */
   save(ask: boolean, confirmed?: boolean): Promise<boolean>;
   /** Nothing is sent by itself any more until the next change, and the save on its way has ended. */
@@ -103,7 +105,7 @@ export interface FormSaver<V extends object> {
   /** Shows this version, in place of anything in the form. */
   take(version: V): void;
   /** Puts the last saved version back in the form. */
-  discard(): void;
+  readonly discard: () => void;
   /** Saves the form over the newer version. */
   keepMine(): Promise<boolean>;
   open(): void;
@@ -147,12 +149,16 @@ export function createFormSaver<V extends object>(
     return false;
   };
   const dirty = (): boolean => !left && (options.dirty?.() ?? edits !== savedEdits);
-  const schedule = (delay: number): void => {
+  /** `finished`: the box was left, or the change was a finished one, so there is nothing half typed to wait for. */
+  const schedule = (delay: number, finished = false): void => {
     stop();
     if (left) return;
     if (options.held?.()) return put("held");
     put("pending");
-    timer = setTimeout(() => void save(false), delay);
+    timer = setTimeout(() => {
+      timer = null;
+      if (finished || !options.typing?.()) void save(false);
+    }, delay);
   };
 
   async function sendNow(ask: boolean): Promise<boolean> {
@@ -244,7 +250,7 @@ export function createFormSaver<V extends object>(
     },
     changed(now = false) {
       edits += 1;
-      schedule(now ? 0 : options.delayMs);
+      schedule(now ? 0 : options.delayMs, now);
     },
     touch() {
       if (edits === savedEdits) edits += 1;
@@ -253,7 +259,7 @@ export function createFormSaver<V extends object>(
     dirty,
     busy: () => running !== null,
     soon() {
-      if (edits !== savedEdits) schedule(0);
+      if (edits !== savedEdits) schedule(0, true);
     },
     save,
     async settle() {
@@ -262,7 +268,7 @@ export function createFormSaver<V extends object>(
       stop();
     },
     retry() {
-      if (unanswered && !clash && !running && !timer && edits !== savedEdits) schedule(0);
+      if (unanswered && !clash && !running && !timer && edits !== savedEdits) schedule(0, true);
     },
     seen(next) {
       const step = nextStep({
@@ -340,6 +346,7 @@ export function useFormSaver<V extends object>(
       saved: (version, now) => latest.current.saved(version, now),
       show: (version) => latest.current.show(version),
       adopt: (version, before) => latest.current.adopt?.(version, before),
+      typing: () => latest.current.typing?.() ?? false,
       held: () => latest.current.held?.() ?? null,
       readOnly: (version) => latest.current.readOnly?.(version) ?? false,
       ...(options.dirty ? { dirty: () => latest.current.dirty!() } : {}),

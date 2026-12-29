@@ -11,7 +11,7 @@
  *   and anything else in braces refused with the same line and not saved; Start in; whether to wait;
  *   Test. It never goes through a command prompt.
  */
-import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
 import {
   type DISCORD_ACTION,
   looksSecretHeader,
@@ -361,7 +361,17 @@ export function WebRequestFields({ p, put, focus }: { p: Record<string, unknown>
 // ---------- Run a program ----------
 
 /** Arguments: what is typed stays in the box; only arguments with nothing but event numbers in braces reach the step. */
-function ArgumentsBox({ value, onChange, numbers }: { value: string; onChange: (value: string) => void; numbers: readonly string[] }): ReactElement {
+function ArgumentsBox({
+  value,
+  onChange,
+  onLeave,
+  numbers,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onLeave: () => void;
+  numbers: readonly string[];
+}): ReactElement {
   const { setUnreadable } = useEditor();
   const id = useId();
   const [text, setText] = useState(value);
@@ -408,6 +418,7 @@ function ArgumentsBox({ value, onChange, numbers }: { value: string; onChange: (
         placeholder="--times {count}"
         value={text}
         onChange={(e) => type(e.currentTarget.value)}
+        onBlur={onLeave}
       />
       {refused && (
         <span className="error" id={`${id}-e`}>
@@ -460,17 +471,15 @@ export function ProgramFields({ p, put, focus }: { p: Record<string, unknown>; p
       return false;
     }
   };
-  // Arguments are allowed a moment after the typing stops, and at once when the step closes.
+  // Arguments are allowed a moment after the typing stops, and at once when the box is left (for Save or Test) or the step closes.
   const pending = useRef<{ timer: ReturnType<typeof setTimeout>; run: () => void } | null>(null);
-  useEffect(
-    () => () => {
-      const waiting = pending.current;
-      if (!waiting) return;
-      clearTimeout(waiting.timer);
-      waiting.run();
-    },
-    [],
-  );
+  const allowWaiting = useCallback((): void => {
+    const waiting = pending.current;
+    if (!waiting) return;
+    clearTimeout(waiting.timer);
+    waiting.run();
+  }, []);
+  useEffect(() => allowWaiting, [allowWaiting]);
   const allowSoon = (args: string): void => {
     const program = step.program;
     if (!program) return;
@@ -550,6 +559,7 @@ export function ProgramFields({ p, put, focus }: { p: Record<string, unknown>; p
               put({ args });
               allowSoon(args);
             }}
+            onLeave={allowWaiting}
           />
         </Line>
         <Line label="Start in">

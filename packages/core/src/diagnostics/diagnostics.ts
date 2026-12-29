@@ -87,8 +87,6 @@ export interface Diagnostics {
   setLevel(level: LogLevel): void;
   /** Scrub this exact value from every later log entry and bundle. Call it whenever a secret is loaded or saved. */
   registerSecret(value: string | null | undefined): void;
-  /** Redact any value the same way logs are (for error text shown in the UI, for example). */
-  redact(value: unknown): unknown;
   /** Newest entries in memory, oldest first. */
   recent(limit?: number): LogEntry[];
   /** Called for every entry written from now on. Returns an unsubscribe function. */
@@ -265,7 +263,6 @@ export function createDiagnostics(deps: DiagnosticsDeps): Diagnostics {
       minLevel = LEVELS[level];
     },
     registerSecret: (value) => redactor.addSecret(value),
-    redact: (value) => redactor.value(value),
     recent: (limit) => ring.items(limit),
     subscribe: (listener) => ring.subscribe(listener),
     registerHealth: (name, check) => healthRegistry.register(name, check),

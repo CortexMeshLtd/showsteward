@@ -4,7 +4,7 @@
  * stricter, and a layout that looked right yesterday would lose something today; laxer, and a bad one takes the
  * widget off the page.
  */
-import { NOW_PLAYING_WIDGET, unfitSettings, WIDGET_TYPES, type WidgetType } from "@showsteward/protocol";
+import { LOOK_KINDS, NOW_PLAYING_WIDGET, unfitSettings, WIDGET_TYPES, type WidgetType } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { defaultRegistry } from "../index.js";
 
@@ -49,6 +49,11 @@ describe("the list of widget types", () => {
     expect([...registry.types()].sort()).toEqual([...TYPES].sort());
   });
 
+  it("has HTML that a streamer can edit for every one of them, and for each thing a stage shows (decision 96)", () => {
+    expect(TYPES.filter((type) => type !== "animation-stage" && !Object.hasOwn(LOOK_KINDS, type))).toEqual([]);
+    expect(Object.keys(LOOK_KINDS)).toEqual(expect.arrayContaining(["alert", "sound-alert", "name-tag", "replay"]));
+  });
+
   it.each(TYPES)("%s: a setting is refused only when the widget can't use it", (type) => {
     for (const key of Object.keys(WIDGET_TYPES[type].settings.shape))
       for (const value of VALUES) {
@@ -61,7 +66,7 @@ describe("the list of widget types", () => {
       }
   });
 
-  it("only the now-playing card, which has a theme of its own, isn't given the overlay's look", () => {
+  it("only the now-playing card, which is sent its theme, isn't given the overlay's look", () => {
     expect(TYPES.filter((type) => !WIDGET_TYPES[type].themed)).toEqual([NOW_PLAYING_WIDGET]);
     for (const type of TYPES) expect("look" in WIDGET_TYPES[type].live.shape, type).toBe(WIDGET_TYPES[type].themed);
   });

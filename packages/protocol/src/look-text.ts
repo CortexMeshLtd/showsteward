@@ -51,7 +51,13 @@ export const LOOK_KIND_WORDS: Readonly<Record<LookType, { readonly one: string; 
   "text-label": { one: "text", many: "text" },
   "end-credits": { one: "end credits", many: "end credits" },
   alert: { one: "alert", many: "alerts" },
+  image: { one: "image", many: "images" },
+  wheel: { one: "wheel", many: "the wheel" },
+  "emote-wall": { one: "emote wall", many: "the emote wall" },
+  sounds: { one: "sound video", many: "the videos of sounds" },
   "sound-alert": { one: "sound alert", many: "the sound alert" },
+  "name-tag": { one: "name tag", many: "name tags" },
+  replay: { one: "instant replay", many: "instant replays" },
 };
 const KIND_LIST = LOOK_TYPES.map((type) => LOOK_KIND_WORDS[type].one);
 

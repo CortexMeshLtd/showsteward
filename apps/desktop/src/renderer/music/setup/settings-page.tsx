@@ -1,21 +1,23 @@
 /**
  * S-M12 Music settings: what happens when the stream starts and ends, the !song command, crossfade and
  * levelling, whether headphones and keyboards control it, and how far the music goes down for an alert. Every change saves as it is made. Lowering
- * is set here and nowhere else (decision record 50); Queues links here. One column of sections, each a
- * heading above its card (decision 62).
+ * is set here and nowhere else (decision record 50); Taking turns on Alerts links here. Sections, each a heading above its
+ * card (decision 62), in as many columns as there is room for (decision 98).
  */
 import { useId, useState, type ReactElement, type ReactNode } from "react";
-import type { BuiltinCommand } from "@showsteward/protocol";
-import { Button, Icon, SettingRow, Slider, Switch, useToaster, spell, type SettingNames } from "@showsteward/ui";
+import { NOW_PLAYING_WIDGET, type BuiltinCommand } from "@showsteward/protocol";
+import { Button, buttonClass, Icon, PageColumns, SettingRow, Slider, Switch, useToaster, spell, type SettingNames } from "@showsteward/ui";
 import type { ConnectionState } from "../../../bridge/api.js";
 import { useBridge, useTopic } from "../../bridge.js";
 import { BUILTIN_ROUTE } from "../../commands/builtin-format.js";
 import { MEDIA_BUTTONS } from "../../hotkeys/hotkeys-format.js";
+import { layoutRoute } from "../../overlays/layouts-format.js";
 import { useSavedText } from "../../shell/saved-text.js";
 import { musicFailure } from "../failure.js";
 import { useMusicLive } from "../live.js";
+import { PartHead } from "../page-parts.js";
 import { usePatchSaver } from "../patch-saver.js";
-import { MUSIC_ROUTES, MusicHead, NotYet } from "./setup-ui.js";
+import { MUSIC_ROUTES, NotYet } from "./setup-ui.js";
 import { crossfadeWords, fadeWords, percentWords, replyPreview } from "./settings-format.js";
 import { useMusicSettings } from "./use-settings.js";
 
@@ -38,11 +40,11 @@ export function MusicSettingsPage({ connection }: { connection: ConnectionState 
   const list = playlists.value?.playlists ?? [];
   const gone = s?.startPlaylist != null && !list.some((p) => p.id === s.startPlaylist);
   return (
-    <section className="music-setup stack-lg" data-stale={s && disabled ? "true" : undefined}>
-      <MusicHead crumb="Settings" title="Music settings" text="How music behaves from the start of a stream to the end. Changes are saved as you make them." />
+    <section className="music-setup" data-stale={s && disabled ? "true" : undefined}>
+      <PartHead title="Playing" text="How music behaves from the start of a stream to the end. Changes are saved as you make them." />
       <NotYet what="Music settings" live={live} />
       {s && (
-        <>
+        <PageColumns>
           <Section title="When you go live">
             <SettingRow
               toggles
@@ -153,6 +155,17 @@ export function MusicSettingsPage({ connection }: { connection: ConnectionState 
             <TestAlert disabled={disabled} />
           </Section>
           <SongCommand connection={connection} />
+          <Section title="On stream">
+            <SettingRow
+              title="Now playing card"
+              text="What it shows and when is set with the card itself."
+              control={(names) => (
+                <a className={buttonClass({ size: "sm" })} href={layoutRoute({ widget: NOW_PLAYING_WIDGET })} aria-describedby={names["aria-labelledby"]}>
+                  Open it in Overlay layouts
+                </a>
+              )}
+            />
+          </Section>
           <div className="card row">
             <Icon name="lock" className="dim" />
             <div className="grow">
@@ -163,7 +176,7 @@ export function MusicSettingsPage({ connection }: { connection: ConnectionState 
               </div>
             </div>
           </div>
-        </>
+        </PageColumns>
       )}
     </section>
   );

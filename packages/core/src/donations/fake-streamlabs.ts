@@ -15,6 +15,7 @@ import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
+import { systemSchedule, type Schedule } from "../ports/index.js";
 
 export interface FakeStreamlabsTip {
   name?: string;
@@ -69,7 +70,8 @@ export interface FakeStreamlabs {
 
 const token = (): string => randomBytes(24).toString("base64url");
 
-export async function createFakeStreamlabs(): Promise<FakeStreamlabs> {
+/** `schedule`: a test's own timers, in place of the computer's. */
+export async function createFakeStreamlabs(schedule: Schedule = systemSchedule): Promise<FakeStreamlabs> {
   const codes = new Map<string, string>();
   const access = new Set<string>();
   const refresh = new Set<string>();
@@ -161,11 +163,11 @@ export async function createFakeStreamlabs(): Promise<FakeStreamlabs> {
 
   function welcome(ws: WebSocket): void {
     open.add(ws);
-    let quiet: NodeJS.Timeout | undefined;
+    let stopWaiting = (): void => undefined;
     // A Socket.IO 2 server closes a client it has not heard a ping from in pingInterval + pingTimeout.
     const listen = (): void => {
-      clearTimeout(quiet);
-      quiet = setTimeout(() => ws.terminate(), fake.pingInterval + fake.pingTimeout);
+      stopWaiting();
+      stopWaiting = schedule(() => ws.terminate(), fake.pingInterval + fake.pingTimeout);
     };
     ws.on("message", (data, binary) => {
       if (binary) return;
@@ -176,7 +178,7 @@ export async function createFakeStreamlabs(): Promise<FakeStreamlabs> {
       }
     });
     ws.on("close", () => {
-      clearTimeout(quiet);
+      stopWaiting();
       open.delete(ws);
       joined.delete(ws);
     });

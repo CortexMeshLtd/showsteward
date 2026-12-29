@@ -33,7 +33,7 @@ import { lookHomeKey, lookHomeSchema, lookPlaceType } from "./look-places.js";
 import { ALERT_LOOK_BOX } from "./alert-look-rules.js";
 import { alertSampleAskSchema } from "./alert-sample.js";
 import { SOUNDS_LIMITS } from "./sounds.js";
-import { LOOK_CAUSE_NAME, LOOK_CAUSES, LOOK_FILE_NAME, LOOK_LIMITS, LOOK_TYPES, SOUND_ALERT_BOX, type LookType } from "./widget-look-rules.js";
+import { LOOK_CAUSE_NAME, LOOK_CAUSES, LOOK_FILE_NAME, LOOK_LIMITS, LOOK_TYPES, NAME_TAG_BOX, SOUND_ALERT_BOX, type LookType } from "./widget-look-rules.js";
 
 const alertKind = alertSampleAskSchema.shape.kind;
 
@@ -88,7 +88,6 @@ export const lookDraftSchema = lookContentSchema.extend({
   /** As a version's, which it becomes. */
   from: words(120).nullable().default(null),
 });
-export type LookDraft = z.output<typeof lookDraftSchema>;
 
 /** Too slow (O-34): this version stays off, also after a restart, until another version is used or the streamer tries it again. */
 export const lookStoppedSchema = z.object({
@@ -102,7 +101,6 @@ export const lookStoppedSchema = z.object({
   /** Left out: too slow. `stuck`: it stopped answering. `froze`: the whole overlay page did, while it drew an alert. */
   why: z.enum(["stuck", "froze"]).optional(),
 });
-export type LookStopped = z.output<typeof lookStoppedSchema>;
 
 export const savedLookSchema = z
   .object({
@@ -318,7 +316,6 @@ export const lookDraftParamsSchema = changed.extend({ content: lookContentSchema
 export const lookAcceptParamsSchema = changed.extend({ hash: lookHashSchema });
 export const lookVersionParamsSchema = target.extend({ number: z.number().int().min(1) });
 export const lookChangedTargetSchema = changed;
-export const lookCheckParamsSchema = z.object({ type: lookTypeSchema, content: lookContentSchema });
 export const lookVersionResultSchema = z.object({ version: lookVersionSchema, check: lookCheckSchema });
 
 // ---------------------------------------------------------------- the overlay page
@@ -384,7 +381,7 @@ export const alertCardReportSchema = z.object({
   ...lookReportSchema.pick({ why: true, fps: true, smooth: true, counts: true }).shape,
 });
 export type AlertCardReport = z.output<typeof alertCardReportSchema>;
-export const ALERT_REPORTS_MAX = { looks: LOOK_LIMITS.alerts.open, cards: 5 } as const;
+export const ALERT_REPORTS_MAX = { looks: LOOK_LIMITS.alerts.ready, cards: 5 } as const;
 
 /** As many as fit a page's message (OVERLAY_MAX_INBOUND_BYTES) with every problem it may list. Those with something wrong go first. */
 export const LOOK_REPORTS_MAX = 12;
@@ -440,10 +437,19 @@ export const NEW_LOOK_WIDGETS: Readonly<Record<LookType, { width: number; height
   "text-label": { width: 640, height: 96, props: { text: "Your words here" } },
   // O-26: the credits roll over the whole canvas (newWidgetBox).
   "end-credits": { width: 1920, height: 1080, props: {} },
+  image: { width: 360, height: 360, props: {} },
+  // O-25, O-12: over the whole canvas (newWidgetBox).
+  wheel: { width: 1920, height: 1080, props: {} },
+  "emote-wall": { width: 1920, height: 1080, props: {} },
+  // O-31 (decision record 66): a quarter of the canvas wide, a 16:9 video with its line under it.
+  sounds: { width: 480, height: 302, props: {} },
   // No widget: its card, on its own (ALERT_LOOK_BOX).
   alert: { ...ALERT_LOOK_BOX, props: {} },
   // No widget either: its box in a corner of the Alerts widget.
   "sound-alert": { ...SOUND_ALERT_BOX, props: {} },
+  // Nor these: the tag's corner, and the whole stage.
+  "name-tag": { ...NAME_TAG_BOX, props: {} },
+  replay: { width: 1920, height: 1080, props: {} },
 };
 
 /** One picture in the Studio: a widget of the streamer's as it would be with this look. */

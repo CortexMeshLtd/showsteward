@@ -29,7 +29,7 @@
  * A timed message: a timer trigger, "only while live" and "at least N chat lines since it last
  * posted" (a post at stream start skips the chat lines, V1), and the rotating chat action.
  */
-import { READ_ALOUD_ACTION, commandStepsOf, pricedActions, readAloudStepSchema, type ReadAloudStep } from "@showsteward/protocol";
+import { READ_ALOUD_ACTION, commandStepsOf, pricedActions, readAloudStepSchema, unsetSound, type ReadAloudStep } from "@showsteward/protocol";
 import { ANIMATION_ACTION_NAME, SOUND_ACTION_NAME } from "../overlay/index.js";
 import {
   commandTrigger,
@@ -293,15 +293,16 @@ function soundParam(sound: CommandSound, volume: number): Record<string, unknown
   return { source: sound.source, volume };
 }
 
-/** The form's sound from the action's. Missing or not understood: none, which the form shows as "No sound". */
-function soundOfParam(param: unknown): { sound: CommandSound; volume: number } {
-  if (typeof param !== "object" || param === null) return { sound: { source: "none" }, volume: 1 };
+/** The form's sound from the action's. One that isn't set (or isn't understood) is what is heard of `animation` then. */
+function soundOfParam(param: unknown, animation: string | null): { sound: CommandSound; volume: number } {
+  const unset: CommandSound = animation === null ? { source: "none" } : unsetSound(animation);
+  if (typeof param !== "object" || param === null) return { sound: unset, volume: 1 };
   const p = param as { source?: unknown; id?: unknown; asset?: unknown; volume?: unknown };
   const volume = typeof p.volume === "number" && p.volume >= 0 && p.volume <= 1 ? p.volume : 1;
   if (p.source === "library" && typeof p.id === "string") return { sound: { source: "library", id: p.id }, volume };
   if (p.source === "file" && typeof p.asset === "string") return { sound: { source: "file", asset: p.asset }, volume };
   if (p.source === "animation" || p.source === "none") return { sound: { source: p.source }, volume };
-  return { sound: { source: "none" }, volume };
+  return { sound: unset, volume };
 }
 
 const actionsIn = (node: ActionNode): Extract<ActionNode, { type: "action" }>[] => {
@@ -348,9 +349,9 @@ export function formOfSteps(steps: readonly ActionNode[]): Pick<ChatCommand, "an
   const soundParams = soundAction?.params.sound;
   // Without an animation the form's sound is the animation's own, as a new command's.
   const { sound, volume } = animationAction
-    ? soundOfParam(animationAction.params.sound)
+    ? soundOfParam(animationAction.params.sound, str(animationAction.params.animation))
     : soundAction && typeof soundParams === "object" && soundParams !== null
-      ? soundOfParam({ ...soundParams, volume: soundAction.params.volume ?? 1 })
+      ? soundOfParam({ ...soundParams, volume: soundAction.params.volume ?? 1 }, null)
       : { sound: { source: "animation" } as const, volume: 1 };
   return {
     animation: str(animationAction?.params.animation),

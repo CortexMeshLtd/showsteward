@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { builtInAnimation } from "./animation-catalogue.js";
-import { MARQUEE_THEME_COLOURS, matchThemeColour, resolveColour } from "./animation-look.js";
-import { animationUsage, animationUsedBy } from "./animation-usage.js";
+import { MARQUEE_THEME_COLOURS, resolveColour } from "./animation-look.js";
+import { animationUsage, animationUses } from "./animation-usage.js";
 import { ruleSchema, type Rule } from "./rules.js";
 
 describe("theme colours (S-A05)", () => {
@@ -13,12 +13,6 @@ describe("theme colours (S-A05)", () => {
     expect(resolveColour({ theme: "accent" })).toBe(MARQUEE_THEME_COLOURS.accent);
     expect(resolveColour("#FF5FA8", neon)).toBe("#ff5fa8");
     expect(resolveColour({ theme: "text" }, { ...neon, text: "not a colour" })).toBe(MARQUEE_THEME_COLOURS.text);
-  });
-
-  it("matches a written-out colour to its role for Match my theme, keeping its opacity", () => {
-    expect(matchThemeColour("#6FD8EE")).toEqual({ theme: "accent-2" });
-    expect(matchThemeColour("#150a18cc")).toEqual({ theme: "card", alpha: 0.8 });
-    expect(matchThemeColour("#123456")).toBe("#123456");
   });
 });
 
@@ -42,7 +36,11 @@ describe("who uses an animation (S-A05, S-A10, S-A11)", () => {
   ];
 
   it("lists every rule that plays it, wherever the action sits", () => {
-    expect(animationUsedBy(rules, "marquee-cheer").map((u) => [u.where, u.id])).toEqual([
+    expect(
+      animationUses(rules)
+        .filter((u) => u.animation === "marquee-cheer")
+        .map((u) => [u.where, u.id]),
+    ).toEqual([
       ["alert", "follow"],
       ["command", "hype"],
     ]);

@@ -9,12 +9,18 @@ import { formatGoalAmount, parseGoalProps } from "../widgets/goal.js";
 import { latestDonation, latestFollower } from "../widgets/latest.js";
 import { parseCountdownProps } from "../widgets/countdown.js";
 import { parseEndCreditsProps } from "../widgets/end-credits.js";
+import { parseEmoteWallProps, sampleWallNow } from "../widgets/emote-wall.js";
 import { parseEventListProps } from "../widgets/event-list.js";
+import { imageNow, parseImageProps } from "../widgets/image.js";
 import { parseLeaderboardProps } from "../widgets/leaderboard.js";
 import { parseNextStreamProps } from "../widgets/next-stream.js";
 import { parseNowPlayingProps } from "../widgets/now-playing.js";
+import { parseSoundsProps, soundsNow } from "../widgets/sounds.js";
 import { parseStreamTopsProps } from "../widgets/stream-tops.js";
 import { parseTextLabelProps } from "../widgets/text-label.js";
+import { parseWheelProps, wheelStands } from "../widgets/wheel.js";
+import { nameTagNow, parseNameTagSample } from "../animation/name-tags.js";
+import { parseReplaySample, replaySampleNow } from "../animation/replay.js";
 import { parseSoundAlertSample, soundAlertNow } from "../sounds/small-alert.js";
 import type { RawProps } from "../widgets/types.js";
 import { CARDS_NOW } from "./kinds/cards.js";
@@ -111,6 +117,19 @@ const VALUES: Readonly<Record<LookType, (raw: RawProps, now: number) => LookNow 
   "sound-alert": (raw) => {
     const sample = parseSoundAlertSample(raw.soundSample);
     return sample && soundAlertNow(sample);
+  },
+  // On stream each of these tells its own look too, as only it knows what is on show; here it is as the previews have it.
+  image: from(parseImageProps, (p) => imageNow(p)),
+  wheel: from(parseWheelProps, wheelStands),
+  "emote-wall": from(parseEmoteWallProps, sampleWallNow),
+  sounds: from(parseSoundsProps, (p) => soundsNow(p)),
+  "name-tag": (raw) => {
+    const sample = parseNameTagSample(raw.tagSample);
+    return sample && nameTagNow(sample);
+  },
+  replay: (raw) => {
+    const sample = parseReplaySample(raw.replaySample);
+    return sample && replaySampleNow(sample);
   },
 };
 

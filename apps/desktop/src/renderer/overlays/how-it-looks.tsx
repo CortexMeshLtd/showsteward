@@ -1,13 +1,12 @@
 /**
- * S-O77: "How it looks" on a widget's page and an alert's, in place of choosing a look there: whose HTML it has, and the one
- * button that opens the theme editor on it. And, at the top of the page, why the built-in one is showing instead.
+ * S-O77: "How it looks" on a widget's page, in place of choosing a look there: whose HTML it has, and the one button that
+ * opens the theme's Look on it. And, at the top of the page, why the built-in one is showing instead.
  */
 import { useId, type ReactElement, type ReactNode } from "react";
-import type { LookSummary } from "@showsteward/protocol";
+import type { LookPlace, LookSummary } from "@showsteward/protocol";
 import { Banner, Button, Icon } from "@showsteward/ui";
 import { useNow } from "../connections/use-now.js";
 import { useEditTheme, type ThemeToEdit } from "./edit-theme.js";
-import type { EditorAt } from "./look-routes.js";
 import { offWords } from "./widget-html.js";
 
 export function HowItLooks({
@@ -15,32 +14,23 @@ export function HowItLooks({
   at,
   text,
   disabled = false,
-  before,
-  picture,
   children,
 }: {
   /** The theme in use. A built-in one asks first: a copy of it is what is edited. */
   theme: ThemeToEdit;
-  /** What the theme editor opens on; null when there is nothing in it to edit, and then there is no button. */
-  at: EditorAt | null;
+  /** What the theme's Look opens on. */
+  at: LookPlace;
   /** "From your theme, My Marquee, which has its own HTML for goal bars." */
   text: string;
   disabled?: boolean;
-  /** Saves what waits in the page's form first. */
-  before?: () => Promise<unknown>;
-  picture?: ReactNode;
   /** What else there is to say, under the line. */
   children?: ReactNode;
 }): ReactElement {
   const id = useId();
   const [edit, dialog] = useEditTheme();
-  const press = async (): Promise<void> => {
-    await before?.();
-    edit(theme, at);
-  };
   return (
     <section className="card hl-card" aria-labelledby={id}>
-      {picture ?? <Icon name="palette" size="lg" className="hl-icon" />}
+      <Icon name="palette" size="lg" className="hl-icon" />
       <div className="grow">
         <h2 id={id} className="hl-title">
           How it looks
@@ -48,7 +38,7 @@ export function HowItLooks({
         <div className="small muted">{text}</div>
         {children}
       </div>
-      {at !== null && <Button label={`Edit in ${theme.name}`} asWritten icon="edit" disabled={disabled} onClick={() => void press()} />}
+      <Button label={`Edit in ${theme.name}`} asWritten icon="edit" disabled={disabled} onClick={() => edit(theme, at)} />
       {dialog}
     </section>
   );

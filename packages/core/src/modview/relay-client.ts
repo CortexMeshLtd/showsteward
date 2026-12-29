@@ -170,8 +170,6 @@ export interface ModSocket {
   /** Connects with the channel key; tries again after a drop until `stop`. */
   start(channel: string, key: string): void;
   stop(): void;
-  /** At once, also while waiting to try again. */
-  retry(): void;
   /** False when the line isn't up. */
   send(message: MvAppToRelay): boolean;
   /** Resolves once everything sent so far has left this computer, or after `ms`. */
@@ -314,11 +312,6 @@ export function createModSocket(deps: {
     stop() {
       auth = null;
       drop();
-    },
-    retry() {
-      if (auth === null) return;
-      tries = 0;
-      connect();
     },
     send(message) {
       if (!greeted || socket?.readyState !== WebSocket.OPEN) return false;

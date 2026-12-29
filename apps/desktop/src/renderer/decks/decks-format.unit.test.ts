@@ -21,6 +21,7 @@ import {
   pointAtSound,
   type RuleSteps,
 } from "./decks-format.js";
+import { studioRouteOf, studioTitle } from "../studio/studio-routes.js";
 
 const choices: RemoteChoices = {
   commands: [{ id: "c1", name: "hype" }],
@@ -237,13 +238,11 @@ describe("a counter's deck buttons (S-27, S-28)", () => {
 });
 
 describe("the Studio's routes for Decks", () => {
-  it("opens S-21 with the sidebar and S-22 folded, each with its title", async () => {
-    const { foldsSidebar, studioRouteOf, studioTitle } = await import("../studio/studio-routes.js");
+  it("opens S-21 and S-22, each with its title", () => {
     const lookups = { alertLabel: () => undefined, commandName: () => undefined };
     expect(["#decks", "#decks/layout"].map(studioRouteOf)).toEqual(["decks", "decks"]);
     expect(studioTitle("#decks", lookups)).toBe("Studio · Decks");
     expect(studioTitle("#decks/layout", lookups)).toBe("Studio · Decks · Layout");
-    expect([foldsSidebar("#decks"), foldsSidebar("#decks/layout")]).toEqual([false, true]);
   });
 });
 

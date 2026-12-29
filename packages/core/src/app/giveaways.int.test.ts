@@ -8,22 +8,28 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appContract, GAMES_STARTING_SETTINGS, newGiveaway } from "@showsteward/protocol";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { createIpcClient } from "../ipc/index.js";
 import { systemClock, systemSchedule } from "../ports/index.js";
+import { patient, pretendTime, type PretendTime } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createFakeEventSub, createFakeStreamStats, createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
 import { createCore } from "./core.js";
 
 const cleanup: (() => unknown)[] = [];
+/** The whole Core goes by this, and the stand-ins too: the system's own clock and timers are pretend ones here. */
+let time: PretendTime;
+beforeEach(() => {
+  time = pretendTime();
+});
 afterEach(async () => {
+  time.restore();
   for (const undo of cleanup.splice(0).reverse()) await undo();
 });
 
 const CHANNEL = { broadcaster_user_id: "1001", broadcaster_user_login: "comedymonkey", broadcaster_user_name: "ComedyMonkey" };
-const WAIT = { timeout: 15_000, interval: 50 };
 
-it("a giveaway from !join to an accepted winner, kept apart from the Coins raffle, which then pays its pot", { timeout: 90_000 }, async () => {
+it("a giveaway from !join to an accepted winner, kept apart from the Coins raffle, which then pays its pot", async () => {
   const dir = await mkdtemp(join(tmpdir(), "showsteward-core-giveaways-"));
   cleanup.push(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
   const twitch = createFakeTwitch(systemClock);
@@ -56,19 +62,16 @@ it("a giveaway from !join to an accepted winner, kept apart from the Coins raffl
     connectWebSocket: events.connect,
     overlayPort: 0,
   });
-  expect(await core.start()).toBe("started");
-  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  expect(await time.during(core.start())).toBe("started");
+  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
   cleanup.push(async () => {
     client.close();
-    await core.stop();
+    await time.during(core.stop());
   });
 
   const { userCode } = await client.request("twitch.signIn", { slot: "broadcaster", features: ["chat-read", "chat-send", "stream-info"] });
   twitch.approve(userCode, { id: "1001", login: "comedymonkey", displayName: "ComedyMonkey" });
-  await vi.waitFor(() => expect(events.subscriptions().map((s) => s.type)).toEqual(expect.arrayContaining(["stream.online", "channel.chat.message"])), {
-    timeout: 20_000,
-    interval: 50,
-  });
+  await time.sees(() => expect(events.subscriptions().map((s) => s.type)).toEqual(expect.arrayContaining(["stream.online", "channel.chat.message"])));
   let n = 0;
   const say = (id: string, login: string, text: string, badges: string[] = []) =>
     events.notify("channel.chat.message", {
@@ -88,7 +91,7 @@ it("a giveaway from !join to an accepted winner, kept apart from the Coins raffl
   const startedAt = new Date(Date.now() - 60_000).toISOString();
   stats.state.stream = { viewers: 12, startedAt };
   events.notify("stream.online", { ...CHANNEL, type: "live", started_at: startedAt });
-  await vi.waitFor(async () => expect((await client.request("points.get", {})).live).toBe(true), WAIT);
+  await time.sees(async () => expect((await client.request("points.get", {})).live).toBe(true));
   const raffleOn = { ...GAMES_STARTING_SETTINGS, raffle: { ...GAMES_STARTING_SETTINGS.raffle, on: true, seconds: 5, winners: { oneIn: 1, min: 1, max: 10 } } };
   expect((await client.request("games.save", { settings: raffleOn })).ok).toBe(true);
 
@@ -96,14 +99,14 @@ it("a giveaway from !join to an accepted winner, kept apart from the Coins raffl
   const setup = { ...newGiveaway("gv-key0001", "Game key", "A game key"), timer: { closeMinutes: null, remindMinutes: null } };
   expect((await client.request("giveaways.save", { giveaway: setup, base: null })).ok).toBe(true);
   expect(await client.request("giveaways.run", { id: "gv-key0001" })).toMatchObject({ ok: true });
-  await vi.waitFor(() => expect(posted.some((p) => p.includes("A game key") && p.includes("This is a promotion by ComedyMonkey."))).toBe(true), WAIT);
+  await time.sees(() => expect(posted.some((p) => p.includes("A game key") && p.includes("This is a promotion by ComedyMonkey."))).toBe(true));
 
   // !join enters once each; the streamer never does.
   say("42", "mossy_owl", "!join");
   say("43", "kettle_kat", "!join");
   say("42", "mossy_owl", "!join");
   say("1001", "comedymonkey", "!join", ["broadcaster"]);
-  await vi.waitFor(async () => expect((await client.request("giveaways.get", {})).now?.count).toBe(2), WAIT);
+  await time.sees(async () => expect((await client.request("giveaways.get", {})).now?.count).toBe(2));
 
   // The raffle shares !join, so it can't start while the giveaway is open.
   expect(await client.request("games.raffle", { pot: 100, seconds: null })).toMatchObject({
@@ -114,31 +117,31 @@ it("a giveaway from !join to an accepted winner, kept apart from the Coins raffl
 
   // Draw: the card shuffles for a few seconds, then the winner is said in chat; Accept ends it.
   expect(await client.request("giveaways.draw", { look: null })).toMatchObject({ ok: true });
-  await vi.waitFor(async () => expect((await client.request("giveaways.get", {})).now?.phase).toBe("winner"), WAIT);
+  await time.sees(async () => expect((await client.request("giveaways.get", {})).now?.phase).toBe("winner"));
   const winner = (await client.request("giveaways.get", {})).now!.winners[0]!.user;
   expect(["mossy_owl", "kettle_kat"]).toContain(winner.name);
-  await vi.waitFor(() => expect(posted).toContain(`${winner.name} wins A game key!`), WAIT);
+  await time.sees(() => expect(posted).toContain(`${winner.name} wins A game key!`));
   expect(await client.request("giveaways.accept", { place: null })).toMatchObject({ ok: true });
-  await vi.waitFor(async () => expect((await client.request("giveaways.get", {})).now?.phase).toBe("done"), WAIT);
+  await time.sees(async () => expect((await client.request("giveaways.get", {})).now?.phase).toBe("done"));
 
   // History and S-46's "Won a giveaway".
   const history = await client.request("giveaways.history", {});
   expect(history[0]).toMatchObject({ prize: "A game key", entered: 2, outcome: "done", winners: [{ id: winner.id }] });
   const won = await client.request("regulars.list", { find: "", show: "won", role: null, order: "last" });
   expect(won.people.map((p) => p.id)).toEqual([winner.id]);
-  await vi.waitFor(async () => expect((await client.request("regulars.get", {})).won).toBe(1), WAIT);
+  await time.sees(async () => expect((await client.request("regulars.get", {})).won).toBe(1));
 
   // Now the raffle can start; while it runs a giveaway can't.
-  await vi.waitFor(async () => expect((await client.request("games.get", {})).giveawayOpen).toBe(false), WAIT);
+  await time.sees(async () => expect((await client.request("games.get", {})).giveawayOpen).toBe(false));
   expect(await client.request("games.raffle", { pot: 100, seconds: null })).toMatchObject({ ok: true });
-  await vi.waitFor(() => expect(posted).toContain("A raffle for 100 Coins! Type !join in the next 5 seconds to join. Free to enter."), WAIT);
+  await time.sees(() => expect(posted).toContain("A raffle for 100 Coins! Type !join in the next 5 seconds to join. Free to enter."));
   expect(await client.request("giveaways.run", { id: "gv-key0001" })).toMatchObject({
     ok: false,
     reason: "A Coins raffle is running. Run the giveaway once it has ended.",
   });
   say("42", "mossy_owl", "!join");
-  await vi.waitFor(async () => expect((await client.request("games.get", {})).raffle?.joined).toBe(1), WAIT);
-  await vi.waitFor(() => expect(posted).toContain("mossy_owl won 100 Coins each!"), WAIT);
+  await time.sees(async () => expect((await client.request("games.get", {})).raffle?.joined).toBe(1));
+  await time.sees(() => expect(posted).toContain("mossy_owl won 100 Coins each!"));
   const rows = (await client.request("points.list", { currency: "coins", find: "mossy_owl", order: "most" })).rows;
   // 100 from the raffle, with what chatting earned.
   expect(rows.find((r) => r.login === "mossy_owl")!.balance).toBeGreaterThanOrEqual(100);

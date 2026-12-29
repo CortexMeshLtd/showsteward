@@ -10,7 +10,7 @@
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { remoteAction, type HotkeyRow, type HotkeysState } from "@showsteward/protocol";
-import { autofocus, Banner, Button, Dialog, Icon, PageHeader, Switch, useConfirm, useToaster } from "@showsteward/ui";
+import { autofocus, Banner, Button, Dialog, Icon, PageColumns, PageHeader, Switch, useConfirm, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
@@ -18,7 +18,7 @@ import { hotkeyPressText, PANIC_ROUTE } from "../panic/panic-format.js";
 import { KeyCapture, KeyCaps, Shortcut, StatusChip, useCapture, useHotkeys, type CaptureTarget } from "./hotkey-parts.js";
 import {
   addChoices,
-  hotkeyLines,
+  hotkeyGroups,
   MEDIA_BUTTONS,
   needsChange,
   pairedCaps,
@@ -123,90 +123,98 @@ export function HotkeysView({ connection }: { connection: ConnectionState | null
         actions={<Button label="Reset all" variant="ghost" size="sm" busy={busy === "reset"} disabled={offline || !state} onClick={() => void resetAll()} />}
       />
 
-      <Banner
-        tone="info"
-        icon="keyboard"
-        className="hk-banner"
-        title="These work when ShowSteward is in the background"
-        text="You can be in your game, in OBS or anywhere else. Pick combinations your game doesn't use; Ctrl + Alt with a letter is usually safe."
-      />
-      <div role="status" aria-live="polite">
-        {state?.host.running && !state.host.available && (
-          <Banner
-            tone="warn"
-            className="hk-banner"
-            title="Hotkeys can't work on this system"
-            text="It doesn't let programs have keyboard shortcuts that work in the background. Your hotkeys are kept, and work again on a system that allows them."
-          />
-        )}
-        {banner && (
-          <Banner
-            tone="warn"
-            className="hk-banner"
-            title={banner.title}
-            text={banner.text}
-            asWritten
-            actions={
-              <>
-                <Button label="Change it" size="sm" disabled={offline} onClick={() => capture.start(targetFor(banner.first))} />
-                <Button
-                  label="Try again"
-                  variant="ghost"
-                  size="sm"
-                  busy={busy === "retry"}
-                  disabled={offline}
-                  onClick={() => void tryAgain(banner.first.keys!)}
-                />
-              </>
-            }
-          />
-        )}
-      </div>
+      <PageColumns className="hk-cols">
+        <Banner
+          tone="info"
+          icon="keyboard"
+          className="hk-banner"
+          title="These work when ShowSteward is in the background"
+          text="You can be in your game, in OBS or anywhere else. Pick combinations your game doesn't use; Ctrl + Alt with a letter is usually safe."
+        />
+        <div role="status" aria-live="polite">
+          {state?.host.running && !state.host.available && (
+            <Banner
+              tone="warn"
+              className="hk-banner"
+              title="Hotkeys can't work on this system"
+              text="It doesn't let programs have keyboard shortcuts that work in the background. Your hotkeys are kept, and work again on a system that allows them."
+            />
+          )}
+          {banner && (
+            <Banner
+              tone="warn"
+              className="hk-banner"
+              title={banner.title}
+              text={banner.text}
+              asWritten
+              actions={
+                <>
+                  <Button label="Change it" size="sm" disabled={offline} onClick={() => capture.start(targetFor(banner.first))} />
+                  <Button
+                    label="Try again"
+                    variant="ghost"
+                    size="sm"
+                    busy={busy === "retry"}
+                    disabled={offline}
+                    onClick={() => void tryAgain(banner.first.keys!)}
+                  />
+                </>
+              }
+            />
+          )}
+        </div>
 
-      <div className="panel">
-        <table className="table hk-table" aria-labelledby="hotkeys-title">
-          <thead>
-            <tr>
-              <th>Action</th>
-              <th>Shortcut</th>
-              <th>Status</th>
-              <th>
-                <span className="sr-only">Change or clear</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {state === null ? (
-              <tr>
-                <td colSpan={4} className="dim">
-                  {offline ? "Waiting for ShowSteward's background service…" : "Loading…"}
-                </td>
-              </tr>
-            ) : (
-              hotkeyLines(state).map((line) => (
-                <Line
-                  key={line.kind === "row" ? line.key : line.kind === "group" ? `g-${line.group}` : line.kind}
-                  line={line}
-                  state={state}
-                  capturing={capture.target?.key ?? null}
-                  captureTarget={capture.target}
-                  offline={offline}
-                  onCapture={capture.start}
-                  onCaptureDone={(next) => (next ? capture.start(next) : capture.stop())}
-                  targetFor={targetFor}
-                  onClear={(rows) => void clear(rows)}
-                  onMediaKeys={setMediaKeys}
-                  onAdd={() => setAdding(true)}
-                />
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-      <p className="small dim hk-foot">
-        ShowSteward can tell when {systemName(navigator.userAgent)} refuses a shortcut, but not which program has it. Two ShowSteward actions on the same keys
-        would both run, so we flag that too. Alt Gr counts as Ctrl + Alt, so a letter you type with Alt Gr can set off a hotkey on the same keys.
-      </p>
+        {state === null ? (
+          <div className="panel">
+            <p className="panel-body dim">{offline ? "Waiting for ShowSteward's background service…" : "Loading…"}</p>
+          </div>
+        ) : (
+          hotkeyGroups(state).map((group, i) => (
+            <div className="panel hk-part" key={group.id}>
+              <table className="table hk-table" aria-label={group.label}>
+                <colgroup>
+                  <col />
+                  <col className="hk-col-keys" />
+                  <col className="hk-col-status" />
+                  <col className="hk-col-acts" />
+                </colgroup>
+                <thead className={i === 0 ? undefined : "sr-only"}>
+                  <tr>
+                    <th>Action</th>
+                    <th>Shortcut</th>
+                    <th>Status</th>
+                    <th>
+                      <span className="sr-only">Change or clear</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {group.lines.map((line) => (
+                    <Line
+                      key={line.kind === "row" ? line.key : line.kind === "group" ? `g-${line.group}` : line.kind}
+                      line={line}
+                      state={state}
+                      capturing={capture.target?.key ?? null}
+                      captureTarget={capture.target}
+                      offline={offline}
+                      onCapture={capture.start}
+                      onCaptureDone={(next) => (next ? capture.start(next) : capture.stop())}
+                      targetFor={targetFor}
+                      onClear={(rows) => void clear(rows)}
+                      onMediaKeys={setMediaKeys}
+                      onAdd={() => setAdding(true)}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))
+        )}
+        <p className="small dim hk-foot">
+          ShowSteward can tell when {systemName(navigator.userAgent)} refuses a shortcut, but not which program has it. Two ShowSteward actions on the same keys
+          would both run, so we flag that too. Alt Gr counts as Ctrl + Alt, so a letter you type with Alt Gr can set off a hotkey on the same keys.
+        </p>
+      </PageColumns>
       {confirmDialog}
       {adding && state && (
         <AddDialog

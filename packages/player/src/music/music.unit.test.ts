@@ -1,6 +1,6 @@
 /** The music page's parts that need no browser: ramps, levelling, the engine's order of things, its connection and the sound device. What it sounds like is measured in plan group 36b. */
 import { MUSIC_CLOSE, PROTOCOL_VERSION, type MusicOutputDevice, type PlaybackCommand, type PlaybackReport } from "@showsteward/protocol";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeSockets, fakeTimers } from "../testing/fakes.js";
 import { createMusicClient } from "./client.js";
 import { createMusicEngine } from "./engine.js";
@@ -47,6 +47,8 @@ describe("ramps and levels", () => {
   });
 });
 
+const param = { cancelScheduledValues: () => 0, setValueAtTime: () => 0, linearRampToValueAtTime: () => 0 };
+
 /** The real graph on a context that runs only while its device works, and sleeps until told to resume. */
 function sleepyGraph(device: { works: boolean }) {
   let sink = "";
@@ -57,7 +59,6 @@ function sleepyGraph(device: { works: boolean }) {
     state = next;
     for (const listener of heard) listener();
   };
-  const param = { cancelScheduledValues: () => 0, setValueAtTime: () => 0, linearRampToValueAtTime: () => 0 };
   const node = (): object => ({ gain: param, connect: (to: object) => to });
   const context = {
     get state() {
@@ -78,6 +79,40 @@ function sleepyGraph(device: { works: boolean }) {
   };
   return { graph: createMusicGraph(context as unknown as AudioContext, { doc: {} as Document }), sleep: () => set("suspended"), sink: () => sink };
 }
+
+/** The real graph with one track that is still arriving, as a Plex one being converted: it has no end, and can't go anywhere in it. */
+function arrivingTrack(positionSec: number) {
+  const node = (): unknown =>
+    new Proxy({}, { get: (own: Record<string, unknown>, name: string) => (own[name] ??= name === "connect" ? (to: unknown) => to : { ...param }) });
+  const media = Object.assign(new EventTarget(), { currentTime: 0, readyState: 4, paused: true, seekable: { length: 1, start: () => 0, end: () => Infinity } });
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", (url: string) => {
+    asked.push(url);
+    return new Promise(() => undefined);
+  });
+  const parts = ["createGain", "createWaveShaper", "createBiquadFilter", "createChannelSplitter", "createAnalyser", "createMediaElementSource"];
+  const context = Object.assign(new EventTarget(), { state: "running", currentTime: 0 }, Object.fromEntries(parts.map((name) => [name, node])));
+  let ready = false;
+  createMusicGraph(context as unknown as AudioContext, { doc: { createElement: () => media } as unknown as Document }).deck("/arriving", positionSec, {
+    ready: () => void (ready = true),
+    ended: () => undefined,
+    failed: () => undefined,
+  });
+  for (const type of ["loadedmetadata", "canplay"]) media.dispatchEvent(new Event(type));
+  return { ready: () => ready, asked };
+}
+
+describe("a track that is still arriving", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("begins at once when it was asked for a moment ago, and waits for the rest only to be joined further on", () => {
+    // A busy PC hands the order over a millisecond late.
+    const start = arrivingTrack(0.001);
+    expect([start.ready(), start.asked]).toEqual([true, []]);
+    const further = arrivingTrack(44);
+    expect([further.ready(), further.asked]).toEqual([false, ["/arriving"]]);
+  });
+});
 
 function engine() {
   const timers = fakeTimers(0);

@@ -1,5 +1,5 @@
 /**
- * What stays on screen: the exit marker is kept to however late the page's timers are, a sound
+ * What stays on screen: the leaving point is kept to however late the page's timers are, a sound
  * already playing plays out through the hold, and a lower third is state that a page learns when it
  * connects, with a longest time of its own.
  */
@@ -19,7 +19,7 @@ import { createWidgetRegistry } from "../widgets/registry.js";
 import { fakeDomSurface } from "../testing/fake-dom.js";
 import { fakeFrames, fakeSockets, fakeTimers } from "../testing/fakes.js";
 import { animationStage } from "./stage-widget.js";
-import { animationWidgetHarness, fakeAnimator, FakeAnimDocument, type FakeAnimElement } from "./testing.js";
+import { animationWidgetHarness, FakeAnimDocument, fakePages, type FakeAnimElement } from "./testing.js";
 
 /** 5 s, its way out from 4 s: a sound that ends at 4.6 s, and one that belongs to the way out. */
 function third(untilHidden = true): AnimationDocument {
@@ -31,27 +31,10 @@ function third(untilHidden = true): AnimationDocument {
     stage: { width: 1920, height: 1080 },
     durationMs: 5000,
     untilHidden,
-    markers: [{ name: "exit", t: 4000 }],
-    layers: [
-      {
-        type: "shape",
-        shape: "rect",
-        id: "bar",
-        name: "Bar",
-        x: 0,
-        y: 0,
-        width: 400,
-        height: 80,
-        tracks: {
-          opacity: [
-            { t: 4000, value: 1 },
-            { t: 5000, value: 0 },
-          ],
-        },
-      },
-      { type: "sound", id: "hum", name: "Hum", asset: "hum.ogg", start: 0, end: 4600, duck: "off" },
-      { type: "sound", id: "whoosh", name: "Whoosh", asset: "whoosh.ogg", start: 4000, end: 5000, duck: "off" },
-    ],
+    leavesAt: 4000,
+    kind: "html",
+    css: "",
+    html: `<p>{user}</p><ss-sound asset="hum.ogg" at="0s" for="4.6s" duck="off"></ss-sound><ss-sound asset="whoosh.ogg" at="4s" duck="off"></ss-sound>`,
   });
   if (!r.ok) throw new Error(r.error);
   return r.value;
@@ -60,32 +43,31 @@ function third(untilHidden = true): AnimationDocument {
 const ids = (root: { find(name: string): { dataset: Record<string, string> }[] }) => root.find("ss-anim").map((e) => e.dataset.play);
 
 function setup() {
-  const animator = fakeAnimator();
-  const h = animationWidgetHarness([animationStage({ library: builtInLibrary, animate: animator.animate })]);
+  const pages = fakePages();
+  const h = animationWidgetHarness([animationStage({ library: builtInLibrary, drawPage: pages.draw })]);
   h.place("alerts", "animation-stage", { lane: "alerts" });
   const sounds = () => (h.doc.created.filter((e) => e.tagName === "audio") as FakeAnimElement[]).filter((e) => !e.paused).map((e) => e.src);
   const emit = (type: string, id: string, document: AnimationDocument, extra: Record<string, unknown> = {}) =>
     h.emit(type, { id, animation: document.id, document, lane: "alerts", ...extra });
-  return { h, animator, sounds, emit, shown: () => ids(h.root("alerts")) };
+  return { h, pages, sounds, emit, shown: () => ids(h.root("alerts")) };
 }
 
-describe("an animation held at its exit marker", () => {
-  it("stops exactly at the marker and leaves on time when the page's timers come late", () => {
-    const { h, animator, emit, shown } = setup();
+describe("an animation held at its leaving point", () => {
+  it("stops exactly at where it leaves and leaves on time when the page's timers come late", () => {
+    const { h, sounds, emit, shown } = setup();
     // 5 s long, asked to stay for 15: it holds at 4 s for 10 s.
     emit(ANIMATION_FEED_EVENTS.play, "a", third(false), { durationMs: 15_000 });
     h.timers.advance(3999);
-    // The PC is busy: the timer for the marker comes 1.5 s late, past the animation's own end.
+    // The PC is busy: the timer for where it leaves comes 1.5 s late, past the animation's own end.
     let late = 1500;
     h.timers.steady = () => h.timers.now() + late;
     h.timers.advance(1);
     expect(shown()).toEqual(["a"]);
-    expect(animator.live().map((a) => [a.currentTime, a.playing])).toEqual([[4000, false]]);
     late = 0;
     h.timers.advance(8499);
-    expect(animator.live()[0]?.playing).toBe(false);
+    expect(sounds()).toEqual([]);
     h.timers.advance(1); // 14 s after it started: the hold made up for the late timer
-    expect(animator.live()[0]?.playing).toBe(true);
+    expect(sounds()).toEqual(["/assets/whoosh.ogg"]);
     h.timers.advance(1000);
     expect(shown()).toEqual([]);
     expect(h.timers.pending()).toBe(0);
@@ -111,7 +93,7 @@ describe("an animation held at its exit marker", () => {
 
 describe("new words for a play the page has (O-23)", () => {
   it("shows them at once on one on screen, its name tag too, and on one that waits when its turn comes", () => {
-    const { h } = setup();
+    const { h, pages } = setup();
     h.place("alerts", "animation-stage", { lane: "effects" });
     const play = (id: string, variables: Record<string, string>, name: string) =>
       h.emit(ANIMATION_FEED_EVENTS.play, { id, animation: "marquee-follow", lane: "effects", variables, tag: { kind: "command", name, what: "!hype" } });
@@ -119,34 +101,34 @@ describe("new words for a play the page has (O-23)", () => {
     play("b", { user: "Rook_2" }, "Rook_2");
     const words = (id: string) =>
       h.emit(ANIMATION_FEED_EVENTS.words, { id, variables: { user: "A viewer" }, tag: { kind: "command", name: "A viewer", what: "!hype" } });
-    const seen = () => h.root("alerts").textContent;
-    expect(seen()).toContain("Rook_1");
+    const seen = () => pages.live().map((p) => p.said.at(-1)!.texts.title);
+    expect(seen()).toEqual(["Rook_1"]);
     words("a");
     words("b");
     words("gone");
-    expect(seen()).not.toContain("Rook_1");
+    expect(seen()).toEqual(["A viewer"]);
     expect(h.drawn.of(h.root("alerts").one("ss-anim-tag"))?.now?.texts.name).toBe("A viewer");
     h.emit(ANIMATION_FEED_EVENTS.stop, { id: "a" });
-    expect(seen()).toContain("A viewer");
-    expect(seen()).not.toContain("Rook_2");
+    expect(seen()).toEqual(["A viewer"]);
   });
 });
 
 describe("what stays on screen, as the page connects", () => {
-  it("shows a held play it does not have at its marker, silently, and one it does only once; a hide plays it out", () => {
-    const { h, animator, sounds, emit, shown } = setup();
+  it("shows a held play it does not have at where it leaves, silently, and one it does only once; a hide plays it out", () => {
+    const { h, pages, sounds, emit, shown } = setup();
     for (let connects = 0; connects < 2; connects++) {
       h.emit(ANIMATION_FEED_EVENTS.held, { plays: ["a"] });
       emit(ANIMATION_FEED_EVENTS.resume, "a", third());
     }
     expect(shown()).toEqual(["a"]);
-    expect(animator.live().map((a) => [a.currentTime, a.playing])).toEqual([[4000, false]]);
+    // What is on it goes on moving while it waits.
+    expect(pages.live().map((p) => p.plays.at(-1))).toMatchObject([{ at: 4000, held: false, stays: true }]);
     expect(sounds()).toEqual([]);
     // It does not hold the lane up.
     h.emit(ANIMATION_FEED_EVENTS.play, { id: "f", animation: "marquee-follow", lane: "alerts" });
     expect(shown()).toEqual(["a", "f"]);
     h.emit(ANIMATION_FEED_EVENTS.hide, { id: "a" });
-    expect(sounds()).toEqual(["/assets/whoosh.ogg"]);
+    expect([sounds(), pages.all[0]!.left]).toEqual([["/assets/whoosh.ogg"], 1]);
     h.timers.advance(1000);
     expect(shown()).toEqual(["f"]);
   });
@@ -179,7 +161,7 @@ describe("what stays on screen, as the page connects", () => {
     const sockets = fakeSockets();
     const surface = fakeDomSurface(new FakeAnimDocument());
     const registry = createWidgetRegistry();
-    registry.register(animationStage({ library: builtInLibrary, animate: fakeAnimator().animate }));
+    registry.register(animationStage({ library: builtInLibrary, drawPage: fakePages().draw }));
     createPlayer({
       timers,
       frames: fakeFrames(),
@@ -212,13 +194,11 @@ describe("what stays on screen, as the page connects", () => {
 });
 
 describe("a countdown in an animation's words (decision record 49)", () => {
-  const words = (root: { find(name: string): { textContent: string }[] }) => root.find("ss-anim__words").map((e) => e.textContent);
-
   it("ticks each second to the moment it was sent with, flies off at zero by itself, and leaves nothing running", () => {
-    const { h, shown } = setup();
+    const { h, pages, shown } = setup();
     const at = h.timers.now() + 12_300;
     h.emit(ANIMATION_FEED_EVENTS.play, { id: "a", animation: "ad-playing", lane: "alerts", variables: { ad_left: "99" }, countdownTo: at });
-    const stage = () => words(h.root("alerts"));
+    const stage = () => pages.last().words();
     expect(stage()).toEqual(["Ad playing · 13s left"]);
     h.timers.advance(299);
     expect(stage()).toEqual(["Ad playing · 13s left"]);
@@ -236,12 +216,12 @@ describe("a countdown in an animation's words (decision record 49)", () => {
   });
 
   it("says one second as a word, and a page that connects half way shows what is left now", () => {
-    const { h } = setup();
+    const { h, pages } = setup();
     const at = h.timers.now() + 2_000;
     h.emit(ANIMATION_FEED_EVENTS.held, { plays: ["b"] });
     h.emit(ANIMATION_FEED_EVENTS.resume, { id: "b", animation: "ad-starting", lane: "alerts", variables: { ad_left: "10" }, countdownTo: at });
-    expect(words(h.root("alerts"))).toEqual(["Ad starting in 2 seconds"]);
+    expect(pages.last().words()).toEqual(["Ad starting in 2 seconds"]);
     h.timers.advance(1_000);
-    expect(words(h.root("alerts"))).toEqual(["Ad starting in 1 second"]);
+    expect(pages.last().words()).toEqual(["Ad starting in 1 second"]);
   });
 });

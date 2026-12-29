@@ -7,15 +7,22 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appContract, type ActivityEntry, type ChatPanelEntry } from "@showsteward/protocol";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { createIpcClient } from "../ipc/index.js";
 import { systemClock, systemSchedule } from "../ports/index.js";
+import { patient, pretendTime, type PretendTime } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createFakeEventSub, createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
 import { createCore } from "./core.js";
 
 const cleanup: (() => unknown)[] = [];
+/** The whole Core goes by this, and the stand-ins too: the system's own clock and timers are pretend ones here. */
+let time: PretendTime;
+beforeEach(() => {
+  time = pretendTime();
+});
 afterEach(async () => {
+  time.restore();
   for (const undo of cleanup.splice(0).reverse()) await undo();
 });
 
@@ -44,16 +51,13 @@ it("a caught message is shown as caught and listed once, and what it said goes n
     overlayPort: 0,
   });
   cleanup.push(() => core.stop());
-  expect(await core.start()).toBe("started");
-  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  expect(await time.during(core.start())).toBe("started");
+  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
   cleanup.push(() => client.close());
 
   const { userCode } = await client.request("twitch.signIn", { slot: "broadcaster", features: ["moderation", "chat-read", "chat-send"] });
   twitch.approve(userCode, { id: "1001", login: "comedymonkey", displayName: "comedymonkey" });
-  await vi.waitFor(() => expect(events.subscriptions().map((s) => s.type)).toEqual(expect.arrayContaining(["channel.chat.message", "channel.ban"])), {
-    timeout: 20_000,
-    interval: 50,
-  });
+  await time.sees(() => expect(events.subscriptions().map((s) => s.type)).toEqual(expect.arrayContaining(["channel.chat.message", "channel.ban"])));
   await client.request("chatFilters.save", { links: { on: true }, steps: [60, 60, 60], sayWhy: "never" });
 
   const who = { user_id: "42", user_login: "alexplays", user_name: "alexplays" };
@@ -76,7 +80,7 @@ it("a caught message is shown as caught and listed once, and what it said goes n
   say("m1", SAID);
   const line = async (id: string): Promise<ChatPanelEntry | undefined> =>
     (await client.request("chat.getLog", {})).entries.find((e) => e.messageIds.includes(id));
-  await vi.waitFor(async () => expect((await line("m1"))?.caught).toMatchObject({ status: "deleted", timeoutSeconds: 60, site: "imgur.com" }));
+  await time.sees(async () => expect((await line("m1"))?.caught).toMatchObject({ status: "deleted", timeoutSeconds: 60, site: "imgur.com" }));
   expect(deleted).toEqual(["m1"]);
 
   // Twitch's own word of all three: the message, the time-out, and the messages that went with it.
@@ -97,21 +101,21 @@ it("a caught message is shown as caught and listed once, and what it said goes n
   events.notify("channel.chat.message_delete", { ...CHANNEL, ...target, message_id: "other", message_body: "x" });
   const mod = async (): Promise<ActivityEntry[]> => (await client.request("activity.get", {})).entries.filter((e) => e.group === "mod");
   const said = (e: ActivityEntry) => e.words.map((w) => w.text).join("");
-  await vi.waitFor(async () => expect((await mod()).map(said)).toContain("A message from alexplays was deleted"));
+  await time.sees(async () => expect((await mod()).map(said)).toContain("A message from alexplays was deleted"));
   expect((await mod()).map(said).sort()).toEqual(["A message from alexplays was deleted", "Deleted a link from alexplays and timed them out for 1 minute"]);
 
   // "Show it" in Activity; and "Let them post it", whose next link is an ordinary line that says who allowed it.
   expect(await client.request("chatFilters.said", { messageId: "m1" })).toEqual({ text: SAID });
   expect(await client.request("chatFilters.answer", { messageId: "m1", answer: "let-through" })).toMatchObject({ ok: true });
   say("m2", "here it is again imgur.com/a/8x2k");
-  await vi.waitFor(async () => expect(await line("m2")).toMatchObject({ linkAllowedBy: "you" }));
+  await time.sees(async () => expect(await line("m2")).toMatchObject({ linkAllowedBy: "you" }));
   expect((await line("m2"))?.caught ?? null).toBeNull();
 
   client.close();
-  await core.stop();
+  await time.during(core.stop());
   let written = "";
   for (const entry of await readdir(dir, { recursive: true, withFileTypes: true }))
     if (entry.isFile()) written += await readFile(join(entry.parentPath, entry.name), "utf8");
   expect(written).toContain("Deleted a "); // Activity's list was read too
   expect(written).not.toContain("my build from last night");
-}, 60_000);
+});

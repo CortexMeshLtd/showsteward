@@ -1,12 +1,11 @@
 /**
- * The layouts across the top of Overlay layouts (S-O02, decision records 47 and 61): a tab for each,
- * with a green dot on the one viewers see now, New layout and Layout options; under them the scenes
- * the open one shows on, and its In OBS line (layout-source.tsx). Tab reaches the tabs once; the
- * arrow keys, Home and End move between layouts; then Shows on, the In OBS line and the editor.
+ * The layouts across the top of Overlay layouts (S-O02, decision records 47, 61 and 93), on one line: a tab for each, with a
+ * green dot on the one viewers see now, New layout and Layout options; then the scenes the open one shows on, and "Scenes and
+ * address…" (S-O27, layout-source.tsx). Under it, only while something needs putting right: its In OBS line, and the scenes
+ * that hold too many overlay sources. Tab reaches the tabs once; the arrow keys, Home and End move between layouts.
  *
- * The tabs stay on one row that scrolls sideways (UX-021, mock-up docs/v2/audit/mockups/overlays-layout-editor.html):
- * a tab is up to 300 px, with its whole name on hover, and the open one is scrolled into view. "All
- * layouts (8)" at the end of the row lists every layout by its whole name and scenes, and opens one.
+ * The tabs scroll sideways when there isn't room for them all, with the open one in view (UX-021), and then "All layouts (8)"
+ * lists every layout by its whole name and scenes, and opens one.
  */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactElement, type Ref } from "react";
 import { OVERLAY_LAYOUT_LIMITS } from "@showsteward/protocol";
@@ -14,7 +13,7 @@ import { Button, Chip, Icon, nextIndex } from "@showsteward/ui";
 import { MenuButton, type MenuItem } from "../commands/commands-ui.js";
 import { swapOffered } from "./layout-obs-format.js";
 import { InObsLine } from "./layout-source.js";
-import { alsoShowsOn, atMostLayouts, layoutInfo, MOST_LAYOUTS, ownScenes, sceneKey, showingNow, tabWords, type GroupLayoutsState } from "./layouts-format.js";
+import { alsoShowsOn, atMostLayouts, layoutInfo, MOST_LAYOUTS, sceneKey, sceneChips, showingNow, tabWords, type GroupLayoutsState } from "./layouts-format.js";
 import type { LayoutsData } from "./overlay-frame.js";
 
 export type LayoutDialogKind = "new" | "scenes" | "rename" | "delete" | "source" | "swap" | "copy";
@@ -50,11 +49,14 @@ export function LayoutBar({
 }): ReactElement {
   const tabs = useRef(new Map<string, HTMLButtonElement>());
   const row = useRef<HTMLDivElement>(null);
-  // Whether there are tabs past the row's right edge: it fades there.
+  // Whether there are tabs past the row's edges, and past its right one, where it fades.
+  const [crammed, setCrammed] = useState(false);
   const [more, setMore] = useState(false);
   const look = useCallback((): void => {
     const el = row.current;
-    if (el) setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+    if (!el) return;
+    setCrammed(el.scrollWidth > el.clientWidth + 1);
+    setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
   }, []);
   // The open tab in view, also when it was chosen from All layouts or the row was narrowed.
   useEffect(() => {
@@ -82,6 +84,7 @@ export function LayoutBar({
   const full = atMostLayouts(state);
   const isDefault = open === state.defaultLayout;
   const also = alsoShowsOn(state, open);
+  const { shown, rest } = sceneChips(state, open);
 
   const onTabKey = (event: KeyboardEvent<HTMLElement>): void => {
     const at = state.layouts.findIndex((l) => l.id === open);
@@ -101,7 +104,6 @@ export function LayoutBar({
     { label: "Rename…", icon: "edit", onSelect: () => onDialog("rename") },
     { label: "Duplicate", icon: "copy", onSelect: onDuplicate, ...(full ? { later: `${OVERLAY_LAYOUT_LIMITS.layouts} is the most` } : {}) },
     { label: "Make this the default", icon: "star", onSelect: onDefault, ...(isDefault ? { later: "it is already" } : {}) },
-    { label: "Address and source in OBS…", icon: "link", onSelect: () => onDialog("source") },
     ...(swapOffered(state) ? [{ label: "Give each layout its own source…", icon: "obs" as const, onSelect: () => onDialog("swap") }] : []),
     {
       label: "Delete…",
@@ -130,84 +132,96 @@ export function LayoutBar({
                 role="tab"
                 id={tabId(l.id)}
                 className={chosen ? "ol-tab on" : "ol-tab"}
-                title={l.name}
+                title={`${l.name}: ${tabWords(state, l.id)}`}
                 aria-selected={chosen}
                 aria-controls={panelId}
                 tabIndex={chosen ? 0 : -1}
                 onClick={() => onOpen(l.id)}
               >
-                <b>
-                  <span className="truncate">{l.name}</span>
-                  {l.id === on && (
-                    <span className="dot good" title="Showing in OBS now">
-                      <span className="sr-only">Showing in OBS now</span>
-                    </span>
-                  )}
-                </b>
-                <span className="ol-tab-words">{tabWords(state, l.id)}</span>
+                <span className="truncate">{l.name}</span>
+                {l.id === on && (
+                  <span className="dot good" title="Showing in OBS now">
+                    <span className="sr-only">Showing in OBS now</span>
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
-        <MenuButton
-          label="All layouts"
-          heading={`All layouts (${state.layouts.length})`}
-          className="ol-all-menu"
-          items={() =>
-            state.layouts.map<MenuItem>((l) => ({
-              label: l.name,
-              title: l.name,
-              checked: l.id === open,
-              hint: tabWords(state, l.id).replace(/^Default · /, ""),
-              onSelect: () => onOpen(l.id),
-            }))
-          }
-          trigger={
-            <button type="button" className="btn sm ol-tabs-btn">
-              <Icon name="list" size="sm" />
-              <span>{`All layouts (${state.layouts.length})`}</span>
-              <Icon name="down" size="sm" />
-            </button>
-          }
-        />
-        <Button
-          label="New layout"
-          icon="plus"
-          size="sm"
-          className="ol-tabs-btn"
+        {crammed && (
+          <MenuButton
+            label="All layouts"
+            heading={`All layouts (${state.layouts.length})`}
+            align="left"
+            className="ol-all-menu"
+            items={() =>
+              state.layouts.map<MenuItem>((l) => ({
+                label: l.name,
+                title: l.name,
+                checked: l.id === open,
+                hint: tabWords(state, l.id).replace(/^Default · /, ""),
+                onSelect: () => onOpen(l.id),
+              }))
+            }
+            trigger={
+              <button type="button" className="btn sm ol-tabs-btn">
+                <Icon name="list" size="sm" />
+                <span>{`All layouts (${state.layouts.length})`}</span>
+                <Icon name="down" size="sm" />
+              </button>
+            }
+          />
+        )}
+        <button
+          type="button"
+          className="btn ghost sm ol-tabs-btn"
+          aria-label="New layout"
           disabled={offline || full}
-          title={full ? MOST_LAYOUTS : undefined}
+          title={full ? MOST_LAYOUTS : "New layout"}
           onClick={() => onDialog("new")}
-        />
+        >
+          <Icon name="plus" size="sm" /> <span className="ol-bar-word">New layout</span>
+        </button>
         <MenuButton
           label="Layout options"
           items={options}
-          trigger={<Button ref={optionsRef} label="Layout options" icon="more" size="sm" variant="ghost" className="ol-tabs-btn" disabled={offline} />}
+          trigger={
+            <button
+              ref={optionsRef}
+              type="button"
+              className="btn ghost icon sm ol-tabs-btn"
+              aria-label="Layout options"
+              title="Layout options"
+              disabled={offline}
+            >
+              <Icon name="more" size="sm" />
+            </button>
+          }
         />
-      </div>
-      <div className="ol-scenes" role="group" aria-label={`Where ${layoutInfo(state, open)?.name ?? "this layout"} shows`}>
-        <span className="ol-field-label">Shows on</span>
-        {ownScenes(state, open).map((s) =>
-          s.inObs ? (
-            <Chip key={sceneKey(s)} icon="tv">
-              <>{s.name}</>
-            </Chip>
-          ) : (
-            <Chip key={sceneKey(s)} tone="warn" icon="alert">
-              {s.name}, not in OBS now
-            </Chip>
-          ),
-        )}
-        {also && <span className="muted">{also}</span>}
         <span className="spacer" />
-        {open === on && (
-          <Chip tone="good" dot>
-            Showing now
-          </Chip>
-        )}
-        <Button label="Choose scenes…" size="sm" disabled={offline} onClick={() => onDialog("scenes")} />
+        <div className="ol-scenes" role="group" aria-label={`Where ${layoutInfo(state, open)?.name ?? "this layout"} shows`}>
+          <span className="small muted">Shows on</span>
+          {shown.map((s) =>
+            s.inObs ? (
+              <Chip key={sceneKey(s)} icon="tv">
+                <>{s.name}</>
+              </Chip>
+            ) : (
+              <Chip key={sceneKey(s)} tone="warn" icon="alert">
+                {s.name}, not in OBS now
+              </Chip>
+            ),
+          )}
+          {rest.length > 0 && (
+            <span className="small muted" title={rest.join(", ")}>
+              and {rest.length} more
+            </span>
+          )}
+          {also && <span className="small muted">{also}</span>}
+        </div>
+        <Button label="Scenes and address…" size="sm" className="ol-tabs-btn" disabled={offline} onClick={() => onDialog("source")} />
       </div>
-      <InObsLine state={state} layout={open} offline={offline} settle={settle} onOpen={() => onDialog("source")} />
+      <InObsLine state={state} layout={open} offline={offline} settle={settle} />
       {crowded && <p className="small muted ol-crowded">{crowded}</p>}
     </div>
   );

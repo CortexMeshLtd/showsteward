@@ -19,6 +19,7 @@ import {
   LOOK_LIMITS,
   lookPlaceType,
   OVERLAY_THEMES,
+  standInTags,
   widgetLabel,
   withLive,
   withLookAt,
@@ -73,6 +74,10 @@ import {
   lookTypeOf,
   namedLook,
   newLook,
+  isStageLookType,
+  type StageLookType,
+  ON_STAGES,
+  STAGE_LOOK_TYPES,
   versionOf,
   whatFor,
   withNextVersion,
@@ -153,16 +158,16 @@ export interface WidgetLooks {
   tryAgain(id: string): Promise<LookResult>;
   /** What a page is told of a look for alerts, where it may be drawn now: null for one that has gone, waits to be looked at, was too slow or doesn't pass the checks. */
   alertFrame(id: string): LookFrame | null;
-  /** The look the theme in use has for an alert, or for one of its variations; null for the built-in card. */
-  alertLook(alert: string, variation: number | null): { readonly look: string | null; readonly from: AlertLookFrom | "built-in" };
+  /** The look the theme in use, or the one named, has for an alert, or for one of its variations; null for the built-in card. */
+  alertLook(alert: string, variation: number | null, theme?: string): { readonly look: string | null; readonly from: AlertLookFrom | "built-in" };
   /** The theme in use. */
   theme(): LookListState["theme"];
   /** The look it has for every alert. */
   everyAlert(): string | null;
   /** Something a look's summary goes by has changed elsewhere (what alerts have). */
   retell(): void;
-  /** The state as the pages are sent it: each widget's look by its address, where it may be drawn. */
-  withLooks(state: PlayerState): PlayerState;
+  /** The state as the pages are sent it: each widget's look by its address, where it may be drawn. `theme`: as they are in another than the one in use. */
+  withLooks(state: PlayerState, theme?: string): PlayerState;
   /** How the looks are doing, from every overlay page connected. */
   heard(pages: readonly LookPage[]): void;
   /** These were drawing alerts when their whole overlay page fell silent. */
@@ -313,7 +318,7 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
   // ---------------------------------------------------------------- which look a widget has
 
   /** The theme in use, where it is one of their own: a built-in one has no HTML of its own, and neither has one that has gone. */
-  const ownNow = (): OwnTheme | undefined => themeBy(settings.get(overlayThemeArea).theme);
+  const ownNow = (theme = settings.get(overlayThemeArea).theme): OwnTheme | undefined => themeBy(theme);
   function themeNow(): LookListState["theme"] {
     const { theme: id } = settings.get(overlayThemeArea);
     const own = themeBy(id);
@@ -325,8 +330,8 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
     if (!theme || !type) return undefined;
     return namedLook(theme, { kind: "widget", type, widget: widget.id }, all()) ?? namedLook(theme, { kind: "type", type }, all());
   }
-  function alertLook(alert: string, variation: number | null): ReturnType<WidgetLooks["alertLook"]> {
-    const theme = ownNow();
+  function alertLook(alert: string, variation: number | null, themeId?: string): ReturnType<WidgetLooks["alertLook"]> {
+    const theme = ownNow(themeId);
     const steps: [LookPlace, AlertLookFrom][] = [
       [{ kind: "alert", alert, variation: null }, "alert"],
       [{ kind: "type", type: "alert" }, "theme"],
@@ -343,15 +348,15 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
     everyLayout(overlay.saved())
       .flatMap((l) => l.widgets.filter(has).map((w) => ({ layout: l.id, layoutName: l.name, widget: w.id })))
       .slice(0, 1000);
-  /** The Alerts widgets, which show the small alert of a sound (O-30). */
-  const showsSounds = (widget: Pick<PlayerWidget, "type" | "props">): boolean =>
-    widget.type === "animation-stage" && (widget.props.lane ?? "alerts") === "alerts";
+  /** The stages that show this kind: a sound's small alert, a name tag, a replay. */
+  const shows = (type: StageLookType) => (widget: Pick<PlayerWidget, "type" | "props">) => widget.type === "animation-stage" && ON_STAGES[type].on(widget);
   /** The look this theme has for it; undefined for the built-in one. */
-  const soundLookOf = (theme: OwnTheme | undefined): SavedLook | undefined => theme && namedLook(theme, { kind: "type", type: "sound-alert" }, all());
+  const stageLookOf = (theme: OwnTheme | undefined, type: StageLookType): SavedLook | undefined => theme && namedLook(theme, { kind: "type", type }, all());
   function usedBy(id: string): LookSummary["usedBy"] {
     const theme = ownNow();
     if (!theme) return [];
-    return usesWhere(soundLookOf(theme)?.id === id ? showsSounds : (w) => lookOf(w, theme)?.id === id);
+    const staged = STAGE_LOOK_TYPES.find((type) => stageLookOf(theme, type)?.id === id);
+    return usesWhere(staged ? shows(staged) : (w) => lookOf(w, theme)?.id === id);
   }
 
   function summary(look: SavedLook): LookSummary {
@@ -485,8 +490,10 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
 
   function frameFor(look: SavedLook): LookFrame | null {
     if (look.held || stopped(look) || !passes(look)) return null;
-    const { hash, at, ownWay } = currentVersion(look);
-    return { look: look.id, hash, at, turn: turns.get(look.id) ?? 0, ...(ownWay ? { ownWay } : {}) };
+    const { hash, at, ownWay, html } = currentVersion(look);
+    // An alert's effects and sounds are the page's to play: it is told them here, as it is never told what is in the HTML.
+    const tags = look.type === "alert" ? standInTags(html) : "";
+    return { look: look.id, hash, at, turn: turns.get(look.id) ?? 0, ...(ownWay ? { ownWay } : {}), ...(tags === "" ? {} : { tags }) };
   }
   function drawn(widget: PlayerStateWidget, theme: OwnTheme): PlayerStateWidget {
     const look = lookOf(widget, theme);
@@ -677,7 +684,7 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
     wouldHave({ theme: id, place }) {
       const theme = ownNow();
       if (theme?.id !== id || place.kind === "alert") return [];
-      if (place.type === "sound-alert") return usesWhere(showsSounds);
+      if (isStageLookType(place.type)) return usesWhere(shows(place.type));
       return usesWhere((w) =>
         place.kind === "widget" ? w.id === place.widget && w.type === place.type : w.type === place.type && lookOf(w, theme)?.home.place.kind !== "widget",
       );
@@ -706,7 +713,7 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
       if (slow) return slow;
       // The same as is used already, put there some other way: there is nothing to make a version of.
       const made = hash === currentVersion(look).hash ? look : withNextVersion(look, content, { by, from: null, at: now() });
-      // Not a change to go stale over in the theme editor: its own Save changes only the places it names.
+      // Not a change to go stale over in the theme: its own Save changes only the places it names.
       await setTogether(settings, [areaChange(widgetLooksArea, withLook(made)), naming(home, made.id)]);
       log.info("a suggestion was put to use", { id: made.id, theme: home.theme, type });
       return { ok: true, look: detail(find(made.id) ?? made) };
@@ -769,11 +776,20 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
     },
     retell: tell,
 
-    withLooks(given) {
-      const theme = ownNow();
-      const sound = soundLookOf(theme);
-      const soundLook = sound && frameFor(sound);
-      const state = soundLook ? withLive(given, "animation-stage", (w) => (showsSounds(w) ? { soundLook } : null)) : given;
+    withLooks(given, themeId) {
+      const theme = ownNow(themeId);
+      const staged = STAGE_LOOK_TYPES.flatMap((type) => {
+        const look = stageLookOf(theme, type);
+        const frame = look && frameFor(look);
+        return frame ? [{ type, frame }] : [];
+      });
+      const state =
+        staged.length === 0
+          ? given
+          : withLive(given, "animation-stage", (w) => {
+              const here = staged.filter(({ type }) => shows(type)(w));
+              return here.length === 0 ? null : Object.fromEntries(here.map(({ type, frame }) => [ON_STAGES[type].as, frame]));
+            });
       const widgets = drawnAll(state.layout.widgets, theme);
       const views = Object.entries(state.oldViews ?? {}).map(([name, view]) => [name, view, drawnAll(view.widgets, theme)] as const);
       if (widgets === state.layout.widgets && views.every(([, view, list]) => list === view.widgets)) return state;

@@ -1,10 +1,10 @@
 /**
  * Studio › Counters: the list (S-27, #counters) and the counter editor (S-28, #counters/new and
- * #counters/<id>). A new counter's editor stays the same page once the counter is made, so the
- * field being typed in keeps its focus.
+ * #counters/<id>). A new counter's editor stays the same page once the counter is made.
  */
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import { EmptyState } from "@showsteward/ui";
+import { Crumbs, EmptyState } from "@showsteward/ui";
+import { studioCrumbs } from "../studio/studio-routes.js";
 import { CounterEditor } from "./counter-editor.js";
 import { counterRouteOf } from "./counters-format.js";
 import { CountersListView } from "./counters-list.js";
@@ -29,21 +29,19 @@ export function CountersView({ hash, data }: { hash: string; data: CountersData 
   if (route.page === "editor") {
     const counter = counters.find((c) => c.id === route.id);
     if (!counter) {
-      if (data.state.kind === "loading") return <div className="ctr-page" aria-busy="true" />;
+      const trail = <Crumbs trail={studioCrumbs("counters", { label: "Counter" })} />;
+      if (data.state.kind === "loading")
+        return (
+          <div className="ctr-page" aria-busy="true">
+            {trail}
+          </div>
+        );
       // Not read is not deleted.
       if (data.state.kind === "error") return <CountersListView data={data} />;
       return (
         <div className="ctr-page">
-          <EmptyState
-            icon="hash"
-            title="That counter has been deleted"
-            text="It is no longer in your counters."
-            action={
-              <a className="btn primary" href="#counters">
-                Back to Counters
-              </a>
-            }
-          />
+          {trail}
+          <EmptyState icon="hash" title="That counter has been deleted" text="It is no longer in your counters." />
         </div>
       );
     }

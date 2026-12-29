@@ -1,0 +1,351 @@
+/* ---------- The main window's icons and their small panels (D-62 to D-70, decision 95; dashboard/icons/) ----------
+   The panel itself is the shared one (packages/ui layers.css, .rail-panel), and so is the bar (nav.css). What the
+   panels hold comes from the dashboard's panels with their own sheets; here is only what is smaller or theirs alone. */
+
+/* The Music icon (D-63): bars in a ring that fills as the song goes. */
+.rail-music {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+}
+
+.rail-music-ring {
+  position: absolute;
+  inset: 1px;
+  width: 36px;
+  height: 36px;
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+}
+
+.rail-music-ring circle {
+  stroke: var(--line-strong);
+}
+
+.rail-music-ring circle + circle {
+  stroke: var(--accent);
+}
+
+.rail-music-bars {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  width: 13px;
+  height: 13px;
+  color: var(--text);
+}
+
+.rail-music-bars > i {
+  width: 3px;
+  height: 100%;
+  border-radius: 1px;
+  background: currentcolor;
+  transform-origin: bottom;
+  animation: rail-bars 1s ease-in-out infinite alternate;
+}
+
+.rail-music-bars > i:nth-child(2) {
+  animation-duration: 0.8s;
+  animation-delay: -0.6s;
+}
+
+.rail-music-bars > i:nth-child(3) {
+  animation-duration: 1.2s;
+  animation-delay: -0.3s;
+}
+
+@keyframes rail-bars {
+  from {
+    transform: scaleY(0.3);
+  }
+}
+
+/* Less motion: three bars that stand still. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .rail-music-bars > i {
+    animation: none;
+  }
+
+  :root:not([data-motion="full"]) .rail-music-bars > i:nth-child(1) {
+    height: 60%;
+  }
+
+  :root:not([data-motion="full"]) .rail-music-bars > i:nth-child(3) {
+    height: 45%;
+  }
+}
+
+:root[data-motion="reduce"] .rail-music-bars > i {
+  animation: none;
+}
+
+:root[data-motion="reduce"] .rail-music-bars > i:nth-child(1) {
+  height: 60%;
+}
+
+:root[data-motion="reduce"] .rail-music-bars > i:nth-child(3) {
+  height: 45%;
+}
+
+.rail-music-badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--bg-0);
+  color: var(--text);
+}
+
+.rail-music-badge > .i {
+  width: 10px;
+  height: 10px;
+}
+
+.rail-music[data-badge="bad"] .rail-music-badge {
+  color: var(--warn);
+}
+
+/* The menu under the plus. */
+.menu.rail-choose {
+  width: 270px;
+}
+
+/* ---------- what the panels hold ---------- */
+.rail-pad {
+  padding: 12px var(--side);
+}
+
+.rail-note {
+  margin: 0;
+  padding: 12px var(--side);
+}
+
+.rail-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rail-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  padding: 4px var(--side);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-nav);
+}
+
+.rail-row:last-child {
+  border-bottom: 0;
+}
+
+.rail-row > .grow {
+  min-width: 0;
+}
+
+.rail-row > .grow > :is(b, small) {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.rail-row > .grow > small {
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.rail-row > :is(.btn, .num) {
+  flex: none;
+}
+
+.mus-art.rail-row-art {
+  width: 30px;
+}
+
+/* Music (D-63). */
+.rail-now {
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.rail-now > .mus-art {
+  border-radius: 10px;
+}
+
+.rail-now > .grow {
+  min-width: 0;
+}
+
+.rail-now b {
+  display: block;
+  font-size: var(--fs-section);
+}
+
+.rail-now .small {
+  display: block;
+}
+
+.rail-player .music-buttons {
+  justify-content: center;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.rail-player .music-buttons > .spacer {
+  display: none;
+}
+
+.rail-player .btn.music-play {
+  width: 42px;
+  height: 42px;
+}
+
+.rail-volume {
+  display: grid;
+  grid-template-columns: 18px 62px minmax(0, 1fr) 26px;
+  gap: 8px;
+  align-items: center;
+  min-height: 32px;
+  font-size: var(--fs-panel);
+}
+
+.rail-send {
+  min-height: 32px;
+  font-size: var(--fs-panel);
+}
+
+.rail-player .music-notes {
+  margin-top: 4px;
+}
+
+.seg.rail-seg {
+  display: flex;
+  margin-top: 8px;
+}
+
+.seg.rail-seg > button {
+  flex: 1;
+}
+
+.rail-find {
+  padding-bottom: 4px;
+}
+
+/* Mixer (D-64): the Mixer panel's rows, with room for the names. */
+.rail-mixer .mx-panel-row {
+  grid-template-columns: 32px 74px minmax(0, 1fr) 28px;
+  gap: 8px;
+  padding: 8px var(--side);
+}
+
+.rail-mixer .mx-panel-foot {
+  border-top: 0;
+}
+
+/* Counters (D-65). */
+.ctr-small .ctr {
+  flex-wrap: nowrap;
+  gap: 12px;
+  min-height: 42px;
+  padding: 4px var(--side);
+}
+
+.ctr-small .ctr.ctr-set {
+  flex-wrap: wrap;
+}
+
+.ctr-small .ctr .nm b {
+  font-size: var(--fs-nav);
+}
+
+.ctr-small .ctr .v {
+  min-width: 34px;
+  height: 30px;
+  font-size: var(--fs-h2);
+}
+
+/* Chatters (D-66). */
+.rail-chatters .chat-person > .item {
+  padding-inline: 0;
+}
+
+/* A person's card, where there is no Chat panel to open it: under the top bar, as the dashboard's drawers are. */
+.rail-card > .drawer {
+  top: max(anchor(--ss-dash-topbar bottom, 0px), anchor(--ss-dash-panicbar bottom, 0px));
+}
+
+/* Running order (D-69). */
+.ro-small .ro-l {
+  min-height: 42px;
+  padding-inline: var(--side);
+  font-size: var(--fs-nav);
+}
+
+.ro-small > li:first-child .ro-l {
+  border-top: 0;
+}
+
+.ro-small .ro-l > .n {
+  background: none;
+}
+
+.ro-small .ro-l > .n > .i {
+  width: 16px;
+  height: 16px;
+}
+
+.ro-small .ro-l.was {
+  color: var(--text-3);
+}
+
+.ro-small .ro-l.now > .n {
+  background: none;
+  color: var(--accent-fg);
+}
+
+.rail-panel-foot > .next {
+  min-width: 0;
+}
+
+/* Giveaway (D-70): the buttons stay at the foot while the rest scrolls. */
+.rail-giveaway .gwp-acts {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg-2);
+}
+
+.gwp-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+}
+
+.gwp-tiles > div {
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--bg-3);
+}
+
+.gwp-tiles dt {
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.gwp-tiles dd {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: var(--fw-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- end of the main window's icons ---------- */

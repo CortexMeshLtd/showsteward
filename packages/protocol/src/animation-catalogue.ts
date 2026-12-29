@@ -23,15 +23,8 @@
  * the other sets and groups use the ones that fit best: Party pop for Confetti burst, Whoosh for the
  * scene changes, Ta-da for Big headline and Crowd cheer for Gift storm, as the mock-ups name them.
  */
-import {
-  allLayers,
-  animationTextVariables,
-  COUNTDOWN_VARIABLE,
-  EXIT_MARKER,
-  type ANIMATION_GROUPS,
-  type AnimationDocument,
-  type AnimationFootprint,
-} from "./animation.js";
+import { animationTextVariables, COUNTDOWN_VARIABLE, type ANIMATION_GROUPS, type AnimationDocument, type AnimationFootprint } from "./animation.js";
+import { animationWords } from "./animation-words.js";
 import { BUILT_IN_SOUNDS, type BuiltInSound } from "./assets.js";
 import { CATCH_UP_LIMITS, catchUpSlotVariables } from "./catch-up.js";
 import type { OverlayThemeId } from "./overlay-player.js";
@@ -42,20 +35,10 @@ export type AnimationGroup = (typeof ANIMATION_GROUPS)[number];
 /** How the animation library groups are shown (S-10's animation picker tabs). */
 export const ANIMATION_GROUP_LABELS: Readonly<Record<AnimationGroup, string>> = {
   celebrations: "Celebrations",
-  "alert-sets": "Themed alert sets",
+  "alert-sets": "Alerts",
   "command-reactions": "Command reactions",
   "text-and-transitions": "Text and transitions",
   mine: "Mine",
-};
-
-/**
- * How a footprint is named: S-11's line details ("Full screen · 9 seconds", "Corner of the screen ·
- * 3 seconds"; one that sits on part of the screen says nothing) and S-A01's filter chips.
- */
-export const ANIMATION_FOOTPRINT_LABELS: Readonly<Record<AnimationFootprint, { readonly line: string | null; readonly chip: string | null }>> = {
-  "full-screen": { line: "Full screen", chip: "Full screen" },
-  part: { line: null, chip: null },
-  corner: { line: "Corner of the screen", chip: "Corner" },
 };
 
 /**
@@ -123,15 +106,10 @@ export const ALERT_SET_BORROWS: Readonly<Record<MoreAlertKey, AlertSetBorrow>> =
   "power-up": { alert: "cheer" },
 };
 
-/** The set's own variant a borrowing alert plays (Milestone or Big win), or null when it plays another alert's animation. */
-export const borrowedVariant = (borrow: AlertSetBorrow): typeof MILESTONE_VARIANT | typeof BIG_WIN_VARIANT | null =>
-  "milestone" in borrow ? MILESTONE_VARIANT : "bigWin" in borrow ? BIG_WIN_VARIANT : null;
-
 export const isSetAlert = (kind: string): kind is AlertTypeKey => (ALERT_TYPE_KEYS as readonly string[]).includes(kind);
 
-/** A text layer an alert can give new words to, with the words it has on its own. */
-export interface AnimationTextSlot {
-  readonly layer: string;
+/** A line an alert can give new words to, with the words it has on its own. */
+export interface AnimationLineText {
   readonly text: string;
 }
 
@@ -145,7 +123,7 @@ export interface BuiltInAnimation {
   /** The alert it was made for, or null. */
   readonly forAlert: AlertTypeKey | null;
   /**
-   * In a set: null for the set's own animation for its alert (the one "Use whole set" picks), or
+   * In a set: null for the set's own animation for its alert, or
    * the variation it is ("big-cheer", ALERT_SET_VARIANTS), the same key in every set. Null outside sets.
    */
   readonly variant: string | null;
@@ -156,41 +134,31 @@ export interface BuiltInAnimation {
   readonly description: string;
   /** Every variable its text uses, in order of first use. */
   readonly variables: readonly string[];
-  /** The text layers an alert's main and second lines replace; null where it has no such layer. */
-  readonly lines: { readonly main: AnimationTextSlot | null; readonly second: AnimationTextSlot | null };
+  /** The lines an alert can give new words to; null where it has no such line. */
+  readonly lines: { readonly main: AnimationLineText | null; readonly second: AnimationLineText | null };
   /** The big line, which an alert does not change ({user}, or the amount for a donation); "" if none. */
   readonly title: string;
-  /** For one of the streamer's own: it has a card (hasAlertCard). Left out for a built-in one, whose lines are a card's or a reaction's. */
-  readonly hasCard?: boolean;
-  /** It has an "exit" marker, so it can be played for a set time. */
+  /** Decision 72: it has a card, which is what an alert's own HTML takes the place of. */
+  readonly hasCard: boolean;
+  /** It has a time it leaves at, so it can be played for a set time. */
   readonly lengthAdjustable: boolean;
   /** The sound that comes with it (an id in BUILT_IN_SOUNDS), or null. */
   readonly sound: string | null;
   /**
    * It stays on screen until it is hidden (the document's `untilHidden`): played for its own
-   * length, it holds at its "exit" marker until "overlay.animation.hide". Missing means false.
+   * length, it waits where it leaves until "overlay.animation.hide". Missing means false.
    */
   readonly untilHidden?: boolean;
-  /** Where its "exit" marker is, ms; missing or null when it has none. */
+  /** When it leaves, ms; missing or null when it can't be asked to. */
   readonly exitMs?: number | null;
 }
 
-/** Layer ids of an alert card's lines, the same in every set and in Celebrations (packages/player/src/animation-packs). */
-export const ALERT_CARD_LAYERS = { main: "small-line", title: "name", second: "message" } as const;
 /**
  * Whether a play may give an animation another big line: it has one, still as ShowSteward's own
  * cards start (the name, or a donation's amount). Words the streamer wrote there stay.
  */
 export const takesTitle = (entry: Pick<BuiltInAnimation, "title">): boolean => entry.title === "{user}" || entry.title === "{amount}";
-/** Decision 72: whether the animation has a card, which is what an alert's own HTML takes the place of: a group with the big line in it. */
-export const hasAlertCard = (doc: Pick<AnimationDocument, "layers">): boolean =>
-  doc.layers.some((l) => l.type === "group" && l.children.some((c) => c.type === "text" && c.id === ALERT_CARD_LAYERS.title));
-export const animationHasCard = (entry: Pick<BuiltInAnimation, "lines" | "hasCard">): boolean =>
-  entry.hasCard ?? entry.lines.main?.layer === ALERT_CARD_LAYERS.main;
-/** The Marquee card's line ids (the same as ALERT_CARD_LAYERS). */
-export const MARQUEE_LAYERS = ALERT_CARD_LAYERS;
-/** Layer ids of a command reaction's or text animation's words: its main line, and the line under it. */
-export const WORDS_LAYERS = { main: "words", second: "message" } as const;
+export const animationHasCard = (entry: Pick<BuiltInAnimation, "hasCard">): boolean => entry.hasCard;
 
 interface AlertWords {
   /** The id's second part: "marquee-follow". */
@@ -201,7 +169,7 @@ interface AlertWords {
   readonly main: string;
   readonly title: string;
   readonly second: string;
-  /** Words of other layers it has, for its variables (the catch-up card's columns). */
+  /** Words it has beside them, for its variables (the catch-up card's columns). */
   readonly more?: readonly string[];
 }
 
@@ -288,7 +256,41 @@ export const ALERT_SET_VARIANTS = [
 ] as const satisfies readonly { key: string; name: string; forAlert: AlertTypeKey; durationMs: number; footprint: AnimationFootprint; description: string }[];
 export type AlertSetVariant = (typeof ALERT_SET_VARIANTS)[number]["key"];
 
-export type SetSoundKey = AlertTypeKey | AlertSetVariant | typeof MILESTONE_VARIANT | typeof BIG_WIN_VARIANT;
+/**
+ * What a theme has an animation of its own for: S-09's ten alerts (the catch-up last), then S-11's five variations, then the
+ * Milestone decision 38's Watch streak and Mod anniversary play, and the Big win decision 60's Slots jackpot and Big heist play.
+ */
+export type AlertSetSlot = AlertTypeKey | AlertSetVariant | typeof MILESTONE_VARIANT | typeof BIG_WIN_VARIANT;
+export type SetSoundKey = AlertSetSlot;
+export const ALERT_SET_SLOTS = [...ALERT_TYPE_KEYS, ...ALERT_SET_VARIANTS.map((v) => v.key), MILESTONE_VARIANT, BIG_WIN_VARIANT] as readonly [
+  AlertSetSlot,
+  ...AlertSetSlot[],
+];
+
+/** The slot an alert plays: its own, or the one it borrows (ALERT_SET_BORROWS). */
+export function alertSlot(alert: AnyAlertKey): AlertSetSlot {
+  if (isSetAlert(alert)) return alert;
+  const borrow = ALERT_SET_BORROWS[alert];
+  return "alert" in borrow ? borrow.alert : "milestone" in borrow ? MILESTONE_VARIANT : BIG_WIN_VARIANT;
+}
+
+/** From how much, as S-11 is drawn: the first one an amount reaches. An amount under them all plays the alert's own. */
+const SLOTS_BY_AMOUNT: Readonly<Partial<Record<AlertSetSlot, readonly { readonly from: number; readonly slot: AlertSetSlot }[]>>> = {
+  cheer: [
+    { from: 1000, slot: "big-cheer" },
+    { from: 100, slot: "cheer-confetti" },
+    { from: 0, slot: "small-cheer" },
+  ],
+  gift: [
+    { from: 20, slot: "gift-storm" },
+    { from: 5, slot: "gift-tickets" },
+  ],
+};
+/** The slot a variation of an alert plays, by the least it is for: cheers of 1,000 bits or more are the theme's Big cheer. */
+export function variationSlot(alert: AnyAlertKey, min: number): AlertSetSlot {
+  const own = alertSlot(alert);
+  return SLOTS_BY_AMOUNT[own]?.find((s) => min >= s.from)?.slot ?? own;
+}
 
 /** The sound each of a set's animations brings, unless its theme has another for it (ThemeAlertSet.sounds). */
 const USUAL_SOUNDS: Readonly<Record<SetSoundKey, string>> = {
@@ -340,29 +342,29 @@ const BIG_WIN_WORDS = {
   description: "A big card with gold falling round it, for a slots jackpot or a big heist.",
 } as const;
 
-/** An animation outside the sets: its words by layer, where it sits, what it is and its sound. */
+/** An animation outside the sets: its words, where it sits, what it is and its sound. */
 interface OtherAnimation {
   readonly key: string;
   readonly name: string;
   readonly durationMs: number;
   readonly footprint: AnimationFootprint;
   readonly description: string;
-  readonly main: AnimationTextSlot | null;
+  readonly main: AnimationLineText | null;
   readonly title: string;
-  readonly second: AnimationTextSlot | null;
-  /** Has an "exit" marker: can stay for a set time. */
+  readonly second: AnimationLineText | null;
+  /** Has a time it leaves at: can stay for a set time. */
   readonly holds: boolean;
   readonly sound: string | null;
-  /** Stays until it is hidden, from this "exit" marker, ms. */
+  /** Stays until it is hidden, from this moment, ms. */
   readonly staysFrom?: number;
 }
 
 const card = (main: string, second: string) => ({
-  main: { layer: ALERT_CARD_LAYERS.main, text: main },
-  second: { layer: ALERT_CARD_LAYERS.second, text: second },
+  main: { text: main },
+  second: { text: second },
 });
-const words = (text: string): AnimationTextSlot => ({ layer: WORDS_LAYERS.main, text });
-const under = (text: string): AnimationTextSlot => ({ layer: WORDS_LAYERS.second, text });
+const words = (text: string): AnimationLineText => ({ text });
+const under = (text: string): AnimationLineText => ({ text });
 
 /**
  * Celebrations (S-A01's eight, and S-10's Heart shower): full-screen effects with a big {user} in
@@ -631,6 +633,7 @@ function setAnimations(): BuiltInAnimation[] {
       variables: variablesOf(w.main, w.title, ...(w.more ?? []), w.second),
       lines: card(w.main, w.second),
       title: w.title,
+      hasCard: true,
       lengthAdjustable: true,
       sound: setSound(set.id, w.forAlert),
     }));
@@ -649,6 +652,7 @@ function setAnimations(): BuiltInAnimation[] {
         variables: variablesOf(w.main, w.title, w.second),
         lines: card(w.main, w.second),
         title: w.title,
+        hasCard: true,
         lengthAdjustable: true,
         sound: setSound(set.id, v.key),
       };
@@ -666,6 +670,7 @@ function setAnimations(): BuiltInAnimation[] {
       variables: variablesOf(MILESTONE_WORDS.main, MILESTONE_WORDS.title, MILESTONE_WORDS.second),
       lines: card(MILESTONE_WORDS.main, MILESTONE_WORDS.second),
       title: MILESTONE_WORDS.title,
+      hasCard: true,
       lengthAdjustable: true,
       sound: setSound(set.id, MILESTONE_VARIANT),
     };
@@ -682,6 +687,7 @@ function setAnimations(): BuiltInAnimation[] {
       variables: variablesOf(BIG_WIN_WORDS.main, BIG_WIN_WORDS.title, BIG_WIN_WORDS.second),
       lines: card(BIG_WIN_WORDS.main, BIG_WIN_WORDS.second),
       title: BIG_WIN_WORDS.title,
+      hasCard: true,
       lengthAdjustable: true,
       sound: setSound(set.id, BIG_WIN_VARIANT),
     };
@@ -704,6 +710,7 @@ const other =
     variables: variablesOf(a.main?.text, a.title, a.second?.text),
     lines: { main: a.main, second: a.second },
     title: a.title,
+    hasCard: group === "celebrations",
     lengthAdjustable: a.holds,
     sound: a.sound,
     ...(a.staysFrom === undefined ? {} : { untilHidden: true, exitMs: a.staysFrom }),
@@ -724,6 +731,12 @@ export function builtInAnimation(id: string): BuiltInAnimation | undefined {
   return BUILT_IN_ANIMATIONS.find((a) => a.id === id);
 }
 
+/**
+ * What is heard of an animation step that says nothing of its sound (`sound: null`, from the rule editor or an assistant):
+ * the streamer's own animation keeps the sounds in it, and a built-in's, which the step would have to ask for, isn't played.
+ */
+export const unsetSound = (animation: string): { source: "animation" | "none" } => ({ source: builtInAnimation(animation) ? "none" : "animation" });
+
 export function builtInSound(id: string): BuiltInSound | undefined {
   return BUILT_IN_SOUNDS.find((s) => s.id === id);
 }
@@ -731,21 +744,13 @@ export function builtInSound(id: string): BuiltInSound | undefined {
 const isAlertSet = (set: string | undefined): set is AlertSetId => ALERT_SETS.some((s) => s.id === set);
 
 /**
- * The catalogue entry for any document, such as the streamer's own (a copy of a built-in keeps
- * its layer ids, so an alert's main and second lines still find their layers, ALERT_CARD_LAYERS
- * or WORDS_LAYERS). What the Core needs to play it and to check it against an alert: its length,
- * the variables its words use, its alert lines, whether its length can change. It was made for no
- * alert and brings no sound of its own: a sound layer in it plays as part of it.
+ * The catalogue entry for any document, such as the streamer's own. What the Core needs to play it and to check it against
+ * an alert: its length, the values its words use, its lines, whether its length can change. It was made for no alert and
+ * brings no sound of its own: a sound in its HTML plays as part of it.
  */
 export function catalogueEntryFor(doc: AnimationDocument): BuiltInAnimation {
-  const texts = allLayers(doc).flatMap((l) => (l.type === "text" ? [l] : []));
-  const slot = (...ids: string[]): AnimationTextSlot | null => {
-    for (const id of ids) {
-      const layer = texts.find((t) => t.id === id);
-      if (layer) return { layer: layer.id, text: layer.text };
-    }
-    return null;
-  };
+  const { lines, variables, hasCard } = animationWords(doc);
+  const slot = (text: string | undefined): AnimationLineText | null => (text === undefined ? null : { text });
   return {
     id: doc.id,
     name: doc.name,
@@ -756,38 +761,20 @@ export function catalogueEntryFor(doc: AnimationDocument): BuiltInAnimation {
     durationMs: doc.durationMs,
     footprint: doc.footprint ?? "part",
     description: "",
-    variables: unique(texts.flatMap((t) => animationTextVariables(t.text))),
-    lines: { main: slot(ALERT_CARD_LAYERS.main, WORDS_LAYERS.main), second: slot(ALERT_CARD_LAYERS.second, WORDS_LAYERS.second) },
-    title: texts.find((t) => t.id === ALERT_CARD_LAYERS.title)?.text ?? "",
-    hasCard: hasAlertCard(doc),
-    lengthAdjustable: doc.markers.some((m) => m.name === EXIT_MARKER),
+    variables,
+    lines: { main: slot(lines.main), second: slot(lines.second) },
+    title: lines.title ?? "",
+    hasCard,
+    lengthAdjustable: doc.leavesAt !== null,
     sound: null,
     untilHidden: doc.untilHidden,
-    exitMs: doc.markers.find((m) => m.name === EXIT_MARKER)?.t ?? null,
+    exitMs: doc.leavesAt,
   };
 }
 
-/**
- * The set's own animation for an alert (not a variation), if the set has one. Decision record 38's
- * alerts get the set's Milestone, decision record 60's its Big win, or the animation of the alert they
- * borrow from (ALERT_SET_BORROWS).
- */
-export function setAnimationFor(set: string, alert: AnyAlertKey): BuiltInAnimation | undefined {
-  if (!isSetAlert(alert)) {
-    const borrow = ALERT_SET_BORROWS[alert];
-    const variant = borrowedVariant(borrow);
-    if (variant) return BUILT_IN_ANIMATIONS.find((a) => a.set === set && a.variant === variant);
-    if ("alert" in borrow) return setAnimationFor(set, borrow.alert);
-    return undefined;
-  }
-  return BUILT_IN_ANIMATIONS.find((a) => a.set === set && a.forAlert === alert && a.variant === null);
-}
+/** A built-in theme's own animation for a slot. */
+export const slotAnimation = (theme: string, slot: AlertSetSlot): BuiltInAnimation | undefined =>
+  BUILT_IN_ANIMATIONS.find((a) => a.set === theme && (a.variant ?? a.forAlert) === slot);
 
-/** The same animation in another set: its own one for the alert, or the same variation. */
-export function setEquivalent(set: string, id: string): BuiltInAnimation | undefined {
-  const from = builtInAnimation(id);
-  if (from?.set && (from.variant === MILESTONE_VARIANT || from.variant === BIG_WIN_VARIANT))
-    return BUILT_IN_ANIMATIONS.find((a) => a.set === set && a.variant === from.variant);
-  if (!from?.set || !from.forAlert) return undefined;
-  return BUILT_IN_ANIMATIONS.find((a) => a.set === set && a.forAlert === from.forAlert && a.variant === from.variant);
-}
+/** A built-in theme's own animation for an alert (not a variation). */
+export const setAnimationFor = (theme: string, alert: AnyAlertKey): BuiltInAnimation | undefined => slotAnimation(theme, alertSlot(alert));

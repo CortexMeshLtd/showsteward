@@ -5,7 +5,15 @@
  */
 import { createHash } from "node:crypto";
 import { crc32, deflateRawSync, type inflateRawSync } from "node:zlib";
-import { PACKAGE_FORMAT, PACKAGE_VERSION, type AnimationDocumentInput, type PackageFont, type PackageManifest, type PackageMedia } from "@showsteward/protocol";
+import {
+  builtInFont,
+  PACKAGE_FORMAT,
+  PACKAGE_VERSION,
+  type AnimationDocumentInput,
+  type PackageFont,
+  type PackageManifest,
+  type PackageMedia,
+} from "@showsteward/protocol";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { bufferSource } from "../assets/index.js";
 import { animationEntry, fontEntry, manifestText, mediaEntry, openPackage, PACKAGE_REFUSALS, writePackage, type WriteEntry } from "./format.js";
@@ -82,21 +90,33 @@ const HORN = wav(300);
 const logoRef = `${sha(LOGO).slice(0, 32)}.png`;
 const hornRef = `${sha(HORN).slice(0, 32)}.wav`;
 
-function documentFor(overrides: Partial<AnimationDocumentInput> = {}): AnimationDocumentInput {
+type HtmlInput = Extract<AnimationDocumentInput, { kind: "html" }>;
+function documentFor(overrides: Partial<HtmlInput> = {}): HtmlInput {
   return {
     format: "showsteward-animation",
-    version: 2,
+    version: 3,
     id: "raid-stampede",
     name: "Raid stampede",
     stage: { width: 1920, height: 1080 },
     durationMs: 8000,
-    layers: [
-      { type: "text", id: "title", name: "Title", width: 600, height: 120, text: "{user} is raiding with {viewers}", font: { slant: 14 } },
-      { type: "image", id: "logo", name: "Logo", width: 200, height: 100, asset: logoRef },
-      { type: "sound", id: "horn", name: "Horn", asset: hornRef },
-    ],
+    kind: "html",
+    html: `<p>{user} is raiding with {viewers}</p><img src="${logoRef}" alt=""><ss-sound asset="${hornRef}"></ss-sound>`,
+    css: "",
     ...overrides,
   };
+}
+
+/** Only the logo, or whatever `src` is. */
+const pictureOf = (src: string): HtmlInput => documentFor({ html: `<img src="${src}" alt="">` });
+/** The same animation as the first ShowSteward wrote it, in layers. */
+const OLD_LAYERS = [
+  { type: "text", id: "title", name: "Title", width: 600, height: 120, text: "{user} is raiding with {viewers}" },
+  { type: "image", id: "logo", name: "Logo", width: 200, height: 100, asset: logoRef, hidden: true },
+  { type: "sound", id: "horn", name: "Horn", asset: hornRef },
+];
+function oldDocument(layers: object[] = OLD_LAYERS): AnimationDocumentInput {
+  const { kind: _kind, html: _html, css: _css, ...rest } = documentFor();
+  return { ...rest, version: 2, layers } as unknown as AnimationDocumentInput;
 }
 
 const logoItem: PackageMedia = {
@@ -216,7 +236,12 @@ function zip(entries: Raw[], options: { gap?: number; comment?: string; count?: 
 }
 
 /** The good package's entries, by hand, with changes. */
-function goodRaw(change: (entries: Raw[]) => Raw[] = (e) => e, doc = documentFor(), media = [logoItem, hornItem], manifest?: PackageManifest): Raw[] {
+function goodRaw(
+  change: (entries: Raw[]) => Raw[] = (e) => e,
+  doc: AnimationDocumentInput = documentFor(),
+  media = [logoItem, hornItem],
+  manifest?: PackageManifest,
+): Raw[] {
   return change([
     { name: "manifest.json", data: Buffer.from(manifestText(manifest ?? manifestFor(doc, media))), deflate: true },
     { name: animationEntry(1), data: Buffer.from(JSON.stringify(doc)), deflate: true },
@@ -253,14 +278,24 @@ const bungee: PackageFont = {
   licence: "OFL-1.1",
   designer: "David Jonathan Ross",
 };
-const textIn = (id: string, face: object) => ({ type: "text" as const, id, name: id, width: 600, height: 120, text: "Hi", font: { face } as never });
+type Face = { kind: "asset"; asset: string; family: string } | { kind: "built-in"; id: string } | { kind: "system"; family: string };
+const familyOf = (face: Face): string => (face.kind === "built-in" ? builtInFont(face.id)!.family : face.family);
 const fontDoc = (
-  faces: object[] = [
+  faces: Face[] = [
     { kind: "asset", asset: fontRef, family: "Bangers" },
     { kind: "built-in", id: "bungee" },
     { kind: "system", family: "Segoe UI" },
   ],
-) => documentFor({ layers: faces.map((face, i) => textIn(`t${i}`, face)) });
+) =>
+  documentFor({
+    html: faces.map((_, i) => `<p class="t${i}">Hi</p>`).join(""),
+    css: faces
+      .map(
+        (face, i) =>
+          `${face.kind === "asset" ? `@font-face { font-family: "${face.family}"; src: url("${face.asset}"); } ` : ""}.t${i} { font-family: "${familyOf(face)}"; }`,
+      )
+      .join("\n"),
+  });
 
 /** A package of fontDoc() and its fonts; `data` swaps a font's bytes (the manifest following them unless told). */
 function fontPackage(options: { doc?: AnimationDocumentInput; fonts?: PackageFont[]; data?: Map<PackageFont, Buffer>; extra?: Raw[] } = {}): Buffer {
@@ -282,12 +317,7 @@ describe("animation package format", () => {
     const opened = await open(bytes);
     if (!opened.ok) throw new Error(opened.reason);
     expect(opened.value.manifest).toMatchObject({ name: "Raid stampede", madeBy: "Rookwood", licence: "credit" });
-    // A text layer's Slant travels with it.
-    expect(opened.value.documents[0]).toMatchObject({
-      id: "raid-stampede",
-      group: "mine",
-      layers: [{ type: "text", font: { slant: 14 } }, { asset: logoRef }, { asset: hornRef }],
-    });
+    expect(opened.value.documents[0]).toMatchObject({ id: "raid-stampede", group: "mine", html: documentFor().html });
     expect(opened.value.media.map((m) => [m.item.name, m.facts.kind, m.facts.width])).toEqual([
       ["channel-logo.png", "image", 200],
       ["airhorn.wav", "sound", null],
@@ -297,6 +327,10 @@ describe("animation package format", () => {
     expect((await goodPackage()).equals(bytes)).toBe(true);
     // A hand-made zip in the same shape opens too.
     expect((await open(zip(goodRaw()))).ok).toBe(true);
+    // One from before animations were HTML opens too, and arrives as HTML. The file of a hidden layer is nobody's now.
+    const old = await open(zip(goodRaw(undefined, oldDocument())));
+    if (!old.ok) throw new Error(old.reason);
+    expect(old.value.documents[0]).toMatchObject({ version: 3, kind: "html", html: expect.stringContaining("{user} is raiding with {viewers}") as unknown });
   });
 
   it("opens fonts: the sender's font file and a built-in font, with the licence the file or this computer gives, not the manifest; version 1 still opens", async () => {
@@ -364,38 +398,29 @@ describe("animation package format", () => {
     ["a manifest that is not JSON", () => zip(goodRaw((e) => [{ ...e[0]!, data: Buffer.from("{nope") }, ...e.slice(1)])), PACKAGE_REFUSALS.badManifest],
     [
       "an animation that is not one",
-      () => zip(goodRaw(undefined, documentFor({ layers: [{ type: "script", id: "x", name: "x", src: "evil.js" } as never] }), [])),
+      () => zip(goodRaw(undefined, oldDocument([{ type: "script", id: "x", name: "x", src: "evil.js" }]), [])),
       'One of its animations cannot be used. layer 1 ("x"), type: must have a type of image, animated-image, video, text, shape, particles, sound or group',
+    ],
+    [
+      "an animation with a script in its HTML",
+      () => zip(goodRaw(undefined, documentFor({ html: "<p>Hi</p>\n<script>alert(1)</script>" }), [])),
+      expect.stringMatching(/^One of its animations cannot be used\. HTML, line 2: .*script/i),
     ],
     ["an animation using a file that is not inside", () => zip(goodRaw(undefined, documentFor(), [logoItem])), PACKAGE_REFUSALS.missingFile],
     [
-      "a sound used as a picture",
-      () => zip(goodRaw(undefined, documentFor({ layers: [{ type: "image", id: "logo", name: "Logo", width: 1, height: 1, asset: hornRef }] }), [hornItem])),
+      "a picture used as a sound",
+      () => zip(goodRaw(undefined, documentFor({ html: `<ss-sound asset="${logoRef}"></ss-sound>` }), [logoItem])),
       PACKAGE_REFUSALS.wrongKind,
     ],
-    ["a file inside that nothing uses", () => zip(goodRaw(undefined, documentFor({ layers: [] }), [logoItem])), PACKAGE_REFUSALS.unused],
+    ["a file inside that nothing uses", () => zip(goodRaw(undefined, documentFor({ html: "" }), [logoItem])), PACKAGE_REFUSALS.unused],
     [
       "a sound that says it is a picture",
-      () =>
-        zip(
-          goodRaw(
-            (e) => [e[0]!, e[1]!, { ...e[2]!, data: HORN }],
-            documentFor({ layers: [{ type: "image", id: "l", name: "L", width: 1, height: 1, asset: logoRef }] }),
-            [{ ...logoItem, sha256: sha(HORN), bytes: HORN.length }],
-          ),
-        ),
+      () => zip(goodRaw((e) => [e[0]!, e[1]!, { ...e[2]!, data: HORN }], pictureOf(logoRef), [{ ...logoItem, sha256: sha(HORN), bytes: HORN.length }])),
       PACKAGE_REFUSALS.notWhatItSays,
     ],
     [
       "a program that says it is a picture",
-      () =>
-        zip(
-          goodRaw(
-            (e) => [e[0]!, e[1]!, { ...e[2]!, data: exe }],
-            documentFor({ layers: [{ type: "image", id: "l", name: "L", width: 1, height: 1, asset: logoRef }] }),
-            [{ ...logoItem, sha256: sha(exe), bytes: exe.length }],
-          ),
-        ),
+      () => zip(goodRaw((e) => [e[0]!, e[1]!, { ...e[2]!, data: exe }], pictureOf(logoRef), [{ ...logoItem, sha256: sha(exe), bytes: exe.length }])),
       "It contains a file type that animations are not allowed to carry (a program).",
     ],
     ["a file changed after export", () => zip(goodRaw((e) => [e[0]!, e[1]!, { ...e[2]!, data: png(200, 101) }, e[3]!])), PACKAGE_REFUSALS.changed],
@@ -404,13 +429,7 @@ describe("animation package format", () => {
       () => {
         const huge = png(9000, 9000);
         const item = { ...logoItem, sha256: sha(huge), bytes: huge.length };
-        return zip(
-          goodRaw(
-            (e) => [e[0]!, e[1]!, { ...e[2]!, data: huge }],
-            documentFor({ layers: [{ type: "image", id: "l", name: "L", width: 1, height: 1, asset: logoRef }] }),
-            [item],
-          ),
-        );
+        return zip(goodRaw((e) => [e[0]!, e[1]!, { ...e[2]!, data: huge }], pictureOf(logoRef), [item]));
       },
       "One of the files inside cannot be used. This is 9000 × 9000 pixels. Pictures and videos can be at most 8192 pixels on each side; scale it down, then add it.",
     ],

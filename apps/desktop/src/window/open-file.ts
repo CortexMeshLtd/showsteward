@@ -19,7 +19,7 @@ import { ASSET_LIMITS, PACKAGE_EXTENSION } from "@showsteward/protocol";
 import type { FileGrants } from "../bridge/file-grants.js";
 
 /** The Studio route the Import screen takes "the file ShowSteward was opened with" from (a WINDOW_ROUTE). */
-export const IMPORT_OPENED_ROUTE = "#animations/import/opened";
+export const IMPORT_OPENED_ROUTE = "#overlay-themes/animations/import/opened";
 
 /** True for a path worth checking on disk: absolute, of a sane length, and ending in the package extension. */
 export function looksLikePackagePath(file: unknown): file is string {

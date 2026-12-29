@@ -501,22 +501,12 @@ describe("chat commands: a different sound (S-13 Sound)", () => {
     name: "My hype",
     stage: { width: 1920, height: 1080 },
     durationMs: 3000,
-    layers: [
-      { type: "text", id: "big", name: "Words", width: 800, height: 120, text: "HYPE" },
-      {
-        type: "group",
-        id: "g",
-        name: "Group",
-        width: 800,
-        height: 120,
-        children: [{ type: "sound", id: "horn", name: "Horn", asset: "my-horn.mp3", bus: "alerts", whenMuted: "play" }],
-      },
-    ],
+    kind: "html",
+    html: '<p>HYPE</p><ss-sound asset="my-horn.mp3" bus="alerts" when-muted="play"></ss-sound>',
+    css: "",
   });
   if (!parsed.ok) throw new Error(parsed.error);
   const mine: AnimationDocument = parsed.value;
-  const soundLayers = (doc: AnimationDocument | null | undefined) =>
-    (doc?.layers ?? []).flatMap((l) => (l.type === "group" ? l.children : [l])).filter((l) => l.type === "sound");
 
   it("keeps the choice in the rule, and the play request carries it instead of the animation's own sound, counted as the sound it replaced", async () => {
     const files = new Set(["my-horn.mp3", "boing.ogg"]);
@@ -535,7 +525,8 @@ describe("chat commands: a different sound (S-13 Sound)", () => {
       published.length = 0;
       t.say(t.viewer("Rookwood"), command);
       await t.settle();
-      const play = published.find((e) => e.type === ANIMATION_FEED_EVENTS.play)?.payload as { document: AnimationDocument | null; sound: unknown } | undefined;
+      const play = published.find((e) => e.type === ANIMATION_FEED_EVENTS.play)?.payload as
+        { document: AnimationDocument | null; silent?: boolean; sound: unknown } | undefined;
       if (!play) throw new Error("nothing was played");
       return play;
     };
@@ -544,18 +535,16 @@ describe("chat commands: a different sound (S-13 Sound)", () => {
     const hype = await t.add({ name: "hype", reply: "", animation: mine.id, cooldownSeconds: 0, userCooldownSeconds: 0 });
     expect(hype).toMatchObject({ sound: { source: "animation" }, soundVolume: 1, editable: true });
     let play = await playOf("!hype");
-    expect(soundLayers(play.document)).toHaveLength(1);
-    expect(play.sound).toBeNull();
+    expect(play).toMatchObject({ document: mine, sound: null });
 
-    // One of ShowSteward's own sounds: the animation's sound layer is left out, and the new sound counts as it did.
+    // One of ShowSteward's own sounds: the page is told to leave the animation's own out, and the new sound counts as it did.
     expect(await t.add({ id: hype.id, name: "hype", sound: { source: "library", id: "soft-chime" }, soundVolume: 0.5 })).toMatchObject({
       sound: { source: "library", id: "soft-chime" },
       soundVolume: 0.5,
       editable: true,
     });
     play = await playOf("!hype");
-    expect(soundLayers(play.document)).toEqual([]);
-    expect(play.document?.layers.map((l) => l.id)).toEqual(["big", "g"]);
+    expect(play).toMatchObject({ document: mine, silent: true });
     expect(play.sound).toEqual({ asset: "soft-chime.ogg", volume: 0.5, bus: "alerts", whenMuted: "play" });
 
     // One of the streamer's files; then No sound, which is silent.
@@ -563,11 +552,25 @@ describe("chat commands: a different sound (S-13 Sound)", () => {
     expect((await playOf("!hype")).sound).toMatchObject({ asset: "boing.ogg", volume: 0.5 });
     await t.add({ id: hype.id, name: "hype", sound: { source: "none" } });
     play = await playOf("!hype");
-    expect([soundLayers(play.document), play.sound]).toEqual([[], null]);
+    expect(play).toMatchObject({ silent: true, sound: null });
 
-    // A built-in brings no sound layers: a chosen sound counts as the command's lane, Effect sounds.
+    // A built-in's HTML has no sound in it: a chosen sound counts as the command's lane, Effect sounds.
     await t.add({ id: hype.id, name: "hype", animation: "hype-burst", sound: { source: "library", id: "whoosh" }, soundVolume: 1 });
     expect((await playOf("!hype")).sound).toEqual({ asset: "whoosh.ogg", volume: 1 });
+
+    // A step from the rule editor or an assistant that says nothing of its sound: the form says what is heard.
+    const unset = (animation: string) =>
+      t.add({
+        id: hype.id,
+        name: "hype",
+        steps: [{ type: "action", action: "overlay.animation", params: { animation, lane: "effects", sound: null, wait: false } }],
+      });
+    expect((await unset(mine.id)).sound).toEqual({ source: "animation" });
+    play = await playOf("!hype");
+    expect(play).toMatchObject({ document: mine, sound: null });
+    expect(play.silent).toBeUndefined();
+    expect((await unset("hype-burst")).sound).toEqual({ source: "none" });
+    expect((await playOf("!hype")).sound).toBeNull();
 
     // A plain id is one of ShowSteward's own (the form's first version); files must still be there.
     expect(await t.add({ id: hype.id, name: "hype", sound: "airhorn" })).toMatchObject({ sound: { source: "library", id: "airhorn" } });

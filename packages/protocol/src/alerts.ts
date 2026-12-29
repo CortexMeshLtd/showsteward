@@ -9,21 +9,14 @@
  */
 import { z } from "zod";
 import { ALL_ALERT_KEYS, ANIMATION_GROUP_LABELS, DONOR_ALERT_KEYS, type AnyAlertKey, type AnimationGroup } from "./animation-catalogue.js";
-import {
-  ANIMATION_GROUPS,
-  ANIMATION_LANES,
-  ANIMATION_PLAY_LIMITS,
-  animationIdSchema,
-  animationPlayCardSchema,
-  assetIdSchema,
-  TEXT_ICONS,
-} from "./animation.js";
+import { ANIMATION_GROUPS, ANIMATION_LANES, ANIMATION_PLAY_LIMITS, animationIdSchema, animationPlayCardSchema, assetIdSchema } from "./animation.js";
 import { ASSET_LIMITS, STREAM_SAFETY } from "./assets.js";
 import { CATCH_UP_EVENT, CATCH_UP_VARIABLE_WORDS } from "./catch-up.js";
 import { variationNumberSchema } from "./overlay-player.js";
 import { POINTS_EVENTS } from "./points-on-stream.js";
 import { BIG_HEIST_EVENT_SAMPLE, SLOTS_JACKPOT_EVENT_SAMPLE } from "./points-overlay.js";
 import { alertReadAloudSchema } from "./read-aloud.js";
+import { TEXT_ICONS } from "./text-icons.js";
 import type { AmountField } from "./rules.js";
 
 export const ALERTS_LIMITS = {
@@ -184,8 +177,6 @@ export interface AlertTypeInfo {
   readonly variables: readonly string[];
   /** On or off when ShowSteward adds it (S-09: Hype Train starts off). */
   readonly startsOn: boolean;
-  /** The Marquee animation it starts with. */
-  readonly animation: string;
   /** The sample S-10 starts with. */
   readonly sample: Readonly<AlertSample>;
   /**
@@ -197,10 +188,10 @@ export interface AlertTypeInfo {
   /** The smallest amount that plays it (O-16: watch streaks start from 5 streams), on its `variationBy` number. Absent: any. */
   readonly minAmount?: number;
   /**
-   * S-10's "Only for at least N" of its own (decision record 60's Big heist): the event number it
-   * compares, what a new alert starts with, and the smallest the streamer may set. Absent: none.
+   * An alert's "Only from" (S-10; decision records 60 and 92): the event number it compares, what a new alert starts
+   * with, and the smallest the streamer may set. `start` null: it may be left empty, which is any amount. Absent: none.
    */
-  readonly onlyFor?: { readonly field: AmountField; readonly start: number; readonly min: number };
+  readonly onlyFor?: { readonly field: AmountField; readonly start: number | null; readonly min: number };
 }
 
 /** The name a new copy's viewer points start with (decision record 60): what S-09 and S-10 say until the streamer renames it. */
@@ -228,7 +219,6 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: null,
     variables: ["user"],
     startsOn: true,
-    animation: "marquee-follow",
     sample: { user: "mossy_owl" },
   },
   {
@@ -243,7 +233,6 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: "tier",
     variables: ["user", "tier"],
     startsOn: true,
-    animation: "marquee-subscriber",
     sample: { user: "Rookwood", tier: 1 },
   },
   {
@@ -258,7 +247,6 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: "months",
     variables: ["user", "months", "tier", "message"],
     startsOn: true,
-    animation: "marquee-resub",
     sample: { user: "Rookwood", months: 7, tier: 1, message: "seven months of cosy builds" },
   },
   {
@@ -273,7 +261,6 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: "gifts",
     variables: ["user", "amount", "count", "tier", "recipient"],
     startsOn: true,
-    animation: "marquee-gift",
     sample: { user: "alexplays", amount: 5, tier: 1 },
   },
   {
@@ -288,8 +275,8 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: "bits",
     variables: ["user", "amount", "bits", "message"],
     startsOn: true,
-    animation: "marquee-cheer",
     sample: { user: "alexplays", amount: 250, message: "for the creeper's funeral" },
+    onlyFor: { field: "bits", start: null, min: 1 },
   },
   {
     key: "raid",
@@ -303,8 +290,8 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: null,
     variables: ["user", "viewers"],
     startsOn: true,
-    animation: "marquee-raid",
     sample: { user: "BlockByBlockBea", viewers: 42 },
+    onlyFor: { field: "viewers", start: null, min: 1 },
   },
   {
     key: "donation",
@@ -318,8 +305,8 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: "money",
     variables: ["user", "amount", "currency", "message", "service", "charity"],
     startsOn: true,
-    animation: "marquee-donation",
     sample: { user: "DeeDeeBricks", amount: 5, currency: "GBP", message: "for the nether fund" },
+    onlyFor: { field: "amount", start: null, min: 0.01 },
   },
   // ---- Decision record 51: what else donors pay for (O-22) ----
   {
@@ -334,7 +321,6 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: "money",
     variables: ["user", "tier", "amount", "message", "service"],
     startsOn: true,
-    animation: "marquee-donation",
     sample: { user: "DeeDeeBricks", tierName: "Gold", amount: 4, currency: "GBP", message: "happy to help" },
     lines: { main: "{user} became a member", title: "{tier}", second: '"{message}"' },
   },
@@ -350,7 +336,6 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: "money",
     variables: ["user", "items", "amount", "message", "service"],
     startsOn: true,
-    animation: "marquee-donation",
     sample: { user: "DeeDeeBricks", items: 2, amount: 12, currency: "GBP", message: "love the stickers" },
     lines: { main: "{user} bought {items|something|# things}", second: "from the {service} shop" },
   },
@@ -366,7 +351,6 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: "money",
     variables: ["user", "amount", "message", "service"],
     startsOn: true,
-    animation: "marquee-donation",
     sample: { user: "DeeDeeBricks", amount: 30, currency: "GBP", message: "a pixel portrait, please" },
     lines: { main: "{user} commissioned", second: '"{message}"' },
   },
@@ -383,7 +367,6 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: "money",
     variables: ["user", "count", "item", "amount", "service"],
     startsOn: true,
-    animation: "marquee-donation",
     sample: { user: "DeeDeeBricks", amount: 150, currency: "GBP", items: 5 },
     lines: { main: "{user} gifted {count|a gift|# gifts} to chat", second: "{item}" },
   },
@@ -399,7 +382,6 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: "per-reward",
     variables: ["user", "reward", "input"],
     startsOn: true,
-    animation: "marquee-reward",
     sample: { user: "mossy_owl", reward: "Hydrate", message: "time for a drink" },
   },
   {
@@ -416,7 +398,6 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: null,
     variables: ["train", "train_big", "train_note", "level", "top"],
     startsOn: false,
-    animation: "marquee-hype-train",
     sample: { level: 3 },
   },
   {
@@ -431,7 +412,6 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: null,
     variables: ["summary", "names", "total", "followers", "subs", "giftedSubs", "bits", "donations"],
     startsOn: true,
-    animation: "marquee-catch-up",
     sample: {},
   },
   // ---- Decision record 38: five more kinds of chat notification (S-09, S-10-streak, O-16) ----
@@ -447,7 +427,6 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: "streak",
     variables: ["user", "streak", "message"],
     startsOn: true,
-    animation: "marquee-milestone",
     sample: { user: "mossy_owl", streak: 5, message: "never missing the cosy builds" },
     minAmount: 5,
   },
@@ -463,7 +442,6 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: null,
     variables: ["user", "kind", "tier", "gifter"],
     startsOn: true,
-    animation: "marquee-subscriber",
     sample: { user: "Kettle_Kat", kind: "gift", tier: 1, gifter: "alexplays" },
     lines: { main: "Upgraded their {kind}", second: "now a {tier} sub" },
   },
@@ -479,7 +457,6 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: null,
     variables: ["user", "gifter", "recipient"],
     startsOn: false,
-    animation: "marquee-gift",
     sample: { user: "Rookwood", gifter: "tin_can_tom" },
     lines: { main: "Paying it forward", second: "passed on {gifter}'s gift sub" },
   },
@@ -495,7 +472,6 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: null,
     variables: ["user", "badge", "message"],
     startsOn: false,
-    animation: "marquee-cheer",
     sample: { user: "tin_can_tom", badge: 10_000 },
     lines: { main: "New bits badge · {badge}", second: "{message}" },
   },
@@ -511,7 +487,6 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: "months",
     variables: ["user", "months"],
     startsOn: true,
-    animation: "marquee-milestone",
     sample: { user: "PixelWarden", months: 24 },
     lines: { main: "Moderator for {months|# month|# months}", second: "thank you for keeping chat cosy" },
   },
@@ -529,7 +504,6 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: null,
     variables: ["user", "reward", "input", "emote"],
     startsOn: true,
-    animation: "marquee-reward",
     sample: { user: "mossy_owl", reward: "Highlight my message", message: "the castle is load-bearing" },
     lines: { main: "Used {reward}", second: "{input}{emote}" },
   },
@@ -546,7 +520,6 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: "bits",
     variables: ["user", "power_up", "bits", "amount", "emote", "message"],
     startsOn: true,
-    animation: "marquee-cheer",
     sample: { user: "alexplays", amount: 100, message: "" },
     lines: { main: "{power_up} · {bits|# bit|# bits}", second: "{message}" },
   },
@@ -563,7 +536,6 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: null,
     variables: ["user", "won", "bet", "currency"],
     startsOn: true,
-    animation: "marquee-big-win",
     sample: {
       user: SLOTS_JACKPOT_EVENT_SAMPLE.user.displayName,
       won: SLOTS_JACKPOT_EVENT_SAMPLE.won,
@@ -585,7 +557,6 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     variationBy: null,
     variables: ["user", "won", "currency", "crew", "winners"],
     startsOn: true,
-    animation: "marquee-big-win",
     sample: {
       user: BIG_HEIST_EVENT_SAMPLE.user.displayName,
       won: BIG_HEIST_EVENT_SAMPLE.won,
@@ -600,13 +571,28 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
 ];
 
 /**
- * S-09's summary: "A heist crew takes home 5,000 Coins or more", with the alert's own "Only for" and the
- * name of the heist's currency (Coins until the streamer renames it).
+ * What an "Only from" amount is, in words: "2 viewers", "100 bits", "£5.00", "5,000 Coins". `currency` is the money's
+ * three-letter code for a donation, and the points' name for the heist.
  */
-export function alertSummary(info: Pick<AlertTypeInfo, "key" | "summary">, onlyFor: number | null | undefined, currency = DEFAULT_POINTS_NAME): string {
-  if (info.key !== "big-heist") return info.summary;
-  if (typeof onlyFor === "number") return `A heist crew takes home ${onlyFor.toLocaleString("en-GB")} ${currency} or more`;
-  return bigHeistWords(currency).summary;
+export function onlyFromWords(field: string, value: number, currency?: string): string {
+  const n = value.toLocaleString("en-GB");
+  if (field === "viewers") return value === 1 ? "1 viewer" : `${n} viewers`;
+  if (field === "bits") return value === 1 ? "1 bit" : `${n} bits`;
+  if (field === "won") return `${n} ${currency ?? DEFAULT_POINTS_NAME}`;
+  return currency === undefined ? n : value.toLocaleString("en-GB", { style: "currency", currency });
+}
+
+/**
+ * S-09's summary: "A heist crew takes home 5,000 Coins or more", "Another channel raids you, 2 viewers or more", with the
+ * alert's own "Only from". `currency` as in `onlyFromWords`.
+ */
+export function alertSummary(info: Pick<AlertTypeInfo, "key" | "summary">, onlyFor: number | null | undefined, currency?: string): string {
+  if (info.key === "big-heist") {
+    if (typeof onlyFor === "number") return `A heist crew takes home ${onlyFromWords("won", onlyFor, currency)} or more`;
+    return bigHeistWords(currency ?? DEFAULT_POINTS_NAME).summary;
+  }
+  const field = typeof onlyFor === "number" ? alertType(info.key)?.onlyFor?.field : undefined;
+  return field === undefined || typeof onlyFor !== "number" ? info.summary : `${info.summary}, ${onlyFromWords(field, onlyFor, currency)} or more`;
 }
 
 /** S-10's line under the heading: Big heist's names the heist's currency. */
@@ -679,19 +665,18 @@ export const alertDurationSchema = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("animation") }),
   z.object({ mode: z.literal("fixed"), ms: z.number().int().min(ALERTS_LIMITS.minDurationMs).max(ALERTS_LIMITS.maxDurationMs) }),
 ]);
-export type AlertDuration = z.output<typeof alertDurationSchema>;
 
 const amount = z.number().min(0).max(ALERTS_LIMITS.maxAmount);
 
 /**
- * One line of S-11: an amount range and the animation it plays. `max` null is "or more". The list
+ * One line of S-11: an amount range, which plays an animation of its own: the theme's for its slot (variationSlot), or what
+ * was picked for it there. `max` null is "or more". The list
  * is read from the top and the first line the amount fits is used; if none fits, the main alert
  * plays. Money compares in the alert's `currency`.
  */
 export const alertVariationSchema = z.object({
   min: amount,
   max: amount.nullable(),
-  animation: animationIdSchema,
   /** Decision 72: its own number, `.variation-2` in a look's CSS: given when it is made, kept wherever it is moved, and never another's. */
   number: variationNumberSchema.optional(),
 });
@@ -713,7 +698,6 @@ export const alertSchema = z.object({
   editable: z.boolean(),
   /** Why it cannot play, or null (Hype Train events are not received yet). */
   problem: z.string().max(300).nullable(),
-  animation: animationIdSchema,
   /** S-10 "Main line" and "Second line"; an empty second line is hidden. Variables in braces. */
   mainLine: z.string().max(ALERTS_LIMITS.maxLineLength),
   secondLine: z.string().max(ALERTS_LIMITS.maxLineLength),
@@ -732,11 +716,12 @@ export const alertSchema = z.object({
   /** S-10 "Read aloud" (decision record 40): read after the animation, before the next alert; null or missing when off. */
   readAloud: alertReadAloudSchema.nullable().optional(),
   /**
-   * S-10-wins "Only for at least N Coins taken home" (decision record 60): for an alert type with an
-   * `onlyFor` of its own (Big heist), the least it plays for; null or missing for every other type.
-   * Kept in the alert's rule as an amount check on the event's `onlyFor.field`.
+   * "Only from" (S-10; decision records 60 and 92): for an alert type with an `onlyFor` of its own (Big heist, Raid, Cheer
+   * and Donation), the least it plays for, its variations included; null for any amount, and for every other type. Kept in
+   * the alert's rule as an amount check on the event's `onlyFor.field`. A donation's is in the alert's `currency`, and one
+   * paid in another currency always plays, as with a service's smallest amount.
    */
-  onlyFor: z.number().int().min(0).max(ALERTS_LIMITS.maxAmount).nullable().optional(),
+  onlyFor: z.number().min(0).max(ALERTS_LIMITS.maxAmount).nullable().optional(),
   /** The highest number a variation of this alert was ever given, so none is used twice. */
   variationsMade: variationNumberSchema.optional(),
   /** When it last changed: what a save made from this version sends as `readAt`. */
@@ -753,20 +738,21 @@ export const alertRowSchema = z.object({
   builtIn: z.boolean(),
   editable: z.boolean(),
   problem: z.string().max(300).nullable(),
-  /** The main animation; null when the rule no longer plays one this screen can show. */
-  animation: z.object({ id: animationIdSchema, name: z.string().max(80) }).nullable(),
-  /** The sound that will play, or null for none. */
+  /** The sound that will play with the theme on stream now, or null for none. */
   sound: z.object({ name: z.string().max(80) }).nullable(),
   variations: z.object({ count: z.number().int().min(0).max(ALERTS_LIMITS.maxVariations), by: z.enum(VARIATION_BASES).nullable() }),
-  /** Big heist's "Only for" (S-09: "A heist crew takes home 5,000 Coins or more"); null or missing for the others. */
-  onlyFor: z.number().int().min(0).max(ALERTS_LIMITS.maxAmount).nullable().optional(),
+  /** Its "Only from" (S-09: "A heist crew takes home 5,000 Coins or more"); null for any amount, missing for a type with none. */
+  onlyFor: z.number().min(0).max(ALERTS_LIMITS.maxAmount).nullable().optional(),
+  /** The currency a donation's is in. */
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .optional(),
 });
 export type AlertRow = z.output<typeof alertRowSchema>;
 
 export const alertsListSchema = z.object({
   alerts: z.array(alertRowSchema).max(1000),
-  /** The set every alert's main animation is from (S-09 "Alert set: Marquee"), or null when they differ. */
-  set: z.string().max(32).nullable(),
   /** S-01 "8 of 9 switched on". */
   enabledCount: z.number().int().min(0),
 });
@@ -801,10 +787,9 @@ const alertTypeInfoSchema = z.object({
   variationBy: z.enum(VARIATION_BASES).nullable(),
   variables: z.array(z.object({ name: z.string().max(32), description: z.string().max(120) })).max(20),
   startsOn: z.boolean(),
-  animation: animationIdSchema,
   sample: z.record(z.string().max(32), z.union([z.string().max(500), z.number()])),
-  /** S-10-wins' "Only for": what it compares, starts at and may go down to; absent for alerts without one. */
-  onlyFor: z.object({ field: z.string().max(32), start: z.number().int().min(0), min: z.number().int().min(0) }).optional(),
+  /** "Only from": what it compares, starts at (null: empty, any amount) and may go down to; absent for alerts without one. */
+  onlyFor: z.object({ field: z.string().max(32), start: z.number().min(0).nullable(), min: z.number().min(0) }).optional(),
 });
 
 /** `alerts.catalogue`: everything the Alerts screens offer, which does not change while they are open. */
@@ -812,8 +797,6 @@ export const alertsCatalogueSchema = z.object({
   types: z.array(alertTypeInfoSchema).max(40),
   /** S-10's animation picker, by tab. */
   groups: z.array(z.object({ id: z.enum(ANIMATION_GROUPS), label: z.string().max(40), animations: z.array(animationOptionSchema).max(500) })).max(10),
-  /** S-09's set menu. `available` is false for a set that ships no animations yet. */
-  sets: z.array(z.object({ id: z.string().max(32), name: z.string().max(40), available: z.boolean() })).max(20),
   /** S-10's sound list: ShowSteward's own sounds (`{ source: "library", id }`). */
   sounds: z.array(z.object({ id: z.string().max(64), name: z.string().max(80) })).max(500),
   /**
@@ -871,7 +854,6 @@ export const alertInputSchema = z.object({
   id: alertIdSchema.optional(),
   type: alertTypeSchema.optional(),
   enabled: z.boolean().optional(),
-  animation: z.string().max(64).optional(),
   mainLine: z
     .string()
     .max(ALERTS_LIMITS.maxLineLength * ROOM)
@@ -890,7 +872,6 @@ export const alertInputSchema = z.object({
       z.object({
         min: z.number(),
         max: z.number().nullable(),
-        animation: z.string().max(64),
         /** The one it had. Left out for a new one. */
         number: variationNumberSchema.optional(),
       }),
@@ -899,8 +880,8 @@ export const alertInputSchema = z.object({
     .optional(),
   /** S-10 "Read aloud"; null switches it off, missing keeps what the alert has. */
   readAloud: alertReadAloudSchema.nullable().optional(),
-  /** S-10-wins "Only for" (Big heist only); missing keeps what the alert has. */
-  onlyFor: z.number().optional(),
+  /** "Only from" (Raid, Cheer, Donation and Big heist); null for any amount, missing keeps what the alert has. */
+  onlyFor: z.number().nullable().optional(),
 });
 export type AlertInput = z.output<typeof alertInputSchema>;
 
@@ -914,6 +895,8 @@ export const alertPreviewSchema = z.object({
   text: z.record(z.string().max(40), z.string().max(500)),
   durationMs: z.number().int().positive(),
   sound: z.object({ asset: assetIdSchema, volume: z.number().min(0).max(1) }).nullable(),
+  /** The animation's own sounds aren't heard: the alert has another, or none. */
+  silent: z.boolean().optional(),
   /** The S-11 line used (1 is the top), or null for the main alert. */
   variation: z.number().int().min(1).nullable(),
   /** What its card says, as with a play on stream. */
@@ -938,9 +921,13 @@ export const TEST_ALERT_KINDS = [
 ] as const;
 export type TestAlertKind = (typeof TEST_ALERT_KINDS)[number];
 
-/** `alerts.test`: an alert by id with a sample (S-10 "Test in OBS", S-09 and S-11 "Test"), or the older test by event kind. */
+/**
+ * `alerts.test`: an alert by id with a sample (S-10 "Test in OBS", S-09 and S-11 "Test"), or the older test by event kind.
+ * `onlyIfOpen` (W-09): with no overlay page open to show it nothing is sent, and `noPage` says so. Without it the alert waits a few
+ * seconds for a page, so it could still come up after the screen had said that nothing played.
+ */
 export const alertTestParamsSchema = z.union([
-  z.object({ id: alertIdSchema, sample: alertSampleSchema.optional() }),
+  z.object({ id: alertIdSchema, sample: alertSampleSchema.optional(), onlyIfOpen: z.boolean().optional() }),
   z.object({ kind: z.enum(TEST_ALERT_KINDS) }),
 ]);
 
@@ -948,6 +935,7 @@ export const alertTestResultSchema = z.object({
   played: z.array(z.object({ ruleId: z.string().max(64), name: z.string().max(100) })).max(1000),
   skipped: z.array(z.object({ ruleId: z.string().max(64), name: z.string().max(100), reason: z.string().max(1000) })).max(1000),
   message: z.string().max(1000),
+  noPage: z.literal(true).optional(),
 });
 
 /** The group labels in S-10's tab order, for windows that list groups without the catalogue. */

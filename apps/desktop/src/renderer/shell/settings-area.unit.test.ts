@@ -18,7 +18,8 @@ function setUp() {
   });
   return { queue, change, shown, sent, answers };
 }
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** Every answer that is ready has been taken in: one turn of the event loop. */
+const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 describe("a settings area changed as you go (CODE-01)", () => {
   it("keeps the second of two quick changes when the first is refused, and doesn't send the refused one with it", async () => {

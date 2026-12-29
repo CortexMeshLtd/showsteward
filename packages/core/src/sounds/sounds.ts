@@ -185,6 +185,8 @@ export interface Sounds {
   playsInstead(event: StreamEvent): string | null;
   /** The alert queue moved: the places in the chat marks follow. */
   queueChanged(): void;
+  /** The overlay layouts may have changed: which of them has a Sounds widget is in the state. */
+  layoutsChanged(): void;
   /** The assets sounds use (lesson 25). */
   usage(): { asset: string; id: string; name: string }[];
   /** Moves commands that only played a sound, once. Call after the commands have loaded. */
@@ -389,6 +391,7 @@ export function createSounds(deps: SoundsDeps): Sounds {
     };
   }
 
+  let lastLayouts = "";
   const notify = (): void => {
     const s = state();
     for (const listener of [...listeners]) listener(s);
@@ -1315,6 +1318,13 @@ export function createSounds(deps: SoundsDeps): Sounds {
       if (typeof reward?.id !== "string") return null;
       const s = sounds().find((x) => x.reward.on && x.reward.id === reward.id);
       return s ? `#${s.name}` : null;
+    },
+    layoutsChanged() {
+      // Layouts change for many other reasons, so only a different list goes out.
+      const key = JSON.stringify(deps.layouts());
+      if (key === lastLayouts) return;
+      lastLayouts = key;
+      notify();
     },
     queueChanged() {
       let changed = false;

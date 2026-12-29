@@ -1,14 +1,16 @@
 /**
- * S-01 Studio Home: what the Studio opens on. The greeting, then the recap that is ready and the next stream,
- * Needs attention, Shortcuts, What's set up and the last stream. Every word comes from the Core's own state
- * (home-format.ts says where); nothing is checked afresh here, and a figure the Core doesn't keep is left out.
+ * S-01 Studio Home: what the Studio opens on. The greeting, then the recap that is ready and the next stream, Needs
+ * attention, Shortcuts, What's set up (one line that opens, decision 99) and the last stream: two columns that both start
+ * at the top in a wide window (decision 98). Every word comes from the Core's own state (home-format.ts says where);
+ * nothing is checked afresh here, and a figure the Core doesn't keep is left out.
  */
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, useId, useState, type ReactElement } from "react";
 import type { RecapEntry, Recap, RewardsPage } from "@showsteward/protocol";
-import { Banner, Button, buttonClass, Icon, PageHeader, useToaster, type IconName } from "@showsteward/ui";
+import { Banner, Button, buttonClass, FoldRow, Icon, PageHeader, useToaster, type IconName } from "@showsteward/ui";
 import type { ConnectionState, UpdateSnapshot } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import type { AlertsData } from "../alerts/alerts-view.js";
+import { ANIMATIONS_ROUTE } from "../animations/animation-routes.js";
 import type { CommandsData } from "../commands/commands-view.js";
 import { errorText } from "../app-pages/app-pages-data.js";
 import { useHealthFixRunner } from "../app-pages/health-fix-runner.js";
@@ -31,8 +33,10 @@ import {
   SET_UP_WORDS,
   seeAbove,
   setUpRows,
+  setUpSummary,
   summaryLine,
   type AttentionItem,
+  type SetUpRow,
 } from "./home-format.js";
 
 const NONE = new Set<never>();
@@ -41,11 +45,9 @@ export interface HomeViewProps {
   connection: ConnectionState | null;
   alerts: AlertsData;
   commands: CommandsData;
-  /** The streamer's own alert sets, for the name of the set the alerts use. */
-  ownSets: readonly { id: string; name: string }[];
 }
 
-export function HomeView({ connection, alerts, commands, ownSets }: HomeViewProps): ReactElement {
+export function HomeView({ connection, alerts, commands }: HomeViewProps): ReactElement {
   const bridge = useBridge();
   const online = connection === "connected";
   const now = Date.now();
@@ -111,13 +113,11 @@ export function HomeView({ connection, alerts, commands, ownSets }: HomeViewProp
       : [];
 
   const alertsReady = alerts.state.kind === "ready" ? alerts.state.data : null;
-  const setId = alertsReady?.list.set ?? null;
-  const setName = setId ? (alertsReady?.catalogue.sets.find((s) => s.id === setId)?.name ?? ownSets.find((s) => s.id === setId)?.name ?? null) : null;
   const rows = setUpRows({
     auth,
     obs,
     sources,
-    alerts: alertsReady ? { list: alertsReady.list, setName } : null,
+    alerts: alertsReady ? { list: alertsReady.list } : null,
     commands: commands.data(),
     rewards,
     music: music?.sources ?? null,
@@ -129,6 +129,16 @@ export function HomeView({ connection, alerts, commands, ownSets }: HomeViewProp
     homeAssistant,
     remote,
   });
+
+  const setUp = setUpSummary(
+    rows,
+    auth === null || obs === null ? null : auth.available && auth.broadcaster.status === "signed-in" && obs.status === "connected",
+  );
+  // As it starts until the streamer opens or folds it.
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const setUpOpen = chosen ?? setUp.startsOpen;
+  const setUpId = useId();
+  const setUpItem = (row: SetUpRow): ReactElement => <SetUpItem key={row.key} row={row} above={seeAbove(row, items)} />;
 
   const name = auth?.available && auth.broadcaster.status === "signed-in" ? (auth.broadcaster.account?.displayName ?? null) : null;
   const themeName = theme.settings ? themeNameOf(theme.settings.theme, theme.own ?? []) : null;
@@ -155,14 +165,24 @@ export function HomeView({ connection, alerts, commands, ownSets }: HomeViewProp
         actions={<Button label="Open dashboard" icon="home" onClick={() => void bridge.windows.open("dashboard")} />}
       />
       <div className="stack-lg">
-        <div className="grid g2 hm-top">
-          {recaps?.ready ? <RecapCard entry={recaps.ready} now={now} online={online} /> : null}
-          <NextStream schedule={schedule} shows={shows} now={now} />
-        </div>
-
-        {/* Above about 1,600 px of window, Needs attention and Shortcuts beside What's set up (UX-034). */}
         <div className="hm-cols">
-          <div className="col hm-col">
+          <div className="hm-col">
+            <div className="hm-top">
+              {recaps?.ready && (
+                <section className="col" aria-labelledby="home-recap">
+                  <h2 className="sec-title" id="home-recap">
+                    Last stream
+                  </h2>
+                  <RecapCard entry={recaps.ready} now={now} online={online} />
+                </section>
+              )}
+              <section className="col" aria-labelledby="home-next">
+                <h2 className="sec-title" id="home-next">
+                  Next stream
+                </h2>
+                <NextStream schedule={schedule} shows={shows} now={now} />
+              </section>
+            </div>
             <section className="col" aria-labelledby="home-attention">
               <h2 className="sec-title" id="home-attention">
                 Needs attention
@@ -173,13 +193,14 @@ export function HomeView({ connection, alerts, commands, ownSets }: HomeViewProp
                 items.map((item) => <AttentionBanner key={item.key} item={item} />)
               )}
             </section>
-
+          </div>
+          <div className="hm-col">
             <section className="col" aria-labelledby="home-shortcuts">
               <h2 className="sec-title" id="home-shortcuts">
                 Shortcuts
               </h2>
               <div className="grid hm-shortcuts">
-                <Shortcut href="#alerts" icon="bell" title="Add an alert" text="It starts with a ready-made animation." />
+                <Shortcut href="#alerts" icon="bell" title="Set up an alert" text="What it says, its sound and when it plays." />
                 <Shortcut href="#commands/new" icon="command" title="Add a command" text="A chat reply, an animation or a sound." />
                 <Shortcut
                   href="#overlay-layout"
@@ -187,47 +208,64 @@ export function HomeView({ connection, alerts, commands, ownSets }: HomeViewProp
                   title="Change your overlay"
                   text={themeName ? `Theme: ${themeName}.` : "Themes, layouts and widgets."}
                 />
-                <Shortcut href="#animations/new" icon="film" title="Make an animation" text="Or adjust a built-in one." />
+                <Shortcut href={ANIMATIONS_ROUTE} icon="film" title="Make an animation" text="Or change a copy of one that comes with ShowSteward." />
+              </div>
+            </section>
+            <section className="col" aria-labelledby="home-set-up">
+              <h2 className="sec-title" id="home-set-up">
+                What's set up
+              </h2>
+              <div className="panel">
+                <FoldRow
+                  className="item hover"
+                  lead={<span className={`dot ${setUp.tone === "neutral" ? "" : setUp.tone}`.trim()} aria-hidden="true" />}
+                  title={online ? setUp.line : "Waiting for ShowSteward's background service…"}
+                  open={setUpOpen}
+                  onOpen={setChosen}
+                  controls={setUpId}
+                />
+                {/* Anything wrong shows folded too. */}
+                {setUpOpen ? (
+                  <ul className="list hm-set-up" id={setUpId}>
+                    {setUp.rows.map(setUpItem)}
+                  </ul>
+                ) : (
+                  setUp.wrong.length > 0 && <ul className="list hm-set-up">{setUp.wrong.map(setUpItem)}</ul>
+                )}
               </div>
             </section>
           </div>
-          <section className="col hm-col" aria-labelledby="home-set-up">
-            <h2 className="sec-title" id="home-set-up">
-              What's set up
-            </h2>
-            <div className="panel">
-              <ul className="list hm-set-up">
-                {rows.map((row) => (
-                  <li className="item" key={row.key} data-row={row.key}>
-                    <span className={`dot ${row.tone === "neutral" ? "" : row.tone}`.trim()} aria-hidden="true" />
-                    <Icon name={row.icon} />
-                    <div className="grow">
-                      <div className="t">{row.title}</div>
-                      <div className="s">
-                        {seeAbove(row, items) ? (
-                          <button type="button" className="linklike hm-see-above" onClick={seeAttention}>
-                            See Needs attention
-                          </button>
-                        ) : (
-                          (row.text ?? "Waiting for ShowSteward's background service…")
-                        )}
-                      </div>
-                    </div>
-                    <span className={`hm-word hm-${row.tone}`}>{row.word ?? SET_UP_WORDS[row.tone]}</span>
-                    <a className={buttonClass({ variant: "ghost", size: "sm" })} href={row.href} aria-label={`Open ${row.title}`}>
-                      Open
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </section>
         </div>
 
         {/* The recap card says the same, so the line waits until it has gone (UX-034). */}
         {last && !recaps?.ready && <p className="small dim">{last}</p>}
       </div>
     </div>
+  );
+}
+
+function SetUpItem({ row, above }: { row: SetUpRow; above: boolean }): ReactElement {
+  return (
+    <li className="item" data-row={row.key}>
+      <span className={`dot ${row.tone === "neutral" ? "" : row.tone}`.trim()} aria-hidden="true" />
+      <Icon name={row.icon} />
+      <div className="grow">
+        <div className="t">{row.title}</div>
+        <div className="s">
+          {above ? (
+            <button type="button" className="linklike hm-see-above" onClick={seeAttention}>
+              See Needs attention
+            </button>
+          ) : (
+            row.text
+          )}
+        </div>
+      </div>
+      <span className={`hm-word hm-${row.tone}`}>{row.word ?? SET_UP_WORDS[row.tone]}</span>
+      <a className={buttonClass({ variant: "ghost", size: "sm" })} href={row.href} aria-label={`Open ${row.title}`}>
+        Open
+      </a>
+    </li>
   );
 }
 

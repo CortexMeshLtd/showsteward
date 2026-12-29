@@ -1,13 +1,13 @@
 /**
- * X-14 Restore from a backup (Studio, App, General, #general/backups). The list is the Core's
+ * X-14 Restore from a backup (Studio, App, Backups and moving, #import-export/backups). The list is the Core's
  * settings backups, grouped by the minute they were taken; choosing one shows what restoring it
  * would change (settings.previewRestore). Each line counts what the backup holds ("15 alerts · 23
  * commands"), and the newest that matches the settings now says "Current". Restore asks first, backs
  * up what is there now, and its toast offers Undo (restoring those backups).
  *
- * "Restore a whole backup" (decision 67) opens X-21 (whole-restore.tsx, #general/restore-whole): a scheduled
+ * "Restore a whole backup" (decision 67) opens X-21 (whole-restore.tsx, #import-export/restore-whole): a scheduled
  * backup replaces everything. The automatic backups here are per part of the settings and stay in ShowSteward's
- * own folder; set-up files still come in from Import and export (S-25).
+ * own folder; set-up files come in from Backups and moving (S-25).
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 import type { RestorePreview, SettingsBackups } from "@showsteward/protocol";
@@ -148,7 +148,7 @@ export function RestoreView({ connection }: { connection: ConnectionState | null
       <PageHeader
         title="Restore from a backup"
         headingId="restore-title"
-        crumbs={studioCrumbs("general", { label: "Restore from a backup" })}
+        crumbs={studioCrumbs("import-export", { label: "Restore from a backup" })}
         lead="Pick a time to go back to. Your current settings are backed up first, so a restore can always be undone."
         actions={
           <>
@@ -274,7 +274,6 @@ export function RestoreView({ connection }: { connection: ConnectionState | null
                 text="Your Twitch sign-in, AI assistant keys and the list of your files stay as they are now."
               />
               <div className="row end">
-                <Button label="Cancel" variant="ghost" onClick={leave} />
                 <Button
                   label="Restore"
                   icon="history"

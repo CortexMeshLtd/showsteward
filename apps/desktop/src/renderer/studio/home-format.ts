@@ -51,6 +51,7 @@ import { devicesByForm } from "../decks/decks-format.js";
 import { recapDay } from "../recaps/recaps-format.js";
 import { clockWords } from "../schedule/schedule-format.js";
 import type { WarningLook } from "../status/stream-warnings.js";
+import { TAKING_TURNS } from "./studio-routes.js";
 import { dateLocale } from "../language.js";
 
 const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
@@ -108,9 +109,6 @@ export function summaryLine(
   return ["Everything is ready for your next stream."];
 }
 
-/** The summary as plain text (the page's status line is read out; tests read it). */
-export const summaryText = (parts: readonly SummaryPart[]): string => parts.map((p) => (typeof p === "string" ? p : p.label)).join("");
-
 /** Twitch and OBS never set up, from the same health checks Diagnostics shows as "Not set up" (lesson 103). */
 export function notSetUpFrom(health: HealthReport | null): NotSetUp {
   const off = (name: string): boolean => health?.checks.some((c) => c.name === name && c.state === "off" && (c.off ?? "not-set-up") === "not-set-up") === true;
@@ -152,10 +150,11 @@ const CHECK_PAGES: Readonly<Record<string, { href: string; icon: IconName; label
   "read aloud": { href: "#read-aloud", icon: "mic", label: "Read aloud" },
   "remote controls": { href: "#decks", icon: "grid", label: "Decks and remote controls" },
   assistants: { href: "#assistants", icon: "sparkle", label: "AI assistants" },
-  "alert queue": { href: "#queues", icon: "list", label: "The alert queue" },
+  "alert queue": { href: TAKING_TURNS, icon: "list", label: "The alert queue" },
   commands: { href: "#commands", icon: "command", label: "Commands" },
   rules: { href: "#automation", icon: "zap", label: "Your rules" },
   counters: { href: "#counters", icon: "hash", label: "Counters" },
+  "kept sign-ins": { href: "#diagnostics", icon: "lock", label: "Your sign-ins aren't being kept" },
   [LOOKS_CHECK]: { href: THEMES_ROUTE, icon: "sliders", label: "Your widgets' HTML" },
   "Ko-fi relay": { href: "#integrations/kofi", icon: "dollar", label: "Ko-fi" },
   ...Object.fromEntries(Object.values(DONATION_PROVIDER_WORDS).map((name) => [name, { href: "#integrations", icon: "dollar", label: name }])),
@@ -301,7 +300,7 @@ export function attentionItems(facts: AttentionFacts): AttentionItem[] {
 
   // Scheduled backups (decision 67): Diagnostics' row is amber after one miss, but Home waits for the Core's "attention"
   // (two missed in a row, or no good backup for twice the schedule's gap), so the health row itself never shows here.
-  covered.add("Scheduled backups");
+  covered.add("whole copies to a folder");
   const backupsLine = facts.backups ? homeLine(facts.backups, facts.now ?? Date.now()) : null;
   if (backupsLine)
     items.push({
@@ -456,7 +455,7 @@ export function nextStreamCard(schedule: ScheduleState | null, shows: ShowsState
     return { title: "No stream on your Twitch schedule", line, show: runningOrder(null), empty: { label: "Add one", href: "#schedule" } };
   }
   const line = [next.title.trim(), next.category?.name, "from your Twitch schedule"].filter(Boolean).join(" · ");
-  return { title: `Next stream: ${nextStreamWhen(next.startsAt, now, schedule.zone)}`, line, show: runningOrder(next.show), empty: null };
+  return { title: sentence(nextStreamWhen(next.startsAt, now, schedule.zone)), line, show: runningOrder(next.show), empty: null };
 }
 
 /**
@@ -502,6 +501,42 @@ export interface SetUpRow {
   word?: string;
 }
 
+/** What's set up, folded (decision 99): its one line, the rows it opens, and whether it starts open. */
+export interface SetUpSummary {
+  tone: SetUpTone;
+  line: string;
+  /** Twitch and OBS, which a stream needs, and everything else that was set up; what never was is left out. */
+  rows: SetUpRow[];
+  /** Rows with something wrong: they show folded too. */
+  wrong: SetUpRow[];
+  /** While Twitch or OBS isn't connected. */
+  startsOpen: boolean;
+}
+
+/** `connected`: Twitch is signed in and OBS answers; null while the Core hasn't said. */
+export function setUpSummary(rows: readonly SetUpRow[], connected: boolean | null): SetUpSummary {
+  // A grey row with a word of its own was set up: Discord with every post off, a bridge being looked for.
+  const setUp = rows.filter((row) => row.text !== null && (row.tone !== "neutral" || row.word !== undefined));
+  const wrong = setUp.filter((row) => row.tone === "warn" || row.tone === "bad");
+  const shown = rows.filter((row) => setUp.includes(row) || ((row.key === "twitch" || row.key === "obs") && row.text !== null));
+  const things = `${count(setUp.length)} ${setUp.length === 1 ? "thing" : "things"} set up`;
+  const line =
+    shown.length === 0
+      ? "Looking at what's set up…"
+      : setUp.length === 0
+        ? "Nothing set up yet"
+        : wrong.length === 0
+          ? `${things}, ${setUp.length === 1 ? "working" : "all working"}`
+          : `${things}, ${inWords(wrong.length)} ${wrong.length === 1 ? "needs" : "need"} a look`;
+  return {
+    tone: wrong.some((row) => row.tone === "bad") ? "bad" : wrong.length > 0 ? "warn" : setUp.length > 0 ? "good" : "neutral",
+    line,
+    rows: shown,
+    wrong,
+    startsOpen: connected === false,
+  };
+}
+
 export const SET_UP_KEYS = [
   "twitch",
   "obs",
@@ -540,7 +575,7 @@ export interface SetUpFacts {
   auth: TwitchAuthState | null;
   obs: ObsWindowState | null;
   sources: ObsSourceCheck | null;
-  alerts: { list: AlertsList; setName: string | null } | null;
+  alerts: { list: AlertsList } | null;
   commands: Pick<CommandsList, "commands" | "timedMessages"> | null;
   rewards: RewardsPage | null;
   music: readonly MusicSource[] | null;
@@ -592,9 +627,9 @@ function obsLook(obs: ObsWindowState | null, sources: ObsSourceCheck | null): Lo
 
 function alertsLook(alerts: SetUpFacts["alerts"]): Look {
   if (!alerts) return waiting;
-  const { list, setName } = alerts;
+  const { list } = alerts;
   const on = `${count(list.enabledCount)} of ${count(list.alerts.length)} switched on`;
-  return { tone: list.enabledCount > 0 ? "good" : "neutral", text: setName ? `${on} · ${setName} alert set` : on };
+  return { tone: list.enabledCount > 0 ? "good" : "neutral", text: on };
 }
 
 function commandsLook(commands: SetUpFacts["commands"]): Look {
@@ -608,7 +643,10 @@ function rewardsLook(page: RewardsPage | null): Look {
   switch (page.status) {
     case "ready": {
       const mine = page.rewards.filter((r) => r.madeHere).length;
-      return { tone: "good", text: `${count(page.rewards.length)} of ${REWARD_LIMITS.maxRewards} used · ${count(mine)} made in ShowSteward` };
+      return {
+        tone: page.rewards.length > 0 ? "good" : "neutral",
+        text: `${count(page.rewards.length)} of ${REWARD_LIMITS.maxRewards} used · ${count(mine)} made in ShowSteward`,
+      };
     }
     case "not-affiliate":
       return { tone: "neutral", text: "Channel points come when Twitch makes you an Affiliate" };
@@ -658,7 +696,8 @@ function readAloudLook(state: ReadAloudState | null): Look {
   if (!voice) return { tone: state.looking ? "neutral" : "warn", text: state.looking ? "Looking for voices…" : "No voice can read yet" };
   const seen = new Set<string>();
   const uses = state.uses.filter((u) => !seen.has(`${u.kind}:${u.ruleId}`) && seen.add(`${u.kind}:${u.ruleId}`));
-  if (uses.length === 0) return { tone: "good", text: `${voice.name} · nothing uses it yet` };
+  // Windows' own voice is there from the start: until something is read out, it was never set up.
+  if (uses.length === 0) return { tone: "neutral", text: `${voice.name} · nothing uses it yet` };
   const named = uses.slice(0, 2).map(useWords);
   const more = uses.length - named.length;
   return {

@@ -3,7 +3,8 @@ import type { ShowStewardBridge } from "../../bridge/api.js";
 import { createThemeInUse } from "./theme-in-use.js";
 
 type Asks = Pick<ShowStewardBridge, "request" | "subscribe" | "onConnectionChange">;
-const settle = (): Promise<void> => new Promise((done) => setTimeout(done));
+/** Every answer that is ready has been taken in: one turn of the event loop. */
+const settle = (): Promise<void> => new Promise((done) => setImmediate(done));
 
 function made() {
   const it = {

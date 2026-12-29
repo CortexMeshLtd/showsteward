@@ -13,7 +13,7 @@
  *   animations' own slide and bounce entrances use), drawn by the overlay page (packages/player's
  *   animation stage) for ALERT_ENTRANCE_MS.
  *
- * The gap between alerts stays on Queues (S-18).
+ * The gap between alerts stays in Taking turns (S-18).
  */
 import { ANIMATION_PLAY_LIMITS } from "./animation.js";
 import { fail, ok, type Result } from "./validate.js";

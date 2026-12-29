@@ -1,52 +1,28 @@
 import {
   ALERT_SET_VARIANTS,
-  ALERT_CARD_LAYERS,
   ALERT_SETS,
   ALERT_TYPE_KEYS,
-  allLayers,
-  ANIMATION_TEMPLATES,
+  animationFaults,
+  animationText,
   animationTextVariables,
+  animationWords,
   BUILT_IN_ANIMATIONS,
   BUILT_IN_SOUNDS,
-  builtInFont,
-  EXIT_MARKER,
-  OVERLAY_THEMES,
   parseAnimationDocument,
+  readAnimationTags,
   setAnimationFor,
-  takesTitle,
-  TEMPLATE_STAGES,
   type AnimationDocument,
+  type HtmlAnimation,
 } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { checkFlashing } from "../animation/flashing.js";
-import { playAnimation } from "../animation/player.js";
-import { fakeAnimator, fakeContainer, FakeAnimDocument, FakeAnimElement } from "../animation/testing.js";
-import { fakeTimers } from "../testing/fakes.js";
+import { isOurs } from "../animation/library.js";
+import { themeHtml } from "../themes/index.js";
 import { builtInAnimations } from "./index.js";
-import { templateDocument } from "./templates.js";
-import { themeSet } from "./theme-set.js";
+import { tidyCss, tidyHtml } from "./tidy.js";
 
 const docs = builtInAnimations();
 const docOf = (id: string): AnimationDocument => docs.find((d) => d.id === id)!;
-
-/** Text that measures about as wide as real type: 0.6 em a letter (0.72 for capitals), plus letter spacing. */
-class MeasuringElement extends FakeAnimElement {
-  override get scrollWidth(): number {
-    const box = this.parent as FakeAnimElement | null;
-    const style = (name: string) => this.styles.get(name) ?? box?.styles.get(name) ?? "";
-    const size = Number.parseFloat(style("font-size")) || 0;
-    const spacing = Number.parseFloat(style("letter-spacing")) || 0;
-    const wide = style("text-transform") === "uppercase" || style("font-family").includes("Bungee");
-    return size * ((wide ? 0.72 : 0.6) + spacing) * this.textContent.length;
-  }
-}
-class MeasuringDocument extends FakeAnimDocument {
-  override createElement(tag: string): FakeAnimElement {
-    const element = new MeasuringElement(tag.toLowerCase(), this);
-    this.created.push(element);
-    return element;
-  }
-}
 
 describe("built-in animations (S-A01, S-09 to S-16)", () => {
   it("has one valid document per catalogue entry, with its name, place, length, words, variables and sound", () => {
@@ -54,53 +30,56 @@ describe("built-in animations (S-A01, S-09 to S-16)", () => {
     const sounds = new Set(BUILT_IN_SOUNDS.map((s) => s.id));
     for (const entry of BUILT_IN_ANIMATIONS) {
       const doc = docOf(entry.id);
-      // Saved and read back exactly as made.
-      expect(parseAnimationDocument(JSON.parse(JSON.stringify(doc))), entry.id).toEqual({ ok: true, value: doc });
-      expect({ name: doc.name, group: doc.group, set: doc.set ?? null, durationMs: doc.durationMs, footprint: doc.footprint }, entry.id).toEqual({
+      // Saved and read back exactly as made, and drawn straight on the page only as it was made here.
+      const back = parseAnimationDocument(JSON.parse(JSON.stringify(doc)));
+      expect(back, entry.id).toEqual({ ok: true, value: doc });
+      expect([isOurs(doc), back.ok && isOurs(back.value)], entry.id).toEqual([true, false]);
+      expect(doc, entry.id).toMatchObject({
         name: entry.name,
         group: entry.group,
-        set: entry.set,
         durationMs: entry.durationMs,
         footprint: entry.footprint,
+        untilHidden: entry.untilHidden ?? false,
       });
-      const layers = allLayers(doc);
-      const texts = layers.flatMap((l) => (l.type === "text" ? [l] : []));
-      const text = (id: string | undefined) => texts.find((l) => l.id === id)?.text;
-      expect(text(entry.lines.main?.layer), entry.id).toBe(entry.lines.main?.text);
-      expect(text(entry.lines.second?.layer), entry.id).toBe(entry.lines.second?.text);
-      const variables = [...new Set(texts.flatMap((l) => animationTextVariables(l.text)))];
-      expect(variables.sort(), entry.id).toEqual([...entry.variables].sort());
+      expect(doc.set ?? null, entry.id).toBe(entry.set);
+      const words = animationWords(doc);
+      expect([words.lines.main, words.lines.second, words.hasCard], entry.id).toEqual([entry.lines.main?.text, entry.lines.second?.text, entry.hasCard]);
+      if (entry.hasCard) expect(words.lines.title, entry.id).toBe(entry.title);
       // Its preview sample has a value for every word it shows (blank where the line is meant to close up).
-      for (const name of variables) expect(doc.samples[name], `${entry.id}: {${name}}`).toBeTypeOf("string");
-      expect(
-        doc.markers.some((m) => m.name === EXIT_MARKER),
-        entry.id,
-      ).toBe(entry.lengthAdjustable);
-      expect(doc.untilHidden, entry.id).toBe(entry.untilHidden ?? false);
-      if (entry.untilHidden) expect(doc.markers.find((m) => m.name === EXIT_MARKER)?.t, entry.id).toBe(entry.exitMs);
+      for (const name of entry.variables) expect(doc.samples[name], `${entry.id}: {${name}}`).toBeTypeOf("string");
+      if (entry.set === null) expect([...words.variables].sort(), entry.id).toEqual([...entry.variables].sort());
+      expect(doc.leavesAt !== null, entry.id).toBe(entry.lengthAdjustable);
+      if (entry.untilHidden) expect(doc.leavesAt, entry.id).toBe(entry.exitMs);
       if (entry.sound !== null) expect(sounds.has(entry.sound), entry.id).toBe(true);
-      // Only shapes, text and particles: no files (the fonts are checked below).
-      expect(
-        layers.filter((l) => ["image", "animated-image", "video", "sound"].includes(l.type)),
-        entry.id,
-      ).toEqual([]);
     }
   });
 
-  it("makes the whole set of a theme from its facts, for one that has nothing of its own here (decision 91)", () => {
-    for (const { id } of OVERLAY_THEMES) {
-      const { own, variations } = themeSet(id);
-      const made = [...own, ...variations];
-      const facts = ({ id, name, group, durationMs, footprint }: Pick<AnimationDocument, "id" | "name" | "group" | "durationMs" | "footprint">) => ({
-        id,
-        name,
-        group,
-        durationMs,
-        footprint,
-      });
-      expect(made.map(facts)).toEqual(BUILT_IN_ANIMATIONS.filter((a) => a.set === id).map(facts));
-      for (const doc of made) expect(parseAnimationDocument(JSON.parse(JSON.stringify(doc))), doc.id).toEqual({ ok: true, value: doc });
+  it("is HTML the checker has nothing against, with no file in it and no strong flashing", () => {
+    for (const doc of docs) {
+      expect(animationFaults(animationText(doc)), doc.id).toEqual([]);
+      expect(/url\((?!["']?(?:data:|#))|<img|<ss-video|<ss-sound/.test((doc as HtmlAnimation).html + (doc as HtmlAnimation).css), doc.id).toBe(false);
+      const check = checkFlashing(doc);
+      expect(check.ok, `${doc.id}: ${JSON.stringify(check.findings.filter((f) => f.strong))}`).toBe(true);
     }
+  });
+
+  it("makes a theme's alerts from the theme's own HTML, with the effects as tags after it", () => {
+    for (const { id } of ALERT_SETS) {
+      const { html, css } = themeHtml(id, "alert");
+      for (const doc of docs.filter((d) => d.set === id)) {
+        const text = animationText(doc);
+        expect(text.html.startsWith(tidyHtml(html)), doc.id).toBe(true);
+        expect(text.css.startsWith(tidyCss(css)), doc.id).toBe(true);
+        expect(readAnimationTags(text.html).effects.length, doc.id).toBeGreaterThan(0);
+        // Every value in it is one it is given.
+        for (const name of animationTextVariables(Object.values((doc as HtmlAnimation).lines).join(" "))) expect(doc.samples, doc.id).toHaveProperty(name);
+      }
+    }
+    // As the first of the four older sets has them: sparks round the card, and a light behind it.
+    expect(readAnimationTags((docOf("marquee-follow") as HtmlAnimation).html).effects).toMatchObject([
+      { kind: "light", at: 200, for: 2200, box: { x: 110, y: -122.24, width: 1700, height: 760 } },
+      { kind: "sparks", count: 24, seed: 11, at: 300, for: 2200, box: { x: 80, y: -22.24, width: 1760, height: 560 } },
+    ]);
   });
 
   it("gives every set an animation for every alert and S-11's variations, and has the mock-ups' named animations", () => {
@@ -164,90 +143,5 @@ describe("built-in animations (S-A01, S-09 to S-16)", () => {
       "soft-chime",
       "ticket-booth",
     ]);
-  });
-
-  it("uses only fonts ShowSteward bundles, at weights their files have, so they look the same on Windows, Mac and in OBS", () => {
-    const templates = ANIMATION_TEMPLATES.flatMap((t) =>
-      TEMPLATE_STAGES.map((stage) =>
-        templateDocument(t.key, {
-          id: `my-${t.key}`,
-          name: t.defaultName,
-          stage,
-          ...(t.needs ? { asset: `0123456789abcdef0123456789abcdef.${t.needs === "image" ? "png" : "webm"}` } : {}),
-        }),
-      ),
-    );
-    const problems: string[] = [];
-    for (const doc of [...docs, ...templates]) {
-      for (const layer of allLayers(doc)) {
-        if (layer.type !== "text") continue;
-        const where = `${doc.id} (${doc.stage.width} x ${doc.stage.height}): ${layer.id}`;
-        const face = layer.font.face;
-        // A font from the computer (Segoe UI is Windows-only) or a streamer's own file is not bundled.
-        const font = face.kind === "built-in" ? builtInFont(face.id) : undefined;
-        if (!font?.asset) {
-          problems.push(`${where} uses ${JSON.stringify(face)}, which ShowSteward does not bundle`);
-          continue;
-        }
-        // Bungee has one weight (400): asking it for more makes the browser fake a bold.
-        const [low, high] = font.weightRange;
-        if (layer.font.weight < low || layer.font.weight > high)
-          problems.push(`${where} asks ${font.family} for weight ${layer.font.weight}; its files have ${low} to ${high}`);
-        // Bungee has no italic: it would show upright, not as the document says.
-        if (layer.font.italic && !font.italicAsset) problems.push(`${where} asks ${font.family} for italic; it has none`);
-      }
-    }
-    expect(problems).toEqual([]);
-  });
-
-  it("keeps the big line a play may replace (a membership's tier) in the layer the play names", () => {
-    const taking = BUILT_IN_ANIMATIONS.filter(takesTitle);
-    expect(taking.length).toBeGreaterThan(ALERT_SETS.length * 8);
-    for (const { id, title } of taking) {
-      const doc = docs.find((d) => d.id === id)!;
-      expect(
-        allLayers(doc).find((l) => l.id === ALERT_CARD_LAYERS.title),
-        id,
-      ).toMatchObject({ type: "text", text: title });
-    }
-  });
-
-  it("finds no strong flashing in any of them", () => {
-    for (const doc of docs) {
-      const check = checkFlashing(doc);
-      expect(check.ok, `${doc.id}: ${JSON.stringify(check.findings.filter((f) => f.strong))}`).toBe(true);
-    }
-  });
-
-  it("lays every one out on a landscape and a portrait page: its words fit, and everything it shows is on the stage", () => {
-    for (const [width, height] of [
-      [1920, 1080],
-      [1080, 1920],
-    ] as const) {
-      for (const doc of docs) {
-        const container = fakeContainer(width, height, new MeasuringDocument());
-        const playback = playAnimation(container as unknown as HTMLElement, doc, {
-          variables: doc.samples,
-          timers: fakeTimers(0),
-          frames: () => () => {},
-          animate: fakeAnimator().animate,
-          autoplay: false,
-        });
-        const report = playback.layoutReport();
-        expect(report, doc.id).not.toBeNull();
-        for (const layer of report!.layers) {
-          const where = `${doc.id} at ${width} x ${height}: ${layer.id}`;
-          if (layer.type === "text") {
-            expect(layer.overflowed, where).toBe(false);
-            expect(layer.shrink ?? 1, where).toBeGreaterThanOrEqual(0.5);
-          }
-          const r = layer.reach;
-          if (!r) continue;
-          // Some of it is on the stage at some moment.
-          expect(r.x < doc.stage.width && r.x + r.width > 0 && r.y < doc.stage.height && r.y + r.height > 0, where).toBe(true);
-        }
-        playback.stop();
-      }
-    }
   });
 });

@@ -1,4 +1,6 @@
 /** What has the screen to itself: the wheel, the emote everybody sends at once, the end credits and a picture. */
+import { EMOTES, EMOTES_CSS } from "../floating-emotes.js";
+import { WHEEL_CSS, WHEEL_FACE } from "../turning-wheel.js";
 import { css, html, type ThemeHtml } from "../theme-html.js";
 import { CORNERS, inkOn, NOISE, PLACED, slipped, TAPE, TEST, VIEWFINDER } from "./parts.js";
 
@@ -8,7 +10,7 @@ const LINES = "repeating-linear-gradient(0deg, #00000038 0 2px, transparent 2px 
 export const WHEEL: ThemeHtml = {
   html: html`<div class="stage">
   <div class="disc">
-    <slot name="wheel"></slot>
+    ${WHEEL_FACE}
     <svg class="rim" viewBox="0 0 420 420"><circle cx="210" cy="210" r="205" pathLength="180"></circle></svg>
     <svg class="hub" viewBox="0 0 80 80">
       <circle class="reel" cx="40" cy="40" r="38"></circle>
@@ -22,7 +24,7 @@ export const WHEEL: ThemeHtml = {
     <div class="result">{result}</div>
   </div>
 </div>`,
-  css: css`${TAPE}${TEST}
+  css: css`${TAPE}${TEST}${WHEEL_CSS}
 .stage {
   --wheel-first: var(--ss-x-screen);
   --wheel-second: color-mix(in srgb, var(--ss-card-text) 86%, #000);
@@ -80,7 +82,7 @@ export const WHEEL: ThemeHtml = {
   transform: translate(-50%, -50%);
 }
 
-::slotted(*) {
+.wheel {
   border: 2em solid var(--wheel-between);
   font-size: 1.15em;
   text-transform: uppercase;
@@ -187,16 +189,18 @@ export const WHEEL: ThemeHtml = {
 };
 
 /** The tape tears round it, and how many sent it is written under it. */
-export const EMOTE_COMBO: ThemeHtml = {
-  html: html`<div class="burst">
-  <div class="noise n1"></div>
-  <div class="noise n2"></div>
-  <div class="noise n3"></div>
-  <div class="noise n4"></div>
-  <div class="big"><slot name="emote"></slot></div>
-  <div class="card bk"><div class="what"><span class="name one">{name}</span><b class="times">{times}</b></div><div class="people">{people}</div></div>
+export const EMOTE_WALL: ThemeHtml = {
+  html: html`${EMOTES}<div class="combo" each="combo">
+  <div class="burst">
+    <div class="noise n1"></div>
+    <div class="noise n2"></div>
+    <div class="noise n3"></div>
+    <div class="noise n4"></div>
+    <div class="big">{emote}</div>
+    <div class="card bk"><div class="what"><span class="name one">{name}</span><b class="times">{times}</b></div><div class="people">{people}</div></div>
+  </div>
 </div>`,
-  css: css`${TAPE}${NOISE}
+  css: css`${TAPE}${NOISE}${EMOTES_CSS}
 .burst {
   position: absolute;
   inset: 0;
@@ -266,7 +270,7 @@ export const EMOTE_COMBO: ThemeHtml = {
 }
 
 .big {
-  --ss-ewall-size: 250px;
+  --big: 250px;
   --tile: var(--ss-x-screen);
   position: absolute;
   top: 44%;
@@ -277,8 +281,7 @@ export const EMOTE_COMBO: ThemeHtml = {
   filter: drop-shadow(7px 0 0 color-mix(in srgb, var(--ss-x-right) 70%, transparent)) drop-shadow(-7px 0 0 color-mix(in srgb, var(--ss-x-left) 70%, transparent));
 }
 
-::slotted(*) {
-  display: block;
+.big .ss-picture {
 }
 
 .card {
@@ -463,7 +466,7 @@ h5 {
 /** A picture as it is seen through the camera. */
 export const IMAGE: ThemeHtml = {
   html: html`<div class="card bk">
-  <div class="view"><slot name="picture"></slot>${CORNERS}</div>
+  <div class="view">{picture}${CORNERS}</div>
   <div class="lb">{label}</div>
 </div>`,
   css: css`${TAPE}${PLACED}${VIEWFINDER}
@@ -482,7 +485,7 @@ export const IMAGE: ThemeHtml = {
   min-height: 0;
 }
 
-::slotted(img) {
+.ss-picture {
   display: block;
   max-width: 100%;
   min-height: 0;

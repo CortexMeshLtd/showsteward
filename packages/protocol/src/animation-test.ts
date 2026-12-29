@@ -16,10 +16,9 @@ export const animationTestParamsSchema = z.object({
     .optional(),
   /** The overlay stage it plays on. Default "alerts". */
   lane: z.enum(ANIMATION_LANES).optional(),
-  /** S-O04 "Name tag": who to name in the corner while it plays ("tin_can_tom used !hype"). Default none. */
+  /** "Name tag" in Overlay layouts' Test: who to name in the corner while it plays ("tin_can_tom used !hype"). Default none. */
   tag: animationPlayTagSchema.optional(),
 });
-export type AnimationTestParams = z.input<typeof animationTestParamsSchema>;
 
 export const animationTestResultSchema = z.object({
   /** The play's id. */
@@ -37,7 +36,6 @@ export const animationTestResultSchema = z.object({
    */
   holds: z.boolean(),
 });
-export type AnimationTestResult = z.output<typeof animationTestResultSchema>;
 
 /**
  * `animations.hide`: every play of the animation `id` that stays until hidden leaves the overlay,
@@ -46,4 +44,3 @@ export type AnimationTestResult = z.output<typeof animationTestResultSchema>;
  */
 export const animationHideParamsSchema = z.object({ id: animationIdSchema });
 export const animationHideResultSchema = z.object({ hidden: z.number().int().min(0) });
-export type AnimationHideResult = z.output<typeof animationHideResultSchema>;

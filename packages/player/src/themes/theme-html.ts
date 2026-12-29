@@ -12,20 +12,17 @@
 import type { OwnThemePart } from "@showsteward/protocol";
 import { isLookType, type LookType } from "@showsteward/protocol/widget-look-rules";
 
-/** What only ShowSteward draws, so nobody's HTML can be asked for it: they hold a picture or a video, or are a drawing worked out as it moves. */
-export const PAGE_KINDS = ["image", "sounds", "wheel", "name-tag", "replay", "emote-combo"] as const;
-export type PageKind = (typeof PAGE_KINDS)[number];
-export type ThemeKind = LookType | PageKind;
+/** What a theme has HTML for: everything a streamer can give their own HTML too (decision 96). */
+export type ThemeKind = LookType;
 /** A widget of this type is drawn by the theme's HTML. */
-export const isThemeKind = (type: string): type is ThemeKind => isLookType(type) || (PAGE_KINDS as readonly string[]).includes(type);
+export const isThemeKind = isLookType;
 
-/** A widget that draws itself but for one part, which is a kind of its own. */
-const PART_OF: Readonly<Record<string, PageKind>> = { "emote-wall": "emote-combo" };
-/** What of a widget of this type is drawn by the theme's HTML; null for one that draws all of itself. */
-export const themeKindOf = (type: string): ThemeKind | null => (isThemeKind(type) ? type : (PART_OF[type] ?? null));
 /** Which of a theme's parts, each set on its own on the quick edit screen (S-O06), a kind is drawn with. */
-export const partOfKind = (kind: ThemeKind): OwnThemePart =>
-  kind === "chat" || kind === "now-playing" ? kind : kind === "alert" || kind === "sound-alert" ? "alerts" : kind === "name-tag" ? "tags" : "widgets";
+export const partOfKind = (kind: ThemeKind): OwnThemePart => {
+  if (kind === "chat" || kind === "now-playing") return kind;
+  if (kind === "alert" || kind === "sound-alert") return "alerts";
+  return kind === "name-tag" || kind === "replay" ? "tags" : "widgets";
+};
 
 export interface ThemeHtml {
   readonly html: string;

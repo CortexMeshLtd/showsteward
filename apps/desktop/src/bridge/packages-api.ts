@@ -24,7 +24,7 @@ export const PACKAGE_CHANNELS = {
   given: "showsteward:packages-given",
   /** Command packs (S-12, S-25, W-10): the open dialog (.showsteward-pack) -> commandPacks.inspect. */
   openPack: "showsteward:packages-open-pack",
-  /** S-12 Export a pack: the save dialog -> commandPacks.export. */
+  /** S-12 Share as a pack: the save dialog -> commandPacks.export. */
   savePack: "showsteward:packages-save-pack",
 } as const;
 
@@ -67,6 +67,6 @@ export interface PackagesBridge {
   given(): Promise<PackageOpened | null>;
   /** S-12 and W-10 "Import a pack file", S-25 "Import a command pack": the open dialog, then the Core's check. Null when the dialog was closed. */
   openPack(): Promise<CommandPackOpened | null>;
-  /** S-12 "Export a pack": the save dialog (in the exports folder), then the export. Null when the dialog was closed. */
+  /** S-12 "Share as a pack": the save dialog (in the exports folder), then the export. Null when the dialog was closed. */
   savePack(options: CommandPackExportOptions, fileName: string): Promise<CommandPackSaved | null>;
 }

@@ -1,169 +1,152 @@
 /**
- * What the animation library (mock-up S-A01) shows, worked out from `animations.list`: which
- * animations each tab and filter shows, the "Used by" lines, lengths, the themed sets' rows and the
- * preview's "Try it with" choices. Pure, so it is tested alone.
+ * What the animation folders show (S-O85, S-O86, S-O89), worked out from `animations.list` and the themes: which folders there
+ * are and in what order, what is in each, the filters, and the words on a tile, in its details and in the Delete question. Pure,
+ * so it is tested alone.
  */
-import type { AlertTypeKey, AnimationEntry, AnimationGroup, AnimationLibraryUse } from "@showsteward/protocol";
-import { dateLocale } from "../language.js";
-
-/** S-A01's tabs, in its order. */
-export const LIBRARY_TABS: readonly { group: AnimationGroup; label: string }[] = [
-  { group: "celebrations", label: "Celebrations" },
-  { group: "alert-sets", label: "Themed alert sets" },
-  { group: "command-reactions", label: "Command reactions" },
-  { group: "text-and-transitions", label: "Text and transitions" },
-  { group: "mine", label: "Mine" },
-];
+import {
+  animationKeptForProfiles,
+  BASE_FOLDER,
+  OVERLAY_THEMES,
+  type AnimationEntry,
+  type AnimationKind,
+  type AnimationLibraryUse,
+  type AnimationRemoveResult,
+  type OwnTheme,
+  type RuleKind,
+} from "@showsteward/protocol";
+import type { IconName } from "@showsteward/ui";
+import { newestFirst } from "../overlays/own-themes-format.js";
 
 /** "4.0 s". */
-export function seconds(ms: number): string {
-  return `${(Math.max(0, ms) / 1000).toFixed(1)} s`;
+export const seconds = (ms: number): string => `${(Math.max(0, ms) / 1000).toFixed(1)} s`;
+
+// ---------------------------------------------------------------- folders
+
+type OwnFolder = Pick<OwnTheme, "id" | "alertSet">;
+
+export interface Folder {
+  /** "base", or a theme's id. */
+  readonly id: string;
+  readonly name: string;
+  /** The theme on stream's. */
+  readonly live: boolean;
+  /** A theme of the streamer's own. Everything in Base is anybody's. */
+  readonly own: boolean;
+  readonly animations: readonly AnimationEntry[];
 }
 
-/** The progress line under the preview: "1.8 / 4.0 s". */
-export function progressText(timeMs: number, durationMs: number): string {
-  return `${(Math.max(0, Math.min(timeMs, durationMs)) / 1000).toFixed(1)} / ${seconds(durationMs)}`;
+/** A folder's animations. One of the streamer's own themes has ShowSteward's that its alerts play (its `alertSet`), beside what is kept with it. */
+export function inFolder(folder: string, entries: readonly AnimationEntry[], own: readonly OwnFolder[]): AnimationEntry[] {
+  const set = own.find((t) => t.id === folder)?.alertSet;
+  const mine = entries.filter((e) => e.folder === folder && !e.builtIn);
+  return [...entries.filter((e) => e.builtIn && e.folder === (set ?? folder)), ...mine];
 }
 
-export type SoundFilter = "all" | "sound" | "silent";
-
-export interface LibraryFilter {
-  search: string;
-  sound: SoundFilter;
-  fullScreen: boolean;
-  corner: boolean;
-  under5: boolean;
-  hasName: boolean;
-  inUse: boolean;
-}
-
-export const NO_FILTER: LibraryFilter = { search: "", sound: "all", fullScreen: false, corner: false, under5: false, hasName: false, inUse: false };
-
-export function matches(entry: AnimationEntry, filter: LibraryFilter): boolean {
-  const words = filter.search.trim().toLowerCase();
-  if (words && !entry.name.toLowerCase().includes(words)) return false;
-  if (filter.sound === "sound" && entry.sound === null) return false;
-  if (filter.sound === "silent" && entry.sound !== null) return false;
-  if (filter.fullScreen && (entry.footprint ?? "part") !== "full-screen") return false;
-  if (filter.corner && (entry.footprint ?? "part") !== "corner") return false;
-  if (filter.under5 && entry.durationMs >= 5000) return false;
-  if (filter.hasName && !entry.variables.includes("user")) return false;
-  if (filter.inUse && entry.usedBy.length === 0) return false;
-  return true;
-}
-
-export function isFiltered(filter: LibraryFilter): boolean {
-  return filter.search.trim() !== "" || filter.sound !== "all" || filter.fullScreen || filter.corner || filter.under5 || filter.hasName || filter.inUse;
-}
-
-/** The tab to open on: the first that has something in it (S-A01's first tab is empty until its animations come). */
-export function firstTab(entries: readonly AnimationEntry[]): AnimationGroup {
-  return LIBRARY_TABS.find((tab) => entries.some((e) => e.group === tab.group))?.group ?? "celebrations";
-}
-
-const DAY = 24 * 60 * 60 * 1000;
-
-/** "today", "yesterday", "3 days ago", "on 4 March 2026". */
-export function changedWhen(at: number, now: number): string {
-  const startOfToday = new Date(now);
-  startOfToday.setHours(0, 0, 0, 0);
-  const days = Math.ceil((startOfToday.getTime() - at) / DAY);
-  if (at >= startOfToday.getTime()) return "today";
-  if (days <= 1) return "yesterday";
-  if (days < 7) return `${days} days ago`;
-  return `on ${new Date(at).toLocaleDateString(dateLocale(), { day: "numeric", month: "long", year: "numeric" })}`;
-}
-
-/**
- * One thing that plays an animation, as "Used by" names it: a command with its "!", a profile not in use in the media
- * library's words ("Friday night (profile not in use)").
- */
-export function useName(use: AnimationLibraryUse): string {
-  if (use.kind === "profile") return `${use.name} (profile not in use)`;
-  return use.kind === "command" && !use.name.startsWith("!") ? `!${use.name}` : use.name;
-}
-
-/**
- * The line under a card's name: "Used by: Follow alert" or "Not used yet"; for the streamer's own,
- * also "changed yesterday" or "shared by Rookwood". `muted` is S-A01's brighter line for one in use.
- */
-export function usedByLine(entry: AnimationEntry, now: number): { text: string; inUse: boolean } {
-  const inUse = entry.usedBy.length > 0;
-  const parts = [inUse ? `Used by: ${entry.usedBy.map(useName).join(", ")}` : "Not used yet"];
-  if (!entry.builtIn) {
-    if (entry.madeBy) parts.push(`shared by ${entry.madeBy}`);
-    else if (entry.updatedAt !== null) parts.push(`changed ${changedWhen(entry.updatedAt, now)}`);
-  }
-  return { text: parts.join(" · "), inUse };
-}
-
-/** S-A01's themed set rows: each set's name and line, which match an overlay theme (O-01). */
-export const SET_LOOK: Readonly<Record<string, { name: string; text: string }>> = {
-  marquee: { name: "Marquee Lights", text: "Matches the Marquee theme. Cinema sign, pink and cyan lights." },
-  clean: { name: "Soft Pop", text: "Matches the Clean theme. White text, soft shadow, works over any game." },
-  neon: { name: "Arcade", text: "Matches the Neon theme. Glowing outlines, bold italics, high energy." },
-  cosy: { name: "Fireside", text: "Matches the Cosy theme. Soft pastel cards and gentle movement." },
-};
-
-/** The six alerts a set row shows (S-A01: "covers follow, subscription, gifted subs, cheer, raid and donation"). */
-export const SET_ALERTS: readonly { alert: AlertTypeKey; label: string }[] = [
-  { alert: "follow", label: "Follow" },
-  { alert: "subscription", label: "Sub" },
-  { alert: "gift", label: "Gift" },
-  { alert: "cheer", label: "Cheer" },
-  { alert: "raid", label: "Raid" },
-  { alert: "donation", label: "Donation" },
-];
-
-/** How many alerts play an animation of this set: S-A01's "In use for 6 alerts". */
-export function setUse(entries: readonly AnimationEntry[], set: string): number {
-  return entries.filter((e) => e.set === set).reduce((n, e) => n + e.usedBy.filter((u) => u.kind === "alert").length, 0);
-}
-
-const ALERT_WORDS: Readonly<Record<AlertTypeKey, string>> = {
-  follow: "A follow",
-  subscription: "A subscription",
-  resub: "A resub",
-  gift: "Gifted subs",
-  cheer: "A cheer",
-  raid: "A raid",
-  donation: "A donation",
-  reward: "A reward",
-  "hype-train": "A hype train",
-  "catch-up": "A catch-up",
-};
-
-export interface TryOption {
-  label: string;
-  /** Values for the animation's {name} words, over its own samples. */
-  variables: Readonly<Record<string, string>>;
-}
-
-/** The very long name S-A01's "Try it with" offers, so the streamer can see how a long one fits. */
-export const LONG_NAME = "xX_TheLegendaryDiamondMiner_2009_Xx";
-
-/**
- * S-A01's "Try it with": the animation's own sample ("A follow from mossy_owl"), a very long name,
- * and "A £50.00 donation with a message".
- */
-export function tryOptions(forAlert: AlertTypeKey | null, samples: Readonly<Record<string, string>>): TryOption[] {
-  const user = samples.user;
-  const own = forAlert ? `${ALERT_WORDS[forAlert]}${user ? ` from ${user}` : ""}` : user ? `One from ${user}` : "Its own sample";
+/** S-O85: Base first, then the theme on stream's, the streamer's own themes and the rest. */
+export function foldersOf(entries: readonly AnimationEntry[], own: readonly OwnTheme[], onStream: string): Folder[] {
+  const themes = [
+    ...newestFirst(own).map((t) => ({ id: t.id, name: t.name, own: true })),
+    ...OVERLAY_THEMES.map((t) => ({ id: t.id, name: t.name, own: false })),
+  ];
+  const first = themes.filter((t) => t.id === onStream);
   return [
-    { label: own, variables: samples },
-    { label: "A very long name", variables: { ...samples, user: LONG_NAME } },
-    {
-      label: "A £50.00 donation with a message",
-      variables: { ...samples, amount: "£50.00", message: "Thanks for the stream, this one is for the snacks fund!" },
-    },
+    { id: BASE_FOLDER, name: "Base animations", live: false, own: false, animations: inFolder(BASE_FOLDER, entries, own) },
+    ...[...first, ...themes.filter((t) => t.id !== onStream)].map((t) => ({ ...t, live: t.id === onStream, animations: inFolder(t.id, entries, own) })),
   ];
 }
 
-/** A set's "Try it with": one choice per alert of the set it has an animation for. */
-export function setTryOptions(members: readonly { entry: AnimationEntry; samples: Readonly<Record<string, string>> }[]): (TryOption & { id: string })[] {
-  return members.map(({ entry, samples }) => ({
-    id: entry.id,
-    label: entry.forAlert ? `${ALERT_WORDS[entry.forAlert]}${samples.user ? ` from ${samples.user}` : ""}` : entry.name,
-    variables: samples,
-  }));
+export const countWords = (n: number): string => `${n} ${n === 1 ? "animation" : "animations"}`;
+
+/** The six on the big Base folder, as the drawing has them; others stand in for one that isn't there. */
+const BASE_SHOWS = ["hype-burst", "balloon-rise", "gold-rain", "gg-stamp", "clap", "streamer-cannons"];
+export function folderPictures({ id, animations }: Pick<Folder, "id" | "animations">): AnimationEntry[] {
+  if (id !== BASE_FOLDER)
+    return animations
+      .filter((a) => a.forAlert === "follow")
+      .concat(animations)
+      .slice(0, 1);
+  const known = BASE_SHOWS.flatMap((name) => animations.filter((a) => a.id === name));
+  return [...known, ...animations.filter((a) => !known.includes(a))].slice(0, BASE_SHOWS.length);
+}
+
+// ---------------------------------------------------------------- filters
+
+export const GROUPS = [
+  { id: "all", label: "All" },
+  { id: "celebrations", label: "Celebrations" },
+  { id: "command-reactions", label: "Reactions" },
+  { id: "text-and-transitions", label: "Text and transitions" },
+  { id: "mine", label: "Added by you" },
+] as const;
+export type GroupFilter = (typeof GROUPS)[number]["id"];
+
+export interface FolderFilter {
+  readonly search: string;
+  /** Only in Base: a theme's are all alerts. */
+  readonly group: GroupFilter;
+  /** Only the videos: the rest are HTML, which is what an animation usually is, so nothing marks it (decision 99). */
+  readonly videos: boolean;
+}
+export const NO_FILTER: FolderFilter = { search: "", group: "all", videos: false };
+
+export function filtered<T extends Pick<AnimationEntry, "name" | "group" | "kind">>(entries: readonly T[], { search, group, videos }: FolderFilter): T[] {
+  const words = search.trim().toLowerCase();
+  return entries.filter((e) => (group === "all" || e.group === group) && (!videos || e.kind === "video") && (!words || e.name.toLowerCase().includes(words)));
+}
+
+// ---------------------------------------------------------------- one animation
+
+export const KIND_WORDS: Readonly<Record<AnimationKind, string>> = { html: "HTML", video: "Video" };
+
+/** One thing that plays an animation: a command with its "!", an alert as an alert, a profile that isn't in use as that. */
+export function nameOfUse({ kind, name }: AnimationLibraryUse): string {
+  if (kind === "profile") return `${name} (profile not in use)`;
+  if (kind === "alert") return /alert$/i.test(name) ? name : `${name} alert`;
+  return kind === "command" && !name.startsWith("!") ? `!${name}` : name;
+}
+export const usedByWords = (entry: Pick<AnimationEntry, "usedBy">): string => entry.usedBy.map(nameOfUse).join(", ");
+
+export const soundWords = ({ sound }: Pick<AnimationEntry, "sound">): string => sound ?? "None";
+
+/** A tile, for a screen reader: "Hype burst, 4.0 s, with sound. Used by !hype", "Dance, video, 6.0 s". */
+export const tileWords = (e: Pick<AnimationEntry, "name" | "kind" | "durationMs" | "sound" | "usedBy">): string =>
+  `${e.name}, ${e.kind === "video" ? "video, " : ""}${seconds(e.durationMs)}${e.sound === null ? "" : ", with sound"}${e.usedBy.length > 0 ? `. Used by ${usedByWords(e)}` : ""}`;
+
+// ---------------------------------------------------------------- Delete
+
+export interface DeleteLine {
+  readonly icon: IconName;
+  readonly title: string;
+  readonly text: string;
+}
+const RULE_ICONS: Readonly<Record<RuleKind, IconName>> = { alert: "bell", command: "chat", reward: "gift", timer: "clock", custom: "zap" };
+/** What happens to each when the animation goes (the Core does exactly this: animations.remove). */
+const AFTER: Readonly<Record<RuleKind, string>> = {
+  alert: "Plays its theme's own animation again",
+  command: "Stops playing an animation. Its chat reply still works",
+  reward: "Stops playing an animation. Everything else it does stays",
+  timer: "Stops playing an animation. Its messages still post",
+  custom: "Stops playing an animation. Its other steps stay",
+};
+
+/** Why it can't be deleted while a profile that isn't in use plays it (the Core refuses in the same words), or null. */
+export function keptForProfiles(entry: Pick<AnimationEntry, "usedBy">): string | null {
+  const names = [...new Set(entry.usedBy.filter((u) => u.kind === "profile").map((u) => u.name))];
+  return names.length > 0 ? animationKeptForProfiles(names) : null;
+}
+export const deleteLines = (entry: Pick<AnimationEntry, "usedBy">): DeleteLine[] =>
+  entry.usedBy.flatMap((use) => (use.kind === "profile" ? [] : [{ icon: RULE_ICONS[use.kind], title: nameOfUse(use), text: AFTER[use.kind] }]));
+
+export function deleteLead(entry: Pick<AnimationEntry, "usedBy">): string {
+  const uses = deleteLines(entry).length;
+  return uses === 0 ? "Nothing uses it." : `It is used in ${uses === 1 ? "one place" : `${uses} places`}. When it goes:`;
+}
+/** "Raid now plays Marquee · Raid in Sunday quilt". */
+export function deletedText({ changed }: Pick<AnimationRemoveResult, "changed">): string | undefined {
+  const [first] = changed;
+  if (!first) return undefined;
+  if (changed.length > 1) return `${changed.length} places that played it have changed.`;
+  return first.now === null
+    ? `${nameOfUse(first)} plays no animation now.`
+    : `${nameOfUse(first)} now plays ${first.now}${first.theme ? ` in ${first.theme}` : ""}.`;
 }

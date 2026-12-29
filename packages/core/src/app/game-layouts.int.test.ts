@@ -6,8 +6,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appContract, MIXER_DEFAULTS, type ASSISTANT_GROUPS, type MixerSettings } from "@showsteward/protocol";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { createIpcClient } from "../ipc/index.js";
+import { patient, until } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createCore } from "./core.js";
 import { every, saveHtml, wearOwnTheme } from "./testing/save-html.js";
@@ -38,7 +39,7 @@ async function computer(name: string) {
     windowCommand: { command: process.execPath, args: ["-e", "", "--"] },
   });
   expect(await core.start()).toBe("started");
-  const ipc = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  const ipc = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
   let running = true;
   const stop = async () => {
     if (!running) return;
@@ -108,7 +109,7 @@ it("lets an assistant set a game up with nothing changing on stream, pick it onl
   expect((await tool("run_action", { action: "overlay.game", target: game.data.id })).ok).toBe(false);
   const ask = async (allow: boolean) => {
     const reply = tool("use_game_layout", { game: "Minecraft" });
-    await expect.poll(async () => (await ipc.request("assistants.get", {})).approvals.length).toBe(1);
+    await until(async () => expect((await ipc.request("assistants.get", {})).approvals.length).toBe(1));
     const question = (await ipc.request("assistants.get", {})).approvals[0]!;
     expect(question).toMatchObject({ title: 'Put the game layout "Minecraft" on stream', why: expect.stringContaining("HTML of its own") as string });
     await ipc.request("assistants.answer", { approval: question.id, allow });
@@ -207,18 +208,18 @@ it("takes the mixer with each game's own mix in a profile's file and in a backup
   await mkdir(folder);
   await one.ipc.request("backups.setFolder", { path: folder });
   await one.ipc.request("backups.runNow", {});
-  const backup = await vi.waitFor(async () => {
-    const [made] = (await one.ipc.request("backups.list", {})).files;
-    expect(made).toBeDefined();
+  const made = async () => (await one.ipc.request("backups.list", {})).files[0];
+  await until(async () => {
+    expect(await made()).toBeDefined();
     expect((await one.ipc.request("backups.get", {})).running).toBeNull();
-    return made!;
-  }, 15_000);
+  });
+  const backup = (await made())!;
   await one.stop();
 
   const two = await computer("two");
   const done = await two.ipc.request("settings.importProfile", { path, viewers: false });
   expect(await two.ipc.request("profiles.use", { id: done.profile!.id, allow: [] })).toMatchObject({ outcome: "done" });
-  await vi.waitFor(async () => expect(await two.mixer()).toMatchObject({ mixes, splitMusic: false }));
+  await until(async () => expect(await two.mixer()).toMatchObject({ mixes, splitMusic: false }));
   expect((await two.mixer()).channels.map((c) => c.name)).toEqual(mine.channels.map((c) => c.name));
   expect((await two.games()).games.map((g) => g.id)).toEqual([id]);
   await two.stop();

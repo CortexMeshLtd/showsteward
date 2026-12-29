@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ipcEndpoint } from "@showsteward/core/ipc-client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CoreClient } from "./connect.js";
 import type { CoreHint } from "./ensure-core.js";
 import { BUILD_FILE, coreCodeDirs, fingerprintCode, judgeCore, readBuildRecord, recordedBuild, staleCoreSteps } from "./stale-core.js";
@@ -43,8 +43,9 @@ describe("is the running Core the one this window would start?", () => {
         packaged: false,
         appVersion: "0.0.0",
         build: () => Promise.resolve("aaaa"),
-        isAlive: (pid) => alive.has(pid),
-        recheckMs: 200,
+        // Pid 11 leaves once it has been looked at.
+        isAlive: (pid) => (pid === 11 ? alive.delete(pid) : alive.has(pid)),
+        recheckMs: 3_000,
         recordWaitMs: 5_000,
         pollMs: 5,
       });
@@ -52,20 +53,23 @@ describe("is the running Core the one this window would start?", () => {
       await writeFile(join(root, "core.json"), JSON.stringify({ pid: 10, endpoint: "e" }));
 
       // Two windows launched at once: pid 11 lost, answered "ready" for a moment, and leaves.
-      const loser = steps.recordLaunch({ kind: "ready", endpoint: "e", pid: 11 });
-      await new Promise((resolve) => setTimeout(resolve, 30));
-      alive.delete(11);
-      await loser;
+      await steps.recordLaunch({ kind: "ready", endpoint: "e", pid: 11 });
       expect(await record()).toBeNull();
+      expect(alive.has(11)).toBe(false);
 
       // A window examining the running Core before its starter has written the record waits once.
       const status = { versions: { app: "0.0.0" }, uptimeSeconds: 1 };
       const client = { request: () => Promise.resolve(status) } as unknown as Parameters<typeof steps.examine>[0];
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const verdict = steps.examine(client, { pid: 10, endpoint: "e" });
+      // It has looked, found none, and waits to look again.
+      while (vi.getTimerCount() === 0) await new Promise((resolve) => setImmediate(resolve));
       await steps.recordLaunch({ kind: "ready", endpoint: "e", pid: 10 });
       expect(await record()).toEqual({ pid: 10, build: "aaaa" });
+      await vi.advanceTimersByTimeAsync(3_000);
       expect(await verdict).toEqual({ stale: false });
     } finally {
+      vi.useRealTimers();
       await rm(root, { recursive: true, force: true });
     }
   });

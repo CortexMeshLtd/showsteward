@@ -23,20 +23,6 @@ export function clockWords(at: number): string {
   return new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
 
-/** "Today 09:40", "Yesterday 23:52", "20 Dec 23:52" (D-51's question). */
-export function whenWords(at: number, now: number): string {
-  const day = (t: number): string => new Date(t).toDateString();
-  if (day(at) === day(now)) return `Today ${clockWords(at)}`;
-  if (day(at) === day(now - 24 * 60 * 60 * 1000)) return `Yesterday ${clockWords(at)}`;
-  return `${new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${clockWords(at)}`;
-}
-
-/** "Minecraft, Stardew, Tetris": a list in words, cut short with how many more there are. */
-export function listWords(items: readonly string[], most = 6): string {
-  if (items.length <= most) return items.join(", ");
-  return `${items.slice(0, most).join(", ")} and ${items.length - most} more`;
-}
-
 /** "1 change", "3 changes". */
 export const plural = (n: number, one: string, many: string): string => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
 

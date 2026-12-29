@@ -13,10 +13,12 @@ const raw = {
   stage: { width: 1920, height: 1080 },
   durationMs: 3000,
   samples: { user: "mossy_owl" },
-  layers: [{ type: "text", id: "big-line", name: "Name", width: 800, height: 120, text: "{user}" }],
+  kind: "html" as const,
+  html: "<p>{user}</p>",
+  css: "",
 };
-/** S-A02's Lower third: held at its exit marker until it is hidden. */
-const third = { ...raw, id: "my-third", durationMs: 6000, untilHidden: true, markers: [{ name: "exit", t: 5500 }] };
+/** S-A02's Lower third: held where it leaves until it is hidden. */
+const third = { ...raw, id: "my-third", durationMs: 6000, untilHidden: true, leavesAt: 5500 };
 
 describe("animations.test (S-A12 Send to OBS as a test) and animations.hide", () => {
   it("plays the document once as a test and says how many overlay pages got it", async () => {
@@ -31,7 +33,7 @@ describe("animations.test (S-A12 Send to OBS as a test) and animations.hide", ()
       holds: false,
     });
     expect(sent[0]?.payload).toMatchObject({ document: { id: "my-card" }, first: true, test: true, lane: "alerts", variables: { user: "Bo" }, tag: null });
-    // S-O04 "Name tag": the play names who started it, on the effects stage.
+    // "Name tag" in Overlay layouts' Test: the play names who started it, on the effects stage.
     const tag = { kind: "command", name: "tin_can_tom", what: "!hype" } as const;
     await Promise.resolve(handler({ document: raw, lane: "effects", tag }));
     expect(sent[1]?.payload).toMatchObject({ lane: "effects", tag });

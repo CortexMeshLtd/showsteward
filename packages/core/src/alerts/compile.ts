@@ -13,8 +13,10 @@
  *               animation, and if none fits the main one plays. With S-10's Read aloud (decision
  *               record 40), a sequence of that and a "read-aloud" step, which reads after the
  *               animation and before the next alert (its "Only for" is the step's minAmount)
- *               Each variation's own number is in its step, so it goes where the rule goes: a theme's HTML for one
- *               variation is kept by it (decision 76)
+ *               No step names an animation: it has the slot the theme on stream plays for it (decision 92,
+ *               themeSlotRef), and a variation the slot its amount suits
+ *               Each variation's own number is in its step, so it goes where the rule goes: a theme's pick and its HTML
+ *               for one variation are kept by it (decision 76)
  *   meta:       group "Alerts", tags "alert" and "alert:<type>"
  *
  * Reading a rule back makes the form from it, then makes the rule from that form again: only when
@@ -26,19 +28,29 @@ import {
   readAloudParamsSchema,
   ALERT_TYPES,
   ALERTS_LIMITS,
+  alertSlot,
   builtInAnimation,
   builtInSound,
+  slotAnimation,
+  themePickKey,
+  themePickOf,
+  themeSlotOf,
+  themeSlotRef,
   variationNumberSchema,
+  variationSlot,
   type Alert,
+  type AlertSetSlot,
   type AlertTypeInfo,
   type AnyAlertKey,
   type AlertVariation,
   type BuiltInAnimation,
   type BuiltInSound,
+  type ThemePickKey,
   type VariationBasis,
+  unsetSound,
 } from "@showsteward/protocol";
 import { parseTrigger, type ActionNode, type AmountField, type Condition, type Rule, type RuleInput } from "../engine/index.js";
-import { ANIMATION_ACTION_NAME, findAnimation, parseAnimationParams, type AnimationActionParams, type AnimationLookups } from "../overlay/index.js";
+import { ANIMATION_ACTION_NAME, findAnimation, parseAnimationParams, playingNow, type AnimationActionParams, type AnimationLookups } from "../overlay/index.js";
 
 export const ALERTS_GROUP = "Alerts";
 export const ALERT_TAG = "alert";
@@ -108,21 +120,16 @@ export interface AlertCatalogue extends AnimationLookups {
 
 export const builtInCatalogue: AlertCatalogue = { animations: builtInAnimation, sounds: builtInSound };
 
-/** An animation by id: a built-in, or one of the streamer's own (the catalogue's `userAnimations`). */
-export function animationEntry(catalogue: AlertCatalogue, id: string): BuiltInAnimation | undefined {
-  return findAnimation(id, catalogue)?.entry;
-}
-
 export function typeInfo(type: AnyAlertKey): AlertTypeInfo {
   const info = ALERT_TYPES.find((t) => t.key === type);
   if (!info) throw new AlertsError("invalid", `"${type}" is not a kind of alert.`);
   return info;
 }
 
-/** The form for a type as ShowSteward sets it up: its Marquee animation with that animation's words. */
-export function defaultAlert(type: AnyAlertKey, id: string, catalogue: AlertCatalogue = builtInCatalogue): Alert {
+/** The form for a type as ShowSteward sets it up, with Marquee's words. */
+export function defaultAlert(type: AnyAlertKey, id: string): Alert {
   const info = typeInfo(type);
-  const entry = catalogue.animations(info.animation);
+  const entry = slotAnimation("marquee", alertSlot(type));
   return {
     id,
     type,
@@ -131,7 +138,6 @@ export function defaultAlert(type: AnyAlertKey, id: string, catalogue: AlertCata
     builtIn: id === BUILT_IN_ALERT_IDS[type],
     editable: true,
     problem: info.problem,
-    animation: info.animation,
     // Decision record 38's alerts play another alert's animation, so they bring their own words.
     mainLine: info.lines?.main ?? entry?.lines.main?.text ?? "",
     secondLine: info.lines?.second ?? entry?.lines.second?.text ?? "",
@@ -142,7 +148,7 @@ export function defaultAlert(type: AnyAlertKey, id: string, catalogue: AlertCata
     currency: info.variationBy === "money" ? DEFAULT_ALERT_CURRENCY : null,
     variations: [],
     readAloud: null,
-    // S-10-wins: Big heist starts at 5,000 Coins taken home.
+    // Big heist starts at 5,000 Coins taken home; the others at any amount.
     onlyFor: info.onlyFor?.start ?? null,
   };
 }
@@ -169,12 +175,12 @@ interface StepNumbers {
   readonly variationsMade?: number | undefined;
 }
 
-function playNode(alert: Alert, animation: string, own: StepNumbers): ActionNode {
+function playNode(alert: Alert, slot: AlertSetSlot, own: StepNumbers): ActionNode {
   const sound = alert.sound;
   // O-22: a membership's big line is its tier, whichever of the cards plays.
   const title = typeInfo(alert.type).lines?.title;
   const params: Record<string, unknown> = {
-    animation,
+    animation: themeSlotRef(slot),
     lane: "alerts",
     durationMs: alert.duration.mode === "fixed" ? alert.duration.ms : null,
     // "Show what the viewer wrote" off: their words are left blank, and a line of only them is hidden.
@@ -201,6 +207,27 @@ function variationCondition(alert: Alert, basis: Exclude<VariationBasis, "per-re
     max: v.max,
     currency: basis === "money" ? (alert.currency ?? DEFAULT_ALERT_CURRENCY) : null,
   };
+}
+
+/**
+ * "Only from" as the rule's own check, so an event under it plays nothing, variations included. Money is compared in the
+ * alert's currency; a donation in another one can't be, so it plays.
+ */
+function onlyFromCheck(alert: Alert): Condition[] {
+  const only = typeInfo(alert.type).onlyFor;
+  if (!only || typeof alert.onlyFor !== "number") return [];
+  const from = (min: number, currency: string | null): Condition => ({ kind: "amount", field: only.field, min, max: null, currency });
+  if (only.field !== "amount") return [from(alert.onlyFor, null)];
+  const currency = alert.currency ?? DEFAULT_ALERT_CURRENCY;
+  return [{ kind: "any", conditions: [from(alert.onlyFor, currency), { kind: "not", condition: from(0, currency) }] }];
+}
+
+/** The check above, as a rule has it. */
+export function onlyFromIn(conditions: readonly Condition[], type: AnyAlertKey): { min: number; currency: string | null } | null {
+  const field = typeInfo(type).onlyFor?.field;
+  for (const c of conditions.flatMap((c) => (c.kind === "any" ? c.conditions : [c])))
+    if (c.kind === "amount" && c.field === field && c.min !== null) return { min: c.min, currency: c.currency };
+  return null;
 }
 
 /** An alert rule's actions: the alert's own play, and the reading after it when Read aloud is on. */
@@ -254,7 +281,7 @@ export function withVariationNumbers(actions: ActionNode): ActionNode | null {
 /** The rule's triggers, conditions, actions and "while running" for a form. The form must already be checked. */
 export function alertRuleParts(alert: Alert): Pick<Rule, "triggers" | "conditions" | "actions" | "whileRunning"> {
   const info = typeInfo(alert.type);
-  const main = playNode(alert, alert.animation, { variationsMade: alert.variationsMade });
+  const main = playNode(alert, alertSlot(alert.type), { variationsMade: alert.variationsMade });
   const basis = info.variationBy;
   let actions: ActionNode = main;
   if (alert.variations.length > 0 && basis && basis !== "per-reward") {
@@ -262,7 +289,7 @@ export function alertRuleParts(alert: Alert): Pick<Rule, "triggers" | "condition
       type: "first",
       cases: alert.variations.map((v) => ({
         when: [variationCondition(alert, basis, v)],
-        action: playNode(alert, v.animation, { variation: v.number }),
+        action: playNode(alert, variationSlot(alert.type, v.min), { variation: v.number }),
       })),
       otherwise: main,
     };
@@ -280,10 +307,7 @@ export function alertRuleParts(alert: Alert): Pick<Rule, "triggers" | "condition
           : // O-16: a watch streak plays from 5 streams, so the small ones don't crowd the queue.
             info.minAmount !== undefined && basis && basis !== "per-reward"
             ? [{ kind: "amount", field: VARIATION_FIELDS[basis], min: info.minAmount, max: null, currency: null }]
-            : // S-10-wins: Big heist's "Only for", so a smaller heist (or a rule's own event) plays no alert.
-              info.onlyFor && typeof alert.onlyFor === "number"
-              ? [{ kind: "amount", field: info.onlyFor.field, min: alert.onlyFor, max: null, currency: null }]
-              : [],
+            : onlyFromCheck(alert),
     actions,
     // Each start runs alongside: the Alerts lane keeps the alerts themselves in order (S-18), and
     // only there can a burst of follows be bundled, a long wait be noticed, or the queue be seen.
@@ -313,6 +337,13 @@ function amountOk(basis: VariationBasis, value: number): boolean {
   return basis === "money" ? Math.abs(Math.round(value * 100) - value * 100) < 1e-6 : Number.isInteger(value);
 }
 
+const ONLY_FROM_WORDS: Readonly<Partial<Record<AmountField, string>>> = {
+  viewers: "a whole number of viewers",
+  bits: "a whole number of bits",
+  amount: "money, such as 5 or 2.50",
+  won: "a whole number taken home",
+};
+
 const BASIS_WORDS: Readonly<Record<Exclude<VariationBasis, "per-reward">, string>> = {
   bits: "bits",
   gifts: "subs gifted",
@@ -328,9 +359,6 @@ const BASIS_WORDS: Readonly<Record<Exclude<VariationBasis, "per-reward">, string
  */
 export function checkAlert(alert: Alert, catalogue: AlertCatalogue = builtInCatalogue): Alert {
   const info = typeInfo(alert.type);
-  const animationOf = (id: string, where: string): BuiltInAnimation =>
-    animationEntry(catalogue, id) ?? invalid(`${where}: there is no animation called "${id.slice(0, 64)}" in this copy of ShowSteward.`);
-  const main = animationOf(alert.animation, "Animation");
   const name = alert.name.trim();
   if (!name || name.length > 100) invalid("The alert's name must be 1 to 100 characters.");
   for (const key of ["mainLine", "secondLine"] as const) {
@@ -350,7 +378,6 @@ export function checkAlert(alert: Alert, catalogue: AlertCatalogue = builtInCata
     const ms = alert.duration.ms;
     if (!Number.isInteger(ms) || ms < minDurationMs || ms > maxDurationMs)
       invalid(`A set time must be from ${minDurationMs / 1000} to ${maxDurationMs / 1000} seconds.`);
-    if (!main.lengthAdjustable) invalid(`"${main.name}" always plays for its own length, so it cannot be given a set time.`);
   }
   let currency: string | null = null;
   if (info.variationBy === "money") {
@@ -359,16 +386,16 @@ export function checkAlert(alert: Alert, catalogue: AlertCatalogue = builtInCata
   }
   const basis = info.variationBy;
   if (alert.variations.length > 0) {
-    if (basis === null) invalid(`${info.label} alerts have no amount to choose by, so they cannot have variations.`);
-    if (basis === "per-reward") invalid("Channel reward alerts are set for each reward on the Rewards screen, not with variations.");
+    if (basis === null) invalid(`${info.label} alerts have no amount to choose by, so they cannot have sizes.`);
+    if (basis === "per-reward") invalid("Channel reward alerts are set for each reward on the Rewards screen, not with sizes.");
   }
-  if (alert.variations.length > ALERTS_LIMITS.maxVariations) invalid(`An alert can have at most ${ALERTS_LIMITS.maxVariations} variations.`);
+  if (alert.variations.length > ALERTS_LIMITS.maxVariations) invalid(`An alert can have at most ${ALERTS_LIMITS.maxVariations} sizes.`);
   const { numbers, made } = numberVariations(
     alert.variations.map((v) => v.number),
     alert.variationsMade,
   );
   const variations = alert.variations.map((v, i): AlertVariation => {
-    const line = `Variation ${i + 1}`;
+    const line = `Size ${i + 1}`;
     const b = basis as Exclude<VariationBasis, "per-reward">;
     if (!amountOk(b, v.min) || (v.max !== null && !amountOk(b, v.max))) {
       invalid(
@@ -377,10 +404,7 @@ export function checkAlert(alert: Alert, catalogue: AlertCatalogue = builtInCata
     }
     if (b === "tier" && (v.min < 1 || v.min > 3 || (v.max !== null && v.max > 3))) invalid(`${line}: tiers are 1, 2 and 3.`);
     if (v.max !== null && v.min > v.max) invalid(`${line}: the lowest amount is above the highest.`);
-    const animation = animationOf(v.animation, line);
-    if (alert.duration.mode === "fixed" && !animation.lengthAdjustable)
-      invalid(`${line}: "${animation.name}" always plays for its own length, so this alert cannot have a set time.`);
-    return { min: v.min, max: v.max, animation: v.animation, number: numbers[i] };
+    return { min: v.min, max: v.max, number: numbers[i] };
   });
   let readAloud = alert.readAloud ?? null;
   if (readAloud) {
@@ -394,17 +418,16 @@ export function checkAlert(alert: Alert, catalogue: AlertCatalogue = builtInCata
     }
     readAloud = { ...readAloud, text };
   }
-  // S-10-wins "Only for": Big heist's own amount; every other alert has none.
-  let onlyFor: number | null = null;
-  if (info.onlyFor) {
-    const value = alert.onlyFor ?? info.onlyFor.start;
-    if (!Number.isInteger(value) || value < info.onlyFor.min || value > ALERTS_LIMITS.maxAmount)
+  // "Only from": a type without one has none, and Big heist's can't be empty.
+  const onlyFor = info.onlyFor ? (alert.onlyFor ?? info.onlyFor.start) : null;
+  if (info.onlyFor && onlyFor !== null) {
+    const { field, min } = info.onlyFor;
+    if (!amountOk(field === "amount" ? "money" : "bits", onlyFor) || onlyFor < min)
       invalid(
-        `"Only for" must be a whole number taken home, from ${info.onlyFor.min.toLocaleString("en-GB")} up to ${ALERTS_LIMITS.maxAmount.toLocaleString("en-GB")}.`,
+        `"Only from" must be ${ONLY_FROM_WORDS[field] ?? "a whole number"}, from ${min.toLocaleString("en-GB")} up to ${ALERTS_LIMITS.maxAmount.toLocaleString("en-GB")}${info.onlyFor.start === null ? ", or empty for any" : ""}.`,
       );
-    onlyFor = value;
-  } else if (alert.onlyFor !== undefined && alert.onlyFor !== null) {
-    invalid(`${info.label} alerts have no "Only for" amount.`);
+  } else if (!info.onlyFor && typeof alert.onlyFor === "number") {
+    invalid(`${info.label} alerts have no "Only from" amount.`);
   }
   const { variationsMade: _made, ...form } = alert;
   return {
@@ -452,32 +475,101 @@ function animationParams(node: ActionNode, catalogue: AlertCatalogue): Animation
   }
 }
 
-/** The first animation a tree plays, for S-09's column when the rule is not editable. */
-export function firstAnimationIn(node: ActionNode, catalogue: AlertCatalogue = builtInCatalogue): string | null {
-  const own = animationParams(node, catalogue);
-  if (own) return own.animation;
-  const children: ActionNode[] =
-    node.type === "sequence"
-      ? node.steps
-      : node.type === "parallel"
-        ? node.branches
-        : node.type === "random"
-          ? node.choices.map((c) => c.action)
-          : node.type === "first"
-            ? [...(node.otherwise ? [node.otherwise] : []), ...node.cases.map((c) => c.action)]
-            : [];
-  for (const child of children) {
-    const found = firstAnimationIn(child, catalogue);
-    if (found) return found;
-  }
-  return null;
+// ---- What a theme plays an alert with (decision 92) ----
+
+/** One step of an alert that the theme on stream has an animation for: the alert's own, or a variation's. */
+export interface AlertPlayStep {
+  readonly key: ThemePickKey;
+  /** The variation's own number; null for the alert itself. */
+  readonly variation: number | null;
+  readonly slot: AlertSetSlot;
+  /** The animation it names by id, as every alert did before decision 92 and a step typed by hand may; null for the theme's. */
+  readonly named: string | null;
 }
 
-function formFromParams(base: Alert, params: AnimationActionParams): Alert {
+/**
+ * An alert's actions as they are now kept: its variations numbered, and in place of an animation's id the slot the theme
+ * plays, the alert's own step and each variation's. A named animation is told in `steps`, for the theme's picks. Any other
+ * animation the streamer added to the rule stays by its id. The same object back when nothing changes.
+ */
+export function settleAlert(rule: Rule): { readonly actions: ActionNode; readonly steps: readonly AlertPlayStep[] } {
+  const type = alertTypeOf(rule);
+  if (!type) return { actions: rule.actions, steps: [] };
+  const numbered = withVariationNumbers(rule.actions) ?? rule.actions;
+  const steps = new Map<ThemePickKey, AlertPlayStep>();
+  const refs = new Set<ThemePickKey>();
+
+  const visit = (node: ActionNode, min: number | null, play: (node: Extract<ActionNode, { type: "action" }>, min: number | null) => ActionNode): ActionNode => {
+    const all = <T>(items: readonly T[], one: (item: T) => T): readonly T[] => {
+      const next = items.map(one);
+      return next.some((item, i) => item !== items[i]) ? next : items;
+    };
+    const within = <T extends { action: ActionNode }>(item: T, from: number | null): T => {
+      const action = visit(item.action, from, play);
+      return action === item.action ? item : { ...item, action };
+    };
+    switch (node.type) {
+      case "action":
+        return node.action === ANIMATION_ACTION_NAME && (node.params.lane ?? "alerts") === "alerts" ? play(node, min) : node;
+      case "sequence": {
+        const next = all(node.steps, (s) => visit(s, min, play));
+        return next === node.steps ? node : { ...node, steps: [...next] };
+      }
+      case "parallel": {
+        const next = all(node.branches, (b) => visit(b, min, play));
+        return next === node.branches ? node : { ...node, branches: [...next] };
+      }
+      case "random": {
+        const next = all(node.choices, (c) => within(c, min));
+        return next === node.choices ? node : { ...node, choices: [...next] };
+      }
+      case "first": {
+        // What plays when no variation fits is the alert's own, so it is looked at first.
+        const otherwise = node.otherwise && visit(node.otherwise, null, play);
+        const cases = all(node.cases, (c) => {
+          const amount = c.when.find((w) => w.kind === "amount");
+          return within(c, amount?.kind === "amount" ? (amount.min ?? 0) : null);
+        });
+        return otherwise === node.otherwise && cases === node.cases ? node : { ...node, cases: [...cases], otherwise };
+      }
+      default:
+        return node;
+    }
+  };
+  const keyOf = (node: ActionNode): { key: ThemePickKey; variation: number | null } => {
+    const variation = stepNumber(node, "variation") ?? null;
+    return { key: themePickKey(rule.id, variation), variation };
+  };
+  visit(numbered, null, (node) => {
+    if (typeof node.params.animation === "string" && themeSlotOf(node.params.animation) !== null) refs.add(keyOf(node).key);
+    return node;
+  });
+  const actions = visit(numbered, null, (node, min) => {
+    const { animation } = node.params;
+    if (typeof animation !== "string") return node;
+    const { key, variation } = keyOf(node);
+    const named = themeSlotOf(animation) === null ? animation : null;
+    if (named !== null && (refs.has(key) || (steps.has(key) && steps.get(key)?.named !== named))) return node;
+    const slot = variation !== null && min !== null ? variationSlot(type, min) : alertSlot(type);
+    if (!steps.has(key)) steps.set(key, { key, variation, slot, named });
+    const ref = themeSlotRef(slot);
+    return animation === ref ? node : { ...node, params: { ...node.params, animation: ref } };
+  });
+  return { actions, steps: [...steps.values()] };
+}
+
+/** What plays for a step of an alert now, or undefined when it isn't there. */
+export function stepEntry(step: AlertPlayStep, catalogue: AlertCatalogue): BuiltInAnimation | undefined {
+  const { slot, named, variation } = step;
+  const params = { animation: named ?? themeSlotRef(slot), durationMs: null, ...(variation === null ? {} : { variation }) };
+  return findAnimation(playingNow(params, themePickOf(step.key).alert, catalogue).animation, catalogue)?.entry;
+}
+
+function formFromParams(base: Alert, params: AnimationActionParams, catalogue: AlertCatalogue): Alert {
   const s = params.sound;
   const sound: Alert["sound"] =
     s === null
-      ? { source: "none" }
+      ? unsetSound(playingNow(params, base.id, catalogue).animation)
       : s.source === "library"
         ? { source: "library", id: s.id }
         : s.source === "file"
@@ -487,7 +579,6 @@ function formFromParams(base: Alert, params: AnimationActionParams): Alert {
   return {
     ...base,
     ...(params.variationsMade === undefined ? {} : { variationsMade: params.variationsMade }),
-    animation: params.animation,
     mainLine: params.lines.main ?? "",
     secondLine: params.lines.second ?? "",
     showMessage,
@@ -500,17 +591,17 @@ function formFromParams(base: Alert, params: AnimationActionParams): Alert {
 /**
  * The form for an alert rule, or null when the rule is not for one of S-09's alert types. When the
  * rule cannot be shown by the form, `editable` is false and the form holds the type's defaults
- * (with the rule's name, on/off state and first animation).
+ * (with the rule's name and on/off state).
  */
 export function readAlert(rule: Rule, catalogue: AlertCatalogue = builtInCatalogue): Alert | null {
   const type = alertTypeOf(rule);
   if (!type) return null;
   const info = typeInfo(type);
-  const defaults = { ...defaultAlert(type, rule.id, catalogue), name: rule.name, enabled: rule.enabled, updated: rule.meta.updatedAt };
-  const notEditable = (): Alert => ({ ...defaults, editable: false, animation: firstAnimationIn(rule.actions, catalogue) ?? defaults.animation });
+  const defaults = { ...defaultAlert(type, rule.id), name: rule.name, enabled: rule.enabled, updated: rule.meta.updatedAt };
+  const notEditable = (): Alert => ({ ...defaults, editable: false });
 
-  // One saved before variations had numbers is read as if they had been given in the order they are in.
-  const actions = withVariationNumbers(rule.actions) ?? rule.actions;
+  // One from before variations had numbers, or before a theme owned its alerts, is read as it will be saved.
+  const { actions } = settleAlert(rule);
   // With Read aloud: the alert's own steps, then the reading.
   const { alert: top, read } = alertSteps(actions);
   let readAloud: Alert["readAloud"] = null;
@@ -523,11 +614,10 @@ export function readAlert(rule: Rule, catalogue: AlertCatalogue = builtInCatalog
   const mainNode = top.type === "first" ? top.otherwise : top;
   const mainParams = mainNode ? animationParams(mainNode, catalogue) : null;
   if (!mainParams) return notEditable();
-  // S-10-wins: Big heist's "Only for" is its one amount check; read back, checked again below.
-  const only = info.onlyFor;
-  const onlyCheck = only ? rule.conditions.find((c) => c.kind === "amount" && c.field === only.field) : undefined;
-  const onlyFor = onlyCheck?.kind === "amount" && onlyCheck.min !== null ? onlyCheck.min : defaults.onlyFor;
-  let alert = { ...formFromParams(defaults, mainParams), readAloud, onlyFor };
+  // "Only from" is the alert's one check of an amount; read back, checked again below.
+  const only = info.onlyFor ? onlyFromIn(rule.conditions, type) : null;
+  let alert = { ...formFromParams(defaults, mainParams, catalogue), readAloud, onlyFor: only?.min ?? defaults.onlyFor };
+  if (only?.currency) alert.currency = only.currency;
   if (top.type === "first") {
     const basis = info.variationBy;
     if (!basis || basis === "per-reward") return notEditable();
@@ -539,7 +629,6 @@ export function readAlert(rule: Rule, catalogue: AlertCatalogue = builtInCatalog
       variations.push({
         min: cond.min ?? 0,
         max: cond.max,
-        animation: params.animation,
         ...(params.variation === undefined ? {} : { number: params.variation }),
       });
       if (basis === "money" && cond.currency) alert = { ...alert, currency: cond.currency };

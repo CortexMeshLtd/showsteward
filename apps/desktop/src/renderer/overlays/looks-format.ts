@@ -50,7 +50,8 @@ export interface LookSource {
 const uses = (source: LookSource, name: string): boolean => new RegExp(`${name}(?![\\w-])`).test(source.css + source.html.replace(/<!--[\s\S]*?-->/g, ""));
 
 /** Whether an easy setting's value is in the CSS. "--ss-card" isn't there when only "--ss-card-text" is. */
-export const usesStyle = (source: LookSource, name: string): boolean => uses({ html: source.html, css: source.css.replace(/\/\*[\s\S]*?\*\//g, "") }, name);
+export const usesStyle = (source: LookSource, name: string): boolean =>
+  uses({ html: source.html, css: source.css.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, "") }, name);
 
 /** Whether a value, a variable, a class or a list is in the look, as the Values tab writes it. */
 const usesWritten = (source: LookSource, written: string): boolean =>
@@ -109,7 +110,8 @@ export function valueRows(type: LookType, props: Props, fresh: boolean): ValueRo
   const now = lookNow(type, props);
   const screen = LOOK_KIND_SCREENS[type];
   const none = screen?.none ?? (type === "goal" || type === "counter" ? "nothing yet" : "nobody yet");
-  const text = (name: string): string => now?.texts[name] || (now?.pieces?.[name]?.length ? "a picture" : none);
+  const text = (name: string): string =>
+    now?.texts[name] || (now?.pieces?.[name]?.length ? "a picture" : now && name === "video" ? "a picture in its place" : none);
   const rows: ValueRow[] = [
     ...Object.entries(kind.texts).map(([name, about]) => ({ written: `{${name}}`, text: about, now: text(name) })),
     ...Object.entries(kind.vars).map(([name, text]) => ({

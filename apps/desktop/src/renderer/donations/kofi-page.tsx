@@ -8,11 +8,12 @@
  * The setup wizard's W-15 (setup/donations-step.tsx) draws the exported pieces in its own frame.
  */
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
-import { Banner, Button, Chip, Icon, SettingRow, useBusy, useConfirm, useToaster } from "@showsteward/ui";
+import { Banner, Button, Chip, Icon, PageColumns, SettingRow, useBusy, useConfirm, useToaster } from "@showsteward/ui";
 import { copyText } from "../app-pages/app-pages-data.js";
 import { useBridge } from "../bridge.js";
 import { useNow } from "../connections/use-now.js";
 import { musicFailure as failure } from "../music/failure.js";
+import { TAKING_TURNS } from "../studio/studio-routes.js";
 import { DISCONNECT_WORDS, KOFI_API_PAGE, kofiLast, refusalWords, relayAwayWords, type ServiceOf } from "./donations-format.js";
 import { NeedsBanner, OutsideLink, RecentEvents, RelayWaits, ServiceHead, SettingsCard, useDisconnect, type PageProps } from "./service-parts.js";
 
@@ -27,30 +28,36 @@ export function KofiPage(props: KofiProps): ReactElement {
     return (
       <>
         {head}
-        <MakeLink {...props} />
-        <AboutRelay />
+        <PageColumns>
+          <MakeLink {...props} />
+          <AboutRelay />
+        </PageColumns>
       </>
     );
   if (status === "connecting")
     return (
       <>
         {head}
-        <RelayAway service={service} actions={actions} offline={offline} />
-        <Steps {...props} />
-        <AboutRelay />
-        <StopSettingUp {...props} />
+        <PageColumns>
+          <RelayAway service={service} actions={actions} offline={offline} />
+          <Steps {...props} />
+          <AboutRelay />
+          <StopSettingUp {...props} />
+        </PageColumns>
       </>
     );
   return (
     <>
       {head}
-      <RelayAway service={service} actions={actions} offline={offline} />
-      {status === "needs-you" && <NeedsYou {...props} />}
-      {status === "on" && <LastEvent service={service} />}
-      <SettingsCard service={service} state={state} actions={actions} offline={offline} />
-      {status === "on" && <RecentEvents service={service} waiting={state.waiting} actions={actions} offline={offline} />}
-      <LinkCard {...props} />
-      {status === "on" && <AboutRelay />}
+      <PageColumns>
+        <RelayAway service={service} actions={actions} offline={offline} />
+        {status === "needs-you" && <NeedsYou {...props} />}
+        {status === "on" && <LastEvent service={service} />}
+        <SettingsCard service={service} state={state} actions={actions} offline={offline} />
+        {status === "on" && <RecentEvents service={service} waiting={state.waiting} actions={actions} offline={offline} />}
+        <LinkCard {...props} />
+        {status === "on" && <AboutRelay />}
+      </PageColumns>
     </>
   );
 }
@@ -327,8 +334,8 @@ function LinkCard({ actions, offline }: KofiProps): ReactElement {
       {row(
         "Donations that arrived while the app was closed",
         "What happens to the ones the relay was holding.",
-        <a className="btn ghost sm" href="#queues">
-          Set in Queues
+        <a className="btn ghost sm" href={TAKING_TURNS}>
+          Set in Taking turns
         </a>,
       )}
       {row(

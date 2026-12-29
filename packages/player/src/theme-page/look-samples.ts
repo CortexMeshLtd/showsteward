@@ -21,6 +21,52 @@ const clock = (seconds: number): Now => ({
   classes: seconds === 0 ? ["over"] : [],
 });
 
+const VIDEO = 12;
+const REPLAY = 20;
+const replay = (at: number): Now => ({
+  texts: { at: `0:${String(at).padStart(2, "0")}`, length: `0:${REPLAY}` },
+  vars: { "--share": at / REPLAY, "--wipe": 0.5 },
+  classes: ["on-show"],
+});
+
+/** The wheel spins once in this many seconds, for five of them. */
+const WHEEL_EVERY = 14;
+const SPIN = 5;
+const CHOICES = ["New hat", "Jump", "Nap", "Crate", "Coins", "Raid"] as const;
+const SLICE = 360 / CHOICES.length;
+/** In the middle of each choice in its turn. */
+const turnOf = (spins: number): number => 1800 + ((360 - ((spins * 5 + 0.5) % CHOICES.length) * SLICE) % 360);
+const wheelNow = (spins: number, turn: number, spinning: boolean): Now => {
+  const on = (spins * 5) % CHOICES.length;
+  return {
+    texts: { label: "Pip spun", result: spinning ? "" : CHOICES[on]!, test: "" },
+    vars: { "--turn": turn },
+    classes: ["few", spinning ? "spinning" : "landed"],
+    lists: {
+      slice: CHOICES.map((choice, i) => ({
+        ...item(String(i), { choice }, [i % 2 ? "between" : ["first", "second", "third"][i / 2]!, ...(!spinning && i === on ? ["won"] : [])]),
+        vars: { "--share": 1 / CHOICES.length, "--start": i * SLICE, "--middle": (i + 0.5) * SLICE, "--end": (i + 1) * SLICE },
+      })),
+    },
+  };
+};
+const landed = (spins: number): Now => wheelNow(spins, turnOf(spins), false);
+
+const FLOAT = 6;
+/** One that floats up the wall. `passed`: how many seconds ago it began. */
+const emote = (i: number, passed = 0): LookItem => ({
+  ...item(`emote-${i}`, { emote: "" }),
+  turn: 1,
+  lives: true,
+  pieces: { emote: [{ text: ["🎉", "🎩", "💜", "⭐", "😂"][i % 5]!, emoji: true, alone: true }] },
+  vars: { "--left": (i * 37) % 92, "--drift": ((i * 53) % 160) - 80, "--seconds": FLOAT, "--passed": passed, "--chance": ((i * 61) % 100) / 100 },
+});
+const combo = (people: number, going: boolean): LookItem => ({
+  ...item("combo", { emote: "", name: "🎩", times: `×${people}`, people: `${people} people at once` }, going ? ["going"] : []),
+  pieces: { emote: [{ text: "🎩", emoji: true, alone: true }] },
+  vars: { "--people": people },
+});
+
 /** On a 1920 × 1080 stream, about as ShowSteward puts each there. */
 export const SAMPLE_BOXES: Readonly<Record<Told, Box>> = {
   "event-list": [560, 440],
@@ -32,6 +78,12 @@ export const SAMPLE_BOXES: Readonly<Record<Told, Box>> = {
   "text-label": [700, 210],
   "end-credits": [1920, 1080],
   "sound-alert": [SOUND_ALERT_BOX.width, 180],
+  image: [360, 360],
+  wheel: [1920, 1080],
+  "emote-wall": [1920, 1080],
+  sounds: [480, 302],
+  "name-tag": [470, 180],
+  replay: [1920, 1080],
 };
 
 export const SAMPLE_COVER = "cover";
@@ -94,6 +146,21 @@ export const SAMPLE_STARTS: Readonly<Record<Told, Now>> = {
     classes: ["on-show"],
     lists: { piece: [item("0", { words: "tin_can_tom" }, ["name"]), item("1", { words: " played " }), item("2", { words: "#airhorn" }, ["sound"])] },
   },
+  image: {
+    texts: { label: "The hat we want" },
+    pieces: { picture: [{ text: "", picture: SAMPLE_COVER, alone: true }] },
+    vars: {},
+    classes: ["framed"],
+  },
+  wheel: landed(0),
+  "emote-wall": { texts: {}, vars: { "--size": 110 }, classes: [], lists: { emote: [0, 1, 2, 3, 4].map((i) => emote(i, i)), combo: [] } },
+  sounds: {
+    texts: { name: "#airhorn", by: "tin_can_tom", still: "" },
+    vars: { "--length": VIDEO, "--share": 0, "--at": 0 },
+    classes: ["framed", "playing"],
+  },
+  "name-tag": { texts: { name: "Pip", verb: "used", what: "!hello" }, vars: {}, classes: ["command"] },
+  replay: replay(0),
   "end-credits": {
     texts: { first: "Thank you for watching", last: "See you on Friday", time: "19:00 UK time" },
     vars: { "--length": ROLL, "--passed": 0, "--names": 8 },
@@ -121,6 +188,8 @@ export interface Sayer {
   /** What a kind of widget says now; `pulse`: it has only just happened. */
   say(type: LookType, now: Partial<Now>, pulse?: boolean): void;
   listOf(type: LookType, name: string): readonly LookItem[];
+  /** Only these numbers have changed. */
+  vars(type: LookType, vars: Now["vars"]): void;
 }
 
 let events = 0;
@@ -142,8 +211,34 @@ export function sampleEvent(looks: Sayer, kind: string, name: string): void {
     });
 }
 
+/** The wheel turns on every frame, and slows down to where it lands. */
+function spinWheel(looks: Sayer, spins: number): void {
+  const from = performance.now();
+  looks.say("wheel", wheelNow(spins, 0, true));
+  const tick = (now: number): void => {
+    const t = Math.max(0, now - from) / 1000 / SPIN;
+    if (t >= 1) return looks.say("wheel", landed(spins));
+    looks.vars("wheel", { "--turn": turnOf(spins) * (1 - (1 - t) ** 4) });
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
 /** What changes by itself. `second`: how many have gone by. */
 export function sampleSecond(looks: Sayer, second: number): void {
+  if (second % WHEEL_EVERY === 0) spinWheel(looks, second / WHEEL_EVERY);
+  looks.say("replay", replay(second % (REPLAY + 1)));
+  const played = second % (VIDEO + 2);
+  if (played === 0 || played === VIDEO) looks.say("sounds", { classes: played === 0 ? ["framed", "playing"] : ["framed"] });
+  // A combo goes by every so often: three people at once, then more.
+  const burst = second % 16;
+  looks.say("emote-wall", {
+    lists: {
+      emote: [...looks.listOf("emote-wall", "emote"), emote(second + 5)].slice(-FLOAT),
+      combo: burst < 8 || burst > 12 ? [] : [combo(burst - 5, burst === 12)],
+    },
+  });
+
   looks.say("countdown", clock(COUNTDOWN - (second % (COUNTDOWN + 1))));
   const at = second % (ROLL + REST);
   if (at === ROLL) looks.say("end-credits", { classes: ["over"] });

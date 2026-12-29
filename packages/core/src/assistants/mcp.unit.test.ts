@@ -35,7 +35,7 @@ describe("MCP server", () => {
     const tools = (list.body as unknown as { result: { tools: { name: string; inputSchema: { type: string }; annotations: { readOnlyHint: boolean } }[] } })
       .result.tools;
     expect(tools.map((t) => t.name)).toContain("create_animation_from_template");
-    expect(tools.some((t) => t.name === "create_animation_set")).toBe(true);
+    expect(tools.some((t) => t.name === "list_theme_alerts")).toBe(true);
     expect(tools.every((t) => t.inputSchema.type === "object")).toBe(true);
     expect(tools.find((t) => t.name === "list_animations")?.annotations.readOnlyHint).toBe(true);
 

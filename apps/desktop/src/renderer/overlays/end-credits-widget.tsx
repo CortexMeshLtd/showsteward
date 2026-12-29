@@ -1,5 +1,5 @@
 /**
- * The End credits widget's page in Widgets (S-O24; O-26; decision record 58): which groups roll and in
+ * The End credits widget's settings in Overlay layouts (S-O24; O-26; decision record 58): which groups roll and in
  * what order, the first line, the last card, how fast, and going round again, with the real player as
  * the preview.
  *
@@ -28,8 +28,8 @@ import { Button, Chip, Icon, SettingRow, Switch } from "@showsteward/ui";
 import { useBridge, useTopic } from "../bridge.js";
 import { NowPlayingStage } from "../music/now-playing-stage.js";
 import { sampleNextStream, widgetPreviewState } from "./stream-widgets-format.js";
-import type { LookParts } from "./look-parts.js";
 import { TextRow, useHelp } from "./widget-rows.js";
+import { WidgetSplit } from "./widget-split.js";
 
 const SPEED_WORDS: Readonly<Record<`${EndCreditsSpeed}`, string>> = { auto: "By itself", "30": "30 seconds", "60": "1 minute", "120": "2 minutes" };
 
@@ -77,8 +77,7 @@ export function EndCreditsWidgetPage({
   theme,
   themeName,
   credits,
-  look,
-  note,
+  ownHtml,
   disabled,
   save,
 }: {
@@ -87,9 +86,8 @@ export function EndCreditsWidgetPage({
   themeName: string;
   /** This stream's people, once there has been a stream; null shows the made-up ones. Left out, the page asks the Core. */
   credits?: EndCreditsOnStream | null;
-  look: LookParts | null;
-  /** Under the preview: which layout these settings are for. */
-  note?: ReactNode;
+  /** Its preview while its theme has HTML for it. */
+  ownHtml: ReactNode;
   disabled: boolean;
   save: (patch: Record<string, unknown>) => Promise<boolean>;
 }): ReactElement {
@@ -113,64 +111,63 @@ export function EndCreditsWidgetPage({
   const names = endCreditsShown(people, settings).reduce((n, g) => n + g.entries.length, 0);
 
   return (
-    <div className="ovs-split">
-      <div className="col ovs-credits-settings">
-        <GroupList settings={settings} disabled={disabled} save={save} />
-        <div className="card ovs-settings">
-          <TextRow
-            title="First line"
-            uses="first"
-            help=""
-            value={settings.firstLine}
-            max={END_CREDITS_TEXT_LIMITS.firstLine}
-            disabled={disabled}
-            onCommit={(to) => void save({ firstLine: to.trim() })}
-          />
-          <TextRow
-            title="Last card"
-            uses="last"
-            help={
-              <>
-                <code>{END_CREDITS_HOLE}</code> says when you are on next
-              </>
-            }
-            value={settings.lastCard}
-            max={END_CREDITS_TEXT_LIMITS.lastCard}
-            disabled={disabled}
-            onCommit={(to) => void save({ lastCard: to.trim() })}
-          />
-          <SpeedRow
-            value={settings.speed}
-            help={`By itself is ${secondsWords(endCreditsAutoSeconds(names))} for this many names`}
-            disabled={disabled}
-            onChange={(speed) => void save({ speed })}
-          />
-          <SettingRow
-            toggles
-            title="Go round again"
-            control={(names) => <Switch {...names} on={settings.loop} disabled={disabled} onChange={(on) => void save({ loop: on })} />}
-          />
-        </div>
-        {look?.card}
-      </div>
-      {look?.preview ?? (
-        <div className="col ovs-live">
-          <div className="row">
-            <h2 className="ovs-cap">Live preview</h2>
-            <Chip tone="accent">
-              <>{themeName}</>
-            </Chip>
-            <span className="grow" />
-            <Button label="From the top" icon="play" variant="ghost" size="sm" onClick={() => setRun((n) => n + 1)} />
+    <WidgetSplit
+      preview={
+        ownHtml ?? (
+          <div className="col ovs-live">
+            <div className="row">
+              <h3 className="ovs-cap">Live preview</h3>
+              <Chip tone="accent">
+                <>{themeName}</>
+              </Chip>
+              <span className="grow" />
+              <Button label="From the top" icon="play" variant="ghost" size="sm" onClick={() => setRun((n) => n + 1)} />
+            </div>
+            <NowPlayingStage state={widgetPreviewState(widget, theme, { credits: people, next, run })} label={`${themeName} preview of the end credits`} />
+            {!real && (
+              <div className="card small muted ovs-credits-note">Uses made-up names until you have streamed. A rehearsal fills it with pretend people.</div>
+            )}
           </div>
-          <NowPlayingStage state={widgetPreviewState(widget, theme, { credits: people, next, run })} label={`${themeName} preview of the end credits`} />
-          {!real && (
-            <div className="card small muted ovs-credits-note">Uses made-up names until you have streamed. A rehearsal fills it with pretend people.</div>
-          )}
-          {note}
-        </div>
-      )}
-    </div>
+        )
+      }
+    >
+      <GroupList settings={settings} disabled={disabled} save={save} />
+      <div className="card ovs-settings">
+        <TextRow
+          title="First line"
+          uses="first"
+          help=""
+          value={settings.firstLine}
+          max={END_CREDITS_TEXT_LIMITS.firstLine}
+          disabled={disabled}
+          onCommit={(to) => void save({ firstLine: to.trim() })}
+        />
+        <TextRow
+          title="Last card"
+          uses="last"
+          help={
+            <>
+              <code>{END_CREDITS_HOLE}</code> says when you are on next
+            </>
+          }
+          value={settings.lastCard}
+          max={END_CREDITS_TEXT_LIMITS.lastCard}
+          disabled={disabled}
+          onCommit={(to) => void save({ lastCard: to.trim() })}
+        />
+        <SpeedRow
+          value={settings.speed}
+          help={`By itself is ${secondsWords(endCreditsAutoSeconds(names))} for this many names`}
+          disabled={disabled}
+          onChange={(speed) => void save({ speed })}
+        />
+        <SettingRow
+          toggles
+          title="Go round again"
+          control={(names) => <Switch {...names} on={settings.loop} disabled={disabled} onChange={(on) => void save({ loop: on })} />}
+        />
+      </div>
+    </WidgetSplit>
   );
 }
 

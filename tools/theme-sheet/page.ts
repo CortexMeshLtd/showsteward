@@ -1,5 +1,5 @@
 /** The page a theme sheet is drawn on: one scene at a time, by the overlay player itself (tools/theme-sheet/shoot.mjs drives it). */
-import { mountPlayer, type Player } from "@showsteward/player";
+import { applyStageTheme, builtInLibrary, mountPlayer, playAnimation, type AnimationPlayback, type Player } from "@showsteward/player";
 import * as protocol from "@showsteward/protocol";
 import type { AnyAlertKey, OverlayThemeId, PlayerTheme } from "@showsteward/protocol";
 import { alertScenes, USUAL_LAYOUT, WIDGET_SCENES, type AlertScene, type Scene } from "./scenes.js";
@@ -15,7 +15,11 @@ Object.defineProperty(HTMLMediaElement.prototype, "src", {
     if (this instanceof HTMLVideoElement) this.poster = "/assets/sheet.png";
   },
 });
+/** Chance is the same every time, so where an emote comes up is too. */
+let chance = 0;
+Math.random = () => (++chance * 0.618034) % 1;
 let player: Player | null = null;
+let playback: AnimationPlayback | null = null;
 
 /** A built-in theme by its id, one with its accent and font changed ("neon+"), a copy of one ("own:cosy"), and one from scratch ("own"). */
 function themeOf(name: string): PlayerTheme {
@@ -71,11 +75,13 @@ const layoutOf = (theme: PlayerTheme, width: number, height: number, widget: Rec
   theme,
 });
 
-function show(theme: PlayerTheme, width: number, height: number, widget: Record<string, unknown>): Player {
+function show(theme: PlayerTheme, width: number, height: number, widget: Record<string, unknown>, alongside?: Scene["alongside"]): Player {
   player?.dispose();
   document.body.replaceChildren(Object.assign(document.createElement("div"), { id: "player" }));
   player = mountPlayer(document.getElementById("player")!, { feed: false, audio: false });
-  const result = player.applyState(layoutOf(theme, width, height, widget));
+  const state = layoutOf(theme, width, height, widget);
+  if (alongside) state.layout.widgets.push({ x: 0, y: 0, width, height, id: "two", ...alongside });
+  const result = player.applyState(state);
   if (!result.ok) throw new Error(result.error);
   return player;
 }
@@ -113,7 +119,42 @@ function drawnIn(widget: Element): { width: number; height: number; left: number
 
 const later = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
+/** When a base animation's pictures are taken, as a share of its length. */
+const MOMENTS: Readonly<Record<string, number>> = { in: 0.09, mid: 0.5, out: 0.94 };
+
 const sheet = {
+  /** Every built-in animation that is no theme's own. */
+  base: protocol.BUILT_IN_ANIMATIONS.filter((a) => !a.set).map((a) => a.id),
+  /** One of them at one moment, in a theme's colours, with words in every line it has. */
+  async animation(name: string, id: string, moment: string | number): Promise<string[]> {
+    const theme = themeOf(name);
+    const errors: string[] = [];
+    playback?.stop();
+    player?.dispose();
+    player = null;
+    const box = Object.assign(document.createElement("div"), { id: "player" });
+    box.style.cssText = "position:absolute;inset:0";
+    document.body.replaceChildren(box);
+    applyStageTheme(box, theme);
+    const animation = builtInLibrary().get(id)!;
+    const entry = protocol.BUILT_IN_ANIMATIONS.find((a) => a.id === id)!;
+    playback = playAnimation(box, animation, {
+      variables: { ...animation.samples },
+      text: {
+        ...(entry.lines.second && !id.startsWith("ad-") ? { second: "Thank you for watching with us tonight" } : {}),
+        ...(entry.group === "celebrations" ? { main: "New follower" } : {}),
+      },
+      timers: { now: () => 0, steady: () => 0, set: (run, ms) => setTimeout(run, ms), clear: (h) => clearTimeout(h as number) },
+      frames: () => () => undefined,
+      autoplay: false,
+      report: (problem) => errors.push(problem),
+    });
+    await playback.ready;
+    await document.fonts.ready;
+    playback.seek((typeof moment === "number" ? moment : MOMENTS[moment]!) * animation.durationMs);
+    await later(60);
+    return errors;
+  },
   /** How wide and high what the widget on show draws is. */
   size(): readonly [number, number] | null {
     const r = drawnIn(document.querySelector("#player [data-widget]")!);
@@ -151,7 +192,8 @@ const sheet = {
     const scene = WIDGET_SCENES.find((s) => s.id === id) as Scene;
     const { type, width, height, props } = scene;
     const live = { look: theme.look, ...withCover(scene.live, !id.endsWith("no-cover")) };
-    const p = show(theme, width, height, { type, props, live });
+    chance = 0;
+    const p = show(theme, width, height, { type, props, live }, scene.alongside);
     for (const event of scene.events ?? []) p.emit(event);
     await document.fonts.ready;
     await later(scene.wait ?? 120);

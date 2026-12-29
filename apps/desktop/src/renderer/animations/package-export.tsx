@@ -3,7 +3,7 @@
  * videos, sounds and fonts it uses, saved as one `.showsteward-anim` file. What goes in comes from
  * `animationPackages.plan`; "Export file" asks the window process for its save dialog, which hands
  * the chosen path straight to the Core (the page never sends a path).
- * The animation's name in the crumbs opens it in the editor (S-A05). A built-in font or a font file
+ * A built-in font or a font file
  * of the streamer's goes in like their other files; a font from the computer is listed as left out.
  */
 import { useEffect, useId, useMemo, useState, type ReactElement } from "react";
@@ -14,18 +14,26 @@ import {
   PACKAGE_NEEDS_APP,
   packageFileName,
   packageName,
+  type AnimationEntry,
   type PackageLicence,
   type PackagePlan,
 } from "@showsteward/protocol";
-import { Banner, Chip, Icon, useToaster, spell } from "@showsteward/ui";
+import { Banner, Chip, Icon, PageHeader, useToaster, spell } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge } from "../bridge.js";
+import { folderCrumbs } from "./animation-crumbs.js";
+import { animationRoute } from "./animation-routes.js";
+import { foldersOf } from "./animations-format.js";
+import { useAnimations } from "./animations-data.js";
 import { includedBytes, includedRows, leftOut, rowIncluded, sizeText, type IncludedRow } from "./package-format.js";
 
 type PlanLoad = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; plan: PackagePlan };
 
-export function PackageExport({ id, connection }: { id: string; connection: ConnectionState | null }): ReactElement {
+export function PackageExportScreen({ entry, connection }: { entry: AnimationEntry; connection: ConnectionState | null }): ReactElement {
   const bridge = useBridge();
+  const { id } = entry;
+  const { entries, own, settings } = useAnimations();
+  const folder = foldersOf(entries ?? [], own, settings?.theme ?? "").find((f) => f.id === entry.folder);
   const [load, setLoad] = useState<PlanLoad>({ kind: "loading" });
 
   useEffect(() => {
@@ -40,35 +48,23 @@ export function PackageExport({ id, connection }: { id: string; connection: Conn
     };
   }, [bridge, id, connection]);
 
-  const name = load.kind === "ready" ? load.plan.animation.name : null;
   return (
-    <div className="as">
-      <header className="as-bar">
-        <div className="crumbs">
-          Studio / Look / <a href="#animations">Animations</a> /{" "}
-          {name !== null && (
-            <>
-              <a className="pkg-crumb" href={`#animations/${encodeURIComponent(id)}`}>
-                {name}
-              </a>{" "}
-              /{" "}
-            </>
-          )}
-          <b>Export</b>
-        </div>
-      </header>
+    <>
+      <PageHeader
+        crumbs={folderCrumbs(entry.folder, folder?.name, { label: entry.name, href: animationRoute(entry), asWritten: true }, { label: "Export" })}
+        title="Export to share"
+        lead='Saves a single file you can send to a friend or keep as a backup. They add it with "Add animation", then "Bring one in from a file".'
+      />
       {load.kind === "ready" ? (
         <ExportForm key={load.plan.animation.id} plan={load.plan} />
+      ) : load.kind === "error" ? (
+        <Banner tone="bad" title="This animation cannot be exported" text={load.message} asWritten icon="alert" />
       ) : (
-        <main className="content pkg-content" id="content" tabIndex={-1}>
-          {load.kind === "error" ? (
-            <Banner tone="bad" title="This animation cannot be exported" text={load.message} asWritten icon="alert" />
-          ) : (
-            <p className="muted">{connection === "connected" ? "Loading…" : "Waiting for ShowSteward…"}</p>
-          )}
-        </main>
+        <p className="muted" role="status">
+          {connection === "connected" ? "Loading…" : "Waiting for ShowSteward…"}
+        </p>
       )}
-    </div>
+    </>
   );
 }
 
@@ -128,113 +124,100 @@ function ExportForm({ plan }: { plan: PackagePlan }): ReactElement {
 
   return (
     <div className="pkg-body">
-      <main className="content pkg-content" id="content" tabIndex={-1}>
-        <div className="col pkg-col pkg-export">
-          <div>
-            <h1>Export to share</h1>
-            <p className="muted pkg-lede">Saves a single file you can send to a friend or keep as a backup. They add it with "Import" in their own library.</p>
-          </div>
-          <div className="grid pkg-names">
-            <div className="field">
-              <label htmlFor={`${ids}-name`}>Name shown in their library</label>
-              <input
-                id={`${ids}-name`}
-                className="input"
-                value={name}
-                // Longer than a library takes is let in, so it can be cut at a word with "…" (shown under the field), not mid-word here.
-                maxLength={PACKAGE_LIMITS.maxNameLength * 2}
-                aria-describedby={`${ids}-name-help`}
-                onChange={(e) => setName(e.target.value)}
-              />
-              <span className="help pkg-final" id={`${ids}-name-help`}>
-                In their library: <b>{shownName}</b>
-              </span>
-            </div>
-            <div className="field">
-              <label htmlFor={`${ids}-by`}>Made by</label>
-              <input id={`${ids}-by`} className="input" value={madeBy} maxLength={PACKAGE_LIMITS.maxMadeByLength} onChange={(e) => setMadeBy(e.target.value)} />
-            </div>
-          </div>
+      <div className="col pkg-export">
+        <div className="grid pkg-names">
           <div className="field">
-            <label htmlFor={`${ids}-licence`}>{spell("Credit and licence")}</label>
-            <div className="row pkg-licence-row">
-              <select
-                id={`${ids}-licence`}
-                className="select pkg-licence"
-                value={licence}
-                aria-describedby={`${ids}-licence-help`}
-                onChange={(e) => setLicence(e.target.value as PackageLicence)}
-              >
-                {PACKAGE_LICENCES.map((l) => (
-                  <option key={l} value={l}>
-                    {PACKAGE_LICENCE_WORDS[l]}
-                  </option>
-                ))}
-              </select>
-              <input
-                className="input grow"
-                aria-label={spell("A note about credit and licence")}
-                aria-describedby={`${ids}-licence-help`}
-                value={note}
-                maxLength={PACKAGE_LIMITS.maxNoteLength}
-                onChange={(e) => setNote(e.target.value)}
-              />
-            </div>
-            <span className="help" id={`${ids}-licence-help`}>
-              Shown to anyone who imports it. This is a note between people; ShowSteward does not enforce it.
+            <label htmlFor={`${ids}-name`}>Name they see</label>
+            <input
+              id={`${ids}-name`}
+              className="input"
+              value={name}
+              // Longer than a library takes is let in, so it can be cut at a word with "…" (shown under the field), not mid-word here.
+              maxLength={PACKAGE_LIMITS.maxNameLength * 2}
+              aria-describedby={`${ids}-name-help`}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <span className="help pkg-final" id={`${ids}-name-help`}>
+              They will see: <b>{shownName}</b>
             </span>
           </div>
-          <section className="panel" aria-labelledby={`${ids}-included`}>
-            <div className="panel-head">
-              <h3 aria-level={2} id={`${ids}-included`}>
-                What is included
-              </h3>
-              <span className="spacer" />
-              <span className="small dim num">{sizeText(total)} in total</span>
-            </div>
-            <div className="list">
-              {rows.map((row) => (
-                <IncludedItem key={row.key} row={row} included={rowIncluded(row, leaveOut)} onToggle={() => toggle(row)} />
+          <div className="field">
+            <label htmlFor={`${ids}-by`}>Made by</label>
+            <input id={`${ids}-by`} className="input" value={madeBy} maxLength={PACKAGE_LIMITS.maxMadeByLength} onChange={(e) => setMadeBy(e.target.value)} />
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor={`${ids}-licence`}>{spell("Credit and licence")}</label>
+          <div className="row pkg-licence-row">
+            <select
+              id={`${ids}-licence`}
+              className="select pkg-licence"
+              value={licence}
+              aria-describedby={`${ids}-licence-help`}
+              onChange={(e) => setLicence(e.target.value as PackageLicence)}
+            >
+              {PACKAGE_LICENCES.map((l) => (
+                <option key={l} value={l}>
+                  {PACKAGE_LICENCE_WORDS[l]}
+                </option>
               ))}
-            </div>
-          </section>
+            </select>
+            <input
+              className="input grow"
+              aria-label={spell("A note about credit and licence")}
+              aria-describedby={`${ids}-licence-help`}
+              value={note}
+              maxLength={PACKAGE_LIMITS.maxNoteLength}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </div>
+          <span className="help" id={`${ids}-licence-help`}>
+            Shown to anyone who imports it. This is a note between people; ShowSteward does not enforce it.
+          </span>
         </div>
-      </main>
-      <aside className="pkg-pane" aria-labelledby={`${ids}-file`}>
-        <div className="pkg-pane-h">
-          <h3 aria-level={2} id={`${ids}-file`}>
-            Your file
-          </h3>
+        <section className="panel" aria-labelledby={`${ids}-included`}>
+          <div className="panel-head">
+            <h3 aria-level={2} id={`${ids}-included`}>
+              What is included
+            </h3>
+            <span className="spacer" />
+            <span className="small dim num">{sizeText(total)} in total</span>
+          </div>
+          <div className="list">
+            {rows.map((row) => (
+              <IncludedItem key={row.key} row={row} included={rowIncluded(row, leaveOut)} onToggle={() => toggle(row)} />
+            ))}
+          </div>
+        </section>
+      </div>
+      <aside className="card pkg-pane" aria-labelledby={`${ids}-file`}>
+        <h2 id={`${ids}-file`}>Your file</h2>
+        <div className="card pkg-file">
+          <Icon name="package" size="xl" />
+          <b className="mono">{fileName}</b>
+          <span className="muted small num">{sizeText(total)}</span>
         </div>
-        <div className="pkg-pane-b grow">
-          <div className="card pkg-file">
-            <Icon name="package" size="xl" />
-            <b className="mono">{fileName}</b>
-            <span className="muted small num">{sizeText(total)}</span>
+        <div className="col small pkg-facts">
+          <div className="row top">
+            <Icon name="shield" size="sm" />
+            <span>Holds its HTML and the pictures, video, sound and fonts it uses. No scripts can go in, so nothing in it can run as a program.</span>
           </div>
-          <div className="col small pkg-facts">
-            <div className="row top">
-              <Icon name="shield" size="sm" />
-              <span>Holds pictures, video, sound, fonts and settings only. It cannot contain code, so it is safe to open.</span>
-            </div>
-            <div className="row top">
-              <Icon name="lock" size="sm" />
-              <span>Nothing about your channel, sign-ins or which alerts use it is included.</span>
-            </div>
-            <div className="row top">
-              <Icon name="info" size="sm" />
-              <span>It needs ShowSteward {PACKAGE_NEEDS_APP} or newer to open.</span>
-            </div>
+          <div className="row top">
+            <Icon name="lock" size="sm" />
+            <span>Nothing about your channel, sign-ins or which alerts use it is included.</span>
           </div>
-          <span className="spacer" />
-          <div className="pane-foot" data-toasts-above="">
-            <button type="button" className="btn primary lg" aria-busy={saving ? "true" : undefined} onClick={() => void save()}>
-              Export file
-            </button>
-            <button type="button" className="btn ghost" onClick={() => void showFolder()}>
-              Show the exports folder
-            </button>
+          <div className="row top">
+            <Icon name="info" size="sm" />
+            <span>It needs ShowSteward {PACKAGE_NEEDS_APP} or newer to open.</span>
           </div>
+        </div>
+        <div className="col pkg-foot" data-toasts-above="">
+          <button type="button" className="btn primary lg" aria-busy={saving ? "true" : undefined} onClick={() => void save()}>
+            Export file
+          </button>
+          <button type="button" className="btn ghost" onClick={() => void showFolder()}>
+            Show the exports folder
+          </button>
         </div>
       </aside>
     </div>

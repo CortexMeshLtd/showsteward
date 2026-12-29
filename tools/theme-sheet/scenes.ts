@@ -10,6 +10,7 @@ import {
   catchUpVariables,
   OVERLAY_WIDGET_EVENTS,
   REPLAY_FEED_EVENTS,
+  SOUNDS_FEED_EVENTS,
 } from "@showsteward/protocol";
 
 /** Sunday 27 December 2026, 19:00 UTC. */
@@ -26,6 +27,8 @@ export interface Scene {
   readonly events?: readonly StreamEvent[];
   /** What is live a moment later, so the picture has what the change does in it. */
   readonly then?: Record<string, unknown>;
+  /** Another widget that has to be on the page for it, unseen. */
+  readonly alongside?: { readonly type: string; readonly props: Record<string, unknown> };
   /** How long it is left to itself first, ms. */
   readonly wait?: number;
   /** What happens after that. */
@@ -102,13 +105,15 @@ const tag = (name: string, kind: "command" | "reward", who: string, what: string
       variables: {},
       document: {
         format: "showsteward-animation",
-        version: 2,
+        version: 3,
+        kind: "html",
         id: "nothing",
         name: "Nothing",
         group: "mine",
         stage: { width: 1920, height: 1080 },
         durationMs: 5_000,
-        layers: [{ type: "shape", id: "dot", name: "Dot", shape: "rect", x: 1919, y: 1, width: 1, height: 1 }],
+        html: "<i></i>",
+        css: "",
       },
       tag: { kind, name: who, what },
     }),
@@ -146,6 +151,36 @@ const WHEEL = {
   spot: 0.5,
   test: false,
 };
+
+const wheel = (name: string, choices: readonly (readonly [string, number])[], ago: number): Scene =>
+  plain(
+    "wheel",
+    name,
+    900,
+    900,
+    {},
+    { spin: { ...WHEEL, id: `spin-${name}`, choices: choices.map(([label, shares]) => ({ label, shares })), startedAt: NOW - ago } },
+  );
+const NUMBERED = (count: number) => Array.from({ length: count }, (_, i) => [`Choice number ${i + 1}`, (i % 3) + 1] as const);
+
+/** Emotes in chat: Twitch's by a made-up id (shoot.mjs answers for its picture server; "gone" has none), and an emoji. */
+const emoteLine = (who: string, ...emotes: readonly string[]): StreamEvent =>
+  event(OVERLAY_WIDGET_EVENTS.chatMessage, {
+    id: `line-${++n}`,
+    userId: who,
+    name: who,
+    badges: [],
+    action: false,
+    fragments: emotes.map((text) => (/^[a-z]/i.test(text) ? { text, emote: text } : { text })),
+  });
+const emotes = (name: string, more: Partial<Scene>, props: Record<string, unknown> = {}): Scene => ({
+  ...plain("emote-wall", name, 1920, 1080, { emoji: true, ...props }),
+  ...more,
+});
+const VIDEO = {
+  ...{ id: "video-1", asset: "sheet.png", kind: "video", startMs: 0, durationMs: 4_000, volume: 1 },
+  ...{ alert: null, name: "#bonk", by: "the_one_who_builds_in_ra1n", startAtMs: 1_000 },
+} as const;
 
 export const WIDGET_SCENES: readonly Scene[] = [
   { ...made("goal", "part"), live: { current: 64 } },
@@ -217,6 +252,7 @@ export const WIDGET_SCENES: readonly Scene[] = [
   made("end-credits", "over", { lastCard: "Bye until {next_stream}" }, ["over"]),
   plain("image", "framed", 480, 360, { asset: "sheet.png", label: "Tonight's prize", frame: true }),
   plain("image", "alone", 480, 360, { asset: "sheet.png", label: "", frame: false }),
+  plain("image", "long-label", 480, 360, { asset: "sheet.png", label: "Tonight's prize, signed by everyone at the winter build", frame: true }),
   plain("wheel", "spinning", 900, 900, {}, { spin: { ...WHEEL, startedAt: NOW - 2_000 } }),
   plain("wheel", "landed", 900, 900, {}, { spin: { ...WHEEL, startedAt: NOW - 7_000 } }),
   {
@@ -225,6 +261,35 @@ export const WIDGET_SCENES: readonly Scene[] = [
       event(OVERLAY_WIDGET_EVENTS.chatMessage, { id: `line-${++n}`, userId: name, name, badges: [], action: false, fragments: [{ text: "🎉" }] }),
     ),
   },
+  wheel(
+    "two",
+    [
+      ["Yes", 1],
+      ["No", 1],
+    ],
+    2_300,
+  ),
+  wheel("coming", NUMBERED(3), 150),
+  wheel("fourteen", NUMBERED(14), 3_000),
+  wheel("fifty", NUMBERED(50), 7_000),
+  wheel("going", NUMBERED(9), 9_395),
+  emotes("rising", {
+    events: [
+      emoteLine("mossy_owl", "creepHug", "🎉", "gone"),
+      emoteLine("alexplays", "creepWave", "gone", "🎉"),
+      emoteLine("Rookwood", "👩‍🚀", "creepLove", "creepHug"),
+    ],
+    wait: 300,
+    at: 2_600,
+  }),
+  emotes("few-left", { events: [emoteLine("mossy_owl", "creepHug", "🎉", "gone")], wait: 300, at: 1_900 }, { size: 180, speed: "fast" }),
+  emotes("gathering", {
+    events: [emoteLine("mossy_owl", "creepHug", "🎉"), emoteLine("alexplays", "creepHug")],
+    after: [emoteLine("Rookwood", "creepHug")],
+    wait: 300,
+  }),
+  emotes("combo-picture", { events: ["mossy_owl", "alexplays", "Rookwood"].map((who) => emoteLine(who, "creepHug")), wait: 300 }),
+  emotes("combo-gone", { events: ["mossy_owl", "alexplays", "Rookwood"].map((who) => emoteLine(who, "gone")), wait: 300 }, { comboLabel: false }),
   tag("command", "command", "alexplays", "!hype"),
   tag("reward", "reward", "the_one_who_builds_in_ra1n", "Hydrate!"),
   tag("coming", "command", "alexplays", "!hype", 100),
@@ -238,6 +303,7 @@ export const WIDGET_SCENES: readonly Scene[] = [
   soundsBox("usual"),
   soundsBox("fill", { fit: "fill", caption: false }),
   soundsBox("no-frame", { frame: false }),
+  { ...soundsBox("video"), live: {}, alongside: { type: "animation-stage", props: { lane: "alerts" } }, events: [event(SOUNDS_FEED_EVENTS.play, VIDEO)] },
   replay("coming", { wait: 60, at: 250 }),
   replay("playing", { wait: 700 }),
   replay("going", { wait: 700, after: [event(REPLAY_FEED_EVENTS.stop, { id: REPLAY.id })], at: 250 }),

@@ -5,17 +5,18 @@
  */
 import { useId, type ReactElement } from "react";
 import type { PlexState } from "@showsteward/protocol";
-import { Banner, Button, buttonClass, EmptyState, Icon, Progress, SettingRow, Switch, useToaster } from "@showsteward/ui";
+import { Banner, Button, buttonClass, EmptyState, Icon, PageColumns, Progress, SettingRow, Switch, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../../bridge/api.js";
 import { useBridge } from "../../bridge.js";
 import { timeOfDay } from "../../clock.js";
 import { useNow } from "../../connections/use-now.js";
 import { PLEX_CARD_ROUTE } from "../../connections/provider-cards-format.js";
 import { useMusicLive } from "../live.js";
+import { PartHead } from "../page-parts.js";
 import { Artwork, LabelChoice } from "../shared.js";
 import { useAboutLabels } from "./about-labels.js";
 import { includedWords, libraryLook, plexName, routeWords, tracksWords, type PlexInUse, type PlexLibrary } from "./plex-format.js";
-import { MUSIC_ROUTES, MusicHead, NotYet } from "./setup-ui.js";
+import { MUSIC_ROUTES, NotYet } from "./setup-ui.js";
 import { useNotes } from "./use-notes.js";
 import { usePlex, type Plex } from "./use-plex.js";
 
@@ -24,7 +25,11 @@ export function PlexPage({ connection }: { connection: ConnectionState | null })
   const state = plex.live.value;
   return (
     <section className="music-setup" data-stale={state && !plex.live.connected ? "true" : undefined}>
-      <MusicHead crumb="Plex" title="Plex libraries" text="Choose which music libraries on your Plex server ShowSteward should include, and label each one." />
+      <PartHead title="Plex libraries" text="Choose which music libraries on your Plex server ShowSteward should include, and label each one.">
+        <a className={buttonClass({ variant: "ghost" })} href={MUSIC_ROUTES.sources}>
+          All sources
+        </a>
+      </PartHead>
       <NotYet what="Plex" live={plex.live} />
       {state && <PlexBody plex={plex} state={state} connection={connection} />}
     </section>
@@ -106,7 +111,7 @@ function WithServer({
     });
 
   return (
-    <>
+    <div className="stack-lg">
       {offline && (
         <div role="status">
           <Banner
@@ -130,25 +135,6 @@ function WithServer({
           />
         </div>
       )}
-      <div className="card row wrap music-server">
-        <Artwork of={server.id} tone="a3" size={48} icon="disc" faded={offline} />
-        <div className="grow">
-          <b className="music-name">{server.name}</b>
-          <div className="small muted">
-            {offline
-              ? `${server.owned ? "Your server" : "Shared with you"}${name ? ` · signed in as ${name}` : ""} · trying again every 30 seconds`
-              : `${server.owned ? "Your server" : "Shared with you"} · ${routeWords(server)}${name ? ` · signed in as ${name}` : ""}`}
-          </div>
-        </div>
-        <ConnectionChip connected={connected} connection={server.connection} />
-        {!offline && <Button label="Sync now" icon="refresh" size="sm" disabled={!usable} busy={plex.busy === "sync"} onClick={sync} />}
-        {!offline && (
-          <a className={buttonClass({ variant: "ghost", size: "sm" })} href={MUSIC_ROUTES.connectPlex}>
-            Change server or sign out
-          </a>
-        )}
-      </div>
-
       {!offline && server.route === "relay" && (
         <Banner
           tone="info"
@@ -157,84 +143,111 @@ function WithServer({
           text="There is no direct way to it just now, so this is slow: tracks can take a moment to start, and very large files can stutter. It is quicker when this computer and your server are on the same network."
         />
       )}
-
-      <section className="panel" aria-labelledby={`${ids}-libraries`}>
-        <div className="panel-head">
-          <h2 id={`${ids}-libraries`}>Music libraries on {server.name}</h2>
-          <span className="spacer" />
-          <span className="small muted">{offline ? "Shown from the last sync" : includedWords(plex.libraries)}</span>
-        </div>
-        <div className="list" role="list">
-          {plex.libraries.length === 0 && <p className="panel-body muted">There are no music libraries on this server.</p>}
-          {plex.libraries.map((library) => (
-            <LibraryRow
-              key={library.key}
-              id={`${ids}-${library.key}`}
-              library={library}
-              online={!offline}
-              now={now}
-              disabled={!connected}
-              onInclude={(included) => plex.changeLibrary(library.key, { included })}
-              label={
-                library.included ? (
-                  <LabelChoice
-                    id={`${ids}-label-${library.key}`}
-                    name={library.name}
-                    label={library.label}
-                    disabled={!usable}
-                    onLabel={(label) => plex.changeLibrary(library.key, { label })}
-                    note={notes.forPlex(library.name)}
-                    onAbout={about}
-                  />
-                ) : (
-                  <span className="chip">Not included</span>
-                )
-              }
-            />
-          ))}
-        </div>
-      </section>
-
-      {offline ? (
-        <div className="card small muted music-checks">
-          <b>Things to check</b>
-          <p>Is the computer running Plex switched on and awake? Is Plex Media Server running on it? Are both computers on the same network?</p>
-        </div>
-      ) : (
-        <div className="grid g2">
-          <div className="card setting-list">
-            <SettingRow
-              toggles
-              title="Tell Plex what you played"
-              text="Updates play counts and shows ShowSteward on your server's dashboard."
-              control={(names) => (
-                <Switch {...names} on={plex.options.tellPlex} disabled={!connected} onChange={(tellPlex) => plex.changeOptions({ tellPlex })} />
-              )}
-            />
-            <SettingRow
-              toggles
-              title="Show Plex playlists"
-              text="Playlists on your server appear under Playlists."
-              control={(names) => (
-                <Switch {...names} on={plex.options.showPlaylists} disabled={!connected} onChange={(showPlaylists) => plex.changeOptions({ showPlaylists })} />
-              )}
-            />
-          </div>
-          <div className="card small muted col music-know">
-            <div>
-              <Icon name="info" size="sm" /> <b>Good to know</b>
-            </div>
-            <div>Each library has a label that you set: Play on stream or Do not stream.</div>
-            <div>
-              A few tracks in formats ShowSteward can't play directly (such as ALAC or WMA) are converted by your Plex server as they play. Skipping within
-              those tracks can take a moment.
-            </div>
-          </div>
-        </div>
-      )}
       {state.problem && !offline && <Banner tone="warn" title="Plex had a problem" text={state.problem} asWritten />}
+      <PageColumns>
+        <div className="col music-cards">
+          <div className="card row wrap music-server">
+            <Artwork of={server.id} tone="a3" size={48} icon="disc" faded={offline} />
+            <div className="grow">
+              <b className="music-name">{server.name}</b>
+              <div className="small muted">
+                {offline
+                  ? `${server.owned ? "Your server" : "Shared with you"}${name ? ` · signed in as ${name}` : ""} · trying again every 30 seconds`
+                  : `${server.owned ? "Your server" : "Shared with you"} · ${routeWords(server)}${name ? ` · signed in as ${name}` : ""}`}
+              </div>
+            </div>
+            <ConnectionChip connected={connected} connection={server.connection} />
+            {!offline && <Button label="Sync now" icon="refresh" size="sm" disabled={!usable} busy={plex.busy === "sync"} onClick={sync} />}
+            {!offline && (
+              <a className={buttonClass({ variant: "ghost", size: "sm" })} href={MUSIC_ROUTES.connectPlex}>
+                Change server or sign out
+              </a>
+            )}
+          </div>
+
+          <section className="panel" aria-labelledby={`${ids}-libraries`}>
+            <div className="panel-head">
+              <h2 id={`${ids}-libraries`}>Music libraries on {server.name}</h2>
+              <span className="spacer" />
+              <span className="small muted">{offline ? "Shown from the last sync" : includedWords(plex.libraries)}</span>
+            </div>
+            <div className="list" role="list">
+              {plex.libraries.length === 0 && <p className="panel-body muted">There are no music libraries on this server.</p>}
+              {plex.libraries.map((library) => (
+                <LibraryRow
+                  key={library.key}
+                  id={`${ids}-${library.key}`}
+                  library={library}
+                  online={!offline}
+                  now={now}
+                  disabled={!connected}
+                  onInclude={(included) => plex.changeLibrary(library.key, { included })}
+                  label={
+                    library.included ? (
+                      <LabelChoice
+                        id={`${ids}-label-${library.key}`}
+                        name={library.name}
+                        label={library.label}
+                        disabled={!usable}
+                        onLabel={(label) => plex.changeLibrary(library.key, { label })}
+                        note={notes.forPlex(library.name)}
+                        onAbout={about}
+                      />
+                    ) : (
+                      <span className="chip">Not included</span>
+                    )
+                  }
+                />
+              ))}
+            </div>
+          </section>
+        </div>
+
+        {offline ? (
+          <div className="card small muted music-checks">
+            <b>Things to check</b>
+            <p>Is the computer running Plex switched on and awake? Is Plex Media Server running on it? Are both computers on the same network?</p>
+          </div>
+        ) : (
+          <div className="col music-cards">
+            <div className="card setting-list">
+              <SettingRow
+                toggles
+                title="Tell Plex what you played"
+                text="Updates play counts and shows ShowSteward on your server's dashboard."
+                control={(names) => (
+                  <Switch {...names} on={plex.options.tellPlex} disabled={!connected} onChange={(tellPlex) => plex.changeOptions({ tellPlex })} />
+                )}
+              />
+              <SettingRow
+                toggles
+                title="Show Plex playlists"
+                text="Playlists on your server appear under Playlists."
+                control={(names) => (
+                  <Switch
+                    {...names}
+                    on={plex.options.showPlaylists}
+                    disabled={!connected}
+                    onChange={(showPlaylists) => plex.changeOptions({ showPlaylists })}
+                  />
+                )}
+              />
+            </div>
+            <div className="card small muted col music-know">
+              <div>
+                <Icon name="info" size="sm" /> <b>Good to know</b>
+              </div>
+              <div>Each library has a label that you set: Play on stream or Do not stream.</div>
+              <div>
+                A few tracks in formats ShowSteward can't play directly (such as ALAC or WMA) are converted by your Plex server as they play. Skipping within
+                those tracks can take a moment.
+              </div>
+            </div>
+          </div>
+        )}
+      </PageColumns>
       {aboutDialog}
-    </>
+    </div>
   );
 }
 

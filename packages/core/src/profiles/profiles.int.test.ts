@@ -1,11 +1,10 @@
 /**
  * S-02 Profiles over the real settings store (on a memory disk): New profile, switching with the question, the undo
  * record written before the first change, a switch that stops half-way, recovery at start, Delete, and the files and
- * animations a profile not in use keeps from being deleted (the latter with the real animation library and sets).
+ * animations a profile not in use keeps from being deleted (the latter with the real animation library).
  */
 import { FIRST_PROFILE, type ProfileStop } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import { createAnimationSets } from "../animation-sets/index.js";
 import { createAnimationLibrary } from "../animations/index.js";
 import { ANIMATION_ACTION_NAME, DEFAULT_OVERLAY_SETTINGS, overlayLayoutArea, type SavedOverlay } from "../overlay/index.js";
 import { silentLogger } from "../ports/index.js";
@@ -19,9 +18,9 @@ const area = (name: string) => defineArea<Loose>({ name, version: 1, defaults: {
 const counters = area("counters");
 const hotkeys = area("hotkeys");
 const updates = area("updates");
-/** Where a profile's alerts, commands and rules, and its own themes, are kept, by their real names (read loosely here). */
+/** Where a profile's alerts, commands and rules, and what its themes play, are kept, by their real names (read loosely here). */
 const rules = area("rules");
-const ownThemes = area("overlay-own-themes");
+const themes = area("overlay-theme");
 const play = (animation: string) => ({ type: "action", action: ANIMATION_ACTION_NAME, params: { animation } });
 const SOUND = `${"cd".repeat(16)}.ogg`;
 
@@ -40,7 +39,7 @@ async function open(files = createMemoryFileSystem()) {
     root: "/data/settings",
     clock,
     logger: silentLogger,
-    areas: [counters, hotkeys, updates, rules, ownThemes, overlayLayoutArea, profilesArea],
+    areas: [counters, hotkeys, updates, rules, themes, overlayLayoutArea, profilesArea],
     fs,
   });
   await settings.open();
@@ -193,13 +192,13 @@ describe("profiles (S-02)", () => {
       if (/profiles\.json$/.test(file) && settings.get(profilesArea).switching) void settings.set(rules, { rules: [], late: true });
     };
     meanwhile.stopping = () => void settings.set(hotkeys, { mine: true, saved: "while stopping" });
-    meanwhile.flush = () => settings.set(ownThemes, { keptBack: 7 });
+    meanwhile.flush = () => settings.set(themes, { keptBack: 7 });
     expect(await profiles.use("main", ["giveaway"])).toMatchObject({ outcome: "done" });
     expect(settings.get(counters)).toEqual({ deaths: 3 });
     const left = settings.get(profilesArea).stored["p-1"];
     expect(left?.counters?.data).toEqual({ deaths: 4 });
     expect(left?.hotkeys?.data).toEqual({ mine: true, saved: "while stopping" });
-    expect(left?.["overlay-own-themes"]?.data).toEqual({ keptBack: 7 });
+    expect(left?.["overlay-theme"]?.data).toEqual({ keptBack: 7 });
     expect(left?.rules?.data).toEqual({ rules: [], late: true });
     // And the backups hold it too.
     const backups = [...fs.files].filter(([file]) => /counters\..*pre-switch/.test(file)).map(([, text]) => (JSON.parse(text) as { data: unknown }).data);
@@ -346,9 +345,9 @@ describe("profiles (S-02)", () => {
     expect(settings.get(profilesArea).stored).toEqual({});
   });
 
-  it("an animation of yours a profile not in use plays counts as used in Animation Studio, and Delete refuses it", async () => {
+  it("an animation of yours a profile not in use plays counts as used, so it can't be deleted", async () => {
     const { settings, profiles } = await open();
-    // Main plays "party-mine" from a command's step and a variation of an alert, and its theme uses your set "my-set".
+    // Main plays "party-mine" from a command's step and a variation of an alert, and one of its themes picks one for an alert.
     await settings.set(rules, {
       rules: [
         { id: "r1", name: "party", kind: "command", actions: { type: "sequence", steps: [play("party-mine")], stopOnError: false } },
@@ -360,26 +359,25 @@ describe("profiles (S-02)", () => {
         },
       ],
     });
-    await settings.set(ownThemes, { themes: [{ id: "t1", name: "Mine", ownSet: "my-set" }] });
+    await settings.set(themes, { theme: "marquee", tweaks: {}, picks: { cosy: { r2: "picked-mine" } } });
     await profiles.create("Charity weekend");
     // The profile in use plays none of them: only Main, now not in use, keeps them.
     await settings.set(rules, { rules: [] });
-    await settings.set(ownThemes, { themes: [] });
-    const members = (set: string): string[] => (set === "my-set" ? ["set-follow-mine"] : []);
+    await settings.set(themes, { theme: "marquee", tweaks: {}, picks: {} });
     const byAnimation = (a: { animation: string }, b: { animation: string }) => a.animation.localeCompare(b.animation);
-    expect(profiles.animationUses(members).sort(byAnimation)).toEqual([
+    expect(profiles.animationUses().sort(byAnimation)).toEqual([
       { animation: "loud-mine", id: "main", name: "Main" },
       { animation: "marquee-follow", id: "main", name: "Main" },
       { animation: "party-mine", id: "main", name: "Main" },
-      { animation: "set-follow-mine", id: "main", name: "Main" },
+      { animation: "picked-mine", id: "main", name: "Main" },
     ]);
 
-    // The real library and sets, with nothing in use playing anything: before the fix, usedBy was [] and Delete went ahead.
+    // The real library, with nothing in use playing anything: before the fix, usedBy was [] and Delete went ahead.
     const fs = createMemoryFileSystem();
     const clock = { now: () => new Date(Date.UTC(2026, 11, 23, 20)) };
     const library = createAnimationLibrary({ dir: "/data/animations", fs, rules: { list: () => [] }, clock, logger: silentLogger });
     await library.open();
-    library.addProfileUses(() => profiles.animationUses(members));
+    library.addProfileUses(() => profiles.animationUses());
     const doc = (id: string, name: string) => ({
       format: "showsteward-animation",
       version: 1,
@@ -391,32 +389,13 @@ describe("profiles (S-02)", () => {
     });
     await library.save(doc("party-mine", "Party"));
     await library.save(doc("spare-mine", "Spare"));
-    const sets = createAnimationSets({
-      file: "/data/animation-sets.json",
-      fs,
-      library,
-      alerts: { forgetAnimation: () => Promise.resolve([]) },
-      rules: { list: () => [], update: () => Promise.reject(new Error("nothing in use plays it")) },
-      clock,
-      logger: silentLogger,
-    });
-    await sets.open();
-
     expect(library.list().animations.find((a) => a.id === "party-mine")?.usedBy).toEqual([{ kind: "profile", name: "Main" }]);
     expect(library.list().animations.find((a) => a.id === "spare-mine")?.usedBy).toEqual([]);
-    await expect(sets.removeAnimation("party-mine")).rejects.toThrow(
-      "This animation is used in 1 profile not in use (Main), so it can't be deleted. Switch to it in General and change what plays it first, so nothing breaks on stream.",
-    );
-    expect(library.has("party-mine")).toBe(true);
-    // One nothing plays still goes.
-    expect(await sets.removeAnimation("spare-mine")).toMatchObject({ id: "spare-mine", changed: [] });
-    expect(library.has("spare-mine")).toBe(false);
+    expect(library.profilesUsing("party-mine")).toEqual(["Main"]);
 
-    // Once Main is deleted nothing keeps it, and Delete works.
+    // Once Main is deleted nothing keeps it.
     await profiles.remove("main");
     expect(library.profilesUsing("party-mine")).toEqual([]);
-    await sets.removeAnimation("party-mine");
-    expect(library.has("party-mine")).toBe(false);
   });
 
   it("a set-up from a file comes in as a new profile, with what it lacks copied from the one in use", async () => {

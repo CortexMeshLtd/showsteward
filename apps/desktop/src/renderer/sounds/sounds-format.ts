@@ -496,7 +496,7 @@ export function editorStatus({ saving, problem, rewardOn, rewardSent }: { saving
 } {
   if (problem) return { text: `Not saved: ${problem}`, tone: "bad" };
   if (saving) return { text: "Saving…", tone: "quiet" };
-  if (rewardOn && !rewardSent) return { text: "All changes saved. Not on Twitch yet: Done sends the reward", tone: "warn" };
+  if (rewardOn && !rewardSent) return { text: "All changes saved. The reward isn't on Twitch yet", tone: "warn" };
   if (rewardOn) return { text: "All changes saved, and the reward on Twitch", tone: "saved" };
   return { text: "All changes saved", tone: "saved" };
 }

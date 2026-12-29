@@ -1,11 +1,4 @@
 /* ---------- Panic button (S-33, decision record 45), ported from the mock-up's own styles (studio.html) ---------- */
-/* Sections, each a heading above its card; the rows are the shared setting rows (decision 62, UX-099, UX-100). */
-.pb-page > .ed > div {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-
 /* The page's own switch in its header (SHW-11). */
 .pb-shown {
   display: inline-flex;

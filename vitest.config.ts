@@ -39,8 +39,8 @@ const repoRoot = fileURLToPath(new URL(".", import.meta.url));
 const everywhere = {
   // A test.only left in would skip the rest of its file and still pass. To try one test alone: `pnpm test <file> -t "<its name>"`.
   allowOnly: false,
-  // How long vi.waitFor waits on GitHub's computers when it isn't told.
-  setupFiles: process.env.CI ? [`${repoRoot}tools/check/ci-waits.mjs`] : [],
+  // How long vi.waitFor waits when it isn't told.
+  setupFiles: [`${repoRoot}tools/check/ci-waits.mjs`],
 };
 
 // Tests import workspace packages from source, so no build is needed before testing.
@@ -88,7 +88,7 @@ export default defineConfig(({ mode }) => {
       testTimeout: timeouts[kind],
       hookTimeout: timeouts[kind],
       // How long expect.poll waits when it isn't told: Vitest's own is 1 second.
-      ...(process.env.CI ? { expect: { poll: { timeout: 5_000 } } } : {}),
+      expect: { poll: { timeout: 5_000 } },
       ...own,
     },
   });
@@ -98,6 +98,8 @@ export default defineConfig(({ mode }) => {
   });
   return {
     test: {
+      // On GitHub the failures are also marked in the pull request, and every test is written down for the run's results (ci.yml).
+      ...(process.env.CI ? { reporters: ["default", "github-actions", ["junit", { outputFile: `test-results/${kind}.xml` }]] as const } : {}),
       // Integration and end-to-end tests start Electron, the Core and Cloudflare's runtime: this stops what an earlier
       // run of this checkout left running, and after the run anything of it still running (tests/plan/support/processes.ts).
       globalSetup: kind === "unit" ? [] : ["tests/plan/support/run-guard.ts"],

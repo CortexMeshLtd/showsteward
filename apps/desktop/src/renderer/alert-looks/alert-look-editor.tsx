@@ -1,19 +1,21 @@
 /**
- * The HTML tab of the theme editor, for an alert (S-O75, decision 72): the widgets' editor (overlays/theme-html-tab.tsx) with a
+ * The HTML of an alert in a theme (S-O75, decision 72): the widgets' editor (overlays/theme-html-tab.tsx) with a
  * time line under the preview. It can be tried as any alert, in a big or a small animation, with a long name, a long message or
  * a big amount, all made up. After typing it stays at the same moment, so the way out can be put right while looking at it.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
-import type { AlertLookState, LookPlace, LookTrial } from "@showsteward/protocol";
+import { builtInAnimation, type AlertLookState, type LookPlace, type LookTrial } from "@showsteward/protocol";
 import { Button, Segmented, Tabs } from "@showsteward/ui";
 import { useTopic } from "../bridge.js";
 import { lessMotion } from "../less-motion.js";
 import { ChecksTab, CodeColumn, StyleTab, useLookCode, VarButton, type CodeOn } from "../overlays/look-editor.js";
 import type { PreviewedItem } from "../overlays/look-preview.js";
 import { cutWords, trialOrNone } from "../overlays/looks-format.js";
+import { useThemeAlerts } from "../overlays/theme-alerts-data.js";
+import { playsIn } from "../overlays/theme-alerts-format.js";
 import { HtmlNews, Turns, useHtmlOpen, type HtmlTab, type Turn } from "../overlays/theme-html-tab.js";
 import { alertCheckRows, momentRows, ownWayMs, setAnimation, START_WAY, timeRows, tryWith, valueGroups, type AlertValueRow } from "./alert-looks-format.js";
-import { optionIn, useAlertSets, useAlertSound } from "./alert-sound.js";
+import { optionIn, useAlertCatalogue, useAlertSound } from "./alert-sound.js";
 import { AlertStage, CHEER, TryAs, useTry } from "./alert-stage.js";
 import { alertNow, type AlertNow, type AlertTry, type AlertView } from "./alert-view.js";
 import { TimeLine, useAlertClock } from "./time-line.js";
@@ -41,8 +43,10 @@ export function AlertHtmlTab({ desk, place, shown, name, theme, accent, offline,
   // ---------- the preview
 
   const clock = useAlertClock();
-  const [ask, tryIt] = useTry(clock, firstTry(place, alerts));
-  const { catalogue, set } = useAlertSets();
+  const [tried, tryIt] = useTry(clock, firstTry(place, alerts));
+  const { alerts: its } = useThemeAlerts(desk.id);
+  const ask = { ...tried, ...playsIn(tried, its) };
+  const catalogue = useAlertCatalogue();
   const [size, setSize] = useState<"own" | "big" | "small">("own");
   const [view, setView] = useState<AlertView>("close");
   const [sound, setSound] = useState(true);
@@ -66,12 +70,13 @@ export function AlertHtmlTab({ desk, place, shown, name, theme, accent, offline,
 
   const inSize = (next: typeof size): void => {
     setSize(next);
-    const { animation: _was, ...rest } = ask;
-    tryIt(next === "own" ? rest : { ...rest, animation: setAnimation(desk.willPlay ?? set, next, (id) => optionIn(catalogue, id) !== undefined) });
+    const { animation: _was, ...rest } = tried;
+    const set = builtInAnimation(its?.[0]?.own ?? "")?.set ?? null;
+    tryIt(next === "own" ? rest : { ...rest, animation: setAnimation(set, next, (id) => optionIn(catalogue, id) !== undefined) });
   };
   const can = tryWith(ask.kind);
   const toggle = (what: "longName" | "longMessage" | "big"): void => {
-    const { [what]: on, ...rest } = ask;
+    const { [what]: on, ...rest } = tried;
     tryIt(on ? rest : { ...rest, [what]: true });
   };
 
@@ -134,7 +139,6 @@ export function AlertHtmlTab({ desk, place, shown, name, theme, accent, offline,
             clock={clock}
             label={name}
             theme={theme}
-            set={desk.willPlay}
             view={view}
             measure
             {...(trialOrNone(trial) ? { trial } : {})}
@@ -159,7 +163,7 @@ export function AlertHtmlTab({ desk, place, shown, name, theme, accent, offline,
           <div className="al-tries">
             <TryAs
               state={alerts}
-              ask={ask}
+              ask={tried}
               words="Try it as"
               onChange={(next) => {
                 setSize("own");

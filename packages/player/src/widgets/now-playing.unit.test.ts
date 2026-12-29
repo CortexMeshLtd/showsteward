@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { drawnHarness, fakeDraw } from "../testing/drawn.js";
 import { widgetHarness } from "../testing/fake-dom.js";
-import { NOW_PLAYING_MOVE_MS, nowPlaying } from "./now-playing.js";
+import { LIVE_CARD_MOVE_MS } from "./live-card.js";
+import { nowPlaying } from "./now-playing.js";
 
 const PLAYING = {
   id: "1",
@@ -35,7 +36,7 @@ describe("the now-playing widget (O-04)", () => {
     expect(h.reports.at(-1)).toContain("playing must be a track");
   });
 
-  it("can be in another theme than the overlay (S-M11)", () => {
+  it("is drawn in the theme it is sent with", () => {
     const drawn = fakeDraw();
     const h = widgetHarness([nowPlaying], drawn.draw);
     const theme = { look: "cosy", accent: null, font: "theme" } as const;
@@ -53,7 +54,7 @@ describe("the now-playing widget (O-04)", () => {
     expect(h.says("w").classes).not.toContain("leaving");
     h.timers.advance(1);
     expect(h.says("w").classes).toContain("leaving");
-    h.timers.advance(NOW_PLAYING_MOVE_MS);
+    h.timers.advance(LIVE_CARD_MOVE_MS);
     expect(h.shows("w")).toBeNull();
     // The same state again (a reconnect, another widget's change): its time is up.
     h.place("w", "now-playing", { playing: { ...PLAYING, until: 5_000 } });

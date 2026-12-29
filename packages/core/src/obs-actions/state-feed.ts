@@ -88,9 +88,7 @@ export function startObsStateFeed(deps: ObsStateFeedDeps): () => void {
 
   function send(): void {
     const state = obsWindowState(deps.obs);
-    const key = shownKey(state);
-    if (key === lastKey) return;
-    lastKey = key;
+    lastKey = shownKey(state);
     lastAt = now();
     deps.publish(state);
   }
@@ -106,6 +104,7 @@ export function startObsStateFeed(deps: ObsStateFeedDeps): () => void {
     }
     cancelPending = schedule(() => {
       cancelPending = null;
+      // Even when it is back to what was sent last: a window opened meanwhile was given the state in between.
       send();
     }, wait);
   });

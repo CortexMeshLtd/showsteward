@@ -5,7 +5,6 @@ import {
   copyRows,
   createLabel,
   deletedToast,
-  layoutOptions,
   layoutRoute,
   layoutRouteOf,
   layoutWith,
@@ -19,6 +18,7 @@ import {
   sceneRows,
   scenesSavedToast,
   scenesToSave,
+  othersWithWords,
   sharedGoalWords,
   showingNow,
   showingWords,
@@ -143,7 +143,7 @@ describe("a layout's tab and the line under the canvas", () => {
     expect(asGroup({ ...now, layouts: [{ ...info("b1", "Main"), obs: { ...obs, source: null } }] }, all, true).layouts[0]!.obs!.takenOut).toEqual([]);
   });
 
-  it("point at Put it back, never Choose scenes, when the scene on air has this layout but its source was taken out (UX-074)", () => {
+  it("point at Put it back, never Scenes and address, when the scene on air has this layout but its source was taken out (UX-074)", () => {
     const words = (state: OverlayLayoutsState): string =>
       Object.values(showingWords(state, "main", [widget("alerts", "animation-stage", { lane: "alerts" })])).join("");
     const obs = { source: "ShowSteward Overlay: Main", size: null, scenes: [], muted: false, answering: true };
@@ -157,11 +157,11 @@ describe("a layout's tab and the line under the canvas", () => {
     });
     const said = words(out([{ name: "Live Scene", uuid: "u-Live Scene", since: null }]));
     expect(said).toBe("Not showing at the moment: its source was taken out of Live Scene. Press Put it back above.");
-    expect(said).not.toContain("Choose scenes");
+    expect(said).not.toContain("Scenes and address");
     // Not in the taken-out list yet, but the scene is Main's and its source is not in it.
     expect(words(out([]))).toBe("Not showing at the moment: its source was taken out of Live Scene. Press Put it back above.");
-    // A scene on air with no layout of its own still points at Choose scenes.
-    expect(words(out([], scene("Live Scene", null, { onAir: true, hasOverlay: false })))).toContain("Press Choose scenes");
+    // A scene on air with no layout of its own still points at Scenes and address.
+    expect(words(out([], scene("Live Scene", null, { onAir: true, hasOverlay: false })))).toContain("Press Scenes and address");
   });
 
   it("say that a layout with no Alerts element plays none, and effects do not count as one", () => {
@@ -245,12 +245,11 @@ describe("one widget in several layouts", () => {
     expect(copyRows(STATE, "main", contents.get("main")![1]!, contents)[0]!.there).toEqual([]);
   });
 
-  it("can't pick a layout without it, and a link that names no layout finds one that has it", () => {
-    expect(layoutOptions(STATE, "main", contents.get("main")![0]!, contents)).toEqual([
-      { layout: "main", label: "In Gameplay", widget: "chat" },
-      { layout: "chatting", label: "In Just Chatting", widget: "chat" },
-      { layout: "brb", label: "In Breaks (no chat)", widget: null },
-    ]);
+  it("a widget's settings say who else has one, and a link that names no layout finds one that has it", () => {
+    const [chat, counter] = contents.get("main")!;
+    expect(othersWithWords(STATE, "main", chat!, contents)).toBe("Just Chatting has its own Chat.");
+    expect(othersWithWords(STATE, "brb", chat!, contents)).toBe("Gameplay and Just Chatting have their own Chat.");
+    expect(othersWithWords(STATE, "main", counter!, contents)).toBe("No other layout has Counter.");
     const has = (type: string) => (ws: readonly PlayerWidget[]) => ws.some((w) => w.type === type);
     expect(layoutWith({ ...STATE, showing: "chatting" }, contents, has("chat"))).toBe("chatting");
     expect(layoutWith({ ...STATE, showing: "brb" }, contents, has("chat"))).toBe("main");

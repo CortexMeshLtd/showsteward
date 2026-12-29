@@ -30,20 +30,28 @@ describe("a text box that saves itself", () => {
     expect(b.dirty()).toBe(false);
   });
 
-  it("sends what was typed a moment after typing stops, once, and follows the Core again after that", async () => {
+  it("sends what was typed as the box is left, once, and follows the Core again after that", async () => {
     const { b, sent, look } = box("5");
     b.focus();
     b.type("1");
     b.type("12");
     b.follow("6"); // chat moves the count meanwhile: what is typed stays
     expect(look().value).toBe("12");
-    await vi.advanceTimersByTimeAsync(700);
-    b.follow("12");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(sent).toEqual([]); // however long the caret stays, half-typed words aren't sent
     b.blur();
+    b.follow("12");
     await vi.advanceTimersByTimeAsync(2_000);
     expect(sent).toEqual(["12"]);
     b.follow("13");
     expect(look().value).toBe("13");
+  });
+
+  it("sends words a button put in it, with the focus elsewhere, a moment later", async () => {
+    const { b, sent } = box("hug");
+    b.type("hug {user}");
+    await vi.advanceTimersByTimeAsync(700);
+    expect(sent).toEqual(["hug {user}"]);
   });
 
   it("sends nothing when the text is typed back to what it was", async () => {

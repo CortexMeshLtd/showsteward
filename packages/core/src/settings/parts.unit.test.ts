@@ -3,8 +3,9 @@
  * restarts, and with ShowSteward ended between any two things done to the disk.
  */
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { silentLogger } from "../ports/index.js";
+import { until } from "../ports/testing.js";
 import { createMemoryFileSystem, createSettings, defineArea, type MemoryFileSystem, type Settings } from "./index.js";
 import { inPieces } from "./fs.js";
 import { encodeInSlices, SLICE_MS, wholeText, withoutLongLists } from "./slices.js";
@@ -231,7 +232,7 @@ describe("parts of a large area", () => {
     expect(new Map(fs.files)).toEqual(files);
     locked = false;
     again!();
-    await expect.poll(() => settings.status(pagesArea).state).toBe("loaded");
+    await until(() => expect(settings.status(pagesArea).state).toBe("loaded"));
     expect(drafts(settings)).toEqual(["typed before the update", "two"]);
   });
 
@@ -266,7 +267,10 @@ describe("a very long list, a slice at a time", () => {
 
   it("reads back as the same, and gives everything else its turn", async () => {
     let turns = 0;
-    const slow = { toJSON: (): string => (spin(SLICE_MS + 1), "slow") };
+    // Each of these takes longer than a slice may, on a clock only this moves.
+    vi.useFakeTimers({ toFake: ["performance"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const slow = { toJSON: (): string => (vi.advanceTimersByTime(SLICE_MS + 1), "slow") };
     const text = await encodeInSlices(3, { ...value, slow: Array.from({ length: 60 }, () => ({ slow })) }, () => (turns++, Promise.resolve()));
     expect(JSON.parse(text.join(""))).toEqual({
       schemaVersion: 3,
@@ -327,8 +331,3 @@ describe("a very long list, a slice at a time", () => {
     expect((await settings.readBackup(backup!)).value).toEqual(of("three"));
   });
 });
-
-function spin(ms: number): void {
-  const until = performance.now() + ms;
-  while (performance.now() < until);
-}

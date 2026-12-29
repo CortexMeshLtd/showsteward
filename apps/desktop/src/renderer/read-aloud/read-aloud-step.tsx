@@ -7,7 +7,7 @@
  * Also the pieces the Read aloud screens share: the `readAloud.state` topic, hearing a line here
  * (`readAloud.say` where "here", played once from /assets/<id> in this window) and opening S-31.
  */
-import { useId, useLayoutEffect, useState, type ReactElement, type ReactNode } from "react";
+import { useId, useState, type ReactElement, type ReactNode } from "react";
 import { assetPath, READ_ALOUD_LIMITS, type ReadAloudState, type ReadAloudStep, type ReadAloudVoice } from "@showsteward/protocol";
 import { Button, Chip, Icon, Segmented, sliderFill, useToaster } from "@showsteward/ui";
 import { useSoundPlayer } from "../assets/media.js";
@@ -149,7 +149,7 @@ export function VoiceSelect({
 export interface StepCardProps {
   step: ReadAloudStep;
   state: ReadAloudState | null;
-  /** `now`: save at once (a choice); otherwise after typing stops. */
+  /** `now`: save at once (a choice); otherwise once its box is left. */
   onChange: (next: ReadAloudStep, now: boolean) => void;
   /** S-13 "What they typed"; S-10 and S-17 "Their message". */
   messageLabel: string;
@@ -163,8 +163,6 @@ export interface StepCardProps {
   noMessage?: string;
   /** A line before the clean-up line (S-17 "Waits for any alert in front of it, then reads."). */
   note?: ReactNode;
-  /** The first field takes focus when the card opens. */
-  autoFocus?: boolean;
   /** The rule editor's focus target for the first field (data-re-focus). */
   focusKey?: string;
   disabled?: boolean;
@@ -183,7 +181,6 @@ export function ReadAloudStepCard({
   variables,
   noMessage,
   note,
-  autoFocus,
   focusKey,
   disabled,
   titled = true,
@@ -191,10 +188,6 @@ export function ReadAloudStepCard({
   const uid = useId();
   const sayHere = useSayHere();
   const openStudio = useOpenStudio();
-  useLayoutEffect(() => {
-    if (autoFocus) document.getElementById(`ra-voice-${uid}`)?.focus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when it is added
-  }, []);
   const words = step.read === "words";
   const shownText = words ? step.text : messageToken;
   const testKey = `ra-test-${uid}`;

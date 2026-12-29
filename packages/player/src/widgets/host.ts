@@ -10,19 +10,19 @@
  * change, and when the Core starts again; until it is back, problems() says why it is missing. One the
  * page can't draw at all (a type it doesn't know, settings it can't read) waits for new ones.
  */
-import { ok, type LookLists, type PlayerTheme, type Result } from "@showsteward/protocol";
+import { ok, type LookFrame, type LookLists, type PlayerTheme, type Result } from "@showsteward/protocol";
 import type { AudioGraph } from "../audio/audio-graph.js";
 import type { EventBus } from "../events/event-bus.js";
 import type { FrameLoop } from "../frames/frame-loop.js";
 import type { PlacedWidget, Placement } from "../layout/layout.js";
 import type { AlertCards } from "../looks/alert-cards.js";
 import { themeDrawn, type Draw, type Drawing } from "../looks/drawings.js";
-import type { LookNow } from "../looks/look-now.js";
 import { lookNow } from "../looks/values.js";
-import type { WidgetCover } from "../looks/looks.js";
+import { createLivePlaces, type LivePlaces } from "../looks/live-places.js";
+import type { Looks, WidgetCover } from "../looks/looks.js";
 import type { TimerHandle, Timers } from "../ports.js";
 import { createSoundsBoard, type SoundsBoard } from "../sounds/board.js";
-import { themeKindOf } from "../themes/theme-html.js";
+import { isThemeKind } from "../themes/theme-html.js";
 import { sidedNow, themeOfWidget } from "./look.js";
 import type { WidgetRegistry } from "./registry.js";
 import type { RecentChatLine } from "./chat-history.js";
@@ -64,7 +64,7 @@ export interface WidgetHostDeps {
   /** Draws what a widget says in the theme's HTML (decision 91, ../looks/drawings.ts). Left out: nothing is drawn, as in most tests. */
   readonly draw?: Draw;
   /** Decision 72: what lays a look of the streamer's own over a widget. Without it, the built-in look always shows. */
-  readonly cover?: (container: HTMLElement, lists: () => LookLists, shows?: () => LookNow | null) => WidgetCover;
+  readonly cover?: Looks["cover"];
 }
 
 export interface WidgetHost {
@@ -106,6 +106,9 @@ interface Live {
   drawing: Drawing | null;
   /** The small things it draws itself (WidgetContext.draw). */
   readonly drawings: Set<Drawing>;
+  /** The looks over those, and the elements of the widget's own that are in whichever is on show. */
+  readonly covers: Set<{ again(): void; remove(): void }>;
+  readonly places: LivePlaces;
   propsKey: string;
   gone: boolean;
 }
@@ -171,6 +174,7 @@ export function createWidgetHost(deps: WidgetHostDeps): WidgetHost {
     for (const cleanup of live.cleanups) cleanup();
     live.cleanups.clear();
     live.cover?.remove();
+    for (const cover of live.covers) cover.remove();
     live.drawing?.remove();
     for (const drawing of live.drawings) drawing.remove();
     surface.remove(live.element);
@@ -306,7 +310,11 @@ export function createWidgetHost(deps: WidgetHostDeps): WidgetHost {
       live.cover?.changed();
     },
     theme: () => themeDrawn(themeOfWidget(live.widget, pageTheme)),
-    slot: (name, element) => live.drawing?.slot(name, element),
+    place: (name, element) => live.places.set(name, element),
+    varsChanged(vars) {
+      live.drawing?.vars(vars);
+      live.cover?.vars(vars);
+    },
     playerTheme: () => themeOfWidget(live.widget, pageTheme),
     draw(container, kind) {
       if (live.gone || !deps.draw) return null;
@@ -321,9 +329,35 @@ export function createWidgetHost(deps: WidgetHostDeps): WidgetHost {
         },
       };
     },
+    cover(container, kind, shows, turned) {
+      const made = live.gone ? undefined : deps.cover?.(container, undefined, shows, turned);
+      if (!made) return null;
+      let look: LookFrame | null = null;
+      // In the theme and the place its widget has by now.
+      const again = (): void => {
+        const { lookFrame: _none, ...widget } = live.widget;
+        made.set({ ...widget, type: kind, ...(look ? { lookFrame: look } : {}) });
+      };
+      const kept = {
+        again,
+        remove: () => {
+          live.covers.delete(kept);
+          made.remove();
+        },
+      };
+      live.covers.add(kept);
+      return {
+        look(frame) {
+          look = frame;
+          again();
+        },
+        changed: () => made.changed(),
+        place: (name, element) => made.place(name, element),
+        remove: kept.remove,
+      };
+    },
     cards: services.cards ?? null,
     report,
-    fail: (error) => isolate(live, error),
   });
 
   const parseProps = (definition: WidgetDefinition<unknown>, raw: RawProps): Result<unknown> => {
@@ -359,8 +393,16 @@ export function createWidgetHost(deps: WidgetHostDeps): WidgetHost {
     draw(live);
     if (live.gone) return;
     const shows = live.instance?.shows && (() => live.instance?.shows?.() ?? null);
-    if (live.widget.lookFrame) live.cover ??= deps.cover?.(live.element, () => live.instance?.lists?.() ?? {}, shows) ?? null;
+    if (live.widget.lookFrame)
+      live.cover ??=
+        deps.cover?.(
+          live.element,
+          () => live.instance?.lists?.() ?? {},
+          shows,
+          () => live.places.again(),
+        ) ?? null;
     live.cover?.set(live.widget);
+    for (const small of live.covers) small.again();
   };
 
   const mount = (w: PlacedWidget) => {
@@ -381,13 +423,17 @@ export function createWidgetHost(deps: WidgetHostDeps): WidgetHost {
       cover: null,
       drawing: null,
       drawings: new Set(),
+      covers: new Set(),
+      places: createLivePlaces(
+        () => live.drawing,
+        () => live.cover,
+      ),
       propsKey: keyOf(w.props),
       gone: false,
     };
     lives.set(w.id, live);
     place(live);
-    const kind = themeKindOf(w.type);
-    if (deps.draw && kind) live.drawing = deps.draw(element, kind);
+    if (deps.draw && isThemeKind(w.type)) live.drawing = deps.draw(element, w.type);
     guard(live, () => {
       live.instance = definition.mount(contextFor(live), props.value);
     })();

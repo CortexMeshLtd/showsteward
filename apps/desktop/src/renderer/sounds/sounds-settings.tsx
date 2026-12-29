@@ -3,13 +3,13 @@
  * list page, and beside them the starter sounds, a look at the small alert on stream and where videos show.
  *
  * Settings save as they change, through one queue so two quick changes build on each other (lesson 48); the words
- * and numbers when typing stops (useSavedText). The wait and the alert words here are where new sounds start;
+ * and numbers when their box is left (useSavedText). The wait and the alert words here are where new sounds start;
  * changing them changes no sound already made. The list page's switch is greyed with "Works once ShowSteward's
  * relay is online" while the relay isn't (`page.available`).
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 import { SOUND_ALERT_PLACES, SOUND_ALERT_WORDS, SOUND_ANSWER_WORDS, SOUNDS_LIMITS, type SoundsSettings, type SoundsState } from "@showsteward/protocol";
-import { Banner, Button, Icon, Segmented, SettingRow, Stage, Switch, useToaster } from "@showsteward/ui";
+import { Banner, Button, Icon, Segmented, SettingRow, Stage, Switch, useToaster, PageColumns } from "@showsteward/ui";
 import { copyText } from "../app-pages/app-pages-data.js";
 import { useBridge } from "../bridge.js";
 import { ErrorLine, invalidProps } from "../commands/commands-ui.js";
@@ -86,146 +86,151 @@ export function SoundsSettingsTab({
   const saveText = (apply: (s: SoundsSettings, text: string) => SoundsSettings) => (text: string) => queue.change((now) => apply(now, text));
 
   return (
-    <div className="sn-two">
-      <div className="sn-settings">
-        <div className="sec-head">
-          <h2>Every sound</h2>
-        </div>
-        <div className="card setting-list">
-          <NumberSetting
-            title="Wait for a new sound"
-            text="Each sound starts with this; change any one in its editor"
-            unit="seconds"
-            label="Seconds"
-            value={s.waitSeconds}
-            min={0}
-            max={SOUNDS_LIMITS.waitSeconds}
-            what="The wait"
-            disabled={offline}
-            save={(n) => queue.change((now) => ({ ...now, waitSeconds: n }))}
-          />
-          <SettingRow
-            toggles
-            title="Only while I'm live"
-            text="Off stream, a #name in chat does nothing. Test always works."
-            control={(names) => <Switch {...names} on={s.liveOnly} disabled={offline} onChange={(liveOnly) => queue.set((now) => ({ ...now, liveOnly }))} />}
-          />
-          <NumberSetting
-            title="Most sounds waiting at once"
-            text="With this many waiting their turn, more from chat are ignored until one has played. Alerts and rewards are never turned away."
-            unit="sounds"
-            label="Sounds"
-            value={s.queueMost}
-            min={1}
-            max={SOUNDS_LIMITS.queue}
-            what="Most sounds waiting"
-            disabled={offline}
-            save={(n) => queue.change((now) => ({ ...now, queueMost: n }))}
-          />
-          <SettingRow
-            toggles
-            title="Lower the music while a sound plays"
-            text="The same dip as alerts"
-            control={(names) => <Switch {...names} on={s.duckMusic} disabled={offline} onChange={(duckMusic) => queue.set((now) => ({ ...now, duckMusic }))} />}
-            more={<MusicDip on={s.duckMusic} offline={offline} />}
-          />
-          <SettingRow
-            title="Volume"
-            text="Each sound has its own, then the dashboard's Alert sounds volume and Mute alert sounds apply to them all"
-            control={<Button label="On the dashboard" size="sm" variant="ghost" onClick={() => void bridge.windows.open("dashboard")} />}
-          />
-        </div>
+    <div className="sn-two page-beside">
+      <PageColumns beside className="sn-settings">
+        <div>
+          <div className="sec-head">
+            <h2>Every sound</h2>
+          </div>
+          <div className="card setting-list">
+            <NumberSetting
+              title="Wait for a new sound"
+              text="Each sound starts with this; change any one in its editor"
+              unit="seconds"
+              label="Seconds"
+              value={s.waitSeconds}
+              min={0}
+              max={SOUNDS_LIMITS.waitSeconds}
+              what="The wait"
+              disabled={offline}
+              save={(n) => queue.change((now) => ({ ...now, waitSeconds: n }))}
+            />
+            <SettingRow
+              toggles
+              title="Only while I'm live"
+              text="Off stream, a #name in chat does nothing. Test always works."
+              control={(names) => <Switch {...names} on={s.liveOnly} disabled={offline} onChange={(liveOnly) => queue.set((now) => ({ ...now, liveOnly }))} />}
+            />
+            <NumberSetting
+              title="Most sounds waiting at once"
+              text="With this many waiting their turn, more from chat are ignored until one has played. Alerts and rewards are never turned away."
+              unit="sounds"
+              label="Sounds"
+              value={s.queueMost}
+              min={1}
+              max={SOUNDS_LIMITS.queue}
+              what="Most sounds waiting"
+              disabled={offline}
+              save={(n) => queue.change((now) => ({ ...now, queueMost: n }))}
+            />
+            <SettingRow
+              toggles
+              title="Lower the music while a sound plays"
+              text="The same dip as alerts"
+              control={(names) => (
+                <Switch {...names} on={s.duckMusic} disabled={offline} onChange={(duckMusic) => queue.set((now) => ({ ...now, duckMusic }))} />
+              )}
+              more={<MusicDip on={s.duckMusic} offline={offline} />}
+            />
+            <SettingRow
+              title="Volume"
+              text="Each sound has its own, then the Mixer's Alert sounds volume and Mute alert sounds apply to them all"
+              control={<Button label="On the dashboard" size="sm" variant="ghost" onClick={() => void bridge.windows.open("dashboard")} />}
+            />
+          </div>
 
-        <div className="sec-head">
-          <h2>The small alert</h2>
+          <div className="sec-head">
+            <h2>The small alert</h2>
+          </div>
+          <div className="card setting-list">
+            <WordsSetting
+              title="Words for a new sound"
+              text="Each sound can have its own"
+              label="Words for a new sound"
+              value={s.alert.text}
+              max={SOUNDS_LIMITS.alertText}
+              words={SOUND_ALERT_WORDS.map((w) => ({ token: `{${w}}`, help: ALERT_WORD_HELP[w] }))}
+              disabled={offline}
+              save={saveText((now, text) => ({ ...now, alert: { ...now.alert, text } }))}
+              name="the small alert's words"
+            />
+            <SettingRow
+              toggles
+              title="Show it for a new sound"
+              control={(names) => (
+                <Switch
+                  {...names}
+                  aria-label="Show the small alert for a new sound"
+                  on={s.alert.on}
+                  disabled={offline}
+                  onChange={(on) => queue.set((now) => ({ ...now, alert: { ...now.alert, on } }))}
+                />
+              )}
+            />
+            <SettingRow
+              title="Where it shows"
+              text="In the Alerts element of the layout on air"
+              control={
+                <Segmented
+                  label="Where it shows"
+                  className="sn-places"
+                  value={placeIndex(s.alert.place)}
+                  options={SOUND_ALERT_PLACES.map((p) => ({ label: PLACE_WORDS[p] }))}
+                  onChange={(i) => {
+                    const place = SOUND_ALERT_PLACES[i];
+                    if (place && place !== s.alert.place) queue.set((now) => ({ ...now, alert: { ...now.alert, place } }));
+                  }}
+                />
+              }
+            />
+            <SettingRow
+              title="How long it stays"
+              text="As long as the sound, at least 3 seconds and at most 8"
+              control={<span className="small muted">From your overlay theme</span>}
+            />
+          </div>
+          <LookSuggestionNotices type="sound-alert" onLook={(s) => void (location.hash = suggestionRoute(s.id))} />
+          <SoundAlertLook html={html} disabled={offline} />
         </div>
-        <div className="card setting-list">
-          <WordsSetting
-            title="Words for a new sound"
-            text="Each sound can have its own"
-            label="Words for a new sound"
-            value={s.alert.text}
-            max={SOUNDS_LIMITS.alertText}
-            words={SOUND_ALERT_WORDS.map((w) => ({ token: `{${w}}`, help: ALERT_WORD_HELP[w] }))}
-            disabled={offline}
-            save={saveText((now, text) => ({ ...now, alert: { ...now.alert, text } }))}
-            name="the small alert's words"
-          />
-          <SettingRow
-            toggles
-            title="Show it for a new sound"
-            control={(names) => (
-              <Switch
-                {...names}
-                aria-label="Show the small alert for a new sound"
-                on={s.alert.on}
-                disabled={offline}
-                onChange={(on) => queue.set((now) => ({ ...now, alert: { ...now.alert, on } }))}
-              />
-            )}
-          />
-          <SettingRow
-            title="Where it shows"
-            text="In the Alerts element of the layout on air"
-            control={
-              <Segmented
-                label="Where it shows"
-                className="sn-places"
-                value={placeIndex(s.alert.place)}
-                options={SOUND_ALERT_PLACES.map((p) => ({ label: PLACE_WORDS[p] }))}
-                onChange={(i) => {
-                  const place = SOUND_ALERT_PLACES[i];
-                  if (place && place !== s.alert.place) queue.set((now) => ({ ...now, alert: { ...now.alert, place } }));
-                }}
-              />
-            }
-          />
-          <SettingRow
-            title="How long it stays"
-            text="As long as the sound, at least 3 seconds and at most 8"
-            control={<span className="small muted">From your overlay theme</span>}
-          />
+        <div>
+          <div className="sec-head">
+            <h2>#sounds and the list page</h2>
+          </div>
+          {state.page.problem && (
+            <Banner tone="warn" className="sn-banner" title="Your list page may be out of date" text={state.page.problem} asWritten actions={<TryNow />} />
+          )}
+          <div className="card setting-list">
+            <ListPage state={state} offline={offline} />
+            <WordsSetting
+              title="#sounds answers"
+              text="With the page's link. While the page is off, the names of your sounds go to chat in its place."
+              label="#sounds answers"
+              value={s.answer.text}
+              max={SOUNDS_LIMITS.answer}
+              words={SOUND_ANSWER_WORDS.map((w) => ({ token: `{${w}}`, help: ANSWER_WORD_HELP[w] }))}
+              disabled={offline}
+              save={saveText((now, text) => ({ ...now, answer: { ...now.answer, text } }))}
+              name="the words #sounds answers with"
+            />
+            <NumberSetting
+              title="Wait between answers"
+              text="For everyone"
+              unit="seconds"
+              label="Seconds between answers"
+              value={s.answer.waitSeconds}
+              min={0}
+              max={SOUNDS_LIMITS.waitSeconds}
+              what="The wait"
+              disabled={offline}
+              save={(n) => queue.change((now) => ({ ...now, answer: { ...now.answer, waitSeconds: n } }))}
+            />
+          </div>
+          <p className="small dim sn-foot">
+            The page lists only sounds that are on, free and played by typing #: their names and whether each is a video. It never shows who played what, and it
+            has no play buttons.
+          </p>
         </div>
-        <LookSuggestionNotices type="sound-alert" onLook={(s) => void (location.hash = suggestionRoute(s.id))} />
-        <SoundAlertLook html={html} disabled={offline} />
-
-        <div className="sec-head">
-          <h2>#sounds and the list page</h2>
-        </div>
-        {state.page.problem && (
-          <Banner tone="warn" className="sn-banner" title="Your list page may be out of date" text={state.page.problem} asWritten actions={<TryNow />} />
-        )}
-        <div className="card setting-list">
-          <ListPage state={state} offline={offline} />
-          <WordsSetting
-            title="#sounds answers"
-            text="With the page's link. While the page is off, the names of your sounds go to chat in its place."
-            label="#sounds answers"
-            value={s.answer.text}
-            max={SOUNDS_LIMITS.answer}
-            words={SOUND_ANSWER_WORDS.map((w) => ({ token: `{${w}}`, help: ANSWER_WORD_HELP[w] }))}
-            disabled={offline}
-            save={saveText((now, text) => ({ ...now, answer: { ...now.answer, text } }))}
-            name="the words #sounds answers with"
-          />
-          <NumberSetting
-            title="Wait between answers"
-            text="For everyone"
-            unit="seconds"
-            label="Seconds between answers"
-            value={s.answer.waitSeconds}
-            min={0}
-            max={SOUNDS_LIMITS.waitSeconds}
-            what="The wait"
-            disabled={offline}
-            save={(n) => queue.change((now) => ({ ...now, answer: { ...now.answer, waitSeconds: n } }))}
-          />
-        </div>
-        <p className="small dim sn-foot">
-          The page lists only sounds that are on, free and played by typing #: their names and whether each is a video. It never shows who played what, and it
-          has no play buttons.
-        </p>
-      </div>
+      </PageColumns>
 
       <div className="col sn-side">
         <h2 className="sn-side-h">The starter sounds</h2>
@@ -355,7 +360,7 @@ function ListPage({ state, offline }: { state: SoundsState; offline: boolean }):
   );
 }
 
-/** A setting that is a whole number: saved when typing stops, on Enter and when focus leaves. */
+/** A setting that is a whole number: saved on Enter and when its box is left. */
 function NumberSetting({
   title,
   text,
@@ -407,7 +412,7 @@ function NumberSetting({
   );
 }
 
-/** A setting that is words with Insert chips: saved when typing stops and when focus leaves. */
+/** A setting that is words with Insert chips: saved when its box is left. */
 function WordsSetting({
   title,
   text,

@@ -1,5 +1,5 @@
 /**
- * S-27 Counters (Studio, Stream): every counter with − and + to change it, where it shows on
+ * S-27 Counters (Studio, Alerts and chat): every counter with − and + to change it, where it shows on
  * stream, its chat command and who may change it, and Edit. "New counter" opens S-28 for a new one.
  * Counts follow `counters.state`, so a change from chat or the dashboard shows here at once.
  *

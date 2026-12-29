@@ -1,6 +1,6 @@
 // Where a menu goes (place.ts): always inside the window. The cases are the audit's (UX-004).
 import { describe, expect, it } from "vitest";
-import { placeFloating, TOO_LITTLE_ROOM } from "./place.js";
+import { placeBeside, placeFloating, TOO_LITTLE_ROOM } from "./place.js";
 
 const box = (left: number, top: number, width: number, height: number) => ({ left, top, right: left + width, bottom: top + height });
 const inside = (p: { left: number; top: number; maxHeight: number }, size: { width: number; height: number }, view: { width: number; height: number }) => {
@@ -59,5 +59,31 @@ describe("placeFloating", () => {
   it("stays under the button when it is taller than the room below but there is less above", () => {
     const p = placeFloating(box(100, 150, 40, 28), { width: 200, height: 900 }, { width: 1366, height: 768 });
     expect(p).toMatchObject({ above: false, top: 182, maxHeight: 768 - 178 - 12 });
+  });
+});
+
+describe("placeBeside (D-62)", () => {
+  const bar = { right: 56, top: 36 };
+
+  it("stands beside the bar, its top level with its icon", () => {
+    expect(placeBeside(box(8, 100, 40, 40), bar, { width: 364, height: 560 }, { width: 1100, height: 720 })).toEqual({
+      left: 64,
+      top: 100,
+      width: 364,
+      maxHeight: 720 - 44 - 8,
+    });
+  });
+
+  it("moves up when there is no room below its icon", () => {
+    expect(placeBeside(box(8, 500, 40, 40), bar, { width: 320, height: 400 }, { width: 1100, height: 720 }).top).toBe(720 - 8 - 400);
+  });
+
+  it("is as tall as there is room for in the smallest window, under the title bar", () => {
+    const place = placeBeside(box(8, 100, 40, 40), bar, { width: 364, height: 560 }, { width: 640, height: 420 });
+    expect(place).toEqual({ left: 64, top: 44, width: 364, maxHeight: 420 - 44 - 8 });
+  });
+
+  it("is narrower in a window with less room than that", () => {
+    expect(placeBeside(box(8, 100, 40, 40), bar, { width: 364, height: 100 }, { width: 400, height: 420 }).width).toBe(400 - 64 - 8);
   });
 });

@@ -41,7 +41,15 @@ function page(overlay?: string) {
         show: (on) => (own.on = on),
         count: (ms, done) => void timers.set(() => done({ frames: fps(), ms }), ms),
         measure: (done) => (own.said = done),
-        ...{ play: () => undefined, seek: () => undefined, leave: () => undefined, rest: () => undefined, tryAs: () => undefined },
+        ...{
+          play: () => undefined,
+          seek: () => undefined,
+          leave: () => undefined,
+          rest: () => undefined,
+          tryAs: () => undefined,
+          vars: () => undefined,
+          place: () => false,
+        },
         close: () => ((own.closed = true), (own.on = false)),
       };
     },

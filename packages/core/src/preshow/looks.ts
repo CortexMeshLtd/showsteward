@@ -656,7 +656,7 @@ export function createLooks(deps: LooksDeps): Looks {
     if (alerts.muted() && (mutes ?? [true]).some(Boolean))
       say("muted", "look", "Alert sounds are muted", "Alerts will show without a sound", { label: "Turn on", run: () => alerts.unmute() });
     else if ((volumes ?? [alerts.volume()]).includes(0))
-      say("muted", "look", "Alert sounds are turned all the way down", "Alerts will show without a sound. Turn them up in the Alerts panel.");
+      say("muted", "look", "Alert sounds are turned all the way down", "Alerts will show without a sound. Turn them up in the Mixer.");
     return [...lines, ...eventProblems()];
   }
 

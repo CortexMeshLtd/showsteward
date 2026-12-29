@@ -11,6 +11,7 @@ import { appContract, lookPath, PROTOCOL_VERSION, type LookContent, type LookPla
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import { createIpcClient } from "../ipc/index.js";
+import { patient, until } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { every, saveHtml, wearOwnTheme } from "./testing/save-html.js";
 import { createCore } from "./core.js";
@@ -31,7 +32,7 @@ afterEach(async () => {
 async function begin() {
   const core = createCore({ dataRoot: dir, app: { version: "1.5.0-test" }, secrets: createMemorySecretStore(), twitchClientId: null, overlayPort: 0 });
   expect(await core.start()).toBe("started");
-  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
   cleanup.push(
     () => core.stop(),
     () => client.close(),
@@ -51,7 +52,7 @@ async function begin() {
   await new Promise((resolve) => page.once("open", resolve));
   page.send(JSON.stringify({ kind: "ready", protocolVersion: PROTOCOL_VERSION, overlay: "overlay" }));
   const told = () => state?.layout.widgets.find((w) => w.id === widget.id);
-  await expect.poll(told).toBeDefined();
+  await until(() => expect(told()).toBeDefined());
   return { client, port, page, widget, told, sent: () => JSON.stringify(state) };
 }
 
@@ -62,11 +63,11 @@ it("draws a widget with the HTML of the theme in use, from the theme editor's Sa
   expect(bar).toMatchObject({ home: { theme: theme.id, place: every("goal") }, named: true, usedBy: [] });
   expect(told()?.lookFrame).toBeUndefined();
   await client.request("overlayTheme.use", { theme: theme.id });
-  await expect.poll(() => told()?.lookFrame).toMatchObject({ look: bar.id, hash: bar.hash });
+  await until(() => expect(told()?.lookFrame).toMatchObject({ look: bar.id, hash: bar.hash }));
   // This one bar its own.
   const place: LookPlace = { kind: "widget", type: "goal", widget: widget.id };
   const own = await saveHtml(client, theme.id, place, { ...BAR, css: ".card { color: red }" });
-  await expect.poll(() => told()?.lookFrame).toMatchObject({ look: own.id, hash: own.hash });
+  await until(() => expect(told()?.lookFrame).toMatchObject({ look: own.id, hash: own.hash }));
 
   // A Save that can't be made is an answer, with the widget's name, and changes nothing.
   const { id, name, parts, picture, font } = theme;
@@ -87,16 +88,16 @@ it("draws a widget with the HTML of the theme in use, from the theme editor's Sa
   expect([copy.looks?.goal, copy.ones?.widgets[widget.id]].every((look) => look !== undefined && look !== bar.id && look !== own.id)).toBe(true);
   expect((await client.request("widgetLooks.list", {})).looks).toHaveLength(4);
   await client.request("overlayTheme.use", { theme: "clean" });
-  await expect.poll(() => told()?.lookFrame).toBeUndefined();
+  await until(() => expect(told()?.lookFrame).toBeUndefined());
   await client.request("overlayTheme.use", { theme: copy.id });
-  await expect.poll(() => told()?.lookFrame).toMatchObject({ look: copy.ones!.widgets[widget.id], hash: own.hash });
+  await until(() => expect(told()?.lookFrame).toMatchObject({ look: copy.ones!.widgets[widget.id], hash: own.hash }));
   // Deleted, it takes its own with it; the first theme is as it was.
   await client.request("overlayThemes.remove", { id: copy.id, switchTo: id });
-  await expect.poll(() => told()?.lookFrame).toMatchObject({ look: own.id });
+  await until(() => expect(told()?.lookFrame).toMatchObject({ look: own.id }));
   expect((await client.request("widgetLooks.list", {})).looks.map((l) => l.id).sort()).toEqual([bar.id, own.id].sort());
   // "Same as the others".
   await saveHtml(client, id, place, null);
-  await expect.poll(() => told()?.lookFrame).toMatchObject({ look: bar.id });
+  await until(() => expect(told()?.lookFrame).toMatchObject({ look: bar.id }));
 });
 
 it("draws the HTML in a file being imported, before anything is added, with a widget made up for it", async () => {
@@ -117,12 +118,12 @@ it("draws the HTML in a file being imported, before anything is added, with a wi
       { key: "b", type: "counter", x: 0, y: 280, look: { id: look, hash: "0".repeat(64) } },
     ],
   });
-  await expect
-    .poll(() => states.at(-1)?.items.map((i) => [i.sample, i.drawn?.state, i.drawn?.why]))
-    .toEqual([
+  await until(() =>
+    expect(states.at(-1)?.items.map((i) => [i.sample, i.drawn?.state, i.drawn?.why])).toEqual([
       [true, "loading", undefined],
       [true, "undrawn", "gone"],
-    ]);
+    ]),
+  );
   const status = await new Promise((resolve) => http.get({ host: "127.0.0.1", port, path: lookPath(look, hash) }, (res) => resolve(res.resume().statusCode)));
   expect(status).toBe(200);
   expect((await client.request("widgetLooks.list", {})).looks).toHaveLength(1);
@@ -134,7 +135,7 @@ it("gives a widget its HTML, serves it apart from the state, and takes it off wh
 
   const theme = await wearOwnTheme(client);
   const { id, hash } = await saveHtml(client, theme.id, every("goal"), BAR);
-  await expect.poll(() => told()?.lookFrame).toMatchObject({ look: id, hash, turn: 0 });
+  await until(() => expect(told()?.lookFrame).toMatchObject({ look: id, hash, turn: 0 }));
   expect(sent()).not.toContain("<div");
 
   const get = (path: string, headers: Record<string, string> = {}) =>
@@ -160,10 +161,10 @@ it("gives a widget its HTML, serves it apart from the state, and takes it off wh
 
   const report = { widget: widget.id, look: id, hash, turn: 0, state: "slow", fps: 14, smooth: 60, counts: [14, 14, 14, 14] };
   page.send(JSON.stringify({ kind: "status", fps: 0, visible: true, errors: [], looks: [report] }));
-  await expect.poll(() => told()?.lookFrame).toBeUndefined();
+  await until(() => expect(told()?.lookFrame).toBeUndefined());
   const health = await client.request("diagnostics.getHealth", {});
   expect(JSON.stringify(health)).toContain("The HTML for the goal bar in Creeper Cosy was slowing your stream, so the built-in one is showing.");
   expect((await client.request("widgetLooks.get", { id })).fault).toMatchObject({ kind: "slow", fps: 14 });
   await client.request("widgetLooks.tryAgain", { id });
-  await expect.poll(() => told()?.lookFrame).toMatchObject({ hash, turn: 1 });
+  await until(() => expect(told()?.lookFrame).toMatchObject({ hash, turn: 1 }));
 });

@@ -37,7 +37,7 @@ describe("D-04 connection rows", () => {
     expect(rows[3]?.fix).toBeNull();
   });
 
-  it("has a row for a widget whose HTML failed, which goes to its place in the theme editor (O-34)", () => {
+  it("has a row for a widget whose HTML failed, which goes to its place in its theme (O-34)", () => {
     const home = { theme: "own-mine", place: { kind: "type", type: "goal" } };
     const looks = {
       looks: [{ id: "look-1", type: "goal", name: "Goal bar", home, fault: { kind: "slow" }, usedBy: [{ layout: "main", widget: "goal" }] }],

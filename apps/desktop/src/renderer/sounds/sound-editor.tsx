@@ -7,8 +7,9 @@
  *                  is saved until Add. Opened from S-13's "Make it a sound" filled in from the command, which the
  *                  Core deletes once the sound is saved (`fromCommand`).
  *   #sounds/<id>   one sound: changes save as they are made (`sounds.save`, one at a time, each made to what the Core
- *                  has by then, lesson 48), words and numbers when typing stops. Done sends the reward to Twitch
- *                  (`sounds.sendReward`) when it isn't there as saved, and the footer says so until then.
+ *                  has by then, lesson 48), words and numbers as their box is left. A reward of its own is made on
+ *                  Twitch when "Make the reward on Twitch" is pressed (`sounds.sendReward`), so nothing half-made
+ *                  shows to viewers; from then on its changes go there by themselves.
  *
  * The name is checked as it is typed (`sounds.checkName`); a refusal says why in the Core's words, with "open #x",
  * the command's "!x" and the name that would work as links. A file's limits come from `sounds.fileFacts`: one too
@@ -35,11 +36,9 @@ import { AssetPicker } from "../assets/asset-picker.js";
 import { importAndWait } from "../assets/assets-data.js";
 import { bytesWords, importChip } from "../assets/assets-format.js";
 import { useSoundPlayer } from "../assets/media.js";
-import { useWave } from "../animations/editor/sound/sound-audio.js";
-import { peaksBetween } from "../animations/editor/sound/sound-format.js";
-import { barsFor, WaveBars } from "../animations/editor/sound/sound-wave.js";
+import { barsFor, peaksBetween, useWave, WaveBars } from "../assets/wave.js";
 import { ErrorLine, invalidProps } from "../commands/commands-ui.js";
-import { useLeaveGuard, workLeftBy } from "../shell/leave-guard.js";
+import { useLeaveGuard } from "../shell/leave-guard.js";
 import { createChangeQueue, type ChangeQueue } from "../shell/change-queue.js";
 import { useSavedText } from "../shell/saved-text.js";
 import { VarText } from "../shell/var-text.js";
@@ -66,11 +65,15 @@ import {
 } from "./sounds-format.js";
 import { SmallAlertNow, SoundAlertLook, useSoundAlertHtml, VideoBox } from "./sounds-preview.js";
 import { ALERT_WORD_HELP } from "./sounds-settings.js";
+import { isTextBox } from "../shell/typing.js";
+import { studioCrumbs } from "../studio/studio-routes.js";
 import { useSoundsRun } from "./sounds-view.js";
 
 const NO_ANSWER = "ShowSteward's background service did not answer. Try again.";
 const SAMPLE_VIEWER = "mossy_owl";
 const NAME_CHECK_MS = 250;
+/** After a change, in case another follows, before the reward goes to Twitch again. */
+const REWARD_AFTER_MS = 800;
 
 /** What sounds.save takes: the sound without when it was added. */
 function inputOf(sound: Sound | SoundInput): SoundInput {
@@ -93,16 +96,7 @@ export function SoundEditor({ id, state, connection }: { id: string | null; stat
   if (!view)
     return (
       <EditorFrame name="Sound">
-        <Banner
-          tone="info"
-          title="This sound isn't here any more"
-          text="It was deleted, perhaps in another window."
-          actions={
-            <a className="btn sm" href="#sounds">
-              Back to Sounds
-            </a>
-          }
-        />
+        <Banner tone="info" title="This sound isn't here any more" text="It was deleted, perhaps in another window." />
       </EditorFrame>
     );
   return <EditSound key={id} id={id} state={state} connection={connection} />;
@@ -113,7 +107,7 @@ function EditorFrame({ name, children }: { name: string; children: ReactNode }):
   return (
     <section className="cmd-editor sn-editor" aria-labelledby="sound-title">
       <div className="cmd-ed-body">
-        <Crumbs trail={[{ label: "Stream" }, { label: "Sounds", href: "#sounds" }, { label: name, asWritten: true }]} />
+        <Crumbs trail={studioCrumbs("sounds", { label: name })} />
         <div className="content-head page-head sn-ed-head">
           <h1 id="sound-title" tabIndex={-1}>
             {name}
@@ -143,14 +137,17 @@ function EditSound({ id, state, connection }: { id: string; state: SoundsState; 
   const problemRef = useRef<string | null>(null);
   const last = useRef<Promise<unknown>>(Promise.resolve());
   const [rewardSent, setRewardSent] = useState(view.rewardSent);
-  /** The same, for Done, which reads it after its saves. */
+  /** The same, as it is now and not as it was drawn. */
   const sentRef = useRef(view.rewardSent);
   const markSent = (sent: boolean): void => {
     sentRef.current = sent;
     setRewardSent(sent);
   };
   useEffect(() => markSent(view.rewardSent), [view.rewardSent]);
-  const [doneBusy, setDoneBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const sendingNow = useRef<Promise<void> | null>(null);
+  const sendTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => clearTimeout(sendTimer.current ?? undefined), []);
   const gone = useRef(false);
 
   const report = (p: string | null): void => {
@@ -175,50 +172,56 @@ function EditSound({ id, state, connection }: { id: string; state: SoundsState; 
         const out = refused ?? p;
         report(out);
         setSaving((n) => n - 1);
+        if (out === null) sendSoon();
         return out;
       });
     last.current = done;
     return done;
   };
 
-  useLeaveGuard({
-    name: () => `#${shown.name}`,
-    dirty: () => !gone.current && problemRef.current !== null,
-    save: async () => {
-      await last.current;
-      return problemRef.current ?? true;
-    },
-    discard: () => report(null),
-    quiet: true,
-  });
-
-  const finish = async (): Promise<void> => {
-    if (doneBusy) return;
-    setDoneBusy(true);
-    try {
-      // What is typed and waiting is saved first, then the reward goes to Twitch as saved (lesson 1).
-      for (const work of workLeftBy("#sounds")) {
-        const saved = await work.save();
-        if (saved !== true) return report(saved);
-      }
-      await last.current;
-      if (problemRef.current) return;
-      // Only a reward that is on goes to Twitch; one already there as saved needs nothing.
-      const rewardOn = (queue.current!.now() ?? shown).reward.on;
-      if (rewardOn && !sentRef.current) {
+  /** A reward already on Twitch follows the sound; one that isn't there yet waits to be made. */
+  const sendSoon = (): void => {
+    clearTimeout(sendTimer.current ?? undefined);
+    const { reward } = queue.current!.now() ?? shown;
+    sendTimer.current = reward.on && reward.id !== null && !sentRef.current ? setTimeout(() => void sendReward(), REWARD_AFTER_MS) : null;
+  };
+  const sendReward = async (): Promise<void> => {
+    clearTimeout(sendTimer.current ?? undefined);
+    sendTimer.current = null;
+    while (sendingNow.current) await sendingNow.current;
+    sendingNow.current = (async () => {
+      setSending(true);
+      try {
+        // As saved, once what is on its way has been.
+        await last.current;
+        if (problemRef.current) return;
         const result = await bridge.request("sounds.sendReward", { id });
         const fresh = result.state.sounds.find((v) => v.sound.id === id);
         markSent(fresh?.rewardSent ?? false);
         if (!result.ok) return report(result.reason);
         if (result.message) toaster.show({ kind: "done", title: result.message });
+      } catch {
+        report(NO_ANSWER);
+      } finally {
+        setSending(false);
       }
-      location.hash = "#sounds";
-    } catch {
-      report(NO_ANSWER);
-    } finally {
-      setDoneBusy(false);
-    }
+    })();
+    await sendingNow.current;
+    sendingNow.current = null;
   };
+
+  useLeaveGuard({
+    name: () => `#${shown.name}`,
+    dirty: () => !gone.current && (problemRef.current !== null || sendTimer.current !== null || sendingNow.current !== null),
+    save: async () => {
+      await last.current;
+      if (sendTimer.current) await sendReward();
+      else await sendingNow.current;
+      return problemRef.current ?? true;
+    },
+    discard: () => report(null),
+    quiet: true,
+  });
 
   const remove = async (): Promise<void> => {
     const ok = await confirm({ ...deleteQuestion(shown), confirmLabel: "Delete", cancelLabel: "Keep it", tone: "danger" });
@@ -258,9 +261,20 @@ function EditSound({ id, state, connection }: { id: string; state: SoundsState; 
               />
             </>
           }
-          status={<>{status.text}</>}
-          tone={status.tone}
-          primary={<Button label="Done" variant="primary" busy={doneBusy} onClick={() => void finish()} />}
+          status={sending ? "Sending the reward to Twitch…" : <>{status.text}</>}
+          tone={sending ? "quiet" : status.tone}
+          primary={
+            shown.reward.on &&
+            !rewardSent && (
+              <Button
+                label={shown.reward.id === null ? "Make the reward on Twitch" : "Send the reward again"}
+                variant="primary"
+                disabled={offline}
+                busy={sending}
+                onClick={() => (report(null), void sendReward())}
+              />
+            )
+          }
         />
       }
       extra={confirmDialog}
@@ -400,7 +414,6 @@ function NewSound({ state, connection }: { state: SoundsState; connection: Conne
         <EditorFooter
           status={problem ? <>{`Not added: ${problem}`}</> : start.fromCommand ? "Not added yet. The command is deleted once it is." : "Not added yet"}
           tone={problem ? "bad" : "quiet"}
-          secondary={<Button label="Cancel" variant="ghost" onClick={cancel} />}
           primary={
             <Button
               label="Add"
@@ -658,7 +671,7 @@ function SoundForm({
 
   const head = (
     <>
-      <Crumbs trail={[{ label: "Stream" }, { label: "Sounds", href: "#sounds" }, { label: id ? `#${sound.name}` : "New sound", asWritten: true }]} />
+      <Crumbs trail={studioCrumbs("sounds", { label: id ? `#${sound.name}` : "New sound", asWritten: true })} />
       <div className="content-head page-head sn-ed-head">
         <div className="grow">
           <h1 id="sound-title" tabIndex={-1} className="mono" ref={heading}>
@@ -1108,23 +1121,26 @@ function useNameBox({
     if (from.current === null) setText(sound.name);
   }, [sound.name]);
 
-  const ask = (name: string): void => {
+  /** `keep`: it is used once it is known to be fine. While a sound's name is being typed it is only checked, as chat plays the sound by it. */
+  const ask = async (name: string, keep: boolean): Promise<string | null> => {
     const n = ++asked.current;
-    bridge.request("sounds.checkName", { name, ...(id ? { id } : {}), ...(fromCommand ? { command: fromCommand } : {}) }).then(
-      (result) => {
-        if (n !== asked.current) return;
-        setCheck({ name, result });
-        const fine = result.problem === null || (fromCommand !== null && result.command === fromCommand && result.clash === null);
-        if (fine && name !== saved.current) void change((s) => renamed(s, name));
-        if (fine && live) from.current = null;
-      },
-      () => undefined,
-    );
+    try {
+      const result = await bridge.request("sounds.checkName", { name, ...(id ? { id } : {}), ...(fromCommand ? { command: fromCommand } : {}) });
+      if (n !== asked.current) return null;
+      setCheck({ name, result });
+      const fine = result.problem === null || (fromCommand !== null && result.command === fromCommand && result.clash === null);
+      if (!fine) return result.problem;
+      if (!keep) return null;
+      if (live) from.current = null;
+      return name === saved.current ? null : await change((s) => renamed(s, name));
+    } catch {
+      return NO_ANSWER;
+    }
   };
   useEffect(() => () => clearTimeout(timer.current), []);
   // A new sound's name, made from its file or its command, is checked before Add can be pressed.
   useEffect(() => {
-    if (!live) ask(sound.name);
+    if (!live) void ask(sound.name, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the editor opens
   }, []);
 
@@ -1138,7 +1154,7 @@ function useNameBox({
   useLeaveGuard({
     name: () => `the name #${typedName(text)}`,
     dirty: () => live && from.current !== null && typedName(text) !== saved.current,
-    save: () => Promise.resolve(problem ?? (typedName(text) === saved.current ? true : "The name is still being checked. Try again in a moment.")),
+    save: async () => problem ?? (typedName(text) === saved.current ? true : ((await ask(typedName(text), true)) ?? true)),
     discard: () => {
       from.current = null;
       setText(saved.current);
@@ -1162,12 +1178,12 @@ function useNameBox({
       clearTimeout(timer.current);
       const n = typedName(next);
       if (n === "") return;
-      timer.current = setTimeout(() => ask(n), NAME_CHECK_MS);
+      timer.current = setTimeout(() => void ask(n, !live || !isTextBox(document.activeElement)), NAME_CHECK_MS);
     },
     blur: () => {
       clearTimeout(timer.current);
       const n = typedName(text);
-      if (n !== "" && !(check && check.name === n)) ask(n);
+      if (n !== "" && (from.current !== null || !(check && check.name === n))) void ask(n, true);
     },
   };
 }
@@ -1175,7 +1191,7 @@ function useNameBox({
 // ---------------------------------------------------------------- boxes that save themselves (changing) or fill the draft (adding)
 
 /**
- * A box's text: changing a sound, it saves itself when typing stops, on Enter and as focus leaves (useSavedText);
+ * A box's text: changing a sound, it saves itself on Enter and as focus leaves (useSavedText);
  * adding one, each change goes straight into the draft. `commit` gets the text once it reads right.
  */
 function useBox(
@@ -1347,7 +1363,7 @@ function AlertWords({
   );
 }
 
-/** "Volume": the sound's own, then the dashboard's Alert sounds volume. Saved a moment after the slider stops. */
+/** "Volume": the sound's own, then the Mixer's Alert sounds volume. Saved a moment after the slider stops. */
 function VolumeField({ value, disabled, save }: { value: number; disabled: boolean; save: (v: number) => void }): ReactElement {
   const ids = useId();
   const [moving, setMoving] = useState<number | null>(null);
@@ -1391,7 +1407,7 @@ function VolumeField({ value, disabled, save }: { value: number; disabled: boole
           }}
         />
         <span className="num small sn-volume-text">{`${shown}%`}</span>
-        <span className="small dim">then the dashboard's Alert sounds volume</span>
+        <span className="small dim">then the Mixer's Alert sounds volume</span>
       </div>
     </div>
   );

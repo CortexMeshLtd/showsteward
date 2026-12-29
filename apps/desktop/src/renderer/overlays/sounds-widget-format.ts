@@ -1,5 +1,5 @@
 /**
- * The Sounds widget's page in Widgets (S-O29; O-30 and O-31, decision record 66): its words and its preview, pure
+ * The Sounds widget's settings in Overlay layouts (S-O29; O-30 and O-31, decision record 66): its words and its preview, pure
  * so they are tested alone. The preview is the real overlay player on a 1920 × 1080 canvas with the Alerts
  * element (its made-up small alert) and the widget at the mock-up's place, bottom right.
  */
@@ -8,7 +8,6 @@ import {
   SOUNDS_FEED_EVENTS,
   SOUNDS_WIDGET_DEFAULTS,
   soundsWidgetSettings,
-  widgetPlaceWords,
   type PlayerState,
   type PlayerTheme,
   type PlayerWidget,
@@ -26,10 +25,6 @@ export const SAMPLE_SOUND = "#bonk";
 
 /** The widget's settings, with what a widget that has none starts with. */
 export const soundsSettingsOf = (widget: Pick<PlayerWidget, "props">): SoundsWidgetSettings => soundsWidgetSettings(widget.props) ?? SOUNDS_WIDGET_DEFAULTS;
-
-/** The page's lead after its first line: "In Gameplay, bottom right." */
-export const whereWords = (layout: string, widget: Pick<PlayerWidget, "x" | "y" | "width" | "height">, canvas: { width: number; height: number }): string =>
-  `In ${layout}, ${widgetPlaceWords(widget, canvas)}.`;
 
 /** "A, B and C". */
 const listWords = (names: readonly string[]): string =>

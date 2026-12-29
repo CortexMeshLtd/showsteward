@@ -1,16 +1,17 @@
 /**
- * X-08 "Notification preferences" (Studio, App, General): for each kind of event, whether it shows
- * in the app, goes to Windows (or macOS), and plays a sound; and "Quiet while live". Saved in the
- * `notifications` settings area, which the Core reads for every notice.
+ * X-08 "Notification preferences": Other messages, the last section of Warnings (decision 99). For each kind of event,
+ * whether it shows in the app, goes to Windows (or macOS), and plays a sound, folded to one line; and "Quiet while live".
+ * Saved in the `notifications` settings area, which the Core reads for every notice.
  *
- * Stream problems are told as the Warnings page (S-42) chooses, so they have no row here (decision record 58).
+ * Stream problems are told as the rest of that page (S-42) chooses, so they have no row here (decision record 58).
  *
- * Also X-11's "Show tips again", which clears the `guidance` area's tipsDone.
+ * Also X-11's "Show tips again" on General, which clears the `guidance` area's tipsDone.
  */
 import { useId, type ReactElement } from "react";
-import { NOTICE_EVENT_LABELS, NOTICE_EVENTS, parseNotificationPrefs, type NoticeEvent, type NoticeRoute, type NotificationPrefs } from "@showsteward/protocol";
-import { Button, SettingRow, Switch, useToaster } from "@showsteward/ui";
+import { NOTICE_EVENT_LABELS, parseNotificationPrefs, type NoticeEvent, type NoticeRoute, type NotificationPrefs } from "@showsteward/protocol";
+import { Button, FoldRow, SettingRow, Switch, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
+import { noticesWords, SHOWN_NOTICES } from "../warnings/warnings-format.js";
 import { useGuidanceArea } from "./guidance.js";
 import { useSettingsArea } from "./settings-area.js";
 
@@ -21,7 +22,17 @@ const COLUMNS: readonly { key: keyof NoticeRoute; label: (system: string) => str
 ];
 
 /** "Windows" or "macOS": what the system column is called. Linux has notifications too. */
-export function NotificationPrefsCard({ connection, system }: { connection: ConnectionState | null; system: string }): ReactElement {
+export function NotificationPrefsSection({
+  connection,
+  system,
+  open,
+  onOpen,
+}: {
+  connection: ConnectionState | null;
+  system: string;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+}): ReactElement {
   const toaster = useToaster();
   const ids = useId();
   const offline = connection !== "connected";
@@ -37,49 +48,63 @@ export function NotificationPrefsCard({ connection, system }: { connection: Conn
 
   return (
     <section className="sec" aria-labelledby={`${ids}-title`}>
-      <h2 id={`${ids}-title`}>Notifications</h2>
+      <h2 id={`${ids}-title`}>Other messages</h2>
       <div className="card setting-list">
-        <p className="small muted ap-note">
-          Toasts show at the bottom right of the window. {system} notifications are sent only when no ShowSteward window is on screen. Sounds play on this
-          computer only, never on stream. What you are told about while live is on <a href="#warnings">Warnings</a>.
-        </p>
-        <table className="table notice-table">
-          <thead>
-            <tr>
-              <th scope="col">Event</th>
-              {COLUMNS.map((c) => (
-                <th key={c.key} scope="col">
-                  {c.label(system)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {NOTICE_EVENTS.filter((event) => event !== "stream-problems").map((event) => {
-              const words = NOTICE_EVENT_LABELS[event];
-              return (
-                <tr key={event}>
-                  <th scope="row">
-                    {words.label} {words.detail && <span className="dim small">{words.detail}</span>}
-                  </th>
-                  {COLUMNS.map((c) => (
-                    <td key={c.key}>
-                      <input
-                        className="switch"
-                        type="checkbox"
-                        role="switch"
-                        aria-label={`${words.label}: ${c.label(system)}`}
-                        checked={prefs?.events[event][c.key] ?? false}
-                        disabled={!prefs || offline}
-                        onChange={(e) => setRoute(event, c.key, e.currentTarget.checked)}
-                      />
-                    </td>
-                  ))}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="setting has-more">
+          <FoldRow
+            id="wn-notifications"
+            title="Raids, donations, updates and more"
+            text={prefs ? noticesWords(prefs, system) : "Where each one shows, and whether it plays a sound"}
+            open={open}
+            onOpen={onOpen}
+            controls={`${ids}-part`}
+          />
+          {open && (
+            <div className="setting-more folded-part" id={`${ids}-part`}>
+              <p className="small muted">
+                Toasts show at the bottom right of the window. {system} notifications are sent only when no ShowSteward window is on screen. Sounds play on this
+                computer only, never on stream.
+              </p>
+              <table className="table notice-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Event</th>
+                    {COLUMNS.map((c) => (
+                      <th key={c.key} scope="col">
+                        {c.label(system)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {SHOWN_NOTICES.map((event) => {
+                    const words = NOTICE_EVENT_LABELS[event];
+                    return (
+                      <tr key={event}>
+                        <th scope="row">
+                          {words.label} {words.detail && <span className="dim small">{words.detail}</span>}
+                        </th>
+                        {COLUMNS.map((c) => (
+                          <td key={c.key}>
+                            <input
+                              className="switch"
+                              type="checkbox"
+                              role="switch"
+                              aria-label={`${words.label}: ${c.label(system)}`}
+                              checked={prefs?.events[event][c.key] ?? false}
+                              disabled={!prefs || offline}
+                              onChange={(e) => setRoute(event, c.key, e.currentTarget.checked)}
+                            />
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
         <SettingRow
           toggles
           title="Quiet while live"

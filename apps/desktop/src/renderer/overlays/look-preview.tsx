@@ -227,6 +227,15 @@ export function createSheets(bridge: Pick<ShowStewardBridge, "request" | "subscr
     bridge.lookPreview.close();
   }
 
+  /**
+   * A graphics driver that starts again takes with it what was on every canvas, and the page paints only what changes: so the
+   * whole sheet is asked for again. Every canvas says so, one after another, and that is one new sheet.
+   */
+  const restored = (): void => {
+    sheet = null;
+    later();
+  };
+
   function arrange(): void {
     clearTimeout(gathering);
     due = Infinity;
@@ -252,6 +261,7 @@ export function createSheets(bridge: Pick<ShowStewardBridge, "request" | "subscr
       canvas.height = Math.max(1, Math.round(packed.height * packed.scale));
       const picture = canvas.getContext("2d", { willReadFrequently: true });
       if (!picture) return;
+      canvas.addEventListener("contextrestored", () => sheet?.picture === picture && restored());
       const mine: Sheet = { number: ++numbers, packed, picture };
       sheet = mine;
       bridge.lookPreview
@@ -281,6 +291,7 @@ export function createSheets(bridge: Pick<ShowStewardBridge, "request" | "subscr
     add(first) {
       const stage: StageState = { ...first, painted: false, readyAt: 0 };
       stages.set(stage.key, stage);
+      stage.canvas.addEventListener("contextrestored", restored);
       open();
       later();
       return {
@@ -293,6 +304,7 @@ export function createSheets(bridge: Pick<ShowStewardBridge, "request" | "subscr
         },
         gone() {
           stages.delete(stage.key);
+          stage.canvas.removeEventListener("contextrestored", restored);
           if (stages.size > 0) later();
           else {
             clearTimeout(closing);
@@ -344,6 +356,10 @@ export interface LookStageProps {
   whole?: readonly [x: number, y: number] | undefined;
   /** A small one in a list gives way to a big one. */
   small?: boolean;
+  /** Just the widget, in the box it is put in: no stage and no game behind it. */
+  bare?: boolean;
+  /** How many of the page's pixels one of its own is, where it is on something drawn smaller. */
+  pixels?: number;
   className?: string;
   /** What is known of it, whenever that changes. */
   onItem?: (item: PreviewedItem | null) => void;
@@ -365,6 +381,8 @@ export function LookStage({
   fit = 0.9,
   whole,
   small = false,
+  bare = false,
+  pixels = 1,
   className,
   onItem,
   children,
@@ -424,7 +442,7 @@ export function LookStage({
       if (seen !== null) {
         const { left, top, scale, ...crop } = seenOf(view, now?.box ?? (now ? null : undefined), room);
         Object.assign(box.style, { width: `${crop.width * scale}px`, height: `${crop.height * scale}px`, left: `${left}px`, top: `${top}px` });
-        handle.current?.changed({ scale: scale * devicePixelRatio, crop });
+        handle.current?.changed({ scale: scale * devicePixelRatio * pixels, crop });
         return;
       }
       const scale = x === undefined ? fitScale({ width, height }, room, fit) : room.width / ALERT_STAGE.width;
@@ -434,7 +452,7 @@ export function LookStage({
         left: `${x === undefined ? (room.width - width * scale) / 2 : x * scale}px`,
         top: `${y === undefined ? (room.height - height * scale) / 2 : y * scale}px`,
       });
-      handle.current?.changed({ scale: scale * devicePixelRatio });
+      handle.current?.changed({ scale: scale * devicePixelRatio * pixels });
     };
     const see = (): void => {
       const { top, bottom } = frame.getBoundingClientRect();
@@ -451,17 +469,20 @@ export function LookStage({
       inSight.disconnect();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `seen` is all it goes by of `view` and `now`, which is another object with each moment
-  }, [width, height, fit, x, y, small, seen]);
+  }, [width, height, fit, x, y, small, seen, pixels]);
 
   const tellItem = useRef(onItem);
   tellItem.current = onItem;
-  useEffect(() => tellItem.current?.(item), [item]);
+  // Braces: what somebody's own function gives back is no clean-up.
+  useEffect(() => {
+    tellItem.current?.(item);
+  }, [item]);
 
   const words = now ? [now.texts.title, now.texts.main, now.texts.second].filter(Boolean).join(", ") : item ? previewWords(widget.type, item.props) : "";
   return (
     <div
       ref={stage}
-      className={["stage game wl-stage", className].filter(Boolean).join(" ")}
+      className={[bare ? "wl-bare" : "stage game wl-stage", className].filter(Boolean).join(" ")}
       role="img"
       aria-label={words ? `${label}: ${words}` : label}
       aria-describedby={problem && !small ? describedBy : undefined}

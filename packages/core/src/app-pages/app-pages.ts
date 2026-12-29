@@ -1,5 +1,5 @@
 /**
- * The Studio's App pages (S-02 General, S-23 Diagnostics, S-25 Import and export, X-14 Restore from
+ * The Studio's App pages (S-02 General, S-23 Diagnostics, S-25 Backups and moving, X-14 Restore from
  * backup): settings backups and restore, set-up files, the recent log and the support bundle.
  *
  * Paths come only from the window process's own dialogs (it alone is offered the methods that take
@@ -11,6 +11,7 @@
  *
  *   profile.json            the profile, as settings/profile.ts writes it (the ticked parts only)
  *   animations/<n>.json     the streamer's own animations, one document each
+ *   folders.json            the folder each is in, by its id, for those that aren't in Base (decision 92)
  *   files.json              [{ id, name, streamSafety }] for the files below
  *   files/<asset id>        the files themselves, as the media library keeps them
  *
@@ -30,7 +31,9 @@ import path from "node:path";
 import {
   actionTreeSchema,
   ANIMATION_MAX_BYTES,
+  animationFolderSchema,
   ASSET_LIMITS,
+  BASE_FOLDER,
   EXPORT_PART_AREAS,
   EXPORT_PART_LABELS,
   GAME_FILE_LIST,
@@ -46,6 +49,7 @@ import {
   settingsAreaLabel,
   webStepsForBundle,
   type ActionNode,
+  type AnimationFolder,
   type AppMethodHandlers,
   type AssetImportResult,
   type BackupReason,
@@ -255,9 +259,10 @@ const SETUP = {
   profile: "profile.json",
   files: "files.json",
   animation: (n: number): string => `animations/${n}.json`,
+  folders: "folders.json",
   file: (id: string): string => `files/${id}`,
 };
-const SETUP_ENTRY = /^(?:profile\.json|files\.json|animations\/[1-9][0-9]{0,3}\.json|files\/[0-9a-f]{32}\.[a-z0-9]{2,5})$/;
+const SETUP_ENTRY = /^(?:profile\.json|files\.json|folders\.json|animations\/[1-9][0-9]{0,3}\.json|files\/[0-9a-f]{32}\.[a-z0-9]{2,5})$/;
 const USER_ASSET_IN_TEXT = /[0-9a-f]{32}\.(?:png|jpg|webp|gif|svg|webm|mp4|mp3|ogg|wav|ttf|otf|woff2)/g;
 const LARGEST_FILE = Math.max(...Object.values(ASSET_LIMITS.maxBytes));
 /** zip without zip64 stops at 4 GB. */
@@ -395,6 +400,8 @@ export function createAppPagesHandlers(deps: AppPagesDeps): Pick<AppMethodHandle
     async function* entries(): AsyncGenerator<ZipInput> {
       yield { name: SETUP.profile, data: `${JSON.stringify(written, null, 2)}\n`, deflate: true };
       for (const [i, id] of animations.entries()) yield { name: SETUP.animation(i + 1), data: JSON.stringify(library.get(id)), deflate: true };
+      const folders = library.list().animations.filter((a) => !a.builtIn && a.folder !== BASE_FOLDER && animations.includes(a.id));
+      if (folders.length > 0) yield { name: SETUP.folders, data: JSON.stringify(Object.fromEntries(folders.map((a) => [a.id, a.folder]))), deflate: true };
       if (files.length === 0 || !assets) return;
       yield { name: SETUP.files, data: JSON.stringify(files.map(({ id, name, streamSafety }) => ({ id, name, streamSafety }))), deflate: true };
       for (const f of files) {
@@ -435,7 +442,13 @@ export function createAppPagesHandlers(deps: AppPagesDeps): Pick<AppMethodHandle
       maxFileBytes: MAX_SETUP_BYTES,
       maxTotalBytes: maxUnpacked,
       maxEntryBytes: (name) =>
-        name === SETUP.profile ? MAX_PROFILE_JSON : name === SETUP.files ? 1024 * 1024 : name.startsWith("animations/") ? ANIMATION_MAX_BYTES : LARGEST_FILE,
+        name === SETUP.profile
+          ? MAX_PROFILE_JSON
+          : name === SETUP.files || name === SETUP.folders
+            ? 1024 * 1024
+            : name.startsWith("animations/")
+              ? ANIMATION_MAX_BYTES
+              : LARGEST_FILE,
     });
     const odd = [...zip.entries.keys()].find((name) => !SETUP_ENTRY.test(name));
     if (odd !== undefined || !zip.entries.has(SETUP.profile)) {
@@ -462,6 +475,24 @@ export function createAppPagesHandlers(deps: AppPagesDeps): Pick<AppMethodHandle
     // Each once: a list that names one file thousands of times would have it unpacked as often.
     const seen = new Set<string>();
     return files.filter((f) => zip.entries.has(SETUP.file(f.id)) && !seen.has(f.id) && seen.add(f.id));
+  };
+
+  /** The folder of each animation in it that isn't in Base. One of a theme that doesn't come with it is shown in Base (animations/library.ts). */
+  const folderListing = async (zip: ZipReader): Promise<ReadonlyMap<string, AnimationFolder>> => {
+    if (!zip.entries.has(SETUP.folders)) return new Map();
+    let listed: unknown;
+    try {
+      listed = JSON.parse((await zip.read(SETUP.folders)).toString("utf8"));
+    } catch (err) {
+      if (err instanceof ZipError) throw err;
+      throw new ZipError("It is damaged.");
+    }
+    return new Map(
+      Object.entries(typeof listed === "object" && listed !== null ? listed : {}).flatMap(([id, folder]) => {
+        const read = animationFolderSchema.safeParse(folder);
+        return read.success ? [[id, read.data] as const] : [];
+      }),
+    );
   };
 
   /** What the steps in a set-up file's commands, rules and running orders do, for the question before it comes in. */
@@ -705,6 +736,7 @@ export function createAppPagesHandlers(deps: AppPagesDeps): Pick<AppMethodHandle
         }
         texts.push(text);
       }
+      const folders = await folderListing(zip);
       for (const f of listing) await zip.read(SETUP.file(f.id));
       check(profileText);
       const folder = deps.tempDir ?? path.dirname(file);
@@ -731,7 +763,7 @@ export function createAppPagesHandlers(deps: AppPagesDeps): Pick<AppMethodHandle
           const id = (doc as { id?: unknown } | null)?.id;
           if (typeof id !== "string" || deps.library.has(id)) continue;
           try {
-            await deps.library.save(doc);
+            await deps.library.save(doc, undefined, folders.get(id));
             animations++;
           } catch (err) {
             log?.warn("an animation in the set-up file was not added", { error: err });

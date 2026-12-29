@@ -12,6 +12,7 @@ import { appContract, IPC_MAX_MESSAGE_BYTES } from "@showsteward/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createArtwork, createMusicLibrary, musicLibraryArea, type MusicLibrary } from "../music-library/index.js";
 import { silentLogger, systemClock } from "../ports/index.js";
+import { pretendTime, realTime, until as untilSo, type PretendTime } from "../ports/testing.js";
 import { createSettings, type Settings } from "../settings/index.js";
 import { createMusicFolders, type MusicFolders, type MusicFoldersDeps, type Watch } from "./folders.js";
 import { createTagReader, type TagReader } from "./reader.js";
@@ -62,6 +63,7 @@ beforeEach(async () => {
   await mkdir(music);
 });
 afterEach(async () => {
+  realTime();
   slow.folder = "";
   touched.folder = "";
   touched.by.length = 0;
@@ -77,6 +79,13 @@ async function stop(one: (typeof running)[number]): Promise<void> {
   running = running.filter((x) => x !== one);
 }
 
+/** The files the real reader's thread is reading now. */
+let reading = 0;
+function reader(): TagReader {
+  const real = createTagReader({ logger: silentLogger });
+  return { ...real, read: (one) => (reading++, real.read(one).finally(() => reading--)) };
+}
+
 async function boot(options: { inPlaylists?: Map<string, number>; watch?: Watch; reader?: TagReader; timings?: MusicFoldersDeps["timings"] } = {}) {
   const data = path.join(dir, "data");
   const settings = createSettings({ root: path.join(data, "settings"), clock: systemClock, logger: silentLogger, areas: [musicLibraryArea] });
@@ -90,7 +99,7 @@ async function boot(options: { inPlaylists?: Map<string, number>; watch?: Watch;
     library,
     dataRoot: data,
     playlists: { count: () => options.inPlaylists ?? new Map(), forget: (ids) => forgotten.push(...ids), replace: (moves) => replaced.push(...moves) },
-    ...(options.reader ? { reader: options.reader } : {}),
+    reader: options.reader ?? reader(),
     clock: systemClock,
     logger: silentLogger,
     ...(options.watch ? { watch: options.watch } : {}),
@@ -113,14 +122,14 @@ async function song(at: string, tags: SongTags | Buffer = {}, root = music): Pro
   return file;
 }
 
-async function until<T>(look: () => T | Promise<T>, ok: (value: T) => boolean = Boolean, ms = 10_000): Promise<T> {
-  const end = Date.now() + ms;
-  for (;;) {
-    const value = await look();
-    if (ok(value)) return value;
-    if (Date.now() > end) throw new Error(`It did not happen in time. Last: ${JSON.stringify(value)?.slice(0, 600)}`);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
+/** Looks until it is so. The system's own watching and the reader's thread decide when, so only the test's own limit ends it. */
+async function until<T>(look: () => T | Promise<T>, ok: (value: T) => boolean = Boolean): Promise<T> {
+  let value: T;
+  await untilSo(async () => {
+    value = await look();
+    if (!ok(value)) throw new Error("not so yet; it was", { cause: value });
+  });
+  return value!;
 }
 const titles = (library: MusicLibrary): string[] =>
   library
@@ -132,6 +141,12 @@ const ready = (library: MusicLibrary, tracks: number) =>
     () => library.sources(),
     (sources) => sources.every((x) => x.status.state === "ready" && x.status.checkedAt !== null) && sources.reduce((n, x) => n + x.tracks, 0) === tracks,
   );
+/** The same on a pretend clock, which has to move for it, but not while the reader's thread has a file: it has only so long for each. */
+const readyIn = (time: PretendTime, library: MusicLibrary, tracks: number) =>
+  time.sees(async () => {
+    await untilSo(() => reading === 0);
+    expect(library.sources()).toMatchObject([{ status: { state: "ready", checkedAt: expect.any(Number) as number }, tracks }]);
+  }, 50);
 const idOf = (library: MusicLibrary, title: string): string => {
   const found = library.all("local").find((track) => track.metadata.title === title);
   if (!found) throw new Error(`no ${title}`);
@@ -157,9 +172,11 @@ describe("a folder on another computer that came with a backup", () => {
       watched.push(folder);
       return () => undefined;
     };
-    const one = await boot({ watch, timings: { backMs: 20, thereMs: 20 } });
+    const time = pretendTime();
+    const one = await boot({ watch });
     // Long enough for the start, its looks round and the wait for a folder to come back.
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await time.advance(60_000);
+    time.restore();
     return { ...one, watched };
   }
 
@@ -395,8 +412,7 @@ describe("reading a folder", () => {
   });
 });
 
-// A look that found nothing makes the next one wait 5 seconds.
-describe("keeping up", { timeout: 20_000 }, () => {
+describe("keeping up", () => {
   it("notices files that are added, changed, moved and renamed, and a moved one keeps its id, favourite and label", async () => {
     await song("Old name/one.mp3", { title: "One", artist: "A", album: "First" });
     await song("Old name/two.mp3", { title: "Two", artist: "A", album: "First" });
@@ -470,23 +486,25 @@ describe("keeping up", { timeout: 20_000 }, () => {
 
   it("does not read a file while it is still being copied", async () => {
     await song("first.mp3", { title: "First" });
-    // The app's own waits for a copy to settle. Shortened to 120 and 150 ms, a busy computer that held up the
-    // test's next 50 ms write for 100 ms made the file look finished, and it was read half copied.
+    const time = pretendTime();
+    // The app's own waits for a copy to settle.
     const { library, folders } = await boot({ timings: { settleMs: 2_000, freshMs: 10_000 } });
     await folders.add(music);
-    await ready(library, 1);
+    await readyIn(time, library, 1);
     const whole = mp3({ title: "Copied", artist: "C" });
     const handle = await open(path.join(music, "copied.mp3"), "w");
     let read = false;
     const stopWatching = library.onChange(() => (read ||= library.all("local").length > 1));
     for (let i = 0; i < 10; i++) {
       await handle.write(whole.subarray(Math.floor((i * whole.length) / 10), Math.floor(((i + 1) * whole.length) / 10)));
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      // Dated by the test's clock, which has gone on faster than the system's.
+      await handle.utimes(time.clock.now(), time.clock.now());
+      await time.advance(50);
       expect(read).toBe(false);
     }
     await handle.close();
     stopWatching();
-    await ready(library, 2);
+    await readyIn(time, library, 2);
     expect(titles(library)).toEqual(["Copied", "First"]);
   });
 
@@ -515,19 +533,27 @@ describe("keeping up", { timeout: 20_000 }, () => {
   it("looks every half hour at a folder whose watch keeps failing, and not all the time (MUS2-11)", async () => {
     await song("one.mp3", { title: "One" });
     let started = 0;
+    const time = pretendTime();
     const { library, folders } = await boot({
       watch: (_folder, _changed, failed) => {
         started++;
         const timer = setTimeout(() => failed(new Error("EIO")), 5);
         return () => clearTimeout(timer);
       },
+      // As they are, not hurried: half an hour goes by here, with a look at whether the folder is there each time.
+      timings: { thereMs: 30_000, backMs: 10_000 },
     });
     await folders.add(music);
-    await ready(library, 1);
-    await until(() => started === 3);
-    await new Promise((resolve) => setTimeout(resolve, 600)); // ten times the wait between looks
+    await readyIn(time, library, 1);
+    await time.sees(() => expect(started).toBe(3));
+    await time.advance(10_000);
+    const { status } = library.sources()[0]!;
+    await time.advance(25 * 60_000);
+    expect(library.sources()[0]!.status).toEqual(status); // not looked at since
+    await time.advance(10 * 60_000);
+    expect(library.sources()[0]!.status).toEqual({ ...status, checkedAt: expect.any(Number) as number });
+    expect(library.sources()[0]!.status).not.toEqual(status);
     expect(started).toBe(3);
-    expect(library.sources()[0]?.status.state).toBe("ready");
   });
 
   it("a restart reads nothing again, and finds what happened meanwhile", async () => {
@@ -652,7 +678,8 @@ describe("keeping up", { timeout: 20_000 }, () => {
     ]) {
       await settle();
       // Until the folders have heard of it too.
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      await until(() => library.all("local").length === 0);
+      await folders.settled();
       expect(library.all("local")).toEqual([]);
       expect(library.favourites({ offset: 0, limit: 10 }).total).toBe(0);
       expect(library.overview().recentlyPlayed).toEqual([]);
@@ -707,7 +734,7 @@ describe("missing files (S-M15)", () => {
       (found) => found?.count === 2,
     );
     expect(group).toMatchObject({ folder: path.join(music, "Evening"), folderGone: true });
-    expect(rowOf(library, one)).toMatchObject({ available: false, why: "Its file can't be found." });
+    await untilSo(() => expect(rowOf(library, one)).toMatchObject({ available: false, why: "Its file can't be found." }));
     await expect(folders.find(group?.id ?? "", path.join(dir, "data"))).rejects.toThrow("None of these songs are in that folder.");
     // Outside the folders it watches: that folder is added, with the label the songs had.
     expect(await folders.find(group?.id ?? "", away)).toEqual({ found: 2, stillMissing: 0 });

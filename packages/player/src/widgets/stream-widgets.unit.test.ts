@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { drawnHarness } from "../testing/drawn.js";
-import type { FakeElement } from "../testing/fake-dom.js";
 import { emoteWall, emotesOf } from "./emote-wall.js";
 import { eventList } from "./event-list.js";
 import { streamTops } from "./stream-tops.js";
@@ -114,82 +113,121 @@ describe("emote wall (O-12)", () => {
   let seq = 0;
   const line = (userId: string, fragments: unknown[], name = `viewer${userId}`) => ({ id: `m${++seq}`, userId, name, badges: [], action: false, fragments });
   const kappa = { emote: "25", text: "Kappa" };
-  const floating = (root: FakeElement) => root.find("ss-ewall__emote").length;
-
-  it("floats up to 3 emotes a message as Twitch's pictures; commands, hidden bots and plain text add none", () => {
+  const wall = () => {
     const h = harness();
+    return { ...h, floating: () => h.items("wall", "emote").length, combo: () => h.items("wall", "combo")[0] };
+  };
+
+  it("floats up to 3 emotes a message, each with its picture and its own way up; commands, hidden bots and plain text add none", () => {
+    const h = wall();
     h.place("wall", "emote-wall", { hiddenNames: ["Nightbot"], combo: false });
-    const root = h.root("wall");
     h.emit("overlay.chat.message", line("1", [kappa, { text: " " }, kappa, kappa, kappa, kappa]));
-    expect(floating(root)).toBe(3);
-    expect(root.one("ss-ewall__img")?.src).toBe("https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/2.0");
+    expect(h.floating()).toBe(3);
+    const ways = h.items("wall", "emote");
+    expect(ways[0]).toMatchObject({
+      texts: { emote: "Kappa" },
+      pieces: { emote: [{ text: "Kappa", picture: "/chat-pictures/e.25", alone: true }] },
+      classes: [],
+      lives: true,
+    });
+    expect(new Set(ways.map((e) => e.key)).size).toBe(3);
+    for (const { vars } of ways) {
+      expect(vars["--left"]).toBeGreaterThanOrEqual(0);
+      expect(vars["--left"]).toBeLessThanOrEqual(92);
+      expect(vars["--seconds"]).toBeGreaterThanOrEqual(4.25);
+      expect(vars["--seconds"]).toBeLessThanOrEqual(5.75);
+      expect(vars["--passed"]).toBe(0);
+    }
+    expect(h.says("wall").vars).toEqual({ "--size": 72 });
     h.emit("overlay.chat.message", line("2", [{ text: "!lurk " }, kappa]));
     h.emit("overlay.chat.message", line("3", [kappa], "nightbot"));
     h.emit("overlay.chat.message", line("4", [{ text: "hello 🎉" }]));
-    expect(floating(root)).toBe(3);
+    expect(h.floating()).toBe(3);
     h.place("wall", "emote-wall", { emoji: true, combo: false });
     h.emit("overlay.chat.message", line("4", [{ text: "hello 🎉👩‍🚀" }]));
-    expect(floating(root)).toBe(5);
-    // A picture that will not load becomes a tile with the emote's name.
-    const img = root.one("ss-ewall__img")!;
-    img.dispatch("error");
-    expect(root.find("ss-ewall__emote").some((e) => e.dataset.kind === "tile" && e.textContent === "Kappa")).toBe(true);
+    expect(h.floating()).toBe(5);
+    expect(h.items("wall", "emote").at(-1)?.pieces).toEqual({ emote: [{ text: "👩‍🚀", alone: true, emoji: true }] });
+    // HTML that comes on meanwhile is told how far each has got.
+    h.timers.advance(1_000);
+    h.emit("overlay.chat.message", line("5", [kappa]));
+    expect(h.items("wall", "emote").map((e) => e.vars["--passed"])).toEqual([1, 1, 1, 1, 1, 0]);
     h.timers.advance(6_000);
-    expect(floating(root)).toBe(0);
+    expect(h.floating()).toBe(0);
     expect(emotesOf({ id: "m", userId: "1", name: "a", badges: [], action: false, fragments: [{ text: "👍🏽 ok" }] }, true).map((e) => e.text)).toEqual(["👍🏽"]);
   });
 
   it("at most 'max' on screen; a new one waits up to 2 seconds for room, then is skipped", () => {
-    const h = harness();
+    const h = wall();
     h.place("wall", "emote-wall", { max: 5, perMessage: 1, combo: false, speed: "fast" });
-    const root = h.root("wall");
     for (let i = 0; i < 8; i++) h.emit("overlay.chat.message", line(String(i), [kappa]));
-    expect(floating(root)).toBe(5);
+    expect(h.floating()).toBe(5);
     // Fast is 3.2 s (±15%): the first ones go after the waiting ones have waited too long.
     h.timers.advance(2_700);
     h.timers.advance(1_200);
-    expect(floating(root)).toBe(0);
+    expect(h.floating()).toBe(0);
     // One sent 2 seconds in has room in time: all five have gone by 3.7 s, and it is up.
     for (let i = 0; i < 5; i++) h.emit("overlay.chat.message", line(String(i), [kappa]));
     h.timers.advance(2_000);
     h.emit("overlay.chat.message", line("5", [kappa]));
-    expect(floating(root)).toBe(5);
+    expect(h.floating()).toBe(5);
     h.timers.advance(1_700);
-    expect(floating(root)).toBe(1);
+    expect(h.floating()).toBe(1);
     h.timers.advance(4_000);
-    expect(floating(root)).toBe(0);
+    expect(h.floating()).toBe(0);
     h.place("wall", "emote-wall", { max: 5, perMessage: 1, combo: false, speed: "slow" });
     for (let i = 0; i < 6; i++) h.emit("overlay.chat.message", line(String(i), [kappa]));
-    expect(floating(root)).toBe(5);
+    expect(h.floating()).toBe(5);
     h.place("wall", "emote-wall", { on: false });
-    expect(floating(root)).toBe(0);
+    expect(h.floating()).toBe(0);
     h.emit("overlay.chat.message", line("9", [kappa]));
-    expect(floating(root)).toBe(0);
+    expect(h.floating()).toBe(0);
   });
 
   it("3 different people with the same emote in 10 seconds start a combo that counts up and leaves 3 seconds after the last", () => {
-    const h = harness();
+    const h = wall();
     h.place("wall", "emote-wall", {});
-    const root = h.root("wall");
     const creep = { emote: "emotesv2_abc", text: "creepHug" };
     h.emit("overlay.chat.message", line("1", [creep]));
     h.emit("overlay.chat.message", line("1", [creep]));
     h.emit("overlay.chat.message", line("2", [creep]));
-    expect(h.shows("wall")).toBeNull();
+    expect(h.combo()).toBeUndefined();
     h.emit("overlay.chat.message", line("3", [creep]));
-    expect(h.says("wall")).toMatchObject({ texts: { name: "creepHug", times: "×3", people: "3 people at once" }, vars: { "--people": 3 }, classes: [] });
-    expect(h.slot("wall", "emote")?.one("ss-ewall__img")?.alt).toBe("creepHug");
-    expect(root.find("is-gathering").length).toBe(3);
-    h.timers.advance(2_000);
-    h.emit("overlay.chat.message", line("4", [creep]));
-    expect(h.says("wall").texts.times).toBe("×4");
-    h.timers.advance(2_900);
-    expect(h.says("wall").classes).toEqual([]);
-    h.timers.advance(100);
-    expect(h.says("wall").classes).toEqual(["going"]);
+    expect(h.combo()).toMatchObject({
+      texts: { emote: "creepHug", name: "creepHug", times: "×3", people: "3 people at once" },
+      pieces: { emote: [{ picture: "/chat-pictures/e.emotesv2_abc" }] },
+      vars: { "--people": 3 },
+      classes: [],
+    });
+    expect(h.items("wall", "emote").map((e) => e.classes)).toEqual([["gathering"], ["gathering"], ["gathering"]]);
     h.timers.advance(500);
-    expect([h.shows("wall"), h.slot("wall", "emote")]).toEqual([null, undefined]);
+    expect(h.floating()).toBe(0);
+    h.timers.advance(1_500);
+    h.emit("overlay.chat.message", line("4", [creep]));
+    expect(h.combo()?.texts.times).toBe("×4");
+    h.timers.advance(2_900);
+    expect(h.combo()?.classes).toEqual([]);
+    h.timers.advance(100);
+    expect(h.combo()?.classes).toEqual(["going"]);
+    h.timers.advance(500);
+    expect(h.shows("wall")).toBeNull();
     h.place("wall", "emote-wall", { comboAt: 21 });
     expect(h.reports.at(-1)).toContain("comboAt must be a whole number from 2 to 20");
+  });
+
+  it("a made-up wall for the Studio's previews goes on for as long as it is asked for, with a combo that stays", () => {
+    const h = wall();
+    h.place("wall", "emote-wall", { sample: { combo: null } });
+    expect(h.floating()).toBe(8);
+    h.timers.advance(20_000);
+    expect(h.floating()).toBe(8);
+    h.place("wall", "emote-wall", { sample: { combo: 3 } });
+    h.timers.advance(20_000);
+    h.place("wall", "emote-wall", { sample: { combo: 5 }, comboLabel: false });
+    expect(h.combo()).toMatchObject({ vars: { "--people": 5 }, classes: ["no-label"] });
+    h.place("wall", "emote-wall", {});
+    expect(h.combo()?.classes).toEqual(["going"]);
+    h.timers.advance(500);
+    expect(h.shows("wall")).toBeNull();
+    expect(h.timers.pending()).toBe(0);
   });
 });

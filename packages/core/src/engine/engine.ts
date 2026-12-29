@@ -139,8 +139,6 @@ export interface EngineDeps {
   /** From 0 (inclusive) to 1 (exclusive), for random steps. Tests pass a seeded one. */
   random?: () => number;
   newId?: () => string;
-  /** Chat messages starting with this become chat.command events. Null turns that off. Default "!". */
-  commandPrefix?: string | null;
   stats?: RuleStatsPort;
   followerCheck?: FollowerCheck;
   /**
@@ -229,6 +227,8 @@ export interface RunRuleOptions {
   now?: boolean;
   /** Set going by a rehearsal (EngineDeps.rehearsal). */
   rehearsal?: boolean;
+  /** A test of a rule that may be switched off: it runs once, and stays switched off. Only with `test`. */
+  evenOff?: boolean;
 }
 
 export interface Engine {
@@ -283,7 +283,6 @@ export interface Engine {
   fire(ruleId: string, options?: { test?: boolean; from?: "dashboard" | "deck" | "hotkey" | "assistant" | "rule"; app?: string }): Result<StreamEvent>;
   /** Live state from outside, e.g. the Twitch module's check at start. stream.started and stream.ended also set it. */
   setLive(live: boolean | null): void;
-  live(): boolean | null;
   subscribe(listener: (activity: EngineActivity) => void): () => void;
   /**
    * The panic button is on (decision record 69): chat commands wait, whoever typed them and whatever answers them
@@ -398,6 +397,8 @@ interface Pending {
   replay: boolean;
   /** Set going by a rehearsal (EngineDeps.rehearsal). */
   rehearsal: boolean;
+  /** See RunRuleOptions.evenOff: its turn comes though the rule is off. */
+  evenOff: boolean;
   runId: string;
   chain: readonly string[];
 }
@@ -411,7 +412,8 @@ export function createEngine(deps: EngineDeps): Engine {
   const schedule = deps.schedule ?? systemSchedule;
   const newId = deps.newId ?? randomUUID;
   const random = deps.random ?? Math.random;
-  const prefix = deps.commandPrefix === undefined ? "!" : deps.commandPrefix;
+  /** Chat messages starting with this become chat.command events. */
+  const prefix = "!";
   const now = (): number => deps.clock.now().getTime();
   /** For cooldowns, chat activity and everything else that measures a wait. */
   const steady = steadyNow(deps.clock);
@@ -619,8 +621,8 @@ export function createEngine(deps: EngineDeps): Engine {
   }
 
   /** Why a rule can't run now ("Turned off.", or its group is off), or null when it can. */
-  function offReason(rule: Rule): string | null {
-    if (!rule.enabled) return "Turned off.";
+  function offReason(rule: Rule, evenOff = false): string | null {
+    if (!rule.enabled && !evenOff) return "Turned off.";
     try {
       return deps.heldOff?.(rule) ?? null;
     } catch {
@@ -641,7 +643,7 @@ export function createEngine(deps: EngineDeps): Engine {
    * When a command only followers may use, Twitch is asked first whether the viewer follows.
    */
   function deriveCommand(event: StreamEvent, test: boolean, rehearsal: boolean): void {
-    if (prefix === null || event.type !== ENGINE_EVENTS.chatMessage) return;
+    if (event.type !== ENGINE_EVENTS.chatMessage) return;
     const p = payloadOf(event);
     if (p.fromShowSteward === true || typeof p.text !== "string") return;
     const parsed = parseChatCommand(p.text, prefix);
@@ -694,7 +696,7 @@ export function createEngine(deps: EngineDeps): Engine {
     const names = deps.rules
       .list()
       .filter((r) => offReason(r) === null && r.id !== except && commandTrigger(r) !== undefined)
-      .map((r) => `${prefix ?? ""}${commandTrigger(r)?.name ?? ""}`);
+      .map((r) => `${prefix}${commandTrigger(r)?.name ?? ""}`);
     const all = names.join(" ");
     if (all.length <= MAX_COMMAND_LIST_LENGTH) return all;
     let shown = names.length;
@@ -806,11 +808,14 @@ export function createEngine(deps: EngineDeps): Engine {
         dropWaiting(
           ruleId,
           !rule ? "The rule was deleted before its turn came." : rule.enabled ? (off ?? "") : "The rule was turned off before its turn came.",
+          // A test asked for while it is off still has its turn.
+          (p) => !rule || offReason(rule, p.evenOff) !== null,
         );
-        return;
+        if (!rule || !waiting.has(ruleId)) return;
       }
-      const pending = queue.shift() as Pending;
-      if (queue.length === 0) waiting.delete(ruleId);
+      const left = waiting.get(ruleId) ?? [];
+      const pending = left.shift() as Pending;
+      if (left.length === 0) waiting.delete(ruleId);
       if (startPending({ ...pending, rule })) return;
     }
   }
@@ -844,7 +849,7 @@ export function createEngine(deps: EngineDeps): Engine {
     const runId = newId();
     waiters.set(runId, []);
     emit({ ...base(rule, event, test, replay, rehearsal), type: "fired", runId, event });
-    const pending: Pending = { rule, event, test, replay, rehearsal, runId, chain: options.chain ?? [] };
+    const pending: Pending = { rule, event, test, replay, rehearsal, evenOff: test && options.evenOff === true, runId, chain: options.chain ?? [] };
     if (busy && rule.whileRunning === "queue") {
       const queue = waiting.get(rule.id) ?? [];
       queue.push(pending);
@@ -883,7 +888,7 @@ export function createEngine(deps: EngineDeps): Engine {
     const test = asTest || testMode;
     const options = testMode && asked.replay ? { ...asked, replay: false } : asked;
     const rehearsal = options.rehearsal === true;
-    const off = offReason(rule);
+    const off = offReason(rule, test && options.evenOff === true);
     if (off !== null) {
       emit({ ...base(rule, event, test, false, rehearsal), type: "skipped", reason: off });
       return { ruleId: rule.id, fired: false, reason: off };
@@ -1198,8 +1203,6 @@ export function createEngine(deps: EngineDeps): Engine {
     setLive(value) {
       live = value;
     },
-
-    live: () => live,
 
     firstTimeChat: (messageId) => firstTimeMessages.has(messageId) || pretendFirstMessages.has(messageId),
 

@@ -15,7 +15,7 @@ export function usedByWords(look: string, alerts: readonly Used[]): string | nul
   const some = without.flatMap((a) => {
     const lines = a.variations.filter((v) => v.now.look === look);
     if (lines.length === 0) return [];
-    return [lines.length === 1 ? `${a.label} for ${lines[0]!.words}` : `${lines.length} variations of ${a.label}`];
+    return [lines.length === 1 ? `${a.label} for ${lines[0]!.words}` : `${lines.length} sizes of ${a.label}`];
   });
   if (having.length === 0) return some.length === 0 ? null : short(some).slice(0, 300);
   if (having.length >= 4 && without.length <= 3) {
@@ -24,7 +24,7 @@ export function usedByWords(look: string, alerts: readonly Used[]): string | nul
   }
   const names = having.map((a) => {
     const following = a.variations.filter((v) => v.now.look === look).length;
-    return following === a.variations.length || following === 0 ? a.label : `${a.label} and ${following} of its ${a.variations.length} variations`;
+    return following === a.variations.length || following === 0 ? a.label : `${a.label} and ${following} of its ${a.variations.length} sizes`;
   });
   return short([...names, ...some]).slice(0, 300);
 }

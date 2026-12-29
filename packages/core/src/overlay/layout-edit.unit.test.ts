@@ -243,7 +243,7 @@ describe("the overlay layout editor's changes (S-O02)", () => {
     expect(shown("corner")).toEqual(before[1]);
   });
 
-  it("sends the preview's chat burst to the overlay's chat as sample lines (S-O04)", async () => {
+  it("sends 'Chat burst' to the overlay's chat as sample lines", async () => {
     const { call, sent } = await setup();
     const result = await call("overlayPreview.sendChat", {
       lines: [

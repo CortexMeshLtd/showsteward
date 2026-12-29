@@ -68,7 +68,7 @@ export function MusicStep({ connection, setup, back, go, done, skip }: SetupStep
     if (id === "other-app" && others && !others.available) return others.why ?? "This computer doesn't say what other apps are playing.";
     if (id !== "none" && !picks.music.has(id)) return null;
     if (id === "websites") return "Nothing to set up here. Open one at any time in Studio → Music → Web player.";
-    if (id === "other-app" && others?.follow.length === 0) return "Choose the apps in Studio → Music → Sources.";
+    if (id === "other-app" && others?.follow.length === 0) return "Choose the apps in Studio → Music → Settings → Sources.";
     return null;
   };
 

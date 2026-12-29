@@ -79,7 +79,6 @@ export interface DonorDrive extends DonationAdapter<"donordrive"> {
   readonly handlers: Pick<AppMethodHandlers, "donations.donorDriveConnect">;
   /** The page's total, while connected: a goal bar can follow it. */
   campaign(): DonationCampaign | null;
-  subscribe(listener: () => void): () => void;
 }
 
 /** "2019-10-30T18:01:18.513+0000": no colon in the offset, and any number of decimals. null when it is not a time. */
@@ -152,7 +151,6 @@ export function createDonorDrive(deps: DonorDriveDeps): DonorDrive {
   const fetchIt = deps.fetch ?? ((url, init) => fetch(url, init));
   const now = (): number => deps.clock.now().getTime();
   const steady = steadyNow(deps.clock);
-  const listeners = new Set<() => void>();
   let sink: DonationSink | null = null;
   /** Goes up when the page changes or everything stops: what an older round still brings is dropped (lesson 18). */
   let epoch = 0;
@@ -177,7 +175,6 @@ export function createDonorDrive(deps: DonorDriveDeps): DonorDrive {
       .catch((err: unknown) => log.warn("Could not save the DonorDrive page", { reason: String(err) }));
   function changed(): void {
     sink?.changed();
-    for (const listener of [...listeners]) listener();
   }
 
   // ---------------------------------------------------------------- one question at a time
@@ -482,10 +479,6 @@ export function createDonorDrive(deps: DonorDriveDeps): DonorDrive {
     },
     handlers: { "donations.donorDriveConnect": connect },
     campaign,
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
   };
 }
 

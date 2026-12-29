@@ -7,10 +7,10 @@
  *   const close = usePopoverClose({ open, inside: wrap, opener: () => button.current, onClose: () => setOpen(false) });
  *   close("escape") on Esc, close("done") once something in it was chosen, close("away") on Tab.
  *
- * The click elsewhere is watched for here. (Moved from the desktop app's shell/popover-focus.ts,
- * which re-exports it.)
+ * The click elsewhere is watched for here. A dialog opened from the pop-over, and the toasts, lie over it: a press in
+ * one is not a click elsewhere (isOver). (Moved from the desktop app's shell/popover-focus.ts, which re-exports it.)
  */
-import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useRef, type FocusEvent, type RefObject } from "react";
 
 /**
  * Why a pop-over closes:
@@ -22,6 +22,37 @@ import { useCallback, useEffect, useRef, type RefObject } from "react";
 export type PopoverClose = "escape" | "done" | "moved" | "away";
 
 export const givesFocusBack = (why: PopoverClose): boolean => why === "escape" || why === "done";
+
+/** Whether something on the page lies over `popover` rather than beside it: in a dialog that doesn't hold it, or a toast. */
+export function isOver(to: Node | null, popover: Element | null): boolean {
+  const layer = to instanceof Element ? to.closest("dialog, .toasts") : null;
+  return layer !== null && !layer.contains(popover);
+}
+
+/**
+ * When the control that has the focus goes away (a Fix that worked), the pop-over takes the focus, or the page would
+ * have it and Escape would reach nothing (lesson 168). Gives back what goes on the pop-over's onFocus.
+ */
+export function useKeepsFocus(open: boolean, panel: RefObject<HTMLElement | null>): (event: FocusEvent<HTMLElement>) => void {
+  const focused = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = panel.current;
+    if (!open || !el) return;
+    const keep = new MutationObserver(() => {
+      const at = document.activeElement;
+      if ((at === null || at === document.body) && focused.current && !focused.current.isConnected) el.focus({ preventScroll: true });
+    });
+    keep.observe(el, { childList: true, subtree: true });
+    return () => {
+      keep.disconnect();
+      focused.current = null;
+    };
+  }, [open, panel]);
+  return useCallback((event) => {
+    // Not a dialog's own controls, which React sends here too.
+    if (event.currentTarget.contains(event.target)) focused.current = event.target;
+  }, []);
+}
 
 export interface PopoverFocus {
   open: boolean;
@@ -47,7 +78,8 @@ export function usePopoverClose(popover: PopoverFocus): (why: PopoverClose) => v
     if (!popover.open) return;
     const outside = (event: Event): void => {
       const to = event.target as Node;
-      if (!latest.current.inside.current?.contains(to) && !latest.current.opener()?.contains(to)) close("away");
+      const { inside, opener } = latest.current;
+      if (!inside.current?.contains(to) && !opener()?.contains(to) && !isOver(to, inside.current)) close("away");
     };
     document.addEventListener("pointerdown", outside, true);
     return () => document.removeEventListener("pointerdown", outside, true);

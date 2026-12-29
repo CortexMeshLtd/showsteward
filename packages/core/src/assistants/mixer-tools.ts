@@ -12,6 +12,7 @@ import {
   MIXER_FIXED,
   MIXER_VOICE_SOUNDS,
   sameRuleData,
+  type AlertAudioChange,
   type AssistantToolInput,
   type MixerApp,
   type MixerChannel,
@@ -31,11 +32,15 @@ interface SceneHeard {
   heard: boolean;
 }
 
+/** The volumes that work with the mixer on or off (decision 100). */
+type AlertVolumes = Pick<AlertAudioChange, "alertVolume" | "effectVolume">;
+
 /** How a change to the mixer is put back (S-26 "Undo"), while it is still as the change left it. */
 export type MixerUndo =
   | { kind: "mixer-switch"; to: boolean; made: boolean }
   | { kind: "mixer-headphones"; to: MixerDevice | null; made: MixerDevice | null }
   | { kind: "mixer-change"; id: string; name: string; before: Change; made: Change; scenes: SceneHeard[]; game?: string | null }
+  | { kind: "mixer-alert-volumes"; to: AlertVolumes; made: AlertVolumes; /** Only with the mixer on, which keeps them game by game. */ game?: string | null }
   | { kind: "mixer-take-out"; id: string; name: string; made: MixerChannel }
   | { kind: "mixer-put-back"; removed: MixerRemoved };
 
@@ -43,6 +48,7 @@ const MIXER_UNDO_KINDS: Readonly<Record<MixerUndo["kind"], true>> = {
   "mixer-switch": true,
   "mixer-headphones": true,
   "mixer-change": true,
+  "mixer-alert-volumes": true,
   "mixer-take-out": true,
   "mixer-put-back": true,
 };
@@ -170,7 +176,8 @@ function scenesFrom(args: ChangeArgs, sound: Sound, state: MixerState): SceneHea
   return [...wanted].filter(([scene, heard]) => sound.silentIn.includes(scene) === heard).map(([scene, heard]) => ({ scene, heard }));
 }
 
-const pick = (from: Change, keys: readonly string[]): Change => Object.fromEntries(Object.entries(from).filter(([key]) => keys.includes(key)));
+const pick = <T extends object>(from: T, keys: readonly string[]): Partial<T> =>
+  Object.fromEntries(Object.entries(from).filter(([key]) => keys.includes(key))) as Partial<T>;
 
 /** What changed, for the activity list: "volume 40, muted, heard in 1 scene fewer". */
 function changeWords(before: Change, made: Change, scenes: readonly SceneHeard[]): string {
@@ -230,6 +237,25 @@ async function setHeadphones(ref: string, call: CallCore): Promise<ToolOutput> {
     detail: done.message,
     change: changed,
     undo: changed ? { kind: "mixer-headphones", to: before, made: device } : null,
+    open: PAGE,
+  };
+}
+
+/** The Alert sounds and Effect sounds volumes: the overlay's own, so they need no mixer. */
+async function setAlertVolumes(wanted: AlertVolumes, call: CallCore): Promise<ToolOutput> {
+  const [before, mixer] = await Promise.all([call("alertAudio.get", {}), call("mixer.get", {})]);
+  const after = await call("alertAudio.set", wanted);
+  const keys = (["alertVolume", "effectVolume"] as const).filter((key) => before[key] !== after[key]);
+  const names = { alertVolume: "Alert sounds", effectVolume: "Effect sounds" };
+  return {
+    data: { alertSounds: after.alertVolume, effectSounds: after.effectVolume, muted: after.muted },
+    title: keys.length > 0 ? `Set the volume of ${keys.map((key) => names[key]).join(" and ")}` : "The alert volumes were already like that",
+    detail: keys.map((key) => `${names[key]} ${after[key]}, was ${before[key]}`).join("; ") || null,
+    change: keys.length > 0,
+    undo:
+      keys.length > 0
+        ? { kind: "mixer-alert-volumes", to: pick(before, keys), made: pick(after, keys), ...(mixer.on ? { game: mixer.game?.id ?? null } : {}) }
+        : null,
     open: PAGE,
   };
 }
@@ -309,7 +335,7 @@ const ADDS = ["addApp", "addDevice", "addEverythingElse"] as const satisfies rea
 
 export const MIXER_RUNNERS: { [N in MixerToolName]: (args: AssistantToolInput<N>, deps: ToolDeps) => Promise<ToolOutput> } = {
   async get_mixer({ programs }, { call }) {
-    const state = await call("mixer.get", {});
+    const [state, alerts] = await Promise.all([call("mixer.get", {}), call("alertAudio.get", {})]);
     const choices = programs && state.supported ? await call("mixer.choices", {}) : null;
     return {
       data: {
@@ -321,6 +347,7 @@ export const MIXER_RUNNERS: { [N in MixerToolName]: (args: AssistantToolInput<N>
         // The sounds' volumes, mutes, lowerWhileTalking and notHeardIn are this game's; the rest is for every game.
         game: state.game?.name ?? null,
         sounds: state.channels.map((c) => soundView(c, state.scenes)),
+        alertVolumes: { alertSounds: alerts.alertVolume, effectSounds: alerts.effectVolume, muted: alerts.muted },
         scenes: state.scenes.map((s) => s.name),
         onAir: state.scenes.find((s) => s.uuid === state.onAir)?.name ?? null,
         ...(choices
@@ -339,12 +366,23 @@ export const MIXER_RUNNERS: { [N in MixerToolName]: (args: AssistantToolInput<N>
   async change_mixer(args, { call, hear }) {
     const changes = CHANGES.filter((key) => args[key] !== undefined);
     const adds = ADDS.filter((key) => args[key] !== undefined);
-    const doing = [args.on !== undefined, args.headphones !== undefined, adds.length > 0, args.takeOut === true, changes.length > 0].filter(Boolean).length;
-    if (doing === 0) throw new ToolFailure("Say what to change: a sound with what is new, a sound to add or take out, headphones, or on.");
+    const volumes: AlertVolumes = {
+      ...(args.alertSounds === undefined ? {} : { alertVolume: args.alertSounds }),
+      ...(args.effectSounds === undefined ? {} : { effectVolume: args.effectSounds }),
+    };
+    const setsVolumes = Object.keys(volumes).length > 0;
+    const doing = [args.on !== undefined, args.headphones !== undefined, setsVolumes, adds.length > 0, args.takeOut === true, changes.length > 0].filter(
+      Boolean,
+    ).length;
+    if (doing === 0)
+      throw new ToolFailure("Say what to change: a sound with what is new, a sound to add or take out, alertSounds or effectSounds, headphones, or on.");
     if (doing > 1 || adds.length > 1)
-      throw new ToolFailure("One thing in each call: switch the mixer, choose the headphones, add one sound, take one out, or change one. Nothing was done.");
+      throw new ToolFailure(
+        "One thing in each call: switch the mixer, choose the headphones, set the alert volumes, add one sound, take one out, or change one. Nothing was done.",
+      );
     if (args.on !== undefined) return switchMixer(args.on, call);
     if (args.headphones !== undefined) return setHeadphones(args.headphones, call);
+    if (setsVolumes) return setAlertVolumes(volumes, call);
     if (adds.length > 0) return addSound(args, call);
 
     const state = await mixerNow(call);
@@ -383,10 +421,18 @@ export const runMixerTool = <N extends MixerToolName>(name: N, args: AssistantTo
 
 // ---------------------------------------------------------------- undo
 
+const OTHER_GAME = "Another game is picked now, and that change was for the game before. Pick that one again, then undo.";
 const changedSince = (what: string): ToolFailure => new ToolFailure(`${what} has changed since then, so undoing this would lose that change.`);
 
 /** Puts back a change to the mixer. Returns the toast's words. */
 export async function runMixerUndo(step: MixerUndo, call: CallCore): Promise<string> {
+  if (step.kind === "mixer-alert-volumes") {
+    const [{ on, game }, now] = await Promise.all([call("mixer.get", {}), call("alertAudio.get", {})]);
+    if (on && step.game !== undefined && step.game !== (game?.id ?? null)) throw new ToolFailure(OTHER_GAME);
+    if (!sameRuleData(pick(now, Object.keys(step.made)), step.made)) throw changedSince("The volume");
+    await call("alertAudio.set", step.to);
+    return "The volume is as it was.";
+  }
   const state = await mixerNow(call);
   switch (step.kind) {
     case "mixer-switch": {
@@ -406,8 +452,7 @@ export async function runMixerUndo(step: MixerUndo, call: CallCore): Promise<str
       if (!sound) throw new ToolFailure(`${quote(step.name)} has been taken out of the mixer since then.`);
       // Volumes and scenes are kept game by game: another game's aren't what this changed (decision 82).
       const ofGame = step.scenes.length > 0 || ["volume", "muted", "duck"].some((key) => key in step.made);
-      if (ofGame && step.game !== undefined && step.game !== (state.game?.id ?? null))
-        throw new ToolFailure("Another game is picked now, and that change was for the game before. Pick that one again, then undo.");
+      if (ofGame && step.game !== undefined && step.game !== (state.game?.id ?? null)) throw new ToolFailure(OTHER_GAME);
       const keys = Object.keys(step.made);
       const as = pick(channelOf(sound), keys);
       if (!sameRuleData(as, step.made) || step.scenes.some((s) => sound.silentIn.includes(s.scene) === s.heard)) throw changedSince(quote(sound.name));

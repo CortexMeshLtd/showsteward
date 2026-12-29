@@ -8,9 +8,8 @@
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { createFakeTime } from "../twitch-fake/index.js";
 import { donationLogArea } from "./area.js";
-import { createCharityHarness, type CharityHarness } from "./charity-harness.js";
+import { createCharityHarness, newNetworkTime, type CharityHarness } from "./charity-harness.js";
 import { createFakeStreamlabs, type FakeStreamlabs } from "./fake-streamlabs.js";
 import { createStreamlabs, type Streamlabs } from "./streamlabs.js";
 import type { FourthwallSeen } from "./streamlabs-events.js";
@@ -78,7 +77,8 @@ async function relayFor(fake: FakeStreamlabs): Promise<string> {
 }
 
 async function setup(options: { relayOnline?: boolean; fourthwall?: FourthwallSeen[] } = {}): Promise<{ h: Harness; fake: FakeStreamlabs }> {
-  const fake = await createFakeStreamlabs();
+  const time = newNetworkTime();
+  const fake = await createFakeStreamlabs(time.schedule);
   cleanup.push(() => fake.stop());
   const relay = await relayFor(fake);
   const fourthwall = options.fourthwall;
@@ -91,7 +91,7 @@ async function setup(options: { relayOnline?: boolean; fourthwall?: FourthwallSe
         relayReady: options.relayOnline ?? true,
         ...(fourthwall ? { fourthwall: () => fourthwall } : {}),
       }),
-    createFakeTime(),
+    time,
   );
   cleanup.push(() => h.close());
   return { h, fake };

@@ -29,7 +29,8 @@ const live = (ticks: string[], sounds: object[] | null) =>
   page(liveScreen, ticks, { live: structuredClone({ ...LIVE, ...(sounds ? { mixer: { sounds } } : {}) }) });
 const sliders = (root: FakeElement): (string | null)[] => all(root, (e) => e.getAttribute("type") === "range").map((e) => e.getAttribute("aria-label"));
 const labelled = (root: FakeElement, name: string): FakeElement => buttons(root).find((b) => b.getAttribute("aria-label") === name)!;
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** Every answer that is ready has been taken in: one turn of the event loop. */
+const settled = () => new Promise((resolve) => setImmediate(resolve));
 
 describe("the mixer in Live controls", () => {
   it("has a volume and a mute for each sound, and one slider for the music", async () => {

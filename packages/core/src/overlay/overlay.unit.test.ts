@@ -1,12 +1,15 @@
 import { ANIMATION_FEED_EVENTS, type PlayerState, type StreamEvent } from "@showsteward/protocol";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   ANIMATION_FORMAT,
   ANIMATION_PLAY_LIMITS,
   ANIMATION_VERSION,
+  animationSounds,
+  animationVideos,
   builtInAnimation,
   parseAnimationDocument,
   parseQueueSettings,
+  type AnimationDocument,
   type BuiltInSound,
 } from "@showsteward/protocol";
 import { createActionRegistry, createEventBus, eventVariables, parseActionNode, startRun } from "../engine/index.js";
@@ -500,7 +503,8 @@ describe("overlay: a goal's setting saved while a donation is being counted", ()
       payload: { provider: "kofi", donorName: "Bea", amount: { value: 5, currency: "GBP" }, message: "" },
     });
     const of = (id: string) => h.overlay.state().layout.widgets.find((w) => w.id === id)?.props;
-    await vi.waitFor(() => expect(of("second")?.current).toBe(15));
+    await h.time.advance(0);
+    expect(of("second")?.current).toBe(15);
     expect(of("first")).toMatchObject({ current: 15 });
     expect(of("second")).toMatchObject({ label: "Creeper fund" });
     latest.stop();
@@ -544,7 +548,7 @@ describe("overlay: the animation action", () => {
         animation: "marquee-cheer",
         lane: "alerts",
         variables: { user: "alexplays", bits: "250", message: "" },
-        text: { "small-line": "{user} cheered {bits} bits", message: "" },
+        text: { main: "{user} cheered {bits} bits", second: "" },
         durationMs: null,
         sound: null,
         test: false,
@@ -580,6 +584,8 @@ describe("overlay: the animation action", () => {
     };
     expect(playTag("effects", command)).toEqual({ kind: "command", name: "tin_can_tom", what: "!hype" });
     expect(playTag("effects", reward)).toEqual({ kind: "reward", name: "Rookwood", what: "Hydrate!" });
+    // A video of the streamer's own set not to say who set it off.
+    expect(playTag("effects", command, { kind: "video", nameTag: false } as AnimationDocument)).toBeNull();
     expect(playTag("alerts", reward)).toBeNull(); // the reward's alert already says who
     expect(playTag("effects", { type: "twitch.cheer", payload: { user: viewer, bits: 100 } })).toBeNull();
     expect(playTag("effects", { type: "chat.command", payload: { command: "hype" } })).toBeNull();
@@ -789,7 +795,9 @@ describe("overlay: the streamer's own animations and Studio tests", () => {
     stage: { width: 1920, height: 1080 },
     durationMs: 3000,
     samples: { user: "mossy_owl" },
-    layers: [{ type: "text", id: "big-line", name: "Name", width: 800, height: 120, text: "{user}" }],
+    kind: "html" as const,
+    html: "<p>{user}</p>",
+    css: "",
   };
   const parsed = parseAnimationDocument(raw);
   if (!parsed.ok) throw new Error(parsed.error);
@@ -804,16 +812,32 @@ describe("overlay: the streamer's own animations and Studio tests", () => {
     expect(lengthMs).toBe(3000);
     // A play may give it another big line where it still has ShowSteward's own (the name or the amount); words of the streamer's stay.
     const title = (text: string) => {
-      const card = { ...mine, layers: mine.layers.map((l) => ({ ...l, id: "name", text })) } as typeof mine;
+      const card = { ...mine, html: `<p data-line="title">${text}</p>` } as typeof mine;
       const own: AnimationLookups = { userAnimations: () => card };
       return buildAnimationPlay(parseAnimationParams({ animation: "my-card", lines: { title: "{tier}" } }, own), { user: "a", tier: "Gold" }, (t) => t, own)
         .play;
     };
-    expect(title("{user}")).toMatchObject({ text: { name: "{tier}" }, variables: { tier: "Gold" } });
+    expect(title("{user}")).toMatchObject({ text: { title: "{tier}" }, variables: { tier: "Gold" } });
     expect(title("Welcome {user}").text).toEqual({});
     // A built-in with the same id wins, and travels by id only.
     const shadow: AnimationLookups = { userAnimations: () => ({ ...mine, id: "marquee-follow" }) };
     expect(buildAnimationPlay(parseAnimationParams({ animation: "marquee-follow" }, shadow), {}, (t) => t, shadow).play.document).toBeNull();
+  });
+
+  it("with No sound plays nothing of its own either, a video's sound included; another sound takes the place of its sounds only", () => {
+    const loud = {
+      ...mine,
+      html: '<ss-sound name="fanfare"></ss-sound><ss-video asset="0123456789abcdef0123456789abcdef.webm"></ss-video>',
+    } as typeof mine;
+    const lookups: AnimationLookups = { userAnimations: () => loud };
+    const play = (sound: object) => buildAnimationPlay(parseAnimationParams({ animation: "my-card", sound }, lookups), {}, (t) => t, lookups).play;
+    const none = play({ source: "none" });
+    expect(none).toMatchObject({ silent: true, sound: null });
+    expect([animationSounds(none.document!), animationVideos(none.document!).map((v) => v.volume)]).toEqual([[], [0]]);
+    expect(play({ source: "library", id: "whoosh" })).toMatchObject({ silent: true, document: loud });
+    const own = play({ source: "animation" });
+    expect(own.document).toBe(loud);
+    expect(own.silent).toBeUndefined();
   });
 
   it("sends an unsaved document as a test that goes ahead of anything waiting, and refuses one that is not valid", () => {
@@ -833,11 +857,11 @@ describe("overlay: the streamer's own animations and Studio tests", () => {
   });
 
   it("keeps one that stays until hidden on screen until a hide (or an hour), freeing its lane once it is on screen; a hide takes a waiting one out; a stopped run stops it", async () => {
-    // S-A02's Lower third: 6 s long, its exit marker at 5.5 s, held there.
-    const third = parseAnimationDocument({ ...raw, id: "my-third", durationMs: 6000, untilHidden: true, markers: [{ name: "exit", t: 5500 }] });
+    // S-A02's Lower third: 6 s long, leaving at 5.5 s, held there.
+    const third = parseAnimationDocument({ ...raw, id: "my-third", durationMs: 6000, untilHidden: true, leavesAt: 5500 });
     if (!third.ok) throw new Error(third.error);
-    const noMarker = parseAnimationDocument({ ...raw, untilHidden: true });
-    expect(noMarker.ok ? "" : noMarker.error).toContain('untilHidden: needs a marker called "exit"');
+    const never = parseAnimationDocument({ ...raw, untilHidden: true });
+    expect(never.ok ? "" : never.error).toContain("untilHidden: needs a time it leaves at");
     const lookups: AnimationLookups = { userAnimations: (id) => (id === "my-third" ? third.value : undefined) };
     const h = await setup(undefined, lookups, {});
     const registry = createActionRegistry();

@@ -24,6 +24,7 @@ const useSample = (mixer: Mixer): ((what: MixerSampleWhat) => void) => {
 
 function SampleButton({
   of,
+  named,
   sample,
   icon,
   disabled,
@@ -31,6 +32,8 @@ function SampleButton({
   ref,
 }: {
   of: SampleOf;
+  /** What it says while nothing plays, in place of its own words. */
+  named?: string;
   sample: MixerState["sample"];
   icon: IconName;
   disabled: boolean;
@@ -50,7 +53,7 @@ function SampleButton({
         onClick={() => ask(words.stage === "recording" || words.stage === "playing" ? "stop" : of)}
       >
         {words.stage === "recording" ? <span className="dot bad" aria-hidden="true" /> : <Icon name={words.stage === "playing" ? "stop" : icon} size="sm" />}
-        {words.label}
+        {named !== undefined && (words.stage === "ready" || words.stage === "other") ? named : words.label}
       </button>
       <span className="sr-only" role="status">
         {words.said}
@@ -59,10 +62,10 @@ function SampleButton({
   );
 }
 
-/** Beside "On air". */
-export function PreviewMix({ mixer, state, disabled }: { mixer: Mixer; state: MixerState; disabled: boolean }): ReactElement {
+/** Beside "On air", and at the foot of the Mixer icon's panel, where it says "Listen to the mix" (D-64). */
+export function PreviewMix({ mixer, state, disabled, named }: { mixer: Mixer; state: MixerState; disabled: boolean; named?: string }): ReactElement {
   const ask = useSample(mixer);
-  return <SampleButton of="mix" sample={state.sample} icon="headphones" disabled={disabled} ask={ask} />;
+  return <SampleButton of="mix" named={named} sample={state.sample} icon="headphones" disabled={disabled} ask={ask} />;
 }
 
 /** In the microphone's panel, with Fine-tune… beside them (`children`). */

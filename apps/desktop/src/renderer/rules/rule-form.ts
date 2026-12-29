@@ -560,7 +560,7 @@ export function newAction(
   const params: Record<string, unknown> = ((): Record<string, unknown> => {
     switch (action) {
       case "overlay.animation":
-        return { animation: start.animation ?? "", lane: "effects", wait: true };
+        return { animation: start.animation ?? "", lane: "effects", sound: { source: "animation", volume: 1 }, wait: true };
       case "overlay.animation.hide":
         return { animation: start.animation ?? "" };
       case "chat.send":

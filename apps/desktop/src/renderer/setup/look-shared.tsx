@@ -11,12 +11,11 @@ export interface ImportMade {
   /** "From V1". */
   chip: string;
   theme: { id: string; name: string } | null;
-  set: { id: string; name: string } | null;
   /** The scenes V1's layouts were placed in (W-06). */
   scenes: string[];
 }
 
-/** What the last import made, read once when the Core is there: W-08 and W-09 list it first. */
+/** What the last import made, read once when the Core is there: W-08 lists its theme first. */
 export function useImportMade(connection: ConnectionState | null): ImportMade | null {
   const bridge = useBridge();
   const [made, setMade] = useState<ImportMade | null>(null);
@@ -26,7 +25,7 @@ export function useImportMade(connection: ConnectionState | null): ImportMade | 
     bridge.request("settingsImport.last", {}).then(
       ({ last }) => {
         const v1 = last?.canUndo && last.source === "v1" ? last.v1 : null;
-        if (live) setMade(v1 ? { chip: "From V1", theme: v1.theme, set: v1.set, scenes: v1.layouts.flatMap((l) => l.scenes) } : null);
+        if (live) setMade(v1 ? { chip: "From V1", theme: v1.theme, scenes: v1.layouts.flatMap((l) => l.scenes) } : null);
       },
       () => undefined,
     );

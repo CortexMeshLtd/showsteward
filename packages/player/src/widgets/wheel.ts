@@ -7,16 +7,18 @@
  * clock (wheelAt), so a page that reloads mid-spin draws the same turn, and every page that shows it
  * lands on the same slice at the same moment.
  *
- * - The turning wheel is made here, as it is worked out from the shares and turned on every frame: it goes into the
- *   theme's HTML at <slot name="wheel">, which says what is round it, and gives it its colours (--wheel-*, page-kinds.ts).
+ * - The theme's HTML draws it all, or the streamer's own (decision 96): this says what each slice is (its words, its share, where
+ *   it starts and ends, which of four colours it takes) and, on every frame, how far the wheel has turned (`--turn`).
+ * - What it lands on is in nothing the HTML is told until it has landed.
  * - Slices are sized by shares, coloured with the theme's three colours turn about with a dark one.
  * - Up to WHEEL_LIMITS.labelled choices have their words on the wheel; with more, plain slices,
- *   and the card under the wheel says what it landed on.
+ *   and the card under the wheel says what it landed on. Up to WHEEL_FEW, they may be bigger (`few`).
  * - Animation frames only while it turns; none while it waits to turn, has landed or has gone.
  * - A new spin replaces the one on show at once. Every string goes in as text.
  *
  * Props:
  *   spin   the spin, from the Core (wheelOnStreamSchema); absent or null shows nothing
+ *   stopped  the Studio's previews only: it stands where it landed for as long as `spin` is there. The Core never sends it
  *   look   "marquee" (default), "clean", "neon" or "cosy"
  */
 import {
@@ -30,6 +32,7 @@ import {
   wheelOnStreamSchema,
   wheelSlices,
   wheelTurn,
+  type LookItem,
   type Result,
   type WheelOnStream,
   type WheelPhase,
@@ -41,9 +44,10 @@ import type { RawProps, WidgetContext, WidgetDefinition } from "./types.js";
 export interface WheelProps {
   readonly look: OverlayLook;
   readonly spin: WheelOnStream | null;
+  readonly stopped: boolean;
 }
 
-/** Up to this many choices, the words are bigger and may take two lines (O-25 "few"). */
+/** Up to this many choices, there is room for bigger words, on two lines (O-25 "few"). */
 export const WHEEL_FEW = 8;
 
 export function parseWheelProps(raw: RawProps): Result<WheelProps> {
@@ -52,7 +56,7 @@ export function parseWheelProps(raw: RawProps): Result<WheelProps> {
   const spin = wheelOnStreamSchema.nullable().safeParse(raw.spin ?? null);
   if (!spin.success) return fail("spin must be a wheel spin");
   if (spin.data && spin.data.landed >= spin.data.choices.length) return fail("spin must land on one of its choices");
-  return ok({ look: look.value, spin: spin.data });
+  return ok({ look: look.value, spin: spin.data, stopped: raw.stopped === true });
 }
 
 /**
@@ -65,14 +69,15 @@ export function wheelTones(count: number): (0 | 1 | 2 | "dark")[] {
   return tones;
 }
 
-const TONE_COLOUR = { 0: "var(--wheel-first)", 1: "var(--wheel-second)", 2: "var(--wheel-third)", dark: "var(--wheel-between)" } as const;
+const TONE_CLASS = { 0: "first", 1: "second", 2: "third", dark: "between" } as const;
 
-/** The conic gradient's stops, for player.css's `conic-gradient(var(--ss-wheel-slices))`. */
-export function wheelGradient(shares: readonly number[]): string {
-  const tones = wheelTones(shares.length);
-  return wheelSlices(shares)
-    .map((s, i) => `${TONE_COLOUR[tones[i] ?? "dark"]} ${round(s.start)}deg ${round(s.end)}deg`)
-    .join(", ");
+function slicesOf({ choices }: WheelOnStream): Slice[] {
+  const tones = wheelTones(choices.length);
+  return wheelSlices(choices.map((c) => c.shares)).map(({ start, end }, i) => ({
+    texts: { choice: choices.length > WHEEL_LIMITS.labelled ? "" : (choices[i]?.label ?? "") },
+    vars: { "--share": Math.round(((end - start) / 360) * 1e6) / 1e6, "--start": round(start), "--middle": round((start + end) / 2), "--end": round(end) },
+    tone: TONE_CLASS[tones[i] ?? "dark"],
+  }));
 }
 
 const round = (n: number): number => Math.round(n * 1000) / 1000;
@@ -86,47 +91,20 @@ const PHASE_ENDS = {
 
 interface Shown {
   readonly spin: WheelOnStream;
-  readonly face: HTMLElement;
+  readonly slices: readonly Slice[];
   /** It came in here: it hadn't started to turn when it got to this page. */
   readonly came: boolean;
   /** One more for each, so what the theme animates starts again. */
   readonly run: number;
   phase: WheelPhase | "going";
   landed: boolean;
+  /** In degrees. */
+  turn: number;
 }
 
-/** The wheel itself, with its words on it. */
-function buildFace(doc: Document, spin: WheelOnStream): HTMLElement {
-  const make = (tag: string, className: string): HTMLElement => {
-    const made = doc.createElement(tag);
-    made.className = className;
-    return made;
-  };
-  const shares = spin.choices.map((c) => c.shares);
-  const face = make("div", "ss-wheel__face");
-  face.style.setProperty("--ss-wheel-slices", wheelGradient(shares));
-  // Where it stops, for reduced motion (reduced-motion.css): the wheel waits there and does not turn.
-  face.style.setProperty("--ss-wheel-end", `${round(wheelTurn(spin) % 360)}deg`);
-  if (spin.choices.length > WHEEL_LIMITS.labelled) return face;
-  if (spin.choices.length <= WHEEL_FEW) face.dataset.few = "";
-  const tones = wheelTones(shares.length);
-  const slices = wheelSlices(shares);
-  spin.choices.forEach((choice, i) => {
-    const slice = slices[i];
-    if (!slice) return;
-    const label = make("span", "ss-wheel__label");
-    label.dataset.tone = String(tones[i]);
-    // The words run out from the middle along the slice: 0deg in CSS points right, the top is -90deg.
-    label.style.setProperty("--ss-wheel-at", `${round((slice.start + slice.end) / 2 - 90)}deg`);
-    const words = make("span", "ss-wheel__words");
-    words.textContent = choice.label;
-    label.append(words);
-    face.append(label);
-  });
-  return face;
-}
+type Slice = Pick<LookItem, "texts" | "vars"> & { readonly tone: string };
 
-function wheelNow({ spin, came, run, phase, landed }: Shown): LookNow {
+function wheelNow({ spin, slices, came, run, phase, landed, turn }: Shown): LookNow {
   return {
     texts: {
       // A giveaway's names (O-33) say what the result is; the wheel's title there is the prize.
@@ -134,15 +112,36 @@ function wheelNow({ spin, came, run, phase, landed }: Shown): LookNow {
       result: landed ? (spin.choices[spin.landed]?.label ?? "") : "",
       test: spin.test ? "Test" : "",
     },
-    vars: {},
+    vars: { "--turn": turn },
     // Comes in only when it is on its way in, not on a page that reloads mid-spin.
-    classes: [...(came ? ["coming"] : []), ...(phase === "spinning" || phase === "going" ? [phase] : []), ...(landed ? ["landed"] : [])],
+    classes: [
+      ...(came ? ["coming"] : []),
+      ...(phase === "spinning" || phase === "going" ? [phase] : []),
+      ...(landed ? ["landed"] : []),
+      ...(slices.length <= WHEEL_FEW ? ["few"] : []),
+    ],
+    lists: {
+      slice: slices.map(({ texts, vars, tone }, i) => ({
+        key: String(i),
+        texts,
+        vars,
+        classes: landed && i === spin.landed ? [tone, "won"] : [tone],
+        pulse: [],
+      })),
+    },
     newness: null,
     size: null,
     align: "center",
     start: { run, vars: {} },
   };
 }
+
+/** A spin that has landed, for a preview: where it stands for as long as it is there. */
+const landedAt = (spin: WheelOnStream, came: boolean, run: number): Shown => ({
+  ...{ spin, slices: slicesOf(spin), came, run },
+  ...{ phase: "landed", landed: true, turn: round(wheelTurn(spin)) },
+});
+export const wheelStands = ({ spin }: WheelProps): LookNow | null => spin && wheelNow(landedAt(spin, false, 0));
 
 function mountWheel(ctx: WidgetContext, first: WheelProps) {
   let shown: Shown | null = null;
@@ -161,10 +160,9 @@ function mountWheel(ctx: WidgetContext, first: WheelProps) {
   };
 
   const enter = (s: Shown, phase: Shown["phase"]): void => {
-    if (s.phase === phase && s.face.dataset.phase === phase) return;
+    if (s.phase === phase) return;
     s.phase = phase;
     if (phase === "landed") s.landed = true;
-    s.face.dataset.phase = phase;
     ctx.listsChanged();
   };
 
@@ -177,7 +175,6 @@ function mountWheel(ctx: WidgetContext, first: WheelProps) {
     cancelLater = ctx.later(() => {
       cancelLater = null;
       shown = null;
-      ctx.slot("wheel", null);
       ctx.listsChanged();
     }, WHEEL_TIMES.outMs);
   };
@@ -192,7 +189,11 @@ function mountWheel(ctx: WidgetContext, first: WheelProps) {
     const now = ctx.now();
     const at = wheelAt(s.spin, now);
     if (at.phase === "gone") return leave();
-    s.face.style.setProperty("--ss-wheel-turn", `${round(at.turn)}deg`);
+    const turn = round(at.turn);
+    if (turn !== s.turn) {
+      s.turn = turn;
+      ctx.varsChanged({ "--turn": turn });
+    }
     enter(s, at.phase);
     if (at.phase === "spinning") stopFrames ??= ctx.frames(tick);
     else {
@@ -212,7 +213,8 @@ function mountWheel(ctx: WidgetContext, first: WheelProps) {
     );
   };
 
-  const update = ({ spin }: WheelProps): void => {
+  const update = ({ spin, stopped }: WheelProps): void => {
+    if (spin && stopped) return stand(spin);
     // The same spin again (another published state): it carries on where it is.
     if (shown && spin?.id === shown.spin.id) return;
     if (spin === null) return leave();
@@ -220,10 +222,20 @@ function mountWheel(ctx: WidgetContext, first: WheelProps) {
     stopClock();
     shown = null;
     const at = wheelAt(spin, ctx.now());
-    if (at.phase === "gone") return ctx.slot("wheel", null);
-    shown = { spin, face: buildFace(ctx.element.ownerDocument, spin), came: at.phase === "coming", run: ++runs, phase: at.phase, landed: false };
-    ctx.slot("wheel", shown.face);
-    tick();
+    if (at.phase !== "gone") {
+      const { phase } = at;
+      shown = { spin, slices: slicesOf(spin), came: phase === "coming", run: ++runs, phase, landed: phase === "landed", turn: round(at.turn) };
+      tick();
+    }
+    ctx.listsChanged();
+  };
+
+  /** Where it landed, with nothing that ends it. */
+  const stand = (spin: WheelOnStream): void => {
+    stopClock();
+    const same = shown?.spin.id === spin.id ? shown : null;
+    shown = landedAt(spin, same?.came ?? false, same?.run ?? ++runs);
+    ctx.listsChanged();
   };
 
   update(first);

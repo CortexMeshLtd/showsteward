@@ -553,7 +553,7 @@ function SeenChattersFields({ focus }: { focus: string }): ReactElement {
   );
 }
 
-const MOMENT_WHY = "A variation is chosen from the event alone, so it cannot use this check.";
+const MOMENT_WHY = "A version is chosen from the event alone, so it cannot use this check.";
 
 /**
  * A list of checks with its "Add a check" menu: the rule's own, a group's, or an alert

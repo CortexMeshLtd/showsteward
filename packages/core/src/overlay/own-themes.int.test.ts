@@ -39,19 +39,11 @@ async function computer(name: string, smallerPicture: MakeSmallerPicture = () =>
   await settings.open();
   const assets = createAssetStore({ settings, mediaDir: path.join(root, "media"), clock, logger: silentLogger });
   await assets.open();
-  const alerts = { set: "marquee" as string | null, moved: [] as string[] };
   let own: ReturnType<typeof createOwnThemes> | null = null;
   const theme = createOverlayTheme({
     settings,
     logger: silentLogger,
-    alerts: {
-      list: () => ({ set: alerts.set }),
-      useSet: (set) => {
-        alerts.moved.push(set);
-        alerts.set = set;
-        return Promise.resolve({ changed: 3, skipped: [] });
-      },
-    },
+    alertsIn: () => new Map(),
     ownThemes: () => own?.list() ?? [],
   });
   let n = 0;
@@ -75,7 +67,7 @@ async function computer(name: string, smallerPicture: MakeSmallerPicture = () =>
     if (!result.added) throw new Error(result.reason);
     return result.asset;
   };
-  return { root, settings, assets, theme, own, alerts, addFile };
+  return { root, settings, assets, theme, own, addFile };
 }
 
 const withFiles = async (pc: Awaited<ReturnType<typeof computer>>, theme: OwnTheme) => {
@@ -133,10 +125,9 @@ describe("themes of your own", () => {
     const copy = await pc.own.create("Creeper copy", { kind: "own", id: cosy.id });
     expect(copy).toMatchObject({ madeFrom: "Creeper Cosy", look: "cosy", picture: saved.picture, font: saved.font });
 
-    // The theme in use: its alert set, and the overlay draws each part its own way.
+    // The theme in use: the overlay draws each part its own way.
     const used = await pc.theme.use(cosy.id);
     expect(used.settings.theme).toBe(cosy.id);
-    expect(pc.alerts.set).toBe("cosy");
     const look = resolveOverlayTheme(pc.theme.get(), pc.own.list());
     expect(look).toMatchObject({ look: "cosy", own: { picture: saved.picture!.asset, font: { asset: saved.font!.asset, family: "BlockyCraft" } } });
     const state = withTheme(
@@ -361,6 +352,7 @@ describe("themes of your own", () => {
       page: { fits: true, smallerPicture: null },
       looks: [],
       ones: 0,
+      animations: [],
       lookRoomBytes: expect.any(Number) as number,
     });
     const file = path.join(one.root, "midnight-arcade.showsteward.html");
@@ -454,7 +446,7 @@ describe("themes of your own", () => {
     });
     expect(await pc.own.exportCheck(withFont.id)).toMatchObject({
       kind: "file",
-      page: { fits: false, reason: "Its font is 11 MB, and a page holds up to 10 MB. Pick a smaller font in the theme editor to use this." },
+      page: { fits: false, reason: "Its font is 11 MB, and a page holds up to 10 MB. Pick a smaller font in the theme to use this." },
     });
     expect(await pc.own.export(withFont.id, path.join(pc.root, "no.showsteward.html"), { kind: "page" })).toMatchObject({ saved: false });
     expect(await readdir(pc.root)).not.toContain("no.showsteward.html");

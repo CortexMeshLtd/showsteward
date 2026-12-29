@@ -143,7 +143,7 @@ body:not(.on-card) .text {
 };
 
 export const IMAGE: ThemeHtml = {
-  html: html`<div class="all stone"><slot name="picture"></slot><div class="lb one">{label}</div></div>`,
+  html: html`<div class="all stone">{picture}<div class="lb one">{label}</div></div>`,
   css: css`${STONE}
 .all {
   display: flex;
@@ -154,7 +154,7 @@ export const IMAGE: ThemeHtml = {
   padding: 13px 14px 12px;
 }
 
-::slotted(img) {
+.ss-picture {
   display: block;
   min-height: 0;
   max-width: 100%;
@@ -162,7 +162,7 @@ export const IMAGE: ThemeHtml = {
   object-fit: contain;
 }
 
-.framed ::slotted(img) {
+.framed .ss-picture {
   clip-path: var(--chip-too);
 }
 

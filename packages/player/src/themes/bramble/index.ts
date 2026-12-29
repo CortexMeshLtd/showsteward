@@ -4,7 +4,7 @@
  */
 import type { ThemeKinds } from "../theme-html.js";
 import { ALERT } from "./alert.js";
-import { EMOTE_COMBO, END_CREDITS, IMAGE, WHEEL } from "./big.js";
+import { EMOTE_WALL, END_CREDITS, IMAGE, WHEEL } from "./big.js";
 import { CHAT, CHAT_HIGHLIGHT } from "./chat.js";
 import { COUNTER } from "./counter.js";
 import { GOAL } from "./goal.js";
@@ -44,5 +44,5 @@ export const BRAMBLE: ThemeKinds = {
   wheel: WHEEL,
   "name-tag": NAME_TAG,
   replay: REPLAY,
-  "emote-combo": EMOTE_COMBO,
+  "emote-wall": EMOTE_WALL,
 };

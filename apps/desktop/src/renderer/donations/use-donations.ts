@@ -10,8 +10,7 @@ import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge } from "../bridge.js";
 import { musicFailure as failure } from "../music/failure.js";
 import { useMusicLive, type Live } from "../music/live.js";
-import { showingNow } from "../overlays/layouts-format.js";
-import { widgetRoute } from "../overlays/overlays-format.js";
+import { layoutRoute, showingNow } from "../overlays/layouts-format.js";
 import { isRelaySignIn, isStreamlabsSignIn, isTiltifySignIn, moneyWords, refusalWords, type ServiceOf } from "./donations-format.js";
 
 export type DonationsLive = Live<DonationsState>;
@@ -189,7 +188,7 @@ export function useDonationActions(live: DonationsLive): DonationActions {
           const label = campaign.slice(0, 60).trim() || "Goal";
           await bridge.request("overlayWidgets.setProps", { layout, id: widget.id, props: { follows: "charity", service: provider, label }, merge: true });
           toaster.show({ kind: "done", title: "Goal bar added" });
-          location.hash = widgetRoute(widget.id, layout);
+          location.hash = layoutRoute({ layout, widget: widget.id });
         } catch (err) {
           problem("The goal bar could not be added", err);
         }

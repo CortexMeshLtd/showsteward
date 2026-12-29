@@ -1,5 +1,5 @@
 /**
- * What S-12's Export a pack and Import a pack file (and S-25's Import a command pack, W-10's Import a pack file) count
+ * What S-12's Share as a pack and Import a pack file (and S-25's Import a command pack, W-10's Import a pack file) count
  * and say about command pack files (pack-file.tsx). The Core checks and adds; these are the words.
  */
 import type { CommandPackApplyResult, CommandPackCounts, CommandPackExportResult, CommandPackIncoming, PackageImportProgress } from "@showsteward/protocol";

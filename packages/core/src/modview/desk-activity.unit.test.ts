@@ -2,12 +2,13 @@
 import { describe, expect, it } from "vitest";
 import type { ActivityEntry, StreamEvent } from "@showsteward/protocol";
 import { createActivity } from "../activity/index.js";
-import { silentLogger, systemClock } from "../ports/index.js";
+import { silentLogger } from "../ports/index.js";
 import { forMods, GIVEN_LINE, wordsForMods } from "./desk-activity.js";
 
+const NOW = Date.UTC(2026, 11, 26, 19);
 let n = 0;
 const event = (type: string, payload: object = {}): StreamEvent =>
-  ({ id: `e${++n}`, type, version: 1, timestamp: Date.now(), source: "twitch", payload }) as unknown as StreamEvent;
+  ({ id: `e${++n}`, type, version: 1, timestamp: NOW, source: "twitch", payload }) as unknown as StreamEvent;
 const MOD = { login: "pixelwarden", name: "PixelWarden" };
 const PERSON = { id: "42", login: "mossy_owl", name: "mossy_owl" };
 
@@ -16,7 +17,7 @@ describe("Activity for mods", () => {
     const activity = createActivity({
       dataRoot: "unused",
       fs: { readText: () => Promise.resolve(null), writeAtomic: () => Promise.resolve(), rename: () => Promise.resolve() },
-      clock: systemClock,
+      clock: { now: () => new Date(NOW) },
       logger: silentLogger,
       setTimer: () => () => undefined,
     });

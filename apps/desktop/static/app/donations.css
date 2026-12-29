@@ -17,16 +17,13 @@
 }
 
 /* Data from before the connection dropped stays visible but reads as old. */
-.don-page[data-stale="true"] > :not(.content-head, .crumbs) {
+.don-page[data-stale="true"] > :not(.content-head) {
   opacity: 0.6;
 }
 
 .don-page.don-service {
   gap: var(--space-4);
-}
-
-.don-page > .crumbs {
-  margin-bottom: calc(var(--space-2) * -1);
+  --page-gap: var(--space-4);
 }
 
 /* Names, messages and titles that strangers typed, often without a space to break at. */

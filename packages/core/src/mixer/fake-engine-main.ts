@@ -22,6 +22,8 @@ export interface FakeAsk {
   choices?: Partial<MixerChoices>;
   /** false: each engine started from now on ends at once. */
   starts?: boolean;
+  /** The recording that goes on is over and plays, or its playing is over: neither ends by itself here. */
+  sampleOver?: true;
 }
 export interface FakeNow {
   pid: number;
@@ -37,8 +39,6 @@ export interface FakeNow {
   pages: Record<"mix" | "alerts" | "music", number>;
 }
 
-/** Long enough for a person, or a test, to see what the button says meanwhile. */
-const SAMPLE_MS = 2_000;
 const LOOK_MS = 40;
 
 const folder = process.argv[2] ?? null;
@@ -69,6 +69,7 @@ function take(): boolean {
     }
     pc.choices = { ...pc.choices, ...ask.choices };
     starts = ask.starts ?? starts;
+    if (ask.sampleOver) engine?.sampleOver();
   }
   done = asks.length;
   return true;
@@ -113,7 +114,7 @@ if (folder !== null) {
   }, LOOK_MS);
 }
 if (restore === undefined)
-  startFakeEngine({ env: process.env, pc, ...(folder === null ? {} : { sampleMs: SAMPLE_MS }), onExit: end, onListening: (one) => (engine = one) });
+  startFakeEngine({ env: process.env, pc, ...(folder === null ? {} : { sampleMs: null }), onExit: end, onListening: (one) => (engine = one) });
 else {
   const one = startFakeRestore(restore, pc, (exe) => void process.stdout.write(`${exe}\n`), end);
   process.stdin.on("end", () => one.end());

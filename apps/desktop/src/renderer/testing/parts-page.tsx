@@ -10,9 +10,6 @@ import type { ActivityEntry, ChatPanelEntry } from "@showsteward/protocol";
 import { ToastProvider } from "@showsteward/ui";
 import type { ConnectionState, ShowStewardBridge } from "../../bridge/api.js";
 import { BridgeContext } from "../bridge.js";
-import { FontPicker } from "../animations/editor/text/font-picker.js";
-import { assetChoice, builtInChoices, type FontLists, type SystemFonts } from "../animations/editor/text/text-fonts.js";
-import type { FontChoice } from "../animations/editor/text/text-model.js";
 import { ChatStore } from "../chat/chat-store.js";
 import { ChatView } from "../chat/chat-view.js";
 import { MenuButton } from "../commands/commands-ui.js";
@@ -89,6 +86,7 @@ const bridge = {
     extras: () => Promise.resolve([]),
     onExtrasChange: () => () => undefined,
     onSettle: () => () => undefined,
+    setTextSize: () => undefined,
   },
 } as unknown as ShowStewardBridge;
 
@@ -153,32 +151,6 @@ function Row(): ReactElement {
   );
 }
 
-/** The font menu, with the PC's fonts still being read until the test says they are in. */
-const BUILT_IN = builtInChoices();
-const MINE = assetChoice({ id: "mine", name: "BlockyCraft" });
-const PC_FONTS = ["Arial", "Georgia", "Segoe UI"].map((family) => ({ family, weights: [400, 700], italic: true }));
-let fontsIn: () => void = () => undefined;
-function Fonts(): ReactElement {
-  const [system, setSystem] = useState<SystemFonts>({ kind: "loading" });
-  const [value, setValue] = useState<FontChoice>(MINE);
-  fontsIn = () => setSystem({ kind: "ready", families: PC_FONTS });
-  const lists: FontLists = {
-    builtIn: BUILT_IN,
-    system,
-    mine: [MINE],
-    askSystem: () => undefined,
-    add: () => Promise.resolve(null),
-    adding: false,
-    notes: [],
-  };
-  return (
-    <>
-      <span id="font-label">Font</span>
-      <FontPicker labelId="font-label" lists={lists} value={value} onChange={setValue} />
-    </>
-  );
-}
-
 /** S-O36 with something in the previews' places that only says what it was asked to draw. Not in either window. */
 const AskedToDraw = ({ frame, sample, turn, label }: LookPreviewProps): ReactElement => (
   <p role="img" aria-label={label}>{`${frame ? `${frame.look} ${frame.hash.slice(0, 4)}` : "built-in"} ${sample} ${turn}`}</p>
@@ -197,7 +169,6 @@ const PARTS = {
   stream: () => <StreamInfoDialog auth={null} onClose={() => undefined} />,
   tips: () => <Tips onDone={() => calls.push({ method: "tips.done", params: null })} />,
   rows: () => <Row />,
-  fonts: () => <Fonts />,
   studio: () => <StudioApp bridge={bridge} />,
   // Decision record 64: the mod view on the dashboard (D-49 to D-53), with Activity's lines set by `modLines`.
   modview: () => <ModViewParts lines={modLines} />,
@@ -265,7 +236,6 @@ const control = {
   /** Lines as the Core sends them, whatever they are. */
   chatEntries: (entries: ChatPanelEntry[]) => chat.apply({ replace: false, entries }),
   reads: () => reads,
-  fontsIn: () => fontsIn(),
 };
 export type PartsControl = typeof control;
 (window as unknown as { parts: PartsControl }).parts = control;

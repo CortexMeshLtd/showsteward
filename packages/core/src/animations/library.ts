@@ -15,10 +15,13 @@
  * (`source`), which must carry the built-in's id; the copy is then an ordinary document of the
  * streamer's own.
  *
- * "Used by" comes from the rule store: every rule that has an animation action naming the id.
+ * Each is in one folder, kept in its file: Base, or a theme (decision 92).
+ *
+ * "Used by" comes from the rule store: every rule that plays it now, an alert as the theme on stream has it (`plays`),
+ * then the alerts another theme has picked it for.
  * Alerts are named as the Alerts screen names them ("Follow alert"), commands as "!hype". Then each
  * profile not in use that plays it (`addProfileUses`, from ../profiles), by its name: such an
- * animation can't be deleted (animation-sets refuses), as the media library keeps its files.
+ * animation can't be deleted (theme-alerts refuses), as the media library keeps its files.
  *
  * Asset files (pictures, video, sound) live in the media library (roadmap 7.2); a document names
  * them by id and is stored as it is. `assetUses` tells the media library which files the streamer's
@@ -26,22 +29,29 @@
  */
 import path from "node:path";
 import {
-  ALERT_SETS,
   ANIMATION_LIBRARY_LIMITS,
   ANIMATION_MAX_BYTES,
-  allLayers,
-  animationTextVariables,
+  animationFilesAndFonts,
+  animationFolderSchema,
+  animationKindOf,
+  animationSounds,
+  animationVideos,
+  animationWords,
+  BASE_FOLDER,
+  isBuiltInOverlayTheme,
   BUILT_IN_ANIMATIONS,
+  BUILT_IN_SOUNDS,
   builtInAnimation,
-  builtInFont,
   builtInSound,
+  layerDocumentOf,
   parseAnimationDocument,
+  themeSlotOf,
   type ActionNode,
   type AnimationDocument,
   type AnimationEntry,
+  type AnimationFolder,
   type AnimationsList,
   type AnimationLibraryUse,
-  type FontFaceRef,
 } from "@showsteward/protocol";
 import type { AssetUseOf } from "../assets/index.js";
 import type { RuleStore } from "../engine/index.js";
@@ -74,6 +84,12 @@ export interface AnimationLibraryDeps {
   dir: string;
   fs: SettingsFileSystem;
   rules: Pick<RuleStore, "list">;
+  /** Decision 92: what a step naming no animation plays now for this rule. Default: nothing. */
+  plays?: (rule: string, params: Record<string, unknown>) => string | null;
+  /** The alerts themes other than the one on stream have picked an animation for: "Raid in Cosy". */
+  picks?: () => readonly { readonly animation: string; readonly name: string }[];
+  /** Whether the profile in use has this theme. An animation in the folder of one it hasn't is shown in Base. Default: the built-in ones. */
+  isTheme?: (id: string) => boolean;
   clock: Clock;
   logger: Logger;
   /** When a file that could not be read is tried again. Default: setTimeout, unref'd. */
@@ -94,25 +110,31 @@ export interface AnimationLibrary {
    * the version the document was made from: refused ("changed") when the animation has changed since,
    * so an editor and an AI assistant never save over each other.
    */
-  save(document: unknown, madeFrom?: number): Promise<AnimationEntry>;
+  save(document: unknown, madeFrom?: number, folder?: AnimationFolder): Promise<AnimationEntry>;
   /** Copies an animation into Mine under a new id and name. A built-in needs its document as `source`. */
-  duplicate(id: string, source?: unknown): Promise<AnimationEntry>;
+  duplicate(id: string, source?: unknown, folder?: AnimationFolder): Promise<AnimationEntry>;
+  /** To another folder. It isn't a change of the animation: whoever has it open can go on. */
+  move(id: string, folder: AnimationFolder): Promise<AnimationEntry>;
+  /** The streamer's own in this folder, by id. */
+  inFolder(folder: AnimationFolder): string[];
   /** S-A01 "Rename": a new name for one of the streamer's own. */
   rename(id: string, name: string): Promise<AnimationEntry>;
   /**
    * Adds new documents of the streamer's own in one go (a set's animations, S-A15 and "Copy to
    * Mine"): all or none. Refused when an id is taken or there is not room for all of them.
    */
-  addAll(drafts: readonly { document: unknown; basedOn: string | null }[]): Promise<AnimationEntry[]>;
+  addAll(drafts: readonly { document: unknown; basedOn: string | null; folder?: AnimationFolder }[]): Promise<AnimationEntry[]>;
   /** Whether an id is taken, by a built-in, one of the streamer's own, or a file that can't be read yet. */
   has(id: string): boolean;
   /** Whether this one's file is there but can't be read yet, or is from a newer ShowSteward. */
   isHeld(id: string): boolean;
+  /** One that is still kept as it was made of layers, up to 0.1.0-beta.7: those layers. Null for any other. */
+  layersOf(id: string): unknown;
   /** Whether the folder has been read, so that an animation missing from it is really missing. */
   isRead(): boolean;
   /** What Diagnostics says about files that could not be read. */
   problems(): string[];
-  /** Removes the file only; animations.remove (../animation-sets) first moves everything that plays it. */
+  /** Removes the file only; animations.remove (../theme-alerts) first moves everything that plays it. */
   remove(id: string): Promise<void>;
   /** S-A03 "Used in": every asset a document of the streamer's own names, once per document (a usage source for the media library). */
   assetUses(): AssetUseOf[];
@@ -129,17 +151,19 @@ export interface AnimationLibrary {
   stop(): Promise<void>;
 }
 
-/** The font files a text layer is written in (S-A03's Fonts tab "Used in"): its own file, or a built-in font's. */
-function fontAssets(face: FontFaceRef, italic: boolean): string[] {
-  if (face.kind === "asset") return [face.asset];
-  if (face.kind !== "built-in") return [];
-  const font = builtInFont(face.id);
-  const file = italic ? (font?.italicAsset ?? font?.asset) : font?.asset;
-  return file ? [file] : [];
+/** What the library calls an animation's sound: ShowSteward's own by its name; null for one with nothing to hear. */
+export function soundOf(doc: AnimationDocument): string | null {
+  const [sound] = animationSounds(doc);
+  if (sound) return BUILT_IN_SOUNDS.find((s) => s.asset === sound.asset)?.name ?? "Your own sound";
+  return animationVideos(doc).some((video) => video.volume > 0) ? "In the video" : null;
 }
 
 const FILE_FORMAT = "showsteward-library-animation";
-const FILE_VERSION = 1;
+/**
+ * What is written. 1 held an animation made of layers, up to 0.1.0-beta.7, and is still read. A version that doesn't know the
+ * number leaves the file as it is; with the old number it took one of HTML for damaged and put it aside.
+ */
+const FILE_VERSION = 2;
 const EXT = ".json";
 const UNREADABLE = ".unreadable";
 
@@ -148,6 +172,9 @@ interface Stored {
   createdAt: number;
   updatedAt: number;
   basedOn: string | null;
+  folder: AnimationFolder;
+  /** As it was made of layers, while its file still is: what an import from V1 noted of it (settings-import). */
+  layers?: unknown;
 }
 
 const MESSAGE_START = /^This animation cannot be used\. /;
@@ -177,23 +204,25 @@ function invalid(raw: unknown): AnimationDocument {
 }
 
 /** Every animation id a rule's actions play. */
-function animationsIn(node: ActionNode, out: Set<string>): Set<string> {
+function animationsIn(node: ActionNode, plays: (params: Record<string, unknown>) => string | null, out = new Set<string>()): Set<string> {
   switch (node.type) {
-    case "action":
-      if (node.action === ANIMATION_ACTION_NAME && typeof node.params.animation === "string") out.add(node.params.animation);
+    case "action": {
+      const id = node.action === ANIMATION_ACTION_NAME ? plays(node.params) : null;
+      if (id !== null) out.add(id);
       break;
+    }
     case "sequence":
-      node.steps.forEach((step) => animationsIn(step, out));
+      node.steps.forEach((step) => animationsIn(step, plays, out));
       break;
     case "parallel":
-      node.branches.forEach((branch) => animationsIn(branch, out));
+      node.branches.forEach((branch) => animationsIn(branch, plays, out));
       break;
     case "random":
-      node.choices.forEach((choice) => animationsIn(choice.action, out));
+      node.choices.forEach((choice) => animationsIn(choice.action, plays, out));
       break;
     case "first":
-      node.cases.forEach((c) => animationsIn(c.action, out));
-      if (node.otherwise) animationsIn(node.otherwise, out);
+      node.cases.forEach((c) => animationsIn(c.action, plays, out));
+      if (node.otherwise) animationsIn(node.otherwise, plays, out);
       break;
     default:
       break;
@@ -224,6 +253,8 @@ export function createAnimationLibrary(deps: AnimationLibraryDeps): AnimationLib
   const schedule = deps.schedule ?? systemSchedule;
   /** Files left where they are: "locked" is tried again, "newer" is from a newer ShowSteward. */
   const held = new Map<string, "locked" | "newer">();
+  /** How many files this run could make nothing of, and put aside. */
+  let aside = 0;
   let folderRead = false;
   let failures = 0;
   let cancelRetry: (() => void) | null = null;
@@ -316,6 +347,7 @@ export function createAnimationLibrary(deps: AnimationLibraryDeps): AnimationLib
     log.warn("An animation file is damaged; it is kept aside", { file: name });
     try {
       await fs.rename(file, `${file}${UNREADABLE}`);
+      aside++;
     } catch (err) {
       log.error("A damaged animation file could not be moved aside, so it is left as it is", { file: name, error: err });
       held.set(id, "locked");
@@ -344,7 +376,7 @@ export function createAnimationLibrary(deps: AnimationLibraryDeps): AnimationLib
 
   async function write(stored: Stored): Promise<void> {
     await mustBeFree(stored.document.id);
-    const text = `${JSON.stringify({ format: FILE_FORMAT, version: FILE_VERSION, createdAt: stored.createdAt, updatedAt: stored.updatedAt, basedOn: stored.basedOn, document: stored.document }, null, 2)}\n`;
+    const text = `${JSON.stringify({ format: FILE_FORMAT, version: FILE_VERSION, createdAt: stored.createdAt, updatedAt: stored.updatedAt, basedOn: stored.basedOn, folder: stored.folder, document: stored.document }, null, 2)}\n`;
     try {
       await fs.ensureDir(dir);
       await fs.writeAtomic(fileOf(stored.document.id), text);
@@ -358,12 +390,20 @@ export function createAnimationLibrary(deps: AnimationLibraryDeps): AnimationLib
     try {
       const raw = JSON.parse(text) as Record<string, unknown>;
       if (raw.format === FILE_FORMAT && typeof raw.version === "number" && raw.version > FILE_VERSION) return "newer";
-      if (raw.format !== FILE_FORMAT || raw.version !== FILE_VERSION) return null;
+      if (raw.format !== FILE_FORMAT || (raw.version !== FILE_VERSION && raw.version !== 1)) return null;
       const parsed = parseAnimationDocument(raw.document);
       if (!parsed.ok) return null;
+      const layers = layerDocumentOf(raw.document);
       const time = (v: unknown): number => (Number.isInteger(v) && (v as number) >= 0 ? (v as number) : 0);
       const basedOn = typeof raw.basedOn === "string" && raw.basedOn ? raw.basedOn : null;
-      return { document: { ...parsed.value, group: "mine" }, createdAt: time(raw.createdAt), updatedAt: time(raw.updatedAt), basedOn };
+      return {
+        document: { ...parsed.value, group: "mine" },
+        createdAt: time(raw.createdAt),
+        updatedAt: time(raw.updatedAt),
+        basedOn,
+        folder: animationFolderSchema.safeParse(raw.folder).data ?? BASE_FOLDER,
+        ...(layers === null ? {} : { layers: { ...layers, group: "mine" } }),
+      };
     } catch {
       return null;
     }
@@ -392,17 +432,20 @@ export function createAnimationLibrary(deps: AnimationLibraryDeps): AnimationLib
       uses.set(id, list);
     };
     for (const rule of deps.rules.list()) {
-      for (const id of animationsIn(rule.actions, new Set())) add(id, { kind: rule.kind, name: rule.name.slice(0, 120) });
+      const plays = (params: Record<string, unknown>): string | null =>
+        typeof params.animation !== "string" ? null : themeSlotOf(params.animation) === null ? params.animation : (deps.plays?.(rule.id, params) ?? null);
+      for (const id of animationsIn(rule.actions, plays)) add(id, { kind: rule.kind, name: rule.name.slice(0, 120) });
     }
+    for (const { animation, name } of deps.picks?.() ?? []) add(animation, { kind: "alert", name: name.slice(0, 120) });
     for (const use of profileUses()) add(use.animation, { kind: "profile", name: use.name.slice(0, 120) });
     return uses;
   }
 
+  const folderNow = (folder: AnimationFolder): AnimationFolder =>
+    folder === BASE_FOLDER || isBuiltInOverlayTheme(folder) || deps.isTheme?.(folder) ? folder : BASE_FOLDER;
+
   function entryOf(stored: Stored, uses: Map<string, AnimationLibraryUse[]>): AnimationEntry {
     const doc = stored.document;
-    const layers = allLayers(doc);
-    const variables = [...new Set(layers.flatMap((l) => (l.type === "text" ? animationTextVariables(l.text) : [])))].slice(0, 64);
-    const sound = layers.find((l) => l.type === "sound");
     return {
       id: doc.id,
       name: doc.name,
@@ -411,9 +454,11 @@ export function createAnimationLibrary(deps: AnimationLibraryDeps): AnimationLib
       forAlert: null,
       durationMs: doc.durationMs,
       footprint: doc.footprint ?? "part",
-      variables,
-      sound: sound ? sound.name.slice(0, 80) : null,
+      variables: animationWords(doc).variables.slice(0, 64),
+      sound: soundOf(doc),
       builtIn: false,
+      folder: folderNow(stored.folder),
+      kind: animationKindOf(doc),
       usedBy: uses.get(doc.id) ?? [],
       basedOn: stored.basedOn,
       madeBy: sharedBy(stored),
@@ -475,6 +520,8 @@ export function createAnimationLibrary(deps: AnimationLibraryDeps): AnimationLib
         variables: [...a.variables],
         sound: a.sound ? (builtInSound(a.sound)?.name ?? null) : null,
         builtIn: true,
+        folder: a.set ?? BASE_FOLDER,
+        kind: "html",
         usedBy: uses.get(a.id) ?? [],
         basedOn: null,
         madeBy: null,
@@ -484,7 +531,6 @@ export function createAnimationLibrary(deps: AnimationLibraryDeps): AnimationLib
       const own = [...mine.values()].sort((a, b) => b.updatedAt - a.updatedAt).map((s) => entryOf(s, uses));
       return {
         animations: [...builtIns, ...own],
-        sets: ALERT_SETS.map((s) => ({ id: s.id, name: s.name, available: BUILT_IN_ANIMATIONS.some((a) => a.set === s.id) })),
         limits: { maxMine: ANIMATION_LIBRARY_LIMITS.maxMine },
       };
     },
@@ -498,7 +544,7 @@ export function createAnimationLibrary(deps: AnimationLibraryDeps): AnimationLib
       return stored ? { document: stored.document, updatedAt: stored.updatedAt } : null;
     },
 
-    async save(raw, madeFrom) {
+    async save(raw, madeFrom, folder = BASE_FOLDER) {
       const doc = invalid(raw);
       if (builtInAnimation(doc.id))
         throw new AnimationLibraryError("built-in", "That is a built-in animation, which cannot be changed. Duplicate it to make a copy of your own.");
@@ -510,7 +556,8 @@ export function createAnimationLibrary(deps: AnimationLibraryDeps): AnimationLib
           throw new AnimationLibraryError("changed", "This animation was changed somewhere else since it was opened, so it was not saved over.");
         if (!before) roomForOneMore();
         const at = stamp(before);
-        const stored: Stored = { document: { ...doc, group: "mine" }, createdAt: before?.createdAt ?? at, updatedAt: at, basedOn: before?.basedOn ?? null };
+        const kept = { createdAt: before?.createdAt ?? at, basedOn: before?.basedOn ?? null, folder: before?.folder ?? folder };
+        const stored: Stored = { document: { ...doc, group: "mine" }, updatedAt: at, ...kept };
         await write(stored);
         mine.set(doc.id, stored);
         notify();
@@ -518,7 +565,7 @@ export function createAnimationLibrary(deps: AnimationLibraryDeps): AnimationLib
       });
     },
 
-    async duplicate(id, source) {
+    async duplicate(id, source, folder) {
       const fromBuiltIn = builtInAnimation(id) !== undefined;
       if (fromBuiltIn && source === undefined) throw new AnimationLibraryError("invalid", "A built-in animation can only be copied with its document.");
       const given = fromBuiltIn ? invalid(source) : null;
@@ -535,6 +582,7 @@ export function createAnimationLibrary(deps: AnimationLibraryDeps): AnimationLib
           createdAt: at,
           updatedAt: at,
           basedOn: id,
+          folder: folder ?? (fromBuiltIn ? (builtInAnimation(id)?.set ?? BASE_FOLDER) : own(id).folder),
         };
         await write(stored);
         mine.set(newId, stored);
@@ -542,6 +590,18 @@ export function createAnimationLibrary(deps: AnimationLibraryDeps): AnimationLib
         return entryOf(stored, usage());
       });
     },
+
+    async move(id, folder) {
+      return serial(async () => {
+        const stored: Stored = { ...own(id), folder };
+        await write(stored);
+        mine.set(id, stored);
+        notify();
+        return entryOf(stored, usage());
+      });
+    },
+
+    inFolder: (folder) => [...mine.values()].filter((s) => s.folder === folder).map((s) => s.document.id),
 
     async rename(id, name) {
       const clean = name.replace(/\s+/g, " ").trim().slice(0, 80);
@@ -557,7 +617,7 @@ export function createAnimationLibrary(deps: AnimationLibraryDeps): AnimationLib
     },
 
     async addAll(drafts) {
-      const docs = drafts.map((d) => ({ document: invalid(d.document), basedOn: d.basedOn }));
+      const docs = drafts.map((d) => ({ document: invalid(d.document), basedOn: d.basedOn, folder: d.folder ?? BASE_FOLDER }));
       return serial(async () => {
         const ids = new Set<string>();
         for (const { document } of docs) {
@@ -572,7 +632,7 @@ export function createAnimationLibrary(deps: AnimationLibraryDeps): AnimationLib
           );
         }
         const at = now();
-        const stored: Stored[] = docs.map(({ document, basedOn }) => ({ document: { ...document, group: "mine" }, createdAt: at, updatedAt: at, basedOn }));
+        const stored: Stored[] = docs.map(({ document, ...kept }) => ({ document: { ...document, group: "mine" }, createdAt: at, updatedAt: at, ...kept }));
         const written: Stored[] = [];
         try {
           for (const s of stored) {
@@ -596,6 +656,7 @@ export function createAnimationLibrary(deps: AnimationLibraryDeps): AnimationLib
     },
 
     isHeld: (id) => held.has(id),
+    layersOf: (id) => mine.get(id)?.layers ?? null,
     isRead: () => folderRead,
 
     problems() {
@@ -605,6 +666,10 @@ export function createAnimationLibrary(deps: AnimationLibraryDeps): AnimationLib
       const notes: string[] = [];
       if (count("locked") > 0) notes.push(`${some(count("locked"))} could not be read, so the file is left as it is and can't play; ShowSteward keeps trying`);
       if (count("newer") > 0) notes.push(`${some(count("newer"))} came from a newer ShowSteward and can't be used until you update`);
+      if (aside > 0)
+        notes.push(
+          `ShowSteward could make nothing of ${some(aside)}, so ${aside === 1 ? "it isn't" : "they aren't"} in the list. ${aside === 1 ? "The file is" : "The files are"} kept in the animations folder, and in your backups`,
+        );
       return notes;
     },
 
@@ -625,10 +690,7 @@ export function createAnimationLibrary(deps: AnimationLibraryDeps): AnimationLib
     assetUses() {
       const uses: AssetUseOf[] = [];
       for (const { document } of mine.values()) {
-        const assets = new Set(
-          allLayers(document).flatMap((l) => ("asset" in l ? [l.asset] : l.type === "text" ? fontAssets(l.font.face, l.font.italic) : [])),
-        );
-        for (const asset of assets) uses.push({ asset, where: "animation", id: document.id, name: document.name });
+        for (const asset of animationFilesAndFonts(document)) uses.push({ asset, where: "animation", id: document.id, name: document.name });
       }
       return uses;
     },

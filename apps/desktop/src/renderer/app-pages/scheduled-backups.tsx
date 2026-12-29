@@ -1,5 +1,6 @@
 /**
- * S-02's Scheduled backups (decision 67), drawn in full in S-60, with S-61's password dialogs.
+ * Scheduled backups (decision 67), drawn in full in S-60, with S-61's password dialogs: rows of the Backups card on
+ * Backups and moving (transfer-view.tsx), under the automatic ones.
  *
  * One whole file, made on a schedule, written only to a folder the streamer picks. Off in a new copy: nothing is written
  * outside ShowSteward's own folder until a folder is chosen and the switch is on. The folder comes only from the window
@@ -29,24 +30,25 @@ import {
   SCHEDULED_BACKUPS_HASH,
   WHEN_CHOICES,
   whenLine,
+  wholeCopyTitle,
 } from "./scheduled-backups-format.js";
 import { WHOLE_RESTORE_HASH } from "./whole-restore.js";
 
 const SAVES_EVERYTHING =
-  "Everything except your sign-ins: settings, viewers and your notes, quotes, points, recaps, your own animations, pictures, sounds and fonts, and your playlists and labels. Enough to set ShowSteward up again on a new PC. The backup goes only where you put it, and we have no access to it.";
+  "For a lost or broken PC. Everything except your sign-ins: settings, viewers and your notes, quotes, points, recaps, your own animations, pictures, sounds and fonts, and your playlists and labels. Enough to set ShowSteward up again on a new PC. The backup goes only where you put it, and we have no access to it.";
 const SAVES_EVERYTHING_OFF =
-  "Everything except your sign-ins, so you can set ShowSteward up again on a new PC. Choose a folder on another drive, a USB drive, or your OneDrive, Dropbox or Google Drive folder. The backup goes only where you put it, and we have no access to it.";
+  "For a lost or broken PC. Everything except your sign-ins, so you can set ShowSteward up again on a new one. Choose a folder on another drive, a USB drive, or your OneDrive, Dropbox or Google Drive folder. The backup goes only where you put it, and we have no access to it.";
 const PASSWORD_STORED = "It is stored locally on your computer so backups can be made while you're away, and we have no access to it.";
 
 type PasswordDialog = "lock" | "change" | null;
 
-export function ScheduledBackupsSection({ connection, headingId }: { connection: ConnectionState | null; headingId: string }): ReactElement {
+export function ScheduledBackupRows({ connection }: { connection: ConnectionState | null }): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
   const ids = useId();
   const [confirm, confirmDialog] = useConfirm();
   const offline = connection !== "connected";
-  const section = useRef<HTMLElement>(null);
+  const section = useRef<HTMLDivElement>(null);
   const keepInput = useRef<HTMLInputElement>(null);
 
   // The topic, and each answer to a change as it arrives: whichever is newest is drawn.
@@ -68,7 +70,7 @@ export function ScheduledBackupsSection({ connection, headingId }: { connection:
     return () => clearInterval(timer);
   }, []);
 
-  // Home's Needs attention opens General here: once the section is drawn, and on each later visit.
+  // Home's Needs attention opens the page here: once the rows are drawn, and on each later visit.
   const drawn = state !== null;
   useEffect(() => {
     const look = (): void => {
@@ -115,7 +117,7 @@ export function ScheduledBackupsSection({ connection, headingId }: { connection:
     setBusy("on");
     const saved = await setSchedule({ on });
     setBusy(null);
-    if (saved) toaster.show({ kind: "done", title: on ? "Scheduled backups are on" : "Scheduled backups are off" });
+    if (saved) toaster.show({ kind: "done", title: on ? "Whole copies to a folder are on" : "Whole copies to a folder are off" });
   };
 
   const backUpNow = async (): Promise<void> => {
@@ -191,18 +193,11 @@ export function ScheduledBackupsSection({ connection, headingId }: { connection:
     }
   };
 
-  const heading = (
-    <h2 id={headingId} className="grow">
-      Scheduled backups
-    </h2>
-  );
-
   if (!state)
     return (
-      <section className="sec sb-section" aria-labelledby={headingId} ref={section} data-testid="scheduled-backups">
-        <div className="sec-head">{heading}</div>
-        <p className="card small muted">{offline ? "Waiting for ShowSteward's background service." : "Looking…"}</p>
-      </section>
+      <div className="sb-section" ref={section} data-testid="scheduled-backups">
+        <p className="small muted">{offline ? "Waiting for ShowSteward's background service." : "Looking…"}</p>
+      </div>
     );
 
   const s = state.schedule;
@@ -220,225 +215,222 @@ export function ScheduledBackupsSection({ connection, headingId }: { connection:
   const noPassword = s.locked && !s.passwordStored;
 
   return (
-    <section className="sec sb-section" aria-labelledby={headingId} ref={section} data-testid="scheduled-backups">
-      <div className="sec-head">{heading}</div>
-      <div className="card setting-list">
-        <SettingRow
-          toggles
-          title="Save a whole backup to a folder"
-          text={hasFolder ? SAVES_EVERYTHING : SAVES_EVERYTHING_OFF}
-          data-testid="sb-switch-row"
-          control={(names) => <Switch {...names} on={s.on} disabled={offline || busy !== null} onChange={(on) => void switchOn(on)} />}
-        />
+    <div className="sb-section" ref={section} data-testid="scheduled-backups">
+      <SettingRow
+        toggles
+        title={wholeCopyTitle(s)}
+        text={hasFolder ? SAVES_EVERYTHING : SAVES_EVERYTHING_OFF}
+        data-testid="sb-switch-row"
+        control={(names) => <Switch {...names} on={s.on} disabled={offline || busy !== null} onChange={(on) => void switchOn(on)} />}
+      />
 
-        {!hasFolder ? (
-          <div className="sb-choose">
-            <Button
-              label="Choose a folder…"
-              icon="folder"
-              variant="primary"
-              size="sm"
-              busy={busy === "folder"}
-              disabled={offline}
-              onClick={() => void chooseFolder()}
-            />
-            <span className="small muted">
-              It opens at Documents, offering a folder called ShowSteward backups. Nothing is written outside ShowSteward's own folder until you choose one.
-            </span>
+      {!hasFolder ? (
+        <div className="sb-choose">
+          <Button
+            label="Choose a folder…"
+            icon="folder"
+            variant="primary"
+            size="sm"
+            busy={busy === "folder"}
+            disabled={offline}
+            onClick={() => void chooseFolder()}
+          />
+          <span className="small muted">
+            It opens at Documents, offering a folder called ShowSteward backups. Nothing is written outside ShowSteward's own folder until you choose one.
+          </span>
+        </div>
+      ) : (
+        <>
+          {problem && (
+            <div className="sb-problem" role="status" data-testid="sb-problem">
+              <Banner
+                tone={problem.tone}
+                title={problem.title}
+                text={problem.text}
+                asWritten
+                actions={
+                  <>
+                    <Button label="Try again" size="sm" busy={busy === "now"} disabled={offline || state.running !== null} onClick={() => void backUpNow()} />
+                    {problem.other === "choose-folder" && (
+                      <Button label="Choose another folder…" variant="ghost" size="sm" disabled={offline} onClick={() => void chooseFolder()} />
+                    )}
+                    {problem.other === "keep-fewer" && <Button label="Keep fewer" variant="ghost" size="sm" onClick={() => keepInput.current?.focus()} />}
+                    {problem.other === "set-password" && (
+                      <Button label="Set the password" variant="ghost" size="sm" disabled={offline} onClick={() => setDialog("lock")} />
+                    )}
+                  </>
+                }
+              />
+            </div>
+          )}
+
+          <div className="setting" data-testid="sb-folder">
+            <div className="grow">
+              <b id={`${ids}-folder`}>Folder</b>
+              {/* A long path is cut at its start, so the folder's own name stays (lesson 59). */}
+              <span className="sb-path" title={s.folder!}>
+                <bdi dir="ltr">{s.folder}</bdi>
+              </span>
+              {note && <span data-testid="sb-folder-note">{note}</span>}
+            </div>
+            <Button label="Open folder" icon="folder" variant="ghost" size="sm" disabled={offline} onClick={openFolder} />
+            <Button label="Change…" size="sm" busy={busy === "folder"} disabled={offline} onClick={() => void chooseFolder()} />
           </div>
-        ) : (
-          <>
-            {problem && (
-              <div className="sb-problem" role="status" data-testid="sb-problem">
-                <Banner
-                  tone={problem.tone}
-                  title={problem.title}
-                  text={problem.text}
-                  asWritten
-                  actions={
+
+          <div className="setting sb-when" data-testid="sb-when">
+            <div className="grow">
+              <b>When</b>
+              <span>{whenLine(s)}</span>
+              {s.when !== "after-stream" && (
+                <div className="sb-when-more">
+                  {s.when === "weekly" && (
                     <>
-                      <Button label="Try again" size="sm" busy={busy === "now"} disabled={offline || state.running !== null} onClick={() => void backUpNow()} />
-                      {problem.other === "choose-folder" && (
-                        <Button label="Choose another folder…" variant="ghost" size="sm" disabled={offline} onClick={() => void chooseFolder()} />
-                      )}
-                      {problem.other === "keep-fewer" && <Button label="Keep fewer" variant="ghost" size="sm" onClick={() => keepInput.current?.focus()} />}
-                      {problem.other === "set-password" && (
-                        <Button label="Set the password" variant="ghost" size="sm" disabled={offline} onClick={() => setDialog("lock")} />
-                      )}
+                      <label className="small muted" htmlFor={`${ids}-day`}>
+                        on
+                      </label>
+                      <select
+                        id={`${ids}-day`}
+                        className="select sb-day"
+                        aria-label="Day"
+                        value={s.day}
+                        disabled={offline}
+                        onChange={(e) => void setSchedule({ day: e.target.value as BackupDay })}
+                      >
+                        {BACKUP_DAYS.map((day) => (
+                          <option key={day} value={day}>
+                            {DAY_WORDS[day]}
+                          </option>
+                        ))}
+                      </select>
                     </>
-                  }
-                />
-              </div>
-            )}
-
-            <div className="setting" data-testid="sb-folder">
-              <div className="grow">
-                <b id={`${ids}-folder`}>Folder</b>
-                {/* A long path is cut at its start, so the folder's own name stays (lesson 59). */}
-                <span className="sb-path" title={s.folder!}>
-                  <bdi dir="ltr">{s.folder}</bdi>
-                </span>
-                {note && <span data-testid="sb-folder-note">{note}</span>}
-              </div>
-              <Button label="Open folder" icon="folder" variant="ghost" size="sm" disabled={offline} onClick={openFolder} />
-              <Button label="Change…" size="sm" busy={busy === "folder"} disabled={offline} onClick={() => void chooseFolder()} />
-            </div>
-
-            <div className="setting sb-when" data-testid="sb-when">
-              <div className="grow">
-                <b>When</b>
-                <span>{whenLine(s)}</span>
-                {s.when !== "after-stream" && (
-                  <div className="sb-when-more">
-                    {s.when === "weekly" && (
-                      <>
-                        <label className="small muted" htmlFor={`${ids}-day`}>
-                          on
-                        </label>
-                        <select
-                          id={`${ids}-day`}
-                          className="select sb-day"
-                          aria-label="Day"
-                          value={s.day}
-                          disabled={offline}
-                          onChange={(e) => void setSchedule({ day: e.target.value as BackupDay })}
-                        >
-                          {BACKUP_DAYS.map((day) => (
-                            <option key={day} value={day}>
-                              {DAY_WORDS[day]}
-                            </option>
-                          ))}
-                        </select>
-                      </>
-                    )}
-                    <label className="small muted" htmlFor={`${ids}-time`}>
-                      at
-                    </label>
-                    <input
-                      id={`${ids}-time`}
-                      className="input num mono sb-time"
-                      aria-label="Time"
-                      aria-invalid={timeError ? "true" : undefined}
-                      aria-describedby={timeError ? `${ids}-time-error` : undefined}
-                      value={timeText ?? s.time}
-                      disabled={offline}
-                      onChange={(e) => setTimeText(e.target.value)}
-                      onBlur={() => void commitTime()}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") void commitTime();
-                        if (e.key === "Escape") setTimeText(null);
-                      }}
-                    />
-                    {timeError && (
-                      <span className="small sb-error" id={`${ids}-time-error`}>
-                        {timeError}
-                      </span>
-                    )}
-                  </div>
-                )}
-              </div>
-              <Segmented
-                label="When"
-                options={WHEN_CHOICES.map((c) => ({ label: c.label, disabled: offline }))}
-                value={whenIndex}
-                onChange={(i) => void setSchedule({ when: WHEN_CHOICES[i]?.key ?? "after-stream" })}
-              />
-            </div>
-
-            <div className="setting" data-testid="sb-keep">
-              <div className="grow">
-                <b id={`${ids}-keep`}>How many to keep</b>
-                <span id={`${ids}-keep-line`}>{keepError ?? keepLine(parseKeep(keepText ?? "") ?? s.keep, state.estimateBytes)}</span>
-              </div>
-              <input
-                ref={keepInput}
-                className="input num sb-keep"
-                inputMode="numeric"
-                aria-labelledby={`${ids}-keep`}
-                aria-describedby={`${ids}-keep-line`}
-                aria-invalid={keepError ? "true" : undefined}
-                value={keepText ?? String(s.keep)}
-                disabled={offline}
-                onChange={(e) => setKeepText(e.target.value)}
-                onBlur={() => void commitKeep()}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void commitKeep();
-                  if (e.key === "Escape") setKeepText(null);
-                }}
-              />
-            </div>
-
-            <SettingRow
-              title="Lock with a password"
-              data-testid="sb-lock"
-              text={
-                noPassword
-                  ? "The password isn't stored on this computer any more, so locked backups can't be made. Set it again, or switch the lock off."
-                  : `Only your password opens these backups. ${PASSWORD_STORED}`
-              }
-              control={(names) => (
-                <>
-                  {s.locked && (
-                    <Button
-                      label={noPassword ? "Set the password" : "Change password"}
-                      variant="ghost"
-                      size="sm"
-                      disabled={offline}
-                      onClick={() => setDialog(noPassword ? "lock" : "change")}
-                    />
                   )}
-                  <Switch {...names} on={s.locked} disabled={offline || busy === "password"} onChange={(on) => void lockSwitch(on)} />
-                </>
+                  <label className="small muted" htmlFor={`${ids}-time`}>
+                    at
+                  </label>
+                  <input
+                    id={`${ids}-time`}
+                    className="input num mono sb-time"
+                    aria-label="Time"
+                    aria-invalid={timeError ? "true" : undefined}
+                    aria-describedby={timeError ? `${ids}-time-error` : undefined}
+                    value={timeText ?? s.time}
+                    disabled={offline}
+                    onChange={(e) => setTimeText(e.target.value)}
+                    onBlur={() => void commitTime()}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void commitTime();
+                      if (e.key === "Escape") setTimeText(null);
+                    }}
+                  />
+                  {timeError && (
+                    <span className="small sb-error" id={`${ids}-time-error`}>
+                      {timeError}
+                    </span>
+                  )}
+                </div>
               )}
+            </div>
+            <Segmented
+              label="When"
+              options={WHEN_CHOICES.map((c) => ({ label: c.label, disabled: offline }))}
+              value={whenIndex}
+              onChange={(i) => void setSchedule({ when: WHEN_CHOICES[i]?.key ?? "after-stream" })}
             />
+          </div>
 
-            <div className="setting" data-testid="sb-last">
-              <div className="grow">
-                <b>Last backup</b>
-                <span>{lastLine(state, now)}</span>
+          <div className="setting" data-testid="sb-keep">
+            <div className="grow">
+              <b id={`${ids}-keep`}>How many to keep</b>
+              <span id={`${ids}-keep-line`}>{keepError ?? keepLine(parseKeep(keepText ?? "") ?? s.keep, state.estimateBytes)}</span>
+            </div>
+            <input
+              ref={keepInput}
+              className="input num sb-keep"
+              inputMode="numeric"
+              aria-labelledby={`${ids}-keep`}
+              aria-describedby={`${ids}-keep-line`}
+              aria-invalid={keepError ? "true" : undefined}
+              value={keepText ?? String(s.keep)}
+              disabled={offline}
+              onChange={(e) => setKeepText(e.target.value)}
+              onBlur={() => void commitKeep()}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void commitKeep();
+                if (e.key === "Escape") setKeepText(null);
+              }}
+            />
+          </div>
+
+          <SettingRow
+            title="Lock with a password"
+            data-testid="sb-lock"
+            text={
+              noPassword
+                ? "The password isn't stored on this computer any more, so locked backups can't be made. Set it again, or switch the lock off."
+                : `Only your password opens these backups. ${PASSWORD_STORED}`
+            }
+            control={(names) => (
+              <>
+                {s.locked && (
+                  <Button
+                    label={noPassword ? "Set the password" : "Change password"}
+                    variant="ghost"
+                    size="sm"
+                    disabled={offline}
+                    onClick={() => setDialog(noPassword ? "lock" : "change")}
+                  />
+                )}
+                <Switch {...names} on={s.locked} disabled={offline || busy === "password"} onChange={(on) => void lockSwitch(on)} />
+              </>
+            )}
+          />
+
+          <div className="setting" data-testid="sb-last">
+            <div className="grow">
+              <b>Last backup</b>
+              <span>{lastLine(state, now)}</span>
+            </div>
+            {state.last?.ok && (
+              <Chip tone="good" icon="check">
+                Saved
+              </Chip>
+            )}
+          </div>
+
+          {run ? (
+            <div className="sb-run" role="status" data-testid="sb-running">
+              <div className="sb-run-top">
+                <span className="sb-spin" aria-hidden="true" />
+                <b className="grow">{run.title}</b>
+                <Button label="Stop" variant="ghost" size="sm" busy={busy === "stop"} disabled={offline} onClick={() => void stop()} />
               </div>
-              {state.last?.ok && (
-                <Chip tone="good" icon="check">
-                  Saved
+              {run.value !== null && <Progress value={run.value} label="Saving a backup" />}
+              <span className="small muted">{run.line}</span>
+            </div>
+          ) : (
+            <div className="setting" data-testid="sb-next">
+              <div className="grow">
+                <b>Next backup</b>
+                <span>{next.text}</span>
+              </div>
+              {next.waiting && (
+                <Chip tone="info" icon="clock">
+                  Waiting
                 </Chip>
               )}
+              <Button label="Back up now" icon="save" size="sm" busy={busy === "now"} disabled={offline} onClick={() => void backUpNow()} />
+              <a className={buttonClass({ size: "sm" })} href={WHOLE_RESTORE_HASH}>
+                <Icon name="history" size="sm" /> Restore a whole backup
+              </a>
             </div>
+          )}
 
-            {run ? (
-              <div className="sb-run" role="status" data-testid="sb-running">
-                <div className="sb-run-top">
-                  <span className="sb-spin" aria-hidden="true" />
-                  <b className="grow">{run.title}</b>
-                  <Button label="Stop" variant="ghost" size="sm" busy={busy === "stop"} disabled={offline} onClick={() => void stop()} />
-                </div>
-                {run.value !== null && <Progress value={run.value} label="Saving a backup" />}
-                <span className="small muted">{run.line}</span>
-              </div>
-            ) : (
-              <div className="setting" data-testid="sb-next">
-                <div className="grow">
-                  <b>Next backup</b>
-                  <span>{next.text}</span>
-                </div>
-                {next.waiting && (
-                  <Chip tone="info" icon="clock">
-                    Waiting
-                  </Chip>
-                )}
-                <Button label="Back up now" icon="save" size="sm" busy={busy === "now"} disabled={offline} onClick={() => void backUpNow()} />
-                <a className={buttonClass({ size: "sm" })} href={WHOLE_RESTORE_HASH}>
-                  <Icon name="history" size="sm" /> Restore a whole backup
-                </a>
-              </div>
-            )}
-
-            <p className="small dim ap-note">
-              Never in a backup: your sign-ins and keys, the web player's sign-ins, logs and your music files. After restoring you sign in again. Your own
-              read-aloud voices stay on this PC.
-            </p>
-          </>
-        )}
-      </div>
+          <p className="small dim ap-note">
+            Never in a backup: your sign-ins and keys, the web player's sign-ins, logs and your music files. After restoring you sign in again. Your own
+            read-aloud voices stay on this PC.
+          </p>
+        </>
+      )}
       {dialog && (
         <PasswordDialog
           kind={dialog}
@@ -450,7 +442,7 @@ export function ScheduledBackupsSection({ connection, headingId }: { connection:
         />
       )}
       {confirmDialog}
-    </section>
+    </div>
   );
 }
 

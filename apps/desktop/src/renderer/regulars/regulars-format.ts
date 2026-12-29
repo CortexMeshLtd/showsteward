@@ -14,8 +14,6 @@ const daysBetween = (then: number, now: number): number => Math.round((startOfDa
 const sameYear = (a: number, b: number): boolean => new Date(a).getFullYear() === new Date(b).getFullYear();
 const isToday = (ms: number, now: number): boolean => daysBetween(ms, now) <= 0;
 
-/** "3 March 2026". */
-export const longDate = (ms: number): string => new Date(ms).toLocaleDateString(dateLocale(), { day: "numeric", month: "long", year: "numeric" });
 /** "3 Mar 2026". */
 export const shortDate = (ms: number): string => new Date(ms).toLocaleDateString(dateLocale(), { day: "numeric", month: "short", year: "numeric" });
 /** "Sun 15 Nov", with the year when it isn't this one. */

@@ -34,6 +34,7 @@ import {
   type ThemeLookFiles,
 } from "../overlay/index.js";
 import { silentLogger } from "../ports/index.js";
+import { until } from "../ports/testing.js";
 import { createMemoryFileSystem, createSettings, type SettingsFileSystem } from "../settings/index.js";
 import { builtInLook } from "./built-in.js";
 import { createLookPreview, createThemeHtml, createWidgetLooks, widgetLooksArea } from "./index.js";
@@ -111,7 +112,7 @@ async function pc(library = new Map([["asset-1", { format: "png", width: 640, he
     theme: createOverlayTheme({
       settings,
       logger: silentLogger,
-      alerts: { list: () => ({ set: null }), useSet: () => Promise.resolve({ changed: 0, skipped: [] }) },
+      alertsIn: () => new Map(),
       ownThemes: () => settings.get(ownThemesArea).themes,
     }),
     assets,
@@ -211,7 +212,7 @@ describe("a theme's HTML (decision 76)", () => {
     // Too slow in OBS, said as an alert's is: off, and so said, until it is tried again.
     const report = { look: now.id, hash: now.hash, turn: 0, state: "slow" as const, fps: 12, smooth: 60, counts: [12, 12, 12, 60] };
     p.looks.heard([{ obs: true, lastStatus: { alertLooks: { looks: [report], cards: [] }, at: new Date(0).toISOString() } }]);
-    await expect.poll(told).toEqual({});
+    await until(() => expect(told()).toEqual({}));
     expect(p.looks.health()).toMatchObject({
       state: "degraded",
       reason: expect.stringContaining("The HTML for the sound alert in Creeper Cosy was slowing") as string,
@@ -221,6 +222,34 @@ describe("a theme's HTML (decision 76)", () => {
     // Another theme has none, and a copy of this one has its own.
     await p.wear(p.punk);
     expect(told()).toEqual({});
+  });
+
+  it("tells every effects stage of its HTML for the name tag and for a replay, which are no widget's own either", async () => {
+    const p = await pc();
+    const stage = (id: string, props: PlayerWidget["props"]): PlayerWidget => ({ ...place, id, type: "animation-stage", props });
+    await p.overlay.edit((s) => ({
+      ...s,
+      layouts: s.layouts.map((l, i) =>
+        i === 0 ? { ...l, widgets: [...l.widgets, stage("alerts", { lane: "alerts" }), stage("effects", { lane: "effects" })] } : l,
+      ),
+    }));
+    const told = () =>
+      p.looks
+        .withLooks({ layout: { canvas: { width: 1920, height: 1080 }, widgets: p.widgets() } })
+        .layout.widgets.flatMap((w) => (w.type === "animation-stage" ? [[w.id, w.live?.tagLook, w.live?.replayLook]] : []));
+    expect(told().every(([, tag, replay]) => !tag && !replay)).toBe(true);
+    const tag = await p.use(look("<b>{name}</b> {verb} {what}"), every("name-tag"));
+    const replay = await p.use(look("<div>{video}</div>"), every("replay"));
+    const frame = ({ id, hash, at }: typeof tag) => ({ look: id, hash, at, turn: 0 });
+    expect(told().find(([id]) => id === "effects")).toEqual(["effects", frame(tag), frame(replay)]);
+    expect([tag, replay]).toMatchObject([
+      { name: "Name tag", type: "name-tag" },
+      { name: "Instant replay", type: "replay" },
+    ]);
+    // They are the kind's alone, never one widget's.
+    expect([lookPlaceOf("name-tag/widget/effects"), lookPlaceOf("replay/widget/effects")]).toEqual([null, null]);
+    await p.wear(p.punk);
+    expect(told().every(([, tag, replay]) => !tag && !replay)).toBe(true);
   });
 
   it("puts what is typed on stream with the theme's Save and not before, writes to no widget and sends the page no HTML", async () => {
@@ -520,12 +549,12 @@ describe("HTML on stream, and what goes wrong with it", () => {
     heard([report()], false);
     heard([report({ hash: "f".repeat(64) })]);
     heard([report({ turn: 7 })]);
-    await new Promise((r) => setTimeout(r, 5));
+    await new Promise((r) => setImmediate(r));
     expect(p.told()[0]).toBeDefined();
     const told: unknown[] = [];
     p.looks.subscribe((s) => told.push(s.looks[0]!.fault?.kind));
     heard([report()]);
-    await expect.poll(() => p.told()[0]).toBeUndefined();
+    await until(() => expect(p.told()[0]).toBeUndefined());
     expect(told).toContain("slow");
     expect(p.looks.state().looks[0]!.fault).toMatchObject({ kind: "slow", fps: 14, smooth: 59.5 });
     expect(p.looks.health()).toEqual({
@@ -560,18 +589,18 @@ describe("HTML on stream, and what goes wrong with it", () => {
     // A browser tab of the streamer's own may have its own reasons.
     heard(false);
     p.looks.froze([{ look: id, hash: "f".repeat(64) }]);
-    await new Promise((r) => setTimeout(r, 5));
+    await new Promise((r) => setImmediate(r));
     expect(p.told()[0]).toBeDefined();
     if (why === "stuck") heard(true);
     else p.looks.froze([report]);
-    await expect.poll(() => p.told()[0]).toBeUndefined();
+    await until(() => expect(p.told()[0]).toBeUndefined());
     expect(p.settings.get(widgetLooksArea).looks[0]!.stopped).toMatchObject({ hash, why });
     expect(p.looks.state().looks[0]!.fault).toMatchObject({ kind: "stuck", page, text: expect.stringContaining(words) as string });
     expect(p.looks.health()).toMatchObject({ state: "degraded", reason: expect.stringContaining(words) as string });
     await p.looks.tryAgain(id);
     expect([p.told()[0]?.turn, p.looks.health().state]).toEqual([1, "ok"]);
     p.looks.froze([report]);
-    await expect.poll(() => p.told()[0]).toBeUndefined();
+    await until(() => expect(p.told()[0]).toBeUndefined());
     const changed = await p.use(BLUE);
     expect(p.told()[0]?.hash).toBe(changed.hash);
   });
@@ -925,8 +954,13 @@ describe("the Studio's preview of HTML", () => {
       "stream-tops": { leaders: { "top-cheerer": { name: REAL, amount: "100 bits" } } },
       "now-playing": { playing: { id: "1", title: "A song", artist: "", art: true, artwork: null, requested: `Requested by ${REAL}`, until: null } },
       "end-credits": { credits: { followers: [entry], subscribers: [], gifted: [], supporters: [], raids: [], mods: [], music: [], chatters: [entry] } },
-      // Drawn on an Alerts widget, which has the small alert.
+      wheel: { spin: { wheel: "Forfeits", by: REAL, choices: [{ label: REAL, shares: 1 }] } },
+      "emote-wall": { hiddenNames: [REAL] },
+      sounds: { sample: { name: "#baa", by: REAL } },
+      // Drawn on an Alerts widget, which has the small alert, the name tag and the replay.
       "sound-alert": { soundSample: { id: "1", user: REAL, text: `${REAL} played #baa`, name: "#baa", place: "top" } },
+      "name-tag": {},
+      replay: {},
     };
     const { preview, item, show, sent } = await studio({ live: (type) => live[type === "animation-stage" ? "sound-alert" : type]! });
     const kinds = Object.entries(LOOK_MADE_UP) as [LookType, LookMadeUp][];
@@ -968,6 +1002,30 @@ describe("the Studio's preview of HTML", () => {
     show(item("a", { ...at, test: { steps: [{ n: 1, id: "more" }] } }));
     expect(id()).not.toBe(first);
     expect(preview.state().items[0]!.props.soundSample).toMatchObject({ user: "mossy_owl", text: "mossy_owl hit #bonk" });
+  });
+
+  it("draws a name tag and a replay on a stage of their own, and a picture of the streamer's own only where there is one", async () => {
+    const { preview, item, show, sent, type } = await studio();
+    const draft = await type(look("<b>{name}</b> {verb} {what}"), every("name-tag"));
+    const at = { layout: undefined, widget: undefined };
+    show(
+      item("tag", { ...at, type: "name-tag", look: { id: draft.id, hash: draft.check.hash } }),
+      item("replay", { ...at, type: "replay", look: "built-in" }),
+      item("image", { ...at, type: "image", look: "built-in" }),
+      item("wheel", { ...at, type: "wheel", look: "built-in" }),
+    );
+    const [tag, replay, image, wheel] = sent().layout.widgets;
+    expect([tag!.type, tag!.width, tag!.height, tag!.lookFrame]).toEqual([
+      "animation-stage",
+      NEW_LOOK_WIDGETS["name-tag"].width,
+      NEW_LOOK_WIDGETS["name-tag"].height,
+      undefined,
+    ]);
+    expect(tag!.live).toMatchObject({ tagAlone: true, tagLook: { look: draft.id }, tagSample: { kind: "command", name: "tin_can_tom", what: "!hype" } });
+    expect([replay!.type, replay!.live]).toMatchObject(["animation-stage", { replaySample: { at: 12, length: 20 } }]);
+    expect([image!.type, image!.live]).toMatchObject(["image", { sample: true }]);
+    expect(wheel!.live).toMatchObject({ stopped: true, spin: { wheel: "What next" } });
+    expect(preview.state().items.every((i) => i.sample)).toBe(true);
   });
 
   it("shows the streamer's own words and times until a button is pressed, and times each press from when it came", async () => {

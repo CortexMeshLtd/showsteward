@@ -3,8 +3,9 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appContract, type AppContract, type AppMethodHandlers } from "@showsteward/protocol";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { silentLogger, type Logger } from "../ports/index.js";
+import { pretendTime, realTime, type PretendTime } from "../ports/testing.js";
 import { createStreamChannel, type IpcChannel } from "./channel.js";
 import { createIpcClient, createIpcServer, ipcEndpoint, ipcKeyFile, type IpcClient, type IpcClientState, type IpcServer } from "./index.js";
 
@@ -39,13 +40,16 @@ function unusedHandlers(): Omit<
 let dir: string;
 let endpoint: string;
 let keyFile: string;
+let time: PretendTime;
 const cleanup: (() => unknown)[] = [];
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "showsteward-ipc-"));
   endpoint = ipcEndpoint({ dataRoot: dir });
   keyFile = ipcKeyFile(dir);
+  time = pretendTime();
 });
 afterEach(async () => {
+  realTime();
   for (const step of cleanup.splice(0).reverse()) await step();
   await rm(dir, { recursive: true, force: true, maxRetries: 5 });
 });
@@ -55,6 +59,9 @@ function server(): IpcServer<AppContract> {
   cleanup.push(() => s.close());
   return s;
 }
+
+/** As soon as it is so: what has come over the endpoint by then, and each step of the time between two tries to connect. */
+const soon = (check: () => unknown): Promise<void> => time.sees(check, 10);
 
 function nextEvent(client: IpcClient<AppContract>): Promise<unknown> {
   return new Promise((resolve) => {
@@ -86,10 +93,10 @@ describe("IPC over the real local endpoint", () => {
     expect(await event).toEqual({ area: "app", value: 1 });
 
     await first.close();
-    await vi.waitFor(() => expect(client.state).toBe("connecting"));
+    await soon(() => expect(client.state).toBe("connecting"));
     const second = server();
     await second.listen();
-    await vi.waitFor(() => expect(client.state).toBe("connected"), { timeout: 2_000 });
+    await soon(() => expect(client.state).toBe("connected"));
     await client.request("app.ping", {});
     event = nextEvent(client);
     second.publish("settings.changed", { area: "app", value: 2 });
@@ -106,15 +113,15 @@ describe("IPC over the real local endpoint", () => {
 
     const first: unknown[] = [];
     cleanup.push(client.subscribe("settings.changed", (payload, isState) => first.push([payload, isState])));
-    await vi.waitFor(() => expect(first).toEqual([[{ area: "app", value: 1 }, true]]));
+    await soon(() => expect(first).toEqual([[{ area: "app", value: 1 }, true]]));
     current = { area: "app", value: 2 };
     s.publish("settings.changed", current);
-    await vi.waitFor(() => expect(first).toHaveLength(2));
+    await soon(() => expect(first).toHaveLength(2));
 
     // The Core sends the snapshot only on the first subscribe: the second listener gets the latest from the client.
     const second: unknown[] = [];
     cleanup.push(client.subscribe("settings.changed", (payload) => second.push(payload)));
-    await vi.waitFor(() => expect(second).toEqual([{ area: "app", value: 2 }]));
+    await soon(() => expect(second).toEqual([{ area: "app", value: 2 }]));
     expect(first).toHaveLength(2); // the first listener is not told twice
 
     // A topic with no snapshot is events only: a later listener gets nothing until the next one.
@@ -122,13 +129,13 @@ describe("IPC over the real local endpoint", () => {
     cleanup.push(client.subscribe("app.stopping", (payload) => early.push(payload)));
     await client.request("app.ping", {}); // the subscription is in place
     s.publish("app.stopping", {});
-    await vi.waitFor(() => expect(early).toHaveLength(1));
+    await soon(() => expect(early).toHaveLength(1));
     const events: unknown[] = [];
     cleanup.push(client.subscribe("app.stopping", (payload, isState) => events.push([payload, isState])));
     await client.request("app.ping", {});
     expect(events).toEqual([]);
     s.publish("app.stopping", {});
-    await vi.waitFor(() => expect(events).toEqual([[{}, false]]));
+    await soon(() => expect(events).toEqual([[{}, false]]));
   });
 });
 
@@ -144,10 +151,10 @@ it("gives a page that opens later the state of a part that started after the fir
   expect(panel).toEqual([]); // the part hasn't started
 
   s.publish("settings.changed", { area: "app", value: 1 });
-  await vi.waitFor(() => expect(panel).toEqual([{ area: "app", value: 1 }]));
+  await soon(() => expect(panel).toEqual([{ area: "app", value: 1 }]));
   const page: unknown[] = [];
   cleanup.push(client.subscribe("settings.changed", (payload) => page.push(payload)));
-  await vi.waitFor(() => expect(page).toEqual([{ area: "app", value: 1 }]));
+  await soon(() => expect(page).toEqual([{ area: "app", value: 1 }]));
 });
 
 describe("who is at the other end", () => {
@@ -191,7 +198,7 @@ describe("who is at the other end", () => {
       "not a message",
     ]) {
       const end = await knock();
-      await vi.waitFor(() => expect(end.heard).toHaveLength(1));
+      await soon(() => expect(end.heard).toHaveLength(1));
       expect(end.heard[0]).toEqual({ kind: "prove", nonce: expect.stringMatching(/^[0-9a-f]{64}$/) as string });
       end.say(first);
       await end.closed;
@@ -209,14 +216,14 @@ describe("who is at the other end", () => {
     const client = createIpcClient({ contract: appContract, endpoint, keyFile, backoff: quick, logger });
     cleanup.push(() => client.close());
     const unanswered = expect(client.request("settings.get", { area: "app" }, { timeoutMs: 600 })).rejects.toMatchObject({ code: "timeout" });
-    await vi.waitFor(() => expect(ends[0]?.heard).toHaveLength(1));
+    await soon(() => expect(ends[0]?.heard).toHaveLength(1));
     // The window's own proof, made with the key: not the empty one of a window that has none.
     const { proof } = ends[0]!.heard[0]!;
     expect(proof).toMatch(/^[0-9a-f]{64}$/);
     ends[0]!.say({ kind: "proof", proof });
-    await vi.waitFor(() => expect(written[0]).toContain("could not prove that it is ShowSteward"));
-    await vi.waitFor(() => expect(ends[1]?.heard).toHaveLength(1));
-    await unanswered;
+    await soon(() => expect(written[0]).toContain("could not prove that it is ShowSteward"));
+    await soon(() => expect(ends[1]?.heard).toHaveLength(1));
+    await time.during(unanswered);
     expect(client.state).toBe("connecting");
     for (const { heard } of ends) {
       expect(heard.map((m) => m.kind)).toEqual(heard.length === 0 ? [] : ["prove"]);
@@ -237,7 +244,7 @@ describe("who is at the other end", () => {
     const quitting = createIpcClient({ contract: appContract, endpoint, keyFile, older: true, backoff: quick });
     cleanup.push(() => quitting.close());
     void quitting.request("app.quit", {}).catch(() => undefined);
-    await vi.waitFor(() =>
+    await soon(() =>
       expect(ends[1]?.heard).toMatchObject([
         { kind: "hello", protocolVersion: 1 },
         { kind: "request", method: "app.quit" },
@@ -264,7 +271,8 @@ describe("who is at the other end", () => {
     for (const spoil of [() => rm(keyFile), () => writeFile(keyFile, "z".repeat(43))]) {
       await spoil();
       const client = createIpcClient({ contract: appContract, endpoint, keyFile, backoff: quick });
-      expect(await client.request("app.ping", {})).toEqual({ time: 42 });
+      // The key it finds may not be right yet: then it tries again a moment later.
+      expect(await time.during(client.request("app.ping", {}), 10)).toEqual({ time: 42 });
       client.close();
       expect(await readFile(keyFile, "utf8")).toBe(key);
     }

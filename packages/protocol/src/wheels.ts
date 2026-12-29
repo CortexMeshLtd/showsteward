@@ -205,7 +205,6 @@ export type WheelsResult = z.output<typeof wheelsResultSchema>;
 
 /** Spin: what happens now ("Forfeits is spinning", "Forfeits spins after the alert that is playing"), or why not. */
 export const wheelSpinResultSchema = z.object({ ok: z.boolean(), message: z.string().max(300) });
-export type WheelSpinResult = z.output<typeof wheelSpinResultSchema>;
 
 export const wheelSetOnParamsSchema = z.object({ id: wheelIdSchema, on: z.boolean() });
 /** S-44 "Try a spin": the shares of the choices on the wheel as it is drawn, saved or not. */

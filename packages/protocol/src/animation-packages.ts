@@ -22,15 +22,14 @@
  *   when or where it was made leaks).
  * - JSON entries may be deflated; media and fonts are stored as they are (they are compressed
  *   already). Every entry's CRC-32 is checked, and every media file's SHA-256 against its name.
- * - It carries data only. Documents are checked with the animation schema (no scripts, no CSS,
- *   no HTML, no links); every media file is recognised by its content with the media library's
+ * - It carries data only. Documents are checked with the animation schema and the checker for HTML and CSS (no
+ *   scripts, no links); every media file is recognised by its content with the media library's
  *   own checks, and added through the media library's own import, so it is refused for the same
  *   reasons and labelled "Not checked" like any file the streamer adds.
  *
  * Fonts: `fonts` lists the font files the text uses, with the name, licence and designer of each.
- * A text layer finds its file by `ref`: a built-in face (`{ kind: "built-in", id }`) by the
- * built-in font's id, a font file of the sender's (`{ kind: "asset", asset }`) by its asset id. A
- * font from the sender's computer (`{ kind: "system" }`) is never packed: people without it see
+ * An animation finds its file by `ref`: a built-in font by its id, a font file of the sender's by
+ * the asset id its CSS brings it by. A font from the sender's computer is never packed: people without it see
  * the fallback font (FALLBACK_FONT, which the player loads for such text). Font files are
  * recognised by content with the media library's own checks and limits, and added through its own
  * import, like media. The licence and designer the importer shows are read from the font file
@@ -43,6 +42,7 @@
 import { z } from "zod";
 import { BUILT_IN_FONT_IDS } from "./animation-look.js";
 import { ANIMATION_LIMITS, ANIMATION_MAX_BYTES, animationIdSchema, assetIdSchema } from "./animation.js";
+import { ANIMATION_KINDS } from "./theme-animations.js";
 import { ASSET_FORMATS, ASSET_KINDS, ASSET_LIMITS, STREAM_SAFETY } from "./assets.js";
 
 const MB = 1024 * 1024;
@@ -151,7 +151,7 @@ export function packageFileName(name: string): string {
 const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/, "must be a SHA-256 in lower-case hex");
 const nameSchema = z.string().min(1).max(PACKAGE_LIMITS.maxNameLength);
 const licenceIdSchema = z.string().min(1).max(100).nullable();
-/** Same rule as a text layer's font family. */
+/** Same rule as an animation's font family. */
 const fontFamilySchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9 _-]{0,63}$/);
 
 /** One picture, video or sound in the file. Its entry is `media/<sha256>`. */
@@ -271,9 +271,7 @@ export const packagePlanSchema = z.object({
   animation: z.object({
     id: animationIdSchema,
     name: z.string().max(PACKAGE_LIMITS.maxNameLength),
-    /** Layers, those in groups included. */
-    layers: z.number().int().min(0),
-    textLayers: z.number().int().min(0),
+    kind: z.enum(ANIMATION_KINDS),
     hasSamples: z.boolean(),
     /** The document as JSON. */
     bytes: z.number().int().min(0),
@@ -285,11 +283,11 @@ export const packagePlanSchema = z.object({
     licence: z.enum(PACKAGE_LICENCES),
     note: z.string().max(PACKAGE_LIMITS.maxNoteLength),
   }),
-  media: z.array(packagePlanMediaSchema).max(ANIMATION_LIMITS.maxLayers),
-  /** Files the animation names that are no longer in the media library: always left out, with their layers. */
-  missing: z.array(assetIdSchema).max(ANIMATION_LIMITS.maxLayers),
+  media: z.array(packagePlanMediaSchema).max(PACKAGE_LIMITS.maxMedia),
+  /** Files the animation names that are no longer in the media library: always left out, with what shows or plays them. */
+  missing: z.array(assetIdSchema).max(PACKAGE_LIMITS.maxMedia),
   /** The fonts its text uses: built-in ones, then the streamer's font files, then fonts from the computer. */
-  fonts: z.array(packagePlanFontSchema).max(ANIMATION_LIMITS.maxLayers),
+  fonts: z.array(packagePlanFontSchema).max(PACKAGE_LIMITS.maxMedia),
 });
 export type PackagePlan = z.output<typeof packagePlanSchema>;
 
@@ -300,14 +298,14 @@ export const packageExportOptionsSchema = z.object({
   madeBy: z.string().max(PACKAGE_LIMITS.maxMadeByLength * 4),
   licence: z.enum(PACKAGE_LICENCES),
   note: z.string().max(PACKAGE_LIMITS.maxNoteLength * 4),
-  /** Refs of the files the streamer unticked: their layers are left out of the animation. */
-  leaveOut: z.array(assetIdSchema).max(ANIMATION_LIMITS.maxLayers),
+  /** Refs of the files the streamer unticked: what shows or plays them is left out of the animation. */
+  leaveOut: z.array(assetIdSchema).max(PACKAGE_LIMITS.maxMedia),
   /**
    * Refs of the fonts the streamer unticked (the plan's `ref`). Their text stays: a built-in font is
    * then found on the other computer by its id, and a font file of theirs becomes a font from the
    * computer of the same family.
    */
-  leaveOutFonts: z.array(assetIdSchema).max(ANIMATION_LIMITS.maxLayers).default([]),
+  leaveOutFonts: z.array(assetIdSchema).max(PACKAGE_LIMITS.maxMedia).default([]),
 });
 export type PackageExportOptions = z.output<typeof packageExportOptionsSchema>;
 
@@ -334,7 +332,7 @@ export const packageIncomingSchema = z.object({
     .max(PACKAGE_LIMITS.maxAnimations - 1),
   name: z.string().max(PACKAGE_LIMITS.maxNameLength),
   durationMs: z.number().int().min(0),
-  layers: z.number().int().min(0),
+  kind: z.enum(ANIMATION_KINDS),
   /** The {variables} its text uses, in order of first use. */
   variables: z.array(z.string().max(32)).max(64),
   /** One of the streamer's own with the same name, which "Replace mine" would replace. */

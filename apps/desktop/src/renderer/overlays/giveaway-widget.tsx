@@ -1,5 +1,5 @@
 /**
- * The Giveaway card's page in Widgets (S-O30; O-32, decision 68), with the real player as the preview. How each
+ * The Giveaway card's settings in Overlay layouts (S-O30; O-32, decision 68), with the real player as the preview. How each
  * giveaway runs (the prize, how to enter, who can enter, the timer and the lines in chat) is Giveaways' (S-62,
  * S-63): the page links there.
  *
@@ -22,8 +22,8 @@ import { NowPlayingStage } from "../music/now-playing-stage.js";
 import { giveawayCardSettingsOf, GIVEAWAYS_HREF, namesWhenOn, pretendGiveaway, pretendLengthMs, secondsWords, stillOpen } from "./giveaway-widget-format.js";
 import { LinkCard, NumberChoiceRow } from "./points-widgets.js";
 import { widgetPreviewState } from "./stream-widgets-format.js";
-import type { LookParts } from "./look-parts.js";
 import { TextRow, useHelp } from "./widget-rows.js";
+import { WidgetSplit } from "./widget-split.js";
 
 type Save = (patch: Record<string, unknown>) => Promise<boolean>;
 
@@ -60,17 +60,15 @@ export function GiveawayCardWidgetPage({
   widget,
   theme,
   themeName,
-  note,
-  look,
+  ownHtml,
   disabled,
   save,
 }: {
   widget: PlayerWidget;
   theme: PlayerTheme;
   themeName: string;
-  /** Under the preview: which layout these settings are for. */
-  note?: ReactNode;
-  look: LookParts | null;
+  /** Its preview while its theme has HTML for it. */
+  ownHtml: ReactNode;
   disabled: boolean;
   save: Save;
 }): ReactElement {
@@ -83,92 +81,94 @@ export function GiveawayCardWidgetPage({
   const giveaway = pretendNow !== null ? pretendGiveaway(run, startedAt, pretendNow - startedAt, settings.winnerSeconds) : stillOpen(still);
 
   return (
-    <div className="ovs-split">
-      <div className="col ovs-points-settings">
-        <div className="card ovs-settings">
-          <TextRow
-            title="Title"
-            uses="label"
-            help="Leave it empty to hide it"
-            value={settings.title}
-            max={GIVEAWAY_CARD_LIMITS.title}
-            disabled={disabled}
-            onCommit={(to) => void save({ title: to.trim() })}
-          />
-          <SettingRow
-            toggles
-            title="Show who just entered"
-            text={useHelp("When off, just how many", "names")}
-            control={(names) => (
-              <Switch {...names} on={settings.names > 0} disabled={disabled} onChange={(on) => void save({ names: on ? namesWhenOn(settings.names) : 0 })} />
-            )}
-          />
-          <NumberChoiceRow
-            title="Names at most"
-            help={useHelp("", "names")}
-            value={settings.names}
-            choices={GIVEAWAY_CARD_NAMES}
-            words={(n) => String(n)}
-            disabled={disabled}
-            onChange={(names) => void save({ names })}
-          />
-          <SettingRow
-            toggles
-            title="Show who can enter"
-            text={useHelp('"Followers only" at the bottom', "who")}
-            control={(names) => <Switch {...names} on={settings.showWho} disabled={disabled} onChange={(on) => void save({ showWho: on })} />}
-          />
-          <SettingRow
-            toggles
-            title="Show the claim countdown"
-            text={useHelp("When the giveaway has a claim timer", "claim")}
-            control={(names) => <Switch {...names} on={settings.showClaim} disabled={disabled} onChange={(on) => void save({ showClaim: on })} />}
-          />
-          <NumberChoiceRow
-            title="Keep the winner up for"
-            help="After you accept"
-            value={settings.winnerSeconds}
-            choices={GIVEAWAY_WINNER_SECONDS}
-            words={secondsWords}
-            disabled={disabled}
-            onChange={(winnerSeconds) => void save({ winnerSeconds })}
-          />
-        </div>
-        <LinkCard
-          icon="gift"
-          title="The giveaways themselves"
-          text="The prize, how to enter, who can enter, the timer and the lines in chat."
-          label="Giveaways"
-          href={GIVEAWAYS_HREF}
-        />
-        {look?.card}
-      </div>
-      {look?.preview ?? (
-        <div className="col ovs-live">
-          <div className="row">
-            <h2 className="ovs-cap">Live preview</h2>
-            <Chip tone="accent">
-              <>{themeName}</>
-            </Chip>
-            <span className="grow" />
-            <Button
-              label="Play a pretend giveaway"
-              icon="play"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setStartedAt(Date.now());
-                setRun((n) => n + 1);
-              }}
+    <WidgetSplit
+      preview={
+        ownHtml ?? (
+          <div className="col ovs-live">
+            <div className="row">
+              <h3 className="ovs-cap">Live preview</h3>
+              <Chip tone="accent">
+                <>{themeName}</>
+              </Chip>
+              <span className="grow" />
+              <Button
+                label="Play a pretend giveaway"
+                icon="play"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setStartedAt(Date.now());
+                  setRun((n) => n + 1);
+                }}
+              />
+            </div>
+            <NowPlayingStage
+              state={widgetPreviewState(widget, theme, { [GIVEAWAY_CARD_PROP]: giveaway })}
+              label={`${themeName} preview of the giveaway card`}
             />
+            <div className="card small muted ovs-points-note">
+              Uses made-up names. A pretend giveaway plays here only: nothing is said in chat and no Coins move.
+            </div>
           </div>
-          <NowPlayingStage state={widgetPreviewState(widget, theme, { [GIVEAWAY_CARD_PROP]: giveaway })} label={`${themeName} preview of the giveaway card`} />
-          <div className="card small muted ovs-points-note">
-            Uses made-up names. A pretend giveaway plays here only: nothing is said in chat and no Coins move.
-          </div>
-          {note}
-        </div>
-      )}
-    </div>
+        )
+      }
+    >
+      <div className="card ovs-settings">
+        <TextRow
+          title="Title"
+          uses="label"
+          help="Leave it empty to hide it"
+          value={settings.title}
+          max={GIVEAWAY_CARD_LIMITS.title}
+          disabled={disabled}
+          onCommit={(to) => void save({ title: to.trim() })}
+        />
+        <SettingRow
+          toggles
+          title="Show who just entered"
+          text={useHelp("When off, just how many", "names")}
+          control={(names) => (
+            <Switch {...names} on={settings.names > 0} disabled={disabled} onChange={(on) => void save({ names: on ? namesWhenOn(settings.names) : 0 })} />
+          )}
+        />
+        <NumberChoiceRow
+          title="Names at most"
+          help={useHelp("", "names")}
+          value={settings.names}
+          choices={GIVEAWAY_CARD_NAMES}
+          words={(n) => String(n)}
+          disabled={disabled}
+          onChange={(names) => void save({ names })}
+        />
+        <SettingRow
+          toggles
+          title="Show who can enter"
+          text={useHelp('"Followers only" at the bottom', "who")}
+          control={(names) => <Switch {...names} on={settings.showWho} disabled={disabled} onChange={(on) => void save({ showWho: on })} />}
+        />
+        <SettingRow
+          toggles
+          title="Show the claim countdown"
+          text={useHelp("When the giveaway has a claim timer", "claim")}
+          control={(names) => <Switch {...names} on={settings.showClaim} disabled={disabled} onChange={(on) => void save({ showClaim: on })} />}
+        />
+        <NumberChoiceRow
+          title="Keep the winner up for"
+          help="After you accept"
+          value={settings.winnerSeconds}
+          choices={GIVEAWAY_WINNER_SECONDS}
+          words={secondsWords}
+          disabled={disabled}
+          onChange={(winnerSeconds) => void save({ winnerSeconds })}
+        />
+      </div>
+      <LinkCard
+        icon="gift"
+        title="The giveaways themselves"
+        text="The prize, how to enter, who can enter, the timer and the lines in chat."
+        label="Giveaways"
+        href={GIVEAWAYS_HREF}
+      />
+    </WidgetSplit>
   );
 }

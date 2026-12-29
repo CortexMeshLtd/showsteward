@@ -14,20 +14,19 @@ export {
   MOTION_TOKENS,
   LAYER_TOKENS,
   CONTRAST_PAIRS,
-  setDensity,
   type Theme,
   type Density,
   type AccentColour,
   type ColorToken,
   type TintToken,
-  type Token,
   type ContrastPair,
 } from "./tokens/tokens.js";
-export { parseColor, composite, contrastRatio, tint, type Rgba } from "./tokens/contrast.js";
+export { parseColor, composite, contrastRatio, type Rgba } from "./tokens/contrast.js";
 export { Button, buttonClass, useBusy, type ButtonProps, type ButtonVariant, type ButtonSize } from "./components/button.js";
 export { Field, Slider, sliderFill, type FieldProps } from "./components/form.js";
 export { Tabs, Segmented, type TabsProps, type TabItem, type SegmentedProps, type SegmentedOption } from "./components/tabs.js";
 export { nextIndex, type Orientation } from "./components/roving.js";
+export { PageColumns } from "./components/page-columns.js";
 export {
   Chip,
   HealthChip,
@@ -57,33 +56,39 @@ export {
 } from "./components/toast-queue.js";
 export { Dialog, ConfirmDialog, useConfirm, focusReturn, autofocus, type ConfirmOptions, type DialogProps, type FocusTarget } from "./components/dialog.js";
 export { Tooltip, mergeRefs, type TooltipOptions, type TooltipPlacement, type TooltipProps } from "./components/tooltip.js";
-export { RailItem, NavItem, navKeyDown, type NavItemOptions } from "./components/nav.js";
+export { RailItem, NavItem, navKeyDown, type NavItemOptions, type RailItemOptions } from "./components/nav.js";
+export { RailPanel, RailPanels, useRailPanel, type RailPanelControl, type RailPanelProps } from "./components/rail-panel.js";
 export { Drawer, type DrawerProps } from "./components/drawer.js";
 export { ArtThumb, Stage, ART_TONES, type ArtTone, type ArtThumbProps, type StageProps } from "./components/art.js";
 // Decision 62: the shared page frame, setting rows, switches and menus every Studio page uses.
 export {
   PageHeader,
   Crumbs,
+  BackBar,
+  PageFrameContext,
   EditorFooter,
   SkipLink,
   SkipPast,
   type PageHeaderProps,
   type Crumb,
+  type PageFrame,
   type EditorFooterProps,
   type EditorStatusTone,
 } from "./components/page.js";
 export {
   SettingRow,
+  FoldRow,
   Switch,
   InsertChips,
   type SettingRowProps,
+  type FoldRowProps,
   type SettingNames,
   type SwitchProps,
   type InsertChipsProps,
   type InsertValue,
 } from "./components/settings.js";
 export { MenuButton, Popover, useFloating, type MenuItem, type MenuFilter, type MenuButtonProps, type PopoverProps } from "./components/menu.js";
-export { placeFloating, TOO_LITTLE_ROOM, type AnchorBox, type FloatingPlace, type PlaceOptions, type Size } from "./components/place.js";
+export { placeBeside, placeFloating, TOO_LITTLE_ROOM, type AnchorBox, type FloatingPlace, type PlaceOptions, type Size } from "./components/place.js";
 export { usePopoverClose, givesFocusBack, type PopoverClose, type PopoverFocus } from "./components/popover-close.js";
 // S-02's Language: the shared parts spell ShowSteward's own words in British or American English.
-export { spell, spellNode, spelt, spelling, setSpelling, type Spelling } from "./spelling.js";
+export { spell, spellNode, spelt, setSpelling, type Spelling } from "./spelling.js";

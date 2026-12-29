@@ -9,21 +9,18 @@
  *
  * Nothing here plays sound: the window has no audio route to the overlay's sound files.
  */
-import { useEffect, useId, useRef, useState, type ReactElement } from "react";
-import type { AlertPreview, AnimationDocument } from "@showsteward/protocol";
+import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
+import type { AlertPreview, PlayerTheme } from "@showsteward/protocol";
 import { Button, Stage } from "@showsteward/ui";
 import { CANNOT_LOAD_NOTE, fetchDocumentById } from "../animations/library-stage.js";
 import { useBridge } from "../bridge.js";
 import type { AlertClock } from "../alert-looks/alert-clock.js";
 import type { LineFit, PreviewStatus } from "./alerts-format.js";
-import type { builtInDocument, PreviewRun, startPreview } from "./preview-player.js";
+import type { PreviewRun, startPreview } from "./preview-player.js";
 
-type PlayerModule = { startPreview: typeof startPreview; builtInDocument: typeof builtInDocument };
+type PlayerModule = { startPreview: typeof startPreview };
 let loading: Promise<PlayerModule> | null = null;
 const loadPlayer = (): Promise<PlayerModule> => (loading ??= import("./preview-player.js"));
-
-/** A built-in animation's document from this copy's player; undefined if it has none by that id. */
-export const loadBuiltInDocument = (id: string): Promise<AnimationDocument | undefined> => loadPlayer().then((m) => m.builtInDocument(id));
 
 export interface PreviewStageProps {
   preview: AlertPreview | null;
@@ -38,9 +35,13 @@ export interface PreviewStageProps {
   onFit?: (fits: LineFit[]) => void;
   /** Goes where this time line says, in place of `playCount` (S-O64). */
   clock?: AlertClock;
+  /** What it is drawn in. Left out: the animation's own look. */
+  theme?: PlayerTheme | undefined;
+  /** What else is on the stream, behind the alert. */
+  behind?: ReactNode;
 }
 
-export function PreviewStage({ preview, backdrop, playCount, note, onStatus, onFit, clock }: PreviewStageProps): ReactElement {
+export function PreviewStage({ preview, backdrop, playCount, note, onStatus, onFit, clock, theme, behind }: PreviewStageProps): ReactElement {
   const bridge = useBridge();
   const box = useRef<HTMLDivElement>(null);
   const run = useRef<PreviewRun | null>(null);
@@ -49,6 +50,8 @@ export function PreviewStage({ preview, backdrop, playCount, note, onStatus, onF
   status.current = onStatus;
   const fitTo = useRef(onFit);
   fitTo.current = onFit;
+
+  const themed = theme ? JSON.stringify(theme) : null;
 
   const stop = (): void => {
     run.current?.stop();
@@ -70,7 +73,7 @@ export function PreviewStage({ preview, backdrop, playCount, note, onStatus, onF
       ([{ startPreview }, doc]) => {
         if (!current) return;
         stop();
-        const started = doc ? startPreview(container, preview, doc) : null;
+        const started = doc ? startPreview(container, preview, doc, themed === null ? null : (JSON.parse(themed) as PlayerTheme)) : null;
         run.current = started;
         if (started && clock) {
           clock.setTimes(started.times);
@@ -96,7 +99,7 @@ export function PreviewStage({ preview, backdrop, playCount, note, onStatus, onF
     return () => {
       current = false;
     };
-  }, [bridge, preview, clock]);
+  }, [bridge, preview, clock, themed]);
   useEffect(() => stop, []);
 
   // The time line moves its own hand on every frame; only its commands are followed.
@@ -116,10 +119,12 @@ export function PreviewStage({ preview, backdrop, playCount, note, onStatus, onF
   }, [playCount]);
 
   const shown = note ?? (preview && missing ? CANNOT_LOAD_NOTE : null);
-  const words = preview ? [preview.text["small-line"], preview.variables.user, preview.text.message].filter(Boolean).join(" · ") : "";
+  const words = preview ? [preview.text.main, preview.variables.user, preview.text.second].filter(Boolean).join(" · ") : "";
   return (
     <Stage backdrop={backdrop} className="alerts-stage" label={shown ?? (words ? `Preview: ${words}` : "Preview")}>
-      <div ref={box} className="alerts-stage-box" />
+      {behind}
+      {/* The card's own pictures and words: the stage says what they are. */}
+      <div ref={box} className="alerts-stage-box" aria-hidden="true" />
       {shown && <p className="alerts-stage-note">{shown}</p>}
     </Stage>
   );

@@ -1,6 +1,6 @@
 /**
- * The overlay layout editor (S-O02) and the whole-overlay preview (S-O04) as windows see them: the
- * `overlayLayout.*` and `overlayPreview.*` methods' shapes.
+ * The overlay layout editor (S-O02) as windows see it: the shapes of the `overlayLayout.*` methods, and of
+ * `overlayPreview.sendChat` of its Test menu.
  *
  * The layout is the Core's `overlay-layout` settings area (the player's state, overlay-player.ts).
  * Each names the layout it
@@ -139,7 +139,7 @@ export const overlayCanvasResultSchema = z.object({ layout: playerLayoutSchema, 
 /** `overlayLayout.unfitCanvas`: Undo of a fit; widgets and layouts that have gone since are left out. */
 export const overlayCanvasUndoParamsSchema = z.object({ layout: overlayLayoutIdSchema, before: overlayCanvasBeforeSchema });
 
-/** S-O04 "Chat burst" sent to OBS: sample lines, shown on the chat widgets as chat lines would be. */
+/** "Chat burst" in Overlay layouts' Test: sample lines, shown on the chat widgets as chat lines would be. */
 export const overlayPreviewChatParamsSchema = z.object({
   lines: z
     .array(

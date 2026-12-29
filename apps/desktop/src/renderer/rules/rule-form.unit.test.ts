@@ -43,17 +43,7 @@ import {
   type RuleDraft,
 } from "./rule-form.js";
 import { overlayParts } from "./overlay-parts.js";
-import {
-  ruleDoneRoute,
-  noteRuleRoute,
-  noteRuleSaved,
-  routeForWindow,
-  ruleEditorInstance,
-  ruleReturnAfter,
-  ruleRoute,
-  ruleRouteOf,
-  templateRoute,
-} from "./rule-routes.js";
+import { routeForWindow, ruleEditorInstance, ruleRoute, ruleRouteOf, templateRoute } from "./rule-routes.js";
 import {
   actionMenu,
   amountLabel,
@@ -500,7 +490,7 @@ describe("nested checks, variations and templates", () => {
   });
 });
 
-describe("rule editor routes and where Done goes", () => {
+describe("rule editor routes", () => {
   it("reads and writes the routes", () => {
     expect(ruleRouteOf("#automation/rule/new")).toEqual({ id: null, add: null });
     expect(ruleRouteOf("#automation/rule/alert-cheer/add-check")).toEqual({ id: "alert-cheer", add: "check" });
@@ -510,20 +500,6 @@ describe("rule editor routes and where Done goes", () => {
     expect(ruleRouteOf(ruleRoute("a b"))).toEqual({ id: "a b", add: null });
     expect(routeForWindow("#automation/rule/r1/add-trigger")).toBe("#automation/rule/r1/add-trigger");
     expect(routeForWindow("#automation/rule/a%20b")).toBe("#automation");
-  });
-
-  it("goes back to the alert or command editor it was opened from, otherwise Automation", () => {
-    const fromAlert = ruleReturnAfter(null, "#alerts/alert-cheer", "#automation/rule/alert-cheer/add-check");
-    expect(fromAlert).toEqual({ forId: "alert-cheer", to: "#alerts/alert-cheer" });
-    // Moving within the same rule keeps the way back.
-    expect(ruleReturnAfter(fromAlert, "#automation/rule/alert-cheer/add-check", "#automation/rule/alert-cheer")).toEqual(fromAlert);
-    expect(ruleReturnAfter(fromAlert, "#automation", "#automation/rule/r2")).toEqual({ forId: "r2", to: "#automation" });
-    expect(ruleReturnAfter(fromAlert, "#automation", "#alerts")).toBe(fromAlert);
-
-    noteRuleRoute("#commands/c1", "#automation/rule/new");
-    noteRuleSaved("r9");
-    expect(ruleDoneRoute("r9")).toBe("#commands/c1");
-    expect(ruleDoneRoute("someone-else")).toBe("#automation");
   });
 
   it("keeps the same editor when a new rule's first save moves the route to its id", () => {

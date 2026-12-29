@@ -114,11 +114,11 @@ it("says where ShowSteward's other files go in, and theirs say it of a game", as
   const holding = (name: string) => zipToBuffer([{ name, data: "{}" }], AT);
   // By what is inside, whatever it is called.
   for (const [entry, where] of [
-    ["theme.json", "Overlay themes"],
+    ["theme.json", "Themes"],
     ["manifest.json", "Animations"],
     ["pack.json", "Commands"],
     ["look.json", "HTML editor"],
-    ["profile.json", "Import and export"],
+    ["profile.json", "Backups and moving"],
   ] as const)
     expect(await refusalOf(await holding(entry)), entry).toMatchObject({ kind: "other-file", text: expect.stringContaining(where) as string });
   expect(await refusalOf(Buffer.from("hello"), "notes.txt")).toMatchObject({

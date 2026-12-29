@@ -10,10 +10,8 @@ import {
   builtInAnimation,
   builtInSound,
   DONOR_ALERT_KEYS,
-  soundLayerSchema,
+  onlyFromWords,
   type AlertSample,
-  type AnimationDocument,
-  type AnimationLane,
   type AlertsCatalogue,
   type AlertSound,
   type AnyAlertKey,
@@ -26,9 +24,13 @@ import type { ArtTone } from "@showsteward/ui";
 export type AlertTypeInfoMessage = AlertsCatalogue["types"][number];
 export type AnimationOption = AlertsCatalogue["groups"][number]["animations"][number];
 
+/** The alert's name on the screen: its kind's ("Cheer") for one named after its kind. */
+export const alertLabel = (row: { readonly name: string }, info: AlertTypeInfoMessage | undefined): string =>
+  info && row.name === `${info.label} alert` ? info.label : row.name;
+
 // ---------- art ----------
 
-/** The art colour each alert's animation has in the mock-ups (S-09's Animation column). */
+/** The colour of an alert's square until there is a picture of it. */
 export const TYPE_TONES: Readonly<Record<AnyAlertKey, ArtTone>> = {
   follow: "a",
   subscription: "e",
@@ -60,9 +62,6 @@ export const TYPE_TONES: Readonly<Record<AnyAlertKey, ArtTone>> = {
   "power-up": "c",
 };
 
-/** What the picker says about each set (S-10's cards). */
-export const setWords = (set: string): string => ALERT_SETS.find((s) => s.id === set)?.blurb ?? "";
-
 // ---------- amounts and variations ----------
 
 function money(value: number, currency: string): string {
@@ -88,14 +87,6 @@ export function rangeWords(basis: AmountBasis, v: Pick<AlertVariation, "min" | "
   return `${min} to ${amountWords(basis, v.max, currency)}`;
 }
 
-/** "1,000 bits or more", "100 to 999 bits", "£5 or more". */
-export function rangeInFull(basis: AmountBasis, v: Pick<AlertVariation, "min" | "max">, currency: string | null): string {
-  if (basis === "money" || basis === "tier") return rangeWords(basis, v, currency);
-  return v.max === null
-    ? `${amountWords(basis, v.min, currency)} ${unitWords(basis, true, v.min, currency)}`
-    : `${rangeWords(basis, v, currency)} ${v.min === 1 && v.max === 1 ? RANGE_UNIT[basis].slice(0, -1) : RANGE_UNIT[basis]}`;
-}
-
 /** What one of each alert is called in a sentence. */
 const ONE: Readonly<Partial<Record<AnyAlertKey, string>>> = {
   cheer: "cheer",
@@ -112,29 +103,32 @@ const ONE: Readonly<Partial<Record<AnyAlertKey, string>>> = {
 /** "cheers", "shop orders": more than one, for S-10's "Smaller … play the alert without reading". */
 export const several = (type: AnyAlertKey): string => `${ONE[type] ?? "alert"}s`;
 
-/** S-10's heading over "Edit variations": "Different animations for bigger cheers". */
-export function variationsHeading(type: AnyAlertKey, basis: VariationBasis): string {
-  if (basis === "tier") return "Different animations by sub tier";
-  if (basis === "months") return type === "mod-anniversary" ? "Different animations for longer anniversaries" : "Different animations for longer resubs";
-  if (basis === "streak") return "Different animations for longer streaks";
-  if (basis === "per-reward") return "Different animations for each reward";
-  return `Different animations for bigger ${ONE[type] ?? "alert"}s`;
+/** The row that opens the variations: "Sizes for bigger cheers". */
+export function variationsHeading(type: AnyAlertKey, basis: AmountBasis): string {
+  if (basis === "tier") return "Sizes for each sub tier";
+  if (basis === "months") return type === "mod-anniversary" ? "Sizes for longer anniversaries" : "Sizes for longer resubs";
+  if (basis === "streak") return "Sizes for longer streaks";
+  return `Sizes for bigger ${ONE[type] ?? "alert"}s`;
 }
 
 const listWords = (items: readonly string[]): string =>
   items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1] ?? ""}`;
 
-/** S-10's line: "You have 3 variations: 1 to 99, 100 to 999, and 1,000 or more." (smallest first). */
+/** Under it: "3 sizes: 1 to 99, 100 to 999, and 1,000 or more" (smallest first), or with many of them only from where to where. */
 export function variationsSummary(
   type: AnyAlertKey,
   basis: AmountBasis,
   variations: readonly Pick<AlertVariation, "min" | "max">[],
   currency: string | null,
 ): string {
-  if (variations.length === 0) return `None yet, so every ${ONE[type] ?? "alert"} plays the main alert.`;
+  if (variations.length === 0) return `None yet, so every ${ONE[type] ?? "alert"} is the same`;
+  if (variations.length > LISTED) return `${sizes(variations.length)}, ${variationsSpan(basis, variations, currency)}`;
   const ranges = [...variations].sort((a, b) => a.min - b.min || (a.max ?? Infinity) - (b.max ?? Infinity)).map((v) => rangeWords(basis, v, currency));
-  return `You have ${variations.length} ${variations.length === 1 ? "variation" : "variations"}: ${listWords(ranges)}.`;
+  return `${sizes(variations.length)}: ${listWords(ranges)}`;
 }
+/** More than this many are not all named. */
+const LISTED = 4;
+const sizes = (n: number): string => `${n} ${n === 1 ? "size" : "sizes"}`;
 
 /** The unit after an amount in a sentence: "bits", "months"; none for money and tiers, which carry their own. */
 const RANGE_UNIT: Readonly<Record<AmountBasis, string>> = { bits: "bits", gifts: "gifts", months: "months", streak: "streams", tier: "", money: "" };
@@ -150,21 +144,6 @@ export function variationsSpan(basis: AmountBasis, variations: readonly Pick<Ale
   return lowest === top && open.length === 0
     ? amountWords(basis, top, currency) + (unit ? ` ${unit}` : "")
     : `from ${amountWords(basis, lowest, currency)} to ${end}`;
-}
-
-/**
- * S-10's line under the Animation card (UX-124), in place of the sentence that listed every range:
- * "10 variations for bigger cheers, from 1 to 100,000 bits or more".
- */
-export function variationsLine(
-  type: AnyAlertKey,
-  basis: AmountBasis,
-  variations: readonly Pick<AlertVariation, "min" | "max">[],
-  currency: string | null,
-): string {
-  const n = variations.length;
-  const what = variationsHeading(type, basis).replace(/^Different animations /, "");
-  return `${n} ${n === 1 ? "variation" : "variations"} ${what}, ${variationsSpan(basis, variations, currency)}`;
 }
 
 /** What one line of a basis covers, counted: "10 amount ranges", "2 sub tiers". */
@@ -191,7 +170,7 @@ export type AlertGroup = "twitch" | "donations" | "big-wins" | "catch-up";
 /** S-09's headings, in their order. Catch-up (held alerts) is last, on its own. */
 export const ALERT_GROUPS: readonly { id: AlertGroup; label: string }[] = [
   { id: "twitch", label: "Twitch" },
-  { id: "donations", label: "Donations and Ko-fi" },
+  { id: "donations", label: "Donations" },
   { id: "big-wins", label: "Big wins" },
   { id: "catch-up", label: "Catch-up" },
 ];
@@ -228,12 +207,12 @@ export function groupAlerts<T extends { type: AnyAlertKey }>(rows: readonly T[])
   return ALERT_GROUPS.map((g) => ({ ...g, rows: rows.filter((r) => ALERT_GROUP[r.type] === g.id) })).filter((g) => g.rows.length > 0);
 }
 
-/** S-09's Variations cell. */
-export function variationsCell(count: number, by: VariationBasis | null): { text: string; link: boolean } {
-  if (by === "per-reward") return { text: "Set per reward", link: false };
-  if (!by || count === 0) return { text: "None", link: false };
-  const what = by === "tier" ? "tier" : by === "months" ? "months" : by === "streak" ? "streak" : "amount";
-  return { text: `${count} by ${what}`, link: true };
+/** What the list says of an alert's variations: "3 sizes, by amount". Null when it has none. */
+export function sizesWords(count: number, by: VariationBasis | null): string | null {
+  if (by === "per-reward") return "Set per reward";
+  if (!by || count === 0) return null;
+  const what = by === "tier" ? "sub tier" : by === "months" ? "months" : by === "streak" ? "streak" : "amount";
+  return `${sizes(count)}, by ${what}`;
 }
 
 /** The words after a line's amount boxes in S-11: "bits or more", "to … bits", "gift or more". */
@@ -328,12 +307,41 @@ export function readAmount(text: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
+/** The smaller heists that "Only from" keeps from playing. */
+export const SMALLER_HEISTS = "Smaller heists are said in chat without an alert";
+
+/** What "Only from" counts, after its box: "viewers", "bits", "British pounds", "Coins taken home". */
+export function onlyFromUnit(field: string, currency: string | null, points: string): string {
+  if (field === "won") return `${points} taken home`;
+  if (field !== "amount" || currency === null) return field;
+  const parts = new Intl.NumberFormat("en-GB", { style: "currency", currency, currencyDisplay: "name" }).formatToParts(2);
+  return parts.find((p) => p.type === "currency")?.value ?? currency;
+}
+
+/** "Only from" as typed. Empty is any amount, where the alert may have none (`start` null). Only money has pence. */
+export function readOnlyFrom(
+  text: string,
+  only: { readonly field: string; readonly start: number | null; readonly min: number },
+  unit: string,
+): { ok: true; value: number | null } | { ok: false; error: string } {
+  const any = only.start === null;
+  const value = readAmount(text);
+  if (text.trim() === "" && any) return { ok: true, value: null };
+  const money = only.field === "amount";
+  if (value !== null && value >= only.min && (money ? Math.abs(value * 100 - Math.round(value * 100)) < 1e-6 : Number.isInteger(value)))
+    return { ok: true, value };
+  const least = only.min.toLocaleString("en-GB");
+  return {
+    ok: false,
+    error: `Only from: enter the ${unit} as ${money ? "an amount" : "a whole number"}, ${least} or more, using digits only${any ? ", or leave it empty for any" : ""}.`,
+  };
+}
+
 /** A line as typed: the min box, and the max box (null when the line is "or more"). */
 export interface VariationDraft {
   key: number;
   min: string;
   max: string | null;
-  animation: string;
   /** Its own for good, wherever it is moved to; the Core gives a new line one. */
   number?: number | undefined;
 }
@@ -349,16 +357,16 @@ export function readDrafts(drafts: readonly VariationDraft[]): { ok: true; varia
       max = readAmount(d.max);
       if (max === null) return { ok: false, line: i + 1, error: `Line ${i + 1}: enter the highest amount using digits only.` };
     }
-    variations.push({ min, max, animation: d.animation, ...(d.number === undefined ? {} : { number: d.number }) });
+    variations.push({ min, max, ...(d.number === undefined ? {} : { number: d.number }) });
   }
   return { ok: true, variations };
 }
 
-/** A new line for "Add a variation": below the others, from 1 up to just under the lowest line so far. */
-export function newVariation(variations: readonly Pick<AlertVariation, "min" | "max">[], animation: string): AlertVariation {
+/** A new line for "Add a size": below the others, from 1 up to just under the lowest line so far. */
+export function newVariation(variations: readonly Pick<AlertVariation, "min" | "max">[]): AlertVariation {
   const lowest = variations.length ? Math.min(...variations.map((v) => v.min)) : null;
-  if (lowest === null || lowest - 1 < 1) return { min: 1, max: null, animation };
-  return { min: 1, max: lowest - 1, animation };
+  if (lowest === null || lowest - 1 < 1) return { min: 1, max: null };
+  return { min: 1, max: lowest - 1 };
 }
 
 /** A box's words for a number: "1000", "2.5". */
@@ -401,19 +409,13 @@ export function isBuiltInAnimationId(id: string): boolean {
 }
 
 /**
- * What S-10, S-11 and S-13 show for an animation the catalogue does not have: one of the
+ * What commands and rewards show for an animation the catalogue does not have: one of the
  * streamer's own that was deleted (pick another with Change), or a built-in this copy of
  * ShowSteward does not have.
  */
 export function missingAnimation(id: string): { name: string; facts: string; deleted: boolean } {
   if (isBuiltInAnimationId(id)) return { name: id, facts: "Not in this copy of ShowSteward", deleted: false };
   return { name: "Deleted animation", facts: "This animation was deleted. Press Change to pick another.", deleted: true };
-}
-
-/** S-10's line under the animation's name: "Built in · Themed alert sets · 6 seconds". `id` names it when the catalogue does not have it. */
-export function animationFacts(option: AnimationOption | undefined, groupLabel: string | undefined, id: string): string {
-  if (!option) return missingAnimation(id).facts;
-  return [option.builtIn ? "Built in" : "Your own", groupLabel, secondsWords(option.durationMs)].filter(Boolean).join(" · ");
 }
 
 /** S-10: the help under "Second line". The Ko-fi alerts say what their big line is too, which is not typed here. */
@@ -431,20 +433,6 @@ export function secondLineHelp(type: string): string {
     default:
       return "Left empty, the second line is hidden.";
   }
-}
-
-/** Whether one of the Ko-fi alerts plays a built-in set's Donation card, as they do until another is chosen. */
-export const sharesDonationCard = (type: string, option: AnimationOption | undefined): boolean =>
-  isKofiAlert(type) && option?.builtIn === true && option.id.endsWith("-donation");
-
-/**
- * The lines after picking another animation: words still the old animation's own become the new
- * one's own; words the streamer wrote stay.
- */
-export function swapLines(lines: { main: string; second: string }, from: AnimationOption | undefined, to: AnimationOption): { main: string; second: string } {
-  const swap = (line: string, old: string | null | undefined, next: string | null): string =>
-    old !== undefined && old !== null && line === old ? (next ?? "") : line;
-  return { main: swap(lines.main, from?.lines.main, to.lines.main), second: swap(lines.second, from?.lines.second, to.lines.second) };
 }
 
 /**
@@ -475,24 +463,25 @@ export function listenAsset(choice: string, option: AnimationOption | undefined)
 }
 
 /**
- * The first option of the sound list: "Coin drop (comes with the animation)". The streamer's own
- * animations bring their sound in their own layers, which the catalogue does not name.
+ * The first option of the sound list where an animation is chosen beside it: "Coin drop (comes with the animation)". The
+ * streamer's own animations bring their sound in their own HTML, which the catalogue does not name.
  */
 export function animationSoundLabel(option: AnimationOption | undefined): string {
   if (option?.sound) return `${option.sound.name} (comes with the animation)`;
   return option && !option.builtIn ? "Comes with the animation" : "The animation's own sound (it has none)";
 }
 
-/** The id of the sound layer a copy of a built-in is given (an animation's layer ids are its own). */
-const COPIED_SOUND_LAYER = "built-in-sound";
-
-/** A built-in's document with the sound that comes with it as a layer, for its copy. */
-export function withCatalogueSound(doc: AnimationDocument, option: AnimationOption, lane: AnimationLane, volume: number): AnimationDocument {
-  const asset = option.sound ? builtInSound(option.sound.id)?.asset : undefined;
-  if (!option.sound || !asset || doc.layers.some((l) => l.type === "sound" || l.id === COPIED_SOUND_LAYER)) return doc;
-  // Counts as the lane's sounds and is silent while alerts are muted, as the play's own sound was.
-  const layer = soundLayerSchema.parse({ type: "sound", id: COPIED_SOUND_LAYER, name: option.sound.name, asset, volume, bus: lane });
-  return { ...doc, layers: [...doc.layers, layer] };
+/** The first row of an alert's Sound: whose it plays. `names`: what every other choice is called. */
+export function alertSoundWords(
+  choice: string,
+  option: AnimationOption | undefined,
+  names: readonly { readonly value: string; readonly name: string }[],
+): { title: string; text: string } {
+  if (choice === "none") return { title: "No sound", text: "In every theme" };
+  if (choice !== "animation")
+    return { title: names.find((n) => n.value === choice)?.name ?? "A sound that isn't here any more", text: "The same in every theme" };
+  const now = option?.sound ? `${option.sound.name} now. ` : option?.builtIn ? "It has none now. " : "";
+  return { title: "The theme's sound", text: `${now}Changes when your theme does` };
 }
 
 /** Should S-10 offer "Show what the viewer wrote"? Only for alerts that carry the viewer's words. */
@@ -664,7 +653,7 @@ const EVENT_WORDS: Readonly<Record<string, readonly [string, string | null]>> = 
 export interface RuleBlock {
   title: string;
   detail: string | null;
-  /** The alert's variations as one card, with Edit variations (UX-065). */
+  /** The alert's variations as one card, with Edit sizes (UX-065). */
   variations?: true;
 }
 
@@ -672,13 +661,12 @@ export interface RuleBlock {
 export function ruleBlocks(
   info: Readonly<Pick<AlertTypeInfoMessage, "key" | "variationBy">> & { readonly events: readonly string[] },
   alert: {
-    animationName: string;
     withSound: boolean;
     variations: readonly Pick<AlertVariation, "min" | "max">[];
     currency: string | null;
-    /** Big heist's "Only for" (decision record 60), when the alert has one. */
+    /** Its "Only from", when it has one. */
     onlyFor?: number | null;
-    /** The name of the heist's currency, for "Only for" (Coins until the streamer renames it). */
+    /** The name of the heist's currency, for its "Only from" (Coins until the streamer renames it). */
     points?: string;
   },
 ): { triggers: RuleBlock[]; checks: RuleBlock[]; actions: RuleBlock[] } {
@@ -688,10 +676,13 @@ export function ruleBlocks(
   });
   const checks: RuleBlock[] = [];
   if (info.key === "subscription") checks.push({ title: "Not a gifted sub", detail: "Gifted subs play the Gift subs alert" });
-  if (typeof alert.onlyFor === "number")
+  const field = ALERT_TYPES.find((t) => t.key === info.key)?.onlyFor?.field;
+  if (field !== undefined && typeof alert.onlyFor === "number")
     checks.push({
-      title: `${alert.points ?? "Coins"} taken home is ${alert.onlyFor.toLocaleString("en-GB")} or more`,
-      detail: "Smaller heists are said in chat without an alert",
+      title: `${onlyFromWords(field, alert.onlyFor, (field === "won" ? alert.points : alert.currency) ?? undefined)} or more`,
+      detail:
+        { won: SMALLER_HEISTS, amount: "Anything less plays nothing. Money in another currency always plays" }[field as string] ??
+        "Anything less plays nothing",
     });
   const basis = info.variationBy;
   const least = ALERT_TYPES.find((t) => t.key === info.key)?.minAmount;
@@ -701,15 +692,15 @@ export function ruleBlocks(
       detail: "Anything less plays nothing",
     });
   // The variations are one card, not one check a line (UX-065): read as checks, "100,000 or more" and
-  // "1 to 99" could never both hold. They choose the animation; the lines stay on S-11.
+  // "1 to 99" could never both hold. The lines stay on S-11.
   if (basis && basis !== "per-reward" && alert.variations.length > 0)
     checks.push({
-      title: "Variations",
-      detail: `${rangesWords(basis, alert.variations.length)}, ${variationsSpan(basis, alert.variations, alert.currency)}. The first that fits picks the animation.`,
+      title: "Sizes",
+      detail: `${rangesWords(basis, alert.variations.length)}, ${variationsSpan(basis, alert.variations, alert.currency)}. The first that fits is the one that plays.`,
       variations: true,
     });
   const lane = `In the Alerts lane, ${alert.withSound ? "with sound" : "no sound"}`;
-  const actions: RuleBlock[] = [{ title: `Play "${alert.animationName}"`, detail: alert.variations.length ? `${lane}, unless a variation fits` : lane }];
+  const actions: RuleBlock[] = [{ title: "Play your theme's animation for it", detail: alert.variations.length ? `${lane}, unless a size fits` : lane }];
   return { triggers, checks, actions };
 }
 
@@ -768,19 +759,18 @@ export function fitNotes(fits: readonly LineFit[]): { title: string; text: strin
   const notes: { title: string; text: string }[] = [];
   for (const fit of fits) {
     if (!fit.cut && fit.shrink >= READABLE_SHRINK) continue;
-    const name = fit.line === "main" ? "main line" : "second line";
     const where = fit.cut && fit.shown ? ` after "${cutTail(fit.shown)}"` : "";
     const fix = fit.line === "main" ? "Shorten it, or move part of it to the second line." : "Shorten it.";
     if (fit.line === "main")
       notes.push({
-        title: "The main line is too long to read on stream",
+        title: "The first line is too long to read on stream",
         text: fit.cut
           ? `The card makes it smaller and cuts it${where}. ${fix}`
           : `The card makes it ${Math.round(fit.shrink * 100)}% of its size, too small to read. ${fix}`,
       });
     else
       notes.push({
-        title: `The ${name} is too long for the card`,
+        title: "The second line is too long for the card",
         text: fit.cut ? `The card cuts it${where}. ${fix}` : `The card makes it ${Math.round(fit.shrink * 100)}% of its size, too small to read. ${fix}`,
       });
   }

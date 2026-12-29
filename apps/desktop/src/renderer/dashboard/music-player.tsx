@@ -1,10 +1,10 @@
 /**
- * The player's working parts, shared by the Music panel (D-15) and compact mode's line (D-03): what is
- * playing, where it is now, the buttons and the volumes.
+ * The player's working parts, shared by the Music panel (D-15), the Music icon's panel (D-63) and compact mode's
+ * line (D-03): what is playing, where it is now, the buttons and the volumes.
  */
-import { useState, type ReactElement } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import type { MusicStateView, MusicTrack } from "@showsteward/protocol";
-import { Button, Slider, useToaster, type ButtonSize } from "@showsteward/ui";
+import { Button, Icon, Slider, useToaster, type ButtonSize } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge } from "../bridge.js";
 import { useNow } from "../connections/use-now.js";
@@ -14,7 +14,7 @@ import { useMusicLive, type Live } from "../music/live.js";
 import { usePatchSaver } from "../music/patch-saver.js";
 import { keyOf, sameTrack } from "../music/music-format.js";
 import { timeWords, useHeldTrack } from "../music/shared.js";
-import { positionNow } from "./music-format.js";
+import { onlyYou, positionNow, REPEAT, underTitle } from "./music-format.js";
 
 export interface MusicPlayer {
   live: Live<MusicStateView>;
@@ -51,6 +51,41 @@ export function useMusicPlayer(connection: ConnectionState | null): MusicPlayer 
   };
 }
 
+/** Shuffle and Repeat, from the full player's buttons or the small form's More menu. */
+export function useModes(player: MusicPlayer): (change: { shuffle?: boolean; repeat?: MusicStateView["repeat"] }) => void {
+  const bridge = useBridge();
+  return (change) =>
+    void player.act("That was not changed", async () => {
+      await bridge.request("music.setMode", change);
+      await player.live.refresh();
+    });
+}
+
+export const titles = (state: MusicStateView): { title: string; under: string } =>
+  state.track
+    ? { title: state.track.title, under: underTitle(state.track, state.requestedBy) }
+    : { title: "Nothing playing", under: "Press play, or pick something in the library." };
+
+/** What the streamer should know about what is playing: why only they hear it, or why it stopped. */
+export function MusicNotes({ state, onlyYouId, children }: { state: MusicStateView; onlyYouId?: string; children?: ReactNode }): ReactElement {
+  const only = onlyYou(state);
+  return (
+    <div className="music-notes" role="status">
+      {only && (
+        <span className="small muted" id={onlyYouId}>
+          <Icon name="headphones" size="sm" /> {only}
+        </span>
+      )}
+      {state.problem && (
+        <span className="small music-problem">
+          <Icon name="alert" size="sm" /> {state.problem}
+        </span>
+      )}
+      {children}
+    </div>
+  );
+}
+
 const isPlaying = (state: MusicStateView): boolean => state.status === "playing" || state.status === "loading";
 
 export function PlayButton({ player, state, round, size }: { player: MusicPlayer; state: MusicStateView; round?: boolean; size?: ButtonSize }): ReactElement {
@@ -85,6 +120,42 @@ export function SkipButton({ player, to, size }: { player: MusicPlayer; to: "nex
       disabled={!player.connected}
       onClick={() => player.control(to)}
     />
+  );
+}
+
+/** Shuffle, Previous, Play or Pause, Next and Repeat in a row. */
+export function ModeButtons({ player, state }: { player: MusicPlayer; state: MusicStateView }): ReactElement {
+  const repeat = REPEAT[state.repeat];
+  const mode = useModes(player);
+  return (
+    <div className="row music-buttons">
+      <Button
+        label="Shuffle"
+        title="Shuffle"
+        icon="shuffle"
+        iconOnly
+        variant="ghost"
+        pressed={state.shuffle}
+        disabled={!player.connected}
+        onClick={() => mode({ shuffle: !state.shuffle })}
+      />
+      <span className="spacer" />
+      <SkipButton player={player} to="previous" />
+      <PlayButton player={player} state={state} round />
+      <SkipButton player={player} to="next" />
+      <span className="spacer" />
+      <Button
+        label={repeat.title}
+        title={repeat.title}
+        icon="repeat"
+        iconOnly
+        variant="ghost"
+        pressed={state.repeat !== "off"}
+        className={state.repeat === "one" ? "music-repeat-one" : undefined}
+        disabled={!player.connected}
+        onClick={() => mode({ repeat: repeat.next })}
+      />
+    </div>
   );
 }
 

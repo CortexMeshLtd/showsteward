@@ -60,6 +60,7 @@
     <div class="page-head">
       <h1><span class="lead-in">ShowSteward</span> Guides</h1>
       <p class="lede">Short guides, one job each. They describe ShowSteward as it is in the development build, so some details may change before the first beta.</p>
+      <p>For videos on setting up and more, see <a href="https://www.youtube.com/@ShowSteward" rel="noopener">our YouTube channel</a>.</p>
       <nav class="toc" aria-label="Guides on this page">
         <ul role="list">
           <li><a href="#first-start">Start for the first time</a></li>
@@ -67,7 +68,7 @@
           <li><a href="#twitch">Connect Twitch</a></li>
           <li><a href="#test-alert">Test an alert</a></li>
           <li><a href="#command">Make a chat command</a></li>
-          <li><a href="#studio">Animation Studio basics</a></li>
+          <li><a href="#animations">Change an animation</a></li>
           <li><a href="#more">More guides: the mixer, music, giveaways, mods, decks and the rest</a></li>
         </ul>
       </nav>
@@ -119,8 +120,8 @@
         <li>Press <b>Follow</b>. The follow alert plays in OBS, with its sound, and the <b>Activity</b> panel says what is playing.</li>
         <li>When it has finished, it is listed in the panel, marked Test, with <b>Replay</b>.</li>
       </ol>
-      <p>The sound plays through OBS with the alert, so it goes out on stream. While it plays, the meter of the scene's ShowSteward Overlay source in OBS's Audio Mixer moves. The Activity panel also has <b>Mute alert sounds</b> and volume sliders for alert and effect sounds.</p>
-      <p>A test plays on your overlay like a real alert, so if you are live, viewers see it too. To change how alerts look, open <b>Alerts</b> in the Studio, then <b>Alert set</b> at the top right: Marquee, Clean, Neon and Cosy are built in. Each alert in the list has its own <b>Test</b> button.</p>
+      <p>The sound plays through OBS with the alert, so it goes out on stream. While it plays, the meter of the scene's ShowSteward Overlay source in OBS's Audio Mixer moves. The Activity panel has <b>Mute alert sounds</b>. The volumes are in the Mixer: press the <b>Mixer</b> icon on the left of the dashboard for <b>Alert sounds</b> and <b>Effect sounds</b>.</p>
+      <p>A test plays on your overlay like a real alert, so if you are live, viewers see it too. To change how alerts look, <a href="overlay-look/#theme">pick another theme</a>: there are 14. In the Studio, each alert under <b>Alerts</b> has its own <b>Test</b> button.</p>
 
       <h2 id="command">Make a chat command</h2>
       <p>You need Twitch connected.</p>
@@ -134,18 +135,18 @@
       </ol>
       <p>To have the command play an animation on your overlay as well, press <b>Add a step</b> and choose <b>Play an animation</b>. A reply cannot start with <code>/</code> or <code>.</code>, because Twitch would treat it as a chat command.</p>
 
-      <h2 id="studio">Animation Studio basics</h2>
-      <p>The Animation Studio is where alerts, command reactions and other animations are made and changed.</p>
+      <h2 id="animations">Change an animation</h2>
+      <p>An animation is what an alert or a command plays. They are in the Studio, in <b>Themes</b> under Look.</p>
       <ol class="steps">
-        <li>On the dashboard, press <b>Animation Studio</b> on the left. The Studio opens on the library: Celebrations, Themed alert sets, Command reactions, Text and transitions, and Mine.</li>
-        <li>Point at a card to see it move. <b>Preview</b> plays it over a sample game; <b>Try it with</b> shows how it copes with, for example, a very long name.</li>
-        <li><b>Duplicate and edit</b> makes your own copy in Mine and opens it. The built-in original stays as it was.</li>
-        <li>In the editor's Simple view, change the text, length, place on screen, size, entrance and sound. Changes save by themselves, and Ctrl Z undoes them. <b>Open timeline</b> gives you layers, keyframes and effects.</li>
-        <li>Press <b>Full preview</b>, then <b>Send to OBS as a test</b> to see it on your overlay.</li>
-        <li>Back in the library, <b>Use</b> on a card chooses what plays it: alerts, commands or channel point rewards. Press <b>Save changes</b>.</li>
+        <li>To give an alert a different one, open <b>Themes</b> and press <b>Open</b> on the theme you use, then <b>Alerts</b>.</li>
+        <li>Pick the alert, such as Raid, and press <b>Change animation…</b>. Point at one to see it move, and press it to choose it. The alert now says <b>Your pick</b>.</li>
+        <li>Press <b>Play</b> to see it over a pretend game. To go back, press the button that starts <b>Use</b> and names the theme.</li>
       </ol>
-      <p><b>New animation</b> starts from a template: Text pop, Image drop-in, Video with sound, Full-screen celebration, Lower third or Blank. <b>Assets</b> holds your own pictures, videos, sounds and fonts; <b>Add files</b> brings them in, and files OBS cannot play well, such as MOV videos and FLAC sounds, are converted as they come in.</p>
-      <p>To share an animation, press <b>Export</b>: it saves one <code>.showsteward-anim</code> file. <b>Import</b> adds one that someone sent you.</p>
+      <p>This changes one theme only. Your other themes keep their own animations.</p>
+      <p>To add one of your own, open <b>Animations</b>, the second tab of Themes, choose a folder and press <b>Add</b>. The easiest is <b>Use a video</b>. <b>Start from one you have</b> makes a copy for you to change, and <b>Ask your AI assistant</b> gives you the words to paste to it. If you know HTML, <b>Write it in HTML</b> starts you from a working example.</p>
+      <p><b>Your files</b>, the third tab, holds your own pictures, videos, sounds and fonts. <b>Add files</b> brings them in, and files OBS cannot play well, such as MOV videos and FLAC sounds, are converted as they come in.</p>
+      <p>To share an animation of yours, press <b>Export, rename or delete…</b> beside it, then <b>Export…</b>: it saves one <code>.showsteward-anim</code> file. To add one that someone sent you, press <b>Add</b> and choose <b>Bring one in from a file</b>.</p>
+
 
       <h2 id="more">More guides</h2>
       <div class="guide-list">
@@ -202,6 +203,7 @@
           <ul role="list">
             <li><a href="../questions/">Questions</a></li>
             <li><a href="../guides/" aria-current="page">Guides</a></li>
+            <li><a href="https://www.youtube.com/@ShowSteward" rel="noopener">YouTube channel</a></li>
             <li><a href="../report/">Report a problem</a></li>
             <li><a href="../whats-new/">What's new</a></li>
           </ul>

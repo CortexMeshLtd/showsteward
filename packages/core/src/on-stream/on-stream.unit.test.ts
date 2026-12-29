@@ -253,8 +253,10 @@ const third = (() => {
     stage: { width: 1920, height: 1080 },
     durationMs: 5000,
     untilHidden: true,
-    markers: [{ name: "exit", t: 4000 }],
-    layers: [{ type: "text", id: "who", name: "Who", text: "{user}", x: 0, y: 0, width: 400, height: 80 }],
+    leavesAt: 4000,
+    kind: "html" as const,
+    html: "<p>{user}</p>",
+    css: "",
   });
   if (!parsed.ok) throw new Error(parsed.error);
   return parsed.value;

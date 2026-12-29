@@ -34,6 +34,10 @@ export interface LookView {
   readonly moments: Moments | null;
   /** `quiet`: none of what is in it is new. */
   readonly show: (state: LookState, quiet?: boolean) => void;
+  /** Only these numbers have changed. */
+  vars(vars: LookState["vars"]): void;
+  /** BuiltLook.place. */
+  place(name: string, element: HTMLElement | null): boolean;
   /** Only the theme or the easy settings have changed. */
   style(style: LookState["style"]): void;
   readonly play: (play: LookPlay) => void;
@@ -131,6 +135,12 @@ export function createView(
     moment: () => moment,
     moments,
     show,
+    vars(vars) {
+      if (!last || last.away) return;
+      setVars(root, vars);
+      last = { ...last, vars: { ...last.vars, ...vars } };
+    },
+    place: (name, element) => built.place(name, element),
     style(now) {
       style(now);
       fitter.fit(last?.away ? undefined : last?.fit);

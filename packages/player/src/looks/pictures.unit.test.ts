@@ -4,7 +4,6 @@ import { fakeTimers } from "../testing/fakes.js";
 import { createLookPictures, PICTURES, pictureType } from "./pictures.js";
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
-const settled = () => new Promise((done) => setTimeout(done, 5));
 
 function setup(answer: (path: string, init?: RequestInit) => Promise<Response>) {
   const timers = fakeTimers();
@@ -12,18 +11,21 @@ function setup(answer: (path: string, init?: RequestInit) => Promise<Response>) 
   const pictures = createLookPictures({
     timers,
     fit: (picture) => Promise.resolve(picture),
+    readOwn: (blob) => Promise.resolve({ blob, width: 1, height: 1 }),
     fetch: ((path: string, init?: RequestInit) => (asked.push(path), answer(path, init))) as typeof fetch,
   });
   const heard: [string, string | null][] = [];
   const get = (path: string) => pictures.get(path, (picture) => void heard.push([path, picture?.type ?? null]))?.type;
-  return { timers, asked, get, heard };
+  /** This many answers have been heard: a picture is read over a few turns of the event loop. */
+  const told = (count: number) => vi.waitFor(() => expect(heard).toHaveLength(count), { timeout: 5_000, interval: 1 });
+  return { timers, asked, get, heard, told };
 }
 
 describe("Twitch's pictures for chat looks", () => {
   it("asks for each once, however many messages want it, and has it at once after that", async () => {
     const p = setup(() => Promise.resolve(new Response(PNG)));
     expect([p.get("a"), p.get("a")]).toEqual([undefined, undefined]);
-    await settled();
+    await p.told(2);
     expect(p.heard).toEqual([
       ["a", "image/png"],
       ["a", "image/png"],
@@ -48,10 +50,10 @@ describe("Twitch's pictures for chat looks", () => {
     });
     const all = ["gone", "huge", "page", "broken", "slow"];
     for (const path of all) p.get(path);
-    await settled();
+    await p.told(4);
     expect(p.heard.map(([path]) => path).sort()).toEqual(["broken", "gone", "huge", "page"]);
     p.timers.advance(PICTURES.timeMs);
-    await settled();
+    await p.told(5);
     expect(stopped).toHaveBeenCalledOnce();
     expect(p.heard).toHaveLength(5);
     expect(p.heard.every(([, type]) => type === null)).toBe(true);
@@ -74,7 +76,7 @@ describe("Twitch's pictures for chat looks", () => {
         open = [];
         const heard = p.heard.length + now.length;
         for (const go of now) go();
-        await vi.waitFor(() => expect(p.heard).toHaveLength(heard), { interval: 1 });
+        await p.told(heard);
       }
     };
     await answered();

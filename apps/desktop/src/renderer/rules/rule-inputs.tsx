@@ -67,7 +67,7 @@ export interface EditorApi {
   twitchGranted: ReadonlySet<TwitchFeature> | null;
   /** Asks Twitch for one more permission (S-03's "Ask now"). */
   allowOnTwitch: (feature: TwitchFeature) => void;
-  /** Reads the animations again (a copy made by Edit in Animation Studio); missing where nothing can. */
+  /** Reads the animations again (a copy made to edit); missing where nothing can. */
   refreshAnimations?: () => Promise<void>;
   /**
    * Reads the Core's notes on the saved steps again: something they depend on changed outside the rule

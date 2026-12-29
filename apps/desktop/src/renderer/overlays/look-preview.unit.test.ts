@@ -26,7 +26,7 @@ function open(count: number, there: () => boolean) {
     const look: LookPreviewItem["look"] = { id: `look-${i}`, hash: "a".repeat(64) };
     const added = sheets.add({
       key: `stage-${i}`,
-      canvas: {} as HTMLCanvasElement,
+      canvas: new EventTarget() as HTMLCanvasElement,
       main: false,
       want: { type: "goal", look, width: 560, height: 212 },
       scale: 0.2,
@@ -40,7 +40,7 @@ function open(count: number, there: () => boolean) {
 describe("the Studio's previews trying again", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
-    vi.stubGlobal("document", { createElement: () => ({ getContext: () => ({}) }) });
+    vi.stubGlobal("document", { createElement: () => ({ getContext: () => ({}), addEventListener: () => undefined }) });
   });
   afterEach(() => {
     vi.useRealTimers();

@@ -249,9 +249,7 @@ function headerMismatch(headers: McpHeaders, version: string, method: string, pa
   return null;
 }
 
-export type McpServer = ReturnType<typeof createMcpServer>;
-
-/** The tools this Core offers: all of them, less the set tools until the sets methods exist. */
+/** The tools this Core offers. */
 export function offeredTools(): readonly AssistantToolInfo[] {
   return ASSISTANT_TOOLS;
 }

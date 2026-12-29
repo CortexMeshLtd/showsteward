@@ -28,6 +28,8 @@ import { mkdir, open, realpath, rename, rm, stat, type FileHandle } from "node:f
 import path from "node:path";
 import {
   actionStepsOf,
+  animationFiles,
+  animationFonts,
   builtInAnimation,
   COMMAND_PACK_EXTENSION,
   COMMAND_PACK_FORMAT,
@@ -54,10 +56,8 @@ import {
 } from "@showsteward/protocol";
 import {
   animationEntry,
-  assetsUsed,
   cleanText,
   createImportLine,
-  facesUsed,
   fontEntry,
   IMPORT_CANCELLED,
   mediaEntry,
@@ -96,9 +96,9 @@ export interface CommandPackFilesDeps {
     assets: Pick<AssetStore, "get" | "remove">;
     /** The rule a command is: when it was made and last changed. */
     rules: Pick<RuleStore, "get">;
-    /** Whether the commands, rules, alert sets and running orders could be read at this start: if not, nothing can be told to be unused. */
+    /** Whether the commands, rules, themes and running orders could be read at this start: if not, nothing can be told to be unused. */
     canTell: () => boolean;
-    /** Whether an animation is used where the library's own list does not look: an alert set, a running order. */
+    /** Whether an animation is used where the library's own list does not look: a theme's picks, a running order. */
     animationUsed: (id: string) => boolean;
   };
   clock: Clock;
@@ -276,7 +276,7 @@ export function createCommandPackFiles(deps: CommandPackFilesDeps): CommandPackF
     return text.length > COMMAND_PACK_LIMITS.maxDoesLength ? null : text.charAt(0).toUpperCase() + text.slice(1);
   }
 
-  // ---- Export (S-12 "Export a pack") ----
+  // ---- Export (S-12 "Share as a pack") ----
 
   async function exportPack(params: CommandPackExportParams): Promise<CommandPackExportResult> {
     const refused = (reason: string): CommandPackExportResult => {
@@ -501,10 +501,10 @@ export function createCommandPackFiles(deps: CommandPackFilesDeps): CommandPackF
     const documents = pack.documents.filter((d) => animations.has(d.id));
     const fonts = new Set<string>();
     for (const doc of documents) {
-      for (const [asset] of assetsUsed(doc)) assets.add(asset);
-      for (const face of facesUsed(doc)) {
-        if (face.kind === "asset") fonts.add(face.asset);
-        else if (face.kind === "built-in") fonts.add(face.id);
+      for (const asset of animationFiles(doc).keys()) assets.add(asset);
+      for (const font of animationFonts(doc)) {
+        if (font.kind === "asset") fonts.add(font.asset);
+        else if (font.kind === "built-in") fonts.add(font.id);
       }
     }
     return { documents, media: pack.media.filter((m) => assets.has(m.item.ref)), fonts: pack.fonts.filter((f) => fonts.has(f.item.ref)) };

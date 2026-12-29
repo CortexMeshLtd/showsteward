@@ -50,8 +50,7 @@ export async function setup(options: { connect?: boolean; fs?: SettingsFileSyste
   const events: { page: string | undefined; event: StreamEvent }[] = [];
   /** The streamer's own themes there are. */
   const ownThemes: OwnTheme[] = [];
-  const alerts = { list: () => ({ set: null }), useSet: () => Promise.resolve({ changed: 0, skipped: [] }) };
-  const theme = createOverlayTheme({ settings, alerts, logger: silentLogger, ownThemes: () => ownThemes });
+  const theme = createOverlayTheme({ settings, alertsIn: () => new Map(), logger: silentLogger, ownThemes: () => ownThemes });
   const overlay = createOverlay({
     settings,
     bus: { subscribe: () => () => undefined },

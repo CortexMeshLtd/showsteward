@@ -12,7 +12,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from "react";
 import type { AlertsCatalogue, RulesCatalogue, TwitchFeature } from "@showsteward/protocol";
 import { useToaster } from "@showsteward/ui";
-import { AnimationPicker } from "../alerts/alert-picker.js";
+import { AnimationPicker } from "../animations/animation-picker.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
 import { isActivationLink } from "../status/twitch-format.js";
@@ -154,18 +154,7 @@ export function useStepsHost({ draft, change, root, animations, variables, noteF
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
-      {picking && animations && (
-        <AnimationPicker
-          catalogue={animations}
-          type={null}
-          current={picking.current}
-          onClose={() => setPicking(null)}
-          onPick={(id) => {
-            picking.onPick(id);
-            setPicking(null);
-          }}
-        />
-      )}
+      {picking && <AnimationPicker title="Choose an animation" current={picking.current} onPick={picking.onPick} onClose={() => setPicking(null)} />}
     </>
   );
   return { api, overlays, unreadable };

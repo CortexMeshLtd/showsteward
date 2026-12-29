@@ -18,6 +18,7 @@ import {
   LOOK_LIMITS,
   LOOK_STYLE_VARS,
   LOOK_TYPES,
+  NAME_TAG_BOX,
   SOUND_ALERT_BOX,
   lookKindOf,
   lookPlaceKey,
@@ -178,7 +179,13 @@ const SAMPLES: Samples<Kinds> = {
     giftedSubs: "0",
     donations: "£5.00",
   },
+  image: { label: "The hat we want", picture: "a picture" },
+  wheel: { label: "tin_can_tom spun", result: "Nether trip", test: "" },
+  "emote-wall": {},
+  sounds: { name: "#airhorn", by: "tin_can_tom", still: "", video: "a video" },
   "sound-alert": { name: "tin_can_tom", sound: "#airhorn", line: "tin_can_tom played #airhorn" },
+  "name-tag": { name: "tin_can_tom", verb: "used", what: "!hype" },
+  replay: { at: "0:12", length: "0:20", video: "a video" },
 };
 const LIST_SAMPLES: { readonly [T in LookType]: Samples<Kinds[T]["lists"]> } = {
   goal: {},
@@ -201,7 +208,16 @@ const LIST_SAMPLES: { readonly [T in LookType]: Samples<Kinds[T]["lists"]> } = {
   "text-label": {},
   "end-credits": { group: { label: "New followers", names: "mossy_owl, and everybody else on lines of their own" } },
   alert: { missed: { amount: "3", what: "followers" } },
+  image: {},
+  wheel: { slice: { choice: "Nether trip" } },
+  "emote-wall": {
+    emote: { emote: "a picture" },
+    combo: { emote: "a picture", name: "creepHug", times: "×8", people: "8 people at once" },
+  },
+  sounds: {},
   "sound-alert": { piece: { words: "tin_can_tom" } },
+  "name-tag": {},
+  replay: {},
 };
 
 /** All that may not be in one. The checker's words say the same line by line. */
@@ -245,9 +261,42 @@ const SOUND_ALERT_GUIDE = [
   "It plays from the top for each sound, for 3 to 8 seconds. One of .coming-in, .on-show and .going-out is on the body at a time: 0.3 seconds, the middle, and the last 0.3 seconds. Another sound may take its place at any moment.",
   "ShowSteward's own runs underneath and takes over in the same moment if this one fails or draws slowly. The sound never waits for it.",
 ];
+const VIDEO_GUIDE =
+  "{video} is a video of ShowSteward's own, put in where you write it with the class ss-video. Put {video} in an element of its own, give that its shape, border or mask, and size the video with .ss-video { width: 100%; height: 100%; object-fit: contain }. ShowSteward plays it and its sound, and nothing in the HTML can stop it. Write {video} once: there is one of it.";
+/** And of the kinds with something in them that only they have (decision 96). */
+const MORE_GUIDE: Readonly<Partial<Record<LookType, readonly string[]>>> = {
+  image: [
+    "{picture} is the streamer's own picture, put in as an img with the class ss-picture. It may have any shape, so keep it inside with max-width, max-height or object-fit. {label} is often empty.",
+  ],
+  wheel: [
+    'You draw the wheel yourself. each="slice" repeats an element for each choice, and there may be two of them: one for the slices and one for the words, which then lie over every slice. A slice goes from var(--start) to var(--end) degrees, clockwise from the top: a conic-gradient, a clip-path or a shape of its own, turned by var(--middle).',
+    "Turn what should turn with rotate(calc(var(--turn) * 1deg)) and nothing else: --turn is told on every frame, so give it no transition or animation of its own. The choice at the top (0 degrees) is what it has landed on, so that is where the pointer goes. Keep what turns simple, with will-change: transform while .spinning is on.",
+    "Until it has landed, nothing here says what it lands on. Then .landed is on the body, .won on its slice, and {result} has the words. With more than 16 choices {choice} is empty on every slice; with 8 or fewer .few is on the body.",
+    "It covers the whole stream and shows only while there is a spin: 0.4 seconds in, 5 turning, 4 standing and 0.4 going.",
+  ],
+  "emote-wall": [
+    'each="emote" is one emote on its way over the stream and each="combo" the burst when several people send the same one, which there is one or none of. ShowSteward decides which emotes, how many and for how long; how they move is all yours, up, down, across or on a path.',
+    "An emote is there for var(--seconds) seconds. Animate it over calc(var(--seconds) * 1s) with a delay of calc(var(--passed) * -1s), so one already on its way goes on from there. --left, --drift and --chance differ from one to the next, so no two need move alike. There may be 60 at once: move them with transform and opacity.",
+    "{emote} is put in as an img with the class ss-picture, of the size you give it (the streamer's is var(--size) px). An emoji, or the name of one whose picture can't be had, is an element with that class and .ss-emoji or .ss-tile: give .ss-picture a font-size too.",
+  ],
+  sounds: [
+    VIDEO_GUIDE,
+    "It is there only while a sound with a video plays. For a bar, animate over calc(var(--length) * 1s) with a delay of calc(var(--at) * -1s) under .playing.",
+  ],
+  "name-tag": [
+    `It is the tag of who set an animation off, by a command or a channel point reward, over the stream for as long as the animation plays. It is drawn in a box of ${NAME_TAG_BOX.width} x ${NAME_TAG_BOX.height} at the bottom left of the stream, with 46px to spare on every side for a glow: put it against the bottom left corner of that box.`,
+    "An animation on its elements plays as it comes in. It goes as the animation it belongs to ends, at once.",
+  ],
+  replay: [
+    VIDEO_GUIDE,
+    "It is the instant replay, over the whole stream: the last seconds of the stream again. .coming-in is on the body for the first var(--wipe) seconds and .going-out for the last, and between them .on-show: whatever covers the stream should be off it at both ends. Under it the stream goes on.",
+  ],
+};
 const guideFor = (type: LookType): readonly string[] => {
   if (type === "alert") return [...GUIDE.filter((line) => !/each="message"|badges/.test(line)), ...ALERT_GUIDE];
-  return type === "sound-alert" ? [...GUIDE.filter((line) => !/badges|comes and goes|end credits/.test(line)), ...SOUND_ALERT_GUIDE] : GUIDE;
+  if (type === "sound-alert") return [...GUIDE.filter((line) => !/badges|comes and goes|end credits/.test(line)), ...SOUND_ALERT_GUIDE];
+  const more = MORE_GUIDE[type];
+  return more ? [...GUIDE.filter((line) => !/badges|comes and goes|end credits/.test(line)), ...more] : GUIDE;
 };
 
 function view(look: LookSummary) {
@@ -328,7 +377,7 @@ function themeOf(looks: CallersLooks, id: string | undefined): { readonly id: st
 }
 function builtInWords(looks: CallersLooks): string {
   const mine = looks.themes().length > 0 ? " Or name one of their own themes, from list_widget_looks." : "";
-  return `${looks.state().theme.name}, the theme in use, comes with ShowSteward and has no HTML of its own. Make a copy of it with create_overlay_theme and name that as theme, or the streamer has to press Edit on a theme first, in the Studio under Overlay, Themes.${mine}`;
+  return `${looks.state().theme.name}, the theme in use, comes with ShowSteward and has no HTML of its own. Make a copy of it with create_overlay_theme and name that as theme, or the streamer has to press "Edit the HTML" in it first, in the Studio under Look, Themes.${mine}`;
 }
 const homeOf = (looks: CallersLooks, { theme, place }: { theme?: string | undefined; place: string }): LookHome => {
   const found = lookPlaceOf(place);

@@ -1,5 +1,5 @@
 /**
- * What the theme editor lists (S-O75): every kind of widget that can have HTML, the widgets on the streamer's layouts and
+ * What can be opened in a theme (S-O75): every kind of widget that can have HTML, the widgets on the streamer's layouts and
  * their alerts, each with what it is called and what in the theme styles it. Pure, but for the one that reads the layouts.
  */
 import {
@@ -13,12 +13,13 @@ import {
   type LookType,
   type LookWidgetType,
   type OwnTheme,
+  type OwnThemePart,
   type PlayerWidget,
 } from "@showsteward/protocol";
 import { partOfKind } from "@showsteward/player/theme-html";
 import type { IconName } from "@showsteward/ui";
 import type { ShowStewardBridge } from "../../bridge/api.js";
-import { LOOK_KIND_WORDS, type EditorAt } from "./look-routes.js";
+import { LOOK_KIND_WORDS } from "./look-routes.js";
 import { widgetNames } from "./overlays-format.js";
 
 export const KIND_ICONS: Readonly<Record<LookType, IconName>> = {
@@ -43,11 +44,19 @@ export const KIND_ICONS: Readonly<Record<LookType, IconName>> = {
   "giveaway-card": "gift",
   "heist-card": "coin",
   "end-credits": "film",
+  image: "image",
+  sounds: "play",
+  wheel: "repeat",
+  "emote-wall": "smile",
+  "name-tag": "tag",
+  replay: "history",
 };
 
-/** Those listed under "Parts": the three with a part to themselves, and the small alert of a sound under the alerts whose part it has. */
-const PART_TYPES = ["alert", "sound-alert", "chat", "now-playing"] as const satisfies readonly LookType[];
-export const isPartType = (type: LookType): boolean => partOfKind(type) !== "widgets";
+/**
+ * Those listed under "Parts": those with a part to themselves, the small alert of a sound under the alerts whose part it has,
+ * and an instant replay under the name tags whose part it has.
+ */
+const PART_TYPES = ["alert", "sound-alert", "chat", "now-playing", "name-tag", "replay"] as const satisfies readonly LookType[];
 
 export const typePlace = (type: LookType): LookPlace => ({ kind: "type", type });
 
@@ -109,7 +118,7 @@ const short = (name: string): string => /^[^:]{1,24}: (.+)$/.exec(name)?.[1] ?? 
 export function onesOf(type: LookType, widgets: readonly PlacedWidget[], alerts: Pick<AlertLookState, "alerts"> | null): OnePlace[] {
   if (isLookWidgetType(type))
     return widgets.filter((w) => w.type === type).map((w) => ({ place: { kind: "widget", type, widget: w.id }, name: short(w.name) }));
-  // Every sound has the same.
+  // Every sound, every name tag and every replay has the same.
   if (type !== "alert") return [];
   return (alerts?.alerts ?? []).flatMap((a) => [
     ...(a.hasCard ? [{ place: { kind: "alert" as const, alert: a.id, variation: null }, name: a.label }] : []),
@@ -146,7 +155,7 @@ export const htmlStep = (place: LookPlace, one: string): string =>
 // ---------------------------------------------------------------- the list
 
 export interface NavItem {
-  readonly at: EditorAt;
+  readonly at: LookPlace;
   readonly icon: IconName;
   readonly label: string;
   /** The widgets and alerts of this kind to list under it. */
@@ -169,20 +178,31 @@ export function navGroups(widgets: readonly PlacedWidget[], alerts: Pick<AlertLo
   // In the order they are on the layouts.
   const on = [...new Set<LookType>(widgets.map((w) => w.type))].filter((type) => kinds.includes(type));
   return [
-    { heading: "Parts", items: [...PART_TYPES.map(item), { at: "tags" as const, icon: "tag" as const, label: "Name tags", ones: [] }] },
+    { heading: "Parts", items: PART_TYPES.map(item) },
     { heading: "Widgets on your overlay", items: on.map(item) },
     { heading: "Other widgets", items: kinds.filter((type) => !on.includes(type)).map(item) },
   ].filter((group) => group.items.length > 0);
 }
 
+/** What there is to open in one part of a theme: its kinds of widget, and under each those with HTML of their own. */
+export const partChoices = (groups: readonly NavGroup[], part: OwnThemePart): { readonly at: LookPlace; readonly label: string }[] =>
+  groups
+    .flatMap((g) => g.items)
+    .filter(({ at }) => partOfKind(lookPlaceType(at)) === part)
+    .flatMap(({ at, label, ones }) => [{ at, label }, ...ones.map((o) => ({ at: o.place, label: placeName(o.place, o.name) }))]);
+
 /** How many widgets and alerts of a theme have HTML of their own: "1 widget with its own HTML". Null with none. */
 export function htmlCount(theme: Pick<OwnTheme, "looks" | "ones">): string | null {
   const alerts = Object.keys(theme.ones?.alerts ?? {}).length + (lookNamedAt(theme, typePlace("alert")) ? 1 : 0);
-  const sounds = lookNamedAt(theme, typePlace("sound-alert")) ? 1 : 0;
   const widgets = Object.keys(theme.looks ?? {}).filter(isLookWidgetType).length + Object.keys(theme.ones?.widgets ?? {}).length;
-  const all = alerts + sounds + widgets;
-  if (all === 0) return null;
-  if (widgets === 0 && sounds === 0) return "Alerts with their own HTML";
-  if (widgets === 0) return alerts === 0 ? "Sound alert with its own HTML" : "Alerts and the sound alert with their own HTML";
-  return all === 1 ? "1 widget with its own HTML" : `${all} ${alerts + sounds > 0 ? "parts" : "widgets"} with their own HTML`;
+  // The small alert of a sound, the name tag and the instant replay: there is one of each.
+  const others = PART_TYPES.filter((type) => type !== "alert" && !isLookWidgetType(type) && lookNamedAt(theme, typePlace(type)));
+  const parts = alerts + others.length;
+  if (parts + widgets === 0) return null;
+  if (widgets === 0 && others.length === 0) return "Alerts with their own HTML";
+  if (widgets === 0 && others.length === 1) {
+    const { one, each } = LOOK_KIND_WORDS[others[0]!];
+    return alerts === 0 ? `${one} with its own HTML` : `Alerts and the ${each} with their own HTML`;
+  }
+  return parts + widgets === 1 ? "1 widget with its own HTML" : `${parts + widgets} ${parts > 0 ? "parts" : "widgets"} with their own HTML`;
 }

@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { relayInstallSchema, relayLinkSchema, relayMessageSchema } from "@showsteward/protocol/relay";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { startLocalRelay, startTwitchVoucher, type LocalRelay, type LocalRelayOptions, type TwitchVoucher } from "./index.js";
 
 /** The WebSocket client the app uses (Core's `ws`). */
@@ -18,10 +18,12 @@ const { WebSocket } = createRequire(path.resolve(path.dirname(fileURLToPath(impo
   WebSocket: new (url: string, options: object) => Client;
 };
 
+/** The relay's clock is held here, in the middle of a minute and of a day (UTC): its limits count by both. Only `pass` moves it. */
+const NOON = Date.UTC(2026, 11, 29, 12, 0, 30);
 const APP_KEY = "the app-wide fourthwall key";
 const relays = new Set<LocalRelay>();
 async function start(options?: LocalRelayOptions): Promise<LocalRelay> {
-  const started = await startLocalRelay({ twitch, ...options });
+  const started = await startLocalRelay({ twitch, now: NOON, ...options });
   relays.add(started);
   return started;
 }
@@ -98,7 +100,7 @@ async function events(install: Install, on = relay) {
   const seen: unknown[] = [];
   socket.on("message", (data) => seen.push(relayMessageSchema.parse(JSON.parse(data.toString("utf8")))));
   const held = (await on.look(install.install)).held.length;
-  for (const end = Date.now() + 10_000; seen.length < held + 1 && Date.now() < end;) await new Promise((resolve) => setTimeout(resolve, 25));
+  await vi.waitFor(() => expect(seen).toHaveLength(held + 1), { timeout: 10_000, interval: 25 });
   socket.terminate();
   return seen.filter((message): message is { type: "event"; provider: string } => (message as { type: string }).type === "event");
 }
@@ -358,7 +360,8 @@ describe.each([
   let server: Server;
   let broker: LocalRelay;
   let asked: { path: string; type: string | undefined; agent: string | undefined; body: Record<string, string> }[] = [];
-  let answer: { status: number; headers?: Record<string, string>; body: string };
+  // Another program on this PC can ask at this port before a test has said what it answers.
+  let answer: { status: number; headers?: Record<string, string>; body: string } = { status: 404, body: "" };
 
   beforeAll(async () => {
     server = createServer((request, response) => {

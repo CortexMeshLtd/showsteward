@@ -29,7 +29,6 @@ import { ASSET_KINDS, ASSET_LIMITS, assetImportResultSchema, STREAM_SAFETY } fro
  * - cancelled: the streamer cancelled it; nothing was added.
  */
 export const ASSET_IMPORT_STATES = ["waiting", "checking", "converting", "added", "not-added", "cancelled"] as const;
-export type AssetImportState = (typeof ASSET_IMPORT_STATES)[number];
 
 export const assetImportJobIdSchema = z.string().regex(/^[a-z0-9-]{8,64}$/, "must be an import job id");
 

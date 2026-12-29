@@ -4,8 +4,6 @@ import { leavingLookSchema, lookExportParamsSchema, lookExportResultSchema, look
 import {
   lookAcceptParamsSchema,
   lookChangedTargetSchema,
-  lookCheckParamsSchema,
-  lookCheckSchema,
   lookDetailSchema,
   lookDraftParamsSchema,
   lookOpenParamsSchema,
@@ -42,8 +40,6 @@ export const widgetLooksMethods = {
   "widgetLooks.start": defineMethod({ params: lookStartParamsSchema, result: lookStartResultSchema }),
   /** S-O78 "Start from something else": the HTML to put in the editor. Keeps nothing. */
   "widgetLooks.source": defineMethod({ params: lookSourceParamsSchema, result: lookSourceResultSchema }),
-  /** What the checks say about any HTML and CSS, before it is kept anywhere. */
-  "widgetLooks.check": defineMethod({ params: lookCheckParamsSchema, result: lookCheckSchema }),
   /** Keeps the draft, stored locally, also one with errors in it. Nothing on stream changes. */
   "widgetLooks.saveDraft": defineMethod({ params: lookDraftParamsSchema, result: lookResultSchema }),
   /** Throws the draft away; what was saved stays. */

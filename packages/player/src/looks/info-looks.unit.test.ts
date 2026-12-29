@@ -30,6 +30,8 @@ function page(type: LookType) {
         seek: () => undefined,
         leave: () => undefined,
         tryAs: () => undefined,
+        vars: () => undefined,
+        place: () => false,
         rest: () => undefined,
         close: () => (own.on = false),
       };

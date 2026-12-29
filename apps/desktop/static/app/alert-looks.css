@@ -120,13 +120,6 @@
   aspect-ratio: 960 / 384;
 }
 
-.stage.al-off {
-  display: grid;
-  place-items: center;
-  background: var(--bg-3);
-  color: var(--text-3);
-}
-
 /* ---------- which alert to try ---------- */
 .select.al-try {
   width: 170px;
@@ -356,65 +349,6 @@ dialog.dialog.al-gives > .al-gives-body {
 
 .al-both > .grow {
   flex-basis: 420px;
-}
-
-/* ---------- S-O77: on the alerts' own pages ---------- */
-.alerts-table .al-own {
-  display: block;
-}
-
-.al-var-look {
-  display: grid;
-  grid-template-columns: 74px minmax(0, 1fr) 14px;
-  gap: 12px;
-  align-items: center;
-  flex: 0 1 230px;
-  min-width: 170px;
-  padding: 4px 8px 4px 4px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r);
-  background: var(--bg-3);
-  color: inherit;
-  font: inherit;
-  font-size: var(--fs-label);
-  text-align: left;
-  cursor: pointer;
-}
-
-/* On a row of its own where a line takes more than one (alerts.css). */
-@container page (max-width: 759px) {
-  .al-var-look {
-    order: 1;
-    flex: 1 1 calc(100% - 64px);
-    margin-left: calc(var(--space-7) * 2);
-  }
-}
-
-.al-var-look:hover {
-  background: var(--bg-4);
-}
-
-.al-var-look:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.al-var-look:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.stage.al-tiny {
-  aspect-ratio: 74 / 32;
-  border: 0;
-}
-
-.al-var-look b,
-.al-var-look .s {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* ---------- S-O71: HTML that failed ---------- */

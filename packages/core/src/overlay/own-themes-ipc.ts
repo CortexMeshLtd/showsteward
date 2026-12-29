@@ -53,7 +53,7 @@ export function createOwnThemesHandlers(themes: OwnThemes): Pick<AppMethodHandle
         await themes.discard(id);
         return {};
       }),
-    "overlayThemes.remove": ({ id, switchTo }) => guarded(() => themes.remove(id, switchTo)),
+    "overlayThemes.remove": ({ id, switchTo, animations }) => guarded(() => themes.remove(id, switchTo, animations)),
     "overlayThemes.inspect": ({ path }) => guarded(() => themes.inspect(path)),
     "overlayThemes.import": ({ path, clash, looks }) => guarded(() => themes.import(path, clash, looks)),
     "overlayThemes.undoImport": ({ id }) => guarded(() => themes.undoImport(id)),

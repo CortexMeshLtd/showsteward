@@ -1,6 +1,7 @@
 import type { HTMLAttributes, KeyboardEvent, MouseEvent, ReactElement, ReactNode, Ref } from "react";
 import { Icon, type IconName } from "../icons/icons.js";
-import { spell } from "../spelling.js";
+import { ownWords, spell } from "../spelling.js";
+import type { RailPanelControl } from "./rail-panel.js";
 import { nextIndex } from "./roving.js";
 import { Chip, type Tone } from "./status.js";
 import { Tooltip } from "./tooltip.js";
@@ -13,6 +14,8 @@ export interface NavItemOptions {
   current?: boolean;
   /** For screens that do not exist yet: still focusable, says why in the tooltip. */
   disabledReason?: string;
+  /** Can't be pressed for now; its label says why (D-69: "Running order. Wakes up when you go live"). */
+  asleep?: boolean;
   onSelect?: () => void;
   /** Forced look for the gallery ("hover"). */
   "data-preview"?: string;
@@ -26,7 +29,7 @@ interface NavBaseProps extends Omit<HTMLAttributes<HTMLElement>, "className"> {
 }
 
 function NavBase({ className, options, children, onClick, ref, ...rest }: NavBaseProps): ReactElement {
-  const disabled = options.disabledReason !== undefined;
+  const disabled = options.disabledReason !== undefined || options.asleep === true;
   const common = {
     ...rest,
     className,
@@ -53,13 +56,46 @@ function NavBase({ className, options, children, onClick, ref, ...rest }: NavBas
   );
 }
 
+export interface RailItemOptions extends NavItemOptions {
+  /** A small dot: something needs a look. */
+  pip?: boolean;
+  /** How many wait there, on the icon's corner; its label says it too. None at 0. */
+  count?: number;
+  /** Its label holds a name or a title: left as written (spelling.ts). */
+  asWritten?: boolean;
+  /** It opens a panel beside the bar (rail-panel.tsx). */
+  panel?: RailPanelControl;
+  /** Drawn in place of the icon (D-63's bars in a ring). */
+  children?: ReactNode;
+}
+
 /** A rail item: icon only, its label as the accessible name and tooltip. */
-export function RailItem(options: NavItemOptions & { pip?: boolean }): ReactElement {
+export function RailItem(options: RailItemOptions): ReactElement {
+  const { panel, count = 0 } = options;
+  const label = ownWords(options.label, options.asWritten);
   return (
-    <Tooltip text={spell(options.disabledReason ? `${options.label}: ${options.disabledReason}` : options.label)} placement="right">
-      <NavBase className="rail-item" options={options} aria-label={spell(options.label)}>
-        <Icon name={options.icon} />
+    <Tooltip text={options.disabledReason ? `${label}: ${spell(options.disabledReason)}` : label} asWritten placement="right">
+      <NavBase
+        className={options.asleep ? "rail-item asleep" : "rail-item"}
+        options={panel ? { ...options, onSelect: panel.toggle } : options}
+        aria-label={label}
+        ref={panel?.button}
+        aria-haspopup={panel ? "dialog" : undefined}
+        aria-expanded={panel?.open}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || !panel?.open) return;
+          event.preventDefault();
+          event.stopPropagation();
+          panel.close("escape");
+        }}
+      >
+        {options.children ?? <Icon name={options.icon} />}
         {options.pip && <span className="pip" aria-hidden="true" />}
+        {count > 0 && (
+          <span className="rail-count" aria-hidden="true">
+            {count > 99 ? "99+" : count}
+          </span>
+        )}
       </NavBase>
     </Tooltip>
   );

@@ -70,7 +70,7 @@ body {
 
 export const SOUNDS: ThemeHtml = {
   html: html`<div class="all stone">
-  <div class="picture"><slot name="video"></slot><div class="still rune">{still}</div></div>
+  <div class="picture">{video}<div class="still rune">{still}</div></div>
   <div class="cut"><div class="got"></div></div>
   <div class="caption"><span class="num">{name}</span><span class="one">{by}</span></div>
 </div>`,
@@ -105,7 +105,7 @@ body:not(.framed) .all::before {
   clip-path: var(--chip-too);
 }
 
-::slotted(*) {
+.ss-video {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -113,7 +113,7 @@ body:not(.framed) .all::before {
   object-fit: contain;
 }
 
-.fill ::slotted(*) {
+.fill .ss-video {
   object-fit: cover;
 }
 
@@ -239,7 +239,7 @@ body {
 /** The clip over the whole stage in a frame of rock, uncovered from the left behind an edge of embers. */
 export const REPLAY: ThemeHtml = {
   html: html`<div class="clip">
-  <slot name="video"></slot>
+  {video}
   <div class="frame"><i></i><i></i><i></i><i></i></div>
   <div class="cut"><div class="fill"></div></div>
 </div>
@@ -252,12 +252,12 @@ body {
 
 .clip,
 .edge,
-::slotted(*) {
+.ss-video {
   position: absolute;
   inset: 0;
 }
 
-::slotted(*) {
+.ss-video {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -306,7 +306,7 @@ body {
 }
 
 .clip .fill {
-  width: calc(var(--share) * 100%);
+  --percent: calc(var(--share) * 100);
   transition: none;
 }
 

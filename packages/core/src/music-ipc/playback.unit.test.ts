@@ -15,6 +15,7 @@ import {
 import { createFakePlaybackClient, createFakeProvider } from "../music/testing.js";
 import type { LibraryTrack } from "../music-library/index.js";
 import { silentLogger } from "../ports/index.js";
+import { until } from "../ports/testing.js";
 import { schedulerArea } from "../scheduler/index.js";
 import { createMemoryFileSystem, createSettings } from "../settings/index.js";
 import { createMusicActions, createMusicPlayback, moveDuckSetting, type MusicPlayback } from "./index.js";
@@ -82,8 +83,8 @@ async function setup(files: Record<string, Uint8Array> = {}) {
     clock,
     logger: silentLogger,
     schedule: (run) => {
-      const timer = setTimeout(run, 0);
-      return () => clearTimeout(timer);
+      const turn = setImmediate(run);
+      return () => clearImmediate(turn);
     },
   });
   const live = createMusicLive({ settings, music, playPlaylist: (id, o) => playback.playPlaylist(id, o), clock, logger: silentLogger });
@@ -91,7 +92,9 @@ async function setup(files: Record<string, Uint8Array> = {}) {
   playback.start();
   live.start();
   music.setShuffle(false);
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+  const settle = async () => {
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+  };
   await settle();
   sent.length = 0;
   return { settings, library, folder, music, local, playback, live, sent, settle, call: playback.handlers, pass: (ms: number) => void (now += ms), clock };
@@ -210,6 +213,18 @@ describe("music methods: playing and the state", () => {
     await t.settle();
     expect(t.sent.find((s) => s.topic === "music.settings")?.payload).toEqual(after);
     expect(t.settings.get(musicArea)).toMatchObject({ crossfadeSec: 3, card: { seconds: 12 } });
+  });
+
+  it("drops the now-playing card's own theme, from before it followed the overlay's, however it comes in", async () => {
+    // A settings file, a backup and a set-up file are read by the area; an assistant and an old window send it.
+    const read = musicArea.parse({
+      ...t.settings.get(musicArea),
+      card: { theme: "cosy", artwork: false, artist: true, always: false, seconds: 20, requestText: "" },
+    });
+    expect(read.card).toEqual({ artwork: false, artist: true, always: false, seconds: 20, requestText: "" });
+    const after = await t.call["music.setSettings"]({ card: { theme: "neon", seconds: 15 } } as never);
+    expect(after.card).toMatchObject({ seconds: 15 });
+    expect([after.card, t.settings.get(musicArea).card].map((card) => "theme" in card)).toEqual([false, false]);
   });
 });
 
@@ -423,7 +438,7 @@ describe("music that stopped because its tracks had gone (FIXB3-6)", () => {
     if (how === "its folder goes") t.folder.setUnavailable("all", "Its folder can't be reached.");
     else t.local.failResolve("*", "It would not open.");
     await t.call["music.control"]({ action: "next" });
-    await vi.waitFor(() => expect(t.playback.state().problem).toBeTruthy(), { timeout: 5_000 });
+    await until(() => expect(t.playback.state().problem).toBeTruthy());
     expect(t.music.health().state).toBe("degraded");
     t.local.failResolve("*", null);
     const other = t.library.source({ id: "local/other", provider: "local", name: "E:\\Songs" });

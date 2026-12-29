@@ -960,7 +960,8 @@ const NavigationPane = (): ReactElement => (
       <RailItem label="Dashboard" icon="home" current onSelect={nothing} />
       <RailItem label="Alerts" icon="bell" onSelect={nothing} data-preview="hover" />
       <RailItem label="Commands" icon="command" onSelect={nothing} />
-      <RailItem label="Music library" icon="music" disabledReason="comes in a later version" />
+      <RailItem label="Mixer" icon="sliders" disabledReason="not on this computer" />
+      <RailItem label="Reward requests, 3 waiting" icon="award" count={3} onSelect={nothing} />
       <RailItem label="Update ready" icon="download" pip onSelect={nothing} />
       <RailItem label="Studio" icon="settings" onSelect={nothing} />
     </nav>

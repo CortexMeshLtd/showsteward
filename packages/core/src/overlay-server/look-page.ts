@@ -8,9 +8,13 @@
  *   author's may ever run, and ShowSteward's own takes it away before anything else.
  * - One script by its exact address, the frame's own (LOOK_SCRIPT). No inline ones, no handlers, no eval.
  * - Pictures and fonts from this look's own folder only. Nothing else may be loaded, connected to, framed or sent.
- * - A look with a chat message in it (the chat and the chat highlight) and a now playing one may show `blob:` pictures as well
- *   (lookHasPictures), which come from no address: Twitch's emotes and badges, and a track's cover, whose bytes the overlay
- *   page hands in through the port. Only ShowSteward's script can make one, and only inside this one frame.
+ * - One of a kind with pictures from elsewhere in it (the chat, the chat highlight, the emote wall, now playing, the image) may
+ *   show `blob:` pictures as well (lookHasPictures), which come from no address: Twitch's emotes and badges, a track's cover
+ *   and the streamer's own picture, whose bytes the overlay page hands in through the port. Only ShowSteward's script can
+ *   make one, and only inside this one frame.
+ * - One with a video in it (a sound's, a replay: lookHasVideo) isn't opened from here: the overlay page reads this page as
+ *   words and draws it in a frame that may run no script at all (packages/player/src/looks/closed-frame.ts), as an
+ *   animation's HTML is. The policy it writes there says the same as this one, and lets that frame show the media library.
  * - Only the overlay page may hold it, and that page's own policy (pageCsp) lets a frame go nowhere but here.
  *
  * The look is in the document as data, not as HTML: the frame's script builds it, leaving out what may not be in one.

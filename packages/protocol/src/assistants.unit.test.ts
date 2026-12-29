@@ -80,7 +80,6 @@ describe("AI assistant setup lines and tools", () => {
         "add_music_source",
         "ban_viewer",
         "clear_chat",
-        "delete_animation_set",
         "delete_channel_reward",
         "delete_command_group",
         "delete_game_layout",

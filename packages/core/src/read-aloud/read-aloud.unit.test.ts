@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ActionContext, RuleKind } from "../engine/index.js";
 import { createRunWords, type RunWords } from "../on-stream/index.js";
 import { silentLogger } from "../ports/index.js";
+import { until } from "../ports/testing.js";
 import type { PlayGrant, PlayRequest, RequestPlay } from "../scheduler/index.js";
 import { createMemoryFileSystem, createSettings } from "../settings/index.js";
 import { readAloudArea } from "./area.js";
@@ -426,8 +427,3 @@ describe("read aloud voices", () => {
     expect(t.readAloud.state().overlay.sceneWarningOff).toBe(false);
   });
 });
-
-async function until(check: () => boolean): Promise<void> {
-  for (let i = 0; i < 200 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 5));
-  if (!check()) throw new Error("timed out");
-}

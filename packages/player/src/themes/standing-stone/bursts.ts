@@ -1,4 +1,6 @@
 /** The wheel, set in a ring of marked stone, and an emote that several people send at once, in a ring of lit marks. */
+import { EMOTES, EMOTES_CSS } from "../floating-emotes.js";
+import { WHEEL_CSS, WHEEL_FACE } from "../turning-wheel.js";
 import { css, html, type ThemeHtml } from "../theme-html.js";
 import { carved, MARKS_CSS, marksInRing, STONE, TEST } from "./parts.js";
 
@@ -6,14 +8,14 @@ import { carved, MARKS_CSS, marksInRing, STONE, TEST } from "./parts.js";
 export const WHEEL: ThemeHtml = {
   html: html`<div class="stage">
   <div class="disc">
-    <slot name="wheel"></slot>
+    ${WHEEL_FACE}
     <div class="ring">${carved("0 0 460 460", marksInRing(460, 213, 32, 0.68), 4.5, 2.4)}</div>
     <i class="hub"><svg viewBox="-3 1 22 24"><path d="M8 3L18 13 8 23 -2 13zM8 9v8" fill="none" stroke="currentColor" stroke-width="2.2"></path></svg></i>
     <i class="pointer"></i>
   </div>
   <div class="say all stone"><div class="top"><span class="lb one">{label}</span><span class="test">{test}</span></div><div class="result">{result}</div></div>
 </div>`,
-  css: css`${STONE}${TEST}${MARKS_CSS}
+  css: css`${STONE}${TEST}${MARKS_CSS}${WHEEL_CSS}
 body {
   display: block;
 }
@@ -65,7 +67,7 @@ body {
   transform: translate(-50%, -50%);
 }
 
-::slotted(*) {
+.wheel {
   border: 3.4em solid color-mix(in srgb, var(--ss-fill-top), var(--ss-fill-bottom));
 }
 
@@ -189,13 +191,15 @@ body {
 `,
 };
 
-export const EMOTE_COMBO: ThemeHtml = {
-  html: html`<div class="burst">
-  <div class="ring"><div class="turn">${carved("0 0 460 460", marksInRing(460, 192, 24, 0.9), 5.5, 2.6)}</div></div>
-  <div class="big"><slot name="emote"></slot></div>
-  <div class="card"><div class="all stone"><b class="one">{name}</b><span class="times rune">{times}</span><div class="lb">{people}</div></div></div>
+export const EMOTE_WALL: ThemeHtml = {
+  html: html`${EMOTES}<div class="combo" each="combo">
+  <div class="burst">
+    <div class="ring"><div class="turn">${carved("0 0 460 460", marksInRing(460, 192, 24, 0.9), 5.5, 2.6)}</div></div>
+    <div class="big">{emote}</div>
+    <div class="card"><div class="all stone"><b class="one">{name}</b><span class="times rune">{times}</span><div class="lb">{people}</div></div></div>
+  </div>
 </div>`,
-  css: css`${STONE}${MARKS_CSS}
+  css: css`${STONE}${MARKS_CSS}${EMOTES_CSS}
 .burst {
   position: absolute;
   inset: 0;
@@ -252,7 +256,7 @@ export const EMOTE_COMBO: ThemeHtml = {
 }
 
 .big {
-  --ss-ewall-size: 215px;
+  --big: 215px;
   --tile: var(--ember-deep);
   position: absolute;
   top: 44%;
@@ -261,8 +265,7 @@ export const EMOTE_COMBO: ThemeHtml = {
   transform: translate(-50%, -50%);
 }
 
-::slotted(*) {
-  display: block;
+.big .ss-picture {
   animation: breathe 1.2s ease-in-out infinite alternate;
 }
 

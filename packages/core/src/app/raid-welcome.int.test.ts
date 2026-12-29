@@ -5,42 +5,46 @@ import { join } from "node:path";
 import { appContract, RAID_WELCOME_DEFAULTS } from "@showsteward/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createIpcClient } from "../ipc/index.js";
+import { systemClock } from "../ports/index.js";
+import { patient, pretendTime, type PretendTime } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
-import { createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
+import { createFakeTwitch } from "../twitch-fake/index.js";
 import { createCore } from "./core.js";
 
 let dir: string;
 const cleanup: (() => unknown)[] = [];
+/** The whole Core goes by this, and the stand-ins too: the system's own clock and timers are pretend ones here. */
+let time: PretendTime;
 beforeEach(async () => {
+  time = pretendTime();
   dir = await mkdtemp(join(tmpdir(), "showsteward-raid-"));
 });
 afterEach(async () => {
+  time.restore();
   for (const undo of cleanup.splice(0).reverse()) await undo();
   await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 async function open() {
-  const time = createFakeTime();
   const core = createCore({
     dataRoot: dir,
     app: { version: "1.5.0-test" },
-    clock: time.clock,
     secrets: createMemorySecretStore(),
     twitchClientId: null,
-    http: createFakeTwitch(time.clock),
+    http: createFakeTwitch(systemClock),
     connectWebSocket: () => {
       throw new Error("no live event connection in this test");
     },
     overlayPort: 0,
   });
-  expect(await core.start()).toBe("started");
-  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  expect(await time.during(core.start())).toBe("started");
+  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
   const close = async (): Promise<void> => {
     client.close();
-    await core.stop();
+    await time.during(core.stop());
   };
   cleanup.push(close);
-  return { client, close, time };
+  return { client, close };
 }
 
 describe("raid welcome in the Core", () => {
@@ -67,7 +71,7 @@ describe("raid welcome in the Core", () => {
   });
 
   it("a rehearsal's raid has Welcome them, and the hotkey welcomes it with nothing sent; it goes when the rehearsal ends (REH4-5)", async () => {
-    const { client, time } = await open();
+    const { client } = await open();
     expect(await client.request("rehearsal.start", { show: null, busy: "quiet" })).toMatchObject({ ok: true });
     expect(await client.request("rehearsal.make", { what: "raid" })).toMatchObject({ ok: true });
     await time.settle();

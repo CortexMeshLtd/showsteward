@@ -5,7 +5,7 @@
 import type { Locator } from "@playwright/test";
 import type { LookSuggestionDetail } from "@showsteward/protocol";
 import { beforeEach, expect, it } from "vitest";
-import { broken, focusedOn, page, parts, usePartsPage } from "./window-parts-page.test.js";
+import { broken, focusedOn, NOON, page, parts, takesPresses, usePartsPage } from "./window-parts-page.test.js";
 
 usePartsPage();
 
@@ -43,7 +43,7 @@ const detail = (n: number, change: Partial<LookSuggestionDetail> = {}): LookSugg
     look: "look-1",
     type: "goal",
     hash: hash(n),
-    at: Date.now(),
+    at: NOON,
     name: "Goal bar",
     themeName: "My Marquee",
     usedBy,
@@ -134,15 +134,13 @@ it("asks before it takes the place of the streamer's own changes", async () => {
   const draft = { html: "<b>mine</b>", css: "", files: [], by, at: 1, basedOn: 2, from: null };
   await parts("answer", "lookSuggestions.get", { suggestion: detail(4, { current: { ...current!, draft } }) });
   await parts("show", "suggestion");
+  const question = page.getByRole("dialog", { name: "Replace your changes to Goal bar?" });
   await button("Open in the editor").click();
-  await page.getByRole("heading", { name: "Replace your changes to Goal bar?" }).waitFor();
-  // A question takes no press for half a second.
-  await page.waitForTimeout(600);
+  await takesPresses(question);
   await button("Keep my changes").click();
   expect(await asked("lookSuggestions.keep")).toEqual([]);
   await button("Open in the editor").click();
-  await page.getByRole("heading", { name: "Replace your changes to Goal bar?" }).waitFor();
-  await page.waitForTimeout(600);
+  await takesPresses(question);
   await button("Replace my changes").click();
   await expect.poll(() => asked("lookSuggestions.keep")).toEqual([{ id, hash: hash(4), revision: 3, replaceDraft: true }]);
 });

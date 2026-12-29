@@ -63,11 +63,10 @@
   text-decoration: underline;
 }
 
-/* UX-034: Needs attention and Shortcuts beside What's set up once the page is wide enough (about 1,600 px of window). */
-.ap-page.hm {
-  container: hm / inline-size;
-}
-
+/*
+ * What is next and what needs a look beside the shortcuts and what is set up, once the page has the room (about 1,600 px of
+ * window). Both columns start at the top, with nothing wide above them but the title (decision 98).
+ */
 .hm-cols,
 .hm-col {
   display: flex;
@@ -76,10 +75,22 @@
   min-width: 0;
 }
 
-@container hm (min-width: 1300px) {
+/* The recap that is ready beside the next stream; the next stream alone takes the row. */
+.hm-top {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: var(--space-6) var(--space-4);
+}
+
+@container page (min-width: 1300px) {
+  .content[data-page] > .ap-page.hm {
+    max-width: var(--page-w-2);
+  }
+
   .hm-cols {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: var(--space-7);
     align-items: start;
   }
 }

@@ -1,13 +1,14 @@
 /**
- * The Commands list, mock-up S-12 (docs/v2/mockups/studio.html, section "S-12 commands"): heading
- * and two buttons, search, filter tabs and sort, the table (On, Command, What it does, Costs, Who can
+ * The Commands list, mock-up S-12 (docs/v2/mockups/studio.html, section "S-12 commands"): heading,
+ * New command and a menu with the rest (New group, Add from a pack, Share as a pack; decision 99), then "Yours":
+ * search, filter tabs and sort, the table (On, Command, What it does, Costs, Who can
  * use it, Cooldown, Uses, Test and Edit) and the line under it, then "Built in" with !title, !game, !clip and
- * !marker (builtin-list.tsx, decision record 38).
+ * !marker (builtin-list.tsx, decision record 38), beside yours from 2,400 px of page (decision 98).
  *
  * UX-015 (docs/v2/audit/mockups/commands-list.html): a fixed table that fits its panel, one line a
- * cell, Test and Edit always whole. Under 1,100 px of page, who and the cooldown fold under "What it
+ * cell, Test and Edit always whole. Under 1,100 px of its own room, who and the cooldown fold under "What it
  * does" and Uses leaves the row (the sort still uses it); under 700, Costs folds under too and Test
- * is its play icon (app.css, the cmd-list container). "Add from a pack" is pack-dialog.tsx; "Export a pack" and
+ * is its play icon (app.css, the cmd-list container). "Add from a pack" is pack-dialog.tsx; "Share as a pack" and
  * "Import a pack file" are pack-file.tsx.
  *
  * UX-056: every row one height. A command of several steps (built up in the rule editor) says how many
@@ -36,6 +37,7 @@ import {
   foldedLine,
   failureText,
   FILTERS,
+  sharedCooldownWords,
   showingText,
   sortNote,
   SORTS,
@@ -53,6 +55,7 @@ import { GroupDialog } from "./group-dialog.js";
 import { ExtraIcon, laterOption, MenuButton } from "./commands-ui.js";
 import type { LoadState } from "./commands-view.js";
 import { PackDialog } from "./pack-dialog.js";
+import { SharedCooldownDialog } from "./shared-cooldown.js";
 import { ExportPackDialog, usePackFileImport } from "./pack-file.js";
 import { SoundsMovedNote } from "../sounds/sounds-links.js";
 import { currencyWords, priceWords } from "../points/points-format.js";
@@ -421,6 +424,7 @@ export function CommandsListView({
 }): ReactElement {
   const [packsOpen, setPacksOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [cooldownOpen, setCooldownOpen] = useState(false);
   const packFile = usePackFileImport(() => void reload());
   /** Group settings open on this group; "new" for New group. */
   const [groupOpen, setGroupOpen] = useState<CommandGroupMessage | "new" | null>(null);
@@ -503,10 +507,14 @@ export function CommandsListView({
         title="No commands yet"
         text="A command is a word viewers type in chat, such as !discord, and ShowSteward replies."
         action={
-          <a className="btn sm primary" href="#commands/new">
-            <Icon name="plus" size="sm" />
-            <span>New command</span>
-          </a>
+          <span className="row wrap cmd-empty-acts">
+            <a className="btn sm primary" href="#commands/new">
+              <Icon name="plus" size="sm" />
+              <span>New command</span>
+            </a>
+            {/* In view while there is nothing yet: with commands it is in the menu at the top. */}
+            <Button label="Add from a pack" icon="package" size="sm" onClick={() => setPacksOpen(true)} />
+          </span>
         }
       />
     );
@@ -553,92 +561,127 @@ export function CommandsListView({
         lead="Things viewers type in chat. A command can reply in chat, play an animation, play a sound, or all three."
         actions={
           <>
-            <Button label="Add from a pack" icon="package" onClick={() => setPacksOpen(true)} />
-            <Button label="Export a pack" icon="upload" disabled={!ready || ready.commands.length === 0} onClick={() => setExportOpen(true)} />
-            <Button
-              label="New group"
-              icon="folder"
-              disabled={!ready || groupsFull}
-              title={groupsFull ? `ShowSteward keeps at most ${COMMANDS_LIMITS.maxGroups} groups.` : undefined}
-              onClick={() => setGroupOpen("new")}
-            />
             <a className="btn primary" href={atLimit ? undefined : "#commands/new"} aria-disabled={atLimit ? "true" : undefined}>
               <Icon name="plus" size="sm" />
               <span>New command</span>
             </a>
+            <MenuButton
+              label="More"
+              trigger={
+                <button type="button" className="btn icon" aria-label="More" title="More">
+                  <Icon name="more" size="sm" />
+                </button>
+              }
+              items={() => [
+                {
+                  label: "New group",
+                  icon: "folder",
+                  later: !ready ? "still loading" : groupsFull ? `at most ${COMMANDS_LIMITS.maxGroups} groups` : undefined,
+                  onSelect: () => setGroupOpen("new"),
+                },
+                { label: "Add from a pack", icon: "package", onSelect: () => setPacksOpen(true) },
+                {
+                  label: "Share as a pack",
+                  icon: "upload",
+                  later: !ready ? "still loading" : ready.commands.length === 0 ? "no commands yet" : undefined,
+                  onSelect: () => setExportOpen(true),
+                },
+              ]}
+            />
           </>
         }
       />
       <div role="status">{problem}</div>
-      {/* Decision record 66: the commands that only played a sound are sounds now (S-12). */}
-      <SoundsMovedNote place="commands" />
-      <div className="row cmd-toolbar">
-        <div className="search grow">
-          <Icon name="search" size="sm" />
-          <input
-            ref={searchBox}
-            className="input"
-            type="search"
-            placeholder={
-              ready
-                ? `Search ${ready.commands.length} ${ready.commands.length === 1 ? "command" : "commands"}, their other names and replies`
-                : "Search commands"
-            }
-            aria-label="Search commands"
-            autoComplete="off"
-            spellCheck="false"
-            value={search}
-            onChange={(event) => setSearch(event.currentTarget.value)}
-          />
-        </div>
-        {/* The tabs; in a narrow page the same choice as a drop-down (app.css, the cmd-list container). */}
-        <Segmented
-          label="Show"
-          className="cmd-filter-tabs"
-          value={FILTERS.findIndex((f) => f.value === filter)}
-          onChange={(index) => setFilter(FILTERS[index]?.value ?? "all")}
-          options={FILTERS.map((f) => ({
-            label: filterLabel(f, ready?.commands ?? null),
-            ...(f.available ? {} : laterOption("Playing a sound from a command")),
-          }))}
-        />
-        <select
-          className="select cmd-filter-pick"
-          aria-label="Which commands"
-          value={filter}
-          onChange={(event) => setFilter(event.currentTarget.value as CommandFilter)}
-        >
-          {FILTERS.filter((f) => f.available).map((f) => (
-            <option key={f.value} value={f.value}>
-              {filterLabel(f, ready?.commands ?? null)}
-            </option>
-          ))}
-        </select>
-        <MenuButton
-          label="Sort commands"
-          align="right"
-          trigger={
-            <button className="btn ghost sm" type="button" aria-label={ready ? `Sort: ${sortLabel}${sortFallback ? ` ${sortFallback}` : ""}` : undefined}>
-              <ExtraIcon name="sort" size="sm" />
-              <span>{sortLabel}</span>
-              {sortFallback && <span className="dim cmd-sort-note">{sortFallback}</span>}
-            </button>
-          }
-          items={() =>
-            SORTS.map((s) => ({
-              label: s.label,
-              checked: s.value === sort,
-              later: s.available ? undefined : "later version",
-              onSelect: () => setSort(s.value),
-            }))
-          }
-        />
+      <div className="cmd-pair">
+        <section aria-labelledby="yours-title">
+          <div className="row cmd-toolbar">
+            <h2 id="yours-title" className="sec-title">
+              Yours
+            </h2>
+            <div className="search grow">
+              <Icon name="search" size="sm" />
+              <input
+                ref={searchBox}
+                className="input"
+                type="search"
+                placeholder={
+                  ready
+                    ? `Search ${ready.commands.length} ${ready.commands.length === 1 ? "command" : "commands"}, their other names and replies`
+                    : "Search commands"
+                }
+                aria-label="Search commands"
+                autoComplete="off"
+                spellCheck="false"
+                value={search}
+                onChange={(event) => setSearch(event.currentTarget.value)}
+              />
+            </div>
+            {/* The tabs; in a narrow page the same choice as a drop-down (app.css, the cmd-list container). */}
+            <Segmented
+              label="Show"
+              className="cmd-filter-tabs"
+              value={FILTERS.findIndex((f) => f.value === filter)}
+              onChange={(index) => setFilter(FILTERS[index]?.value ?? "all")}
+              options={FILTERS.map((f) => ({
+                label: filterLabel(f, ready?.commands ?? null),
+                ...(f.available ? {} : laterOption("Playing a sound from a command")),
+              }))}
+            />
+            <select
+              className="select cmd-filter-pick"
+              aria-label="Which commands"
+              value={filter}
+              onChange={(event) => setFilter(event.currentTarget.value as CommandFilter)}
+            >
+              {FILTERS.filter((f) => f.available).map((f) => (
+                <option key={f.value} value={f.value}>
+                  {filterLabel(f, ready?.commands ?? null)}
+                </option>
+              ))}
+            </select>
+            <MenuButton
+              label="Sort commands"
+              align="right"
+              trigger={
+                <button className="btn ghost sm" type="button" aria-label={ready ? `Sort: ${sortLabel}${sortFallback ? ` ${sortFallback}` : ""}` : undefined}>
+                  <ExtraIcon name="sort" size="sm" />
+                  <span>{sortLabel}</span>
+                  {sortFallback && <span className="dim cmd-sort-note">{sortFallback}</span>}
+                </button>
+              }
+              items={() =>
+                SORTS.map((s) => ({
+                  label: s.label,
+                  checked: s.value === sort,
+                  later: s.available ? undefined : "later version",
+                  onSelect: () => setSort(s.value),
+                }))
+              }
+            />
+          </div>
+          {/* Decision record 66: the commands that only played a sound are sounds now (S-12). */}
+          <SoundsMovedNote place="commands" />
+          <div className="panel cmd-table-panel">{panel}</div>
+          <div className="row wrap cmd-foot">
+            <p className="small dim grow">{foot || null}</p>
+            {ready?.settings && (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="clock"
+                label={`Cooldown for every command: ${sharedCooldownWords(ready.settings)}`}
+                onClick={() => setCooldownOpen(true)}
+              />
+            )}
+          </div>
+        </section>
+        <BuiltinSection />
       </div>
-      <div className="panel cmd-table-panel">{panel}</div>
-      <p className="small dim cmd-foot">{foot || null}</p>
-      <BuiltinSection />
       {packsOpen && <PackDialog connection={connection} onImportFile={() => void packFile.choose()} onClose={() => setPacksOpen(false)} />}
       {packFile.dialog}
+      {cooldownOpen && ready?.settings && (
+        <SharedCooldownDialog settings={ready.settings} onSaved={() => void reload()} onClose={() => setCooldownOpen(false)} />
+      )}
       {exportOpen && ready && <ExportPackDialog commands={ready.commands} onClose={() => setExportOpen(false)} />}
       {groupOpen && ready && (
         <GroupDialog

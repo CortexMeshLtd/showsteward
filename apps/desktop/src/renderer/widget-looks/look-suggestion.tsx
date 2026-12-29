@@ -26,7 +26,7 @@ export interface LookSuggestionProps {
   onClose: () => void;
   /** Draws HTML in its closed frame. Default: the Studio's own. */
   Preview?: LookPreview;
-  /** Goes to where it is in the theme editor (S-O75). */
+  /** Goes to where it is in its theme (S-O75). */
   openEditor: (look: LookDetail) => void;
 }
 
@@ -233,7 +233,7 @@ export function LookSuggestion({ id, onClose, Preview = LookPicture, openEditor 
         </div>
         {forAlerts ? (
           <AlertsCompared
-            place={s.home.place}
+            home={s.home}
             now={now ? { id: now.look, hash: now.hash } : "built-in"}
             suggested={{ id: s.id, hash: s.hash }}
             name={name}

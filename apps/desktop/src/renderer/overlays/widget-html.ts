@@ -1,18 +1,8 @@
 /**
- * What a widget's own page and an alert's say of how they look (S-O77): which HTML the theme in use gives them, and why the
- * built-in one shows in its place. How it looks is only ever changed in the theme editor. Pure, so it is tested alone.
+ * What a widget's own page says of how it looks (S-O77): which HTML the theme in use gives it, and why the built-in one shows
+ * in its place. How it looks is only ever changed in the theme. Pure, so it is tested alone.
  */
-import {
-  isLookWidgetType,
-  lookPlaceKey,
-  OVERLAY_THEMES,
-  type AlertLookNow,
-  type LookFault,
-  type LookListState,
-  type LookPlace,
-  type LookSummary,
-  type LookType,
-} from "@showsteward/protocol";
+import { isLookWidgetType, lookPlaceKey, type LookFault, type LookListState, type LookPlace, type LookSummary, type LookType } from "@showsteward/protocol";
 import type { PreviewedLook } from "./look-preview.js";
 import { LOOK_KIND_WORDS } from "./look-routes.js";
 import { faultWords } from "./looks-format.js";
@@ -48,31 +38,13 @@ export const htmlDrawn = (html: Pick<WidgetHtml, "look"> | null): PreviewedLook 
   return look && !isOff(look) ? { id: look.id, hash: look.hash } : "built-in";
 };
 
-type Theme = LookListState["theme"];
-type OwnHtml = "kind" | "one" | "line" | null;
-
 /** "From your theme, My Marquee, which has its own HTML for goal bars." */
-export function fromTheme({ name, own }: Pick<Theme, "name" | "own">, type: LookType, has: OwnHtml): string {
+export function widgetHtmlWords({ look, place, theme: { name, own } }: Pick<WidgetHtml, "look" | "place" | "theme">, type: LookType): string {
   if (!own) return `From your theme, ${name}, which is built in.`;
-  if (has === null) return `From your theme, ${name}, with the built-in HTML.`;
+  if (!look) return `From your theme, ${name}, with the built-in HTML.`;
   const { each, many } = LOOK_KIND_WORDS[type];
-  return `From your theme, ${name}, which has ${has === "kind" ? `its own HTML for ${many}` : has === "one" ? `HTML just for this ${each}` : "HTML just for this line"}.`;
+  return `From your theme, ${name}, which has ${place.kind === "type" ? `its own HTML for ${many}` : `HTML just for this ${each}`}.`;
 }
-export const widgetHtmlWords = ({ look, place, theme }: Pick<WidgetHtml, "look" | "place" | "theme">, type: LookType): string =>
-  fromTheme(theme, type, look && (place.kind === "type" ? "kind" : "one"));
-
-// ---------------------------------------------------------------- alerts
-
-const OF_ALERTS: Readonly<Record<AlertLookNow["from"], OwnHtml>> = { variation: "line", alert: "one", theme: "kind", "built-in": null };
-export const alertHtmlWords = ({ id, name }: Pick<Theme, "id" | "name">, { from }: Pick<AlertLookNow, "from">): string =>
-  fromTheme({ name, own: !OVERLAY_THEMES.some((t) => t.id === id) }, "alert", OF_ALERTS[from]);
-
-/** Where in the theme the HTML an alert or a line has now is changed. */
-export const alertPlace = ({ from }: Pick<AlertLookNow, "from">, alert: string, variation: number | null = null): LookPlace =>
-  from === "variation" ? { kind: "alert", alert, variation } : from === "alert" ? { kind: "alert", alert, variation: null } : typePlace("alert");
-
-/** Under a line of variations: "Same as Cheer", or what is its own. */
-export const lineHtmlWords = ({ from }: Pick<AlertLookNow, "from">, label: string): string => (from === "variation" ? "HTML of its own" : `Same as ${label}`);
 
 // ---------------------------------------------------------------- off, or failed
 

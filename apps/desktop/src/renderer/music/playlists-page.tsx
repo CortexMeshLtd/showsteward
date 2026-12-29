@@ -1,14 +1,14 @@
 /** S-M05: the playlists, one playlist (its order changed by dragging or with the keyboard), and favourites. */
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { MUSIC_LIMITS, type MusicPlaylist, type MusicTrack } from "@showsteward/protocol";
-import { Button, Chip, EmptyState, Icon, Switch, useConfirm, useToaster, spell, spelt } from "@showsteward/ui";
+import { Button, Chip, Crumbs, EmptyState, Icon, PageHeader, Switch, useConfirm, useToaster, spell, spelt } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
 import { MenuButton } from "../commands/commands-ui.js";
 import { useMusicActions } from "./actions.js";
 import { useAnswer, usePages } from "./library.js";
-import { countWords, fromWords, keyOf, lastsWords, moved, numberWords, playlistHref, sameTrack, trackKey } from "./music-format.js";
-import { Crumbs, Gone, ListFault, ListGap, PageHead, PlaylistArt, Waiting } from "./page-parts.js";
-import { cutTitle, RowGap, TrackRow, TrackTable, useMusicState, useNowPlaying, type TickedRow, type TrackColumns } from "./shared.js";
+import { ART_COLOURS, countWords, fromWords, keyOf, lastsWords, moved, numberWords, playlistHref, sameTrack, trackKey } from "./music-format.js";
+import { Gone, ListFault, ListGap, musicCrumbs, PartHead, PlaylistArt, Waiting } from "./page-parts.js";
+import { RowGap, TrackRow, TrackTable, useMusicState, useNowPlaying, type TickedRow, type TrackColumns } from "./shared.js";
 import { useMusicTopic } from "./topics.js";
 import { NameDialog } from "./track-menu.js";
 
@@ -53,27 +53,30 @@ export function PlaylistsPage(): ReactElement {
 
   return (
     <>
-      <PageHead crumb="Playlists" title="Playlists" text="A playlist can mix tracks from your folders and from Plex. Choose one to edit it.">
+      <PartHead title="Playlists" text="A playlist can mix tracks from your folders and from Plex. Choose one to edit it.">
         <Button label="Import" icon="upload" title="Import an M3U playlist" onClick={importOne} />
         <Button label="New playlist" icon="plus" variant="primary" onClick={() => setNaming(true)} />
-      </PageHead>
+      </PartHead>
       {playlists ? (
         <>
-          <div className="card list mus-rows">
-            <a className="item hover" href="#music/favourites">
-              <div className="mus-art a6" style={{ width: "44px" }} aria-hidden="true">
-                <Icon name="star" size="sm" />
-              </div>
-              <span className="grow">
-                <span className="t">{spell("Favourites")}</span>
-                <span className="s">{favourites.value === null ? "" : `${countWords(favourites.value, "track")} · added from a track's menu`}</span>
-              </span>
-              <Icon name="right" size="sm" className="dim" />
-            </a>
+          <ul className="mus-covers mus-playlists" aria-label="Playlists">
+            <li>
+              <a className="mus-cover" href="#music/favourites">
+                <span className="mus-cover-art">
+                  <span className={`mus-art fill ${ART_COLOURS[5]}`} aria-hidden="true">
+                    <Icon name="star" size="lg" />
+                  </span>
+                </span>
+                <b className="mus-cover-name">{spell("Favourites")}</b>
+                <span>{favourites.value === null ? "" : countWords(favourites.value, "song")}</span>
+              </a>
+            </li>
             {playlists.map((p) => (
-              <PlaylistRow key={p.id} playlist={p} />
+              <li key={p.id}>
+                <PlaylistCover playlist={p} />
+              </li>
             ))}
-          </div>
+          </ul>
           <p className="small dim mus-foot">
             Playlists made here are kept by ShowSteward, stored locally on this computer, and we have no access to them. Playlists that already exist on your
             Plex server appear too, and changes to them are saved back to Plex.
@@ -96,34 +99,23 @@ export function PlaylistsPage(): ReactElement {
   );
 }
 
-function PlaylistRow({ playlist: p }: { playlist: MusicPlaylist }): ReactElement {
-  const from = p.provider === "plex" ? "a playlist from your Plex server" : fromWords(p.from);
+/** A playlist on the wall of them: its name, how many songs, and only what needs saying. */
+function PlaylistCover({ playlist: p }: { playlist: MusicPlaylist }): ReactElement {
+  const from = p.provider === "plex" ? "A playlist from your Plex server" : fromWords(p.from);
   return (
-    <a className="item hover" href={playlistHref(p.id)}>
-      <PlaylistArt playlist={p} size={44} iconSize="sm" />
-      <span className="grow">
-        <span className="t mus-list-name">
-          <span className="truncate" {...cutTitle(p.name)}>
-            {p.name}
-          </span>
-          {p.startsWithStream && <Chip tone="accent">Used when stream starts</Chip>}
-        </span>
-        <span className="s truncate" {...cutTitle(from)}>
-          {[countWords(p.count, "track"), lastsWords(p.durationMs), from].filter(Boolean).join(" · ")}
-        </span>
+    <a className="mus-cover" href={playlistHref(p.id)}>
+      <span className="mus-cover-art">
+        <PlaylistArt playlist={p} size="fill" iconSize="lg" />
       </span>
-      {p.provider === "plex" && <Chip icon="disc">Plex</Chip>}
+      <b className="mus-cover-name" title={p.name}>
+        {p.name}
+      </b>
+      <span title={[from, lastsWords(p.durationMs)].filter(Boolean).join(" · ")}>
+        {[countWords(p.count, "song"), p.provider === "plex" ? "Plex" : null].filter(Boolean).join(" · ")}
+      </span>
+      {p.startsWithStream && <Chip tone="accent">Starts with stream</Chip>}
       {p.unavailable > 0 && <Chip tone="warn" icon="alert">{`${numberWords(p.unavailable)} can't play now`}</Chip>}
-      {p.notForStream > 0 ? (
-        <Chip tone="bad" icon="ban">{`${numberWords(p.notForStream)} skipped live`}</Chip>
-      ) : (
-        p.count > 0 && (
-          <Chip tone="good" icon="check">
-            All play on stream
-          </Chip>
-        )
-      )}
-      <Icon name="right" size="sm" className="dim" />
+      {p.notForStream > 0 && <Chip tone="bad" icon="ban">{`${numberWords(p.notForStream)} skipped live`}</Chip>}
     </a>
   );
 }
@@ -285,9 +277,9 @@ function Playlist({ playlist }: { playlist: MusicPlaylist }): ReactElement {
       <div className="row mus-detail mus-pl-head">
         <PlaylistArt playlist={playlist} size={64} />
         <div className="grow col mus-detail-words">
-          <Crumbs parts={[["Music", "#music"], ["Playlists", "#music/playlists"], { name }]} />
+          <Crumbs trail={musicCrumbs(["Playlists", "#music/playlists"], { name })} />
           <div className="row">
-            <h1>{name}</h1>
+            <h1 tabIndex={-1}>{name}</h1>
             <Button label="Rename" title="Rename" icon="edit" iconOnly variant="ghost" size="sm" onClick={() => setRenaming(true)} />
           </div>
           <div className="muted">
@@ -433,19 +425,19 @@ export function FavouritesPage(): ReactElement {
   const total = tracks.total;
   return (
     <div className="col mus-detail-page">
-      <div className="content-head mus-head">
-        <div className="grow">
-          <Crumbs parts={[["Music", "#music"], ["Playlists", "#music/playlists"], ["Favourites"]]} />
-          <h1>{spell("Favourites")}</h1>
-          <p>{total === null ? "Tracks you added from their menu." : `${countWords(total, "track")} you added from their menu.`}</p>
-        </div>
-        {total !== null && total > 0 && (
-          <>
-            <Button label="Add to queue" onClick={() => void queue({ kind: "favourites" }, spell("Favourites"))} />
-            <Button label="Play" icon="play" variant="primary" onClick={() => void play({ kind: "favourites" }, spell("Favourites"))} />
-          </>
-        )}
-      </div>
+      <PageHeader
+        crumbs={musicCrumbs(["Playlists", "#music/playlists"], "Favourites")}
+        title="Favourites"
+        lead={total === null ? "Tracks you added from their menu." : `${countWords(total, "track")} you added from their menu.`}
+        actions={
+          total !== null && total > 0 ? (
+            <>
+              <Button label="Add to queue" onClick={() => void queue({ kind: "favourites" }, spell("Favourites"))} />
+              <Button label="Play" icon="play" variant="primary" onClick={() => void play({ kind: "favourites" }, spell("Favourites"))} />
+            </>
+          ) : undefined
+        }
+      />
       <ListGap
         store={tracks}
         title={spell("Your favourites could not be shown")}

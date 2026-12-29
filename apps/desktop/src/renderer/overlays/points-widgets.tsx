@@ -1,5 +1,5 @@
 /**
- * The Heist card's and the Leaderboard's pages in Widgets (S-O25, S-O26; O-28, O-29; decision record 60),
+ * The Heist card's and the Leaderboard's settings in Overlay layouts (S-O25, S-O26; O-28, O-29; decision record 60),
  * with the real player as the preview. How the heist plays (bets, the minute to gather, who gets away)
  * is Games' (S-51), and the balances are Viewer points' (S-50): each page links there.
  *
@@ -42,8 +42,8 @@ import {
   type LeaderboardCurrency,
 } from "./points-widgets-format.js";
 import { widgetPreviewState } from "./stream-widgets-format.js";
-import type { LookParts } from "./look-parts.js";
 import { ChoiceRow, TextRow, useHelp } from "./widget-rows.js";
+import { WidgetSplit } from "./widget-split.js";
 
 type Save = (patch: Record<string, unknown>) => Promise<boolean>;
 
@@ -82,17 +82,15 @@ export function HeistCardWidgetPage({
   widget,
   theme,
   themeName,
-  note,
-  look,
+  ownHtml,
   disabled,
   save,
 }: {
   widget: PlayerWidget;
   theme: PlayerTheme;
   themeName: string;
-  /** Under the preview: which layout these settings are for. */
-  note?: ReactNode;
-  look: LookParts | null;
+  /** Its preview while its theme has HTML for it. */
+  ownHtml: ReactNode;
   disabled: boolean;
   save: Save;
 }): ReactElement {
@@ -110,94 +108,93 @@ export function HeistCardWidgetPage({
     pretendNow === null ? sampleHeistGathering(still, currency) : pretendHeist(run, startedAt, pretendNow - startedAt, settings.resultSeconds, currency);
 
   return (
-    <div className="ovs-split">
-      <div className="col ovs-points-settings">
-        <div className="card ovs-settings">
-          <TextRow
-            title="Title"
-            uses="label"
-            help="Leave it empty to hide it"
-            value={settings.title}
-            max={HEIST_CARD_LIMITS.title}
-            disabled={disabled}
-            onCommit={(to) => void save({ title: to.trim() })}
-          />
-          <SettingRow
-            toggles
-            title="Show who joins"
-            text={useHelp(<>{`When off, just how many, and the ${currency} in`}</>, "names")}
-            control={(names) => <Switch {...names} on={settings.showNames} disabled={disabled} onChange={(on) => void save({ showNames: on })} />}
-          />
-          <NumberChoiceRow
-            title="Names at most"
-            help={useHelp('Then "and 14 more"', "names")}
-            value={settings.namesAtMost}
-            choices={HEIST_NAMES_AT_MOST}
-            words={(n) => String(n)}
-            disabled={disabled}
-            onChange={(namesAtMost) => void save({ namesAtMost })}
-          />
-          <SettingRow
-            toggles
-            title="Show amounts"
-            text={useHelp("What each put in, and took home", "amounts")}
-            control={(names) => <Switch {...names} on={settings.showAmounts} disabled={disabled} onChange={(on) => void save({ showAmounts: on })} />}
-          />
-          <TextRow
-            title="How to join"
-            uses="join"
-            help="The line at the bottom while the crew gathers"
-            value={settings.joinText}
-            max={HEIST_CARD_LIMITS.joinText}
-            disabled={disabled}
-            onCommit={(to) => void save({ joinText: to.trim() })}
-          />
-          <NumberChoiceRow
-            title="Show the result for"
-            help=""
-            value={settings.resultSeconds}
-            choices={HEIST_RESULT_SECONDS}
-            words={(n) => `${n} seconds`}
-            disabled={disabled}
-            onChange={(resultSeconds) => void save({ resultSeconds })}
-          />
-        </div>
-        <LinkCard
-          icon="dice"
-          title="The game itself"
-          text="Bets, the minute to gather, who gets away and what it says in chat."
-          label="Games"
-          href={GAMES_HREF}
+    <WidgetSplit
+      preview={
+        ownHtml ?? (
+          <div className="col ovs-live">
+            <div className="row">
+              <h3 className="ovs-cap">Live preview</h3>
+              <Chip tone="accent">
+                <>{themeName}</>
+              </Chip>
+              <span className="grow" />
+              <Button
+                label="Play a pretend heist"
+                icon="play"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setStartedAt(Date.now());
+                  setRun((n) => n + 1);
+                }}
+              />
+            </div>
+            <NowPlayingStage state={widgetPreviewState(widget, theme, { [HEIST_CARD_PROP]: heist })} label={`${themeName} preview of the heist card`} />
+            <div className="card small muted ovs-points-note">
+              Uses made-up names. A pretend heist plays here only: no {currency} move and nothing is said in chat.
+            </div>
+          </div>
+        )
+      }
+    >
+      <div className="card ovs-settings">
+        <TextRow
+          title="Title"
+          uses="label"
+          help="Leave it empty to hide it"
+          value={settings.title}
+          max={HEIST_CARD_LIMITS.title}
+          disabled={disabled}
+          onCommit={(to) => void save({ title: to.trim() })}
         />
-        {look?.card}
+        <SettingRow
+          toggles
+          title="Show who joins"
+          text={useHelp(<>{`When off, just how many, and the ${currency} in`}</>, "names")}
+          control={(names) => <Switch {...names} on={settings.showNames} disabled={disabled} onChange={(on) => void save({ showNames: on })} />}
+        />
+        <NumberChoiceRow
+          title="Names at most"
+          help={useHelp('Then "and 14 more"', "names")}
+          value={settings.namesAtMost}
+          choices={HEIST_NAMES_AT_MOST}
+          words={(n) => String(n)}
+          disabled={disabled}
+          onChange={(namesAtMost) => void save({ namesAtMost })}
+        />
+        <SettingRow
+          toggles
+          title="Show amounts"
+          text={useHelp("What each put in, and took home", "amounts")}
+          control={(names) => <Switch {...names} on={settings.showAmounts} disabled={disabled} onChange={(on) => void save({ showAmounts: on })} />}
+        />
+        <TextRow
+          title="How to join"
+          uses="join"
+          help="The line at the bottom while the crew gathers"
+          value={settings.joinText}
+          max={HEIST_CARD_LIMITS.joinText}
+          disabled={disabled}
+          onCommit={(to) => void save({ joinText: to.trim() })}
+        />
+        <NumberChoiceRow
+          title="Show the result for"
+          help=""
+          value={settings.resultSeconds}
+          choices={HEIST_RESULT_SECONDS}
+          words={(n) => `${n} seconds`}
+          disabled={disabled}
+          onChange={(resultSeconds) => void save({ resultSeconds })}
+        />
       </div>
-      {look?.preview ?? (
-        <div className="col ovs-live">
-          <div className="row">
-            <h2 className="ovs-cap">Live preview</h2>
-            <Chip tone="accent">
-              <>{themeName}</>
-            </Chip>
-            <span className="grow" />
-            <Button
-              label="Play a pretend heist"
-              icon="play"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setStartedAt(Date.now());
-                setRun((n) => n + 1);
-              }}
-            />
-          </div>
-          <NowPlayingStage state={widgetPreviewState(widget, theme, { [HEIST_CARD_PROP]: heist })} label={`${themeName} preview of the heist card`} />
-          <div className="card small muted ovs-points-note">
-            Uses made-up names. A pretend heist plays here only: no {currency} move and nothing is said in chat.
-          </div>
-          {note}
-        </div>
-      )}
-    </div>
+      <LinkCard
+        icon="dice"
+        title="The game itself"
+        text="Bets, the minute to gather, who gets away and what it says in chat."
+        label="Games"
+        href={GAMES_HREF}
+      />
+    </WidgetSplit>
   );
 }
 
@@ -208,8 +205,7 @@ export function LeaderboardWidgetPage({
   theme,
   themeName,
   board = null,
-  look,
-  note,
+  ownHtml,
   disabled,
   save,
 }: {
@@ -218,8 +214,8 @@ export function LeaderboardWidgetPage({
   themeName: string;
   /** The real board as the Core fills it in; null shows made-up people. */
   board?: LeaderboardOnStream | null;
-  look: LookParts | null;
-  note?: ReactNode;
+  /** Its preview while its theme has HTML for it. */
+  ownHtml: ReactNode;
   disabled: boolean;
   save: Save;
 }): ReactElement {
@@ -233,89 +229,88 @@ export function LeaderboardWidgetPage({
   const shown = board ?? (currencies ? sampleLeaderboard(name) : null);
 
   return (
-    <div className="ovs-split">
-      <div className="col ovs-points-settings">
-        <div className="card ovs-settings">
-          <SettingRow
-            title="Currency"
-            control={(names) => (
-              <select
-                {...names}
-                className="select ovs-points-currency"
-                value={currency?.id ?? ""}
-                disabled={disabled || !currencies || currencies.length < 2}
-                onChange={(e) => {
-                  const change = currencies && currencyChange(currencies, settings.currency, e.currentTarget.value);
-                  if (change) void save(change);
-                }}
-              >
-                {currencies ? (
-                  currencies.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))
-                ) : (
-                  <option value="">Loading…</option>
-                )}
-              </select>
-            )}
-          />
-          <ChoiceRow
-            title="How many"
-            help=""
-            value={String(settings.howMany) as `${(typeof LEADERBOARD_HOW_MANY)[number]}`}
-            choices={LEADERBOARD_HOW_MANY.map((n) => ({ value: String(n) as `${typeof n}`, label: String(n) }))}
-            disabled={disabled}
-            onChange={(to) => void save({ howMany: Number(to) })}
-          />
-          <TextRow
-            title="Title"
-            uses="label"
-            help="Leave it empty to hide it"
-            value={leaderboardTitle(settings.title, name)}
-            max={LEADERBOARD_LIMITS.title}
-            disabled={disabled}
-            onCommit={(to) => void save({ title: to.trim() })}
-          />
-          <SettingRow
-            toggles
-            title="Show amounts"
-            text={useHelp(undefined, "amounts")}
-            control={(names) => <Switch {...names} on={settings.showAmounts} disabled={disabled} onChange={(on) => void save({ showAmounts: on })} />}
-          />
-          <SettingRow
-            toggles
-            title="Leave out your mods"
-            text="You and the accounts that earn nothing are never on it"
-            control={(names) => <Switch {...names} on={settings.leaveOutMods} disabled={disabled} onChange={(on) => void save({ leaveOutMods: on })} />}
-          />
-          <SettingRow
-            toggles
-            title="Light up someone who moves up"
-            text={useHelp(undefined, "moves")}
-            control={(names) => <Switch {...names} on={settings.lightUpMoves} disabled={disabled} onChange={(on) => void save({ lightUpMoves: on })} />}
-          />
-        </div>
-        <LinkCard icon="coin" title="Balances" text={`Earning, the commands and everyone's ${name}.`} label="Viewer points" href={VIEWER_POINTS_HREF} />
-        {look?.card}
+    <WidgetSplit
+      preview={
+        ownHtml ?? (
+          <div className="col ovs-live">
+            <div className="row">
+              <h3 className="ovs-cap">Live preview</h3>
+              <Chip tone="accent">
+                <>{themeName}</>
+              </Chip>
+            </div>
+            <NowPlayingStage state={widgetPreviewState(widget, theme, { [LEADERBOARD_PROP]: shown })} label={`${themeName} preview of the leaderboard`} />
+            <div className="card small muted ovs-points-note">
+              {board ? "Shows your real balances, even off stream." : "Uses made-up names here. On stream it shows your real balances, even off stream."}
+            </div>
+          </div>
+        )
+      }
+    >
+      <div className="card ovs-settings">
+        <SettingRow
+          title="Currency"
+          control={(names) => (
+            <select
+              {...names}
+              className="select ovs-points-currency"
+              value={currency?.id ?? ""}
+              disabled={disabled || !currencies || currencies.length < 2}
+              onChange={(e) => {
+                const change = currencies && currencyChange(currencies, settings.currency, e.currentTarget.value);
+                if (change) void save(change);
+              }}
+            >
+              {currencies ? (
+                currencies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))
+              ) : (
+                <option value="">Loading…</option>
+              )}
+            </select>
+          )}
+        />
+        <ChoiceRow
+          title="How many"
+          help=""
+          value={String(settings.howMany) as `${(typeof LEADERBOARD_HOW_MANY)[number]}`}
+          choices={LEADERBOARD_HOW_MANY.map((n) => ({ value: String(n) as `${typeof n}`, label: String(n) }))}
+          disabled={disabled}
+          onChange={(to) => void save({ howMany: Number(to) })}
+        />
+        <TextRow
+          title="Title"
+          uses="label"
+          help="Leave it empty to hide it"
+          value={leaderboardTitle(settings.title, name)}
+          max={LEADERBOARD_LIMITS.title}
+          disabled={disabled}
+          onCommit={(to) => void save({ title: to.trim() })}
+        />
+        <SettingRow
+          toggles
+          title="Show amounts"
+          text={useHelp(undefined, "amounts")}
+          control={(names) => <Switch {...names} on={settings.showAmounts} disabled={disabled} onChange={(on) => void save({ showAmounts: on })} />}
+        />
+        <SettingRow
+          toggles
+          title="Leave out your mods"
+          text="You and the accounts that earn nothing are never on it"
+          control={(names) => <Switch {...names} on={settings.leaveOutMods} disabled={disabled} onChange={(on) => void save({ leaveOutMods: on })} />}
+        />
+        <SettingRow
+          toggles
+          title="Light up someone who moves up"
+          text={useHelp(undefined, "moves")}
+          control={(names) => <Switch {...names} on={settings.lightUpMoves} disabled={disabled} onChange={(on) => void save({ lightUpMoves: on })} />}
+        />
       </div>
-      {look?.preview ?? (
-        <div className="col ovs-live">
-          <div className="row">
-            <h2 className="ovs-cap">Live preview</h2>
-            <Chip tone="accent">
-              <>{themeName}</>
-            </Chip>
-          </div>
-          <NowPlayingStage state={widgetPreviewState(widget, theme, { [LEADERBOARD_PROP]: shown })} label={`${themeName} preview of the leaderboard`} />
-          <div className="card small muted ovs-points-note">
-            {board ? "Shows your real balances, even off stream." : "Uses made-up names here. On stream it shows your real balances, even off stream."}
-          </div>
-          {note}
-        </div>
-      )}
-    </div>
+      <LinkCard icon="coin" title="Balances" text={`Earning, the commands and everyone's ${name}.`} label="Viewer points" href={VIEWER_POINTS_HREF} />
+    </WidgetSplit>
   );
 }
 

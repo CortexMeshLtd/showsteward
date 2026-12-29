@@ -11,8 +11,6 @@ import {
   importingLine,
   resaveLine,
   licenceLine,
-  packageRoute,
-  packageTitle,
   refusedText,
   sizesLine,
   sizeText,
@@ -23,7 +21,7 @@ const KB = 1024;
 
 /** S-A13's sample: Marquee Lights: Follow (mine). */
 const plan: PackagePlan = {
-  animation: { id: "marquee-follow-mine", name: "Marquee Lights: Follow (mine)", layers: 6, textLayers: 2, hasSamples: true, bytes: 9 * KB },
+  animation: { id: "marquee-follow-mine", name: "Marquee Lights: Follow (mine)", kind: "html", hasSamples: true, bytes: 9 * KB },
   defaults: { name: "Marquee Lights: Follow (comedymonkey)", madeBy: "comedymonkey", licence: "credit", note: "" },
   media: [
     { ref: "a".repeat(32) + ".png", name: "Marquee frame", kind: "image", origin: "built-in", streamSafety: "stream-safe", alpha: true, bytes: 100 * KB },
@@ -43,7 +41,7 @@ describe("S-A13 export", () => {
   it("lists what is included in the mock-up's order and words, with no licence or stream-safety words", () => {
     const rows = includedRows(plan).map((r) => [r.title, r.text, r.tick]);
     expect(rows).toEqual([
-      ["The animation", "6 layers, timing, movement, text settings and sample values", "fixed"],
+      ["The animation", "How it looks, timing and sample values", "fixed"],
       ["Marquee frame, Gold star", "Built-in pictures", "choice"],
       ["channel-logo.png", "Your picture", "choice"],
       ["Light burst", "Built-in see-through video", "choice"],
@@ -91,8 +89,8 @@ describe("S-A13 export", () => {
 
 describe("S-A14 import", () => {
   it("says what is inside in the mock-up's words", () => {
-    expect(usesLine({ variables: ["user", "viewers", "message"], layers: 9 })).toBe("Uses the name, the raider count and a message. 9 layers.");
-    expect(usesLine({ variables: [], layers: 1 })).toBe("1 layer.");
+    expect(usesLine({ variables: ["user", "viewers", "message"] })).toBe("Uses the name, the raider count and a message.");
+    expect(usesLine({ variables: [] })).toBeNull();
     expect(sizesLine(7, 5.3 * 1024 * KB)).toBe("Sizes are sensible: 7 files, 5.3 MB once unpacked.");
     expect(fontsLine([])).toBe("Fonts included: none.");
     expect(fontsLine([{ family: "Bangers" }])).toBe("Fonts included: 1 (Bangers).");
@@ -128,7 +126,7 @@ describe("S-A14 import", () => {
     expect(importingLine({ file: 2, files: 6, name: "raid-intro.webm", progress: 0.62, secondsLeft: 40 }, true)).toBe(
       "Re-saving 2 of 6: raid-intro.webm · 62%. About 40 seconds left.",
     );
-    expect(importingLine({ file: 0, files: 0, name: "", progress: null, secondsLeft: null }, true)).toBe("Adding it to your library.");
+    expect(importingLine({ file: 0, files: 0, name: "", progress: null, secondsLeft: null }, true)).toBe("Adding it.");
     expect(importingLine({ file: 2, files: 6, name: "raid-intro.webm", progress: null, secondsLeft: null, heldWhileLive: true }, true)).toContain(
       "converted when your stream ends",
     );
@@ -136,18 +134,5 @@ describe("S-A14 import", () => {
       "Each one was opened and re-saved by ShowSteward. One video was 1440p. It was scaled to 1080p to keep OBS smooth.",
     );
     expect(addedLines({ resaved: 0, scaled: 0 }, [])).toBeUndefined();
-  });
-
-  it("routes and titles the two screens", () => {
-    expect(packageRoute("#animations/import")).toEqual({ kind: "import" });
-    expect(packageRoute("#animations/import/opened")).toEqual({ kind: "import", given: true });
-    expect(packageRoute("#animations/export/raid-stampede-2")).toEqual({ kind: "export", id: "raid-stampede-2" });
-    for (const other of ["#animations", "#animations/export", "#animations/export/a/b", "#animations/export/%E0"])
-      expect(packageRoute(other), other).toBeNull();
-    expect([packageTitle("#animations/export/x"), packageTitle("#animations/import"), packageTitle("#animations")]).toEqual([
-      "Studio · Export",
-      "Studio · Import",
-      null,
-    ]);
   });
 });

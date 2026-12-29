@@ -66,7 +66,6 @@ export const chatModerateParamsSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("modes"), modes: chatModesSchema.partial() }),
 ]);
 export type ChatModerateParams = z.output<typeof chatModerateParamsSchema>;
-export type ChatModerateAction = ChatModerateParams["action"];
 
 /** Never fails as a call: a refusal says why in plain words. */
 export const chatModerateResultSchema = z.discriminatedUnion("ok", [

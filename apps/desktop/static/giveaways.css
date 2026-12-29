@@ -232,6 +232,17 @@
   align-items: start;
 }
 
+@container page (min-width: 1500px) {
+  .gvs-editor {
+    --editor-w: var(--page-w-2);
+  }
+
+  .gvs-two {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-7);
+  }
+}
+
 .gvs-main {
   gap: var(--space-5);
   min-width: 0;

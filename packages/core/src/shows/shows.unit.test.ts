@@ -639,6 +639,18 @@ describe("closing ShowSteward and opening it again", () => {
     expect(second.sceneNow()).toBe("Starting Soon");
   });
 
+  it("takes what a window kept while it was away, also when that comes before it has started", async () => {
+    let answer: unknown;
+    const { now } = await setup({
+      before: (shows) => {
+        const [entry] = shows.state().shows;
+        answer = shows.save(entry!.rev, { ...FRIDAY, name: "Typed meanwhile" });
+      },
+    });
+    expect(answer).toMatchObject({ ok: true });
+    expect(now().shows[0]!.show.name).toBe("Typed meanwhile");
+  });
+
   it("offers what was cut short again, and never does it by itself", async () => {
     const one = part(1, "One", [thing(1, say("slow")), thing(2, say("after"))]);
     const first = await setup({ show: { ...FRIDAY, parts: [one, FRIDAY.parts[1]!] } });

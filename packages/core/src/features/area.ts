@@ -15,6 +15,7 @@ export const featuresArea = defineArea<FeaturesSettings>({
     if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error("the menu's pages must be an object");
     const { shown } = data as { shown?: unknown };
     if (!Array.isArray(shown)) return { shown: null };
+    // A page that is gone (Queues, a tab of Alerts since decision 99) is dropped from a choice made with an older version.
     const known = new Set(shown.filter((id): id is FeatureId => typeof id === "string" && isFeature(id)));
     return { shown: FEATURES.filter((id) => known.has(id)) };
   },

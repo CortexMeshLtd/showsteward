@@ -7,7 +7,8 @@
  *
  * - **A microphone is never unmuted by it,** nor muted: whether somebody can be heard is not a game's to say.
  * - What was muted by the panic button, or by a button that mutes OBS's own source (`held`), stays muted, and isn't kept as the game's.
- * - Alerts and Music: their volume and mute belong to the alert sounds and to the player, so they are handed back to be set there.
+ * - Alerts and Music: their volume and mute belong to the alert sounds and to the player, so they are handed back to be set there. The
+ *   Effect sounds volume goes with Alerts (decision 100).
  */
 import type { MixerChannel, MixerMix, MixerSettings } from "@showsteward/protocol";
 
@@ -29,7 +30,10 @@ export interface GameMixFrom {
   follows: boolean;
   /** Muted by something other than the streamer's mixer, by channel id. */
   held: ReadonlySet<string>;
+  /** The Effect sounds volume. */
+  effects: number;
 }
+export type Elsewhere = Map<"alerts" | "music", Loudness & { effects?: number }>;
 
 /** The settings with the mix there is now kept under its game. */
 export function keepMix(settings: MixerSettings, from: GameMixFrom): MixerSettings {
@@ -42,26 +46,23 @@ export function keepMix(settings: MixerSettings, from: GameMixFrom): MixerSettin
     const before = was?.[id];
     const { volume, muted } = isElsewhere(channel) && !from.follows && before ? before : now;
     mix[id] = { volume, muted: muted && !from.held.has(id), duck, silentIn };
+    if (channel.kind === "alerts") mix[id].effects = from.follows || !before ? from.effects : before.effects;
   }
   return { ...settings, mixes: { ...settings.mixes, [key]: mix } };
 }
 
 /** The settings with another game's mix in use, and what Alerts and Music are to be set to for it. */
-export function changeGame(
-  settings: MixerSettings,
-  to: string | null,
-  from: GameMixFrom,
-): { settings: MixerSettings; elsewhere: Map<"alerts" | "music", Loudness> } {
+export function changeGame(settings: MixerSettings, to: string | null, from: GameMixFrom): { settings: MixerSettings; elsewhere: Elsewhere } {
   const kept = keepMix(settings, from);
   const [own, usual] = [kept.mixes[keyOf(to)], kept.mixes[DEFAULT]];
-  const elsewhere = new Map<"alerts" | "music", Loudness>();
+  const elsewhere: Elsewhere = new Map();
   const channels = kept.channels.map((channel) => {
     const mix = own?.[channel.id] ?? usual?.[channel.id];
     if (!mix) return channel;
-    const { volume, muted, duck, silentIn } = mix;
+    const { volume, muted, duck, silentIn, effects } = mix;
     const next = { ...channel, duck, silentIn };
     if (channel.kind === "alerts" || channel.kind === "music") {
-      elsewhere.set(channel.kind, { volume, muted });
+      elsewhere.set(channel.kind, { volume, muted, ...(effects === undefined ? {} : { effects }) });
       return next;
     }
     return { ...next, volume, muted: isInput(channel) || from.held.has(channel.id) ? channel.muted : muted };

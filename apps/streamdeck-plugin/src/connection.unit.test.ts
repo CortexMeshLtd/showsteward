@@ -4,6 +4,7 @@
  * ShowSteward, and presses. Also the connection file it reads (endpoint.ts).
  */
 import {
+  PANIC_HOLD_MS,
   REMOTE_LATE_WORDS,
   remoteAction,
   type LocalConnection,
@@ -16,10 +17,10 @@ import {
 } from "@showsteward/protocol";
 import type { DialAction, KeyAction } from "@elgato/streamdeck";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BUSY, BUSY_MS, Connection, MESSAGES, OLD_SHOWSTEWARD, RETRY_MS } from "./connection.js";
 import { hardwareReport } from "./hardware.js";
-import { Deck, type JsonObject } from "./deck.js";
+import { Deck, DIAL_SEND_MS, LET_GO_AGAIN_MS, type JsonObject } from "./deck.js";
 import { connectionFolder, readConnection } from "./endpoint.js";
 
 const KEY = `ssr_${"k".repeat(43)}`;
@@ -103,7 +104,8 @@ function setup() {
     clearTimer: (t) => ((t as { done: boolean }).done = true),
     now: () => 0,
   });
-  const settle = () => new Promise((r) => setTimeout(r, 0));
+  /** Every answer that is ready has been taken in: one turn of the event loop. */
+  const settle = () => new Promise((r) => setImmediate(r));
   /** Runs the timers that are due (all of them: time is not modelled beyond their order). */
   const tick = async () => {
     for (const t of world.timers.splice(0)) if (!t.done) t.fn();
@@ -290,6 +292,9 @@ describe("pressing", () => {
 });
 
 describe("a key held down", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
   it("is let go when the key goes from the deck, after the press has been answered, and tried again if that fails", async () => {
     const calls: RemoteActionCallInput[] = [];
     let answer: (() => void) | null = null;
@@ -317,10 +322,13 @@ describe("a key held down", () => {
     deck.appear(remoteAction("music.lower")!, key, {});
     void deck.keyDown(key, { isInMultiAction: false } as never);
     deck.disappear("k1");
-    await new Promise((r) => setTimeout(r, 5));
+    await vi.advanceTimersByTimeAsync(5_000);
     expect(calls).toEqual([{ action: "music.lower", input: {}, down: true }]);
     answer!();
-    await expect.poll(() => calls.length, { timeout: 3_000 }).toBe(3);
+    await vi.advanceTimersByTimeAsync(LET_GO_AGAIN_MS - 1);
+    expect(calls).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(calls).toHaveLength(3);
     expect(calls.slice(1).map((c) => c.down)).toEqual([false, false]);
 
     // A toggle asks for the other way from what its key shows (alerts are paused).
@@ -334,8 +342,10 @@ describe("a key held down", () => {
     await deck.keyDown(key, { isInMultiAction: false } as never);
     await deck.keyUp(key);
     await deck.keyDown(key, { isInMultiAction: false } as never);
+    await vi.advanceTimersByTimeAsync(PANIC_HOLD_MS - 1);
     expect(calls).toHaveLength(before);
-    await expect.poll(() => calls.length, { timeout: 2_000 }).toBe(before + 1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(calls).toHaveLength(before + 1);
     expect(calls.at(-1)).toEqual({ action: "panic.press", input: {}, confirmed: true });
     await deck.keyUp(key);
     expect(calls).toHaveLength(before + 1);
@@ -343,6 +353,9 @@ describe("a key held down", () => {
 });
 
 describe("a dial for one of the mixer's sounds (decision 81)", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
   it("sends the level it was turned to with its sound, and mutes or unmutes that sound when pressed", async () => {
     const calls: RemoteActionCallInput[] = [];
     const alerts: string[] = [];
@@ -380,7 +393,8 @@ describe("a dial for one of the mixer's sounds (decision 81)", () => {
     expect(shown.at(-1)).toMatchObject({ title: "Game", value: "60%", indicator: { value: 60 } });
     deck.rotate(stream, 1);
     deck.rotate(stream, 2);
-    await expect.poll(() => calls.length).toBe(1);
+    await vi.advanceTimersByTimeAsync(DIAL_SEND_MS);
+    expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({ action: "mixer.volume", input: { target: "game", value: 66 } });
     await deck.dialPush(stream);
     expect(calls[1]).toEqual({ action: "mixer.mute", input: { target: "game" }, on: true });

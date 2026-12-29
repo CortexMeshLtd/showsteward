@@ -41,14 +41,14 @@ it("starts, stops and hands out state in the order written down here", async () 
   await core.stop();
   expect(heard.start).toMatchInlineSnapshot(`
     [
-      "Scheduled backups",
+      "Whole copies to a folder",
       "Profiles",
       "Setup",
       "The Studio's menu",
       "The overlay's first layout",
       "The media library",
       "Your animations",
-      "Alert sets",
+      "Earlier versions of your animations",
       "The music library",
       "Plex",
       "Music",
@@ -73,6 +73,7 @@ it("starts, stops and hands out state in the order written down here", async () 
       "The mod view's desk",
       "The mod view",
       "Starter rules",
+      "Your alerts in your themes",
       "The rule engine",
       "Counter commands",
       "Built-in commands",
@@ -127,7 +128,7 @@ it("starts, stops and hands out state in the order written down here", async () 
       "Ad breaks",
       "The Twitch schedule",
       "Live events from Twitch",
-      "Scheduled backups",
+      "Whole copies to a folder",
     ]
   `);
   // Each part's own closing step counts once here, however many there are.
@@ -192,7 +193,7 @@ it("starts, stops and hands out state in the order written down here", async () 
       "Recaps",
       "Assistants' activity",
       "Settings",
-      "Alert sets",
+      "Your alerts in your themes",
       "Animations",
       "Rule counts",
       "Who has chatted",

@@ -215,6 +215,9 @@ const CURRENCY_WORDS: readonly { value: string; label: string }[] = [
 export const currencyChoices = (current: string): readonly { value: string; label: string }[] =>
   CURRENCY_WORDS.some((c) => c.value === current) ? CURRENCY_WORDS : [...CURRENCY_WORDS, { value: current, label: current }];
 
+/** What the list calls a currency: "£ Pounds"; its code when it is not one of those offered. */
+export const currencyName = (currency: string): string => CURRENCY_WORDS.find((c) => c.value === currency)?.label ?? currency;
+
 // ---------------------------------------------------------------- time
 
 const SECOND = 1000;

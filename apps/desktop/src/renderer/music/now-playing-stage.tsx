@@ -1,6 +1,6 @@
 /**
  * The now-playing widget drawn small by the real overlay player, with the sample track: S-M11's preview
- * and the widget's page in Widgets (S-O03).
+ * and the widget's settings in Overlay layouts (S-O03).
  */
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type { PlayerState } from "@showsteward/protocol";

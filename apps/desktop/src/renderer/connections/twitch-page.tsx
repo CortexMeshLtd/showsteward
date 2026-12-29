@@ -4,25 +4,26 @@
  * "Use a different account" signs in another account, and the one signed in keeps working until it
  * is approved. Everything comes from `twitch.auth`; tokens never reach the window.
  *
- * Under the account, above the permissions, the Ad breaks card (S-48, warnings/ad-breaks-card.tsx): a scene for while
- * ads play (UX-070). #twitch/ad-breaks, from the Warnings page's Ad breaks row, opens the page at that card.
+ * Decision 99: your account, the bot account, then the permissions as one line that opens the list. One that is missing
+ * always shows, with its Ask now. Ad breaks (S-48) are on Warnings.
  */
-import { useEffect, useId, useRef, useState, type ReactElement } from "react";
+import { useId, useRef, useState, type ReactElement } from "react";
 import type { TwitchSlotState } from "@showsteward/protocol";
-import { autofocus, Banner, Button, Chip, Dialog, Icon, PageHeader, useConfirm, useToaster, spell } from "@showsteward/ui";
+import { autofocus, Banner, Button, Chip, Dialog, FoldRow, Icon, PageColumns, PageHeader, useConfirm, useToaster, spell } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
-import { broadcasterLabel, permissionRows, signedInWords } from "./connections-format.js";
+import { broadcasterLabel, permissionRows, permissionsLine, signedInWords, type PermissionRow } from "./connections-format.js";
 import { errorWords, SignInCode, useTwitchSignIn } from "./twitch-shared.js";
-import { AdBreaksCard } from "../warnings/ad-breaks-card.js";
 
-export function TwitchPage({ hash = "#twitch", connection }: { hash?: string; connection: ConnectionState | null }): ReactElement {
+export function TwitchPage({ connection }: { connection: ConnectionState | null }): ReactElement {
   const auth = useTopic("twitch.auth");
   const bridge = useBridge();
   const toaster = useToaster();
   const signIn = useTwitchSignIn();
   const [confirm, confirmDialog] = useConfirm();
   const [switching, setSwitching] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
+  const listId = useId();
   const [busy, setBusy] = useState<string | null>(null);
   const offline = connection !== null && connection !== "connected";
 
@@ -56,102 +57,121 @@ export function TwitchPage({ hash = "#twitch", connection }: { hash?: string; co
     }
   }
 
-  // #twitch/ad-breaks: the Ad breaks card, once it is drawn, at the top of the view with its heading focused.
-  const atAds = hash === "#twitch/ad-breaks";
-  useEffect(() => {
-    if (!atAds) return;
-    let tries = 0;
-    const timer = window.setInterval(() => {
-      const heading = document.getElementById("ad-breaks-title");
-      if (heading || ++tries > 40) window.clearInterval(timer);
-      if (!heading) return;
-      heading.tabIndex = -1;
-      heading.closest(".wn-ads")?.scrollIntoView({ block: "start" });
-      heading.focus({ preventScroll: true });
-    }, 50);
-    return () => window.clearInterval(timer);
-  }, [atAds]);
-
-  /** The account first, then (after the Ad breaks card) the permissions and the bot account. */
-  const body = (): { account: ReactElement; rest: ReactElement | null } => {
-    if (!auth) return { account: <p className="muted">{offline ? "Waiting for the background service…" : "Checking the Twitch sign-in…"}</p>, rest: null };
-    if (!auth.available) return { account: <Banner tone="info" title="Twitch sign-in is off" text={auth.unavailableReason} asWritten />, rest: null };
+  const body = (): ReactElement => {
+    if (!auth) return <p className="muted">{offline ? "Waiting for the background service…" : "Checking the Twitch sign-in…"}</p>;
+    if (!auth.available) return <Banner tone="info" title="Twitch sign-in is off" text={auth.unavailableReason} asWritten />;
     const b = auth.broadcaster;
     const rows = permissionRows(b);
     const signedIn = b.status === "signed-in";
-    const missing = rows.filter((row) => row.status === "missing");
-    const account = (
-      <AccountCard
-        state={b}
-        busy={busy}
-        onConnect={() => void run("connect:broadcaster", () => signIn("broadcaster"))}
-        onBasics={() => void run("connect:basics", () => signIn("broadcaster", { features: [] }))}
-        onSwitch={() => setSwitching(true)}
-        onSignOut={() => void signOut(b)}
-      />
+    const missing = signedIn ? rows.filter((row) => row.status === "missing") : [];
+    const rest = rows.filter((row) => !missing.includes(row));
+    const line = permissionsLine(signedIn, missing.length, rest.length);
+    const item = (row: PermissionRow): ReactElement => (
+      <li key={row.key} className="item">
+        <Icon name={row.icon} />
+        <div className="grow">
+          <div className="t">{row.title}</div>
+          <div className="s">{row.text}</div>
+        </div>
+        {signedIn && row.status === "granted" ? (
+          <Chip tone="good" icon="check">
+            Granted
+          </Chip>
+        ) : (
+          <Chip>{signedIn ? "Not asked yet" : "Not connected"}</Chip>
+        )}
+        {signedIn && row.status === "missing" && (
+          <Button
+            label="Ask now"
+            size="sm"
+            busy={busy === `ask:${row.key}`}
+            disabled={offline || b.signIn !== null}
+            onClick={() => void run(`ask:${row.key}`, () => signIn("broadcaster", { features: row.ask }))}
+          />
+        )}
+      </li>
     );
-    const rest = (
+    return (
       <>
-        <div className="sec">
-          <div className="sec-head">
-            <h2>Permissions</h2>
-            {signedIn && missing.length > 0 && (
-              <Button
-                label="Allow everything"
-                icon="external"
-                busy={busy === "ask:all"}
-                disabled={offline || b.signIn !== null}
-                onClick={() => void run("ask:all", () => signIn("broadcaster"))}
+        <PageColumns>
+          <section className="sec" aria-labelledby="twitch-account">
+            <h2 id="twitch-account">Your account</h2>
+            <div aria-live="polite">
+              <AccountCard
+                state={b}
+                busy={busy}
+                onConnect={() => void run("connect:broadcaster", () => signIn("broadcaster"))}
+                onBasics={() => void run("connect:basics", () => signIn("broadcaster", { features: [] }))}
+                onSwitch={() => setSwitching(true)}
+                onSignOut={() => void signOut(b)}
               />
-            )}
-          </div>
-          <p className="muted small conn-lead">
-            {signedIn && missing.length > 0
-              ? '"Allow everything" asks Twitch once for all that is left, and "Ask now" for one thing. Twitch opens in your browser with a short code to approve.'
-              : "Connecting asks Twitch for all of these at once, so you approve one time. There is no developer account or key to set up."}
-          </p>
-          <section className="panel" aria-label="Permissions">
-            <ul className="list">
-              {rows.map((row) => (
-                <li key={row.key} className="item">
-                  <Icon name={row.icon} />
-                  <div className="grow">
-                    <div className="t">{row.title}</div>
-                    <div className="s">{row.text}</div>
-                  </div>
-                  {signedIn && row.status === "granted" ? (
-                    <Chip tone="good" icon="check">
-                      Granted
-                    </Chip>
-                  ) : (
-                    <Chip>{signedIn ? "Not asked yet" : "Not connected"}</Chip>
-                  )}
-                  {signedIn && row.status === "missing" && (
-                    <Button
-                      label="Ask now"
-                      size="sm"
-                      busy={busy === `ask:${row.key}`}
-                      disabled={offline || b.signIn !== null}
-                      onClick={() => void run(`ask:${row.key}`, () => signIn("broadcaster", { features: row.ask }))}
-                    />
-                  )}
-                </li>
-              ))}
-            </ul>
+            </div>
           </section>
-          <p className="small dim conn-foot">
-            Twitch doesn't share watch time or which other channels a viewer follows, so no permission here can show them. You can also remove ShowSteward at
-            any time from Twitch's own Connections page.
-          </p>
-        </div>
 
-        <div className="sec">
-          <h2>Bot account</h2>
-          <p className="muted small conn-lead">
-            Optional. A second Twitch account that sends ShowSteward's automatic chat messages instead of your own. It only ever sends chat.
-          </p>
-          <AccountCard state={auth.bot} busy={busy} onConnect={() => void run("connect:bot", () => signIn("bot"))} onSignOut={() => void signOut(auth.bot)} />
-        </div>
+          <section className="sec" aria-labelledby="twitch-bot">
+            <h2 id="twitch-bot">Bot account</h2>
+            <p className="muted small conn-lead">
+              Optional. A second Twitch account that sends ShowSteward's automatic chat messages instead of your own. It only ever sends chat.
+            </p>
+            <div aria-live="polite">
+              <AccountCard
+                state={auth.bot}
+                busy={busy}
+                onConnect={() => void run("connect:bot", () => signIn("bot"))}
+                onSignOut={() => void signOut(auth.bot)}
+              />
+            </div>
+          </section>
+
+          <section className="sec" aria-labelledby="twitch-permissions">
+            <div className="sec-head">
+              <h2 id="twitch-permissions">Permissions</h2>
+              {missing.length > 0 && (
+                <Button
+                  label="Allow everything"
+                  icon="external"
+                  size="sm"
+                  busy={busy === "ask:all"}
+                  disabled={offline || b.signIn !== null}
+                  onClick={() => void run("ask:all", () => signIn("broadcaster"))}
+                />
+              )}
+            </div>
+            {missing.length > 0 && (
+              <p className="muted small conn-lead">
+                "Allow everything" asks Twitch once for all that is left, and "Ask now" for one thing. Twitch opens in your browser with a short code to
+                approve.
+              </p>
+            )}
+            <div className="panel">
+              {missing.length > 0 && (
+                <ul className="list tw-missing" aria-label="Not asked yet">
+                  {missing.map(item)}
+                </ul>
+              )}
+              {rest.length > 0 && (
+                <FoldRow
+                  className="item hover"
+                  lead={<Icon name={signedIn ? "check" : "lock"} className={signedIn ? "conn-good" : undefined} />}
+                  title={line.title}
+                  text={line.text}
+                  open={listOpen}
+                  onOpen={setListOpen}
+                  controls={listId}
+                />
+              )}
+              {listOpen && rest.length > 0 && (
+                <ul className="list tw-permissions" id={listId} aria-label="Permissions">
+                  {rest.map(item)}
+                </ul>
+              )}
+            </div>
+            <p className="small dim conn-foot">
+              Twitch doesn't share watch time or which other channels a viewer follows, so no permission here can show them. You can also remove ShowSteward at
+              any time from Twitch's own Connections page.
+            </p>
+          </section>
+        </PageColumns>
         {switching && b.account && (
           <SwitchDialog
             name={b.account.displayName}
@@ -163,9 +183,7 @@ export function TwitchPage({ hash = "#twitch", connection }: { hash?: string; co
         )}
       </>
     );
-    return { account, rest };
   };
-  const { account, rest } = body();
 
   return (
     <section className="conn-page" aria-labelledby="twitch-title" data-stale={offline ? "true" : undefined}>
@@ -174,15 +192,7 @@ export function TwitchPage({ hash = "#twitch", connection }: { hash?: string; co
         headingId="twitch-title"
         lead="Your account, and exactly what ShowSteward is allowed to do with it. You approve it once, when you connect."
       />
-      <div className="conn-body" aria-live="polite">
-        {account}
-      </div>
-      <AdBreaksCard connection={connection} />
-      {rest && (
-        <div className="conn-body tw-rest" aria-live="polite">
-          {rest}
-        </div>
-      )}
+      {body()}
       {confirmDialog}
     </section>
   );

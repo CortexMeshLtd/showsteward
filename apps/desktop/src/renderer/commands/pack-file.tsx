@@ -1,5 +1,5 @@
 /**
- * Command pack files (docs/v2/02-architecture.md "Command packs"): S-12's "Export a pack", and "Import a pack file"
+ * Command pack files (docs/v2/02-architecture.md "Command packs"): S-12's "Share as a pack", and "Import a pack file"
  * from S-12's Add from a pack, S-25's Import a command pack and W-10. The window process shows its own open or save
  * dialog and hands the path to the Core (`packages.openPack`, `packages.savePack`); a page never names a file.
  *
@@ -253,7 +253,7 @@ function PackFileDialog({ opened, onAdded, onClose }: { opened: CommandPackOpene
   );
 }
 
-/** S-12 "Export a pack": tick the commands, name the pack, then the save dialog. */
+/** S-12 "Share as a pack": tick the commands, name the pack, then the save dialog. */
 export function ExportPackDialog({ commands, onClose }: { commands: readonly ChatCommandMessage[]; onClose: () => void }): ReactElement {
   const ids = useId();
   const bridge = useBridge();
@@ -294,7 +294,7 @@ export function ExportPackDialog({ commands, onClose }: { commands: readonly Cha
     <Dialog ref={dialog} size="wide" className="dialog pack-file-dialog" labelledBy={`${ids}-title`} describedBy={`${ids}-text`} onClose={onClose}>
       <div className="row">
         <h2 className="grow" id={`${ids}-title`}>
-          Export a pack
+          Share as a pack
         </h2>
         <button type="button" className="btn ghost icon sm" aria-label="Close" onClick={() => dialog.current?.close()}>
           <Icon name="x" />

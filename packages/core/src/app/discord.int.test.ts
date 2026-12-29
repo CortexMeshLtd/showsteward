@@ -8,16 +8,23 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appContract, mondayOf, wallTime, type DiscordState, type ScheduleForm, type ScheduleStream } from "@showsteward/protocol";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { createFakeDiscord } from "../discord/testing.js";
 import { createIpcClient } from "../ipc/index.js";
 import { systemClock, systemSchedule } from "../ports/index.js";
+import { patient, pretendTime, type PretendTime } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createFakeEventSub, createFakeSchedule, createFakeStreamStats, createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
 import { createCore } from "./core.js";
 
 const cleanup: (() => unknown)[] = [];
+/** The Core, Twitch and Discord all go by this: the system's own clock and timers are pretend ones here. */
+let time: PretendTime;
+beforeEach(() => {
+  time = pretendTime();
+});
 afterEach(async () => {
+  time.restore();
   for (const undo of cleanup.splice(0).reverse()) await undo();
 });
 
@@ -37,8 +44,8 @@ it("keeps the address in the secure store and nowhere else", async () => {
     discordHttp: discord.http,
   });
   cleanup.push(() => core.stop());
-  expect(await core.start()).toBe("started");
-  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  expect(await time.during(core.start())).toBe("started");
+  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
   cleanup.push(() => client.close());
   let state: DiscordState | null = null;
   client.subscribe("discord.state", (next) => void (state = next));
@@ -46,10 +53,10 @@ it("keeps the address in the secure store and nowhere else", async () => {
   const hook = discord.addWebhook("Stream news");
   expect(await client.request("discord.connect", { address: hook.address })).toMatchObject({ ok: true, state: { hook: { name: "Stream news" } } });
   await client.request("discord.save", { post: { post: "live", on: true } });
-  await vi.waitFor(() => expect(state).toMatchObject({ hook: { name: "Stream news", ending: hook.token.slice(-4) }, posts: { live: { on: true } } }));
+  await time.sees(() => expect(state).toMatchObject({ hook: { name: "Stream news", ending: hook.token.slice(-4) }, posts: { live: { on: true } } }));
   expect(await secrets.get("discord-webhook")).toBe(hook.address);
   client.close();
-  await core.stop();
+  await time.during(core.stop());
   // Nothing ShowSteward wrote holds the address's secret part: not the settings, their backups or the log.
   const files = async (folder: string): Promise<string[]> =>
     (await readdir(folder, { recursive: true, withFileTypes: true })).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name));
@@ -77,12 +84,12 @@ it("posts going live once, a minute into the stream, and a stream added on the s
     discordHttp: discord.http,
   });
   cleanup.push(() => core.stop());
-  expect(await core.start()).toBe("started");
-  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+  expect(await time.during(core.start())).toBe("started");
+  const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
   cleanup.push(() => client.close());
   const { userCode } = await client.request("twitch.signIn", { slot: "broadcaster", features: ["schedule", "stream-info"] });
   twitch.approve(userCode, { id: "1001", login: "comedymonkey", displayName: "ComedyMonkey" });
-  await vi.waitFor(() => expect(events.subscriptions().map((s) => s.type)).toContain("stream.online"), { timeout: 20_000, interval: 50 });
+  await time.sees(() => expect(events.subscriptions().map((s) => s.type)).toContain("stream.online"));
   const hook = discord.addWebhook("Stream news");
   await client.request("discord.connect", { address: hook.address });
   await client.request("discord.save", { post: { post: "live", on: true } });
@@ -99,7 +106,7 @@ it("posts going live once, a minute into the stream, and a stream added on the s
     type: "live",
     started_at: startedAt,
   });
-  await vi.waitFor(() => expect(posts()).toHaveLength(1), { timeout: 15_000, interval: 50 });
+  await time.sees(() => expect(posts()).toHaveLength(1));
   expect(posts()[0]!.body).toMatchObject({
     content: "ComedyMonkey is live! Come and say hello.",
     embeds: [
@@ -123,9 +130,10 @@ it("posts going live once, a minute into the stream, and a stream added on the s
     form: { title: "Survival with the Guild", category: null, weekly: true, weekday: 4, date: "2027-01-07", time: "19:00", minutes: 120, show: null },
   });
   expect(added).toMatchObject({ ok: true });
-  await vi.waitFor(() => expect(posts()).toHaveLength(2), { timeout: 15_000, interval: 50 });
+  await time.sees(() => expect(posts()).toHaveLength(2));
   expect(posts()[1]!.body.content).toMatch(/^New on the schedule: Survival with the Guild, every week from <t:\d+:F>\.$/);
-  await new Promise((resolve) => setTimeout(resolve, 500));
+  // Nor after a while.
+  await time.advance(5 * 60_000);
   expect(posts()).toHaveLength(2);
 });
 
@@ -152,15 +160,15 @@ async function signedIn() {
       discordHttp: discord.http,
     });
     cleanup.push(() => core.stop());
-    expect(await core.start()).toBe("started");
-    const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile });
+    expect(await time.during(core.start())).toBe("started");
+    const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
     cleanup.push(() => client.close());
     return { core, client };
   };
   const first = await make();
   const { userCode } = await first.client.request("twitch.signIn", { slot: "broadcaster", features: ["schedule", "stream-info"] });
   twitch.approve(userCode, { id: "1001", login: "comedymonkey", displayName: "ComedyMonkey" });
-  await vi.waitFor(() => expect(events.subscriptions().map((s) => s.type)).toContain("stream.online"), { timeout: 20_000, interval: 50 });
+  await time.sees(() => expect(events.subscriptions().map((s) => s.type)).toContain("stream.online"));
   const hook = discord.addWebhook("Stream news");
   await first.client.request("discord.connect", { address: hook.address });
   return { ...first, make, events, stats, discord, posts: () => discord.posts().slice(1) };
@@ -203,7 +211,7 @@ it("posts a weekly stream moved as every week from its new day, a new title alon
       form: { title: "Survival with the Guild", category: null, weekly: true, weekday: 4, date: "2027-01-07", time: "19:00", minutes: 120, show: null },
     }),
   ).toMatchObject({ ok: true });
-  await vi.waitFor(() => expect(posts()).toHaveLength(1), { timeout: 15_000, interval: 50 });
+  await time.sees(() => expect(posts()).toHaveLength(1));
   const thursday = await next();
   expect(posts()[0]!.body.content).toBe(`New on the schedule: Survival with the Guild, every week from ${at(thursday.startsAt)}.`);
 
@@ -217,20 +225,21 @@ it("posts a weekly stream moved as every week from its new day, a new title alon
   expect(await client.request("schedule.change", { was: renamed, form: formOf(renamed, { weekday: 5, time: "20:00" }), move: true })).toMatchObject({
     ok: true,
   });
-  await vi.waitFor(() => expect(posts()).toHaveLength(2), { timeout: 15_000, interval: 50 });
+  await time.sees(() => expect(posts()).toHaveLength(2));
   const friday = await next();
   expect(wallTime(friday.startsAt, zone)).toMatchObject({ weekday: 5, time: "20:00" });
   expect(posts()[1]!.body.content).toBe(`Moved: Survival, the finale, every week from ${at(friday.startsAt)}.`);
 
   // Cancelling the next one is that one day: Twitch keeps the rest of the series.
   expect(await client.request("schedule.cancel", { id: friday.id, startsAt: friday.startsAt })).toMatchObject({ ok: true });
-  await vi.waitFor(() => expect(posts()).toHaveLength(3), { timeout: 15_000, interval: 50 });
+  await time.sees(() => expect(posts()).toHaveLength(3));
   expect(posts()[2]!.body.content).toBe(`Cancelled: Survival, the finale, ${at(friday.startsAt)}.`);
   const weekAfter = await client.request("schedule.week", { monday: mondayOf(wallTime(friday.startsAt + 7 * 86_400_000, zone).date) });
   expect(weekAfter.streams.map((s) => ({ title: s.title, weekly: s.weekly, cancelled: s.cancelled }))).toEqual([
     { title: "Survival, the finale", weekly: true, cancelled: false },
   ]);
-  await new Promise((resolve) => setTimeout(resolve, 500));
+  // Nor after a while.
+  await time.advance(5 * 60_000);
   expect(posts()).toHaveLength(3);
 });
 
@@ -248,14 +257,14 @@ it("the post that you went live, waiting when ShowSteward closed, goes once the 
     type: "live",
     started_at: startedAt,
   });
-  await vi.waitFor(async () => expect((await first.client.request("discord.get", {})).waiting).toBe(1), { timeout: 15_000, interval: 50 });
-  await vi.waitFor(() => expect(discord.requests).toBeGreaterThan(2), { timeout: 15_000, interval: 50 });
+  await time.sees(async () => expect((await first.client.request("discord.get", {})).waiting).toBe(1));
+  await time.sees(() => expect(discord.requests).toBeGreaterThan(2));
   first.client.close();
-  await first.core.stop();
+  await time.during(first.core.stop());
 
   discord.down = false;
   const again = await first.make();
-  await vi.waitFor(() => expect(posts()).toHaveLength(1), { timeout: 20_000, interval: 100 });
+  await time.sees(() => expect(posts()).toHaveLength(1));
   expect(posts()[0]!.body.content).toBe("ComedyMonkey is live! Come and say hello.");
   expect(await again.client.request("discord.get", {})).toMatchObject({ waiting: 0, failed: null });
 });

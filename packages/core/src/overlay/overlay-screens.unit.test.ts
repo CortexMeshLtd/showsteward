@@ -10,10 +10,10 @@ import { overlayLatestArea } from "./latest.js";
 import { createLayout } from "./layouts.js";
 import { createOverlay } from "./overlay.js";
 import { createOverlayScreensHandlers } from "./screens-ipc.js";
-import { createOverlayTheme, overlayThemeArea, withTheme, type ThemeAlerts } from "./theme.js";
+import { createOverlayTheme, overlayThemeArea, withTheme } from "./theme.js";
 
 /** A real overlay, theme, countdowns and the screens' methods on memory settings and fake time. OBS is off. */
-async function setup(alertSet: string | null = "marquee") {
+async function setup(alertsIn: (theme: string) => ReadonlyMap<string, string> = () => new Map()) {
   const time = createFakeTime();
   const settings = createSettings({
     root: "/data/settings",
@@ -38,16 +38,7 @@ async function setup(alertSet: string | null = "marquee") {
     newId: () => `id-${++ids}`,
   });
   overlay.start();
-  const alerts = { set: alertSet, moved: [] as string[] };
-  const themeAlerts: ThemeAlerts = {
-    list: () => ({ set: alerts.set }),
-    useSet: (set) => {
-      alerts.moved.push(set);
-      alerts.set = set;
-      return Promise.resolve({ changed: 9, skipped: [] });
-    },
-  };
-  const theme = createOverlayTheme({ settings, alerts: themeAlerts, logger: silentLogger });
+  const theme = createOverlayTheme({ settings, alertsIn, logger: silentLogger });
   const countdowns = createCountdowns({ overlay, bus, clock: time.clock, schedule: time.schedule, logger: silentLogger });
   const methods = createOverlayScreensHandlers({
     overlay,
@@ -58,7 +49,7 @@ async function setup(alertSet: string | null = "marquee") {
   });
   const countdown = await overlay.addWidget({ id: "trip", type: "countdown", x: 0, y: 0, width: 400, height: 200, props: { label: "Nether trip in" } });
   const finished = () => heard.filter((e) => e.type === COUNTDOWN_FINISHED_EVENT).map((e) => e.payload);
-  return { time, settings, overlay, alerts, theme, countdowns, methods, countdown, finished };
+  return { time, settings, overlay, theme, countdowns, methods, countdown, finished };
 }
 
 type Methods = Awaited<ReturnType<typeof setup>>["methods"];
@@ -77,15 +68,20 @@ const fakeRun = (test: boolean, render: (t: string) => string = (t) => t) =>
   }) as unknown as ActionContext;
 
 describe("overlay theme (S-O01)", () => {
-  it("puts the theme's look, accent and font into every themed widget, keeps changes per theme, and moves alerts only off a built-in set", async () => {
-    const h = await setup("marquee");
+  it("puts the theme's look, accent and font into every themed widget, keeps changes per theme, and says how many alerts play something else now", async () => {
+    const h = await setup(
+      (theme) =>
+        new Map([
+          ["follow", `${theme}-follow`],
+          ["raid", theme === "cosy" ? "cosy-raid" : "boom"],
+        ]),
+    );
     const state = (): PlayerState => withTheme(h.overlay.state(), h.theme.get());
     expect(state().theme).toEqual({ look: "marquee", accent: null, font: "theme" });
 
     await h.theme.tweak("neon", { accent: "#FF4FD8", font: "condensed" });
     const used = await h.theme.use("neon");
-    expect(used.alerts).toEqual({ changed: 9, note: "Your alerts now use the Neon set." });
-    expect(h.alerts.moved).toEqual(["neon"]);
+    expect(used.alerts).toEqual({ changed: 1, note: null });
     expect(state().theme).toEqual({ look: "neon", accent: "#ff4fd8", font: "condensed" });
     expect(state().layout.widgets.find((w) => w.id === "trip")?.live?.look).toBe("neon");
 
@@ -94,17 +90,12 @@ describe("overlay theme (S-O01)", () => {
     expect(state().theme).toEqual({ look: "marquee", accent: null, font: "theme" });
     expect(h.theme.get().tweaks.neon).toEqual({ accent: "#ff4fd8", font: "condensed" });
 
-    // Alerts on the streamer's own set keep their look.
-    h.alerts.set = "my-own-set";
-    const own = await h.theme.use("cosy");
-    expect(own.alerts.changed).toBe(0);
-    expect(own.alerts.note).toMatch(/set of your own/);
-    expect(h.alerts.moved).toEqual(["neon", "marquee"]);
+    expect((await h.theme.use("cosy")).alerts.changed).toBe(2);
   });
 
   it("keeps a saved theme id that is not a built-in (an own theme since deleted) and draws it in plain Marquee", async () => {
     const h = await setup();
-    const saved = { theme: "my-theme", tweaks: { "my-theme": { accent: "#123456", font: "rounded" as const } } };
+    const saved = { picks: {}, theme: "my-theme", tweaks: { "my-theme": { accent: "#123456", font: "rounded" as const } } };
     await h.settings.set(overlayThemeArea, saved);
     expect(h.theme.get()).toMatchObject(saved);
     expect(withTheme(h.overlay.state(), h.theme.get()).theme).toEqual({ look: "marquee", accent: null, font: "theme" });

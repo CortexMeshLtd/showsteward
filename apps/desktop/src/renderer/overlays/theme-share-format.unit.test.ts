@@ -1,6 +1,7 @@
 import { builtInThemeParts, type OwnThemeExportCheck, type OwnThemeInspection } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import {
+  alertLines,
   addNote,
   addedToast,
   exportCardLines,
@@ -33,7 +34,7 @@ describe("S-O43, what an export is", () => {
     const smaller: OwnThemeExportCheck = { ...fits, page: { fits: true, smallerPicture: { bytes: 1.1 * MB } } };
     expect(smallerPictureWords(smaller)).toBe("stars.png is 13 MB, and a page holds up to 10 MB. The copy is 1.1 MB. Your own theme keeps the big one.");
     expect(exportCardLines(smaller).file).toBe("Only ShowSteward can open it. Keeps the picture exactly as it is.");
-    const reason = "Its font is 14 MB, and a page holds up to 10 MB. Pick a smaller font in the theme editor to use this.";
+    const reason = "Its font is 14 MB, and a page holds up to 10 MB. Pick a smaller font in the theme to use this.";
     const big: OwnThemeExportCheck = { ...fits, kind: "file", page: { fits: false, reason } };
     expect(exportCardLines(big)).toEqual({ page: reason, file: "Only ShowSteward can open it. Big pictures and fonts are fine here." });
     expect(smallerPictureWords(big)).toBeNull();
@@ -63,6 +64,12 @@ describe("S-O45, what arrives", () => {
   it("lists what is inside, and says so when the drawing can't show it", () => {
     expect(words({})).toEqual(["How all five parts look", "A picture: gingham.png, 160 × 160", "A font: Fraunces"]);
     expect(words({ theme: { ...inspection.theme, picture: null, font: null } })).toEqual(["How all five parts look"]);
+    const alerts = (more: { animations?: string[]; picks?: number }): string[] => alertLines({ ...inspection, ...more }).map((l) => l.text);
+    expect(alerts({})).toEqual(["Its alerts play Cosy's animations"]);
+    expect(alerts({ picks: 1, animations: ["Gold rain", "Our raid"] })).toEqual([
+      "Its alerts play Cosy's animations, and 1 plays one picked for it",
+      "2 animations: Gold rain and Our raid",
+    ]);
     expect(words({ previewPicture: null, previewFont: null }).slice(1)).toEqual([
       "A picture: gingham.png, 160 × 160. It is too large to show here.",
       "A font: Fraunces. It is too large to show here, so the preview uses Nunito until it is added.",

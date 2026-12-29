@@ -1,6 +1,6 @@
 /** The rows a widget's settings are made of: text, numbers, sliders and choices that save as they are changed. */
 import { createContext, type ComponentProps, type ReactElement, type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { Icon, type IconName, Segmented, SettingRow, sliderFill } from "@showsteward/ui";
+import { Icon, type IconName, Segmented, SettingRow, sliderFill, useToaster } from "@showsteward/ui";
 import { useDelayedSave } from "../shell/delayed-save.js";
 import { useLeaveGuard } from "../shell/leave-guard.js";
 import { numberRange } from "./overlays-format.js";
@@ -55,7 +55,10 @@ export type UnusedSetting =
   | "names"
   | "who"
   | "claim"
-  | "join";
+  | "join"
+  // How a sound's video fits its box, and the words under it.
+  | "fit"
+  | "caption";
 /** The settings that the widget's HTML takes no notice of. They keep their values. */
 export type UnusedByLook = Readonly<Partial<Record<UnusedSetting, boolean>>>;
 /** Set round a widget's own settings while its theme has HTML for it; null with the built-in one, which uses them all. */
@@ -112,9 +115,20 @@ export function useTypedNumber({
     if (good && n !== value) onCommit(n);
     setLeft(!good);
   };
-  useLeaveGuard({ name: () => `"${name}"`, dirty: () => waits && !good, save: () => Promise.resolve(range), quiet: true });
+  const toaster = useToaster();
+  /** Thrown away when the leave guard asked, so nothing more is said of it. */
+  const given = useRef(false);
+  useLeaveGuard({
+    name: () => `"${name}"`,
+    dirty: () => waits && !good,
+    save: () => Promise.resolve(range),
+    discard: () => void (given.current = true),
+    quiet: true,
+  });
   useCommitOnLeave(() => {
-    if (waits && good && n !== value) onCommit(n);
+    if (!waits || given.current) return;
+    if (!good) toaster.show({ kind: "problem", title: `"${name}" wasn't changed`, text: range });
+    else if (n !== value) onCommit(n);
   });
   return {
     box: {
@@ -173,7 +187,8 @@ export function TextRow({
   onCommit,
 }: {
   title: string;
-  help?: ReactNode;
+  /** A function is given what is typed so far. */
+  help?: ReactNode | ((typed: string) => ReactNode);
   value: string;
   max: number;
   placeholder?: string;
@@ -186,7 +201,7 @@ export function TextRow({
   onCommit: (value: string) => void;
 }): ReactElement {
   const [draft, setDraft] = useState(value);
-  const text = useHelp(help, naming ? "label" : uses);
+  const text = useHelp(typeof help === "function" ? help(draft) : help, naming ? "label" : uses);
   useFollow(value, setDraft, (now, before, shown) => (shown === before ? now : shown));
   const commit = (): void => {
     if (draft !== value) onCommit(draft);

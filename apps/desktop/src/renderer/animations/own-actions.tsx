@@ -1,55 +1,22 @@
 /**
- * S-A01's "..." menu on the streamer's own animations (on their cards and in the preview drawer):
- * Rename and Delete. Delete asks first and names everything that plays the animation and what each
- * will play instead (sets-format.ts says it; the Core's `animations.remove` does exactly that), so
- * nothing is left pointing at an animation that is gone. One a profile not in use plays can't be
- * deleted: Delete says why instead of asking, as the Core refuses. Built-in animations have no menu.
- *
- * Also the small dialogs the set screens share: a name to type (Rename, Rename set) and a choice of
- * one of the streamer's own animations (S-A16 "Use one of mine…").
+ * What can be done with an animation, for the details beside the tiles and the pages of one (S-O86 to S-O88): Rename, Delete,
+ * Move to, Export, a copy, and "Use this animation for". Delete asks first and names everything that plays the animation and what
+ * each will play instead (animations-format.ts says it; the Core's `animations.remove` does exactly that). One a profile that
+ * isn't in use plays can't be deleted: it says why instead of asking, as the Core refuses. What comes with ShowSteward can only
+ * be copied.
  */
-import { useCallback, useId, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
-import type { AnimationEntry, AnimationSet } from "@showsteward/protocol";
-import { autofocus, Dialog, Icon, useToaster } from "@showsteward/ui";
+import { useId, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
+import type { AnimationEntry } from "@showsteward/protocol";
+import { autofocus, Dialog, Icon, useToaster, type MenuItem } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
-import { MenuButton } from "../commands/commands-ui.js";
-import { deletedToast, deleteLead, deleteLines, keptForProfiles } from "./sets-format.js";
+import { failureText } from "../commands/commands-format.js";
+import { useAnimations } from "./animations-data.js";
+import { deletedText, deleteLead, deleteLines, foldersOf, keptForProfiles, type Folder } from "./animations-format.js";
+import { animationRoute, folderRoute } from "./animation-routes.js";
+import { copyAnimation } from "./copy-animation.js";
+import { UseForDialog } from "./use-for.js";
 
-const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-
-/** The "..." button and its menu. */
-export function MoreMenu({
-  label,
-  items,
-  className,
-}: {
-  label: string;
-  items: { label: string; icon: "edit" | "trash" | "film" | "x"; danger?: boolean; divider?: boolean; onSelect: () => void }[];
-  className?: string;
-}): ReactElement {
-  return (
-    <MenuButton
-      label={label}
-      align="right"
-      trigger={
-        <button type="button" className={["btn ghost icon sm", className].filter(Boolean).join(" ")} aria-label={label} title="More">
-          <Icon name="more" size="sm" />
-        </button>
-      }
-      items={() =>
-        items.map((i) => ({
-          label: i.label,
-          icon: i.icon,
-          ...(i.danger ? { danger: true } : {}),
-          ...(i.divider ? { divider: true } : {}),
-          onSelect: i.onSelect,
-        }))
-      }
-    />
-  );
-}
-
-/** A name to type: Rename (S-A01), Rename set (S-A16). Resolves with the new name, or null. */
+/** A name to type: Rename, and a profile's. Resolves with the new name, or null. */
 export function NameDialog({
   title,
   label,
@@ -57,6 +24,7 @@ export function NameDialog({
   maxLength,
   note,
   confirmLabel,
+  fallbackFocus,
   onDone,
 }: {
   title: string;
@@ -65,6 +33,7 @@ export function NameDialog({
   maxLength: number;
   note?: string;
   confirmLabel: string;
+  fallbackFocus?: () => HTMLElement | null;
   onDone: (name: string | null) => void;
 }): ReactElement {
   const id = useId();
@@ -78,7 +47,7 @@ export function NameDialog({
     dialog.current?.close("confirm");
   };
   return (
-    <Dialog ref={dialog} labelledBy={`${id}-title`} onClose={() => onDone(result.current)}>
+    <Dialog ref={dialog} labelledBy={`${id}-title`} fallbackFocus={fallbackFocus} onClose={() => onDone(result.current)}>
       <form className="col own-dialog" onSubmit={submit}>
         <h2 id={`${id}-title`}>{title}</h2>
         <div className="field">
@@ -99,33 +68,27 @@ export function NameDialog({
   );
 }
 
-/** S-A01 Delete: names everything that plays it and what each will do instead. */
-function DeleteDialog({ entry, ownSets, onDone }: { entry: AnimationEntry; ownSets: readonly AnimationSet[]; onDone: (ok: boolean) => void }): ReactElement {
+function DeleteDialog({
+  entry,
+  fallbackFocus,
+  onDone,
+}: {
+  entry: AnimationEntry;
+  fallbackFocus: () => HTMLElement | null;
+  onDone: (ok: boolean) => void;
+}): ReactElement {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
-  const lines = deleteLines(entry, ownSets);
-  const sets = lines.filter((l) => l.icon === "sparkle" && l.title.startsWith("Your set")).length;
   const kept = keptForProfiles(entry);
-  if (kept)
-    return (
-      <Dialog ref={dialog} question labelledBy={`${id}-title`} describedBy={`${id}-lead`} onClose={() => onDone(false)}>
-        <div className="col own-dialog">
-          <h2 id={`${id}-title`}>"{entry.name}" can't be deleted</h2>
-          <p id={`${id}-lead`}>{kept}</p>
-          <div className="row end">
-            <button type="button" className="btn primary" ref={autofocus} onClick={() => dialog.current?.close("cancel")}>
-              Close
-            </button>
-          </div>
-        </div>
-      </Dialog>
-    );
+  const lines = deleteLines(entry);
   return (
-    <Dialog ref={dialog} question labelledBy={`${id}-title`} describedBy={`${id}-lead`} onClose={(v) => onDone(v === "confirm")}>
+    <Dialog ref={dialog} question labelledBy={`${id}-title`} describedBy={`${id}-lead`} fallbackFocus={fallbackFocus} onClose={(v) => onDone(v === "confirm")}>
       <div className="col own-dialog">
-        <h2 id={`${id}-title`}>Delete "{entry.name}"?</h2>
-        <p id={`${id}-lead`}>{deleteLead(entry, sets)}</p>
-        {lines.length > 0 && (
+        <h2 id={`${id}-title`} translate="no">
+          {kept ? `"${entry.name}" can't be deleted` : `Delete "${entry.name}"?`}
+        </h2>
+        <p id={`${id}-lead`}>{kept ?? deleteLead(entry)}</p>
+        {!kept && lines.length > 0 && (
           <ul className="list small own-uses">
             {lines.map((l, i) => (
               <li key={i} className="item">
@@ -138,152 +101,144 @@ function DeleteDialog({ entry, ownSets, onDone }: { entry: AnimationEntry; ownSe
             ))}
           </ul>
         )}
-        <p className="small muted">This cannot be undone.</p>
+        {!kept && <p className="small muted">This cannot be undone.</p>}
         <div className="row end">
-          <button type="button" className="btn ghost" ref={autofocus} onClick={() => dialog.current?.close("cancel")}>
-            Cancel
+          <button type="button" className={kept ? "btn primary" : "btn ghost"} ref={autofocus} onClick={() => dialog.current?.close("cancel")}>
+            {kept ? "Close" : "Cancel"}
           </button>
-          <button type="button" className="btn danger" onClick={() => dialog.current?.close("confirm")}>
-            Delete
-          </button>
+          {!kept && (
+            <button type="button" className="btn danger" onClick={() => dialog.current?.close("confirm")}>
+              Delete
+            </button>
+          )}
         </div>
       </div>
     </Dialog>
   );
 }
 
-/**
- * Rename and Delete for the streamer's own animations: `menu(entry)` is the "..." button for a
- * card or the drawer (null for a built-in), `dialogs` is rendered once. `reload` runs after a change.
- */
-export function useOwnAnimationActions(
-  ownSets: readonly AnimationSet[],
-  reload: () => Promise<void> | void,
-  className?: string,
-): { menu: (entry: AnimationEntry) => ReactElement | null; dialogs: ReactNode } {
+export interface AnimationActions {
+  /** Every folder there is, Base first. */
+  readonly folders: readonly Folder[];
+  /** The menu for one of the streamer's own. */
+  menu(entry: AnimationEntry): MenuItem[];
+  /** What plays it, to be ticked. */
+  useFor(entry: AnimationEntry): void;
+  /** A copy in this folder. Null when it couldn't be made, which has been said. */
+  copy(entry: AnimationEntry, folder: string): Promise<AnimationEntry | null>;
+  /** The same, opened to be changed. */
+  copyToEdit(entry: AnimationEntry, folder: string): Promise<void>;
+  readonly busy: boolean;
+  readonly dialogs: ReactNode;
+}
+
+export interface AnimationActionsOptions {
+  /** The animation of this page was deleted. */
+  onGone?: (entry: AnimationEntry) => void;
+  /** Where focus goes when a dialog closes and the button that opened it has gone. */
+  fallbackFocus?: (entry: AnimationEntry) => HTMLElement | null;
+}
+
+export function useAnimationActions({ onGone, fallbackFocus }: AnimationActionsOptions = {}): AnimationActions {
   const bridge = useBridge();
   const toaster = useToaster();
-  const [pending, setPending] = useState<{ kind: "rename" | "delete"; entry: AnimationEntry } | null>(null);
+  const { entries, own, settings, load } = useAnimations();
+  const [asked, setAsked] = useState<{ what: "rename" | "delete" | "use"; entry: AnimationEntry } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const folders = foldersOf(entries ?? [], own, settings?.theme ?? "");
+  const nameOf = (folder: string): string => folders.find((f) => f.id === folder)?.name ?? "another folder";
 
-  const rename = useCallback(
-    async (entry: AnimationEntry, name: string | null): Promise<void> => {
-      if (name === null || name === entry.name) return;
-      try {
-        const saved = await bridge.request("animations.rename", { id: entry.id, name });
-        await reload();
-        toaster.show({ kind: "done", title: `Renamed to ${saved.name}` });
-      } catch (err) {
-        toaster.show({ kind: "problem", title: "Not renamed", text: messageOf(err) });
-      }
+  /** One at a time; what goes wrong is said. */
+  const doing = async <T,>(failed: string, run: () => Promise<T>): Promise<T | null> => {
+    if (busy) return null;
+    setBusy(true);
+    try {
+      const done = await run();
+      await load();
+      return done;
+    } catch (err) {
+      toaster.show({ kind: "problem", title: failed, text: err instanceof Error && !("code" in err) ? err.message : failureText(err, "save") });
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copy: AnimationActions["copy"] = async (entry, folder) => {
+    const made = await doing("Not copied", () => copyAnimation(bridge, entry, { folder }));
+    if (made) toaster.show({ kind: "done", title: `Copied to ${nameOf(made.folder)}`, text: `It is called ${made.name}.` });
+    return made;
+  };
+  const move = async (entry: AnimationEntry, folder: string): Promise<void> => {
+    const moved = await doing("Not moved", () => bridge.request("animations.move", { id: entry.id, folder }));
+    if (moved) toaster.show({ kind: "done", title: `${moved.name} is in ${nameOf(folder)} now`, text: "What plays it goes on playing it." });
+  };
+  const rename = async (entry: AnimationEntry, name: string | null): Promise<void> => {
+    if (name === null || name === entry.name) return;
+    const saved = await doing("Not renamed", () => bridge.request("animations.rename", { id: entry.id, name }));
+    if (saved) toaster.show({ kind: "done", title: `Renamed to ${saved.name}` });
+  };
+  const remove = async (entry: AnimationEntry): Promise<void> => {
+    const result = await doing("Not deleted", () => bridge.request("animations.remove", { id: entry.id }));
+    if (!result) return;
+    toaster.show({ kind: "done", title: `${entry.name} deleted`, text: deletedText(result) });
+    onGone?.(entry);
+  };
+
+  const menu = (entry: AnimationEntry): MenuItem[] => [
+    { label: "Use this animation for…", icon: "zap", onSelect: () => setAsked({ what: "use", entry }) },
+    { label: "Export…", icon: "package", onSelect: () => void (location.hash = animationRoute(entry, "export")) },
+    { label: "Rename…", icon: "edit", onSelect: () => setAsked({ what: "rename", entry }) },
+    {
+      label: "Move to…",
+      icon: "folder",
+      submenu: () => folders.filter((f) => f.id !== entry.folder).map((f) => ({ label: f.name, title: f.name, onSelect: () => void move(entry, f.id) })),
     },
-    [bridge, reload, toaster],
+    { label: "Delete…", icon: "trash", danger: true, divider: true, onSelect: () => setAsked({ what: "delete", entry }) },
+  ];
+
+  const close = (): void => setAsked(null);
+  const focusAfter = (): HTMLElement | null => (asked && fallbackFocus?.(asked.entry)) ?? null;
+  const dialogs = !asked ? null : asked.what === "use" ? (
+    <UseForDialog entry={asked.entry} fallbackFocus={focusAfter} onClose={close} />
+  ) : asked.what === "rename" ? (
+    <NameDialog
+      title={`Rename "${asked.entry.name}"`}
+      label="Name"
+      value={asked.entry.name}
+      maxLength={80}
+      note="It keeps playing wherever it is used now."
+      confirmLabel="Rename"
+      fallbackFocus={focusAfter}
+      onDone={(name) => {
+        close();
+        void rename(asked.entry, name);
+      }}
+    />
+  ) : (
+    <DeleteDialog
+      entry={asked.entry}
+      fallbackFocus={focusAfter}
+      onDone={(ok) => {
+        close();
+        if (ok) void remove(asked.entry);
+      }}
+    />
   );
 
-  const remove = useCallback(
-    async (entry: AnimationEntry): Promise<void> => {
-      try {
-        const result = await bridge.request("animations.remove", { id: entry.id });
-        await reload();
-        toaster.show({ kind: "done", title: deletedToast(entry.name, result) });
-      } catch (err) {
-        toaster.show({ kind: "problem", title: "Not deleted", text: messageOf(err) });
-      }
+  return {
+    folders,
+    menu,
+    useFor: (entry) => setAsked({ what: "use", entry }),
+    copy,
+    copyToEdit: async (entry, folder) => {
+      const made = await copy(entry, folder);
+      if (made) location.hash = animationRoute(made);
     },
-    [bridge, reload, toaster],
-  );
-
-  const menu = (entry: AnimationEntry): ReactElement | null =>
-    entry.builtIn ? null : (
-      <MoreMenu
-        label={`More for ${entry.name}`}
-        {...(className ? { className } : {})}
-        items={[
-          { label: "Rename", icon: "edit", onSelect: () => setPending({ kind: "rename", entry }) },
-          { label: "Delete", icon: "trash", danger: true, divider: true, onSelect: () => setPending({ kind: "delete", entry }) },
-        ]}
-      />
-    );
-
-  const dialogs = pending ? (
-    pending.kind === "rename" ? (
-      <NameDialog
-        title={`Rename "${pending.entry.name}"`}
-        label="Name"
-        value={pending.entry.name}
-        maxLength={80}
-        note="It keeps playing wherever it is used now."
-        confirmLabel="Rename"
-        onDone={(name) => {
-          setPending(null);
-          void rename(pending.entry, name);
-        }}
-      />
-    ) : (
-      <DeleteDialog
-        entry={pending.entry}
-        ownSets={ownSets}
-        onDone={(ok) => {
-          setPending(null);
-          if (ok) void remove(pending.entry);
-        }}
-      />
-    )
-  ) : null;
-
-  return { menu, dialogs };
+    busy,
+    dialogs,
+  };
 }
 
-/** S-A16 "Use one of mine…": one of the streamer's own animations for an alert. Resolves with its id, or null. */
-export function ChooseMineDialog({
-  title,
-  mine,
-  current,
-  onDone,
-}: {
-  title: string;
-  mine: readonly AnimationEntry[];
-  current: string | null;
-  onDone: (id: string | null) => void;
-}): ReactElement {
-  const id = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [chosen, setChosen] = useState(current ?? mine[0]?.id ?? "");
-  const result = useRef<string | null>(null);
-  return (
-    <Dialog ref={dialog} labelledBy={`${id}-title`} onClose={() => onDone(result.current)}>
-      <form
-        className="col own-dialog"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!chosen) return;
-          result.current = chosen;
-          dialog.current?.close("confirm");
-        }}
-      >
-        <h2 id={`${id}-title`}>{title}</h2>
-        {mine.length === 0 ? (
-          <p>You have no animations of your own yet.</p>
-        ) : (
-          <div className="field">
-            <label htmlFor={`${id}-pick`}>Your animation</label>
-            <select id={`${id}-pick`} ref={autofocus} className="select" value={chosen} onChange={(e) => setChosen(e.target.value)}>
-              {mine.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-        <div className="row end">
-          <button type="button" className="btn ghost" onClick={() => dialog.current?.close("cancel")}>
-            Cancel
-          </button>
-          <button type="submit" className="btn primary" disabled={!chosen}>
-            Use it
-          </button>
-        </div>
-      </form>
-    </Dialog>
-  );
-}
+/** Where an animation's page goes when it has been deleted: the folder it was in. */
+export const goToFolder = ({ folder }: Pick<AnimationEntry, "folder">): void => location.replace(folderRoute(folder));

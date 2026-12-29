@@ -69,6 +69,16 @@ export function hotkeyLines(state: HotkeysState): HotkeyLine[] {
   return lines;
 }
 
+/** The same, a group at a time: each begins with its heading. */
+export function hotkeyGroups(state: HotkeysState): { id: string; label: string; lines: HotkeyLine[] }[] {
+  const groups: { id: string; label: string; lines: HotkeyLine[] }[] = [];
+  for (const line of hotkeyLines(state)) {
+    if (line.kind === "group") groups.push({ id: line.group, label: line.label, lines: [] });
+    groups.at(-1)?.lines.push(line);
+  }
+  return groups;
+}
+
 /** A status's chip; null for none (a row that is not set shows "Not set" instead). */
 export function statusChip(status: HotkeyStatus, sameAs: string | null): { tone: Tone | undefined; icon: IconName | undefined; text: string } | null {
   switch (status) {

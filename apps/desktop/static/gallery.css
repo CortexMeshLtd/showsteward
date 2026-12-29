@@ -213,8 +213,3 @@
 .g-frame .content {
   padding: var(--space-4);
 }
-
-.g-coach-wrap {
-  position: relative;
-  padding-top: 4px;
-}

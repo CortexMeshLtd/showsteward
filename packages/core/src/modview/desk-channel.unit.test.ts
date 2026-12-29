@@ -1,11 +1,13 @@
 /** The mod view's desk when another Twitch channel signs in: a change and its Undo reach only the channel they were for. */
 import { describe, expect, it } from "vitest";
 import { type ModAction, type ModTick } from "@showsteward/protocol";
-import { silentLogger, systemClock } from "../ports/index.js";
+import { silentLogger } from "../ports/index.js";
 import { rewardVersion } from "./desk-parts.js";
 import { createModDesk, type ModDeskDeps } from "./desk.js";
 import { versionOf } from "./desk-words.js";
 import type { ModActor } from "./types.js";
+
+const clock = { now: () => new Date(Date.UTC(2026, 11, 26, 19)) };
 
 const actor = (tick: ModTick): ModActor => ({
   who: { userId: "201", login: "pixelwarden", name: "PixelWarden" },
@@ -59,7 +61,7 @@ function start(asked: (signIn: (channel: string) => void) => void = () => undefi
         return Promise.resolve({ ok: true });
       },
     },
-    clock: systemClock,
+    clock,
     logger: silentLogger,
     setTimer: () => () => undefined,
   } as unknown as ModDeskDeps;
@@ -144,7 +146,7 @@ function twoChannels(during?: string) {
       restore: (q: (typeof channels)[string]["quotes"][number]) => (note("quote restored"), mine().quotes.push(q), Promise.resolve({ ok: true })),
     },
     wheels: { state: () => ({ wheels: [{ wheel, rev: 1 }] }), setOn: (_id: string, on: boolean) => ((wheel.on = on), { ok: true }) },
-    clock: systemClock,
+    clock,
     logger: silentLogger,
     setTimer: () => () => undefined,
   } as unknown as ModDeskDeps;

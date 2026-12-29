@@ -120,7 +120,7 @@
         <dd>
           <p>Nothing, until you press Sign in to Plex. You sign in on Plex's own website, in your own browser, so ShowSteward never sees your Plex password.</p>
           <p>After that, ShowSteward asks plex.tv for your account's name and the list of your servers, when it opens and when your server can't be found. From the server you choose it reads your music libraries, playlists, pictures and sound, and it saves there the changes you make to Plex playlists. If your server can't be reached directly, Plex's own relay carries this.</p>
-          <p>While <b>Tell Plex what you played</b> is on, that server is also told which of its tracks is playing, how far in it is, and when it has played to the end. You can turn this off in the Studio, under Music, Plex libraries.</p>
+          <p>While <b>Tell Plex what you played</b> is on, that server is also told which of its tracks is playing, how far in it is, and when it has played to the end. You can turn this off in the Studio, under Music, Settings, Sources, Plex.</p>
           <p>Each request carries ShowSteward's name and version, whether the computer runs Windows or macOS, your Plex sign-in, and a random number made for this copy of ShowSteward. It never carries your Twitch name, your other music or where your files are. Plex's own privacy policy covers what Plex does with this.</p>
           <p>Plex's sign-in lasts a week. ShowSteward makes a key of its own when you sign in, gives plex.tv the public half, and every few days signs a request with it for a new sign-in. The private half stays in your system's secure store.</p>
         </dd>
@@ -153,7 +153,7 @@
         </dd>
         <dt id="mod-view">The mod view</dt>
         <dd>
-          <p>Only if you switch it on, in the Studio under Connections, Mod view, and choose at least one of your Twitch mods. Until then nothing about your own mod view goes to our server. The mods you choose can then help run your stream from showsteward.com/mods, or from their own ShowSteward.</p>
+          <p>Only if you switch it on, in the Studio under Safety, Mod view, and choose at least one of your Twitch mods. Until then nothing about your own mod view goes to our server. The mods you choose can then help run your stream from showsteward.com/mods, or from their own ShowSteward.</p>
           <p><b>On your computer.</b> What each mod may do, the changes they make, their notes on your viewers and the lines in Activity with their names are stored locally on your computer, and we have no access to them. So is your list of mods, but the server needs part of that too, as said next. A mod's note you delete is kept in memory until ShowSteward closes, so Undo can put it back. Our server is never told what a mod may do: your ShowSteward checks every change itself.</p>
           <p><b>What our server holds for your channel:</b> its Twitch login, ID and name, the public half of a key your ShowSteward made, a fingerprint of the key that lets your ShowSteward use it and when it was made, whether you are live, when ShowSteward was last connected, and how much was sent that day. For each mod you chose: their Twitch ID, login, name and level (Helper, Trusted or Custom), and the public key and kind (phone, computer or ShowSteward) of each device they opened your channel with. When you take the mod view away from somebody, it keeps a note of that for 30 days, so their page can say so.</p>
           <p><b>What passes through it:</b> chat, what mods do and your ShowSteward's answers, locked so that only your ShowSteward and the mod's own browser can read them. We can't read them. They are passed on as they happen and not kept. Changes a mod makes while your ShowSteward is closed wait there, locked the same way, at most 50 for each mod, until ShowSteward collects them or for 7 days, with when each arrived and who sent it. Whether each was made is kept for 7 days, so the mod can see it. Each mod's device also gets a locked copy of what they may prepare (wheels, games, the rewards ShowSteward made, and points by name only), kept until it is replaced, the mod is no longer chosen, or 90 days.</p>
@@ -192,7 +192,7 @@
         <li>your counters, with who changed each one and when;</li>
         <li>where you left each ShowSteward window: its place and size, which of the extra windows you made were open, and the name and size of the monitor it was on, and for a mod view window, which channel it is for. It is never put in set-up exports or scheduled backups, and a support bundle leaves out the channels;</li>
         <li>your music library: where your music folders are, the titles, artists, albums and pictures found in them and on your Plex server, your labels, playlists, the playlists you added to last (so Add to playlist lists them first), favourites and excluded tracks, and what has played, including the title and artist of what the web player played when the site tells Windows. The music files themselves stay where they are;</li>
-        <li>what each music website you open in the web player keeps, such as its cookies and your sign-in to it. <b>Sign out</b>, beside the site in Music sources, deletes it;</li>
+        <li>what each music website you open in the web player keeps, such as its cookies and your sign-in to it. <b>Sign out</b>, beside the site in Music's Settings, under Sources, deletes it;</li>
         <li>the list on your dashboard of what happened on stream, the newest 500 things: follows, subs, cheers, raids, donations and the like, with each viewer's name and the first 120 characters of anything they wrote with it, and your note on a regular when it says they are back. It is never put in set-up exports or support bundles;</li>
         <li>the last 30 days of donations from each service you connect, at most 500 for each, with the donor's name, message and amount, and how many there were this month. A donor who asked to stay private is kept without their name or message. It is never put in set-up exports or support bundles;</li>
         <li>recordings of your own voice, if you make a Read aloud voice from one. The voice is made and used on this computer, and deleting it deletes the recording;</li>
@@ -244,8 +244,8 @@
       <ol class="steps">
         <li>In the Studio, under Connections, Integrations, open each donation service you connected and press <b>Disconnect</b>. For Ko-fi and Patreon this also deletes what our server holds and stops your link working. Until you do, donations go on arriving there.</li>
         <li>If you switched on the page listing your sounds, switch it off in the Studio, under Sounds, Settings. This deletes it from our server.</li>
-        <li>If you switched on the mod view, switch it off in the Studio, under Connections, Mod view. This deletes what our server holds for your channel.</li>
-        <li>If you use Plex, open Music sources in the music library and press <b>Sign out</b> beside Plex. ShowSteward forgets its Plex sign-in and key, but stays on your Plex account's list of devices: remove it under Authorized Devices on plex.tv. Do the same for any music website you signed in to.</li>
+        <li>If you switched on the mod view, switch it off in the Studio, under Safety, Mod view. This deletes what our server holds for your channel.</li>
+        <li>If you use Plex, open Music in the Studio, then Settings, Sources, and press <b>Sign out</b> beside Plex. ShowSteward forgets its Plex sign-in and key, but stays on your Plex account's list of devices: remove it under Authorized Devices on plex.tv. Do the same for any music website you signed in to.</li>
         <li>If you typed an OBS password into ShowSteward, press <b>Forget it</b> in the Studio, under Connections, OBS.</li>
         <li>In the Studio, under Connections, Twitch, press <b>Sign out</b>, and remove your bot account if you added one. ShowSteward deletes its Twitch tokens and asks Twitch to cancel them.</li>
         <li>Quit ShowSteward, uninstall it, and delete its data folder.</li>
@@ -288,6 +288,7 @@
           <ul role="list">
             <li><a href="../questions/">Questions</a></li>
             <li><a href="../guides/">Guides</a></li>
+            <li><a href="https://www.youtube.com/@ShowSteward" rel="noopener">YouTube channel</a></li>
             <li><a href="../report/">Report a problem</a></li>
             <li><a href="../whats-new/">What's new</a></li>
           </ul>

@@ -59,6 +59,19 @@
   columns: 2 380px;
   column-gap: var(--space-3);
 }
+@container page (min-width: 1500px) {
+  .content[data-page="wide"] > :has(> * > .features) {
+    max-width: var(--page-w-2);
+  }
+}
+@container page (min-width: 2400px) {
+  .features {
+    columns: 3;
+  }
+  .content[data-page="wide"] > :has(> * > .features) {
+    max-width: var(--page-w-3);
+  }
+}
 .features > .card {
   margin-bottom: var(--space-3);
   padding: var(--space-3) var(--space-4);

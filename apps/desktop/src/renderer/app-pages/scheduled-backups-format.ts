@@ -1,5 +1,5 @@
 /**
- * Wording for scheduled backups (decision 67): S-02's Scheduled backups section (drawn in full in S-60), S-61's
+ * Wording for scheduled backups (decision 67): S-25's scheduled backups (drawn in full in S-60), S-61's
  * password dialogs, and Home's Needs attention. Pure, so it is tested alone. Every sentence comes from the Core's
  * `backups.state`; nothing here is worked out afresh except words and sums.
  */
@@ -8,8 +8,8 @@ import { bytesWords } from "../assets/assets-format.js";
 import { timeOfDay } from "../clock.js";
 import { dateLocale } from "../language.js";
 
-/** S-02 scrolled to its Scheduled backups (Home's Needs attention opens it). */
-export const SCHEDULED_BACKUPS_HASH = "#general/scheduled-backups";
+/** Backups and moving, at its scheduled backups (Home's Needs attention opens it). */
+export const SCHEDULED_BACKUPS_HASH = "#import-export/scheduled-backups";
 
 export const WHEN_CHOICES: readonly { key: BackupWhen; label: string }[] = [
   { key: "after-stream", label: "After each stream" },
@@ -26,6 +26,12 @@ export const DAY_WORDS: Readonly<Record<BackupDay, string>> = {
   saturday: "Saturday",
   sunday: "Sunday",
 };
+
+/** The row that switches them on: "A whole copy to a folder, every week"; without the when until there is a folder. */
+export function wholeCopyTitle(s: Pick<Schedule, "when" | "folder">): string {
+  const when = WHEN_CHOICES.find((c) => c.key === s.when);
+  return s.folder !== null && when ? `A whole copy to a folder, ${when.label.toLowerCase()}` : "A whole copy to a folder";
+}
 
 /** "04:00" in the clock chosen in Language and region. */
 export function clockWords(time: string): string {

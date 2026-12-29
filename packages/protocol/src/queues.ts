@@ -1,5 +1,5 @@
 /**
- * Queues and scheduling (mock-ups S-18 Queues and D-20 alert queue controls; architecture section
+ * Queues and scheduling (mock-ups S-18 Taking turns and D-20 alert queue controls; architecture section
  * 4 "Scheduler"; roadmap 5.4). The Core's scheduler owns them; these schemas describe its settings
  * (the `scheduler` settings area), its state, and the `queues.*` methods.
  *
@@ -35,7 +35,7 @@ export const WHEN_WAITED_TOO_LONG = ["skip", "short", "play"] as const;
 export const WHEN_OFFLINE = ["clear", "keep"] as const;
 /**
  * S-18: how held alerts come back when you let them play (decision record 36). "catch-up": "Catch up
- * in one" is the main button once 3 or more are held, and a rule or hotkey set to "as in Queues"
+ * in one" is the main button once 3 or more are held, and a rule or hotkey set to "as set in Taking turns"
  * catches up; "one-by-one": "Play them one by one" always is.
  */
 export const HELD_RELEASES = ["catch-up", "one-by-one"] as const;

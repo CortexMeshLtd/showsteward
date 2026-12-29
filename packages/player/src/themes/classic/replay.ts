@@ -9,7 +9,7 @@ import { BIG_CARD } from "./parts.js";
 
 export const REPLAY: ClassicHtml = {
   html: html`<div class="clip">
-  <slot name="video"></slot>
+  {video}
   <div class="frame"></div>
   <div class="bar"><div class="fill"></div></div>
 </div>
@@ -18,12 +18,12 @@ export const REPLAY: ClassicHtml = {
   css: css`${BIG_CARD}${ICON}
 .clip,
 .edge,
-::slotted(*) {
+.ss-video {
   position: absolute;
   inset: 0;
 }
 
-::slotted(*) {
+.ss-video {
   width: 100%;
   height: 100%;
   object-fit: cover;

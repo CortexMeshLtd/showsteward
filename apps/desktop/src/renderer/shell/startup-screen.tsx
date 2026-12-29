@@ -9,6 +9,7 @@ import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 import type { StartupReport } from "@showsteward/protocol";
 import { Button, Chip, Icon, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
+import { RESTORE_HASH } from "../app-pages/restore-format.js";
 import { useBridge } from "../bridge.js";
 import { timeOfDay } from "../clock.js";
 import { backupWhen, startupDone, startupLook } from "./shell-format.js";
@@ -134,7 +135,7 @@ export function StartupScreen({ report, onDone }: { report: StartupReport; onDon
             label="Choose another backup"
             variant="ghost"
             onClick={() => {
-              void bridge.windows.open("studio", "#general/backups");
+              void bridge.windows.open("studio", RESTORE_HASH);
             }}
           />
           <Button label="Continue" variant="primary" busy={busy} onClick={() => void carryOn()} />

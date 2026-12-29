@@ -19,7 +19,11 @@ async function boot({ isNew = true, used = [] as FeatureId[], fs = createMemoryF
   ) as unknown as Record<FeatureId, FeatureUse>;
   const features = createFeatures({ settings, uses, logger: silentLogger });
   await features.start(isNew);
-  const use = (...ids: FeatureId[]): Promise<void> => settings.set(usedArea, { ids });
+  /** Sets things up on these pages; the menu, which follows by itself, is saved too when this is over. */
+  const use = async (...ids: FeatureId[]): Promise<void> => {
+    await settings.set(usedArea, { ids });
+    await settings.flush();
+  };
   return { settings, features, h: features.handlers, use, fs };
 }
 
@@ -38,17 +42,21 @@ describe("the Studio's menu", () => {
     expect(again.features.state().shown).toContain("wheels");
   });
 
+  it("reads a choice from before a page went, and drops that page (decision 99: Queues is a tab of Alerts)", () => {
+    expect(featuresArea.parse({ shown: ["wheels", "queues", "automation"] })).toEqual({ shown: ["wheels", "automation"] });
+  });
+
   it("gains a page when something is first set up on it, and says it is in use; taken out while in use, it stays out", async () => {
     const { features, h, use } = await boot();
     const heard: FeatureId[][] = [];
     features.subscribe((s) => heard.push(s.shown));
     await use("wheels");
-    await expect.poll(() => features.state().shown).toContain("wheels");
+    expect(features.state().shown).toContain("wheels");
     expect(features.state().inUse).toEqual(["wheels"]);
     expect(heard.at(-1)).toContain("wheels");
     await h["features.set"]({ show: [], hide: ["wheels"] });
     await use("wheels", "quotes");
-    await expect.poll(() => features.state().shown).toContain("quotes");
+    expect(features.state().shown).toContain("quotes");
     expect(features.state()).toMatchObject({ inUse: ["quotes", "wheels"] });
     expect(features.state().shown).not.toContain("wheels");
   });
@@ -56,7 +64,7 @@ describe("the Studio's menu", () => {
   it("does not put back at the next start what was taken out while in use", async () => {
     const first = await boot();
     await first.use("decks");
-    await expect.poll(() => first.features.state().shown).toContain("decks");
+    expect(first.features.state().shown).toContain("decks");
     const { shown } = await first.h["features.set"]({ show: [], hide: ["decks"] });
     expect(shown).not.toContain("decks");
     const again = await boot({ fs: first.fs });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STUDIO_SIDEBAR, studioRouteOf, studioTitle } from "../studio/studio-routes.js";
+import { STUDIO_SIDEBAR, studioCrumbs, studioRouteOf, studioTitle } from "../studio/studio-routes.js";
 import {
   agoWords,
   excludable,
@@ -10,11 +10,11 @@ import {
   lengthWords,
   matchParts,
   moved,
-  musicPageWidth,
   musicRouteOf,
+  musicTabOf,
   pathSteps,
+  settingsPartOf,
   positionNow,
-  sidebarPageOf,
   sourceWords,
   timeWords,
   typedFolder,
@@ -116,41 +116,35 @@ describe("the music screens' words", () => {
 
 describe("the music library's addresses", () => {
   it("opens each page, and the list when one album, artist or playlist has no id", () => {
-    expect(musicRouteOf("#music")).toEqual({ page: "home", id: "", path: "" });
+    expect(musicRouteOf("#music")).toEqual({ page: "songs", id: "", path: "" });
     expect(musicRouteOf("#music/album/a%20b")).toEqual({ page: "album", id: "a b", path: "" });
     expect(musicRouteOf("#music/album")).toEqual({ page: "albums", id: "", path: "" });
-    expect(musicRouteOf("#music/nothing-like-it").page).toBe("home");
+    // Home and Search went into Songs with decision 94; their old addresses open it.
+    expect(["#music/home", "#music/search", "#music/nothing-like-it"].map((hash) => musicRouteOf(hash).page)).toEqual(["songs", "songs", "songs"]);
     expect(musicRouteOf("#music/album/%E0%A4%A").id).toBe("%E0%A4%A");
     expect(musicRouteOf(folderHref("local/stream-music", "Hold Music Heroes/100% live"))).toEqual({
       page: "folders",
       id: "local/stream-music",
       path: "Hold Music Heroes/100% live",
     });
-    expect([sidebarPageOf("artist"), sidebarPageOf("album"), sidebarPageOf("favourites"), sidebarPageOf("queue")]).toEqual([
-      "artists",
-      "albums",
-      "playlists",
-      "queue",
-    ]);
   });
 
-  it("gives the set-up pages the settings width and the lists the whole page (decision 62, UX-005)", () => {
-    expect([musicPageWidth("settings"), musicPageWidth("routing"), musicPageWidth("sources"), musicPageWidth("plex")]).toEqual([
-      "settings",
-      "settings",
-      "settings",
-      "settings",
-    ]);
-    expect(musicPageWidth("display")).toBe("wide");
-    expect([musicPageWidth("home"), musicPageWidth("queue"), musicPageWidth("web"), musicPageWidth("album")]).toEqual(["full", "full", "full", "full"]);
+  it("puts each page under its tab, and the pages below one under none, as they have the Back bar", () => {
+    expect((["songs", "artists", "albums", "folders", "plex-music"] as const).map(musicTabOf)).toEqual(["songs", "songs", "songs", "songs", "songs"]);
+    expect((["playlists", "queue", "web"] as const).map(musicTabOf)).toEqual(["playlists", "queue", "web"]);
+    expect((["sources", "plex", "settings", "routing"] as const).map(musicTabOf)).toEqual(Array(4).fill("sources"));
+    // Choosing Plex's libraries is a part of Sources (decision 99), so Sources stays marked beside it.
+    expect((["sources", "plex", "settings"] as const).map(settingsPartOf)).toEqual(["sources", "sources", "settings"]);
+    expect((["artist", "album", "playlist", "favourites", "excluded", "missing", "connect-plex"] as const).map(musicTabOf)).toEqual(Array(7).fill(null));
   });
 
-  it("is in the Studio window, and the Studio's Music entry (UX-093) opens it at its settings", () => {
+  it("is in the Studio window, and the menu's Music entry opens its library", () => {
     expect(studioRouteOf("#music/album/x")).toBe("music");
     expect(studioTitle("#music/albums", { animation: () => undefined, set: () => undefined } as never)).toBe("Studio · Music");
     expect(studioTitle("#music/missing", { animation: () => undefined, set: () => undefined } as never)).toBe("Studio · Music · Missing files");
     const entry = STUDIO_SIDEBAR.flatMap((g) => g.entries).find((e) => e.label === "Music");
-    expect(entry).toMatchObject({ route: "music", href: "#music/settings" });
+    expect(entry?.route).toBe("music");
+    expect(studioCrumbs("music", { label: "Missing files" })[0]).toEqual({ label: "Music", href: "#music" });
   });
 });
 
@@ -199,7 +193,8 @@ describe("a list read a page at a time", () => {
         ),
     };
   }
-  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+  /** Every answer that is ready has been taken in: one turn of the event loop. */
+  const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
   it("asks only for the pages in view, once each", async () => {
     const store = new PageStore<string>(10);

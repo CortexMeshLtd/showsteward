@@ -535,15 +535,14 @@
   width: 290px;
 }
 
-/* X-09's card from the rail's Update ready, beside the rail: placed by useFloating (update-ready.tsx, UX-004). */
-.update-pop {
-  width: min(380px, calc(100vw - var(--rail-w) - 24px));
-  padding: 14px;
+/* X-09's panel from the rail's Update ready (update-ready.tsx). */
+.update-pop-text {
+  margin: 0;
+  padding: 12px 14px;
 }
 
-.update-pop-icon {
-  flex: none;
-  color: var(--accent-fg);
+.update-pop .rail-panel-foot {
+  flex-wrap: wrap;
 }
 
 /* The OBS panel (D-17): state, scene on air and a compact row of scene buttons, then warnings. */

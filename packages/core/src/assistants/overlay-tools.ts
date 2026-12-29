@@ -255,9 +255,8 @@ export const OVERLAY_RUNNERS = {
       throw new ToolFailure(
         "The accent and font can be changed on the built-in themes only. A theme of the streamer's own is changed with change_overlay_theme.",
       );
-    let note: string | null = null;
     // Decision 76: a switch to or from a theme with HTML of its own asks the streamer first (rule-guard.ts).
-    if (theme !== undefined && theme !== before.theme) note = (await call("overlayTheme.use", { theme })).alerts.note;
+    if (theme !== undefined && theme !== before.theme) await call("overlayTheme.use", { theme });
     if (tweaks) {
       await call("overlayTheme.tweak", {
         theme: target as (typeof OVERLAY_THEME_IDS)[number],
@@ -268,13 +267,14 @@ export const OVERLAY_RUNNERS = {
     const after = await call("overlayTheme.get", {});
     const changed = !sameRuleData(before, after);
     return {
-      data: { theme: after.theme, changes: after.tweaks[after.theme] ?? null, alerts: note },
+      data: { theme: after.theme, changes: after.tweaks[after.theme] ?? null },
       title: theme !== undefined && theme !== before.theme ? `Switched the overlay theme to ${quote(theme)}` : `Changed the overlay theme ${quote(target)}`,
-      detail: [accent !== undefined ? (accent === null ? "its own accent" : `accent ${accent}`) : null, font !== undefined ? `font ${font}` : null, note]
+      detail: [accent !== undefined ? (accent === null ? "its own accent" : `accent ${accent}`) : null, font !== undefined ? `font ${font}` : null]
         .filter(Boolean)
         .join("; "),
       change: changed,
       undo: changed ? { kind: "overlay-theme", to: before, made: after } : null,
+      open: `#overlay-themes/${target}`,
     };
   },
 } satisfies Record<string, (args: never, deps: ToolDeps) => Promise<ToolOutput>>;
