@@ -542,9 +542,12 @@ describe("the mod view: who gets in", () => {
     for (let i = 0; i < 200; i++) page.socket.send(JSON.stringify({ type: "join", nonce: newNonce() }));
     await until("the page to be closed", () => page.ended.code !== null);
     expect(page.ended.code).toBe(MODVIEW_CLOSE.tooMany);
-    const joins = ofType(app, "join").length;
+    // Sent on after the last of those: once ShowSteward has it, it has them all.
+    const last = newNonce();
+    jay.socket.send(JSON.stringify({ type: "join", nonce: last }));
+    await until("the other page's message", () => ofType(app, "join").some((join) => join.nonce === last));
     // All it had to begin with, and no more has come since: the clock is held.
-    expect(joins).toBe(120);
+    expect(ofType(app, "join").findIndex((join) => join.nonce === last)).toBe(120);
     expect(jay.ended.code).toBeNull();
     expect((await connectPage(owl, STREAMER.login)).messages[0]?.type).toBe("hello");
 
