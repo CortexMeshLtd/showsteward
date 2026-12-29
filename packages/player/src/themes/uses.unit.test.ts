@@ -12,6 +12,8 @@ describe("what a theme's part uses of its settings", () => {
     expect(knobs.map((k) => k.key)).toEqual(["paint-two"]);
     expect([...usesIn("b { border: var(--ss-border) }", []).settings]).toEqual(["border"]);
     expect([...usesIn("b { background: linear-gradient(var(--ss-fill-top), red) }", []).settings]).toEqual(["background"]);
+    // A comment nobody closed goes on to the end, as a browser reads it.
+    expect([...usesIn("b { font: 1px var(--ss-font) } /* var(--ss-corners)", []).settings]).toEqual(["font"]);
   });
 
   it("has a setting the theme's own shadow is made of, where there is a shadow", () => {

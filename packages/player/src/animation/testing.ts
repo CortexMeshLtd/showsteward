@@ -163,11 +163,13 @@ export function fakePages(): { readonly draw: DrawPage; readonly all: DrawnPage[
     element.append(root);
     box.append(element);
     let open: FakeElement = root;
-    for (const [, close, name, attributes = "", text] of html.html.replace(/<!--[^]*?-->/g, "").matchAll(/<(\/?)([a-z][\w-]*)([^>]*)>|([^<]+)/gi)) {
+    for (const [, close, name, attributes = "", text] of html.html.matchAll(/<!--[^]*?(?:-->|$)|<(\/?)([a-z][\w-]*)([^>]*)>|([^<]+)/gi)) {
       if (text !== undefined) open.append(text);
+      else if (name === undefined)
+        continue; // What was said beside it.
       else if (close) open = open.parent ?? root;
       else {
-        const made = new FakePageElement(name!.toLowerCase(), doc);
+        const made = new FakePageElement(name.toLowerCase(), doc);
         for (const [, attribute, value = ""] of attributes.matchAll(/([\w-]+)(?:\s*=\s*"([^"]*)")?/g)) {
           made.said.push({ name: attribute!, value });
           if (attribute!.startsWith("data-")) made.dataset[attribute!.slice(5)] = value;

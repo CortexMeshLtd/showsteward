@@ -35,7 +35,7 @@ import { ICON_PATHS } from "./text-icons.js";
 const n = (value: number): string => String(Math.round(value * 100) / 100);
 const px = (value: number): string => (Math.abs(value) < 0.005 ? "0" : `${n(value)}px`);
 const secs = (ms: number): string => `${Math.round(ms) / 1000}s`;
-const escaped = (words: string): string => words.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const escaped = (words: string): string => words.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export function cssColour(colour: ColourValue): string {
   if (typeof colour === "string") return colour.toLowerCase();
@@ -103,13 +103,8 @@ class Page {
 
   /** A class for a layer, by its name: "big-line". */
   name(from: string): string {
-    const plain =
-      from
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-+|-+$/g, "")
-        .replace(/^(?=\d)/, "n")
-        .slice(0, 32) || "part";
+    const words = (from.toLowerCase().match(/[a-z0-9]+/g) ?? []).join("-");
+    const plain = (/^\d/.test(words) ? `n${words}` : words).slice(0, 32) || "part";
     let name = plain;
     for (let i = 2; this.names.has(name) || RESERVED.has(name); i++) name = `${plain}-${i}`;
     this.names.add(name);
@@ -242,9 +237,17 @@ function paint(fill: Paint): string {
 
 const LINES: Readonly<Record<string, string>> = { "small-line": "main", words: "main", name: "title", message: "second" };
 
+/** Lines as one, with a space for each break and what is round it. */
+const oneLine = (text: string): string => {
+  const [first = "", ...rest] = text.split("\n");
+  if (rest.length === 0) return first;
+  const last = rest.pop()!;
+  return [first.trimEnd(), ...rest.map((line) => line.trim()).filter((line) => line !== ""), last.trimStart()].join(" ");
+};
+
 /** The words as they are written in HTML. A literal brace is kept apart from what follows it, so it is never read as a value's; a line's own words have it doubled, as before. */
 const wordsOf = (text: string, line: boolean): string =>
-  (line ? escaped(text) : escaped(text.replaceAll("{{", "{\u0000").replaceAll("}}", "}")).replaceAll("\u0000", "<!-- -->")).replace(/\s*\n\s*/g, " ");
+  oneLine(line ? escaped(text) : escaped(text.replaceAll("{{", "{\u0000").replaceAll("}}", "}")).replaceAll("\u0000", "<!-- -->"));
 
 function textStyles(layer: TextLayer): Styles {
   const { font } = layer;

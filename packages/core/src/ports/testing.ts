@@ -70,6 +70,7 @@ const ends = new Set<End>();
 /** Named pipes have no port to know the other end by: each one taken is the longest waiting of those asked for. */
 let pipes = 0;
 const pipesAsked: End[] = [];
+const isPipe = (socket: Socket): boolean => (socket as unknown as { _handle?: object | null })._handle?.constructor.name === "Pipe";
 function follow(socket: Socket, asked: boolean): void {
   const end: End = { socket, name: null, peer: null };
   const named = (): void => {
@@ -78,8 +79,12 @@ function follow(socket: Socket, asked: boolean): void {
       end.peer = `${socket.remotePort}>${socket.localPort}`;
       return;
     }
-    if (asked) return void pipesAsked.push(end);
-    const other = pipesAsked.shift();
+    if (asked) {
+      if (end.name === null) pipesAsked.push(end);
+      return;
+    }
+    // On a Mac the one taken can be told of before the one that asked hears that it is connected.
+    const other = pipesAsked.shift() ?? [...ends].find((one) => one.name === null && one.socket.connecting && isPipe(one.socket));
     if (!other) return;
     end.name = other.peer = `pipe ${++pipes} taken`;
     end.peer = other.name = `pipe ${pipes} asked`;

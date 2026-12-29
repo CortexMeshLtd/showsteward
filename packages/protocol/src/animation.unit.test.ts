@@ -134,6 +134,12 @@ describe("the text an editor shows", () => {
 describe("an animation from before it was HTML", () => {
   const text = { type: "text", id: "name", name: "Name", x: 960, y: 540, width: 800, height: 120, text: "{user}" };
 
+  it("has its words on one line and safe in HTML, and a class made of its name's letters and digits", () => {
+    const { html: written } = htmlOf(layers([{ ...text, name: "--2nd  Line!--", text: 'A "big"  \n\n  <b> & more' }]));
+    expect(written).toContain(">A &quot;big&quot; &lt;b&gt; &amp; more</span>");
+    expect(written).toMatch(/class="n2nd-line"/);
+  });
+
   it("has its layers as elements, its tracks as keyframes, and its exit as when it leaves", () => {
     const doc = htmlOf(
       layers(

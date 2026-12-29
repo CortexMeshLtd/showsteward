@@ -41,7 +41,7 @@ export function animationFiles(doc: AnimationDocument): Map<string, AnimationFil
 }
 
 /** `font-family` and the like, and any value of a theme's own that says it is a font. */
-const NAMES_A_FONT = /^(?:font|font-family|--.*font.*)$/i;
+const NAMES_A_FONT = /^(?:font|font-family)$|^--.*font/i;
 const ANY_FONT =
   /^(?:serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[a-z-]+|math|emoji|inherit|initial|unset|revert|revert-layer|normal|italic|bold|small|medium|large)$/i;
 

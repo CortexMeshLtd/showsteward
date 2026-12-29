@@ -29,7 +29,7 @@ export interface PartUses {
 
 /** The same for any words of CSS. `shadows`: the theme's own, which may have its settings in them. */
 export function usesIn(css: string, all: readonly ThemeKnob[], shadows: OverlayThemeId | null = null): PartUses {
-  const said = css.replace(/\/\*[^]*?\*\//g, "");
+  const said = css.replace(/\/\*[^]*?(?:\*\/|$)/g, "");
   const settings = new Set((Object.keys(NAMED) as PartSetting[]).filter((setting) => NAMED[setting].test(said)));
   const words = shadows && settings.has("shadow") ? said + JSON.stringify(overlayTheme(shadows).shadows ?? {}) : said;
   return { settings, knobs: all.filter(({ key }) => new RegExp(`--ss-x-${key}(?![\\w-])`).test(words)) };

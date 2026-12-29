@@ -45,7 +45,7 @@ export const artLook = (looks: readonly LookSummary[], at: { readonly hasCard: b
 
 /** The alert page's amber note: a line that is written, and that the HTML leaves out. */
 export const leavesOut = (html: string | null, line: "main" | "second", written: string): boolean =>
-  html !== null && written.trim() !== "" && !html.replace(/<!--[\s\S]*?-->/g, "").includes(`{${line}}`);
+  html !== null && written.trim() !== "" && !html.replace(/<!--[\s\S]*?(?:-->|$)/g, "").includes(`{${line}}`);
 
 // ---------------------------------------------------------------- trying it (S-O67)
 

@@ -288,7 +288,8 @@ describe("the policy of a chat look's frame", () => {
           await quietly(() => add("link", { rel: "stylesheet", href: "${AWAY}/sheet.css" }));
         })()`);
       // The browser says of a frame it stopped only which server it was for.
-      const paths = (urls: readonly string[]) => [...new Set(urls)].filter((u) => u.startsWith(AWAY)).map((u) => new URL(u).pathname.replace(/^\/$/, "/frame"));
+      const paths = (urls: readonly string[]) =>
+        [...new Set(urls)].filter((u) => URL.canParse(u) && new URL(u).origin === AWAY).map((u) => new URL(u).pathname.replace(/^\/$/, "/frame"));
       const out = () => paths(c.asked.slice(before).map((r) => r.url)).sort();
       // Each has got out, or the browser has said that the policy stopped it: none is still to come.
       await until(async () => expect([...out(), ...paths(await frame.evaluate<string[]>("window.__stopped"))].sort()).toEqual(TRIED));
