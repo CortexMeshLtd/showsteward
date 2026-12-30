@@ -12,7 +12,7 @@ Permission 4 in Part B of the licence lets you change the code in order to propo
 
 - **Problems:** report them as issues in the project's official repository on GitHub, https://github.com/CortexMeshLtd/showsteward. A security problem goes to help@cortexmesh.com instead.
 - **Changes:** open a pull request against that repository. Keep each one to a single change, and say what it fixes or adds. ShowSteward is worked on in a private repository and each release is put in the public one, so a change we take is added there by hand, and appears with the next release. For anything big, open an issue first.
-- **Checks:** `pnpm install`, then `pnpm lint`, `pnpm build` and `pnpm test` must pass. [TESTING.md](TESTING.md) explains the tests.
+- **Checks:** `pnpm install`, then `pnpm lint`, `pnpm build` and `pnpm test` must pass. A change to what the app does comes with a test that says so in plain words: [TESTING.md](TESTING.md) shows how.
 - **Words:** British English, plain and short, in anything a streamer will read. The name is written ShowSteward.
 
 Please do not include files you did not make yourself, such as sounds, music, fonts or pictures, unless their licence allows them to ship inside ShowSteward, and say where they came from.

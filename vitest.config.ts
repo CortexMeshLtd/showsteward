@@ -79,7 +79,7 @@ export default defineConfig(({ mode }) => {
       include: [`src/**/*.${kind}.test.{ts,tsx}`],
       environment: "node",
       // Unit test files share their workers: about four times quicker, as most of the time went on loading the same
-      // modules for each file. It rests on rule 5 (no module-level state). A test that passes alone and fails here has
+      // modules for each file. It rests on no state at module level (TESTING.md, "Code that can be tested"). A test that passes alone and fails here has
       // something left behind by another: find it with `pnpm test --isolate`, which the release run uses.
       isolate: kind !== "unit",
       env: { SHOWSTEWARD_CONNECTION_DIR: testConnectionDir },

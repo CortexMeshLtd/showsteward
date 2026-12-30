@@ -119,6 +119,8 @@ export class Install extends DurableObject<Env> {
   private turnedAway: Kept["turnedAway"] = null;
   /** The day its account had no more for it, so that a flood asks the account once. */
   private spentOn: number | null = null;
+  /** The question on its way to the account: messages that come together wait for one answer. */
+  private asking: Promise<boolean> | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -290,8 +292,15 @@ export class Install extends DurableObject<Env> {
     return kept.today?.day === dayOf(this.now()) && this.lastSeq() < kept.today.upTo ? kept : "ask";
   }
 
-  /** Another block of the day's messages from the account. False: it has had them all. */
-  private async askForMore(owner: string): Promise<boolean> {
+  /**
+   * Another block of the day's messages from the account. False: it has had them all. Asked once for all that wait: forty
+   * donations at once, each asking for itself, took the whole day's share, and the next was refused.
+   */
+  private askForMore(owner: string): Promise<boolean> {
+    return (this.asking ??= this.askAccount(owner).finally(() => (this.asking = null)));
+  }
+
+  private async askAccount(owner: string): Promise<boolean> {
     const day = dayOf(this.now());
     if (this.spentOn === day) return false;
     const more = await this.env.DONATION_ACCOUNTS.getByName(owner).allow();
@@ -302,7 +311,7 @@ export class Install extends DurableObject<Env> {
     const kept = this.kept();
     if (!kept) return true;
     const last = this.lastSeq();
-    // Two messages at once may each have asked: the second block goes on after the first.
+    // What is left of the last block is kept.
     this.keep({ ...kept, today: { day, upTo: (kept.today?.day === day ? Math.max(last, kept.today.upTo) : last) + more } });
     return true;
   }
