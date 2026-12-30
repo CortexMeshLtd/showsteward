@@ -140,6 +140,7 @@
           <p><b>DonorDrive.</b> There is no sign-in. ShowSteward reads your fundraising page's public totals and donations from the charity's own DonorDrive website.</p>
           <p><b>Twitch charity.</b> This comes from Twitch with the rest of your channel's events.</p>
           <p><b>StreamElements.</b> You copy a token called a JWT from your StreamElements dashboard and paste it into ShowSteward. ShowSteward stores it locally, in your system's secure store, where we have no access to it, and uses it only to listen for tips on StreamElements' own live connection, astro.streamelements.com. Nothing goes through our server. From each tip ShowSteward keeps the donor's name and message, the amount and currency, and when it arrived, stored locally on your computer. StreamElements also sends the donor's email address and country: ShowSteward throws them away as the tip arrives and never stores or logs them. <b>Disconnect</b> deletes ShowSteward's copy of the JWT; nothing changes on StreamElements.</p>
+          <p><b>Streamlabs.</b> You sign in on Streamlabs' own page, in your own browser, so ShowSteward never sees your Streamlabs password. It asks Streamlabs for one thing only: to listen for your donations. It cannot change anything on your account. The sign-in passes through the same small server as Ko-fi's, which adds ShowSteward's own key to it and keeps none of it. ShowSteward stores the sign-in locally, in your system's secure store, where we have no access to it, and then listens on Streamlabs' own live connection: no donation goes through our server. From each donation ShowSteward keeps the donor's name and message, the amount and currency, and when it arrived, stored locally on your computer, with the name and number of your Streamlabs account. The follows, subs, bits and raids Streamlabs also passes on are ignored. <b>Disconnect</b> deletes ShowSteward's copy of the sign-in; to take ShowSteward off your Streamlabs account as well, remove it from the connected apps in your Streamlabs settings.</p>
           <p>Like any request on the internet, each of these shows the server your IP address. What the services themselves keep is covered by their own privacy policies.</p>
         </dd>
         <dt id="sounds">The page listing your sounds</dt>
@@ -264,8 +265,8 @@
     <div class="foot-wave" aria-hidden="true"><span></span><span></span></div>
     <div class="foot-inner">
       <div class="foot-lead">
-        <p class="foot-status"><strong>ShowSteward for Windows</strong> Beta</p>
-        <p class="foot-small">ShowSteward is in beta: still being tried out, and free to <a href="../download/">download</a>. The Mac version comes later.</p>
+        <p class="foot-status"><strong>ShowSteward for Windows and Mac</strong> Beta</p>
+        <p class="foot-small">ShowSteward is in beta: still being tried out, and free to <a href="../download/">download</a>.</p>
       </div>
       <nav class="foot-links" aria-label="More about ShowSteward">
         <div>

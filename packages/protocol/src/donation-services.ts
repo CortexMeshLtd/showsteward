@@ -27,10 +27,12 @@ export const DONATION_PROVIDER_WORDS: Readonly<Record<DonationProviderId, string
  * steps outside ShowSteward (an app to register, an approval) ships greyed with "Coming soon", whatever
  * the relay says. Nothing offers to connect it, and its Connect does nothing; its triggers stay for later.
  * Turning one on is its line here. Services not named are ready. Tiltify was finished on
- * 2026-12-27. Streamlabs, Patreon and Fourthwall are built, and stay Coming soon until the owner's steps for each are
- * done (11-whats-left.md, "Waiting on you").
+ * 2026-12-27. Streamlabs was switched on on 2026-12-30 (owner), before Streamlabs has approved ShowSteward, so that
+ * its reviewer can try the sign-in in a released copy: until it does, Streamlabs refuses accounts that aren't on the
+ * app's list, and the sign-in says so (NOT_APPROVED_WORDS, streamlabs-page.tsx). Patreon and Fourthwall are built,
+ * and stay Coming soon until the owner's steps for each are done (11-whats-left.md, "Waiting on you").
  */
-export const SERVICE_READY: Readonly<Record<string, boolean>> = { tiltify: true, streamlabs: false, patreon: false, fourthwall: false };
+export const SERVICE_READY: Readonly<Record<string, boolean>> = { tiltify: true, streamlabs: true, patreon: false, fourthwall: false };
 
 /** Whether a service is ready (SERVICE_READY), with a test copy's own answers over it. */
 export function serviceReady(provider: string, override: Readonly<Record<string, boolean>> = {}): boolean {

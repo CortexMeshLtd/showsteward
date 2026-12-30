@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Keep music out of your Twitch VODs in OBS · ShowSteward</title>
+  <meta name="description" content="How to play music on your Twitch stream and keep it out of the VOD: set up the Twitch VOD Track in OBS step by step, or do it with one switch.">
+  <link rel="canonical" href="https://showsteward.com/guides/twitch-vod-music/">
+  <meta name="theme-color" content="#150B33">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ShowSteward">
+  <meta property="og:title" content="Keep music out of your Twitch VODs in OBS · ShowSteward">
+  <meta property="og:description" content="How to play music on your Twitch stream and keep it out of the VOD: set up the Twitch VOD Track in OBS step by step, or do it with one switch.">
+  <meta property="og:url" content="https://showsteward.com/guides/twitch-vod-music/">
+  <meta property="og:image" content="https://showsteward.com/img/share/guides.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The ShowSteward director's chair beside the words: guides.">
+  <meta property="og:locale" content="en_GB">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../../img/icon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="../../img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../../img/icon-256.png">
+  <link rel="preload" href="../../fonts/fraunces-latin-full.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../../fonts/instrument-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../styles.css">
+  <script src="../../main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="beam" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="../../">
+      <img src="../../img/icon.svg" width="40" height="40" alt="">
+      <span>ShowSteward</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>
+      <span class="nav-toggle-lines" aria-hidden="true"><span></span><span></span></span> Menu
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Site">
+      <ul role="list">
+        <li><a href="../../features/">Features</a></li>
+        <li><a href="../../mixer/">Mixer</a></li>
+        <li><a href="../../alerts/">Alerts</a></li>
+        <li><a href="../../chat/">Chat</a></li>
+        <li><a href="../../mod-view/">Mod view</a></li>
+        <li><a href="../../viewers/">Viewers</a></li>
+        <li><a href="../../show/">Your show</a></li>
+        <li><a href="../../obs/">OBS and music</a></li>
+        <li><a href="../../automation/">Automation</a></li>
+        <li><a href="../../assistants/">AI</a></li>
+        <li><a href="../../questions/">Questions</a></li>
+        <li class="nav-download"><a href="../../download/">Download</a></li>
+      </ul>
+    </nav>
+  </header>
+
+<main id="main" class="page">
+    <div class="page-head">
+      <h1><span class="lead-in">ShowSteward guides</span> Keep music out of your Twitch VODs</h1>
+      <p class="lede">Your viewers hear the music live, and the VOD is saved without it. OBS can do this by itself, for free. Here is how to set it up by hand, and the one switch that does it in ShowSteward.</p>
+      <nav class="toc" aria-label="On this page">
+        <ul role="list">
+          <li><a href="#how">How it works</a></li>
+          <li><a href="#own-source">1. Give your music its own source</a></li>
+          <li><a href="#vod-track">2. Switch on Twitch VOD Track</a></li>
+          <li><a href="#tracks">3. Take the music off track 2</a></li>
+          <li><a href="#test">4. Test it</a></li>
+          <li><a href="#showsteward">Or let ShowSteward do it</a></li>
+          <li><a href="#problems">If it doesn't work</a></li>
+          <li><a href="#clips">What about clips, and playing music live?</a></li>
+        </ul>
+      </nav>
+    </div>
+
+    <div class="prose">
+      <h2 id="how">How it works</h2>
+      <p>OBS can send Twitch two versions of your sound. Track 1 is what people hear live. A second track, which OBS calls the <b>Twitch VOD Track</b>, is what Twitch saves in the VOD. Leave your music off that second track and the VOD has your voice and your game, but no songs.</p>
+      <p>It matters because Twitch scans VODs for copyrighted music and <a href="https://help.twitch.tv/s/article/copyrighted-audio-warnings" rel="noopener">mutes the parts where it finds some</a>. Your voice goes with it.</p>
+      <p>You need OBS streaming straight to Twitch. The names below are from OBS 32 and 33.</p>
+
+      <h2 id="own-source">1. Give your music its own source</h2>
+      <p>OBS can only leave the music out if it arrives separately from everything else.</p>
+      <ul>
+        <li><b>On Windows,</b> press <b>+</b> under Sources, choose <b>Application Audio Capture (BETA)</b>, and pick your music app.</li>
+        <li><b>On a Mac,</b> press <b>+</b> under Sources, choose <b>macOS Audio Capture</b>, and pick your music app. It needs macOS 13 or later.</li>
+      </ul>
+      <p class="note"><strong>Check Desktop Audio.</strong> If it is on in OBS, it picks up the music too, and puts it back in your VOD. Add your game and voice chat as sources of their own in the same way, then set <b>Desktop Audio</b> to <b>Disabled</b> in Settings, <b>Audio</b>.</p>
+
+      <h2 id="vod-track">2. Switch on Twitch VOD Track</h2>
+      <p>In OBS, open <b>Settings</b>, then <b>Output</b>. What you do next depends on the <b>Output Mode</b> at the top.</p>
+      <ul>
+        <li><b>Simple:</b> tick <b>Custom Encoder Settings</b>. A new box appears under it: tick <b>Twitch VOD Track (Uses Track 2)</b>. Leave both ticked, as the second does nothing without the first.</li>
+        <li><b>Advanced:</b> on the <b>Streaming</b> tab, tick <b>Twitch VOD Track</b> and choose <b>2</b>. Leave <b>Audio Track</b> on <b>1</b>. The two have to be different.</li>
+      </ul>
+      <p>Press <b>OK</b>. If you are live, it starts with your next stream.</p>
+
+      <h2 id="tracks">3. Take the music off track 2</h2>
+      <ol class="steps">
+        <li>In OBS, open the <b>Edit</b> menu and choose <b>Advanced Audio Properties</b>.</li>
+        <li>Find your music. Under <b>Tracks</b>, leave <b>1</b> ticked and untick <b>2</b>.</li>
+        <li>For everything else, such as your microphone, game and alerts, keep both <b>1</b> and <b>2</b> ticked. Anything without a 2 is missing from your VOD.</li>
+      </ol>
+
+      <h2 id="test">4. Test it</h2>
+      <ol class="steps">
+        <li>On Twitch, open your <b>Creator Dashboard</b>, then <b>Stream</b> under Settings, and check that <b>Store Past Broadcasts</b> is on.</li>
+        <li>Go live for a couple of minutes. Play a song you are allowed to use, and talk over it.</li>
+        <li>End the stream, then open the VOD from <b>Video Producer</b>. You should hear yourself, and no song.</li>
+      </ol>
+
+      <h2 id="showsteward">Or let ShowSteward do it</h2>
+      <p><a href="../../">ShowSteward</a> is a free app that runs beside OBS. Its music already has an OBS source of its own, so all of the above is one switch.</p>
+      <ol class="steps">
+        <li>In ShowSteward's Music, open <b>Settings</b>, then <b>Audio routing</b>.</li>
+        <li>Switch on <b>Exclude music from VODs</b>. If you use the mixer, the same switch is there, under <b>What OBS gets</b>.</li>
+      </ol>
+      <figure class="shot">
+        <div class="frame"><img src="../../img/shots/mixer-scenes-760.webp" srcset="../../img/shots/mixer-scenes-760.webp 760w, ../../img/shots/mixer-scenes-1400.webp 1400w" sizes="(max-width: 48rem) 100vw, 42rem" width="1400" height="900" loading="lazy" decoding="async" alt="The Mixer page in ShowSteward, open on Scenes. Under What OBS gets are two switches: Split music channel, and Exclude music from VODs, which says viewers hear it live and Twitch saves the VOD without it."></div>
+        <figcaption>The switch on the Mixer page, before it is switched on. Development build, sample data.</figcaption>
+      </figure>
+      <ul>
+        <li>It switches on Twitch VOD Track in OBS, in Simple or Advanced mode, and takes the music off that track.</li>
+        <li>If your microphone or game would be missing from the VOD, it names it, with a button to <b>Put it in VODs</b>.</li>
+        <li>If someone changes the setting in OBS later, it tells you, and offers to put it right.</li>
+        <li>Switch it off, and OBS goes back to how it was.</li>
+      </ul>
+      <p>On Windows and Mac it covers the music ShowSteward plays. On Windows, add Spotify or another music app to <a href="../../mixer/">the mixer</a> and it covers that too.</p>
+      <div class="actions"><a class="go" href="../../download/">Get the free beta <span class="go-arrow" aria-hidden="true">→</span></a></div>
+
+      <h2 id="problems">If it doesn't work</h2>
+      <ul>
+        <li><b>You can't find Twitch VOD Track.</b> OBS only shows it when <b>Service</b> is set to Twitch, in Settings, <b>Stream</b>. In Simple mode, tick <b>Custom Encoder Settings</b> first. If you stream through another service that passes it on to Twitch, OBS doesn't offer it.</li>
+        <li><b>The music is still in the VOD.</b> Something else is picking it up, most often Desktop Audio. Mute your music source in OBS while a song plays: if another meter still moves with the song, that is the one.</li>
+        <li><b>Your voice or game is missing from the VOD.</b> Tick <b>2</b> for it in Advanced Audio Properties.</li>
+        <li><b>The music is part of the game,</b> or comes from a console through a capture card. It arrives mixed with the other sounds, so OBS can't take it out. Look for a streamer mode or a music volume in the game's own settings.</li>
+      </ul>
+
+      <h2 id="clips">What about clips, and playing music live?</h2>
+      <p><b>Clips.</b> Twitch's help pages don't say which sound a clip uses, and other guides disagree about it. Make a clip during your test stream and listen to it. If Twitch finds copyrighted music in a clip, it <a href="https://help.twitch.tv/s/article/copyrighted-audio-warnings" rel="noopener">deletes the clip</a>.</p>
+      <p><b>Playing music live.</b> The VOD track only changes what is saved. <a href="https://legal.twitch.com/en/legal/music/" rel="noopener">Twitch's music guidelines</a> cover your live stream as well. If you want something that is free to play, ShowSteward comes with about three hours of <a href="../../song-licences/">lo-fi that its makers gave away</a>.</p>
+
+      <p>Next: <a href="../music/">get music playing</a>, or <a href="../mixer/">set up the sound mixer</a>. <a href="../">All guides</a>.</p>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-wave" aria-hidden="true"><span></span><span></span></div>
+    <div class="foot-inner">
+      <div class="foot-lead">
+        <p class="foot-status"><strong>ShowSteward for Windows and Mac</strong> Beta</p>
+        <p class="foot-small">ShowSteward is in beta: still being tried out, and free to <a href="../../download/">download</a>.</p>
+      </div>
+      <nav class="foot-links" aria-label="More about ShowSteward">
+        <div>
+          <p class="foot-head">What it does</p>
+          <ul role="list">
+            <li><a href="../../features/">Every feature</a></li>
+            <li><a href="../../alerts/">Alerts</a></li>
+            <li><a href="../../chat/">Chat and commands</a></li>
+            <li><a href="../../mod-view/">The mod view</a></li>
+            <li><a href="../../viewers/">Viewers and games</a></li>
+            <li><a href="../../show/">Running the show</a></li>
+            <li><a href="../../obs/">OBS and music</a></li>
+            <li><a href="../../mixer/">The mixer</a></li>
+            <li><a href="../../automation/">Rules, lights and buttons</a></li>
+            <li><a href="../../assistants/">AI assistants</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Help</p>
+          <ul role="list">
+            <li><a href="../../questions/">Questions</a></li>
+            <li><a href="../../guides/">Guides</a></li>
+            <li><a href="https://www.youtube.com/@ShowSteward" rel="noopener">YouTube channel</a></li>
+            <li><a href="../../report/">Report a problem</a></li>
+            <li><a href="../../whats-new/">What's new</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Small print</p>
+          <ul role="list">
+            <li><a href="../../download/">Download</a></li>
+            <li><a href="../../licence/">Licence</a></li>
+            <li><a href="../../song-licences/">Song and sound licences</a></li>
+            <li><a href="../../privacy/">Privacy</a></li>
+            <li><a href="https://ko-fi.com/comedymonkey" rel="noopener">Ko-fi</a></li>
+          </ul>
+        </div>
+      </nav>
+      <p class="foot-small foot-base">ShowSteward is an independent project by Cortex Mesh Ltd. It is not affiliated with Twitch, OBS, Discord, Philips Hue, Signify, Home Assistant, Elgato, Logitech, Ko-fi, StreamElements, DonorDrive, Streamlabs, Patreon, Fourthwall, Tiltify, Plex, Epidemic Sound, Firebot, Anthropic or any other maker of AI assistants.</p>
+    </div>
+  </footer>
+</body>
+</html>

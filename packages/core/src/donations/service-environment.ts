@@ -33,7 +33,7 @@ export function serviceFrom(
 export const relayReady = (mode: ServiceMode, online: boolean): boolean => mode !== "off" && (typeof mode === "object" || online);
 
 /**
- * SHOWSTEWARD_SERVICES_READY, for tests: the services named ("tiltify,streamlabs") count as ready although
+ * SHOWSTEWARD_SERVICES_READY, for tests: the services named ("patreon,fourthwall") count as ready although
  * SERVICE_READY says "Coming soon" (decision 65). Taken only from a copy with a data folder of its own and its
  * secrets in memory. Left out: SERVICE_READY decides.
  */

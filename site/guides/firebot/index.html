@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Move from Firebot to ShowSteward · ShowSteward guides</title>
+  <meta name="description" content="Bring your Firebot commands, timers, counters, quotes, viewer points and alerts into ShowSteward: what comes across, and how to do it step by step.">
+  <link rel="canonical" href="https://showsteward.com/guides/firebot/">
+  <meta name="theme-color" content="#150B33">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ShowSteward">
+  <meta property="og:title" content="Move from Firebot to ShowSteward · ShowSteward guides">
+  <meta property="og:description" content="Bring your Firebot commands, timers, counters, quotes, viewer points and alerts into ShowSteward: what comes across, and how to do it step by step.">
+  <meta property="og:url" content="https://showsteward.com/guides/firebot/">
+  <meta property="og:image" content="https://showsteward.com/img/share/guides.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The ShowSteward director's chair beside the words: guides.">
+  <meta property="og:locale" content="en_GB">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../../img/icon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="../../img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../../img/icon-256.png">
+  <link rel="preload" href="../../fonts/fraunces-latin-full.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../../fonts/instrument-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../styles.css">
+  <script src="../../main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="beam" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="../../">
+      <img src="../../img/icon.svg" width="40" height="40" alt="">
+      <span>ShowSteward</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>
+      <span class="nav-toggle-lines" aria-hidden="true"><span></span><span></span></span> Menu
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Site">
+      <ul role="list">
+        <li><a href="../../features/">Features</a></li>
+        <li><a href="../../mixer/">Mixer</a></li>
+        <li><a href="../../alerts/">Alerts</a></li>
+        <li><a href="../../chat/">Chat</a></li>
+        <li><a href="../../mod-view/">Mod view</a></li>
+        <li><a href="../../viewers/">Viewers</a></li>
+        <li><a href="../../show/">Your show</a></li>
+        <li><a href="../../obs/">OBS and music</a></li>
+        <li><a href="../../automation/">Automation</a></li>
+        <li><a href="../../assistants/">AI</a></li>
+        <li><a href="../../questions/">Questions</a></li>
+        <li class="nav-download"><a href="../../download/">Download</a></li>
+      </ul>
+    </nav>
+  </header>
+
+<main id="main" class="page">
+    <div class="page-head">
+      <h1><span class="lead-in">ShowSteward guides</span> Move over from Firebot</h1>
+      <p class="lede">Firebot is a great free bot with a lot in it. If you would like to try ShowSteward, you don't have to type everything in again: most of your set-up can come with you.</p>
+      <nav class="toc" aria-label="On this page">
+        <ul role="list">
+          <li><a href="#what">What comes across</a></li>
+          <li><a href="#firebot-side">Get your settings out of Firebot</a></li>
+          <li><a href="#bring">Bring them into ShowSteward</a></li>
+          <li><a href="#by-hand">What you set up again by hand</a></li>
+          <li><a href="#both">Before you go live</a></li>
+          <li><a href="#undo">Take it all out again</a></li>
+        </ul>
+      </nav>
+    </div>
+
+    <div class="prose">
+      <h2 id="what">What comes across</h2>
+      <ul>
+        <li><b>Commands</b> that reply in chat or read a message aloud, with their other names, waits and who may use them.</li>
+        <li><b>Timers</b> that post in chat, as timed messages.</li>
+        <li><b>Counters</b>, with the number they are at.</li>
+        <li><b>Quotes</b>, with their numbers, so <code>!quote 17</code> still finds the same one.</li>
+        <li><b>Viewer points</b>: each currency, how fast it is earned, and what every viewer has.</li>
+        <li><b>Viewer roles</b> you made yourself, such as Regulars, with the people in them.</li>
+        <li><b>Alerts</b>: which ones were on, and their words. They play with ShowSteward's own animations and sounds.</li>
+      </ul>
+      <p>Nothing in Firebot is changed, so you can go back to it whenever you like.</p>
+
+      <h2 id="firebot-side">Get your settings out of Firebot</h2>
+      <ol class="steps">
+        <li>In Firebot, open <b>File</b>, then <b>Firebot Setups</b>, then <b>Create Firebot Setup</b>.</li>
+        <li>Give it a name and a description. Firebot asks for both.</li>
+        <li>Press <b>Add</b> beside Commands, Counters, Currencies, Events, Event Sets, Timers and Viewer Roles, and choose what you want to bring.</li>
+        <li>Press <b>Create Setup</b> and save the file somewhere you can find it.</li>
+        <li>Leave Firebot open. ShowSteward reads your quotes, your viewers' points and who is in each role straight from it, so both need to be on the same computer.</li>
+      </ol>
+      <p class="note"><strong>Only want your quotes?</strong> Press <b>Export Quotes</b> on Firebot's Quotes page. ShowSteward can read that file with Firebot closed.</p>
+
+      <h2 id="bring">Bring them into ShowSteward</h2>
+      <ol class="steps">
+        <li>Open the Studio with the cog at the bottom left of the dashboard, and choose <b>Backups and moving</b>. Under <b>Bring things in</b>, press <b>Start</b> beside <b>From Firebot</b>.</li>
+        <li>Choose the Setup file you saved, tick what you want, and press <b>Read them</b>.</li>
+        <li>Look through the list. It shows what comes across as it is, what changes and what can't come, each with the reason. Nothing has been saved yet.</li>
+        <li>If a name is already taken, choose <b>Keep both</b>, the one from Firebot, or <b>Leave it out</b>.</li>
+        <li>Check which ShowSteward alert each of yours becomes, then press <b>Bring it all across</b>.</li>
+      </ol>
+      <figure class="shot">
+        <div class="frame"><img src="../../img/shots/firebot-760.webp" srcset="../../img/shots/firebot-760.webp 760w, ../../img/shots/firebot-1048.webp 1048w" sizes="(max-width: 48rem) 100vw, 42rem" width="1048" height="602" loading="lazy" decoding="async" alt="The page called What should come across from Firebot? A Setup file is chosen. Quotes, viewer points and your viewer roles are ticked and ready to read, and a note says Firebot's own folders, your Twitch sign-in and any tokens or keys are never read. The button is Read them."></div>
+        <figcaption>Choosing what to bring from Firebot. Development build, sample data.</figcaption>
+      </figure>
+      <p>ShowSteward never reads your sign-ins, tokens or keys from Firebot. What comes across is stored locally on your computer, and we have no access to it.</p>
+      <p>Your words are changed to fit: Firebot's <code>$user</code> becomes <code>{user}</code>, for example. If ShowSteward can't match who may use a command, it picks the stricter choice, so nothing opens up to more people than before.</p>
+
+      <h2 id="by-hand">What you set up again by hand</h2>
+      <ul>
+        <li><b>Sounds, pictures and videos.</b> No files are copied. Add your own to ShowSteward and choose them for your alerts and commands.</li>
+        <li><b>Commands that do more than reply</b>, such as changing a scene or playing a video. Make these as <a href="../../automation/">rules</a>.</li>
+        <li><b>Channel point rewards</b> and what they set off, and <b>overlay widgets</b>. ShowSteward has <a href="../../features/">its own of each</a>.</li>
+        <li><b>Scripts and plugins</b> made for Firebot. A rule can call a web address or start a program instead.</li>
+      </ul>
+      <p>Press <b>Save the list</b> to keep a text file of anything that was left behind, with the reasons, and work through it when you have time.</p>
+
+      <h2 id="both">Before you go live</h2>
+      <p>If both apps are running, both will answer. Switch off the commands, timers and alerts in Firebot that you have moved, or close Firebot, so that chat doesn't get everything twice.</p>
+      <p>Then <a href="../../show/#rehearsal">try your set-up in a rehearsal</a>. It is a good way to find anything that didn't come across as you expected.</p>
+
+      <h2 id="undo">Take it all out again</h2>
+      <p>Changed your mind? In the Studio, open <b>Backups and moving</b>, then <b>See what came across</b>, and press <b>Take it all out again</b>. What the import added is removed, and what it changed goes back to how it was.</p>
+      <p class="note"><strong>It is a beta.</strong> If something from Firebot doesn't come across as the list said it would, <a href="../../report/">tell us</a> and we will look into it. ShowSteward has no connection with Firebot.</p>
+      <div class="actions"><a class="go" href="../../download/">Get the free beta <span class="go-arrow" aria-hidden="true">→</span></a></div>
+
+      <p>Next: <a href="../#first-start">start ShowSteward for the first time</a>, or <a href="../overlay-look/">make the overlay yours</a>. <a href="../">All guides</a>.</p>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-wave" aria-hidden="true"><span></span><span></span></div>
+    <div class="foot-inner">
+      <div class="foot-lead">
+        <p class="foot-status"><strong>ShowSteward for Windows and Mac</strong> Beta</p>
+        <p class="foot-small">ShowSteward is in beta: still being tried out, and free to <a href="../../download/">download</a>.</p>
+      </div>
+      <nav class="foot-links" aria-label="More about ShowSteward">
+        <div>
+          <p class="foot-head">What it does</p>
+          <ul role="list">
+            <li><a href="../../features/">Every feature</a></li>
+            <li><a href="../../alerts/">Alerts</a></li>
+            <li><a href="../../chat/">Chat and commands</a></li>
+            <li><a href="../../mod-view/">The mod view</a></li>
+            <li><a href="../../viewers/">Viewers and games</a></li>
+            <li><a href="../../show/">Running the show</a></li>
+            <li><a href="../../obs/">OBS and music</a></li>
+            <li><a href="../../mixer/">The mixer</a></li>
+            <li><a href="../../automation/">Rules, lights and buttons</a></li>
+            <li><a href="../../assistants/">AI assistants</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Help</p>
+          <ul role="list">
+            <li><a href="../../questions/">Questions</a></li>
+            <li><a href="../../guides/">Guides</a></li>
+            <li><a href="https://www.youtube.com/@ShowSteward" rel="noopener">YouTube channel</a></li>
+            <li><a href="../../report/">Report a problem</a></li>
+            <li><a href="../../whats-new/">What's new</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Small print</p>
+          <ul role="list">
+            <li><a href="../../download/">Download</a></li>
+            <li><a href="../../licence/">Licence</a></li>
+            <li><a href="../../song-licences/">Song and sound licences</a></li>
+            <li><a href="../../privacy/">Privacy</a></li>
+            <li><a href="https://ko-fi.com/comedymonkey" rel="noopener">Ko-fi</a></li>
+          </ul>
+        </div>
+      </nav>
+      <p class="foot-small foot-base">ShowSteward is an independent project by Cortex Mesh Ltd. It is not affiliated with Twitch, OBS, Discord, Philips Hue, Signify, Home Assistant, Elgato, Logitech, Ko-fi, StreamElements, DonorDrive, Streamlabs, Patreon, Fourthwall, Tiltify, Plex, Epidemic Sound, Firebot, Anthropic or any other maker of AI assistants.</p>
+    </div>
+  </footer>
+</body>
+</html>

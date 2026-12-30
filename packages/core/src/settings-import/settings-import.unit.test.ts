@@ -1,6 +1,6 @@
 /** The importer's pure parts: Firebot's files and variables, V1's allow-list, and the check list with its name clashes. */
 import { describe, expect, it } from "vitest";
-import { firebotAlerts, firebotCommands, firebotQuotesFromCsv, firebotTimers, readSetupFile, translateVariables } from "./firebot.js";
+import { firebotAlerts, firebotCommands, firebotQuotesFromCsv, firebotTimers, readSetupFile, translateVariables, withBalances } from "./firebot.js";
 import { emptyIncoming, type IncomingCommand } from "./model.js";
 import { buildPlan, type Existing } from "./plan.js";
 import { readV1File, v1Incoming } from "./v1.js";
@@ -9,6 +9,25 @@ const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 const chat = (message: string) => ({ list: [{ type: "firebot:chat", message }] });
 
 describe("Firebot's files", () => {
+  it("reads each viewer's points as the viewer export gives them, and as a number alone", () => {
+    const coins = {
+      key: "points:0",
+      sourceId: "c",
+      name: "Coins",
+      earn: { amount: 5, everyMinutes: 5 },
+      balances: null,
+      theirs: "",
+      outcome: "same" as const,
+      why: [],
+    };
+    const viewer = (id: string, held: unknown) => ({ _id: id, username: `v${id}`, displayName: `V${id}`, currency: { c: held } });
+    const [read] = withBalances([coins], [viewer("1", { id: "c", name: "Coins", amount: 250 }), viewer("2", 40), viewer("3", { id: "c", amount: 0 })]);
+    expect(read?.balances?.map((b) => [b.userId, b.points])).toEqual([
+      ["1", 250],
+      ["2", 40],
+    ]);
+  });
+
   it("translates variables, and names the ones that can't come across", () => {
     expect(translateVariables("$user hugs $arg[1] {not a variable}", "command")).toMatchObject({
       text: "{user} hugs {1} {{not a variable}}",
@@ -49,8 +68,11 @@ describe("Firebot's files", () => {
     expect(read([roles("mod"), roles("sub")], { mode: "any" })).toBe("cant");
     expect(read([roles("mod")], { mode: "none" })).toBe("cant");
     expect(read([roles("mod")], { mode: "any" })).toBe("moderators");
+    expect(read([{ type: "firebot:only-when-live" }])).toBe("everyone live");
     expect(read([{ type: "firebot:livestream" }])).toBe("everyone live");
     expect(read([{ type: "firebot:activeChatUsers" }])).toBe("cant");
+    // Turned round as a whole: "not mods" is not "mods".
+    expect(read([roles("mod")], { invertCondition: true })).toBe("cant");
   });
 
   it("brings commands across without making any more open, and says why each one changes or can't", () => {

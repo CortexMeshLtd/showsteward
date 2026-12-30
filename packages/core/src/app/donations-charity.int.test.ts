@@ -100,9 +100,8 @@ it("a service that is Coming soon is listed as such, and its sign-in is refused 
   const client = createIpcClient({ contract: appContract, endpoint: core.endpoint, keyFile: core.keyFile, ...patient });
   cleanup.push(() => client.close());
   const state = await client.request("donations.get", {});
-  expect(state.comingSoon).toEqual(["streamlabs", "patreon", "fourthwall"]);
-  expect(await client.request("donations.streamlabsSignIn", {})).toEqual({ ok: false, message: "Streamlabs is coming soon. It can't be connected yet." });
-  // Decision record 65: Patreon and Fourthwall the same, until SERVICE_READY says they are finished.
+  // Decision record 65: Patreon and Fourthwall, until SERVICE_READY says they are finished. Streamlabs is on (2026-12-30).
+  expect(state.comingSoon).toEqual(["patreon", "fourthwall"]);
   expect(await client.request("donations.signIn", { provider: "patreon" })).toEqual({
     ok: false,
     message: "Patreon is coming soon. It can't be connected yet.",
@@ -111,5 +110,5 @@ it("a service that is Coming soon is listed as such, and its sign-in is refused 
     ok: false,
     message: "Fourthwall is coming soon. It can't be connected yet.",
   });
-  expect((await client.request("donations.get", {})).services.find((s) => s.provider === "streamlabs")?.status).toBe("off");
+  expect((await client.request("donations.get", {})).services.find((s) => s.provider === "patreon")?.status).toBe("off");
 });

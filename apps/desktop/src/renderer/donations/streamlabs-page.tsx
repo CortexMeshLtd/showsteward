@@ -6,7 +6,8 @@
  *
  * While the relay is not online there is no sign-in to offer, and the page says so (RelayWaits). While
  * Streamlabs has not approved ShowSteward beyond its first 10 accounts, the page says that it may refuse a
- * sign-in. While Streamlabs is "Coming soon" (SERVICE_READY), integrations-view.tsx draws ComingSoonPage instead.
+ * sign-in. Streamlabs has been switched on since 2026-12-30 (SERVICE_READY); were it "Coming soon" again,
+ * integrations-view.tsx would draw ComingSoonPage instead.
  *
  * The setup wizard's W-15 (setup/donations-step.tsx) draws StreamlabsSignIn in its own frame.
  */

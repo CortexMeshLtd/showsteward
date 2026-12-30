@@ -518,6 +518,9 @@ describe("what the relay keeps", () => {
     const statuses = await Promise.all(Array.from({ length: 60 }, (_, i) => post(install.link, kofi({ message_id: `burst-${i % 55}` }))));
     expect(new Set(statuses.map((answer) => answer.status))).toEqual(new Set([200]));
     expect((await relay.look(install.install)).held).toHaveLength(55);
+    // They share what is asked for: 55 messages take two blocks of the day's share. Each asking for itself took all of it, and some were refused.
+    const account = await relay.accountLook("21");
+    expect([account.asks, account.kept.today?.counts.messages]).toEqual([2, 100]);
   });
 
   it("keeps three installs of a service for one Twitch account, the newest ones, and makes ten a day", async () => {

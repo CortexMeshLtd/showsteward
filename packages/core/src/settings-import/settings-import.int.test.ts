@@ -94,7 +94,8 @@ beforeEach(async () => {
       res.end(JSON.stringify(body));
     };
     if (req.method !== "GET") return void res.writeHead(405).end();
-    if (req.url === "/api/v1/currencies") return json({ "coins-id": { id: "coins-id", name: "Coins", payout: 5, interval: 5 } });
+    // As Firebot v5.67 answers (its v1-router.ts and viewers-api-controller.ts), not as its documentation says.
+    if (req.url === "/api/v1/currency") return json({ "coins-id": { id: "coins-id", name: "Coins", payout: 5, interval: 5 } });
     if (req.url === "/api/v1/quotes")
       return json([
         { _id: 1, text: "Never again", originator: "Mossy", creator: "mod1", game: "Elden Ring", createdAt: "2026-01-02T10:00:00Z" },
@@ -102,8 +103,8 @@ beforeEach(async () => {
       ]);
     if (req.url === "/api/v1/viewers/export")
       return json([
-        { _id: "1001", username: "mossy", displayName: "Mossy", currency: { "coins-id": 250 } },
-        { _id: "1002", username: "owl", displayName: "Owl", currency: { "coins-id": 0 } },
+        { _id: "1001", username: "mossy", displayName: "Mossy", currency: { "coins-id": { id: "coins-id", name: "Coins", amount: 250 } } },
+        { _id: "1002", username: "owl", displayName: "Owl", currency: { "coins-id": { id: "coins-id", name: "Coins", amount: 0 } } },
       ]);
     // Who is in each of the streamer's roles, by Twitch id (VIEW5-1).
     if (req.url === "/api/v1/customRoles")
