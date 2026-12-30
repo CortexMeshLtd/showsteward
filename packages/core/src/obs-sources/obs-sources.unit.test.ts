@@ -379,6 +379,7 @@ describe("the overlay in OBS health check", () => {
       obs,
       serving: () => true,
       pageReady: () => page.ready,
+      asked: () => ours()!.pressed?.length ?? 0, // OBS asks each time, and what it gets doesn't work
       refresh: () => views.refreshPages(),
       logger: silentLogger,
       schedule: time.schedule,
@@ -406,6 +407,63 @@ describe("the overlay in OBS health check", () => {
     fake.launch();
     await time.advance(90_000);
     expect(ours()!.pressed).toEqual(["refreshnocache", "refreshnocache"]);
+    watch.stop();
+    check.stop();
+  });
+
+  it("says that OBS's own browser has stopped when OBS asks for nothing after the refresh, and offers to restart OBS where it can", async () => {
+    const env = await setup();
+    const { time, fake, obs, sources } = env;
+    await sources.ensure({ scenes: [{ sceneName: "Live Scene" }] });
+    const views = createViewSources({ obs, pageUrl: () => env.page.url, logger: silentLogger });
+    const page = { ready: false, asked: 4 }; // what it asked for earlier says nothing about now
+    let canRestart = true;
+    let told = 0;
+    const watch = createPageWatch({
+      obs,
+      serving: () => true,
+      pageReady: () => page.ready,
+      asked: () => page.asked,
+      refresh: () => views.refreshPages(),
+      onChange: () => told++,
+      logger: silentLogger,
+      schedule: time.schedule,
+    });
+    const check = createOverlayOnAirCheck({
+      obs,
+      sources,
+      pageAway: () => watch.away(),
+      pageStalled: () => watch.stalled(),
+      canRestart: () => canRestart,
+      logger: silentLogger,
+      schedule: time.schedule,
+    });
+    check.start();
+    watch.start();
+    await time.advance(12_000);
+    expect(watch.stalled()).toBe(false); // refreshed, and given its time
+    await time.advance(12_000);
+    const reason =
+      'The ShowSteward Overlay is in "Live Scene", the scene on air, but OBS has stopped loading web pages, so viewers will not see alerts. Refresh in OBS doesn\'t help with this: OBS has to be closed and opened again.';
+    expect(check.health()).toEqual({ state: "degraded", reason, fix: "restart-obs" });
+    canRestart = false;
+    expect(check.health()).toEqual({ state: "degraded", reason });
+    expect(told).toBe(1);
+
+    // It asks after all: its browser works, so the fault is another one.
+    page.asked++;
+    await time.advance(2_000);
+    expect(check.health()).toMatchObject({ state: "degraded", reason: expect.stringContaining("its page has not loaded") as unknown });
+    expect(told).toBe(2);
+
+    // OBS closed and opened again, and the page loads.
+    fake.quit();
+    await time.advance(4_000);
+    expect(watch.stalled()).toBe(false);
+    page.ready = true;
+    fake.launch();
+    await time.advance(60_000);
+    expect(check.health().state).toBe("ok");
     watch.stop();
     check.stop();
   });

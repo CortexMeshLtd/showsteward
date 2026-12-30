@@ -213,7 +213,7 @@ const config = {
       // S-32 "Make your own voice" records a short clip; macOS shows this when it first asks.
       NSMicrophoneUsageDescription: "ShowSteward records a short clip when you make a Read aloud voice of your own. The recording stays on this Mac.",
       // W-05 asks OBS to quit before its setting is changed, when the streamer asks for that.
-      NSAppleEventsUsageDescription: "ShowSteward asks OBS to close so it can switch on OBS's remote control, when you press the button for it.",
+      NSAppleEventsUsageDescription: "ShowSteward asks OBS to close, to switch on OBS's remote control or to restart OBS, when you press the button for it.",
       UTExportedTypeDeclarations: [
         {
           UTTypeIdentifier: ANIMATION_UTI,

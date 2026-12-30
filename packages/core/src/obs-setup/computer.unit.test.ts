@@ -50,6 +50,17 @@ describe("the OBS program on this computer", () => {
     expect(await windows(() => "busy").computer.askToClose({ pid: 1, exe: EXE, args: [] })).toBe("busy");
   });
 
+  it("takes OBS putting off its answer on a Mac for having been asked, and any other failure for not", async () => {
+    const mac = (stderr: string): ObsComputer =>
+      createRealObsComputer({}, "darwin", "/Users/s", () =>
+        Promise.reject(new Error("osascript failed", { cause: new Error(`Command failed: osascript\n${stderr}`) })),
+      );
+    const program = { pid: 812, exe: "/Applications/OBS.app/Contents/MacOS/OBS", args: [] };
+    expect(await mac("0:50: execution error: OBS got an error: User canceled. (-128)").askToClose(program)).toBe("asked");
+    // macOS was told that ShowSteward may not control OBS.
+    expect(await mac("0:50: execution error: Not authorized to send Apple events to OBS. (-1743)").askToClose(program)).toBe("failed");
+  });
+
   it("starts OBS again with the arguments that say which OBS it is, and no others", () => {
     expect(keptArguments(`"${EXE}" --startstreaming --portable --safe-mode --websocket_password hunter2 --collection "My scenes"`)).toEqual([
       "--portable",

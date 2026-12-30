@@ -12,7 +12,8 @@
  * When the overlay is missing it is a warning with the "add-overlay" fix, which Diagnostics shows
  * as Fix: the same action as the OBS panel's "Add the overlay to this scene". An overlay that is
  * in the scene but hidden (its eye is off) is the streamer's own doing, so it is only said. In the
- * scene and showing, it is still a warning while its page has not loaded (page-watch.ts).
+ * scene and showing, it is still a warning while its page has not loaded (page-watch.ts). When OBS's own browser has
+ * stopped, the fix is "restart-obs", where ShowSteward can do that.
  */
 import type { HealthStatus } from "../diagnostics/index.js";
 import type { Obs } from "../obs/index.js";
@@ -42,6 +43,10 @@ export interface OverlayOnAirCheckDeps {
   overlayReady?: () => boolean;
   /** True once the overlay's page has been away for a while with OBS connected (PageWatch.away). Default: never. */
   pageAway?: () => boolean;
+  /** True when that is because OBS's own browser has stopped (PageWatch.stalled). Default: never. */
+  pageStalled?: () => boolean;
+  /** ShowSteward can close OBS and open it again on this computer (ObsSetup.canRestart). */
+  canRestart?: () => boolean;
   /** Called after the answer changes, so the health topic can be published at once. */
   onChange?: () => void;
   logger: Logger;
@@ -157,6 +162,12 @@ export function createOverlayOnAirCheck(deps: OverlayOnAirCheckDeps): OverlayOnA
       const fix = deps.overlayReady && !deps.overlayReady() ? {} : { fix: "add-overlay" as const };
       switch (answer.status) {
         case "on-air":
+          if (deps.pageStalled?.())
+            return {
+              state: "degraded",
+              reason: `The ShowSteward Overlay is in ${quote(answer.sceneName)}, the scene on air, but OBS has stopped loading web pages, so viewers will not see alerts. Refresh in OBS doesn't help with this: OBS has to be closed and opened again.`,
+              ...(deps.canRestart?.() ? { fix: "restart-obs" as const } : {}),
+            };
           if (deps.pageAway?.())
             return {
               state: "degraded",

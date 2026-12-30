@@ -10,8 +10,9 @@ export type HealthOff = "not-set-up" | "switched-off" | "closed" | "waiting";
 /**
  * A problem the Core can put right itself, so Diagnostics (S-23) offers Fix for it.
  * "add-overlay": add ShowSteward's overlay to the scene on air in OBS (obs-sources ensure()).
+ * "restart-obs": close OBS and open it again, once the streamer has said yes (obs-setup restart).
  */
-export type HealthFixCode = "add-overlay";
+export type HealthFixCode = "add-overlay" | "restart-obs";
 
 /** A module's answer to "are you all right?", with a short plain-English reason when not ok. */
 export interface HealthStatus {

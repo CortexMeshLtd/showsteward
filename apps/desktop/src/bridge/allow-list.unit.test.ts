@@ -26,6 +26,8 @@ describe("bridge allow-list", () => {
     // S-03 to S-05 and the connection states (X-01, X-05, X-13).
     for (const name of ["twitch.retry", "obs.launch", "obs.getSourceCheck", "obs.checkSources"]) expect(isBridgeMethod(name)).toBe(true);
     expect(isBridgeTopic("obs.sources")).toBe(true);
+    expect(isBridgeMethod("obs.restart")).toBe(true);
+    expect(bridgeRequestTimeoutMs("obs.restart")).toBeGreaterThan(15_000);
     for (const name of ["obs.getSourceFilters", "obs.setRecording", "obs.getRecording", "obs.answerRecording"]) expect(isBridgeMethod(name)).toBe(true);
     expect(isBridgeTopic("obs.recording")).toBe(true);
     // Decision record 40's Read aloud (S-31, S-32): the first reading starts the speech engine, so it may take longer.

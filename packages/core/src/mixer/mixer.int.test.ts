@@ -169,6 +169,7 @@ async function core(w: World, o: { times?: Partial<MixerTimes>; platform?: NodeJ
     monitoringIsOurs: settingsMonitoringMemory(settings, logger),
     wantMonitoring: () => false,
     pageReady: () => true,
+    obsAsked: () => 0,
     onChange: () => sourceHeard.forEach((listener) => listener()),
     clock: systemClock,
     logger,

@@ -1567,6 +1567,8 @@ export function createCore(deps: CoreDeps): Core {
           sources: obsSources,
           overlayReady: () => overlayPageUrl() !== null,
           pageAway: () => pageWatch?.away() ?? false,
+          pageStalled: () => pageWatch?.stalled() ?? false,
+          canRestart: () => obsSetup.canRestart(),
           onChange: onAirChanged,
           logger,
         })
@@ -1596,6 +1598,7 @@ export function createCore(deps: CoreDeps): Core {
           obs,
           serving: () => overlayPageUrl() !== null,
           pageReady: overlayPageReady,
+          asked: () => overlay?.obsAsked() ?? 0,
           // Decision 61: each layout's own source too.
           refresh: async () => (await viewSources.refreshPages()) + ((await layoutSources?.refreshAll().catch(() => 0)) ?? 0),
           onChange: onAirChanged,

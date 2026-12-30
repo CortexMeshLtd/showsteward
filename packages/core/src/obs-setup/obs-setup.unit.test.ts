@@ -9,7 +9,7 @@ import type { Logger } from "../ports/index.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createMemoryFileSystem, createSettings } from "../settings/index.js";
 import type { CloseAnswer, ObsComputer, ObsProgram } from "./computer.js";
-import { CLOSES_LATE_MS, createObsSetup, OPEN_LIMIT_MS, SLOW_CLOSE_MS, WAIT_LIMIT_MS } from "./obs-setup.js";
+import { CLOSES_LATE_MS, createObsSetup, OPEN_LIMIT_MS, RESTART_CLOSE_MS, SLOW_CLOSE_MS, WAIT_LIMIT_MS } from "./obs-setup.js";
 
 const HOME = "C:\\Users\\streamer";
 const FILE = `${HOME}\\AppData\\Roaming\\obs-studio\\plugin_config\\obs-websocket\\config.json`;
@@ -169,6 +169,15 @@ async function world(w: World = {}) {
     setPrograms: (next: ObsProgram[] | null) => void (programs = next),
     saved: () => JSON.parse(files.get(FILE) ?? "null") as Record<string, unknown> | null,
   };
+}
+/** An OBS that ShowSteward is connected to. */
+async function connected(w: World = {}) {
+  const t = await world({ ...w, file: JSON.stringify({ ...OFF, server_enabled: true }), program: null });
+  t.launch(EXE, ["--profile", "Games night"]);
+  t.obs.retryNow();
+  await t.time.advance(5_000);
+  expect(t.obs.state()).toMatchObject({ status: "connected", readings: { streaming: false, recording: false } });
+  return t;
 }
 const started = (did: readonly string[]): string[] => did.filter((d) => d.startsWith("start"));
 
@@ -517,5 +526,95 @@ describe("is OBS on this computer (obs.getInstall)", () => {
     const setup = createObsSetup({ obs: null, computer: null, launcher: null, live: () => false, registerSecret: () => undefined, logger: quiet });
     expect(await setup.handlers["obs.getInstall"]({})).toEqual({ installed: null, version: null, running: null, canSwitch: false, serverOn: null });
     expect(() => setup.handlers["obs.turnOnServer"]({})).toThrow(/by hand/);
+  });
+});
+
+describe("Restart OBS, for an OBS whose own browser has stopped", () => {
+  const restart = async (t: Awaited<ReturnType<typeof connected>>, ms: number) => {
+    const answer = Promise.resolve(t.h["obs.restart"]({}));
+    await t.time.advance(ms);
+    return answer;
+  };
+
+  it("asks OBS to close, opens the same OBS again and changes none of its files", async () => {
+    const t = await connected();
+    expect(await restart(t, 5_000)).toEqual({ ok: true, message: null });
+    expect(t.did).toEqual(["close 8", `start ${EXE} --profile Games night in C:\\Program Files\\obs-studio\\bin\\64bit`]);
+    expect(t.stages).toEqual([]); // W-05's switch has nothing to do with it
+  });
+
+  it("never closes OBS while live, streaming, recording, or when that isn't known", async () => {
+    const t = await connected();
+    t.setLive(true);
+    await expect(t.h["obs.restart"]({})).rejects.toThrow(/live on Twitch/);
+    t.setLive(false);
+    for (const on of ["setStreaming", "setRecording"] as const) {
+      t.fake[on](true);
+      await t.time.advance(100);
+      await expect(t.h["obs.restart"]({})).rejects.toThrow(/streaming or recording/);
+      t.fake[on](false);
+      await t.time.advance(100);
+    }
+    t.fake.quit();
+    await t.time.advance(1_000);
+    await expect(t.h["obs.restart"]({})).rejects.toThrow(/not connected to OBS/);
+    expect(t.did).toEqual([]);
+
+    // Live by the time the programs have been read.
+    const late = await connected();
+    const answer = Promise.resolve(late.h["obs.restart"]({}));
+    late.setLive(true);
+    await late.time.advance(1_000);
+    expect(await answer).toMatchObject({ ok: false, message: expect.stringContaining("live on Twitch") as unknown });
+    expect(late.did).toEqual([]);
+  });
+
+  it.each([
+    ["the channel goes live", (t: Awaited<ReturnType<typeof connected>>) => t.setLive(true)],
+    ["OBS begins streaming", (t: Awaited<ReturnType<typeof connected>>) => t.fake.setStreaming(true)],
+    ["OBS begins recording", (t: Awaited<ReturnType<typeof connected>>) => t.fake.setRecording(true)],
+  ])("does not ask OBS to close a second time once %s", async (_what, begins) => {
+    // A projector took the first request, so OBS is still open and would be asked again.
+    const t = await connected({ projectors: 1 });
+    const answer = Promise.resolve(t.h["obs.restart"]({}));
+    await t.time.advance(1_000);
+    expect(t.did).toEqual(["close 8"]);
+    begins(t);
+    await t.time.advance(RESTART_CLOSE_MS);
+    expect(await answer).toMatchObject({ ok: false, message: expect.stringContaining("went live") as unknown });
+    expect(t.did).toEqual(["close 8"]);
+  });
+
+  it("closes nothing when it can't tell which OBS, and says what to do when OBS stays open, can't be asked or doesn't open again", async () => {
+    const two = await connected();
+    two.setPrograms([1, 2].map((pid) => ({ pid, exe: EXE, args: [] })));
+    expect(await restart(two, 1_000)).toMatchObject({ ok: false, message: expect.stringContaining("More than one OBS") as unknown });
+    // Not known, and none seen though OBS is connected: opening "it" again would be a second OBS.
+    for (const unseen of [null, []]) {
+      two.setPrograms(unseen);
+      expect(await restart(two, 1_000)).toMatchObject({ ok: false, message: expect.stringContaining("closed nothing") as unknown });
+    }
+    expect(two.did).toEqual([]);
+
+    const stays = await connected({ closesAfterMs: null });
+    expect(await restart(stays, RESTART_CLOSE_MS + 1_000)).toMatchObject({ ok: false, message: expect.stringContaining("asking you something") as unknown });
+    stays.close(); // later, by hand: it is not opened behind the streamer's back
+    await stays.time.advance(60_000);
+    expect(stays.did).toEqual(["close 8"]);
+
+    const tray = await connected({ close: "no-window" });
+    expect(await restart(tray, 1_000)).toMatchObject({ ok: false, message: expect.stringContaining("choose Exit") as unknown });
+    const shut = await connected({ starts: false });
+    expect(await restart(shut, 5_000)).toEqual({ ok: false, message: "OBS has closed, but it did not open again. Open it yourself." });
+  });
+
+  it("is done one at a time, and not while W-05's switch is under way", async () => {
+    const t = await connected();
+    const first = Promise.resolve(t.h["obs.restart"]({}));
+    await expect(t.h["obs.restart"]({})).rejects.toThrow(/already closing/);
+    expect(() => t.h["obs.turnOnServer"]({})).toThrow(/already closing/);
+    await t.time.advance(5_000);
+    expect(await first).toMatchObject({ ok: true });
+    expect(t.did.filter((d) => d.startsWith("close"))).toHaveLength(1);
   });
 });

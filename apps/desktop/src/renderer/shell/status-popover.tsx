@@ -49,67 +49,71 @@ export function StatusPopover({
   const alertLooks = useTopic("alertLooks.state");
 
   return (
-    <Popover
-      id="status-pop-button"
-      trigger={pill}
-      triggerClass="pill-button"
-      triggerLabel="Connections: what ShowSteward is connected to"
-      label="Connections"
-      className="status-pop"
-    >
-      {(close) => {
-        const rows = health && !offline ? connectionRows(health, obs, auth, musicSource, { donations, plex, remote, looks, alertLooks, now: Date.now() }) : [];
-        return (
-          <>
-            <h4>Connections</h4>
-            {offline ? (
-              <p className="status-pop-note muted small">The background service is not answering, so nothing can be checked. ShowSteward keeps trying.</p>
-            ) : rows.length === 0 ? (
-              <p className="status-pop-note muted small">Checking…</p>
-            ) : (
-              <ul className="status-pop-list" aria-label="Connections">
-                {rows.map((row) => (
-                  <li key={row.key} className="item" data-row={row.key}>
-                    <span className={`dot ${row.tone}`} aria-hidden="true" />
-                    <div className="grow">
-                      <div className="t">
-                        {row.title}
-                        <span className="sr-only">{ROW_WORDS[row.tone]}</span>
+    <>
+      <Popover
+        id="status-pop-button"
+        trigger={pill}
+        triggerClass="pill-button"
+        triggerLabel="Connections: what ShowSteward is connected to"
+        label="Connections"
+        className="status-pop"
+      >
+        {(close) => {
+          const rows =
+            health && !offline ? connectionRows(health, obs, auth, musicSource, { donations, plex, remote, looks, alertLooks, now: Date.now() }) : [];
+          return (
+            <>
+              <h4>Connections</h4>
+              {offline ? (
+                <p className="status-pop-note muted small">The background service is not answering, so nothing can be checked. ShowSteward keeps trying.</p>
+              ) : rows.length === 0 ? (
+                <p className="status-pop-note muted small">Checking…</p>
+              ) : (
+                <ul className="status-pop-list" aria-label="Connections">
+                  {rows.map((row) => (
+                    <li key={row.key} className="item" data-row={row.key}>
+                      <span className={`dot ${row.tone}`} aria-hidden="true" />
+                      <div className="grow">
+                        <div className="t">
+                          {row.title}
+                          <span className="sr-only">{ROW_WORDS[row.tone]}</span>
+                        </div>
+                        <div className="s">{row.text}</div>
                       </div>
-                      <div className="s">{row.text}</div>
-                    </div>
-                    {row.fix && (
-                      <Button
-                        label={row.button ?? "Fix"}
-                        size="sm"
-                        aria-label={row.button ? `${row.button}: ${row.title}` : `Fix ${row.title}: ${row.fix.what.says}`}
-                        title={row.fix.what.says}
-                        busy={fixer.fixing === row.fix.check}
-                        onClick={() => {
-                          const { check, what } = row.fix!;
-                          // What opens somewhere else takes the pop-over away with it.
-                          if (what.kind === "open-studio" || what.kind === "plex-card") close();
-                          void fixer.run(check, what);
-                        }}
-                      />
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <hr />
-            <button
-              type="button"
-              onClick={() => {
-                close();
-                void bridge.windows.open("studio", "#diagnostics");
-              }}
-            >
-              <Icon name="help" size="sm" /> Open diagnostics
-            </button>
-          </>
-        );
-      }}
-    </Popover>
+                      {row.fix && (
+                        <Button
+                          label={row.button ?? "Fix"}
+                          size="sm"
+                          aria-label={row.button ? `${row.button}: ${row.title}` : `Fix ${row.title}: ${row.fix.what.says}`}
+                          title={row.fix.what.says}
+                          busy={fixer.fixing === row.fix.check}
+                          onClick={() => {
+                            const { check, what } = row.fix!;
+                            // What opens somewhere else, or asks first, takes the pop-over away with it.
+                            if (what.kind === "open-studio" || what.kind === "plex-card" || what.kind === "obs-restart") close();
+                            void fixer.run(check, what);
+                          }}
+                        />
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <hr />
+              <button
+                type="button"
+                onClick={() => {
+                  close();
+                  void bridge.windows.open("studio", "#diagnostics");
+                }}
+              >
+                <Icon name="help" size="sm" /> Open diagnostics
+              </button>
+            </>
+          );
+        }}
+      </Popover>
+      {fixer.dialog}
+    </>
   );
 }

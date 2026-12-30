@@ -178,6 +178,12 @@ const runText: RunText = (file, args) =>
   });
 const timedOut = (err: unknown): boolean => (err as { cause?: { killed?: unknown } } | null)?.cause?.killed === true;
 
+/**
+ * AppleScript's "User canceled" (-128): the app got the request and put off its answer. OBS on a Mac was seen to close a
+ * moment after `osascript` had failed, so this is not "could not ask".
+ */
+const putOff = (err: unknown): boolean => /\(-128\)/.test(String((err as { cause?: { message?: unknown } } | null)?.cause?.message));
+
 const missing = (err: unknown): boolean => (err as NodeJS.ErrnoException | null)?.code === "ENOENT";
 const orNull = async <T>(work: Promise<T>): Promise<T | null> => {
   try {
@@ -286,7 +292,7 @@ export function createRealObsComputer(env: NodeJS.ProcessEnv, platform: NodeJS.P
         return "asked";
       } catch (err) {
         // It waits for OBS, which may be asking the streamer something.
-        return timedOut(err) ? "asked" : "failed";
+        return timedOut(err) || putOff(err) ? "asked" : "failed";
       }
     },
     start: (file, args, cwd) =>

@@ -30,3 +30,7 @@ export const obsServerSwitchSchema = z.object({
   message: z.string().max(400).nullable(),
 });
 export type ObsServerSwitch = z.output<typeof obsServerSwitchSchema>;
+
+/** What came of `obs.restart`. `message`: why OBS was not closed or opened again, and what to do, in plain words. */
+export const obsRestartResultSchema = z.object({ ok: z.boolean(), message: z.string().max(400).nullable() });
+export type ObsRestartResult = z.output<typeof obsRestartResultSchema>;

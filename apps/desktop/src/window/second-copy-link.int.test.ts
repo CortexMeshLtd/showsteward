@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -43,6 +43,21 @@ describe("X-13: the running copy and a second copy (UX-098)", () => {
     expect(await askRunningCopy(endpoint, "front", 3_000)).toBe(true);
     expect(heard).toEqual(["hello", "front"]);
     expect(JSON.parse(readFileSync(hintFile, "utf8"))).toEqual({ pid: process.pid, endpoint });
+  });
+
+  it.skipIf(process.platform === "win32").each([
+    ["made by this copy", null, 0o700],
+    ["left readable by others, as beta 8 did", 0o755, 0o700],
+    ["that others could write in is left for the Core to refuse", 0o777, 0o777],
+  ])("the socket's folder, shared with the Core: one %s", async (_what, before, after) => {
+    const { hintFile } = place();
+    const dir = path.join(path.dirname(hintFile), "run");
+    if (before !== null) {
+      mkdirSync(dir);
+      chmodSync(dir, before);
+    }
+    hosts.push(await startWindowAnswer({ endpoint: path.join(dir, "w.sock"), hintFile, answer: () => undefined }));
+    expect(statSync(dir).mode & 0o777).toBe(after);
   });
 
   it("a stuck copy (silent) leaves the ask unanswered until its time is up; once it is back it answers", async () => {

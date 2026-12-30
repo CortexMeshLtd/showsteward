@@ -3,6 +3,9 @@
  * streamer asks. OBS is asked to close, the one setting is changed in its own file (config-file.ts), and OBS is opened
  * again. The one place ShowSteward closes OBS or writes to a file of OBS's.
  *
+ * Also "Restart OBS" (obs.restart), for an OBS whose own browser has stopped (obs-sources/page-watch.ts): the same asking to
+ * close, no file touched, and OBS opened again. It waits a short while only: an OBS closed later stays closed.
+ *
  * - Never by force, and never while live or recording. ShowSteward is not connected to OBS at this point, so Twitch
  *   says whether the channel is live; an OBS that records asks the streamer itself before it closes.
  * - With more than one OBS open nothing is closed: which one is meant is not known.
@@ -12,7 +15,7 @@
  * - The wait for the streamer to close OBS ends by itself, so an OBS closed at the end of the evening is not opened again.
  */
 import path from "node:path";
-import type { AppMethodHandlers, ObsInstall, ObsServerSwitch } from "@showsteward/protocol";
+import type { AppMethodHandlers, ObsInstall, ObsRestartResult, ObsServerSwitch } from "@showsteward/protocol";
 import { IpcMethodError } from "../ipc/index.js";
 import { discoverObsServer, windowsObsCandidates, type Obs, type ObsLauncher, type ObsProblemCode } from "../obs/index.js";
 import { steadyNow, systemClock, systemSchedule, type Clock, type Logger, type Schedule } from "../ports/index.js";
@@ -38,7 +41,9 @@ export interface ObsSetup {
   state(): ObsServerSwitch;
   subscribe(listener: (state: ObsServerSwitch) => void): () => void;
   stop(): void;
-  readonly handlers: Pick<AppMethodHandlers, "obs.getInstall" | "obs.turnOnServer" | "obs.cancelServerSwitch" | "obs.getServerSwitch">;
+  /** This copy can close OBS and open it again. */
+  canRestart(): boolean;
+  readonly handlers: Pick<AppMethodHandlers, "obs.restart" | "obs.getInstall" | "obs.turnOnServer" | "obs.cancelServerSwitch" | "obs.getServerSwitch">;
 }
 
 /** How often OBS is looked at while it closes. */
@@ -53,6 +58,8 @@ export const ASK_AGAIN_MS = 3_000;
 const ASK_TIMES = 4;
 /** An OBS that was asked to close before the switch was stopped may still do so for this long. */
 export const CLOSES_LATE_MS = 60_000;
+/** "Restart OBS" waits this long for OBS to close: the window waits for the answer. */
+export const RESTART_CLOSE_MS = 15_000;
 /** The wait for the streamer to close OBS ends after this. */
 export const WAIT_LIMIT_MS = 10 * 60_000;
 /** OBS starts and answers within this, or the streamer is told. */
@@ -81,6 +88,18 @@ const WAITING: Readonly<Record<CloseAnswer, string>> = {
   "not-allowed": `OBS is running as administrator, so ShowSteward can't ask it to close. Close OBS yourself. ${CARRIES_ON} It opens again without administrator rights.`,
   failed: `ShowSteward could not ask OBS to close. Close OBS yourself. ${CARRIES_ON}`,
 };
+const BY_HAND = "Close OBS yourself, then open it again.";
+const NOT_CLOSED: Readonly<Record<CloseAnswer, string>> = {
+  asked: "OBS has not closed. Look at OBS: it may be asking you something. When it has closed, open it again.",
+  "no-window":
+    "OBS is in the notification area by the clock, where ShowSteward can't reach it. Right-click its icon there and choose Exit, then open OBS again.",
+  busy: "OBS has another of its windows open, so it can't close. Close that window, then close OBS and open it again.",
+  "not-allowed": `OBS is running as administrator, so ShowSteward can't ask it to close. ${BY_HAND}`,
+  failed: `ShowSteward could not ask OBS to close. ${BY_HAND}`,
+};
+const WENT_LIVE_RESTART =
+  "You went live, or OBS began streaming or recording, so ShowSteward stopped restarting OBS. If OBS asks whether to close, choose to keep it open.";
+const NO_READINGS = "ShowSteward could not tell whether OBS is streaming or recording, so it did not close it. Try again in a moment.";
 const UNKNOWN = "ShowSteward could not tell whether OBS is open, so it changed nothing.";
 const NOT_WRITTEN = "ShowSteward could not change OBS's settings file, so it is as it was.";
 const ON_NOT_OPEN = "OBS's remote control is switched on, but OBS did not open. Open it yourself; ShowSteward connects as soon as it is running.";
@@ -315,6 +334,56 @@ export function createObsSetup(deps: ObsSetupDeps): ObsSetup {
     }
   }
 
+  // ------------------------------------------------------------ obs.restart
+
+  let restarting = false;
+
+  /** Why OBS must not be closed now, or null. Not knowing is a reason too. */
+  function mustStayOpen(): string | null {
+    const { status, readings } = obs!.state();
+    if (deps.live()) return LIVE;
+    if (status !== "connected") return `ShowSteward is not connected to OBS. ${BY_HAND}`;
+    if (!readings) return NO_READINGS;
+    return readings.streaming || readings.recording ? BUSY_OBS : null;
+  }
+
+  async function restart(): Promise<ObsRestartResult> {
+    const pc = computer!;
+    const no = (message: string): ObsRestartResult => ({ ok: false, message });
+    const programs = await pc.programs();
+    // None, with OBS connected, is one it can't see (a Mac's OBS under another name): opening "it" again would be a second OBS.
+    const program = programs?.[0];
+    if (!programs || !program) return no(`ShowSteward could not see which OBS is open, so it closed nothing. ${BY_HAND}`);
+    if (programs.length > 1) return no("More than one OBS is open, so ShowSteward closed nothing. Close the one you stream with, then open it again.");
+    // It may have gone live while the programs were read.
+    const reason = mustStayOpen();
+    if (reason !== null) return no(reason);
+    const started = now();
+    let answer = await pc.askToClose(program);
+    log.info("asked OBS to close, to open it again", { answer });
+    if (answer !== "asked") return no(NOT_CLOSED[answer]);
+    let times = pc.platform === "win32" ? 1 : ASK_TIMES;
+    while (!(await hasClosed(pc))) {
+      // OBS is still open and went live meanwhile: it is not asked again. (Its connection may be gone, as it is closing.)
+      const { readings } = obs!.state();
+      if (deps.live() || readings?.streaming || readings?.recording) return no(WENT_LIVE_RESTART);
+      const waited = now() - started;
+      if (waited >= RESTART_CLOSE_MS) return no(NOT_CLOSED[answer]);
+      if (times < ASK_TIMES && waited >= times * ASK_AGAIN_MS) {
+        times++;
+        // A projector may have been what closed. Anything else said now is OBS closing, or its own question.
+        const said = await pc.askToClose(program);
+        if (said === "no-window") answer = said;
+        if (said !== "asked") times = ASK_TIMES;
+      }
+      await wait(LOOK_EVERY_MS);
+    }
+    lastInstall = null;
+    if (!(await open(program))) return no("OBS has closed, but it did not open again. Open it yourself.");
+    log.info("OBS was closed and opened again");
+    return { ok: true, message: null };
+  }
+
   const unsubscribe = obs?.subscribe((st) => {
     // Put right by hand, or OBS opened late: the failure is over.
     if (st.status === "connected" && current.stage === "failed") set("idle");
@@ -331,11 +400,25 @@ export function createObsSetup(deps: ObsSetupDeps): ObsSetup {
       unsubscribe?.();
       listeners.clear();
     },
+    canRestart: () => canSwitch,
     handlers: {
       "obs.getInstall": () => getInstall(),
+      "obs.restart": async () => {
+        if (!canSwitch) throw new IpcMethodError("unavailable", `ShowSteward can't restart OBS here. ${BY_HAND}`);
+        if (restarting || underWay()) throw new IpcMethodError("bad_request", "ShowSteward is already closing or opening OBS.");
+        const reason = mustStayOpen();
+        if (reason !== null) throw new IpcMethodError("bad_request", reason);
+        restarting = true;
+        try {
+          return await restart();
+        } finally {
+          restarting = false;
+        }
+      },
       "obs.turnOnServer": () => {
         if (!canSwitch) throw new IpcMethodError("unavailable", "ShowSteward can't switch this on by itself here. Do it by hand in OBS.");
         if (underWay()) return current;
+        if (restarting) throw new IpcMethodError("bad_request", "ShowSteward is already closing or opening OBS.");
         const { status, readings } = obs.state();
         if (deps.live()) throw new IpcMethodError("bad_request", LIVE);
         if (readings?.streaming || readings?.recording) throw new IpcMethodError("bad_request", BUSY_OBS);

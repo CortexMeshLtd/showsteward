@@ -570,6 +570,11 @@ describe("overlay server on a real socket", () => {
       // The streamer's own browser is a page of ours, and still not OBS.
       await open(ours);
       expect(own.pages().map(({ obs }) => obs)).toEqual([true, false]);
+      // What OBS asked for is counted, a page or a feed, answered or refused, and nobody else's.
+      expect(own.obsAsked()).toBe(2);
+      await fetch(`http://127.0.0.1:${address.port}/`, inObs);
+      await fetch(`http://127.0.0.1:${address.port}/`);
+      expect(own.obsAsked()).toBe(3);
       expect(await refusal(new WebSocket(own.feedUrl(), ours))).toContain("503");
     } finally {
       for (const ws of opened) ws.terminate();
