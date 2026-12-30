@@ -41,7 +41,7 @@
  *   SHOWSTEWARD_DONORDRIVE          the same for DonorDrive sites (tests)
  *   SHOWSTEWARD_STREAMELEMENTS      the same for StreamElements' websocket gateway, the fake's http:// address (tests)
  *   SHOWSTEWARD_STREAMLABS          the same for Streamlabs, its API and its socket at one address (tests)
- *   SHOWSTEWARD_SERVICES_READY      services that count as ready although SERVICE_READY says "Coming soon", "tiltify,streamlabs" (tests)
+ *   SHOWSTEWARD_SERVICES_READY      services that count as ready although SERVICE_READY says "Coming soon", "patreon,fourthwall" (tests)
  *   SHOWSTEWARD_COUNTRY             the country of the computer's region settings, two letters: the currency donations start in (the shell passes it)
  *   SHOWSTEWARD_RELAY               the same for ShowSteward's relay, which Ko-fi sends to, such as one running on this computer (tests)
  *   SHOWSTEWARD_RELAY_TWITCH        with a relay on this computer: the Twitch token sent to it for a donation link, as nobody is signed in (tests)

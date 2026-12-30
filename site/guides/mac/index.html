@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Twitch alerts, chat and overlays on a Mac · ShowSteward</title>
+  <meta name="description" content="Run your Twitch stream from a Mac with one free app beside OBS: alerts, an overlay, chat commands and rules. What you need and how to set it up.">
+  <link rel="canonical" href="https://showsteward.com/guides/mac/">
+  <meta name="theme-color" content="#150B33">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ShowSteward">
+  <meta property="og:title" content="Twitch alerts, chat and overlays on a Mac · ShowSteward">
+  <meta property="og:description" content="Run your Twitch stream from a Mac with one free app beside OBS: alerts, an overlay, chat commands and rules. What you need and how to set it up.">
+  <meta property="og:url" content="https://showsteward.com/guides/mac/">
+  <meta property="og:image" content="https://showsteward.com/img/share/guides.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The ShowSteward director's chair beside the words: guides.">
+  <meta property="og:locale" content="en_GB">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../../img/icon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="../../img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../../img/icon-256.png">
+  <link rel="preload" href="../../fonts/fraunces-latin-full.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../../fonts/instrument-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../styles.css">
+  <script src="../../main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="beam" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="../../">
+      <img src="../../img/icon.svg" width="40" height="40" alt="">
+      <span>ShowSteward</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>
+      <span class="nav-toggle-lines" aria-hidden="true"><span></span><span></span></span> Menu
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Site">
+      <ul role="list">
+        <li><a href="../../features/">Features</a></li>
+        <li><a href="../../mixer/">Mixer</a></li>
+        <li><a href="../../alerts/">Alerts</a></li>
+        <li><a href="../../chat/">Chat</a></li>
+        <li><a href="../../mod-view/">Mod view</a></li>
+        <li><a href="../../viewers/">Viewers</a></li>
+        <li><a href="../../show/">Your show</a></li>
+        <li><a href="../../obs/">OBS and music</a></li>
+        <li><a href="../../automation/">Automation</a></li>
+        <li><a href="../../assistants/">AI</a></li>
+        <li><a href="../../questions/">Questions</a></li>
+        <li class="nav-download"><a href="../../download/">Download</a></li>
+      </ul>
+    </nav>
+  </header>
+
+<main id="main" class="page">
+    <div class="page-head">
+      <h1><span class="lead-in">ShowSteward guides</span> Run your Twitch stream from a Mac</h1>
+      <p class="lede">Alerts, an overlay, chat, commands and rules, in one free app that runs on your Mac beside OBS.</p>
+      <nav class="toc" aria-label="On this page">
+        <ul role="list">
+          <li><a href="#need">What you need</a></li>
+          <li><a href="#get">What you get</a></li>
+          <li><a href="#set-up">Set it up</a></li>
+          <li><a href="#not-yet">What isn't on the Mac yet</a></li>
+          <li><a href="#streamer-bot">Coming from Streamer.bot</a></li>
+        </ul>
+      </nav>
+    </div>
+
+    <div class="prose">
+      <h2 id="need">What you need</h2>
+      <ul>
+        <li>A Mac with macOS 13 Ventura or later.</li>
+        <li>OBS 33 or later, on the same Mac. OBS 32 works with a warning.</li>
+        <li>A Twitch account. ShowSteward is for Twitch only.</li>
+      </ul>
+      <p class="note"><strong>It is a beta.</strong> It has been tried on a Mac with an Apple chip. Nobody has told us yet how it runs on an Intel Mac: if you try it, <a href="../../report/">let us know</a>.</p>
+
+      <h2 id="get">What you get</h2>
+      <ul>
+        <li><a href="../../alerts/">Alerts</a> and an overlay for OBS, in 14 themes or your own.</li>
+        <li><a href="../../chat/">Chat, commands and moderation</a>, with timed messages and channel point rewards.</li>
+        <li><a href="../../automation/">Rules</a>: when this happens on Twitch, check that, then do these things. They can switch OBS scenes, change your lights, call a web address or start an app.</li>
+        <li>Buttons on your phone, <a href="../decks/">a Stream Deck</a> or your keyboard.</li>
+        <li><a href="../../viewers/">Points, chat games and giveaways</a>, and <a href="../music/">music</a> from your own files.</li>
+      </ul>
+      <figure class="shot">
+        <div class="frame"><img src="../../img/shots/rule-800.webp" srcset="../../img/shots/rule-800.webp 800w, ../../img/shots/rule-1600.webp 1600w" sizes="(max-width: 48rem) 100vw, 42rem" width="1600" height="900" loading="lazy" decoding="async" alt="The rule editor on a rule called Shout out raiders. In plain words: when someone raids you, if the number of raiders is 5 or more and the stream is live, send a chat message and shout out the viewer. The trigger and the two checks are on the left, with a Test this rule panel using sample data; the two actions are on the right."></div>
+        <figcaption>A rule that thanks and shouts out raids of five or more. Development build, sample data.</figcaption>
+      </figure>
+
+      <h2 id="set-up">Set it up</h2>
+      <ol class="steps">
+        <li><a href="../../download/">Download ShowSteward</a> for your Mac. If you aren't sure which one, open the Apple menu and choose <b>About This Mac</b>: it says <b>Chip</b> for Apple chip, or <b>Processor</b> for Intel.</li>
+        <li>Open the file, drag ShowSteward into Applications, and open it from there.</li>
+        <li>Follow its setup. It connects Twitch, finds OBS, adds the overlay to your scene and plays a test alert.</li>
+      </ol>
+      <p class="watch"><a href="https://www.youtube.com/watch?v=meGMAyk4kdo" rel="noopener">Watch: Getting started with Twitch, OBS and your first alert</a> <span>5 min 3 on YouTube</span></p>
+      <div class="actions"><a class="go" href="../../download/">Get the free beta <span class="go-arrow" aria-hidden="true">→</span></a></div>
+
+      <h2 id="not-yet">What isn't on the Mac yet</h2>
+      <p>The main one is <a href="../../mixer/">the sound mixer</a>, which is for Windows for now. On a Mac, set your levels in OBS's own Audio Mixer. To put another app's sound on stream, such as Spotify, add a <b>macOS Audio Capture</b> source in OBS. The <a href="../../download/#mac-missing">full list</a> is on the download page.</p>
+
+      <h2 id="streamer-bot">Coming from Streamer.bot</h2>
+      <p>Streamer.bot is a great free app for Windows, and its team has <a href="https://docs.streamer.bot/get-started/installation/macos" rel="noopener">a guide to trying it on a Mac</a>. If you have a Windows PC as well, you can run it there and <a href="https://docs.streamer.bot/guide/stream-apps/obs-studio" rel="noopener">connect it to OBS on your Mac</a>.</p>
+      <p>If you would like to try ShowSteward, it can't import from Streamer.bot, so you set things up again by hand. This is where each part goes:</p>
+      <ul>
+        <li><b>Actions and their triggers</b> become rules, with templates to start from.</li>
+        <li><b>Commands</b> are commands here too, with cooldowns and a choice of who may use them.</li>
+        <li><b>Timed actions</b> become timed messages, or a rule with a timer.</li>
+        <li><b>Decks</b> become the <a href="../decks/">web deck</a> on your phone or tablet.</li>
+        <li><b>Speaker.bot</b> becomes <a href="../../chat/#read-aloud">reading messages aloud</a>, which is built in.</li>
+        <li><b>C# code</b> has no match in ShowSteward. A rule can call a web address or start an app instead.</li>
+      </ul>
+      <p>You don't need to move everything at once. Start with alerts and your two or three busiest commands, and <a href="../../show/#rehearsal">try them in a rehearsal</a> before you go live. ShowSteward has no connection with Streamer.bot.</p>
+
+      <p>Next: <a href="../#first-start">start ShowSteward for the first time</a>, or <a href="../twitch-vod-music/">keep music out of your Twitch VODs</a>. <a href="../">All guides</a>.</p>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-wave" aria-hidden="true"><span></span><span></span></div>
+    <div class="foot-inner">
+      <div class="foot-lead">
+        <p class="foot-status"><strong>ShowSteward for Windows and Mac</strong> Beta</p>
+        <p class="foot-small">ShowSteward is in beta: still being tried out, and free to <a href="../../download/">download</a>.</p>
+      </div>
+      <nav class="foot-links" aria-label="More about ShowSteward">
+        <div>
+          <p class="foot-head">What it does</p>
+          <ul role="list">
+            <li><a href="../../features/">Every feature</a></li>
+            <li><a href="../../alerts/">Alerts</a></li>
+            <li><a href="../../chat/">Chat and commands</a></li>
+            <li><a href="../../mod-view/">The mod view</a></li>
+            <li><a href="../../viewers/">Viewers and games</a></li>
+            <li><a href="../../show/">Running the show</a></li>
+            <li><a href="../../obs/">OBS and music</a></li>
+            <li><a href="../../mixer/">The mixer</a></li>
+            <li><a href="../../automation/">Rules, lights and buttons</a></li>
+            <li><a href="../../assistants/">AI assistants</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Help</p>
+          <ul role="list">
+            <li><a href="../../questions/">Questions</a></li>
+            <li><a href="../../guides/">Guides</a></li>
+            <li><a href="https://www.youtube.com/@ShowSteward" rel="noopener">YouTube channel</a></li>
+            <li><a href="../../report/">Report a problem</a></li>
+            <li><a href="../../whats-new/">What's new</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="foot-head">Small print</p>
+          <ul role="list">
+            <li><a href="../../download/">Download</a></li>
+            <li><a href="../../licence/">Licence</a></li>
+            <li><a href="../../song-licences/">Song and sound licences</a></li>
+            <li><a href="../../privacy/">Privacy</a></li>
+            <li><a href="https://ko-fi.com/comedymonkey" rel="noopener">Ko-fi</a></li>
+          </ul>
+        </div>
+      </nav>
+      <p class="foot-small foot-base">ShowSteward is an independent project by Cortex Mesh Ltd. It is not affiliated with Twitch, OBS, Discord, Philips Hue, Signify, Home Assistant, Elgato, Logitech, Ko-fi, StreamElements, DonorDrive, Streamlabs, Patreon, Fourthwall, Tiltify, Plex, Epidemic Sound, Firebot, Anthropic or any other maker of AI assistants.</p>
+    </div>
+  </footer>
+</body>
+</html>

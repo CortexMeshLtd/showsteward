@@ -427,14 +427,16 @@ export function createSettingsImporter(deps: SettingsImportDeps): SettingsImport
     return fetchJson(`${deps.firebotUrl}${route}`, timeoutMs);
   };
 
+  /** Firebot answers at /currency (its v1-router.ts, v5.65 to v5.67). Its documentation says /currencies, so that is tried after it. */
+  const firebotCurrencyList = (timeoutMs: number): Promise<unknown> => firebot("/currency", timeoutMs).catch(() => firebot("/currencies", timeoutMs));
+
   const firebotOpen = async (): Promise<boolean> => {
     if (!deps.firebotUrl) return false;
-    try {
-      await firebot("/currencies", 1500);
-      return true;
-    } catch {
-      return false;
-    }
+    // Both at once: Welcome waits for this, and one that doesn't answer would take the time of two.
+    return Promise.any(["/currency", "/currencies"].map((route) => firebot(route, 1500))).then(
+      () => true,
+      () => false,
+    );
   };
 
   // ---- What is here now ----
@@ -573,7 +575,7 @@ export function createSettingsImporter(deps: SettingsImportDeps): SettingsImport
       if (!open) problem({ part: "points", code: "firebot-closed", fileName: null });
       else {
         try {
-          const currencies = await firebot("/currencies", 15_000);
+          const currencies = await firebotCurrencyList(15_000);
           const viewers = await firebot("/viewers/export", 60_000);
           parts.points = { currencies, viewers };
         } catch {

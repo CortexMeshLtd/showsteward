@@ -20,7 +20,7 @@
 import { randomUUID } from "node:crypto";
 import { musicSettingsSchema, type MusicSettingsView as MusicPreferences } from "@showsteward/protocol";
 import type { HealthStatus } from "../diagnostics/index.js";
-import { systemSchedule, type Clock, type Logger, type Schedule } from "../ports/index.js";
+import { steadyNow, systemSchedule, type Clock, type Logger, type Schedule } from "../ports/index.js";
 import type { Settings } from "../settings/index.js";
 import {
   AFTER_QUEUE,
@@ -415,8 +415,8 @@ export function createMusic(deps: MusicDeps): Music {
   /** The library may have other tracks than when `walk` was made. */
   let walkStale = false;
 
-  const fadeRamp = createRamp(schedule);
-  const holdRamp = createRamp(schedule);
+  const fadeRamp = createRamp(schedule, steadyNow(deps.clock));
+  const holdRamp = createRamp(schedule, steadyNow(deps.clock));
 
   for (const p of deps.providers ?? []) addProvider(p);
 

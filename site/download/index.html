@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Download the ShowSteward beta</title>
-  <meta name="description" content="The ShowSteward beta is a free download for Windows 10 or later. The Mac version comes later.">
+  <title>Download ShowSteward Beta for Windows and Mac</title>
+  <meta name="description" content="Download the free ShowSteward beta for Twitch streamers. For Windows 10 or later, and Macs with macOS 13 Ventura or later.">
   <link rel="canonical" href="https://showsteward.com/download/">
   <meta name="theme-color" content="#150B33">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="ShowSteward">
-  <meta property="og:title" content="Download the ShowSteward beta">
-  <meta property="og:description" content="The ShowSteward beta is a free download for Windows 10 or later. The Mac version comes later.">
+  <meta property="og:title" content="Download ShowSteward Beta for Windows and Mac">
+  <meta property="og:description" content="Download the free ShowSteward beta for Twitch streamers. For Windows 10 or later, and Macs with macOS 13 Ventura or later.">
   <meta property="og:url" content="https://showsteward.com/download/">
   <meta property="og:image" content="https://showsteward.com/img/share/download.png">
   <meta property="og:image:width" content="1200">
@@ -59,20 +59,38 @@
 <main id="main" class="page">
     <div class="page-head">
       <h1><span class="lead-in">Download ShowSteward</span> <span class="big-word">Beta</span></h1>
-      <p class="lede">The beta is free, for Windows 10 or later. It is the whole app, still being tried out, so expect a rough edge here and there.</p>
+      <p class="lede">The beta is free, for Windows 10 or later and macOS 13 or later. It is still being tried out, so expect a rough edge here and there.</p>
       <div class="actions">
         <a class="go" href="https://dl.showsteward.com/ShowSteward-beta-Setup.exe">Download for Windows <span class="go-arrow" aria-hidden="true">→</span></a>
+        <a class="go" href="https://dl.showsteward.com/ShowSteward-beta-arm64.dmg">For Mac, Apple chip <span class="go-arrow" aria-hidden="true">→</span></a>
+        <a class="go" href="https://dl.showsteward.com/ShowSteward-beta-x64.dmg">For Mac, Intel <span class="go-arrow" aria-hidden="true">→</span></a>
         <a class="quiet-link" href="../guides/">Read the guides</a>
       </div>
     </div>
 
     <div class="prose">
-      <h2 id="install">Installing it</h2>
+      <h2 id="install">Installing it on Windows</h2>
       <ol class="steps">
         <li>Download the installer. It is about 425 MB.</li>
         <li>Open it. It installs for your account only and needs no administrator password. If Windows says it protected your PC, that is because the app is new to it: choose <b>More info</b>, check that the publisher is Cortex Mesh Limited, then choose <b>Run anyway</b>.</li>
         <li>ShowSteward opens, and its setup takes you through connecting Twitch and OBS.</li>
       </ol>
+      <p class="watch"><a href="https://www.youtube.com/watch?v=meGMAyk4kdo" rel="noopener">Watch: Getting started with Twitch, OBS and your first alert</a> <span>5 min 3 on YouTube</span></p>
+
+      <h2 id="install-mac">Installing it on a Mac</h2>
+      <ol class="steps">
+        <li>Choose your version. In the Apple menu, open <b>About This Mac</b>: if it says <b>Chip</b>, take Apple chip. If it says <b>Processor</b>, with Intel after it, take Intel. Each is about 440 MB.</li>
+        <li>Open the file and drag ShowSteward into Applications.</li>
+        <li>Open ShowSteward from Applications, not from the window you dragged it out of. If your Mac asks whether to open an app downloaded from the internet, choose <b>Open</b>. Its setup takes you through connecting Twitch and OBS.</li>
+      </ol>
+      <p>If you have beta 8 on a Mac, install this one over it by hand: beta 8 doesn't open on a Mac, so it can't update itself.</p>
+
+      <h2 id="mac-missing">What a Mac doesn't have yet</h2>
+      <ul>
+        <li><a href="../mixer/">The mixer</a>, which is for Windows for now.</li>
+        <li>Showing what Spotify or another music app is playing. macOS gives apps no public way to ask. Music that ShowSteward plays itself is shown as usual.</li>
+        <li>Media controls and a history for music websites played in ShowSteward.</li>
+      </ul>
       <p class="note"><strong>Try it off stream first.</strong> Give it a test recording before you go live with it. If something goes wrong, <a href="../report/">tell us</a>: that is what the beta is for.</p>
 
       <h2 id="runs-on">What it runs on</h2>
@@ -80,7 +98,7 @@
         <dt>Windows</dt>
         <dd><p>Windows 10 or later, 64-bit. The installer is signed by Cortex Mesh Limited.</p></dd>
         <dt>Mac</dt>
-        <dd><p>Not yet. The Mac version comes once it has been tried on real Macs. It will need macOS 13 Ventura or later, on Apple Silicon or Intel.</p></dd>
+        <dd><p>macOS 13 Ventura or later. It has been tried on a Mac with an Apple chip. Nobody has told us yet how it runs on an Intel Mac: if you try it, <a href="../report/">let us know</a>. It is signed by Cortex Mesh Limited. <a href="#mac-missing">What a Mac doesn't have yet</a> is listed above.</p></dd>
         <dt>OBS</dt>
         <dd><p>OBS 33 or later, on the same computer. OBS 32 works with a warning.</p></dd>
         <dt>Twitch</dt>
@@ -92,7 +110,7 @@
       <p>If you have a test copy from before the beta, install this one over it by hand. Your settings stay as they are.</p>
 
       <h2 id="moving">Moving from another app</h2>
-      <p>If you use Firebot, ShowSteward can bring your commands, timed messages, counters, quotes and viewer points across, and match your alerts to its own. <a href="../questions/#import">Bringing your settings</a> has what comes across, and why StreamElements, Streamer.bot and Streamlabs can't be imported.</p>
+      <p>If you use Firebot, ShowSteward can bring your commands, timed messages, counters, quotes and viewer points across, and match your alerts to its own: here is <a href="../guides/firebot/">how to move over</a>. <a href="../questions/#import">Bringing your settings</a> has what comes across, and why StreamElements, Streamer.bot and Streamlabs can't be imported.</p>
 
       <h2>What it costs</h2>
       <p>Nothing, including on streams that earn you money. The <a href="../licence/">licence</a> sets out what you may do with it, and <a href="https://ko-fi.com/comedymonkey" rel="noopener">Ko-fi</a> is there if you want to chip in.</p>
@@ -103,8 +121,8 @@
     <div class="foot-wave" aria-hidden="true"><span></span><span></span></div>
     <div class="foot-inner">
       <div class="foot-lead">
-        <p class="foot-status"><strong>ShowSteward for Windows</strong> Beta</p>
-        <p class="foot-small">ShowSteward is in beta: still being tried out, and free to <a href="../download/">download</a>. The Mac version comes later.</p>
+        <p class="foot-status"><strong>ShowSteward for Windows and Mac</strong> Beta</p>
+        <p class="foot-small">ShowSteward is in beta: still being tried out, and free to <a href="../download/">download</a>.</p>
       </div>
       <nav class="foot-links" aria-label="More about ShowSteward">
         <div>

@@ -4,7 +4,7 @@
  * with the same methods as the Studio's page for it.
  */
 import { useCallback, useEffect, useRef, type ComponentType, type ReactElement } from "react";
-import type { SetupState, SetupStep } from "@showsteward/protocol";
+import type { SettingsImportDetect, SetupState, SetupStep } from "@showsteward/protocol";
 import { useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge } from "../bridge.js";
@@ -59,6 +59,9 @@ const leave = (): void => {
 /** A step has been done or skipped, so W-18 has something to carry on from. */
 export const begun = (setup: SetupState): boolean => Object.values(setup.steps).some((s) => s !== "todo");
 
+/** Neither Firebot nor V1 is there to bring anything from. Not known yet (null): it may be. */
+const noneFound = (detect: SettingsImportDetect | null): boolean => detect !== null && !detect.firebotOpen && !detect.v1.found;
+
 const NONE_LEFT_OUT: readonly SetupStep[] = [];
 
 interface SetupAppProps {
@@ -83,10 +86,11 @@ function SetupPages({ hash, connection, setup }: SetupAppProps): ReactElement {
   const toaster = useToaster();
   const page = setupPage(hash) ?? "start";
   // "Coming from another app?" (W-19) only when Firebot is open or V1 is on this PC (decision 62, UX-118).
-  // Until the Core has said, it is asked, as before.
   const detect = useImportDetect(connection, false);
-  const nothingFound = detect !== null && !detect.firebotOpen && !detect.v1.found;
-  const first: SetupPage = nothingFound ? "features" : "from";
+  const nothingFound = noneFound(detect);
+  /** The page after Welcome. Pressed before the Core has said what is there, it waits for that; asked only if the Core can't say. */
+  const first = async (): Promise<SetupPage> =>
+    noneFound(detect ?? (await bridge.request("settingsImport.detect", {}).catch(() => null))) ? "features" : "from";
   // W-01 and W-19: where a backup was found in the usual places (decision 67), for their "Found in OneDrive".
   const foundBackup = useFoundBackup(connection);
 
@@ -135,7 +139,15 @@ function SetupPages({ hash, connection, setup }: SetupAppProps): ReactElement {
       else void then(bridge.request("setup.setStatus", { status: "open" }), to);
     };
     if (!begun(setup))
-      return <Welcome onStart={open(first)} onLater={later} onFrom={nothingFound ? open("from") : undefined} onRestore={restore} found={foundBackup} />;
+      return (
+        <Welcome
+          onStart={() => void first().then((to) => open(to)())}
+          onLater={later}
+          onFrom={nothingFound ? open("from") : undefined}
+          onRestore={restore}
+          found={foundBackup}
+        />
+      );
     return (
       <Resume
         connection={connection}
@@ -145,7 +157,7 @@ function SetupPages({ hash, connection, setup }: SetupAppProps): ReactElement {
         onRestart={() =>
           void then(bridge.request("setup.restart", {}), () => {
             toaster.show({ kind: "info", title: "Setup starts again from the beginning. Your connections are kept." });
-            go(first);
+            void first().then(go);
           })
         }
       />

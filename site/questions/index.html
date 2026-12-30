@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Questions about ShowSteward</title>
-  <meta name="description" content="Straight answers: what it costs, the Twitch sign-in, StreamElements and Streamlabs, bringing settings from Firebot, music and copyright, family-friendly mode, which OBS, Macs, your own overlay, and what it keeps about viewers.">
+  <title>Questions about ShowSteward: cost, OBS, music and Macs</title>
+  <meta name="description" content="What ShowSteward costs, how the Twitch sign-in works, StreamElements and Streamlabs, moving from Firebot, music and copyright, OBS versions and Macs.">
   <link rel="canonical" href="https://showsteward.com/questions/">
   <meta name="theme-color" content="#150B33">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="ShowSteward">
-  <meta property="og:title" content="Questions about ShowSteward">
-  <meta property="og:description" content="Straight answers: what it costs, the Twitch sign-in, StreamElements and Streamlabs, bringing settings from Firebot, music and copyright, family-friendly mode, which OBS, Macs, your own overlay, and what it keeps about viewers.">
+  <meta property="og:title" content="Questions about ShowSteward: cost, OBS, music and Macs">
+  <meta property="og:description" content="What ShowSteward costs, how the Twitch sign-in works, StreamElements and Streamlabs, moving from Firebot, music and copyright, OBS versions and Macs.">
   <meta property="og:url" content="https://showsteward.com/questions/">
   <meta property="og:image" content="https://showsteward.com/img/share/questions.png">
   <meta property="og:image:width" content="1200">
@@ -95,19 +95,19 @@
       <p>Twitch lists everything ShowSteward can use and you approve it once. If you would rather start with chat and alerts, connect with the basics only: ShowSteward then asks when a feature needs more.</p>
 
         <h2 id="donations">Which donation services does it work with?</h2>
-      <p>Ko-fi, StreamElements, DonorDrive and Twitch's own charity tool. A Ko-fi donation, a new membership, a shop order and a commission each have an alert of their own, and charity donations and StreamElements tips play the donation alert. A charity campaign's total can fill the goal bar on your overlay.</p>
+      <p>Ko-fi, StreamElements, Streamlabs, DonorDrive and Twitch's own charity tool. A Ko-fi donation, a new membership, a shop order and a commission each have an alert of their own, and charity donations and StreamElements and Streamlabs tips play the donation alert. A charity campaign's total can fill the goal bar on your overlay.</p>
       <p>The money never goes through ShowSteward, and ShowSteward takes nothing from it. You can set the smallest amount that plays an alert.</p>
       <p>Ko-fi can only send news of a donation to an address on the internet, so it goes by way of a small server of ours, which locks it so only your ShowSteward can read it, passes it to your computer and then deletes it. The <a href="../privacy/#donations">privacy policy</a> says what that server holds and for how long.</p>
 
         <h2 id="streamelements">Does it work with StreamElements or Streamlabs?</h2>
       <p>ShowSteward gets follows, subs, gifted subs, cheers, raids and channel point redemptions straight from Twitch, so it needs neither service for those. It can't bring your set-up across from either: <a href="#import">bringing your settings</a> says why.</p>
-      <p>Tips made through StreamElements play your donation alert. You copy one token, called a JWT, from your StreamElements dashboard and paste it into ShowSteward, which stores it locally, in your system's secure store, where we have no access to it, and listens for tips and nothing else. Tips made through Streamlabs don't reach ShowSteward, so keep its own alert for those. <a href="#donations">Which donation services it works with</a> has the full list.</p>
+      <p>Tips made through StreamElements play your donation alert. You copy one token, called a JWT, from your StreamElements dashboard and paste it into ShowSteward, which stores it locally, in your system's secure store, where we have no access to it, and listens for tips and nothing else. Tips made through Streamlabs play it too: you sign in with Streamlabs once, and ShowSteward asks only to listen for your donations. Streamlabs hasn't approved ShowSteward for everyone yet, so it may refuse your sign-in until it does. <a href="#donations">Which donation services it works with</a> has the full list.</p>
       <p>If you keep another tool's alerts in OBS while you try ShowSteward, switch off the alerts you have in both, or each follow will show twice.</p>
 
         <h2 id="import">Can I bring my settings from another app?</h2>
-      <p>From Firebot, yes. ShowSteward can bring across your commands, timed messages, counters and quotes, and your viewers' points along with the currencies they are counted in. Your alerts are matched to ShowSteward's own: which ones were on, and their words, come across, and they play with ShowSteward's animations and sounds. No pictures, sounds or other files are copied from Firebot.</p>
+      <p>From Firebot, yes. ShowSteward can bring across your commands, timed messages, counters and quotes, and your viewers' points along with the currencies they are counted in. Your alerts are matched to ShowSteward's own: which ones were on, and their words, come across, and they play with ShowSteward's animations and sounds. No pictures, sounds or other files are copied from Firebot. The guide to <a href="../guides/firebot/">moving over from Firebot</a> goes through it step by step.</p>
       <p>You choose what it reads: a Setup file you make in Firebot, and the quotes file Firebot exports. Viewer points, and quotes if you prefer, come from Firebot itself while it is running. Before anything is saved, a preview lists every item, with a plain reason for anything that can't come across. Variables are translated, so Firebot's $user becomes {user}. A permission with no exact match goes to the stricter level, so nothing becomes more open than it was, and if a name is already taken, ShowSteward asks what to do.</p>
-      <p>StreamElements, Streamer.bot and Streamlabs can't be imported. None of them offers a way to export these settings that ShowSteward could use.</p>
+      <p>StreamElements, Streamer.bot and Streamlabs can't be imported. None of them offers a way to export these settings that ShowSteward could use. If you use Streamer.bot, see <a href="../guides/mac/#streamer-bot">where each part goes</a>.</p>
 
         <h2 id="backups">Can I go back to an earlier set-up, or move mine to another computer?</h2>
       <p>Yes. ShowSteward backs up your settings by itself as they change: for each part, the 10 newest and one from each of the last 7 days. The backups are stored locally on your computer, and we have no access to them. In the Studio, under App, Backups and moving, pick one to see what restoring it would change. Restoring asks first, backs up what is there now, and can be undone.</p>
@@ -139,7 +139,7 @@
       <p>It then adds its sources to your scene, where you can see and move them like any other. ShowSteward is made for OBS Studio: it cannot set up Streamlabs Desktop, Meld or XSplit for you. For the music, the Studio's OBS page has the address to copy into a browser source there by hand.</p>
 
         <h2 id="mac">Does it work on a Mac?</h2>
-      <p>Not yet. The beta is for Windows, and the Mac version comes once it has been tried on real Macs. It will need macOS 13 Ventura or later, on Apple Silicon or Intel. Your Twitch sign-in will be stored locally, in the Mac's Keychain, and we have no access to it.</p>
+      <p>Yes. The beta is for Macs too, with macOS 13 Ventura or later. It has been tried on an Apple chip, and not yet on Intel. The mixer and a few smaller things are for Windows for now: the download page has <a href="../download/#mac-missing">what a Mac doesn't have yet</a>, and there is a guide to <a href="../guides/mac/">running your stream from a Mac</a>. Your Twitch sign-in is stored locally, in the Mac's Keychain, and we have no access to it.</p>
 
         <h2 id="decks">Does it work with a Stream Deck or a Loupedeck?</h2>
       <p>Yes. ShowSteward has its own plugins for both, and they connect by themselves when ShowSteward is running on the same computer, with nothing to paste. Each deck action, from Pause alerts to Next part, is there to put on a key.</p>
@@ -188,7 +188,7 @@
       <p>Its code is public <a href="https://github.com/CortexMeshLtd/showsteward" rel="noopener">on GitHub</a>, for anyone to read, build and change for their own use. It is source-available rather than open source: the licence does not allow sharing copies or putting it out under another name. The <a href="../licence/">licence page</a> puts it in plain words.</p>
 
         <h2 id="when">When is it out?</h2>
-      <p>The Windows beta is out now, on the <a href="../download/">download page</a>. The finished release has no date yet: it comes when the beta has been tried by enough people. The Mac version comes later. Each version's notes are on <a href="../whats-new/">What's new</a>.</p>
+      <p>The beta is out now, for Windows and Mac, on the <a href="../download/">download page</a>. The finished release has no date yet: it comes when the beta has been tried by enough people. Each version's notes are on <a href="../whats-new/">What's new</a>.</p>
       </div>
     </div>
   </main>
@@ -197,8 +197,8 @@
     <div class="foot-wave" aria-hidden="true"><span></span><span></span></div>
     <div class="foot-inner">
       <div class="foot-lead">
-        <p class="foot-status"><strong>ShowSteward for Windows</strong> Beta</p>
-        <p class="foot-small">ShowSteward is in beta: still being tried out, and free to <a href="../download/">download</a>. The Mac version comes later.</p>
+        <p class="foot-status"><strong>ShowSteward for Windows and Mac</strong> Beta</p>
+        <p class="foot-small">ShowSteward is in beta: still being tried out, and free to <a href="../download/">download</a>.</p>
       </div>
       <nav class="foot-links" aria-label="More about ShowSteward">
         <div>

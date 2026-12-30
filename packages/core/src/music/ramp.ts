@@ -1,4 +1,7 @@
-/** A level that moves a little at a time, so the music fades instead of jumping. */
+/**
+ * A level that moves a little at a time, so the music fades instead of jumping. Where it has got to goes by the clock, never by how many
+ * steps there have been: on a busy computer each step comes late, and a fade of 3 seconds took over 4.
+ */
 import type { Schedule } from "../ports/index.js";
 
 /** How often a moving level is sent out. */
@@ -12,7 +15,8 @@ export interface Ramp {
   readonly moving: boolean;
 }
 
-export function createRamp(schedule: Schedule): Ramp {
+/** `steady`: milliseconds that only go forward (steadyNow). */
+export function createRamp(schedule: Schedule, steady: () => number): Ramp {
   let stop: (() => void) | null = null;
   const cancel = (): void => {
     stop?.();
@@ -25,19 +29,24 @@ export function createRamp(schedule: Schedule): Ramp {
     },
     run(from, to, seconds, apply, done) {
       cancel();
-      const steps = Math.max(1, Math.round((seconds * 1000) / RAMP_STEP_MS));
-      const step = (n: number): void => {
+      const length = seconds * 1000;
+      const began = steady();
+      const next = (left: number): void => {
+        stop = schedule(step, Math.min(RAMP_STEP_MS, left));
+      };
+      const step = (): void => {
         stop = null;
-        if (n < steps) {
-          stop = schedule(() => step(n + 1), RAMP_STEP_MS);
-          apply(from + ((to - from) * n) / steps);
+        const gone = steady() - began;
+        if (gone < length) {
+          next(length - gone);
+          apply(from + ((to - from) * gone) / length);
           return;
         }
         apply(to);
         done?.();
       };
-      if (seconds <= 0) step(steps);
-      else stop = schedule(() => step(1), RAMP_STEP_MS);
+      if (length <= 0) step();
+      else next(length);
     },
   };
 }

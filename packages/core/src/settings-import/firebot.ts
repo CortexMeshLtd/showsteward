@@ -6,7 +6,7 @@
  *   and `events` (lists). Older or hand-made files may have the lists at the top level; both are read.
  * - quotes from Firebot's local API (GET /quotes) or the CSV file its Quotes page saves
  *   (ID, Text, Originator, Creator, Category, Created);
- * - viewer points from its local API (GET /currencies, GET /viewers/export) while Firebot is open;
+ * - viewer points from its local API (GET /currency, GET /viewers/export) while Firebot is open;
  * - who is in each of the streamer's own viewer roles, from its local API (GET /customRoles) while Firebot is open.
  *
  * Firebot's profile folder is never read. Variables are translated to ShowSteward's ($user becomes
@@ -291,6 +291,7 @@ function readPermissions(command: Obj, roleNames: ReadonlyMap<string, string>, b
   const mode = s(data?.mode).toLowerCase() || "all";
   if (restrictions.length > 0 && mode !== "all" && !(mode === "any" && restrictions.length === 1))
     unsupported = mode === "any" ? "any one of its limits is enough" : "its limits are turned round";
+  if (restrictions.length > 0 && data?.invertCondition === true) unsupported = "its limits are turned round";
   for (const r of restrictions) {
     const type = s(r.type).toLowerCase();
     if (r.invertCondition === true) unsupported ??= "a limit turned round";
@@ -320,7 +321,7 @@ function readPermissions(command: Obj, roleNames: ReadonlyMap<string, string>, b
         onlyOwn = true;
         widened = brought.length === 0;
       } else unsupported ??= "no one is ticked for it";
-    } else if (type === "firebot:livestream" || type === "firebot:stream-live") liveOnly = true;
+    } else if (type === "firebot:only-when-live" || type === "firebot:livestream" || type === "firebot:stream-live") liveOnly = true;
     else unsupported ??= type.replace(/^firebot:/, "").replace(/[-_]/g, " ") || "a limit";
   }
   // Open to everyone already: a role adds nothing.
@@ -582,7 +583,7 @@ export function firebotCounters(components: Obj): IncomingCounter[] {
   });
 }
 
-/** Currency settings from the Setup file or the local API's /currencies (a list, or an object by id). */
+/** Currency settings from the Setup file or the local API's /currency (a list, or an object by id). */
 export function firebotCurrencies(raw: unknown): IncomingCurrency[] {
   const items = Array.isArray(raw) ? raw.filter(isObj) : isObj(raw) ? Object.values(raw).filter(isObj) : [];
   return items.map((c, i) => {
@@ -605,7 +606,10 @@ export function firebotCurrencies(raw: unknown): IncomingCurrency[] {
   });
 }
 
-/** Adds the local API's viewer export to the currencies: each viewer's balance by their Twitch id. */
+/**
+ * Adds the local API's viewer export to the currencies: each viewer's balance by their Twitch id. The export gives a
+ * balance as `{ id, name, amount }`; Firebot's other answers, and its documentation, give the number alone. Both are read.
+ */
 export function withBalances(currencies: IncomingCurrency[], viewers: unknown): IncomingCurrency[] {
   const list = Array.isArray(viewers) ? viewers.filter(isObj) : isObj(viewers) ? Object.values(viewers).filter(isObj) : [];
   return currencies.map((c) => {
@@ -614,7 +618,8 @@ export function withBalances(currencies: IncomingCurrency[], viewers: unknown): 
       const userId = s(v._id ?? v.id);
       if (!/^[0-9A-Za-z_-]{1,64}$/.test(userId)) continue;
       const amounts = isObj(v.currency) ? v.currency : {};
-      const points = Math.round(num(amounts[c.sourceId]) ?? 0);
+      const held = amounts[c.sourceId];
+      const points = Math.round(num(isObj(held) ? held.amount : held) ?? 0);
       if (points <= 0) continue;
       const login = s(v.username).toLowerCase();
       balances.push({
