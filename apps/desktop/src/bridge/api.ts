@@ -56,6 +56,7 @@ export const BRIDGE_METHODS = [
   "obs.launch",
   "obs.getInstall",
   "obs.turnOnServer",
+  "obs.restart",
   "obs.cancelServerSwitch",
   "obs.getServerSwitch",
   // S-05 "Made by ShowSteward" (decision record 20). Building itself (obsBuild.*) is offered to assistants only, for now.
@@ -847,6 +848,8 @@ type BridgeMethodName = (typeof BRIDGE_METHODS)[number];
  * (`assets.importStart` and the `assets.imports` topic) where they can; these are the backstop.
  */
 export const LONG_BRIDGE_REQUESTS: Readonly<Partial<Record<BridgeMethodName, number>>> = {
+  // OBS has 15 seconds to close (RESTART_CLOSE_MS), and is then opened again.
+  "obs.restart": 45_000,
   // S-M13: the Listen player may have to open first, then the tone plays; and every scene in OBS is read and added to.
   "music.testTone": 45_000,
   "music.repairSource": 45_000,

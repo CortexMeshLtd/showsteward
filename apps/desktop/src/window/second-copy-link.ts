@@ -8,7 +8,7 @@
  * channel), so a second copy can end it when it does not answer. A second copy asks, and waits.
  */
 import { rmSync } from "node:fs";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import { stuckProcess, type WindowHint } from "./second-copy.js";
@@ -20,6 +20,17 @@ const MAX_LINE = 256;
 
 export interface WindowAnswerHost {
   close(): void;
+}
+
+/**
+ * The socket's folder, which is the Core's too: the Core refuses to start in one others can open (core, ipc/server.ts),
+ * and this process is often the first to make it. Beta 8 left it readable by others, so one like that is closed
+ * again. One that others could write in, or that isn't this user's, is left for the Core to refuse.
+ */
+async function privateFolder(dir: string): Promise<void> {
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  const info = await lstat(dir);
+  if (info.isDirectory() && info.uid === process.getuid?.() && (info.mode & 0o077) !== 0 && (info.mode & 0o022) === 0) await chmod(dir, 0o700);
 }
 
 /**
@@ -72,7 +83,7 @@ export async function startWindowAnswer(options: {
       });
       server.listen(options.endpoint, () => resolve());
     };
-    if (!isPipe) void mkdir(path.dirname(options.endpoint), { recursive: true }).then(() => listen(true), reject);
+    if (!isPipe) void privateFolder(path.dirname(options.endpoint)).then(() => listen(true), reject);
     else listen(true);
   });
   const hint: WindowHint = { pid: process.pid, endpoint: options.endpoint };

@@ -198,6 +198,9 @@ describe("the Studio's App pages: routes and wording", () => {
     expect(healthFix({ ...missing, state: "ok" }, onAir, null)).toBeNull();
     expect(healthFix(missing, { status: "waiting", problem: null, currentScene: null }, null)).toBeNull();
     expect(healthFix({ name: "overlay in OBS", state: "degraded", reason: "Another source has the name." }, onAir, null)).toBeNull();
+    const stopped = { ...missing, reason: "OBS has stopped loading web pages.", fix: "restart-obs" } as const;
+    expect(healthFix(stopped, onAir, null)).toEqual({ kind: "obs-restart", says: "Restart OBS" });
+    expect(healthFix(stopped, { status: "waiting", problem: null, currentScene: null }, null)).toBeNull();
 
     const result = (over: Partial<ObsEnsureResult>): ObsEnsureResult => ({ ok: true, error: null, source: null, scenes: [], changed: true, ...over });
     expect(addOverlayOutcome(result({}), "Just Chatting")).toEqual({ ok: true, title: 'The overlay is now in "Just Chatting"' });

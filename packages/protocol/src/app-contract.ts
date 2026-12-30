@@ -554,7 +554,7 @@ import {
   commandPackInspectParamsSchema,
   commandPackTargetSchema,
 } from "./command-pack-files.js";
-import { obsInstallSchema, obsServerSwitchSchema } from "./obs-setup.js";
+import { obsInstallSchema, obsRestartResultSchema, obsServerSwitchSchema } from "./obs-setup.js";
 import { setupMarkParamsSchema, setupMusicParamsSchema, setupStateSchema, setupStatusParamsSchema } from "./setup.js";
 import {
   obsArrangeParamsSchema,
@@ -593,7 +593,7 @@ export const healthOffSchema = z.enum(["not-set-up", "switched-off", "closed", "
 export type HealthOff = z.output<typeof healthOffSchema>;
 
 /** Same values as the diagnostics module's HealthFixCode. */
-export const healthFixSchema = z.enum(["add-overlay"]);
+export const healthFixSchema = z.enum(["add-overlay", "restart-obs"]);
 
 /** One named check. Same fields as one entry of the diagnostics module's `health()` list. */
 export const healthCheckReportSchema = z.object({
@@ -601,7 +601,7 @@ export const healthCheckReportSchema = z.object({
   state: healthStateSchema,
   /** Short plain-English reason, already redacted by diagnostics. */
   reason: z.string().max(1000),
-  /** Set while the Core can put the problem right itself. "add-overlay": obs.ensureSources for the scene on air. */
+  /** Set while the Core can put the problem right itself. "add-overlay": obs.ensureSources for the scene on air. "restart-obs": obs.restart. */
   fix: healthFixSchema.optional(),
   /** Set exactly when the state is "off": why. */
   off: healthOffSchema.optional(),
@@ -796,6 +796,11 @@ const appMethodsA = {
   "obs.turnOnServer": defineMethod({ params: noParams, result: obsServerSwitchSchema }),
   /** Stops waiting for OBS to close, or puts a finished switch back to idle. Nothing already changed is undone. */
   "obs.cancelServerSwitch": defineMethod({ params: noParams, result: obsServerSwitchSchema }),
+  /**
+   * Diagnostics' "Restart OBS", for an OBS whose own browser has stopped: OBS is asked to close, never forced, and opened
+   * again. Refused while live, streaming or recording. Answers when OBS has been started, or with why it was not.
+   */
+  "obs.restart": defineMethod({ params: noParams, result: obsRestartResultSchema }),
   /** Same as the `obs.serverSwitch` topic. */
   "obs.getServerSwitch": defineMethod({ params: noParams, result: obsServerSwitchSchema }),
   /** S-05, X-05 and X-13: the last check of ShowSteward's own source in OBS. Same as the `obs.sources` topic. */

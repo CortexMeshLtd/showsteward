@@ -352,6 +352,7 @@ export function assembleMusicSound(
         monitoringIsOurs: settingsMonitoringMemory(settings, logger),
         wantMonitoring: () => musicPlayback.settings().listenBy === "obs",
         pageReady: () => musicChannel.connected("stream"),
+        obsAsked: () => overlay()?.obsAsked() ?? 0,
         replaced: (uuid) => mixer().isReplaced(uuid),
         onChange: () => {
           musicOutputs.changed();

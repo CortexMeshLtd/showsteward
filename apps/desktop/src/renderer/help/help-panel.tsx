@@ -296,7 +296,7 @@ function CheckDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const obs = useTopic("obs.state");
   const auth = useTopic("twitch.auth");
-  const { fixing, run: fix } = useHealthFixRunner();
+  const { fixing, run: fix, dialog: fixDialog } = useHealthFixRunner();
   const [checked, setChecked] = useState<Checked>({ kind: "checking" });
   // Only the newest run's answer is shown.
   const runs = useRef(0);
@@ -401,6 +401,7 @@ function CheckDialog({
           )
         )}
       </div>
+      {fixDialog}
     </Dialog>
   );
 }

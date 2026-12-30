@@ -49,6 +49,8 @@ async function setup() {
     settings: { ...MUSIC_SETTINGS_DEFAULTS },
     status: "stopped",
     pages: new Set<PlaybackClientKind>(),
+    /** OBS asks for no page at all, whatever it is told. */
+    browserStopped: false,
     output: null as ListenOutput | null,
     /** Runs while a tone plays: OBS's meters move, or they do not. */
     duringTone: (): void => undefined,
@@ -81,6 +83,8 @@ async function setup() {
     monitoringIsOurs: settingsMonitoringMemory(settings, silentLogger),
     wantMonitoring: () => world.settings.listenBy === "obs",
     pageReady: () => world.pages.has("stream"),
+    // OBS asks for the page each time it is told to load it, unless its own browser has stopped.
+    obsAsked: () => (world.browserStopped ? 0 : fake.requests.filter((r) => r === "PressInputPropertiesButton").length),
     replaced: (uuid) => world.replaced.includes(uuid),
     onChange: () => outputs.changed(),
     clock: time.clock,
@@ -439,6 +443,12 @@ describe("ShowSteward Music in OBS", () => {
     await time.advance(60_000);
     expect(fake.requests.filter((r) => r === "PressInputPropertiesButton")).toHaveLength(1);
     expect(outputs.routing().problem).toBe('"ShowSteward Music" is in OBS, but OBS has not loaded it. Press Repair.');
+    world.browserStopped = true;
+    fake.quit();
+    await time.advance(4_000);
+    fake.launch();
+    await time.advance(90_000);
+    expect(outputs.routing().problem).toBe('"ShowSteward Music" is in OBS, but OBS has stopped loading web pages. Close OBS and open it again.');
   });
 
   it("puts back a switch the music can't do without, and says when the name is someone else's", async () => {

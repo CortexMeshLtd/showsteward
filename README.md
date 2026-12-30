@@ -20,7 +20,7 @@ Your settings, sign-ins and viewers' details are stored locally on your computer
 
 ## Get it
 
-**ShowSteward isn't released yet, and there is no date.** The first release will be a free download from [showsteward.com](https://showsteward.com/download/). Official copies come only from there.
+**ShowSteward is in beta, for Windows 10 or later.** It is a free download from [showsteward.com](https://showsteward.com/download/). The Mac version comes later. Official copies come only from there.
 
 ## Build it yourself
 

@@ -389,7 +389,12 @@ function AttentionBanner({ item }: { item: AttentionItem }): ReactElement {
       );
       break;
   }
-  return <Banner tone={item.tone} icon={item.icon} title={item.title} text={item.text} asWritten actions={button} />;
+  return (
+    <>
+      <Banner tone={item.tone} icon={item.icon} title={item.title} text={item.text} asWritten actions={button} />
+      {fixer.dialog}
+    </>
+  );
 }
 
 function Shortcut({ href, icon, title, text }: { href: string; icon: IconName; title: string; text: string }): ReactElement {

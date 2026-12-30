@@ -10,6 +10,9 @@
  * Once for each time OBS connects, never in a loop: a page that does not come back after that has
  * another problem, which the "overlay in OBS" health check reports (`away`).
  *
+ * When OBS has asked for nothing at all since that refresh, its own browser has stopped: no source of any kind loads,
+ * another refresh does nothing, and only closing OBS and opening it again helps (`stalled`; seen on a Mac, OBS 33.0.3).
+ *
  * A page connecting or leaving has no event of its own, so the pages are looked at every couple of
  * seconds (a look at a list in memory; OBS is asked nothing).
  */
@@ -30,7 +33,9 @@ export interface PageWatchDeps {
   pageReady: () => boolean;
   /** Refreshes ShowSteward's sources in OBS. Returns how many: 0 when OBS has none yet. */
   refresh: () => Promise<number>;
-  /** Called when `away` changes. */
+  /** How many times OBS has asked the overlay server for anything (OverlayServer.obsAsked). */
+  asked: () => number;
+  /** Called when `away` or `stalled` changes. */
   onChange?: () => void;
   /** What the log calls the page. Default "overlay". */
   noun?: string;
@@ -43,6 +48,8 @@ export interface PageWatch {
   stop(): void;
   /** No page is ready although OBS is connected, the overlay server runs and the refresh has been tried. */
   away(): boolean;
+  /** Away, and OBS has asked for nothing since it was told to refresh: OBS's own browser has stopped. */
+  stalled(): boolean;
 }
 
 export function createPageWatch(deps: PageWatchDeps): PageWatch {
@@ -53,22 +60,30 @@ export function createPageWatch(deps: PageWatchDeps): PageWatch {
   /** Looks in a row with no page (a count, not times, so the clock being put right changes nothing). */
   let empty = 0;
   let isAway = false;
+  let isStalled = false;
+  /** What `asked` said just before the refresh; null until OBS has taken one. */
+  let askedBefore: number | null = null;
   let refreshed = false;
   let tries = 0;
 
   function setAway(next: boolean): void {
-    if (isAway === next) return;
+    const stalled = next && askedBefore !== null && deps.asked() === askedBefore;
+    if (isAway === next && isStalled === stalled) return;
+    if (stalled && !isStalled) log.warn("OBS has asked for no page since the refresh: its own browser has stopped", { page: deps.noun ?? "overlay" });
     isAway = next;
+    isStalled = stalled;
     deps.onChange?.();
   }
 
   async function refresh(): Promise<void> {
     tries++;
+    const before = deps.asked();
     try {
       const count = await deps.refresh();
       // None of ShowSteward's sources is in OBS: one added later loads by itself.
       if (count === 0) return;
       refreshed = true;
+      askedBefore = before;
       log.info(`no ${deps.noun ?? "overlay"} page had loaded, so OBS was asked to refresh ShowSteward's sources`, { sources: count });
     } catch (err) {
       log.warn("OBS did not refresh ShowSteward's sources", { error: err });
@@ -79,6 +94,7 @@ export function createPageWatch(deps: PageWatchDeps): PageWatch {
     const connected = deps.obs.state().status === "connected";
     if (!connected) {
       refreshed = false;
+      askedBefore = null;
       tries = 0;
     }
     if (!connected || !deps.serving() || deps.pageReady()) {
@@ -112,5 +128,6 @@ export function createPageWatch(deps: PageWatchDeps): PageWatch {
       cancel = null;
     },
     away: () => isAway,
+    stalled: () => isStalled,
   };
 }

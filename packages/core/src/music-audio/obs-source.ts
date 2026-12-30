@@ -68,6 +68,8 @@ export interface MusicObsSourceDeps {
   wantMonitoring: () => boolean;
   /** The music page in OBS is connected. */
   pageReady: () => boolean;
+  /** How many times OBS has asked the overlay server for anything (OverlayServer.obsAsked). */
+  obsAsked: () => number;
   onChange: () => void;
   clock: Clock;
   logger: Logger;
@@ -334,6 +336,7 @@ export function createMusicObsSource(deps: MusicObsSourceDeps): MusicObsSource {
     obs,
     serving: () => deps.pageUrl() !== null,
     pageReady: deps.pageReady,
+    asked: deps.obsAsked,
     refresh: refreshPage,
     onChange: deps.onChange,
     noun: "music",
@@ -411,9 +414,11 @@ export function createMusicObsSource(deps: MusicObsSourceDeps): MusicObsSource {
         ? source.message
         : source.status === "needs-repair"
           ? `${quote(source.name)} in OBS needs putting right. Press Repair.`
-          : inObs && pageWatch.away()
-            ? `${quote(source.name)} is in OBS, but OBS has not loaded it. Press Repair.`
-            : null;
+          : inObs && pageWatch.stalled()
+            ? `${quote(source.name)} is in OBS, but OBS has stopped loading web pages. Close OBS and open it again.`
+            : inObs && pageWatch.away()
+              ? `${quote(source.name)} is in OBS, but OBS has not loaded it. Press Repair.`
+              : null;
     return {
       known: true,
       inObs,

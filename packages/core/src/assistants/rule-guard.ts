@@ -583,6 +583,7 @@ export const RULE_METHODS: Readonly<Record<RuleMethod, "judged" | "asks" | "free
   "obs.launch": "refused",
   "obs.getInstall": "refused",
   "obs.turnOnServer": "refused",
+  "obs.restart": "refused",
   "obs.cancelServerSwitch": "refused",
   "obs.getServerSwitch": "refused",
   "obs.getSourceCheck": "refused",

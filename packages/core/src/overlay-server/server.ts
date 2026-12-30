@@ -141,6 +141,8 @@ export interface OverlayServer {
   pages(): OverlayPageInfo[];
   /** The Studio's preview of widgets' looks, which isn't one of them. The same goes for what it says. */
   previews(): OverlayPageInfo[];
+  /** How many times OBS has asked for anything here. One that stays the same after a refresh: OBS's own browser has stopped (page-watch.ts). */
+  obsAsked(): number;
   /** For diagnostics.registerHealth. Cheap and synchronous. */
   health(): HealthStatus;
 }
@@ -240,6 +242,10 @@ export function createOverlayServer(deps: OverlayServerDeps): OverlayServer {
   let starting = false;
   /** What a page in OBS that didn't say whose it is gave as its origin, until one of ours connects from there. */
   let refusedInObs: string | null = null;
+  let obsAsked = 0;
+  const countObs = (req: IncomingMessage): void => {
+    if (isObsPage(req.headers["user-agent"])) obsAsked++;
+  };
   /** Music pages without the key: since when, and when last. */
   let refusedMusic: { since: number; last: number } | null = null;
   const now = (): number => clock.now().getTime();
@@ -323,6 +329,8 @@ export function createOverlayServer(deps: OverlayServerDeps): OverlayServer {
             mixerLinks: () => [mixerLink("alerts"), mixerLink("music")],
           }),
         );
+        server.on("request", countObs);
+        server.on("upgrade", countObs);
         const wss = new WebSocketServer({ noServer: true, maxPayload: OVERLAY_MAX_INBOUND_BYTES, perMessageDeflate: false });
         const musicWss = new WebSocketServer({ noServer: true, maxPayload: MUSIC_PAGE_MAX_INBOUND_BYTES, perMessageDeflate: false });
         server.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => onUpgrade(wss, musicWss, req, socket, head));
@@ -415,6 +423,7 @@ export function createOverlayServer(deps: OverlayServerDeps): OverlayServer {
     publishPreviewChat: (lines, again) => hub.publishPreviewChat(lines, again),
     pages: () => hub.pages(),
     previews: () => hub.previews(),
+    obsAsked: () => obsAsked,
 
     health() {
       if (!running) return { state: "failed", reason: "The overlay server is not running, so OBS cannot load overlays" };

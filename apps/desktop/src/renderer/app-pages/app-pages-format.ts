@@ -329,6 +329,8 @@ export type HealthFix =
   | { kind: "obs-retry"; says: string }
   | { kind: "twitch-sign-in"; slot: "broadcaster" | "bot"; says: string }
   | { kind: "add-overlay"; scene: { name: string; uuid: string }; says: string }
+  /** OBS's own browser has stopped: obs.restart, once the streamer has said yes. */
+  | { kind: "obs-restart"; says: string }
   /** A donation service that can't be reached, or asks to be connected again: donations.retry. */
   | { kind: "donation-retry"; provider: DonationProviderId; says: string }
   /** What only its own page can put right (a sign-in, a new link, a campaign): that page in the Studio. */
@@ -371,6 +373,7 @@ const OBS_RETRY_FIXES: ReadonlySet<string> = new Set(["server-off", "not-reachab
  *   twitch  a sign-in that ended on Twitch's side: twitch.signIn for that account
  *   a check the Core marks "add-overlay" (overlay in OBS) while OBS is connected: obs.ensureSources
  *           for the scene on air, as the OBS panel's "Add the overlay to this scene"
+ *   a check the Core marks "restart-obs" (the same one), while OBS is connected: obs.restart, which asks first
  *   a donation service  donationFix, from `more.donations`; any other trouble opens its page
  *   Plex    plexFix, from `more.plex`
  *   remote controls     a listener that could not start: the Decks page
@@ -396,6 +399,7 @@ export function healthFix(
     return { kind: "open-studio", route: lookNews(more.looks ?? null, more.alertLooks ?? null)[0]?.route ?? THEMES_ROUTE, says: "See why" };
   if (check.fix === "add-overlay" && obs?.status === "connected" && obs.currentScene)
     return { kind: "add-overlay", scene: { name: obs.currentScene.name, uuid: obs.currentScene.uuid }, says: "Add the overlay to this scene" };
+  if (check.fix === "restart-obs" && obs?.status === "connected") return { kind: "obs-restart", says: "Restart OBS" };
   if (check.name === "OBS" && obs && obs.status !== "connected" && obs.problem && OBS_RETRY_FIXES.has(obs.problem.code))
     return { kind: "obs-retry", says: "Connect to OBS again" };
   if (check.name === "twitch" && auth) {

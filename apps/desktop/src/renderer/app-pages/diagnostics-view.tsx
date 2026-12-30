@@ -69,7 +69,7 @@ export function DiagnosticsView({ connection }: { connection: ConnectionState | 
   const looks = useTopic("widgetLooks.state");
   const alertLooks = useTopic("alertLooks.state");
   const plex = useMusicTopic("plex.state");
-  const { fixing, run: fix } = useHealthFixRunner();
+  const { fixing, run: fix, dialog: fixDialog } = useHealthFixRunner();
   const layouts = useLayouts(connection);
   const perLayout = layouts.state?.perLayout === true;
   const problems = layoutProblems(layouts.state);
@@ -343,6 +343,7 @@ export function DiagnosticsView({ connection }: { connection: ConnectionState | 
         </section>
       </PageColumns>
       {x20Problem && layouts.state && <LayoutProblemDialog problem={x20Problem} state={layouts.state} settle={layouts.settle} onClose={() => setX20(null)} />}
+      {fixDialog}
     </div>
   );
 }

@@ -164,6 +164,7 @@ async function setup() {
     monitoringIsOurs: settingsMonitoringMemory(settings, silentLogger),
     wantMonitoring: () => false,
     pageReady: () => true,
+    obsAsked: () => 0,
     onChange: () => undefined,
   });
   overlay.start();

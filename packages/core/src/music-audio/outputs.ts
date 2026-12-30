@@ -228,7 +228,7 @@ export function createMusicOutputs(deps: MusicOutputsDeps): MusicOutputs {
     const name = quote(state.name);
     if (!state.known) return refused(state.problem ?? "OBS is not connected. Open OBS, then try again.");
     if (!inObs || uuid === null) return refused(state.problem ?? `${name} is not in OBS yet. Press Repair to add it.`);
-    if (!deps.channel.connected("stream")) return refused(`${name} is in OBS, but OBS has not loaded it. Press Repair.`);
+    if (!deps.channel.connected("stream")) return refused(state.problem ?? `${name} is in OBS, but OBS has not loaded it. Press Repair.`);
     const onAir = await deps.source.onAir();
     if (onAir.status === "not-in-scene")
       return refused(`${name} is not in the scene on air (${quote(onAir.sceneName)}), so viewers don't hear it. Press Repair to add it.`);
