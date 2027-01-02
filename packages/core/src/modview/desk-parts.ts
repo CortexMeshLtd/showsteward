@@ -84,6 +84,13 @@ export function wheelChangeWords(before: Wheel | null, after: Wheel): string {
   return parts.length <= 2 ? parts.join(", ") : `${parts.slice(0, 2).join(", ")} and ${parts.length - 2} more`;
 }
 
+/** What is on a wheel, for the question of whose change to keep (D-51). The newest are at its end, so those are never left out. */
+export function wheelNowWords({ choices }: Wheel): string {
+  const labels = choices.map((c) => c.label);
+  if (labels.length <= 6) return labels.join(", ");
+  return `${labels.slice(0, 2).join(", ")}, ${labels.length - 5} more, ${labels.slice(-3).join(", ")}`;
+}
+
 // ---------------------------------------------------------------- games
 
 export function modGamesOf(settings: GamesSettings): ModGames {

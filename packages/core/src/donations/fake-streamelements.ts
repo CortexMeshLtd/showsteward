@@ -53,7 +53,8 @@ export interface FakeSeSubscribe {
 export interface FakeStreamElements {
   /** http://127.0.0.1:<port>: what SHOWSTEWARD_STREAMELEMENTS is set to. */
   readonly url: string;
-  addChannel(): FakeSeChannel;
+  /** `id`: what it is known by there; one of its own when left out. */
+  addChannel(id?: string): FakeSeChannel;
   /** The JWT stops working: later subscribes with it are refused. */
   revoke(jwt: string): void;
   /** Sends a tip on channel.tips to whoever subscribed for the channel. Gives back its `_id`. */
@@ -78,6 +79,8 @@ export interface FakeStreamElements {
   silent: boolean;
   /** Sends no pings: a line that has died without closing. */
   quiet: boolean;
+  /** The lines open now are cut on the way: nothing gets through on them, and neither end is told. */
+  goDead(): void;
   /** Refuses the moderation topic, as for a token without tips:moderation. */
   refuseModeration: boolean;
   /** Connections opened so far, those turned away included. */
@@ -105,6 +108,7 @@ interface Line {
   subs: Map<string, string>;
   alive: number;
   lastCommand: number;
+  dead: boolean;
 }
 
 /** `now` and `schedule`: a test's own clock, in place of the computer's. */
@@ -129,7 +133,7 @@ export async function createFakeStreamElements(options: { pingMs?: number; now?:
 
   const stamp = (): { id: string; ts: string } => ({ id: hex(26).toUpperCase(), ts: new Date(now()).toISOString().replace(/\.\d+Z$/, "Z") });
   const send = (line: Line, message: object): void => {
-    if (line.ws.readyState === line.ws.OPEN) line.ws.send(JSON.stringify(message));
+    if (!line.dead && line.ws.readyState === line.ws.OPEN) line.ws.send(JSON.stringify(message));
   };
 
   const fake: FakeStreamElements = {
@@ -149,8 +153,7 @@ export async function createFakeStreamElements(options: { pingMs?: number; now?:
     open: () => lines.size,
     subscribes: () => [...subscribed],
     received: () => [...texts],
-    addChannel() {
-      const id = hex(24);
+    addChannel(id = hex(24)) {
       const jwt = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({
         citadel: hex(24),
         channel: id,
@@ -199,6 +202,9 @@ export async function createFakeStreamElements(options: { pingMs?: number; now?:
     },
     forgetTokens() {
       tokens.clear();
+    },
+    goDead() {
+      for (const line of lines) line.dead = true;
     },
     dropAll() {
       for (const line of [...lines]) line.ws.terminate();
@@ -287,7 +293,7 @@ export async function createFakeStreamElements(options: { pingMs?: number; now?:
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const token = url.searchParams.get("reconnect_token");
     wss.handleUpgrade(request, socket, head, (ws) => {
-      const line: Line = { ws, subs: new Map(), alive: now(), lastCommand: 0 };
+      const line: Line = { ws, subs: new Map(), alive: now(), lastCommand: 0, dead: false };
       if (token !== null) {
         const subs = tokens.get(token);
         tokens.delete(token);
@@ -300,7 +306,8 @@ export async function createFakeStreamElements(options: { pingMs?: number; now?:
       ws.on("pong", () => (line.alive = now()));
       ws.on("message", (data, binary) => {
         line.alive = now();
-        if (!binary) onCommand(line, (Array.isArray(data) ? Buffer.concat(data) : Buffer.isBuffer(data) ? data : Buffer.from(data)).toString("utf8"));
+        if (!binary && !line.dead)
+          onCommand(line, (Array.isArray(data) ? Buffer.concat(data) : Buffer.isBuffer(data) ? data : Buffer.from(data)).toString("utf8"));
       });
       ws.on("close", () => lines.delete(line));
       send(line, { ...stamp(), type: "welcome", data: { message: "welcome", client_id: hex(26).toUpperCase() } });
@@ -311,6 +318,7 @@ export async function createFakeStreamElements(options: { pingMs?: number; now?:
   const pingLater = (): void => {
     stopPinging = schedule(() => {
       for (const line of [...lines]) {
+        if (line.dead) continue;
         if (now() - line.alive > SILENT_AFTER_MS) line.ws.terminate();
         else if (!fake.quiet) line.ws.ping();
       }

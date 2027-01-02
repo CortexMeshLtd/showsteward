@@ -73,6 +73,8 @@ export interface HotkeyNames {
 export interface HotkeysDeps {
   settings: Settings;
   run: (call: RemoteActionCall, from: "hotkey") => Promise<RemoteActionResult>;
+  /** A hotkey's action was refused, with the reason in plain words: the streamer has no other way to see it. */
+  refused?: (label: string, reason: string) => void;
   names: HotkeyNames;
   logger: Logger;
   /** Whether a process is still running (the window process that reported). */
@@ -271,16 +273,20 @@ export function createHotkeys(deps: HotkeysDeps): Hotkeys {
 
   async function press(keys: string): Promise<void> {
     const settings = current();
-    const calls: RemoteActionCall[] = [];
+    // A media button has no label: it may be meant for another player, so nothing is said when there is nothing for it to do.
+    const calls: { call: RemoteActionCall; label: string | null }[] = [];
     if (settings.mediaKeys) {
-      if (keys === MEDIA_KEYS.playPause) calls.push({ action: "music.play-pause", input: {} });
-      if (keys === MEDIA_KEYS.next) calls.push({ action: "music.next", input: {} });
-      if (keys === MEDIA_KEYS.previous) calls.push({ action: "music.previous", input: {} });
+      if (keys === MEDIA_KEYS.playPause) calls.push({ call: { action: "music.play-pause", input: {} }, label: null });
+      if (keys === MEDIA_KEYS.next) calls.push({ call: { action: "music.next", input: {} }, label: null });
+      if (keys === MEDIA_KEYS.previous) calls.push({ call: { action: "music.previous", input: {} }, label: null });
     }
-    for (const b of settings.bindings) if (b.keys === keys && !isWindowAction(b.action)) calls.push({ action: b.action, input: b.input });
-    for (const call of calls) {
+    for (const b of settings.bindings)
+      if (b.keys === keys && !isWindowAction(b.action)) calls.push({ call: { action: b.action, input: b.input }, label: describe(b).label });
+    for (const { call, label } of calls) {
       const result = await deps.run(call, "hotkey");
-      if (!result.ok) log.info("a hotkey's action did not run", { action: call.action, reason: result.reason.slice(0, 200) });
+      if (result.ok) continue;
+      log.info("a hotkey's action did not run", { action: call.action, reason: result.reason.slice(0, 200) });
+      if (label !== null) deps.refused?.(label, result.reason);
     }
   }
 

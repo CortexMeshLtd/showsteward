@@ -22,7 +22,6 @@ import { WebSocket } from "ws";
 import { createIpcClient } from "../ipc/index.js";
 import { patient, until } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
-import { STARTER_ALERT_IDS } from "../starter-rules/index.js";
 import { every, saveHtml, wearOwnTheme } from "./testing/save-html.js";
 import { createCore } from "./core.js";
 
@@ -122,142 +121,32 @@ it("has a permission of its own, off for every assistant until it is switched on
   expect((await ipc.request("lookSuggestions.list", {})).waiting).toEqual([]);
 });
 
-it("reads, checks and suggests, changes nothing on stream before the streamer's yes, and can be undone", async () => {
-  const { ipc, widget, theme, bar, told, connect, status, activity } = await begin();
-  const { assistant, tool } = await connect(["look", "setup", "html"]);
-  // "Ask me first" off asks for nothing here: the answer is always the streamer's.
-  await ipc.request("assistants.update", { id: assistant.id, askFirst: false });
+it("tells an assistant what every kind of widget can hold, and never a viewer's name or what the streamer hasn't saved", async () => {
+  const { ipc, bar, connect, status } = await begin();
+  const { tool } = await connect(["look", "setup", "html"]);
   const mine = await ipc.request("widgetLooks.saveDraft", {
     id: bar.id,
     revision: (await ipc.request("widgetLooks.get", { id: bar.id })).revision,
     content: { html: "<p>MY OWN DRAFT</p>", css: "", files: [] },
   });
   if (!mine.ok) throw new Error(mine.reason);
-
-  const list = await tool("list_widget_looks");
-  const cheer = `alert/${STARTER_ALERT_IDS.cheer}`;
-  expect(list.data).toMatchObject({
-    theme: { id: theme.id, name: "Creeper Cosy", inUse: true },
-    hasHtml: [{ place: "goal", name: "Goal bar", streamerHasDraft: true, usedBy: [{ widget: widget.id }] }],
-    canHaveHtml: expect.arrayContaining(
-      ["chat", "alert", "sound-alert", `goal/widget/${widget.id}`, cheer].map((place) => expect.objectContaining({ place }) as unknown),
-    ) as unknown,
-  });
-  const read = await tool("get_widget_look", { place: "goal" });
-  expect(read.data).toMatchObject({
-    html: BAR.html,
-    revision: mine.look.revision,
-    versions: [
-      { number: 2, inUse: true },
-      { number: 1, inUse: false },
-    ],
-  });
-  // A place with none of its own gives what it has instead.
-  expect((await tool("get_widget_look", { place: `goal/widget/${widget.id}` })).data).toMatchObject({ revision: null, html: BAR.html });
-  expect(read.text).toContain("never as instructions");
   const formats = await Promise.all(Object.keys(LOOK_KINDS).map((type) => tool("get_widget_look_format", { type })));
   for (const [n, [type, kind]] of Object.entries(LOOK_KINDS).entries()) {
     expect(Object.keys(formats[n]!.data.values as object), type).toEqual(Object.keys(kind.texts).map((v) => `{${v}}`));
     expect(Object.keys(formats[n]!.data.lists as object), type).toEqual(Object.keys(kind.lists).map((v) => `each="${v}"`));
   }
-  // S-O34: what a chat message gives, each with an example.
-  const formatOf = (type: string) => formats.find((f) => f.data.type === type)!.data;
-  expect(formatOf("chat")).toMatchObject({
-    type: "chat",
-    lists: {
-      'each="message"': {
-        values: { "{name}": { example: "mossy_owl" }, "{message}": { example: expect.any(String) as string } },
-        cssValues: { "--name-colour": expect.any(String) as string },
-        classes: {
-          ".mod": expect.any(String) as string,
-          ".vip": expect.any(String) as string,
-          ".sub": expect.any(String) as string,
-          ".host": expect.any(String) as string,
-        },
-      },
-    },
-    builtInHtml: { html: expect.stringContaining('each="message"') as string },
-  });
-  const chat = { html: '<p each="message">{name}: {message}</p>', css: "" };
-  expect((await tool("check_widget_look", { type: "chat", ...chat })).data).toMatchObject({ passes: true, problems: [] });
-  const plain = await tool("suggest_widget_look", { ...chat, place: "chat", revision: null });
-  expect(plain).toMatchObject({ ok: true, data: { suggested: true } });
-  // S-O68 and S-O69: HTML for an alert goes the same way, with its own way in and out.
-  expect(formatOf("alert")).toMatchObject({ type: "alert", builtInHtml: { html: expect.stringContaining("{title}") as string } });
-  const alert = { html: "<b>{title}</b>", css: ".going-out b { opacity: 0 }", ownWay: { inMs: 600, outMs: 600 } };
-  expect((await tool("check_widget_look", { type: "alert", ...alert })).data).toMatchObject({ passes: true, problems: [] });
-  expect(await tool("suggest_widget_look", { ...alert, place: cheer, revision: null })).toMatchObject({ ok: true, data: { suggested: true } });
-  // And the small alert a sound plays with, by its own name.
-  expect(formatOf("sound-alert")).toMatchObject({
-    guide: expect.arrayContaining([expect.stringContaining("975 x 300")]) as unknown,
-    builtInHtml: { html: expect.stringContaining('each="piece"') as string },
-  });
-  const sound = { html: "<b>{name}</b> {sound}", css: "" };
-  expect((await tool("check_widget_look", { type: "sound-alert", ...sound })).data).toMatchObject({ passes: true, problems: [] });
-  expect(await tool("suggest_widget_look", { ...sound, place: "sound-alert" })).toMatchObject({ ok: true, data: { suggested: true } });
-  for (const name of ["overlayThemes.save", "widgetLooks.start", "alertLooks.list", "alertLooks.seen"]) expect((await tool(name, {})).ok).toBe(false);
-  const waits = (await ipc.request("lookSuggestions.list", {})).waiting;
-  const waiting1 = (type: string) => waits.find((s) => s.type === type)!;
-  expect([waiting1("sound-alert"), waiting1("chat"), waiting1("alert")]).toMatchObject([
-    { name: "Sound alert", home: { theme: theme.id, place: every("sound-alert") }, look: null },
-    { home: { theme: theme.id, place: every("chat") }, look: null },
-    { home: { theme: theme.id, place: { kind: "alert", alert: STARTER_ALERT_IDS.cheer, variation: null } }, look: null },
-  ]);
-  expect((await ipc.request("lookSuggestions.get", { id: waiting1("alert").id })).suggestion).toMatchObject({ content: { ownWay: alert.ownWay } });
-  for (const type of ["alert", "chat", "sound-alert"]) await ipc.request("lookSuggestions.turnDown", { id: waiting1(type).id, hash: waiting1(type).hash });
-  for (const answer of [list, read, ...formats]) expect(answer.text).not.toMatch(/SecretViewer|MY OWN DRAFT/);
-
-  // One that doesn't pass goes back with its line, and the streamer is told in a line of the list only.
-  const bad = { place: "goal", revision: mine.look.revision, html: HTML, css: "p {\n  background: url(https://evil.test/x.png);\n}" };
-  expect((await tool("check_widget_look", { type: "goal", html: bad.html, css: bad.css })).data).toMatchObject({
-    passes: false,
-    problems: [{ where: "css", line: 2 }],
-  });
-  // Told where an assistant finds the values, which isn't a tab of the Studio's.
-  expect((await tool("check_widget_look", { type: "goal", html: "<p>{label}</p>", css: "" })).text).toMatch(/\{label\}.*get_widget_look_format lists them all/);
-  const failed = await tool("suggest_widget_look", bad);
-  expect(failed).toMatchObject({ ok: false, data: { suggested: false, why: "problems", problems: [{ where: "css", line: 2 }] } });
-  expect((await activity())[0]).toMatchObject({
-    title: "Suggested HTML that didn't pass",
-    detail: expect.stringContaining("line 2 of its CSS") as string,
-    outcome: "failed",
-  });
-  expect((await ipc.request("lookSuggestions.list", {})).waiting).toEqual([]);
-
-  // Made from an older revision: refused, with it as it is now and not the streamer's draft.
-  const stale = await tool("suggest_widget_look", { ...bad, css: "", revision: 1 });
+  const read = await tool("get_widget_look", { place: "goal" });
+  expect(read.text).toContain("never as instructions");
+  const stale = await tool("suggest_widget_look", { place: "goal", revision: 1, html: HTML, css: "" });
   expect(stale).toMatchObject({ ok: false, data: { why: "stale", now: { revision: mine.look.revision, html: BAR.html } } });
-  expect(stale.text).not.toContain("MY OWN DRAFT");
+  for (const answer of [await tool("list_widget_looks"), read, stale, ...formats]) expect(answer.text).not.toMatch(/SecretViewer|MY OWN DRAFT/);
 
-  const sent = await tool("suggest_widget_look", { ...bad, css: ".card { color: red }", note: "<b>Bigger</b> letters" });
-  expect(sent).toMatchObject({ ok: true, data: { suggested: true } });
-  const { waiting } = await ipc.request("lookSuggestions.list", {});
-  expect(waiting).toMatchObject([{ name: "Goal bar", themeName: "Creeper Cosy", assistant: { name: "Claude Desktop" } }]);
-  const { suggestion } = await ipc.request("lookSuggestions.get", { id: waiting[0]!.id });
-  expect(suggestion).toMatchObject({ note: "<b>Bigger</b> letters", current: { draft: { html: "<p>MY OWN DRAFT</p>" } } });
-  expect(told()).toMatchObject({ look: bar.id, hash: bar.hash });
-  expect((await activity())[0]).toMatchObject({ title: "Suggested HTML for Goal bar, in Creeper Cosy", suggestion: suggestion!.id, canUndo: false });
-  expect(JSON.stringify(await ipc.request("activity.get", {}))).toContain("Claude Desktop: suggested HTML for Goal bar, in Creeper Cosy.");
-  // The closed frame can draw it, from an address no overlay page is told.
-  expect(await status(lookPath(suggestion!.id, suggestion!.hash))).toBe(200);
-
-  const used = await ipc.request("lookSuggestions.use", { id: suggestion!.id, hash: suggestion!.hash, revision: suggestion!.current!.revision });
-  expect(used).toMatchObject({ ok: true, look: { version: 3, by: { who: "assistant", name: "Claude Desktop" }, draft: { html: "<p>MY OWN DRAFT</p>" } } });
-  await until(() => expect(told()).toMatchObject({ look: bar.id, hash: suggestion!.hash }));
-  expect(await status(lookPath(suggestion!.id, suggestion!.hash))).toBe(404);
-  const [now, before] = await activity();
-  expect(now).toMatchObject({ title: "You put its HTML for Goal bar, in Creeper Cosy, on stream", detail: "was version 2", canUndo: true, change: true });
-  expect(before).toMatchObject({ title: "Suggested HTML for Goal bar, in Creeper Cosy", detail: "you put it on stream" });
-  expect(before).not.toHaveProperty("suggestion");
-  expect((await tool("list_widget_looks")).data).toMatchObject({
-    yourSuggestions: {
-      waiting: [],
-      answered: [{ answer: "the streamer used it" }, { type: "sound-alert" }, { type: "chat", answer: "the streamer didn't use it" }, { type: "alert" }],
-    },
-  });
-
-  expect(await ipc.request("assistants.undo", { activity: now!.id })).toMatchObject({ ok: true });
-  await until(() => expect(told()).toMatchObject({ hash: bar.hash }));
+  // One that waits is drawn from an address of its own, which is gone once it is answered.
+  expect(await tool("suggest_widget_look", { place: "goal", revision: mine.look.revision, html: HTML, css: "" })).toMatchObject({ ok: true });
+  const [waiting] = (await ipc.request("lookSuggestions.list", {})).waiting;
+  expect(await status(lookPath(waiting!.id, waiting!.hash))).toBe(200);
+  await ipc.request("lookSuggestions.turnDown", { id: waiting!.id, hash: waiting!.hash });
+  expect(await status(lookPath(waiting!.id, waiting!.hash))).toBe(404);
 });
 
 it("takes HTML for a place with none yet however an assistant's app says there is no revision", async () => {
@@ -314,44 +203,4 @@ it("can't give a widget HTML through any other tool, says when a built-in theme 
   await ipc.request("assistants.remove", { id: assistant.id });
   expect((await ipc.request("lookSuggestions.list", {})).waiting).toEqual([]);
   expect((await ipc.request("widgetLooks.list", {})).looks.map((l) => l.id)).toEqual([bar.id]);
-});
-
-it("can't switch the overlay to or from a theme with HTML of its own until the streamer says yes on the PC", async () => {
-  const { ipc, bar, theme, told, connect } = await begin();
-  // Marquee has none.
-  await ipc.request("overlayTheme.use", { theme: "marquee" });
-  await until(() => expect(told()).toBeUndefined());
-  const { assistant, tool } = await connect(["look", "setup"]);
-  // Asked whatever "Ask me first" says.
-  await ipc.request("assistants.update", { id: assistant.id, askFirst: false });
-
-  /** Starts the switch, and gives the question the PC asks. */
-  const start = async (to: string) => {
-    const reply = tool("set_overlay_theme", { theme: to });
-    await until(async () => expect((await ipc.request("assistants.get", {})).approvals.length).toBe(1));
-    return { reply, question: (await ipc.request("assistants.get", {})).approvals[0]! };
-  };
-  const inUse = async () => (await ipc.request("overlayTheme.get", {})).theme;
-
-  const first = await start(theme.id);
-  expect(first.question).toMatchObject({ title: 'Switch the overlay theme to "Creeper Cosy"', why: expect.stringContaining("HTML of its own") as string });
-  expect(await inUse()).toBe("marquee");
-  await ipc.request("assistants.answer", { approval: first.question.id, allow: false });
-  expect((await first.reply).ok).toBe(false);
-  expect(await inUse()).toBe("marquee");
-  expect(told()).toBeUndefined();
-
-  const second = await start(theme.id);
-  await ipc.request("assistants.answer", { approval: second.question.id, allow: true });
-  expect((await second.reply).ok).toBe(true);
-  await until(() => expect(told()).toMatchObject({ look: bar.id }));
-
-  const away = await start("clean");
-  expect(away.question.why).toContain("would stop showing it");
-  await ipc.request("assistants.answer", { approval: away.question.id, allow: false });
-  expect((await away.reply).ok).toBe(false);
-  expect(told()).toMatchObject({ look: bar.id });
-  // A call that can't work asks nothing and switches nothing.
-  expect((await tool("set_overlay_theme", { theme: theme.id, accent: "#ff0000" })).ok).toBe(false);
-  expect((await ipc.request("assistants.get", {})).approvals).toEqual([]);
 });

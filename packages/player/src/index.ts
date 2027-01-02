@@ -34,10 +34,11 @@ export { latestFollower, latestDonation, type LatestProps } from "./widgets/late
 // Decision 72: what a look is told, for the Studio's Values tab and the words beside a preview.
 export { lookNow, type LookNow } from "./looks/values.js";
 // Decision 91: a theme's own HTML, drawn on the page.
+export { FITTED } from "./look-frame/fit-box.js";
 export { drawOnPage, drawStill, type Draw, type Drawing } from "./looks/drawings.js";
 export { chatSampleNow, drawSample, type Sample, type SampleLine, type SampleNow } from "./looks/sample.js";
 export { animationTime, cardSampleNow, playOn, type CardBox } from "./animation/card-sample.js";
-export { cardTimes } from "./animation/card-look.js";
+export { cardOf, cardSays, cardTimes } from "./animation/card-look.js";
 export { cardPicture } from "./animation/html-page.js";
 export { nowPlaying } from "./widgets/now-playing.js";
 export { nextStream, parseNextStreamProps, type NextStreamProps } from "./widgets/next-stream.js";

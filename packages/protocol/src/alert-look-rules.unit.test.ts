@@ -10,7 +10,8 @@ describe("what an alert gives its look", () => {
     for (const { key, label, variables } of ALERT_TYPES) {
       const kind = ALERT_LOOK_KINDS[key];
       expect(kind.label, key).toBe(label);
-      const given: readonly string[] = variables;
+      // The address of a wishlist gift's picture is for a look's HTML alone: nobody writes it in an alert's words.
+      const given: readonly string[] = key === "wishlist-gift" ? [...variables, "picture"] : variables;
       expect(
         kind.values.filter((v) => !given.includes(v)),
         `${key} has no such variable`,

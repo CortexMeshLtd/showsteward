@@ -61,7 +61,7 @@ import type { CommandWordKind, CommandWords } from "../commands/index.js";
 import { wordTakenMessage } from "../commands/index.js";
 import { payloadOf, personOf, type DeliveryMeta, type EventBus, type EventPerson } from "../engine/index.js";
 import type { Clock, Logger } from "../ports/index.js";
-import type { Settings } from "../settings/index.js";
+import { unsavedWords, type Settings } from "../settings/index.js";
 import { giveawayHistoryArea, giveawayNowArea, giveawaysArea, type GiveawaysData, type KeptEntry, type KeptNow, type KeptRun } from "./area.js";
 import { giveawaysCsv } from "./csv.js";
 import { CRYPTO_DRAW, shuffled, type FairDraw } from "./draw.js";
@@ -129,8 +129,8 @@ export interface GiveawayRewardsPort {
   /** Changes it. Throws in plain words; `gone` when Twitch no longer has it. */
   change(id: string, fields: { title?: string; cost?: number; paused?: boolean }): Promise<void>;
   remove(id: string): Promise<void>;
-  /** Marks waiting redemptions done ("fulfilled") or refunds them ("canceled"); how many Twitch changed. Up to 50 at once. */
-  resolve(rewardId: string, redemptionIds: readonly string[], status: "fulfilled" | "canceled"): Promise<{ done: number }>;
+  /** Marks waiting redemptions done ("fulfilled") or refunds them ("canceled"); how many Twitch changed, and which it left. Up to 50 at once. */
+  resolve(rewardId: string, redemptionIds: readonly string[], status: "fulfilled" | "canceled"): Promise<{ done: number; left: readonly string[] }>;
   /** The redemptions of this reward still waiting in Twitch's queue; null when Twitch couldn't say. */
   waiting(rewardId: string): Promise<{ redemptionId: string; user: GiveawayPerson }[] | null>;
 }
@@ -197,8 +197,8 @@ export interface GiveawaysDeps {
   wheelOnAir(): boolean;
   /**
    * Spins the names on the Wheel in its turn, one equal slice each, landing on `landed` (the Core's pick). The wheel's
-   * own wheels and choices are untouched. `done` settles once it has landed (true) or didn't spin (false); `cancel`
-   * takes it out of the queue, or off the stream.
+   * own wheels and choices are untouched. `done` settles once it has landed (true), didn't spin (false) or was ended by
+   * ShowSteward closing; `cancel` takes it out of the queue, or off the stream.
    */
   spinNames?(spin: {
     names: readonly string[];
@@ -206,7 +206,7 @@ export interface GiveawaysDeps {
     title: string;
     test: boolean;
     rehearsal?: boolean;
-  }): { ok: true; done: Promise<boolean>; cancel: () => void } | { ok: false; reason: string };
+  }): { ok: true; done: Promise<boolean | "closing">; cancel: () => void } | { ok: false; reason: string };
   /** How many layouts have a Giveaway card (S-63 "In 2 of your layouts"). */
   cardLayouts(): number;
   /** The longest "How long the winner stays" of the Giveaway cards in use (seconds), or null when none says. */
@@ -244,6 +244,8 @@ interface Live {
   leftOut: Set<string>;
   stillInChat: number | null;
   drawingUntil: number | null;
+  /** A draw was asked for and Twitch is being asked about it: from the press until "drawing" shows. Nothing else changes the winners meanwhile. */
+  picking: boolean;
   drawing: { places: number[]; shuffle: string[]; winner: string; startedAt: number; onWheel: boolean } | null;
   wheelNo: string | null;
   by: string;
@@ -311,6 +313,9 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
     return null;
   }
 
+  /** What a currency is called, for the words; "Coins" when it can't be found any more. */
+  const currencyName = (id: string): string => deps.points?.currency(id)?.name.slice(0, 30) ?? "Coins";
+
   function nowView(l: Live): GiveawayNow {
     const setup = l.setup;
     const shownWinners = l.winners.filter((w) => !l.hidden.has(w.place) || w.state === "redrawn");
@@ -324,10 +329,7 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
       openedAt: l.openedAt,
       endsAt: l.phase === "open" ? l.endsAt : null,
       ways: l.kind === "pick" ? { command: null, reward: null, word: null } : ways(setup),
-      price:
-        setup.price && l.kind === "entries"
-          ? { amount: setup.price.amount, currency: deps.points?.currency(setup.price.currency)?.name.slice(0, 30) ?? "Coins" }
-          : null,
+      price: setup.price && l.kind === "entries" ? { amount: setup.price.amount, currency: currencyName(setup.price.currency) } : null,
       whoWords:
         l.kind === "pick" && setup.who.who === "anyone" && !setup.who.accountDays && !setup.who.watchMinutes
           ? "Everyone in chat"
@@ -462,6 +464,7 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
       claimSeconds: l.setup.winners.claimSeconds,
       winners: l.winners,
       leftOut: [...l.leftOut],
+      setup: l.setup,
       by: l.by,
       endedEarly: l.endedEarly,
       rewardId: l.rewardId,
@@ -494,7 +497,8 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
   }
 
   function historyRow(l: Live, outcome: GiveawayHistoryRow["outcome"]): GiveawayHistoryRow {
-    const accepted = l.winners.filter((w) => w.state === "accepted");
+    // By place: one drawn again for the second place stays the second.
+    const accepted = l.winners.filter((w) => w.state === "accepted").sort((a, b) => a.place - b.place);
     return {
       run: l.run,
       giveaway: l.giveaway,
@@ -506,9 +510,16 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
       redrawn: l.winners
         .filter((w) => w.state === "redrawn")
         .slice(0, GIVEAWAY_LIMITS.winners.max * 10)
-        .map((w) => w.user),
+        .map((w) => ({ ...w.user, ...(w.why ? { why: w.why } : {}) })),
       outcome,
-      givenBack: l.cancelled ? { coins: l.cancelled.people, rewards: l.cancelled.rewards, refused: l.cancelled.refused.length } : null,
+      givenBack: l.cancelled
+        ? {
+            coins: l.cancelled.people,
+            ...(l.cancelled.people > 0 && l.setup.price ? { currency: currencyName(l.setup.price.currency) } : {}),
+            rewards: l.cancelled.rewards,
+            refused: l.cancelled.refused.length,
+          }
+        : null,
       by: l.by.slice(0, 80),
       entrantsKept: true,
       pretend: l.pretend !== null,
@@ -622,6 +633,13 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
     }
   }
 
+  /** The giveaway as it was run, with the reward it has on Twitch: one made at Run, or since, is never made a second time. */
+  function withReward(l: Live): GiveawaySetup {
+    const { reward } = l.setup.enter;
+    const id = l.rewardId ?? savedById(l.giveaway)?.enter.reward.id ?? reward.id;
+    return { ...l.setup, enter: { ...l.setup.enter, reward: { ...reward, id } } };
+  }
+
   /** Resolves redemptions in Twitch's batches of 50. The ones Twitch refused or couldn't be asked about, by entry. */
   async function resolveAll(entries: readonly KeptEntry[], status: "fulfilled" | "canceled"): Promise<KeptEntry[]> {
     const rewards = deps.rewards;
@@ -633,21 +651,16 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
     for (const [rewardId, list] of byReward) {
       for (let i = 0; i < list.length; i += 50) {
         const batch = list.slice(i, i + 50);
-        let done: number;
         try {
-          done = (
-            await rewards.resolve(
-              rewardId,
-              batch.map((e) => e.redemption!.redemptionId),
-              status,
-            )
-          ).done;
+          const ids = batch.map((e) => e.redemption!.redemptionId);
+          const { left } = await rewards.resolve(rewardId, ids, status);
+          // D-57 "A refund Twitch refused" names these.
+          refusedOnes.push(...batch.filter((e) => left.includes(e.redemption!.redemptionId)));
+          continue;
         } catch (err) {
           log.warn("redemptions could not be resolved on Twitch", { status, error: String(err) });
-          done = -1;
         }
-        if (done === batch.length) continue;
-        // Some were refused: ask one by one, to name them (D-57 "A refund Twitch refused").
+        // One of them may be why it said no: ask one by one.
         for (const e of batch) {
           try {
             const one = await rewards.resolve(rewardId, [e.redemption!.redemptionId], status);
@@ -676,13 +689,14 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
 
   // ---------------------------------------------------------------- saved giveaways
 
-  async function writeSaved(change: (saved: GiveawaySetup[]) => GiveawaySetup[], settings?: GiveawaySettings): Promise<boolean> {
+  /** Null once it is saved, or in use and not saved yet with what to say of that; undefined when it isn't in use either. */
+  async function writeSaved(change: (saved: GiveawaySetup[]) => GiveawaySetup[], settings?: GiveawaySettings): Promise<string | null | undefined> {
     try {
       await deps.settings.update(giveawaysArea, (d) => ({ saved: change(d.saved), settings: settings ?? d.settings }));
-      return true;
+      return null;
     } catch (err) {
       log.warn("the giveaways could not be saved", { error: err instanceof Error ? err.message : String(err) });
-      return false;
+      return unsavedWords(err) ?? undefined;
     }
   }
 
@@ -743,12 +757,13 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
     };
     const problem = wordProblem(next);
     if (problem) return refused(problem);
-    const written = await writeSaved((saved) => (before ? saved.map((g) => (g.id === next.id ? next : g)) : [...saved, next]));
-    if (!written) return refused("ShowSteward could not save it on this computer. Try again.");
+    const unsaved = await writeSaved((saved) => (before ? saved.map((g) => (g.id === next.id ? next : g)) : [...saved, next]));
+    if (unsaved === undefined) return refused("ShowSteward could not save it on this computer. Try again.");
     const rewardWords = await syncReward(before, next);
     log.info(before ? "a giveaway was changed" : "a giveaway was made", { by: by.kind });
     tell();
-    return ok(rewardWords ?? "Saved.", next.id);
+    if (unsaved && before) return refused(unsaved);
+    return ok(unsaved ?? rewardWords ?? "Saved.", next.id);
   }
 
   async function remove(id: string): Promise<GiveawaysResult> {
@@ -764,10 +779,10 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
         log.warn("a giveaway's reward was not deleted from Twitch", { error: String(err) });
       }
     }
-    const written = await writeSaved((saved) => saved.filter((x) => x.id !== id));
-    if (!written) return refused("ShowSteward could not save it on this computer. Try again.");
+    const unsaved = await writeSaved((saved) => saved.filter((x) => x.id !== id));
+    if (unsaved === undefined) return refused("ShowSteward could not save it on this computer. Try again.");
     tell();
-    return ok(left ? `${g.name} deleted. Its reward couldn't be deleted from Twitch: delete it in Channel rewards.` : `${g.name} deleted.`, null);
+    return ok(unsaved ?? (left ? `${g.name} deleted. Its reward couldn't be deleted from Twitch: delete it in Channel rewards.` : `${g.name} deleted.`), null);
   }
 
   async function duplicate(id: string): Promise<GiveawaysResult> {
@@ -783,17 +798,17 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
       lastRun: null,
       version: 0,
     };
-    const written = await writeSaved((saved) => [...saved, copy]);
-    if (!written) return refused("ShowSteward could not save it on this computer. Try again.");
+    const unsaved = await writeSaved((saved) => [...saved, copy]);
+    if (unsaved === undefined) return refused("ShowSteward could not save it on this computer. Try again.");
     tell();
-    return ok(`${copy.name} added.`, copy.id);
+    return ok(unsaved ?? `${copy.name} added.`, copy.id);
   }
 
   async function saveSettings(settings: GiveawaySettings): Promise<GiveawaysResult> {
-    const written = await writeSaved((saved) => saved, settings);
-    if (!written) return refused("ShowSteward could not save it on this computer. Try again.");
+    const unsaved = await writeSaved((saved) => saved, settings);
+    if (unsaved === undefined) return refused("ShowSteward could not save it on this computer. Try again.");
     tell();
-    return ok("Saved.");
+    return unsaved ? refused(unsaved) : ok("Saved.");
   }
 
   // ---------------------------------------------------------------- running one
@@ -818,6 +833,7 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
       leftOut: new Set(),
       stillInChat: null,
       drawingUntil: null,
+      picking: false,
       drawing: null,
       wheelNo: null,
       by: giveawayActorWords(by, by.kind === "mod" && by.via === "chat" ? "open" : undefined),
@@ -886,7 +902,7 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
       return "Twitch gives channel points to Affiliates and Partners only. Switch the reward off for this giveaway.";
     if (g.enter.reward.on && !deps.rewards) return "The channel point reward needs Twitch connected.";
     if (g.price) {
-      if (!deps.points?.on()) return "Entering costs Coins, but viewer points are off. Switch them on, or make it free.";
+      if (!deps.points?.on()) return `Entering costs ${currencyName(g.price.currency)}, but viewer points are off. Switch them on, or make it free.`;
       if (!deps.points.currency(g.price.currency)) return "The currency its price is in has been deleted. Choose another.";
     }
     return null;
@@ -1290,7 +1306,7 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
       l.pinned = null;
       void deps.unpin?.(pinned)?.catch((err: unknown) => log.warn("the giveaway's pin was not taken off", { error: String(err) }));
     }
-    if (!l.pretend && l.rewardId) void rewardPaused({ ...l.setup, enter: { ...l.setup.enter, reward: { ...l.setup.enter.reward, id: l.rewardId } } }, true);
+    if (!l.pretend && l.rewardId) void rewardPaused(withReward(l), true);
     publish(l, GIVEAWAY_EVENTS.closed, { giveaway: ref(l), count: l.entries.size, ...(by && modOf(by) ? { mod: modOf(by) } : {}) });
     note(
       l,
@@ -1318,13 +1334,14 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
     if (!l) return refused("No giveaway is running.");
     if (l.phase === "open") return ok(`${l.name} is open already.`, l.giveaway);
     if (l.kind === "pick") return refused("Picking someone in chat has no entries to open.");
+    if (beingDrawn(l)) return refused(BEING_DRAWN);
     if (l.phase !== "closed" || l.winners.length > 0) return refused("A winner has been drawn, so entries can't open again.");
     if (deps.raffleRunning()) return refused("A Coins raffle is running. Open it again once the raffle has ended.");
     l.phase = "open";
     l.restored = false;
     l.endsAt = l.setup.timer.closeMinutes ? now() + l.setup.timer.closeMinutes * minuteMs() : null;
     armOpen(l);
-    if (!l.pretend && l.setup.enter.reward.on) l.rewardId = (await rewardPaused(l.setup, false)) ?? l.rewardId;
+    if (!l.pretend && l.setup.enter.reward.on) l.rewardId = (await rewardPaused(withReward(l), false)) ?? l.rewardId;
     note(l, ["Entries open again for ", [l.prize], ` · by ${byWords(by)}`], by);
     changed();
     await keep();
@@ -1361,11 +1378,13 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
     let coins = 0;
     let people = 0;
     let later = 0;
+    let currency = "Coins";
     const entries = [...l.entries.values()];
     if (!l.pretend) {
       const owed: { user: GiveawayPerson; currency: string; amount: number; channel: string }[] = [];
       for (const e of entries) {
         if (!e.paid || !deps.points?.currency(e.paid.currency)) continue;
+        currency = currencyName(e.paid.currency);
         const channel = paidElsewhere(e.paid);
         if (channel !== null) {
           owed.push({ user: e.user, currency: e.paid.currency, amount: e.paid.amount, channel });
@@ -1392,7 +1411,7 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
     sayLine(l, "cancelled");
     if (l.pinned) void deps.unpin?.(l.pinned)?.catch(() => undefined);
     l.pinned = null;
-    if (!l.pretend && l.rewardId) void rewardPaused({ ...l.setup, enter: { ...l.setup.enter, reward: { ...l.setup.enter.reward, id: l.rewardId } } }, true);
+    if (!l.pretend && l.rewardId) void rewardPaused(withReward(l), true);
     l.shown = null;
     l.timers.card();
     publish(l, GIVEAWAY_EVENTS.cancelled, {
@@ -1401,7 +1420,7 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
       ...(modOf(by) ? { mod: modOf(by) } : {}),
     });
     const back = [
-      ...(coins > 0 ? [`${n(coins)} Coins to ${n(people)} ${people === 1 ? "person" : "people"}`] : []),
+      ...(coins > 0 ? [`${n(coins)} ${currency} to ${n(people)} ${people === 1 ? "person" : "people"}`] : []),
       ...(l.cancelled.rewards > 0 ? [`${n(l.cancelled.rewards)} redemption${l.cancelled.rewards === 1 ? "" : "s"} refunded`] : []),
     ];
     note(
@@ -1410,7 +1429,7 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
         "Giveaway cancelled: ",
         [l.prize],
         back.length > 0 ? ` · ${listWords(back)}` : "",
-        later > 0 ? ` · ${n(later)} Coins paid on another channel go back once it's signed in again` : "",
+        later > 0 ? ` · ${n(later)} ${currency} paid on another channel go back once it's signed in again` : "",
         refusedOnes.length > 0 ? ` · Twitch refused to refund ${listWords(l.cancelled.refused)}` : "",
         ` · by ${byWords(by)}`,
       ],
@@ -1420,7 +1439,7 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
     await saveHistory(l, "cancelled");
     changed();
     await keep();
-    const wait = later > 0 ? ` ${n(later)} Coins were paid on another channel, and go back once it's signed in again.` : "";
+    const wait = later > 0 ? ` ${n(later)} ${currency} were paid on another channel, and go back once it's signed in again.` : "";
     return ok(
       refusedOnes.length > 0
         ? `${l.name} is cancelled. ${n(refusedOnes.length)} redemption${refusedOnes.length === 1 ? "" : "s"} couldn't be refunded: ${listWords(l.cancelled.refused)}.${wait}`
@@ -1432,6 +1451,20 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
   }
 
   // ---------------------------------------------------------------- drawing
+
+  const BEING_DRAWN = "A winner is being drawn now.";
+  /** From the press until the winner shows: a second draw, an Accept, an End or an Open again waits for it. A cancel doesn't. */
+  const beingDrawn = (l: Live): boolean => l.picking || l.phase === "drawing";
+
+  /** One draw at a time: `work` waits on Twitch and on the disk, and a second press meanwhile would draw beside it. */
+  async function whilePicking(l: Live, work: () => Promise<GiveawaysResult>): Promise<GiveawaysResult> {
+    l.picking = true;
+    try {
+      return await work();
+    } finally {
+      l.picking = false;
+    }
+  }
 
   /** Who can still be drawn: everyone in, less those drawn already (won, or passed over by Draw again). */
   function poolOf(l: Live): GiveawayPerson[] {
@@ -1469,7 +1502,7 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
     const left = [...pool];
     const checks = l.kind === "pick";
     for (let tries = 0; left.length > 0 && tries < 200; tries++) {
-      const at = draw.index(left.length);
+      const at = draw.index(left.length, left);
       const person = left[at]!;
       if (!checks) return person;
       const judged = neverEnters(person)
@@ -1482,16 +1515,20 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
     return null;
   }
 
+  /** `again`: the winner drawn again for. Nothing about them changes until somebody is drawn in their place. */
   async function drawWinners(
     l: Live,
     places: number[],
     by: GiveawayActor,
     look: "card" | "wheel" | null,
-    againFor: GiveawayPerson | null,
+    again: GiveawayWinner | null,
   ): Promise<GiveawaysResult> {
     const run = l.run;
+    // Cancelled while Twitch was asked (lesson 18): it is still the one on screen, and done.
+    const over = (): boolean => live?.run !== run || live.phase === "done";
+    const ENDED = "The giveaway ended while the winner was being drawn.";
     const chat = l.setup.winners.inChat || l.kind === "pick" ? await inChatNow(l) : null;
-    if (live?.run !== run) return refused("The giveaway ended while the winner was being drawn.");
+    if (over()) return refused(ENDED);
     let pool = poolOf(l);
     if (chat) {
       l.stillInChat = (l.kind === "pick" ? l.chatters : [...l.entries.values()].map((e) => e.user)).filter((p) => chat.has(p.id)).length;
@@ -1508,10 +1545,11 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
       if (!person) break;
       picked.push(person);
     }
-    if (live?.run !== run) return refused("The giveaway ended while the winner was being drawn.");
+    if (over()) return refused(ENDED);
     if (picked.length === 0) return refused("Nobody left to draw.");
     const facts = await Promise.all(picked.map((p) => factsOf(l, p, chat ? chat.has(p.id) : null)));
-    if (live?.run !== run) return refused("The giveaway ended while the winner was being drawn.");
+    if (over()) return refused(ENDED);
+    if (again) passOver(l, again, by);
     const at = now();
     const wantWheel = (look ?? l.setup.drawLook) === "wheel";
     l.wheelNo = wantWheel ? wheelNoFor(l) : null;
@@ -1543,9 +1581,10 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
     l.drawingUntil = at + GIVEAWAY_DRAW_MS;
     // A pretend giveaway has no redemptions; a real one's are kept until it ends.
     await keep();
+    if (over()) return refused(ENDED);
     const reveal = (): void => {
       if (live?.run !== run || live.phase !== "drawing") return;
-      revealDrawn(live, added, inDraw, by, againFor);
+      revealDrawn(live, added, inDraw, by, again?.user ?? null);
     };
     if (onWheel && deps.spinNames) {
       const names = shuffled(draw, pool).map((p) => p.name.slice(0, 64));
@@ -1559,9 +1598,10 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
       });
       if (spun.ok) {
         l.drawingUntil = null;
-        // Cancelled, or ShowSteward closing: the wheel stops with the giveaway, and never names a winner of nothing.
+        // Cancelled: the wheel stops with the giveaway, and never names a winner of nothing.
         l.timers.draw = spun.cancel;
-        void spun.done.then(reveal, reveal);
+        // The wheels close before this does. The pick is kept, so it is said once: at the next start, when rules and chat hear it.
+        void spun.done.then((how) => (how === "closing" ? undefined : reveal()), reveal);
       } else {
         l.wheelNo = spun.reason.slice(0, 200);
         l.drawing.onWheel = false;
@@ -1571,6 +1611,16 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
     changed();
     // The answer never names the winner: screens get them when viewers do.
     return ok(l.drawing.onWheel ? `The names are on the wheel: ${n(inDraw)} in the draw.` : `Drawing from ${n(inDraw)} in the draw.`, l.giveaway);
+  }
+
+  /** Draw again found somebody: the one before is passed over, and why is kept for History. */
+  function passOver(l: Live, w: GiveawayWinner, by: GiveawayActor): void {
+    w.why = w.state === "timedOut" ? "noAnswer" : "passedOver";
+    w.state = "redrawn";
+    l.timers.claims.get(w.place)?.();
+    l.timers.claims.delete(w.place);
+    const why = w.why === "noAnswer" ? "didn't answer" : "was passed over";
+    note(l, ["Drew again: ", [w.user.name], ` ${why} · by ${byWords(by, "draw")}`], by, { person: personNote(w.user) });
   }
 
   /** The drawing is over: the winner shows on the panel, the card and in chat at once. */
@@ -1635,35 +1685,29 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
   async function drawNow(look: "card" | "wheel" | null, by: GiveawayActor = YOU): Promise<GiveawaysResult> {
     const l = open();
     if (!l) return refused("No giveaway is running.");
-    if (l.phase === "drawing") return refused("A winner is being drawn now.");
-    if (l.phase === "open") await closeEntries(l, by);
-    if (live !== l || l.phase === "done") return refused("The giveaway ended.");
-    const waiting = l.winners.filter(waitingWinner);
-    if (l.setup.winners.mode === "oneByOne" && waiting.length > 0) return refused(`Accept ${waiting[0]!.user.name} or draw again first.`);
-    const places = freePlaces(l);
-    if (places.length === 0) return refused("Every winner has been drawn.");
-    return drawWinners(l, l.setup.winners.mode === "allAtOnce" ? places : places.slice(0, 1), by, look, null);
+    if (beingDrawn(l)) return refused(BEING_DRAWN);
+    return whilePicking(l, async () => {
+      if (l.phase === "open") await closeEntries(l, by);
+      if (live !== l || l.phase === "done") return refused("The giveaway ended.");
+      const waiting = l.winners.filter(waitingWinner);
+      if (l.setup.winners.mode === "oneByOne" && waiting.length > 0) return refused(`Accept ${waiting[0]!.user.name} or draw again first.`);
+      const places = freePlaces(l);
+      if (places.length === 0) return refused("Every winner has been drawn.");
+      return drawWinners(l, l.setup.winners.mode === "allAtOnce" ? places : places.slice(0, 1), by, look, null);
+    });
   }
 
   async function redraw(place: number | null, by: GiveawayActor = YOU): Promise<GiveawaysResult> {
     const l = open();
     if (!l) return refused("No giveaway is running.");
-    if (l.phase === "drawing") return refused("A winner is being drawn now.");
+    if (beingDrawn(l)) return refused(BEING_DRAWN);
     const w = place === null ? l.winners.findLast(waitingWinner) : l.winners.find((x) => x.place === place && waitingWinner(x));
     if (!w) return refused(place === null ? "There is no winner waiting to draw again for." : "That winner isn't waiting any more.");
     const pool = poolOf(l).filter((p) => p.id !== w.user.id);
     if (pool.length === 0) return refused("Nobody left to draw.");
-    const why = w.state === "timedOut" ? "didn't answer" : "was passed over";
-    w.state = "redrawn";
-    l.timers.claims.get(w.place)?.();
-    l.timers.claims.delete(w.place);
-    note(l, ["Drew again: ", [w.user.name], ` ${why} · by ${byWords(by, "draw")}`], by, { person: personNote(w.user) });
-    const done = await drawWinners(l, [w.place], by, null, w.user);
-    if (!done.ok) {
-      // Nobody could be drawn after all: they wait again rather than leave the place empty.
-      w.state = "waiting";
-      changed();
-    }
+    const done = await whilePicking(l, () => drawWinners(l, [w.place], by, null, w));
+    // Nobody could be drawn: how many are still in chat may have changed all the same.
+    if (!done.ok) changed();
     return done;
   }
 
@@ -1672,6 +1716,7 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
   async function accept(place: number | null, by: GiveawayActor = YOU): Promise<GiveawaysResult> {
     const l = open();
     if (!l) return refused("No giveaway is running.");
+    if (beingDrawn(l)) return refused(BEING_DRAWN);
     const waiting = l.winners.filter((w) => waitingWinner(w) && !l.hidden.has(w.place));
     const chosen = place === null ? (l.setup.winners.mode === "allAtOnce" ? waiting : waiting.slice(-1)) : waiting.filter((w) => w.place === place);
     if (chosen.length === 0) return refused("There is no winner waiting to accept.");
@@ -1713,6 +1758,7 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
   async function end(by: GiveawayActor = YOU): Promise<GiveawaysResult> {
     const l = open();
     if (!l) return refused("No giveaway is running.");
+    if (beingDrawn(l)) return refused(BEING_DRAWN);
     const accepted = l.winners.filter((w) => w.state === "accepted").length;
     const waiting = l.winners.find((w) => waitingWinner(w));
     if (waiting) return refused(`Accept ${waiting.user.name} or draw again first.`);
@@ -1735,7 +1781,7 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
       const refusedOnes = await resolveAll(entries, "fulfilled");
       if (refusedOnes.length > 0) log.info("some redemptions were not marked done", { count: refusedOnes.length });
       for (const e of l.entries.values()) e.redemption = null;
-      if (l.rewardId) void rewardPaused({ ...l.setup, enter: { ...l.setup.enter, reward: { ...l.setup.enter.reward, id: l.rewardId } } }, true);
+      if (l.rewardId) void rewardPaused(withReward(l), true);
     }
     await saveHistory(l, "done");
     changed();
@@ -1780,12 +1826,20 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
     l.chatters = chatters.filter((c) => !neverEnters(c)).slice(0, GIVEAWAY_LIMITS.entrants);
     l.stillInChat = l.chatters.length;
     live = l;
-    note(l, [`Pick someone in chat: ${n(l.chatters.length)} in chat · by ${byWords(by)}`], by);
-    await keep();
-    changed();
-    if (!params.draw) return ok(`${n(l.chatters.length)} in your chat now.`, null);
-    if (l.chatters.length === 0) return refused("Nobody is in your chat to pick from.");
-    return drawWinners(l, [1], by, "card", null);
+    const opened = async (): Promise<void> => {
+      note(l, [`Pick someone in chat: ${n(l.chatters.length)} in chat · by ${byWords(by)}`], by);
+      await keep();
+      changed();
+    };
+    if (!params.draw) {
+      await opened();
+      return ok(`${n(l.chatters.length)} in your chat now.`, null);
+    }
+    return whilePicking(l, async () => {
+      await opened();
+      if (l.chatters.length === 0) return refused("Nobody is in your chat to pick from.");
+      return drawWinners(l, [1], by, "card", null);
+    });
   }
 
   // ---------------------------------------------------------------- !giveaway for mods and the streamer
@@ -1963,12 +2017,16 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
     // What the settings store gives back is frozen; the giveaway's winners, entries and chatters change as it goes on.
     const kept = structuredClone(frozen);
     const saved = savedById(kept.giveaway);
-    const setup: GiveawaySetup = saved
-      ? { ...saved, winners: { ...saved.winners, count: kept.winnersWanted, mode: kept.mode, claimSeconds: kept.claimSeconds } }
-      : {
-          ...newGiveaway(kept.giveaway ?? "gv-pick000", kept.name || "Giveaway", kept.prize),
-          winners: { count: kept.winnersWanted, mode: kept.mode, inChat: true, claimSeconds: kept.claimSeconds },
-        };
+    const winners = { count: kept.winnersWanted, mode: kept.mode, claimSeconds: kept.claimSeconds };
+    // As it was run: its saved giveaway may have been changed since. One kept before this was written has only the saved one to go by.
+    const setup: GiveawaySetup =
+      kept.setup ??
+      (saved
+        ? { ...saved, winners: { ...saved.winners, ...winners } }
+        : {
+            ...newGiveaway(kept.giveaway ?? "gv-pick000", kept.name || "Giveaway", kept.prize),
+            winners: { ...winners, inChat: kept.kind === "entries" },
+          });
     const l = newLive(setup, kept.kind, YOU, null, kept.prize);
     l.run = kept.run;
     l.name = kept.name;
@@ -2002,10 +2060,12 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
     } else if (kept.phase === "drawing") {
       // The pick was made and kept before the drawing showed: it shows now.
       l.phase = "drawing";
-      const shown = l.winners.filter((w) => w.state === "waiting" && w.claimUntil === null);
+      // Only those: the others were said before it closed.
+      const last = Math.max(...l.winners.map((w) => w.drawnAt));
+      const shown = l.winners.filter((w) => w.state === "waiting" && w.drawnAt === last);
       revealDrawn(l, shown, shown[0]?.inDraw ?? l.entries.size, YOU, null);
-    } else {
-      l.phase = kept.phase === "done" ? "closed" : kept.phase;
+    } else l.phase = kept.phase === "done" ? "closed" : kept.phase;
+    if (l.phase !== "open") {
       for (const w of l.winners) {
         if (w.state !== "waiting" || w.claimUntil === null) continue;
         if (w.claimUntil <= now()) w.state = "timedOut";
@@ -2014,8 +2074,8 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
     }
     // The reward: on while open, paused otherwise. Redemptions made while ShowSteward was closed are handled now.
     if (l.rewardId && deps.rewards) {
-      const withId: GiveawaySetup = { ...setup, enter: { ...setup.enter, reward: { ...setup.enter.reward, on: true, id: l.rewardId } } };
-      void rewardPaused(withId, l.phase !== "open");
+      const own = withReward(l);
+      void rewardPaused({ ...own, enter: { ...own.enter, reward: { ...own.enter.reward, on: true } } }, l.phase !== "open");
       try {
         const waiting = await deps.rewards.waiting(l.rewardId);
         const known = new Set([...l.entries.values()].flatMap((e) => (e.redemption ? [e.redemption.redemptionId] : [])));
@@ -2062,8 +2122,7 @@ export function createGiveaways(deps: GiveawaysDeps): Giveaways {
     }
     // Kept on disk for the next start; the reward is paused so nobody pays while ShowSteward is closed.
     await keep();
-    if (l.rewardId && l.phase === "open")
-      await rewardPaused({ ...l.setup, enter: { ...l.setup.enter, reward: { ...l.setup.enter.reward, id: l.rewardId } } }, true).catch(() => null);
+    if (l.rewardId && l.phase === "open") await rewardPaused(withReward(l), true).catch(() => null);
     live = null;
   }
 

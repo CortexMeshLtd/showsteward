@@ -84,6 +84,17 @@ export interface FakeHomeAssistant {
   asked(): FakeHaAsk[];
   /** Ends every sign-in, as 90 days unused or removing it under Profile › Security do, and their sessions. */
   endSignIns(): void;
+  /** Every sign-in ends when nothing has used it for this long, as Home Assistant's own do after 90 days. */
+  unusedFor: number | null;
+  /** Set by hand, on a switch or in its own app. */
+  sets(id: string, to: Partial<Pick<FakeHaLight, "on" | "brightness" | "rgb" | "kelvin">>): void;
+  /** The names of its areas, with the lights in each. */
+  areas(): { name: string; lights: string[] }[];
+  /** A new light, in no area; and a new area, with nothing in it. */
+  addLight(name: string): void;
+  addArea(name: string): void;
+  /** What it answers every action with from now on, in place of doing it; null: it does them. */
+  refuses: string | null;
   /** Every address /auth/authorize was asked for, oldest first. */
   authorizeAsked(): string[];
   /** Sessions signed in now. */
@@ -99,7 +110,7 @@ export interface FakeHomeAssistant {
   /** Snapshot scenes made with scene.create that are still there. */
   snapshots(): string[];
   /** One served over https: answers with another of the pretend certificates from now on, as after a new one is made. */
-  useCertificate(certificate: PretendHaCert): void;
+  useCertificate(certificate: HaCert): void;
   /** The SHA-256 fingerprint of the certificate it answers with now; null over plain http. */
   readonly fingerprint: string | null;
   close(): Promise<void>;
@@ -107,6 +118,9 @@ export interface FakeHomeAssistant {
 
 /** The pretend certificates (test-certs.ts), by name. */
 export type PretendHaCert = keyof typeof PRETEND_HA_CERTS;
+/** One of those, or a certificate of the test's own. */
+export type HaCert = PretendHaCert | { cert: string; key: string; fingerprint?: string };
+const certOf = (one: HaCert): { cert: string; key: string; fingerprint?: string } => (typeof one === "string" ? PRETEND_HA_CERTS[one] : one);
 
 /** How long an access token lasts, as Home Assistant says in `expires_in`. */
 const ACCESS_SECONDS = 1800;
@@ -176,7 +190,7 @@ export interface FakeHomeAssistantOptions {
   /** Reads a client_id's page; default: ShowSteward's website as in site/ (sitePage). */
   clientPage?: (clientId: string) => Promise<string | null>;
   /** Served over https with this self-signed certificate (test-certs.ts), as a Home Assistant at home with its own. */
-  certificate?: PretendHaCert;
+  certificate?: HaCert;
 }
 
 /** https://showsteward.com/<path>/ as site/<path>/index.html in this repository: the website as it will be served. */
@@ -260,16 +274,17 @@ export function createFakeHomeAssistant(options: FakeHomeAssistantOptions = {}):
   let wss: WebSocketServer | null = null;
   let url = "";
   /** https with a self-signed certificate (test-certs.ts), as a Home Assistant at home with its own; null: plain http. */
-  let certificate: PretendHaCert | null = options.certificate ?? null;
+  let certificate: HaCert | null = options.certificate ?? null;
   let down = false;
   const clientPage = options.clientPage ?? sitePage;
   /** Codes waiting to be traded: who for, the challenge, and when they end (10 minutes, as Home Assistant). */
   const codes = new Map<string, { clientId: string; challenge: string | null; endsAt: number }>();
   /** By refresh token: who for, and each access token with when it runs out. */
-  const signIns = new Map<string, { clientId: string; access: Map<string, number> }>();
+  const signIns = new Map<string, { clientId: string; access: Map<string, number>; usedAt: number }>();
   const authorizeAsked: string[] = [];
   const renewedAt: number[] = [];
   const asked: FakeHaAsk[] = [];
+  const areas = AREAS.map((area) => ({ ...area }));
   const now = options.now ?? Date.now;
   const token = (): string => randomBytes(32).toString("hex");
   const accessGood = (access: string): boolean => [...signIns.values()].some((sign) => (sign.access.get(access) ?? 0) > now());
@@ -424,14 +439,14 @@ export function createFakeHomeAssistant(options: FakeHomeAssistantOptions = {}):
       case "config/device_registry/list":
         return ok([{ id: "dev_hall", area_id: "hallway", name: "Hall bulb" }]);
       case "config/area_registry/list":
-        return fake.areasRefused ? no("unauthorized", "Unauthorized") : ok(AREAS);
+        return fake.areasRefused ? no("unauthorized", "Unauthorized") : ok(areas);
       case "call_service": {
         const domain = typeof message.domain === "string" ? message.domain : "";
         const service = `${domain}.${typeof message.service === "string" ? message.service : ""}`;
         const data = obj(message.service_data) ?? {};
         const target = obj(message.target);
         calls.push({ service, data, target });
-        const problem = act(service, data, target);
+        const problem = fake.refuses ?? act(service, data, target);
         return problem === null
           ? ok({ context: { id: "fake" }, response: null })
           : no(problem.includes("not found") ? "not_found" : "home_assistant_error", problem);
@@ -514,7 +529,7 @@ export function createFakeHomeAssistant(options: FakeHomeAssistantOptions = {}):
       } else if (verifier !== null) return send(res, 400, { error: "invalid_request" });
       const refresh = token();
       const access = token();
-      signIns.set(refresh, { clientId: waiting.clientId, access: new Map([[access, now() + ACCESS_SECONDS * 1000]]) });
+      signIns.set(refresh, { clientId: waiting.clientId, access: new Map([[access, now() + ACCESS_SECONDS * 1000]]), usedAt: now() });
       return send(res, 200, {
         access_token: access,
         expires_in: ACCESS_SECONDS,
@@ -527,8 +542,11 @@ export function createFakeHomeAssistant(options: FakeHomeAssistantOptions = {}):
       asked.push({ at: now(), with: "refresh token" });
       const refresh = form.get("refresh_token");
       if (!refresh) return send(res, 400, { error: "invalid_request" });
+      const held = signIns.get(refresh);
+      if (held && tooLongUnused(held)) endSignIn(refresh);
       const sign = signIns.get(refresh);
       if (!sign) return send(res, 400, { error: "invalid_grant" });
+      sign.usedAt = now();
       if (clientId !== null && clientId !== sign.clientId) return send(res, 400, { error: "invalid_request" });
       const access = token();
       sign.access.set(access, now() + ACCESS_SECONDS * 1000);
@@ -539,6 +557,9 @@ export function createFakeHomeAssistant(options: FakeHomeAssistantOptions = {}):
   }
 
   /** Ends a refresh token: its access tokens, and the sessions signed in with them, end too. */
+  function tooLongUnused({ usedAt }: { usedAt: number }): boolean {
+    return fake.unusedFor !== null && now() - usedAt > fake.unusedFor;
+  }
   function endSignIn(refresh: string): void {
     const sign = signIns.get(refresh);
     if (!sign) return;
@@ -568,7 +589,7 @@ export function createFakeHomeAssistant(options: FakeHomeAssistantOptions = {}):
 
   function listen(): Promise<string> {
     return new Promise((resolve) => {
-      const pem = certificate ? PRETEND_HA_CERTS[certificate] : null;
+      const pem = certificate ? certOf(certificate) : null;
       const server: Server = pem ? createHttpsServer({ cert: pem.cert, key: pem.key }, handle) : createServer(handle);
       wss ??= new WebSocketServer({ noServer: true });
       server.on("upgrade", (req, socket, head) => {
@@ -587,6 +608,8 @@ export function createFakeHomeAssistant(options: FakeHomeAssistantOptions = {}):
               message = null;
             }
             if (!message) return;
+            // A sign-in that has ended takes its open sessions with it, as the real one does.
+            for (const [refresh, sign] of signIns) if (sign.access.has(open.get(ws) ?? "") && tooLongUnused(sign)) return endSignIn(refresh);
             if (!signedIn) {
               const access = typeof message.access_token === "string" ? message.access_token : "";
               if (message.type === "auth") asked.push({ at: now(), with: "access token" });
@@ -620,6 +643,15 @@ export function createFakeHomeAssistant(options: FakeHomeAssistantOptions = {}):
     version,
     user: options.user === undefined ? "Sam" : options.user,
     areasRefused: false,
+    unusedFor: null,
+    refuses: null,
+    sets: (id, to) => void Object.assign(lights.get(id)!, to),
+    areas: () => areas.map(({ area_id, name }) => ({ name, lights: targetLights({ area_id }, {}).map((l) => l.id) })),
+    addArea: (called) => void areas.push({ area_id: called.toLowerCase().replaceAll(" ", "_"), name: called }),
+    addLight(called) {
+      const id = `light.${called.toLowerCase().replaceAll(" ", "_")}`;
+      lights.set(id, { id, name: called, on: false, brightness: 0, rgb: null, kelvin: null, area: null, device: null, colour: true });
+    },
     get down() {
       return down;
     },
@@ -658,13 +690,13 @@ export function createFakeHomeAssistant(options: FakeHomeAssistantOptions = {}):
     useCertificate(next) {
       if (certificate === null) throw new Error("this pretend Home Assistant speaks plain http");
       certificate = next;
-      const pem = PRETEND_HA_CERTS[next];
+      const pem = certOf(next);
       // New connections get the new certificate; the sessions open now end, as a restart with a new certificate does.
       for (const server of servers) (server as HttpsServer).setSecureContext({ cert: pem.cert, key: pem.key });
       fake.dropSessions();
     },
     get fingerprint() {
-      return certificate ? PRETEND_HA_CERTS[certificate].fingerprint : null;
+      return certificate ? (certOf(certificate).fingerprint ?? null) : null;
     },
     close() {
       fake.dropSessions();

@@ -1,9 +1,7 @@
 import type { ActionNode, Show } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import type { RuleInput } from "../engine/index.js";
 import { firstPart, fixedWords, stepsOf, type RuleOf } from "./first-part.js";
-import { showsArea } from "./index.js";
-import { act, FRIDAY, part, scene, setup, thing } from "./shows.harness.js";
+import { act, part, scene, thing } from "./shows.harness.js";
 
 const title = (words: string): ActionNode => act("twitch.set-title", { title: words });
 const runs = (rule: string): ActionNode => act("rule.run", { rule });
@@ -66,36 +64,4 @@ describe("what a show's first part does", () => {
     expect(stepsOf(show, () => ({ actions: scene("Soon") })).map((s) => s.params.scene)).toEqual(["Soon", "Live"]);
     expect(stepsOf(null, () => undefined)).toEqual([]);
   });
-});
-
-it("the Go live question names the title and category the first part sets, by itself or by a rule it runs, when they are known", async () => {
-  const { shows, store, settings, time, now, ask } = await setup();
-  const rule = { name: "Names", kind: "custom", triggers: [{ event: "manual.fired" }], conditions: [], actions: title("Building the nether hub") };
-  const { id } = await store.add(rule as unknown as RuleInput);
-  const asked = async (...list: ActionNode[]) => {
-    const show: Show = {
-      ...FRIDAY,
-      goLive: true,
-      parts: [
-        part(
-          1,
-          "Starting soon",
-          list.map((action, i) => thing(i + 1, action)),
-        ),
-      ],
-    };
-    await settings.set(showsArea, { shows: [show], picked: show.id });
-    shows.startShow("dashboard");
-    await time.settle();
-    const { asking } = now();
-    await ask("no");
-    return asking;
-  };
-  expect(await asked(runs(id), act("twitch.set-category", { category: "Minecraft" }))).toMatchObject({
-    kind: "go-live",
-    title: "Building the nether hub",
-    category: "Minecraft",
-    scene: null,
-  });
-  expect(await asked(title("Day {counter.days}"))).toMatchObject({ kind: "go-live", title: null, category: null });
 });

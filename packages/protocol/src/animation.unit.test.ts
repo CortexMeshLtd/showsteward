@@ -124,13 +124,6 @@ describe("<ss-effect>, <ss-sound> and <ss-video>", () => {
   });
 });
 
-describe("the text an editor shows", () => {
-  it("is its HTML and CSS", () => {
-    const doc = read(html("<p>{user}</p>", "p { color: red; }"));
-    expect(animationText(doc)).toEqual({ html: "<p>{user}</p>", css: "p { color: red; }" });
-  });
-});
-
 describe("an animation from before it was HTML", () => {
   const text = { type: "text", id: "name", name: "Name", x: 960, y: 540, width: 800, height: 120, text: "{user}" };
 

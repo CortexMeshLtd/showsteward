@@ -41,6 +41,7 @@ import {
   winnersCell,
   type GiveawaysTab,
 } from "./giveaways-format.js";
+import { whyNot } from "../shell/why-not.js";
 
 const OFFLINE = "ShowSteward's background service isn't running";
 const NO_ANSWER = "ShowSteward's background service did not answer. Try again in a moment.";
@@ -341,8 +342,8 @@ function HistoryTab({ state, online }: { state: GiveawaysState; online: boolean 
       const saved = await bridge.appPages.saveGiveaways();
       if (saved?.ok) toaster.show({ kind: "done", title: `Saved ${saved.name} in ${saved.folder}`, text: saved.message });
       else if (saved) toaster.show({ kind: "problem", title: "The file wasn't saved", text: saved.reason });
-    } catch {
-      toaster.show({ kind: "problem", title: "The file wasn't saved", text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: "The file wasn't saved", text: whyNot(err, NO_ANSWER) });
     } finally {
       setSaving(false);
     }

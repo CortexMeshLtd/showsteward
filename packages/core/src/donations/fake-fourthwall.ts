@@ -45,8 +45,14 @@ export interface FakeFourthwall {
   readonly webhooks: FakeFourthwallWebhook[];
   /** The webhook's answer has no `secret` (research 20: Fourthwall's documents disagree). */
   noSecret: boolean;
+  /** What the streamer does on the shop's connect page. */
+  answersSignIn: "yes" | "no";
+  /** Every token given so far stops working, and can't be refreshed. */
+  endSignIns(): void;
   /** "METHOD /path" for every API request. */
   readonly requests: string[];
+  /** Every token given out, to check that none is written down anywhere. */
+  readonly secrets: string[];
   /** Posts a webhook of this type to the registered link, signed. Resolves with the relay's status. */
   send(type: string, data: Record<string, unknown>, options?: { testMode?: boolean }): Promise<number>;
   stop(): Promise<void>;
@@ -88,9 +94,11 @@ export async function createFakeFourthwall(): Promise<FakeFourthwall> {
     if (req.method === "GET" && path === `/admin/platform-apps/${fake.clientId}/connect`) {
       const back = new URL(url.searchParams.get("redirect_uri") ?? "");
       back.searchParams.set("state", url.searchParams.get("state") ?? "");
-      const code = token();
-      codes.add(code);
-      back.searchParams.set("code", code);
+      if (fake.answersSignIn === "yes") {
+        const code = token();
+        codes.add(code);
+        back.searchParams.set("code", code);
+      } else back.searchParams.set("error", "access_denied");
       res.writeHead(302, { Location: back.href });
       res.end();
       return;
@@ -107,6 +115,7 @@ export async function createFakeFourthwall(): Promise<FakeFourthwall> {
       // Fourthwall's refresh token is not said to change: this one keeps its own.
       const r = grant === "refresh_token" ? (form.get("refresh_token") ?? "") : token();
       refresh.add(r);
+      fake.secrets.push(a, r);
       return json(res, 200, { access_token: a, refresh_token: r, expires_in: 300, token_type: "Bearer" });
     }
 
@@ -163,7 +172,13 @@ export async function createFakeFourthwall(): Promise<FakeFourthwall> {
     donations: [],
     webhooks: [],
     noSecret: false,
+    answersSignIn: "yes",
+    endSignIns() {
+      access.clear();
+      refresh.clear();
+    },
     requests: [],
+    secrets: [],
     async send(type, data, options = {}) {
       const hook = fake.webhooks.at(-1);
       if (!hook) throw new Error("no webhook has been made");

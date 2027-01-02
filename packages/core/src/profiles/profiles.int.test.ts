@@ -3,9 +3,7 @@
  * record written before the first change, a switch that stops half-way, recovery at start, Delete, and the files and
  * animations a profile not in use keeps from being deleted (the latter with the real animation library).
  */
-import { FIRST_PROFILE, type ProfileStop } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import { createAnimationLibrary } from "../animations/index.js";
 import { ANIMATION_ACTION_NAME, DEFAULT_OVERLAY_SETTINGS, overlayLayoutArea, type SavedOverlay } from "../overlay/index.js";
 import { silentLogger } from "../ports/index.js";
 import { createMemoryFileSystem, createSettings, defineArea, type Settings } from "../settings/index.js";
@@ -22,7 +20,6 @@ const updates = area("updates");
 const rules = area("rules");
 const themes = area("overlay-theme");
 const play = (animation: string) => ({ type: "action", action: ANIMATION_ACTION_NAME, params: { animation } });
-const SOUND = `${"cd".repeat(16)}.ogg`;
 
 async function open(files = createMemoryFileSystem()) {
   /** What happens, or goes wrong, as a file is saved. */
@@ -110,75 +107,6 @@ async function open(files = createMemoryFileSystem()) {
 }
 
 describe("profiles (S-02)", () => {
-  it("starts with one profile in use, and New profile copies the set-up and switches to the copy", async () => {
-    const { settings, profiles } = await open();
-    expect(profiles.state()).toMatchObject({ inUse: FIRST_PROFILE.id, profiles: [{ id: "main", name: "Main", inUse: true }] });
-    await settings.set(counters, { deaths: 3 });
-
-    const made = await profiles.create("Charity weekend");
-    expect(made).toMatchObject({ outcome: "done", message: "New profile made from your current set-up: Charity weekend" });
-    expect(made.state.inUse).toBe("p-1");
-    // Nothing on stream changed; the one it came from keeps its set-up beside it.
-    expect(settings.get(counters)).toEqual({ deaths: 3 });
-    expect(settings.get(profilesArea).stored.main?.counters?.data).toEqual({ deaths: 3 });
-
-    expect(await profiles.create("charity WEEKEND")).toMatchObject({ outcome: "refused", reason: expect.stringMatching(/already/) as unknown });
-    expect(await profiles.create("   ")).toMatchObject({ outcome: "refused" });
-    expect(profiles.freeName("Charity weekend")).toBe("Charity weekend 2");
-  });
-
-  it("switching asks while live or while something runs, names it, and stops only what the yes allowed", async () => {
-    const { settings, profiles, now, stopped } = await open();
-    await settings.set(counters, { deaths: 3 });
-    await settings.set(updates, { channel: "beta" });
-    await profiles.create("Charity weekend");
-    await settings.set(counters, { deaths: 0, raised: 500 });
-
-    now.live = true;
-    now.giveaway = { name: "Pin badge", cancel: "40 Coins go back to 2 people." };
-    const asked = await profiles.use("main", []);
-    expect(asked).toMatchObject({ outcome: "ask", title: "Switch to Main now?", confirmLabel: "Switch now", stops: ["live", "giveaway"] });
-    if (asked.outcome !== "ask") throw new Error("expected a question");
-    expect(asked.body).toContain("You're live");
-    expect(asked.body).toContain("The giveaway Pin badge is cancelled. 40 Coins go back to 2 people.");
-    expect(asked.body).toContain("A backup of your set-up now is taken first.");
-    expect(stopped).toEqual([]);
-    expect(settings.get(counters)).toEqual({ deaths: 0, raised: 500 });
-
-    // A yes to less than what runs asks again.
-    expect((await profiles.use("main", ["live"])).outcome).toBe("ask");
-    const allow: ProfileStop[] = ["live", "giveaway"];
-    expect(await profiles.use("main", allow)).toMatchObject({ outcome: "done", message: "Now using Main", state: { inUse: "main" } });
-    expect(stopped).toEqual(["giveaway"]);
-    // The set-up is Main's again; the shared settings are as they were; the one left keeps its own.
-    expect(settings.get(counters)).toEqual({ deaths: 3 });
-    expect(settings.get(updates)).toEqual({ channel: "beta" });
-    const kept = settings.get(profilesArea);
-    expect(kept.stored["p-1"]?.counters?.data).toEqual({ deaths: 0, raised: 500 });
-    expect(kept.stored.main).toBeUndefined();
-    expect(kept.switching).toBeNull();
-    // A backup of the set-up was taken first.
-    expect((await settings.listBackups()).some((b) => b.area === "counters" && b.reason === "pre-switch")).toBe(true);
-  });
-
-  it("refuses during a rehearsal, and a switch that fails before its undo record changes nothing", async () => {
-    const { settings, profiles, now, fail } = await open();
-    await settings.set(counters, { deaths: 3 });
-    await profiles.create("Charity weekend");
-    await settings.set(counters, { deaths: 9 });
-
-    now.rehearsing = true;
-    expect(await profiles.use("main", [])).toMatchObject({ outcome: "refused", reason: expect.stringMatching(/rehearsal/) as unknown });
-    now.rehearsing = false;
-
-    now.giveaway = { name: "Pin badge", cancel: "" };
-    fail.giveaway = true;
-    expect(await profiles.use("main", ["giveaway"])).toMatchObject({ outcome: "refused", reason: expect.stringMatching(/nothing changed/) as unknown });
-    expect(settings.get(counters)).toEqual({ deaths: 9 });
-    expect(settings.get(profilesArea)).toMatchObject({ inUse: "p-1", switching: null });
-    expect(profiles.state().switching).toBe(false);
-  });
-
   it("what changes while a switch backs up, stops things and writes its record stays with the profile being left", async () => {
     const { settings, profiles, now, stopped, disk, meanwhile, fs } = await open();
     await settings.set(counters, { deaths: 3 });
@@ -307,45 +235,17 @@ describe("profiles (S-02)", () => {
     again.profiles.stop();
   });
 
-  it("puts back the profile a switch came from when ShowSteward closed part-way", async () => {
-    const fs = createMemoryFileSystem();
-    const first = await open(fs);
-    await first.settings.set(counters, { deaths: 3 });
-    await first.profiles.create("Charity weekend");
-    // As if ShowSteward closed after the undo record and part of the new set-up were saved.
-    await first.settings.update(profilesArea, (p) => ({
-      ...p,
-      stored: { ...p.stored, "p-1": { counters: { schemaVersion: 1, data: { raised: 500 } } } },
-      switching: { from: "p-1", to: "main", at: 1 },
-    }));
-    await first.settings.set(counters, { deaths: 3, half: true });
-    await first.settings.flush();
-    first.profiles.stop();
-
-    const again = await open(fs);
-    expect(again.settings.get(counters)).toEqual({ raised: 500 });
-    expect(again.profiles.state()).toMatchObject({
-      inUse: "p-1",
-      notice: "ShowSteward closed while switching to Main, so Charity weekend is in use, as it was before.",
-    });
-    expect(again.settings.get(profilesArea).switching).toBeNull();
-  });
-
-  it("Delete refuses the profile in use, and a profile not in use keeps its files from being deleted", async () => {
+  it("a set-up from a file has what it lacks from the one in use, and nothing that every profile shares; the one in use is never deleted", async () => {
     const { settings, profiles } = await open();
-    await settings.set(hotkeys, { chime: { asset: SOUND } });
-    await profiles.create("Charity weekend");
-    await settings.set(hotkeys, {});
-
-    expect(profiles.assetUses()).toEqual([{ asset: SOUND, where: "profile", id: "main", name: "Main" }]);
-    expect(await profiles.remove("p-1")).toMatchObject({ outcome: "refused", reason: expect.stringMatching(/in use/) as unknown });
-    expect(await profiles.rename("main", "Weekday")).toMatchObject({ outcome: "done", message: "Renamed to Weekday" });
-    expect(await profiles.remove("main")).toMatchObject({ outcome: "done", message: "Deleted Weekday" });
-    expect(profiles.assetUses()).toEqual([]);
-    expect(settings.get(profilesArea).stored).toEqual({});
+    await settings.set(hotkeys, { mine: true });
+    const shared = { schemaVersion: 1, data: { no: true } };
+    await profiles.add("Friday night", { counters: { schemaVersion: 1, data: { friday: 1 } }, updates: shared });
+    const stored = settings.get(profilesArea).stored["p-1"];
+    expect([stored?.counters?.data, stored?.hotkeys?.data, stored?.updates]).toEqual([{ friday: 1 }, { mine: true }, undefined]);
+    expect(await profiles.remove("main")).toMatchObject({ outcome: "refused", reason: expect.stringMatching(/in use/) as unknown });
   });
 
-  it("an animation of yours a profile not in use plays counts as used, so it can't be deleted", async () => {
+  it("says every animation a profile not in use plays: in a step, a variation of an alert and a theme's pick", async () => {
     const { settings, profiles } = await open();
     // Main plays "party-mine" from a command's step and a variation of an alert, and one of its themes picks one for an alert.
     await settings.set(rules, {
@@ -372,48 +272,8 @@ describe("profiles (S-02)", () => {
       { animation: "picked-mine", id: "main", name: "Main" },
     ]);
 
-    // The real library, with nothing in use playing anything: before the fix, usedBy was [] and Delete went ahead.
-    const fs = createMemoryFileSystem();
-    const clock = { now: () => new Date(Date.UTC(2026, 11, 23, 20)) };
-    const library = createAnimationLibrary({ dir: "/data/animations", fs, rules: { list: () => [] }, clock, logger: silentLogger });
-    await library.open();
-    library.addProfileUses(() => profiles.animationUses());
-    const doc = (id: string, name: string) => ({
-      format: "showsteward-animation",
-      version: 1,
-      id,
-      name,
-      stage: { width: 1920, height: 1080 },
-      durationMs: 4000,
-      layers: [{ type: "text", id: "name", name: "Name", width: 400, height: 80, text: "{user}" }],
-    });
-    await library.save(doc("party-mine", "Party"));
-    await library.save(doc("spare-mine", "Spare"));
-    expect(library.list().animations.find((a) => a.id === "party-mine")?.usedBy).toEqual([{ kind: "profile", name: "Main" }]);
-    expect(library.list().animations.find((a) => a.id === "spare-mine")?.usedBy).toEqual([]);
-    expect(library.profilesUsing("party-mine")).toEqual(["Main"]);
-
     // Once Main is deleted nothing keeps it.
     await profiles.remove("main");
-    expect(library.profilesUsing("party-mine")).toEqual([]);
-  });
-
-  it("a set-up from a file comes in as a new profile, with what it lacks copied from the one in use", async () => {
-    const { settings, profiles } = await open();
-    await settings.set(counters, { deaths: 3 });
-    await settings.set(hotkeys, { mine: true });
-    const added = await profiles.add("Friday night", {
-      counters: { schemaVersion: 1, data: { friday: 1 } },
-      updates: { schemaVersion: 1, data: { no: true } },
-    });
-    expect(added).toEqual({ id: "p-1", name: "Friday night" });
-    const stored = settings.get(profilesArea).stored["p-1"];
-    expect(stored?.counters?.data).toEqual({ friday: 1 });
-    expect(stored?.hotkeys?.data).toEqual({ mine: true });
-    // A shared part never goes in a profile.
-    expect(stored?.updates).toBeUndefined();
-    // The one in use is left as it is.
-    expect(profiles.state().inUse).toBe("main");
-    expect(settings.get(counters)).toEqual({ deaths: 3 });
+    expect(profiles.animationUses()).toEqual([]);
   });
 });

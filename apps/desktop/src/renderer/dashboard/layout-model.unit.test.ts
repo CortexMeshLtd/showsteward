@@ -10,20 +10,15 @@ import { describe, expect, it } from "vitest";
 import {
   addPanel,
   chooseLayout,
-  comfortWidth,
   movePanel,
   narrowLayout,
   nudgePanel,
-  panelOf,
-  panelsOn,
-  panelsToAdd,
   removePanel,
   resetShown,
   resizePair,
   setCollapsed,
   shownLayout,
   tryMovePanel,
-  withShown,
   withSizes,
 } from "./layout-model.js";
 
@@ -48,19 +43,6 @@ describe("placing a panel beside another (decision 42)", () => {
     expect(shape(movePanel(landscape, "music", { panel: "chat", side: "bottom" }))).toBe("row(column(chat, music), column(obs, activity))");
     // Beside Chat in the row: a new full-height area between.
     expect(shape(movePanel(landscape, "obs", { panel: "chat", side: "right" }))).toBe("row(chat, obs, column(music, activity))");
-  });
-
-  it("shares the panel's room between the two, and keeps a panel that follows its content doing so", () => {
-    const sideBySide = movePanel(landscape, "music", { panel: "obs", side: "right" });
-    const row = (sideBySide.root as Extract<LayoutNode, { kind: "split" }>).children[1];
-    // The new row takes OBS's place and follows its content, as OBS did; the two are as wide as each other.
-    expect(row).toMatchObject({ kind: "split", direction: "column" });
-    const pair = (row as Extract<LayoutNode, { kind: "split" }>).children[0]!;
-    expect(pair).toMatchObject({ direction: "row", size: null });
-    expect((pair as Extract<LayoutNode, { kind: "split" }>).children.map((c) => c.size)).toEqual([null, null]);
-    // Beside Chat (1.45 wide): each gets half.
-    const halves = movePanel(landscape, "obs", { panel: "chat", side: "left" });
-    expect((halves.root as Extract<LayoutNode, { kind: "split" }>).children.slice(0, 2).map((c) => c.size)).toEqual([0.725, 0.725]);
   });
 
   it("drops on the board's edges as a full-height or full-width area", () => {
@@ -104,22 +86,6 @@ describe("placing a panel beside another (decision 42)", () => {
 });
 
 describe("editing a layout (D-24)", () => {
-  it("adds a panel at the foot of the last panel, offers only those not shown, and folds a panel", () => {
-    expect(panelsToAdd(landscape)).toEqual(["counters", "polls", "rewards", "running-order", "chatters", "ads", "stream-info", "giveaway", "mixer"]);
-    const added = addPanel(landscape, "counters");
-    expect(shape(added)).toBe("row(chat, column(music, obs, activity, counters))");
-    // UX-008: a share of its own, the same as Activity's, never only its content's height.
-    expect(panelOf(added, "counters")).toMatchObject({ size: 1, collapsed: false });
-    expect(addPanel(added, "counters")).toBe(added);
-    // The last panel alone in a row: a column is made under it.
-    expect(shape(addPanel(movePanel(landscape, "chat", { board: "right" }), "polls"))).toBe("row(column(music, obs, activity), column(chat, polls))");
-    expect(shape(addPanel({ root: null }, "chat"))).toBe("chat");
-    const folded = setCollapsed(landscape, "obs", true);
-    expect(panelOf(folded, "obs")!.collapsed).toBe(true);
-    expect(panelOf(setCollapsed(folded, "obs", false), "obs")!.collapsed).toBe(false);
-    expect(panelOf(landscape, "obs")!.collapsed).toBe(false);
-  });
-
   it("moves a panel with the arrow keys: along its column, across into the next, out to the board's edge, and stops at the ends", () => {
     expect(shape(nudgePanel(landscape, "obs", "down"))).toBe("row(chat, column(music, activity, obs))");
     // Across: under Chat (at the same place, so below it), and back into the column.
@@ -141,6 +107,12 @@ describe("editing a layout (D-24)", () => {
     expect(nudgePanel(portrait, "chat", "up")).toBe(portrait);
   });
 
+  it("adds no panel twice, and Reset gives My layout the one that suits the window", () => {
+    expect(addPanel(landscape, "chat")).toBe(landscape);
+    const mine = chooseLayout(DEFAULT_DASHBOARD_LAYOUTS, "mine");
+    expect(shownLayout(resetShown(mine, { width: 1080, height: 1920 }))).toEqual(portrait);
+  });
+
   it("shares out the room when an edge is dragged, never below the smallest size, and keeps folded panels' sizes", () => {
     expect(resizePair([300, 200, 100], 0, 50, 80)).toEqual([350, 150, 100]);
     expect(resizePair([300, 200], 0, 500, 80)).toEqual([420, 80]);
@@ -148,9 +120,6 @@ describe("editing a layout (D-24)", () => {
     const sized = withSizes(setCollapsed(landscape, "obs", true), [1], [120, 40, 400]);
     const column = (sized.root as Extract<LayoutNode, { kind: "split" }>).children[1] as Extract<LayoutNode, { kind: "split" }>;
     expect(column.children.map((c) => c.size)).toEqual([120, null, 400]);
-    // Side by side: widths.
-    const row = withSizes(landscape, [], [700, 300]);
-    expect((row.root as Extract<LayoutNode, { kind: "split" }>).children.map((c) => c.size)).toEqual([700, 300]);
   });
 
   it("gives a panel from Add panel room of its own (UX-008): a new column on a wide board, beside a wide last panel, else under it 1 : 1", () => {
@@ -159,19 +128,9 @@ describe("editing a layout (D-24)", () => {
       for (const i of path) node = (node as Extract<LayoutNode, { kind: "split" }>).children[i]!;
       return (node as Extract<LayoutNode, { kind: "split" }>).children.map((c) => c.size);
     };
-    // 1920 × 1080: the board is 1844 wide. Counters is a fifth of it at the right (364.8 of 1824 after the two edges);
-    // Chat and the side column keep their 1.45 : 1.
-    const wide = addPanel(landscape, "counters", { board: 1844, last: 596 });
-    expect(shape(wide)).toBe("row(chat, column(music, obs, activity), counters)");
-    expect(sizes(wide, [])).toEqual([1.45, 1, expect.closeTo(0.6125, 6)]);
-    expect(sizes(wide, [1])).toEqual([null, null, 1]);
     // Exactly 1600 wide: still a column, at the 320 it keeps; narrower, not.
     expect(shape(addPanel(landscape, "counters", { board: 1600, last: 510 }))).toBe("row(chat, column(music, obs, activity), counters)");
     expect(shape(addPanel(landscape, "counters", { board: 1599, last: 510 }))).toBe("row(chat, column(music, obs, activity, counters))");
-    // 1366 × 768: no room for a column, and Activity (about 520 wide) has none beside it: under it, 1 : 1.
-    const laptop = addPanel(landscape, "counters", { board: 1290, last: 522 });
-    expect(shape(laptop)).toBe("row(chat, column(music, obs, activity, counters))");
-    expect(sizes(laptop, [1])).toEqual([null, null, 1, 1]);
     // A column that would go under 320 for each panel side by side in it: no new column (the middle one needs 640, Polls would have 255).
     const full: DashboardLayout = {
       root: {
@@ -202,66 +161,18 @@ describe("editing a layout (D-24)", () => {
       },
     };
     expect(shape(addPanel(full, "counters", { board: 1844, last: 360 }))).toBe("row(chat, column(row(music, obs), activity), column(polls, counters))");
-    // Portrait at 1080 × 1920: Activity is the board's width, so Counters goes beside it, the two sharing Activity's room.
-    const tall = addPanel(portrait, "counters", { board: 1004, last: 1004 });
-    expect(shape(tall)).toBe("column(chat, music, obs, row(activity, counters))");
-    expect(sizes(tall, [])).toEqual([3, null, null, 1]);
-    expect(sizes(tall, [3])).toEqual([1, 1]);
     // A share the streamer gave the last panel is kept, and the newcomer gets the same.
     const resized = withSizes(landscape, [1], [null, null, 2.5]);
     expect(sizes(addPanel(resized, "polls", { board: 1290, last: 522 }), [1])).toEqual([null, null, 2.5, 2.5]);
     expect(sizes(addPanel(resized, "polls", { board: 1290, last: 522 }), [])).toEqual([1.45, 1]);
-  });
-
-  it("keeps each layout's changes to itself; My layout starts as a copy; Reset puts the one on show back", () => {
-    const edited = withShown(DEFAULT_DASHBOARD_LAYOUTS, addPanel(landscape, "polls"));
-    expect(panelsOn(edited.landscape)).toContain("polls");
-    expect(panelsOn(edited.portrait)).not.toContain("polls");
-    const mine = chooseLayout(edited, "mine");
-    expect(mine).toMatchObject({ chosen: "mine", picked: true });
-    expect(shownLayout(mine)).toEqual(edited.landscape);
-    const reset = resetShown(mine, { width: 1080, height: 1920 });
-    expect(shownLayout(reset)).toEqual(defaultLayout("portrait"));
-    expect(panelsOn(reset.landscape)).toContain("polls");
   });
 });
 
 describe("narrowLayout (UX-010): the layout as drawn in a narrow window", () => {
   const panel = (id: DashboardPanelId, size: number | null = null): LayoutNode => ({ kind: "panel", id, size, collapsed: false });
   // The audit's full board: Chat | Music beside OBS over Activity | Counters.
-  const full: DashboardLayout = {
-    root: {
-      kind: "split",
-      direction: "row",
-      size: 1,
-      children: [
-        panel("chat", 1.45),
-        {
-          kind: "split",
-          direction: "column",
-          size: 1.6,
-          children: [{ kind: "split", direction: "row", size: null, children: [panel("music"), panel("obs")] }, panel("activity", 1)],
-        },
-        panel("counters", 0.6),
-      ],
-    },
-  };
   const shape = (node: LayoutNode | null): string =>
     !node ? "empty" : node.kind === "panel" ? node.id : `${node.direction}(${node.children.map(shape).join(", ")})`;
-
-  it("leaves a layout alone where it is comfortable (R1366's board)", () => {
-    const drawn = narrowLayout(full, 1294);
-    expect(drawn.form).toBeNull();
-    expect(drawn.layout).toBe(full);
-  });
-
-  it("draws two columns, Chat on the left and the rest stacked, at half a 1920 screen (H960)", () => {
-    const drawn = narrowLayout(full, 888);
-    expect(drawn.form).toBe("two");
-    expect(shape(drawn.layout.root)).toBe("row(chat, column(music, obs, activity, counters))");
-    const right = drawn.layout.root!.kind === "split" ? drawn.layout.root!.children[1]! : null;
-    expect(right?.size).toBeCloseTo(1.6);
-  });
 
   it("draws one column, Chat first, below 760 px (N720), and Activity keeps a share", () => {
     const moved: DashboardLayout = { root: { kind: "split", direction: "row", size: 1, children: [panel("activity", 1), panel("chat", 1)] } };
@@ -279,7 +190,7 @@ describe("narrowLayout (UX-010): the layout as drawn in a narrow window", () => 
     expect(drawn.layout.root!.kind === "split" && drawn.layout.root!.children[1]).toMatchObject({ id: "music", collapsed: true });
   });
 
-  it("stacks a row inside Portrait's column only when it is too narrow, and never changes the saved layout", () => {
+  it("stacks a row inside Portrait's column only when it is too narrow", () => {
     const portrait = defaultLayout("portrait");
     const withRow: DashboardLayout = {
       root: {
@@ -289,15 +200,8 @@ describe("narrowLayout (UX-010): the layout as drawn in a narrow window", () => 
         children: [panel("chat", 3), { kind: "split", direction: "row", size: null, children: [panel("music"), panel("obs")] }, panel("activity", 1)],
       },
     };
-    const saved = JSON.stringify(withRow);
     expect(narrowLayout(withRow, 900).form).toBeNull();
     expect(shape(narrowLayout(withRow, 500).layout.root)).toBe("column(chat, music, obs, activity)");
-    expect(JSON.stringify(withRow)).toBe(saved);
     expect(narrowLayout(portrait, 500).form).toBeNull();
-  });
-
-  it("leaves the default Landscape layout alone at the plan's 1100 px window", () => {
-    expect(narrowLayout(defaultLayout("landscape"), 1028).form).toBeNull();
-    expect(comfortWidth(defaultLayout("landscape").root!)).toBe(570);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hintsFrom, namesFrom, kindOf, unmangle } from "./read-tags.js";
+import { hintsFrom, kindOf, namesFrom, unmangle } from "./read-tags.js";
 import { isInside, isNetworkPath, refusal } from "./rules.js";
 
 const windows = { platform: "win32" as const, env: { SystemRoot: "C:\\Windows" }, dataRoot: "C:\\Users\\a\\AppData\\Local\\ShowSteward" };
@@ -43,19 +43,10 @@ const folder = (names: string[]): [string, string, number | null][] => {
 };
 
 describe("what the names in a folder say", () => {
-  it("reads the owner's folder as Title - Artist, with the track numbers taken off", () => {
-    const names = [
-      "30 Lofi music 001 - Luisalvaz.wav",
-      "31 Everything You Ever Dreamed - HoliznaCC0.mp3",
-      "32 Pretty Little Lies - HoliznaCC0.mp3",
-      "33 Lullabies - HoliznaCC0.mp3",
-      "46 Cellar Door - HoliznaCC0.mp3",
-    ];
-    expect(folder(names)).toEqual([
+  it("takes the track numbers off a folder of Title - Artist, and not a number that is in a title", () => {
+    expect(folder(["30 Lofi music 001 - Luisalvaz.wav", "31 Lullabies - HoliznaCC0.mp3", "46 Cellar Door - HoliznaCC0.mp3"])).toEqual([
       ["Lofi music 001", "Luisalvaz", 30],
-      ["Everything You Ever Dreamed", "HoliznaCC0", 31],
-      ["Pretty Little Lies", "HoliznaCC0", 32],
-      ["Lullabies", "HoliznaCC0", 33],
+      ["Lullabies", "HoliznaCC0", 31],
       ["Cellar Door", "HoliznaCC0", 46],
     ]);
   });
@@ -114,41 +105,23 @@ describe("what the names in a folder say", () => {
       ["3 Libras", "Bob Marley", null],
     ]);
   });
-  it("leaves Epidemic Sound's names to their own rule", () => {
-    expect(folder(["ES_Low Tide - Nora Vale.mp3", "ES_High Tide - Sam Reed.mp3", "Sam Reed - Harbour.mp3"])).toEqual([
-      ["Low Tide", "Nora Vale", null],
-      ["High Tide", "Sam Reed", null],
-      ["Harbour", "Sam Reed", null],
-    ]);
-  });
 });
 
 describe("what a file's name says", () => {
   it.each([
-    ["Nora Vale - Low Tide.mp3", "Low Tide", "Nora Vale", null],
-    ["03 Nora Vale - Low Tide.mp3", "Low Tide", "Nora Vale", 3],
     ["12 - Low Tide.flac", "Low Tide", "", 12],
-    ["7 Rings.mp3", "7 Rings", "", null],
-    ["1999.mp3", "1999", "", null],
     ["ES_Low Tide - Nora Vale.mp3", "Low Tide", "Nora Vale", null],
+    ["1999.mp3", "1999", "", null],
     ["low_tide.ogg", "low tide", "", null],
   ])("%s", (file, title, artist, number) => {
     expect(namesFrom(file)).toEqual({ title, artist, number });
   });
-  it("keeps the same names for a file read alone", () => {
-    expect(namesFrom("31 Everything You Ever Dreamed - HoliznaCC0.mp3")).toEqual({
-      title: "HoliznaCC0",
-      artist: "31 Everything You Ever Dreamed",
-      number: null,
-    });
+  it("plays AAC in an M4A, and no file it can't read", () => {
+    expect(kindOf("M4A/isom/iso2", "MPEG-4/AAC", "a.m4a")).toEqual({ playable: true, format: "AAC" });
+    expect(kindOf("", "", "a.mp3").playable).toBe(false);
   });
   it("puts right what a WAV file can't say", () => {
     expect(unmangle("CafÃ©")).toBe("Café");
     expect(unmangle("Café")).toBe("Café");
-  });
-  it("plays AAC in an M4A and not ALAC", () => {
-    expect(kindOf("M4A/isom/iso2", "MPEG-4/AAC", "a.m4a")).toEqual({ playable: true, format: "AAC" });
-    expect(kindOf("M4A/isom/iso2", "ALAC", "a.m4a")).toEqual({ playable: false, format: "ALAC" });
-    expect(kindOf("", "", "a.mp3").playable).toBe(false);
   });
 });

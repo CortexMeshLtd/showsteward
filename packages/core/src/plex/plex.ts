@@ -647,6 +647,12 @@ export function createPlex(deps: PlexDeps): Plex {
     const server = prefs().server?.id;
     if (!server) return;
     let broken = false;
+    /** The server answers, but has nothing for this library, or not for this account: its list says whether it has gone from it. */
+    const takenOff = async (key: string, err: unknown): Promise<boolean> => {
+      if (!["missing", "forbidden"].includes(failureOf(err))) return false;
+      await listAgain(wanted);
+      return unlisted.has(key) || !library(key);
+    };
     if (unlisted.size > 0) await listAgain(wanted);
     if (!wanted()) return;
     for (const { key } of prefs().libraries.filter((l) => !unlisted.has(l.key))) {
@@ -655,9 +661,10 @@ export function createPlex(deps: PlexDeps): Plex {
         if (!wanted()) return;
         saveLibrary(key, counts);
         changed();
-      } catch {
+      } catch (err) {
         if (!wanted()) return;
-        broken = true;
+        if (!(await takenOff(key, err))) broken = true;
+        if (!wanted()) return;
       }
     }
     for (const { key } of included().filter((l) => !unlisted.has(l.key))) {
@@ -667,6 +674,12 @@ export function createPlex(deps: PlexDeps): Plex {
       } catch (err) {
         if (!wanted()) return;
         if (err instanceof SyncStopped) continue;
+        const gone = await takenOff(key, err);
+        if (!wanted()) return;
+        if (gone) {
+          reads.delete(key);
+          continue;
+        }
         broken = true;
         reads.set(key, { state: "stopped" });
         log.info("Reading a Plex library stopped", { failure: failureOf(err) });

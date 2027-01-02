@@ -5,6 +5,7 @@ import {
   formatMediaDoLine,
   formatMediaLine,
   formatMusicLine,
+  formatNotifyGoneLine,
   formatNotifyLine,
   formatStatusLine,
   liveHeading,
@@ -97,11 +98,13 @@ describe("tray helper protocol", () => {
 });
 
 describe("tray menu (D-26) and notifications (X-08)", () => {
-  it("words the live heading, sends notifications on one line, and acts on Open Studio and Pause alerts", () => {
+  it("words the live heading, sends notifications on one line, and acts on Open Studio, Pause alerts and Quit", () => {
     expect(liveHeading(null, 0)).toEqual({ live: false, text: "" });
     expect(liveHeading(0, (60 + 42) * 60_000 + 59_000)).toEqual({ live: true, text: "live 1:42" });
     expect(formatNotifyLine("Frames\nare dropping", "6%\tof frames", true)).toBe("notify sound Frames are dropping\t6% of frames\n");
     expect(formatNotifyLine("", "", false)).toBe("notify silent ShowSteward\t\n");
+    // By the title as the helper was given it.
+    expect(formatNotifyGoneLine("Frames\nare dropping")).toBe("notify-gone Frames are dropping\n");
 
     const { tray, helpers, calls } = setup();
     tray.setLive({ live: true, text: "live 0:05" });
@@ -111,8 +114,8 @@ describe("tray menu (D-26) and notifications (X-08)", () => {
     expect(helper.sent).toEqual(expect.arrayContaining(["live on live 0:05\n", "alerts paused\n"]));
     tray.notify("Lost the connection to OBS", "ShowSteward keeps trying.", false);
     expect(helper.sent.at(-1)).toBe("notify silent Lost the connection to OBS\tShowSteward keeps trying.\n");
-    for (const line of ["studio", "compact", "pause-alerts", "resume-alerts"]) helper.say(line);
-    expect(calls).toEqual(["studio", "compact", "pause alerts", "resume alerts"]);
+    for (const line of ["studio", "compact", "pause-alerts", "resume-alerts", "quit"]) helper.say(line);
+    expect(calls).toEqual(["studio", "compact", "pause alerts", "resume alerts", "quit"]);
   });
 });
 
@@ -139,40 +142,6 @@ describe("tray menu (D-26): Pause music", () => {
 });
 
 describe("tray supervisor", () => {
-  it("sends the status, acts on open and quit, and ignores anything else", () => {
-    const { tray, helpers, calls } = setup();
-    tray.setStatus({ state: "ok", text: "Running" });
-    tray.start();
-    const helper = helpers[0]!;
-    expect(helper.sent).toEqual(["status ok Running\n"]);
-    tray.setStatus({ state: "degraded", text: "Settings restored" });
-    expect(helper.sent.at(-1)).toBe("status degraded Settings restored\n");
-
-    for (const line of ["ready", "open", "something new", "quit"]) helper.say(line);
-    expect(calls).toEqual(["open", "quit"]);
-  });
-
-  it("restarts a helper that dies, up to the cap, then gives up and reports it in health", () => {
-    vi.useFakeTimers();
-    const { tray, helpers } = setup();
-    tray.setStatus({ state: "ok", text: "Running" });
-    tray.start();
-
-    helpers[0]!.exit(1);
-    expect(tray.health().state).toBe("degraded");
-    vi.advanceTimersByTime(1_000);
-    expect(helpers).toHaveLength(2);
-    expect(helpers[1]!.sent).toEqual(["status ok Running\n"]); // the new icon gets the current status at once
-    expect(tray.health().state).toBe("ok");
-
-    helpers[1]!.exit(1);
-    vi.advanceTimersByTime(1_000);
-    helpers[2]!.exit(1); // third exit inside the window: the cap of 2 restarts is spent
-    vi.advanceTimersByTime(10_000);
-    expect(helpers).toHaveLength(3);
-    expect(tray.health()).toEqual({ state: "degraded", reason: expect.stringContaining("not restarted") as unknown });
-  });
-
   it("tells the helper every few seconds that it is there, a new one too, until it says that it is stopping (FIXC3-5)", () => {
     vi.useFakeTimers();
     const { tray, helpers } = setup();
@@ -230,6 +199,18 @@ describe("media sessions through the helper (S-M10)", () => {
     expect(formatMediaLine(null)).toBe("media off\n");
     expect(formatMediaLine({ apps: ["a b.exe", "c\nd"], nameOthers: false })).toBe("media only a b.exe\tc d\n");
     expect(formatMediaDoLine("next", "x\ny")).toBe("media-do next x y\n");
+  });
+
+  it("tells whether a helper runs now, each time it goes and comes", () => {
+    vi.useFakeTimers();
+    const { tray, helpers } = setup();
+    const told: boolean[] = [];
+    tray.onRunning(() => void told.push(tray.running()));
+    expect(tray.running()).toBe(false);
+    tray.start();
+    helpers[0]!.exit(1);
+    vi.advanceTimersByTime(1_000);
+    expect(told).toEqual([true, false, true]);
   });
 
   it("asks a restarted helper again, and forgets what the old one said", () => {

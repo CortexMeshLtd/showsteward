@@ -1,6 +1,7 @@
 /** The alerts, on the lid of a crate, and the small one for a sound. */
 import { icon } from "../shooter-icons.js";
 import { css, html, type ThemeHtml } from "../theme-html.js";
+import { WISH, wish } from "../wish.js";
 import { box, PLATE, WORDS } from "./parts.js";
 
 /** The strip under the words says what sort of alert it is: rounds for bits, arrows for a raid, and so on. */
@@ -35,11 +36,12 @@ export const ALERT: ThemeHtml = {
     </svg>
     <div class="main"><span data-fit dir="auto">{main}</span></div>
     <div class="missed"><div class="column" each="missed"><b class="amount" data-fit>{amount}</b><span>{what}</span></div></div>
+    ${wish(icon("gift"))}
     <div class="title"><span data-fit dir="auto">{title}</span></div>
     <div class="second" data-fit dir="auto">{second}</div>
   </div>
 </div>`,
-  css: css`${box("center")}
+  css: css`${box("center")}${WISH}
 html,
 body {
   overflow: visible;
@@ -182,7 +184,7 @@ body {
   fill: url("#coins");
 }
 
-:is(.gift, .forward, .chat-gift, .order) .strip {
+:is(.gift, .forward, .chat-gift, .wishlist-gift, .order) .strip {
   fill: url("#crates");
 }
 
@@ -269,6 +271,30 @@ body {
   line-height: 26px;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* A Wishlist gift: what it is, on a plate bolted to the lid. */
+.wishlist-gift .crate > .wish {
+  top: 124px;
+  right: auto;
+  left: 70px;
+  width: 170px;
+  height: 170px;
+  border: 7px solid var(--tab);
+  border-radius: 16px;
+  color: var(--brass-light);
+  background: var(--tab);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ss-fill-top) 45%, #fff);
+}
+
+.wishlist-gift .crate > :is(.main, .title, .second) {
+  right: 70px;
+  left: 264px;
+  text-align: left;
+}
+
+.wishlist-gift .main span {
+  margin: 0;
 }
 
 /* The Catch-up counts instead of a name. */

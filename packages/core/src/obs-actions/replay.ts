@@ -286,7 +286,7 @@ export function createReplays(deps: ReplayDeps): Replays {
           deps.note?.({ kind: "replay", outcome: "not-done", title: "Replay stopped", detail: from, offer: null });
           return ctx.note("The replay was stopped.");
         case "not-shown": {
-          const reason = unseen ? `${unseen} The replay is in OBS's recording folder.` : NO_PAGE_FOR_REPLAY;
+          const reason = unseen ? `${unseen}. The replay is in OBS's recording folder.` : NO_PAGE_FOR_REPLAY;
           deps.note?.({ kind: "replay", outcome: unseen ? "not-done" : "failed", title: "Replay saved but not played", detail: reason, offer: null });
           return ctx.note(reason);
         }

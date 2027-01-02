@@ -26,7 +26,7 @@ import {
   type ScheduleStream,
 } from "@showsteward/protocol";
 import type { Logger, Schedule } from "../ports/index.js";
-import type { Settings } from "../settings/index.js";
+import { unsavedWords, type Settings } from "../settings/index.js";
 import { scheduleArea } from "./area.js";
 import { sameSlot, type ScheduleLinks, type Slot } from "./links.js";
 import { endOf, holidayDays } from "./next.js";
@@ -165,7 +165,7 @@ export function createScheduleChanges(deps: ScheduleChangesDeps) {
       return null;
     } catch (err) {
       log.warn("could not save which running order goes with a stream", { error: words(err) });
-      return NOT_LINKED;
+      return unsavedWords(err) ?? NOT_LINKED;
     }
   }
 

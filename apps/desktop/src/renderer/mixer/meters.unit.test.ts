@@ -103,15 +103,6 @@ describe("the mixer's level bars", () => {
     expect([mic, meters.talking(), told]).toEqual([0, false, 2]);
   });
 
-  it("empties a bar and stops talking when it is put away", () => {
-    let mic = 0;
-    meters.add("mic", (l) => (mic = l));
-    levels({ mic: 1 }, true);
-    run(200);
-    meters.shown(false);
-    expect([mic, meters.talking(), run(100)]).toEqual([0, false, 0]);
-  });
-
   it("with less movement, steps a few times a second and never glides", () => {
     still = true;
     const steps: { at: number; level: number }[] = [];

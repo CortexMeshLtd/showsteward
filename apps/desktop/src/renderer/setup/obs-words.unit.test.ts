@@ -1,18 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sceneList, type MusicRouting, type ObsInstall, type ObsProblem, type ObsSourceCheck, type ObsWindowState } from "@showsteward/protocol";
-import {
-  connectedLine,
-  obsStepView,
-  repairScenes,
-  sceneLayouts,
-  sceneRows,
-  scenesButton,
-  scenesLead,
-  sourcesLook,
-  switchWords,
-  wizardOverlay,
-  type ScenePlan,
-} from "./obs-words.js";
+import { obsStepView, repairScenes, sceneLayouts, sceneRows, scenesButton, sourcesLook, wizardOverlay, type ScenePlan, scenesLead } from "./obs-words.js";
 
 const obs = (status: ObsWindowState["status"], code?: ObsProblem["code"]): ObsWindowState =>
   ({ available: true, status, problem: code ? { code, message: "", fix: "" } : null, scenes: [], currentScene: null }) as unknown as ObsWindowState;
@@ -54,14 +42,6 @@ describe("the OBS step (W-04, W-05)", () => {
     expect(at("failed", obs("waiting", "wrong-password"), pc({}))).toBe("problem");
     expect(at("failed", obs("connected"))).toBe("connected");
   });
-
-  it("says only what OBS said", () => {
-    const scene = { name: "Gameplay", uuid: "g" };
-    expect(connectedLine({ sceneCollection: "Main", scenes: [scene, scene], currentScene: scene })).toBe(
-      'Scene collection "Main" · 2 scenes · current scene: Gameplay',
-    );
-    expect(connectedLine({ sceneCollection: null, scenes: [scene], currentScene: null })).toBe("1 scene");
-  });
 });
 
 const scenes = (...names: string[]): ScenePlan[] => names.map((sceneName) => ({ sceneName, sceneUuid: sceneName.toLowerCase(), contains: false }));
@@ -76,30 +56,6 @@ describe("the scenes to add to (W-06)", () => {
     expect(rows.map((r) => r.note)).toEqual([null, null, null, null, null]);
     expect(ticks(sceneRows(five, "ending", null, new Map([["brb", false]])))).toEqual(["Gameplay", "Just Chatting", "Ending"]);
     expect(ticks(sceneRows(scenes("Weekend", "Legend of Zelda", "Restart"), null, null, new Map()))).toHaveLength(3);
-  });
-
-  it("lists the scenes that have the overlay apart, with their layout and whether the music is there (UX-054)", () => {
-    const list = scenes("Gameplay", "Chat", "BRB").map((s) => ({ ...s, contains: s.sceneName !== "BRB", hidden: s.sceneName === "Chat" }));
-    const rows = sceneRows(list, "brb", { scenes: ["Gameplay"] }, new Map([["gameplay", false]]), {
-      layouts: new Map([["gameplay", "Gameplay"]]),
-      fromV1: new Set(["Gameplay", "Chat"]),
-    });
-    expect(rows.map(({ overlay, here, ticked, note, fromV1 }) => ({ overlay, here, ticked, note, fromV1 }))).toEqual([
-      { overlay: true, here: true, ticked: false, note: "Layout Gameplay · with music", fromV1: true },
-      { overlay: true, here: false, ticked: false, note: "Has the overlay · music not yet · the overlay is hidden in OBS", fromV1: true },
-      { overlay: false, here: false, ticked: false, note: null, fromV1: false },
-    ]);
-    // Only the music is added, to the one that lacks it; the lead says where the overlay is already.
-    expect(scenesButton(rows)).toEqual({ label: "Add music to 1 scene", add: 0, musicOnly: 1 });
-    expect(scenesLead(rows)).toBe(
-      "Your overlay is already in the 2 scenes where V1's pages were. Tick any other scene where you want alerts, and ShowSteward adds its music to the scenes that don't have it yet.",
-    );
-    const ticked = sceneRows(list, "brb", { scenes: ["Gameplay"] }, new Map([["brb", true]]));
-    expect(scenesButton(ticked).label).toBe("Add to 2 scenes");
-    expect(scenesLead(ticked)).toMatch(/^Your overlay is already in 2 scenes\./);
-    const all = sceneRows(list.slice(0, 1), null, { scenes: ["Gameplay"] }, new Map());
-    expect(scenesButton(all).label).toBe("Continue");
-    expect(scenesButton(sceneRows(scenes("Gameplay"), null, null, new Map([["gameplay", false]]))).label).toBe("Add to your scenes");
   });
 
   it("names each scene's layout: its own, else the first it holds, else the default before the swap", () => {
@@ -166,6 +122,11 @@ describe("what became of the sources (W-07)", () => {
     );
     expect(look(null, music([]))[0]).toBe("checking");
     expect(look(check([]), music([], { source: "missing" }))[0]).toBe("none");
+    expect(look(check(["Chat"], { hidden: [ref("Chat")] }), music(["Chat"]))).toEqual([
+      "attention",
+      expect.anything(),
+      expect.stringContaining("hidden in Chat"),
+    ]);
     // Decision record 61: the first layout's own source is the one named.
     expect(sourcesLook(check(two), music(two), false, "ShowSteward Overlay: Main").text).toBe(
       "ShowSteward Overlay: Main and ShowSteward Music are connected and responding.",
@@ -189,16 +150,31 @@ describe("what became of the sources (W-07)", () => {
     expect(wizardOverlay(null)).toEqual({ source: "ShowSteward Overlay: Main", layout: "Main" });
   });
 
-  it("says which source is missing from which scene, and repairs just that", () => {
-    const c = check(["Gameplay", "Chat"], { missing: [ref("BRB")] });
-    const m = music(["Gameplay"]);
-    expect(sourcesLook(c, m, false)).toMatchObject({
-      kind: "attention",
+  it("leaves a scene the music was left out of on purpose as it is, and says so", () => {
+    const c = check(["Gameplay", "Chat"]);
+    const m = music(["Gameplay"], { missingScenes: ["Chat", "BRB"], leftOut: ["Chat", "BRB"] });
+    expect(sourcesLook(c, m, false)).toEqual({
+      kind: "good",
       title: "Added to Gameplay",
-      text: expect.stringContaining("ShowSteward Music is not in Chat") as unknown,
+      text: "ShowSteward Overlay and ShowSteward Music are connected and responding. You left the music out of Chat.",
     });
-    expect(repairScenes(c, m)).toEqual({ overlay: ["BRB"], music: ["Chat", "BRB"] });
-    expect(sourcesLook(check(["Chat"], { hidden: [ref("Chat")] }), music(["Chat"]), false).text).toContain("hidden in Chat");
+    expect(repairScenes(c, m)).toEqual({ overlay: [], music: [] });
+    // Out of all of them: OBS has no reason to load it, and it isn't waited for.
+    const none = music([], { source: "in-obs", missingScenes: ["Gameplay", "Chat"], leftOut: ["Gameplay", "Chat"] });
+    expect(sourcesLook(c, none, true)).toEqual({
+      kind: "good",
+      title: "ShowSteward Overlay is in Gameplay and Chat",
+      text: "ShowSteward Overlay is connected and responding. You left the music out of Gameplay and Chat.",
+    });
+    // The page before adds it to neither, unless the streamer ticks one.
+    const list = scenes("Gameplay", "Chat", "BRB").map((s) => ({ ...s, contains: s.sceneName !== "BRB" }));
+    const rows = sceneRows(list, null, m, new Map());
+    expect(rows.map(({ here, note }) => ({ here, note }))).toEqual([
+      { here: true, note: "Has the overlay · with music" },
+      { here: true, note: "Has the overlay · you left the music out" },
+      { here: false, note: null },
+    ]);
+    expect(scenesButton(rows)).toEqual({ label: "Continue", add: 0, musicOnly: 0 });
   });
 
   it("keeps a long list of scenes short", () => {
@@ -207,19 +183,24 @@ describe("what became of the sources (W-07)", () => {
   });
 });
 
-describe("switchWords (W-05 and S-04's OBS helper)", () => {
-  it("names what the switch will do for OBS open with it off, OBS closed, and OBS open with it on in its settings", () => {
-    const open = switchWords({ running: true, serverOn: false });
-    expect(open.action).toBe("Close OBS and we will switch it on");
-    expect(open.told).toBe(
-      "OBS closes, ShowSteward switches on the WebSocket server in OBS's own settings, with a password only this computer knows, and OBS opens again.",
-    );
-    expect(switchWords(null).action).toBe(open.action);
-    expect(switchWords({ running: false, serverOn: false }).action).toBe("Switch it on and open OBS");
-    expect(switchWords({ running: false, serverOn: true }).action).toBe("Switch it on and open OBS");
-    expect(switchWords({ running: true, serverOn: true })).toMatchObject({
-      action: "Close OBS and open it again",
-      small: "Do not do this while you are live.",
-    });
+describe("what the scenarios of set-up don't show (UX-054)", () => {
+  const list = scenes("Gameplay", "Chat", "BRB").map((s) => ({ ...s, contains: s.sceneName !== "BRB", hidden: s.sceneName === "Chat" }));
+
+  it("marks the scenes that have the overlay already: its layout, its music, and hidden in OBS", () => {
+    const rows = sceneRows(list, "brb", { scenes: ["Gameplay"] }, new Map([["gameplay", false]]), { layouts: new Map([["gameplay", "Gameplay"]]) });
+    expect(rows.map(({ overlay, here, ticked, note }) => ({ overlay, here, ticked, note }))).toEqual([
+      { overlay: true, here: true, ticked: false, note: "Layout Gameplay · with music" },
+      { overlay: true, here: false, ticked: false, note: "Has the overlay · music not yet · the overlay is hidden in OBS" },
+      { overlay: false, here: false, ticked: false, note: null },
+    ]);
+  });
+
+  it("names on the button what will be added, and counts the scenes that have it", () => {
+    const pick = (of: typeof list, music: string[], brb: boolean) => sceneRows(of, null, { scenes: music }, new Map([["brb", brb]]));
+    expect(
+      [pick(list, ["Gameplay"], true), pick(list, ["Gameplay"], false), pick(list.slice(0, 1), ["Gameplay"], false)].map((r) => scenesButton(r).label),
+    ).toEqual(["Add to 2 scenes", "Add music to 1 scene", "Continue"]);
+    expect(scenesButton(sceneRows(scenes("Gameplay"), null, null, new Map([["gameplay", false]]))).label).toBe("Add to your scenes");
+    expect(scenesLead(pick(list, ["Gameplay"], true))).toMatch(/^Your overlay is already in 2 scenes\./);
   });
 });

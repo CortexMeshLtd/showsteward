@@ -22,6 +22,7 @@
  */
 import {
   alertOneKey,
+  animationHasCard,
   animationKeptForProfiles,
   BASE_FOLDER,
   builtInAnimation,
@@ -188,6 +189,7 @@ export function createThemeAlerts(deps: ThemeAlertsDeps): ThemeAlerts {
       durationMs: duration.mode === "fixed" && found?.entry.lengthAdjustable !== false ? duration.ms : (found?.entry.durationMs ?? 1),
       sound: sound?.slice(0, 80) || null,
       ownSound: chosen.source !== "animation",
+      hasCard: found !== undefined && animationHasCard(found.entry),
       ownHtml: html?.[alertOneKey(step.alert, step.variation)] !== undefined,
     };
   }

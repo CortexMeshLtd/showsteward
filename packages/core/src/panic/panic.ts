@@ -144,8 +144,9 @@ const steps = (n: number): string => `${n} ${n === 1 ? "step" : "steps"}`;
 function commandsLine({ held, pastLimit }: { held: number; pastLimit: number }, drop: boolean): string | null {
   if (held === 0) return null;
   const n = (count: number): string => `${count} chat ${count === 1 ? "command" : "commands"}`;
-  if (drop) return `${n(held + pastLimit)} held meanwhile ${held + pastLimit === 1 ? "was" : "were"} dropped`;
-  return `${n(held)} held meanwhile ${held === 1 ? "runs" : "run"} now${pastLimit > 0 ? `; ${pastLimit} more came than ShowSteward holds, and were dropped` : ""}`;
+  const were = (count: number): string => (count === 1 ? "was" : "were");
+  if (drop) return `${n(held + pastLimit)} held meanwhile ${were(held + pastLimit)} dropped`;
+  return `${n(held)} held meanwhile ${held === 1 ? "runs" : "run"} now${pastLimit > 0 ? `; ${pastLimit} more came than ShowSteward holds, and ${were(pastLimit)} dropped` : ""}`;
 }
 
 export function createPanic(deps: PanicDeps): Panic {

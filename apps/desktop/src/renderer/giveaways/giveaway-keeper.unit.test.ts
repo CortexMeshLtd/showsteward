@@ -1,6 +1,6 @@
 /**
- * The keeper that saves a giveaway as it is changed (S-63): typing goes as one save, a mod's change in the meantime
- * is read and the streamer's made again on top of it, a New giveaway waits for its prize, and a refusal can be undone.
+ * The keeper that saves a giveaway as it is changed (S-63): half-typed words wait for their box to be left, a newer copy
+ * is followed, a refusal can be undone, and nothing is lost while the Core is away. The rest is in tests/features/viewers.
  */
 import { newGiveaway, type GiveawaySetup, type GiveawaysResult, type GiveawaysState } from "@showsteward/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -47,18 +47,6 @@ describe("the giveaway's keeper", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("sends typing once the keys stop, as one save from the version it was made on", async () => {
-    keeper.change((g) => ({ ...g, prize: "Elden" }), { key: "prize", typing: true });
-    keeper.change((g) => ({ ...g, prize: "Elden Ring" }), { key: "prize", typing: true });
-    expect(keeper.now().prize).toBe("Elden Ring");
-    expect(core.sends).toHaveLength(0);
-    await vi.advanceTimersByTimeAsync(700);
-    expect(core.sends).toHaveLength(1);
-    expect(core.sends[0]!.base).toBe(1);
-    expect(core.saved?.prize).toBe("Elden Ring");
-    expect(keeper.dirty()).toBe(false);
-  });
-
   it("waits with half-typed words until their box is left, however long that takes (decision 94)", async () => {
     keeper = createGiveawayKeeper(ELDEN, true, { send: (base, g) => core.send(base, g), changed: () => undefined, typing: () => true });
     keeper.change((g) => ({ ...g, prize: "Elden R" }), { key: "prize", typing: true });
@@ -71,18 +59,6 @@ describe("the giveaway's keeper", () => {
     keeper.left();
     await vi.advanceTimersByTimeAsync(0);
     expect(core.sends).toHaveLength(1);
-  });
-
-  it("keeps a mod's change and the streamer's both, and says it was changed elsewhere", async () => {
-    core.elsewhere((g) => ({ ...g, winners: { ...g.winners, count: 3 } }));
-    keeper.change((g) => ({ ...g, pin: true }));
-    expect(await keeper.settle()).toBe(true);
-    // Refused once as changed elsewhere, then sent again on top of the mod's copy.
-    expect(core.sends.map((s) => s.base)).toEqual([1, 2]);
-    expect(core.saved).toMatchObject({ pin: true, winners: { count: 3 } });
-    expect(keeper.elsewhere()).toBe(true);
-    keeper.seen();
-    expect(keeper.elsewhere()).toBe(false);
   });
 
   it("follows a newer copy from the Core, says so, and knows when it was deleted", () => {
@@ -134,24 +110,36 @@ describe("the giveaway's keeper", () => {
   });
 });
 
-describe("a New giveaway", () => {
-  it("is held until it has a prize, then made with no base version", async () => {
+describe("what nobody types twice", () => {
+  it("keeps a mod's change and the streamer's both, and says it was changed elsewhere", async () => {
+    const core = fakeCore(ELDEN);
+    const keeper = createGiveawayKeeper(ELDEN, true, { send: (base, g) => core.send(base, g), changed: () => undefined });
+    core.elsewhere((g) => ({ ...g, winners: { ...g.winners, count: 3 } }));
+    keeper.change((g) => ({ ...g, pin: true }));
+    expect(await keeper.settle()).toBe(true);
+    // Refused once as changed elsewhere, then sent again on top of the mod's copy.
+    expect(core.sends.map((s) => s.base)).toEqual([1, 2]);
+    expect(core.saved).toMatchObject({ pin: true, winners: { count: 3 } });
+    expect(keeper.elsewhere()).toBe(true);
+    keeper.seen();
+    expect(keeper.elsewhere()).toBe(false);
+  });
+
+  it("holds a new one until it has a prize, then makes it once the keys stop", async () => {
     vi.useFakeTimers();
-    const core = fakeCore(null);
-    const fresh = newGiveaway("gv-new0000001");
-    const keeper = createGiveawayKeeper(fresh, false, { send: (base, g) => core.send(base, g), changed: () => undefined });
-    keeper.change((g) => ({ ...g, name: "Sticker pack" }));
-    await vi.runAllTimersAsync();
-    expect(core.sends).toHaveLength(0);
-    expect(keeper.held()).not.toBeNull();
-    expect(keeper.saved()).toBe(false);
-    keeper.change((g) => ({ ...g, prize: "Sticker pack from my shop" }), { key: "prize", typing: true });
-    await vi.runAllTimersAsync();
-    expect(core.sends).toHaveLength(1);
-    expect(core.sends[0]!.base).toBeNull();
-    expect(core.saved).toMatchObject({ name: "Sticker pack", prize: "Sticker pack from my shop" });
-    expect(keeper.saved()).toBe(true);
-    expect(keeper.held()).toBeNull();
-    vi.useRealTimers();
+    try {
+      const core = fakeCore(null);
+      const keeper = createGiveawayKeeper(newGiveaway("gv-new0000001"), false, { send: (base, g) => core.send(base, g), changed: () => undefined });
+      keeper.change((g) => ({ ...g, name: "Sticker pack" }));
+      await vi.runAllTimersAsync();
+      expect([core.sends.length, keeper.held() === null, keeper.saved()]).toEqual([0, false, false]);
+      keeper.change((g) => ({ ...g, prize: "Stick" }), { key: "prize", typing: true });
+      keeper.change((g) => ({ ...g, prize: "Stickers" }), { key: "prize", typing: true });
+      await vi.advanceTimersByTimeAsync(700);
+      expect(core.sends.map((s) => [s.base, s.giveaway.name, s.giveaway.prize])).toEqual([[null, "Sticker pack", "Stickers"]]);
+      expect([keeper.held(), keeper.saved()]).toEqual([null, true]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

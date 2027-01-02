@@ -226,7 +226,7 @@ function parseDocument(raw: unknown): AnimationDocument {
 }
 
 /** A theme by name, built in or the streamer's own. */
-async function themeNameOf(id: string, call: CallCore): Promise<string> {
+export async function themeNameOf(id: string, call: CallCore): Promise<string> {
   const name = OVERLAY_THEMES.find((t) => t.id === id)?.name ?? (await call("overlayThemes.list", {})).themes.find((t) => t.id === id)?.name;
   if (name === undefined) throw new ToolFailure(`There is no theme ${quote(id)}. list_overlay_layouts lists them.`);
   return name;
@@ -1294,9 +1294,10 @@ async function ruleLinks(rule: Rule, isNew: boolean, call: CallCore): Promise<Pi
   };
   visit(rule.actions);
   const names = new Map(animations.length > 0 ? (await call("animations.list", {})).animations.map((a) => [a.id, a.name] as const) : []);
+  const files = new Map(sounds.length > 0 ? (await call("assets.list", { kind: "sound" })).assets.map((a) => [a.id, a.name] as const) : []);
   const words = [
     ...[...new Set(animations)].map((id) => `the animation ${quote(names.get(id) ?? id)}`),
-    ...[...new Set(sounds)].map((name) => `the sound ${quote(name)}`),
+    ...[...new Set(sounds)].map((name) => `the sound ${quote(files.get(name) ?? name)}`),
   ];
   return {
     ...(isNew ? { made: [`rule ${rule.id}`] } : {}),
@@ -1655,7 +1656,7 @@ export const RULE_GUIDE = [
   '- conditions (all must hold): { kind: "amount", field: "amount" | "bits" | "viewers" | "months" | ..., min, max, currency }, { kind: "role", anyOf: ["subscriber", "vip", "moderator", "follower", "everyone"] }, { kind: "cooldown", per: "rule" | "user", seconds }, { kind: "live", when: "live" | "offline" }, { kind: "text", field: "message", mode: "contains" | "exact" | "startsWith" | "word", value }, { kind: "timeOfDay", from: "18:00", to: "23:00" }, { kind: "obsScene", scenes: [...], is: true }, { kind: "firstTimeChatter" }, and "all", "any", "not" to combine.',
   '- actions is a tree: { type: "sequence", steps: [...] }, { type: "parallel", branches: [...] }, { type: "random", choices: [{ weight, action }] }, { type: "wait", ms }, { type: "first", cases: [{ when: [conditions], action }], otherwise } and { type: "action", action: "<name>", params: { ... } }.',
   '- Main actions: "overlay.animation" { animation: id from list_animations (the step of an alert has "theme:<alert>" there: which one it plays belongs to the theme, and use_animation_for changes it), lane: "alerts" | "effects", sound: { source: "animation" | "library" (id) | "file" (asset) | "none", volume }, wait }; "sound.play" { sound: { source: "library", id } or { source: "file", asset }, volume }; "chat.send" { text }; "obs.switch-scene" { scene }; "obs.set-source-visible" { scene, source, visible, forMs }; "obs.set-muted" { input, muted } (whatever your permissions, the streamer is asked before a rule is saved that unmutes a microphone, or that goes to a scene or shows a source where one is heard that is silent elsewhere); "obs.set-filter" { source, filter, to: "on" | "off" | "toggle", backAfterMs }; "obs.set-text" { source, text }; "obs.set-file" { source, file: a full path }; "obs.media" { source, do: "play" | "pause" | "restart" | "stop" }; "obs.set-volume" { source, percent, overMs }; "obs.recording" { start } (the streamer is asked on the dashboard each time); "obs.chapter" { name }; "obs.replay" { play, sound }; "twitch.shoutout" { who: "viewer" } or { who: "channel", channel }; "twitch.reward-done" { status: "fulfilled" | "canceled" }; "twitch.shield-mode" { to: "on" | "off" | "toggle" }; "counter.add" { counter, amount }; "wheel.spin" { wheel: the wheel name }; "overlay.widget.show" { widget: "*" (the whole overlay), to: "on" | "off" | "toggle", forMs }; "rule.run" { rule, wait }.',
-  "- Words in actions may use {variables} from the event: {user}, {amount}, {message}, {bits}, {months}, {viewers}, {reward}, {input}. Donations add {service} and {charity}, memberships {tier} and {joined}, shop orders {items}.",
+  "- Words in actions may use {variables} from the event: {user}, {amount}, {message}, {bits}, {months}, {viewers}, {reward}, {input}. Donations add {service}, {charity} and {coffees} (Buy Me a Coffee's alone), memberships {tier} and {joined}, shop orders {items}.",
   '- whileRunning: "queue" (default), "parallel" or "ignore". Test a saved rule with test_rule; nothing reaches Twitch or OBS in a test.',
   "- Rules are settings only: no code runs.",
   '- You may write any rule. If it does something you have no permission to do yourself ("Control the stream" covers OBS, titles, clips, polls and held alerts; "Moderate" covers shield mode, pins and refunds), or uses "obs.set-file", ShowSteward asks the streamer on their PC before it is saved or switched on. Say so before you save one.',

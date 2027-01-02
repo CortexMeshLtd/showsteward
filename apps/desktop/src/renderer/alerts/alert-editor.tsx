@@ -7,6 +7,9 @@
  * theme's own Alerts (S-O84), which has the way back here. With HTML of the streamer's own the preview is that, and the fit
  * guides say where each line goes in it.
  *
+ * Wishlist gift has four sentences in place of its second line (decision 110), one for each thing that can come: the one
+ * last typed in is what the preview and Test in OBS play.
+ *
  * First line and Second line are text boxes that grow, each with a fit guide worked out from what the preview's card did with
  * the sample's words, and an amber note under the preview names a line the card cut or made too small (UX-062). Amounts with an
  * alert of their own are on S-11, one row here (UX-124), and one "Sizes" check in Advanced (UX-065).
@@ -16,7 +19,19 @@
  * check / action" and "Open in the rule editor" save what is waiting, then open the alert's rule in the rule editor (S-17).
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
-import { alertPlays, defaultReadAloudStep, type Alert, type AlertPreview, type AlertReadAloud, type LookSummary, type Rule } from "@showsteward/protocol";
+import {
+  alertPlays,
+  defaultReadAloudStep,
+  lowerFirst,
+  type Alert,
+  type AlertPreview,
+  type AlertSample,
+  type AlertReadAloud,
+  type AlertWordings,
+  type LookSummary,
+  type Rule,
+  type WishlistWording,
+} from "@showsteward/protocol";
 import { Banner, Button, Chip, Icon, InsertChips, PageHeader, Segmented, SettingRow, Switch, useToaster } from "@showsteward/ui";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText, insertAt, readNumber } from "../commands/commands-format.js";
@@ -24,7 +39,7 @@ import { gameCurrencyName } from "../points/points-format.js";
 import { PlayButton, PreviewStage } from "./alert-preview.js";
 import { AlertLookFailed } from "../alert-looks/alert-look-failed.js";
 import { LooksAsIn } from "../alert-looks/alert-look-part.js";
-import { leavesOut, lookById, showing } from "../alert-looks/alert-looks-format.js";
+import { artLook, leavesOut, lookById } from "../alert-looks/alert-looks-format.js";
 import { optionIn } from "../alert-looks/alert-sound.js";
 import { AlertStage } from "../alert-looks/alert-stage.js";
 import { TimeLine, useAlertClock } from "../alert-looks/time-line.js";
@@ -78,6 +93,8 @@ const PREVIEW_MS = 250;
 interface Values {
   mainLine: string;
   secondLine: string;
+  /** Wishlist gift's four sentences; null for every other alert. */
+  wordings: AlertWordings | null;
   showMessage: boolean;
   sound: string;
   volume: number;
@@ -94,6 +111,7 @@ interface Values {
 const valuesOf = (alert: Alert): Values => ({
   mainLine: alert.mainLine,
   secondLine: alert.secondLine,
+  wordings: alert.wordings ?? null,
   showMessage: alert.showMessage,
   sound: soundChoice(alert.sound),
   volume: Math.round(alert.volume * 100),
@@ -106,6 +124,9 @@ const valuesOf = (alert: Alert): Values => ({
 
 /** What this form edits is the same in both, so neither changes the other. */
 const sameForm = (a: Alert, b: Alert): boolean => a.editable === b.editable && JSON.stringify(valuesOf(a)) === JSON.stringify(valuesOf(b));
+
+/** The boxes its words are typed in. */
+type LineBox = "main" | "second" | WishlistWording;
 
 /** What "Listen" is playing, in the window's sound player. */
 const LISTEN_KEY = "alert-editor-listen";
@@ -256,13 +277,21 @@ function EditorForm({ initial, data, memory, reload }: { initial: Alert; data: A
   const previewTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const titleEl = useRef<HTMLHeadingElement>(null);
   const problemEl = useRef<HTMLDivElement>(null);
-  const mainBox = useRef<HTMLTextAreaElement>(null);
-  const secondBox = useRef<HTMLTextAreaElement>(null);
-  const lastLine = useRef<"main" | "second">("main");
-  const [caret, setCaret] = useState<{ box: "main" | "second"; at: number } | null>(null);
+  const boxes = useRef<Partial<Record<LineBox, HTMLTextAreaElement | null>>>({});
+  const boxIs =
+    (line: LineBox) =>
+    (box: HTMLTextAreaElement | null): void => {
+      boxes.current[line] = box;
+    };
+  const lastLine = useRef<LineBox>("main");
+  /** Which of its four wordings the preview and the test play. */
+  const [wording, setWording] = useState<WishlistWording>("gift");
+  const wordingRef = useRef(wording);
+  const askedSample = (): AlertSample => ({ ...readSample(sampleRef.current), ...(initial.wordings ? { wording: wordingRef.current } : {}) });
+  const [caret, setCaret] = useState<{ box: LineBox; at: number } | null>(null);
   useLayoutEffect(() => {
     if (!caret) return;
-    const box = caret.box === "main" ? mainBox.current : secondBox.current;
+    const box = boxes.current[caret.box];
     box?.focus();
     box?.setSelectionRange(caret.at, caret.at);
   }, [caret]);
@@ -306,6 +335,7 @@ function EditorForm({ initial, data, memory, reload }: { initial: Alert; data: A
           id,
           mainLine: v.mainLine,
           secondLine: v.secondLine,
+          ...(v.wordings ? { wordings: v.wordings } : {}),
           showMessage: v.showMessage,
           ...(sound ? { sound } : {}),
           volume: v.volume / 100,
@@ -340,15 +370,16 @@ function EditorForm({ initial, data, memory, reload }: { initial: Alert; data: A
 
   // The card it has now. With HTML of the streamer's own, the preview is that, and a line says where its words go in it.
   const now = looks?.alerts.find((a) => a.id === id);
-  const drawn = now?.hasCard ? showing(allLooks, now.now) : "built-in";
+  const drawn = artLook(allLooks, now);
   const look = typeof drawn === "object" ? lookById(allLooks, drawn.id) : null;
   const lookSource = useLookSource(look);
 
   // ---------- preview ----------
   async function refreshPreview(): Promise<void> {
     try {
-      const { mainLine, secondLine, showMessage } = latest.current;
-      const next = await bridge.request("alerts.preview", { id, sample: readSample(sampleRef.current), words: { mainLine, secondLine, showMessage } });
+      const { mainLine, secondLine, wordings, showMessage } = latest.current;
+      const words = { mainLine, secondLine, ...(wordings ? { wordings } : {}), showMessage };
+      const next = await bridge.request("alerts.preview", { id, sample: askedSample(), words });
       if (saver.left) return;
       setPreview(next);
       setPreviewNote(null);
@@ -455,8 +486,8 @@ function EditorForm({ initial, data, memory, reload }: { initial: Alert; data: A
 
   async function test(): Promise<void> {
     try {
-      const result = await bridge.request("alerts.test", { id, sample: readSample(sampleRef.current) });
-      if (result.played.length) toaster.show({ kind: "done", title: `Test ${label.toLowerCase()} sent to your overlay in OBS`, text: result.message });
+      const result = await bridge.request("alerts.test", { id, sample: askedSample() });
+      if (result.played.length) toaster.show({ kind: "done", title: `Test ${lowerFirst(label)} sent to your overlay in OBS`, text: result.message });
       else toaster.show({ kind: "warning", title: `The ${label} alert was not tested`, text: result.message });
     } catch (err) {
       toaster.show({ kind: "problem", title: `Could not test the ${label} alert`, text: failureText(err, "change") });
@@ -474,6 +505,15 @@ function EditorForm({ initial, data, memory, reload }: { initial: Alert; data: A
     sampleRef.current = next;
     setSampleState(next);
     memory.samples.set(id, next);
+    previewSoon();
+  }
+
+  /** The box of one of the four wordings was gone into: the preview plays that one. */
+  function goneInto(next: WishlistWording): void {
+    lastLine.current = next;
+    if (wordingRef.current === next) return;
+    wordingRef.current = next;
+    setWording(next);
     previewSoon();
   }
 
@@ -523,6 +563,11 @@ function EditorForm({ initial, data, memory, reload }: { initial: Alert; data: A
     </div>
   );
 
+  const setSentence = (which: WishlistWording, words: string): void => {
+    const { wordings } = latest.current;
+    if (wordings) changed({ wordings: { ...wordings, [which]: words } });
+  };
+
   // A chip keeps the focus (and the caret) in the line last typed in: its press does not take the focus.
   const chips = (
     <div className="alerts-vars" onMouseDown={(event) => (event.target as Element).closest(".var") && event.preventDefault()}>
@@ -532,10 +577,12 @@ function EditorForm({ initial, data, memory, reload }: { initial: Alert; data: A
         values={(info?.variables ?? []).map((v) => ({ token: `{${v.name}}`, help: v.description }))}
         onInsert={(token) => {
           const which = lastLine.current;
-          const box = which === "main" ? mainBox.current : secondBox.current;
-          const text = which === "main" ? values.mainLine : values.secondLine;
+          const box = boxes.current[which];
+          const text = which === "main" ? values.mainLine : which === "second" ? values.secondLine : (values.wordings?.[which] ?? "");
           const next = insertAt(text, box?.selectionStart ?? null, box?.selectionEnd ?? null, token);
-          changed(which === "main" ? { mainLine: next.value } : { secondLine: next.value });
+          if (which === "main") changed({ mainLine: next.value });
+          else if (which === "second") changed({ secondLine: next.value });
+          else setSentence(which, next.value);
           setCaret({ box: which, at: next.caret });
         }}
       />
@@ -712,7 +759,7 @@ function EditorForm({ initial, data, memory, reload }: { initial: Alert; data: A
         <div className="field">
           <label htmlFor={ids.main}>First line</label>
           <textarea
-            ref={mainBox}
+            ref={boxIs("main")}
             className="input var-text-box alerts-line-box"
             id={ids.main}
             rows={2}
@@ -728,27 +775,54 @@ function EditorForm({ initial, data, memory, reload }: { initial: Alert; data: A
           />
           <FitLine id={ids.mainHelp} guide={mainGuide} fit={mainFit} typed={values.mainLine.length} />
         </div>
-        <div className="field">
-          <label htmlFor={ids.second}>Second line</label>
-          <textarea
-            ref={secondBox}
-            className="input var-text-box alerts-line-box"
-            id={ids.second}
-            rows={2}
-            autoComplete="off"
-            maxLength={catalogue.limits.maxLineLength}
-            aria-describedby={ids.secondHelp}
-            value={values.secondLine}
-            onKeyDown={oneLine}
-            onFocus={() => {
-              lastLine.current = "second";
-            }}
-            onChange={(event) => changed({ secondLine: flat(event.currentTarget.value) })}
-          />
-          <span className={secondGuide.warn ? "help alerts-fit warn" : "help alerts-fit"} id={ids.secondHelp}>
-            {[secondLineHelp(alert.type), secondGuide.text].filter(Boolean).join(" ")}
-          </span>
-        </div>
+        {values.wordings ? (
+          <>
+            {info?.wordings?.map(({ key, label: what }) => (
+              <div className="field" key={key}>
+                <label htmlFor={`${ids.second}-${key}`}>{what}</label>
+                <textarea
+                  ref={boxIs(key)}
+                  className="input var-text-box alerts-line-box"
+                  id={`${ids.second}-${key}`}
+                  rows={2}
+                  autoComplete="off"
+                  maxLength={catalogue.limits.maxLineLength}
+                  aria-describedby={ids.secondHelp}
+                  value={values.wordings?.[key] ?? ""}
+                  onKeyDown={oneLine}
+                  onFocus={() => goneInto(key)}
+                  onChange={(event) => setSentence(key, flat(event.currentTarget.value))}
+                />
+              </div>
+            ))}
+            <span className="small muted" id={ids.secondHelp}>
+              {look ? "Test in OBS plays" : "The preview and Test in OBS play"} "{info?.wordings?.find((w) => w.key === wording)?.label}". Click in another to
+              try that one.
+            </span>
+          </>
+        ) : (
+          <div className="field">
+            <label htmlFor={ids.second}>Second line</label>
+            <textarea
+              ref={boxIs("second")}
+              className="input var-text-box alerts-line-box"
+              id={ids.second}
+              rows={2}
+              autoComplete="off"
+              maxLength={catalogue.limits.maxLineLength}
+              aria-describedby={ids.secondHelp}
+              value={values.secondLine}
+              onKeyDown={oneLine}
+              onFocus={() => {
+                lastLine.current = "second";
+              }}
+              onChange={(event) => changed({ secondLine: flat(event.currentTarget.value) })}
+            />
+            <span className={secondGuide.warn ? "help alerts-fit warn" : "help alerts-fit"} id={ids.secondHelp}>
+              {[secondLineHelp(alert.type), secondGuide.text].filter(Boolean).join(" ")}
+            </span>
+          </div>
+        )}
         {chips}
         {info && hasViewerWords(info.variables) && (
           <SettingRow

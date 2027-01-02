@@ -35,3 +35,13 @@ export type ThemeKinds = Readonly<Record<ThemeKind, ThemeHtml>>;
 const asItIs = (parts: TemplateStringsArray, ...values: readonly (string | number)[]): string => String.raw({ raw: parts.raw }, ...values);
 export const html = asItIs;
 export const css = asItIs;
+
+/** A Text widget's words that don't fit even at the smallest: the lines there is room for, each of them whole, and "…". */
+export const WHOLE_LINES = (words: string): string => css`
+.too-long ${words} {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--text-lines);
+}
+`;

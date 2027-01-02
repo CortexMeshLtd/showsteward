@@ -104,7 +104,7 @@ export function AlertVolumes({ disabled }: { disabled: boolean }): ReactElement 
         <Button
           className={muted ? "mx-mute mx-muted" : "mx-mute"}
           label={muted ? "Unmute alert sounds" : "Mute alert sounds"}
-          title={muted ? "Unmute" : 'Mute (sounds set to "Play anyway" still play)'}
+          title={muted ? "Unmute" : "Mute (a sound made to play while muted still plays)"}
           icon={muted ? "volumeoff" : "bell"}
           iconOnly
           variant="ghost"

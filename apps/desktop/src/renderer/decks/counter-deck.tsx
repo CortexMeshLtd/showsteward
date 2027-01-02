@@ -1,7 +1,7 @@
 /**
  * S-28's deck buttons for one counter: how many the web deck has and on which page, as the mock-up
  * words it ("1 deck button: "Deaths" on your Main page"), and "Add a deck button", which puts an Add
- * button on the phone deck's first page of buttons. Decision 62 (UX-125): it stays on the counter;
+ * button on the phone deck's first page of buttons with room. Decision 62 (UX-125): it stays on the counter;
  * the card shows the new button, and the toast and the card offer "Edit deck layout" (S-22).
  */
 import { useState, type ReactElement } from "react";

@@ -203,6 +203,12 @@ export function createRecordingControl(deps: RecordingControlDeps): RecordingCon
       ? { verb: "start", done: "Recording started", notDone: "Recording not started", failed: "Recording didn't start", already: "OBS was already recording" }
       : { verb: "stop", done: "Recording stopped", notDone: "Recording not stopped", failed: "Recording didn't stop", already: "OBS wasn't recording" };
 
+  /** A recording that didn't start or stop: a line of activity whatever stood in the way, OBS closed too, and the same reason to whoever asked. */
+  function notRecorded(start: boolean, err: unknown): never {
+    note({ kind: "recording", outcome: "failed", title: words(start).failed, detail: obsReason(err), offer: null });
+    throw err;
+  }
+
   async function setRecording(obs: Obs, start: boolean): Promise<void> {
     await obsRequest(obs, start ? "start recording" : "stop recording", start ? "StartRecord" : "StopRecord");
   }
@@ -218,14 +224,14 @@ export function createRecordingControl(deps: RecordingControlDeps): RecordingCon
       const w = words(p.start);
       if (ctx.test) return ctx.note(`Test run: would ask you on the dashboard to ${w.verb} recording in OBS.`);
       const obs = needObs(deps.obs);
-      const status = await recordStatus(obs, `${w.verb} recording`);
+      const status = await recordStatus(obs, `${w.verb} recording`).catch((err: unknown) => notRecorded(p.start, err));
       if (status.active === p.start) {
         const text = `"${ctx.rule.name}" asked to ${w.verb} recording, but ${w.already}, so nothing was asked`;
         note({ kind: "recording", outcome: "not-done", title: text, detail: null, offer: null });
         return ctx.note(`Nothing to do: ${w.already}.`);
       }
       if (line.length >= OBS_RECORDING_MAX_QUESTIONS)
-        throw new Error(`ShowSteward is already asking you about ${line.length} recording changes. Answer those on the dashboard first.`);
+        notRecorded(p.start, new Error(`ShowSteward is already asking you about ${line.length} recording changes. Answer those on the dashboard first.`));
       const { answer, seconds } = await ask(
         {
           start: p.start,
@@ -242,8 +248,7 @@ export function createRecordingControl(deps: RecordingControlDeps): RecordingCon
           await setRecording(obs, p.start);
         } catch (err) {
           notAfterAll?.();
-          note({ kind: "recording", outcome: "failed", title: w.failed, detail: obsReason(err), offer: null });
-          throw err;
+          notRecorded(p.start, err);
         }
         note({ kind: "recording", outcome: "done", title: w.done, detail: `you allowed "${ctx.rule.name}"`, offer: null });
         return ctx.note(`You allowed it: ${w.done.toLowerCase()}.`);
@@ -279,17 +284,18 @@ export function createRecordingControl(deps: RecordingControlDeps): RecordingCon
         note({ kind: "chapter", outcome: "failed", title: `Chapter${called} not added`, detail: reason, offer: null });
         throw new Error(`ShowSteward could not add the chapter. ${reason}`);
       };
+      /** OBS closed or did not answer: that is the reason. */
+      const notAsked = (err: unknown): never =>
+        fail((err instanceof Error ? err.message : String(err)).replace(/^ShowSteward could not add the chapter\.\s*/, ""));
       if (!hasChapters(obs.state().version?.webSocket)) fail(CHAPTER_TOO_OLD);
-      const status = await recordStatus(obs, "add the chapter");
+      const status = await recordStatus(obs, "add the chapter").catch(notAsked);
       if (!status.active) fail(CHAPTER_NOT_RECORDING);
       try {
         await obsRequest(obs, "add the chapter", "CreateRecordChapter", name ? { chapterName: name } : {});
       } catch (err) {
-        const text = err instanceof Error ? err.message : String(err);
-        // OBS closed or did not answer: that is the reason, not the format.
-        if (!(err instanceof ObsError) || err.code !== "failed") fail(text.replace(/^ShowSteward could not add the chapter\.\s*/, ""));
+        if (!(err instanceof ObsError) || err.code !== "failed") return notAsked(err);
         // OBS says no to a chapter for one reason while it records: the format has no chapters.
-        fail(/not valid|unknown request/i.test(text) ? CHAPTER_TOO_OLD : CHAPTER_NOT_HYBRID);
+        fail(/not valid|unknown request/i.test(err.message) ? CHAPTER_TOO_OLD : CHAPTER_NOT_HYBRID);
       }
       note({ kind: "chapter", outcome: "done", title: `Chapter${called} added to the recording`, detail: `from "${ctx.rule.name}"`, offer: null });
     },
@@ -310,13 +316,12 @@ export function createRecordingControl(deps: RecordingControlDeps): RecordingCon
     async press(recording, from = "you pressed") {
       const w = words(recording);
       const obs = needObs(deps.obs);
-      const status = await recordStatus(obs, `${w.verb} recording`);
+      const status = await recordStatus(obs, `${w.verb} recording`).catch((err: unknown) => notRecorded(recording, err));
       if (status.active === recording) throw new Error(recording ? "OBS is already recording." : "OBS isn't recording.");
       try {
         await setRecording(obs, recording);
       } catch (err) {
-        note({ kind: "recording", outcome: "failed", title: w.failed, detail: obsReason(err), offer: null });
-        throw err;
+        notRecorded(recording, err);
       }
       note({ kind: "recording", outcome: "done", title: w.done, detail: `${from} ${recording ? "Start" : "Stop"} recording`, offer: null });
     },

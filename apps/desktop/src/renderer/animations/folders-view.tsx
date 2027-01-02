@@ -2,12 +2,12 @@
  * Themes, Animations (S-O85): every folder of animations. The Base folder, which is everybody's, is large; then a folder for each
  * theme, the one on stream first. Searching looks in all of them at once.
  */
-import { useState, type ReactElement } from "react";
-import { BASE_FOLDER } from "@showsteward/protocol";
+import { useState, type ComponentProps, type ReactElement } from "react";
+import { BASE_FOLDER, type AnimationEntry } from "@showsteward/protocol";
 import { Button, Chip, PageHeader } from "@showsteward/ui";
 import { AddAnimation } from "./add-animation.js";
 import { AnimationPicture } from "./animation-picture.js";
-import { animationRoute, folderRoute } from "./animation-routes.js";
+import { folderRoute } from "./animation-routes.js";
 import { SearchBox, Tiles } from "./animation-tiles.js";
 import { folderTheme, useAnimations } from "./animations-data.js";
 import { countWords, filtered, folderPictures, foldersOf, NO_FILTER, type Folder } from "./animations-format.js";
@@ -39,12 +39,7 @@ export function AnimationFoldersPage(): ReactElement {
           {problem ?? "Getting your animations…"}
         </p>
       ) : found ? (
-        <Tiles
-          entries={found}
-          theme={(entry) => folderTheme(entry.folder, data)}
-          folderOf={(entry) => folders.find((f) => f.id === entry.folder)?.name ?? "Another folder"}
-          onPick={(entry) => (entry.builtIn ? showInFolder(entry) : void (location.hash = animationRoute(entry)))}
-        />
+        <FoundTiles found={found} folders={folders} themeOf={(entry) => folderTheme(entry.folder, data)} />
       ) : (
         <ul className="af-folders">
           {folders.map((folder) => (
@@ -56,6 +51,26 @@ export function AnimationFoldersPage(): ReactElement {
       )}
       {adding && <AddAnimation folder={BASE_FOLDER} onClose={() => setAdding(false)} />}
     </div>
+  );
+}
+
+/** What a search of every folder found, each with its folder under it. One that is pressed is shown in its folder. */
+export function FoundTiles({
+  found,
+  folders,
+  themeOf,
+}: {
+  found: AnimationEntry[];
+  folders: readonly Folder[];
+  themeOf: (entry: AnimationEntry) => ReturnType<typeof folderTheme>;
+}): ReactElement<ComponentProps<typeof Tiles>> {
+  return (
+    <Tiles
+      entries={found}
+      theme={themeOf}
+      folderOf={(entry) => folders.find((f) => f.id === entry.folder)?.name ?? "Another folder"}
+      onPick={(entry) => showInFolder(entry)}
+    />
   );
 }
 

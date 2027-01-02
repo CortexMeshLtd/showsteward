@@ -8,7 +8,7 @@ import { ALERT_LOOK_KINDS } from "./alert-look-rules.js";
 import type { AlertSample } from "./alerts.js";
 import { ANIMATION_PLAY_LIMITS, animationIdSchema, animationPlayPayloadSchema } from "./animation.js";
 import type { AnyAlertKey } from "./animation-catalogue.js";
-import { alertCardDataSchema, lookFrameSchema, variationNumberSchema } from "./overlay-player.js";
+import { alertCardDataSchema, lookFrameSchema, lookHidesSchema, playerThemeSchema, variationNumberSchema } from "./overlay-player.js";
 
 /** Where on its time line. `turn`: another number goes to `at`, and plays on from there or not; with the same one it stays where it has got to, whatever else changes. */
 const place = {
@@ -58,6 +58,41 @@ export const cardSampleSchema = z.object({
   ...place,
 });
 export type CardSample = z.output<typeof cardSampleSchema>;
+
+/** What the overlay page tells a look of one alert (player animation/card-look.ts), which the Core makes with the page's own code. */
+const cardWordsSchema = z.object({
+  texts: z.record(z.string(), z.string()),
+  vars: z.record(z.string(), z.number()),
+  classes: z.array(z.string()).readonly(),
+});
+const cardNowSchema = cardWordsSchema.extend({
+  lists: z.record(z.string(), z.array(cardWordsSchema.extend({ key: z.string(), pulse: z.array(z.string()).readonly() })).readonly()),
+});
+/** As many alerts as one look is laid out as out of sight: every kind there is with its sub tiers, and then the streamer's own sizes. */
+export const LOOK_OVER_MOST = 400;
+/**
+ * A look that is looked at out of sight, to find the alerts nobody sees its words in before a viewer does: an alerts stage's
+ * `lookOver`, which only the preview's page is ever sent. Nothing of it is shown.
+ */
+export const lookOverSchema = z.object({
+  /** Another number: it is looked at again. */
+  turn: z.number().int().min(1),
+  look: lookFrameSchema,
+  /** The theme it is in, which may not be the one on stream. */
+  theme: playerThemeSchema,
+  alerts: z.array(z.object({ kind: alertSampleAskSchema.shape.kind, lengthMs: sampleWordsSchema.shape.lengthMs, now: cardNowSchema })).max(LOOK_OVER_MOST),
+  /** For a sound's small alert, in place of `alerts`: a made-up one (SoundAlertMadeUp). */
+  sound: z.unknown().optional(),
+});
+export type LookOver = z.output<typeof lookOverSchema>;
+/** What came of it. `whole`: false where it couldn't be drawn, so that `hides` says nothing. */
+export const lookOverReportSchema = z.object({
+  ...lookFrameSchema.pick({ hash: true, turn: true }).shape,
+  done: z.boolean(),
+  whole: z.boolean(),
+  hides: lookHidesSchema,
+});
+export type LookOverReport = z.output<typeof lookOverReportSchema>;
 
 /** More than any built-in card has room for on one line, with Twitch's most letters. */
 export const LONG_SAMPLE = {

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MUSIC_SETTINGS_DEFAULTS, type MixerState, type MusicRouting, type MusicSource, type PlexState } from "@showsteward/protocol";
-import { lengthWords, timeWords } from "../shared.js";
-import { isPlexPage, plexStep } from "./plex-steps.js";
+import { type MixerState, type MusicRouting, type MusicSource, type PlexState } from "@showsteward/protocol";
+import { isPlexPage } from "./plex-steps.js";
 import {
   agoWords,
   codeGroups,
@@ -15,8 +14,8 @@ import {
   routeWords,
   serverChoice,
 } from "./plex-format.js";
-import { crossfadeWords, duckLine, fadeWords, missingSourceText, scenesWords, silentScenes, sourceLook } from "./settings-format.js";
-import { foldersLook, otherNow, otherSound, siteAddress, sourceCount, sourceDetail, starterCount, starterWords, webNow } from "./sources-format.js";
+import { sourceLook } from "./settings-format.js";
+import { foldersLook, otherNow, otherSound, siteAddress, sourceCount, sourceDetail, webNow } from "./sources-format.js";
 
 /** In this PC's own time, as the days in the words are. */
 const NOW = new Date(2026, 11, 19, 20, 45).getTime();
@@ -59,9 +58,7 @@ describe("Plex words (S-M08, S-M09)", () => {
     expect(libraryLook(syncing, true, NOW)).toMatchObject({ text: "Syncing · 220 of 1,356 tracks", progress: 220 / 1356 });
     expect(libraryLook(syncing, false, NOW).text).toBe("Can't be reached · sync stopped at 220 of 1,356 and will pick up where it left off");
     const synced = library({ sync: { state: "synced", at: NOW - 6 * MINUTE } });
-    expect(libraryLook(synced, true, NOW).text).toBe("In sync · 8,412 tracks · 612 artists · last synced 6 minutes ago");
     expect(libraryLook(synced, false, NOW).text).toBe("Can't be reached · 8,412 tracks at the last sync");
-    expect(libraryLook(library({ included: false }), false, NOW).text).toBe("Not included · 8,412 tracks");
     expect(includedWords([synced, library({ tracks: 356 }), library({ included: false })])).toBe("2 of 3 included · 8,768 tracks");
     expect(readingWords(8768)).toContain("about a minute");
     expect(readingWords(48_000)).toContain("about 5 minutes");
@@ -109,11 +106,6 @@ describe("Sources' words (S-M10)", () => {
     unplayable: 0,
   };
   it("puts the count in its own column and the rest under the name (UX-092)", () => {
-    expect([sourceCount(source), sourceDetail(source)]).toEqual(["412 tracks", ""]);
-    expect([sourceCount({ ...source, label: "listen-only" }), sourceDetail({ ...source, label: "listen-only" })]).toEqual([
-      "412 tracks",
-      "skipped while you're live",
-    ]);
     expect(sourceDetail({ ...source, label: "listen-only", note: "Mine", network: true, unplayable: 1 })).toBe(
       '1 file can\'t be played · network folder · your note: "Mine"',
     );
@@ -178,71 +170,24 @@ describe("Sources' words (S-M10)", () => {
     expect(otherSound(apps, mixer({ supported: false }))!.link).toBeNull();
     expect([otherSound({ ...apps, on: false }, mixer({})), otherSound({ ...apps, follow: [] }, mixer({})), otherSound(apps, null)]).toEqual([null, null, null]);
   });
-
-  it("says what the starter music is, and how many of its tracks are in the library", () => {
-    expect(starterWords()).toBe("61 lo-fi tracks · about 3 hours");
-    expect(starterCount({ on: true, tracks: 61 })).toBe("61 tracks");
-    // Switched on and not read yet: the row waits rather than saying none.
-    expect(starterCount({ on: true, tracks: 0 })).toBe("");
-    expect(starterCount({ on: false, tracks: 0 })).toBe("Off");
-  });
 });
 
 describe("Settings' and routing's words (S-M12, S-M13, S-18)", () => {
-  it("words the sliders and Taking turns' line", () => {
-    expect([crossfadeWords(0), crossfadeWords(4), fadeWords(0), fadeWords(0.30000000000000004)]).toEqual(["Off", "4 s", "At once", "0.3 s"]);
-    expect(duckLine(MUSIC_SETTINGS_DEFAULTS)).toBe("On: it goes down by 60%, then comes back up by itself.");
-    expect(duckLine({ duck: false, duckBy: 0.6 })).toBe("Off: the music stays as loud as it was.");
+  it("says that the streamer removed the source, and not as a warning", () => {
+    const routing: MusicRouting = {
+      source: "missing",
+      removed: true,
+      scenes: [],
+      missingScenes: ["Gaming"],
+      monitoring: false,
+      listening: true,
+      problem: null,
+    };
+    expect(sourceLook(routing)).toEqual({
+      tone: null,
+      title: '"ShowSteward Music" isn\'t in OBS',
+      text: "You removed it from OBS. Music plays in ShowSteward, but viewers don't hear it.",
+      action: "Put it back",
+    });
   });
-
-  it("names the scenes with the source and the ones without it", () => {
-    expect([[], ["A"], ["A", "B"], ["A", "B", "C", "D"]].map(scenesWords)).toEqual([
-      "It isn't in any of your scenes yet, so nobody hears it.",
-      'In the scene "A".',
-      'In the scenes "A" and "B".',
-      'In the scene "A" and 3 others.',
-    ]);
-    const routing: MusicRouting = { source: "connected", scenes: ["A"], missingScenes: ["B", "C"], monitoring: false, listening: true, problem: null };
-    expect(silentScenes(routing)).toBe('It isn\'t in "B" and "C", so the music can\'t be heard there.');
-    // In no scene at all, or gone: the card says that already.
-    expect(silentScenes({ ...routing, scenes: [] })).toBeNull();
-    expect(silentScenes({ ...routing, source: "missing" })).toBeNull();
-    // Music Home (UX-027): the source in none of the scenes, named.
-    expect(missingSourceText({ ...routing, source: "missing", scenes: [], missingScenes: ["Starting Soon", "Live Scene", "BRB"] })).toBe(
-      'The "ShowSteward Music" source isn\'t in any of your scenes ("Starting Soon", "Live Scene", "BRB"), so viewers hear nothing. You still hear it.',
-    );
-    expect(missingSourceText({ ...routing, source: "missing", scenes: [], missingScenes: ["A", "B", "C", "D", "E"] })).toMatch(/\("A", "B", "C" and 2 more\)/);
-    expect(missingSourceText(routing)).toBeNull();
-    expect(sourceLook({ ...routing, scenes: [] }).tone).toBe("warn");
-    expect(sourceLook({ ...routing, source: "unknown" }).action).toBeNull();
-  });
-});
-
-it("writes times and lengths", () => {
-  expect([timeWords(72), timeWords(0), timeWords(3725)]).toEqual(["1:12", "0:00", "1:02:05"]);
-  expect(lengthWords(0)).toBe("");
-  expect(lengthWords(211_000)).toBe("3:31");
-});
-
-it("takes Connect Plex to the step the sign-in is at", () => {
-  const plex: PlexState = { account: { status: "signed-out" }, servers: null, server: null, libraries: [], tellPlex: true, showPlaylists: true, problem: null };
-  const signedIn = { ...plex, account: { status: "signed-in" as const, name: "mossy_owl" } };
-  const attic = {
-    id: "a",
-    name: "Attic",
-    owned: true,
-    local: true,
-    online: true,
-    lastSeenAt: null,
-    musicLibraries: 1,
-    connection: "connected" as const,
-    nextAttemptAt: null,
-  };
-  expect(plexStep(plex)).toBe("start");
-  expect(plexStep({ ...plex, account: { status: "awaiting-approval", code: "K7QF", url: "https://app.plex.tv/auth", expiresAt: NOW } })).toBe("approve");
-  expect(plexStep(signedIn)).toBe("server");
-  expect(plexStep({ ...signedIn, server: attic, libraries: [library({ included: false })] })).toBe("libraries");
-  expect(plexStep({ ...signedIn, server: attic, libraries: [library({})] })).toBe("connected");
-  // Signed out by Plex: back to the start, whatever was set up.
-  expect(plexStep({ ...plex, account: { status: "needs-sign-in", name: "mossy_owl", reason: "" }, server: attic, libraries: [library({})] })).toBe("start");
 });

@@ -168,6 +168,8 @@ export interface NowPlaying {
   /** The provider's display name for `track`. */
   sourceName: string | null;
   positionSec: number;
+  /** While the track before it is still heard: when this one begins (milliseconds since the epoch). */
+  startsAt?: number;
   durationSec: number;
   /** Whether this track goes to the stream: labelled for it, with "Send music to stream" on. false: it plays in Listen only. */
   onStream: boolean;
@@ -225,6 +227,8 @@ export interface MusicState {
   outside: OutsideState | null;
   /** How many are up next. */
   queueCount: number;
+  /** What saving the queue as a playlist saves besides what is up next: the track `nowInQueue` finds, and how many have played this time round. */
+  saves: { current: { track: TrackRef; playing: boolean } | null; again: number };
   /** Up next, in the order it will play. */
   queue: QueueItem[];
   /** With repeat all: tracks already played this time round. They come back, reshuffled if shuffle is on, when the queue runs out. */

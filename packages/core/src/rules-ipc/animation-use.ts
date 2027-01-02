@@ -20,6 +20,7 @@
 import {
   ANIMATION_FEED_EVENTS,
   COUNTDOWN_VARIABLE,
+  samplesOf,
   withoutAnimationSound,
   type ActionNode,
   type AnimationPlayPayload,
@@ -276,7 +277,7 @@ export function createAnimationUseHandlers(deps: AnimationUseDeps): Pick<AppMeth
         } else if (entry.forAlert) {
           variables = eventVariables(alertSampleEvent(entry.forAlert, {}, { id: deps.newId(), now: now() }));
         } else if (document) {
-          variables = { ...document.samples };
+          variables = { ...samplesOf(document) };
         }
         // Decision record 49: one that counts down does so from its event's time, or from 30.
         if (entry.variables.includes(COUNTDOWN_VARIABLE)) variables = { [COUNTDOWN_VARIABLE]: "30", ...variables };

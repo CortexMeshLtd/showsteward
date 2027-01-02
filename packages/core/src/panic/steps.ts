@@ -20,6 +20,7 @@ import {
   type ShieldModeState,
 } from "@showsteward/protocol";
 import type { ChatSendResult } from "../chat/index.js";
+import { playsNow } from "../music/index.js";
 import { OBS_BUSY_REASON, ObsError, type Obs } from "../obs/index.js";
 import { obsRequest, sourceFilters } from "../obs-actions/index.js";
 
@@ -41,7 +42,7 @@ export interface PanicParts {
   };
   overlay: { setHidden(hidden: boolean): void };
   music: {
-    state(): { nowPlaying: { status: string }; settings: { streamVolume: number } };
+    state(): { nowPlaying: { status: string }; playingFrom: "queue" | "web"; settings: { streamVolume: number } };
     setVolumeFraction(output: "stream", fraction: number): void;
     play(): Promise<void>;
     pause(): void;
@@ -255,6 +256,7 @@ function pauseMusic({ music }: PanicParts): StepDriver {
     putBack: async () => {
       if (status() !== "paused") return { text: "Music: left as it is, as it was changed since", left: true };
       await music.play();
+      if (!playsNow(status(), music.state().playingFrom)) return { text: "Music: there was nothing to play", left: true };
       return { text: "Music playing again" };
     },
   };

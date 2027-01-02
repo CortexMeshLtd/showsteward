@@ -8,7 +8,6 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactEleme
 import {
   RELAY_WAITING_WORDS,
   type DonationCampaign,
-  type DonationKind,
   type DonationProviderId,
   type DonationRecord,
   type DonationService,
@@ -229,9 +228,9 @@ function SmallestBox({
 }
 
 /** The services with a "Hide supporters' names" switch (decision record 65). */
-const HIDES_NAMES: readonly DonationProviderId[] = ["streamlabs", "patreon", "fourthwall"];
+const HIDES_NAMES: readonly DonationProviderId[] = ["streamlabs", "patreon", "fourthwall", "throne", "bmac"];
 
-/** Whether the alert plays, whose names are hidden, the smallest amount, and "Send a test". */
+/** Whether the alert plays, the smallest amount, whose names are hidden, and "Send a test". Throne's gifts have no amounts here (decision 110). */
 export function SettingsCard({ service, state, actions, offline, noTest }: Omit<PageProps, "heading"> & { noTest?: boolean }): ReactElement {
   const id = useId();
   const { provider } = service;
@@ -243,12 +242,15 @@ export function SettingsCard({ service, state, actions, offline, noTest }: Omit<
     (patch) => actions.save(provider, patch),
     (err) => actions.problem("Not saved", err),
   );
-  const [kind, setKind] = useState<DonationKind>(kinds[0]?.value ?? "donation");
+  const gifts = provider === "throne";
+  const [chosen, setChosen] = useState(0);
+  const kind = kinds[chosen] ?? { value: "donation", label: "Donation" };
   const [amount, setAmount] = useState<string | null>(null);
   const [wrong, setWrong] = useState(false);
   const [busy, run] = useBusy();
 
   const test = (): void => {
+    if (gifts) return void run(() => actions.test(provider, kind, 5, "Test gift played"));
     const value = amount === null ? 5 : readMoney(amount);
     if (value === null || value <= 0) return setWrong(true);
     setAmount(moneyWords({ value, currency }));
@@ -270,6 +272,25 @@ export function SettingsCard({ service, state, actions, offline, noTest }: Omit<
           <Switch {...names} on={saver.waiting.playAlerts ?? service.playAlerts} disabled={offline} onChange={(playAlerts) => saver.change({ playAlerts })} />
         )}
       />
+      {!gifts && (
+        <SettingRow
+          title={words.smallest}
+          text="Smaller ones still appear in Activity."
+          control={(names) => (
+            // In another currency it is another box: what was typed was not meant in the new one.
+            <SmallestBox
+              key={currency}
+              id={`${id}-smallest`}
+              names={names}
+              service={service}
+              currency={currency}
+              actions={actions}
+              offline={offline}
+              title="The smallest amount"
+            />
+          )}
+        />
+      )}
       {HIDES_NAMES.includes(provider) && (
         <SettingRow
           toggles
@@ -277,30 +298,17 @@ export function SettingsCard({ service, state, actions, offline, noTest }: Omit<
           text={
             isSupporterProvider(provider)
               ? HIDE_NAMES_WORDS[provider]
-              : `Anyone who gives through ${name} from now on is kept as "Someone", so no alert, list or rule shows their name. Their message still shows.`
+              : gifts
+                ? 'Every gift is from "Someone", on stream and here.'
+                : provider === "bmac"
+                  ? 'Every payment is from "Someone", on stream and here.'
+                  : `Anyone who gives through ${name} from now on is kept as "Someone", so no alert, list or rule shows their name. Their message still shows.`
           }
           control={(names) => (
             <Switch {...names} on={saver.waiting.hideNames ?? service.hideNames} disabled={offline} onChange={(hideNames) => saver.change({ hideNames })} />
           )}
         />
       )}
-      <SettingRow
-        title={words.smallest}
-        text="Smaller ones still appear in Activity."
-        control={(names) => (
-          // In another currency it is another box: what was typed was not meant in the new one.
-          <SmallestBox
-            key={currency}
-            id={`${id}-smallest`}
-            names={names}
-            service={service}
-            currency={currency}
-            actions={actions}
-            offline={offline}
-            title="The smallest amount"
-          />
-        )}
-      />
       {!noTest && (
         <SettingRow
           title="Send a test"
@@ -308,41 +316,38 @@ export function SettingsCard({ service, state, actions, offline, noTest }: Omit<
           control={(names) => (
             <span className="row">
               {kinds.length > 1 && (
-                <select
-                  className="select don-kind"
-                  aria-label="What to test"
-                  value={kind}
-                  onChange={(event) => setKind(event.currentTarget.value as DonationKind)}
-                >
-                  {kinds.map((k) => (
-                    <option key={k.value} value={k.value}>
+                <select className="select don-kind" aria-label="What to test" value={chosen} onChange={(event) => setChosen(Number(event.currentTarget.value))}>
+                  {kinds.map((k, i) => (
+                    <option key={k.label} value={i}>
                       {k.label}
                     </option>
                   ))}
                 </select>
               )}
-              <span className="don-amount">
-                <input
-                  id={`${id}-test`}
-                  className="input num"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  aria-labelledby={names["aria-labelledby"]}
-                  aria-describedby={[names["aria-describedby"], wrong ? `${id}-test-wrong` : null].filter(Boolean).join(" ") || undefined}
-                  aria-invalid={wrong ? "true" : undefined}
-                  value={amount ?? moneyWords({ value: 5, currency })}
-                  onChange={(event) => {
-                    setAmount(event.currentTarget.value);
-                    setWrong(false);
-                  }}
-                  onKeyDown={onKeyDown}
-                />
-                {wrong && (
-                  <span id={`${id}-test-wrong`} className="don-wrong" role="alert">
-                    Type an amount above 0.
-                  </span>
-                )}
-              </span>
+              {!gifts && (
+                <span className="don-amount">
+                  <input
+                    id={`${id}-test`}
+                    className="input num"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    aria-labelledby={names["aria-labelledby"]}
+                    aria-describedby={[names["aria-describedby"], wrong ? `${id}-test-wrong` : null].filter(Boolean).join(" ") || undefined}
+                    aria-invalid={wrong ? "true" : undefined}
+                    value={amount ?? moneyWords({ value: 5, currency })}
+                    onChange={(event) => {
+                      setAmount(event.currentTarget.value);
+                      setWrong(false);
+                    }}
+                    onKeyDown={onKeyDown}
+                  />
+                  {wrong && (
+                    <span id={`${id}-test-wrong`} className="don-wrong" role="alert">
+                      Type an amount above 0.
+                    </span>
+                  )}
+                </span>
+              )}
               <Button label="Test" icon="play" busy={busy} disabled={offline} onClick={test} />
             </span>
           )}
@@ -492,6 +497,9 @@ function useRecent(service: DonationService, waiting: number, limit: number): { 
   return events && { events: events.slice(0, limit), more: events.length > limit };
 }
 
+/** S-08, S-08-throne and S-08-bmac have no "Connected" line: the first message is where the list starts. */
+const STARTS_WITH_A_MESSAGE: readonly DonationProviderId[] = ["kofi", "throne", "bmac"];
+
 export function RecentEvents({
   service,
   waiting,
@@ -507,7 +515,7 @@ export function RecentEvents({
   offline: boolean;
   /** Shown only once something has arrived. */
   ifAny?: boolean;
-  /** Patreon and Fourthwall: what supporters did that is no payment, among the events. */
+  /** Patreon, Fourthwall and Buy Me a Coffee: what supporters did that is no payment, among the events. */
   notes?: readonly SupporterNote[];
   /** A line under the list. */
   footnote?: string;
@@ -520,8 +528,7 @@ export function RecentEvents({
   const list = useRef<HTMLDivElement>(null);
   const toaster = useToaster();
   if (!recent) return null;
-  // S-08 has no such line: Ko-fi's first message, its test, is where its list starts.
-  const lines = recentLines(recent.events, service.provider === "kofi" ? null : service.connectedAt, now, recent.more, notes);
+  const lines = recentLines(recent.events, STARTS_WITH_A_MESSAGE.includes(service.provider) ? null : service.connectedAt, now, recent.more, notes);
   if (ifAny && recent.events.length === 0 && !notes?.length) return null;
   // UX-150: a reason several events share is said once, above the list.
   const shared = sharedReasons(recent.events);

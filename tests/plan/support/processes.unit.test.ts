@@ -10,6 +10,8 @@ import {
   type ProcessRow,
   runArg,
   splitCommandLine,
+  stillRunning,
+  treesOf,
 } from "./processes.js";
 
 const MAIN = "E:\\Work\\ShowSteward";
@@ -135,5 +137,26 @@ describe("which processes a run may stop", () => {
     const running = row({ name: "workerd.exe", exe: exe(ROOT), ppid: parent.pid });
     const theirs = row({ name: "workerd.exe", exe: exe(OTHER), ppid: 77_777 });
     expect(leftovers([parent, orphan, running, theirs], checkout, []).map((p) => p.pid)).toEqual([orphan.pid]);
+  });
+});
+
+describe("ending what a copy of the app started", () => {
+  const LATER = T + 60_000;
+
+  it("leaves another program alone that was given the pid of one that has ended", () => {
+    const mine = coreOf(ROOT, run, { pid: 7_001 });
+    const anothers = windowOf(ROOT, run, SHARED_ELECTRON, { pid: 7_002, created: LATER });
+    const started = [mine, anothers].map(({ pid }) => ({ pid, by: T + 10_000 }));
+    expect(stillRunning([mine, anothers], started)).toEqual([mine]);
+    // Windows would not say when it started: not known to be the same one.
+    expect(stillRunning([{ ...mine, created: 0 }], started)).toEqual([]);
+  });
+
+  it("ends what each started, a parent first, and not the child of an earlier program with that pid", () => {
+    const window = windowOf(ROOT, run, SHARED_ELECTRON, { pid: 7_010, created: LATER });
+    const page = electron(["--type=renderer"], SHARED_ELECTRON, { ppid: 7_010, created: LATER + 1 });
+    const helper = row({ name: "node.exe", ppid: page.pid, created: LATER + 2 });
+    const orphan = row({ name: "electron.exe", ppid: 7_010, created: T });
+    expect(treesOf([orphan, helper, page, window], [window])).toEqual([window, page, helper]);
   });
 });

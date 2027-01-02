@@ -198,24 +198,14 @@ describe("stream stats: keeping the figures current", () => {
 });
 
 describe("stream stats: D-14's controls", () => {
-  it("snoozes the next ad, says plainly when none are left, and counts down Twitch's cooldown after an ad is run", async () => {
+  it("keeps when the next ad can be run, which Twitch does not report, when the schedule is read again", async () => {
     const t = await setup({ live: true });
     t.stats.start();
     await t.time.settle();
-    const next = t.stats.state().ads!.nextAdAt!;
-    expect(await t.stats.snooze()).toMatchObject({ nextAdAt: next + 300_000, snoozeCount: 1 });
-    expect(t.stats.state().ads).toMatchObject({ nextAdAt: next + 300_000, snoozeCount: 1 });
-    await t.stats.snooze();
-    await expect(t.stats.snooze()).rejects.toThrow("You have no snoozes left. Twitch gives you another one later.");
-
     t.stats.noteAdStarted({ lengthSeconds: 90, retryAfterSeconds: 480, message: "" });
     expect(t.stats.state().ads).toMatchObject({ breakEndsAt: t.now() + 90_000, runAgainAt: t.now() + 480_000, lastAdAt: t.now() });
-    // Reading the schedule again keeps what Twitch does not report while it is still ahead.
     await t.time.advance(POLL_MS);
     expect(t.stats.state().ads?.runAgainAt).toBe(t.now() - POLL_MS + 480_000);
-
-    t.fake.state.stream = null;
-    await expect(t.stats.snooze()).rejects.toThrow("Twitch only snoozes ads while you are live.");
   });
 
   it("reads Twitch's ad times as Unix seconds, with 0 for none", () => {

@@ -814,6 +814,9 @@ export function fillPointsLine(text: string, values: Readonly<Record<string, str
   return text.replace(/\{([a-z]+)\}/g, (whole, name: string) => (Object.hasOwn(values, name) ? (values[name] ?? "") : whole));
 }
 
+/** The line saying who won a raffle. Somebody who won alone has it all: no "each" after the amount, in a line of the streamer's own too. */
+export const raffleWonLine = (line: string, winners: number): string => (winners === 1 ? line.replace(/(\{each\}(?: \{currency\})?) each\b/g, "$1") : line);
+
 /** "1st", "2nd", "3rd", "11th". */
 export function placeWords(place: number): string {
   const ten = place % 100;

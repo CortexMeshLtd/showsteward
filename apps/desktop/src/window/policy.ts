@@ -5,7 +5,7 @@
  * reach only the files below and nothing else on disk.
  */
 import path from "node:path";
-import { assetIdSchema, OVERLAY_CHAT_PICTURES_MOUNT, overlayChatPictureRequest } from "@showsteward/protocol";
+import { assetIdSchema, OVERLAY_CHAT_PICTURES_MOUNT, overlayChatPictureRequest, overlayEmoteOf } from "@showsteward/protocol";
 
 export const APP_SCHEME = "showsteward";
 export const APP_ORIGIN = `${APP_SCHEME}://app`;
@@ -88,8 +88,8 @@ export function assetIdOf(url: string): string | null {
 
 /**
  * The overlay server's path for a page's picture or media: `/assets/<id>`, or an album picture's
- * `/music-art/<key>` (as the library's lists give it), or one of Twitch's chat badge or cheermote pictures,
- * `/chat-pictures/<key>` (Stage 2: the overlay previews' sample chatters wear Twitch's badges). Null for anything else.
+ * `/music-art/<key>` (as the library's lists give it), or one of Twitch's emotes, chat badges or cheermotes,
+ * `/chat-pictures/<key>` (Stage 2: the overlay previews' sample chatters wear Twitch's badges, and use its emotes). Null for anything else.
  */
 export function overlayPathOf(url: string): string | null {
   const asset = assetIdOf(url);
@@ -97,7 +97,7 @@ export function overlayPathOf(url: string): string | null {
   const picture = /^showsteward:\/\/app(\/music-art\/[a-z][a-z0-9]*-[A-Za-z0-9_.~-]{1,200})$/.exec(url);
   if (picture) return picture[1]!;
   const chat = /^showsteward:\/\/app\/chat-pictures\/([A-Za-z0-9_.-]{1,400})$/.exec(url);
-  return chat && overlayChatPictureRequest(chat[1]!) ? `/${OVERLAY_CHAT_PICTURES_MOUNT}/${chat[1]!}` : null;
+  return chat && (overlayChatPictureRequest(chat[1]!) ?? overlayEmoteOf(chat[1]!)) ? `/${OVERLAY_CHAT_PICTURES_MOUNT}/${chat[1]!}` : null;
 }
 
 /**

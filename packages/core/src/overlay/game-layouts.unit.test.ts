@@ -34,54 +34,102 @@ async function withMinecraft() {
   const holding = () => Object.fromEntries(["Starting Soon", "Live Scene", "BRB"].map((s) => [s, h.holding(s).sort()]));
   /** What OBS was told to change. */
   const asked = () => h.fake.requests.filter((r) => !r.startsWith("Get"));
-  return { ...h, group, talk, game, main, mainPage, talkPage, holding, asked };
+  /** The overlay sources OBS draws, scene by scene: those with their eye on. */
+  const drawn = () =>
+    Object.fromEntries(
+      ["Live Scene", "BRB"].map((s) => [
+        s,
+        h
+          .scene(s)
+          .items.flatMap((i) => (h.holding(s).includes(i.sourceName) && i.enabled ? [i.sourceName] : []))
+          .sort(),
+      ]),
+    );
+  /** The streamer presses a source's eye in OBS. */
+  const eye = async (scene: string, source: string, on: boolean) => {
+    const { sceneItemId } = h.scene(scene).items.find((i) => i.sourceName === source)!;
+    await h.obs.call("SetSceneItemEnabled", { sceneUuid: h.scene(scene).uuid, sceneItemId, sceneItemEnabled: on });
+    await h.settle();
+  };
+  return { ...h, group, talk, game, main, mainPage, talkPage, holding, asked, drawn, eye };
 }
 
 describe("picking a game", () => {
-  it("sends each page one message, with the layouts and the theme together, changes nothing in OBS, and going back leaves no trace", async () => {
+  it("has OBS draw the sources of the game on stream only: those that come are shown before the pages change, and those that go hidden after", async () => {
     const h = await withMinecraft();
+    const defaults = { "Live Scene": [MAIN], BRB: [MAIN] };
+    const theirs = { "Live Scene": [GAMEPLAY], BRB: [TALK] };
+    expect(h.drawn()).toEqual(defaults);
+
+    /** What OBS draws at each message a page is sent. */
+    const at: ReturnType<typeof h.drawn>[] = [];
+    const push = h.sent.push.bind(h.sent);
+    h.sent.push = (...messages) => {
+      at.push(h.drawn());
+      return push(...messages);
+    };
+    await h.call("gameLayouts.use", { id: h.game });
+    expect(at.length).toBeGreaterThan(0);
+    for (const drawn of at) expect(drawn).toEqual({ "Live Scene": [MAIN, GAMEPLAY].sort(), BRB: [MAIN, TALK].sort() });
+    expect(h.drawn()).toEqual(theirs);
+    // Hidden by ShowSteward and not by the streamer, so nothing says "Hidden in Live Scene".
+    expect(h.layouts.state(null).layouts[0]!.obs!.scenes.map((s) => s.hidden)).toEqual([false, false]);
     expect(h.holding()).toEqual({ "Starting Soon": [], "Live Scene": [MAIN, GAMEPLAY].sort(), BRB: [MAIN, TALK].sort() });
-    const before = structuredClone(h.overlay.saved());
-    const asked = h.asked().length;
-    h.sent.splice(0);
 
-    const used = await h.call("gameLayouts.use", { id: h.game });
-    expect(used.state).toMatchObject({ game: h.game, group: h.group, themeWithoutGame: "marquee" });
-    const sorted = (sent: typeof h.sent) => [...sent].sort((a, b) => a.page.localeCompare(b.page));
-    expect(sorted(h.sent)).toEqual(
-      sorted([
-        { page: "layout-1", layout: "none", theme: "neon" },
-        { page: h.mainPage, layout: h.main, theme: "neon" },
-        { page: h.talkPage, layout: h.talk, theme: "neon" },
-        { page: "overlay", layout: h.main, theme: "neon" },
-      ]),
-    );
-
-    h.sent.splice(0);
     await h.call("gameLayouts.use", { id: null });
-    expect(sorted(h.sent)).toEqual(
-      sorted([
-        { page: "layout-1", layout: MAIN_LAYOUT, theme: "marquee" },
-        { page: h.mainPage, layout: "none", theme: "marquee" },
-        { page: h.talkPage, layout: "none", theme: "marquee" },
-        { page: "overlay", layout: MAIN_LAYOUT, theme: "marquee" },
-      ]),
-    );
-    expect(h.overlay.saved()).toEqual(before);
-    expect(h.asked().slice(asked)).toEqual([]);
+    expect(h.drawn()).toEqual(defaults);
+    // One after the other, before the last one's have been hidden.
+    for (const id of [h.game, null, h.game]) void h.games.handlers["gameLayouts.use"]({ id });
+    await h.settle();
+    expect(h.drawn()).toEqual(theirs);
   });
 
-  it("changes nothing when the theme can't be changed, and says why", async () => {
+  it("picks the game when OBS won't show its source, and tries again", async () => {
     const h = await withMinecraft();
-    const before = structuredClone(h.overlay.saved());
-    const pages = structuredClone([...h.pages]);
-    const use = h.theme.use.bind(h.theme);
-    h.theme.use = () => Promise.reject(new Error("The disk is full."));
-    await expect(h.call("gameLayouts.use", { id: h.game })).rejects.toThrow("Nothing was changed on stream, because the theme could not be: The disk is full.");
-    expect(h.overlay.saved()).toEqual(before);
-    expect([...h.pages]).toEqual(pages);
-    h.theme.use = use;
-    expect((await h.call("gameLayouts.use", { id: h.game })).state.game).toBe(h.game);
+    const { sceneItemId } = h.scene("Live Scene").items.find((i) => i.sourceName === GAMEPLAY)!;
+    const call = h.obs.call.bind(h.obs);
+    h.obs.call = (type: string, data?: { sceneUuid?: string; sceneItemId?: number }) =>
+      type === "SetSceneItemEnabled" && data?.sceneUuid === h.scene("Live Scene").uuid && data.sceneItemId === sceneItemId
+        ? Promise.reject(new Error("OBS says no"))
+        : call(type, data);
+    await h.call("gameLayouts.use", { id: h.game });
+    expect(h.games.state().game).toBe(h.game);
+    expect(h.drawn()["Live Scene"]).toEqual([]);
+    h.obs.call = call;
+    await h.time.advance(40_000);
+    expect(h.drawn()).toEqual({ "Live Scene": [GAMEPLAY], BRB: [TALK] });
+  });
+
+  it("leaves what the streamer hid in OBS hidden, and what they show there shown until the next game", async () => {
+    const h = await withMinecraft();
+    await h.eye("BRB", MAIN, false);
+    await h.call("gameLayouts.use", { id: h.game });
+    await h.eye("Live Scene", MAIN, true);
+    // ShowSteward looks at OBS again, and has something to put there.
+    await h.call("overlayLayouts.setScenes", { layout: h.talk, scenes: [h.ref("BRB"), h.ref("Starting Soon")] });
+    expect(h.drawn()).toEqual({ "Live Scene": [MAIN, GAMEPLAY].sort(), BRB: [TALK] });
+    await h.call("gameLayouts.use", { id: null });
+    expect(h.drawn()).toEqual({ "Live Scene": [MAIN], BRB: [] });
+  });
+
+  it("is on stream again with its theme when it is brought back, by Undo or with an overlay from a backup", async () => {
+    const h = await withMinecraft();
+    const now = () => [h.games.state().game, h.theme.get().theme];
+    await h.call("gameLayouts.use", { id: h.game });
+    const data = structuredClone(h.overlay.saved());
+    const { removed } = await h.call("gameLayouts.remove", { id: h.game });
+    expect(now()).toEqual([null, "marquee"]);
+    await h.call("gameLayouts.restore", { removed });
+    expect(now()).toEqual([h.game, "neon"]);
+    await h.call("gameLayouts.use", { id: null });
+    await h.settings.replaceAreas({ [overlayLayoutArea.name]: { schemaVersion: overlayLayoutArea.version, data } }, { reason: "pre-restore" });
+    await h.settle();
+    expect(now()).toEqual([h.game, "neon"]);
+    // A theme that has gone: the usual one.
+    await h.call("gameLayouts.use", { id: null });
+    await h.overlay.edit((saved) => ({ ...saved, games: saved.games!.map((g) => ({ ...g, theme: "own-gone" })) }));
+    await h.call("gameLayouts.use", { id: h.game });
+    expect(now()).toEqual([h.game, "marquee"]);
   });
 
   it("lets an alert that is playing finish where both have the same Alerts, and sends one to one source only", async () => {
@@ -106,26 +154,6 @@ describe("picking a game", () => {
     expect(h.events.filter((e) => e.event.type === ANIMATION_FEED_EVENTS.play).map((e) => e.page)).toEqual([h.mainPage]);
     expect(h.overlay.routeOf({ ...alert, id: "b" })).toEqual([h.mainPage]);
   });
-
-  it("follows an overlay put back from an earlier backup by itself, with its theme, and its Undo", async () => {
-    const h = await withMinecraft();
-    const putBack = async (data: unknown) => {
-      await h.settings.replaceAreas({ [overlayLayoutArea.name]: { schemaVersion: overlayLayoutArea.version, data } }, { reason: "pre-restore" });
-      await h.settle();
-    };
-    await h.call("gameLayouts.use", { id: h.game });
-    const earlier = structuredClone(h.overlay.saved());
-    await h.call("gameLayouts.use", { id: null });
-    await h.call("layoutGroups.remove", { group: h.group });
-    const now = structuredClone(h.overlay.saved());
-
-    await putBack(earlier);
-    expect([h.games.state().game, h.games.state().group, h.theme.get().theme]).toEqual([h.game, h.group, "neon"]);
-    expect(h.holding()["Live Scene"]).toEqual([MAIN, GAMEPLAY].sort());
-    await putBack(now);
-    expect([h.games.state().game, h.games.state().group, h.theme.get().theme]).toEqual([null, null, "marquee"]);
-    expect(h.games.state().groups).toHaveLength(1);
-  });
 });
 
 describe("arranging layout groups", () => {
@@ -148,37 +176,20 @@ describe("arranging layout groups", () => {
     expect(h.browsers().sort()).toEqual([MAIN, CHATTING].sort());
   });
 
-  it("deletes the group on stream and brings it back whole; meanwhile its game has Default's layouts, and says what is wrong", async () => {
-    const h = await withMinecraft();
-    await h.call("gameLayouts.use", { id: h.game });
-    const before = structuredClone(h.overlay.saved());
-    const holding = h.holding();
-    const { removed, state } = await h.call("layoutGroups.remove", { group: h.group });
-    expect(state).toMatchObject({ group: null, game: h.game, games: [{ id: h.game, group: h.group, wrong: ["layouts-gone"] }] });
-    expect(h.overlay.onAirLayout()).toBe(MAIN_LAYOUT);
-    expect(h.holding()).toEqual({ "Starting Soon": [], "Live Scene": [MAIN], BRB: [MAIN] });
-
-    expect((await h.call("layoutGroups.restore", { removed })).state).toMatchObject({ group: h.group, games: [{ wrong: [] }] });
-    expect(h.overlay.saved()).toEqual(before);
-    expect(h.holding()).toEqual(holding);
-    // A theme that has gone: the one there is without a game is used in its place.
-    await h.overlay.edit((saved) => ({ ...saved, games: saved.games!.map((g) => ({ ...g, theme: "own-gone" })) }));
-    expect(h.games.state().games).toMatchObject([{ wrong: ["theme-gone"] }]);
-    await h.call("gameLayouts.use", { id: h.game });
-    expect(h.theme.get().theme).toBe("marquee");
-  });
-
-  it("takes the game on stream off it when that game is deleted, and Undo puts it back where it was", async () => {
-    const h = await withMinecraft();
-    await h.call("gameLayouts.add", { name: "Racing", group: null, theme: "cosy" });
-    await expect(h.call("gameLayouts.add", { name: "minecraft", group: null, theme: "cosy" })).rejects.toThrow("Minecraft is in the list already.");
-    await h.call("gameLayouts.use", { id: h.game });
-    const before = structuredClone(h.overlay.saved());
-    const { removed, state } = await h.call("gameLayouts.remove", { id: h.game });
-    expect(state).toMatchObject({ game: null, group: null, games: [{ name: "Racing" }] });
-    expect(h.theme.get().theme).toBe("marquee");
-    await h.call("gameLayouts.restore", { removed });
-    expect(h.overlay.saved()).toEqual(before);
-    expect(h.theme.get().theme).toBe("neon");
+  it("puts games deleted one after the other back in their places, whichever Undo is pressed first", async () => {
+    const h = await setup({ connect: false });
+    const ids: string[] = [];
+    for (const name of ["Minecraft", "Racing", "Chess"]) ids.push((await h.call("gameLayouts.add", { name, group: null, theme: "cosy" })).id);
+    const names = () => h.games.state().games.map((g) => g.name);
+    for (const back of [
+      [0, 1],
+      [1, 0],
+    ]) {
+      const gone = [];
+      for (const i of [0, 1]) gone.push((await h.call("gameLayouts.remove", { id: ids[i]! })).removed);
+      expect(names()).toEqual(["Chess"]);
+      for (const i of back) await h.call("gameLayouts.restore", { removed: gone[i]! });
+      expect(names()).toEqual(["Minecraft", "Racing", "Chess"]);
+    }
   });
 });

@@ -201,7 +201,16 @@ export function BackOnAir({
         {restore.undoable && !restore.undo && (
           <Button label="Undo the restore" variant="ghost" size="sm" busy={undoing} data-testid="boa-undo" onClick={() => void undo()} />
         )}
-        <Button label="Close" icon="x" iconOnly variant="ghost" size="sm" busy={busy === "close"} data-testid="boa-close" onClick={() => void close()} />
+        <Button
+          label="Close Back on air"
+          icon="x"
+          iconOnly
+          variant="ghost"
+          size="sm"
+          busy={busy === "close"}
+          data-testid="boa-close"
+          onClick={() => void close()}
+        />
       </div>
       {step !== "done" && (
         <div className="boa-steps" role="group" aria-label="Steps">
@@ -222,14 +231,14 @@ export function BackOnAir({
 
       {step === "sign-ins" && (
         <>
-          <div className="list" data-testid="boa-sign-ins">
+          <div className="list" role="list" aria-label={STEP_WORDS["sign-ins"]} data-testid="boa-sign-ins">
             {signIns.length === 0 && <p className="panel-body muted">The backup used no services that need signing in again.</p>}
             {signIns.map((s) => {
               const look = SIGN_IN_LOOK[s];
               const done = isDone(s);
               const later = restore.later.includes(s);
               return (
-                <div className="item" key={s} data-testid={`boa-sign-in-${s}`}>
+                <div className="item" role="listitem" key={s} data-testid={`boa-sign-in-${s}`}>
                   <Icon name={look.icon} size="sm" />
                   <div className="grow">
                     <div className="t">{look.name}</div>
@@ -280,7 +289,7 @@ export function BackOnAir({
 
       {step === "obs" && (
         <>
-          <div className="list" data-testid="boa-obs">
+          <div className="list" role="list" aria-label={STEP_WORDS.obs} data-testid="boa-obs">
             {!obsConnected ? (
               <div className="item">
                 <Icon name="obs" size="sm" />
@@ -301,7 +310,7 @@ export function BackOnAir({
                   <Button label="Check again" size="sm" variant="ghost" onClick={() => void checkObs()} />
                 </div>
                 {walkObs.rows.map((r) => (
-                  <div className="item" key={r.key} data-testid={`boa-obs-${r.key}`} data-ok={r.ok === null ? "unknown" : String(r.ok)}>
+                  <div className="item" role="listitem" key={r.key} data-testid={`boa-obs-${r.key}`} data-ok={r.ok === null ? "unknown" : String(r.ok)}>
                     <Icon name={r.ok === true ? "check" : r.ok === false ? "alert" : "info"} size="sm" />
                     <div className="grow">
                       <div className="t">{r.name}</div>

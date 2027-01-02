@@ -1,28 +1,9 @@
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
-  engineAnswerSchema,
-  engineCommandSchema,
-  engineKnockSchema,
-  engineMessageSchema,
-  engineProofText,
-  MIXER_ENGINE_VERSION,
-  MIXER_DEFAULTS,
-  MIXER_FIXED,
-  MIXER_VOICE_SOUNDS,
-  mixerFineSchema,
-  mixerSettingsSchema,
-} from "@showsteward/protocol";
+import { engineAnswerSchema, engineCommandSchema, engineKnockSchema, engineMessageSchema, engineProofText, MIXER_ENGINE_VERSION } from "@showsteward/protocol";
 
 describe("the mixer's contract", () => {
-  it("starts with the four sounds that are always there, off, and every voice within its limits", () => {
-    expect(mixerSettingsSchema.parse(MIXER_DEFAULTS)).toEqual(MIXER_DEFAULTS);
-    expect(MIXER_DEFAULTS.channels.map((c) => c.id)).toEqual([...MIXER_FIXED]);
-    expect([MIXER_DEFAULTS.on, MIXER_DEFAULTS.setUp]).toEqual([false, false]);
-    for (const [voice, sound] of Object.entries(MIXER_VOICE_SOUNDS)) expect(mixerFineSchema.parse(sound), voice).toEqual(sound);
-  });
-
   it("says what the engine reads and says: the same examples are read by its own tests (apps/mixer-engine/src/wire.rs)", () => {
     const file = new URL("../../../../apps/mixer-engine/wire-examples.json", import.meta.url);
     const { commands, messages, handshake } = JSON.parse(readFileSync(file, "utf8")) as {

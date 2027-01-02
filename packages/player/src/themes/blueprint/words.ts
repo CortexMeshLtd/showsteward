@@ -1,5 +1,5 @@
 /** Blueprint's plain sheets: Next stream, the countdown, text and a picture. */
-import { css, html, type ThemeHtml } from "../theme-html.js";
+import { css, html, type ThemeHtml, WHOLE_LINES } from "../theme-html.js";
 import { BASE, DIM, icon } from "./parts.js";
 
 export const NEXT_STREAM: ThemeHtml = {
@@ -143,7 +143,7 @@ export const COUNTDOWN: ThemeHtml = {
 };
 
 export const TEXT_LABEL: ThemeHtml = {
-  html: html`<div class="card"><div class="label one">{label}</div><div class="text">{text}</div></div>`,
+  html: html`<div class="card"><div class="label one">{label}</div><div class="text"><div class="said">{text}</div></div></div>`,
   css: css`${BASE}
 /* Only its words are made bigger, so a label over them still has room. */
 .card {
@@ -183,7 +183,7 @@ export const TEXT_LABEL: ThemeHtml = {
 
 .on-card .text {
   padding: 2px 16px 4px;
-  font-size: calc(30px * var(--ss-size));
+  font-size: calc(30px * var(--ss-size) * var(--text-fit, 1));
   line-height: 1.14;
 }
 
@@ -206,10 +206,10 @@ body:not(.on-card) {
 }
 
 body:not(.on-card) .text {
-  font-size: calc(48px * var(--ss-size));
+  font-size: calc(48px * var(--ss-size) * var(--text-fit, 1));
   line-height: 1.2;
 }
-`,
+${WHOLE_LINES(".said")}`,
 };
 
 export const IMAGE: ThemeHtml = {

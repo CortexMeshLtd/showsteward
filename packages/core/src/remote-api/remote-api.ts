@@ -52,7 +52,7 @@ import {
 } from "@showsteward/protocol";
 import type { HealthStatus } from "../diagnostics/index.js";
 import type { Clock, Logger, SecretStore } from "../ports/index.js";
-import { defineArea, type Settings } from "../settings/index.js";
+import { defineArea, useThenSay, type Settings } from "../settings/index.js";
 import { lanAddresses } from "./access.js";
 import { removeConnectionFile, writeConnectionFile } from "./connection-file.js";
 import { createListener, type Listener, type ListenerClient } from "./listener.js";
@@ -94,6 +94,8 @@ export interface RemoteApiDeps {
   recent: () => Promise<DeckRecent>;
   /** The PC's name on the phone (K-01); default the system's host name. */
   pcName?: () => string;
+  /** Tests only: a pairing phone's check code (pairing.ts). */
+  pairingCheck?: (() => string | undefined) | undefined;
   /** The web deck's built page (index.html, assets/); without it the LAN listener serves only the API. */
   deckPageDir?: string | null;
   /** Overrides the port settings (tests: 0, any free port). */
@@ -236,6 +238,7 @@ export function createRemoteApi(deps: RemoteApiDeps): RemoteApi {
     now,
     pcName,
     onChange: () => changed(),
+    check: deps.pairingCheck,
     revoke: (id) => {
       revoking = revoking.then(() => revoke(id)).catch((err: unknown) => log.warn("could not revoke an uncollected key", { error: err }));
     },
@@ -505,14 +508,18 @@ export function createRemoteApi(deps: RemoteApiDeps): RemoteApi {
     handlers: {
       "remote.get": () => state(),
       "remote.setLan": async ({ enabled }) => {
-        await settings.update(remoteArea, (s) => ({ ...s, lan: { ...s.lan, enabled } }));
-        lanChange = lanChange.then(() => (enabled ? openLan() : closeLan()));
-        await lanChange;
-        if (!enabled) pairing.clear();
-        if (!enabled && problem?.startsWith("The web deck")) problem = null;
-        log.info(enabled ? "web deck switched on" : "web deck switched off", { port: lan?.port() ?? null });
-        changed();
-        return state();
+        return useThenSay(
+          settings.update(remoteArea, (s) => ({ ...s, lan: { ...s.lan, enabled } })),
+          async () => {
+            lanChange = lanChange.then(() => (enabled ? openLan() : closeLan()));
+            await lanChange;
+            if (!enabled) pairing.clear();
+            if (!enabled && problem?.startsWith("The web deck")) problem = null;
+            log.info(enabled ? "web deck switched on" : "web deck switched off", { port: lan?.port() ?? null });
+            changed();
+            return state();
+          },
+        );
       },
       "remote.addClient": ({ name, kind, scopes }) => addClient(name, kind, scopes),
       "remote.updateClient": async ({ id, name, scopes, panicKey }) => {

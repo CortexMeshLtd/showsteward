@@ -80,6 +80,12 @@ export interface ObsWarning {
   message: string;
 }
 
+/** The three ways OBS loses frames: on the way to the streaming service, drawing them and encoding them. */
+const LOST_FRAMES: readonly ObsWarningCode[] = ["network-drops", "render-lag", "encoder-lag"];
+
+/** OBS says frames are being lost now, in any of the three ways: what can wait makes room (a backup, decision 67). */
+export const losingFrames = (warnings: readonly ObsWarning[]): boolean => warnings.some((w) => LOST_FRAMES.includes(w.code));
+
 /** Each warning's on and off thresholds. */
 export const THRESHOLDS = {
   /** Lag and drop rates (percent over the last minute). */

@@ -109,6 +109,32 @@ describe("eventsub: connection", () => {
     expect(client.state().active).toHaveLength(ALL);
   });
 
+  it("counts only the tries that failed, so one quick drop is none, whether or not it was ever connected", async () => {
+    const { client, eventSub, time, signIn } = await setup();
+    await signIn(streamer);
+    eventSub.drop();
+    await time.settle();
+    expect(client.state()).toMatchObject({ state: "reconnecting", attempts: 0 });
+    await time.advance(1_000); // the first try gets it back
+    expect(client.state()).toMatchObject({ state: "connected", attempts: 0 });
+
+    eventSub.offline = true;
+    eventSub.drop();
+    await time.advance(1_000); // the first try fails
+    expect(client.state()).toMatchObject({ state: "reconnecting", attempts: 1 });
+    await time.advance(2_000); // and the second
+    expect(client.state()).toMatchObject({ state: "reconnecting", attempts: 2 });
+    eventSub.offline = false;
+    await time.advance(5_000); // the third gets it back, and the count starts again
+    expect(client.state()).toMatchObject({ state: "connected", attempts: 0 });
+
+    // Never connected: the first connection is itself a try.
+    const fresh = await setup();
+    fresh.eventSub.offline = true;
+    await fresh.signIn(streamer);
+    expect(fresh.client.state()).toMatchObject({ state: "reconnecting", attempts: 1 });
+  });
+
   it("recovers from a dropped network with backoff and from silence, subscribing again each time", async () => {
     const { client, eventSub, time, signIn, ids, creates } = await setup();
     await signIn(streamer);
@@ -128,7 +154,7 @@ describe("eventsub: connection", () => {
     await time.advance(5_000 + 10_000 + 30_000); // still offline: repeated failure
     expect(client.health().state).toBe("failed");
     // X-01's countdown and attempt count: the next try is a minute away.
-    expect(client.state()).toMatchObject({ state: "reconnecting", attempts: 6, nextAttemptAt: time.clock.now().getTime() + 60_000 });
+    expect(client.state()).toMatchObject({ state: "reconnecting", attempts: 5, nextAttemptAt: time.clock.now().getTime() + 60_000 });
 
     // "Try now" tries at once instead of waiting out the minute.
     const before = creates();
@@ -247,13 +273,13 @@ describe("eventsub: what Twitch turns down", () => {
     eventSub.refuse = () => limit;
     eventSub.drop();
     await time.advance(1_000);
-    expect(client.state()).toMatchObject({ state: "reconnecting", attempts: 2, reason: expect.stringContaining("too many live event connections") as unknown });
+    expect(client.state()).toMatchObject({ state: "reconnecting", attempts: 1, reason: expect.stringContaining("too many live event connections") as unknown });
     expect(client.health().state).toBe("degraded");
     expect(eventSub.openSockets()).toEqual([]); // nothing left open to count against the limit
 
     client.retryNow(); // still over the limit
     await time.settle();
-    expect(client.state()).toMatchObject({ state: "reconnecting", attempts: 3 });
+    expect(client.state()).toMatchObject({ state: "reconnecting", attempts: 2 });
 
     eventSub.refuse = null;
     client.retryNow();

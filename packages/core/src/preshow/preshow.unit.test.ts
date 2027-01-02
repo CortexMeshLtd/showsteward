@@ -3,7 +3,6 @@
  * that it changes nothing until a button is pressed, that nothing holds it up, and that its lines stay true.
  */
 import {
-  preshowStateSchema,
   preshowVerdict,
   type DonationService,
   type MusicRouting,
@@ -289,102 +288,7 @@ async function setup(options: { connect?: boolean; noObs?: boolean; files?: Retu
   };
 }
 
-const kofi = (status: string, problem: string | null = null): DonationService =>
-  ({
-    provider: "kofi",
-    status,
-    problem,
-    account: "",
-    connectedAt: 1,
-    checkedAt: 1,
-    playAlerts: true,
-    relay: "online",
-    heardFrom: true,
-  }) as unknown as DonationService;
-
 describe("the pre-show check", () => {
-  it("says ready, line by line, when all is well, and asked nothing of OBS that changes it", async () => {
-    const t = await setup();
-    t.talk();
-    t.world.music.has = true;
-    t.world.donations = [kofi("on")];
-    t.fake.inputs.push({ name: "ShowSteward Music", uuid: "music", kind: "browser_source", muted: false, active: true });
-    const seen: string[][] = [];
-    t.preshow.subscribe((state) => {
-      expect(preshowStateSchema.parse(state)).toEqual(state);
-      if (state.check?.phase === "running") seen.push(state.check.lines.map((l) => l.level));
-    });
-    t.fake.requests.length = 0;
-    const check = await t.run(SHOW);
-    expect(check.lines.map((l) => [l.level, l.title, l.detail])).toEqual([
-      ["ok", "OBS is connected", null],
-      ["ok", "All 2 scenes in this show are in OBS", null],
-      ["ok", "Your microphone works", "Mic/Aux. OBS hears you."],
-      ["ok", "Title and category are set", '"Nether hub, part 3" · Minecraft'],
-      ["ok", "Alerts and the overlay are ready", null],
-      ["ok", "Your music is ready", null],
-      ["ok", "Ko-fi is connected", null],
-    ]);
-    expect(preshowVerdict(check)).toBe("ready");
-    expect(check).toMatchObject({ phase: "done", show: "sh-normal1" });
-    // All waiting at first, and the microphone's line listens on its own.
-    expect(seen[0]).toEqual(["waiting", "waiting", "waiting", "waiting", "waiting", "waiting"]);
-    expect(seen.some((levels) => levels.includes("listening"))).toBe(true);
-    expect(t.fake.requests.filter((request) => !request.startsWith("Get"))).toEqual([]);
-    expect(t.world.did).toEqual([]);
-  });
-
-  it("stops listening once it is heard, and asks OBS for levels only while it listens", async () => {
-    const t = await setup();
-    const told = (): number => t.fake.received.filter((frame) => frame.includes("eventSubscriptions")).length;
-    const before = told();
-    t.talk();
-    const promise = t.preshow.run(null);
-    await t.time.advance(1_500);
-    expect((await promise).lines.find((l) => l.kind === "microphone")?.level).toBe("ok");
-    // Asked for, then no longer.
-    expect(told() - before).toBe(2);
-    const { length } = t.levels;
-    expect(length).toBeGreaterThan(1);
-    expect(t.levels.at(-1)).toMatchObject({ heard: true, muted: false });
-    await t.time.advance(5_000);
-    expect(t.levels).toHaveLength(length);
-  });
-
-  it("says what was heard without calling the microphone broken", async () => {
-    const t = await setup();
-    const heard = async (peak: (n: number) => number) => {
-      t.talk(peak);
-      await t.run();
-      return t.line("microphone");
-    };
-    expect(await heard(() => 0)).toMatchObject({ level: "look", title: "We heard nothing", fix: { label: "Listen again", do: "core" } });
-    expect(await heard((n) => 0.02 + 0.004 * Math.sin(n))).toMatchObject({ level: "look", title: "We only heard background noise" });
-    // Nothing else that happens takes the answer away.
-    t.world.soundsMuted = true;
-    await t.time.advance(3_000);
-    expect(t.line("microphone")?.title).toBe("We only heard background noise");
-  });
-
-  it("push to talk: not held, OBS hears you and sends nothing on; held a moment later, it works", async () => {
-    const t = await setup();
-    t.fake.inputs[0]!.pushToTalk = true;
-    t.talk();
-    await t.run();
-    expect(t.line("microphone")).toMatchObject({
-      level: "look",
-      title: "We heard nothing",
-      detail: "Mic/Aux. OBS hears you, but sends nothing on. If you use push to talk, hold its key and listen again.",
-      fix: { label: "Listen again" },
-    });
-    void t.preshow.fix("microphone");
-    await t.time.advance(2_000);
-    expect(t.line("microphone")?.level).toBe("listening");
-    t.fake.inputs[0]!.pushToTalk = false;
-    await t.time.advance(1_000);
-    expect(t.line("microphone")?.level).toBe("ok");
-  });
-
   describe("with the mixer on (decision 81)", () => {
     const sound = (from: string, over: Partial<MixedSound> = {}): MixedSound => ({
       muted: false,
@@ -394,87 +298,6 @@ describe("the pre-show check", () => {
       device: null,
       status: { state: "ok", from, why: null },
       ...over,
-    });
-    const minecraft = { apps: [{}] };
-    /** Runs the check while the mixer hears these, 12 times a second. */
-    async function check(t: Awaited<ReturnType<typeof setup>>, inputs: (n: number) => Record<string, number>): Promise<void> {
-      let n = 0;
-      let on = true;
-      const tell = (): void => {
-        if (!on) return;
-        const now = inputs(n++);
-        for (const ear of [...t.world.ears]) ear(now);
-        t.time.schedule(tell, 80);
-      };
-      tell();
-      await t.run();
-      on = false;
-    }
-    const voice = (n: number): number => (n % 10 < 6 ? 0.25 : 0.0005);
-    const shown = (t: Awaited<ReturnType<typeof setup>>, id: string) => {
-      const line = t.line(id);
-      return line && [line.level, line.title, line.detail, line.fix?.label ?? null];
-    };
-
-    it("listens to the microphone and the game together, in a scene that has neither, and never offers to unmute OBS's own", async () => {
-      const t = await setup();
-      t.fake.setMuted("Mic/Aux", true);
-      const now = t.obs.state().currentScene!;
-      t.world.mixer = { mic: sound("Shure MV7+", { silentIn: [now.uuid] }), game: sound("Minecraft", { ...minecraft, silentIn: [now.uuid] }), programs: true };
-      await check(t, (n) => ({ mic: voice(n), game: n > 20 ? 0.1 : 0 }));
-      expect(shown(t, "microphone")).toEqual([
-        "ok",
-        "Your microphone works",
-        `Shure MV7+. The mixer hears you. It stays silent in ${now.name}, as you set it.`,
-        null,
-      ]);
-      expect(shown(t, "game-sound")).toEqual([
-        "ok",
-        "Your game is heard",
-        `Minecraft, through the mixer. It stays silent in ${now.name}, as you set it.`,
-        null,
-      ]);
-      expect(t.world.ears.size).toBe(0);
-    });
-
-    it("says what is wrong with each: silence, a hum, nothing open, muted, pulled out, and a muted Desktop Audio with no game in its place", async () => {
-      const t = await setup();
-      t.world.mixer = { mic: sound("Shure MV7+"), game: sound("Minecraft", minecraft), programs: true };
-      await check(t, () => ({ mic: 0, game: 0 }));
-      expect(shown(t, "microphone")?.slice(0, 2)).toEqual(["look", "We heard nothing"]);
-      expect(shown(t, "game-sound")).toEqual([
-        "look",
-        "Your game is open, but it makes no sound",
-        "Minecraft. Make a sound in it, then listen again.",
-        "Listen again",
-      ]);
-      await check(t, () => ({ mic: 0.02, game: 0.2 }));
-      expect(shown(t, "microphone")?.slice(0, 2)).toEqual(["look", "We only heard background noise"]);
-      expect(shown(t, "game-sound")?.[0]).toBe("ok");
-
-      t.world.mixer = {
-        mic: sound("Shure MV7+", { muted: true }),
-        game: sound("Minecraft", { ...minecraft, status: { state: "waiting", from: "Minecraft", why: null } }),
-        programs: true,
-      };
-      await check(t, () => ({}));
-      expect(shown(t, "microphone")).toEqual(["bad", "Your microphone is muted in the mixer", "Shure MV7+. Viewers won't hear you.", "Unmute"]);
-      expect(shown(t, "game-sound")).toEqual(["look", "Your game isn't open", "Minecraft. Start it, then check again.", "Check again"]);
-      await t.preshow.fix("microphone");
-      expect(t.world.did).toContain("unmute mic in the mixer");
-
-      t.world.mixer = {
-        mic: sound("Shure MV7+", { status: { state: "missing", from: "Shure MV7+", why: null } }),
-        game: sound("Choose your game"),
-        programs: true,
-      };
-      await check(t, () => ({}));
-      expect(shown(t, "microphone")?.slice(0, 2)).toEqual(["bad", "Your microphone isn't plugged in"]);
-      expect(shown(t, "game-sound")?.slice(0, 2)).toEqual(["look", "No game is chosen in the mixer"]);
-      // Nothing of the streamer's went quiet for it, and they play no game: not a word.
-      t.world.mixer = { ...t.world.mixer, programs: false };
-      await check(t, () => ({}));
-      expect(t.line("game-sound")).toBeUndefined();
     });
 
     it("the meter on the check's page is the mixer's", async () => {
@@ -488,60 +311,40 @@ describe("the pre-show check", () => {
       t.preshow.listen(false, "studio");
       expect(t.world.ears.size).toBe(0);
     });
+
+    it("Unmute unmutes it in the mixer, and no game is not a word when nothing in OBS is quiet for one", async () => {
+      const t = await setup();
+      t.world.mixer = { mic: sound("Shure MV7+", { muted: true }), game: sound("Choose your game"), programs: false };
+      await t.run();
+      expect(t.line("game-sound")).toBeUndefined();
+      await t.preshow.fix("microphone");
+      expect(t.world.did).toEqual(["unmute mic in the mixer"]);
+    });
   });
 
-  it("a microphone viewers can't hear is red without listening to it: its slider down, or Monitor Only", async () => {
-    const t = await setup();
-    t.talk();
-    const set = (request: string, data: Record<string, unknown>) => t.obs.call(request, { inputName: "Mic/Aux", ...data });
-    await set("SetInputVolume", { inputVolumeDb: -40 });
-    await t.run();
-    expect(t.line("microphone")).toMatchObject({
-      level: "bad",
-      title: "Your microphone is turned right down in OBS",
-      detail: "Mic/Aux. In OBS's Audio Mixer, move its slider up.",
-    });
-    await set("SetInputVolume", { inputVolumeDb: -20 });
-    await t.run();
-    expect(t.line("microphone")?.level).toBe("ok");
-    // Changed in OBS after the check: the line follows, and back again.
-    await set("SetInputAudioMonitorType", { monitorType: "OBS_MONITORING_TYPE_MONITOR_ONLY" });
-    await t.time.advance(2_000);
-    expect(t.line("microphone")).toMatchObject({
-      level: "bad",
-      title: "Only you hear your microphone",
-      detail: 'Mic/Aux is on "Monitor Only" in OBS, so viewers don\'t hear it. Change that in Advanced Audio Properties.',
-    });
-    await set("SetInputAudioMonitorType", { monitorType: "OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT" });
-    await t.time.advance(2_000);
-    expect(t.line("microphone")?.level).toBe("ok");
-  });
-
-  it("starting a show goes by what was heard in the last five minutes, and looks at all the rest again", async () => {
+  it("Check everything always listens, however lately the microphone was heard", async () => {
     const t = await setup();
     t.talk();
     await t.run(SHOW);
+    expect(t.line("microphone")?.level).toBe("ok");
     t.talk(() => 0);
-    const start = async () => preshowVerdict(await t.run(SHOW, { starting: true }));
-    await t.time.advance(25_000);
-    const told = (): number => t.fake.received.filter((frame) => frame.includes("eventSubscriptions")).length;
-    const before = told();
-    expect(await start()).toBe("ready");
-    expect(told()).toBe(before);
-    // Anything else since counts, and so does the microphone's own mute.
-    t.fake.setMuted("Mic/Aux", true);
-    expect(await start()).toBe("not-ready");
-    t.fake.setMuted("Mic/Aux", false);
-    expect(await start()).toBe("ready");
-    // Check everything always listens.
     await t.run(SHOW);
     expect(t.line("microphone")?.title).toBe("We heard nothing");
-    expect(await start()).toBe("look");
+  });
+
+  it("the microphone's line follows a mute and Monitor Only changed in OBS after the check, and back again", async () => {
+    const t = await setup();
     t.talk();
-    await t.run(SHOW);
-    t.talk(() => 0);
-    await t.time.advance(5 * MINUTE);
-    expect(await start()).toBe("look");
+    await t.run();
+    const line = async (request: string, data: Record<string, unknown>) => {
+      await t.obs.call(request, { inputName: "Mic/Aux", ...data });
+      await t.time.advance(2_000);
+      return t.line("microphone")?.level;
+    };
+    expect(await line("SetInputMute", { inputMuted: true })).toBe("bad");
+    expect(await line("SetInputMute", { inputMuted: false })).toBe("ok");
+    expect(await line("SetInputAudioMonitorType", { monitorType: "OBS_MONITORING_TYPE_MONITOR_ONLY" })).toBe("bad");
+    expect(await line("SetInputAudioMonitorType", { monitorType: "OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT" })).toBe("ok");
   });
 
   it("what was heard before OBS was closed, or of another microphone, doesn't count when a show is started", async () => {
@@ -564,73 +367,6 @@ describe("the pre-show check", () => {
     await t.time.advance(60_000);
     await t.run(SHOW, { starting: true });
     expect(t.line("microphone")?.title).toBe("We heard nothing");
-  });
-
-  it("finds the microphone OBS names first, the only one there is, or asks which", async () => {
-    const t = await setup();
-    expect(t.preshow.state()).toMatchObject({ microphones: ["Mic/Aux", "Webcam"], found: "Mic/Aux" });
-    t.fake.micNames = [];
-    expect(t.preshow.state().found).toBe("Mic/Aux");
-    t.fake.inputs.push({ name: "Wave Link", uuid: "wave", kind: "wasapi_input_capture", muted: false, active: true });
-    await t.run();
-    expect(t.preshow.state()).toMatchObject({ microphones: ["Mic/Aux", "Wave Link", "Webcam"], found: null });
-    expect(t.line("microphone")).toMatchObject({ level: "look", title: "Which microphone is yours?", fix: { route: "running-order/check" } });
-    await t.preshow.saveSettings({ ...t.preshow.state().settings, microphone: "Wave Link" });
-    // Renamed in OBS: still the same one.
-    t.fake.renameInput("Wave Link", "Voice");
-    await t.time.settle();
-    expect(t.preshow.state().settings.microphone).toBe("Voice");
-    t.fake.inputs = t.fake.inputs.filter((i) => i.name !== "Voice");
-    await t.run();
-    expect(t.line("microphone")).toMatchObject({ level: "bad", title: "Your microphone isn't in OBS" });
-    t.fake.inputs = [];
-    await t.preshow.saveSettings({ ...t.preshow.state().settings, microphone: null });
-    await t.run();
-    expect(t.line("microphone")).toMatchObject({ level: "bad", title: "OBS has no microphone", fix: null });
-  });
-
-  it("a muted microphone: Unmute unmutes it once, and then listens", async () => {
-    const t = await setup();
-    t.fake.setMuted("Mic/Aux", true);
-    const check = await t.run();
-    expect(preshowVerdict(check)).toBe("not-ready");
-    expect(t.line("microphone")).toMatchObject({
-      level: "bad",
-      title: "Your microphone is muted in OBS",
-      detail: "Mic/Aux. Viewers won't hear you.",
-      fix: { label: "Unmute", do: "core" },
-    });
-    const [one, two] = await Promise.all([t.preshow.fix("microphone"), t.preshow.fix("microphone")]);
-    expect([one.ok, two.ok]).toEqual([true, true]);
-    expect(t.fake.requests.filter((r) => r === "SetInputMute")).toHaveLength(1);
-    expect(t.fake.inputs[0]!.muted).toBe(false);
-    await t.time.advance(200);
-    expect(t.line("microphone")?.level).toBe("listening");
-    expect(preshowVerdict(t.preshow.state().check!)).toBe("look");
-    t.talk();
-    await t.time.advance(2_000);
-    expect(t.line("microphone")?.level).toBe("ok");
-    // Muted in OBS since: the line says so within a second or two, and by itself again when it isn't.
-    t.fake.setMuted("Mic/Aux", true);
-    await t.time.advance(2_000);
-    expect(t.line("microphone")).toMatchObject({ level: "bad", title: "Your microphone is muted in OBS" });
-    t.fake.setMuted("Mic/Aux", false);
-    await t.time.advance(2_000);
-    expect(t.line("microphone")?.level).toBe("ok");
-  });
-
-  it("muted while it listens is muted, not silent; one in no scene on air is said to be that", async () => {
-    const t = await setup();
-    t.talk(() => 0);
-    const promise = t.preshow.run(null);
-    await t.time.advance(1_000);
-    t.fake.setMuted("Mic/Aux", true);
-    await t.time.advance(500);
-    expect((await promise).lines.find((l) => l.kind === "microphone")?.title).toBe("Your microphone is muted in OBS");
-    t.fake.setMuted("Mic/Aux", false);
-    t.fake.inputs[0]!.active = false;
-    await t.run();
-    expect(t.line("microphone")).toMatchObject({ level: "look", title: "Your microphone isn't in the scene that is on now" });
   });
 
   it("looks for the show's scenes and the panic button's, and leaves out one only known later", async () => {
@@ -659,63 +395,6 @@ describe("the pre-show check", () => {
     t.fake.removeScene("BRB");
     await t.time.advance(3_000);
     expect(t.line("scenes")).toMatchObject({ level: "bad", title: "2 scenes in this show aren't in OBS", detail: '"Gameplay" and "BRB"' });
-  });
-
-  it("OBS closed is one line with Open OBS, and the rest is still checked", async () => {
-    const t = await setup({ connect: false });
-    t.world.soundsMuted = true;
-    t.world.music.has = true;
-    t.fake.quit();
-    void t.obs.start();
-    await t.run(SHOW);
-    expect(t.titles()).toEqual(["bad: OBS isn't connected", "ok: Title and category are set", "look: Alert sounds are muted"]);
-    // Closed while it was connected: OBS's own problem says it isn't open, or can't be reached.
-    const u = await setup({ noObs: true });
-    await u.run();
-    expect(u.line("obs-away")).toMatchObject({
-      title: "ShowSteward isn't using OBS",
-      detail: "The scenes, microphone and overlay can't be checked while the connection is off",
-      fix: { do: "studio", route: "obs" },
-    });
-  });
-
-  it("OBS closing after the check takes back what it said, and what was heard", async () => {
-    const t = await setup();
-    t.talk();
-    await t.run(SHOW);
-    expect(preshowVerdict(t.preshow.state().check!)).toBe("ready");
-    t.fake.quit();
-    await t.time.advance(3_000);
-    expect(preshowVerdict(t.preshow.state().check!)).toBe("not-ready");
-    expect(t.titles()).toHaveLength(2);
-    t.fake.launch();
-    await t.time.advance(60_000);
-    expect(t.titles()).toContain("ok: OBS is connected");
-    expect(t.line("microphone")).toMatchObject({ level: "look", title: "Your microphone hasn't been listened to yet", fix: { label: "Listen" } });
-    await t.preshow.fix("microphone");
-    await t.time.advance(3_000);
-    expect(t.line("microphone")?.level).toBe("ok");
-  });
-
-  it("the title and category: missing, the same as last time, or Twitch not signed in", async () => {
-    const t = await setup();
-    const now = async () => {
-      await t.run();
-      const { level, title, detail, fix } = t.line("stream-info")!;
-      return [level, title, detail, fix?.do ?? null, fix?.route ?? null];
-    };
-    t.world.info.title = "Nether hub, part 2";
-    expect(await now()).toEqual(["look", "The title is the same as last time", '"Nether hub, part 2" · Minecraft', "stream-info", null]);
-    // Changed in the dialog: the line follows.
-    t.world.info = { ...t.world.info, title: "Nether hub, part 3" };
-    await t.time.advance(2_000);
-    expect(t.line("stream-info")?.level).toBe("ok");
-    t.world.info = { ...t.world.info, category: null };
-    expect(await now()).toEqual(["bad", "Your stream has no category", '"Nether hub, part 3"', "stream-info", null]);
-    t.world.info = { title: " ", category: null };
-    expect(await now()).toEqual(["bad", "Your stream has no title or category", null, "stream-info", null]);
-    t.world.signedIn = "needs-sign-in";
-    expect(await now()).toEqual(["bad", "Twitch needs you to sign in again", "Your title and category can't be checked until it is", "studio", "twitch"]);
   });
 
   it("goes by the title and category the show's first part sets, not by what Twitch has now", async () => {
@@ -756,6 +435,16 @@ describe("the pre-show check", () => {
     expect((await now(runs))[0]).toBe("ready");
     t.world.rules.names = { ...t.world.rules.names, enabled: false };
     expect((await now(runs))[2]).toBe("Your stream has no title or category");
+  });
+
+  it("a microphone muted while it is listened to is muted, not silent", async () => {
+    const t = await setup();
+    t.talk(() => 0);
+    const promise = t.preshow.run(null);
+    await t.time.advance(1_000);
+    t.fake.setMuted("Mic/Aux", true);
+    await t.time.advance(500);
+    expect((await promise).lines.find((l) => l.kind === "microphone")?.title).toBe("Your microphone is muted in OBS");
   });
 
   it("a microphone the first part unmutes isn't muted: it is listened to as it is", async () => {
@@ -1078,60 +767,6 @@ describe("the pre-show check", () => {
     expect(await pressed).toMatchObject({ ok: true });
   });
 
-  it("donations: one line for each service in use; what needs the streamer is amber", async () => {
-    const t = await setup();
-    t.world.donations = [{ ...kofi("connecting"), provider: "twitch-charity" } as DonationService];
-    await t.run();
-    expect(t.line("donations-twitch-charity")).toMatchObject({ level: "look", title: "Twitch charity is still connecting" });
-    t.world.donations = [kofi("off")];
-    await t.run();
-    expect(t.titles()?.some((title) => title.includes("Ko-fi"))).toBe(false);
-    t.world.donations = [kofi("needs-you", "Ko-fi has sent nothing yet.")];
-    await t.time.advance(2_000);
-    expect(t.line("donations-kofi")).toMatchObject({
-      level: "look",
-      title: "Ko-fi needs you",
-      detail: "Ko-fi has sent nothing yet.",
-      fix: { route: "integrations/kofi" },
-    });
-  });
-
-  it("looks at nothing that is switched off, and a switch counts at once", async () => {
-    const t = await setup();
-    const { settings } = t.preshow.state();
-    await t.preshow.saveSettings({ ...settings, looksAt: { ...settings.looksAt, obs: false, microphone: false, "stream-info": false } });
-    t.fake.requests.length = 0;
-    await t.run(SHOW);
-    expect(t.titles()).toEqual(["ok: Alerts and the overlay are ready"]);
-    expect(t.fake.requests).not.toContain("GetSourceActive");
-    await t.preshow.saveSettings({ ...settings, looksAt: { ...settings.looksAt, microphone: false, alerts: false } });
-    await t.time.advance(2_000);
-    expect(t.titles()).toEqual(["ok: OBS is connected", "ok: All 2 scenes in this show are in OBS", "ok: Title and category are set"]);
-  });
-
-  it("nothing that doesn't answer holds it up: that line says so, and Try again looks again", async () => {
-    const t = await setup();
-    t.talk();
-    let answer = (): void => undefined;
-    t.world.twitchStalls = new Promise((resolve) => (answer = resolve));
-    const promise = t.preshow.run(null);
-    await t.time.advance(3_000);
-    expect(t.line("microphone")?.level).toBe("ok");
-    expect(t.line("stream-info")?.level).toBe("waiting");
-    await t.time.advance(6_000);
-    expect((await promise).lines.find((l) => l.kind === "stream-info")).toMatchObject({
-      level: "look",
-      title: "Title and category: no answer",
-      fix: { label: "Try again", do: "core" },
-    });
-    // Its answer after all that is too late to count; pressed again, it is asked again.
-    answer();
-    await t.time.settle();
-    expect(t.line("stream-info")?.level).toBe("look");
-    expect((await t.preshow.fix("stream-info")).ok).toBe(true);
-    expect(t.line("stream-info")?.level).toBe("ok");
-  });
-
   it("one for another show stops the one under way, and whoever asked for that gets no ready", async () => {
     const t = await setup();
     t.talk();
@@ -1149,47 +784,6 @@ describe("the pre-show check", () => {
     expect(t.preshow.state().check).toEqual(check);
     // It is over: the next one is a new one.
     expect(t.preshow.run(other)).not.toBe(second);
-  });
-
-  it("runs once at a time, and Stop ends it with what it has, never with ready", async () => {
-    const t = await setup();
-    const first = t.preshow.run(null);
-    expect(t.preshow.run(null)).toBe(first);
-    expect(t.preshow.check().ok).toBe(true);
-    await t.time.advance(1_000);
-    t.preshow.stop();
-    await t.time.settle();
-    const check = await first;
-    expect(check.lines.find((l) => l.kind === "microphone")).toMatchObject({ level: "look", title: "Microphone: not checked", fix: { label: "Check it" } });
-    expect(check.lines.find((l) => l.id === "obs")?.level).toBe("ok");
-    expect(preshowVerdict(check)).toBe("look");
-    const { length } = t.levels;
-    t.talk();
-    await t.time.advance(2_000);
-    expect(t.levels).toHaveLength(length);
-  });
-
-  it("is marked old after half an hour, with its lines still kept true", async () => {
-    const t = await setup();
-    t.talk();
-    await t.run();
-    expect(t.preshow.state().check?.stale).toBeUndefined();
-    t.talk(null);
-    await t.time.advance(31 * MINUTE);
-    expect(t.preshow.state().check?.stale).toBe(true);
-    t.fake.setMuted("Mic/Aux", true);
-    await t.time.advance(2_000);
-    expect(t.line("microphone")?.level).toBe("bad");
-    await t.run();
-    expect(t.preshow.state().check?.stale).toBeUndefined();
-  });
-
-  it("a line that has gone, or whose button is the window's, is refused in words", async () => {
-    const t = await setup();
-    t.world.lastTitle = t.world.info.title;
-    await t.run();
-    expect(await t.preshow.fix("nothing")).toMatchObject({ ok: false, reason: "That line has gone. Check again." });
-    expect(await t.preshow.fix("stream-info")).toMatchObject({ ok: false, reason: "ShowSteward can't do that one from here." });
   });
 });
 
@@ -1250,69 +844,13 @@ describe("the reminders", () => {
     expect(ticked(t)).toEqual([]);
   });
 
-  it("clear after the stream with the check, not at a drop, and not at a restart in the middle of it", async () => {
-    const t = await withReminders();
-    await t.preshow.tick(A, true);
-    await t.run();
-    const now = (): number => t.time.clock.now().getTime();
-    const since = now();
-    t.setStream({ state: "live", startedAt: since }, { since });
-    await t.time.advance(15 * MINUTE);
-    // Off for nine minutes, then back as the same stream.
-    t.setStream({ state: "offline" }, { endedAt: now() });
-    await t.time.advance(9 * MINUTE);
-    t.setStream({ state: "live", startedAt: now() }, { startedAt: now(), endedAt: null, seenAt: now() });
-    await t.time.advance(5 * MINUTE);
-    expect(ticked(t)).toEqual([A]);
-    // Closed and opened again during the stream: nothing is known at first.
-    t.stop();
-    const again = t.create();
-    const { live } = t.world;
-    t.world.live = { state: "unknown", reason: "checking" };
-    const stop = again.start();
-    expect(again.state().ticked).toEqual([A]);
-    t.setStream(live);
-    await t.time.settle();
-    expect(again.state().ticked).toEqual([A]);
-    void again.run(null);
-    await t.time.advance(10_000);
-    t.setStream({ state: "offline" }, { endedAt: now() });
-    await t.time.advance(9 * MINUTE);
-    expect(again.state().ticked).toEqual([A]);
-    expect(again.state().check).not.toBeNull();
-    await t.time.advance(2 * MINUTE);
-    expect(again.state().ticked).toEqual([]);
-    expect(again.state().check).toBeNull();
-    // Ticked for the next one: they stay for as long as it takes to start.
-    await again.tick(B, true);
-    await t.time.advance(600 * MINUTE);
-    t.setStream({ state: "live", startedAt: now() }, { startedAt: now(), since: now(), endedAt: null, seenAt: now() });
-    await t.time.advance(MINUTE);
-    expect(again.state().ticked).toEqual([B]);
-    stop();
-  });
-
-  it("clear when the end was missed and another stream has begun", async () => {
-    const t = await withReminders();
-    await t.preshow.tick(A, true);
-    const since = t.time.clock.now().getTime();
-    t.setStream({ state: "live", startedAt: since }, { since });
-    await t.time.settle();
-    t.setStream({ state: "unknown", reason: "signed-out" });
-    await t.time.advance(24 * 60 * MINUTE);
-    expect(ticked(t)).toEqual([A]);
-    const next = t.time.clock.now().getTime();
-    t.setStream({ state: "live", startedAt: next }, { since: next, startedAt: next });
-    await t.time.settle();
-    expect(ticked(t)).toEqual([]);
-  });
-
   it("a stream that ends while the check runs still answers whoever asked", async () => {
     const t = await withReminders(false);
     await t.preshow.tick(A, true);
     const now = t.time.clock.now().getTime();
     t.setStream({ state: "live", startedAt: now }, { since: now });
     await t.time.settle();
+    expect(ticked(t)).toEqual([A]); // ticked before it started, for this stream
     const promise = t.preshow.run(null);
     await t.time.advance(500);
     t.setStream({ state: "offline" }, { endedAt: now - 11 * MINUTE });

@@ -77,6 +77,9 @@ export const NEVER_IN_BACKUP: readonly string[] = [
   "warnings-now",
   "raid-welcome-now",
   "lights-put-back",
+  // Found out again by looking at the HTML.
+  "looks-not-shown",
+  "obs-put-back",
   "wheel-paid",
   "rehearsal-now",
   "points-bets",
@@ -179,6 +182,8 @@ export const backupsStateSchema = z.object({
       totalBytes: z.number().int().nonnegative(),
       /** Live or rehearsing: it runs at its slowest. */
       slow: z.boolean(),
+      /** Live or rehearsing, and OBS is losing frames: it waits until OBS doesn't. */
+      paused: z.boolean(),
       /** "now" (Back up now) or "scheduled". */
       by: z.enum(["now", "scheduled"]),
     })
@@ -189,6 +194,8 @@ export const backupsStateSchema = z.object({
   nextAt: z.string().max(40).nullable(),
   /** A run is owed and waits for the stream (or rehearsal) to end. */
   waiting: z.enum(["live", "rehearsal"]).nullable(),
+  /** A run is owed and begins by itself in the next 2 minutes: Quit asks about it, as about one being made. */
+  due: z.boolean(),
   /** Amber on S-02 (lesson 74): the last runs weren't made. */
   problem: z
     .object({
@@ -285,6 +292,8 @@ export const BACKUP_SIGN_INS = [
   "streamlabs",
   "patreon",
   "fourthwall",
+  "throne",
+  "bmac",
   "tiltify",
   "discord",
   "hue",

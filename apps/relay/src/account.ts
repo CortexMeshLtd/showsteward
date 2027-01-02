@@ -12,6 +12,7 @@ import { DurableObject } from "cloudflare:workers";
 import { RELAY_LIMITS, type RelayService } from "@showsteward/protocol/relay";
 import { counted, countOf, dayOf, endOfDay, type Today } from "./budget.js";
 import type { Env } from "./env.js";
+import { noRoomFor } from "./newest.js";
 
 /** Messages an install may store before it asks again. What it has over at midnight is lost to the day before. */
 export const BLOCK = 50;
@@ -32,7 +33,7 @@ export class DonationAccount extends DurableObject<Env> {
 
   /**
    * One more install, or null when there have been too many today. `over`: the oldest ones this leaves no room for,
-   * to be removed. A service sends to the newest link the streamer gave it, so those are the ones out of use.
+   * to be removed.
    */
   async add(id: string, service: RelayService): Promise<{ over: string[] } | null> {
     const today = counted(this.today(), this.now(), "installs", RELAY_LIMITS.installsEachDay);
@@ -41,12 +42,7 @@ export class DonationAccount extends DurableObject<Env> {
     this.ctx.storage.kv.put("today", today);
     this.ctx.storage.kv.put("made", made);
     await this.schedule();
-    return {
-      over: made
-        .filter((one) => one.service === service)
-        .slice(0, -RELAY_LIMITS.installsOfAKind)
-        .map((one) => one.id),
-    };
+    return { over: noRoomFor(made, service) };
   }
 
   /** The install is gone. */

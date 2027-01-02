@@ -64,6 +64,17 @@ export interface FakeHueBridge {
   received(): { method: string; path: string }[];
   lights(): FakeHueLight[];
   light(id: string): FakeHueLight;
+  /** Its rooms and zones, with the lights in each. */
+  groups(): { name: string; lights: string[] }[];
+  /** Set by hand: on a switch, or in the Hue app. That ends its room's scene. */
+  sets(id: string, to: Partial<Pick<FakeHueLight, "on" | "brightness" | "xy" | "mirek">>): void;
+  /** Made in the Hue app: a room with one light in it, or a scene in a room there is. */
+  addRoom(name: string): void;
+  addScene(name: string, room: string): void;
+  /** A scene of a room is put on in the Hue app. */
+  putsOn(name: string, room: string): void;
+  /** The name of the scene a room is on; null for none. */
+  sceneOn(room: string): string | null;
   /** The scene each room or zone shows, by group id: its id and "static" or "dynamic_palette". */
   activeScene(group: string): { id: string; active: string } | null;
   /** A different bridge answers at the same address (a reset, or a move to a Bridge Pro). */
@@ -99,7 +110,8 @@ interface Scene {
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : null);
 
-export function createFakeHueBridge(options: { now?: () => number; name?: string } = {}): FakeHueBridge {
+/** `rooms`: another bridge than the usual one, with only these rooms, each with an id of its own there and no scenes. */
+export function createFakeHueBridge(options: { now?: () => number; name?: string; rooms?: readonly string[] } = {}): FakeHueBridge {
   const now = options.now ?? Date.now;
   let cert: { id: string; cert: string; key: string } = PRETEND_BRIDGES.upstairs;
   const name = options.name ?? "Upstairs";
@@ -136,47 +148,57 @@ export function createFakeHueBridge(options: { now?: () => number; name?: string
     });
   });
   const L = lightIds;
-  const groups: Group[] = [
+  const all = [...lights.keys()];
+  const other = options.rooms?.map((room, i): Group => ({
+    id: `new-room-${i + 1}`,
+    name: room,
+    kind: "room",
+    grouped: `new-grouped-${i + 1}`,
+    lights: [all[i % all.length]!],
+  }));
+  const groups: Group[] = other ?? [
     { id: "room-office", name: "Office", kind: "room", grouped: "grouped-office", lights: [L.officeLamp!, L.deskStrip!, L.shelf!, L.ceiling!] },
     { id: "room-living", name: "Living room", kind: "room", grouped: "grouped-living", lights: [L.sofa!, L.floor!, L.tv!, L.window!, L.corner!] },
     { id: "room-hallway", name: "Hallway", kind: "room", grouped: "grouped-hallway", lights: [L.hall!, L.porch!] },
     { id: "zone-desk", name: "Desk", kind: "zone", grouped: "grouped-desk", lights: [L.officeLamp!, L.deskStrip!, L.tv!] },
   ];
   const deviceOf = (light: string): string => [...devices].find(([, l]) => l === light)![0];
-  const scenes: Scene[] = [
-    {
-      id: "scene-party",
-      name: "Party",
-      group: "zone-desk",
-      active: "inactive",
-      actions: [
-        { light: L.officeLamp!, on: true, brightness: 100, xy: { x: 0.4, y: 0.2 } },
-        { light: L.deskStrip!, on: true, brightness: 100, xy: { x: 0.17, y: 0.1 } },
-        { light: L.tv!, on: true, brightness: 90, xy: { x: 0.2, y: 0.6 } },
-      ],
-    },
-    {
-      id: "scene-energise",
-      name: "Energise",
-      group: "room-office",
-      active: "inactive",
-      actions: groups[0]!.lights.map((light) => ({ light, on: true, brightness: 100, xy: { x: 0.3, y: 0.31 } })),
-    },
-    {
-      id: "scene-office-relax",
-      name: "Relax",
-      group: "room-office",
-      active: "static",
-      actions: groups[0]!.lights.map((light) => ({ light, on: true, brightness: 60, xy: { x: 0.4573, y: 0.41 } })),
-    },
-    {
-      id: "scene-relax",
-      name: "Relax",
-      group: "room-living",
-      active: "inactive",
-      actions: groups[1]!.lights.map((light) => ({ light, on: true, brightness: 50, xy: { x: 0.5, y: 0.4 } })),
-    },
-  ];
+  const scenes: Scene[] = other
+    ? []
+    : [
+        {
+          id: "scene-party",
+          name: "Party",
+          group: "zone-desk",
+          active: "inactive",
+          actions: [
+            { light: L.officeLamp!, on: true, brightness: 100, xy: { x: 0.4, y: 0.2 } },
+            { light: L.deskStrip!, on: true, brightness: 100, xy: { x: 0.17, y: 0.1 } },
+            { light: L.tv!, on: true, brightness: 90, xy: { x: 0.2, y: 0.6 } },
+          ],
+        },
+        {
+          id: "scene-energise",
+          name: "Energise",
+          group: "room-office",
+          active: "inactive",
+          actions: groups[0]!.lights.map((light) => ({ light, on: true, brightness: 100, xy: { x: 0.3, y: 0.31 } })),
+        },
+        {
+          id: "scene-office-relax",
+          name: "Relax",
+          group: "room-office",
+          active: "static",
+          actions: groups[0]!.lights.map((light) => ({ light, on: true, brightness: 60, xy: { x: 0.4573, y: 0.41 } })),
+        },
+        {
+          id: "scene-relax",
+          name: "Relax",
+          group: "room-living",
+          active: "inactive",
+          actions: groups[1]!.lights.map((light) => ({ light, on: true, brightness: 50, xy: { x: 0.5, y: 0.4 } })),
+        },
+      ];
 
   const keys: string[] = [];
   const deviceTypes: string[] = [];
@@ -195,6 +217,18 @@ export function createFakeHueBridge(options: { now?: () => number; name?: string
 
   // ------------------------------------------------------------ what commands do
 
+  function putOn(scene: Scene, how: "static" | "dynamic_palette" = "static"): void {
+    for (const a of scene.actions) {
+      endScenesOf(a.light);
+      apply(lights.get(a.light)!, { on: { on: a.on }, dimming: { brightness: a.brightness }, ...(a.xy ? { color: { xy: a.xy } } : {}) });
+    }
+    scene.active = how;
+  }
+  const groupCalled = (called: string): Group => {
+    const group = groups.find((g) => g.name === called);
+    if (!group) throw new Error(`no room or zone ${called}`);
+    return group;
+  };
   const endScenesOf = (light: string): void => {
     for (const s of scenes) if (s.active !== "inactive" && groups.find((g) => g.id === s.group)?.lights.includes(light)) s.active = "inactive";
   };
@@ -381,13 +415,7 @@ export function createFakeHueBridge(options: { now?: () => number; name?: string
       const scene = scenes.find((s) => s.id === id);
       if (!scene) return send(res, 404, { errors: [{ description: "Not Found" }], data: [] });
       const recall = obj(body.recall);
-      if (recall) {
-        for (const a of scene.actions) {
-          endScenesOf(a.light);
-          apply(lights.get(a.light)!, { on: { on: a.on }, dimming: { brightness: a.brightness }, ...(a.xy ? { color: { xy: a.xy } } : {}) });
-        }
-        scene.active = recall.action === "dynamic_palette" ? "dynamic_palette" : "static";
-      }
+      if (recall) putOn(scene, recall.action === "dynamic_palette" ? "dynamic_palette" : "static");
     } else {
       send(res, 405, { errors: [{ description: "can't change that here" }], data: [] });
       return;
@@ -463,6 +491,30 @@ export function createFakeHueBridge(options: { now?: () => number; name?: string
       const l = lights.get(id);
       if (!l) throw new Error(`no light ${id}`);
       return { ...l };
+    },
+    groups: () => groups.map((g) => ({ name: g.name, lights: [...g.lights] })),
+    sets(id: string, to: Partial<Pick<FakeHueLight, "on" | "brightness" | "xy" | "mirek">>) {
+      Object.assign(lights.get(id)!, to);
+      endScenesOf(id);
+    },
+    addRoom(called: string) {
+      const n = groups.length + 1;
+      groups.push({ id: `room-${n}`, name: called, kind: "room", grouped: `grouped-${n}`, lights: [all[0]!] });
+    },
+    addScene(called: string, room: string) {
+      const group = groupCalled(room);
+      const actions = group.lights.map((light) => ({ light, on: true, brightness: 100, xy: { x: 0.4, y: 0.2 } }));
+      scenes.push({ id: `scene-${scenes.length + 1}`, name: called, group: group.id, active: "inactive", actions });
+    },
+    sceneOn(room: string) {
+      const { id } = groupCalled(room);
+      return scenes.find((s) => s.group === id && s.active !== "inactive")?.name ?? null;
+    },
+    putsOn(called: string, room: string) {
+      const group = groupCalled(room).id;
+      const scene = scenes.find((s) => s.name === called && s.group === group);
+      if (!scene) throw new Error(`no scene ${called} in ${room}`);
+      putOn(scene);
     },
     activeScene(group: string) {
       const s = scenes.find((x) => x.group === group && x.active !== "inactive");

@@ -10,7 +10,6 @@ import { until } from "../ports/testing.js";
 import { createMemoryFileSystem, createSettings } from "../settings/index.js";
 import { silentMp3 } from "./fake-plex.js";
 import { createHarness, type Harness } from "./harness.js";
-import { leavePlayer } from "./leave-player.js";
 import { RENEW_AFTER_MS } from "./plex.js";
 
 let h: Harness;
@@ -77,64 +76,6 @@ describe("signing in", () => {
     expect(state().problem).toBe("The code ran out before it was approved. Start again to get a new one.");
     await h.signIn();
     expect(state().problem).toBeNull();
-  });
-
-  it("a cancelled sign-in stays cancelled, even when it is approved afterwards", async () => {
-    await call()["plex.signIn"]({});
-    await call()["plex.cancelSignIn"]({});
-    h.fake.approve();
-    const asked = h.fake.requests.length;
-    await h.time.advance(60_000);
-    expect(state().account).toEqual({ status: "signed-out" });
-    expect(h.fake.requests).toHaveLength(asked);
-    expect(await h.secrets.get("plex.session")).toBeNull();
-  });
-
-  it("says why when Plex can't be reached", async () => {
-    h.fake.nextFailures.push(0);
-    await expect(call()["plex.signIn"]({})).rejects.toThrow("ShowSteward can't reach Plex's website. Check your internet connection and try again.");
-    expect(state().account).toEqual({ status: "signed-out" });
-  });
-
-  it("a sign-in Plex ends asks for a new one; the same account carries on where it was, without choosing again", async () => {
-    const attic = await h.fake.addServer();
-    const [song] = attic.addTracks("1", 3, { title: "Tidewater" });
-    await h.connect(attic);
-    h.fake.endSignIns();
-    await h.restart();
-    await h.until("the end", () => state().account.status === "needs-sign-in");
-    expect(state().account).toEqual({
-      status: "needs-sign-in",
-      name: "comedymonkey",
-      reason: "Plex ended this sign-in. That happens after a password change, or when ShowSteward is removed from your Plex account's devices.",
-    });
-    expect(h.plex.health().state).toBe("degraded");
-    // The tracks stay, and say why they can't play.
-    const track = h.track("Tidewater");
-    expect(track.id).toContain(song?.ratingKey);
-    expect(h.library.why(track.id)).toBe("Sign in to Plex again to play this.");
-    expect(h.plex.provider.available?.(track)).toBe(false);
-    expect(await h.secrets.get("plex.session")).toBeNull();
-
-    await h.signIn();
-    await h.until("the server", () => state().server?.connection === "connected");
-    expect(h.library.why(track.id)).toBeNull();
-    expect(h.plex.provider.available?.(track)).toBe(true);
-    expect(state().libraries[0]?.included).toBe(true);
-    expect(h.fake.clientIds.size).toBe(1);
-  });
-
-  it("another account starts afresh: the first one's server and music go", async () => {
-    const attic = await h.fake.addServer();
-    attic.addTracks("1", 3);
-    await h.connect(attic);
-    h.fake.endSignIns();
-    await h.restart();
-    await h.until("the end", () => state().account.status === "needs-sign-in");
-    h.fake.account = { id: 7, username: "someoneelse" };
-    await h.signIn();
-    expect(state()).toMatchObject({ account: { status: "signed-in", name: "someoneelse" }, server: null, libraries: [] });
-    expect(h.library.all("plex")).toEqual([]);
   });
 
   it("signing out takes the music out and the sign-in off this computer; signing in again gives tracks the same ids", async () => {
@@ -212,61 +153,9 @@ describe("Plex's short-lived sign-in (JWT)", () => {
     await h.until("the server", () => state().server?.connection === "connected");
     expect(state().account).toEqual({ status: "signed-in", name: "comedymonkey" });
   });
-
-  it("a renewal Plex refuses ends the sign-in; one that gets no answer leaves it standing and tries again", async () => {
-    // Signed in with no server chosen, so the only timers are the sign-in's own and days can pass quickly.
-    await h.fake.addServer();
-    await h.signIn();
-    h.fake.nextFailures.push(0, 503);
-    await h.time.advance(RENEW_AFTER_MS);
-    await h.until("the first try", () => h.fake.nextFailures.length === 1);
-    // No answer, then a fault at plex.tv: each is tried again ten minutes on, and the sign-in stands meanwhile.
-    await h.time.advance(9 * 60_000);
-    expect(h.fake.nextFailures).toHaveLength(1);
-    await h.until("the second try", () => h.fake.nextFailures.length === 0, 60_000);
-    expect(state().account.status).toBe("signed-in");
-    await h.until("the renewal", () => h.fake.jwts.length === 2, 60_000);
-    expect(state().account.status).toBe("signed-in");
-
-    h.fake.endSignIns();
-    await h.time.advance(RENEW_AFTER_MS);
-    await h.until("the end", () => state().account.status === "needs-sign-in");
-    expect(state().account).toMatchObject({
-      reason: "Plex ended this sign-in. That happens after a password change, or when ShowSteward is removed from your Plex account's devices.",
-    });
-    expect(await h.secrets.get("plex.session")).toBeNull();
-  });
 });
 
 describe("servers", () => {
-  it("is not changed to when it can't be reached, and says so", async () => {
-    const attic = await h.fake.addServer({ name: "Attic" });
-    attic.addTracks("1", 2);
-    const shed = await h.fake.addServer({ name: "Shed NAS" });
-    await shed.goAway();
-    await h.connect(attic).catch(() => undefined);
-    const id = state().servers?.find((s) => s.name === "Shed NAS")?.id ?? "";
-    expect(state().servers?.find((s) => s.id === id)).toMatchObject({ online: false, musicLibraries: null });
-    await h.until("Attic to be listed", () => state().servers?.find((s) => s.name === "Attic")?.online === true);
-    const atticId = state().servers?.find((s) => s.name === "Attic")?.id ?? "";
-    expect(await call()["plex.useServer"]({ id: atticId })).toEqual({ ok: true, message: null });
-    expect(await call()["plex.useServer"]({ id })).toEqual({ ok: false, message: `Your Plex server "Shed NAS" can't be reached.` });
-    expect(state().server).toMatchObject({ name: "Attic", connection: "connected" });
-  });
-
-  it("changing server takes the first one's music out", async () => {
-    const attic = await h.fake.addServer({ name: "Attic" });
-    attic.addTracks("1", 2);
-    const cellar = await h.fake.addServer({ name: "Cellar" });
-    cellar.addTracks("1", 5);
-    await h.connect(attic);
-    const id = state().servers?.find((s) => s.name === "Cellar")?.id ?? "";
-    expect(await call()["plex.useServer"]({ id })).toEqual({ ok: true, message: null });
-    expect(h.library.all("plex")).toEqual([]);
-    expect(state().server?.name).toBe("Cellar");
-    expect(state().libraries).toMatchObject([{ key: "1", included: false, tracks: 5, artists: 5, albums: 5, sync: { state: "idle" } }]);
-  });
-
   it("removing an offline server (X-04) takes its music out and keeps the sign-in, so another can be chosen", async () => {
     const attic = await h.fake.addServer({ name: "Attic" });
     attic.addTracks("1", 3);
@@ -282,29 +171,6 @@ describe("servers", () => {
     const id = state().servers?.find((s) => s.name === "Cellar")?.id ?? "";
     expect(await call()["plex.useServer"]({ id })).toEqual({ ok: true, message: null });
     expect(state().server?.name).toBe("Cellar");
-  });
-
-  it("going away makes its tracks unavailable with the reason and the next try; coming back puts everything right by itself", async () => {
-    const attic = await h.fake.addServer();
-    attic.addTracks("1", 3);
-    await h.connect(attic);
-    const track = h.library.all("plex")[0]!;
-    await attic.goAway();
-    await h.until("the loss", () => state().server?.connection === "offline", 60_000);
-    const { server, libraries } = state();
-    expect(server).toMatchObject({ online: false, nextAttemptAt: expect.any(Number) as number, lastSeenAt: expect.any(Number) as number });
-    expect((server?.nextAttemptAt ?? 0) - h.time.clock.now().getTime()).toBeLessThanOrEqual(30_000);
-    expect(libraries[0]?.sync.state).toBe("synced");
-    expect(h.library.why(track.id)).toBe(`Your Plex server "Attic" can't be reached.`);
-    expect(h.plex.provider.available?.(track)).toBe(false);
-    await expect(h.plex.provider.resolve(track)).rejects.toThrow(`Your Plex server "Attic" can't be reached.`);
-    expect(h.plex.health()).toEqual({ state: "degraded", reason: `Your Plex server "Attic" can't be reached. Its tracks are skipped until it's back.` });
-
-    await attic.comeBack();
-    await h.until("the return", () => state().server?.connection === "connected", 5_000);
-    expect(state()).toMatchObject({ problem: null, server: { nextAttemptAt: null } });
-    expect(h.library.why(track.id)).toBeNull();
-    expect(h.plex.provider.available?.(track)).toBe(true);
   });
 
   it("opens without plex.tv when the server is there, and says a starting server is starting", async () => {
@@ -367,25 +233,6 @@ describe("libraries", () => {
     expect(state().libraries[0]).toMatchObject({ included: false, sync: { state: "idle" } });
   });
 
-  it("carries on where it stopped when the server goes in the middle of a read", async () => {
-    const attic = await h.fake.addServer();
-    attic.addTracks("1", 1700);
-    attic.holdsPagesFrom = 1000;
-    await h.include(attic);
-    await h.until("the second page", () => state().libraries[0]?.sync.state === "syncing" && h.library.all("plex").length === 1000);
-    await attic.goAway();
-    await h.until("the break", () => state().server?.connection === "offline", 30_000);
-    expect(state().libraries[0]?.sync).toEqual({ state: "stopped", done: 1000, total: 1700, why: `Your Plex server "Attic" can't be reached.` });
-    attic.requests.length = 0;
-    attic.holdsPagesFrom = null;
-    await attic.comeBack();
-    await h.until("the return", () => state().server?.connection === "connected", 5_000);
-    await h.until("the rest", () => state().libraries[0]?.sync.state === "synced");
-    expect(h.library.all("plex")).toHaveLength(1700);
-    const starts = attic.requests.filter((r) => r.includes("Size=500")).map((r) => /Start=(\d+)/.exec(r)?.[1]);
-    expect(starts).toEqual(["1000", "1500"]);
-  });
-
   it.each([true, false])("later asks only for what changed, and finds what has gone (the server sorts as asked: %s)", async (sorts) => {
     const attic = await h.fake.addServer();
     attic.sorts = sorts;
@@ -423,39 +270,6 @@ describe("libraries", () => {
     await h.restart();
 
     await h.until("the tracks", () => h.library.all("plex").length === 700 && state().libraries[0]?.sync.state === "synced");
-  });
-
-  it("a library the server does not list stays and says why, and is put right by itself when it is listed again (MUS2-12)", async () => {
-    const attic = await h.fake.addServer();
-    attic.addTracks("1", 3);
-    attic.addTracks("5", 2);
-    await h.connect(attic, { "1": "stream", "5": "listen-only" });
-    const picks = h.library.all("plex").slice(3);
-    const playable = (): (boolean | undefined)[] => h.library.all("plex").map((t) => h.plex.provider.available?.(t));
-    await attic.goAway();
-    await h.until("the loss", () => state().server?.connection === "offline", 60_000);
-    expect(h.library.all("plex")).toHaveLength(5);
-
-    const all = attic.sections;
-    attic.sections = all.filter((s) => s.key !== "5");
-    await attic.comeBack();
-    await h.until("the return", () => state().server?.connection === "connected", 5_000);
-    const gone = "Your Plex server no longer lists this library.";
-    expect(h.library.all("plex")).toHaveLength(5);
-    expect(picks.map((t) => h.library.why(t.id))).toEqual([gone, gone]);
-    expect(playable()).toEqual([true, true, true, false, false]);
-    await expect(h.play(picks[0]!)).rejects.toThrow(gone);
-    expect(state().libraries.find((l) => l.key === "5")).toMatchObject({ included: true, label: "listen-only", sync: { state: "stopped", why: gone } });
-
-    attic.sections = all;
-    attic.addTracks("5", 1);
-    const at = h.time.clock.now().getTime();
-    await h.until("what is new in it", () => h.library.all("plex").length === 6, 1_000);
-    expect(h.time.clock.now().getTime() - at).toBeLessThan(20 * 60_000); // not at the next half-hourly read
-    await h.until("the library", () => state().libraries.find((l) => l.key === "5")?.sync.state === "synced", 5_000);
-    expect(playable()).toEqual([true, true, true, true, true, true]);
-    expect(picks.map((t) => h.library.why(t.id))).toEqual([null, null]);
-    expect(h.library.label({ provider: "plex", id: picks[0]?.id ?? "" })).toBe("listen-only");
   });
 
   it("artwork is fetched from the server by its key, and only by a key made here", async () => {
@@ -746,41 +560,6 @@ describe("telling Plex what was played", () => {
     await h.time.advance(60_000);
     expect(first!.viewCount).toBe(1);
     expect(attic.scrobbled).toEqual(counts ? [] : [first!.ratingKey]);
-    stop();
-    await music.close();
-  });
-
-  it("signing out stops a Plex track that is playing and empties the queue of them", async () => {
-    const attic = await h.fake.addServer();
-    attic.addTracks("1", 3);
-    await h.connect(attic);
-    const { music, connection, seq, stop } = await player();
-    const [first, second, third] = h.library.all("plex");
-    await music.playNow(first!);
-    connection.report({ type: "started", seq: seq(), positionSec: 0 });
-    music.addToQueue([second!, third!]);
-    expect(music.state()).toMatchObject({ nowPlaying: { status: "playing" }, queue: [{}, {}] });
-    await call()["plex.signOut"]({});
-    await leavePlayer(music);
-    expect(music.state().queue).toEqual([]);
-    expect(music.state().nowPlaying.status).not.toBe("playing");
-    stop();
-    await music.close();
-  });
-
-  it("sends nothing when it is switched off", async () => {
-    const attic = await h.fake.addServer();
-    attic.addTracks("1", 1);
-    await h.connect(attic);
-    await call()["plex.setOptions"]({ tellPlex: false });
-    const { music, connection, seq, stop } = await player();
-    await music.playNow(h.library.all("plex")[0]!);
-    connection.report({ type: "started", seq: seq(), positionSec: 0 });
-    await h.time.advance(15_000);
-    connection.report({ type: "ended", seq: seq() });
-    await h.time.advance(60_000);
-    expect(attic.timeline).toEqual([]);
-    expect(attic.scrobbled).toEqual([]);
     stop();
     await music.close();
   });

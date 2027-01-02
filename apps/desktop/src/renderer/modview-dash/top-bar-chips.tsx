@@ -14,6 +14,7 @@ import { Icon, Popover, useToaster } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
 import { useNow } from "../connections/use-now.js";
 import { channelName, hereLine, hereRows, MOD_VIEW_SETTINGS_ROUTE, moddingWords, modsHere, modsHereCount, modsHereWords } from "./dash-format.js";
+import { whyNot } from "../shell/why-not.js";
 
 const NO_ANSWER = "ShowSteward's background service did not answer. Try again.";
 
@@ -56,8 +57,8 @@ function HereList({ here, close }: { here: readonly ModHere[]; close: () => void
       const answer = await bridge.request("modView.takeAway", { userId: h.userId });
       if (answer.ok) toaster.show({ kind: "done", title: `${name}'s access taken away` });
       else toaster.show({ kind: "problem", title: `${name}'s access wasn't taken away`, text: answer.message ?? NO_ANSWER });
-    } catch {
-      toaster.show({ kind: "problem", title: `${name}'s access wasn't taken away`, text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: `${name}'s access wasn't taken away`, text: whyNot(err, NO_ANSWER) });
     } finally {
       setBusy(null);
     }

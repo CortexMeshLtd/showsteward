@@ -17,6 +17,8 @@
  *               themeSlotRef), and a variation the slot its amount suits
  *               Each variation's own number is in its step, so it goes where the rule goes: a theme's pick and its HTML
  *               for one variation are kept by it (decision 76)
+ *               Wishlist gift (decision 110) has a "first" step of its own: a case for each of its four wordings, by the event's
+ *               `wording`, and nothing otherwise
  *   meta:       group "Alerts", tags "alert" and "alert:<type>"
  *
  * Reading a rule back makes the form from it, then makes the rule from that form again: only when
@@ -27,6 +29,7 @@ import {
   READ_ALOUD_ACTION,
   readAloudParamsSchema,
   ALERT_TYPES,
+  ALERT_WORDINGS,
   ALERTS_LIMITS,
   alertSlot,
   builtInAnimation,
@@ -38,15 +41,20 @@ import {
   themeSlotRef,
   variationNumberSchema,
   variationSlot,
+  WISHLIST_WORDINGS,
+  wordingLines,
+  wordingOf,
   type Alert,
   type AlertSetSlot,
   type AlertTypeInfo,
   type AnyAlertKey,
   type AlertVariation,
+  type AlertWordings,
   type BuiltInAnimation,
   type BuiltInSound,
   type ThemePickKey,
   type VariationBasis,
+  type WishlistWording,
   unsetSound,
 } from "@showsteward/protocol";
 import { parseTrigger, type ActionNode, type AmountField, type Condition, type Rule, type RuleInput } from "../engine/index.js";
@@ -75,6 +83,7 @@ export const BUILT_IN_ALERT_IDS: Readonly<Record<AnyAlertKey, string>> = {
   "shop-order": "alert-shop-order",
   commission: "alert-commission",
   "chat-gift": "alert-chat-gift",
+  "wishlist-gift": "alert-wishlist-gift",
   reward: "alert-reward",
   "hype-train": "alert-hype-train",
   "catch-up": "alert-catch-up",
@@ -126,6 +135,10 @@ export function typeInfo(type: AnyAlertKey): AlertTypeInfo {
   return info;
 }
 
+/** Something for each of the Wishlist gift's wordings. */
+const eachWording = (words: (wording: WishlistWording) => string): AlertWordings =>
+  Object.fromEntries(WISHLIST_WORDINGS.map((one) => [one, words(one)])) as AlertWordings;
+
 /** The form for a type as ShowSteward sets it up, with Marquee's words. */
 export function defaultAlert(type: AnyAlertKey, id: string): Alert {
   const info = typeInfo(type);
@@ -141,6 +154,7 @@ export function defaultAlert(type: AnyAlertKey, id: string): Alert {
     // Decision record 38's alerts play another alert's animation, so they bring their own words.
     mainLine: info.lines?.main ?? entry?.lines.main?.text ?? "",
     secondLine: info.lines?.second ?? entry?.lines.second?.text ?? "",
+    ...(info.wordings ? { wordings: eachWording((one) => ALERT_WORDINGS[one].words) } : {}),
     showMessage: true, // as the approved editor (S-10) shows it
     sound: { source: "animation" },
     volume: DEFAULT_ALERT_VOLUME,
@@ -175,17 +189,19 @@ interface StepNumbers {
   readonly variationsMade?: number | undefined;
 }
 
-function playNode(alert: Alert, slot: AlertSetSlot, own: StepNumbers): ActionNode {
+function playNode(alert: Alert, slot: AlertSetSlot, own: StepNumbers, wording?: WishlistWording): ActionNode {
   const sound = alert.sound;
+  const said = wording && alert.wordings ? wordingLines(alert.wordings[wording], ALERT_WORDINGS[wording].lead) : null;
   // O-22: a membership's big line is its tier, whichever of the cards plays.
-  const title = typeInfo(alert.type).lines?.title;
+  const title = said?.title ?? typeInfo(alert.type).lines?.title;
   const params: Record<string, unknown> = {
     animation: themeSlotRef(slot),
     lane: "alerts",
     durationMs: alert.duration.mode === "fixed" ? alert.duration.ms : null,
     // "Show what the viewer wrote" off: their words are left blank, and a line of only them is hidden.
-    variables: alert.showMessage ? {} : { message: "", input: "" },
-    lines: { main: alert.mainLine, second: alert.secondLine, ...(title ? { title } : {}) },
+    // What a gift cost is never told to viewers, not even to a look of the streamer's own.
+    variables: { ...(alert.showMessage ? {} : { message: "", input: "" }), ...(wording === "gift" ? { amount: "" } : {}) },
+    lines: { main: alert.mainLine, second: said?.second ?? alert.secondLine, ...(title === undefined ? {} : { title }) },
     sound:
       sound.source === "library"
         ? { source: "library", id: sound.id, volume: alert.volume }
@@ -228,6 +244,22 @@ export function onlyFromIn(conditions: readonly Condition[], type: AnyAlertKey):
   for (const c of conditions.flatMap((c) => (c.kind === "any" ? c.conditions : [c])))
     if (c.kind === "amount" && c.field === field && c.min !== null) return { min: c.min, currency: c.currency };
   return null;
+}
+
+/** The steps of an alert that has wordings: one for each, by the event's own. */
+const wordingsNode = (alert: Alert): ActionNode => ({
+  type: "first",
+  cases: WISHLIST_WORDINGS.map((wording) => ({
+    when: [{ kind: "field", field: "wording", equals: wording }],
+    action: playNode(alert, alertSlot(alert.type), {}, wording),
+  })),
+  otherwise: null,
+});
+
+/** The step an alert plays by itself, when none of its variations does; of one with wordings, the first. */
+export function ownStep(type: AnyAlertKey, alert: ActionNode): ActionNode | null {
+  if (alert.type !== "first") return alert;
+  return typeInfo(type).wordings ? (alert.cases[0]?.action ?? null) : alert.otherwise;
 }
 
 /** An alert rule's actions: the alert's own play, and the reading after it when Read aloud is on. */
@@ -283,7 +315,7 @@ export function alertRuleParts(alert: Alert): Pick<Rule, "triggers" | "condition
   const info = typeInfo(alert.type);
   const main = playNode(alert, alertSlot(alert.type), { variationsMade: alert.variationsMade });
   const basis = info.variationBy;
-  let actions: ActionNode = main;
+  let actions: ActionNode = info.wordings ? wordingsNode(alert) : main;
   if (alert.variations.length > 0 && basis && basis !== "per-reward") {
     actions = {
       type: "first",
@@ -353,6 +385,11 @@ const BASIS_WORDS: Readonly<Record<Exclude<VariationBasis, "per-reward">, string
   streak: "streams in a row",
 };
 
+const tidyWording = (words: string, wording: WishlistWording): string => {
+  const { lead } = ALERT_WORDINGS[wording];
+  return wordingOf(wordingLines(words, lead), lead) ?? words.trim();
+};
+
 /**
  * Checks a whole form and returns it in normal form. Throws AlertsError("invalid") with one
  * sentence a streamer can read.
@@ -363,6 +400,12 @@ export function checkAlert(alert: Alert, catalogue: AlertCatalogue = builtInCata
   if (!name || name.length > 100) invalid("The alert's name must be 1 to 100 characters.");
   for (const key of ["mainLine", "secondLine"] as const) {
     if (alert[key].length > ALERTS_LIMITS.maxLineLength) invalid(`The ${LINE_NAMES[key]} can be at most ${ALERTS_LIMITS.maxLineLength} characters.`);
+  }
+  // As its lines give them back, so a save reads as it was written.
+  const wordings = info.wordings && eachWording((one) => tidyWording(alert.wordings?.[one] ?? ALERT_WORDINGS[one].words, one));
+  for (const one of WISHLIST_WORDINGS) {
+    if (wordings && wordings[one].length > ALERTS_LIMITS.maxLineLength)
+      invalid(`"${ALERT_WORDINGS[one].label}" can be at most ${ALERTS_LIMITS.maxLineLength} characters.`);
   }
   const sound = alert.sound;
   if (sound.source === "file") {
@@ -429,9 +472,11 @@ export function checkAlert(alert: Alert, catalogue: AlertCatalogue = builtInCata
   } else if (!info.onlyFor && typeof alert.onlyFor === "number") {
     invalid(`${info.label} alerts have no "Only from" amount.`);
   }
-  const { variationsMade: _made, ...form } = alert;
+  const { variationsMade: _made, wordings: _wordings, ...form } = alert;
   return {
     ...form,
+    // It has wordings in place of a second line.
+    ...(wordings ? { secondLine: "", wordings } : {}),
     name,
     problem: info.problem,
     currency,
@@ -588,6 +633,16 @@ function formFromParams(base: Alert, params: AnimationActionParams, catalogue: A
   };
 }
 
+/** The wordings of an alert that has them, from its steps; null when they aren't the ones its form makes. */
+function wordingsIn(alert: ActionNode, catalogue: AlertCatalogue): AlertWordings | null {
+  if (alert.type !== "first" || alert.cases.length !== WISHLIST_WORDINGS.length) return null;
+  const said = WISHLIST_WORDINGS.map((wording, i) => {
+    const lines = animationParams(alert.cases[i]!.action, catalogue)?.lines;
+    return lines ? wordingOf({ title: lines.title ?? "", second: lines.second ?? "" }, ALERT_WORDINGS[wording].lead) : null;
+  });
+  return said.every((words) => words !== null) ? eachWording((one) => said[WISHLIST_WORDINGS.indexOf(one)]!) : null;
+}
+
 /**
  * The form for an alert rule, or null when the rule is not for one of S-09's alert types. When the
  * rule cannot be shown by the form, `editable` is false and the form holds the type's defaults
@@ -611,14 +666,18 @@ export function readAlert(rule: Rule, catalogue: AlertCatalogue = builtInCatalog
     const { minAmount, ...step } = parsed.data;
     readAloud = { ...step, minAmount: minAmount?.min ?? null };
   }
-  const mainNode = top.type === "first" ? top.otherwise : top;
+  const mainNode = ownStep(type, top);
   const mainParams = mainNode ? animationParams(mainNode, catalogue) : null;
   if (!mainParams) return notEditable();
   // "Only from" is the alert's one check of an amount; read back, checked again below.
   const only = info.onlyFor ? onlyFromIn(rule.conditions, type) : null;
   let alert = { ...formFromParams(defaults, mainParams, catalogue), readAloud, onlyFor: only?.min ?? defaults.onlyFor };
   if (only?.currency) alert.currency = only.currency;
-  if (top.type === "first") {
+  if (info.wordings) {
+    const wordings = wordingsIn(top, catalogue);
+    if (!wordings) return notEditable();
+    alert = { ...alert, secondLine: "", wordings };
+  } else if (top.type === "first") {
     const basis = info.variationBy;
     if (!basis || basis === "per-reward") return notEditable();
     const variations: AlertVariation[] = [];

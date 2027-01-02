@@ -33,9 +33,4 @@ describe("VIPs and moderators, its own permission (S-03)", () => {
     expect(without).toEqual(expect.arrayContaining(moderation));
     expect(scopesToRequest("broadcaster", moderation, ["vips"])).toEqual([...without, "channel:manage:vips", "channel:manage:moderators"].sort());
   });
-
-  it("the bot account is never asked for it", () => {
-    expect(scopesToRequest("bot", OLD_MODERATION, ["vips"])).toEqual(["user:write:chat"]);
-    expect(featuresFor("bot", OLD_MODERATION).granted).not.toContain("vips");
-  });
 });

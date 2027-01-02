@@ -20,7 +20,6 @@ import {
   readCount,
   renamed,
   soundNameFrom,
-  soundsPageOf,
   starterGroups,
   videosLine,
   visibleSounds,
@@ -64,16 +63,6 @@ const facts = (over: Partial<SoundFileFacts> = {}): SoundFileFacts => ({
 });
 
 describe("Sounds' routes and words (S-56)", () => {
-  it("reads each page from the address, and anything else is the list", () => {
-    expect(["#sounds", "#sounds/settings", "#sounds/new", "#sounds/k3j9x2a1", "#sounds/NOPE"].map(soundsPageOf)).toEqual([
-      { page: "list" },
-      { page: "settings" },
-      { page: "new" },
-      { page: "edit", id: "k3j9x2a1" },
-      { page: "list" },
-    ]);
-  });
-
   it("words waits, prices, files and whole numbers as the list draws them", () => {
     expect([0, 30, 60, 90, 7200].map(waitWords)).toEqual(["None", "30 s", "1 min", "1 min 30 s", "2 h"]);
     expect([chatCell(sound(), () => "Coins"), chatCell(sound({ price: { on: true, amount: 1500, currency: "coins" } }), () => "Coins")]).toEqual([
@@ -199,6 +188,9 @@ describe("a new sound and its part (S-57)", () => {
     const layouts = [{ name: "Gameplay", widget: "bottom right", onAir: true }];
     expect(playsLine({ kind: "video", alert: { on: true, text: "" } }, "top-left", layouts)).toBe(
       "Plays in its turn: the sound, the small alert at the top left and the video in Gameplay's Sounds widget.",
+    );
+    expect(playsLine({ kind: "video", alert: { on: false, text: "" } }, "top", [{ name: "Breaks", widget: "top", onAir: true }])).toBe(
+      "Plays in its turn: the sound and the video in Breaks' Sounds widget.",
     );
     expect(playsLine({ kind: "sound", alert: { on: false, text: "" } }, "top", [])).toBe("Plays in its turn: the sound.");
     expect(videosLine([...layouts, { name: "Chatting", widget: null, onAir: false }])).toContain("1 of your 2 layouts has one (Gameplay)");

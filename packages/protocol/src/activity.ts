@@ -167,6 +167,8 @@ export const activityEntrySchema = z.object({
   tone: z.enum(ACTIVITY_TONES).nullable(),
   /** The line, in order: "alexplays" (bold) + " gifted 5 Tier 1 subs". */
   words: z.array(activityWordSchema).min(1).max(ACTIVITY_LIMITS.maxWords),
+  /** What moderators are told in place of `words`, where those have something only the streamer is to see: a wishlist gift's price and message. */
+  forMods: z.array(activityWordSchema).min(1).max(ACTIVITY_LIMITS.maxWords).optional(),
   /** A test (a test alert, a rule test, test mode). Shown as such, never kept after a restart. */
   test: z.boolean(),
   /** The event behind it, to match the queue's plays (Held, In the catch-up, Replay); null when none. */

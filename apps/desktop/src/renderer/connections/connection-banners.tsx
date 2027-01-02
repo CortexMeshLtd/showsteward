@@ -5,7 +5,8 @@
  *         short-code sign-in as the wizard, and the card shows the code until it is approved.
  *   X-01  Twitch unreachable (after the live events have failed to reconnect twice), with
  *         "Try now" and the countdown to the next try; OBS not found, with "Open OBS" (or "Try now"
- *         and the countdown for OBS's other problems). "Not now" hides a card until it changes.
+ *         and the countdown for OBS's other problems). "Not now" hides a card until it changes, or until its trouble has
+ *         gone and come back (stillPutAway).
  *   X-13  the overlay's address moved because another program had it: fixed by itself (a quiet
  *         banner), or not yet (OBS closed): "Fix it" opens OBS, and the source is fixed when it connects.
  *         With a source for each layout (decision 61) it names every overlay source and music.
@@ -40,14 +41,18 @@ import { useMusicTopic } from "../music/topics.js";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge } from "../bridge.js";
 import {
+  alertsCanCome,
+  chatWorks,
   countdownWords,
   ensureWords,
   missingLook,
   movedLook,
   obsDownLook,
+  overNow,
   putBackSteps,
   secondsUntil,
   signInLook,
+  stillPutAway,
   twitchDownLook,
   type ConnectionCardLook,
 } from "./connections-format.js";
@@ -141,6 +146,20 @@ export function ConnectionBanners({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when asked: not each time the server comes and goes
   }, [plexWake]);
 
+  const signInCard = signInLook(auth, started, facts);
+  const twitchDown = twitchDownLook(live, auth, facts);
+  const obsDown = obsNotSetUp ? null : obsDownLook(obs, facts);
+  const donationsDown = donationCards(donations, facts, now);
+  const moved = obsNotSetUp ? null : movedLook(status, sources, obs, layouts, facts);
+  const missing = missingLook(sources, layouts?.perLayout === true);
+
+  // Not now is for this time: a card's trouble over, it shows again if the same thing goes wrong again. While the
+  // background service is away nothing is known to have been put right.
+  const over = overNow({ live, auth, obs, sources, status, donations, plex }).join("|");
+  useEffect(() => {
+    if (connection === "connected") setHidden((h) => stillPutAway(h, over.split("|")));
+  }, [connection, over]);
+
   // Once a sign-in started here has finished (or stopped), the card no longer follows it.
   useEffect(() => {
     if (!auth) return;
@@ -168,7 +187,6 @@ export function ConnectionBanners({
   const cards: ReactElement[] = [];
 
   // X-02
-  const signInCard = signInLook(auth, started, facts);
   if (signInCard && !hidden.has(keyOf(signInCard))) {
     const slot = signInCard.key === "bot-signin" ? "bot" : "broadcaster";
     const state = auth![slot];
@@ -214,7 +232,6 @@ export function ConnectionBanners({
   }
 
   // X-01 Twitch
-  const twitchDown = twitchDownLook(live, auth, facts);
   if (twitchDown && !hidden.has(keyOf(twitchDown))) {
     const wait = secondsUntil(live?.nextAttemptAt, now);
     cards.push(
@@ -244,7 +261,6 @@ export function ConnectionBanners({
   }
 
   // X-01 OBS
-  const obsDown = obsNotSetUp ? null : obsDownLook(obs, facts);
   if (obsDown && !hidden.has(keyOf(obsDown))) {
     const wait = secondsUntil(obs?.nextAttemptAt, now);
     cards.push(
@@ -282,7 +298,7 @@ export function ConnectionBanners({
   }
 
   // X-01 "delayed" and X-04 "has disconnected", for each donation service that dropped out
-  for (const card of donationCards(donations, facts, now)) {
+  for (const card of donationsDown) {
     if (hidden.has(keyOf(card))) continue;
     cards.push(
       <ConnCard
@@ -331,7 +347,6 @@ export function ConnectionBanners({
   }
 
   // X-13
-  const moved = obsNotSetUp ? null : movedLook(status, sources, obs, layouts);
   if (moved && !hidden.has(`moved|${moved.kind}`)) {
     if (moved.kind === "fixed") {
       cards.push(
@@ -350,7 +365,7 @@ export function ConnectionBanners({
         icon: "plug",
         title: moved.title,
         text: moved.text,
-        works: ["Chat", "Commands"],
+        works: moved.works,
         details: moved.details,
       };
       cards.push(
@@ -390,7 +405,6 @@ export function ConnectionBanners({
   }
 
   // X-05
-  const missing = missingLook(sources, layouts?.perLayout === true);
   const missingKey = missing ? `missing|${missing.scenes.join("|")}` : "";
   if (missing && sources && !hidden.has(missingKey)) {
     cards.push(
@@ -422,6 +436,8 @@ export function ConnectionBanners({
       {putBack && sources && (
         <PutBackDialog
           check={sources}
+          chat={chatWorks(facts)}
+          alerts={alertsCanCome(facts)}
           onClose={(notNow) => {
             setPutBack(false);
             if (notNow && missingKey) hide(missingKey);
@@ -637,7 +653,18 @@ function ConnCard({
 }
 
 /** X-05: what "Put it back" will do, then "Back in place" with Test. */
-function PutBackDialog({ check, onClose }: { check: ObsSourceCheck; onClose: (notNow: boolean) => void }): ReactElement {
+function PutBackDialog({
+  check,
+  chat,
+  alerts,
+  onClose,
+}: {
+  check: ObsSourceCheck;
+  chat: boolean;
+  /** An alert can come now (alertsCanCome). */
+  alerts: boolean;
+  onClose: (notNow: boolean) => void;
+}): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
   const id = useId();
@@ -650,6 +677,9 @@ function PutBackDialog({ check, onClose }: { check: ObsSourceCheck; onClose: (no
   const names = scenes.map((s) => s.sceneName);
   const where = names.length === 1 ? `the scene "${names[0]}"` : `${names.length} scenes`;
   const steps = putBackSteps(check, names);
+  // Only what works now, as on the cards: no alert is seen in a scene where the overlay is hidden in OBS.
+  const others = alerts ? check.inScenes.filter((s) => !check.hidden?.some((h) => h.sceneUuid === s.sceneUuid)).length : 0;
+  const works = [...(chat ? ["Chat", "Commands"] : []), ...(others > 0 ? [`Alerts in ${others} other ${others === 1 ? "scene" : "scenes"}`] : [])];
   const testButton = useRef<HTMLButtonElement>(null);
   // The Put it back button has gone: focus moves to Test, the next thing to do.
   useEffect(() => {
@@ -693,20 +723,16 @@ function PutBackDialog({ check, onClose }: { check: ObsSourceCheck; onClose: (no
             </h2>
           </div>
           <p>It was probably deleted in OBS. Without it, alerts play in ShowSteward but your viewers can't see them there.</p>
-          <div className="conn-works">
-            <b>Still working:</b>
-            <Chip tone="good" icon="check">
-              Chat
-            </Chip>
-            <Chip tone="good" icon="check">
-              Commands
-            </Chip>
-            {check.inScenes.length > 0 && (
-              <Chip tone="good" icon="check">
-                Alerts in {check.inScenes.length} other {check.inScenes.length === 1 ? "scene" : "scenes"}
-              </Chip>
-            )}
-          </div>
+          {works.length > 0 && (
+            <div className="conn-works">
+              <b>Still working:</b>
+              {works.map((w) => (
+                <Chip key={w} tone="good" icon="check">
+                  {w}
+                </Chip>
+              ))}
+            </div>
+          )}
           <div className="col conn-steps">
             <div className="label">"Put it back" will:</div>
             <ol>
@@ -865,7 +891,7 @@ function PlexSkipped({ look }: { look: PlexCardLook }): ReactElement | null {
       )}
       {count > 0 && (
         <li id={id} hidden={!open} className="conn-plex-skipped">
-          <ol>
+          <ol aria-label={`${count} Plex ${count === 1 ? "track" : "tracks"} skipped`}>
             {look.skipped.map((t) => (
               <li key={t.key} className="dim">
                 {t.artist ? `${t.title} · ${t.artist}` : t.title}

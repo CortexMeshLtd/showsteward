@@ -224,6 +224,8 @@ export interface Activity {
   renotePerson(id: string, note: string): void;
   /** The mixer (decision 81): switched on or off, and stopped, with a button that opens it. */
   noteMixer(line: { text: string; stopped: boolean }): void;
+  /** Decision 111: a payment that was given back, in the words of its service's recent events, which start with `who`. Real even during a rehearsal. */
+  noteRefund(line: { id: string; at: number; who: string; text: string }): void;
   /** A post to Discord that didn't go (S-47). */
   noteDiscord(text: string): void;
   /** An AI assistant suggested something that waits for the streamer (S-O37). Never what it wrote. */
@@ -456,7 +458,9 @@ export function createActivity(deps: ActivityDeps): Activity {
       const runId = "runId" in activity ? activity.runId : newId();
       const at = activity.type === "finished" ? activity.report.endedAt : activity.at;
       const test = (activity.test && !activity.replay) || activity.rehearsal === true;
-      add(entryOf(`run:${activity.type}:${runId}`, at, test, activity.type === "fired" ? activity.eventId : null, look), true);
+      // Its id says which the streamer, a deck or an assistant set off, as those are never for mods (modview/desk-activity.ts).
+      const how = activity.type === "fired" && activity.eventType === "manual.fired" ? "hand" : activity.type;
+      add(entryOf(`run:${how}:${runId}`, at, test, activity.type === "fired" ? activity.eventId : null, look), true);
     },
 
     noteReadings(lines) {
@@ -580,6 +584,10 @@ export function createActivity(deps: ActivityDeps): Activity {
           ...(stopped ? { offer: "mixer" as const } : {}),
         }),
       );
+    },
+
+    noteRefund({ id, at, who, text }) {
+      add(entryOf(`refund:${id}`, at, false, null, { group: "other", icon: "dollar", tone: null, words: words([who], text.slice(who.length)) }), true);
     },
 
     noteDiscord(text) {

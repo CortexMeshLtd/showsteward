@@ -12,7 +12,7 @@ import { webSocketServerGuide, type ObsSources, type SourceKeeper } from "../obs
 import { OBS_OFF_REASON, obsWindowState, sourceFilters, type ObsRestores, type RecordingControl } from "../obs-actions/index.js";
 import type { OverlayAddress } from "../overlay-server/index.js";
 import type { Clock } from "../ports/index.js";
-import { SettingsError, type Settings } from "../settings/index.js";
+import { SettingsError, unsavedWords, type Settings } from "../settings/index.js";
 import { TwitchAuthError, type TwitchAuth } from "../twitch-auth/index.js";
 
 export interface WindowsOpen {
@@ -94,7 +94,7 @@ function toIpcError(err: unknown): unknown {
     case "unreadable":
       return new IpcMethodError("bad_request", err.message);
     default:
-      return new IpcMethodError("internal", err.message);
+      return new IpcMethodError("internal", unsavedWords(err) ?? err.message);
   }
 }
 

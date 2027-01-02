@@ -29,11 +29,6 @@ import { checkLines, HELP_LOOK, matchTopics, musicSourceLine, resultSummary, REW
 const OPEN_EVENT = "showsteward:open-help";
 export const openHelp = (): void => void window.dispatchEvent(new Event(OPEN_EVENT));
 
-/** Goes to a Studio page. From the dashboard the route opens in the Studio (app.tsx sends it there). */
-const goTo = (route: string): void => {
-  location.hash = route;
-};
-
 /**
  * Where the sheet starts, from the top of the window: under the dashboard's top bar, or under the
  * Studio's title bar (and the rehearsal stripes, when they are there).
@@ -102,6 +97,7 @@ function HelpSheet({
   fallbackFocus: () => HTMLElement | null;
 }): ReactElement {
   const ids = useId();
+  const bridge = useBridge();
   const toaster = useToaster();
   const [top, setTop] = useState(() => sheetTop(place));
   const [search, setSearch] = useState("");
@@ -131,9 +127,11 @@ function HelpSheet({
       if (!next.delete(id)) next.add(id);
       return next;
     });
+  /** All it links to are pages of the Studio. */
   const follow = (route: string): void => {
     onClose();
-    goTo(route);
+    if (place === "studio") location.hash = route;
+    else void bridge.windows.open("studio", route);
   };
 
   return createPortal(
@@ -330,7 +328,7 @@ function CheckDialog({
   }, [run]);
 
   const lines = checked.kind === "done" ? checked.lines : [];
-  // Diagnostics' own Fix, where it has one. Adding the one shared overlay source is not what a layout needs (decision 61): Diagnostics says what is.
+  // Diagnostics' own Fix, where it has one. The overlay's asks which layout to give the scene (decision 61), which Diagnostics shows beside what is wrong.
   const offline = connection !== "connected";
   const fixable = offline
     ? null

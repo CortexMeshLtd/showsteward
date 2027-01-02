@@ -8,7 +8,7 @@
  * and runs the rules. A donation from before the service was connected is never handed over: each
  * adapter asks its service only for what came after.
  */
-import type { DonationKind, DonationOutcome, DonationProviderId, DonationService, DonationStatus, Money } from "@showsteward/protocol";
+import type { DonationKind, DonationOutcome, DonationProviderId, DonationService, DonationStatus, Money, SupporterNote } from "@showsteward/protocol";
 
 export interface IncomingDonation {
   /** The service's own id for it, the same each time it is seen. Repeats are dropped by this. */
@@ -16,23 +16,32 @@ export interface IncomingDonation {
   kind: DonationKind;
   /** When it was made, by this PC's clock: turned into it with the service's own time now, as either may be wrong. Decides "while ShowSteward was closed". */
   at: number;
-  /** null when the donor asked to stay private; the framework says "Someone" and drops the message. */
+  /** null when the donor asked to stay private; the framework says "Someone" and drops the message. Nobody's for a gift that is fully funded, whatever this says. */
   donorName: string | null;
-  amount: number;
+  /** null only for a wishlist gift that has no price to say. */
+  amount: number | null;
   /** null when the service does not say (DonorDrive): the streamer's own currency is used. */
   currency: Money["currency"] | null;
   message: string;
+  /** They wrote it for the streamer alone (Buy Me a Coffee's hidden note): only the service's own recent events have it. */
+  messageHidden?: boolean;
+  /** Donations: how many coffees that is, on Buy Me a Coffee. */
+  coffees?: number;
   /** Memberships. */
   tier?: string;
   first?: boolean;
   /** Shop orders: how many things. Gifts to chat: how many gifts. */
   items?: number;
-  /** Gifts to chat: what was bought. */
+  /** Gifts to chat and wishlist gifts: what was bought. */
   item?: string;
+  /** Wishlist gifts: nobody is told what it is. Its item and price are left out. */
+  surprise?: boolean;
+  /** Wishlist gifts: the address of the item's picture (gift-pictures.ts). */
+  picture?: string;
   charity?: string;
   /**
    * Patreon and Fourthwall (decision record 65): the name shown in place of the supporter's, because the streamer
-   * switched on "Hide supporters' names" or the patron hides who they are. Unlike a private donor, the message is kept.
+   * switched on "Hide supporters' names" or the patron hides who they are; also a viewer who hid their name on Throne. Unlike a private donor, the message is kept.
    */
   nameHidden?: string;
   /** Only listed and counted, with this reason: no alert plays and no rule runs (Fourthwall's catch-up). */
@@ -41,9 +50,28 @@ export interface IncomingDonation {
   test: boolean;
 }
 
+/** What a supporter did that is no payment (decision 111): a line of "Recent events", which plays no alert and counts for nothing. */
+export interface IncomingNote {
+  /** As a donation's. */
+  key: string;
+  at: number;
+  /** null or "" when the service gives none: the framework says "Someone", as it does while names are hidden. */
+  donorName: string | null;
+  icon: SupporterNote["icon"];
+  says(who: string): string;
+  /** What Activity lists and rules can start from; left out for what is only listed here. */
+  event?(who: string): { type: string; payload: Record<string, unknown> };
+  /** Activity has the same line, when there is no event to tell it of: a refund, which no rule can start from. */
+  inActivity?: true;
+  /** The service's own test button sent it: it is listed as one, and nothing hears of it. */
+  test: boolean;
+}
+
 export interface DonationSink {
   /** Returns once it is kept, so an adapter may then tell the service or the relay it is done with it. */
   receive(donation: IncomingDonation): Promise<void>;
+  /** The same for what is only listed. */
+  note?(note: IncomingNote): Promise<void>;
   /** The adapter's state changed: the framework asks for it again. */
   changed(): void;
   /** This many were lost before they could be collected (the relay held too many, or for too long). */

@@ -1,8 +1,9 @@
 /**
- * What the Core launcher's integration tests share (core-launch.int.test.ts, stale-core.int.test.ts and the
- * frozen-core*.int.test.ts files). They are separate files so Vitest runs them side by side: each waits on
+ * What the Core launcher's integration tests share (stale-core.int.test.ts and
+ * frozen-core-open.int.test.ts). They are separate files so Vitest runs them side by side: each waits on
  * processes it starts, and together, one after another, they were the longest file of the integration tests.
  */
+import { execFile } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -29,6 +30,20 @@ export function electron(): string {
   if (found === null) throw new Error(`Electron's program is not in this copy or the main checkout. Put it in with: ${ELECTRON_INSTALL}`);
   return found;
 }
+
+/**
+ * Reads and translates the Core's source once, before anything is timed. The first time after a change, or after a while, Windows
+ * reads more than a thousand loose files for it: 27 seconds at worst, and 5 after that. An installed copy has none of that.
+ */
+export const readsTheSource = (): Promise<void> =>
+  new Promise((resolve, reject) => {
+    const core = new URL("../../../../packages/core/src/app/core.ts", import.meta.url).href;
+    const args = [...fromSource, "--input-type=module", "-e", `await import(${JSON.stringify(core)}); process.exit(0);`];
+    execFile(electron(), args, { cwd: repoRoot, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, windowsHide: true }, (err) =>
+      err ? reject(new Error(err.message)) : resolve(),
+    );
+  });
+export const READING_MS = 120_000;
 
 export const alive = (pid: number): boolean => {
   try {

@@ -69,7 +69,7 @@ export const REWARD_SORTS: readonly { value: RewardSort; label: string }[] = [
   { value: "name", label: "Name" },
 ];
 
-/** The rewards S-14 shows: those whose name or description has every word of `find`, in the order asked for (Twitch's own order kept for ties). */
+/** The rewards S-14 shows: those whose name or description has every word of `find`, in the order asked for (the streamer's own kept for ties). */
 export function shownRewards<T extends Pick<Reward, "title" | "prompt" | "cost">>(rewards: readonly T[], find: string, sort: RewardSort): T[] {
   const words = find.toLowerCase().split(/\s+/).filter(Boolean);
   const found = words.length ? rewards.filter((r) => words.every((w) => `${r.title} ${r.prompt}`.toLowerCase().includes(w))) : [...rewards];
@@ -254,6 +254,13 @@ export function readDraft(d: RewardDraft): { ok: true; fields: RewardFields } | 
 }
 /** "8 of 45 characters" */
 export const charactersText = (text: string, max: number): string => `${text.length} of ${max} characters`;
+
+/** Under "I'll approve each one", by the names of the Reward requests panel's own buttons. */
+export const APPROVE_EACH_NOTE = "It waits in the dashboard's Reward requests panel. Press Accept to play it, or Refund to give the viewer their points back.";
+
+/** The check before a reward is deleted: what is still waiting is not given back. */
+export const DELETE_REWARD_BODY =
+  "It is removed from Twitch as well. Twitch marks any redemptions still waiting as done, so those points are not returned. To give them back, press Refund on each one on the dashboard first.";
 
 /** The Reward requests panel's line for one redemption: "Rookwood redeemed Name a chicken". */
 export function requestLabel(r: { user: { name: string }; rewardTitle: string }): string {

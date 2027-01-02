@@ -21,16 +21,6 @@ describe("counter widget", () => {
     expect(h.reports).toEqual([]);
   });
 
-  it("is new when the value changes, without a timer or animation frames, and not for a new label alone", () => {
-    const h = setup({ counter: "deaths", label: "Deaths", value: 4 });
-    const { newness } = h.says();
-    h.place({ counter: "deaths", label: "Deaths!", value: 4 });
-    expect(h.says().newness).toBe(newness);
-    h.place({ counter: "deaths", label: "Deaths!", value: 5 });
-    expect(h.says().newness).not.toBe(newness);
-    expect([h.frames.running(), h.timers.pending()]).toEqual([false, 0]);
-  });
-
   it("refuses settings it cannot use", () => {
     const h = setup({ value: 1.5 });
     expect(h.reports).toEqual(['Widget "deaths" (counter) has settings it cannot use: value must be a whole number']);

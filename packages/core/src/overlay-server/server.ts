@@ -101,6 +101,8 @@ export interface OverlayServerDeps {
   readonly run?: string;
   /** What a page gets after its state when it is ready (hub.ts). */
   readonly onReady?: (overlay: string) => readonly StreamEvent[];
+  /** One of the overlay's pages is ready, or has gone (hub.ts). */
+  readonly onPages?: () => void;
   /** A page said how its widgets' looks are doing, or one that had has gone (hub.ts). */
   readonly onLooks?: () => void;
   /**
@@ -226,6 +228,7 @@ export function createOverlayServer(deps: OverlayServerDeps): OverlayServer {
     ...(deps.pageBuild ? { pageBuild: deps.pageBuild } : {}),
     ...(deps.run ? { run: deps.run } : {}),
     ...(deps.onReady ? { onReady: deps.onReady } : {}),
+    ...(deps.onPages ? { onPages: deps.onPages } : {}),
     ...(deps.onLooks ? { onLooks: deps.onLooks } : {}),
     mixerLink: () => mixerLink("alerts"),
   });

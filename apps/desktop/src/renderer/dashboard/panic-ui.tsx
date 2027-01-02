@@ -167,6 +167,9 @@ export function PanicButton({ panic, small = false }: { panic: PanicModel; small
   };
   const onPointerDown = (event: PointerEvent): void => {
     spent.current = false;
+    // A touch is tied to where it began: untie it, so that a finger sliding off the button is seen.
+    const on = event.target as Element;
+    if (on.hasPointerCapture(event.pointerId)) on.releasePointerCapture(event.pointerId);
     if (toHold && event.button === 0) start();
   };
   const onKeyDown = (event: KeyboardEvent): void => {

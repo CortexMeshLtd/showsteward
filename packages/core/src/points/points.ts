@@ -23,6 +23,8 @@
  * nobody signed in, the last channel's stay, and the page says whose they are.
  */
 import {
+  donatedMoney,
+  DONATION_EVENTS,
   LEADERBOARD_PROP,
   LEADERBOARD_WIDGET,
   POINTS_COMMANDS,
@@ -53,7 +55,7 @@ import {
 import { payloadOf, personOf, type DeliveryMeta, type EventPerson, type FollowerCheck } from "../engine/index.js";
 import { wordTakenMessage, type CommandWords } from "../commands/index.js";
 import { steadyNow, type Clock, type Logger } from "../ports/index.js";
-import { whoseBook, type ChannelHeld, type Settings } from "../settings/index.js";
+import { unsavedWords, whoseBook, type ChannelHeld, type Settings } from "../settings/index.js";
 import {
   CURRENCY_NAME_MAX,
   currencyIdFromName,
@@ -561,13 +563,16 @@ export function createPoints(deps: PointsDeps): Points {
         log.info("Twitch couldn't say who is in chat; paying those who chatted", { reason: answer.reason });
         people = [...chattedSince.values()];
       }
+      // Who had a sub badge as they chatted, with no points of this kind yet to keep that beside.
+      const badges = new Map([...chattedSince.values()].map((p) => [p.id, { sub: p.sub }]));
       chattedSince.clear();
       const paidAt = steady();
       for (const c of due) {
         lastWatch.set(c.id, paidAt);
         for (const p of people) {
           if (!USER_ID.test(p.id) || earnsNothing(p)) continue;
-          adjust(c.id, p, c.earn.amount * multiplier(c, subOf(c.id, p.id)));
+          const badge = badges.get(p.id);
+          adjust(c.id, p, c.earn.amount * multiplier(c, badge?.sub ?? subOf(c.id, p.id)), badge);
           const kept = book(c.id).balances.get(p.id);
           if (kept) kept.lastHere = now();
         }
@@ -642,13 +647,12 @@ export function createPoints(deps: PointsDeps): Points {
 
   /** A donor is not a Twitch account: paid only when their name is exactly the login of somebody with points. */
   function donated(event: StreamEvent): void {
-    const p = payloadOf(event);
-    const amount = p.amount as { value?: unknown; currency?: unknown } | undefined;
-    if (typeof p.donorName !== "string" || typeof amount?.value !== "number" || amount.currency !== deps.money()) return;
-    const match = LOGIN.exec(p.donorName.trim());
+    const given = donatedMoney(event);
+    if (given?.amount.currency !== deps.money()) return;
+    const match = LOGIN.exec(given.donorName);
     const found = match?.[1] ? byLogin(match[1]) : null;
     if (!found) return;
-    const units = Math.floor(amount.value);
+    const units = Math.floor(given.amount.value);
     bonus({ id: found.id, login: found.login, displayName: found.name }, (c) => units * c.earn.donationPerUnit);
   }
 
@@ -677,7 +681,8 @@ export function createPoints(deps: PointsDeps): Points {
         return bonus(user, (c) => Math.floor((typeof p.bits === "number" ? p.bits : 0) / 100) * c.earn.cheerPer100);
       case "twitch.raid":
         return bonus(user, (c) => c.earn.raid);
-      case "donation.received":
+      case DONATION_EVENTS.donation:
+      case DONATION_EVENTS["wishlist-chip-in"]:
         return donated(event);
       default:
         return;
@@ -695,20 +700,17 @@ export function createPoints(deps: PointsDeps): Points {
     deps.say(text, replyTo, lineOf(key)).catch((err: unknown) => log.warn("a points reply was not sent", { error: String(err) }));
   }
 
-  /** "@name 50" -> the name and the amount; null when either is missing. */
-  function nameAndAmount(args: readonly string[]): { login: string; amount: number } | null {
+  /** "@Name 50" -> the login, the name as it was typed, and the amount; null when either is missing. */
+  function nameAndAmount(args: readonly string[]): { login: string; typed: string; amount: number } | null {
     const words = args.slice(0, 3);
-    let login: string | null = null;
+    let typed: string | null = null;
     let amount: number | null = null;
     for (const w of words) {
       const digits = w.replace(/,/g, "");
       if (amount === null && /^\d{1,13}$/.test(digits)) amount = Number(digits);
-      else if (login === null) {
-        const m = LOGIN.exec(w);
-        if (m?.[1]) login = m[1].toLowerCase();
-      }
+      else if (typed === null) typed = LOGIN.exec(w)?.[1] ?? null;
     }
-    return login !== null && amount !== null ? { login, amount } : null;
+    return typed !== null && amount !== null ? { login: typed.toLowerCase(), typed, amount } : null;
   }
 
   async function allowed(level: "everyone" | "followers" | "mods", person: EventPerson): Promise<boolean> {
@@ -794,28 +796,40 @@ export function createPoints(deps: PointsDeps): Points {
     const found = await lookUp(asked.login);
     // Another channel signed in meanwhile: what was typed in this one's chat changes nothing there.
     if (!data().on || !currencyOf(currency.id) || bookOwner() !== channel) return;
-    if (found.who === null) return say(found.why === "nobody" ? "noOne" : "notAsked", { ...base, target: asked.login });
+    if (found.who === null) return say(found.why === "nobody" ? "noOne" : "notAsked", { ...base, target: asked.typed });
     const other = found.who;
     if (other.id === me.id && what === "give") return;
     const values = { ...base, target: other.name || other.login, points: n(asked.amount) };
     if (what === "give") {
-      const taken = take(me, currency.id, asked.amount);
-      if (!taken.ok) return say("giveShort", { ...values, balance: n(taken.balance) });
+      const pointsOf = (id: string): number => book(currency.id).balances.get(id)?.points ?? 0;
+      if (pointsOf(me.id) < asked.amount) return say("giveShort", { ...values, balance: n(pointsOf(me.id)) });
+      // Nobody can have more than the most: only what really went to them is taken, and said.
+      const before = pointsOf(other.id);
       const has = adjust(currency.id, other, asked.amount);
-      return sayLine("gave", { ...values, balance: n(has) }, replyTo);
+      const given = Math.max(0, has - before);
+      take(me, currency.id, given);
+      return sayLine("gave", { ...values, points: n(given), balance: n(has) }, replyTo);
     }
     const done = byHand(currency.id, other, what, asked.amount, me.name);
     done.note();
-    sayLine(what === "add" ? "added" : what === "remove" ? "removed" : "set", { ...values, balance: n(done.has) }, replyTo);
+    // What really moved, as Activity says it: no more can be taken than they had, or given than anyone can have.
+    const points = n(what === "set" ? done.has : done.moved);
+    sayLine(what === "add" ? "added" : what === "remove" ? "removed" : "set", { ...values, points, balance: n(done.has) }, replyTo);
   }
 
   /**
-   * Add, remove or set, by the streamer or a mod. Returns what they have now, and `note`, which lists it in Activity
-   * with who did it: called once the change is kept (PTS5-8).
+   * Add, remove or set, by the streamer or a mod. Returns what they have now, how much really moved, and `note`, which
+   * lists it in Activity with who did it: called once the change is kept (PTS5-8).
    */
-  function byHand(currency: string, other: PointsWho, how: "add" | "remove" | "set", amount: number, by: string | null): { has: number; note: () => void } {
+  function byHand(
+    currency: string,
+    other: PointsWho,
+    how: "add" | "remove" | "set",
+    amount: number,
+    by: string | null,
+  ): { has: number; moved: number; note: () => void } {
     const c = currencyOf(currency);
-    if (!c) return { has: 0, note: () => undefined };
+    if (!c) return { has: 0, moved: 0, note: () => undefined };
     const before = book(currency).balances.get(other.id)?.points ?? 0;
     const delta = how === "add" ? amount : how === "remove" ? -Math.min(amount, before) : amount - before;
     const has = adjust(currency, other, delta, { mod: book(currency).balances.get(other.id)?.mod ?? false });
@@ -829,6 +843,7 @@ export function createPoints(deps: PointsDeps): Points {
           : [by === null ? "You" : [by], " set ", [name], `'s ${c.name} to ${n(has)}`];
     return {
       has,
+      moved,
       note: () => {
         deps.activity.notePoints({ words, detail: `They have ${n(has)}`, person: { id: other.id, login: other.login, name } });
         log.info("points changed by hand", { currency, how, by: by === null ? "you" : "a mod" });
@@ -958,8 +973,9 @@ export function createPoints(deps: PointsDeps): Points {
   async function writeSettings(next: ViewerPointsSettings, message?: string): Promise<PointsResult> {
     try {
       await write(snapshot(next), "set");
-    } catch {
-      return refused(NOT_SAVED);
+    } catch (err) {
+      scheduleBoard(true);
+      return refused(unsavedWords(err) ?? NOT_SAVED);
     }
     tellNow();
     scheduleBoard(true);

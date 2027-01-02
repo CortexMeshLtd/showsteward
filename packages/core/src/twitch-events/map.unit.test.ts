@@ -3,7 +3,7 @@
  * which chat notices become events, chat removals, channel events (cheers, raids, rewards, Hype
  * Trains, ads, bans), and names. Every event that comes out must pass the catalogue.
  */
-import { eventCatalogue, triggerSchema, type StreamEvent, type Trigger } from "@showsteward/protocol";
+import { eventCatalogue, triggerSchema, type StreamEvent } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { oneTriggerMatches } from "../engine/index.js";
 import { CHANNEL, person, raw, type Raw } from "./fixtures.js";
@@ -131,10 +131,6 @@ describe("chat notices", () => {
     event: { ...raw.chat(ann, "Stream starts at 8!").event, notice_type, chatter_is_anonymous: false, system_message: "", ...more },
   });
   const status = (r: Raw): MapResult["status"] => mapTwitchEvent(r.type, r.version, r.event).status;
-
-  it("turns an announcement into a chat message", () => {
-    expect(chatPayload(notice("announcement", { announcement: { color: "PURPLE" } }))).toMatchObject({ text: "Stream starts at 8!", user: { login: "ann" } });
-  });
 
   it("keeps an announcement's colour, the accent when none was picked (gap fixes 2026-12-22)", () => {
     expect(chatPayload(notice("announcement", { announcement: { color: "BLUE" } })).display).toMatchObject({ announcement: { colour: "blue" } });
@@ -386,19 +382,14 @@ describe("channel events", () => {
 });
 
 describe("Twitch's own rewards and Power-ups (gap fixes 2026-12-22)", () => {
-  it("maps a highlighted message with Twitch's name for the reward, its cost and the message as {input}", () => {
-    expect(eventsOf(raw.builtinReward(ann, "send_highlighted_message", 150, "the castle is load-bearing"))).toEqual([
-      {
-        type: "twitch.reward.builtin",
-        payload: {
-          user: annRef,
-          redemptionId: "auto-ann",
-          reward: { type: "send_highlighted_message", title: "Highlight my message", cost: 150 },
-          input: "the castle is load-bearing",
-          emote: null,
-        },
-      },
-    ]);
+  it("keeps a Power-up's emote and words, and a rule for one Power-up runs for that one only", () => {
+    expect(eventsOf(raw.powerUp(ann, 100, "gigantify_an_emote", { id: "25", name: "Kappa" }))[0]?.payload).toMatchObject({
+      emote: { id: "25", name: "Kappa" },
+    });
+    expect(eventsOf(raw.powerUp(ann, 30, "message_effect", null, "big words"))[0]?.payload).toMatchObject({ message: "big words" });
+    const used = { type: "twitch.power_up", payload: { kind: "gigantify_an_emote" } } as unknown as StreamEvent;
+    const runs = (powerUp: string) => oneTriggerMatches(triggerSchema.parse({ event: "twitch.power_up", powerUp }), "r", used);
+    expect([runs("gigantify_an_emote"), runs("celebration")]).toEqual([true, false]);
   });
 
   it("maps an emote unlock, which has no message, with the emote", () => {
@@ -408,31 +399,6 @@ describe("Twitch's own rewards and Power-ups (gap fixes 2026-12-22)", () => {
       input: "",
       emote: { id: "e1", name: "streamerHype" },
     });
-  });
-
-  it("maps a Power-up to twitch.power_up, not a cheer, with its kind, bits and emote", () => {
-    expect(eventsOf(raw.powerUp(ann, 100, "gigantify_an_emote", { id: "25", name: "Kappa" }))).toEqual([
-      { type: "twitch.power_up", payload: { user: annRef, bits: 100, kind: "gigantify_an_emote", message: "", emote: { id: "25", name: "Kappa" } } },
-    ]);
-    expect(eventsOf(raw.powerUp(ann, 30, "message_effect", null, "big words"))[0]?.payload).toMatchObject({ kind: "message_effect", message: "big words" });
-  });
-  it("lets a rule pick one reward or Power-up, or any, and keeps the choice only on its own trigger", () => {
-    const at = (type: string, payload: Record<string, unknown>): StreamEvent => ({
-      id: "e1",
-      type,
-      timestamp: Date.UTC(2026, 11, 22, 12),
-      source: "twitch",
-      payload,
-    });
-    const highlight = at("twitch.reward.builtin", { reward: { type: "send_highlighted_message" } });
-    const gigantify = at("twitch.power_up", { kind: "gigantify_an_emote" });
-    const trigger = (t: unknown): Trigger => triggerSchema.parse(t);
-    expect(oneTriggerMatches(trigger({ event: "twitch.reward.builtin" }), "r", highlight)).toBe(true);
-    expect(oneTriggerMatches(trigger({ event: "twitch.reward.builtin", builtin: "send_highlighted_message" }), "r", highlight)).toBe(true);
-    expect(oneTriggerMatches(trigger({ event: "twitch.reward.builtin", builtin: "random_sub_emote_unlock" }), "r", highlight)).toBe(false);
-    expect(oneTriggerMatches(trigger({ event: "twitch.power_up", powerUp: "gigantify_an_emote" }), "r", gigantify)).toBe(true);
-    expect(oneTriggerMatches(trigger({ event: "twitch.power_up", powerUp: "celebration" }), "r", gigantify)).toBe(false);
-    expect(trigger({ event: "twitch.cheer", powerUp: "celebration", builtin: "send_highlighted_message" })).toEqual({ event: "twitch.cheer" });
   });
 });
 

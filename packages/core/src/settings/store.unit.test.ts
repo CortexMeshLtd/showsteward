@@ -11,7 +11,7 @@ import {
   type MemoryFileSystem,
   type Settings,
 } from "./index.js";
-import { backupsToPrune, backupName, formatStamp, KEEP_DAYS, KEEP_RECENT } from "./backups.js";
+import { backupName, KEEP_RECENT, LATEST_AFTER_MS } from "./backups.js";
 
 const ROOT = join("/", "fake", "settings");
 const at = (name: string): string => join(ROOT, name);
@@ -171,42 +171,164 @@ describe("settings: writing", () => {
       ),
     ).toEqual(["obs.password", "kofi[0].verification_token", "apiKey"]);
   });
+});
 
-  it("keeps rolling backups to the recent ones plus one per day", async () => {
-    const { fs, clock, settings } = setup();
-    await settings.open();
-    for (let i = 0; i < 60; i++) {
-      clock.ms += 3 * 60 * 60 * 1000; // every 3 hours for 7.5 days, so each save takes a rolling backup
-      await settings.set(appArea, { volume: i / 100, theme: "dark" });
+describe("settings: a copy of what was saved last, for a damaged file", () => {
+  const DAMAGED = '{"schemaVersion": 3, "da';
+  const HALF_A_MINUTE = 30_000;
+  /** Settings whose waits are run by moving the clock. */
+  function timed(files: Record<string, string> = {}, areas: readonly AreaDefinition<unknown>[] = [appArea, channelArea]) {
+    const fs = createMemoryFileSystem(files);
+    const clock = { ms: Date.UTC(2026, 11, 17, 10), now: () => new Date(clock.ms) };
+    let waiting: { run: () => void; at: number }[] = [];
+    const start = async (): Promise<Settings> => {
+      waiting = [];
+      const settings = createSettings({
+        root: ROOT,
+        clock,
+        logger: silentLogger,
+        areas,
+        fs,
+        schedule: (run, ms) => {
+          const item = { run, at: clock.ms + ms };
+          waiting.push(item);
+          return () => void (waiting = waiting.filter((x) => x !== item));
+        },
+      });
+      await settings.open();
+      return settings;
+    };
+    const pass = async (ms: number): Promise<void> => {
+      clock.ms += ms;
+      const due = waiting.filter((x) => x.at <= clock.ms);
+      waiting = waiting.filter((x) => !due.includes(x));
+      for (const { run } of due) run();
+      for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
+    };
+    return { fs, start, pass, damage: (area: string) => fs.files.set(at(`${area}.json`), DAMAGED) };
+  }
+  const copies = (fs: MemoryFileSystem, area: string): string[] => backupFiles(fs).filter((n) => n.startsWith(`${area}.`));
+
+  it("brings back every change but those of the last half minute, however new the area is", async () => {
+    const { fs, start, pass, damage } = timed();
+    const settings = await start();
+    // All within the hour in which no other backup is taken.
+    for (const volume of [0.1, 0.2, 0.3]) {
+      await settings.set(appArea, { volume, theme: "mine" });
+      await pass(HALF_A_MINUTE);
     }
-    const backups = backupFiles(fs);
-    expect(backups.length).toBeLessThanOrEqual(KEEP_RECENT + KEEP_DAYS);
-    expect(backups).toContain(backupName("app", formatStamp(clock.now()), "rolling"));
-    // 20 days of hourly backups prune down to 10 newest + one for each of the 7 newest days.
-    const names = Array.from({ length: 480 }, (_, h) => backupName("app", formatStamp(new Date(Date.UTC(2026, 0, 1, h))), "rolling"));
-    expect(names.length - backupsToPrune("app", names).length).toBe(KEEP_RECENT + KEEP_DAYS - 1); // newest day counted once
+    await settings.set(channelArea, { channel: "the only change there ever was" });
+    await pass(HALF_A_MINUTE);
+    damage("app");
+    damage("channel");
+    const again = await start();
+    expect(again.get(appArea)).toEqual({ volume: 0.3, theme: "mine" });
+    expect(again.get(channelArea)).toEqual({ channel: "the only change there ever was" });
+    expect(again.status(appArea)).toMatchObject({ state: "restored" });
+    // The bad file is still kept aside.
+    expect([...fs.files.values()].filter((text) => text === DAMAGED)).toHaveLength(2);
+  });
+
+  it("writes one copy however many changes there were, and none when nothing changed", async () => {
+    const { fs, start, pass } = timed();
+    const write = fs.writeAtomic.bind(fs);
+    let written = 0;
+    fs.writeAtomic = (path, text) => {
+      if (path.includes("latest")) written++;
+      return write(path, text);
+    };
+    const settings = await start();
+    for (let i = 0; i < 25; i++) await settings.set(appArea, { volume: i / 100, theme: "x" });
+    await pass(HALF_A_MINUTE);
+    expect(written).toBe(1);
+    await settings.set(appArea, { volume: 0.24, theme: "x" });
+    await pass(HALF_A_MINUTE);
+    await start();
+    await pass(HALF_A_MINUTE);
+    expect(written).toBe(1);
+  });
+
+  it("is made as ShowSteward closes too, and once for settings saved by a ShowSteward that made none", async () => {
+    const { start, pass, damage } = timed({ [at("app.json")]: doc(3, { volume: 0.7, theme: "before" }) });
+    await start();
+    await pass(HALF_A_MINUTE);
+    damage("app");
+    const second = await start();
+    expect(second.get(appArea)).toEqual({ volume: 0.7, theme: "before" });
+    await second.set(appArea, { volume: 0.8, theme: "last" });
+    await second.flush();
+    damage("app");
+    expect((await start()).get(appArea)).toEqual({ volume: 0.8, theme: "last" });
+  });
+
+  it("is none of the backups the streamer sees, and takes the place of none of them", async () => {
+    const { fs, start, pass } = timed();
+    const settings = await start();
+    for (let i = 0; i < 60; i++) {
+      await settings.set(appArea, { volume: i / 100, theme: "x" });
+      await pass(60 * 60_000);
+    }
+    const listed = (await settings.listBackups()).map((b) => b.name);
+    expect(new Set(listed.map((name) => name.split(".")[2]))).toEqual(new Set(["rolling"]));
+    // What was there before each change, an hour apart.
+    expect(readDoc(fs, inBackups(listed[0]!))).toMatchObject({ data: { volume: 0.58 } });
+    expect(listed.length).toBeGreaterThanOrEqual(KEEP_RECENT);
+    expect(copies(fs, "app").filter((name) => !listed.includes(name))).toHaveLength(1);
+  });
+
+  it("is damaged as well: the newest good backup is used, and a good copy is made again", async () => {
+    const { fs, start, pass, damage } = timed();
+    const settings = await start();
+    await settings.set(appArea, { volume: 0.1, theme: "older" });
+    await settings.set(appArea, { volume: 0.2, theme: "newer" });
+    await pass(HALF_A_MINUTE);
+    for (const name of copies(fs, "app")) if (name.includes("latest")) fs.files.set(inBackups(name), DAMAGED);
+    damage("app");
+    expect((await start()).get(appArea)).toEqual({ volume: 0.1, theme: "older" });
+    await pass(HALF_A_MINUTE);
+    damage("app");
+    for (const name of copies(fs, "app")) if (name.includes("rolling")) fs.files.delete(inBackups(name));
+    expect((await start()).get(appArea)).toEqual({ volume: 0.1, theme: "older" });
+  });
+
+  it("holds nothing that was to be forgotten, also when it was being written", async () => {
+    const { fs, start, pass } = timed();
+    const settings = await start();
+    const write = fs.writeAtomic.bind(fs);
+    let letGo = (): void => undefined;
+    fs.writeAtomic = async (path, text) => {
+      if (path.includes("latest")) await new Promise<void>((resolve) => (letGo = resolve));
+      return write(path, text);
+    };
+    await settings.set(channelArea, { channel: "zoe" });
+    await pass(HALF_A_MINUTE);
+    const forgetting = settings.setAndForget(channelArea, { channel: "" });
+    await pass(0);
+    letGo();
+    await forgetting;
+    expect([...fs.files.values()].filter((text) => text.includes("zoe"))).toEqual([]);
+  });
+
+  it("a list of people has its one backup again within 10 minutes, and never a second", async () => {
+    const list = defineArea<{ ids: string[] }>({
+      name: "people",
+      version: 1,
+      oneBackup: true,
+      defaults: { ids: [] },
+      parse: (data) => data as { ids: string[] },
+    });
+    const { fs, start, pass, damage } = timed({}, [list]);
+    const settings = await start();
+    await settings.set(list, { ids: ["ann"] });
+    await settings.set(list, { ids: ["ann", "bob"] });
+    await pass(10 * 60_000);
+    expect(copies(fs, "people")).toHaveLength(1);
+    damage("people");
+    expect((await start()).get(list)).toEqual({ ids: ["ann", "bob"] });
   });
 });
 
 describe("settings: profile export and import", () => {
-  it("export then import reproduces the profile, taking a backup first", async () => {
-    const a = setup();
-    await a.settings.open();
-    await a.settings.set(appArea, { volume: 0.7, theme: "light" });
-    await a.settings.set(channelArea, { channel: "showsteward" });
-    const text = JSON.stringify(a.settings.exportProfile());
-
-    const b = setup({ [at("app.json")]: doc(3, { volume: 0.1, theme: "dark" }) });
-    await b.settings.open();
-    const result = await b.settings.importProfile(text);
-
-    expect(result).toEqual({ imported: ["app", "channel"], skipped: [] });
-    expect(b.settings.exportProfile().areas).toEqual(a.settings.exportProfile().areas);
-    expect(readDoc(b.fs, at("channel.json"))).toEqual({ schemaVersion: 1, data: { channel: "showsteward" } });
-    const preImport = backupFiles(b.fs).find((n) => n.endsWith(".pre-import.json"));
-    expect(b.fs.files.get(inBackups(preImport!))).toBe(doc(3, { volume: 0.1, theme: "dark" }));
-  });
-
   it("keeps what is running as it is when a file or a backup takes an area's place (FIXC3-1)", async () => {
     interface Show {
       name: string;
@@ -338,28 +460,6 @@ describe("settings: backups and restore (X-14)", () => {
     await refused(["app.20261216T110000000Z.rolling.json", "app.20261216T120000000Z.manual.json"], /one backup for each/);
     expect(settings.get(appArea)).toEqual({ volume: 0.9, theme: "now" });
     expect(backupFiles(fs)).toHaveLength(before);
-  });
-
-  it("Back up now saves a manual copy of every area that has a file; a profile can be checked before importing", async () => {
-    const { fs, settings } = setup({ [at("app.json")]: doc(3, { volume: 0.9, theme: "now" }) });
-    await settings.open();
-    expect(await settings.backupNow()).toEqual([expect.stringMatching(/^app\..*\.manual\.json$/)]);
-    await settings.set(channelArea, { channel: "chan" });
-    expect(await settings.backupNow()).toHaveLength(2);
-
-    const file = join("/", "elsewhere", "mine.showsteward-profile");
-    fs.files.set(
-      file,
-      JSON.stringify({
-        format: "showsteward-profile",
-        formatVersion: 1,
-        exportedAt: "2026-12-01T10:00:00.000Z",
-        areas: { app: { schemaVersion: 3, data: { volume: 0.4, theme: "x" } }, plugins: { schemaVersion: 1, data: {} } },
-      }),
-    );
-    expect(await settings.inspectProfileFrom(file)).toEqual({ exportedAt: "2026-12-01T10:00:00.000Z", areas: ["app"], unknown: ["plugins"] });
-    expect(settings.get(appArea)).toEqual({ volume: 0.9, theme: "now" });
-    await expect(settings.inspectProfileFrom(join("/", "elsewhere", "missing.showsteward-profile"))).rejects.toMatchObject({ code: "profile-invalid" });
   });
 
   it("replaceAreas (S-02 switching profile): all or nothing, a backup of each first, then `before`, then the new values", async () => {
@@ -502,6 +602,8 @@ describe("settings: a file that can't be read or saved (CORE-2, CORE-7)", () => 
         writeAtomic: (path, text) => (fail.write && main(path) ? Promise.reject(busy()) : fs.writeAtomic(path, text)),
       },
       schedule: (run, ms) => {
+        // The copy of what was saved last has tests of its own.
+        if (ms === LATEST_AFTER_MS) return () => undefined;
         const item = { run, ms };
         waiting.push(item);
         return () => void (waiting.includes(item) && waiting.splice(waiting.indexOf(item), 1));
@@ -657,7 +759,8 @@ describe("settings: an area with one backup (a list of people)", () => {
     expect(settings.unsavedAreas()).toEqual(["seen-chatters"]);
     fs.remove = remove;
     await settings.flush();
-    expect(copies()).toEqual([]);
+    // The one there is now has what is left.
+    expect(copies().map((name) => fs.files.get(inBackups(name)))).toEqual([list([])]);
     expect(settings.unsavedAreas()).toEqual([]);
   });
 });

@@ -164,7 +164,7 @@ export function createDeskViews(deps: DeskViewsDeps): DeskViews {
   async function liveView(actor: ModActor): Promise<ModViewData> {
     const queues = await deps.call("queues.getState", {});
     const lane = queues.lanes.find((l) => l.id === "alerts");
-    const lastPlayed = lane?.recent.find((r) => !r.test && r.outcome === "played");
+    const lastPlayed = lane?.recent.find((r) => !r.test && (r.outcome === "played" || r.outcome === "skipped"));
     const lastEntry = lastPlayed ? deps.activity.list().find((e) => e.eventId === lastPlayed.eventId) : undefined;
     const readAloud = actor.ticks.has("live.readAloud") ? await deps.call("readAloud.get", {}) : null;
     const reading = readAloud?.reading ?? null;
@@ -477,8 +477,9 @@ export function createDeskViews(deps: DeskViewsDeps): DeskViews {
     return found?.ok && found.user.login.toLowerCase() === viewer.login ? found.user : null;
   }
 
+  /** For whoever may look a viewer up (decisions 64 and 108): changing them is another matter ("points.change"). */
   function balanceOf(actor: ModActor, userId: string): number | null {
-    if (!actor.ticks.has("points.change")) return null;
+    if (!actor.ticks.has("viewers.look") && !actor.ticks.has("points.change")) return null;
     const viewer = deps.points.viewer(userId);
     return viewer.on ? (viewer.balances[0]?.balance ?? 0) : null;
   }

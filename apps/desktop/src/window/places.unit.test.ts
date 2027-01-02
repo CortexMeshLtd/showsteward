@@ -30,20 +30,14 @@ function setup(saved: WindowsSettings | null, more: { read?: () => Promise<Windo
 }
 
 describe("where the windows were", () => {
-  it("each window has a place of its own by its id, the one changed last being last", async () => {
-    const { places, sent } = setup({ places: { dashboard: place(1), studio: place(2) }, compactMode: false, openExtras: ["window01"] });
-    places.keep("dashboard", place(3));
-    places.keep("panels-1", place(4));
+  it("the compact strip and the extra windows are kept beside each other", async () => {
+    const { places, sent } = setup({ places: {}, compactMode: false, openExtras: ["window01"] });
     places.setCompact(true);
     await places.settled();
-    expect(places.home("dashboard")).toEqual(place(3));
-    expect(places.home("compact")).toBeNull();
-    expect(places.compact()).toBe(true);
-    expect(Object.keys(sent.at(-1)!.places)).toEqual(["studio", "dashboard", "panels-1"]);
-    expect(sent.at(-1)).toEqual({ places: { studio: place(2), dashboard: place(3), "panels-1": place(4) }, compactMode: true, openExtras: ["window01"] });
-    places.setOpenExtras(["window01", "window02"]);
-    expect(places.openExtras()).toEqual(["window01", "window02"]);
-    expect(sent.at(-1)).toMatchObject({ compactMode: true, openExtras: ["window01", "window02"] });
+    expect(sent.at(-1)).toEqual({ places: {}, compactMode: true, openExtras: ["window01"] });
+    places.setOpenExtras(["window02"]);
+    await places.settled();
+    expect(sent.at(-1)).toEqual({ places: {}, compactMode: true, openExtras: ["window02"] });
   });
 
   it("places that could not be read are asked for again before anything is saved over them", async () => {

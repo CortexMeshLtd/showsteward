@@ -44,7 +44,7 @@
   display: block;
 }
 
-.cmd-table a.cmd-name {
+.cmd-table a.cmd-name:not(.dim) {
   color: inherit;
 }
 
@@ -297,6 +297,10 @@
   color: var(--text-3);
 }
 
+.bi-sub-who {
+  display: none;
+}
+
 .cmd-sub-cost {
   display: none;
 }
@@ -387,7 +391,7 @@
   }
 }
 
-/* Under 700 px: Costs folds under too, and Test is its play icon. */
+/* Under 700 px: Costs folds under too, Test is its play icon, and what a command does goes on over more lines. */
 @container cmd-list (max-width: 699.98px) {
   .cmd-list .cmd-col-name {
     width: 150px;
@@ -397,8 +401,21 @@
     width: 104px;
   }
 
+  /* A built-in one has a choice in its row, and gives what is left to what it does. */
+  .bi-table .cmd-col-name {
+    width: 112px;
+  }
+
   .cmd-list .bi-col-who {
-    width: 150px;
+    width: 124px;
+  }
+
+  .cmd-list .bi-col-acts {
+    width: 76px;
+  }
+
+  .cmd-list :is(.cmd-does-line, .cmd-sub) {
+    white-space: normal;
   }
 
   .cmd-list :is(.cmd-col-cost, .cmd-cost) {
@@ -415,6 +432,47 @@
 
   .cmd-test > span:not(.spinner) {
     display: none;
+  }
+}
+
+/* Under 440 px (the smallest window with large text): the name takes two lines, and who can use a built-in one is said under
+   what it does; it is chosen on the command's own page. */
+@container cmd-list (max-width: 439.98px) {
+  .cmd-list .cmd-col-on {
+    width: 48px;
+  }
+
+  .cmd-list .cmd-col-name {
+    width: 104px;
+  }
+
+  .cmd-list .cmd-col-acts {
+    width: 96px;
+  }
+
+  .cmd-list .bi-col-acts {
+    width: 72px;
+  }
+
+  .cmd-list :is(.bi-col-who, .bi-who-cell) {
+    display: none;
+  }
+
+  .cmd-list .bi-sub-who {
+    display: inline;
+  }
+
+  .cmd-list .cmd-nm > .cmd-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .cmd-list .cmd-does-line > .i {
+    display: none;
+  }
+
+  .cmd-list .cmd-cut {
+    overflow-wrap: anywhere;
   }
 }
 
@@ -1045,13 +1103,13 @@
  */
 .editor-foot {
   position: sticky;
-  bottom: calc(-1 * var(--space-6));
+  bottom: calc(-1 * var(--page-y));
   z-index: 2;
   display: flex;
   align-items: center;
   gap: var(--gap);
-  margin: var(--space-6) calc(-1 * var(--space-7)) calc(-1 * var(--space-6));
-  padding: var(--space-3) max(var(--space-7), calc(100% + var(--space-7) - var(--editor-w, var(--page-w)))) var(--space-3) var(--space-7);
+  margin: var(--space-6) calc(-1 * var(--page-x)) calc(-1 * var(--page-y));
+  padding: var(--space-3) max(var(--page-x), calc(100% + var(--page-x) - var(--editor-w, var(--page-w)))) var(--space-3) var(--page-x);
   border-top: 1px solid var(--line);
   background: var(--bg-0);
 }

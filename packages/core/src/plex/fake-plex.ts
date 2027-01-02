@@ -60,6 +60,8 @@ export interface FakePlexServer {
   cannotConvert: boolean;
   /** A conversion stops in the middle until this has resolved. null: it carries on by itself. */
   convertsRest: Promise<void> | null;
+  /** How much of its sound comes before that, in ms. null: half. */
+  convertsFirstMs: number | null;
   /** Takes `sort` as asked. false: gives its own order, whatever was asked. */
   sorts: boolean;
   /** Counts a track by itself when told it stopped at the end. */
@@ -68,6 +70,10 @@ export interface FakePlexServer {
   playlistChanges: "made" | "ignored" | "refused";
   /** Never answers a page of tracks from this one on. null: it answers them all. */
   holdsPagesFrom: number | null;
+  /** Says nothing of a single track until this has resolved, and that is asked before it plays. null: it answers at once. */
+  tellsOfTrack: Promise<void> | null;
+  /** The most tracks it gives at once, however many were asked for. */
+  mostAtOnce: number;
   /** "GET /path?query" for every request. */
   readonly requests: string[];
   /** Any token that reached it in an address, which must never happen. */
@@ -78,6 +84,8 @@ export interface FakePlexServer {
   /** Cuts every connection and stops listening; `comeBack` listens again on the same port. */
   goAway(): Promise<void>;
   comeBack(): Promise<void>;
+  /** It is no longer where it was, and has another address of this kind. */
+  moveTo(way: FakePlexServer["way"]): Promise<void>;
   addTracks(section: string, count: number, from?: Partial<FakePlexTrack>): FakePlexTrack[];
 }
 
@@ -106,8 +114,16 @@ export interface FakePlex {
   account: { id: number; username: string };
   /** Seconds a code lasts, as Plex says it. */
   codeLasts: number;
+  /** The code the next sign-in is given, in place of its usual one. */
+  nextCode: string | null;
   /** Plex has forgotten every code. */
   forgetCodes(): void;
+  /** The code of the last sign-in begun, as Plex's page shows it. */
+  readonly code: string | null;
+  /** The account service. "away": every connection is cut. "silent": it is asked, and never answers. */
+  website: "answers" | "away" | "silent";
+  /** Times it has renewed a short-lived sign-in. */
+  readonly renewed: number;
   /** Statuses for the next calls to the account service, then it answers as usual. 0: cuts the connection. */
   readonly nextFailures: number[];
   readonly requests: string[];
@@ -125,6 +141,8 @@ export function silentMp3(ms: number): Buffer {
   return Buffer.concat(Array.from({ length: Math.max(1, Math.ceil(ms / 26.12)) }, () => frame));
 }
 
+/** Every track's own file, unless a test gives it another. */
+const THREE_SECONDS = silentMp3(3_000);
 const PICTURE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 const TYPES: Readonly<Record<string, string>> = {
   mp3: "audio/mpeg",
@@ -170,6 +188,10 @@ function host(handle: (req: IncomingMessage, res: ServerResponse, url: URL) => v
       port = (made.address() as AddressInfo).port;
       server = made;
     },
+    /** The next start is on another port. */
+    forgetPort(): void {
+      port = 0;
+    },
     async stop(): Promise<void> {
       const going = server;
       server = null;
@@ -182,9 +204,9 @@ function host(handle: (req: IncomingMessage, res: ServerResponse, url: URL) => v
   };
 }
 
-function slice<T>(url: URL, list: readonly T[]): { offset: number; totalSize: number; size: number; rows: readonly T[] } {
+function slice<T>(url: URL, list: readonly T[], most = Infinity): { offset: number; totalSize: number; size: number; rows: readonly T[] } {
   const offset = Number(url.searchParams.get("X-Plex-Container-Start") ?? 0);
-  const size = Number(url.searchParams.get("X-Plex-Container-Size") ?? list.length);
+  const size = Math.min(most, Number(url.searchParams.get("X-Plex-Container-Size") ?? list.length));
   const rows = list.slice(offset, offset + size);
   return { offset, totalSize: list.length, size: rows.length, rows };
 }
@@ -272,7 +294,7 @@ async function createServerOn(options: { name?: string; owned?: boolean; way?: F
     const sorted = [...section.tracks].sort((a, b) =>
       newestFirst ? b.updatedAt - a.updatedAt : a.title.localeCompare(b.title) || Number(a.ratingKey) - Number(b.ratingKey),
     );
-    const { rows, ...sizes } = slice(url, sorted);
+    const { rows, ...sizes } = slice(url, sorted, server.mostAtOnce);
     const answer = { MediaContainer: { ...sizes, ...(rows.length > 0 ? { Metadata: rows.map((t) => trackRow(t)) } : {}) } };
     const held = rows.length > 0 && server.holdsPagesFrom !== null && sizes.offset >= server.holdsPagesFrom;
     if (!held) reply(res, 200, answer);
@@ -284,10 +306,10 @@ async function createServerOn(options: { name?: string; owned?: boolean; way?: F
     if (!t || server.cannotConvert || !query.get("session") || query.get("protocol") !== "http") return reply(res, 404);
     if (server.refusesPlaying) return reply(res, 403);
     const sound = silentMp3(t.durationMs);
-    const half = Math.floor(sound.length / 2);
+    const first = server.convertsFirstMs === null ? Math.floor(sound.length / 2) : silentMp3(server.convertsFirstMs).length;
     res.writeHead(200, { "Content-Type": "audio/mpeg" });
-    res.write(sound.subarray(0, half));
-    const rest = (): void => void res.end(sound.subarray(half));
+    res.write(sound.subarray(0, first));
+    const rest = (): void => void res.end(sound.subarray(first));
     if (server.convertsRest) void server.convertsRest.then(rest);
     else setImmediate(rest);
   }
@@ -376,7 +398,8 @@ async function createServerOn(options: { name?: string; owned?: boolean; way?: F
     const one = /^\/library\/metadata\/(\d+)$/.exec(pathname);
     if (one) {
       const t = trackOf(one[1]);
-      return t ? reply(res, 200, { MediaContainer: { size: 1, Metadata: [trackRow(t, true)] } }) : reply(res, 404);
+      const tell = (): void => (t ? reply(res, 200, { MediaContainer: { size: 1, Metadata: [trackRow(t, true)] } }) : reply(res, 404));
+      return server.tellsOfTrack ? void server.tellsOfTrack.then(tell) : tell();
     }
     const part = everyTrack().find((t) => partKey(t) === pathname);
     if (part) return server.refusesPlaying ? reply(res, 403) : sendFile(req, res, part.bytes, TYPES[part.container] ?? "application/octet-stream");
@@ -405,10 +428,13 @@ async function createServerOn(options: { name?: string; owned?: boolean; way?: F
     refusesPlaying: false,
     cannotConvert: false,
     convertsRest: null,
+    convertsFirstMs: null,
     sorts: true,
     countsFromTimeline: true,
     playlistChanges: "made",
     holdsPagesFrom: null,
+    tellsOfTrack: null,
+    mostAtOnce: Infinity,
     requests: [],
     tokensInAddresses: [],
     timeline: [],
@@ -418,13 +444,18 @@ async function createServerOn(options: { name?: string; owned?: boolean; way?: F
     },
     goAway: () => box.stop(),
     comeBack: () => box.start(),
+    async moveTo(way) {
+      await box.stop();
+      box.forgetPort();
+      server.way = way;
+      await box.start();
+    },
     addTracks(key, count, from = {}) {
       let section = server.sections.find((s) => s.key === key);
       if (!section) {
         section = { key, type: "artist", title: "Music", tracks: [] };
         server.sections.push(section);
       }
-      const bytes = silentMp3(3_000);
       const made = Array.from({ length: count }, (_, i): FakePlexTrack => {
         const ratingKey = String(5000 + ++serial);
         const at = 1_700_000_000 + serial;
@@ -439,7 +470,7 @@ async function createServerOn(options: { name?: string; owned?: boolean; way?: F
           addedAt: at,
           updatedAt: at,
           viewCount: 0,
-          bytes,
+          bytes: THREE_SECONDS,
           ...from,
         };
       });
@@ -448,7 +479,7 @@ async function createServerOn(options: { name?: string; owned?: boolean; way?: F
     },
   };
   await box.start();
-  return { server, address: `http://127.0.0.1:${box.port}`, stop: () => box.stop() };
+  return { server, address: () => `http://127.0.0.1:${box.port}`, stop: () => box.stop() };
 }
 
 interface PublicJwk {
@@ -492,7 +523,7 @@ function readBody(req: IncomingMessage): Promise<unknown> {
 
 export async function createFakePlex(options: FakePlexOptions = {}): Promise<FakePlex> {
   const now = options.now ?? Date.now;
-  const running: { server: FakePlexServer; address: string; stop: () => Promise<void> }[] = [];
+  const running: { server: FakePlexServer; address: () => string; stop: () => Promise<void> }[] = [];
   const pins = new Map<number, { code: string; approved: boolean; token: string | null; client: string; jwk: PublicJwk | null }>();
   const tokens: string[] = [];
   let valid = new Set<string>();
@@ -501,6 +532,7 @@ export async function createFakePlex(options: FakePlexOptions = {}): Promise<Fak
   /** Short-lived sign-ins, and when each runs out. */
   const jwtsUntil = new Map<string, number>();
   const jwts: string[] = [];
+  let renewed = 0;
   /** Older tokens of a client that has given a key: they stop working once it has a short-lived one. */
   const legacyOf = new Map<string, string[]>();
   const newToken = (kind: string): string => {
@@ -559,8 +591,9 @@ export async function createFakePlex(options: FakePlexOptions = {}): Promise<Fak
     fake.requests.push(`${req.method} ${url.pathname}${url.search}`);
     const client = header(req, "x-plex-client-identifier");
     if (client) fake.clientIds.add(client);
+    if (fake.website === "silent") return;
     const failure = fake.nextFailures.shift();
-    if (failure === 0) {
+    if (failure === 0 || fake.website === "away") {
       req.socket.destroy();
       return;
     }
@@ -575,7 +608,8 @@ export async function createFakePlex(options: FakePlexOptions = {}): Promise<Fak
       const id = 1000 + ++serial;
       // 25 characters for a strong code, as the trial's was.
       const strong = asked.strong === true || url.searchParams.get("strong") === "true";
-      const code = strong ? `fakecode${id}abcdefghijklmnopqrst`.slice(0, 25) : "QX7M";
+      const code = fake.nextCode ?? (strong ? `fakecode${id}abcdefghijklmnopqrst`.slice(0, 25) : "QX7M");
+      fake.nextCode = null;
       pins.set(id, { code, approved: false, token: null, client, jwk });
       if (jwk) keys.set(jwk.kid, { clientId: client, x: jwk.x });
       return reply(res, 201, { id, code, expiresIn: fake.codeLasts, authToken: null });
@@ -599,6 +633,7 @@ export async function createFakePlex(options: FakePlexOptions = {}): Promise<Fak
       if (!claims) return reply(res, 422);
       // The older kind of token this device had stops working once it has a short-lived one.
       for (const old of legacyOf.get(client) ?? []) valid.delete(old);
+      renewed++;
       return reply(res, 200, { auth_token: newJwt() });
     }
     const token = header(req, "x-plex-token");
@@ -623,7 +658,7 @@ export async function createFakePlex(options: FakePlexOptions = {}): Promise<Fak
         // false in the trial, from the same network as the server: it says nothing about being near.
         publicAddressMatches: false,
         relay: true,
-        connections: [{ protocol: "http", uri: address, local: s.way === "home", relay: s.way === "relay" }],
+        connections: [{ protocol: "http", uri: address(), local: s.way === "home", relay: s.way === "relay" }],
       }));
       return reply(res, 200, [{ name: "A phone", provides: "client,player", clientIdentifier: "phone", owned: true, connections: [] }, ...listed]);
     }
@@ -656,8 +691,16 @@ export async function createFakePlex(options: FakePlexOptions = {}): Promise<Fak
     },
     jwts,
     forgetCodes: () => pins.clear(),
+    get code() {
+      return [...pins.values()].at(-1)?.code ?? null;
+    },
+    website: "answers",
+    get renewed() {
+      return renewed;
+    },
     account: { id: 4242, username: "comedymonkey" },
     codeLasts: 1800,
+    nextCode: null,
     nextFailures: [],
     requests: [],
     clientIds: new Set(),

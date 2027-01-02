@@ -1,16 +1,13 @@
-import { appContract, drawnProps, type PlayerState, type PlayerWidget, type QueueState } from "@showsteward/protocol";
+import { type QueueState } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { createEventBus } from "../engine/index.js";
 import { createRehearsal } from "../rehearsal/index.js";
 import { createFakeTime } from "../obs/testing.js";
 import { silentLogger } from "../ports/index.js";
 import { createMemoryFileSystem, createSettings, type SettingsFileSystem } from "../settings/index.js";
-import { createEmoteWallAction, hiddenChatNames, withEmoteWallValues } from "./emote-wall.js";
-import { createOverlayEvents, EVENT_LIST_ALERT_WAIT_MS, eventListRowOf, overlayEventsArea, withEventListValues } from "./event-list.js";
+import { createOverlayEvents, EVENT_LIST_ALERT_WAIT_MS, overlayEventsArea } from "./event-list.js";
 import type { PlayOutcome } from "../scheduler/index.js";
-import { createStreamTops, STREAM_TOPS_UNDO_MS, streamTopsArea, withStreamTops } from "./stream-tops.js";
-import { memoryOverlay, pageState } from "../overlay-fake/index.js";
-import { createStreamWidgetsHandlers } from "./stream-widgets-ipc.js";
+import { createStreamTops, streamTopsArea } from "./stream-tops.js";
 
 const viewer = (id: string, name = id) => ({ id, login: name.toLowerCase(), displayName: name });
 
@@ -51,118 +48,6 @@ async function setup(fs: SettingsFileSystem = createMemoryFileSystem()) {
   return { time, settings, bus, queue, events, tops, fs, rehearsal };
 }
 
-const widget = (id: string, type: string, props: Record<string, unknown> = {}): PlayerWidget => ({
-  id,
-  type,
-  x: 0,
-  y: 0,
-  width: 500,
-  height: 300,
-  layer: 1,
-  visible: true,
-  props,
-});
-const stateWith = (...widgets: PlayerWidget[]): PlayerState => pageState(widgets);
-const propsOf = (state: PlayerState, id: string) => {
-  const found = state.layout.widgets.find((w) => w.id === id);
-  return found && drawnProps(found);
-};
-
-describe("the event list's events (O-10)", () => {
-  it("joins as each alert starts, never for a dismissed alert or a test, leaves on a ban, and fills each list by its settings", async () => {
-    const h = await setup();
-    // No alert for a follow: it joins once its rule has had a moment to ask.
-    h.bus.publish({ type: "twitch.follow", source: "twitch", payload: { user: viewer("1", "Mossy") } });
-    // A cheer whose alert waits behind another.
-    const cheer = h.bus.publish({ type: "twitch.cheer", source: "twitch", payload: { user: viewer("2", "Wren"), bits: 500, message: "" } });
-    // A raid whose alert is held and then dismissed.
-    const raid = h.bus.publish({ type: "twitch.raid", source: "twitch", payload: { user: viewer("3", "Oak"), viewers: 12 } });
-    h.bus.publish({ type: "twitch.follow", source: "test", payload: { user: viewer("9", "Tester") } }, { test: true });
-    if (!cheer.ok || !raid.ok) throw new Error("not published");
-    h.queue.lane.queued.push({ eventId: cheer.value.id }, { eventId: raid.value.id });
-    await h.time.advance(EVENT_LIST_ALERT_WAIT_MS);
-    expect(h.events.values().items.map((e) => [e.name, e.amount])).toEqual([["Mossy", "followed"]]);
-
-    h.queue.lane.queued = [{ eventId: raid.value.id }];
-    h.queue.lane.running.push({ eventId: cheer.value.id });
-    h.queue.tell();
-    h.queue.lane.queued = [];
-    h.queue.lane.recent.push({ eventId: raid.value.id, outcome: "dropped" });
-    h.queue.tell();
-    await h.time.advance(60_000);
-    expect(h.events.values().items.map((e) => [e.kind, e.name, e.amount])).toEqual([
-      ["cheer", "Wren", "500 bits"],
-      ["follow", "Mossy", "followed"],
-    ]);
-
-    h.bus.publish({
-      type: "donation.received",
-      source: "kofi",
-      payload: { provider: "kofi", donorName: "Dee", amount: { value: 5, currency: "GBP" }, message: "a note" },
-    });
-    await h.time.advance(EVENT_LIST_ALERT_WAIT_MS);
-    // A timeout leaves the list alone; a ban takes the viewer's rows off.
-    const ban = { user: viewer("2", "Wren"), moderator: null, reason: "", durationSeconds: null };
-    h.bus.publish({ type: "twitch.ban", source: "twitch", payload: { ...ban, permanent: false, durationSeconds: 60 } });
-    await h.time.advance(0);
-    expect(h.events.values().items).toHaveLength(3);
-    h.bus.publish({ type: "twitch.ban", source: "twitch", payload: { ...ban, permanent: true } });
-    await h.time.advance(0);
-    expect(h.events.values().items.map((e) => e.name)).toEqual(["Dee", "Mossy"]);
-
-    // Each list shows its own kinds and count; nothing private reaches the page.
-    const state = stateWith(widget("all", "event-list"), widget("money", "event-list", { kinds: ["donation"], count: 1, events: [{ id: "x" }] }));
-    const filled = withEventListValues(state, h.events.values());
-    expect(propsOf(filled, "all")?.events).toEqual([
-      expect.objectContaining({ kind: "donation", name: "Dee", amount: "£5.00" }),
-      expect.objectContaining({ kind: "follow", name: "Mossy" }),
-    ]);
-    expect(propsOf(filled, "money")?.events).toHaveLength(1);
-    expect(JSON.stringify(filled)).not.toMatch(/a note|userId/);
-
-    // "Start empty": only events since the stream started; the same one back after a drop changes nothing.
-    await h.time.advance(60_000);
-    h.bus.publish({ type: "stream.started", source: "twitch", payload: { startedAt: h.time.clock.now().getTime() } });
-    await h.time.advance(0);
-    const startEmpty = stateWith(widget("fresh", "event-list", { startEmpty: true }));
-    expect(propsOf(withEventListValues(startEmpty, h.events.values()), "fresh")?.events).toEqual([]);
-    h.bus.publish({ type: "twitch.follow", source: "twitch", payload: { user: viewer("4", "Pip") } });
-    await h.time.advance(EVENT_LIST_ALERT_WAIT_MS);
-    h.bus.publish({ type: "stream.started", source: "twitch", payload: { startedAt: h.time.clock.now().getTime(), newStream: false } });
-    await h.time.advance(0);
-    expect(propsOf(withEventListValues(startEmpty, h.events.values()), "fresh")?.events).toEqual([expect.objectContaining({ name: "Pip" })]);
-
-    // Kept through a restart.
-    h.events.stop();
-    const again = await setup(h.fs);
-    expect(again.events.values().items.map((e) => e.name)).toEqual(["Pip", "Dee", "Mossy"]);
-  });
-});
-
-describe("the event list: what a donor paid for, in an event list row", () => {
-  it("says what each payment was for in a few words, under the Donations switch, and never leaves one out for want of a name", () => {
-    const row = (type: string, more: object) => {
-      const r = eventListRowOf({ type, payload: { provider: "kofi", donorName: "Dee", amount: { value: 12, currency: "GBP" }, message: "a note", ...more } });
-      return r && `${r.kind}: ${r.name} ${r.amount}`;
-    };
-    expect([
-      row("donation.received", { donorName: "" }),
-      row("donation.membership", { tier: "Gold", first: true }),
-      row("donation.membership", { tier: "Gold", first: false }),
-      row("donation.shop_order", { items: 2 }),
-      row("donation.commission", {}),
-      row("donation.commission", { provider: "" }),
-    ]).toEqual([
-      "donation: Someone £12.00",
-      "donation: Dee new member",
-      "donation: Dee renewed",
-      "donation: Dee £12.00 order",
-      "donation: Dee commission",
-      null,
-    ]);
-  });
-});
-
 describe("the event list and the tops: a donation that came late", () => {
   it("is in both at once, in its own place by time, though its alert still waits", async () => {
     const { time, bus, events, tops } = await setup();
@@ -194,6 +79,19 @@ describe("the event list and the tops: a donation that came late", () => {
   });
 });
 
+it("the event list never has an event whose alert was dismissed", async () => {
+  const { time, bus, queue, events } = await setup();
+  const sent = bus.publish({ type: "twitch.raid", source: "twitch", payload: { user: viewer("3", "Oak"), viewers: 12 } });
+  const raid = { eventId: sent.ok ? sent.value.id : "" };
+  queue.lane.queued = [raid];
+  await time.advance(EVENT_LIST_ALERT_WAIT_MS);
+  queue.lane.queued = [];
+  queue.lane.recent.push({ ...raid, outcome: "dropped" });
+  queue.tell();
+  await time.advance(60_000);
+  expect(events.values().items).toEqual([]);
+});
+
 describe("the event list when many alerts end at once", () => {
   it("settles every one of them: in for a catch-up or a play cut short, out for a cleared queue, and in once another rule's alert plays", async () => {
     const h = await setup();
@@ -223,124 +121,6 @@ describe("the event list when many alerts end at once", () => {
     h.queue.end(twice, "skipped", true);
     await h.time.advance(0);
     expect(h.events.values().items[0]?.name).toBe("Twice");
-  });
-});
-
-describe("Top of the stream (O-13)", () => {
-  it("counts this stream's tops, keeps the first of equals, leaves out anonymous gifts and other currencies, and starts again on going live", async () => {
-    const h = await setup();
-    const cheer = (id: string, name: string, bits: number) =>
-      h.bus.publish({ type: "twitch.cheer", source: "twitch", payload: { user: viewer(id, name), bits, message: "" } });
-    cheer("1", "Wren", 300);
-    await h.time.advance(1000);
-    cheer("2", "Oak", 200);
-    await h.time.advance(1000);
-    cheer("2", "Oak", 100);
-    h.bus.publish({ type: "twitch.cheer", source: "twitch", payload: { user: null, bits: 10_000, message: "" } });
-    h.bus.publish({ type: "twitch.gift.batch", source: "twitch", payload: { user: viewer("3", "Pip"), tier: 1, count: 5, cumulativeTotal: null } });
-    h.bus.publish({ type: "twitch.gift.batch", source: "twitch", payload: { user: null, tier: 1, count: 50, cumulativeTotal: null } });
-    h.bus.publish({ type: "twitch.gift.single", source: "twitch", payload: { user: viewer("3", "Pip"), recipient: viewer("5"), tier: 1 } });
-    const give = (donorName: string, value: number, currency = "GBP") =>
-      h.bus.publish({ type: "donation.received", source: "kofi", payload: { provider: "kofi", donorName, amount: { value, currency }, message: "" } });
-    give("Dee", 5);
-    give("Bea", 4);
-    give("Bea", 3);
-    give("Yank", 500, "USD");
-    h.bus.publish({ type: "twitch.follow", source: "test", payload: { user: viewer("9") } }, { test: true });
-    h.bus.publish({ type: "twitch.cheer", source: "test", payload: { user: viewer("9", "Tester"), bits: 99_999, message: "" } }, { test: true });
-    await h.time.advance(0);
-
-    expect(h.tops.leaders()).toEqual({
-      // Wren and Oak both have 300: Wren got there first.
-      "top-cheerer": { name: "Wren", amount: "300 bits" },
-      "top-gifter": { name: "Pip", amount: "6 subs" },
-      "biggest-donation": { name: "Dee", amount: "£5.00" },
-      "top-donor": { name: "Bea", amount: "£7.00" },
-      "biggest-cheer": { name: "Wren", amount: "300 bits" },
-      "biggest-raid": null,
-    });
-    expect(h.tops.variables()).toEqual({ top_cheerer: "Wren (300 bits)", top_gifter: "Pip (6 subs)", top_donation: "Dee (£5.00)" });
-
-    // Filled into the widget and into text widgets that use the values.
-    const state = stateWith(
-      widget("tops", "stream-tops", { leaders: {} }),
-      widget("txt", "text-label", { text: "Top: {top_cheerer}!" }),
-      widget("plain", "text-label", { text: "Hi" }),
-    );
-    const filled = withStreamTops(state, h.tops.values());
-    expect(propsOf(filled, "tops")?.leaders).toEqual(h.tops.leaders());
-    expect(propsOf(filled, "txt")?.text).toBe("Top: Wren (300 bits)!");
-    expect(propsOf(filled, "plain")).toEqual({ text: "Hi" });
-
-    // The same stream back after a drop keeps them; a new one starts them again.
-    h.bus.publish({ type: "stream.started", source: "twitch", payload: { startedAt: 1 } });
-    await h.time.advance(0);
-    const startedAt = h.tops.values().startedAt;
-    await h.time.advance(9 * 60_000);
-    h.bus.publish({ type: "stream.started", source: "twitch", payload: { startedAt: h.time.clock.now().getTime(), newStream: false } });
-    await h.time.advance(0);
-    expect(h.tops.values().startedAt).toBe(startedAt);
-    expect(h.tops.leaders()["top-cheerer"]).toBeNull();
-    h.bus.publish({ type: "twitch.raid", source: "twitch", payload: { user: viewer("7", "Raidy"), viewers: 40 } });
-    h.bus.publish({ type: "stream.started", source: "twitch", payload: { startedAt: h.time.clock.now().getTime(), newStream: true, late: true } });
-    await h.time.advance(0);
-    expect(h.tops.leaders()["biggest-raid"]).toBeNull();
-    expect(h.tops.variables().top_donation).toBe("");
-  });
-
-  it("starts again by hand, and Undo puts the tops back for a short while (S-O15)", async () => {
-    const h = await setup();
-    const handlers = createStreamWidgetsHandlers({ events: h.events, tops: h.tops });
-    const call = async <M extends keyof typeof handlers>(method: M) => {
-      const result = await (handlers[method] as (p: unknown) => unknown)({});
-      expect(appContract.spec.methods[method].result.safeParse(result).success).toBe(true);
-      return result as Awaited<ReturnType<(typeof handlers)[M]>>;
-    };
-    h.bus.publish({ type: "twitch.raid", source: "twitch", payload: { user: viewer("7", "Raidy"), viewers: 40 } });
-    await h.time.advance(0);
-    expect((await call("streamWidgets.state")).tops.leaders["biggest-raid"]).toEqual({ name: "Raidy", amount: "40 raiders" });
-
-    const reset = await call("streamWidgets.resetTops");
-    expect(reset.tops).toMatchObject({ startedAt: h.time.clock.now().getTime(), canUndo: true });
-    expect(reset.tops.leaders["biggest-raid"]).toBeNull();
-    expect((await call("streamWidgets.undoResetTops")).tops.leaders["biggest-raid"]).toEqual({ name: "Raidy", amount: "40 raiders" });
-
-    await call("streamWidgets.resetTops");
-    await h.time.advance(STREAM_TOPS_UNDO_MS + 1);
-    expect((await call("streamWidgets.state")).tops.canUndo).toBe(false);
-    await expect(call("streamWidgets.undoResetTops")).rejects.toThrow(/too late/);
-  });
-});
-
-describe("the emote wall's hidden names (O-12)", () => {
-  it("copies the names every chat box hides, in any layout, into the emote wall, and leaves a layout without one alone", () => {
-    const gameplay = stateWith(widget("wall", "emote-wall", { max: 10, hiddenNames: ["old"] }));
-    const layouts = [
-      { id: "main", name: "Main", widgets: [widget("c1", "chat", { hiddenNames: ["Nightbot", "streamelements"] })] },
-      { id: "game", name: "Gameplay", widgets: gameplay.layout.widgets },
-      { id: "brb", name: "Breaks", widgets: [widget("c2", "chat", { hiddenNames: ["nightbot", "Fossabot"] })] },
-    ];
-    const names = () => hiddenChatNames({ layouts });
-    expect(propsOf(withEmoteWallValues(gameplay, names), "wall")).toEqual({ max: 10, hiddenNames: ["nightbot", "streamelements", "fossabot"] });
-    const none = stateWith(widget("c1", "chat"));
-    expect(withEmoteWallValues(none, names)).toBe(none);
-  });
-
-  it("turns on and off from a deck button, hotkey or rule, and says so when there is no wall", async () => {
-    const overlay = memoryOverlay([widget("wall", "emote-wall", { max: 10 })]);
-    const action = createEmoteWallAction(overlay);
-    const notes: string[] = [];
-    const ctx = (test = false) =>
-      ({ signal: new AbortController().signal, test, note: (t: string) => notes.push(t) }) as unknown as Parameters<typeof action.run>[1];
-    await action.run(action.parse({}), ctx());
-    expect(propsOf(overlay.state(), "wall")).toEqual({ max: 10, on: false });
-    await action.run(action.parse({ to: "on" }), ctx(true));
-    expect(notes).toEqual(["Test run: would turn the emote wall on"]);
-    await action.run(action.parse({ to: "toggle" }), ctx());
-    expect(propsOf(overlay.state(), "wall")?.on).toBe(true);
-    expect(() => action.parse({ to: "sideways" })).toThrow(/on", "off" or "toggle/);
-    overlay.set([]);
-    await expect(action.run(action.parse({ to: "on" }), ctx())).rejects.toThrow(/no emote wall/);
   });
 });
 

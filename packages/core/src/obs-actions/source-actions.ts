@@ -182,11 +182,11 @@ export function obsSourceActionDefinitions(
         await restores.keep(key, () => set(enabled));
         return ctx.note(`Turned ${enabled ? "on" : "off"} ${what}.`);
       }
-      const restore = restores.begin(key, filter.enabled, enabled, set);
+      const restore = restores.begin({ kind: "filter", source: p.source, filter: p.filter }, filter.enabled, enabled);
       try {
         await set(enabled);
       } catch (err) {
-        restores.undo(key, restore);
+        restores.undo(restore);
         throw err;
       }
       if (!restore) return ctx.note(`Turned ${enabled ? "on" : "off"} ${what}.`);
@@ -194,7 +194,7 @@ export function obsSourceActionDefinitions(
       // The rule carries on; the filter goes back on its own, even if the run is stopped (a red screen left on is the worse outcome).
       const logger = ctx.logger;
       schedule(() => {
-        restores.finish(key, restore).catch((err: unknown) => logger.warn("could not put an OBS filter back", { filter: key, error: err }));
+        restores.finish(restore).catch((err: unknown) => logger.warn("could not put an OBS filter back", { filter: key, error: err }));
       }, p.backAfterMs);
     },
   };

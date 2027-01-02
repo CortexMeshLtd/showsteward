@@ -15,6 +15,12 @@ export const CORE_RETRY_MS = 10_000;
 /** At most this many starts within RESTART_WINDOW_MS. */
 export const MAX_RESTARTS = 3;
 export const RESTART_WINDOW_MS = 10 * 60_000;
+/** What is asked once it isn't started again by itself. The first answer: `again()`. */
+export const KEEPS_STOPPING_WORDS = {
+  message: "ShowSteward keeps stopping",
+  detail: `Its background service stopped ${MAX_RESTARTS} times in ${RESTART_WINDOW_MS / 60_000} minutes, so it is not being started again by itself. Alerts, commands and overlays are off until it runs.`,
+  buttons: ["Try again", "Not now"],
+};
 
 export interface KeepCoreDeps {
   client: { readonly state: string; onStateChange(listener: () => void): () => void };

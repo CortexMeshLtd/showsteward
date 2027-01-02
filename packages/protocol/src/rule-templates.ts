@@ -102,10 +102,10 @@ export const RULE_TEMPLATES: readonly RuleTemplate[] = [
     icon: "megaphone",
     triggers: [{ event: "twitch.ad_break.started" }],
     conditions: [],
-    // Twitch may start the ad a little before its time: the warning goes first.
+    // Twitch may start the ad a little before its time: the warning goes first, and takes this long to fly off.
     actions: steps(
       { type: "action", action: "overlay.animation.hide", params: { animation: "ad-starting" } },
-      { type: "wait", ms: 500 },
+      { type: "wait", ms: 600 },
       fliesIn("ad-playing"),
     ),
     whileRunning: "queue",

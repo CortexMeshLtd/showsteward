@@ -125,6 +125,8 @@ export interface PlayOutcome {
   ran: boolean;
   /** An alert of its own (an alert rule's play, not the reading after it), for the recap's count (S-01). */
   alert?: boolean;
+  /** Cleared from the queue because the stream ended or dropped (S-18 "When you go offline"). */
+  offline?: true;
 }
 
 /** The turn, once given. */
@@ -133,7 +135,7 @@ export interface PlayGrant {
   lane: QueueLane;
   /** It waited longer than the lane allows and S-18 says "Play a short version". */
   short: boolean;
-  /** Lower the music while it plays, if it has a sound (S-18 "Lower the music while an alert plays"). */
+  /** Lower the music while it plays, if it has a sound (S-18 "Lower music during alerts"). */
   duck: boolean;
   /** Its lane is "Together" (S-18): others may play at the same time, so the overlay plays it on top of them. */
   together: boolean;
@@ -219,7 +221,7 @@ export interface SchedulerDeps {
   newId?: () => string;
   /** Rule starts waiting their turn, for the queue view (QueueState.startsWaiting). */
   startsWaiting?: () => number;
-  /** S-M12 "Lower the music while an alert plays" (the music setting). On when left out. */
+  /** S-M12 "Lower music during alerts" (the music setting). On when left out. */
   duckForAlerts?: () => boolean;
 }
 
@@ -299,6 +301,12 @@ export interface Scheduler {
    * there (yet). An alert's reading asks it, so an alert counted in a catch-up is not read (S-10).
    */
   runOutcome(runId: string, lane: QueueLane): PlayOutcomeKind | null;
+  /**
+   * How a run's last play in each lane ended, once none of its plays waits or plays any more (at once when it has none):
+   * a rule may carry on without waiting for them. One skipped before its turn came is "dropped" here, as nobody saw it.
+   * Never told once the scheduler has stopped.
+   */
+  runPlayed(runId: string): Promise<PlayOutcomeKind[]>;
 }
 
 interface Entry {
@@ -366,9 +374,9 @@ interface Lane {
   waitFor: { eventId: string; cancel: () => void } | null;
   /** The last catch-up's plays, kept for replay (Activity shows each one "In the catch-up"). */
   caughtUp: StoredOutcome[];
-  /** What the panic button stopped or dropped, newest first, kept for replay past the recent list. */
-  fromPanic: StoredOutcome[];
-  /** The panic button is stopping or dropping now: what ends goes into fromPanic. */
+  /** What viewers didn't get to see, newest first, kept for replay past the recent list: see record. */
+  missed: StoredOutcome[];
+  /** The panic button is stopping or dropping now, or the lane is full: what ends goes into `missed`. */
   keeping: boolean;
   lastCatchUp: QueueLaneState["lastCatchUp"];
   /** Steady time. */
@@ -432,8 +440,10 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
   let current = deps.settings ? parseQueueSettings(deps.settings) : defaultQueueSettings();
   let limits = laneLimits(current);
   const lanes = new Map<QueueLane, Lane>();
-  /** "<lane>:<runId>" -> how that run's last play there ended (runOutcome). */
-  const runOutcomes = new Map<string, PlayOutcomeKind>();
+  /** "<lane>:<runId>" -> how that run's last play there ended (runOutcome), and whether it had its turn. */
+  const runOutcomes = new Map<string, { outcome: PlayOutcomeKind; ran: boolean }>();
+  /** Those waiting to hear that a run's plays are over (runPlayed), by the run. */
+  const runsFollowed = new Map<string, ((outcomes: PlayOutcomeKind[]) => void)[]>();
   for (const id of QUEUE_LANES) {
     lanes.set(id, {
       limits: limits[id],
@@ -454,7 +464,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       heldCatchUp: null,
       waitFor: null,
       caughtUp: [],
-      fromPanic: [],
+      missed: [],
       keeping: false,
       lastCatchUp: null,
       lastEndAt: null,
@@ -506,6 +516,20 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     }
   }
 
+  function tellPlayed(): void {
+    if (stopped) return;
+    for (const [runId, listeners] of [...runsFollowed]) {
+      const has = (entry: Entry): boolean => entry.play.runId === runId;
+      if ([...lanes.values()].some((lane) => lane.queue.some(has) || [...lane.running.values()].some((run) => has(run.entry)))) continue;
+      runsFollowed.delete(runId);
+      const outcomes = QUEUE_LANES.flatMap((lane) => {
+        const last = runOutcomes.get(`${lane}:${runId}`);
+        return last ? [last.outcome === "skipped" && !last.ran ? "dropped" : last.outcome] : [];
+      });
+      for (const listener of listeners) listener(outcomes);
+    }
+  }
+
   function batch<T>(fn: () => T): T {
     depth++;
     try {
@@ -515,6 +539,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       if (depth === 0) {
         pumpAll();
         tellEnded();
+        tellPlayed();
         if (dirty) {
           dirty = false;
           notify();
@@ -560,14 +585,16 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       play: entry.play,
     };
     lane.recent.unshift(stored);
-    if (lane.keeping && !entry.play.test) {
-      lane.fromPanic.unshift(stored);
-      if (lane.fromPanic.length > QUEUE_LIMITS.keptAfterPanic) lane.fromPanic.length = QUEUE_LIMITS.keptAfterPanic;
+    // After a busy spell the recent list has only what came last, and it is the ones nobody saw that the streamer looks for.
+    const neverShown = outcome === "not-shown" || (outcome === "timed-out" && startedAt === null);
+    if ((lane.keeping || neverShown) && !entry.play.test) {
+      lane.missed.unshift(stored);
+      if (lane.missed.length > QUEUE_LIMITS.missed) lane.missed.length = QUEUE_LIMITS.missed;
     }
     if (lane.recent.length > RECENT_OUTCOMES) lane.recent.length = RECENT_OUTCOMES;
     const key = `${lane.limits.id}:${entry.play.runId}`;
     runOutcomes.delete(key);
-    runOutcomes.set(key, outcome);
+    runOutcomes.set(key, { outcome, ran: startedAt !== null });
     while (runOutcomes.size > MAX_RUN_OUTCOMES) runOutcomes.delete(runOutcomes.keys().next().value as string);
     if (outcomeListeners.size > 0) {
       const { event, test } = entry.play;
@@ -579,6 +606,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
         outcome,
         ran: startedAt !== null,
         alert: entry.play.rule.kind === "alert" && !isReading(entry),
+        ...(reason === REASONS.offline ? { offline: true as const } : {}),
       });
     }
     changed();
@@ -759,7 +787,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
   }
 
   /** Runs a stop or a drop, and keeps what it ended for Replay: the recent list is too short for a flood of spam. */
-  function keepForReplay(lane: Lane, stop: () => number): number {
+  function keepForReplay<T>(lane: Lane, stop: () => T): T {
     lane.keeping = true;
     try {
       return stop();
@@ -993,14 +1021,15 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     for (const [id, lane] of lanes) {
       const entry = lane.running.get(jobId)?.entry ?? lane.queue.find((e) => e.jobId === jobId);
       if (entry) return { lane: id, play: entry.play };
-      const recent = [...lane.recent, ...lane.caughtUp, ...lane.fromPanic].find((o) => o.view.jobId === jobId);
+      const recent = [...lane.recent, ...lane.caughtUp, ...lane.missed].find((o) => o.view.jobId === jobId);
       if (recent) return { lane: id, play: recent.play };
     }
     return null;
   }
 
   const scheduler: Scheduler = {
-    runOutcome: (runId, lane) => runOutcomes.get(`${lane}:${runId}`) ?? null,
+    runOutcome: (runId, lane) => runOutcomes.get(`${lane}:${runId}`)?.outcome ?? null,
+    runPlayed: (runId) => new Promise((resolve) => batch(() => runsFollowed.set(runId, [...(runsFollowed.get(runId) ?? []), resolve]))),
     request(play) {
       return new Promise<PlayAnswer>((resolve) =>
         batch(() => {
@@ -1042,7 +1071,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
             }
             const reason = holding ? REASONS.holdFull(folds(lane, entry)) : REASONS.full(lane.limits);
             resolve({ ok: false, outcome: "dropped", reason });
-            record(lane, entry, "dropped", reason, null);
+            keepForReplay(lane, () => record(lane, entry, "dropped", reason, null));
             return;
           }
           entry.onAbort = () => batch(() => dropEntry(lane, entry, "skipped", REASONS.cancelled));
@@ -1396,7 +1425,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
               awaitingApproval: e.approval === "pending",
               keptForNextStream: e.kept,
             })),
-            recent: [...lane.recent, ...lane.fromPanic.filter((o) => !lane.recent.includes(o)).slice(0, QUEUE_LIMITS.keptAfterPanic)].map((o) => ({
+            recent: [...lane.recent, ...lane.missed.filter((o) => !lane.recent.includes(o)).slice(0, QUEUE_LIMITS.missed)].map((o) => ({
               ...o.view,
             })),
           };

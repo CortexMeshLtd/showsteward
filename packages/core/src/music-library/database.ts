@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs"
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Worker } from "node:worker_threads";
-import type { Logger } from "../ports/index.js";
+import { atWorkOn, type Logger } from "../ports/index.js";
 
 /** Raise it on any change to the tables: the file is then made again. */
 export const SCHEMA_VERSION = 1;
@@ -291,7 +291,7 @@ export const LIBRARY_DB_FILE = "library.db";
  */
 export function snapshotDatabase(from: string, to: string): Promise<boolean> {
   if (!existsSync(from)) return Promise.resolve(false);
-  return new Promise<boolean>((resolve, reject) => {
+  const copied = new Promise<boolean>((resolve, reject) => {
     const worker = new Worker(SNAPSHOT_WORKER, { eval: true, workerData: { from, to } });
     let settled = false;
     worker.once("message", () => {
@@ -306,6 +306,7 @@ export function snapshotDatabase(from: string, to: string): Promise<boolean> {
       if (!settled) reject(new Error(`the music library snapshot stopped (${code})`));
     });
   });
+  return atWorkOn("copying the music library's index", copied);
 }
 
 const SNAPSHOT_WORKER = `

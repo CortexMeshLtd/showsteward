@@ -16,7 +16,7 @@ import { musicFailure } from "../music/failure.js";
 import { useMusicLive } from "../music/live.js";
 import type { LayoutsData } from "../overlays/overlay-frame.js";
 import { MusicPutBackDialog } from "../states/music-put-back.js";
-import { MUSIC_NAME, musicSceneChips, musicSourceChip, type MusicPutBack } from "../states/music-source-format.js";
+import { MUSIC_NAME, musicSceneChips, musicSourceChip, REMOVED_TEXT, type MusicPutBack } from "../states/music-source-format.js";
 import { shortAddress } from "../states/layout-overlay-format.js";
 
 export function useMusicRouting(connection: ConnectionState | null): { routing: MusicRouting | null; refresh: () => Promise<void> } {
@@ -121,9 +121,7 @@ export function MusicSourceCard({
       ) : !inObs ? (
         <div className="row wrap conn-scenes">
           <span className="small muted grow" data-testid="s05-music-missing">
-            {routing.removed
-              ? "You removed it from OBS. Music plays in ShowSteward, but viewers don't hear it."
-              : "It isn't in OBS. Music plays in ShowSteward, but viewers don't hear it."}
+            {routing.removed ? REMOVED_TEXT : "It isn't in OBS. Music plays in ShowSteward, but viewers don't hear it."}
           </span>
           {routing.removed ? (
             <Button
@@ -194,7 +192,7 @@ export function MusicSourceCard({
       )}
       {routing?.problem && obsConnected && <p className="small conn-warn-text">{routing.problem}</p>}
       <p className="small muted conn-music-note">
-        Music is only heard on stream in scenes that contain this source. That can be useful: leave it out of a scene where you want silence.
+        Viewers only hear your music in the scenes it is in. Leave it out of a scene where you want silence: the music doesn't pause.
       </p>
       <div className="lsrc conn-music-address">
         <div>

@@ -1,5 +1,5 @@
 /** What is mostly on a scene with nothing else: the countdown, the next stream, text, a picture and the end credits. */
-import { css, html, type ThemeHtml } from "../theme-html.js";
+import { css, html, type ThemeHtml, WHOLE_LINES } from "../theme-html.js";
 import { BAR, BAR_HTML, GLASS, row } from "./parts.js";
 
 /** All seven colours, over a window's top. */
@@ -110,7 +110,7 @@ export const NEXT_STREAM: ThemeHtml = {
 };
 
 export const TEXT_LABEL: ThemeHtml = {
-  html: html`<div class="all"><div class="lb pane red">{label}</div><div class="text pane glass">{text}</div></div>`,
+  html: html`<div class="all"><div class="lb pane red">{label}</div><div class="text pane glass"><div class="said">{text}</div></div></div>`,
   css: css`${GLASS}
 /* The label is beside the text where there is room for both, and over it otherwise. */
 .all {
@@ -144,7 +144,7 @@ export const TEXT_LABEL: ThemeHtml = {
 
 .text {
   padding: 2px 14px 5px;
-  font-size: 24px;
+  font-size: calc(24px * var(--text-fit, 1));
   line-height: 1.2;
   white-space: pre-wrap;
 }
@@ -166,7 +166,7 @@ body:not(.on-card) .text {
   margin: 0;
   padding: 0;
   border: 0;
-  font-size: 48px;
+  font-size: calc(48px * var(--text-fit, 1));
   line-height: 1.2;
 }
 
@@ -177,7 +177,7 @@ body:not(.on-card) .text::before {
 body:not(.on-card) .lb {
   display: none;
 }
-`,
+${WHOLE_LINES(".said")}`,
 };
 
 export const IMAGE: ThemeHtml = {

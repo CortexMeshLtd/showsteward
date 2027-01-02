@@ -27,7 +27,7 @@ import { importedText, importedTitle, reasonWords, waitingWords, whenWords } fro
 import { BringSettingsRows } from "../settings-import/import-view.js";
 import { PackDialog } from "../commands/pack-dialog.js";
 import { usePackFileImport } from "../commands/pack-file.js";
-import { dateLocale } from "../language.js";
+import { weekdayDate } from "../language.js";
 import { ProfilesSection } from "./profiles-section.js";
 import { RESTORE_HASH } from "./restore-format.js";
 import { ScheduledBackupRows } from "./scheduled-backups.js";
@@ -393,8 +393,7 @@ export function ImportDialog({
   const settings = inspection.areas.length > 0 || viewers || shared;
   const newProfile = inspection.profileName !== "" && inspection.areas.length > 0;
   const when = inspection.exportedAt ? new Date(inspection.exportedAt) : null;
-  const made =
-    when && !Number.isNaN(when.getTime()) ? when.toLocaleDateString(dateLocale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : null;
+  const made = when && !Number.isNaN(when.getTime()) ? weekdayDate(when, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : null;
 
   const importIt = async (): Promise<void> => {
     setBusy(true);

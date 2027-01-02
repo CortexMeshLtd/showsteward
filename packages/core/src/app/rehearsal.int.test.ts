@@ -1,19 +1,17 @@
 /**
- * Rehearsal mode over the whole Core (D-47, decision 58), with the fake Twitch, the fake EventSub, a stand-in
- * for Twitch chat and the fake Discord: what a pretend event set going stays pretend after the rehearsal ends, and
- * going live mid-rehearsal ends it before the stream's start is acted on, so the start is acted on for real.
+ * Rehearsal mode over the whole Core (D-47, decision 58), with the fake Twitch, the fake EventSub and a stand-in for
+ * Twitch chat: a real viewer's reply that waits as the rehearsal ends is still sent. The rest is in the scenarios.
  */
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appContract, GAMES_STARTING_SETTINGS } from "@showsteward/protocol";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { createFakeDiscord } from "../discord/testing.js";
 import { createIpcClient } from "../ipc/index.js";
 import { systemClock, systemSchedule } from "../ports/index.js";
 import { patient, pretendTime, type PretendTime } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
-import { createFakeEventSub, createFakeStreamStats, createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
+import { createFakeEventSub, createFakeTime, createFakeTwitch } from "../twitch-fake/index.js";
 import { createCore } from "./core.js";
 
 const cleanup: (() => unknown)[] = [];
@@ -40,14 +38,6 @@ async function open() {
     return { status: 200, headers: { "content-type": "application/json" }, body: JSON.stringify({ data }) };
   });
   const events = createFakeEventSub(twitch, { ...createFakeTime(), clock: systemClock, schedule: systemSchedule });
-  const stats = createFakeStreamStats(twitch, systemClock);
-  /** What Twitch was asked to change of the channel: its title, say. */
-  const changes: unknown[] = [];
-  twitch.route("PATCH /helix/channels", (req) => {
-    changes.push(JSON.parse(req.body ?? "null"));
-    return { status: 204, headers: {}, body: "" };
-  });
-  const discord = createFakeDiscord();
   const core = createCore({
     dataRoot: dir,
     app: { version: "1.5.0-test" },
@@ -56,8 +46,6 @@ async function open() {
     http: twitch,
     connectWebSocket: events.connect,
     overlayPort: 0,
-    discord: { fake: "http://fake.discord" },
-    discordHttp: discord.http,
   });
   cleanup.push(() => core.stop());
   expect(await time.during(core.start())).toBe("started");
@@ -65,89 +53,12 @@ async function open() {
   cleanup.push(() => client.close());
   const { userCode } = await client.request("twitch.signIn", {
     slot: "broadcaster",
-    features: ["chat-read", "chat-send", "stream-info", "raids", "shoutouts"],
+    features: ["chat-read", "chat-send"],
   });
   twitch.approve(userCode, { id: "1001", login: "comedymonkey", displayName: "ComedyMonkey" });
   await time.sees(() => expect(events.subscriptions().map((s) => s.type)).toContain("stream.online"));
-  return { client, room, events, stats, discord, changes };
+  return { client, room, events };
 }
-
-const rule = (id: string, event: string, steps: unknown[]) => ({
-  name: id,
-  kind: "custom",
-  enabled: true,
-  triggers: [{ event }],
-  conditions: [],
-  actions: { type: "sequence", stopOnError: false, steps },
-});
-const chatSend = (text: string) => ({ type: "action", action: "chat.send", params: { text } });
-
-it("does not post a pretend follow's thanks to real chat when the rehearsal ends before its turn (REH4-1)", async () => {
-  const t = await open();
-  await t.client.request("rules.save", {
-    rule: rule("thanks-follow", "twitch.follow", [{ type: "wait", ms: 1500 }, chatSend("Thanks {user} for the follow!")]),
-  });
-  expect(await t.client.request("rehearsal.start", { show: null, busy: "quiet" })).toMatchObject({ ok: true });
-  await t.client.request("rehearsal.busy", { busy: "stop" });
-  expect(await t.client.request("rehearsal.make", { what: "follow" })).toMatchObject({ ok: true });
-  await time.advance(200);
-  expect(await t.client.request("rehearsal.end", {})).toMatchObject({ ok: true, state: { on: false } });
-  await time.advance(2500);
-  expect(t.room.posted.map((m) => m.text)).toEqual([]);
-});
-
-it("acts on going live mid-rehearsal for real: the Discord post, the stream-start rule and its title (REH4-4, DISC4-3)", async () => {
-  const t = await open();
-  const hook = t.discord.addWebhook("Stream news");
-  await t.client.request("discord.connect", { address: hook.address });
-  await t.client.request("discord.save", { post: { post: "live", on: true } });
-  await t.client.request("rules.save", { rule: rule("we-are-live", "stream.started", [chatSend("We are live!")]) });
-  await t.client.request("rules.save", {
-    rule: rule("live-title", "stream.started", [{ type: "action", action: "twitch.set-title", params: { title: "Live now" } }]),
-  });
-  expect(await t.client.request("rehearsal.start", { show: null, busy: "quiet" })).toMatchObject({ ok: true });
-  await t.client.request("rehearsal.busy", { busy: "stop" });
-
-  // Live since two minutes ago, so the Discord post's minute has passed.
-  const startedAt = new Date(Date.now() - 2 * 60_000).toISOString();
-  t.stats.state.stream = { viewers: 3, startedAt };
-  t.events.notify("stream.online", {
-    broadcaster_user_id: "1001",
-    broadcaster_user_login: "comedymonkey",
-    broadcaster_user_name: "ComedyMonkey",
-    type: "live",
-    started_at: startedAt,
-  });
-  await time.sees(async () => expect(await t.client.request("rehearsal.get", {})).toMatchObject({ on: false, summary: { ended: "live" } }));
-  await time.sees(() => expect(t.discord.posts().slice(1)).toHaveLength(1));
-  await time.sees(() => expect(t.room.posted.map((m) => m.text)).toEqual(["We are live!"]));
-  await time.sees(() => expect(t.changes).toEqual([{ title: "Live now" }]));
-  expect((await t.client.request("discord.get", {})).waiting ?? 0).toBe(0);
-});
-
-it("ends a Coins raffle the rehearsal started with it: no winners, nothing in real chat, no Coins moved (lesson 139)", async () => {
-  const t = await open();
-  const raffleOn = { ...GAMES_STARTING_SETTINGS, raffle: { ...GAMES_STARTING_SETTINGS.raffle, on: true, seconds: 5, waitMinutes: 5 } };
-  expect((await t.client.request("games.save", { settings: raffleOn })).ok).toBe(true);
-  // Offline, a raffle can't start; in a rehearsal it can, with pretend viewers.
-  expect(await t.client.request("games.raffle", { pot: 1000, seconds: null })).toMatchObject({ ok: false, reason: "A raffle runs only while you're live." });
-  expect(await t.client.request("rehearsal.start", { show: null, busy: "quiet" })).toMatchObject({ ok: true });
-  await t.client.request("rehearsal.busy", { busy: "stop" });
-  await time.sees(async () => expect(await t.client.request("games.get", {})).toMatchObject({ live: false, rehearsing: true }));
-  expect(await t.client.request("games.raffle", { pot: 1000, seconds: null })).toMatchObject({ ok: true });
-  await time.sees(async () => expect((await t.client.request("games.get", {})).raffle?.joined).toBeGreaterThan(0));
-
-  // The rehearsal ends before the raffle's 5 seconds: the raffle ends in the same turn, and its wait goes too.
-  expect(await t.client.request("rehearsal.end", {})).toMatchObject({ ok: true, state: { on: false } });
-  expect(await t.client.request("games.get", {})).toMatchObject({ raffle: null, nextRaffleAt: null, rehearsing: false });
-  const lines = (await t.client.request("activity.get", {})).entries.map((e) => e.words.map((w) => w.text).join(""));
-  expect(lines).toContain("Raffle started by you: 1,000 Coins, ended with no winners: the rehearsal ended");
-  // Past the time it would have ended: nobody won in real chat, and no pretend viewer has Coins.
-  await time.advance(6_000);
-  expect(t.room.posted.map((m) => m.text)).toEqual([]);
-  const rows = (await t.client.request("points.list", { currency: "coins", find: "", order: "most" })).rows;
-  expect(rows.filter((r) => r.balance > 0)).toEqual([]);
-});
 
 it("answers a real viewer whose reply was still waiting when the rehearsal ended, and drops the pretend raffle's line beside it (lesson 138)", async () => {
   const t = await open();

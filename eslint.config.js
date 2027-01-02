@@ -65,6 +65,7 @@ export default tseslint.config(
       ".claude/**",
       "tools/screen-compare/**",
       "tests/plan/output/**",
+      "tests/features/output/**",
       "**/.wrangler/**",
       // The mod view page's bundled script, made by apps/relay/scripts/modview-page.mjs.
       "apps/relay/src/modview-page/client.generated.ts",
@@ -105,6 +106,9 @@ export default tseslint.config(
       "tools/**/*.mts",
       "tools/theme-sheet/*.ts",
       "tests/plan/support/*.cjs",
+      "tests/features/run/*.mjs",
+      "tests/features/run/app/*.mjs",
+      "tests/features/run/app/*.cjs",
       "assets/**/*.mjs",
       "site/**/*.js",
     ],
@@ -112,7 +116,7 @@ export default tseslint.config(
   },
 
   // Read by Node before the Core (`--require`), so it has to be CommonJS.
-  { files: ["tests/plan/support/*.cjs"], rules: { "no-undef": "off", "@typescript-eslint/no-require-imports": "off" } },
+  { files: ["tests/plan/support/*.cjs", "tests/features/run/app/*.{cjs,mjs}"], rules: { "no-undef": "off", "@typescript-eslint/no-require-imports": "off" } },
 
   // The on-demand test-plan suite (tests/plan): Playwright's fixtures take an object pattern even when none are used.
   { files: ["tests/plan/**/*.ts"], rules: { "no-empty-pattern": "off" } },

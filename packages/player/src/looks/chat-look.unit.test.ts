@@ -5,7 +5,6 @@ import { createPlayer, defaultRegistry } from "../player.js";
 import { fakeDomSurface } from "../testing/fake-dom.js";
 import { fakeFrames, fakeTimers } from "../testing/fakes.js";
 import type { Draw } from "./drawings.js";
-import { CHAT_FADE_OUT_MS } from "../widgets/chat.js";
 import { WIDGET_EVENTS } from "../widgets/feed-events.js";
 import type { LookFrames, OpenLookHandlers } from "./looks.js";
 
@@ -92,37 +91,6 @@ describe("a chat look", () => {
     expect(p.frames).toHaveLength(1);
   });
 
-  it("loses a message at once when it is deleted, its writer is timed out or banned, or the chat is cleared, and has one changed where it stands", () => {
-    const p = page({ fadeAfterSeconds: 0 });
-    p.place();
-    p.frames[0]!.ready();
-    for (const id of ["1", "2", "3", "4"]) p.say(id, id === "3" ? { userId: "troll" } : {});
-    const before = p.items();
-    p.emit(WIDGET_EVENTS.chatDelete, { id: "1" });
-    expect(p.texts()).toEqual(["line 2", "line 3", "line 4"]);
-    p.emit(WIDGET_EVENTS.chatClearUser, { userId: "troll" });
-    expect(p.texts()).toEqual(["line 2", "line 4"]);
-    p.emit(WIDGET_EVENTS.chatChange, { id: "2", userId: "u-2", name: "A viewer", badges: [], action: false, fragments: [{ text: "what the ****" }] });
-    const [changed, same] = p.items();
-    expect([changed!.key, changed!.texts]).toEqual([before[1]!.key, { name: "A viewer", message: "what the ****", source: "" }]);
-    expect(changed!.turn).not.toBe(before[1]!.turn);
-    expect(same).toEqual(before[3]);
-    p.emit(WIDGET_EVENTS.chatClear, {});
-    expect(p.items()).toEqual([]);
-    expect(JSON.stringify(p.frames[0]!.sent)).not.toMatch(/troll|u-2/);
-  });
-
-  it("is told when a message's time is up, and has it until it has faded", () => {
-    const p = page({ fadeAfterSeconds: 3 });
-    p.place();
-    p.frames[0]!.ready();
-    p.say("1");
-    p.timers.advance(3_000);
-    expect(p.items()).toMatchObject([{ leaving: true }]);
-    p.timers.advance(CHAT_FADE_OUT_MS);
-    expect(p.items()).toEqual([]);
-  });
-
   it("gives way to the theme's chat and takes over again with every message still there once", () => {
     const p = page({ fadeAfterSeconds: 0 });
     p.place();
@@ -139,52 +107,5 @@ describe("a chat look", () => {
     p.say("4");
     expect(p.texts()).toEqual(["line 2", "line 3", "line 4"]);
     expect(new Set(p.items().map((i) => i.key)).size).toBe(3);
-  });
-
-  it("has its classes, colour and pictures, and only those", () => {
-    const line = {
-      name: "<b>Pixel</b>",
-      userId: "77",
-      color: "#ff7ab8",
-      badges: ["broadcaster", "moderator", "vip", "subscriber"],
-      badgePictures: [{ badge: "moderator", setId: "moderator", version: "1" }],
-      pictureChannel: "2101",
-      fragments: [{ text: "hi " }, { emote: "25", text: "Kappa" }, { text: "Cheer100", cheer: { prefix: "cheer", tier: 100, bits: 100 } }, { text: " {name}" }],
-    };
-    const p = page({ fadeAfterSeconds: 0, nameColours: "viewer" });
-    p.place();
-    p.frames[0]!.ready();
-    p.say("1", line);
-    expect(p.items()).toEqual([
-      {
-        key: expect.any(String) as string,
-        turn: expect.any(Number) as number,
-        texts: { name: "<b>Pixel</b>", message: "hi KappaCheer100 {name}", source: "" },
-        pieces: {
-          name: [
-            { text: "Host", badge: true, role: "host" },
-            { text: "Mod", badge: true, role: "mod", picture: "/chat-pictures/b.2101.moderator.1" },
-            { text: "VIP", badge: true, role: "vip" },
-            { text: "Sub", badge: true, role: "sub" },
-            "<b>Pixel</b>",
-          ],
-          message: [
-            "hi ",
-            { text: "Kappa", picture: "/chat-pictures/e.25" },
-            { text: "Cheer100", picture: "/chat-pictures/c.2101.cheer.100.a.dark", after: "100" },
-            " {name}",
-          ],
-        },
-        vars: {},
-        colours: { "--name-colour": "#ff7ab8" },
-        classes: ["host", "mod", "vip", "sub"],
-        pulse: [],
-      },
-    ]);
-    // Badges and emotes off, and the theme's name colours: words alone.
-    p.place({ fadeAfterSeconds: 0, showBadges: false, showEmotes: false });
-    p.say("2", line);
-    expect(p.items()[1]).toMatchObject({ texts: { message: "hi KappaCheer100 {name}" }, classes: ["host", "mod", "vip", "sub"] });
-    expect([p.items()[1]!.pieces, p.items()[1]!.colours]).toEqual([undefined, undefined]);
   });
 });

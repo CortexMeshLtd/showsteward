@@ -12,16 +12,21 @@ import {
   type AppMethodHandlers,
 } from "@showsteward/protocol";
 import {
+  askOnInternet,
   baseOf,
   createAlertDesk,
+  createBmac,
   createDonations,
   createDonorDrive,
   createFourthwall,
+  createGiftPictures,
+  type LinkDeps,
   createKofi,
   createPatreon,
   createStreamElements,
   createStreamlabs,
   createSupporters,
+  createThrone,
   createTiltify,
   createTwitchCharity,
   currencyOf,
@@ -29,6 +34,7 @@ import {
   recentFourthwallEvents,
   relayReady,
 } from "../../donations/index.js";
+import type { Activity } from "../../activity/index.js";
 import type { createRegulars } from "../../regulars/index.js";
 import { partTopic } from "../state-topics.js";
 import type { Shared } from "./shared.js";
@@ -71,6 +77,7 @@ export interface DonationNeeds extends Pick<Desk, "rules" | "engine" | "schedule
   alertsNotOnStream: Desk["notOnStream"];
   stream: Parameters<typeof createDonations>[0]["stream"];
   regulars: ReturnType<typeof createRegulars>;
+  activity: Pick<Activity, "noteRefund">;
   /** Twitch's live events are connected, so this PC's internet works. */
   internetWorks: () => boolean;
   /** The streamer's Twitch access token, for the relay to check whose an install is. Throws when not signed in. */
@@ -83,7 +90,7 @@ export function assembleDonations({ deps, settings, secrets, clock, logger, diag
   const { rules, engine, scheduler, regulars } = needs;
 
   // Donations (milestone M10, decision record 51). Each service is an adapter: add it to the list here.
-  const kofi = createKofi({
+  const linkDeps: LinkDeps = {
     secrets,
     settings,
     registerSecret: (value) => diagnostics.registerSecret(value),
@@ -94,7 +101,13 @@ export function assembleDonations({ deps, settings, secrets, clock, logger, diag
     twitchToken: needs.twitchToken,
     clock,
     logger,
-  });
+  };
+  const kofi = createKofi(linkDeps);
+  // Decision 110: gifts from a wishlist, by a link of the same kind, and their pictures.
+  const throne = createThrone(linkDeps);
+  // Decision 111: Buy Me a Coffee, by a link of the same kind.
+  const bmac = createBmac(linkDeps);
+  const pictures = createGiftPictures({ ask: deps.askPicture ?? (deps.http ? null : askOnInternet()), clock, logger });
   // Patreon and Fourthwall (decision record 65): their sign-ins and webhooks go through ShowSteward's relay, so they wait for it too.
   const supporters = createSupporters({
     settings,
@@ -150,20 +163,25 @@ export function assembleDonations({ deps, settings, secrets, clock, logger, diag
   });
   /** What a sign-in that is asked for anyway answers. */
   const COMING_SOON_WORDS = (name: string): string => `${name} is coming soon. It can't be connected yet.`;
+  const noLinkFor = (provider: "throne" | "bmac") => () => ({ ok: false as const, message: COMING_SOON_WORDS(DONATION_PROVIDER_WORDS[provider]) });
   // Decision 65, "Greyed until each one is finished": these show "Coming soon", and nothing starts their sign-in.
   const comingSoon = DONATION_PROVIDERS.filter((provider) => !serviceReady(provider, deps.servicesReady));
   const donations = createDonations({
-    adapters: [kofi, tiltify, donordrive, twitchCharity, streamElements, streamlabs, patreon, fourthwall],
+    adapters: [kofi, throne, bmac, tiltify, donordrive, twitchCharity, streamElements, streamlabs, patreon, fourthwall],
     comingSoon,
     settings,
     bus,
     alerts: createAlertDesk({ rules, engine, scheduler, notOnStream: needs.alertsNotOnStream, clock }),
     stream: needs.stream,
     currency: donationCurrency,
+    pictures,
+    noteInActivity: (line) => needs.activity.noteRefund(line),
     clock,
     logger,
   });
   diagnostics.registerHealth("Ko-fi relay", () => kofi.health());
+  diagnostics.registerHealth("Throne relay", () => throne.health());
+  diagnostics.registerHealth("Buy Me a Coffee relay", () => bmac.health());
   for (const adapter of [tiltify, donordrive, twitchCharity, streamElements, streamlabs, patreon, fourthwall])
     diagnostics.registerHealth(DONATION_PROVIDER_WORDS[adapter.provider], () => {
       const { status, problem } = adapter.state();
@@ -175,6 +193,8 @@ export function assembleDonations({ deps, settings, secrets, clock, logger, diag
 
   const handlers = {
     ...kofi.handlers,
+    ...throne.handlers,
+    ...bmac.handlers,
     ...tiltify.handlers,
     ...donordrive.handlers,
     ...streamElements.handlers,
@@ -182,6 +202,9 @@ export function assembleDonations({ deps, settings, secrets, clock, logger, diag
     // Decision 65: a service that is "Coming soon" starts no sign-in, whoever asks.
     ...(comingSoon.includes("tiltify") ? { "donations.tiltifySignIn": () => ({ ok: false as const, message: COMING_SOON_WORDS("Tiltify") }) } : {}),
     ...(comingSoon.includes("streamlabs") ? { "donations.streamlabsSignIn": () => ({ ok: false as const, message: COMING_SOON_WORDS("Streamlabs") }) } : {}),
+    // Nor is a link made for one.
+    ...(comingSoon.includes("throne") ? { "donations.throneLink": noLinkFor("throne"), "donations.throneNewLink": noLinkFor("throne") } : {}),
+    ...(comingSoon.includes("bmac") ? { "donations.bmacLink": noLinkFor("bmac"), "donations.bmacNewLink": noLinkFor("bmac") } : {}),
     ...donations.handlers,
     // Decision record 65: Patreon's and Fourthwall's sign-ins, and D-09's links to viewers.
     "donations.signIn": ({ provider }) =>
@@ -197,6 +220,7 @@ export function assembleDonations({ deps, settings, secrets, clock, logger, diag
   } satisfies Partial<AppMethodHandlers>;
   return {
     donations,
+    pictures,
     handlers,
     topics: [partTopic("donations.state", donations)],
     start: () => steps.start("Donations", () => donations.start()),

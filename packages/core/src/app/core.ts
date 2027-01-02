@@ -86,7 +86,7 @@ import { STEP_PLACES } from "./step-places.js";
 import { createNodeFileSystem, createSettings } from "../settings/index.js";
 import { createTray, liveHeading, trayStatusFrom, type Tray } from "../tray/index.js";
 import { createFetchHttpClient, createTwitchAuth, resolveTwitchClientId } from "../twitch-auth/index.js";
-import { baseOf, relayReady, donationsArea, withCharityGoals } from "../donations/index.js";
+import { baseOf, GIFT_PICTURES_MOUNT, relayReady, donationsArea, withCharityGoals } from "../donations/index.js";
 import { MUSIC_PLEX_MOUNT } from "../plex/index.js";
 import {
   actionChildren,
@@ -101,6 +101,7 @@ import {
   ENGINE_EVENTS,
   streamStartOf,
   type ActionNode,
+  rulesArea,
 } from "../engine/index.js";
 import { createScheduler, schedulerArea } from "../scheduler/index.js";
 import { createChat, createChatSendAction } from "../chat/index.js";
@@ -149,7 +150,7 @@ import { createQuotes, createQuotesHandlers, QUOTE_WORD, quoteSettingsArea } fro
 import { createSounds, createSoundsHandlers, createSoundsPageClient } from "../sounds/index.js";
 import { createModViewHandlers, createModViewLink, createModViewTwitch, createStandInTwitch } from "../modview/index.js";
 import { createModDesk, createSwitchedOn } from "../modview/index.js";
-import { createObsLauncher, createObs, createWsSocketFactory, obsLocationsFromEnv, type ObsState } from "../obs/index.js";
+import { createObsLauncher, createObs, createWsSocketFactory, losingFrames, obsLocationsFromEnv, type ObsState } from "../obs/index.js";
 import {
   createObsRestores,
   createPretendObs,
@@ -164,7 +165,7 @@ import {
   startObsEvents,
   startObsStateFeed,
 } from "../obs-actions/index.js";
-import { createRewards } from "../rewards/index.js";
+import { createRewardOrder, createRewards } from "../rewards/index.js";
 import { registerTwitchActions } from "../twitch-actions/index.js";
 import {
   createBuiltinCommands,
@@ -214,7 +215,7 @@ import { createRegulars, createRegularsHandlers, dropRoleFromRules, roleUsedBy }
 import { createObsBuilder, createObsBuildHandlers } from "../obs-build/index.js";
 import { POINTS_COMMANDS, GAME_WORDS } from "@showsteward/protocol";
 // Decision 68: giveaways and the Coins raffle.
-import { GIVEAWAY_MOD_WORD, OBS_RECORDING_ASK_MS, WARNING_PRETEND_MS } from "@showsteward/protocol";
+import { GIVEAWAY_MOD_WORD, OBS_RECORDING_ASK_MS, WARNING_PRETEND_MS, warningKey } from "@showsteward/protocol";
 import { BUILT_IN_ANIMATIONS, instantOf, mondayOf, nextWeekly, wallTime, type ScheduleForm, type ScheduleStream } from "@showsteward/protocol";
 import { builtInLibrary } from "@showsteward/player";
 import { createDiscord, createDiscordHandlers, DISCORD_API, type ScheduleChange } from "../discord/index.js";
@@ -250,7 +251,7 @@ import { createAnimationsHandlers, createAnimationTestHandler } from "../animati
 import { createAnimationPackages } from "../animation-packages/index.js";
 import { createAnimationPackagesHandlers } from "../animation-packages-ipc/index.js";
 import { createCommandPackFiles } from "../command-pack-files/index.js";
-import { createAnimationUseHandlers, createChannelRewardsHandler, createRulesHandlers, createSeenChattersHandlers } from "../rules-ipc/index.js";
+import { createAnimationUseHandlers, createChannelRewardsHandler, createRulesHandlers, createSeenChattersHandlers, rewardRuleFor } from "../rules-ipc/index.js";
 import { createQueuesHandlers } from "../queues-ipc/index.js";
 import { createAlertAudio, createAlertAudioHandlers } from "../alert-audio/index.js";
 import {
@@ -425,7 +426,12 @@ export function createCore(deps: CoreDeps): Core {
   // A cleanup may return a promise: stopping waits for it.
   const cleanups: (() => unknown)[] = [];
   const windows = createWindowsRegistry({ logger });
-  const windowLauncher = createWindowLauncher({ command: deps.windowCommand, logger, clock });
+  const windowLauncher = createWindowLauncher({
+    command: deps.windowCommand,
+    logger,
+    clock,
+    ...(deps.launchWindowForTests ? { launch: deps.launchWindowForTests } : {}),
+  });
   /** Once this Core has stopped, a window process is started, which starts it again. */
   let startAgainAfterStop = false;
   const requestQuit = (): void => {
@@ -440,8 +446,8 @@ export function createCore(deps: CoreDeps): Core {
     },
     tell: () => server.publish("app.quitAsked", {}),
     quit: requestQuit,
-    // Decision 67: a backup being made is asked about with no window open too.
-    backupRunning: () => backups.running(),
+    // Decision 67: a backup being made, or due, is asked about with no window open too.
+    backupToAsk: () => backups.running() || backups.state().due,
     windowProcess: () => windows.running(),
     startAsker: () => windowLauncher.open("quit-backup"),
   });
@@ -546,7 +552,8 @@ export function createCore(deps: CoreDeps): Core {
   // and the built-in ones. A file an alert or rule uses cannot be removed. Served at /assets/<id>.
   // Files OBS cannot play well (MOV, GIF, 4K video, FLAC...) are converted on import by the bundled
   // LGPL FFmpeg; without it they are refused with the reason, as before.
-  const converter = createMediaConverter({ paths: ffmpegIn(deps.ffmpegDir ?? defaultFfmpegDir()), run: createNodeProcessRunner(), clock, logger });
+  const programs = deps.converterForTests ?? { paths: ffmpegIn(deps.ffmpegDir ?? defaultFfmpegDir()), run: createNodeProcessRunner() };
+  const converter = createMediaConverter({ ...programs, clock, logger });
   diagnostics.registerHealth("media conversion", () => {
     const status = converter.status();
     return status.available ? { state: "ok" } : { state: "degraded", reason: status.reason ?? "" };
@@ -650,7 +657,8 @@ export function createCore(deps: CoreDeps): Core {
     helix,
     broadcasterId,
     hasFeature: (feature) => twitch.hasFeature("broadcaster", feature),
-    live: () => streamStatus.state().state === "live",
+    // In a rehearsal a clip or a marker isn't refused for want of a stream: it is held back and listed (rehearsal/twitch-writes.ts).
+    live: () => streamStatus.state().state === "live" || rehearsal.active(),
     memory: channelMemory,
     clock,
     logger,
@@ -793,7 +801,7 @@ export function createCore(deps: CoreDeps): Core {
     words: onStream.words,
     // Music dips only while an animation with a sound plays (architecture section 4).
     // An alert's own sound is silent while alert sounds are muted, so the music stays up then.
-    // "Lower the music while an alert plays" has been asked already, for the Alerts lane (the scheduler).
+    // "Lower music during alerts" has been asked already, for the Alerts lane (the scheduler).
     duck: (key, playsWhenMuted) => {
       if (playsWhenMuted || !alertAudio.state().muted) music.duck(key, { always: true });
     },
@@ -888,7 +896,7 @@ export function createCore(deps: CoreDeps): Core {
     folders: () => themeFolders,
     // Decision 73: a theme as a web page, and the smaller copy of its picture when that is too big for one.
     themePage: () => readFile(deps.themePageFile ?? defaultThemePageFile(), "utf8"),
-    smallerPicture: createSmallerPicture({ paths: ffmpegIn(deps.ffmpegDir ?? defaultFfmpegDir()), run: createNodeProcessRunner(), logger }),
+    smallerPicture: createSmallerPicture({ ...programs, logger }),
   });
   assets.addUsageSource(() => ownThemes.assetUses());
   cleanups.push(() => ownThemes.stop());
@@ -1275,7 +1283,12 @@ export function createCore(deps: CoreDeps): Core {
         };
       });
     },
-    asset: (id) => assets.get(id).catch(() => null),
+    asset: async (id) => {
+      const [asset, kept] = await Promise.all([assets.get(id).catch(() => null), assets.resolve(id)]);
+      // Another program may have deleted the file itself: the library lists it all the same.
+      const there = kept !== null && (await stat(kept.file).catch(() => null)) !== null;
+      return there ? asset : null;
+    },
     hasAudio: async (id) => {
       const found = await assets.resolve(id);
       if (!found) return null;
@@ -1295,6 +1308,7 @@ export function createCore(deps: CoreDeps): Core {
       const b = twitch.state().broadcaster;
       return b.status === "signed-in" && b.account ? { login: b.account.login, displayName: b.account.displayName } : null;
     },
+    watchChannel: (listener) => twitch.subscribe(() => listener()),
     // SP-01: the channel's picture address, from Get Users, asked once per channel signed in (a failure is asked again).
     streamerPicture: async () => {
       const b = twitch.state().broadcaster;
@@ -1367,6 +1381,7 @@ export function createCore(deps: CoreDeps): Core {
       remove: async (id) => {
         await rewards.handlers["rewards.remove"]({ id });
       },
+      used: (id) => rewardRuleFor(rules.list(), id) !== undefined,
       resolve: async (rewardId, redemptionId, status) => {
         await rewards.handlers["rewards.resolve"]({ rewardId, ids: [redemptionId], status });
       },
@@ -1494,7 +1509,7 @@ export function createCore(deps: CoreDeps): Core {
         clock,
         logger,
         registerSecret: (value) => diagnostics.registerSecret(value),
-        socket: createWsSocketFactory(),
+        socket: deps.obsSocketForTests ?? createWsSocketFactory(),
         configFiles: obsComputer?.files ?? { readText: () => Promise.resolve(null), listDir: () => Promise.resolve([]) },
         locations: obsComputer?.locations ?? obsLocationsFromEnv(process.env, process.platform, os.homedir()),
         processProbe: obsComputer?.probe ?? null,
@@ -1546,7 +1561,16 @@ export function createCore(deps: CoreDeps): Core {
       forget: (uuid) => save(now().filter((m) => m.uuid !== uuid)),
     };
   })();
-  const layoutSources = obs ? createLayoutSources({ obs, addressOf: layoutPageUrl, made: madeMemory, sharedUuids: () => sharedMemory.list(), logger }) : null;
+  const layoutSources = obs
+    ? createLayoutSources({
+        obs,
+        addressOf: layoutPageUrl,
+        made: madeMemory,
+        asleep: (parent, item) => settings.get(overlayScenesArea).asleep.some((a) => a.parent === parent && a.item === item),
+        sharedUuids: () => sharedMemory.list(),
+        logger,
+      })
+    : null;
   /** ShowSteward's source in OBS as the rest of Core sees it: the old one before the swap, every layout's after it (scene-layouts.ts). */
   const obsSources: ObsSources | null =
     obs && oldSource
@@ -1555,6 +1579,7 @@ export function createCore(deps: CoreDeps): Core {
   const sources = (): ObsSources => sceneLayouts.sources ?? oldSource!;
   // Is the overlay in the scene on air? Read again when OBS says something changed; S-23 offers Fix when not.
   const onAirChanged = (): void => {
+    if (phase === "starting" || phase === "running") overlayMute?.look();
     if (phase !== "running") return;
     publishHealthIfChanged();
     // X-19: the scene on air, and whether the overlay is in it.
@@ -1735,7 +1760,7 @@ export function createCore(deps: CoreDeps): Core {
   // How far setup has got, and the Studio's menu (decision 85).
   const featureParts = assembleFeatures(shared);
   // OBS for rules: its actions are registered even without OBS, so a rule that uses one fails with a plain reason.
-  const obsRestores = createObsRestores(obs, logger);
+  const obsRestores = createObsRestores(obs, logger, { settings, clock });
   registerObsActions(actions, obs, obsRestores, pretendObs);
   // AI assistants (S-26; decision records 12, 19, 20): the loopback MCP endpoint, off until switched on.
   // Its tools call the Core's own methods through the same checks as the windows (dispatch, below).
@@ -1769,7 +1794,7 @@ export function createCore(deps: CoreDeps): Core {
     requestPlay: scheduler.request,
     duck: (key) => music.duck(key, { always: true }),
     restore: (key) => music.restore(key),
-    probe: (file) => probeReplay(file),
+    probe: deps.replayProbeForTests ?? probeReplay,
     note: (line) => recording.note(line),
     cannotShow: () => overlayLayout.cannotShow("effects"),
   });
@@ -1846,11 +1871,13 @@ export function createCore(deps: CoreDeps): Core {
     secrets,
     web: deps.webRequests ?? "off",
     starter: deps.programs ?? null,
+    ...(deps.networkForTests ? { addressesOf: deps.networkForTests.addressesOf } : {}),
     platform: process.platform,
     registerSecret: (value) => diagnostics.registerSecret(value),
     now: () => clock.now().getTime(),
     logger,
     places: STEP_PLACES,
+    notSent: (what) => rehearsal.notSent(what),
   });
   actions.register(webAndPrograms.webAction);
   actions.register(webAndPrograms.programAction);
@@ -2199,6 +2226,7 @@ export function createCore(deps: CoreDeps): Core {
       if (phase === "starting" || phase === "running") server.publish("warnings.voice", { voice });
     },
     onChange: (state) => {
+      notifications.warningsOn(new Set(state.on.map(warningKey)));
       if (phase === "starting" || phase === "running") server.publish("warnings.state", state);
     },
     clock,
@@ -2221,6 +2249,7 @@ export function createCore(deps: CoreDeps): Core {
       const { account } = twitch.state().broadcaster;
       return broadcasterId() !== null && account ? { id: account.userId, login: account.login, name: account.displayName || account.login } : null;
     },
+    watchChannel: (listener) => twitch.subscribe(() => listener()),
     live: () => streamStatus.state().state === "live",
     chat,
     chatModes: moderation,
@@ -2265,6 +2294,7 @@ export function createCore(deps: CoreDeps): Core {
   };
   // Wheels (S-44, O-25): spun in the Alerts lane, drawn by the Wheel widget, "The wheel lands" for rules.
   const wheels = createWheels({
+    random: deps.chanceForTests?.random,
     settings,
     requestPlay: scheduler.request,
     cannotShow: () => overlayLayout.cannotShow("wheel"),
@@ -2531,6 +2561,7 @@ export function createCore(deps: CoreDeps): Core {
     note: (text) => activity.noteShow(text),
     clock,
     logger,
+    random: deps.chanceForTests?.random,
   });
   // The Twitch schedule (D-44, S-40, S-41, O-24; decision record 56).
   const twitchSchedule = createTwitchSchedule({
@@ -2598,14 +2629,21 @@ export function createCore(deps: CoreDeps): Core {
     queues: () => scheduler.state(),
     publish: (notice) => server.publish("notifications.notice", notice),
     system: (notice) => tray?.notify(notice.title, notice.text, notice.sound),
+    systemGone: (title) => tray?.notifyGone(title),
     clock,
     logger,
   });
   // X-06: settings that could not be read at start-up, and the streamer's choice about them.
-  const startupReport = createStartupReport({ settings, logger });
+  const startupReport = createStartupReport({
+    settings,
+    logger,
+    onFresh: async (areas) => {
+      if (areas.includes(rulesArea.name)) await starterRules.install({ afresh: true });
+    },
+  });
   let liveTimer: ReturnType<typeof setInterval> | null = null;
   let testLineSerial = 0;
-  const healthReport = (): HealthReport => toHealthReport(diagnostics.health(), clock.now());
+  const healthReport = (): HealthReport => toHealthReport(deps.healthForTests?.(diagnostics.health()) ?? diagnostics.health(), clock.now());
   const overlayAddress = (): OverlayAddress | null => overlay?.address() ?? null;
 
   /** Saves everything that is kept in memory for a while. Each part on its own: one that fails leaves the others. */
@@ -2676,6 +2714,8 @@ export function createCore(deps: CoreDeps): Core {
       await step("Donations", () => donationParts.stop());
       await step("Notifications", () => notifications.stop());
       await step("The tray icon", () => tray?.stop());
+      // Before the engine cancels its step: what a part had under way is then kept as cut short, and offered at the next start.
+      await step("The running order", () => shows.stop());
       // Before the parts its rules use close: a step cut off now still has them, and says it was stopped, not that it failed.
       if (engineStarted) await step("The rule engine", () => engine.stop());
       // At the same time, and before anything else can use up the time (REL-07):
@@ -2694,7 +2734,6 @@ export function createCore(deps: CoreDeps): Core {
       ]);
       for (const cleanup of cleanups.splice(0)) await step("A part of ShowSteward", cleanup);
       if (commandsStarted) await step("Commands", () => commands.stop());
-      await step("The running order", () => shows.stop());
       await step("The panic button", () => panic.stop());
       await step("The alert queue", () => scheduler.stop());
       await step("Media imports", () => imports.stop());
@@ -2750,6 +2789,7 @@ export function createCore(deps: CoreDeps): Core {
     engine,
     scheduler,
     regulars,
+    activity,
     alertsNotOnStream: () => notOnStream("alerts"),
     stream: streamStatus,
     internetWorks: () => eventSub.state().state === "connected",
@@ -2759,10 +2799,12 @@ export function createCore(deps: CoreDeps): Core {
   const { donations } = donationParts;
   // Channel point rewards (S-14, S-15, X-12): Twitch's Channel Points API with the channel account,
   // and each reward's rule in step with S-15's "What happens".
+  const rewardOrder = createRewardOrder({ settings, logger });
   const rewards = createRewards({
     helix,
     broadcasterId,
     rules,
+    order: rewardOrder,
     stats: ruleStats,
     lookups: animationLookups,
     // Decision 66: a sound's reward says "Plays the sound #name".
@@ -2906,6 +2948,7 @@ export function createCore(deps: CoreDeps): Core {
     channel: () => twitch.state().broadcaster.account?.login ?? "",
     // Stream status is the one place that decides "live" (lesson 156); a rehearsal is not a stream, but runs wait for it too.
     onAir: () => (streamStatus.state().state === "live" ? "live" : rehearsal.active() ? "rehearsal" : null),
+    droppingFrames: () => losingFrames(obs?.state().warnings ?? []),
     signIns: backupSignIns,
     publishState: (state) => server.publish("backups.state", state),
     publishAfterRestore: (walk) => server.publish("backups.afterRestore", walk),
@@ -3193,7 +3236,7 @@ export function createCore(deps: CoreDeps): Core {
       held: overlayLayout.heldPlays,
     }),
     // S-A11: every channel point reward on Twitch, also ones made on Twitch or by another app (read only).
-    ...createChannelRewardsHandler({ helix, broadcasterId, rules, logger }),
+    ...createChannelRewardsHandler({ helix, broadcasterId, rules, order: rewardOrder, logger }),
     // S-14, S-15, X-12: channel point rewards made, changed and deleted on Twitch, and their waiting redemptions.
     ...rewards.handlers,
     // Ads and raids on Twitch (the AI assistants' tools use them; moderation is chat.moderate, rewards are rewards.*).
@@ -3429,6 +3472,8 @@ export function createCore(deps: CoreDeps): Core {
         streams: {
           [MUSIC_FILES_MOUNT]: musicFileStream((id) => musicFile(id)),
           [MUSIC_PLEX_MOUNT]: plex.stream,
+          // Decision 110: the pictures of wishlist gifts.
+          [GIFT_PICTURES_MOUNT]: donationParts.pictures.source,
           [OVERLAY_CHAT_PICTURES_MOUNT]: overlayChatPictureSource({
             pictures: chatPictures,
             channel: broadcasterId,
@@ -3440,6 +3485,8 @@ export function createCore(deps: CoreDeps): Core {
         // Decision 81: where the overlay's and the music's pages send their sound while the mixer has it.
         ...mixerParts.pages,
         onReady: (name) => overlayLayout.stillOnScreen(name),
+        // S-O27: whether each layout's source answers.
+        onPages: () => sceneLayouts.pagesChanged(),
         looks: widgetLooks.source,
         onLooks: widgetLooks.heard,
         // Each page is told the page build served, so one left running old code in OBS reloads itself.
@@ -3527,6 +3574,7 @@ export function createCore(deps: CoreDeps): Core {
       }),
     );
     cleanups.push(engine.subscribe((run) => activity.noteRun(run)));
+    if (deps.rulesForTests) cleanups.push(engine.subscribe(deps.rulesForTests));
     // Rules waiting their turn are in no lane, so the queue hears of them here ("Clear" takes them too).
     let startsWaiting = 0;
     cleanups.push(
@@ -3575,6 +3623,9 @@ export function createCore(deps: CoreDeps): Core {
       bus.subscribe((event, meta) => regulars.heard(event, meta), { types: ["chat.message", "twitch.ban"] }),
       () => void regulars.stop(), // saved by saveAll first; this stops it and saves anything since
     );
+    cleanups.push(
+      bus.subscribe((event) => server.publish("chat.userChanged", { userId: (event.payload as { user: { id: string } }).user.id }), { types: ["twitch.ban"] }),
+    );
     await viewerGames.start(republish);
     cleanups.push(
       // The recap goes to Discord once, 10 minutes after the stream (S-45, S-47); the recaps page knows whether it can.
@@ -3603,7 +3654,7 @@ export function createCore(deps: CoreDeps): Core {
     );
     // Decision record 63, the fifth review (WEB5-3, WEB5-8): header values saved as they were are kept secret, and what no step uses
     // is let go. It never throws, and nothing waits for it.
-    void webAndPrograms.tidy();
+    void webAndPrograms.tidy({ keepUnused: backups.afterRestore().canUndo !== null });
     await steps.start("The pre-show check", () => void cleanups.push(preshow.start()));
     await steps.start("The panic button", () => panic.start());
     cleanups.push(
@@ -3629,7 +3680,12 @@ export function createCore(deps: CoreDeps): Core {
       overlayLayout.subscribe(publishCounters),
       overlayLayout.subscribe(() => sounds.layoutsChanged()),
     );
-    cleanups.push(settings.subscribe(mediaImportArea, () => conversions.recheck()));
+    cleanups.push(
+      settings.subscribe(mediaImportArea, () => {
+        imports.recheck();
+        conversions.recheck();
+      }),
+    );
     // Any change to your own animations, from any window or an AI assistant, so open windows show it.
     cleanups.push(animationLibrary.subscribe(() => server.publish("animations.changed", {})));
     // Rewards changed, or a redemption arrived or finished: open windows ask again.
@@ -3731,6 +3787,7 @@ export function createCore(deps: CoreDeps): Core {
       await steps.start("The OBS source check", () => sourceKeeper.start());
     }
     // Not waited for: connecting can take a while.
+    obsRestores.start();
     if (obs) void steps.start("The OBS connection", () => obs.start());
 
     const applyLogLevel = (level: LogLevel): void => diagnostics.setLevel(level);
@@ -3860,6 +3917,7 @@ export function createCore(deps: CoreDeps): Core {
     await steps.start("Moderation", () => moderation.start());
     await steps.start("AutoMod", () => automod.start());
     await steps.start("Pinned messages", () => cleanups.push(chatPins.start()));
+    await viewerGames.startGiveaways();
     await steps.start("Shield mode", () => shieldMode.start());
     await steps.start("Shared chat", () => sharedChat.start());
     cleanups.push(

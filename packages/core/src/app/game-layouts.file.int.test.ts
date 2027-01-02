@@ -6,7 +6,7 @@
 import { mkdir, mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appContract, type GameFileInspection, type GameFileList } from "@showsteward/protocol";
+import { appContract, type GameFileInspection } from "@showsteward/protocol";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createIpcClient } from "../ipc/index.js";
 import { patient } from "../ports/testing.js";
@@ -127,6 +127,13 @@ async function minecraft() {
   return { pc, id, file, ids };
 }
 
+/** What the window is shown of a file that can be added. */
+async function look(pc: Computer, file: string): Promise<Extract<GameFileInspection, { ok: true }>> {
+  const seen = await pc.ipc.request("gameLayouts.inspect", { path: file });
+  if (!seen.ok) throw new Error(`${seen.refusal.title}. ${seen.refusal.text}`);
+  return seen;
+}
+
 /** Each entry of a game's file, unpacked, the theme's among them. */
 async function unpacked(file: string): Promise<Map<string, Buffer>> {
   const zip = await openZipFile(file, { maxFileBytes: Infinity, maxEntryBytes: () => Infinity });
@@ -141,138 +148,12 @@ async function unpacked(file: string): Promise<Map<string, Buffer>> {
   }
   return all;
 }
-const listIn = async (file: string) => JSON.parse((await unpacked(file)).get("game.json")!.toString("utf8")) as GameFileList;
 
-/** What the window is shown of a file that can be added. */
-async function look(pc: Computer, file: string): Promise<Extract<GameFileInspection, { ok: true }>> {
-  const seen = await pc.ipc.request("gameLayouts.inspect", { path: file });
-  if (!seen.ok) throw new Error(`${seen.refusal.title}. ${seen.refusal.text}`);
-  return seen;
-}
-
-it("takes a game to another computer with nothing private in the file, changes nothing on stream, and is taken back whole", async () => {
-  const one = await minecraft();
-  expect(await one.pc.ipc.request("gameLayouts.exportCheck", { id: one.id })).toEqual({
-    name: "Minecraft",
-    layouts: 2,
-    media: 1,
-    theme: { name: "Creeper Cosy", own: true, looks: 2, looksLeftOut: [] },
-    counters: 1,
-    goals: 1,
-    notes: [],
-  });
-  const inside = await unpacked(one.file);
-  for (const planted of ["PlantedDonor", "PlantedViewer", "PlantedKey", "planted-folder", "1234.5", ...one.ids])
-    for (const [name, data] of inside) expect(`${name}\n${data.toString("latin1")}`.includes(planted), `${planted} in ${name}`).toBe(false);
-  const list = await listIn(one.file);
-  expect(list.counters).toEqual([{ name: "Deaths" }]);
-
-  const two = await computer("two", ["Starting Soon", "BRB"]);
-  const before = await two.everything();
-  const seen = await look(two, one.file);
-  expect(seen).toMatchObject({
-    name: "Minecraft",
-    suggested: "Minecraft",
-    taken: null,
-    layouts: [
-      { name: "Main", scenes: ["Live Scene"], match: null },
-      { name: "Talk", scenes: ["BRB"], match: sceneOf("BRB") },
-    ],
-    scenes: [sceneOf("Starting Soon"), sceneOf("BRB")],
-    media: 1,
-    theme: { name: "Creeper Cosy", own: true },
-    adds: { counters: ["Deaths"], goals: ["Diamonds"] },
-  });
-  expect(await two.everything()).toEqual(before);
-
-  // The HTML for the one goal bar is kept, and the HTML for every goal bar isn't.
-  const [forAll, forOne] = ["<u>", "<b>"].map((tag) => seen.theme!.looks.find((l) => l.html?.text.includes(tag))!);
-  const add = { path: one.file, hash: seen.hash, name: "Minecraft", scenes: seen.layouts.map((l) => l.match), looks: [forOne!.hash!] };
-  await expect(two.ipc.request("gameLayouts.import", { ...add, hash: "0".repeat(64) })).rejects.toThrow("has changed since you looked at it");
-  const added = await two.ipc.request("gameLayouts.import", add);
-  expect(added).toMatchObject({ name: "Minecraft", leftOut: [forAll!.name], problem: null });
-
-  const after = await two.everything();
-  expect(after.stream).toEqual(before.stream);
-  expect(after.games).toMatchObject({ group: null, game: null, games: [{ id: added.id, name: "Minecraft", wrong: [] }] });
-  const group = after.games.groups.find((g) => g.id === after.games.games[0]!.group)!;
-  expect(group.layouts.map((l) => [l.name, l.scenes])).toEqual([
-    ["Main", []],
-    ["Talk", ["BRB"]],
-  ]);
-  const [main, talk] = [await two.widgetsOf(group.layouts[0]!.id), await two.widgetsOf(group.layouts[1]!.id)];
-  const goal = main.find((w) => w.type === "goal")!;
-  expect(goal.props).toMatchObject({ label: "Diamonds", target: 5000, counts: "bits", current: 0 });
-  expect(talk.find((w) => w.type === "countdown")!.props.endsAt ?? null).toBeNull();
-  expect(after.counters).toMatchObject([{ name: "Deaths", value: 0, chat: { enabled: false } }]);
-  expect(after.looks.map((l) => l.home.place)).toEqual([{ kind: "widget", type: "goal", widget: goal.id }]);
-  // The theme's own animation came with it, and its raid alert plays it.
-  const [theme] = after.themes;
-  expect(after.animations).toEqual([[expect.any(String), theme!.id]]);
-  expect(after.picks).toEqual({ [theme!.id]: { [STARTER_ALERT_IDS.raid]: after.animations[0]![0] } });
-  // The same layouts, pictures, counters and theme: exported from here, the list is the one that came.
-  const back = join(dir, "back.showsteward-game");
-  expect(await two.ipc.request("gameLayouts.export", { id: added.id, path: back })).toMatchObject({ saved: true });
-  // A picture from somebody else's file is saved anew by the converter, where there is one (FFmpeg isn't in every checkout).
-  const anew = (all: GameFileList) => ({ ...all, media: all.media.map((m) => ({ ...m, sha256: null })) });
-  const again = anew(await listIn(back));
-  expect(again).toEqual({ ...anew(list), layouts: list.layouts.map((l) => (l.name === "Main" ? { ...l, scenes: [] } : l)) });
-
-  expect(await two.ipc.request("gameLayouts.undoImport", { id: added.id })).toMatchObject({ ok: true, kept: [] });
-  expect(await two.everything()).toEqual(before);
-
-  // On stream it can't be taken back, and what something else has come to use stays, and is said.
-  const more = await two.ipc.request("gameLayouts.import", add);
-  await two.ipc.request("gameLayouts.use", { id: more.id });
-  expect(await two.ipc.request("gameLayouts.undoImport", { id: more.id })).toMatchObject({
-    ok: false,
-    reason: expect.stringContaining("on your stream now") as string,
-  });
-  await two.ipc.request("gameLayouts.use", { id: null });
-  await two.ipc.request("gameLayouts.add", { name: "Terraria", group: more.state.games[0]!.group, theme: "neon" });
-  const undone = await two.ipc.request("gameLayouts.undoImport", { id: more.id });
-  expect(undone).toMatchObject({
-    ok: true,
-    state: { games: [{ name: "Terraria", wrong: [] }] },
-    kept: [
-      "Its layouts stay, because Terraria uses them.",
-      "The counter Deaths stays, because something else uses it.",
-      expect.stringContaining("media library") as string,
-    ],
-  });
-  expect((await two.everything()).themes).toEqual([]);
-}, 60_000);
-
-it("adds a game beside one of the same name, fits it to another canvas, and uses the counter and the goal that are there", async () => {
-  const { file } = await minecraft();
-  const two = await computer("two");
-  const { ipc } = two;
-  await ipc.request("overlayLayout.fitCanvas", { layout: "main", width: 1280, height: 720 });
-  const mine = await ipc.request("counters.create", { name: "deaths", value: 3 });
-  const { widget: goal } = await ipc.request("overlayLayout.add", {
-    layout: "main",
-    widget: { type: "goal", props: { label: "Diamonds", target: 900, counts: "bits", current: 20 } },
-  });
-  await ipc.request("gameLayouts.add", { name: "minecraft", group: null, theme: "neon" });
-  const before = await two.everything();
-
-  const seen = await look(two, file);
-  expect(seen).toMatchObject({ taken: "minecraft", suggested: "Minecraft 2", adds: { counters: [], goals: [] } });
-  const add = { path: file, hash: seen.hash, scenes: [null, null] };
-  await expect(ipc.request("gameLayouts.import", { ...add, name: "Minecraft" })).rejects.toThrow("in the list already");
-  expect(await two.everything()).toEqual(before);
-  const added = await ipc.request("gameLayouts.import", { ...add, name: seen.suggested });
-
-  const after = await two.everything();
-  expect(after.stream).toEqual(before.stream);
-  expect(after.counters).toEqual(before.counters);
-  expect(after.games.games.map((g) => g.name)).toEqual(["minecraft", "Minecraft 2"]);
-  const group = after.games.groups.find((g) => g.id === added.state.games[1]!.group)!;
-  const main = await two.widgetsOf(group.layouts[0]!.id);
-  expect(main.find((w) => w.type === "image")).toMatchObject({ x: 128, y: 72, width: 256, height: 144 });
-  expect(main.find((w) => w.type === "counter")).toMatchObject({ props: { counter: mine.id } });
-  expect(main.find((w) => w.type === "goal")).toMatchObject({ id: goal.id, props: { current: 20 } });
-}, 60_000);
+it("has no viewer's name, no key, no folder and no count of mine in the file", async () => {
+  const { file, ids } = await minecraft();
+  for (const planted of ["PlantedDonor", "PlantedViewer", "PlantedKey", "planted-folder", "1234.5", ...ids])
+    for (const [name, data] of await unpacked(file)) expect(`${name}\n${data.toString("latin1")}`.includes(planted), `${planted} in ${name}`).toBe(false);
+}, 40_000);
 
 it("leaves nothing behind when it fails at the last step, or when ShowSteward stopped before it", async () => {
   const { file } = await minecraft();

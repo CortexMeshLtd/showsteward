@@ -45,6 +45,13 @@ export function pictureType(bytes: Uint8Array): (typeof LOOK_PICTURE_TYPES)[numb
   return starts(0, "\xff\xd8\xff") ? "image/jpeg" : null;
 }
 
+/** The answer, if it is what was asked for. One that isn't is let go of: left unread, the browser would keep it on its way. */
+export function wanted(answer: Response): Response | null {
+  if (answer.ok) return answer;
+  void answer.body?.cancel().catch(() => undefined);
+  return null;
+}
+
 /** The whole answer, or null as soon as it is longer than a picture may be. */
 async function readAll(body: ReadableStream<Uint8Array>, most: number): Promise<Uint8Array<ArrayBuffer> | null> {
   const reader = body.getReader();
@@ -100,8 +107,8 @@ export function createLookPictures({ fetch, timers, fit, readOwn }: LookPictures
       }, PICTURES.timeMs);
     });
     const read = async (): Promise<Blob | null> => {
-      const answer = await fetch(path, { signal: stop.signal, redirect: "error" });
-      if (!answer.ok || !answer.body) return null;
+      const answer = wanted(await fetch(path, { signal: stop.signal, redirect: "error" }));
+      if (!answer?.body) return null;
       const cover = path.startsWith("/music-art/");
       const all = await readAll(answer.body, cover ? PICTURES.coverBytes : LOOK_PICTURE_LIMITS.bytes);
       const type = all && pictureType(all);
@@ -149,8 +156,8 @@ export function createLookPictures({ fetch, timers, fit, readOwn }: LookPictures
   return {
     async own(path) {
       try {
-        const answer = await fetch(path, { redirect: "error" });
-        if (!answer.ok || !answer.body) return null;
+        const answer = wanted(await fetch(path, { redirect: "error" }));
+        if (!answer?.body) return null;
         const all = await readAll(answer.body, LOOK_PICTURE_LIMITS.own.bytes);
         if (!all) return null;
         const type = pictureType(all);

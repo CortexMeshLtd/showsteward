@@ -87,6 +87,8 @@ export interface PlayerDeps {
   /** Widget types; default: the built-in ones (defaultRegistry). */
   readonly registry?: WidgetRegistry;
   readonly visibility?: Visibility;
+  /** Tells each time the page's scene comes on stream. Left out for a preview, which is never on stream. */
+  readonly comesOnAir?: (onComes: () => void) => () => void;
   readonly audio?: AudioGraph | null;
   /** Null for a preview that is fed directly. */
   readonly feed?: PlayerFeedOptions | null;
@@ -280,7 +282,6 @@ export function createPlayer(deps: PlayerDeps): Player {
     deps.stage.show(resolved.value.region);
     deps.stage.theme?.(state.theme ?? null);
     looks?.theme(state.theme ?? null);
-    cards?.theme(state.theme ?? null);
     host.theme(state.theme ?? null);
     const was = showing;
     showing = view === null ? state.layout.id : undefined;
@@ -342,6 +343,7 @@ export function createPlayer(deps: PlayerDeps): Player {
   };
 
   const stopWatchingVisibility = deps.visibility?.subscribe(() => feed?.reportStatus());
+  const stopWatchingAir = deps.comesOnAir?.(() => host.comesOnAir());
 
   if (deps.feed) {
     const options = deps.feed;
@@ -383,6 +385,7 @@ export function createPlayer(deps: PlayerDeps): Player {
     dispose() {
       feed?.stop();
       stopWatchingVisibility?.();
+      stopWatchingAir?.();
       host.dispose();
       looks?.dispose();
       cards?.dispose();

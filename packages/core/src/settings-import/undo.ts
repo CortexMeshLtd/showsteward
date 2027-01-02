@@ -10,7 +10,7 @@
  */
 import { createHash } from "node:crypto";
 import { commandRuleParts, readCommand, readTimed, SHARED_COOLDOWN_KEY, sharedCooldownsOf, type Commands } from "../commands/index.js";
-import type { Counters } from "../counters/index.js";
+import type { Counter, Counters } from "../counters/index.js";
 import type { Rule, RuleStore } from "../engine/index.js";
 import { ownRolesArea, roleUsedBy, viewerRecordsArea } from "../regulars/index.js";
 import type { Settings } from "../settings/index.js";
@@ -70,6 +70,8 @@ export function ruleMark(rule: Rule): string {
   return mark([name, kind, enabled, triggers, own, actions, whileRunning, alsoPlayAlert, meta.description, meta.group ?? null, meta.tags]);
 }
 const counterMark = (c: { value?: unknown; min?: unknown }): string => mark([c.value, c.min]);
+/** A counter the import made: its count, and everything else about it the streamer sets. */
+const addedCounterMark = (c: Counter): string => mark([c.name, c.label, c.value, c.step, c.min, c.startAt, c.chat]);
 const roleMark = (r: { name: string; colour: string }): string => mark([r.name, r.colour]);
 
 /**
@@ -208,6 +210,7 @@ export function marksOf(undo: ImportUndo, deps: Pick<TakeOutDeps, "settings" | "
     out[`rule:${rule.id}`] = ruleMark(rule);
     facts(rule);
   }
+  for (const counter of deps.counters.list()) if (undo.addedCounters.includes(counter.id)) out[`addedCounter:${counter.id}`] = addedCounterMark(counter);
   for (const raw of undo.changedCounters) {
     const counter = deps.counters.list().find((c) => c.id === (raw as { id: string }).id);
     if (counter) out[`counter:${counter.id}`] = counterMark(counter);
@@ -255,7 +258,17 @@ export async function takeOut(undo: ImportUndo, deps: TakeOutDeps, options: { dr
     result.removed++;
   }
   for (const id of undo.addedCounters) {
-    if (!deps.counters.list().some((c) => c.id === id)) continue;
+    const counter = deps.counters.list().find((c) => c.id === id);
+    if (!counter) continue;
+    // None in a record from before these were kept: it goes, as everything did then.
+    const was = marks?.[`addedCounter:${id}`];
+    if (was !== undefined && was !== addedCounterMark(counter)) {
+      result.kept.push({
+        name: `the counter ${counter.name}`,
+        why: "you have counted on it or changed it since it came in, so it stays as it is now. Delete it in Counters if you don't want it.",
+      });
+      continue;
+    }
     await save(() => deps.counters.remove(id));
     result.removed++;
   }

@@ -71,6 +71,8 @@ const COUNTDOWN_EVENT = "overlay.countdown.finished";
 
 type Props = Record<string, unknown>;
 
+const TOO_LONG = "Too many words for this box, so the last are left out. Say less, or make the box bigger.";
+
 export interface WidgetSettingsProps {
   connection: ConnectionState | null;
   layoutId: string;
@@ -88,6 +90,8 @@ export interface WidgetSettingsProps {
   html: WidgetHtml | null;
   /** Which other layouts' goal bars have this one's number; empty when none has. */
   shared: string;
+  /** It has more words than there is room for in its box, in the theme's own HTML. */
+  tooLong: boolean;
   /** For a goal bar that follows a counter; null while they load. */
   counters: readonly CounterView[] | null;
   disabled: boolean;
@@ -110,7 +114,7 @@ export function WidgetSettings(props: WidgetSettingsProps): ReactElement {
     // S-O12, S-O14 and S-O15.
     return (
       <WidgetSplit preview={ownHtml ?? <StreamWidgetPreview widget={widget} theme={theme} themeName={themeName} widgets={layout.widgets} />}>
-        <StreamWidgetSettings widget={widget} disabled={disabled} save={save} />
+        <StreamWidgetSettings layoutId={layoutId} widget={widget} disabled={disabled} save={save} />
       </WidgetSplit>
     );
   if (isLiveWidget(widget.type))
@@ -217,7 +221,7 @@ export const isLookWidget = (widget: PlayerWidget): widget is LookWidget => isLo
 
 // ---------------------------------------------------------------- the kinds with one card of settings
 
-function KindSettings({ layoutId, widget, disabled, save, onCountdown }: WidgetSettingsProps): ReactElement {
+function KindSettings({ layoutId, widget, html, tooLong, disabled, save, onCountdown }: WidgetSettingsProps): ReactElement {
   const p = widget.props;
   switch (widget.type) {
     case "chat":
@@ -291,11 +295,19 @@ function KindSettings({ layoutId, widget, disabled, save, onCountdown }: WidgetS
               onCommit={(label) => void save({ label })}
             />
           )}
-          <TextRow title="Text" help="What it says" value={t.text} max={1000} multiline disabled={disabled} onCommit={(text) => void save({ text })} />
+          <TextRow
+            title="Text"
+            help={helpOrWrong("What it says", tooLong && !(html && htmlDrawn(html) !== "built-in") ? TOO_LONG : null)}
+            value={t.text}
+            max={1000}
+            multiline
+            disabled={disabled}
+            onCommit={(text) => void save({ text })}
+          />
           <SliderRow
             title="Text size"
             uses="size"
-            help="Measured on a 1080p canvas"
+            help="Measured on a 1080p canvas. Too many words get smaller to fit"
             value={Math.round(t.size)}
             min={12}
             max={200}

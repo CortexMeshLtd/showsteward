@@ -1,6 +1,6 @@
 /** What W-08, W-09 and W-10 share: saving on Continue with W-17 when it fails, and the line for when the Core is away. */
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import type { SetupStep } from "@showsteward/protocol";
+import { keptIn, type SetupStep } from "@showsteward/protocol";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
@@ -46,7 +46,9 @@ export interface StepProblem {
 export function stepProblem(heading: string, tried: string, err: unknown, now = new Date()): StepProblem {
   const code = typeof err === "object" && err !== null && "code" in err ? `${String(err.code)}: ` : "";
   const came = err instanceof Error ? err.message : String(err);
-  return { heading, text: failureText(err, "change"), details: [`Tried: ${tried}`, `At: ${now.toLocaleString("en-GB")}`, `Answer: ${code}${came}`] };
+  const text = failureText(err, "change");
+  const said = keptIn(text) ?? { title: heading, text };
+  return { heading: said.title, text: said.text, details: [`Tried: ${tried}`, `At: ${now.toLocaleString("en-GB")}`, `Answer: ${code}${came}`] };
 }
 
 export interface StepSave {

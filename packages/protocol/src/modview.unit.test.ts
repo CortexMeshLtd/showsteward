@@ -6,22 +6,15 @@ import { MIXER_LIMITS, mixerChannelIdSchema } from "./mixer.js";
 import { GIVEAWAY_LIMITS, GIVEAWAY_LINES, giveawayAnywhereWordSchema, giveawayIdSchema, giveawayRunIdSchema, giveawayWordSchema } from "./giveaways.js";
 import {
   MOD_ACTION_TICK,
-  MOD_ASK_ANSWER,
-  MOD_ASK_TICK,
   MOD_GIVEAWAY_LIMITS,
   MOD_GIVEAWAY_LINES,
-  MOD_TICK_INFO,
-  MOD_VIEW_TICKS,
   MODVIEW_LIMITS,
   deviceCheckOf,
   isHeldType,
   modActionSchema,
-  modAskSchema,
   modChannelsPath,
-  modCopySchema,
   modGiveawaySchema,
   modUnmuteAskSchema,
-  modViewDataSchema,
   modViewDeviceSchema,
   modViewUnmuteParamsSchema,
   mvChannelsSchema,
@@ -71,15 +64,6 @@ describe("the mod view's giveaways in the protocol", () => {
     expect(giveawayRunIdSchema.safeParse(RUN).success).toBe(true);
   });
 
-  it("gives Helpers the look and Trusted mods all three ticks, with an area of their own", () => {
-    expect(ticksOfLevel("helper")).toContain("giveaways.see");
-    expect(ticksOfLevel("helper")).not.toContain("giveaways.run");
-    expect(ticksOfLevel("trusted")).toEqual(expect.arrayContaining(["giveaways.see", "giveaways.run", "giveaways.change"]));
-    expect(MOD_TICK_INFO["giveaways.run"].area).toBe("giveaways");
-    expect(MOD_VIEW_TICKS.giveaways).toEqual(["giveaways.see", "giveaways.run", "giveaways.change"]);
-    expect(MOD_ASK_TICK["giveaways.find"]).toBe("giveaways.see");
-  });
-
   it("parses each giveaway action, with its tick; only a saved giveaway can be prepared while ShowSteward is closed", () => {
     const actions = [
       { type: "giveaways.run", giveawayId: "gv-abc123" },
@@ -107,70 +91,6 @@ describe("the mod view's giveaways in the protocol", () => {
       false,
     );
     expect(modActionSchema.safeParse({ type: "giveaways.save", giveaway: { ...giveaway, price: null }, base: null }).success).toBe(false);
-  });
-
-  it("parses the question, its answer, the view, Home's chip and the copy", () => {
-    expect(modAskSchema.safeParse({ type: "giveaways.find", find: "peat" }).success).toBe(true);
-    const person = { id: "1234", login: "peat_and_moss", name: "Peat_and_Moss" };
-    expect(MOD_ASK_ANSWER["giveaways.find"].safeParse({ entrants: [{ user: person, via: "!join", at: 1, refused: null }] }).success).toBe(true);
-    const view = {
-      view: "giveaways",
-      now: {
-        run: RUN,
-        giveawayId: "gv-abc123",
-        name: "Elden Ring key",
-        prize: "Elden Ring key (Steam)",
-        phase: "winner",
-        kind: "entries",
-        openedAt: 1,
-        endsAt: null,
-        ways: '!join, or the reward "Enter the giveaway"',
-        whoWords: "Followers of 7 days or more",
-        price: null,
-        count: 214,
-        lastMinute: 12,
-        recent: [{ user: person, via: "!join", at: 2, refused: "follows 2 days" }],
-        winnersWanted: 1,
-        mode: "oneByOne",
-        claimSeconds: 60,
-        winners: [
-          {
-            place: 1,
-            user: person,
-            state: "answered",
-            drawnAt: 3,
-            inDraw: 209,
-            claimUntil: 63_003,
-            answeredAt: 4,
-            facts: "in chat · follows 9 months",
-            chatSince: [{ at: 4, text: "omg" }],
-          },
-        ],
-        drawingUntil: null,
-        by: "PixelWarden (mod view)",
-        drawnBy: "you",
-        pretend: false,
-        cancelled: false,
-        cancelWords: 'Nobody wins. The line "Cancelled" is said in chat.',
-      },
-      saved: [
-        {
-          id: "gv-abc123",
-          name: "Elden Ring key",
-          prize: "Elden Ring key (Steam)",
-          line: "!join · free · 1 winner",
-          version: 7,
-          edit: { ...giveaway, id: "gv-abc123" },
-        },
-      ],
-      raffle: { on: true, pot: 5000, seconds: 30, currency: "Coins", running: null, why: null },
-      live: true,
-    };
-    expect(modViewDataSchema.safeParse(view).success).toBe(true);
-    expect(modViewDataSchema.safeParse({ view: "home", waiting: [], summary: [], today: [], giveaway: "open" }).success).toBe(true);
-    const copy = { at: 1, level: "trusted", ticks: ["giveaways.change"], wheels: null, games: null, rewards: null, points: null, outcomes: [] };
-    expect(modCopySchema.safeParse(copy).success).toBe(true);
-    expect(modCopySchema.safeParse({ ...copy, giveaways: [{ ...giveaway, id: "gv-abc123", version: 3 }] }).success).toBe(true);
   });
 });
 

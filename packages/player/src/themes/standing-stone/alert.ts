@@ -2,7 +2,9 @@
  * The card of every alert: two halves of a slab that grind together, and the marks along it take light. A big one, a raid, a
  * cheer and what is won have embers going up from them; the Catch-up has its numbers on small stones.
  */
+import { filled } from "../filled-icons.js";
 import { css, html, type ThemeHtml } from "../theme-html.js";
+import { WISH, wish } from "../wish.js";
 import { MARKS_CSS, marksInRow, STONE } from "./parts.js";
 
 const MARKS = marksInRow(172, 26, 17, 38, 2) + marksInRow(172, 308, 17, 38, 5);
@@ -18,6 +20,7 @@ export const ALERT: ThemeHtml = {
   </svg>
   <svg class="cut lit" viewBox="0 0 960 360" width="960" height="360" fill="none"><g stroke="currentColor" stroke-width="2.5" stroke-linecap="square">${MARKS}</g></svg>
   <div class="sparks"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  ${wish(filled("gift"))}
   <div class="words">
     <div class="main"><span data-fit dir="auto">{main}</span></div>
     <div class="missed"><div class="stoned" each="missed"><b class="rune" data-fit>{amount}</b><span>{what}</span></div></div>
@@ -25,7 +28,7 @@ export const ALERT: ThemeHtml = {
     <div class="second" dir="auto">{second}</div>
   </div>
 </div></div>`,
-  css: css`${STONE}${MARKS_CSS}
+  css: css`${STONE}${MARKS_CSS}${WISH}
 html,
 body {
   overflow: visible;
@@ -182,6 +185,32 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* A Wishlist gift: what it is, let into the stone beside the words. */
+.wishlist-gift .wish {
+  top: 88px;
+  left: 76px;
+  width: 184px;
+  height: 184px;
+  border: 6px solid var(--groove);
+  border-radius: 26px 18px 30px 16px;
+  color: var(--ember);
+  background: var(--groove);
+  box-shadow: 0 3px 0 #ffffff2e;
+}
+
+.wishlist-gift .words {
+  left: 288px;
+  text-align: left;
+}
+
+.wishlist-gift .title {
+  font-size: 88px;
+}
+
+.wishlist-gift .second {
+  padding: 4px 0;
+}
+
 /* The Catch-up: each number on a stone of its own, from the middle outwards. */
 .missed {
   display: flex;
@@ -290,7 +319,7 @@ body {
   animation: right var(--alert-in) cubic-bezier(0.6, 0, 0.3, 1.15) both;
 }
 
-.coming-in :is(.cut, .words, .sparks) {
+.coming-in :is(.cut, .wish, .words, .sparks) {
   animation: lit var(--alert-in) ease-out both;
 }
 

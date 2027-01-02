@@ -45,7 +45,8 @@ export interface Toaster {
   dismiss(id: number): void;
 }
 
-const ToasterContext = createContext<Toaster | null>(null);
+/** What `useToaster` reads. For a page drawn as text in a test, where <ToastProvider> has nowhere to put its messages. */
+export const ToasterContext = createContext<Toaster | null>(null);
 
 /** The window's toaster. Needs a <ToastProvider> above. */
 export function useToaster(): Toaster {
@@ -54,6 +55,8 @@ export function useToaster(): Toaster {
   return toaster;
 }
 
+const asGiven = (input: ToastInput): ToastInput => input;
+
 export interface ToastProviderProps {
   children?: ReactNode;
   /** Where the toasts go (default: the body). */
@@ -61,11 +64,13 @@ export interface ToastProviderProps {
   timers?: Timers;
   /** The bars along the bottom of a page that toasts sit above (a CSS selector; default TOASTS_CLEAR_OF). */
   clearOf?: string;
+  /** A last look at each toast before it is shown, for words that take the place of a title a page wrote itself. */
+  reword?: (input: ToastInput) => ToastInput;
   /** How long a problem stays (ToastQueueOptions); left out, until it is acted on or put away. */
   problemLifetimeMs?: number;
 }
 
-export function ToastProvider({ children, host, timers, clearOf = TOASTS_CLEAR_OF, problemLifetimeMs }: ToastProviderProps): ReactElement {
+export function ToastProvider({ children, host, timers, clearOf = TOASTS_CLEAR_OF, reword = asGiven, problemLifetimeMs }: ToastProviderProps): ReactElement {
   const [state, setState] = useState<ToastState>({ visible: [], folded: 0, expanded: false });
   const polite = useRef<HTMLDivElement>(null);
   const assertive = useRef<HTMLDivElement>(null);
@@ -89,7 +94,8 @@ export function ToastProvider({ children, host, timers, clearOf = TOASTS_CLEAR_O
   const queue = useMemo(() => createToastQueue({ timers, onChange: setState, problemLifetimeMs }), [timers, problemLifetimeMs]);
   const toaster = useMemo<Toaster>(
     () => ({
-      show(input) {
+      show(given) {
+        const input = reword(given);
         const id = queue.push(input);
         // Set directly, so the same words said twice are heard twice.
         const region = input.kind === "problem" ? assertive.current : polite.current;
@@ -103,7 +109,7 @@ export function ToastProvider({ children, host, timers, clearOf = TOASTS_CLEAR_O
       },
       dismiss: (id) => queue.dismiss(id),
     }),
-    [queue],
+    [queue, reword],
   );
 
   // While toasts show: above any bar of buttons along the bottom, again whenever the page changes.

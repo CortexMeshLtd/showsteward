@@ -2,21 +2,21 @@ import { describe, expect, it } from "vitest";
 import type { Reward, RewardsPage } from "@showsteward/protocol";
 import {
   checkedAgain,
-  cooldownText,
   draftOf,
   followReward,
   keepRewards,
+  recreateName,
+  sameDraft,
+  twitchRewardsPage,
+  APPROVE_EACH_NOTE,
+  cooldownText,
+  costShown,
   limitsCell,
   newDraft,
   readDraft,
-  recreateName,
   redeemedLine,
-  sameDraft,
-  costShown,
-  doneText,
   rewardStatus,
   shownRewards,
-  twitchRewardsPage,
 } from "./rewards-format.js";
 
 const reward: Reward = {
@@ -46,44 +46,6 @@ const reward: Reward = {
 };
 
 describe("S-14's cells", () => {
-  it("words the cooldown and the limit a stream as one short line, and the state as a chip (UX-064)", () => {
-    expect([null, 45, 300, 5400, 86400].map(cooldownText)).toEqual(["None", "45 s", "5 min", "1 h 30 min", "1 day"]);
-    expect(limitsCell({ cooldownSeconds: null, maxPerStream: 3 })).toBe("3 a stream");
-    expect(limitsCell({ cooldownSeconds: 300, maxPerStream: 10 })).toBe("5 min · 10 a stream");
-    expect(limitsCell({ cooldownSeconds: null, maxPerStream: null })).toBe("None");
-    expect(limitsCell(reward)).toBe("5 min");
-    expect(rewardStatus(reward)).toBeNull();
-    // Hidden wins over Paused, which wins over Used up.
-    expect(rewardStatus({ ...reward, enabled: false, paused: true, inStock: false })?.label).toBe("Hidden");
-    expect(rewardStatus({ ...reward, paused: true, inStock: false })?.label).toBe("Paused");
-    expect(rewardStatus({ ...reward, inStock: false })?.label).toBe("Used up");
-    expect([doneText(reward), doneText({ skipQueue: false })]).toEqual(["Auto", "You approve"]);
-    expect(redeemedLine(reward.stats, () => "20:21")).toBe("Redeemed 86 times. Last by Rookwood at 20:21.");
-    expect(redeemedLine(null, () => "")).toBe("Not redeemed yet.");
-  });
-
-  it("finds rewards by every word typed and sorts them by cost or name, keeping Twitch's order otherwise", () => {
-    const list = [
-      { title: "Posture check", prompt: "", cost: 200 },
-      { title: "Hydrate!", prompt: "Drink some water", cost: 500 },
-      { title: "Dance break", prompt: "", cost: 6000 },
-      { title: "airhorn", prompt: "", cost: 1000 },
-    ];
-    expect(shownRewards(list, "", "order").map((r) => r.title)).toEqual(["Posture check", "Hydrate!", "Dance break", "airhorn"]);
-    expect(shownRewards(list, "", "cost").map((r) => r.cost)).toEqual([200, 500, 1000, 6000]);
-    expect(shownRewards(list, "", "name").map((r) => r.title)).toEqual(["airhorn", "Dance break", "Hydrate!", "Posture check"]);
-    expect(shownRewards(list, "drink WATER", "order").map((r) => r.title)).toEqual(["Hydrate!"]);
-    expect(shownRewards(list, "drink cake", "order")).toEqual([]);
-    // Sorting never reorders the list it was given.
-    expect(list[0]?.title).toBe("Posture check");
-  });
-
-  it("shows a cost with separators when it is not being typed in (UX-063)", () => {
-    expect(costShown("25000")).toBe("25,000");
-    expect(costShown("25,000")).toBe("25,000");
-    expect(costShown("lots")).toBe("lots");
-  });
-
   it("names a recreated reward so Twitch takes it, and links to the channel's own rewards page", () => {
     expect(recreateName("Hydrate!", ["Hydrate!"])).toBe("Hydrate! (new)");
     expect(recreateName("Hydrate!", ["Hydrate!", "hydrate! (NEW)"])).toBe("Hydrate! (new 2)");
@@ -123,36 +85,52 @@ describe("a refresh while a reward is open", () => {
   });
 });
 
-describe("S-15's form", () => {
-  it("reads a reward back as it was, and points at the field that is wrong", () => {
-    const read = readDraft(draftOf(reward));
-    expect(read).toEqual({
+describe("what the scenarios of Rewards don't show", () => {
+  it("says the wait, the limit, the state and how often it was redeemed", () => {
+    expect([null, 45, 300, 5400, 7200, 86400, 172800].map(cooldownText)).toEqual(["None", "45 s", "5 min", "1 h 30 min", "2 h", "1 day", "2 days"]);
+    expect([limitsCell({ cooldownSeconds: null, maxPerStream: 3 }), limitsCell(reward)]).toEqual(["3 a stream", "5 min"]);
+    expect([rewardStatus(reward), rewardStatus({ ...reward, enabled: false, paused: true })?.label]).toEqual([null, "Hidden"]);
+    expect(redeemedLine(reward.stats, () => "20:21")).toBe("Redeemed 86 times. Last by Rookwood at 20:21.");
+    expect([null, { runs: 1, lastRunAt: null, lastBy: null }].map((stats) => redeemedLine(stats, () => ""))).toEqual(["Not redeemed yet.", "Redeemed once."]);
+    expect(APPROVE_EACH_NOTE).toBe(
+      "It waits in the dashboard's Reward requests panel. Press Accept to play it, or Refund to give the viewer their points back.",
+    );
+  });
+
+  it("sends every field as it is shown, and points at the one that is wrong", () => {
+    const full = { ...reward, maxPerStream: 10 };
+    const { title, cost, prompt, colour, userInput, enabled, paused, cooldownSeconds, maxPerStream, maxPerUserPerStream, skipQueue } = full;
+    expect(readDraft(draftOf(full))).toEqual({
       ok: true,
-      fields: {
-        title: "Hydrate!",
-        cost: 300,
-        prompt: "Drink some water.",
-        colour: "#3BB3E0",
-        userInput: false,
-        enabled: true,
-        paused: false,
-        cooldownSeconds: 300,
-        maxPerStream: null,
-        maxPerUserPerStream: 2,
-        skipQueue: true,
-      },
+      fields: { title, cost, prompt, colour, userInput, enabled, paused, cooldownSeconds, maxPerStream, maxPerUserPerStream, skipQueue },
     });
-    const bad = (patch: Partial<ReturnType<typeof newDraft>>) => {
+    const read = readDraft({ ...draftOf(full), perStreamOn: false, perStream: "nonsense", perUserOn: false, perUser: "" });
+    expect(read).toMatchObject({ ok: true, fields: { maxPerStream: null, maxPerUserPerStream: null } });
+    const wrong = (patch: Partial<ReturnType<typeof newDraft>>) => {
       const r = readDraft({ ...newDraft(), title: "Hydrate!", ...patch });
       return r.ok ? null : r.field;
     };
-    expect(bad({ title: "" })).toBe("title");
-    expect(bad({ cost: "1.5" })).toBe("cost");
-    expect(bad({ cost: "0" })).toBe("cost");
-    expect(bad({ cooldownMinutes: "soon" })).toBe("cooldown");
-    expect(bad({ perStreamOn: true, perStream: "0" })).toBe("perStream");
-    expect(bad({ perStreamOn: false, perStream: "nonsense" })).toBeNull();
-    expect(bad({ colour: "blue" })).toBe("colour");
-    expect(bad({ chatOn: true, chat: " " })).toBe("chat");
+    expect(
+      [
+        { cost: "0" },
+        { cooldownOn: true, cooldownMinutes: "99999" },
+        { perStreamOn: true, perStream: "0" },
+        { perUserOn: true, perUser: "x" },
+        { perUserOn: true, perUser: "0" },
+        { colour: "blue" },
+      ].map(wrong),
+    ).toEqual(["cost", "cooldown", "perStream", "perUser", "perUser", "colour"]);
+  });
+
+  it("finds by every word whatever the case, sorts by cost, and leaves a cost that is no number as typed", () => {
+    const list = [
+      { title: "Dance break", prompt: "", cost: 6000 },
+      { title: "Hydrate!", prompt: "Drink some water", cost: 500 },
+    ];
+    expect([shownRewards(list, "drink WATER", "order"), shownRewards(list, "", "cost")].map((rows) => rows.map((r) => r.title))).toEqual([
+      ["Hydrate!"],
+      ["Hydrate!", "Dance break"],
+    ]);
+    expect(["25000", "lots"].map(costShown)).toEqual(["25,000", "lots"]);
   });
 });

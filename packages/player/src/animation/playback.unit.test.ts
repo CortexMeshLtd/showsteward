@@ -3,7 +3,6 @@ import {
   ANIMATION_FORMAT,
   ANIMATION_VERSION,
   parseAnimationDocument,
-  standInTags,
   TEMPLATE_STAGES,
   type AnimationDocument,
 } from "@showsteward/protocol";
@@ -12,7 +11,6 @@ import { builtInLibrary } from "../animation-packs/index.js";
 import { templateDocument } from "../animation-packs/templates.js";
 import { createAudioGraph } from "../audio/audio-graph.js";
 import { createFrameLoop } from "../frames/frame-loop.js";
-import { createAlertCards } from "../looks/alert-cards.js";
 import { FakeAudioContext, fakeFrames, fakeTimers, type FakeGain } from "../testing/fakes.js";
 import { createAnimationLibrary } from "./library.js";
 import { playAnimation, SCRUB_SNIPPET_MS, type PlayAnimationOptions } from "./player.js";
@@ -147,33 +145,6 @@ describe("animation player", () => {
     expect(h.timers.pending()).toBe(0);
   });
 
-  it("plays a document that is a video in its box, with no page", () => {
-    const parsed = parseAnimationDocument({
-      ...{
-        format: ANIMATION_FORMAT,
-        version: ANIMATION_VERSION,
-        kind: "video",
-        id: "clip",
-        name: "Clip",
-        stage: { width: 1920, height: 1080 },
-        durationMs: 3000,
-      },
-      video: { asset: "clip.webm", box: { x: 100, y: 50, width: 640, height: 360 } },
-    });
-    if (!parsed.ok) throw new Error(parsed.error);
-    const h = setup(parsed.value);
-    expect(h.pages.all).toEqual([]);
-    const [video] = h.made("video");
-    expect([video!.paused, (video!.parent as FakeAnimElement).styles.get("left"), (video!.parent as FakeAnimElement).styles.get("width")]).toEqual([
-      false,
-      "100px",
-      "640px",
-    ]);
-    expect(h.playback.layoutReport()).toBeNull();
-    h.timers.advance(3000);
-    expect([video!.paused, h.finished]).toEqual([true, [3000]]);
-  });
-
   it("plays a short snippet of the sound under the playhead while scrubbing (S-A06)", () => {
     const h = setup(ownDocument(), { autoplay: false, scrubSound: true });
     const audio = () => h.made("audio");
@@ -220,38 +191,6 @@ describe("animation stage widget", () => {
     expect(h.reports).toEqual([]);
   });
 
-  it("shows who started a play in a name tag on the chosen look while it plays (O-05, O-06), unless switched off", () => {
-    const h = animationWidgetHarness([animationStage({ library: builtInLibrary, drawPage: fakePages().draw })]);
-    h.place("effects", "animation-stage", { lane: "effects", look: "cosy" });
-    const tags = () => h.root("effects").find("ss-anim-tag");
-    h.emit(ANIMATION_FEED_EVENTS.play, { id: "a", animation: "marquee-follow", lane: "effects", tag: { kind: "command", name: "<b>tom</b>", what: "!hype" } });
-    h.emit(ANIMATION_FEED_EVENTS.play, { id: "b", animation: "marquee-follow", lane: "effects", tag: { kind: "reward", name: "Rookwood", what: "Hydrate!" } });
-    const said = () => tags().map((t) => h.drawn.of(t)!);
-    expect(said()).toMatchObject([
-      { kind: "name-tag", theme: { look: "cosy" }, now: { texts: { name: "<b>tom</b>", verb: "used", what: "!hype" }, classes: ["command"], part: "tags" } },
-    ]);
-    h.timers.advance(builtInLibrary().get("marquee-follow")!.durationMs);
-    expect(said()).toMatchObject([{ now: { texts: { name: "Rookwood", verb: "redeemed", what: "Hydrate!" }, classes: ["reward"] } }]);
-    h.timers.advance(builtInLibrary().get("marquee-follow")!.durationMs);
-    expect(tags()).toEqual([]);
-
-    h.place("effects", "animation-stage", { lane: "effects", nameTag: false });
-    h.emit(ANIMATION_FEED_EVENTS.play, { id: "c", animation: "marquee-follow", lane: "effects", tag: { kind: "command", name: "tom", what: "!gg" } });
-    expect(h.root("effects").find("ss-anim")).toHaveLength(1);
-    expect(tags()).toEqual([]);
-    h.timers.advance(builtInLibrary().get("marquee-follow")!.durationMs);
-
-    // The Studio previews' made-up one is there while no real one is.
-    h.place("effects", "animation-stage", { lane: "effects", tagSample: { id: "made-up", kind: "reward", name: "mossy_owl", what: "Hydrate!" } });
-    expect(said()).toMatchObject([{ now: { texts: { name: "mossy_owl", verb: "redeemed" } } }]);
-    h.emit(ANIMATION_FEED_EVENTS.play, { id: "d", animation: "marquee-follow", lane: "effects", tag: { kind: "command", name: "tom", what: "!gg" } });
-    expect(said()).toMatchObject([{ now: { texts: { name: "tom" } } }]);
-    h.timers.advance(builtInLibrary().get("marquee-follow")!.durationMs);
-    expect(said()).toMatchObject([{ now: { texts: { name: "mossy_owl" } } }]);
-    h.place("effects", "animation-stage", { lane: "effects", tagSample: { id: "x", kind: "somebody", name: "a", what: "b" } });
-    expect(tags()).toEqual([]);
-  });
-
   it("stops the play on show early, drops a waiting one, and cleans up when removed", () => {
     const pages = fakePages();
     const h = animationWidgetHarness([animationStage({ library: () => createAnimationLibrary([doc("marquee-cheer")]), drawPage: pages.draw })]);
@@ -276,27 +215,6 @@ describe("animation stage widget", () => {
     expect(h.timers.pending()).toBe(0);
     expect(h.frames.running()).toBe(false);
     expect(pages.live()).toEqual([]);
-  });
-
-  it("stays for a set time using the leaving point: shorter jumps to the exit, longer holds before it", () => {
-    const h = animationWidgetHarness([animationStage({ library: builtInLibrary, drawPage: fakePages().draw })]);
-    h.place("alerts", "animation-stage", { lane: "alerts" });
-    const playing = () =>
-      h
-        .root("alerts")
-        .find("ss-anim")
-        .map((e) => e.dataset.play);
-    h.emit(ANIMATION_FEED_EVENTS.play, { id: "short", animation: "marquee-follow", lane: "alerts", durationMs: 3000 });
-    h.emit(ANIMATION_FEED_EVENTS.play, { id: "long", animation: "marquee-follow", lane: "alerts", durationMs: 9000 });
-    h.timers.advance(2999);
-    expect(playing()).toEqual(["short"]);
-    h.timers.advance(1);
-    expect(playing()).toEqual(["long"]);
-    h.timers.advance(8999);
-    expect(playing()).toEqual(["long"]);
-    h.timers.advance(1);
-    expect(playing()).toEqual([]);
-    expect(h.timers.pending()).toBe(0);
   });
 
   it("holds an animation that stays until hidden at its leaving point and steps aside so the lane plays on; a hide plays it out; a hide drops a waiting one; a set time still wins", () => {
@@ -413,92 +331,34 @@ describe("animation stage widget", () => {
     expect(playing()).toEqual(["b"]);
   });
 
-  it("plays a lane set to Together (S-18) all at once, each play in its own layer with its own sound, stopped, hidden and muted on its own", () => {
+  it("shows no name tag when it is switched off", () => {
+    const h = animationWidgetHarness([animationStage({ library: builtInLibrary, drawPage: fakePages().draw })]);
+    const tags = (nameTag: boolean) => {
+      h.place("effects", "animation-stage", { lane: "effects", nameTag });
+      h.emit(ANIMATION_FEED_EVENTS.play, { id: "a", animation: "marquee-follow", lane: "effects", tag: { kind: "command", name: "tom", what: "!gg" } });
+      const shown = [h.root("effects").find("ss-anim").length, h.root("effects").find("ss-anim-tag").length];
+      h.timers.advance(builtInLibrary().get("marquee-follow")!.durationMs);
+      return shown;
+    };
+    expect([tags(true), tags(false)]).toEqual([
+      [1, 1],
+      [1, 0],
+    ]);
+  });
+
+  it("muting alerts silences every one of those playing at once", () => {
     const h = animationWidgetHarness([animationStage({ library: builtInLibrary, drawPage: fakePages().draw })], {
       audio: (timers) => createAudioGraph({ createContext: () => new FakeAudioContext(), timers }),
     });
     h.place("alerts", "animation-stage", { lane: "alerts" });
-    const playing = () =>
-      h
-        .root("alerts")
-        .find("ss-anim")
-        .map((e) => [e.dataset.play, e.dataset.together ?? ""]);
-    const sounds = () => h.doc.created.filter((e) => e.tagName === "audio") as FakeAnimElement[];
-    const sound = (n: number) => ({ asset: `${String(n).repeat(32)}.wav`, volume: 0.5 });
-    const third = templateDocument("lower-third", { id: "my-lower-third", name: "My lower third", stage: TEMPLATE_STAGES[0] });
-    h.emit(ANIMATION_FEED_EVENTS.play, { id: "a", animation: "marquee-follow", lane: "alerts", together: true, sound: sound(1) });
-    h.emit(ANIMATION_FEED_EVENTS.play, { id: "b", animation: "marquee-cheer", lane: "alerts", together: true, sound: sound(2) });
-    h.emit(ANIMATION_FEED_EVENTS.play, { id: "c", animation: third.id, document: third, lane: "alerts", together: true });
-    // One sent while the lane was one at a time is not held up by them.
-    play(h, "q", "marquee-gift");
-    expect(playing()).toEqual([
-      ["a", "true"],
-      ["b", "true"],
-      ["c", "true"],
-      ["q", ""],
-    ]);
-    expect(sounds().map((s) => s.paused)).toEqual([false, false]);
-    expect(h.host.busy()).toBe(true);
-
+    for (const [n, id] of ["a", "b"].entries())
+      h.emit(ANIMATION_FEED_EVENTS.play, {
+        ...{ id, animation: "marquee-follow", lane: "alerts", together: true },
+        sound: { asset: `${String(n + 1).repeat(32)}.wav`, volume: 0.5 },
+      });
+    const quiet = () => (h.doc.created.filter((e) => e.tagName === "audio") as FakeAnimElement[]).map((s) => s.paused);
+    expect(quiet()).toEqual([false, false]);
     h.audio?.applyState({ master: 1, buses: {}, ducks: [], alertsMuted: true });
-    expect(sounds().map((s) => s.paused)).toEqual([true, true]);
-    h.audio?.applyState({ master: 1, buses: {}, ducks: [], alertsMuted: false });
-
-    h.emit(ANIMATION_FEED_EVENTS.stop, { id: "a" });
-    expect(playing().map(([id]) => id)).toEqual(["b", "c", "q"]);
-    h.timers.advance(5500); // the lower third holds at its marker, beside the others
-    expect(playing().map(([id]) => id)).toContain("c");
-    h.timers.advance(60_000);
-    expect(playing()).toEqual([["c", "true"]]);
-    expect(h.host.busy()).toBe(false); // only a held one is left
-    h.emit(ANIMATION_FEED_EVENTS.hide, { id: "c" });
-    h.timers.advance(500);
-    expect(playing()).toEqual([]);
-    expect(h.timers.pending()).toBe(0);
-    expect(h.reports).toEqual([]);
-  });
-
-  it("has the effects and sounds of an alert's own HTML stand in for the alert's, for as long as it is drawn by that", () => {
-    const h = animationWidgetHarness([animationStage({ library: builtInLibrary, drawPage: fakePages().draw })], {
-      audio: (timers) => createAudioGraph({ createContext: () => new FakeAudioContext(), timers }),
-      cards: (timers) =>
-        createAlertCards({
-          ...{ timers, watch: false, changed: () => undefined, hidden: () => false },
-          frames: {
-            open(_container, _url, _first, handlers) {
-              timers.set(() => handlers.ready(), 0);
-              const nothing = () => undefined;
-              return {
-                ...{ send: nothing, show: nothing, count: nothing, leave: nothing, close: nothing, tryAs: nothing, measure: nothing },
-                ...{ play: nothing, seek: nothing, rest: nothing, vars: nothing, place: () => false },
-              };
-            },
-            ...{ style: () => ({}), countPage: () => undefined, visible: () => true },
-          },
-        }),
-    });
-    const tags = standInTags('<p>{title}</p><ss-effect kind="hearts" at="1s" for="2s"></ss-effect><ss-sound name="fanfare" at="0.5s"></ss-sound>');
-    const look = { look: "own", hash: "a".repeat(64), at: 0, turn: 0, tags };
-    h.place("alerts", "animation-stage", { lane: "alerts", cardLooks: [look] });
-    h.timers.advance(100);
-    const card = { alert: "cheer", values: { user: "Wren" }, variation: null, look };
-    const sound = { asset: "coin-drop.ogg", volume: 1 };
-    h.emit(ANIMATION_FEED_EVENTS.play, { id: "a", animation: "marquee-cheer", lane: "alerts", variables: { user: "Wren" }, card, sound });
-    const heard = () => h.doc.created.filter((e) => e.tagName === "audio").map((e) => e.src);
-    const canvases = () =>
-      h
-        .root("alerts")
-        .all()
-        .filter((e) => e.tagName === "canvas").length;
-    h.timers.advance(600); // the alert's own light and sparks would be on show by now
-    expect([heard(), canvases()]).toEqual([["/assets/fanfare.ogg"], 0]);
-    h.timers.advance(600);
-    expect(canvases()).toBe(1);
-  });
-
-  it("refuses a lane it does not know", () => {
-    const h = animationWidgetHarness([animationStage({ library: builtInLibrary })]);
-    h.place("x", "animation-stage", { lane: "music" });
-    expect(h.reports.join(" ")).toContain("lane must be alerts or effects");
+    expect(quiet()).toEqual([true, true]);
   });
 });

@@ -54,6 +54,9 @@ export interface WarningsStripProps {
   overlayLayouts?: LayoutsData | null;
 }
 
+/** A warning that has gone isn't left there to be read, and is heard again when it comes back. */
+const withoutWarning = (spoken: string): string => (spoken.startsWith("Stream warning") ? "" : spoken);
+
 export function WarningsStrip({
   warnings,
   onUnmute,
@@ -93,11 +96,13 @@ export function WarningsStrip({
   useEffect(() => {
     const words = newWarningsSpoken(seen.current, warnings);
     seen.current = warnings.map((w) => w.code);
-    if (words) setSpoken(words);
+    setSpoken(words || withoutWarning);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the set of warnings changes, not when their figures do
   }, [codes]);
   useEffect(() => {
-    if (adKey !== null && ad) setSpoken(`Stream warning: ${ad.title.charAt(0).toLowerCase()}${ad.title.slice(1)}.`);
+    if (adKey === null || !ad) return;
+    setSpoken(`Stream warning: ${ad.title.charAt(0).toLowerCase()}${ad.title.slice(1)}.`);
+    return () => setSpoken(withoutWarning);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each ad, not as its seconds count down
   }, [adKey]);
   useEffect(() => {
@@ -111,19 +116,6 @@ export function WarningsStrip({
       toaster.show({ kind: "done", title: `Next ad snoozed by ${AD_SNOOZE_MINUTES} minutes` });
     } catch (err) {
       toaster.show({ kind: "problem", title: "The next ad was not snoozed", text: errorWords(err) });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  /** Decision 81: the mixer stopped, and the streamer's own sources in OBS are used meanwhile. */
-  const startMixer = async (code: WarningCode): Promise<void> => {
-    setBusy(code);
-    try {
-      const { ok, message } = await bridge.request("mixer.restart", {});
-      if (!ok) toaster.show({ kind: "problem", title: "The mixer didn't start", ...(message ? { text: message } : {}) });
-    } catch (err) {
-      toaster.show({ kind: "problem", title: "The mixer didn't start", text: errorWords(err) });
     } finally {
       setBusy(null);
     }
@@ -147,18 +139,8 @@ export function WarningsStrip({
     switch (w.action) {
       case "quiet":
       case "waiting":
-        return <OwnWarningActions look={w} presses={presses} onCheck={onDetails} />;
       case "mixer":
-        return (
-          <Button
-            label="Start it again"
-            size="sm"
-            variant="primary"
-            aria-label="Start the mixer again"
-            busy={busy === w.code}
-            onClick={() => void startMixer(w.code)}
-          />
-        );
+        return <OwnWarningActions look={w} presses={presses} onCheck={onDetails} />;
       case "unmute":
         return (
           <Button

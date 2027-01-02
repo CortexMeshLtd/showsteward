@@ -184,7 +184,7 @@ function openCard(ctl: Ctl, now: ModGiveawayNow, wide: boolean): Child {
     h("div", "row", h("div", "gbig grow", h("b", null, num(now.count)), h("span", null, counted)), left),
     bar,
     h("div", "small muted", what),
-    now.pretend ? h("div", "small dim", "A rehearsal: pretend viewers, nothing is said in chat.") : null,
+    now.pretend ? h("div", "small dim", "Pretend entrants: nothing is said in chat, no Coins move and Twitch isn't asked.") : null,
   ];
 }
 

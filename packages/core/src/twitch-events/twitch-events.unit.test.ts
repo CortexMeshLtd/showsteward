@@ -1,8 +1,7 @@
 /**
  * Twitch events end to end with fakes: raw EventSub notifications -> mapper -> gift matcher -> the
- * real event bus (checked against the catalogue). The acceptance line is "every V1 alert case
- * produces the same result": V1_CASES lists each alert V1's twitch.js raised (title, name, detail
- * as V1 showed them) next to the ShowSteward alert events expected for the same notifications.
+ * real event bus (checked against the catalogue). V1_CASES lists the alerts V1's twitch.js raised that no scenario
+ * in tests/features/show has, next to the ShowSteward alert events expected for the same notifications.
  */
 import { eventCatalogue, type StreamEvent } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
@@ -94,8 +93,6 @@ interface V1Case {
 }
 
 const V1_CASES: V1Case[] = [
-  { name: "follow", steps: [raw.follow(ann)], v1: ["FOLLOWED · Ann"], v2: ["follow Ann"] },
-  { name: "new sub, tier 1", steps: [raw.subscribe(ann, 1)], v1: ["SUBSCRIBED · Ann · Tier 1"], v2: ["sub Ann Tier 1"] },
   { name: "new sub, tier 3", steps: [raw.subscribe(ann, 3)], v1: ["SUBSCRIBED · Ann · Tier 3"], v2: ["sub Ann Tier 3"] },
   {
     name: "resub with a message",
@@ -115,29 +112,7 @@ const V1_CASES: V1Case[] = [
     v1: ["RESUBBED · Ann · 3 months · Tier 1"],
     v2: ['resub Ann 3 months, streak null, Tier 1, ""'],
   },
-  { name: "cheer", steps: [raw.cheer(ann, 100, [["Cheer", 100], " hi"])], v1: ["CHEERED · Ann · 100 bits"], v2: ['cheer Ann 100 bits "hi"'] },
-  { name: "anonymous cheer", steps: [raw.cheer(null, 500, [["Cheer", 500]])], v1: ["CHEERED · Someone · 500 bits"], v2: ['cheer Anonymous 500 bits ""'] },
-  { name: "incoming raid", steps: [raw.raid(bob, 25)], v1: ["RAID · Bob · 25 viewers"], v2: ["raid Bob 25 viewers"] },
   { name: "outgoing raid is not an alert", steps: [raw.raid(person("Streamer", "100"), 12, bob)], v1: [], v2: [] },
-  {
-    name: "gift of 3, gift first",
-    steps: [raw.gift(gifter, 3, 1, 10), raw.subscribe(r1, 1, true), raw.subscribe(r2, 1, true), raw.subscribe(r3, 1, true)],
-    v1: ["GIFTED · Gifter · 3 Tier 1 subs"],
-    v2: ["gifts Gifter x3, Tier 1, total 10"],
-  },
-  {
-    name: "gift of 3, recipients first",
-    steps: [raw.subscribe(r1, 2, true), raw.subscribe(r2, 2, true), raw.subscribe(r3, 2, true), 300, raw.gift(gifter, 3, 2, 3)],
-    v1: [
-      "GIFTED · Lucky1 · Tier 2 sub received",
-      "GIFTED · Lucky2 · Tier 2 sub received",
-      "GIFTED · Lucky3 · Tier 2 sub received",
-      "GIFTED · Gifter · 3 Tier 2 subs",
-    ],
-    v2: ["gifts Gifter x3, Tier 2, total 3"],
-    differs:
-      "V1's 15-second suppression only started at the gift message, so recipients that came first raised their own alerts. V2 raises the one alert V1 meant to.",
-  },
   {
     name: "gift of 3, mixed order",
     steps: [raw.subscribe(r1, 1, true), raw.gift(gifter, 3, 1, 3), raw.subscribe(r2, 1, true), raw.subscribe(r3, 1, true)],
@@ -153,25 +128,6 @@ const V1_CASES: V1Case[] = [
     differs: "V1 hid recipients for 15 s after the gift; V2 keeps a gift open for 15 s after its latest recipient.",
   },
   {
-    name: "anonymous gift of 5",
-    steps: [raw.gift(null, 5), ...[1, 2, 3, 4, 5].map((i) => raw.subscribe(person(`R${i}`), 1, true))],
-    v1: ["GIFTED · Someone · 5 Tier 1 subs"],
-    v2: ["gifts Anonymous x5, Tier 1, total null"],
-  },
-  {
-    name: "single gift, gift first",
-    steps: [raw.gift(gifter, 1, 1, 7), raw.subscribe(r1, 1, true)],
-    v1: ["GIFTED · Gifter · 1 Tier 1 subs"],
-    v2: ["gift Gifter to Lucky1, Tier 1"],
-  },
-  {
-    name: "single gift, recipient first",
-    steps: [raw.subscribe(r1, 1, true), 200, raw.gift(gifter, 1, 1, 7)],
-    v1: ["GIFTED · Lucky1 · Tier 1 sub received", "GIFTED · Gifter · 1 Tier 1 subs"],
-    v2: ["gift Gifter to Lucky1, Tier 1"],
-    differs: "One alert in either order (V1 raised two when the recipient came first).",
-  },
-  {
     name: "anonymous single gift",
     steps: [raw.gift(null, 1, 3), raw.subscribe(r1, 3, true)],
     v1: ["GIFTED · Someone · 1 Tier 3 subs"],
@@ -182,12 +138,6 @@ const V1_CASES: V1Case[] = [
     steps: [raw.subscribe(r1, 1, true)],
     v1: ["GIFTED · Lucky1 · Tier 1 sub received"],
     v2: ["gift Anonymous to Lucky1, Tier 1"],
-  },
-  {
-    name: "single gift whose recipient never arrives",
-    steps: [raw.gift(gifter, 1, 1, 7)],
-    v1: ["GIFTED · Gifter · 1 Tier 1 subs"],
-    v2: ["gifts Gifter x1, Tier 1, total 7"],
   },
   {
     name: "single gift whose recipient arrives after the short wait",
@@ -215,6 +165,15 @@ describe("every V1 alert case produces the same result", () => {
     if (!c.differs) expect(c.v2).toHaveLength(c.v1.length);
   });
 
+  it("plays a lone gift whose recipient is slow no later than the short wait, as V1 played it at once", async () => {
+    const { time, events, send } = setup();
+    send(raw.gift(gifter, 1, 1, 7));
+    await time.advance(SINGLE_GIFT_WAIT_MS - 1);
+    expect(alerts(events)).toEqual([]);
+    await time.advance(1);
+    expect(alerts(events)).toEqual(["gifts Gifter x1, Tier 1, total 7"]);
+  });
+
   it("still publishes every gifted recipient as a twitch.sub with isGift, which alert rules skip", async () => {
     const { time, events, send } = setup();
     send(raw.subscribe(r1, 1, true));
@@ -227,25 +186,6 @@ describe("every V1 alert case produces the same result", () => {
       { user: { id: r2.id, login: "lucky2", displayName: "Lucky2" }, tier: 1, isGift: true },
     ]);
     expect(events.every((e) => e.source === "twitch")).toBe(true);
-  });
-
-  it("holds a single gift only until its recipient arrives", async () => {
-    const { time, events, send, twitchEvents } = setup();
-    send(raw.gift(gifter, 1));
-    expect(twitchEvents.stats().pendingGifts).toBe(1);
-    await time.advance(400);
-    send(raw.subscribe(r1, 1, true));
-    expect(alerts(events)).toEqual(["gift Gifter to Lucky1, Tier 1"]);
-    expect(twitchEvents.stats().pendingGifts).toBe(0);
-  });
-
-  it("plays a lone gift whose recipient is slow no later than the short wait, as V1 played it at once", async () => {
-    const { time, events, send } = setup();
-    send(raw.gift(gifter, 1, 1, 7));
-    await time.advance(SINGLE_GIFT_WAIT_MS - 1);
-    expect(alerts(events)).toEqual([]);
-    await time.advance(1);
-    expect(alerts(events)).toEqual(["gifts Gifter x1, Tier 1, total 7"]);
   });
 
   it("leaves a fully claimed gift's window to another gifter's single gift, whose recipient came first", async () => {
@@ -286,6 +226,33 @@ describe("every V1 alert case produces the same result", () => {
     expect(alerts(events)).toEqual(["gift Gifter to Lucky1, Tier 1", "gift Ann to Bob, Tier 1"]);
     await time.advance(4 * GIFT_MATCH_WINDOW_MS);
     expect(alerts(events)).toHaveLength(2);
+  });
+
+  // Twitch calls it a community gift of one, and its notice says so (seen in its chat: "We added 1 Gift Subs to ...'s gift!").
+  it.each<[string, (send: (one: Raw) => void) => void]>([
+    ["gift, notice, recipient", (send) => [raw.gift(gifter, 1, 1, 7), raw.giftNotice(gifter, r1, true), raw.subscribe(r1, 1, true)].forEach(send)],
+    ["notice, recipient, gift", (send) => [raw.giftNotice(gifter, r1, true), raw.subscribe(r1, 1, true), raw.gift(gifter, 1, 1, 7)].forEach(send)],
+    ["recipient, notice, gift", (send) => [raw.subscribe(r1, 1, true), raw.giftNotice(gifter, r1, true), raw.gift(gifter, 1, 1, 7)].forEach(send)],
+  ])("names at once who got the one sub given to whoever is lucky: %s", async (_order, sends) => {
+    const { time, events, send } = setup();
+    sends(send);
+    expect(alerts(events)).toEqual(["gift Gifter to Lucky1, Tier 1"]);
+    await time.advance(4 * GIFT_MATCH_WINDOW_MS);
+    expect(alerts(events)).toHaveLength(1);
+  });
+
+  it("keeps the one sub somebody gives to whoever is lucky out of another's gift of several", async () => {
+    const { time, events, send } = setup();
+    send(raw.gift(gifter, 2, 1, 2));
+    send(raw.gift(ann, 1, 1, 5));
+    send(raw.giftNotice(ann, bob, true));
+    send(raw.subscribe(bob, 1, true));
+    send(raw.giftNotice(gifter, r1, true));
+    send(raw.subscribe(r1, 1, true));
+    send(raw.giftNotice(gifter, r2, true));
+    send(raw.subscribe(r2, 1, true));
+    await time.advance(4 * GIFT_MATCH_WINDOW_MS);
+    expect(alerts(events)).toEqual(["gifts Gifter x2, Tier 1, total 2", "gift Ann to Bob, Tier 1"]);
   });
 
   it("without the chat notice, never names one of a larger gift's recipients as someone else's", async () => {
@@ -338,19 +305,6 @@ describe("hype trains", () => {
     expect(hype(events)).toEqual(expected);
     const up = events.find((e) => e.type === "twitch.hype_train.level_up");
     if (up) expect(up.payload).toMatchObject({ previousLevel: expect.any(Number) as unknown, trainType: "regular", shared: false });
-  });
-
-  // O-20: the end alert says "New Hype Train record" when the train beat the best level Twitch gave on its begin.
-  it("marks an end that beat the channel's best level as a record, and never a first train", () => {
-    const { events, send } = setup();
-    send(raw.hypeTrain("begin", 1, { id: "a", all_time_high_level: 3 }));
-    send(raw.hypeTrain("end", 4, { id: "a" }));
-    send(raw.hypeTrain("begin", 1, { id: "b", all_time_high_level: 4 }));
-    send(raw.hypeTrain("end", 4, { id: "b" }));
-    send(raw.hypeTrain("begin", 1, { id: "c", all_time_high_level: 0 }));
-    send(raw.hypeTrain("end", 2, { id: "c" }));
-    const ends = events.filter((e) => e.type === "twitch.hype_train.end").map((e) => (e.payload as { record?: boolean }).record ?? false);
-    expect(ends).toEqual([true, false, false]);
   });
 });
 

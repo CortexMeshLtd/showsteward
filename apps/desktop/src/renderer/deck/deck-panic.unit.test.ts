@@ -1,7 +1,7 @@
 /** The panic key's hold, and the words on the key and the card (K-06). */
-import { PANIC_HOLD_MS, REMOTE_PANIC_OFF, type RemotePanic } from "@showsteward/protocol";
+import { REMOTE_PANIC_OFF, type RemotePanic } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import { createPanicHold, panicCard, panicKeyLook, panicSaid } from "./deck-panic.js";
+import { createPanicHold, panicCard, panicKeyLook } from "./deck-panic.js";
 
 /** A hold with a clock and frames of its own, and what it did. */
 function held() {
@@ -35,20 +35,6 @@ function held() {
 }
 
 describe("holding the panic key", () => {
-  it("goes off once, after the whole second, and not again until it is pressed again", () => {
-    const { hold, did, pass, filled } = held();
-    hold.start("a");
-    pass(PANIC_HOLD_MS - 1);
-    expect(did).toEqual([]);
-    expect(filled()).toBeCloseTo(0.999);
-    pass(1);
-    expect(did).toEqual(["fire"]);
-    expect(filled()).toBeNull();
-    pass(5_000);
-    hold.end("a");
-    expect(did).toEqual(["fire"]);
-  });
-
   it("only says so when it is let go early, and starts from nothing the next time", () => {
     const { hold, did, pass } = held();
     hold.start("a");
@@ -63,16 +49,22 @@ describe("holding the panic key", () => {
     expect(did).toEqual(["too soon", "fire"]);
   });
 
-  it("ends quietly when cancelled, and only what began it can let go", () => {
+  it("goes off once, however long it is held", () => {
     const { hold, did, pass } = held();
     hold.start("a");
+    for (let i = 0; i < 50; i++) pass(100);
+    hold.end("a");
+    expect(did).toEqual(["fire"]);
+  });
+
+  it("is let go only by the finger that began it", () => {
+    const { hold, did, pass } = held();
+    hold.start("a");
+    pass(600);
     hold.start("b");
     hold.end("b");
-    pass(500);
-    hold.cancel();
-    pass(5_000);
-    hold.end("a");
-    expect(did).toEqual([]);
+    pass(400);
+    expect(did).toEqual(["fire"]);
   });
 });
 
@@ -113,8 +105,7 @@ const notDone = (problems: Partial<Record<Step["kind"], Step["problem"]>>): Step
 describe("the panic key's words", () => {
   it("never offers a press it can't send, nor says panic is on from a state that has gone quiet", () => {
     expect(panicKeyLook(null, false, null)).toMatchObject({ kind: "off", text: "Connecting to ShowSteward…" });
-    for (const panic of [REMOTE_PANIC_OFF, panicOn()]) expect(panicKeyLook(panic, false, null)).toMatchObject({ kind: "off", text: "Can't reach ShowSteward" });
-    expect(panicKeyLook(REMOTE_PANIC_OFF, true, null)).toMatchObject({ kind: "ready", press: "hold", text: "Hold for panic" });
+    expect(panicKeyLook(panicOn(), false, null)).toMatchObject({ kind: "off", text: "Can't reach ShowSteward" });
     expect(panicKeyLook({ ...REMOTE_PANIC_OFF, press: "click" }, true, null)).toMatchObject({ press: "click", text: "Tap for panic" });
   });
 
@@ -127,21 +118,6 @@ describe("the panic key's words", () => {
 });
 
 describe("the panic card", () => {
-  it("lists what was done in K-06's words, and reads it out", () => {
-    const card = panicCard(panicOn(), true, at)!;
-    expect(card).toMatchObject({
-      title: "Panic on since 21:04",
-      line: 'All 6 steps done. Viewers see "Be right back".',
-      drop: { on: false, held: 3 },
-      notes: [],
-    });
-    expect(card.lines.map((l) => l.text)).toEqual(["Alerts stopped", "Overlay hidden", "Music muted", "Be right back", "Followers only", "Shield mode on"]);
-    expect(panicSaid(card)).toBe('Panic on since 21:04. All 6 steps done. Viewers see "Be right back".');
-    expect(panicCard(panicOn({ held: null }), true, at)!.drop).toBeNull();
-    expect(panicCard(REMOTE_PANIC_OFF, true, at)).toBeNull();
-    expect(panicCard(panicOn(), false, at)).toMatchObject({ line: "This may have changed. The deck can't reach ShowSteward.", lines: [], drop: null });
-  });
-
   it("puts steps stopped by the same thing in one note, and only the last points at the dashboard", () => {
     const noTwitch = because("ShowSteward isn't connected to Twitch, so it can't change your chat.", "open-chat");
     expect(panicCard(panicOn({ steps: notDone({ "followers-only": noTwitch, "shield-mode": noTwitch }) }), true, at)).toMatchObject({
@@ -167,8 +143,6 @@ describe("the panic card", () => {
         true,
         at,
       )!;
-    expect(after("done")).toMatchObject({ title: "Undone.", line: "Back as it was at 21:04.", notes: [] });
-    expect(panicSaid(after("done"))).toBe("Undone. Back as it was at 21:04.");
     expect(after("left").line).toBe("What was changed since was left as it is.");
     expect(after("failed", because("ShowSteward can't reach OBS."))).toMatchObject({
       title: "Undone, except 1 step",

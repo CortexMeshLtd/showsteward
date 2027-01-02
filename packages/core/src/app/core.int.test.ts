@@ -8,7 +8,7 @@ import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { appContract, PROTOCOL_VERSION, type AppContract, type MusicRouting } from "@showsteward/protocol";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import type * as BackupsModule from "../backups/index.js";
 import { createIpcClient, ipcKeyFile, type IpcClient } from "../ipc/index.js";
@@ -81,8 +81,28 @@ vi.mock("../backups/index.js", async (importOriginal) => {
   };
 });
 
-const mainScript = fileURLToPath(new URL("./main.ts", import.meta.url));
 const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
+/**
+ * Compiled, as the app runs it. From source each of its hundreds of files is translated as it is loaded, and two of those beside the
+ * other tests took all of a test's time (2026-12-30).
+ */
+const mainScript = fileURLToPath(new URL("../../dist/app/main.js", import.meta.url));
+/** Getting ready, no part of what is timed. */
+const READING_MS = 120_000;
+beforeAll(async () => {
+  const compiled = spawn(process.execPath, [join(repoRoot, "node_modules/@typescript/native/bin/tsc"), "-b", "packages/core"], {
+    cwd: repoRoot,
+    stdio: "inherit",
+  });
+  expect(await once(compiled, "exit")).toEqual([0, null]);
+  // And read once before anything is timed: the first time after a change, Windows takes its time over more than a thousand new files.
+  const core = new URL("../../dist/app/core.js", import.meta.url).href;
+  const read = spawn(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(core)}); process.exit(0);`], {
+    cwd: repoRoot,
+    stdio: "inherit",
+  });
+  expect(await once(read, "exit")).toEqual([0, null]);
+}, READING_MS);
 
 interface CoreProcess {
   child: ChildProcessByStdio<Writable, Readable, null>;
@@ -95,7 +115,7 @@ interface CoreProcess {
 const runMark = process.env.SHOWSTEWARD_TEST_RUN ? [`--showsteward-test-run=${process.env.SHOWSTEWARD_TEST_RUN}`] : [];
 
 function startCore(dataRoot: string): CoreProcess {
-  const child = spawn(process.execPath, ["--conditions=@showsteward/source", "--import", "tsx", mainScript, "--stop-when-stdin-closes", ...runMark], {
+  const child = spawn(process.execPath, [mainScript, "--stop-when-stdin-closes", ...runMark], {
     cwd: repoRoot,
     env: {
       ...process.env,
@@ -179,119 +199,6 @@ describe("Core process", () => {
       overall: expect.stringMatching(/^(ok|degraded|failed)$/) as unknown,
       checks: expect.arrayContaining([expect.objectContaining({ name: "settings" })]) as unknown,
     });
-
-    // Twitch sign-in is wired through: with no client ID it says so, and nothing reaches Twitch.
-    const twitch = await new Promise((resolve) => window1.subscribe("twitch.auth", resolve));
-    expect(twitch).toMatchObject({ available: false, broadcaster: { status: "signed-out" }, bot: { status: "signed-out" } });
-    await expect(window1.request("twitch.signIn", { slot: "broadcaster" })).rejects.toMatchObject({ code: "unavailable" });
-    // So the live event connection stays off, and says so on its topic and its method.
-    const live = await new Promise((resolve) => window1.subscribe("twitch.connection", resolve));
-    expect(live).toMatchObject({ state: "off", active: [], skipped: [], lastEventAt: null });
-    await expect(window1.request("twitch.getConnection", {})).resolves.toMatchObject({ state: "off" });
-
-    // OBS is off in this copy (SHOWSTEWARD_OBS=off): the topic and every method say so plainly.
-    const obs = await new Promise((resolve) => window1.subscribe("obs.state", resolve));
-    expect(obs).toMatchObject({ available: false, status: "off", unavailableReason: expect.stringContaining("switched off") as unknown });
-    await expect(window1.request("obs.setSourceVisible", { sceneName: "Live", sourceName: "Webcam", visible: true })).rejects.toMatchObject({
-      code: "unavailable",
-    });
-
-    // Decision record 38 over IPC: the built-in commands (on, with their defaults), Twitch's goals
-    // (not readable yet) and stream info (which needs a channel signed in) answer in plain words.
-    const builtins = await new Promise<{ commands: { id: string; enabled: boolean }[] }>((resolve) => window1.subscribe("builtinCommands.state", resolve));
-    expect(builtins.commands.map((c) => [c.id, c.enabled])).toEqual([
-      ["title", true],
-      ["game", true],
-      ["clip", true],
-      ["marker", true],
-      ["song", true],
-      ["permit", true],
-      ["schedule", true],
-      // Decision record 63: the viewers' own lookups are off in a new copy.
-      ["watchtime", false],
-      ["firstseen", false],
-      ["messages", false],
-    ]);
-    await expect(window1.request("builtinCommands.save", { id: "clip", waitSeconds: 120 })).resolves.toMatchObject({ id: "clip", waitSeconds: 120 });
-    await expect(window1.request("twitchGoals.get", {})).resolves.toEqual({ permitted: false, known: false, goals: [] });
-    await expect(window1.request("streamInfo.get", {})).rejects.toMatchObject({
-      code: "unavailable",
-      message: expect.stringContaining("Connect Twitch first") as unknown,
-    });
-    // D-01 and D-14: the top bar's figures are wired through; without a channel nothing is known, asked or snoozed.
-    const stats = await new Promise((resolve) => window1.subscribe("streamStats.state", resolve));
-    expect(stats).toEqual({ signedIn: false, viewers: null, followers: null, subs: null, subsWhy: null, category: null, ads: null, adsWhy: null });
-    await expect(window1.request("streamStats.get", {})).resolves.toEqual(stats);
-    await expect(window1.request("ads.snooze", {})).rejects.toMatchObject({
-      code: "unavailable",
-      message: expect.stringContaining("Connect Twitch first") as unknown,
-    });
-
-    // A change to your own animations reaches every open window, so none shows an old list.
-    const animations = new Promise((resolve) => window1.subscribe("animations.changed", resolve));
-    await window1.request("animations.save", {
-      document: {
-        format: "showsteward-animation",
-        version: 1,
-        id: "pop",
-        name: "Pop",
-        stage: { width: 1920, height: 1080 },
-        durationMs: 4000,
-        layers: [{ type: "text", id: "name", name: "Name", width: 400, height: 80, text: "{user}" }],
-      },
-    });
-    expect(await animations).toEqual({});
-
-    // Held messages, pins and the chat highlight (D-29, D-30, O-11) are wired through, and say plainly what they cannot do.
-    expect(await window1.request("chat.getPinned", {})).toEqual({ pinned: null });
-    // A new install's layout starts with just Alerts (decision 61), so it has no spot for the highlight yet.
-    expect(await window1.request("chatHighlight.get", {})).toEqual({ current: null, hasSpot: false });
-    await expect(window1.request("chat.pin", { messageId: "m-1" })).resolves.toMatchObject({
-      ok: false,
-      reason: expect.stringContaining("Connect Twitch first") as unknown,
-    });
-    await expect(window1.request("automod.answer", { messageId: "m-1", action: "allow" })).resolves.toMatchObject({ ok: false });
-    await expect(window1.request("chatHighlight.show", { messageId: "m-1" })).resolves.toEqual({
-      ok: false,
-      reason: "That message is no longer in the chat panel.",
-    });
-    expect(await window1.request("chatHighlight.hide", {})).toEqual({ hidden: false });
-    // Shield mode and shared chat (D-34, D-35) are wired through; without Twitch nothing is known and nothing is sent.
-    expect(await window1.request("shield.get", {})).toMatchObject({ active: null, changing: null, failure: null });
-    await expect(window1.request("shield.set", { on: true })).resolves.toMatchObject({
-      ok: false,
-      reason: expect.stringContaining("Connect Twitch first") as unknown,
-    });
-    expect(await window1.request("chat.getShared", {})).toEqual({ active: false, channels: [], showOthers: true });
-    expect(await window1.request("chat.setShowOthers", { show: false })).toMatchObject({ showOthers: false });
-    expect(await window1.request("chat.getShared", {})).toMatchObject({ showOthers: false });
-    expect(await window1.request("chat.getSharedPicture", { id: "77" })).toEqual({ picture: null });
-    // S-O12 and S-O15: the event list and the tops are served to windows; "Start again now" can be undone.
-    expect(await window1.request("streamWidgets.state", {})).toEqual({
-      events: [],
-      tops: expect.objectContaining({ startedAt: null, canUndo: false }) as unknown,
-    });
-    expect((await window1.request("streamWidgets.resetTops", {})).tops.canUndo).toBe(true);
-    expect((await window1.request("streamWidgets.undoResetTops", {})).tops).toMatchObject({ startedAt: null, canUndo: false });
-    // D-32, D-33, S-O17 and S-O18 (decision record 40): polls and predictions, and the widgets' tests.
-    expect(await window1.request("polls.get", {})).toMatchObject({ poll: null, prediction: null, ready: { signedIn: false, permission: false } });
-    await expect(window1.request("polls.start", { question: "Next build?", choices: ["A", "B"], seconds: 60, pointsPerVote: null })).resolves.toMatchObject({
-      ok: false,
-      problem: "not-signed-in",
-    });
-    await expect(window1.request("polls.testOnStream", { widget: "hype-train" })).resolves.toMatchObject({ ok: true });
-    // W-09's play, with no overlay page open: nothing played, and nothing waits in the queue to come up later.
-    const [alert] = (await window1.request("alerts.list", {})).alerts.filter((a) => a.enabled);
-    expect(await window1.request("alerts.test", { id: alert!.id, onlyIfOpen: true })).toMatchObject({ played: [], noPage: true });
-    expect((await window1.request("queues.getState", {})).lanes.flatMap((l) => [...l.running, ...l.queued, ...l.recent])).toEqual([]);
-    // D-19, D-21 and D-22: a test alert never reaches the bus, but Activity lists it, marked Test; Run now refuses a rule that isn't there.
-    expect((await window1.request("alerts.test", { kind: "follow" })).played).not.toEqual([]);
-    expect((await window1.request("activity.get", {})).entries.find((e) => e.test)).toMatchObject({
-      group: "alerts",
-      icon: "heart",
-      words: [{ bold: true }, { text: " followed" }],
-    });
-    await expect(window1.request("rules.runNow", { id: "rule-gone" })).rejects.toMatchObject({ code: "bad_request" });
 
     // The window process goes away and comes back: the Core kept its state.
     window1.close();
@@ -514,28 +421,6 @@ describe("Core process", () => {
     const log = await readFile(join(dir, "logs", (await readdir(join(dir, "logs")))[0]!), "utf8");
     expect(log).toContain("rule engine stopped");
     expect(log).toContain("Core stopped");
-  });
-
-  it("stops the rules before the parts they use", async () => {
-    const time = pretendTime();
-    const core = createCore({
-      dataRoot: dir,
-      app: { version: "1.5.0-test" },
-      clock: time.clock,
-      secrets: createMemorySecretStore(),
-      twitchClientId: null,
-      http: createFakeTwitch(time.clock),
-      connectWebSocket: () => {
-        throw new Error("no live event connection in this test");
-      },
-      overlayPort: 0,
-    });
-    cleanup.push(() => core.stop());
-    await time.during(core.start());
-    await time.during(core.stop());
-    const log = await readFile(join(dir, "logs", (await readdir(join(dir, "logs")))[0]!), "utf8");
-    expect(log.indexOf("rule engine stopped")).toBeGreaterThan(-1);
-    expect(log.indexOf("the wheels are closing")).toBeGreaterThan(log.indexOf("rule engine stopped"));
   });
 
   it("plays music through its page: holding to lower, muting and panic reach it, the window process is asked for the Listen player, and says why a tone can't be heard", async () => {

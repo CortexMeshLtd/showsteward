@@ -128,52 +128,23 @@ describe("the end credits' look", () => {
 });
 
 describe("the other looks", () => {
-  it("light the one who moved up for as long as the built-in leaderboard does", () => {
-    const p = page("leaderboard");
-    p.place({ board: p.made() });
-    p.place(p.made());
+  it.each(["event-list", "end-credits"] as const)("%s goes back to the built-in one when it fails, and comes back with what there is by then", (type) => {
+    const p = page(type);
+    p.place({ ...p.made() });
     p.frames[0]!.ready();
-    const lit = () => p.last().lists.viewer!.map((v) => v.classes.includes("up"));
-    p.timers.advance(5_000);
-    p.place(p.made("more"));
-    expect(lit()).toEqual([true, false, false, false, false]);
-    p.timers.advance(10_000);
-    expect(lit()).toEqual([false, false, false, false, false]);
-  });
-
-  it("say that now playing is going, and are out of the way once it has gone", () => {
-    const p = page("now-playing");
-    const { playing } = p.made() as { playing: Record<string, unknown> };
-    p.place({ playing: { ...playing, until: NOW + 4_000 } });
-    p.frames[0]!.ready();
-    expect(p.last().classes).not.toContain("leaving");
-    p.timers.advance(4_000);
-    expect([p.last().classes.includes("leaving"), p.frames[0]!.on]).toEqual([true, true]);
-    p.timers.advance(2_000);
+    expect(p.frames[0]!.on).toBe(true);
+    p.frames[0]!.failed("error");
     expect(p.frames[0]!.on).toBe(false);
+    p.timers.advance(2_000);
+    p.place({ ...p.made("more") });
+    p.timers.advance(4_000);
+    expect(p.frames).toHaveLength(2);
+    p.frames[1]!.ready();
+    const { texts, lists } = p.last();
+    expect([p.frames[1]!.on, JSON.stringify([texts, lists]) === JSON.stringify([p.frames[0]!.sent[0]!.texts, p.frames[0]!.sent[0]!.lists])]).toEqual([
+      true,
+      type === "end-credits",
+    ]);
+    if (type === "end-credits") expect(p.last().start?.vars["--passed"]).toBeGreaterThan(5);
   });
-
-  it.each(["event-list", "leaderboard", "stream-tops", "now-playing", "next-stream", "countdown", "text-label", "end-credits"] as const)(
-    "%s goes back to the built-in one when it fails, and comes back with what there is by then",
-    (type) => {
-      const p = page(type);
-      const text = type === "text-label" ? { text: "Before" } : {};
-      p.place({ ...p.made(), ...text });
-      p.frames[0]!.ready();
-      expect(p.frames[0]!.on).toBe(true);
-      p.frames[0]!.failed("error");
-      expect(p.frames[0]!.on).toBe(false);
-      p.timers.advance(2_000);
-      p.place(type === "text-label" ? { text: "After" } : { ...p.made("more") });
-      p.timers.advance(4_000);
-      expect(p.frames).toHaveLength(2);
-      p.frames[1]!.ready();
-      const { texts, lists } = p.last();
-      expect([p.frames[1]!.on, JSON.stringify([texts, lists]) === JSON.stringify([p.frames[0]!.sent[0]!.texts, p.frames[0]!.sent[0]!.lists])]).toEqual([
-        true,
-        type === "end-credits",
-      ]);
-      if (type === "end-credits") expect(p.last().start?.vars["--passed"]).toBeGreaterThan(5);
-    },
-  );
 });

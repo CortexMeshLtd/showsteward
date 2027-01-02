@@ -45,6 +45,7 @@ import type { Clock, Logger } from "../ports/index.js";
 import type { Pressed, Shows } from "../shows/index.js";
 import type { GiveawayActor, Giveaways } from "../giveaways/index.js";
 import type { Mixer } from "../mixer/index.js";
+import { NOTHING_PLAYED, playsNow } from "../music/index.js";
 import { createHolds, type Holds } from "./holds.js";
 
 type MixerAction = NonNullable<ReturnType<typeof mixerActionParts>>;
@@ -58,8 +59,11 @@ export type CallCore = <M extends MethodName<AppContract>>(method: M, params: Me
  * action list's (sliders, "Stream volume up") are 0 to 100, so the runner converts both ways.
  */
 export interface RunnerMusic {
-  state(): { nowPlaying: { status: string }; settings: { streamVolume: number }; playlists: { id: string; name: string }[] };
-  toggle(): Promise<void>;
+  state(): { nowPlaying: { status: string }; playingFrom: "queue" | "web"; settings: { streamVolume: number }; playlists: { id: string; name: string }[] };
+  /** It plays, or will once its song has loaded. */
+  isPlaying(): boolean;
+  play(): Promise<void>;
+  pause(): void;
   next(): Promise<void>;
   previous(): Promise<void>;
   /** Excludes the track playing and goes on to the next (S-M18). Returns which it was, or why not in plain words. */
@@ -345,6 +349,12 @@ export function createRemoteRunner(deps: RemoteRunnerDeps): RemoteRunner {
     /** What a toggle should be: what was asked for, or the other way round from now. */
     const wanted = (now_: boolean): boolean => call.on ?? !now_;
     const already = (is: boolean): boolean => call.on === is;
+    /** `done`, when the music plays that was asked for. */
+    const played = (done: string): string => {
+      const { nowPlaying, playingFrom } = deps.music.state();
+      if (!playsNow(nowPlaying.status, playingFrom)) throw new Refused(`${NOTHING_PLAYED}.`);
+      return done;
+    };
     switch (call.action) {
       // ---- The panic button: the state feed says how each step went.
       case "panic.press": {
@@ -418,17 +428,23 @@ export function createRemoteRunner(deps: RemoteRunnerDeps): RemoteRunner {
       }
       // ---- Music
       case "music.play-pause": {
-        const playing = deps.music.state().nowPlaying.status === "playing";
-        if (already(playing)) return playing ? "Music is already playing" : "Music is already paused";
-        await deps.music.toggle();
-        return playing ? "Music paused" : "Music playing";
+        const playing = deps.music.isPlaying();
+        if (already(playing)) {
+          if (!playing) return "Music is already paused";
+          // One that is still loading isn't heard yet.
+          return deps.music.state().nowPlaying.status === "playing" ? "Music is already playing" : "Music playing";
+        }
+        // Not its toggle: a deck shows "Play" until the song is heard, and what it asks for twice isn't its opposite.
+        if (playing) deps.music.pause();
+        else await deps.music.play();
+        return playing ? "Music paused" : played("Music playing");
       }
       case "music.next":
         await deps.music.next();
-        return "Next track";
+        return played("Next track");
       case "music.previous":
         await deps.music.previous();
-        return "Previous track";
+        return played("Previous track");
       case "music.exclude": {
         const done = deps.music.excludeCurrent();
         if ("why" in done) throw new Refused(done.why);

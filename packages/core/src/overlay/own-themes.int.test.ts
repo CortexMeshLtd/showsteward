@@ -18,7 +18,7 @@ import { zipToBuffer } from "../zip/index.js";
 import { createOwnThemes, ownThemesArea, OwnThemeError } from "./own-themes.js";
 import type { MakeSmallerPicture } from "./smaller-picture.js";
 import { readThemeFile, THEME_FILE_REFUSALS } from "./theme-file.js";
-import { chunk, font, jpeg, PAGE_TEMPLATE, png, u32be } from "./theme-fixtures.test.js";
+import { chunk, font, PAGE_TEMPLATE, png, u32be } from "./theme-fixtures.test.js";
 import { readThemePage } from "./theme-page.js";
 import { createOverlayTheme, overlayThemeArea, withTheme } from "./theme.js";
 
@@ -152,49 +152,6 @@ describe("themes of your own", () => {
     await expect(pc.own.save({ ...saved, picture: { ...saved.picture!, asset: saved.font!.asset } })).rejects.toBeInstanceOf(OwnThemeError);
   });
 
-  it("exports one file and adds it on another computer, keeping both or replacing when the name is taken", async () => {
-    const one = await computer("one");
-    const made = await one.own.create("Midnight Arcade", { kind: "scratch" });
-    const { theme } = await one.own.save({ ...(await withFiles(one, made)), knobs: { line: 9 } });
-    const file = path.join(one.root, "midnight-arcade.showsteward-theme");
-    const exported = await one.own.export(theme.id, file);
-    expect(exported).toMatchObject({ saved: true, picture: "grass-paper.png", font: "BlockyCraft.ttf" });
-
-    const two = await computer("two");
-    const first = await two.own.inspect(file);
-    expect(first).toMatchObject({
-      ok: true,
-      clash: null,
-      keepBothName: "Midnight Arcade",
-      theme: { name: "Midnight Arcade", madeFrom: null, parts: theme.parts, knobs: { line: 9 } },
-    });
-    expect(first.ok && first.previewPicture?.startsWith("data:image/png;base64,")).toBe(true);
-    // S-O09: the font comes with the check, for the preview only; nothing is added to the media library.
-    expect(first.ok && first.previewFont).toBe(font().toString("base64"));
-    expect((await two.assets.list({ origin: "mine" })).assets).toHaveLength(0);
-    const added = await two.own.import(file, "keep-both");
-    expect(added.replaced).toBe(false);
-    expect(added.theme).toMatchObject({
-      name: "Midnight Arcade",
-      parts: theme.parts,
-      knobs: { line: 9 },
-      picture: { name: "grass-paper.png" },
-      font: { family: "BlockyCraft" },
-    });
-    // Its picture and font are the media library's own copies on this computer.
-    const picture = await two.assets.resolve(added.theme.picture!.asset);
-    expect(await readFile(picture!.file)).toEqual(png(64, 36));
-
-    // The name is taken now: keep both adds a number; replace keeps the id, so one in use changes at once.
-    const again = await two.own.inspect(file);
-    expect(again).toMatchObject({ ok: true, clash: "Midnight Arcade", keepBothName: "Midnight Arcade (2)" });
-    expect((await two.own.import(file, "keep-both")).theme.name).toBe("Midnight Arcade (2)");
-    await two.theme.use(added.theme.id);
-    const replaced = await two.own.import(file, "replace");
-    expect(replaced).toMatchObject({ replaced: true, theme: { id: added.theme.id, name: "Midnight Arcade" } });
-    expect(two.own.list()).toHaveLength(2);
-  });
-
   it("leaves a preview picture too big for one answer to the window out of the check, and still sends the font (S-O09)", async () => {
     const one = await computer("one");
     const made = await one.own.create("Big Picture", { kind: "scratch" });
@@ -281,48 +238,6 @@ describe("themes of your own", () => {
     expect(one.own.list()).toHaveLength(1);
   });
 
-  it("takes back what a failed import added, and never deletes a picture the streamer added themselves", async () => {
-    const one = await computer("one");
-    const theme = await withFiles(one, await one.own.create("Midnight Arcade", { kind: "scratch" }));
-    const file = path.join(one.root, "midnight-arcade.showsteward-theme");
-    await one.own.export(theme.id, file);
-
-    // The picture goes in, then the font is refused: the picture goes again.
-    const two = await computer("two");
-    const add = two.assets.import.bind(two.assets);
-    two.assets.import = (input) => (input.path.endsWith(".ttf") ? Promise.resolve({ added: false, reason: "The disk is full." }) : add(input));
-    await expect(two.own.import(file, "keep-both")).rejects.toThrow("Nothing was added");
-    expect((await two.assets.list({ origin: "mine" })).assets).toEqual([]);
-    two.assets.import = add;
-
-    // Theirs already: the theme shares it, and deleting the theme leaves it.
-    const logo = await two.addFile("my-logo.png", png(64, 36));
-    const { theme: shared } = await two.own.import(file, "keep-both");
-    expect(shared.picture!.asset).toBe(logo.id);
-    await two.own.remove(shared.id, null);
-    expect((await two.assets.list({ origin: "mine" })).assets.map((a) => a.name)).toEqual(["my-logo.png"]);
-  });
-
-  it("deletes the theme in use after switching the overlay to the one chosen, with its files", async () => {
-    const pc = await computer("one");
-    const made = await pc.own.create("Creeper Cosy", { kind: "built-in", id: "cosy" });
-    const theme = await withFiles(pc, made);
-    const spare = await pc.own.create("Midnight Arcade", { kind: "scratch" });
-    await pc.theme.use(theme.id);
-
-    await expect(pc.own.remove(theme.id, theme.id)).rejects.toThrow("Pick another theme");
-    const after = await pc.own.remove(theme.id, spare.id);
-    expect(after.theme).toBe(spare.id);
-    expect(pc.own.list().map((t) => t.id)).toEqual([spare.id]);
-    await expect(pc.assets.get(theme.picture!.asset)).rejects.toThrow();
-    // Not in use: deleted, nothing on stream changes.
-    const unused = await pc.own.create("Spare", { kind: "scratch" });
-    expect((await pc.own.remove(unused.id, null)).theme).toBe(spare.id);
-    // Export reports a folder that can't be written in plain words.
-    const result = await pc.own.export(spare.id, path.join(pc.root, "missing-folder", "x.showsteward-theme"));
-    expect(result).toMatchObject({ saved: false, title: "The drive isn't there any more" });
-  });
-
   it("leaves the looks a theme uses out of a page and a file, which are added as any other (decision 73)", async () => {
     const one = await computer("one");
     const { id } = await one.own.create("Photocopy Punk", { kind: "scratch" });
@@ -383,100 +298,5 @@ describe("themes of your own", () => {
     const zip = path.join(one.root, "midnight.showsteward-theme");
     await one.own.export(theme.id, zip, { kind: "file" });
     expect(await two.own.inspect(zip)).toMatchObject({ ok: true, clash: theme.name, file: { kind: "file" }, theme: { parts: theme.parts } });
-  });
-
-  it("changes a page by hand and checks it again, and says which line needs putting right (S-O46)", async () => {
-    const one = await computer("one");
-    const theme = await one.own.create("Midnight Arcade", { kind: "scratch" });
-    const file = path.join(one.root, "midnight-arcade.showsteward.html");
-    await one.own.export(theme.id, file, { kind: "page" });
-    const html = await readFile(file, "utf8");
-    const corners = /^corners: \d+/m;
-    await writeFile(file, html.replace(corners, "corners: 460"));
-    const line = html.slice(0, html.search(corners)).split("\n").length;
-    const seen = await one.own.inspect(file);
-    expect(seen).toMatchObject({
-      ok: false,
-      refusal: {
-        kind: "line",
-        line,
-        title: `Line ${line} needs putting right`,
-        text: 'Alerts corners must be a whole number from 0 to 80. It says "460". Nothing was added.',
-      },
-    });
-    await expect(one.own.import(file, "keep-both")).rejects.toThrow(`Line ${line} needs putting right`);
-    await writeFile(file, html.replace(corners, "corners: 46"));
-    expect(await one.own.inspect(file)).toMatchObject({ ok: true, clash: "Midnight Arcade", theme: { parts: { alerts: { corners: 46 } } } });
-  });
-
-  it("puts a smaller copy of a big picture in a page, says when a page can't hold the theme, and remembers the kind (S-O43)", async () => {
-    let made = 0;
-    const small = jpeg(40, 20);
-    const pc = await computer("one", (_picture, limit) => {
-      made++;
-      return Promise.resolve(limit > small.length ? { data: small, format: "jpeg" } : null);
-    });
-    const big = Buffer.concat([png(64, 36), Buffer.alloc(THEME_PAGE_LIMITS.pictureBytes)]);
-    const picture = await pc.addFile("big.png", big, true);
-    const start = await pc.own.create("Big Picture", { kind: "scratch" });
-    const asPicture = { asset: picture.id, name: "big.png", format: "png" as const, bytes: picture.bytes, width: 64, height: 36, added: 1 };
-    const { theme } = await pc.own.save({ ...start, picture: asPicture, font: null });
-    expect(await pc.own.exportCheck(theme.id)).toMatchObject({ kind: "page", page: { fits: true, smallerPicture: { bytes: small.length } } });
-    const file = path.join(pc.root, "big.showsteward.html");
-    expect(await pc.own.export(theme.id, file, { kind: "page", remember: true })).toMatchObject({ saved: true });
-    // The copy the check made is the one exported; the theme keeps its own picture.
-    expect(made).toBe(1);
-    const read = await readThemePage(file);
-    expect(read.ok && read.content).toMatchObject({ settings: { picture: { name: "big.jpg", format: "jpeg" } }, picture: small });
-    expect(pc.own.list()[0]!.picture).toMatchObject({ name: "big.png", bytes: big.length });
-
-    await pc.own.export(theme.id, path.join(pc.root, "big.showsteward-theme"), { kind: "file", remember: true });
-    expect(pc.own.settings().exportKind).toBe("file");
-    // "Save the theme file too" isn't a pick.
-    await pc.own.export(theme.id, path.join(pc.root, "big-2.showsteward.html"), { kind: "page" });
-    await pc.own.create("Another", { kind: "scratch" });
-    expect((await pc.own.exportCheck(theme.id)).kind).toBe("file");
-
-    const wide = Buffer.concat([font(), Buffer.alloc(THEME_PAGE_LIMITS.fontBytes + 1024 * 1024)]);
-    const heavy = await pc.addFile("Heavy.ttf", wide, true);
-    const { theme: withFont } = await pc.own.save({
-      ...theme,
-      font: { asset: heavy.id, name: "Heavy.ttf", family: "Heavy", format: "ttf", bytes: heavy.bytes, added: 1 },
-      readAt: theme.updated,
-    });
-    expect(await pc.own.exportCheck(withFont.id)).toMatchObject({
-      kind: "file",
-      page: { fits: false, reason: "Its font is 11 MB, and a page holds up to 10 MB. Pick a smaller font in the theme to use this." },
-    });
-    expect(await pc.own.export(withFont.id, path.join(pc.root, "no.showsteward.html"), { kind: "page" })).toMatchObject({ saved: false });
-    expect(await readdir(pc.root)).not.toContain("no.showsteward.html");
-  });
-
-  it("makes a starting page for changing by hand, from plain or a built-in theme, with a picture and font (S-O47, S-O48)", async () => {
-    const pc = await computer("one");
-    const [picture, blocky] = [path.join(pc.root, "stars.png"), path.join(pc.root, "BlockyCraft.ttf")];
-    await writeFile(picture, png(64, 36));
-    await writeFile(blocky, font());
-    const file = path.join(pc.root, "mine.showsteward.html");
-    const made = await pc.own.makePage({ name: "Mine", from: { kind: "built-in", id: "cosy" }, picture, font: blocky, path: file });
-    // S-O48: where to start, then the first part's heading and six of its lines, numbered as a text editor numbers them.
-    if (!made.saved) throw new Error(made.reason);
-    const lines = (await readFile(file, "utf8")).split("\n");
-    expect(made.lines).toHaveLength(8);
-    for (const { line, text } of made.lines) expect(lines[line - 1]).toBe(text);
-    expect(made.lines.slice(0, 2).map((l) => l.text)).toEqual(["// ==================== CHANGE THESE ====================", "[alerts]"]);
-    // The streamer's own themes are left alone, and the page goes back in as any other.
-    expect(pc.own.list()).toEqual([]);
-    expect(await pc.own.inspect(file)).toMatchObject({
-      ok: true,
-      theme: { name: "Mine", madeFrom: "Cosy", parts: { alerts: { fill: "picture", font: "own" } } },
-    });
-    const plain = path.join(pc.root, "plain.showsteward.html");
-    await pc.own.makePage({ name: "Plain", from: { kind: "scratch" }, picture: null, font: null, path: plain });
-    expect(await pc.own.inspect(plain)).toMatchObject({ ok: true, theme: { madeFrom: null, picture: null, font: null, parts: scratchThemeParts() } });
-    await writeFile(picture, "not a picture");
-    await expect(
-      pc.own.makePage({ name: "Mine", from: { kind: "scratch" }, picture, font: null, path: path.join(pc.root, "x.showsteward.html") }),
-    ).rejects.toThrow("stars.png can't be used. Themes can use PNG, JPG or WebP pictures.");
   });
 });

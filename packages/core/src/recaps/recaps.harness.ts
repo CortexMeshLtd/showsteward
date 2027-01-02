@@ -1,16 +1,16 @@
 /**
  * Test support only: the real Recaps on real settings (a memory disk) and a fake clock, with stream status, shows,
- * markers and Twitch's past streams as the Core gives them. A second one can be made on the same disk and clock, as
- * after a restart; `joinDiscord` joins it to the real Discord module against the fake Discord, as app/core.ts does.
+ * markers and Twitch's past streams as the Core gives them. `discord` joins it to the real Discord module against the
+ * fake Discord, as app/core.ts does.
  */
-import { KNOWN_CHAT_BOTS, type RecapForDiscord, type ShowsState } from "@showsteward/protocol";
+import { KNOWN_CHAT_BOTS } from "@showsteward/protocol";
 import { createDiscord, discordArea, type Discord } from "../discord/index.js";
 import { type FakeDiscord } from "../discord/testing.js";
 import { createEventBus } from "../engine/index.js";
 import { createFakeTime } from "../obs/testing.js";
 import { silentLogger } from "../ports/index.js";
 import { createMemorySecretStore } from "../secrets/index.js";
-import { createMemoryFileSystem, createSettings, type MemoryFileSystem } from "../settings/index.js";
+import { createMemoryFileSystem, createSettings } from "../settings/index.js";
 import type { LastStream, StreamStatusState } from "../stream-status/index.js";
 import { recapNowArea, recapsArea, recapSettingsArea } from "./area.js";
 import { createRecaps, type RecapsDeps } from "./recaps.js";
@@ -23,22 +23,15 @@ export const viewer = (id: string, name = `viewer${id}`, roles?: string[]) => ({
   ...(roles ? { roles } : {}),
 });
 
-type FakeTime = ReturnType<typeof createFakeTime>;
-
 export interface RecapsSetup {
   videos?: { id: string; created_at: string }[];
-  time?: FakeTime;
-  fs?: MemoryFileSystem;
-  /** Stream status as it starts: the stream it last knew, and whether it is live now. */
-  last?: LastStream;
-  live?: boolean;
   /** Join the real Discord, against this fake Discord, as the Core does. */
   discord?: { fake: FakeDiscord; recapSwitch: boolean };
 }
 
 export async function setupRecaps(options: RecapsSetup = {}) {
-  const time = options.time ?? createFakeTime();
-  const fs = options.fs ?? createMemoryFileSystem();
+  const time = createFakeTime();
+  const fs = createMemoryFileSystem();
   const settings = createSettings({
     root: "/data/settings",
     clock: time.clock,
@@ -51,8 +44,8 @@ export async function setupRecaps(options: RecapsSetup = {}) {
   const now = () => time.clock.now().getTime();
 
   // Stream status as the Core has it: the stream, and whether it is the same one back.
-  let last: LastStream | null = options.last ?? null;
-  let status: StreamStatusState = options.live && last ? { state: "live", startedAt: last.startedAt } : { state: "offline" };
+  let last: LastStream | null = null;
+  let status: StreamStatusState = { state: "offline" };
   const statusListeners = new Set<(s: StreamStatusState) => void>();
   const goLive = (sameAsBefore = false) => {
     const at = now();
@@ -76,10 +69,6 @@ export async function setupRecaps(options: RecapsSetup = {}) {
     bus.publish({ type: "stream.ended", source: "twitch", payload: {} });
   };
 
-  let viewers: number | null = 40;
-  let shows: ShowsState = { shows: [], picked: null, starting: false, goingLive: false, running: null, asking: null };
-  const showListeners = new Set<(s: ShowsState) => void>();
-  const markers: string[] = [];
   let markerFails: Error | null = null;
   const markerListeners = new Set<(m: { note: string; at: number }) => void>();
   /** An alert played on stream, a command used (S-01's last stream line). */
@@ -89,10 +78,7 @@ export async function setupRecaps(options: RecapsSetup = {}) {
   const rehearsalListeners = new Set<(on: boolean) => void>();
   const notices: string[] = [];
   const notes: string[] = [];
-  const finished: RecapForDiscord[] = [];
-  const videoCalls: unknown[] = [];
-  let videos = options.videos ?? [];
-  let videoThere: boolean | "error" = true;
+  const videos = options.videos ?? [];
 
   // Discord, joined as app/core.ts joins it.
   let discord: Discord | null = null;
@@ -111,17 +97,16 @@ export async function setupRecaps(options: RecapsSetup = {}) {
     ...(options.discord ? { discord: recapsDiscord() } : {}),
     bus,
     stream: { state: () => status, subscribe: (l) => (statusListeners.add(l), () => void statusListeners.delete(l)), last: () => last },
-    viewers: () => viewers,
+    viewers: () => 40,
     title: () => last?.title ?? null,
     category: () => "Minecraft",
-    shows: { state: () => shows, subscribe: (l) => (showListeners.add(l), () => void showListeners.delete(l)) },
+    shows: {
+      state: () => ({ shows: [], picked: null, starting: false, goingLive: false, running: null, asking: null }),
+      subscribe: () => () => undefined,
+    },
     music: { now: () => null, subscribe: () => () => undefined },
     markers: {
-      add: (note) => {
-        if (markerFails) return Promise.reject(markerFails);
-        markers.push(note);
-        return Promise.resolve();
-      },
+      add: () => (markerFails ? Promise.reject(markerFails) : Promise.resolve()),
       onMarker: (l) => (markerListeners.add(l), () => void markerListeners.delete(l)),
     },
     plays: {
@@ -133,11 +118,8 @@ export async function setupRecaps(options: RecapsSetup = {}) {
     note: (text) => notes.push(text),
     helix: {
       request: (_slot, req) => {
-        videoCalls.push(req.query);
-        if (req.query?.id !== undefined) {
-          if (videoThere === "error") return Promise.reject(new Error("Twitch could not be reached"));
-          return Promise.resolve({ status: 200, body: { data: videoThere ? [{ id: req.query.id, created_at: new Date(now()).toISOString() }] : [] } } as never);
-        }
+        if (req.query?.id !== undefined)
+          return Promise.resolve({ status: 200, body: { data: [{ id: req.query.id, created_at: new Date(now()).toISOString() }] } } as never);
         return Promise.resolve({ status: 200, body: { data: videos } } as never);
       },
     },
@@ -149,7 +131,6 @@ export async function setupRecaps(options: RecapsSetup = {}) {
     logger: silentLogger,
   });
 
-  let stopDiscord = (): void => undefined;
   if (options.discord) {
     const { fake } = options.discord;
     discord = createDiscord({
@@ -168,14 +149,13 @@ export async function setupRecaps(options: RecapsSetup = {}) {
       logger: silentLogger,
       schedule: time.schedule,
     });
-    stopDiscord = discord.start();
+    discord.start();
     discord.subscribe(() => recaps.discordChanged());
     await discord.connect(fake.addWebhook("Stream news").address);
     if (options.discord.recapSwitch) await discord.save({ post: { post: "recap", on: true } });
     // app/core.ts: the automatic post.
     recaps.onFinished((recap, recapId) => void discord!.postRecap(recap, { recapId }));
   }
-  recaps.onFinished((r) => finished.push(r));
   recaps.start();
 
   return {
@@ -184,16 +164,10 @@ export async function setupRecaps(options: RecapsSetup = {}) {
     settings,
     bus,
     recaps,
-    discord,
     notices,
     notes,
-    finished,
-    markers,
-    videoCalls,
     goLive,
     end,
-    now,
-    last: () => last,
     send: (type: string, payload: unknown, options: { test?: boolean; rehearsal?: boolean } = {}) => bus.publish({ type, source: "twitch", payload }, options),
     chat: (who: string, text: string, roles?: string[], name = `p${who}`) =>
       bus.publish({
@@ -203,12 +177,6 @@ export async function setupRecaps(options: RecapsSetup = {}) {
       }),
     /** OBS says its stream stopped, as when the streamer ends it. */
     obsStopped: () => bus.publish({ type: "obs.stream.stopped", source: "obs", payload: {} }),
-    setViewers: (n: number | null) => void (viewers = n),
-    setShows: (s: ShowsState) => {
-      shows = s;
-      showListeners.forEach((l) => l(s));
-    },
-    setVideos: (v: { id: string; created_at: string }[]) => void (videos = v),
     pressMarker: (note: string) => markerListeners.forEach((l) => l({ note, at: now() })),
     alertPlayed: () => alertListeners.forEach((l) => l()),
     commandUsed: () => commandListeners.forEach((l) => l()),
@@ -216,29 +184,6 @@ export async function setupRecaps(options: RecapsSetup = {}) {
     rehearse: (on: boolean) => {
       rehearsing = on;
       rehearsalListeners.forEach((l) => l(on));
-    },
-    setVideoThere: (v: boolean | "error") => void (videoThere = v),
-    /** ShowSteward closes: what it was doing stops, and its settings are on disk. */
-    close: async () => {
-      recaps.stop();
-      stopDiscord();
-      await settings.flush();
-    },
-    /** ShowSteward opens again, on the same disk. */
-    open: () => {
-      recaps.start();
-      if (discord) stopDiscord = discord.start();
-    },
-    restart: () => {
-      recaps.stop();
-      status = { state: "unknown", reason: "checking" };
-      recaps.start();
-      return {
-        offline: () => {
-          status = { state: "offline" };
-          statusListeners.forEach((l) => l(status));
-        },
-      };
     },
   };
 }

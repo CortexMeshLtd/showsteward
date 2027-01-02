@@ -23,7 +23,8 @@ import { actionMenu, columnOrder, REWARD_DONE_NEEDS_REWARD, stepDetail, stepTitl
 import { useLightsStart } from "./lights-fields.js";
 import { useReadAloud } from "../read-aloud/read-aloud-step.js";
 import { DISCORD_NOT_CONNECTED } from "./discord-step-words.js";
-import { chanceWords, copiedStep, type CopiedStep, copyStep, everyStep, findStep, listExists, onCopiedStep, pasteable } from "./step-tools.js";
+import { createPlaces, placeBack } from "../shell/put-back.js";
+import { chanceWords, copiedStep, type CopiedStep, copyStep, createStepNames, everyStep, findStep, listExists, onCopiedStep, pasteable } from "./step-tools.js";
 import { Block, Labelled, listKey, type MenuEntry, MessageBox, NumberBox, pathKey, RuleMenu, TextBox, useEditor } from "./rule-inputs.js";
 import { ACTION_ICONS, ActionFields, stepIcon } from "./rule-step-fields.js";
 import { CheckList } from "./rule-checks.js";
@@ -147,6 +148,9 @@ function useStepOps(list: NodePath): StepOps {
   }, [toaster]);
 
   const steps = stepsAt(api.draft.actions, list);
+  const [names] = useState(createStepNames);
+  const [places] = useState(createPlaces);
+  names.follow(steps);
   const lkey = listKey(list);
   const scoped = (tree: ActionNode): { node: ActionNode; path: NodePath }[] => everyStep(tree).filter((s) => inScope(scope, s.path));
   const openNode = (tree: ActionNode): ActionNode | null => scoped(tree).find((s) => latest.current.isOpen(pathKey(s.path)))?.node ?? null;
@@ -179,14 +183,15 @@ function useStepOps(list: NodePath): StepOps {
     latest.current.focusLater(opens ? `${key}:field` : `${key}:head`);
     latest.current.announce(`${words} added.`);
   };
-  const putBack = (node: ActionNode, index: number, title: string): void => {
+  /** `name` and `order`: which step it was, and the list's order when it was taken out (shell/put-back.ts). */
+  const putBack = (node: ActionNode, name: string, order: readonly string[], title: string): void => {
     const ed = latest.current;
-    // Lesson 98: back in the same list, at the same place, as the same step; not if its group has gone.
+    // Lesson 98: back in the same list, between the same steps, as the same step; not if its group has gone.
     if (!listExists(ed.draft.actions, list)) {
       ed.announce(`${title} can't be put back: the group it was in has gone.`);
       return;
     }
-    const at = Math.min(index, stepsAt(ed.draft.actions, list).length);
+    const at = placeBack(names.follow(stepsAt(ed.draft.actions, list)), name, order);
     const after = apply(
       (t) => insertStep(t, list, at, node),
       (before) => openNode(before),
@@ -195,8 +200,11 @@ function useStepOps(list: NodePath): StepOps {
     ed.announce(`${title} put back.`);
   };
   const remove = (index: number, title: string): void => {
-    const node = stepsAt(latest.current.draft.actions, list)[index];
+    const now = stepsAt(latest.current.draft.actions, list);
+    const node = now[index];
     if (!node) return;
+    const ids = names.follow(now);
+    const order = places.order(ids);
     const after = apply(
       (t) => removeStep(t, list, index),
       (before) => {
@@ -213,7 +221,7 @@ function useStepOps(list: NodePath): StepOps {
       title: "Step deleted",
       text: title,
       lifetimeMs: UNDO_MS,
-      action: { label: "Undo", run: () => putBack(node, index, title) },
+      action: { label: "Undo", run: () => putBack(node, ids[index]!, order, title) },
       onClose: () => undos.current.delete(toast),
     });
     undos.current.add(toast);

@@ -1,7 +1,7 @@
 /**
- * ShowSteward's relay: a Cloudflare Worker that gives Ko-fi, Patreon and Fourthwall an address to send to, the
- * sign-ins of Tiltify, Streamlabs, Patreon and Fourthwall their secrets, and each channel's list of sounds a page
- * (sounds.ts). The addresses and messages are in packages/protocol/src/relay.ts; what is kept, for how long, and how
+ * ShowSteward's relay: a Cloudflare Worker that gives Ko-fi, Patreon, Fourthwall, Throne and Buy Me a Coffee an address to
+ * send to, the sign-ins of Tiltify, Streamlabs, Patreon and Fourthwall their secrets, and each channel's list of sounds a
+ * page (sounds.ts). The addresses and messages are in packages/protocol/src/relay.ts; what is kept, for how long, and how
  * it is put online are in README.md.
  *
  * Donations and the sign-ins can be switched off as one (DONATIONS in wrangler.jsonc): the sounds pages and the mod view
@@ -9,9 +9,18 @@
  *
  * Nothing here logs: an address can hold a write key, and a body holds people's names.
  */
-import { RELAY_LIMITS, relayRegisterSchema, relayWebhookKeySchema, type RelayInstall, type RelayLink, type RelayService } from "@showsteward/protocol/relay";
+import {
+  RELAY_LIMITS,
+  RELAY_SERVICES,
+  relayRegisterSchema,
+  relayWebhookKeySchema,
+  type RelayInstall,
+  type RelayLink,
+  type RelayService,
+} from "@showsteward/protocol/relay";
+import { readBmac } from "./bmac.js";
 import { donationsOn, type Env } from "./env.js";
-import type { SignedService } from "./install.js";
+import type { Arrived, LinkService, SignedService } from "./install.js";
 import {
   donationsOff,
   json,
@@ -27,7 +36,7 @@ import {
   wrongMethod,
   wrongReadKey,
 } from "./http.js";
-import { hashName, hashOf, marksOf, newInstallId, newKey, readBearer, readInstallKey } from "./keys.js";
+import { bmacMarksOf, hashName, hashOf, marksOf, newInstallId, newKey, readBearer, readInstallKey } from "./keys.js";
 import { readKofi } from "./kofi.js";
 import { MODS_PAGE_PATH, showModViewPage } from "./modview/page-route.js";
 import { MODS_API_PATH, modViewRoute } from "./modview/routes.js";
@@ -50,10 +59,9 @@ const DONATION_PATHS: ReadonlySet<string> = new Set(["/v1/installs", "/v1/links"
 const LONGEST_REGISTER = 500;
 /** A webhook's key and the JSON around it. */
 const LONGEST_WEBHOOK_KEY = 1000;
-/** Ko-fi's link is as it always was; a signed service's ends in its name (decision record 65). */
+/** Ko-fi's link is as it always was; every other service's ends in its name (decision records 65, 110 and 111). */
 const linkFor = (origin: string, install: string, key: string, service: RelayService): string =>
   `${origin}${LINK_PATH}${install}.${key}${service === "kofi" ? "" : `/${service}`}`;
-const SIGNED: readonly SignedService[] = ["patreon", "fourthwall"];
 
 /** Only for somebody Twitch vouches for, whom everything the install stores is counted against (account.ts). */
 async function register(request: Request, env: Env, origin: string): Promise<Response> {
@@ -119,7 +127,7 @@ async function webhookKey(request: Request, env: Env): Promise<Response> {
   const outcome = await env.INSTALLS.getByName(given.install).setWebhookKey(await hashOf(given.key), asked.data.secret);
   if (outcome === "wrong-key") return wrongReadKey();
   if (outcome === "too-many") return tooManyToday();
-  if (outcome === "not-signed") return text(400, "This install is for Ko-fi, which signs nothing.");
+  if (outcome === "not-signed") return text(400, "This install is for a service that gives ShowSteward no key.");
   return new Response(null, { status: 204 });
 }
 
@@ -141,31 +149,41 @@ async function remove(request: Request, env: Env): Promise<Response> {
   return new Response(null, { status: 204 });
 }
 
+/** What the link alone lets in, read and marked; null for what can't be read, or isn't used. */
+const readFrom: Readonly<Record<LinkService, (install: string, body: string) => Promise<Arrived | null>>> = {
+  kofi: async (install, body) => {
+    const message = readKofi(body);
+    return message && { message, ...(await marksOf(install, message)) };
+  },
+  bmac: async (install, body) => {
+    const message = readBmac(body);
+    return message && { message, ...(await bmacMarksOf(install, message)) };
+  },
+};
+
 async function receive(request: Request, env: Env, path: string): Promise<Response> {
   const [keys = "", service = null, ...more] = path.slice(LINK_PATH.length).split("/");
-  const signed = SIGNED.find((s) => s === service);
+  const from = service === null ? "kofi" : RELAY_SERVICES.find((s) => s !== "kofi" && s === service);
   const given = readInstallKey(keys);
-  if (!given || more.length > 0 || (service !== null && !signed)) return notFound();
+  if (!given || more.length > 0 || !from) return notFound();
   const writeHash = await hashOf(given.key);
   // By the whole link, so whoever has an old one cannot use up the new one's share.
   if (!(await env.WEBHOOK_LIMIT.limit({ key: `${visitor(request)} ${given.install}.${hashName(writeHash)}` })).success) return tooMany();
-  if (signed) return receiveSigned(request, env, given.install, writeHash, signed);
+  if (from !== "kofi" && from !== "bmac") return receiveSigned(request, env, given.install, writeHash, from);
   const body = await readText(request, RELAY_LIMITS.maxBodyBytes);
-  const message = body === null ? null : readKofi(body);
+  const arrived = body === null ? null : await readFrom[from](given.install, body);
   // What is wrong with the message is said only to the right key; any other gets "nothing here".
-  const outcome = await env.INSTALLS.getByName(given.install).receive(
-    writeHash,
-    given.install,
-    message && { message, ...(await marksOf(given.install, message)) },
-  );
+  const outcome = await env.INSTALLS.getByName(given.install).receive(writeHash, given.install, from, arrived);
   if (outcome === "unknown") return notFound();
   if (outcome === "too-many") return tooManyToday();
   // Also when it was turned away: nobody can find out the right token by trying.
   if (outcome === "taken") return text(200, "Thank you.");
+  // Buy Me a Coffee would try it again, and after enough of those stop sending to the link at all.
+  if (from === "bmac") return text(200, "Thank you.");
   return body === null ? text(413, "That message is too large.") : text(400, "That is not a message from Ko-fi.");
 }
 
-/** Patreon's or Fourthwall's webhook (decision record 65). What is wrong is said only to the right link. */
+/** Patreon's, Fourthwall's or Throne's webhook (decision records 65 and 110). What is wrong is said only to the right link. */
 async function receiveSigned(request: Request, env: Env, install: string, writeHash: ArrayBuffer, service: SignedService): Promise<Response> {
   const body = await readBytes(request, RELAY_LIMITS.maxBodyBytes);
   const header = (name: string): string | null => request.headers.get(name);
@@ -173,6 +191,7 @@ async function receiveSigned(request: Request, env: Env, install: string, writeH
     patreon: header("x-patreon-signature"),
     patreonEvent: header("x-patreon-event"),
     fourthwall: [header("x-fourthwall-hmac-apps-sha256"), header("x-fourthwall-hmac-sha256")],
+    throne: { timestamp: header("x-signature-timestamp"), signature: header("x-signature-ed25519") },
   });
   switch (outcome) {
     case "unknown":

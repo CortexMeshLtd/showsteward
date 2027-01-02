@@ -14,7 +14,8 @@
 
 .app-frame {
   height: 100vh;
-  overflow: hidden;
+  /* Not hidden, which a link to something further down could still scroll: the title bar went off the top. */
+  overflow: clip;
 }
 
 .window {
@@ -101,7 +102,10 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: var(--space-6) var(--space-7);
+  /* What reaches the window's own edges (an editor's footer) steps out by as much as this. */
+  --page-y: var(--space-6);
+  --page-x: var(--space-7);
+  padding: var(--page-y) var(--page-x);
 }
 
 .content-head {
@@ -131,7 +135,8 @@
 /* Narrow windows and high zoom: less padding. The menu keeps its width (decision 94). */
 @media (max-width: 640px) {
   .content {
-    padding: var(--space-4);
+    --page-y: var(--space-4);
+    --page-x: var(--space-4);
   }
 
   .topbar {

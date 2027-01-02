@@ -165,7 +165,17 @@ function QueueDrop({ player, live, waiting }: { player: MusicPlayer; live: Live<
   );
 }
 
-function FullPlayer({ player, state }: { player: MusicPlayer; state: MusicStateView }): ReactElement {
+/** Why the music went quiet: an alert has lowered it. A chip in the wide form; in the small one, before the artist, so nothing moves. */
+function Ducking({ state, className }: { state: MusicStateView; className: string }): ReactElement | null {
+  if (!state.ducked) return null;
+  return (
+    <span className={className} title="Music lowers itself while an alert plays">
+      <Icon name="volume" size="sm" /> Ducking
+    </span>
+  );
+}
+
+export function FullPlayer({ player, state }: { player: MusicPlayer; state: MusicStateView }): ReactElement {
   const { title, under } = titles(state);
   return (
     <div className="panel-body col live-data">
@@ -189,11 +199,7 @@ function FullPlayer({ player, state }: { player: MusicPlayer; state: MusicStateV
             </div>
           )}
         </div>
-        {state.ducked && (
-          <span className="chip info" title="Music lowers itself while an alert plays">
-            <Icon name="volume" size="sm" /> Ducking
-          </span>
-        )}
+        <Ducking state={state} className="chip info" />
         <ExcludeButton state={state} connected={player.connected} />
       </div>
       <MusicNotes state={state} onlyYouId="music-only-you" />
@@ -207,7 +213,7 @@ function FullPlayer({ player, state }: { player: MusicPlayer; state: MusicStateV
   );
 }
 
-function SmallPlayer({ player, state }: { player: MusicPlayer; state: MusicStateView }): ReactElement {
+export function SmallPlayer({ player, state }: { player: MusicPlayer; state: MusicStateView }): ReactElement {
   const { title, under } = titles(state);
   return (
     <div className="panel-body live-data">
@@ -223,7 +229,10 @@ function SmallPlayer({ player, state }: { player: MusicPlayer; state: MusicState
           <b className="truncate" data-track-title="">
             {title}
           </b>
-          <div className="muted small truncate">{state.track ? state.track.artist : under}</div>
+          <div className="muted small truncate">
+            <Ducking state={state} className="music-ducking" />
+            {state.track ? state.track.artist : under}
+          </div>
         </div>
         <div className="row music-small-buttons">
           <SkipButton player={player} to="previous" size="sm" />

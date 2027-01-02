@@ -127,7 +127,7 @@ function heldStrip(lane: QueueLaneState, release: HeldRelease): HeldStrip {
     detail,
     limitNote:
       lane.heldPastLimit > 0
-        ? `ShowSteward holds up to 500 alerts on their own. The ${count(lane.heldPastLimit, "one", "others")} after that count in "Catch up in one" but cannot play one by one.`
+        ? `ShowSteward holds up to 500 alerts on their own. The ${lane.heldPastLimit === 1 ? "one after that counts" : `${lane.heldPastLimit} others after that count`} in "Catch up in one" but cannot play one by one.`
         : null,
     canCatchUp,
     main: canCatchUp && release === "catch-up" && all >= CATCH_UP_MAIN_FROM ? "catch-up" : "one-by-one",
@@ -135,7 +135,9 @@ function heldStrip(lane: QueueLaneState, release: HeldRelease): HeldStrip {
     menuHeading: all === 0 ? "Alerts are held" : `Alerts are held · ${all} waiting`,
     catchUpDescription: soundsNote
       ? `One alert names the alerts that were held. ${catchUpSoundsNote(heldSounds(lane), true) ?? ""}`
-      : "One alert names everything that was held.",
+      : lane.heldApart > 0
+        ? "One alert names the alerts that were held. The others play after it, one by one."
+        : "One alert names everything that was held.",
     catchUpHint: lane.heldApart > 0 ? `${1 + lane.heldApart} alerts` : "1 alert",
     oneByOneHint: n > 0 ? oneByOneTime(n, true) : null,
   };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HA_ACTION, HUE_ACTION, type ActionNode, type HaAction, type HueLists } from "@showsteward/protocol";
 import { findActions, firstHaTarget, firstHueTarget, hueFlashesFor, hueLightsOf } from "./lights-fields.js";
-import { haPlainWords, haStepLine, hueParams, huePlainWords, hueStepLine, lightsActionGap, lightsMenuItems, lightsNewParams } from "./lights-words.js";
+import { haStepLine, hueParams, hueStepLine, lightsActionGap, lightsNewParams, haPlainWords, huePlainWords, lightsMenuItems } from "./lights-words.js";
 
 const office = { kind: "room", id: "r1", name: "Office" } as const;
 const step = (action: string, params: Record<string, unknown>): Extract<ActionNode, { type: "action" }> => ({ type: "action", action, params });
@@ -32,14 +32,6 @@ describe("decision 63's steps, folded and in plain words", () => {
     expect(hueStepLine({})).toBe("No lights chosen yet");
   });
 
-  it("says a Hue step in plain words", () => {
-    expect(huePlainWords({ target: office })).toBe("make the office lights pink at 80% and put them back after 30 seconds");
-    expect(huePlainWords({ target: office, do: "flash" })).toBe("blink the office lights pink");
-    expect(huePlainWords({ target: office, do: "flash", flash: { how: "breathe", colours: ["#ff5ca8"], seconds: 1 } })).toBe(
-      "make the office lights breathe once",
-    );
-  });
-
   it("folds a Home Assistant step as drawn in S-17-ha", () => {
     expect(
       haStepLine({
@@ -64,35 +56,12 @@ describe("decision 63's steps, folded and in plain words", () => {
     expect(haStepLine({ what: "action" })).toBe("No action chosen yet");
   });
 
-  it("says a Home Assistant step in plain words, with put back only where it can be", () => {
-    expect(
-      haPlainWords({
-        what: "action",
-        action: { id: "fan.turn_on", name: "Fan: Turn on" },
-        targets: [{ id: "fan.desk_fan", name: "Desk fan" }],
-        putBack: { on: true, after: 2, unit: "minutes" },
-      }),
-    ).toBe("run the Home Assistant action “Fan: Turn on” and put it back after 2 minutes");
-    expect(haPlainWords({ what: "scene", scene: { id: "scene.party", name: "Party" }, putBack: { on: true, after: 2, unit: "minutes" } })).toBe(
-      "turn on the Home Assistant scene “Party”",
-    );
-  });
-
   it("reads what it can of a damaged step and takes the rest from the defaults", () => {
     expect(hueParams({ target: office, brightness: 900 })).toMatchObject({ target: office, brightness: 80, do: "colour" });
   });
 });
 
 describe("Add a step's Lights and other apps", () => {
-  const both = new Set([HUE_ACTION, HA_ACTION]);
-  it("greys each app with its reason until it is connected, and marks both New", () => {
-    expect(lightsMenuItems(both, { hue: "Connect your Hue Bridge first, in Integrations.", ha: null })).toEqual([
-      { action: HUE_ACTION, label: "Philips Hue lights", isNew: true, unavailable: "Connect your Hue Bridge first, in Integrations." },
-      { action: HA_ACTION, label: "Home Assistant", isNew: true },
-    ]);
-    expect(lightsMenuItems(new Set([HA_ACTION]), { hue: null, ha: null }).map((i) => i.label)).toEqual(["Home Assistant"]);
-  });
-
   it("starts a new step on the first room, or area, and says what is missing", () => {
     expect(lightsNewParams(HUE_ACTION, { hueTarget: office })).toMatchObject({ target: office, do: "colour", fadeSeconds: 0.4 });
     expect(lightsNewParams(HA_ACTION, {})).toMatchObject({ what: "lights", target: null });
@@ -140,5 +109,27 @@ describe("the steps' choices", () => {
     expect(findActions(all, "fan turn").map((a) => a.id)).toEqual(["fan.turn_on"]);
     expect(findActions(all, "set_percentage").map((a) => a.id)).toEqual(["fan.set_percentage"]);
     expect(findActions(all, "")).toHaveLength(3);
+  });
+});
+
+describe("what the scenarios of a rule's lights don't show", () => {
+  it("greys each app in the menu until it is connected, and leaves out one this copy hasn't", () => {
+    const why = "Connect your Hue Bridge first, in Integrations.";
+    expect(lightsMenuItems(new Set([HUE_ACTION, HA_ACTION]), { hue: why, ha: null })).toEqual([
+      { action: HUE_ACTION, label: "Philips Hue lights", isNew: true, unavailable: why },
+      { action: HA_ACTION, label: "Home Assistant", isNew: true },
+    ]);
+    expect(lightsMenuItems(new Set([HA_ACTION]), { hue: null, ha: null }).map((i) => i.label)).toEqual(["Home Assistant"]);
+  });
+
+  it("says a flash in plain words, and put back only where it can be", () => {
+    expect(huePlainWords({ target: office, do: "flash" })).toBe("blink the office lights pink");
+    expect(huePlainWords({ target: office, do: "flash", flash: { how: "breathe", colours: ["#ff5ca8"], seconds: 1 } })).toBe(
+      "make the office lights breathe once",
+    );
+    const putBack = { on: true, after: 2, unit: "minutes" };
+    const fan = { what: "action", action: { id: "fan.turn_on", name: "Fan: Turn on" }, targets: [{ id: "fan.desk_fan", name: "Desk fan" }], putBack };
+    expect(haPlainWords(fan)).toBe("run the Home Assistant action “Fan: Turn on” and put it back after 2 minutes");
+    expect(haPlainWords({ what: "scene", scene: { id: "scene.party", name: "Party" }, putBack })).toBe("turn on the Home Assistant scene “Party”");
   });
 });

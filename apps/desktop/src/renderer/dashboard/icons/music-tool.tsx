@@ -1,6 +1,7 @@
 /**
  * The Music icon and its panel (D-63, decision 95): the song and the place in it, the buttons, how loud it is on stream
- * and for the streamer, Send music to stream, then what is up next, the playlists or a search, and Open library. Its
+ * and for the streamer, Send music to stream, then what is up next, the playlists or a search, and Open library, which
+ * leaves the panel open (decision 108). Its
  * parts are the Music panel's (music-player.tsx) and the library's own (music/), so they say and do the same here.
  */
 import { useId, useState, type ReactElement, type ReactNode } from "react";
@@ -21,7 +22,7 @@ import { ModeButtons, MusicNotes, PositionRow, titles, useMusicPlayer } from "..
 import { musicByPanic } from "../panic-format.js";
 import { musicLook, notReaching } from "./icons-format.js";
 import { MusicIcon } from "./music-icon.js";
-import { useOpenStudio, type ToolProps } from "./tool.js";
+import type { ToolProps } from "./tool.js";
 
 const TABS = ["next", "playlists", "search"] as const;
 type Tab = (typeof TABS)[number];
@@ -31,7 +32,7 @@ const SHOWN = 50;
 
 export function MusicTool({ data: { connection }, music: { state, routing } }: ToolProps): ReactElement {
   const panel = useRailPanel("music");
-  const open = useOpenStudio(panel);
+  const bridge = useBridge();
   const setUp = useSetupLink();
   // Where it was left, for as long as the window is open.
   const [tab, setTab] = useState<Tab>("next");
@@ -49,7 +50,7 @@ export function MusicTool({ data: { connection }, music: { state, routing } }: T
         width={364}
         height={some ? 560 : undefined}
         className="rail-music-panel"
-        footer={some && <Button label="Open library" icon="disc" size="sm" className="grow" onClick={() => open("#music")} />}
+        footer={some && <Button label="Open library" icon="disc" size="sm" className="grow" onClick={() => void bridge.windows.open("studio", "#music")} />}
       >
         {some ? (
           <MusicBody connection={connection} problem={notReaching(state, routing)} tab={tab} onTab={setTab} />

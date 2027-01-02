@@ -4,7 +4,7 @@
  */
 import type { Contract, ContractSpec, IpcError, IpcErrorCode, MethodHandlers, MethodName } from "@showsteward/protocol";
 import type { Logger } from "../ports/index.js";
-import { SettingsError } from "../settings/index.js";
+import { SettingsError, unsavedWords } from "../settings/index.js";
 
 /**
  * Throw this from a handler to answer with a specific error code. Its message is sent to the
@@ -47,6 +47,9 @@ export function createDispatcher<C extends ContractSpec>(deps: DispatcherDeps<C>
       // Any method that saves can meet this one, and its words say what to do.
       if (err instanceof SettingsError && err.code === "unreadable") return failure("bad_request", err.message);
       logger.error("IPC handler failed", { method, error: err });
+      // And this one: the change is in use, and isn't on the disk (decision 108).
+      const kept = unsavedWords(err);
+      if (kept) return failure("internal", kept);
       return failure("internal", `The Core could not complete "${method}".`);
     }
     const checked = contract.parseResult(method as MethodName<C>, result);

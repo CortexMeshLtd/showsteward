@@ -452,7 +452,9 @@ export function startAppPagesHost(client: IpcClient<AppContract>, deps: AppPages
         ? path.join(deps.dataRoot, "logs")
         : what === "backups"
           ? path.join(deps.dataRoot, "settings", "backups")
-          : path.join(deps.electronDir, "LICENSES.chromium.html");
+          : what === "settings"
+            ? path.join(deps.dataRoot, "settings")
+            : path.join(deps.electronDir, "LICENSES.chromium.html");
     if (what !== "chromium-licences") await mkdir(target, { recursive: true }).catch(() => undefined);
     const problem = await shell.openPath(target);
     return problem ? refuse("internal", "ShowSteward could not open it.") : ok(null);

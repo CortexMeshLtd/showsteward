@@ -13,7 +13,7 @@ import { hasLight } from "./faces.js";
 
 export const PLUGIN_UUID = "com.showsteward.streamdeck";
 /** {major}.{minor}.{patch}.{build}. The Stream Deck app installs a file only over an older version: raise it for each release. */
-export const PLUGIN_VERSION = "0.5.0.0";
+export const PLUGIN_VERSION = "0.5.1.0";
 export const PLUGIN_FOLDER = `${PLUGIN_UUID}.sdPlugin`;
 export const PROPERTY_INSPECTOR = "ui/inspector.html";
 

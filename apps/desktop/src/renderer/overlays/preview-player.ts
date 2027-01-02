@@ -19,6 +19,7 @@ import {
   domSurface,
   drawOnPage,
   drawStill,
+  FITTED,
   fitToViewport,
   type Player,
   type PlayerDeps,
@@ -70,8 +71,8 @@ export interface StillPlayer extends PreviewPlayer {
   cover(widgets: ReadonlySet<string>): void;
 }
 
-/** The same player with a whole layout that stands still. */
-export function mountStill(host: HTMLElement): StillPlayer {
+/** The same player with a whole layout that stands still. `tooLong`: a widget has more words than its box has room for, or no longer has. */
+export function mountStill(host: HTMLElement, tooLong: (widget: string, is: boolean) => void): StillPlayer {
   let clock!: ReturnType<typeof stillClock>;
   const boxes = new Map<string, HTMLElement>();
   let moved: string | null = null;
@@ -92,12 +93,17 @@ export function mountStill(host: HTMLElement): StillPlayer {
         const slot = box.ownerDocument.createElement("slot");
         slot.name = slotOf(id);
         box.append(slot);
+        box.addEventListener(FITTED, (event) => tooLong(id, (event as CustomEvent<boolean>).detail));
         boxes.set(id, box);
         mark();
         return box;
       },
       remove(box) {
-        for (const [id, one] of boxes) if (one === box) boxes.delete(id);
+        for (const [id, one] of boxes) {
+          if (one !== box) continue;
+          boxes.delete(id);
+          tooLong(id, false);
+        }
         surface.remove(box);
       },
     }),

@@ -2,13 +2,12 @@
  * The engine and the alert queue together, on a fake clock: what each does on its own is tested beside it, and the faults
  * the audit of 2026-12-23 found were all between the two (a rule stopped while its alert plays, closing, panic, Clear).
  */
-import { REAL_MONEY_EVENTS, type StreamEvent } from "@showsteward/protocol";
+import { type StreamEvent } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import {
   createActionRegistry,
   createEngine,
   createEventBus,
-  MAX_HELD_COMMANDS,
   parseActionNode,
   showsTestTag,
   type DeliveryMeta,
@@ -112,7 +111,7 @@ function setup(more: { rehearsing?: boolean } = {}) {
   };
   const clear = () => queues["queues.clear"]({ lane: "alerts" });
   const lane = () => scheduler.state().lanes[0]!;
-  return { time, bus, scheduler, engine, log, reports, rule, alert, scene, send, chat, panic, clear, lane };
+  return { time, scheduler, engine, log, reports, rule, alert, scene, send, chat, panic, clear, lane };
 }
 
 const command = { event: "chat.command", command: { name: "zoom", aliases: [] } };
@@ -139,44 +138,28 @@ describe("a rule stopped while its alert is on screen", () => {
 });
 
 describe("while the panic button is on (decision record 69)", () => {
-  it("keeps commands back until Undo, in order, then runs them; a raid's rule doesn't switch the scene; the streamer's press does", async () => {
-    const { time, rule, alert, scene, send, chat, panic, log, engine, lane } = setup();
+  it("holds no chat line that isn't a command, and lets the streamer's own press through at once", async () => {
+    const { time, rule, alert, scene, chat, panic, log, engine } = setup();
     rule("zoom", command, [scene, alert]);
     rule("raid", { event: "twitch.raid" }, [scene]);
     panic.on();
     chat("Ann", "!zoom");
-    chat("Bob", "!zoom in");
     chat("Cy", "!lol"); // nothing answers to it, so it is no command to hold
-    send("twitch.raid", "Raider");
-    await time.settle();
-    expect([log, engine.commandsHeld()]).toEqual([[], 2]);
     engine.fire("raid");
     await time.settle();
-    expect(log).toEqual(["you scene Zoom"]);
-
-    expect(panic.undo()).toEqual({ held: 2, pastLimit: 0 });
-    await time.advance(20 * S);
-    expect(log.slice(1)).toEqual(["Ann scene Zoom", "Bob scene Zoom", "Ann plays", "Bob plays"]);
-    expect([engine.commandsHeld(), lane().queued.length]).toEqual([0, 0]);
-    chat("Di", "!zoom");
-    await time.settle();
-    expect(log.at(-2)).toBe("Di scene Zoom");
+    expect([log, engine.commandsHeld()]).toEqual([["you scene Zoom"], 1]);
   });
 
-  it("drops them with Drop everything held, stops at the limit, and leaves a rehearsal's out when it ends", async () => {
+  it("leaves the streamer's own test out of what it holds, and a rehearsal's when that ends", async () => {
     const { time, rule, scene, chat, panic, log, engine } = setup();
     rule("zoom", command, [scene]);
     panic.on();
-    for (let i = 0; i < MAX_HELD_COMMANDS + 5; i++) chat("Ann", "!zoom");
-    chat("Tester", "!zoom", { test: true }); // the streamer's own test is not held
-    await time.settle();
-    expect(engine.commandsHeld()).toBe(MAX_HELD_COMMANDS);
-    log.length = 0;
-    expect(panic.undo(true)).toEqual({ held: MAX_HELD_COMMANDS, pastLimit: 5 });
-
-    panic.on();
+    chat("Tester", "!zoom", { test: true });
     chat("Pretend", "!zoom", { rehearsal: true });
     chat("Real", "!zoom");
+    await time.settle();
+    expect(engine.commandsHeld()).toBe(2);
+    log.length = 0;
     engine.endRehearsal();
     panic.undo();
     await time.settle();
@@ -225,32 +208,20 @@ describe("Replay (D-47, lesson 147)", () => {
 });
 
 describe("Clear (decision record 70)", () => {
-  it("drops what waits with the rest of its rule, rules waiting their turn too, and leaves what plays and what real money paid for", async () => {
-    const { time, rule, alert, scene, send, log, clear, engine, scheduler } = setup();
-    rule("follow", { event: "twitch.follow" }, [alert, scene]);
-    rule("points", { event: "twitch.reward.redeemed" }, [alert, scene]);
+  it("drops the rules waiting their turn too, and leaves what plays and what real money paid for", async () => {
+    const { time, rule, alert, scene, send, log, clear, engine } = setup();
     rule("cheer", { event: "twitch.cheer" }, [alert, scene]);
     rule("one", { event: "twitch.raid.outgoing" }, [alert], { whileRunning: "queue" });
-    send("twitch.follow", "Playing");
+    send("twitch.raid.outgoing", "R1");
     await time.settle();
-    send("twitch.reward.redeemed", "Points");
     send("twitch.cheer", "Bits");
-    send("twitch.follow", "Late");
-    for (const name of ["R1", "R2", "R3"]) send("twitch.raid.outgoing", name);
+    for (const name of ["R2", "R3"]) send("twitch.raid.outgoing", name);
     await time.settle();
     expect(engine.startsWaiting()).toBe(2);
-    expect(scheduler.state().lanes[0]!.queued).toHaveLength(4);
-
-    expect(clear()).toEqual({ cleared: 5, kept: 1 });
+    expect(clear()).toEqual({ cleared: 2, kept: 1 });
     await time.advance(30 * S);
     expect(engine.startsWaiting()).toBe(0);
-    // No "Points scene Zoom" and no "Late scene Zoom": those rules stopped with their alerts.
-    expect(log.filter((l) => !l.endsWith("dropped") && !l.endsWith("skipped"))).toEqual([
-      "Playing plays",
-      "Playing scene Zoom",
-      "Bits plays",
-      "Bits scene Zoom",
-    ]);
+    expect(log.filter((l) => !l.endsWith("dropped") && !l.endsWith("skipped"))).toEqual(["R1 plays", "Bits plays", "Bits scene Zoom"]);
   });
 
   it("keeps the paid ones held and counted, after panic too, and lets the hold go when nothing is left", async () => {
@@ -273,20 +244,5 @@ describe("Clear (decision record 70)", () => {
     scheduler.skip("alerts", lane().queued[0]!.jobId);
     expect(clear()).toEqual({ cleared: 0, kept: 0 });
     expect(lane().heldBy).toBeNull();
-  });
-
-  it("counts a paid test as a test, and everything a viewer pays money for as paid", async () => {
-    const { time, rule, alert, send, clear } = setup();
-    rule("any", { event: "twitch.cheer" }, [alert]);
-    rule("sub", { event: "twitch.sub" }, [alert]);
-    send("twitch.sub", "First");
-    send("twitch.cheer", "Try", {}, { test: true });
-    send("twitch.sub", "Sam");
-    await time.settle();
-    expect(clear()).toEqual({ cleared: 1, kept: 1 });
-    expect(REAL_MONEY_EVENTS).toEqual(
-      expect.arrayContaining(["twitch.cheer", "twitch.power_up", "twitch.gift.batch", "donation.received", "donation.shop_order"]),
-    );
-    expect(REAL_MONEY_EVENTS).not.toContain("twitch.reward.redeemed");
   });
 });

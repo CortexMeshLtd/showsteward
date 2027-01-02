@@ -10,7 +10,7 @@
  * - The mod must still be chosen now, with the tick the change needs, and the change must be of MOD_HELD_TYPES.
  *   Otherwise it is dropped with a line.
  * - Then the desk says: make it (with `actor.held`), ask the streamer (a clash: kept here, asked once after the
- *   start-up checks, "Not now" leaves it for MODVIEW_LIMITS.clashMs), or drop it with a line.
+ *   start-up checks of each start, "Not now" leaves it for MODVIEW_LIMITS.clashMs), or drop it with a line.
  * - The relay is told "handled" once each is made, dropped or answered (kept in `mod-view-held` until it has been).
  *   A clash isn't reported until it is answered, so the relay keeps it meanwhile, and a second start doesn't ask it
  *   twice (its id is known here).
@@ -102,6 +102,8 @@ export function createHeld(ctx: HeldContext): Held {
   const data = (): ModViewHeld => ctx.settings.get(modViewHeldArea);
   /** Last copy sent to each device, by "userId|publicKey". */
   const copiesSent = new Map<string, string>();
+  /** Clashes left with "Not now" since this start: not kept, so the next start asks them again. */
+  const leftForLater = new Set<string>();
   let work: Promise<unknown> = Promise.resolve();
   /** One change to held changes at a time. */
   const serial = <T>(run: () => Promise<T>): Promise<T> => {
@@ -259,9 +261,10 @@ export function createHeld(ctx: HeldContext): Held {
           log.warn("the line for a clash left for later couldn't be written", { reason: err instanceof Error ? err.message : "unknown" });
         }
       }
+      leftForLater.add(clash.id);
       await save((held) => ({
         ...held,
-        clashes: held.clashes.map((c) => (c.clash.id === clash.id ? { ...c, clash: { ...c.clash, asked: true }, ...(line ? { lineId: line } : {}) } : c)),
+        clashes: held.clashes.map((c) => (c.clash.id === clash.id && line ? { ...c, lineId: line } : c)),
       }));
       return { ok: true, message: null };
     }
@@ -369,7 +372,7 @@ export function createHeld(ctx: HeldContext): Held {
   return {
     handle: (items) => serial(() => handle(items)),
     answerClash: (params) => serial(() => answerClash(params)),
-    clashes: () => data().clashes.map((c) => c.clash),
+    clashes: () => data().clashes.map((c) => ({ ...c.clash, asked: leftForLater.has(c.clash.id) })),
     expire: () => serial(expire),
     flushHandled: () => serial(flushHandled),
     sendCopies: (why, only) => sendCopies(why, only),

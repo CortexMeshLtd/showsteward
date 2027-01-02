@@ -17,6 +17,11 @@ const CHATTER = ["broadcaster_user_id,user_id"];
 /** A raid's: whose raids out, or whose raids in, never both. */
 const EITHER_END = ["from_broadcaster_user_id", "to_broadcaster_user_id"];
 
+const SHIELD = ["moderator:read:shield_mode", "moderator:manage:shield_mode"];
+const SHOUTOUTS = ["moderator:read:shoutouts", "moderator:manage:shoutouts"];
+const POLLS = ["channel:read:polls", "channel:manage:polls"];
+const PREDICTIONS = ["channel:read:predictions", "channel:manage:predictions"];
+
 interface Rule {
   version: string;
   /** Each set of fields Twitch takes. */
@@ -94,6 +99,25 @@ const RULES: Record<string, Rule> = {
   "channel.chat.message_delete": { version: "1", condition: CHATTER, scopes: ["user:read:chat"], user: "user_id", cost: 0 },
   "channel.chat.clear": { version: "1", condition: CHATTER, scopes: ["user:read:chat"], user: "user_id", cost: 0 },
   "channel.chat.clear_user_messages": { version: "1", condition: CHATTER, scopes: ["user:read:chat"], user: "user_id", cost: 0 },
+  // From what the app's own notes say of the reference: moderation.ts, automod.ts, shield-mode.ts, raid-welcome, shared-chat.ts, polls.ts and modview.
+  "channel.chat_settings.update": { version: "1", condition: CHATTER, scopes: ["user:read:chat"], user: "user_id", cost: 0 },
+  "automod.message.hold": { version: "2", condition: MODERATOR, scopes: ["moderator:manage:automod"], user: "moderator_user_id", cost: 0 },
+  "automod.message.update": { version: "2", condition: MODERATOR, scopes: ["moderator:manage:automod"], user: "moderator_user_id", cost: 0 },
+  "channel.shield_mode.begin": { version: "1", condition: MODERATOR, scopes: SHIELD, user: "moderator_user_id", cost: 0 },
+  "channel.shield_mode.end": { version: "1", condition: MODERATOR, scopes: SHIELD, user: "moderator_user_id", cost: 0 },
+  "channel.shoutout.create": { version: "1", condition: MODERATOR, scopes: SHOUTOUTS, user: "moderator_user_id", cost: 0 },
+  "channel.shared_chat.begin": { version: "1", condition: CHANNEL, scopes: [], user: "broadcaster_user_id", cost: 0 },
+  "channel.shared_chat.update": { version: "1", condition: CHANNEL, scopes: [], user: "broadcaster_user_id", cost: 0 },
+  "channel.shared_chat.end": { version: "1", condition: CHANNEL, scopes: [], user: "broadcaster_user_id", cost: 0 },
+  "channel.poll.begin": { version: "1", condition: CHANNEL, scopes: POLLS, user: "broadcaster_user_id", cost: 0 },
+  "channel.poll.progress": { version: "1", condition: CHANNEL, scopes: POLLS, user: "broadcaster_user_id", cost: 0 },
+  "channel.poll.end": { version: "1", condition: CHANNEL, scopes: POLLS, user: "broadcaster_user_id", cost: 0 },
+  "channel.prediction.begin": { version: "1", condition: CHANNEL, scopes: PREDICTIONS, user: "broadcaster_user_id", cost: 0 },
+  "channel.prediction.progress": { version: "1", condition: CHANNEL, scopes: PREDICTIONS, user: "broadcaster_user_id", cost: 0 },
+  "channel.prediction.lock": { version: "1", condition: CHANNEL, scopes: PREDICTIONS, user: "broadcaster_user_id", cost: 0 },
+  "channel.prediction.end": { version: "1", condition: CHANNEL, scopes: PREDICTIONS, user: "broadcaster_user_id", cost: 0 },
+  "channel.moderator.add": { version: "1", condition: CHANNEL, scopes: ["moderation:read"], user: "broadcaster_user_id", cost: 0 },
+  "channel.moderator.remove": { version: "1", condition: CHANNEL, scopes: ["moderation:read"], user: "broadcaster_user_id", cost: 0 },
 };
 const MAX_TOTAL_COST = 10;
 const MAX_PER_CONNECTION = 300;

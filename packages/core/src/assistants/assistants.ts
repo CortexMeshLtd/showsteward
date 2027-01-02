@@ -36,6 +36,7 @@ import {
   assistantGroups,
   assistantsSettingsSchema,
   assistantTool,
+  lowerFirst,
   parseWith,
   type AppMethodHandlers,
   type Assistant,
@@ -49,7 +50,7 @@ import {
 } from "@showsteward/protocol";
 import { IpcMethodError } from "../ipc/index.js";
 import type { Clock, Logger, SecretStore } from "../ports/index.js";
-import { createKeptFile, defineArea, type Settings, type SettingsFileSystem } from "../settings/index.js";
+import { createKeptFile, defineArea, useThenSay, type Settings, type SettingsFileSystem } from "../settings/index.js";
 import { readArguments } from "./arguments.js";
 import { addToApp, APP_NAMES, appConfigPaths, appServerEntry } from "./add-to-app.js";
 import { createHttpEndpoint, MCP_PATH, type HttpEndpoint } from "./http.js";
@@ -461,7 +462,7 @@ export function createAssistants(deps: AssistantsDeps): Assistants {
     const refuse = (
       reason: string,
       outcome: "refused" | "asked" = "refused",
-      title = `Asked to ${tool.title.toLowerCase()}`,
+      title = `Asked to ${lowerFirst(tool.title)}`,
       listed = reason,
     ): ToolCallResult => {
       record({ ...base, title, detail: listed, outcome, change: false, ...(outcome === "asked" ? { askedFirst: true } : {}) }, null);
@@ -474,7 +475,7 @@ export function createAssistants(deps: AssistantsDeps): Assistants {
       return refuse(`Too many requests: at most ${ASSISTANT_LIMITS.callsPerMinute} a minute. Wait a moment and try again.`);
     if (!assistantGroups(current.groups).includes(tool.group)) {
       return refuse(
-        `ShowSteward has not given this assistant the "${assistantGroupLabel(tool.group)}" permission, so it cannot ${tool.title.toLowerCase()}. The streamer can turn it on in ShowSteward: Studio, Connections, AI assistants, Permissions.`,
+        `ShowSteward has not given this assistant the "${assistantGroupLabel(tool.group)}" permission, so it cannot ${lowerFirst(tool.title)}. The streamer can turn it on in ShowSteward: Studio, Connections, AI assistants, Permissions.`,
       );
     }
     if (current.onlyWhenOpen && !deps.windowOpen())
@@ -482,7 +483,7 @@ export function createAssistants(deps: AssistantsDeps): Assistants {
     const args = readArguments(tool.name, sent);
     const parsed = parseWith(ASSISTANT_TOOL_INPUTS[tool.name], args, "arguments");
     if (!parsed.ok) {
-      record({ ...base, title: `Asked to ${tool.title.toLowerCase()}`, detail: parsed.error, outcome: "failed", change: false }, null);
+      record({ ...base, title: `Asked to ${lowerFirst(tool.title)}`, detail: parsed.error, outcome: "failed", change: false }, null);
       changed();
       return textResult(`The arguments are not right: ${parsed.error}`, true);
     }
@@ -490,7 +491,7 @@ export function createAssistants(deps: AssistantsDeps): Assistants {
     let allowed = false;
     /** Puts the question on the PC. Returns once it is allowed; anything else throws, with the reason. */
     const mustAllow = async ({ title: request, why }: RuleQuestion, because = ""): Promise<void> => {
-      const asked = `Asked to ${request.charAt(0).toLowerCase()}${request.slice(1)}`.slice(0, 300);
+      const asked = `Asked to ${lowerFirst(request)}`.slice(0, 300);
       if (approvals.size >= ASSISTANT_LIMITS.maxApprovals) {
         const full = "ShowSteward is already asking the streamer about other things. Wait for those answers, then try again.";
         throw new NotAllowed(full, "refused", asked, full);
@@ -568,7 +569,7 @@ export function createAssistants(deps: AssistantsDeps): Assistants {
       }
       const message = err instanceof ToolFailure ? err.message : "ShowSteward could not do that.";
       if (!(err instanceof ToolFailure)) log.error("assistant tool failed", { tool: tool.name, error: err });
-      record({ ...base, title: `Could not ${tool.title.toLowerCase()}`, detail: message, outcome: "failed", change: false }, null);
+      record({ ...base, title: `Could not ${lowerFirst(tool.title)}`, detail: message, outcome: "failed", change: false }, null);
       changed();
       return textResult(message, true);
     }
@@ -599,9 +600,7 @@ export function createAssistants(deps: AssistantsDeps): Assistants {
   /** An entry for one it sent earlier says a newer one took its place. */
   function suggestedBy(caller: Record_, out: ToolOutput): void {
     answerEntries(out.suggestion!, "it sent a newer one");
-    deps.noteSuggested?.(
-      `${caller.name}: ${out.title.charAt(0).toLowerCase()}${out.title.slice(1)}. It waits for you in AI assistants, and your stream hasn't changed.`,
-    );
+    deps.noteSuggested?.(`${caller.name}: ${lowerFirst(out.title)}. It waits for you in AI assistants, and your stream hasn't changed.`);
   }
   function answerEntries(suggestion: string, detail: string): void {
     for (const entry of activity) {
@@ -812,9 +811,13 @@ export function createAssistants(deps: AssistantsDeps): Assistants {
   const handlers: Assistants["handlers"] = {
     "assistants.get": () => state(),
     "assistants.setEnabled": async ({ enabled }) => {
-      await settings.update(assistantsArea, (s) => ({ ...s, enabled }));
-      await reconcile();
-      return state();
+      return useThenSay(
+        settings.update(assistantsArea, (s) => ({ ...s, enabled })),
+        async () => {
+          await reconcile();
+          return state();
+        },
+      );
     },
     "assistants.add": async ({ name, kind, groups }) => {
       if (records().length >= ASSISTANT_LIMITS.maxAssistants)

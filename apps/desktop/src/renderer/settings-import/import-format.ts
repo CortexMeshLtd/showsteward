@@ -28,6 +28,7 @@ import {
 } from "@showsteward/protocol";
 import { timeOfDay } from "../clock.js";
 import { dateLocale } from "../language.js";
+import { possessive } from "../overlays/layouts-format.js";
 
 /** Where the importer is shown: the setup wizard (W-19 to W-25) or the Studio (S-30). */
 export type ImportHost = "wizard" | "studio";
@@ -510,16 +511,16 @@ export function v1MovesLine(group: Pick<V1PlaceGroup, "moves" | "scenes">, perLa
     if (others && moving.length > 0)
       parts.push(
         from.length === 1
-          ? `In OBS, this layout's source goes in, and ${from[0]}'s comes out unless other layouts of yours use it there.`
+          ? `In OBS, this layout's source goes in, and ${possessive(from[0]!)} comes out unless other layouts of yours use it there.`
           : "In OBS, this layout's source goes in, and theirs come out unless other layouts of yours use them there.",
       );
     else if (moving.length === 1)
       parts.push(
         group.scenes.length > 1
-          ? `In OBS, ${from[0]}'s source in ${moving[0]!.name} is swapped for this layout's.`
+          ? `In OBS, ${possessive(from[0]!)} source in ${moving[0]!.name} is swapped for this layout's.`
           : "Its source is swapped for this layout's.",
       );
-    else if (from.length === 1) parts.push(`In OBS, ${from[0]}'s source comes out of them and this layout's goes in its place.`);
+    else if (from.length === 1) parts.push(`In OBS, ${possessive(from[0]!)} source comes out of them and this layout's goes in its place.`);
     else if (from.length > 1) parts.push("In OBS, their sources come out and this layout's goes in their place.");
   }
   if (without.length > 0) {

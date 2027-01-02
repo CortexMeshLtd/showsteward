@@ -30,6 +30,11 @@ export interface AreaDefinition<T> {
   /** Current schema version, an integer from 1. */
   readonly version: number;
   parse(data: unknown): T;
+  /**
+   * For an area of choices that have nothing to do with each other: what can be read of a file that `parse` refuses, so
+   * that one bad choice doesn't cost the others.
+   */
+  readonly salvage?: (data: unknown) => T;
   /** Used when there is no file, and when a corrupt file has no good backup. Must be JSON. */
   readonly defaults: T;
   /** One per version step, covering every version from 1 to `version - 1`. Order does not matter. */
@@ -115,6 +120,8 @@ export function upgrade<T>(def: AreaDefinition<T>, doc: SettingsDocument): Inter
   try {
     return { kind: "ok", value: def.parse(data), fromVersion: doc.schemaVersion };
   } catch {
+    const isObject = typeof data === "object" && data !== null && !Array.isArray(data);
+    if (def.salvage && isObject) return { kind: "ok", value: def.salvage(data), fromVersion: doc.schemaVersion };
     return { kind: "bad", reason: "invalid-data" };
   }
 }

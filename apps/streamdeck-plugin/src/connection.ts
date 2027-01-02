@@ -57,6 +57,8 @@ export const RETRY_MS = 2_000;
 export const FOLLOW_MS = 5_000;
 export const BUSY_MS = 60_000;
 const CHOICES_FRESH_MS = 5_000;
+/** How often the names of what the keys are for are read again, as the Loupedeck plugin does. */
+export const NAMES_MS = 60_000;
 
 export const MESSAGES: Readonly<Record<ConnectionKind, string>> = {
   connecting: "Connecting to ShowSteward…",
@@ -87,6 +89,8 @@ export class Connection {
   #generation = 0;
   #listeners = new Set<() => void>();
   #choices: { at: number; value: RemoteChoices } | null = null;
+  /** The last ones read, whoever asked and whether or not it is still connected: what the keys' names come from. */
+  #known: RemoteChoices | null = null;
   /** The hardware report ShowSteward was last given on this connection. */
   #toldHardware: string | null = null;
 
@@ -99,6 +103,11 @@ export class Connection {
   /** The latest state from the feed; null until the feed has sent one, and while not connected. */
   get state(): RemoteStateView | null {
     return this.#state;
+  }
+
+  /** What actions could point at when it was last read, at most NAMES_MS ago while connected. Null until then. */
+  get known(): RemoteChoices | null {
+    return this.#known;
   }
 
   onChange(listener: () => void): () => void {
@@ -146,6 +155,9 @@ export class Connection {
     try {
       const value = await client.choices();
       this.#choices = { at: this.deps.now(), value };
+      const before = this.#known;
+      this.#known = value;
+      if (JSON.stringify(before) !== JSON.stringify(value)) this.#emit();
       return value;
     } catch (err) {
       this.#trouble(err);
@@ -214,6 +226,7 @@ export class Connection {
     const found = await this.deps.find().catch(() => null);
     if (generation !== this.#generation) return;
     if (found && !same(found, this.#using)) return this.#connect();
+    if (this.#status.kind === "connected" && (!this.#choices || this.deps.now() - this.#choices.at >= NAMES_MS)) void this.choices();
     this.#later(FOLLOW_MS, () => this.#follow());
   }
 
@@ -260,9 +273,11 @@ export class Connection {
           return this.#lost("update", RETRY_MS, this.#unfit.message);
         }
         if (event.type !== "state") return;
+        const isNew = this.#status.kind !== "connected";
         this.#state = event.state;
         this.#status = { kind: "connected", message: MESSAGES.connected };
         this.#emit();
+        if (isNew) void this.choices();
       },
       onClose: () => {
         if (generation !== this.#generation) return;

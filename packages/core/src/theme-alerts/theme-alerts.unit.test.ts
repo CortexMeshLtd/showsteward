@@ -214,7 +214,7 @@ async function before(): Promise<{ fs: MemoryFileSystem; played: Record<string, 
 describe("moving a set-up from before a theme owned its alerts", () => {
   it("plays on stream what played before, in the theme in use and each game's, once, with a whole backup first", async () => {
     const { fs, played, rules } = await before();
-    expect([rules.filter((r) => r.kind === "alert").length, SET_SLOTS.length]).toEqual([23, 16]);
+    expect([rules.filter((r) => r.kind === "alert").length, SET_SLOTS.length]).toEqual([24, 16]);
     const after = await boot(fs);
     expect(after.backups).toEqual([BEFORE_THE_MOVE]);
     expect(after.playing(SHOW)).toEqual(played);

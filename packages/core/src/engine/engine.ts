@@ -45,7 +45,7 @@ import {
 } from "./actions.js";
 import type { DeliveryMeta, EventBus } from "./bus.js";
 import { chatMessageKey, evaluateCondition, evaluateConditions, type ConditionState } from "./conditions.js";
-import { ENGINE_EVENTS, eventVariables, payloadOf, personOf, streamStartOf } from "./events.js";
+import { ENGINE_EVENTS, eventVariables, payloadOf, personOf, streamStartOf, type EventPerson } from "./events.js";
 import { commandTrigger, MAX_COOLDOWN_SECONDS, type ActionNode, type Condition, type Rule, type Trigger } from "./rules.js";
 import type { ChatterRecord, StreamChatters } from "./seen-chatters.js";
 import { MAX_COMMAND_LIST_LENGTH } from "./template.js";
@@ -378,13 +378,16 @@ export function parseChatCommand(text: string, prefix: string): { command: strin
   return { command: match[1].toLowerCase(), args: argsText ? argsText.split(/\s+/).slice(0, 50) : [], argsText };
 }
 
-/** True when a condition list asks whether the viewer follows. */
-function asksFollower(conditions: readonly Condition[]): boolean {
+/** True when a condition list has to know whether the viewer follows. A subscriber passes "Followers" as a subscriber, so nobody waits for Twitch. */
+function asksFollower(conditions: readonly Condition[], person: EventPerson): boolean {
+  const already = (role: string, minTier: number | null = null): boolean =>
+    role === "everyone" ||
+    ((person.roles?.includes(role as never) ?? false) && (role !== "subscriber" || minTier === null || (person.subTier ?? 0) >= minTier));
   return conditions.some((c) => {
-    if (c.kind === "role") return c.anyOf.includes("follower");
-    if (c.kind === "cooldown") return c.bypass.includes("follower");
-    if (c.kind === "all" || c.kind === "any") return asksFollower(c.conditions);
-    if (c.kind === "not") return asksFollower([c.condition]);
+    if (c.kind === "role") return c.anyOf.includes("follower") && !c.anyOf.some((role) => already(role, c.minTier));
+    if (c.kind === "cooldown") return c.bypass.includes("follower") && !c.bypass.some((role) => already(role));
+    if (c.kind === "all" || c.kind === "any") return asksFollower(c.conditions, person);
+    if (c.kind === "not") return asksFollower([c.condition], person);
     return false;
   });
 }
@@ -630,11 +633,13 @@ export function createEngine(deps: EngineDeps): Engine {
     }
   }
 
-  /** Does an enabled command rule for this command ask whether the viewer follows? */
-  function commandNeedsFollower(command: string): boolean {
+  /** Does an enabled command rule for this command have to know whether this viewer follows? */
+  function commandNeedsFollower(command: string, person: EventPerson): boolean {
     return deps.rules.list().some((r) => {
       const trigger = commandTrigger(r);
-      return offReason(r) === null && trigger !== undefined && (trigger.name === command || trigger.aliases.includes(command)) && asksFollower(r.conditions);
+      return (
+        offReason(r) === null && trigger !== undefined && (trigger.name === command || trigger.aliases.includes(command)) && asksFollower(r.conditions, person)
+      );
     });
   }
 
@@ -678,7 +683,15 @@ export function createEngine(deps: EngineDeps): Engine {
     const person = personOf(event);
     const user = p.user;
     const knownRole = person?.roles?.some((r) => r === "broadcaster" || r === "moderator") ?? false;
-    if (!deps.followerCheck || test || !person || !isObj(user) || typeof user.isFollower === "boolean" || knownRole || !commandNeedsFollower(parsed.command)) {
+    if (
+      !deps.followerCheck ||
+      test ||
+      !person ||
+      !isObj(user) ||
+      typeof user.isFollower === "boolean" ||
+      knownRole ||
+      !commandNeedsFollower(parsed.command, person)
+    ) {
       publish(user);
       return;
     }

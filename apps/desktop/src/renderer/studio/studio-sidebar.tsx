@@ -44,7 +44,7 @@ function sidebarKeys(event: KeyboardEvent<HTMLElement>): void {
 
 export function StudioSidebar({ route, onClickCapture }: { route: StudioRoute; onClickCapture?: (event: MouseEvent<HTMLElement>) => void }): ReactElement {
   // S-05's count beside OBS: scenes missing ShowSteward's source, and a source that needs repair.
-  const attention = obsAttention(useTopic("obs.sources"));
+  const attention = obsAttention(useTopic("obs.sources"), useTopic("overlayLayouts.state"));
   const shown = useTopic("features.state")?.shown ?? null;
   const menu = useMemo(() => studioMenu(shown), [shown]);
   const pages = useMemo(() => menu.flatMap(({ entries }) => entries.map((e) => e.label)), [menu]);

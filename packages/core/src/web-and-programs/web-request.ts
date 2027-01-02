@@ -344,7 +344,7 @@ export function createWebSender(deps: WebSenderDeps): WebSender {
           throw new StepFailure(
             header
               ? "A header holds something that can't be sent. Check its name and value."
-              : `ShowSteward couldn't reach ${siteOf(url)} (${code}), so {reply} is left empty.`,
+              : `ShowSteward couldn't reach ${siteOf(url)}, so {reply} is left empty.`,
             code,
           );
         }

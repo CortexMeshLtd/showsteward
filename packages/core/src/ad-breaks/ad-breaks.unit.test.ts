@@ -122,15 +122,6 @@ describe("an ad break is about to start", () => {
 });
 
 describe("an ad break ends", () => {
-  it("is said when the break Twitch announced is over", async () => {
-    const { begin, time, said } = setup();
-    begin(90);
-    await time.advance(89_000);
-    expect(said).toEqual([]);
-    await time.advance(2_000);
-    expect(said).toEqual(["90: ended 90"]);
-  });
-
   it.each([4 * MIN, 30_000, -4 * MIN])("is said at the right time with this PC's clock %i ms ahead of Twitch's, and so is an ad coming", async (ahead) => {
     const { begin, next, time, said } = setup([60], ahead);
     begin(90);
@@ -159,15 +150,6 @@ describe("an ad break ends", () => {
     await time.advance(MIN);
     expect(said).toEqual([]);
   });
-});
-
-it("says nothing once stopped", async () => {
-  const { adBreaks, begin, next, time, said } = setup();
-  next(2 * MIN);
-  begin(30);
-  adBreaks.stop();
-  await time.advance(10 * MIN);
-  expect(said).toEqual([]);
 });
 
 /** The whole way: Twitch's own schedule and notifications (a fake Twitch), the real rules and engine, and the overlay. The next ad is in 5 minutes. */

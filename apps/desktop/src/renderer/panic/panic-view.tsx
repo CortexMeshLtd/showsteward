@@ -43,8 +43,11 @@ export function PanicScreen({ hash, connection }: { hash: string; connection: Co
   };
   const set = (patch: Partial<PanicSettings>): void => void change((s) => ({ ...s, ...patch }));
 
-  // The step another page asked for, once its row is there; and again when it is asked for again.
-  const ready = settings !== null;
+  // The step another page asked for, once its row is there and can be used; and again when it is asked for again. Not when the
+  // connection comes back: the keyboard may be somewhere else by then.
+  const wasReady = useRef(false);
+  wasReady.current ||= settings !== null && !offline;
+  const ready = wasReady.current;
   useEffect(() => {
     if (!ready) return;
     const show = (): void => {

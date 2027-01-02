@@ -19,7 +19,7 @@ type Drawn = keyof typeof PATHS;
 const ON: Readonly<Record<Drawn, string>> = {
   follow: ".follow, .top-donor",
   sub: ".sub, .resub, .upgrade, .membership, .hype",
-  gift: ".gift, .top-gifter, .forward, .chat-gift, .reward, .twitch-reward",
+  gift: ".gift, .top-gifter, .forward, .chat-gift, .wishlist-gift, .reward, .twitch-reward",
   cheer: ".cheer, .top-cheerer, .biggest-cheer, .badge, .power-up",
   raid: ".raid, .biggest-raid, .catch-up",
   money: ".donation, .biggest-donation, .order, .commission",

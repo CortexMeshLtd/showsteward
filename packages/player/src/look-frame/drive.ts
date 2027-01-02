@@ -36,6 +36,10 @@ const LOOK_AT_MS = [60, 1_100] as const;
 const SLIDES_IN: ReadonlySet<LookDocument["type"]> = new Set(["chat", "event-list", "now-playing"]);
 /** Where in an alert its words are looked for when it is only tried: seen at one of these is enough. */
 const TRIED_AT = [1 / 2, 2 / 5, 1 / 3] as const;
+/** Where they are seen at none of those, every moment is looked at: some HTML comes late, or goes early. */
+const EVERY_MS = 100;
+/** It answers in between, so that a long alert isn't taken for HTML that never finishes drawing. */
+const AT_ONCE_MS = 200;
 /** Between two looks at whether it has a size yet. */
 const SIZE_MS = 50;
 
@@ -130,19 +134,24 @@ export function driveLook(port: LookPort, look: LookDocument, { doc, win, at = B
   };
   let measuring = false;
 
-  /** Lays a whole alert out, moment by moment, and says whether its words are seen in the middle of it. */
+  /** Does the rest of a try in a moment. Nobody has just asked it anything by then, so it says that it is at work itself. */
+  const goesOn = (run: () => void, ms: number): void => {
+    win.setTimeout(() => {
+      say({ kind: "busy", on: true });
+      try {
+        run();
+      } catch {
+        failed();
+      }
+      say({ kind: "busy", on: false });
+    }, ms);
+  };
+  /** Lays a whole alert out, moment by moment, and says whether its words are seen in the middle of it, and at all. */
   const tryAs = (id: number, play: LookPlay): void => {
     if (!moments) return;
     // One that has only just been opened may have no size yet, and then nothing is laid out as it would be. It is looked for:
     // a frame that is out of sight may never be told that it has one.
-    const later = (): void => {
-      win.setTimeout(() => {
-        // Nobody has just asked it anything, so it says that it is at work itself.
-        say({ kind: "busy", on: true });
-        tryAs(id, play);
-        say({ kind: "busy", on: false });
-      }, SIZE_MS);
-    };
+    const later = (): void => goesOn(() => tryAs(id, play), SIZE_MS);
     if (win.innerWidth === 0 || win.innerHeight === 0) return later();
     show(play.state, true);
     const { lengthMs, inMs, outMs } = play;
@@ -150,14 +159,25 @@ export function driveLook(port: LookPort, look: LookDocument, { doc, win, at = B
       moments.play(play, at, true);
       void body.offsetHeight;
     }
-    const found = TRIED_AT.some((share) => {
-      moments.play(play, lengthMs * share, true);
+    const seenAt = (at: number): boolean => {
+      moments.play(play, at, true);
       return seen();
-    });
+    };
+    const found = TRIED_AT.some((share) => seenAt(lengthMs * share));
     // The win can have a size and nothing in it be laid out, while the frame isn't displayed on its page: then the page has
     // no box though its own CSS doesn't hide it.
     if (!found && root.getClientRects().length === 0 && win.getComputedStyle(root).display !== "none") return later();
-    say({ kind: "tried-as", id, blank: !found });
+    const answer = (never: boolean): void => say({ kind: "tried-as", id, blank: !found, never });
+    const lookOn = (from: number): void => {
+      const until = win.performance.now() + AT_ONCE_MS;
+      for (let at = from; at < lengthMs; at += EVERY_MS) {
+        if (seenAt(at)) return answer(false);
+        if (win.performance.now() >= until) return goesOn(() => lookOn(at + EVERY_MS), 0);
+      }
+      answer(true);
+    };
+    if (found) answer(false);
+    else lookOn(0);
   };
 
   /** S-O33's Checks: how long one change takes to write in and lay out, on average. */

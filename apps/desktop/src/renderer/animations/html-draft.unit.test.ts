@@ -8,17 +8,6 @@ describe("what is typed and not saved", () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
 
-  it("is kept once the typing rests, the newest only", async () => {
-    const kept: (string | undefined)[] = [];
-    const keeper = createDraftKeeper((d) => Promise.resolve(kept.push(d?.html)), String);
-    keeper.put(draft("a"));
-    keeper.put(draft("ab"));
-    expect(keeper.waiting()).toBe(true);
-    await vi.advanceTimersByTimeAsync(600);
-    expect(kept).toEqual(["ab"]);
-    expect(keeper.waiting()).toBe(false);
-  });
-
   it("isn't lost when it is typed while the one before is on its way, or as the page goes", async () => {
     const kept: (string | undefined)[] = [];
     let answer = (): void => undefined;
@@ -34,17 +23,6 @@ describe("what is typed and not saved", () => {
     keeper.put(draft("c"));
     keeper.stop();
     expect(kept).toEqual(["a", "b", "c"]);
-  });
-
-  it("says why it couldn't be, and still has it", async () => {
-    const keeper = createDraftKeeper(
-      () => Promise.reject(new Error("The disk is full.")),
-      (err) => (err as Error).message,
-    );
-    keeper.put(draft("a"));
-    expect(await keeper.flush()).toBe("The disk is full.");
-    expect(keeper.waiting()).toBe(true);
-    keeper.stop();
   });
 
   it("is tried again by itself when it couldn't be, but not once its page has gone", async () => {

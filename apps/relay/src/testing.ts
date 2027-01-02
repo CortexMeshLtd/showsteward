@@ -16,6 +16,8 @@ export { TicketKey } from "./modview/ticket-key.js";
 declare const TEST_NOW: number | null;
 /** The rate limits of wrangler.jsonc, written in the same way. */
 declare const TEST_LIMITS: Record<string, { simple: { limit: number; period: number } }>;
+/** A key the tests can sign with in place of Throne's, which only Throne can (local/index.ts), or null for Throne's own. */
+declare const TEST_THRONE_KEY: string | null;
 const realNow = Date.now.bind(Date);
 if (TEST_NOW !== null) Date.now = () => TEST_NOW;
 
@@ -52,6 +54,9 @@ export class Install extends RealInstall {
   }
   protected override alarmTime(at: number): number {
     return realTime(at - this.ahead());
+  }
+  protected override throneKey(): string {
+    return TEST_THRONE_KEY ?? super.throneKey();
   }
   private ahead(): number {
     return this.ctx.storage.kv.get<number>(AHEAD) ?? 0;

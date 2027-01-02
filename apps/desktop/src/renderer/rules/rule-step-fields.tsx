@@ -163,7 +163,7 @@ function WidgetShowFields({ p, put, focus }: { p: Record<string, unknown>; put: 
       )}
       <Labelled label="Do">
         <SelectBox
-          label="Show or hide"
+          label="Do"
           value={to}
           choices={[
             { value: "on", label: "Show it" },
@@ -609,7 +609,7 @@ function StepFields({ node, set, focus }: { node: Extract<ActionNode, { type: "a
         <>
           <Labelled label="Do">
             <SelectBox
-              label="Mark it as done or refund it"
+              label="Do"
               focusKey={focus}
               wide
               value={p.status === "canceled" ? "canceled" : "fulfilled"}
@@ -771,7 +771,7 @@ function StepFields({ node, set, focus }: { node: Extract<ActionNode, { type: "a
           </Labelled>
           <Labelled label="Do">
             <SelectBox
-              label="Show or hide"
+              label="Do"
               value={p.visible === false ? "hide" : "show"}
               choices={[
                 { value: "show", label: "Show it" },
@@ -807,7 +807,7 @@ function StepFields({ node, set, focus }: { node: Extract<ActionNode, { type: "a
           </Labelled>
           <Labelled label="Do">
             <SelectBox
-              label="Mute or unmute"
+              label="Do"
               value={p.muted === false ? "unmute" : "mute"}
               choices={[
                 { value: "mute", label: "Mute it" },
@@ -822,7 +822,7 @@ function StepFields({ node, set, focus }: { node: Extract<ActionNode, { type: "a
       return (
         <Labelled label="Do">
           <SelectBox
-            label="Mute alert sounds"
+            label="Do"
             focusKey={focus}
             value={str(p.to) || "toggle"}
             choices={[
@@ -856,7 +856,7 @@ function StepFields({ node, set, focus }: { node: Extract<ActionNode, { type: "a
       return (
         <Labelled label="Do">
           <SelectBox
-            label="Emote wall on or off"
+            label="Do"
             focusKey={focus}
             value={str(p.to) || "toggle"}
             choices={[
@@ -949,7 +949,7 @@ function StepFields({ node, set, focus }: { node: Extract<ActionNode, { type: "a
           {node.action === "counter.show" && (
             <Labelled label="Do">
               <SelectBox
-                label="Show or hide"
+                label="Do"
                 value={str(p.to) || "toggle"}
                 choices={[
                   { value: "on", label: "Show it on stream" },

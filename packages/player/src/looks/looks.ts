@@ -48,8 +48,8 @@ export interface OpenLook {
   seek(at: number, held: boolean): void;
   leave(): void;
   rest(): void;
-  /** Lays it out as this alert, all the way through, and says whether nobody would see its words. */
-  tryAs(play: LookPlay, done: (blank: boolean) => void): void;
+  /** Lays it out as this alert, all the way through, and says whether nobody would see its words: `blank` around its middle, `never` at any moment. */
+  tryAs(play: LookPlay, done: (blank: boolean, never: boolean) => void): void;
   close(): void;
 }
 /** `stuck`: it stopped answering, for good. `beside`: another look did, in the same process. */

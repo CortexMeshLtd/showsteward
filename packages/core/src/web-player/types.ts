@@ -28,8 +28,8 @@ export interface WebSource {
 export interface TurnTaking {
   /** The web player makes sound: the queue waits, and the controls go to `source`. Twice is the same as once. */
   takeOver(source: WebSource): void;
-  /** It has finished: the queue may carry on. */
-  giveBack(): void;
+  /** It has finished: the queue may carry on. `quiet`: it was paused, so nothing starts by itself. */
+  giveBack(options?: { quiet?: boolean }): void;
   /** Something `source.state()` says has changed. */
   outsideChanged(): void;
 }

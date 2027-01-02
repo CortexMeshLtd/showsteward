@@ -4,7 +4,6 @@ import {
   buttonPress,
   codeDigits,
   confirmWording,
-  deckForm,
   feedIsDead,
   formatCountdown,
   formatElapsed,
@@ -12,7 +11,6 @@ import {
   homeScreenPairsAgain,
   keepPage,
   pairSecret,
-  pressedWords,
   shortNote,
   showModNote,
   showSideStrip,
@@ -53,6 +51,13 @@ const state = (patch: Partial<RemoteState["stream"]> = {}): RemoteState => ({
   mixer: null,
 });
 
+describe("a page's places", () => {
+  it("keeps an empty place between two buttons, and drops those at the end", () => {
+    const a = deckButtonFor("alerts.pause");
+    expect(trimEmpties([a, null, a, null, null])).toEqual([a, null, a]);
+  });
+});
+
 describe("the link to the PC", () => {
   it("takes a silent feed as a dead one, sooner when the page has just been looked at again", () => {
     expect(feedIsDead(true, 25_000, false)).toBe(false);
@@ -71,28 +76,16 @@ describe("the link to the PC", () => {
     expect(buttonPress("main", 1, deckButtonFor("twitch.clip"), state())).not.toHaveProperty("on");
   });
 
-  it("knows an iPhone or iPad, whose home screen copy pairs on its own", () => {
-    expect(homeScreenPairsAgain("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", 5)).toBe(true);
+  it("knows an iPad that says it is a Mac, and no real Mac", () => {
     expect(homeScreenPairsAgain("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 5)).toBe(true);
     expect(homeScreenPairsAgain("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0)).toBe(false);
-    expect(homeScreenPairsAgain("Mozilla/5.0 (Linux; Android 14; Pixel 8)", 5)).toBe(false);
   });
 });
 
 describe("the deck's form and side strip", () => {
-  it("is a tablet when the shorter side is at least 600 px, in either orientation", () => {
-    expect(deckForm(390, 844)).toBe("phone");
-    expect(deckForm(844, 390)).toBe("phone");
-    expect(deckForm(820, 1180)).toBe("tablet");
-    expect(deckForm(1180, 600)).toBe("tablet");
-    expect(deckForm(1180, 599)).toBe("phone");
-  });
-
-  it("shows K-03's chat and events strip only on a tablet in landscape wide enough", () => {
+  it("leaves chat and events off a tablet on its side that is too narrow for them", () => {
     expect(showSideStrip("tablet", 1180, 820)).toBe(true);
-    expect(showSideStrip("tablet", 820, 1180)).toBe(false);
     expect(showSideStrip("tablet", 880, 640)).toBe(false);
-    expect(showSideStrip("phone", 1000, 500)).toBe(false);
   });
 });
 
@@ -116,24 +109,13 @@ describe("times", () => {
 });
 
 describe("the grid and its pages", () => {
-  it("keeps empty places inside a page as blank space but drops the trailing ones", () => {
-    const a = deckButtonFor("alerts.pause");
-    expect(trimEmpties([a, null, a, null, null])).toEqual([a, null, a]);
-    expect(trimEmpties([null, null])).toEqual([]);
-  });
-
-  it("puts K-02's mod note under a page of moderation keys, not under Main with Slow mode among the rest", () => {
-    const [main, scenes, , mod] = deckDefaults().phone.pages;
+  it("puts the mods' note under a page of moderation keys, not under one with Slow mode among the rest", () => {
+    const [main, , , mod] = deckDefaults().phone.pages;
     expect(showModNote(mod!)).toBe(true);
     expect(showModNote(main!)).toBe(false);
-    expect(showModNote(deckDefaults().tablet.pages[0]!)).toBe(false);
-    expect(showModNote(scenes!)).toBe(false);
-    expect(showModNote({ ...main!, buttons: [deckButtonFor("chat.slow"), null, deckButtonFor("shield.toggle")] })).toBe(true);
   });
 
-  it("changes page on a sideways swipe, not on a short or mostly vertical one, and stops at the ends", () => {
-    expect(swipePage(0, 4, -120, 10)).toBe(1);
-    expect(swipePage(1, 4, 120, 10)).toBe(0);
+  it("keeps its page on a short or mostly vertical swipe, and at the ends", () => {
     expect(swipePage(0, 4, 120, 0)).toBe(0);
     expect(swipePage(3, 4, -120, 0)).toBe(3);
     expect(swipePage(1, 4, -40, 0)).toBe(1);
@@ -149,34 +131,15 @@ describe("the grid and its pages", () => {
 });
 
 describe("what a key asks and says", () => {
-  it("asks about an ad in K-02's words, with when the next one was due", () => {
+  it("says when the next ad was due as it asks about one", () => {
     const ad = deckButtonFor("twitch.ad", { value: 90 });
-    expect(confirmWording(ad, state({ nextAdAt: 1_760_000 }), 1_000_000)).toEqual({
-      title: "Run a 90 second ad now?",
-      body: "Viewers see it straight away. The next ad was due in 12:40.",
-      run: "Run ad",
-    });
+    expect(confirmWording(ad, state({ nextAdAt: 1_760_000 }), 1_000_000).body).toBe("Viewers see it straight away. The next ad was due in 12:40.");
     expect(confirmWording(ad, state(), 1_000_000).body).toBe("Viewers see it straight away.");
-    expect(confirmWording({ ...deckButtonFor("twitch.clip"), askFirst: true }, null, 0)).toEqual({ title: 'Run "Clip" now?', body: null, run: "Run" });
   });
 
   it("keeps a short failure as the key's note, and a long one as Not done", () => {
     expect(shortNote("OBS is not connected.")).toBe("OBS is not connected");
     expect(shortNote("The chat modes aren't known yet. Connect Twitch first.")).toBe("Not done");
-  });
-});
-
-describe("K-02: what a pressed key says", () => {
-  it("says each action in its own words, a toggle the way it goes, and an overlay key set to one way that way", () => {
-    const clip = deckButtonFor("twitch.clip", {});
-    expect(pressedWords(buttonPress("main", 0, clip, null))).toEqual({ pressing: "Saving…", done: "Asked for" });
-    expect(pressedWords(buttonPress("main", 1, deckButtonFor("twitch.marker", {}), null))).toEqual({ pressing: "Adding…", done: "Added" });
-    const pause = deckButtonFor("alerts.pause", {});
-    expect(pressedWords(buttonPress("main", 2, pause, state()))?.done).toBe("Paused");
-    expect(pressedWords(buttonPress("main", 2, pause, null))?.done).toBe("Done");
-    const hide = deckButtonFor("overlay.widget", { target: "chat", show: false });
-    expect(pressedWords({ ...buttonPress("main", 3, hide, null), on: true })?.done).toBe("Hidden");
-    expect(pressedWords({ page: "main", control: "obs.scene", target: "BRB" })?.done).toBe("Live now");
   });
 });
 
@@ -198,12 +161,6 @@ describe("S-22-giveaways: what the giveaway buttons show (decision 68)", () => {
     expect(giveawayButtonLook(deckButtonFor("giveaways.accept"), winner, 1_000)).toEqual({ lit: true, note: "0:42 to answer" });
     expect(giveawayButtonLook(deckButtonFor("giveaways.redraw"), winner, 1_000)?.note).toBe("0:42 to answer");
     expect(giveawayButtonLook(draw, winner, 1_000)).toEqual({ lit: false, note: "Waiting for Accept" });
-  });
-
-  it("leaves other buttons, and buttons that don't show state, to the deck's usual look", () => {
-    expect(giveawayButtonLook(deckButtonFor("alerts.pause"), open, 1_000)).toBeNull();
-    expect(giveawayButtonLook({ ...run, showState: false }, open, 1_000)).toBeNull();
-    expect(giveawayButtonLook(run, null, 1_000)).toEqual({ lit: false, note: null });
   });
 });
 

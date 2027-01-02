@@ -4,6 +4,12 @@ export { createAlertDesk, type AlertDeskDeps } from "./alert-desk.js";
 export { currencyOf } from "./currency.js";
 export { createDonations, type DonationAlerts, type Donations, type DonationsDeps } from "./donations.js";
 export { createKofi, type Kofi, type KofiDeps } from "./kofi.js";
+// Throne (decision 110).
+export type { LinkDeps } from "./service-link.js";
+export { createThrone, type Throne } from "./throne.js";
+// Buy Me a Coffee (decision 111).
+export { createBmac, type Bmac } from "./bmac.js";
+export { askOnInternet, createGiftPictures, GIFT_PICTURES_MOUNT, type AskPicture, type GiftPictures } from "./gift-pictures.js";
 // Patreon and Fourthwall (decision record 65).
 export { createFourthwall, FOURTHWALL_CAUGHT_UP, recentFourthwallEvents, type Fourthwall } from "./fourthwall.js";
 export { createPatreon, type Patreon } from "./patreon.js";

@@ -6,7 +6,6 @@
 import { LOOK_TYPES, lookHasPictures, type LookType } from "@showsteward/protocol";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { until } from "../ports/testing.js";
-import { builtInLook } from "./built-in.js";
 import { chatServer, frameAddress, gif, HASH, png, type ChatPage, type ChatServer } from "./testing/chat-page.js";
 import { HOSTILE_LOOKS, HOSTILE_NAMES } from "./testing/hostile.js";
 
@@ -92,22 +91,6 @@ describe("a chat look, in a real browser", () => {
     expect(await inLook('"__ran" in window')).toBe(false);
     // The frame asked for its own script, and nothing for any of them.
     expect(ofFrames().map((url) => new URL(url).pathname)).toEqual(["/overlay/look.js"]);
-  });
-
-  it("moves an emote as the built-in chat does", async () => {
-    chat.pictures.set("e.moves", gif());
-    chat.give("bubbles", HTML, "img { position: fixed; left: 0; top: 0; width: 100px; height: 100px !important }");
-    c.show({});
-    c.say("1", { fragments: [emote("moves")] });
-    await c.until();
-    await seesImages(1);
-    // Before anything is taken: the picture is drawn, and not the words it stands for.
-    await c.still("bubbles");
-    const seen = new Set<string>();
-    await until(async () => {
-      seen.add((await c.page.screenshot({ clip: { x: 140, y: 140, width: 4, height: 4 } })).toString("base64"));
-      expect(seen.size).toBe(2);
-    });
   });
 
   it("writes names, messages and emotes' words as those very letters, whatever they hold", async () => {
@@ -228,23 +211,6 @@ describe("a chat look, in a real browser", () => {
     await seesLines(["Viewer1line 1", "Viewer2line 2", "Viewer3line 3"]);
     await c.still("bubbles");
     expect(await c.page.evaluate("[...window.seen].sort()")).toEqual(["built-in", "look"]);
-  });
-
-  it("draws the copy of the built-in look in its box, from the end new messages come in at", async () => {
-    const { html, css } = builtInLook("chat");
-    chat.give("bubbles", html, css);
-    c.show({});
-    for (let i = 0; i < 16; i++) c.say(String(i), { fragments: [{ text: "that creeper had a plan ".repeat(4) }] });
-    await c.until();
-    const box = (at: "first" | "last") =>
-      inLook(`(() => {
-        const all = ${LINES};
-        const { top, bottom, left, right } = all.at(${at === "first" ? 0 : -1}).getBoundingClientRect();
-        return { top: Math.round(top), bottom: Math.round(innerHeight - bottom), inside: left >= 0 && right <= innerWidth, count: all.length };
-      })()`);
-    await until(async () => expect(await box("last")).toMatchObject({ bottom: 0, inside: true, count: 16 }));
-    c.show({ props: { fadeAfterSeconds: 0, newest: "top" } });
-    await until(async () => expect(await box("first")).toMatchObject({ top: 0, inside: true, count: 16 }));
   });
 });
 

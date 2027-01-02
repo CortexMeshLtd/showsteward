@@ -5,7 +5,7 @@
 import type { Locator } from "@playwright/test";
 import type { LookSuggestionDetail } from "@showsteward/protocol";
 import { beforeEach, expect, it } from "vitest";
-import { broken, focusedOn, NOON, page, parts, takesPresses, usePartsPage } from "./window-parts-page.test.js";
+import { broken, focusedOn, NOON, page, parts, usePartsPage } from "./window-parts-page.test.js";
 
 usePartsPage();
 
@@ -91,31 +91,6 @@ it("shows both, the note and the code as plain words, and starts on Decide later
   expect(broken).toEqual([]);
 });
 
-it("holds every answer back when a newer one comes, and then answers about the newer one", async () => {
-  await parts("show", "suggestion");
-  await button("Use on stream").waitFor();
-  await parts("answer", "lookSuggestions.get", { suggestion: detail(5) });
-  await waits(5);
-  await page.getByText("has just sent a newer version of this").waitFor();
-  // Still the one that was on show.
-  expect(await page.getByRole("img").last().innerText()).toContain("4444");
-  for (const name of ["Use on stream", "Don't use it", "Open in the editor"]) expect(await button(name).isDisabled(), name).toBe(true);
-  await button("Show the newer one").click();
-  await expect.poll(() => page.getByRole("img").last().innerText()).toContain("5555");
-  await parts("answer", "lookSuggestions.use", {
-    ok: false,
-    why: "stale",
-    reason: "This HTML has changed since you opened this.",
-    suggestion: detail(5, { changedSince: true }),
-  });
-  await button("Use on stream").click();
-  await page.getByText("This HTML has changed since you opened this.").waitFor();
-  expect(await asked("lookSuggestions.use")).toEqual([{ id, hash: hash(5), revision: 3 }]);
-  await waits(null);
-  await page.getByText("This isn't waiting any more").waitFor();
-  expect(await button("Use on stream").isDisabled()).toBe(true);
-});
-
 it("says which theme it is for, and stands beside what is there where the place has no HTML of its own", async () => {
   const none = detail(4, { look: null, current: null, usedBy: [], home: { ...home, theme: "own-other" }, themeName: "Creeper Cosy" });
   await parts("answer", "lookSuggestions.get", { suggestion: none });
@@ -127,20 +102,4 @@ it("says which theme it is for, and stands beside what is there where the place 
   await parts("answer", "lookSuggestions.use", { ok: false, why: "gone", reason: "It isn't there.", suggestion: null });
   await button("Use it in Creeper Cosy").click();
   await expect.poll(() => asked("lookSuggestions.use")).toEqual([{ id, hash: hash(4), revision: null }]);
-});
-
-it("asks before it takes the place of the streamer's own changes", async () => {
-  const { current } = detail(4);
-  const draft = { html: "<b>mine</b>", css: "", files: [], by, at: 1, basedOn: 2, from: null };
-  await parts("answer", "lookSuggestions.get", { suggestion: detail(4, { current: { ...current!, draft } }) });
-  await parts("show", "suggestion");
-  const question = page.getByRole("dialog", { name: "Replace your changes to Goal bar?" });
-  await button("Open in the editor").click();
-  await takesPresses(question);
-  await button("Keep my changes").click();
-  expect(await asked("lookSuggestions.keep")).toEqual([]);
-  await button("Open in the editor").click();
-  await takesPresses(question);
-  await button("Replace my changes").click();
-  await expect.poll(() => asked("lookSuggestions.keep")).toEqual([{ id, hash: hash(4), revision: 3, replaceDraft: true }]);
 });

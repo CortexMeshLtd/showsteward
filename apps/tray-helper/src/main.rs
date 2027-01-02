@@ -16,6 +16,8 @@ mod media;
 mod program;
 mod protocol;
 mod shown;
+#[cfg(windows)]
+mod toast;
 mod watch;
 
 use std::io::{BufRead, Write};
@@ -127,27 +129,18 @@ fn installed() -> bool {
         .unwrap_or(false)
 }
 
-/// Shows one system notification, off the event loop (macOS may wait for the user).
+/// Shows one system notification, off the event loop (macOS may wait for the user). There is no
+/// taking it back as there is on Windows (toast.rs): notify-rust has nothing for that on a Mac.
+#[cfg(not(windows))]
 fn notify(sound: bool, title: String, text: String) {
     thread::spawn(move || {
-        // WinRT needs COM on the calling thread; this thread is new, so join the process's MTA.
-        #[cfg(windows)]
-        // SAFETY: a plain Win32 call; a failure only means the notification may not show.
-        unsafe {
-            use windows_sys::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
-            let _ = CoInitializeEx(std::ptr::null(), COINIT_MULTITHREADED as u32);
-        }
         let mut note = notify_rust::Notification::new();
         note.appname("ShowSteward").summary(&title).body(&text);
-        #[cfg(windows)]
-        if installed() {
-            note.app_id(APP_ID);
-        }
         #[cfg(target_os = "macos")]
         if installed() {
             let _ = notify_rust::set_application(APP_ID);
         }
-        #[cfg(any(windows, target_os = "macos"))]
+        #[cfg(target_os = "macos")]
         if sound {
             note.sound_name("Default");
         }
@@ -187,6 +180,9 @@ fn main() {
     if let (Some("watch"), Some(program)) = (args.get(1).map(String::as_str), args.get(2)) {
         watch_core(watch.clone(), program.clone(), args[3..].to_vec());
     }
+
+    #[cfg(windows)]
+    let toasts = toast::Toasts::new(installed().then_some(APP_ID));
 
     #[allow(unused_mut)]
     let mut event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
@@ -232,14 +228,17 @@ fn main() {
         let _ = proxy.send_event(UserEvent::CoreGone);
     });
 
-    // D-26. Pause music is greyed while there is nothing to play.
+    // D-26.
     let heading_item = MenuItem::new(protocol::heading(None, "Starting…"), false, None);
     let open_item = MenuItem::new("Open dashboard", true, None);
     let compact_item = MenuItem::new("Compact mode", true, None);
     let studio_item = MenuItem::new("Open Studio", true, None);
-    let alerts_item = MenuItem::new("Pause alerts", true, None);
-    let music_item = MenuItem::new(protocol::music_entry(None), false, None);
-    let panic_item = MenuItem::new("Panic", true, None);
+    let alerts_item = MenuItem::new(protocol::alerts_entry(false).0, true, None);
+    let music_item = {
+        let (words, can_be_chosen) = protocol::music_entry(None);
+        MenuItem::new(words, can_be_chosen, None)
+    };
+    let panic_item = MenuItem::new(protocol::panic_entry(false).0, true, None);
     let quit_item = MenuItem::new("Quit ShowSteward", true, None);
     let menu = Menu::new();
     menu.append_items(&[
@@ -307,10 +306,7 @@ fn main() {
             Event::UserEvent(UserEvent::Core(CoreLine::Status { state, text })) => {
                 tooltip.want(protocol::tooltip(&text));
                 core_state = state;
-                badge.want((
-                    if panic_on { State::Failed } else { core_state },
-                    badge.wanted().1,
-                ));
+                badge.want((protocol::dot(core_state, panic_on), badge.wanted().1));
                 status_text = text;
                 heading_item.set_text(protocol::heading(live_text.as_deref(), &status_text));
                 redraw = true;
@@ -323,29 +319,31 @@ fn main() {
             }
             Event::UserEvent(UserEvent::Core(CoreLine::Alerts { paused })) => {
                 alerts_paused = paused;
-                alerts_item.set_text(if paused {
-                    "Resume alerts"
-                } else {
-                    "Pause alerts"
-                });
+                alerts_item.set_text(protocol::alerts_entry(paused).0);
             }
             Event::UserEvent(UserEvent::Core(CoreLine::Music(music))) => {
                 music_playing = music.as_ref().is_some_and(|m| m.playing);
-                music_item.set_text(protocol::music_entry(music.as_ref()));
-                music_item.set_enabled(music.is_some());
+                let (words, can_be_chosen) = protocol::music_entry(music.as_ref());
+                music_item.set_text(words);
+                music_item.set_enabled(can_be_chosen);
             }
             Event::UserEvent(UserEvent::Core(CoreLine::Panic { on })) => {
                 panic_on = on;
-                panic_item.set_text(if on { "Undo the panic button" } else { "Panic" });
-                // Panic's dot is the red one, whatever else is going on.
-                badge.want((
-                    if panic_on { State::Failed } else { core_state },
-                    badge.wanted().1,
-                ));
+                panic_item.set_text(protocol::panic_entry(on).0);
+                badge.want((protocol::dot(core_state, panic_on), badge.wanted().1));
                 redraw = true;
             }
             Event::UserEvent(UserEvent::Core(CoreLine::Notify { sound, title, text })) => {
+                #[cfg(windows)]
+                toasts.show(sound, title, text);
+                #[cfg(not(windows))]
                 notify(sound, title, text)
+            }
+            Event::UserEvent(UserEvent::Core(CoreLine::NotifyGone { title })) => {
+                #[cfg(windows)]
+                toasts.gone(title);
+                #[cfg(not(windows))]
+                let _ = title;
             }
             Event::UserEvent(UserEvent::Core(
                 line @ (CoreLine::MediaOff | CoreLine::Media { .. } | CoreLine::MediaDo { .. }),
@@ -364,24 +362,11 @@ fn main() {
                     send(protocol::STUDIO);
                 } else if e.id == alerts_id {
                     // The Core answers with the lane's new state, which changes the label.
-                    send(if alerts_paused {
-                        protocol::RESUME_ALERTS
-                    } else {
-                        protocol::PAUSE_ALERTS
-                    });
+                    send(protocol::alerts_entry(alerts_paused).1);
                 } else if e.id == music_id {
-                    send(if music_playing {
-                        protocol::PAUSE_MUSIC
-                    } else {
-                        protocol::PLAY_MUSIC
-                    });
+                    send(protocol::music_command(music_playing));
                 } else if e.id == panic_id {
-                    // At once: there is nothing to hold in a menu (decision record 45).
-                    send(if panic_on {
-                        protocol::UNDO_PANIC
-                    } else {
-                        protocol::PANIC
-                    });
+                    send(protocol::panic_entry(panic_on).1);
                 } else if e.id == quit_id {
                     with(&watch, |w| w.quit_chosen(Instant::now()));
                     // The Core closes our stdin as it stops, which ends this program.

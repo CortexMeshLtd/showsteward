@@ -4,48 +4,14 @@
  */
 import { TARGET_WORDS, type RemoteActionInfo, type RemoteChoices } from "@showsteward/protocol";
 import type { ConnectionStatus } from "./connection.js";
-import type { InspectorChoice, InspectorLayout, InspectorView } from "./inspector-messages.js";
+import type { InspectorLayout, InspectorView } from "./inspector-messages.js";
 import { isDialAction } from "./manifest.js";
 import { choosesShow } from "./settings.js";
+import { plain, targetChoices } from "./targets.js";
 
 /** The layouts a widget key can be kept to, each with the widgets it has, so the pane lists only the chosen widget's. */
 export function layoutChoices(choices: RemoteChoices): InspectorLayout[] {
   return choices.layouts.map((l) => ({ value: l.id, label: l.name, widgets: choices.widgets.filter((w) => w.layouts.includes(l.id)).map((w) => w.id) }));
-}
-
-const named = (list: readonly { id: string; name: string }[]): InspectorChoice[] => list.map((x) => ({ value: x.id, label: x.name }));
-const plain = (list: readonly string[]): InspectorChoice[] => list.map((x) => ({ value: x, label: x }));
-
-/** The list a target is picked from; null for targets that are typed or filled in. */
-export function targetChoices(info: RemoteActionInfo, choices: RemoteChoices): InspectorChoice[] | null {
-  switch (info.target) {
-    case "command":
-      return named(choices.commands);
-    case "rule":
-      return named(choices.rules);
-    case "animation":
-      return named(choices.animations);
-    case "scene":
-      return plain(choices.scenes);
-    case "input":
-      return plain(choices.inputs);
-    case "counter":
-      return named(choices.counters);
-    case "playlist":
-      return named(choices.playlists);
-    case "wheel":
-      return named(choices.wheels);
-    case "giveaway":
-      return named(choices.giveaways);
-    case "game-layout":
-      return named(choices.gameLayouts);
-    case "mixer-channel":
-      return named(choices.mixerChannels);
-    case "widget":
-      return named(choices.widgets);
-    default:
-      return null;
-  }
 }
 
 export function inspectorView(info: RemoteActionInfo, status: ConnectionStatus, choices: RemoteChoices | null, lastProblem: string | null): InspectorView {

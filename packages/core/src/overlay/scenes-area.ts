@@ -21,6 +21,7 @@ export const overlayScenesArea = defineArea<OverlayScenesSeen>({
     leftOut: [],
     bothKept: [],
     takenOut: [],
+    asleep: [],
     collection: null,
     collections: [],
     behind: false,

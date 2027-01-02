@@ -1,9 +1,9 @@
 /**
  * What was paid for with real money (decision record 70): Clear leaves it in the queue. Bits, Power-ups, subs and gift
- * subs, and everything a donor or a supporter pays for. Channel points and viewer points (Coins) are not money.
+ * subs, and everything a donor or a supporter pays for, a wishlist gift included. Channel points and viewer points (Coins) are not money.
  */
 import { CATCH_UP_EVENT } from "./catch-up.js";
-import { DONOR_EVENTS, SUPPORTER_EVENTS } from "./donation-services.js";
+import { DONOR_EVENTS, SUPPORTER_EVENTS, WISHLIST_EVENTS } from "./donation-services.js";
 import { BUILTIN_TWITCH_EVENTS } from "./twitch-builtin-events.js";
 import { MORE_TWITCH_EVENTS } from "./twitch-more-events.js";
 
@@ -17,6 +17,7 @@ export const REAL_MONEY_EVENTS: readonly string[] = [
   MORE_TWITCH_EVENTS.subUpgraded,
   MORE_TWITCH_EVENTS.payItForward,
   ...DONOR_EVENTS,
+  ...WISHLIST_EVENTS,
   SUPPORTER_EVENTS.changed,
 ];
 

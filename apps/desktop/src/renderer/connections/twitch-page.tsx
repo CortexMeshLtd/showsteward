@@ -7,12 +7,12 @@
  * Decision 99: your account, the bot account, then the permissions as one line that opens the list. One that is missing
  * always shows, with its Ask now. Ad breaks (S-48) are on Warnings.
  */
-import { useId, useRef, useState, type ReactElement } from "react";
+import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 import type { TwitchSlotState } from "@showsteward/protocol";
 import { autofocus, Banner, Button, Chip, Dialog, FoldRow, Icon, PageColumns, PageHeader, useConfirm, useToaster, spell } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
-import { broadcasterLabel, permissionRows, permissionsLine, signedInWords, type PermissionRow } from "./connections-format.js";
+import { broadcasterLabel, PERMISSION_ASKS, permissionRows, permissionsLine, signedInWords, type PermissionRow } from "./connections-format.js";
 import { errorWords, SignInCode, useTwitchSignIn } from "./twitch-shared.js";
 
 export function TwitchPage({ connection }: { connection: ConnectionState | null }): ReactElement {
@@ -25,6 +25,15 @@ export function TwitchPage({ connection }: { connection: ConnectionState | null 
   const [listOpen, setListOpen] = useState(false);
   const listId = useId();
   const [busy, setBusy] = useState<string | null>(null);
+  /** What "Ask now" asked for: once Twitch says yes, what works now is said in its own words, as X-03 says it. */
+  const [asked, setAsked] = useState<PermissionRow | null>(null);
+  const granted = auth?.broadcaster.granted;
+  useEffect(() => {
+    if (!asked?.ask.every((feature) => granted?.includes(feature))) return;
+    setAsked(null);
+    const { done, ready } = PERMISSION_ASKS[asked.key];
+    toaster.show({ kind: "done", title: done, text: ready });
+  }, [asked, granted, toaster]);
   const offline = connection !== null && connection !== "connected";
 
   const run = async (key: string, work: () => Promise<unknown>): Promise<void> => {
@@ -86,7 +95,12 @@ export function TwitchPage({ connection }: { connection: ConnectionState | null 
             size="sm"
             busy={busy === `ask:${row.key}`}
             disabled={offline || b.signIn !== null}
-            onClick={() => void run(`ask:${row.key}`, () => signIn("broadcaster", { features: row.ask }))}
+            onClick={() =>
+              void run(`ask:${row.key}`, async () => {
+                const started = await signIn("broadcaster", { features: row.ask });
+                setAsked(started ? row : null);
+              })
+            }
           />
         )}
       </li>

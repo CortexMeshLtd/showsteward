@@ -135,7 +135,7 @@ function SourceRow({
       label={
         <LabelChoice
           id={`${ids}-label`}
-          name={source.name}
+          name={source.provider === "local" ? folderName(source.name) : source.name}
           label={source.label}
           disabled={disabled}
           onLabel={(label) => notes.setLabel(source.id, label)}

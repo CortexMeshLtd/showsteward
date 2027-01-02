@@ -7,6 +7,7 @@ export { createLookSuggestionsHandlers, createWidgetLooksHandlers } from "./ipc.
 export { createLookSilence } from "./silence.js";
 export { createLookPreview, type LookPreview, type LookPreviewDeps } from "./preview.js";
 export { createLookSuggestions, lookSuggestionsArea, type AnsweredSuggestion, type LookSuggestions, type SuggestedLook } from "./suggestions.js";
+export { looksNotShownArea } from "./not-shown.js";
 export { createThemeHtml, type ThemeHtmlDeps } from "./theme-html.js";
 export { lookKindName, lookTypeOf, whatFor } from "./looks.js";
 export { createWidgetLooks, type AlertsWithLooks, type LookPage, type WidgetLooks, type WidgetLooksDeps } from "./widget-looks.js";

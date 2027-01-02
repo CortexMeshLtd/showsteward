@@ -212,6 +212,24 @@ describe("a form that saves by itself", () => {
     expect([t.form.text, t.saver.dirty(), t.saver.problem]).toEqual(["theirs last", false, null]);
   });
 
+  it("takes a change that is in use and couldn't be saved for its own, not for one made elsewhere (decision 108)", async () => {
+    const form = setUp({
+      send: () => Promise.reject(Object.assign(new Error("Not saved: your disk is full. It is kept until you close ShowSteward."), { code: "internal" })),
+    });
+    form.type("two");
+    await wait(700);
+    await form.answer();
+    expect(form.saver.problem).toBe("Not saved: your disk is full. It is kept until you close ShowSteward.");
+    expect(form.saver.seen(form.elsewhere("two"))).toBe("restamp");
+    expect(form.saver.clash).toBeNull();
+    expect(form.saver.dirty()).toBe(false);
+    expect(form.saver.problem).toContain("your disk is full");
+    // One made elsewhere after that is.
+    form.type("three");
+    expect(form.saver.seen(form.elsewhere("four"))).toBe("clash");
+    expect(form.sends).toHaveLength(0);
+  });
+
   it("carries on from a version that only moved its stamp, with what waits", async () => {
     const t = setUp();
     t.type("mine");

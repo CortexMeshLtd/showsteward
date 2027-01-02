@@ -298,6 +298,10 @@ export function PanelHead({ titleId, title, chips, actions, extra = [], classNam
       onFocus={(event) => {
         focused.current = event.target;
       }}
+      // Moved on by the person: what goes later didn't have the focus. React says nothing of one it takes away itself.
+      onBlur={(event) => {
+        if (event.target.isConnected) focused.current = null;
+      }}
     >
       <PanelGrip />
       <h2 id={titleId} className="dash-head-title">

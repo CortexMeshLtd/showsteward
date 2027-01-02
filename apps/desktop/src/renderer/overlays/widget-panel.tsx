@@ -77,6 +77,8 @@ export interface WidgetPanelProps extends Omit<PlaceAndSizeProps, "layout"> {
   /** Null for one that every layout has. */
   onRemove: (() => void) | null;
   onTry: (video: TriedVideo) => void;
+  /** It has more words than there is room for in its box. */
+  tooLong: boolean;
 }
 
 export function WidgetPanel(props: WidgetPanelProps): ReactElement {
@@ -127,6 +129,7 @@ export function WidgetPanel(props: WidgetPanelProps): ReactElement {
           themeId={inTheme}
           alertSet={own.find((t) => t.id === inTheme)?.alertSet}
           html={lookType === "alert" ? null : html}
+          tooLong={props.tooLong}
           shared={contents && widget.type === "goal" ? sharedGoalWords(state, layoutId, widget, contents) : ""}
           save={changes.save(widget.id)}
           onCountdown={(seconds) => void changes.setCountdown(widget.id, seconds)}

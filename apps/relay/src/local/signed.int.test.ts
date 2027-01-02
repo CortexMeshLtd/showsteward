@@ -1,5 +1,5 @@
-/** Patreon's and Fourthwall's webhooks and sign-ins through the real Worker (decision record 65). */
-import { createDecipheriv, createECDH, createHmac, hkdfSync } from "node:crypto";
+/** Patreon's, Fourthwall's and Throne's webhooks, and the first two's sign-ins, through the real Worker (decision records 65 and 110). */
+import { createDecipheriv, createECDH, createHmac, generateKeyPairSync, hkdfSync, sign } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
@@ -21,6 +21,10 @@ const { WebSocket } = createRequire(path.resolve(path.dirname(fileURLToPath(impo
 /** The relay's clock is held here, in the middle of a minute and of a day (UTC): its limits count by both. Only `pass` moves it. */
 const NOON = Date.UTC(2026, 11, 29, 12, 0, 30);
 const APP_KEY = "the app-wide fourthwall key";
+const HOUR = 60 * 60 * 1000;
+/** Nobody but Throne can sign as Throne, so this relay is given a key of the test's own. */
+const throneKeys = generateKeyPairSync("ed25519");
+const throneKey = throneKeys.publicKey.export({ type: "spki", format: "der" }).toString("base64");
 const relays = new Set<LocalRelay>();
 async function start(options?: LocalRelayOptions): Promise<LocalRelay> {
   const started = await startLocalRelay({ twitch, now: NOON, ...options });
@@ -38,7 +42,7 @@ let twitch: TwitchVoucher;
 let appWide: LocalRelay;
 beforeAll(async () => {
   twitch = await startTwitchVoucher();
-  [relay, appWide] = await Promise.all([start(), start({ fourthwallWebhookKey: APP_KEY })]);
+  [relay, appWide] = await Promise.all([start({ throneKey }), start({ fourthwallWebhookKey: APP_KEY })]);
 });
 afterAll(async () => {
   for (const one of relays) await stop(one);
@@ -140,6 +144,40 @@ const order = (id: string) =>
     trackingParams: { utm_source: "x" },
     metadata: { note: "private note" },
   });
+
+/** What Throne sends for a gift, signed at this moment. */
+interface FromThrone {
+  id: string;
+  creator?: string;
+  at?: number;
+  data?: object;
+}
+const throneGift = ({ id, creator = "creator-1", data }: FromThrone): string =>
+  JSON.stringify({
+    contract_version: "1",
+    event_id: id,
+    event_type: "gift_purchased",
+    data: {
+      creator_id: creator,
+      creator_username: "kettletv",
+      gifter_username: "Pat",
+      message: "Happy birthday!",
+      item_name: "Mug",
+      item_thumbnail_url: "https://pictures.throne.example/mug.png",
+      price: 900,
+      currency: "GBP",
+      is_surprise_gift: false,
+      ...data,
+    },
+  });
+function throneHeaders(body: string, at = NOON): Record<string, string> {
+  const timestamp = String(Math.floor(at / 1000));
+  return { "x-signature-timestamp": timestamp, "x-signature-ed25519": sign(null, Buffer.from(`${timestamp}.${body}`), throneKeys.privateKey).toString("hex") };
+}
+async function throneSends(install: Install, gift: FromThrone): Promise<number> {
+  const body = throneGift(gift);
+  return (await send(install.link, body, throneHeaders(body, gift.at))).status;
+}
 
 describe("installs for a service", () => {
   it("knows its service, puts it on the end of the link, and keeps it when the link is changed", async () => {
@@ -332,6 +370,108 @@ describe("Fourthwall's webhook", () => {
     expect((await collected(install)).held).toEqual([]);
     // Unsigned, it is refused all the same.
     expect((await send(install.link, fourthwall("THANK_YOU_SENT", "weve_x"), {})).status).toBe(401);
+  });
+});
+
+describe("Throne's webhook", () => {
+  it("keeps a signed gift, sealed, with only the agreed parts, once, and says it came from Throne", async () => {
+    const install = await newInstall("throne");
+    expect(install.link).toMatch(/\/throne$/);
+    for (let i = 0; i < 2; i++) expect(await throneSends(install, { id: "gift-1" })).toBe(200);
+    const { bodies, held, kept } = await collected(install);
+    expect(bodies).toEqual([
+      {
+        service: "throne",
+        id: "gift-1",
+        type: "gift_purchased",
+        name: "Pat",
+        message: "Happy birthday!",
+        surprise: false,
+        item: "Mug",
+        picture: "https://pictures.throne.example/mug.png",
+        cents: 900,
+        currency: "GBP",
+      },
+    ]);
+    // Whose wishlist it is can't be read either.
+    expect(JSON.stringify({ held, kept })).not.toMatch(/creator-1|kettletv|Pat|Mug/);
+    expect((await events(install)).map((event) => event.provider)).toEqual(["throne"]);
+  });
+
+  it("never stores what a surprise is, not even sealed", async () => {
+    const install = await newInstall("throne");
+    expect(await throneSends(install, { id: "gift-1", data: { is_surprise_gift: true } })).toBe(200);
+    expect((await collected(install)).bodies).toMatchObject([{ surprise: true, item: null, picture: null, cents: null, currency: null }]);
+  });
+
+  it("belongs to the account of its first gift, until the link is changed, and says when it turned another's away", async () => {
+    const install = await newInstall("throne");
+    expect(await throneSends(install, { id: "gift-1" })).toBe(200);
+    // Answered as any other, so nobody finds out whose it is by trying.
+    expect(await throneSends(install, { id: "gift-2", creator: "creator-2" })).toBe(200);
+    expect(await throneSends(install, { id: "gift-3" })).toBe(200);
+    const before = await collected(install);
+    expect(before.bodies.map(({ id }) => id)).toEqual(["gift-1", "gift-3"]);
+    expect(before.kept.turnedAway).toEqual({ count: 1, at: NOON });
+
+    const { link } = relayLinkSchema.parse(await (await fetch(`${relay.url}/v1/links`, { method: "POST", headers: bearer(install) })).json());
+    const changed = { ...install, link };
+    expect(await throneSends(install, { id: "gift-4" })).toBe(404);
+    expect(await throneSends(changed, { id: "gift-5", creator: "creator-2" })).toBe(200);
+    expect(await throneSends(changed, { id: "gift-6" })).toBe(200);
+    const after = await collected(changed);
+    expect(after.bodies.map(({ id }) => id)).toEqual(["gift-1", "gift-3", "gift-5"]);
+    expect(after.kept.turnedAway?.count).toBe(1);
+  });
+
+  it("knows one account when the first two gifts for two of them come together", async () => {
+    const install = await newInstall("throne");
+    await Promise.all([throneSends(install, { id: "gift-1" }), throneSends(install, { id: "gift-2", creator: "creator-2" })]);
+    const { held, kept } = await collected(install);
+    expect(held).toHaveLength(1);
+    expect(held[0]!.sender).toBe(kept.sender);
+    expect(kept.turnedAway?.count).toBe(1);
+  });
+
+  it("stores nothing that Throne didn't sign, or signed more than a day ago by the relay's own clock, and doesn't count it", async () => {
+    const install = await newInstall("throne");
+    const body = throneGift({ id: "gift-1" });
+    const other = generateKeyPairSync("ed25519");
+    const good = throneHeaders(body);
+    const byAnother = sign(null, Buffer.from(`${good["x-signature-timestamp"]}.${body}`), other.privateKey).toString("hex");
+    for (const headers of [{}, { ...good, "x-signature-ed25519": byAnother }, { ...good, "x-signature-timestamp": "1" }]) {
+      const answer = await send(install.link, body, headers);
+      expect([answer.status, await answer.text()]).toEqual([401, "That message is not signed by the service.\n"]);
+    }
+    await relay.pass(install.install, 24 * HOUR);
+    expect((await send(install.link, body, good)).status).toBe(200);
+    await relay.pass(install.install, HOUR);
+    const next = throneGift({ id: "gift-2" });
+    expect((await send(install.link, next, throneHeaders(next))).status).toBe(401);
+    const { bodies, kept } = await collected(install);
+    expect(bodies.map(({ id }) => id)).toEqual(["gift-1"]);
+    expect(kept.turnedAway).toBeNull();
+  });
+
+  it("is checked with Throne's own key where no other is given: nothing of a test's gets in", async () => {
+    const install = await newInstall("throne", appWide);
+    expect(await throneSends(install, { id: "gift-1" })).toBe(401);
+  });
+
+  it("thanks Throne for a kind it does not use, and refuses one it can't read or that is a byte too large", async () => {
+    const install = await newInstall("throne");
+    const answers = [];
+    for (const body of ['{"event_id":"e","event_type":"wishlist_viewed","data":{"creator_id":"creator-1"}}', '{"event_id":"e"}', "x".repeat(64 * 1024 + 1)])
+      answers.push((await send(install.link, body, throneHeaders(body))).status);
+    expect(answers).toEqual([200, 400, 413]);
+    const { held, kept } = await collected(install);
+    // None of them was a gift, so the link is nobody's yet.
+    expect([held, kept.sender]).toEqual([[], null]);
+  });
+
+  it("takes no webhook key, as Throne has one for everybody", async () => {
+    const install = await newInstall("throne");
+    expect([(await setKey(install, { secret: "s" })).status, (await collected(install)).kept.webhookKey]).toEqual([400, undefined]);
   });
 });
 

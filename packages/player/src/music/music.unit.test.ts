@@ -1,4 +1,4 @@
-/** The music page's parts that need no browser: ramps, levelling, the engine's order of things, its connection and the sound device. What it sounds like is measured in plan group 36b. */
+/** The music page's parts that need no browser: ramps, levelling, the engine's order of things, its connection and the sound device. What it sounds like is measured in tests/features/music (`@real-sound`). */
 import { MUSIC_CLOSE, PROTOCOL_VERSION, type MusicOutputDevice, type PlaybackCommand, type PlaybackReport } from "@showsteward/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeSockets, fakeTimers } from "../testing/fakes.js";
@@ -81,14 +81,14 @@ function sleepyGraph(device: { works: boolean }) {
 }
 
 /** The real graph with one track that is still arriving, as a Plex one being converted: it has no end, and can't go anywhere in it. */
-function arrivingTrack(positionSec: number) {
+function arrivingTrack(positionSec: number, answer: Promise<Response> = new Promise(() => undefined)) {
   const node = (): unknown =>
     new Proxy({}, { get: (own: Record<string, unknown>, name: string) => (own[name] ??= name === "connect" ? (to: unknown) => to : { ...param }) });
   const media = Object.assign(new EventTarget(), { currentTime: 0, readyState: 4, paused: true, seekable: { length: 1, start: () => 0, end: () => Infinity } });
   const asked: string[] = [];
   vi.stubGlobal("fetch", (url: string) => {
     asked.push(url);
-    return new Promise(() => undefined);
+    return answer;
   });
   const parts = ["createGain", "createWaveShaper", "createBiquadFilter", "createChannelSplitter", "createAnalyser", "createMediaElementSource"];
   const context = Object.assign(new EventTarget(), { state: "running", currentTime: 0 }, Object.fromEntries(parts.map((name) => [name, node])));
@@ -111,6 +111,13 @@ describe("a track that is still arriving", () => {
     expect([start.ready(), start.asked]).toEqual([true, []]);
     const further = arrivingTrack(44);
     expect([further.ready(), further.asked]).toEqual([false, ["/arriving"]]);
+  });
+
+  it.each([206, 404])("lets go of the answer that says whether it is whole (%i), which the browser would keep on its way", async (status) => {
+    const letGo = vi.fn();
+    arrivingTrack(44, Promise.resolve(new Response(new ReadableStream({ cancel: letGo }), { status })));
+    await settle();
+    expect(letGo).toHaveBeenCalledOnce();
   });
 });
 
@@ -214,27 +221,6 @@ function engine() {
 }
 
 describe("the engine", () => {
-  it("keeps the old track at full until the next one really sounds, then fades both at once and lets the old one go", async () => {
-    const { decks, load, timers, reports } = engine();
-    load(1, "/a");
-    decks[0]!.events.ready();
-    await settle();
-    timers.advance(1000);
-    load(2, "/b");
-    timers.advance(3000); // a slow file
-    expect([decks[0]!.fade.value(), decks[0]!.playing]).toEqual([1, true]);
-    decks[1]!.events.ready();
-    await settle();
-    expect(reports.filter((r) => r.type === "started").map((r) => r.seq)).toEqual([1, 2]);
-    for (let i = 0; i < 8; i++) {
-      timers.advance(500);
-      expect(decks[0]!.fade.value() + decks[1]!.fade.value()).toBeLessThanOrEqual(1.0001);
-      expect(decks[0]!.fade.value() + decks[1]!.fade.value()).toBeGreaterThan(0.98);
-    }
-    timers.advance(200);
-    expect([decks[0]!.gone, decks[1]!.fade.value()]).toEqual([true, 1]);
-  });
-
   it("the same track again after a reconnect plays on: no second deck, no skip; only a place far out is put right", async () => {
     const { decks, load, timers } = engine();
     load(7, "/a", 30);
@@ -363,19 +349,6 @@ describe("the engine", () => {
     timers.advance(10);
     expect([decks[1]!.fade.value(), decks[1]!.position]).toEqual([1, 0]);
   });
-
-  it("lowers the music by the amount set, in the time set, and brings it back", () => {
-    const { it, graph, timers } = engine();
-    it.command({ type: "sound", sound: { crossfadeSec: 0, levelling: false, duckBy: 0.75, duckFadeSec: 1 } });
-    it.command({ type: "duck", ducked: true });
-    timers.advance(500);
-    expect(graph.duck.value()).toBeCloseTo(0.625);
-    timers.advance(500);
-    expect(graph.duck.value()).toBeCloseTo(0.25);
-    it.command({ type: "duck", ducked: false });
-    timers.advance(1000);
-    expect(graph.duck.value()).toBe(1);
-  });
 });
 
 describe("the connection", () => {
@@ -439,45 +412,6 @@ describe("the connection", () => {
 });
 
 describe("the Listen player's device", () => {
-  it("is found by its name, gives way to the default when it is unplugged, and is gone back to when it returns", async () => {
-    const timers = fakeTimers(0);
-    const headphones: MusicOutputDevice = { id: "page-id", name: "Headphones" };
-    let devices: MusicOutputDevice[] = [{ id: "s", name: "Speakers" }, headphones];
-    const using: string[] = [];
-    const said: [string | null, boolean][] = [];
-    const chooser = createOutputChooser({
-      devices: () => Promise.resolve(devices),
-      setOutput(id) {
-        using.push(id);
-        return Promise.resolve();
-      },
-      onChange: (name, fallback) => void said.push([name, fallback]),
-      timers,
-    });
-    chooser.choose({ id: "settings-page-id", name: "Headphones" });
-    await settle();
-    devices = [{ id: "s", name: "Speakers" }];
-    chooser.devicesChanged();
-    timers.advance(500);
-    await settle();
-    devices = [
-      { id: "s", name: "Speakers" },
-      { id: "new-id", name: "Headphones" },
-    ];
-    chooser.devicesChanged();
-    timers.advance(500);
-    await settle();
-    expect(using).toEqual(["page-id", "", "new-id"]);
-    expect(said).toEqual([
-      ["Headphones", false],
-      [null, true],
-      ["Headphones", false],
-    ]);
-    chooser.choose(null);
-    await settle();
-    expect([using.at(-1), said.at(-1)]).toEqual(["", [null, false]]);
-  });
-
   it("is found when a page is told more of its name than Windows says: a USB device's numbers, or Bluetooth", async () => {
     const using: string[] = [];
     const said: [string | null, boolean][] = [];
@@ -500,6 +434,27 @@ describe("the Listen player's device", () => {
     }
     expect(using).toEqual(["usb", "bt", "second", ""]);
     expect(said.map(([, fallback]) => fallback)).toEqual([false, false, false, true]);
+  });
+
+  it("gives way to the default when it is unplugged, and is gone back to when it returns", async () => {
+    const timers = fakeTimers(0);
+    const speakers: MusicOutputDevice = { id: "s", name: "Speakers" };
+    let devices = [speakers, { id: "page-id", name: "Headphones" }];
+    const using: string[] = [];
+    const setOutput = (id: string): Promise<void> => {
+      using.push(id);
+      return Promise.resolve();
+    };
+    const chooser = createOutputChooser({ devices: () => Promise.resolve(devices), setOutput, onChange: () => undefined, timers });
+    chooser.choose({ id: "settings-page-id", name: "Headphones" });
+    await settle();
+    for (const now of [[speakers], [speakers, { id: "new-id", name: "Headphones" }]]) {
+      devices = now;
+      chooser.devicesChanged();
+      timers.advance(500);
+      await settle();
+    }
+    expect(using).toEqual(["page-id", "", "new-id"]);
   });
 
   it("changes one after another: back to the default before the first change has finished ends on the default", async () => {

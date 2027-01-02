@@ -267,6 +267,7 @@ export function createObs(deps: ObsDeps): Obs {
   let cancelRetry: (() => void) | null = null;
   let cancelPoll: (() => void) | null = null;
   let polling = false;
+  let pollAgain = false;
   let micsRunning: Promise<void> | null = null;
   let micsAgain = false;
   let lastProbe: { at: number; running: boolean | null; programs: readonly ObsProgramFile[] } | null = null;
@@ -358,7 +359,9 @@ export function createObs(deps: ObsDeps): Obs {
   async function probe(): Promise<{ running: boolean | null; programs: readonly ObsProgramFile[] }> {
     if (lastProbe && now() - lastProbe.at < PROBE_EVERY_MS) return lastProbe;
     const info = deps.processProbe ? await deps.processProbe().catch(() => null) : null;
-    lastProbe = { at: now(), running: info ? info.running : null, programs: info?.programs ?? lastProbe?.programs ?? [] };
+    // While OBS is closed, where it was seen last is where to look: a portable one's settings are beside it, and are found the moment it opens.
+    const programs = info && info.programs.length > 0 ? info.programs : (lastProbe?.programs ?? []);
+    lastProbe = { at: now(), running: info ? info.running : null, programs };
     return lastProbe;
   }
 
@@ -484,6 +487,8 @@ export function createObs(deps: ObsDeps): Obs {
     readAgain = false;
     failures = 0;
     lastLoggedProblem = null;
+    // From before it answered: OBS wasn't running then, and is now.
+    if (lastProbe) lastProbe = { ...lastProbe, at: Number.NEGATIVE_INFINITY };
     monitor.reset();
     opened.onEvent(handleEvent);
     void opened.closed.then((close) => closedSession(opened, close.code));
@@ -564,7 +569,7 @@ export function createObs(deps: ObsDeps): Obs {
     endCollectionChange();
     session?.resume();
     tell("CurrentSceneCollectionChanged", data);
-    if (onAir) tell("CurrentProgramSceneChanged", onAir);
+    if (onAir) sceneOnAir(onAir);
     void readEverything();
   }
 
@@ -656,6 +661,13 @@ export function createObs(deps: ObsDeps): Obs {
     }
   }
 
+  /** The state has the scene before anyone is told: a rule that starts on the change may check which scene is on. */
+  function sceneOnAir(data: ObsData): void {
+    const event = "CurrentProgramSceneChanged";
+    setView(applySceneEvent({ scenes: st.scenes, current: st.currentScene }, event, data)!.view);
+    tell(event, data);
+  }
+
   function handleEvent(eventType: string, data: ObsData): void {
     if (eventType === "InputVolumeMeters") return onMeters(data);
     if (eventType === "CurrentSceneCollectionChanging") return collectionChanging();
@@ -664,7 +676,8 @@ export function createObs(deps: ObsDeps): Obs {
       if (eventType === "CurrentProgramSceneChanged") collectionChange.onAir = data;
       return;
     }
-    tell(eventType, data);
+    if (eventType === "CurrentProgramSceneChanged") sceneOnAir(data);
+    else tell(eventType, data);
     const scenes = applySceneEvent({ scenes: st.scenes, current: st.currentScene }, eventType, data);
     if (scenes) {
       setView(scenes.view);
@@ -683,6 +696,8 @@ export function createObs(deps: ObsDeps): Obs {
       case "InputMuteStateChanged": {
         const uuid = str(data.inputUuid);
         const name = str(data.inputName);
+        // A reading that is on its way may have asked about it before this: it is read again, or it would undo what this says.
+        if (micsRunning) micsAgain = true;
         if (!st.mics.some((m) => m.uuid === uuid || m.name === name)) return;
         const mics = st.mics.map((m) => (m.uuid === uuid || m.name === name ? { ...m, muted: data.inputMuted === true } : m));
         set({ mics, warnings: monitor.recheckMics(heard(mics)) });
@@ -707,7 +722,12 @@ export function createObs(deps: ObsDeps): Obs {
 
   async function poll(): Promise<void> {
     const current = session;
-    if (!current || polling) return;
+    if (!current) return;
+    if (polling) {
+      // What OBS has just told of may be newer than the answers on their way.
+      pollAgain = true;
+      return;
+    }
     polling = true;
     cancelPoll?.();
     cancelPoll = null;
@@ -722,9 +742,11 @@ export function createObs(deps: ObsDeps): Obs {
         readAgain = true;
         return;
       }
+      // No answer isn't "not streaming": what was known stays, and OBS says by itself when either starts or stops.
+      if (!stream?.ok || !record?.ok) return;
       const s = stats?.ok ? stats.data : {};
-      const out = stream?.ok ? stream.data : {};
-      const rec = record?.ok ? record.data : {};
+      const out = stream.data;
+      const rec = record.data;
       const sample: ObsSample = {
         at: now(),
         streaming: out.outputActive === true,
@@ -761,7 +783,10 @@ export function createObs(deps: ObsDeps): Obs {
       log.debug("OBS health poll failed", { error: err });
     } finally {
       polling = false;
-      if (session === current && !cancelPoll)
+      if (pollAgain) {
+        pollAgain = false;
+        void poll();
+      } else if (session === current && !cancelPoll)
         cancelPoll = schedule(() => {
           cancelPoll = null;
           void poll();
@@ -857,7 +882,9 @@ export function createObs(deps: ObsDeps): Obs {
       }
       if (!st.problem) return { state: "ok", reason: "Connecting to OBS." };
       // OBS closed is no fault while offline (grey); the Core makes it a warning while live or rehearsing (decision 62, UX-006).
-      if (st.problem.code === "not-running") return { state: "off", off: "closed", reason: `${st.problem.message} ShowSteward connects when it starts.` };
+      // One that was never found on this computer isn't set up yet, as the dashboard's pill has it (D-25).
+      if (st.problem.code === "not-running")
+        return { state: "off", off: foundBefore ? "closed" : "not-set-up", reason: `${st.problem.message} ShowSteward connects when it starts.` };
       return { state: "degraded", reason: `${st.problem.message} ${st.problem.fix}` };
     },
 

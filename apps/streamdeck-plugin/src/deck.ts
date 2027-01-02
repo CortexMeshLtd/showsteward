@@ -278,7 +278,14 @@ export class Deck {
     const entry = this.#entries.get(id);
     if (!entry) return;
     const { connection } = this.deps;
-    const ctx = { connection: connection.status.kind, state: connection.state, asking: entry.asking !== null, held: entry.longPress !== null, now: Date.now() };
+    const ctx = {
+      connection: connection.status.kind,
+      state: connection.state,
+      choices: connection.known,
+      asking: entry.asking !== null,
+      held: entry.longPress !== null,
+      now: Date.now(),
+    };
     const { action, drawn } = entry;
     try {
       if (action.isDial()) {

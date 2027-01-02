@@ -9,6 +9,7 @@ import {
   nextWeekly,
   OVERLAY_WIDGET_EVENTS,
   STREAM_TOP_KINDS,
+  STREAM_TOP_LIMITS,
   STREAM_TOP_NAMES,
   type ChatLinePayload,
   type ChatPanelEntry,
@@ -24,6 +25,7 @@ import {
 } from "@showsteward/protocol";
 import type { IconName } from "@showsteward/ui";
 import { dateLocale } from "../language.js";
+import { placeBack } from "../shell/put-back.js";
 
 /** The widget types these pages are for. */
 export const STREAM_WIDGET_TYPES = ["event-list", "emote-wall", "stream-tops"] as const;
@@ -107,6 +109,22 @@ export function changeRowKind(rows: readonly TopRow[], index: number, kind: Stre
 export function addRow(rows: readonly TopRow[]): TopRow[] {
   const kind = STREAM_TOP_KINDS.find((k) => !rows.some((r) => r.kind === k));
   return kind && rows.length < 3 ? [...rows, { kind, label: STREAM_TOP_NAMES[kind] }] : [...rows];
+}
+
+/** Why a removed row can't come back, or null when it can: its kind has another row by now, or there are three. */
+export function whyRowStaysOut(rows: readonly TopRow[], row: TopRow): string | null {
+  if (rows.some((r) => r.kind === row.kind)) return `Another row shows ${STREAM_TOP_NAMES[row.kind]} now.`;
+  return rows.length >= STREAM_TOP_LIMITS.rows ? "There are three rows again, which is the most. Remove one first." : null;
+}
+
+/** Undo of a removed row: that row alone, among the rows there are now. `order`: the kinds' order from when it was removed (put-back.ts). */
+export function putBackRow(rows: readonly TopRow[], row: TopRow, order: readonly string[]): TopRow[] {
+  const at = placeBack(
+    rows.map((r) => r.kind),
+    row.kind,
+    order,
+  );
+  return rows.toSpliced(at, 0, row);
 }
 
 /** Moves a row up (-1) or down (+1). */

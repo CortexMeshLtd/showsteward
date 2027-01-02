@@ -1,6 +1,6 @@
 /** The small signs: the latest follower and donation, a counter, the countdown, the next stream, text and a picture. */
 import type { ShooterIcon } from "../shooter-icons.js";
-import { css, html, type ThemeHtml } from "../theme-html.js";
+import { css, html, type ThemeHtml, WHOLE_LINES } from "../theme-html.js";
 import { BLOTS } from "./blots.js";
 import { box, inkOn, PILL, splash, SPLASH, TUBE, TUBE_HTML, WORDS } from "./parts.js";
 
@@ -300,7 +300,7 @@ export const NEXT_STREAM: ThemeHtml = {
 };
 
 export const TEXT_LABEL: ThemeHtml = {
-  html: html`<div class="card"><div class="label one">{label}</div><div class="pill words"><i class="dot"></i>{text}</div></div>`,
+  html: html`<div class="card"><div class="label one">{label}</div><div class="pill words"><i class="dot"></i><div class="said">{text}</div></div></div>`,
   css: css`${box()}${PILL}${WORDS}
 body {
   padding: min(24px, 5cqmin);
@@ -309,7 +309,7 @@ body {
 /* In a low box the words give way, so that the label above them is never cut off. */
 .card {
   zoom: normal;
-  font-size: min(28px * var(--k), 38cqh);
+  font-size: calc(min(28px * var(--k), 38cqh) * var(--text-fit, 1));
 }
 
 .words {
@@ -369,7 +369,7 @@ body:not(.on-card) .words {
   --round: oklch(from var(--ss-card-text) clamp(0.2, (0.45 - l) * 1000, 1) 0.09 290);
   isolation: auto;
   padding: 0.04em 0.08em;
-  font: 800 calc(48px * var(--ss-size)) / 1.2 var(--ss-x-big);
+  font: 800 calc(48px * var(--ss-size) * var(--text-fit, 1)) / 1.2 var(--ss-x-big);
   text-align: var(--ss-align);
   -webkit-text-stroke: 0.14em var(--round);
   paint-order: stroke fill;
@@ -380,7 +380,7 @@ body:not(.on-card) .dot,
 body:not(.on-card) .words::before {
   display: none;
 }
-`,
+${WHOLE_LINES(".said")}`,
 };
 
 export const IMAGE: ThemeHtml = {

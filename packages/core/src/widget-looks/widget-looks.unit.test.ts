@@ -1,24 +1,21 @@
 import {
   ALERT_LOOK_KINDS,
-  LOOK_CHAT_START,
-  LOOK_LIMITS,
   LOOK_MADE_UP,
   LOOK_STEPS,
+  lookOverSchema,
   lookPlaceOf,
-  scratchThemeParts,
   type CardSample,
   type LookChatLine,
   type LookContent,
   type LookHome,
   type LookMadeUp,
+  type LookOverReport,
   type LookPlace,
   type LookPreviewItem,
   type LookReport,
   type LookResult,
   type LookType,
   type PlayerState,
-  NEW_LOOK_WIDGETS,
-  type PlayerTheme,
   type PlayerWidget,
   type ThemeHtmlChange,
 } from "@showsteward/protocol";
@@ -37,7 +34,7 @@ import { silentLogger } from "../ports/index.js";
 import { until } from "../ports/testing.js";
 import { createMemoryFileSystem, createSettings, type SettingsFileSystem } from "../settings/index.js";
 import { builtInLook } from "./built-in.js";
-import { createLookPreview, createThemeHtml, createWidgetLooks, widgetLooksArea } from "./index.js";
+import { createLookPreview, createThemeHtml, createWidgetLooks, looksNotShownArea, widgetLooksArea } from "./index.js";
 import { HOSTILE_LOOKS } from "./testing/hostile.js";
 
 const LAVA = [{ name: "lava.png", asset: "asset-1" }];
@@ -71,7 +68,7 @@ async function pc(library = new Map([["asset-1", { format: "png", width: 640, he
     root: "/s",
     clock,
     logger: silentLogger,
-    areas: [overlayLayoutArea, overlayThemeArea, ownThemesArea, widgetLooksArea],
+    areas: [overlayLayoutArea, overlayThemeArea, ownThemesArea, widgetLooksArea, looksNotShownArea],
     fs,
   });
   await settings.open();
@@ -224,136 +221,6 @@ describe("a theme's HTML (decision 76)", () => {
     expect(told()).toEqual({});
   });
 
-  it("tells every effects stage of its HTML for the name tag and for a replay, which are no widget's own either", async () => {
-    const p = await pc();
-    const stage = (id: string, props: PlayerWidget["props"]): PlayerWidget => ({ ...place, id, type: "animation-stage", props });
-    await p.overlay.edit((s) => ({
-      ...s,
-      layouts: s.layouts.map((l, i) =>
-        i === 0 ? { ...l, widgets: [...l.widgets, stage("alerts", { lane: "alerts" }), stage("effects", { lane: "effects" })] } : l,
-      ),
-    }));
-    const told = () =>
-      p.looks
-        .withLooks({ layout: { canvas: { width: 1920, height: 1080 }, widgets: p.widgets() } })
-        .layout.widgets.flatMap((w) => (w.type === "animation-stage" ? [[w.id, w.live?.tagLook, w.live?.replayLook]] : []));
-    expect(told().every(([, tag, replay]) => !tag && !replay)).toBe(true);
-    const tag = await p.use(look("<b>{name}</b> {verb} {what}"), every("name-tag"));
-    const replay = await p.use(look("<div>{video}</div>"), every("replay"));
-    const frame = ({ id, hash, at }: typeof tag) => ({ look: id, hash, at, turn: 0 });
-    expect(told().find(([id]) => id === "effects")).toEqual(["effects", frame(tag), frame(replay)]);
-    expect([tag, replay]).toMatchObject([
-      { name: "Name tag", type: "name-tag" },
-      { name: "Instant replay", type: "replay" },
-    ]);
-    // They are the kind's alone, never one widget's.
-    expect([lookPlaceOf("name-tag/widget/effects"), lookPlaceOf("replay/widget/effects")]).toEqual([null, null]);
-    await p.wear(p.punk);
-    expect(told().every(([, tag, replay]) => !tag && !replay)).toBe(true);
-  });
-
-  it("puts what is typed on stream with the theme's Save and not before, writes to no widget and sends the page no HTML", async () => {
-    const p = await pc();
-    const home = { theme: p.cosy, place: every("goal") };
-    expect(p.looks.open(home)).toMatchObject({ look: null, builtInFrom: "built-in", check: { ok: true } });
-    const before = p.published();
-    const typed = await p.type(RED);
-    expect(typed).toMatchObject({
-      name: "Goal bar",
-      themeName: "Creeper Cosy",
-      named: false,
-      version: 1,
-      draft: { basedOn: 1 },
-      versions: [{ from: "The built-in HTML" }],
-    });
-    // A second window that types first finds the one there is.
-    expect(await p.looks.startAt(home, BLUE)).toMatchObject({ ok: true, made: false, look: { id: typed.id, draft: RED } });
-    expect([p.published(), p.drawn()]).toEqual([before, [null, null, null, null]]);
-    await p.save([change(typed)]);
-    const now = p.looks.get(typed.id)!;
-    expect(now).toMatchObject({ named: true, version: 2, hash: typed.check.hash, draft: null, usedBy: [{ widget: "goal" }, { widget: "nether" }] });
-    expect(p.told()[0]).toEqual({ look: now.id, hash: now.hash, at: now.at, turn: 0 });
-    expect(p.drawn()).toEqual([RED.html, null, null, RED.html]);
-    expect(p.widgets()).toEqual(WIDGETS);
-    expect(JSON.stringify(p.looks.withLooks({ layout: { canvas: { width: 1, height: 1 }, widgets: p.widgets() } }))).not.toMatch(/<b>|\.card/);
-    expect(p.looks.health()).toEqual({ state: "ok", reason: "HTML of your own is in use in 1 place" });
-    // Changed again under the same name, the page is told at once.
-    const again = p.published();
-    await p.use(BLUE);
-    expect(p.published()).toBeGreaterThan(again);
-  });
-
-  it("never shares HTML between two themes, and changes with the theme in use", async () => {
-    const p = await pc();
-    const red = await p.use(RED);
-    const blue = await p.use(BLUE, every("goal"), p.punk);
-    expect(red.id).not.toBe(blue.id);
-    const told: string[] = [];
-    p.looks.subscribe((s) => told.push(s.theme.name));
-    const through: (string | null)[] = [];
-    for (const theme of [p.cosy, p.punk, "clean", p.cosy]) {
-      await p.wear(theme);
-      through.push(p.drawn()[0]!);
-    }
-    expect(through).toEqual([RED.html, BLUE.html, null, RED.html]);
-    expect(told).toEqual(["Photocopy Punk", "Clean", "Creeper Cosy"]);
-    expect(p.widgets()).toEqual(WIDGETS);
-    // Started from the other theme's, it is a copy: neither changes with the other.
-    expect(p.looks.source({ theme: p.cosy, place: every("goal") }, { kind: "theme", theme: p.punk })).toMatchObject({ ok: true, content: BLUE });
-    await p.use(look("<u>{name}</u>"), every("goal"), p.punk);
-    expect([p.drawn()[0], p.looks.get(red.id)!.hash]).toEqual([RED.html, red.hash]);
-  });
-
-  it("lets one widget have its own over its kind's, in that theme only, until it is put back", async () => {
-    const p = await pc();
-    await p.use(RED);
-    await p.use(RED, every("goal"), p.punk);
-    expect(p.looks.open({ theme: p.cosy, place: NETHER })).toMatchObject({ look: null, builtIn: RED, builtInFrom: "kind" });
-    const own = await p.use(BLUE, NETHER);
-    expect(own).toMatchObject({ name: "Goal: Nether fund", versions: [{ number: 2 }, { from: "The same as the others" }] });
-    expect(p.drawn()).toEqual([RED.html, null, null, BLUE.html]);
-    expect(p.theme().ones).toEqual({ widgets: { nether: own.id }, alerts: {} });
-    await p.wear(p.punk);
-    expect(p.drawn()).toEqual([RED.html, null, null, RED.html]);
-    await p.wear(p.cosy);
-    // "Same as the others".
-    await p.save([{ place: NETHER, look: null, revision: own.revision }]);
-    expect([p.drawn()[3], p.theme().ones, p.looks.get(own.id)]).toEqual([RED.html, undefined, null]);
-  });
-
-  it("gives an alert its variation's, its own, its theme's or the built-in card, the first there is", async () => {
-    const p = await pc();
-    const from = (id: string, variation: number | null) => p.looks.alertLook(id, variation).from;
-    const all = () => [from("cheer", 1), from("cheer", null), from("raid", null)];
-    expect(all()).toEqual(["built-in", "built-in", "built-in"]);
-    const board = await p.use(look("<b>{title}</b>"), every("alert"));
-    expect([all(), p.looks.everyAlert()]).toEqual([["theme", "theme", "theme"], board.id]);
-    const cheer = await p.use(look("<i>{title}</i>"), alert("cheer"));
-    expect(cheer.name).toBe("Cheer alert");
-    expect(all()).toEqual(["alert", "alert", "theme"]);
-    expect(p.looks.open({ theme: p.cosy, place: alert("cheer", 1) })).toMatchObject({ builtInFrom: "alert", builtIn: { html: "<i>{title}</i>" } });
-    const big = await p.use(look("<u>{title}</u>"), alert("cheer", 1));
-    expect([all(), p.looks.alertLook("cheer", 1).look]).toEqual([["variation", "alert", "theme"], big.id]);
-    expect(p.looks.alertFrame(big.id)).toMatchObject({ look: big.id, hash: big.hash });
-    await p.wear(p.punk);
-    expect(all()).toEqual(["built-in", "built-in", "built-in"]);
-    // An alert that isn't there can't be given any.
-    expect(await p.looks.startAt({ theme: p.cosy, place: alert("raid") }, RED)).toMatchObject({ ok: false, why: "gone" });
-  });
-
-  it("keeps the last 20 versions, and one from the list is the next once it is saved", async () => {
-    const p = await pc();
-    let now = await p.use(look("<p>2</p>"));
-    for (let i = 3; i <= 23; i++) now = await p.use(look(`<p>${i}</p>`));
-    expect(now.versions.map((v) => v.number)).toEqual(Array.from({ length: LOOK_LIMITS.versions }, (_, i) => 23 - i));
-    const five = p.looks.version(now.id, 5)!.version;
-    const draft = good(await p.looks.saveDraft(now.id, now.revision, five, { kind: "version", number: 5 }));
-    await p.save([change(draft)]);
-    expect(p.looks.get(now.id)!.versions[0]).toMatchObject({ number: 24, by: { who: "you" }, from: "From version 5", hash: five.hash });
-    // Typed back to what is saved, there is nothing to keep.
-    expect((await p.type(five)).draft).toBeNull();
-  });
-
   it("writes what is typed and not every look with it, has it after a restart, and in no file for somebody else (LOOK-DRAFT-SAVES)", async () => {
     const fs = createMemoryFileSystem();
     const p = await pc(undefined, fs);
@@ -380,17 +247,6 @@ describe("a theme's HTML (decision 76)", () => {
     await p.save([change(typed)]);
     expect(p.drawn()[0]).toBe("<i>once more</i>");
     expect([...fs.files.keys()].filter((name) => name.includes("parts"))).toEqual([]);
-  });
-
-  it("refuses a change made from an older one, and shows the newer", async () => {
-    const p = await pc();
-    const first = await p.type(RED);
-    const second = await p.type(BLUE);
-    expect(await p.looks.saveDraft(first.id, first.revision, look("<p></p>"))).toMatchObject({ ok: false, why: "stale", look: { revision: second.revision } });
-    expect(good(await p.looks.dropDraft(second.id, second.revision)).draft).toBeNull();
-    // Never saved and with nothing typed: as if it had never been started.
-    expect(p.looks.state().looks).toEqual([]);
-    expect(p.looks.open({ theme: p.cosy, place: every("goal") })!.look).toBeNull();
   });
 });
 
@@ -427,6 +283,39 @@ describe("a theme's Save", () => {
     expect(p.looks.get(chat.id)).toMatchObject({ named: false, draft: { html: "<p>{nam}</p>" } });
   });
 
+  it("deletes a theme's HTML with it, and no other theme's", async () => {
+    const p = await pc();
+    const kept = await p.use(RED);
+    const copy = await p.themes.create("Creeper Two", { kind: "own", id: p.cosy });
+    await p.themes.remove(copy.id, p.cosy);
+    expect(p.looks.state().looks.map((l) => l.id)).toEqual([kept.id]);
+  });
+
+  it("copies the HTML of one widget alone with the theme, not only what every one of a kind has", async () => {
+    const p = await pc();
+    await p.use(RED);
+    await p.use(BLUE, NETHER);
+    await p.wear((await p.themes.create("Creeper Two", { kind: "own", id: p.cosy })).id);
+    expect([p.drawn()[0], p.drawn()[3]]).toEqual([RED.html, BLUE.html]);
+  });
+
+  it("never lets a window that is behind write over what another has typed since", async () => {
+    const p = await pc();
+    const first = await p.type(RED);
+    const second = await p.type(BLUE);
+    expect(await p.looks.saveDraft(first.id, first.revision, look("<p></p>"))).toMatchObject({
+      ...{ ok: false, why: "stale" },
+      look: { revision: second.revision, draft: BLUE },
+    });
+  });
+
+  it("counts a picture as used while any version kept has it, so it can't be deleted unasked", async () => {
+    const p = await pc();
+    const { id } = await p.use(look(`<img src="lava.png">`, "", LAVA));
+    await p.use(RED);
+    expect(p.looks.assetUses()).toEqual([{ asset: "asset-1", where: "look", id, name: "Creeper Cosy: Goal bar" }]);
+  });
+
   it("changes neither when one of the two can't be written", async () => {
     for (const area of ["overlay-own-themes", "widget-looks"]) {
       const inner = createMemoryFileSystem();
@@ -457,53 +346,13 @@ describe("a theme's Save", () => {
     expect(p.drawn()[0]).toBe(RED.html);
   });
 
-  it("drops the HTML of a widget and an alert that have gone, and not before", async () => {
+  it("drops the HTML of an alert's size that has gone with the theme's next Save, and not before", async () => {
     const p = await pc();
-    const [nether, cheer] = [await p.use(BLUE, NETHER), await p.use(look("<b>{title}</b>"), alert("cheer", 2))];
+    const cheer = await p.use(look("<b>{title}</b>"), alert("cheer", 2));
     p.alerts.set("cheer", 1);
-    await p.overlay.edit((s) => ({ ...s, layouts: s.layouts.map((l) => ({ ...l, widgets: l.widgets.filter((w) => w.id !== "nether") })) }));
-    expect([p.looks.get(nether.id), p.looks.get(cheer.id)]).toMatchObject([{ named: true }, { named: true }]);
+    expect(p.looks.get(cheer.id)).toMatchObject({ named: true });
     await p.save([]);
     expect([p.theme().ones, p.settings.get(widgetLooksArea).looks]).toEqual([undefined, []]);
-  });
-
-  it("drops what was typed and not saved, and only in that theme", async () => {
-    const p = await pc();
-    const saved = await p.use(RED);
-    await p.type(BLUE);
-    const started = await p.type(look(`<img src="lava.png">`, "", LAVA), every("counter"));
-    const other = await p.type(BLUE, every("goal"), p.punk);
-    await p.themes.discard(p.cosy);
-    expect(p.looks.get(saved.id)).toMatchObject({ draft: null, version: saved.version });
-    expect([p.looks.get(started.id), p.looks.get(other.id)!.draft?.html, p.dropped]).toEqual([null, BLUE.html, ["asset-1"]]);
-    expect(p.drawn()[0]).toBe(RED.html);
-  });
-
-  it("copies a theme with its saved HTML, one-offs too, and deletes a theme with all of its own", async () => {
-    const p = await pc();
-    const [kind, own] = [await p.use(RED), await p.use(BLUE, NETHER)];
-    await p.type(look("<p>a draft</p>"));
-    const copy = await p.themes.create("Creeper Two", { kind: "own", id: p.cosy });
-    const has = p.looks.state().looks.filter((l) => l.home.theme === copy.id);
-    expect(has.map((l) => [l.home.place, l.hash, l.version, l.draftAt])).toEqual(
-      expect.arrayContaining([
-        [every("goal"), kind.hash, 1, null],
-        [NETHER, own.hash, 1, null],
-      ]),
-    );
-    expect(new Set([...has.map((l) => l.id), kind.id, own.id]).size).toBe(4);
-    await p.wear(copy.id);
-    expect(p.drawn()).toEqual([RED.html, null, null, BLUE.html]);
-    await p.use(look("<p>only here</p>"), every("goal"), copy.id);
-
-    await p.themes.remove(copy.id, p.cosy);
-    expect(
-      p.looks
-        .state()
-        .looks.map((l) => l.id)
-        .sort(),
-    ).toEqual([kind.id, own.id].sort());
-    expect(p.drawn()).toEqual([RED.html, null, null, BLUE.html]);
   });
 
   it("puts a copy of the built-in theme in use on the overlay with its first Save, unless another is on by then (S-O76)", async () => {
@@ -520,12 +369,10 @@ describe("a theme's Save", () => {
 });
 
 describe("HTML on stream, and what goes wrong with it", () => {
-  it("says which files it uses, also in versions kept, and refuses one that has left the library", async () => {
+  it("refuses a version with a file that has left the library", async () => {
     const p = await pc();
     const now = await p.use(look(`<img src="lava.png">`, "", LAVA));
     await p.use(RED);
-    expect(p.looks.assetUses()).toEqual([{ asset: "asset-1", where: "look", id: now.id, name: "Creeper Cosy: Goal bar" }]);
-    expect(p.looks.document(now.id, now.hash)).toEqual({ type: "goal", html: `<img src="lava.png">`, css: "", files: ["lava.png"] });
     expect([p.looks.asset(now.id, now.hash, "lava.png"), p.looks.asset(now.id, now.hash, "other.png")]).toEqual(["asset-1", null]);
     p.library.clear();
     expect(p.looks.version(now.id, 2)!.check).toMatchObject({ ok: false, problems: [{ short: "File missing" }] });
@@ -578,6 +425,58 @@ describe("HTML on stream, and what goes wrong with it", () => {
     expect(p.looks.state().looks[0]!.fault).toBeNull();
   });
 
+  it("keeps the built-in card for what its HTML hides while it is tried again, and says what it still hides", async () => {
+    const p = await pc();
+    const { id, hash } = await p.use(look("<b>{title}</b>"), every("alert"));
+    const frame = () => p.looks.alertFrame(id);
+    /** What the page of the previews finds. */
+    const looked = (hides: string[], whole = true) => {
+      const { turn } = p.looks.toSee.next()!;
+      p.looks.toSee.heard([{ hash, turn, done: true, whole, hides }]);
+    };
+    looked(["raid *"]);
+    await until(() => expect(frame()).toMatchObject({ turn: 0, hides: ["raid *"] }));
+    // The windows are told too, for the pictures of alerts.
+    const told = () => p.looks.state().looks.find((l) => l.id === id)?.hides;
+    expect(told()).toEqual(["raid *"]);
+    // It plays on the overlay with a cheer nobody sees: that is kept beside it.
+    const heard = (unseen: string[], turn = 0, obs = true) =>
+      p.looks.heard([
+        { obs, lastStatus: { alertLooks: { looks: [{ look: id, hash, turn, state: "ready", unseen }], cards: [] }, at: new Date(0).toISOString() } },
+      ]);
+    // A tab of a browser may have its own reasons.
+    heard(["follow variation-1"], 0, false);
+    heard(["cheer variation-2"]);
+    await until(() => expect(frame()?.hides).toEqual(["raid *", "cheer variation-2"]));
+
+    // As it was: nothing starts again.
+    const same = p.looks.tryAgain(id);
+    expect(frame()?.hides).toEqual(["raid *", "cheer variation-2"]);
+    looked(["raid *", "cheer *"]);
+    expect(await same).toMatchObject({ ok: true, hides: ["raid *", "cheer *"] });
+    expect(frame()?.turn).toBe(0);
+    // It can't be drawn at all, where a minute's wait is no help: said, and nothing is forgotten.
+    const none = p.looks.tryAgain(id);
+    looked([], false);
+    expect(await none).toMatchObject({
+      ok: false,
+      why: "problems",
+      reason: expect.stringMatching(/ couldn't be drawn\. Its Checks tab says why\.$/) as string,
+    });
+    expect(frame()?.hides).toEqual(["raid *", "cheer *"]);
+    // The way back: it is seen now, and the page is told to forget what it had found.
+    const again = p.looks.tryAgain(id);
+    looked(["raid *"]);
+    expect(await again).toMatchObject({ ok: true, hides: ["raid *"] });
+    expect(frame()).toMatchObject({ turn: 1, hides: ["raid *"] });
+    // What a page says of the time before that is no news.
+    heard(["cheer variation-2"]);
+    expect(frame()?.hides).toEqual(["raid *"]);
+    // One nothing is known of has nothing to wait for.
+    const other = await p.use(BLUE);
+    expect(await p.looks.tryAgain(other.id)).toMatchObject({ ok: true });
+  });
+
   it.each([
     ["stuck", false, "stopped answering while it was being drawn"],
     ["froze", true, "made the whole overlay stand still"],
@@ -622,14 +521,6 @@ describe("HTML on stream, and what goes wrong with it", () => {
     expect([p.looks.get(own.id)!.version, p.looks.undrawable(own.hash)]).toEqual([2, null]);
   });
 
-  it("uses a version that draws slowly all the same, and remembers how slowly", async () => {
-    const p = await pc();
-    const typed = await p.type(RED);
-    p.looks.measured(typed.check.hash, LOOK_LIMITS.draw.mostMs * 3);
-    await p.save([change(typed)]);
-    expect([p.drawn()[0], p.looks.drawMs(typed.check.hash), p.looks.undrawable(typed.check.hash)]).toEqual([RED.html, LOOK_LIMITS.draw.mostMs * 3, null]);
-  });
-
   it("refuses new pictures that take too much memory together, and plays on with a version from before there was a limit", async () => {
     const big = { format: "png", width: 8_000, height: 4_000 };
     const library = new Map([["asset-1", big]]);
@@ -661,34 +552,21 @@ describe("HTML on stream, and what goes wrong with it", () => {
 });
 
 describe("HTML that comes from somewhere else", () => {
-  it("brings a set-up file's themes with their HTML, held until looked at, with the built-in one meanwhile", async () => {
+  it("holds a set-up file's HTML whichever way in, until the streamer says yes to exactly what they looked at", async () => {
     const from = await pc();
     await from.use(RED);
     const own = await from.use(BLUE, NETHER);
-    await from.type(look("<p>a secret</p>"));
-    const file = JSON.stringify(from.settings.exportProfile());
-    expect(file).not.toContain("a secret");
 
     const to = await pc();
-    await to.use(look("<p>mine</p>"));
-    await to.settings.importProfile(file);
-    expect(to.looks.state().looks.map((l) => [l.name, l.named, l.held, l.version])).toEqual(
-      expect.arrayContaining([
-        ["Goal bar", true, true, 1],
-        ["Goal: Nether fund", true, true, 1],
-      ]),
-    );
-    expect(to.drawn()).toEqual([null, null, null, null]);
-    expect(to.looks.health()).toMatchObject({ state: "degraded", reason: expect.stringContaining("waits for you to look at it") as string });
+    await to.settings.importProfile(JSON.stringify(from.settings.exportProfile()));
     const arrived = to.looks.at({ theme: to.cosy, place: NETHER })!;
-    expect(arrived.hash).toBe(own.hash);
+    expect(arrived).toMatchObject({ hash: own.hash, held: true });
     expect(await to.looks.saveDraft(arrived.id, 1, look("<p>a</p>"))).toMatchObject({ ok: false, why: "held" });
     expect(await to.looks.takeSuggested(arrived.home, 1, RED, CLAUDE, "version")).toMatchObject({ ok: false, why: "held" });
     await expect(to.save([change(arrived)])).rejects.toMatchObject({ why: "held", place: NETHER });
     // Nor does a copy of the theme get round that.
     const copy = await to.themes.create("Copied", { kind: "own", id: to.cosy });
     expect(to.looks.state().looks.filter((l) => l.home.theme === copy.id && l.held)).toHaveLength(2);
-    // A yes is to exactly what was looked at.
     expect(await to.looks.accept(arrived.id, arrived.revision, "f".repeat(64))).toMatchObject({ ok: false, why: "stale" });
     good(await to.looks.accept(arrived.id, arrived.revision, arrived.hash));
     expect(to.drawn()).toEqual([null, null, null, BLUE.html]);
@@ -754,7 +632,7 @@ describe("the Studio's preview of HTML", () => {
       sampleCard(ask, length) {
         asked.push([ask, length]);
         if (ask.id === "gone") throw new Error("It isn't there any more.");
-        return { play: {} as CardSample["play"], alert: ask.kind, values: {}, variation: null };
+        return { play: { animation: "marquee-raid", text: {}, variables: {} } as CardSample["play"], alert: ask.kind, values: {}, variation: null };
       },
       saved: () => at.overlay.saved(),
       card: () => ({ artwork: true, artist: true, requestText: "Requested by {name}" }),
@@ -784,19 +662,6 @@ describe("the Studio's preview of HTML", () => {
     };
   }
 
-  it("draws each widget in its own theme once one of them has a theme asked for, and the page in none (S-O52, S-O59)", async () => {
-    const { item, show, sent } = await studio();
-    const own = { look: "cosy" as const, accent: null, font: "theme" as const, own: { parts: scratchThemeParts(), picture: null, font: null } };
-    show(item("plain"));
-    expect(sent().layout.widgets[0]).not.toHaveProperty("theme");
-    show(item("themed", { theme: own }), item("plain"));
-    expect(sent().theme).toBeUndefined();
-    expect(sent().layout.widgets.map((w) => [w.id, w.theme?.look])).toEqual([
-      ["themed", "cosy"],
-      ["plain", undefined],
-    ]);
-  });
-
   it("draws a draft from its hash with nothing changed on stream, and only while it passes the checks", async () => {
     const { looks, preview, item, show, sent, told, use, type } = await studio();
     const own = await use(RED);
@@ -820,18 +685,58 @@ describe("the Studio's preview of HTML", () => {
     expect(preview.document(own.id, bad.check.hash)).toBeNull();
   });
 
-  it("passes on what its page says, which is never a fault on stream", async () => {
-    const { looks, preview, item, show, use } = await studio();
-    const own = await use(RED);
-    show(item("now", { look: { id: own.id, hash: own.hash }, measure: true }));
-    const heard: unknown[] = [];
-    preview.subscribe((s) => heard.push(s.items[0]!.drawn));
-    const report: LookReport = { widget: "now", look: own.id, hash: own.hash, turn: 0, state: "shown", ms: 15, cut: 3 };
-    preview.heard([{ obs: false, lastStatus: { looks: [report], at: new Date(0).toISOString() } }]);
-    expect(heard).toEqual([{ hash: own.hash, state: "shown", ms: 15, cut: 3 }]);
-    expect(looks.get(own.id)!.fault).toBeNull();
-    // Known by what is in it, wherever that is drawn next.
-    expect(looks.drawMs(own.hash)).toBe(15);
+  it("has saved HTML for alerts looked at out of sight with no preview open, in its own theme, and never on the overlay", async () => {
+    const { looks, preview, sent, sends, use, wear, punk, settings, overlay } = await studio();
+    await overlay.edit((s) => ({
+      ...s,
+      layouts: s.layouts.map((l, i) =>
+        i === 0 ? { ...l, widgets: [...l.widgets, { ...place, id: "alerts", type: "animation-stage", props: { lane: "alerts" } }] } : l,
+      ),
+    }));
+    await use(RED);
+    preview.changed();
+    await Promise.resolve();
+    expect([sends(), preview.state()]).toEqual([0, { items: [] }]);
+
+    const sound = await use(look("<b>{line}</b>"), every("sound-alert"));
+    const own = await use({ ...look("<b>{title}</b>"), ownWay: { inMs: 300, outMs: 900 } }, every("alert"));
+    // In use or not: it may be in a moment.
+    await wear(punk);
+    preview.changed();
+    await Promise.resolve();
+    const over = () => sent().layout.widgets.map((w) => [w.id, w.type, lookOverSchema.parse(w.live?.lookOver)] as const);
+    const [[id, type, first]] = over() as [ReturnType<typeof over>[0]];
+    expect([id, type, first.look, first.alerts.length > 23]).toEqual([
+      ...["look-over", "animation-stage"],
+      { look: own.id, hash: own.hash, at: 0, turn: 0, ownWay: { inMs: 300, outMs: 900 } },
+      true,
+    ]);
+    expect(preview.state()).toEqual({ looking: true, items: [] });
+    expect(JSON.stringify(looks.withLooks({ layout: overlay.saved().layouts[0]! as unknown as PlayerState["layout"] }))).not.toContain("lookOver");
+
+    const heard = async (more: Partial<LookOverReport>) => {
+      preview.heard([
+        {
+          obs: false,
+          lastStatus: {
+            alertLooks: { looks: [], cards: [], over: { hash: own.hash, turn: first.turn, done: true, whole: true, hides: [], ...more } },
+            at: new Date(0).toISOString(),
+          },
+        },
+      ]);
+      // As the app tells it of what is to be looked at (app/parts/widget-looks.ts).
+      preview.changed();
+      await settings.flush();
+    };
+    await heard({ hides: ["raid *"] });
+    await until(() => expect(over()[0]![2]).toMatchObject({ look: { look: sound.id }, alerts: [], sound: { text: expect.any(String) as string } }));
+    await heard({ hash: sound.hash, turn: over()[0]![2].turn, hides: [""] });
+    await until(() => expect(preview.state()).toEqual({ items: [] }));
+    expect(sent().layout.widgets).toEqual([]);
+    expect(settings.get(looksNotShownArea).looks.map((l) => [l.hash, l.hides])).toEqual([
+      [own.hash, ["raid *"]],
+      [sound.hash, [""]],
+    ]);
   });
 
   it("draws an alert's look on a made-up alert, at the moment it is asked, and never one that happened", async () => {
@@ -901,43 +806,6 @@ describe("the Studio's preview of HTML", () => {
     await expect(save([change(draft)])).rejects.toMatchObject({ why: "problems", message: expect.stringContaining("a raid") as string });
   });
 
-  it("draws an alert's look in a file as a small picture, in the theme it came with", async () => {
-    const { show, sent, use } = await studio();
-    const own = await use(look("<i>{title}</i>"), every("alert"));
-    const theme = { look: "neon" } as PlayerTheme;
-    show({ key: "a", x: 0, y: 0, type: "alert", look: { id: own.id, hash: own.hash }, theme });
-    const [a] = sent().layout.widgets;
-    expect([a!.width, a!.height, a!.theme]).toEqual([NEW_LOOK_WIDGETS.alert.width, NEW_LOOK_WIDGETS.alert.height, theme]);
-    expect(a!.live).toMatchObject({ cardSample: { alert: "donation", at: 3_000, playing: false, look: { hash: own.hash } } });
-  });
-
-  it("shows a chat box with made-up lines that stay, and all of them again when its settings change", async () => {
-    const { overlay, preview, item, show, sent, said, sends } = await studio();
-    show(item("goal"));
-    expect(said().lines).toEqual([]);
-    show(item("a", { widget: "chat", look: "empty" }), item("b", { type: "chat", widget: "none" }));
-    expect(said()).toEqual({ lines: LOOK_CHAT_START, again: false });
-    expect(sent().layout.widgets.map((w) => [w.width, w.live])).toMatchObject([
-      [500, { fadeAfterSeconds: 0, hiddenNames: [] }],
-      [600, { fadeAfterSeconds: 0, hiddenNames: [] }],
-    ]);
-    const lines: LookChatLine[] = [...LOOK_CHAT_START, { n: 4, line: "long" }];
-    show(item("a", { widget: "chat", look: "empty", test: { lines } }), item("b", { type: "chat", widget: "none" }));
-    expect(said()).toEqual({ lines, again: false });
-    // The Studio is told which, and the page only by the lines themselves.
-    expect(preview.state().items.map((i) => i.props.lines)).toEqual([lines, lines]);
-    expect(JSON.stringify(sent())).not.toContain('"lines"');
-    // Badges off, or the newest at the top: on stream only new messages would show it.
-    const before = sends();
-    await overlay.edit((s) => ({
-      ...s,
-      layouts: s.layouts.map((l) => ({ ...l, widgets: l.widgets.map((w) => (w.id === "chat" ? { ...w, props: { showBadges: false } } : w)) })),
-    }));
-    preview.changed();
-    await Promise.resolve();
-    expect([sends() - before, said()]).toEqual([1, { lines, again: true }]);
-  });
-
   it("never shows or tells what a viewer did or is called, in any kind whose preview is made of steps", async () => {
     const REAL = "a_real_viewer";
     const entry = { name: REAL, detail: "" };
@@ -1002,89 +870,5 @@ describe("the Studio's preview of HTML", () => {
     show(item("a", { ...at, test: { steps: [{ n: 1, id: "more" }] } }));
     expect(id()).not.toBe(first);
     expect(preview.state().items[0]!.props.soundSample).toMatchObject({ user: "mossy_owl", text: "mossy_owl hit #bonk" });
-  });
-
-  it("draws a name tag and a replay on a stage of their own, and a picture of the streamer's own only where there is one", async () => {
-    const { preview, item, show, sent, type } = await studio();
-    const draft = await type(look("<b>{name}</b> {verb} {what}"), every("name-tag"));
-    const at = { layout: undefined, widget: undefined };
-    show(
-      item("tag", { ...at, type: "name-tag", look: { id: draft.id, hash: draft.check.hash } }),
-      item("replay", { ...at, type: "replay", look: "built-in" }),
-      item("image", { ...at, type: "image", look: "built-in" }),
-      item("wheel", { ...at, type: "wheel", look: "built-in" }),
-    );
-    const [tag, replay, image, wheel] = sent().layout.widgets;
-    expect([tag!.type, tag!.width, tag!.height, tag!.lookFrame]).toEqual([
-      "animation-stage",
-      NEW_LOOK_WIDGETS["name-tag"].width,
-      NEW_LOOK_WIDGETS["name-tag"].height,
-      undefined,
-    ]);
-    expect(tag!.live).toMatchObject({ tagAlone: true, tagLook: { look: draft.id }, tagSample: { kind: "command", name: "tin_can_tom", what: "!hype" } });
-    expect([replay!.type, replay!.live]).toMatchObject(["animation-stage", { replaySample: { at: 12, length: 20 } }]);
-    expect([image!.type, image!.live]).toMatchObject(["image", { sample: true }]);
-    expect(wheel!.live).toMatchObject({ stopped: true, spin: { wheel: "What next" } });
-    expect(preview.state().items.every((i) => i.sample)).toBe(true);
-  });
-
-  it("shows the streamer's own words and times until a button is pressed, and times each press from when it came", async () => {
-    const { item, show, sent, time } = await studio({ live: () => ({ text: "My words", endsAt: 5_000_000, startedAt: 1 }) });
-    const at = (key: string) => sent().layout.widgets.find((w) => w.id === key)!.live!;
-    const both = (test?: LookPreviewItem["test"]) =>
-      show(...(["text-label", "countdown"] as const).map((type) => item(type, { layout: undefined, widget: undefined, type, ...(test ? { test } : {}) })));
-    both();
-    expect([at("text-label").text, at("countdown").endsAt]).toEqual(["My words", 5_000_000]);
-    both({ steps: [{ n: 1, id: "soon" }] });
-    expect([at("text-label").text === "My words", at("countdown").endsAt]).toEqual([false, time.now + 10_000]);
-    // Drawn again for something else: it doesn't start over. Pressed again: it does.
-    time.now += 4_000;
-    both({ steps: [{ n: 1, id: "soon" }] });
-    expect(at("countdown").endsAt).toBe(1_010_000);
-    both({
-      steps: [
-        { n: 1, id: "soon" },
-        { n: 2, id: "soon" },
-      ],
-    });
-    expect(at("countdown").endsAt).toBe(1_014_000);
-  });
-
-  it("shows a made-up name until there is one, follows what changes on stream, and says nothing twice", async () => {
-    const { overlay, preview, item, show, sent, sends } = await studio();
-    await overlay.edit((s) => ({
-      ...s,
-      layouts: s.layouts.map((l) => ({ ...l, widgets: [...l.widgets, { ...WIDGETS[0]!, id: "last", type: "latest-follower", props: {} }] })),
-    }));
-    show(item("a", { widget: "last" }), item("b", { widget: "last", test: { name: null } }), item("c", { widget: "never" }), item("d", { look: "empty" }));
-    expect(preview.state().items.map((i) => [i.key, i.props.name, i.sample])).toEqual([
-      ["a", "mossy_owl", true],
-      ["b", null, false],
-      ["d", undefined, false],
-    ]);
-    const { look: id, hash } = sent().layout.widgets[2]!.lookFrame!;
-    expect(preview.document(id, hash)?.html).toContain("{amount}");
-    // A look no widget has, on one made up. Where the streamer has one, it is that.
-    show(
-      item("a", { layout: undefined, widget: undefined, type: "goal", look: "empty" }),
-      item("b", { type: "goal" }),
-      item("c", { widget: "gone", type: "counter" }),
-    );
-    expect(sent().layout.widgets.map((w) => [w.id, w.type, w.width, w.props.label, w.lookFrame !== undefined])).toEqual([
-      ["a", "goal", 440, "Goal", true],
-      ["b", "goal", 500, "New microphone", false],
-      ["c", "counter", 300, undefined, false],
-    ]);
-    expect(preview.state().items.at(-1)).toMatchObject({ props: { label: "Deaths", value: 12 }, sample: true });
-
-    show(item("d", { look: "empty" }));
-    const before = sends();
-    preview.changed();
-    await Promise.resolve();
-    expect(sends()).toBe(before);
-    await overlay.edit((s) => ({ ...s, layouts: s.layouts.map((l) => ({ ...l, widgets: l.widgets.filter((w) => w.id !== "last") })) }));
-    preview.changed();
-    await Promise.resolve();
-    expect(sent().layout.widgets.map((w) => w.id)).toEqual(["d"]);
   });
 });

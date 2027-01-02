@@ -36,7 +36,6 @@ const WORDS = "the lighthouse on the hill needs a much taller roof and a door th
   .slice(0, 499)
   .concat("Z");
 const WIDEST_NAME = "W".repeat(25);
-const EVERY_BADGE = ["broadcaster", "subscriber"];
 
 interface Said {
   readonly fragments: readonly Record<string, unknown>[];
@@ -50,11 +49,8 @@ interface Case extends Said {
   readonly ends?: boolean;
 }
 const LONG: Readonly<Record<string, Case>> = {
-  "500 characters of ordinary words": { fragments: [{ text: WORDS }] },
   "500 characters with no space, all of them wide": { fragments: [{ text: "W".repeat(500) }], ends: true },
   "more emotes than there is room for": { fragments: Array.from({ length: 100 }, () => [{ emote: "25", text: "LUL" }, { text: " " }]).flat() },
-  "the longest name, with badges and the Test tag": { fragments: [{ text: WORDS }], name: WIDEST_NAME, badges: EVERY_BADGE, test: true },
-  "a short message from the longest name": { fragments: [{ text: "hello" }], name: WIDEST_NAME, badges: EVERY_BADGE },
   "the largest text": { fragments: [{ text: WORDS }], name: WIDEST_NAME, fontSize: 80 },
   "words just under a long message, at the largest text": { fragments: [{ text: WORDS.slice(0, 119) }], fontSize: 80 },
 };
@@ -192,7 +188,7 @@ describe("a chat highlight too long for its box, in a real browser", () => {
 
   it("a message that fits is drawn as it always was, and one after a long one is too", async () => {
     for (const theme of THEMES) {
-      show(LONG["500 characters of ordinary words"]!, theme);
+      show({ fragments: [{ text: WORDS }] }, theme);
       expect((await settled()).builtIn.tight, theme).toBe(true);
       show({ fragments: [{ text: "well played, that was close" }] }, theme);
       const drawn = await settled();
@@ -201,10 +197,10 @@ describe("a chat highlight too long for its box, in a real browser", () => {
   }, 60_000);
 
   it("is fitted again when its box changes, with no new card", async () => {
-    show(LONG["500 characters of ordinary words"]!, "marquee");
+    show({ fragments: [{ text: WORDS }] }, "marquee");
     const small = await settled();
     turn--;
-    show(LONG["500 characters of ordinary words"]!, "marquee", { width: 1100, height: 330 });
+    show({ fragments: [{ text: WORDS }] }, "marquee", { width: 1100, height: 330 });
     await until(async () => expect((await look())?.size).toBeGreaterThan(small.look.size));
     const { builtIn: card, look: own } = await settled();
     expect(card).toMatchObject({ cut: false, inBox: true, more: false });

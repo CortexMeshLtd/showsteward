@@ -8,6 +8,8 @@
 // Always uses a development data folder, <repo>/.dev-data (or SHOWSTEWARD_DATA_DIR), never the
 // installed app's %APPDATA%\ShowSteward, and keeps secrets in the system keychain under a name of their
 // own (SHOWSTEWARD_SECRET_STORE=dev), so sign-ins last between runs and an installed copy's are never touched.
+//
+// SHOWSTEWARD_SERVICES_READY=patreon (or fourthwall, or "patreon,fourthwall") before it lets a service that says "Coming soon" be connected, to try it.
 import { spawn, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";

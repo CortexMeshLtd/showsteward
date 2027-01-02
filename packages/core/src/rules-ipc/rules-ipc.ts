@@ -208,13 +208,15 @@ export function createRulesHandlers(deps: RulesHandlerDeps): Pick<AppMethodHandl
   return {
     "rules.list": ({ kind }) => call(() => ({ rules: deps.rules.list(kind).map(view) })),
     "rules.get": ({ id }) => call(() => view(find(id))),
-    "rules.save": ({ rule, readAt }) =>
+    "rules.save": ({ rule, readAt, asNew }) =>
       call(async () => {
-        const id = typeof rule.id === "string" && rule.id ? rule.id : null;
+        // A new one saved before, and in use without the disk, is that rule by now.
+        const id = typeof rule.id === "string" && rule.id ? rule.id : asNew !== undefined && deps.rules.get(asNew) ? asNew : null;
         const input = toInput(rule);
         const before = id ? deps.rules.get(id) : null;
         if (input.enabled ?? before?.enabled ?? true) checkWords("triggers" in input ? sentWords(input.triggers) : before ? ruleWords(before) : [], before);
-        return view(id ? await deps.rules.update(id, input, readAt) : await deps.rules.add(input));
+        if (id) return view(await deps.rules.update(id, input, readAt));
+        return view(asNew === undefined ? await deps.rules.add(input) : (await deps.rules.addMany([{ ...input, id: asNew }]))[0]!);
       }),
     "rules.putBack": ({ rules }) =>
       call(async () => {

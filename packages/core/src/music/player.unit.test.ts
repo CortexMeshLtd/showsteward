@@ -1,45 +1,12 @@
 /**
- * Player core: parity with V1 (src/music.js) for queue, repeat, shuffle, playlists and
- * failure back-off. Each test names the rows it covers.
- *
- * | Row | V1 behaviour                                                                                   | ShowSteward                                                                                     |
- * |-----|-------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------|
- * | Q1  | Add appends; "play next" puts tracks at the front; the queue holds up to 500                     | Same                                                                                            |
- * | Q2  | Move by position; a move out of range does nothing                                               | Same, naming the entry by key (stable while the queue changes) and the target position          |
- * | Q3  | Remove one; clear empties the queue and forgets the playlist being played                       | Same                                                                                            |
- * | T1  | Play with nothing current starts the queue (or the library); with nothing at all, a plain error  | Same                                                                                            |
- * | T2  | Pause, then play, carries on with the same track from where it was                               | Same                                                                                            |
- * | T3  | Next skips, even with repeat one                                                                 | Same                                                                                            |
- * | T4  | Previous after 4 s (or with no history) restarts the track; otherwise goes back, putting the     | Same                                                                                            |
- * |     | current track at the front of the queue                                                         |                                                                                                 |
- * | R1  | Repeat one: the track plays again from the start without being resolved again                    | Same                                                                                            |
- * | R2  | Repeat all: queue tracks come round again                                                        | Changed: played tracks wait for the next time round (a fair pass) instead of being put back at  |
- * |     |                                                                                                 | a random place, where one could play again before others had played once                        |
- * | E1  | Queue runs out: "folder" carries on through the library; "radio" asks for similar tracks (not    | "folder" is now "library" (any provider's library); "radio" is gone, as it needed Epidemic      |
- * |     | the last 60, at most 10); "stop" stops; with nothing left the music stops, last track on show    | Sound's connection (decision record 50), and a saved "radio" becomes "library"                  |
- * | S1  | Shuffle plays the library in shuffled passes; a new pass never starts with the track just played;| Same; turning shuffle off puts the queue back in its arranged order (V1 left it shuffled)       |
- * |     | turning shuffle on shuffles the queue                                                           |                                                                                                 |
- * | P1  | Playlists: create (default "Playlist N", names up to 80 characters), add skipping duplicates,   | Same                                                                                            |
- * |     | remove, move, rename (empty refused, the playing label follows), delete (playing label cleared) |                                                                                                 |
- * | P2  | Play a playlist: replaces the queue, turns repeat all on, can start at a chosen track; queue a   | Same; with shuffle on, a chosen start track still plays first                                   |
- * |     | playlist appends it; save the queue as a playlist                                               |                                                                                                 |
- * | P3  | A playlist track whose file is missing stays, marked, and is left out when the playlist plays   | Same, for any track whose source is not connected                                               |
- * | F1  | A track that will not load is skipped with a reason                                              | Same; a track picked by hand that will not load leaves the playing track alone                   |
- * | F2  | A play error on an expiring address is resolved again once, then the track is skipped            | Same, carrying on from the same position (V1 restarted the track)                               |
- * | F3  | Failures in a row stop the music at max(3, min(10, tracks)); a track ending resets the count     | One limit for load and play failures (V1 stopped load failures at 5); waits between tries:      |
- * |     |                                                                                                 | none, 1 s, 2 s, 4 s ... so a dead source never spins through the queue                          |
- * | PS1 | Restart: queue (playing queue track at its head), playlists and settings kept; nothing playing  | Changed: the current track and its position are kept too. Still starts paused, as V1            |
- *
- * Client rows (resync, late reports, leader, labels, volumes, ducking) are in clients.unit.test.ts.
- * What music does while live, crossfade and the web player are in live.unit.test.ts.
+ * The player: what only code can say. Everything a streamer sees of it (the queue, Repeat, Shuffle, playlists, excluded
+ * tracks, tracks that won't play) is in tests/features/music.
  */
 import { describe, expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "../settings/index.js";
-import { musicArea, musicSessionArea } from "./area.js";
+import { musicArea } from "./area.js";
 import { createFakeProvider, fakeTrack } from "./fakes.js";
 import { createHarness, type Harness, type HarnessOptions, type Player } from "./harness.js";
-import { MusicError, REASONS as MUSIC_REASONS } from "./player.js";
-import { nextPass, seededRandom, shuffled } from "./shuffle.js";
+import { REASONS as MUSIC_REASONS } from "./player.js";
 
 const tracks = (...ids: string[]) => ids.map((id) => fakeTrack(id));
 const inOrder = { shuffle: false, afterQueue: "stop" } as const;
@@ -78,143 +45,15 @@ describe("music: the buttons while a track is loading", () => {
   });
 });
 
-describe("music: queue and transport (Q1-Q3, T1-T4)", () => {
-  it("adds, plays next, moves, removes and clears like V1", async () => {
+describe("music: the track that is playing", () => {
+  it("plays on when another that is picked won't load", async () => {
     const h = await createHarness({ music: inOrder });
-    h.music.addToQueue(tracks("a", "b"));
-    h.music.addToQueue(tracks("x"), { next: true });
-    expect(h.queueIds()).toEqual(["x", "a", "b"]);
-
-    const [x] = h.music.state().queue;
-    h.music.moveInQueue(x!.key, 2);
-    expect(h.queueIds()).toEqual(["a", "b", "x"]);
-    h.music.moveInQueue(x!.key, 9); // out of range: nothing happens
-    expect(h.queueIds()).toEqual(["a", "b", "x"]);
-
-    h.music.removeFromQueue(h.music.state().queue[1]!.key);
-    expect(h.queueIds()).toEqual(["a", "x"]);
-    h.music.addToQueue(Array.from({ length: 600 }, (_, i) => fakeTrack(`bulk${i}`)));
-    expect(h.music.state().queue).toHaveLength(500);
-    h.music.clearQueue();
-    expect(h.queueIds()).toEqual([]);
-    expect(h.events.filter((e) => e.type === "queue-changed").length).toBeGreaterThanOrEqual(6);
-  });
-
-  it("plays, pauses, resumes, skips and goes back like V1", async () => {
-    const h = await createHarness({ music: inOrder });
-    await expect(h.music.play()).rejects.toMatchObject({ code: "nothing-to-play", message: MUSIC_REASONS.nothingToPlay });
-
-    const listen = h.attach("listen", "listen");
-    h.music.addToQueue(tracks("a", "b", "c"));
+    h.attach("listen", "listen");
+    h.provider.failResolve("bad", "The file could not be opened.");
+    h.music.addToQueue(tracks("good", "next"));
     await h.music.play();
-    expect(h.nowId()).toBe("a");
-    expect(listen.client.last("load")).toMatchObject({ playing: true, positionSec: 0 });
-
-    await h.time.advance(30_000);
-    h.music.pause();
-    expect(listen.client.last("pause")?.positionSec).toBe(30);
-    await h.time.advance(60_000); // paused time does not count
-    await h.music.play();
-    expect(listen.client.last("play")).toMatchObject({ seq: listen.seq(), positionSec: 30 });
-    expect(h.provider.resolved).toEqual(["a"]); // resumed, not reloaded
-
-    await h.music.next();
-    expect(h.nowId()).toBe("b");
-    // Previous within 4 s goes back, and b returns to the front of the queue.
-    await h.time.advance(2_000);
-    await h.music.previous();
-    expect(h.nowId()).toBe("a");
-    expect(h.queueIds()).toEqual(["b", "c"]);
-    // Previous after 4 s restarts the track instead.
-    await h.time.advance(10_000);
-    await h.music.previous();
-    expect(h.nowId()).toBe("a");
-    expect(listen.client.last("play")?.positionSec).toBe(0);
-    expect(h.music.state().nowPlaying).toMatchObject({ status: "playing", positionSec: 0 });
-
-    // Next skips even with repeat one.
-    h.music.setRepeat("one");
-    await h.music.next();
-    expect(h.nowId()).toBe("b");
-  });
-});
-
-describe("music: repeat, queue end and shuffle (R1, R2, E1, S1)", () => {
-  it("repeat one replays without resolving again; repeat all brings the queue round again", async () => {
-    const h = await createHarness({ music: { ...inOrder, repeat: "one" } });
-    const listen = h.attach("listen", "listen");
-    h.music.addToQueue(tracks("a", "b"));
-    await h.music.play();
-    await h.time.advance(5_000);
-    await h.finish(listen);
-    expect(h.nowId()).toBe("a");
-    expect(listen.client.last("play")?.positionSec).toBe(0);
-    expect(h.provider.resolved).toEqual(["a"]);
-
-    h.music.setRepeat("all");
-    const heard: string[] = [h.nowId()!];
-    for (let i = 0; i < 4; i++) {
-      await h.finish(listen);
-      heard.push(h.nowId()!);
-    }
-    expect(heard).toEqual(["a", "b", "a", "b", "a"]);
-  });
-
-  it("when the queue runs out: carries on through the library, or stops", async () => {
-    const h = await createHarness({ music: { shuffle: false, afterQueue: "library" } });
-    h.provider.setLibrary(tracks("l1", "l2"));
-    const listen = h.attach("listen", "listen");
-    h.music.addToQueue(tracks("q"));
-    await h.music.play();
-    await h.finish(listen);
-    expect(h.nowId()).toBe("l1");
-    await h.finish(listen);
-    await h.finish(listen);
-    expect(h.nowId()).toBe("l1"); // round the library again
-
-    // A value from an older copy, or another program, is refused: "radio" is not offered (decision record 50).
-    expect(() => h.music.setAfterQueue("radio" as never)).toThrow("Unknown setting for when the queue runs out.");
-
-    h.music.setAfterQueue("stop");
-    await h.finish(listen);
-    expect(h.music.state().nowPlaying).toMatchObject({ status: "stopped", track: { id: "l1" } });
-    expect(listen.client.last("idle")?.reason).toBe("stopped");
-    expect(h.events).toContainEqual({ type: "stopped", reason: null });
-  });
-
-  it("shuffles fairly: every track once per pass, no repeat across passes, arranged order restored", async () => {
-    // The algorithm itself: a seeded Fisher-Yates permutation; a new pass moves the last track off the front.
-    const ids = Array.from({ length: 8 }, (_, i) => `t${i}`);
-    const random = seededRandom(1);
-    expect(shuffled(ids, random).sort()).toEqual([...ids].sort());
-    expect(
-      nextPass(
-        ["a", "b"],
-        () => 0,
-        (x) => x === "b",
-      ),
-    ).toEqual(["a", "b"]); // shuffled to [b, a], b just played
-
-    const h = await createHarness({ music: { shuffle: true, repeat: "all", afterQueue: "stop" }, seed: 3 });
-    const listen = h.attach("listen", "listen");
-    h.music.setShuffle(false);
-    h.music.addToQueue(tracks(...ids));
-    h.music.setShuffle(true);
-    expect(h.queueIds()).not.toEqual(ids);
-    h.music.setShuffle(false);
-    expect(h.queueIds()).toEqual(ids); // stable: back to the arranged order
-    h.music.setShuffle(true);
-    const firstPass = h.queueIds();
-
-    await h.music.play();
-    const heard = [h.nowId()!];
-    for (let i = 1; i < 24; i++) {
-      await h.finish(listen);
-      heard.push(h.nowId()!);
-    }
-    expect(heard.slice(0, 8)).toEqual(firstPass);
-    for (let pass = 0; pass < 3; pass++) expect(heard.slice(pass * 8, pass * 8 + 8).sort()).toEqual([...ids].sort());
-    for (let i = 1; i < heard.length; i++) expect(heard[i]).not.toBe(heard[i - 1]);
+    await h.music.playNow(fakeTrack("bad"));
+    expect(h.music.state().nowPlaying).toMatchObject({ status: "playing", track: { id: "good" } });
   });
 });
 
@@ -251,6 +90,23 @@ describe("music: carrying on through the library (MUS2-1)", () => {
     const [playing, ...others] = await hear(h, listen, 8 - 4 - gone.filter((id) => !half.includes(id)).length);
     const round = [...half, playing!, ...others].filter((id) => !gone.includes(id) || half.includes(id));
     expect(new Set(round).size).toBe(round.length);
+  });
+
+  it("never begins with the track the queue ended with, unless there is no other", async () => {
+    for (const [others, next] of [
+      [["b"], "b"],
+      [[], "a"],
+    ] as const) {
+      for (let seed = 0; seed < 8; seed++) {
+        const h = await createHarness({ music: library, seed });
+        h.provider.setLibrary(tracks("a", ...others));
+        h.music.libraryChanged();
+        const listen = h.attach("listen", "listen");
+        h.music.addToQueue(tracks("a"));
+        await h.music.play();
+        expect(await hear(h, listen, 2)).toEqual(["a", next]);
+      }
+    }
   });
 
   it("keeps its order when only a label changes, and turns to the library's own order when shuffle goes off", async () => {
@@ -312,22 +168,6 @@ describe("music: tracks that go away and come back (MUS2-4)", () => {
     };
     return { h, listen, all, status: () => h.music.state().nowPlaying.status };
   }
-
-  it("says why the music stopped, and carries on when they are back", async () => {
-    const { h, listen, all, status } = await carryingOn();
-    await all(true);
-    listen.report("error");
-    await h.time.settle();
-    expect(status()).toBe("stopped");
-    expect(h.music.state().problem).toBe("Nothing in your library can play right now. It is no longer available.");
-    expect(h.music.health().state).toBe("degraded");
-    h.music.libraryChanged();
-    await h.time.settle();
-    expect(status()).toBe("stopped");
-    await all(false);
-    expect(h.music.state()).toMatchObject({ nowPlaying: { status: "playing", track: { id: "l2" } }, problem: null });
-    expect(h.music.health().state).toBe("ok");
-  });
 
   it("does not carry on when the streamer pressed something meanwhile, or only other music came", async () => {
     for (const press of ["pause", "stop"] as const) {
@@ -439,79 +279,7 @@ describe("music: volumes", () => {
   });
 });
 
-describe("music: playlists (P1-P3)", () => {
-  it("creates, edits, renames and deletes playlists like V1", async () => {
-    const h = await createHarness({ music: inOrder });
-    const first = h.music.createPlaylist("  ", tracks("a", "b", "a"));
-    expect(first.added).toBe(2);
-    const { id } = h.music.createPlaylist("x".repeat(200));
-    const names = () => h.music.state().playlists.map((p) => p.name);
-    expect(names()).toEqual(["Playlist 1", "x".repeat(80)]);
-
-    expect(h.music.addToPlaylist(id, tracks("c", "d", "c"))).toBe(2);
-    expect(h.music.addToPlaylist(id, tracks("c"))).toBe(0);
-    h.music.movePlaylistTrack(id, 0, 1);
-    h.music.removeFromPlaylist(id, 9); // out of range: nothing happens
-    const ids = () => h.music.state().playlists[1]!.tracks.map((t) => t.track.id);
-    expect(ids()).toEqual(["d", "c"]);
-    h.music.removeFromPlaylist(id, 0);
-    expect(ids()).toEqual(["c"]);
-
-    expect(() => h.music.renamePlaylist(id, " ")).toThrow("Give the playlist a name.");
-    expect(() => h.music.renamePlaylist("gone", "New")).toThrow(MusicError);
-    await h.music.playPlaylist(first.id);
-    h.music.renamePlaylist(first.id, "Chill");
-    expect(h.music.state().playlist).toEqual({ id: first.id, name: "Chill" });
-    h.music.deletePlaylist(first.id);
-    expect(h.music.state().playlist).toBeNull();
-    expect(names()).toEqual(["x".repeat(80)]);
-  });
-
-  it("plays, queues and saves playlists, leaving out tracks that are not available", async () => {
-    const h = await createHarness({ music: inOrder });
-    const otherSource = fakeTrack("p", { provider: "plex" }); // no such provider connected
-    const { id } = h.music.createPlaylist("Set", [...tracks("a", "b", "c"), otherSource]);
-    h.provider.setUnavailable("b", true);
-    expect(h.music.state().playlists[0]!.tracks.map((t) => t.available)).toEqual([true, false, true, false]);
-
-    await h.music.playPlaylist(id, { startIndex: 2 });
-    expect(h.nowId()).toBe("c");
-    expect(h.queueIds()).toEqual(["a"]);
-    expect(h.music.state().settings.repeat).toBe("all");
-    expect(h.music.state().playlist?.name).toBe("Set");
-
-    h.music.queuePlaylist(id);
-    expect(h.queueIds()).toEqual(["a", "a", "c"]);
-    const saved = h.music.saveQueueAsPlaylist("From queue");
-    expect(
-      h.music
-        .state()
-        .playlists.find((p) => p.id === saved.id)!
-        .tracks.map((t) => t.track.id),
-    ).toEqual(["c", "a"]);
-
-    h.music.clearQueue();
-    expect(h.music.state().playlist).toBeNull();
-    h.provider.setUnavailable("a", true);
-    h.provider.setUnavailable("c", true);
-    await expect(h.music.playPlaylist(id)).rejects.toMatchObject({ code: "empty-playlist" });
-  });
-});
-
 describe("music: failure back-off (F1-F3)", () => {
-  it("skips a track that will not load with a plain reason, and leaves a playing track alone", async () => {
-    const h = await createHarness({ music: inOrder });
-    h.attach("listen", "listen");
-    h.provider.failResolve("bad", "The file could not be opened.");
-    h.music.addToQueue(tracks("bad", "good"));
-    await h.music.play();
-    expect(h.nowId()).toBe("good");
-    expect(h.events).toContainEqual({ type: "track-failed", track: fakeTrack("bad"), reason: '"Track bad" was skipped. The file could not be opened.' });
-
-    await h.music.playNow(fakeTrack("bad"));
-    expect(h.music.state().nowPlaying).toMatchObject({ status: "playing", track: { id: "good" } });
-  });
-
   it("resolves an expired address again once, at the same position, then skips", async () => {
     const h = await createHarness({ music: inOrder, expiresInMs: 60 * 60 * 1000 });
     const listen = h.attach("listen", "listen");
@@ -556,32 +324,110 @@ describe("music: failure back-off (F1-F3)", () => {
     await h.music.play();
     expect(h.music.state()).toMatchObject({ nowPlaying: { status: "playing" }, problem: null });
   });
+
+  it.each([
+    { queued: 12, library: 0, tried: 10 },
+    // The library is there to try once the queue has run out.
+    { queued: 3, library: 2, tried: 5 },
+  ])("tries each of $queued in the queue and $library in the library once, up to ten, before it stops", async ({ queued, library, tried }) => {
+    const h = await createHarness({ music: { ...inOrder, afterQueue: library > 0 ? "library" : "stop" } });
+    h.attach("listen", "listen");
+    h.provider.failResolve("*", "The music source is offline.");
+    const ids = (name: string, count: number) => Array.from({ length: count }, (_, i) => `${name}${i + 1}`);
+    h.provider.setLibrary(tracks(...ids("lib", library)));
+    h.music.addToQueue(tracks(...ids("q", queued)));
+    await h.music.play();
+    await h.time.advance(10 * 30_000);
+    expect(h.provider.resolved).toEqual([...ids("q", queued), ...ids("lib", library)].slice(0, tried));
+    expect(h.music.state()).toMatchObject({ nowPlaying: { status: "idle" }, problem: MUSIC_REASONS.stoppedAfterFailures });
+  });
+
+  const ALONE = MUSIC_REASONS.stoppedAfterFailure;
+  const SEVERAL = MUSIC_REASONS.stoppedAfterFailures;
+  it.each([
+    { what: "one labelled for me only", queue: "a b c", held: "x", tried: "a b c", says: SEVERAL },
+    { what: "one excluded and Repeat all", queue: "a b c", excluded: "x", repeat: "all", tried: "a b c", says: SEVERAL },
+    { what: "one in all and Repeat all", queue: "a", repeat: "all", tried: "a", says: ALONE },
+    { what: "the same one twice, and Repeat all", queue: "a a b", repeat: "all", tried: "a b", says: SEVERAL },
+    { what: "a library that has them too", queue: "a b c d", library: "a b c d e f", tried: "a b c d e f", says: SEVERAL },
+    { what: "Repeat all, which never goes on to the library", queue: "a b c", library: "good", repeat: "all", tried: "a b c", says: SEVERAL },
+  ] as const)("tries each broken track once, and says that is why the music stopped: $what", async (row) => {
+    const { queue, tried, says, ...more } = { held: "", excluded: "", library: "", repeat: "off" as const, ...row };
+    const ids = (words: string) => words.split(" ").filter(Boolean);
+    const h = await createHarness({ music: { ...inOrder, repeat: more.repeat, afterQueue: more.library ? "library" : "stop" } });
+    h.attach("listen", "listen");
+    for (const id of ["a", "b", "c", "d", "e", "f"]) h.provider.failResolve(id, "The file could not be opened.");
+    h.provider.setLibrary(tracks(...ids(more.library)));
+    h.music.setLive(true);
+    h.music.addToQueue(tracks(...ids(queue), ...ids(more.held), ...ids(more.excluded)));
+    for (const id of ids(more.held)) h.label(id, "listen-only");
+    await h.exclude(ids(more.excluded));
+    await h.music.play();
+    await h.time.advance(20 * 30_000);
+    expect(h.provider.resolved).toEqual(ids(tried));
+    expect(h.music.state()).toMatchObject({ nowPlaying: { status: "idle" }, problem: says });
+    expect(h.music.health()).toEqual({ state: "degraded", reason: says });
+  });
+
+  it("says it when the one playing goes away and only music labelled for me is left", async () => {
+    const h = await createHarness({ music: inOrder });
+    const listen = h.attach("listen", "listen");
+    h.provider.setLibrary(tracks("a", "x"));
+    h.label("x", "listen-only");
+    h.music.setLive(true);
+    h.music.addToQueue(tracks("a", "x"));
+    await h.music.play();
+    h.provider.setUnavailable("a", true);
+    listen.report("error");
+    await h.time.settle();
+    expect(h.music.state().problem).toBe("Nothing left in the queue can play right now. It is no longer available.");
+    expect(h.music.health().state).toBe("degraded");
+  });
+
+  it("carries on when either comes back: the source that failed, or a track that had gone", async () => {
+    const stopped = async () => {
+      const h = await createHarness({ music: { ...inOrder, repeat: "all" } });
+      h.attach("listen", "listen");
+      h.provider.setLibrary(tracks("a", "b", "c", "x"));
+      for (const id of ["a", "b", "c"]) h.provider.failResolve(id, "Plex did not answer.");
+      h.provider.setUnavailable("x", true);
+      h.music.addToQueue(tracks("a", "b", "c", "x"));
+      await h.music.play();
+      await h.time.advance(5 * 30_000);
+      const change = async (id: string, away: boolean) => {
+        h.provider.setUnavailable(id, away);
+        h.music.libraryChanged();
+        await h.time.settle();
+      };
+      // Something else about the library: nothing is tried again for that.
+      h.music.libraryChanged();
+      await h.time.settle();
+      expect([h.music.state().nowPlaying.status, h.provider.resolved]).toEqual(["idle", ["a", "b", "c"]]);
+      return { h, change };
+    };
+    const track = await stopped();
+    await track.change("x", false);
+    await track.h.time.advance(5 * 30_000);
+    expect(track.h.music.state()).toMatchObject({ nowPlaying: { status: "playing", track: { id: "x" } }, problem: null });
+
+    const source = await stopped();
+    for (const id of ["a", "b", "c"]) await source.change(id, true);
+    source.h.provider.failResolve("b", null);
+    expect(source.h.music.state().problem).toBe(SEVERAL);
+    await source.change("b", false);
+    expect(source.h.music.state()).toMatchObject({ nowPlaying: { status: "playing", track: { id: "b" } }, problem: null });
+  });
 });
 
 describe("music: persistence (PS1)", () => {
-  it("keeps the queue, playlists, settings, current track and position over a restart, paused", async () => {
-    const h = await createHarness({ music: { ...inOrder, repeat: "all" } });
-    const listen = h.attach("listen", "listen");
-    h.music.addToQueue(tracks("a", "b", "c"));
-    h.music.createPlaylist("Keep", tracks("x"));
-    h.music.setVolumeFraction("listen", 0.2);
+  it("never saves an address a track plays from: a Plex one has the sign-in in it", async () => {
+    const h = await createHarness({ music: inOrder });
+    h.attach("listen", "listen");
+    h.music.addToQueue(tracks("a", "b"));
     await h.music.play();
-    await h.finish(listen); // a is played this time round
     await h.time.advance(42_000);
-
     const after = await h.restart();
-    const s = after.music.state();
-    expect(s.nowPlaying).toMatchObject({ status: "stopped", track: { id: "b" }, positionSec: 42 });
-    expect(after.queueIds()).toEqual(["c"]);
-    expect(s.played.map((p) => p.track.id)).toEqual(["a"]);
-    expect(s.playlists.map((p) => p.name)).toEqual(["Keep"]);
-    expect(s.settings).toMatchObject({ listenVolume: 0.2, repeat: "all", shuffle: false });
-
-    const listenAgain = after.attach("listen", "listen");
-    expect(listenAgain.client.last("idle")?.reason).toBe("stopped"); // nothing plays until asked
-    await after.music.play();
-    expect(listenAgain.client.last("load")).toMatchObject({ positionSec: 42, playing: true, volume: 0.2 });
-    // Saved files never hold a playable address.
+    expect(after.music.state().nowPlaying).toMatchObject({ track: { id: "a" }, positionSec: 42 });
     expect([...after.fs.files.values()].join("\n")).not.toContain("fake://");
   });
 });
@@ -618,64 +464,20 @@ describe("music: between two tracks (FIXB3-3)", () => {
 describe("music: excluded tracks (S-M18)", () => {
   const status = (h: Harness) => h.music.state().nowPlaying.status;
 
-  it("are passed over in the queue, the library, every time round and before a crossfade, live or not", async () => {
-    const h = await createHarness({ music: { ...inOrder, repeat: "all" } });
-    const listen = h.attach("listen", "listen");
-    await h.exclude(["b", "l1"]);
-    h.music.addToQueue(tracks("a", "b", "c"));
-    await h.music.play();
-    const heard = [h.nowId()];
-    for (let i = 0; i < 3; i += 1) {
-      await h.finish(listen);
-      heard.push(h.nowId());
-    }
-    expect(heard).toEqual(["a", "c", "a", "c"]);
-    expect(h.music.state().queue.map((q) => [q.track.id, q.available, q.skipped])).toContainEqual(["b", true, false]);
-    expect(h.events.filter((e) => e.type === "track-passed")).toEqual([]);
-
-    h.music.setRepeat("off");
-    h.music.clearQueue();
-    h.provider.setLibrary(tracks("l1", "l2"));
-    h.music.libraryChanged();
-    h.music.setLive(true);
-    h.music.setAfterQueue("library");
-    await h.finish(listen);
-    expect(h.nowId()).toBe("l2");
-
-    // Nothing to fade into: the track ends on its own.
-    const alone = await createHarness({ music: { ...inOrder, crossfadeSec: 5, repeat: "all" } });
-    const page = alone.attach("listen", "listen");
-    await alone.exclude("b");
-    await alone.music.playNow(fakeTrack("a"));
-    alone.music.addToQueue(tracks("b"));
-    page.client.clear();
-    await alone.time.advance(179_000);
-    expect([alone.nowId(), status(alone)]).toEqual(["a", "playing"]);
-    expect(page.client.last("load")).toBeUndefined();
-  });
-
-  it("goes on only from the track that was named, playing or paused as it was, and Undo does not come back to it", async () => {
+  it("is the one that plays when it is picked in a list, and doesn't begin again by itself with the stream or after a restart", async () => {
     const h = await createHarness({ music: inOrder });
     h.attach("listen", "listen");
-    h.music.addToQueue(tracks("a", "b", "c", "d"));
-    await h.music.play();
-    // Twice at once, for the same track.
-    void h.exclude("a");
-    await h.exclude("a");
-    expect([h.nowId(), status(h), h.queueIds()]).toEqual(["b", "playing", ["c", "d"]]);
-    await h.exclude("a", false);
-    expect(h.nowId()).toBe("b");
-    // One that is not playing.
-    await h.exclude("c");
-    expect(h.nowId()).toBe("b");
+    await h.exclude("x");
+    await h.music.playTracks(tracks("x", "b"), { startIndex: 0 });
+    expect(h.nowId()).toBe("x");
     h.music.pause();
-    await h.exclude("b");
-    expect([h.nowId(), status(h)]).toEqual(["d", "paused"]);
-    h.music.stop();
-    await h.exclude("d");
-    expect([h.nowId(), status(h)]).toEqual(["d", "stopped"]);
-    await h.music.play();
-    expect(h.music.state()).toMatchObject({ nowPlaying: { status: "stopped" }, problem: MUSIC_REASONS.onlyExcluded });
+    await h.music.play({ auto: true });
+    expect(h.nowId()).toBe("b");
+    await h.music.playNow(fakeTrack("x"));
+    h.music.addToQueue(tracks("c"));
+    const after = await h.restart();
+    await after.music.play();
+    expect(after.nowId()).toBe("c");
   });
 
   it("is passed over too when it was excluded while it was on its way", async () => {
@@ -710,86 +512,17 @@ describe("music: excluded tracks (S-M18)", () => {
     await picked;
     expect([h.nowId(), status(h)]).toEqual(["z", "playing"]);
   });
-
-  it("plays once when picked by hand, and repeat one and Previous do not bring it back", async () => {
-    const h = await createHarness({ music: { ...inOrder, repeat: "one" } });
-    const listen = h.attach("listen", "listen");
-    await h.exclude(["x", "y"]);
-    h.music.addToQueue(tracks("a", "b"));
-    expect(await h.music.playNow(fakeTrack("x"))).toBeNull();
-    expect(h.nowId()).toBe("x");
-    h.music.pause();
-    await h.music.play();
-    expect([h.nowId(), status(h)]).toEqual(["x", "playing"]);
-    await h.finish(listen);
-    expect(h.nowId()).toBe("a");
-    await h.finish(listen);
-    expect(h.nowId()).toBe("a");
-    h.music.setRepeat("off");
-    await h.music.previous();
-    expect(h.nowId()).toBe("a");
-    // Chosen on an album: it plays, and the others that are excluded do not.
-    await h.music.playTracks(tracks("a", "x", "y", "b"), { startIndex: 1 });
-    expect(h.nowId()).toBe("x");
-    await h.finish(listen);
-    expect(h.nowId()).toBe("b");
-  });
-
-  it("refuses music that is all excluded, in plain words, and leaves what plays alone", async () => {
-    const h = await createHarness({ music: inOrder });
-    await h.exclude(["x", "y"]);
-    h.label("q", "listen-only");
-    await h.music.playNow(fakeTrack("a"));
-    await expect(h.music.playTracks(tracks("x", "y"))).rejects.toThrow(MUSIC_REASONS.allExcluded);
-    const { id } = h.music.createPlaylist("Old", tracks("x", "y"));
-    await expect(h.music.playPlaylist(id)).rejects.toThrow(MUSIC_REASONS.allExcluded);
-    await expect(h.music.playNow(fakeTrack("x"), { auto: true })).rejects.toThrow('"Track x" is excluded, so it can\'t be asked for.');
-    expect(() => h.music.addToQueue(tracks("x", "y"), { requestedBy: "Rook" })).toThrow("All of that music is excluded");
-    expect([h.nowId(), h.music.state().settings.repeat]).toEqual(["a", "off"]);
-    // With some that only the streamer may hear: those play, as a whole selection of them does.
-    h.music.setLive(true);
-    await h.music.playTracks(tracks("x", "q"));
-    expect(h.nowId()).toBe("q");
-  });
-
-  it("says why the music stopped, whatever it is, until something can play again", async () => {
-    const h = await createHarness({ music: { ...inOrder, afterQueue: "library" } });
-    const problem = () => h.music.state().problem;
-    h.attach("listen", "listen");
-    h.provider.setLibrary(tracks("a", "b"));
-    await h.music.play();
-    await h.exclude("b");
-    await h.exclude("a");
-    expect([status(h), problem(), h.music.health().state]).toEqual(["stopped", MUSIC_REASONS.onlyExcluded, "ok"]);
-    h.music.setLive(true);
-    expect(problem()).toBe(MUSIC_REASONS.onlyExcluded);
-    h.label("a", "listen-only");
-    await h.exclude("a", false);
-    expect(problem()).toBe(MUSIC_REASONS.onlyHeldOrExcluded);
-    h.music.setLive(false);
-    expect([status(h), problem()]).toEqual(["stopped", null]);
-    await h.music.play();
-    expect(h.nowId()).toBe("a");
-  });
-
-  it("is started neither with the stream nor again after a restart", async () => {
-    const h = await createHarness({ music: inOrder });
-    h.attach("listen", "listen");
-    await h.exclude("x");
-    await h.music.playNow(fakeTrack("x"));
-    h.music.addToQueue(tracks("a"));
-    h.music.pause();
-    await h.music.play({ auto: true });
-    expect(h.nowId()).toBe("a");
-    await h.music.playNow(fakeTrack("x"));
-    h.music.addToQueue(tracks("b"));
-    const after = await h.restart();
-    await after.music.play();
-    expect(after.nowId()).toBe("b");
-  });
 });
 
 describe("music: a track that is another one now (FIXB3-2)", () => {
+  it("begins a playlist at the track that was picked, though one before it can't play now", async () => {
+    const h = await createHarness({ music: inOrder });
+    const { id } = h.music.createPlaylist("Set", tracks("a", "b", "c"));
+    h.provider.setUnavailable("a", true);
+    await h.music.playPlaylist(id, { startIndex: 1 });
+    expect(h.nowId()).toBe("b");
+  });
+
   it("changes in every playlist, the queue and what is playing, and is in a playlist once", async () => {
     const h = await createHarness({ music: { ...inOrder, repeat: "all" } });
     const listen = h.attach("listen", "listen");
@@ -806,26 +539,5 @@ describe("music: a track that is another one now (FIXB3-2)", () => {
     ]);
     expect([h.nowId(), h.queueIds(), s.played.map((p) => p.track.id)]).toEqual(["a", ["new"], ["new"]]);
     expect((await h.restart()).queueIds()).toEqual(["new"]);
-  });
-});
-
-describe('music: a saved "radio" (decision record 50)', () => {
-  it("is read as carrying on through the library, in the settings and in where the music was", async () => {
-    // As an older copy saved them: version 1, with radio chosen and a track radio had picked playing.
-    const doc = (data: unknown): string => `${JSON.stringify({ schemaVersion: 1, data })}\n`;
-    const fs = createMemoryFileSystem({
-      "/data/settings/music.json": doc({ afterQueue: "radio", shuffle: false, repeat: "all" }),
-      "/data/settings/music-session.json": doc({
-        queue: [],
-        played: [],
-        current: { entry: { key: "k1", order: 0, track: fakeTrack("r1") }, origin: "radio", positionSec: 12 },
-        playlist: null,
-        from: null,
-      }),
-    });
-    const h = await createHarness({ fs });
-    expect(h.settings.get(musicArea)).toMatchObject({ afterQueue: "library", shuffle: false, repeat: "all" });
-    expect(h.settings.get(musicSessionArea).current).toMatchObject({ origin: "library", positionSec: 12, entry: { track: { id: "r1" } } });
-    expect(h.music.state().settings.afterQueue).toBe("library");
   });
 });

@@ -863,7 +863,7 @@ export const ASSISTANT_TOOLS: readonly AssistantToolInfo[] = [
   {
     name: "get_animation_format",
     group: "look",
-    title: "Animation format",
+    title: "Read how animations are written",
     readOnly: true,
     description:
       "Returns the JSON Schema an animation document must match, with a short guide. Read this before writing or patching a document. A document is HTML and CSS, with tags for particles, sounds and videos, or a video by itself. It can have no scripts and no web addresses.",
@@ -894,14 +894,14 @@ export const ASSISTANT_TOOLS: readonly AssistantToolInfo[] = [
   {
     name: "list_theme_alerts",
     group: "look",
-    title: "What a theme's alerts play",
+    title: "List what a theme's alerts play",
     readOnly: true,
     description: `Lists every alert, and each of its sizes, in one theme: the theme's own animation for it, the one the streamer picked there if they did, and what plays, with its length and sound. A theme owns what its alerts play, so the same alert can play something else in another theme. Change one with use_animation_for. ${UNTRUSTED}`,
   },
   {
     name: "list_animation_uses",
     group: "look",
-    title: "What plays what",
+    title: "List what plays what",
     readOnly: true,
     description: `Lists every alert, command, channel point reward and rule that can play an animation, with what each plays now (rule ids for use_animation_for). Give an animation id to also learn how it would fit each one: words it would leave blank, or an amount or message it would not show. ${UNTRUSTED}`,
   },
@@ -979,7 +979,7 @@ export const ASSISTANT_TOOLS: readonly AssistantToolInfo[] = [
   {
     name: "use_animation_for",
     group: "setup",
-    title: "Use an animation for",
+    title: "Choose what plays an animation",
     readOnly: false,
     description:
       "Makes an alert, command, channel point reward or rule play an animation from now on (find their ids with list_animation_uses). An alert's is picked in one theme and counts only there; null goes back to that theme's own. For anything else null takes the animation out. Check the fit with list_animation_uses first.",
@@ -1054,7 +1054,7 @@ export const ASSISTANT_TOOLS: readonly AssistantToolInfo[] = [
   {
     name: "get_rule_format",
     group: "look",
-    title: "Rule format",
+    title: "Read how rules are written",
     readOnly: true,
     description:
       "Returns how a rule is written: the events a trigger can name, the checks, the actions installed in this copy with their settings, the limits, and worked examples. Read this before save_rule.",
@@ -1145,7 +1145,7 @@ export const ASSISTANT_TOOLS: readonly AssistantToolInfo[] = [
   {
     name: "set_rule_enabled",
     group: "setup",
-    title: "Switch on or off",
+    title: "Switch something on or off",
     readOnly: false,
     description:
       "Switches an alert, command, timed message, reward rule or rule on or off. Switching on a rule that does something you have no permission for asks the streamer on their PC first.",
@@ -1153,7 +1153,7 @@ export const ASSISTANT_TOOLS: readonly AssistantToolInfo[] = [
   {
     name: "delete_rule",
     group: "setup",
-    title: "Delete",
+    title: "Delete something",
     readOnly: false,
     destructive: true,
     askFirst: "It deletes something of yours.",

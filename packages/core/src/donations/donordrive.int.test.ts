@@ -46,53 +46,7 @@ describe("DonorDrive", () => {
     const made = h.time.clock.now().getTime();
     await h.until("the donation", () => h.received.length === 1, 1_000);
     expect(Math.abs((h.received[0]?.at ?? 0) - made)).toBeLessThanOrEqual(1_000);
-  });
-
-  it("follows a fundraising page: its total, and donations made after it was connected, with one question every 15 seconds", async () => {
-    const { h, fake } = await setup();
-    const page = fake.addPage({ displayName: "Bones plays for kids", id: 19_265, raisedBefore: 100 });
-    fake.donate(page, { name: "Before", amount: 10 });
-    await h.pass(60_000);
-    expect(fake.requests).toEqual([]);
-    expect(await connect(h, PAGE)).toEqual({ ok: true });
-    expect(h.adapter.state()).toMatchObject({
-      status: "on",
-      account: "Bones plays for kids",
-      campaign: {
-        name: "Bones plays for kids",
-        charity: "Extra Life 2026",
-        raised: { value: 110, currency: "GBP" }, // DonorDrive names no currency: the streamer's own
-        goal: { value: 500, currency: "GBP" },
-        url: "https://www.example-charity.org/index.cfm?fuseaction=donordrive.participant&participantID=19265",
-      },
-    });
-    await h.pass(2_000);
-    const at = h.time.clock.now().getTime();
-    fake.donate(page, { name: "Tin Can Tom", amount: 25, message: "Go on!" });
-    fake.donate(page, { name: "Fee", amount: 15, isRegFee: true });
-    await h.pass(1_000);
-    fake.donate(page, { name: null, amount: 5 });
-    fake.donate(page, { name: "Hides it", amount: null });
-    await h.until("the donations", () => h.received.length === 2, 1_000);
-    expect(h.received[0]).toEqual({
-      key: "www.extra-life.org:DD1002",
-      kind: "donation",
-      at,
-      donorName: "Tin Can Tom",
-      amount: 25,
-      currency: null,
-      message: "Go on!",
-      charity: "Extra Life 2026",
-      test: false,
-    });
-    expect(h.received[1]).toMatchObject({ donorName: null, amount: 5 });
-    await h.until("the new total", () => h.adapter.campaign()?.raised.value === 155, 1_000);
-    await h.pass(5 * 60_000);
-    expect(h.received).toHaveLength(2);
-    gentle(fake);
-    // Nothing new: "not modified", and the donations are left alone until the page changes.
-    const quiet = fake.requests.slice(-8);
-    expect(quiet.every((r) => r.status === 304 && !r.path.includes("/donations"))).toBe(true);
+    expect(h.received[0]).toMatchObject({ charity: "Extra Life 2026", test: false });
   });
 
   it("asks again when the total is ahead of the list, and after a restart asks only for what is new", async () => {
@@ -120,36 +74,7 @@ describe("DonorDrive", () => {
     gentle(fake);
   });
 
-  it("honours Retry-After, tries again after a failure and after sleep, and says when the page has gone", async () => {
-    const { h, fake } = await setup();
-    const page = fake.addPage({ displayName: "Bones", id: 19_265 });
-    await connect(h, PAGE);
-    fake.slowDown = 120;
-    await h.until("told to wait", () => h.adapter.state().status === "trouble", 1_000);
-    expect(h.adapter.state().problem).toBe("www.extra-life.org asked ShowSteward to wait before asking again. It carries on by itself.");
-    const asked = fake.requests.length;
-    await h.pass(100_000);
-    expect(fake.requests.length).toBe(asked);
-    fake.slowDown = null;
-    await h.until("on again", () => h.adapter.state().status === "on", 5_000);
-
-    fake.answers = "down";
-    await h.until("trouble", () => h.adapter.state().status === "trouble", 1_000);
-    await h.pass(10 * 60_000);
-    fake.answers = "properly";
-    fake.donate(page, { name: "While away" });
-    await h.sleep(3_600_000);
-    await h.until("the donation", () => h.received.length === 1, 5_000);
-
-    fake.pages = [];
-    await h.until("gone", () => h.adapter.state().status === "needs-you", 1_000);
-    expect(h.adapter.state()).toMatchObject({
-      problem: "Your fundraising page is no longer on www.extra-life.org. Paste the address of your new page to follow that one.",
-      needs: "page",
-    });
-  });
-
-  it("takes a team's page and a short name, and says in plain words why an address was not taken", async () => {
+  it("asks no address on this computer or its network, nor one a site sends it on to, and keeps the page followed before", async () => {
     const { h, fake } = await setup();
     fake.addPage({ displayName: "The Mining Crew", kind: "team", id: 77, alias: "mining-crew" });
     expect(await connect(h, "extra-life.org/mining-crew")).toEqual({ ok: true });
@@ -174,14 +99,6 @@ describe("DonorDrive", () => {
       const outcome = await connect(h, address);
       return outcome.ok ? "ok" : outcome.message;
     };
-    expect(await no()).toBe("give.site.org has no fundraising page at that address. Open your page in a browser and copy its address again.");
-    fake.answers = "web-page";
-    expect(await no()).toContain("give.site.org didn't answer as a DonorDrive site.");
-    fake.answers = "odd";
-    expect(await no()).toContain("didn't answer as a DonorDrive site.");
-    fake.answers = "down";
-    expect(await no()).toBe("give.site.org is busy just now. Wait a minute, then try again.");
-    fake.answers = "properly";
     fake.movedTo = "https://elsewhere.org/somebody";
     expect(await no()).toContain("give.site.org sends visitors on to another site.");
     fake.movedTo = "http://127.0.0.1/somebody";
@@ -189,13 +106,5 @@ describe("DonorDrive", () => {
     fake.movedTo = null;
     // The page followed before is still followed.
     expect(h.adapter.state()).toMatchObject({ account: "The Mining Crew" });
-    gentle(fake);
-
-    expect(await h.adapter.disconnect()).toEqual({ ok: true });
-    expect(h.adapter.state()).toMatchObject({ status: "off", campaign: null });
-    await h.pass(1_000);
-    const asked = fake.requests.length;
-    await h.pass(60_000);
-    expect(fake.requests.length).toBe(asked);
   });
 });

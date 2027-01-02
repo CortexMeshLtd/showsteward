@@ -87,8 +87,8 @@ export function createMusicLibraryHandlers({ library, folders, playlists }: Musi
       return null;
     }),
     "musicLibrary.missing": plainly(() => folders.missing()),
-    "musicLibrary.lookAgain": plainly(() => {
-      folders.scan();
+    "musicLibrary.lookAgain": plainly(async () => {
+      await folders.lookAgain();
       return null;
     }),
     "musicLibrary.findMissing": plainly(({ group, path }) => folders.find(group, path)),

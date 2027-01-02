@@ -10,8 +10,10 @@
 import { open, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
+  createPlaces,
   MUSIC_LIMITS,
   musicSettingsSchema,
+  placeBack,
   type AppMethodHandlers,
   type MusicPlaylist,
   type MusicLabel,
@@ -145,12 +147,14 @@ const POSITION_SLACK_SEC = 1;
 /** While a folder is being read the library changes several times a second; the playlists' counts wait for it. */
 const PLAYLISTS_PAUSE_MS = 1000;
 const GONE = "It is no longer in your library.";
+/** The player's own words for it, so that a page, a deck and a rule all say the same. */
+const EMPTY_PLAYLIST = "That playlist has no playable tracks yet.";
 const NOT_YET = "The track has only just changed, so nothing was excluded. Press again to exclude the one playing now.";
 /** A track this new, or still fading in, was not what a nameless press was about. */
 const JUST_STARTED_MS = 2000;
 const CHANGED = "That playlist has changed since you opened it. Try again.";
 const TOO_LATE = "It was removed too long ago to put back.";
-/** Removals that can still be undone. */
+/** Deleted playlists that can still be put back. Of the queue it is as many as it holds, so all of it can be taken out at once. */
 const UNDO_KEPT = 20;
 const NO_PLAYLIST = "That playlist no longer exists.";
 
@@ -248,12 +252,14 @@ export function createMusicPlayback(deps: MusicPlaybackDeps): MusicPlayback {
   function state(): MusicStateView {
     const s = music.state();
     const now = s.nowPlaying;
+    const { current } = s.saves;
     return {
       status: now.status,
       track: currentTrack(s),
       positionSec: Math.max(0, now.positionSec),
       durationSec: Math.max(0, now.durationSec),
-      at: clock.now().getTime(),
+      // One that follows on is named a little before it is heard: its first second is when it begins.
+      at: Math.max(clock.now().getTime(), Math.round(now.startsAt ?? 0)),
       onStream: now.onStream && (s.playingFrom === "web" || s.clients.stream > 0),
       playingFrom: s.playingFrom,
       requestedBy: now.requestedBy,
@@ -265,6 +271,7 @@ export function createMusicPlayback(deps: MusicPlaybackDeps): MusicPlayback {
       ducked: s.ducked,
       playlist: s.playlist,
       queueCount: s.queueCount,
+      saves: { current: current && { title: current.track.metadata.title.slice(0, 300), playing: current.playing }, again: s.saves.again },
       hasMusic: hasMusic(),
       problem: s.problem ?? deps.live().problem(),
     };
@@ -412,7 +419,7 @@ export function createMusicPlayback(deps: MusicPlaybackDeps): MusicPlayback {
     if (!there) return music.playPlaylist(id, options);
     const name = there.playlist.name.slice(0, MUSIC_LIMITS.playlistName);
     const tracks = known ?? (await allOf(there.source, id));
-    if (tracks.length === 0) throw new MusicError("empty-playlist", "That playlist has no playable tracks yet.");
+    if (tracks.length === 0) throw new MusicError("empty-playlist", EMPTY_PLAYLIST);
     const why = await music.playTracks(tracks, { ...options, from: name, playlist: { id, name } });
     // It goes round, as one of the streamer's own does.
     music.setRepeat("all");
@@ -609,7 +616,7 @@ export function createMusicPlayback(deps: MusicPlaybackDeps): MusicPlayback {
         dirty("music.state", "music.queue");
       }),
       music.onEvent((event) => {
-        if (event.type === "track-started") startedAt = clock.now().getTime();
+        if (event.type === "track-started") startedAt = music.state().nowPlaying.startsAt ?? clock.now().getTime();
       }),
       deps.live().subscribe(() => dirty("music.state", "music.queue")),
       library.onChange((changed) => {
@@ -630,11 +637,16 @@ export function createMusicPlayback(deps: MusicPlaybackDeps): MusicPlayback {
 
   // ---------------------------------------------------------------- undo
 
-  const queueRemoved = new Map<string, { track: TrackRef; requestedBy: string | null; at: number }>();
-  const deleted = new Map<string, { playlist: { id: string; name: string; tracks: TrackRef[] }; at: number; startsStream: boolean }>();
-  function keep<T>(kept: Map<string, T>, id: string, was: T): void {
+  /** `order`: what the queue, or the playlists, were in when it was taken out. */
+  const queueRemoved = new Map<string, { track: TrackRef; requestedBy: string | null; order: readonly string[] }>();
+  const deleted = new Map<string, { playlist: { id: string; name: string; tracks: TrackRef[] }; order: readonly string[]; startsStream: boolean }>();
+  const queuePlaces = createPlaces((key) => queueRemoved.has(key));
+  const playlistPlaces = createPlaces((id) => deleted.has(id));
+  const queueKeys = (): string[] => music.state().queue.map((item) => item.key);
+  const playlistIds = (): string[] => ownPlaylists().map((p) => p.id);
+  function keep<T>(kept: Map<string, T>, id: string, was: T, most: number): void {
     kept.set(id, was);
-    if (kept.size > UNDO_KEPT) kept.delete(kept.keys().next().value!);
+    if (kept.size > most) kept.delete(kept.keys().next().value!);
   }
 
   // ---------------------------------------------------------------- excluding a track (S-M18)
@@ -705,6 +717,7 @@ export function createMusicPlayback(deps: MusicPlaybackDeps): MusicPlayback {
       try {
         const { tracks, name } = await chosen(selection);
         const [only] = tracks;
+        if (!only && selection.kind === "playlist") return { ok: false, message: EMPTY_PLAYLIST };
         if (!only) return { ok: false, message: selection.kind === "tracks" ? `That track can't be played. ${GONE}` : NOTHING };
         const at = startAt ? tracks.findIndex((t) => keyOf(t) === keyOf(startAt)) : -1;
         const startIndex = at < 0 ? undefined : at;
@@ -737,22 +750,29 @@ export function createMusicPlayback(deps: MusicPlaybackDeps): MusicPlayback {
         music.moveInQueue(key, toIndex);
         return null;
       }),
-    "music.queueRemove": ({ key }) =>
+    "music.queueRemove": ({ keys }) =>
       refusable(() => {
-        const at = music.state().queue.findIndex((i) => i.key === key);
-        const was = music.state().queue[at];
-        music.removeFromQueue(key);
-        if (was) keep(queueRemoved, key, { track: was.track, requestedBy: was.requestedBy, at });
+        const going = new Set(keys);
+        const were = music.state().queue.filter((item) => going.has(item.key));
+        const order = queuePlaces.order(queueKeys());
+        music.removeFromQueue(keys);
+        for (const { key, track, requestedBy } of were) keep(queueRemoved, key, { track, requestedBy, order }, MUSIC_LIMITS.queue);
         return null;
       }),
-    "music.queueRestore": ({ key }) =>
+    "music.queueRestore": ({ keys }) =>
       refusable(() => {
-        const was = queueRemoved.get(key);
-        if (!was) throw new IpcMethodError("bad_request", TOO_LATE);
-        music.addToQueue([was.track], { next: true, requestedBy: was.requestedBy });
-        queueRemoved.delete(key);
-        const { queue: now } = music.state();
-        music.moveInQueue(now[0]!.key, Math.min(was.at, now.length - 1));
+        // One that had begun to play was never taken out, so it is not among them.
+        const back = keys.flatMap((key) => {
+          const was = queueRemoved.get(key);
+          return was ? [{ key, ...was }] : [];
+        });
+        if (back.length === 0) throw new IpcMethodError("bad_request", TOO_LATE);
+        for (const { key, track, requestedBy, order } of back) {
+          const at = placeBack(queueKeys(), key, order);
+          music.addToQueue([track], { next: true, requestedBy, key });
+          queueRemoved.delete(key);
+          music.moveInQueue(key, at);
+        }
         return null;
       }),
     "music.queueClear": () =>
@@ -760,13 +780,7 @@ export function createMusicPlayback(deps: MusicPlaybackDeps): MusicPlayback {
         music.clearQueue();
         return null;
       }),
-    "music.queueSave": ({ name }) =>
-      refusable(() => {
-        const s = music.state();
-        if (s.queueCount === 0 && s.played.length === 0 && s.nowPlaying.status === "idle")
-          throw new IpcMethodError("bad_request", "The queue is empty, so there is nothing to save.");
-        return music.saveQueueAsPlaylist(name);
-      }),
+    "music.queueSave": ({ name }) => refusable(() => music.saveQueueAsPlaylist(name)),
 
     "music.getPlaylists": () => playlists(),
     "music.getPlaylist": ({ id, offset, limit }) =>
@@ -799,10 +813,10 @@ export function createMusicPlayback(deps: MusicPlaybackDeps): MusicPlayback {
       await change(
         id,
         () => {
-          const mine = ownPlaylists();
-          const at = mine.findIndex((p) => p.id === id);
+          const playlist = ownPlaylists().find((p) => p.id === id)!;
+          const order = playlistPlaces.order(playlistIds());
           music.deletePlaylist(id);
-          keep(deleted, id, { playlist: mine[at]!, at, startsStream });
+          keep(deleted, id, { playlist, order, startsStream }, UNDO_KEPT);
         },
         (s) => s.delete(id),
       );
@@ -814,7 +828,7 @@ export function createMusicPlayback(deps: MusicPlaybackDeps): MusicPlayback {
       refusable(() => {
         const was = deleted.get(id);
         if (!was) throw new IpcMethodError("bad_request", TOO_LATE);
-        music.restorePlaylist(was.playlist, was.at);
+        music.restorePlaylist(was.playlist, placeBack(playlistIds(), id, was.order));
         deleted.delete(id);
         // Unless another was chosen meanwhile.
         if (was.startsStream && music.state().settings.startPlaylist === null) music.setPreferences({ startPlaylist: id });
@@ -865,8 +879,15 @@ export function createMusicPlayback(deps: MusicPlaybackDeps): MusicPlayback {
 
     "music.getSettings": () => settingsView(),
     "music.setSettings": (settings) =>
-      refusable(() => {
+      refusable(async () => {
+        const before = settingsView();
         music.setPreferences(settings);
+        try {
+          await music.settingsSaved();
+        } catch {
+          music.setPreferences(Object.fromEntries(Object.keys(settings).map((key) => [key, before[key as keyof MusicSettingsView]])));
+          throw new IpcMethodError("internal", "ShowSteward could not write its settings. Is the disk full?");
+        }
         return settingsView();
       }),
   };

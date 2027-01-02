@@ -15,7 +15,7 @@ import type { Obs, ObsScene } from "../obs/index.js";
 import { silentLogger, type Schedule } from "../ports/index.js";
 import type { RunWords } from "../on-stream/index.js";
 import type { PretendObs } from "./pretend.js";
-import { createObsRestores, itemKey, type ObsRestores } from "./restores.js";
+import { createObsRestores, type ObsRestores } from "./restores.js";
 import { obsSourceActionDefinitions } from "./source-actions.js";
 import { OBS_OFF_REASON } from "./state-feed.js";
 
@@ -149,14 +149,13 @@ export function obsActionDefinitions(
       const item = (await live.getSceneItems({ sceneUuid: scene.uuid })).find((i) => i.sourceName === p.source);
       if (!item) throw new Error(`ShowSteward could not ${doing}. There is no source called "${p.source}" in the scene "${p.scene}".`);
       const target = { sceneUuid: scene.uuid, sceneItemId: item.sceneItemId };
-      const key = itemKey(scene.uuid, item.sceneItemId);
       // A timed run still going on this item: this one takes over its restore, to the state before
       // both. Otherwise, already as asked means there is nothing to put back afterwards.
-      const restore = restores.begin(key, item.enabled, p.visible, (visible) => live.setSourceVisible(target, visible));
+      const restore = restores.begin({ kind: "item", ...target }, item.enabled, p.visible);
       try {
         await live.setSourceVisible(target, p.visible);
       } catch (err) {
-        restores.undo(key, restore);
+        restores.undo(restore);
         throw err;
       }
       // Put it back even when the run is cancelled or stopped early: a source left showing on
@@ -166,7 +165,7 @@ export function obsActionDefinitions(
       // Only the latest timed run on an item puts it back.
       if (!restore) return;
       try {
-        if ((await restores.finish(key, restore)) === "later") ctx.note(`OBS is not connected, so "${p.source}" goes back when it is.`);
+        if ((await restores.finish(restore)) === "later") ctx.note(`OBS is not connected, so "${p.source}" goes back when it is.`);
       } catch (err) {
         if (finished) throw err;
         ctx.logger.warn("could not put an OBS source back after a cancelled run", { rule: ctx.rule.id, run: ctx.runId, error: err });

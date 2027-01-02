@@ -6,6 +6,7 @@
  *   recorded. OBS says a stream is starting before it has started, and the demo ends at that. Not knowing counts as live.
  * - The layout is the real one, saved change by saved change. What is made up is put over it as its page is sent it (`fill`),
  *   and its plays go to that page alone, past the alert queue. So nothing is saved, counted, listed or said in chat.
+ * - Another game picked with the editor still open ends the demo of a layout that game doesn't have: OBS shows the one picked.
  * - OBS changes scene once for each layout opened, and not when the scene on air has it already. Leaving the editor goes back
  *   to the scene from before, unless the streamer has changed scene since. A demo ended by a stream, a recording, the panic
  *   button or a rehearsal leaves the scene alone: what is on air is theirs to say.
@@ -32,6 +33,7 @@ import type { Obs } from "../obs/index.js";
 import type { PretendObs } from "../obs-actions/index.js";
 import {
   everyLayout,
+  groupInUse,
   groupOfLayout,
   groupRef,
   hasStage,
@@ -48,7 +50,7 @@ export interface LayoutDemoDeps {
   /** The editor's switch, as saved. */
   on: () => boolean;
   overlay: Pick<Overlay, "saved" | "setDemo" | "demoPages" | "hiddenBy" | "republish">;
-  scenes: Pick<SceneLayouts, "state">;
+  scenes: Pick<SceneLayouts, "state" | "redrawn">;
   obs: Pick<Obs, "state" | "onEvent" | "switchScene"> | null;
   /** Told of each scene the demo asks OBS for (obs-actions/events.ts). */
   quiet: Pick<PretendObs, "expect">;
@@ -113,6 +115,8 @@ export function createLayoutDemo(deps: LayoutDemoDeps): LayoutDemo {
 
   let followed = false;
   let asked: string | null = null;
+  /** The layout group in use when it was. */
+  let askedWith: string | null = null;
   let playing: string | null = null;
   let stopped = false;
   let stopLeaving = (): void => undefined;
@@ -254,6 +258,7 @@ export function createLayoutDemo(deps: LayoutDemoDeps): LayoutDemo {
     turns = 0;
     chatNext = 0;
     overlay.setDemo(layout);
+    void deps.scenes.redrawn();
     for (let i = 0; i < CHAT_AT_FIRST; i++) say();
     chatOn();
     turnIn(DEMO_FIRST_MS);
@@ -270,6 +275,7 @@ export function createLayoutDemo(deps: LayoutDemoDeps): LayoutDemo {
     said = [];
     playing = null;
     overlay.setDemo(null);
+    void deps.scenes.redrawn();
   }
 
   function fill(state: PlayerState): PlayerState {
@@ -367,6 +373,14 @@ export function createLayoutDemo(deps: LayoutDemoDeps): LayoutDemo {
     return overlay.hiddenBy() === null ? null : "hidden";
   }
 
+  function gamePicked(): void {
+    const saved = overlay.saved();
+    const inUse = groupInUse(saved);
+    if (asked === null || inUse === askedWith) return;
+    askedWith = inUse;
+    if (groupOfLayout(saved, asked) !== inUse) asked = null;
+  }
+
   let why: LayoutDemoWait | null = null;
   let looking = false;
   let again = false;
@@ -377,6 +391,7 @@ export function createLayoutDemo(deps: LayoutDemoDeps): LayoutDemo {
     try {
       do {
         again = false;
+        gamePicked();
         const wanted = !stopped && followed && deps.on() && asked !== null && layoutOf(asked) ? asked : null;
         const wait = wanted === null ? null : waitsFor();
         const next = wait === null ? wanted : null;
@@ -419,6 +434,7 @@ export function createLayoutDemo(deps: LayoutDemoDeps): LayoutDemo {
     },
     show(layout) {
       asked = layout;
+      askedWith = groupInUse(overlay.saved());
       look();
     },
     follow(is) {

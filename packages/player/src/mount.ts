@@ -1,6 +1,16 @@
 import type { MixerPageLink } from "@showsteward/protocol";
 import { createAudioGraph, type AudioGraph } from "./audio/audio-graph.js";
-import { browserFrames, browserTimers, browserVisibility, domStage, domSurface, onFirstGesture, openWebSocket, watchObsActive } from "./browser.js";
+import {
+  browserFrames,
+  browserTimers,
+  browserVisibility,
+  domStage,
+  domSurface,
+  onFirstGesture,
+  openWebSocket,
+  watchComesOnAir,
+  watchObsActive,
+} from "./browser.js";
 import { drawOnPage } from "./looks/drawings.js";
 import { domLookFrames } from "./looks/frames.js";
 import { createMixerOutlet, MIXER_CONTEXT } from "./mixer-link/outlet.js";
@@ -76,6 +86,7 @@ export function mountPlayer(root: HTMLElement, options: MountOptions = {}): Play
     stage,
     registry,
     visibility,
+    ...(options.feed === false ? {} : { comesOnAir: (onComes: () => void) => watchComesOnAir(onComes, win) }),
     draw: drawOnPage,
     looks: options.feed === false ? null : domLookFrames(win, visibility, timers),
     audio,

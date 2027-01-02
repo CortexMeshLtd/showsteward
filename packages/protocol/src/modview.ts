@@ -1160,7 +1160,7 @@ export const modViewerCardSchema = z.strictObject({
   lastHere: at.nullable(),
   watchMinutes: z.number().int().nonnegative(),
   messages: z.number().int().nonnegative(),
-  /** Their balance; null when points are off or the mod hasn't been given them. */
+  /** Their balance; null when points are off or the mod may neither look viewers up nor change points. */
   points: z.number().int().nullable(),
   currency: z.string().max(40),
   followingSince: at.nullable(),
@@ -1592,7 +1592,7 @@ export const modClashSchema = z.strictObject({
   what: words,
   yours: z.strictObject({ at, words }),
   theirs: z.strictObject({ at, words }),
-  /** Asked once after the start-up checks; then waits in Activity with Choose until this time. */
+  /** Asked once after the start-up checks of each start; then waits in Activity with Choose until this time. */
   until: at,
   asked: z.boolean(),
 });

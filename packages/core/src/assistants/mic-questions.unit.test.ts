@@ -290,14 +290,6 @@ describe("a change of scene by an assistant", () => {
     expect([closed.asked, closed.done]).toEqual([[], []]);
     expect(await run("obs.scene", { target: "Chat" })).toBe(HEARD_THERE);
   });
-
-  it("does nothing when OBS has changed while the streamer was being asked", async () => {
-    const { call, answer, fake, done } = await world();
-    answer.yes = true;
-    answer.meanwhile = () => void fake.scenes[0]!.items.push({ sceneItemId: 9, sourceName: "Elgato", sourceUuid: "u-Elgato", enabled: true });
-    await expect(call("obs.switchScene", { sceneName: "Live" })).rejects.toThrow("OBS changed while the streamer was being asked");
-    expect(done).toEqual([]);
-  });
 });
 
 describe("a source shown by an assistant", () => {

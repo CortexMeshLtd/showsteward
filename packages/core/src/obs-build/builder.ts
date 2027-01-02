@@ -41,7 +41,7 @@ import {
   type ObsPlace,
 } from "@showsteward/protocol";
 import { IpcMethodError } from "../ipc/index.js";
-import type { Obs } from "../obs/index.js";
+import { settableTransform, type Obs } from "../obs/index.js";
 import { notConnectedWords, quote, scenesIn, str } from "../obs-sources/index.js";
 import type { Clock, Logger } from "../ports/index.js";
 import type { Settings } from "../settings/index.js";
@@ -246,33 +246,6 @@ export function transformFor(kind: ObsBuildKind, place: ObsPlace | undefined, ca
     boundsWidth: Math.max(1, Math.round(width)),
     boundsHeight: Math.max(1, Math.round(height)),
   };
-}
-
-/** The parts of a scene item's transform that can be set back (the rest OBS works out). */
-const TRANSFORM_KEYS = [
-  "positionX",
-  "positionY",
-  "rotation",
-  "scaleX",
-  "scaleY",
-  "alignment",
-  "boundsType",
-  "boundsAlignment",
-  "boundsWidth",
-  "boundsHeight",
-  "cropLeft",
-  "cropRight",
-  "cropTop",
-  "cropBottom",
-] as const;
-
-function settableTransform(transform: Data): Record<string, number | string> {
-  const out: Record<string, number | string> = {};
-  for (const key of TRANSFORM_KEYS) {
-    const value = transform[key];
-    if (typeof value === "number" || (typeof value === "string" && value.length <= 64)) out[key] = value;
-  }
-  return out;
 }
 
 // ---------------------------------------------------------------- reading OBS
@@ -949,7 +922,8 @@ export function createObsBuilder(deps: ObsBuildDeps): ObsBuilder {
         const entry = { ...s, items: kept };
         scenes.push(entry);
         made += kept.length;
-        const names = s.made ? items.map((i) => i.sourceName) : items.filter((i) => kept.some((k) => k.sceneItemId === i.sceneItemId)).map((i) => i.sourceName);
+        // Never one of the streamer's own that is in there since: the page says only what ShowSteward made is listed.
+        const names = items.filter((i) => kept.some((k) => k.sceneItemId === i.sceneItemId)).map((i) => i.sourceName);
         rows.push(rowOf(b, { ...entry, name: scene.name }, names, seen.program));
       }
       if (scenes.length > 0 || b.transition) next.push({ ...b, scenes });

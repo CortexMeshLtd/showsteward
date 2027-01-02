@@ -286,7 +286,7 @@ export const obsBuiltRowSchema = z.object({
   /** "scene": a scene ShowSteward made; "sources": sources it added to a scene of the streamer's. */
   kind: z.enum(["scene", "sources"]),
   scene: text(256),
-  /** Names of the sources in it, bottom first, as last seen. */
+  /** Names of the sources ShowSteward put in it, bottom first, as last seen. */
   sources: z.array(text(256)).max(OBS_BUILD_LIMITS.sourcesPerScene * 2),
   by: text(80),
   at: z.number().int().nonnegative(),

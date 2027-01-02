@@ -5,7 +5,7 @@
 import { STREAM_TOP_LIMITS, type PreshowTicked } from "@showsteward/protocol";
 import type { LeftOut } from "./looks.js";
 import type { Clock, Schedule } from "../ports/index.js";
-import type { Settings } from "../settings/index.js";
+import { unsavedWords, useThenSay, type Settings } from "../settings/index.js";
 import type { StreamStatus } from "../stream-status/index.js";
 import { preshowArea, preshowTickedArea } from "./area.js";
 
@@ -42,8 +42,7 @@ export function createReminders(deps: RemindersDeps): Reminders {
       const now = kept();
       const then = to(now);
       if (JSON.stringify(then) === JSON.stringify(now)) return;
-      await settings.set(preshowTickedArea, then);
-      deps.onChange();
+      await useThenSay(settings.set(preshowTickedArea, then), deps.onChange);
     });
     saving = next.catch(() => undefined);
     return next;
@@ -106,8 +105,8 @@ export function createReminders(deps: RemindersDeps): Reminders {
       try {
         await change((now) => ({ ...now, ticked: [...now.ticked.filter((t) => t !== id && has(t)), ...(on ? [id] : [])] }));
         return null;
-      } catch {
-        return "That couldn't be saved. Try again.";
+      } catch (err) {
+        return unsavedWords(err) ?? "That couldn't be saved. Try again.";
       }
     },
   };

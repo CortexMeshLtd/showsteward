@@ -190,6 +190,14 @@ export const overlayScenesSeenSchema = z.object({
     .max(MAX_SCENES)
     .default([]),
   /**
+   * Sources of games not on stream that ShowSteward hid in OBS, so it shows these again and never one the streamer hid (decision
+   * 77): the scene or group each is in, and OBS's number for it there. Of every scene collection.
+   */
+  asleep: z
+    .array(z.object({ parent: z.string().min(1).max(64), item: z.number().int().nonnegative(), number: overlayLayoutNumberSchema }))
+    .max(5000)
+    .default([]),
+  /**
    * Decision 61's swap is made in each OBS scene collection (LAY5-4): the collection the overlay's `perLayout` and
    * `swap` describe now, and what each other collection had when it was last open. Null and empty before they were kept.
    */

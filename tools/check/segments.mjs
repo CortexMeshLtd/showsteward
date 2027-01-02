@@ -27,13 +27,13 @@ const PLACES = {
 };
 
 /**
- * `plan`: the groups that test it, by the start of the spec's name ("09e"; "32b-obs" for one of several 32b files).
+ * `plan`: the groups that test it, by the start of the spec's name ("39"; "39-web" for one of several 39 files).
  * `everywhere`: names (as "place/name") the whole app leans on. A change to one still runs its own segment's tests only, and is said aloud.
  */
 export const SEGMENTS = {
   looks: {
     title: "Widget looks and theme files",
-    plan: ["86", "87", "09e", "32a", "09d", "12"],
+    plan: ["87"],
     core: [
       "widget-looks",
       "alert-looks",
@@ -84,7 +84,7 @@ export const SEGMENTS = {
   },
   mixer: {
     title: "The mixer",
-    plan: ["90"],
+    plan: [],
     core: ["mixer", "mixer-fake", "app/mixer", "app/parts/mixer"],
     protocol: ["mixer", "contract/mixer"],
     player: ["mixer-link"],
@@ -94,7 +94,7 @@ export const SEGMENTS = {
   },
   overlays: {
     title: "Overlays",
-    plan: ["03", "09d", "09g", "32c", "32d", "32e", "38", "59b", "65", "72", "75b", "88", "89"],
+    plan: [],
     core: ["overlay", "overlay-fake", "overlay-server", "on-stream", "layout-demo", "app/game-layouts", "app/parts/game-layouts", "app/parts/layout-demo"],
     protocol: [
       "overlay*",
@@ -133,7 +133,7 @@ export const SEGMENTS = {
   },
   alerts: {
     title: "Alerts",
-    plan: ["02b", "04", "05", "08b", "09a", "12", "30", "43", "87"],
+    plan: [],
     core: ["alerts", "alerts-ipc", "alert-audio", "scheduler", "catch-up", "queues-ipc"],
     protocol: ["alert*", "catch-up", "queues"],
     player: ["widgets/alert*"],
@@ -142,7 +142,7 @@ export const SEGMENTS = {
   },
   animations: {
     title: "Animations",
-    plan: ["07a", "10", "11", "17", "18", "28", "29", "30", "31", "32-"],
+    plan: [],
     core: [
       "animations",
       "animations-ipc",
@@ -162,7 +162,7 @@ export const SEGMENTS = {
   },
   media: {
     title: "Media files",
-    plan: ["14", "15", "16"],
+    plan: ["15"],
     core: ["assets", "assets-ipc", "media-convert"],
     protocol: ["asset*", "media-convert"],
     screens: ["assets"],
@@ -170,8 +170,8 @@ export const SEGMENTS = {
   },
   chat: {
     title: "Chat and moderation",
-    plan: ["06", "06b", "06c", "49", "50", "51", "76"],
-    core: ["chat*", "automod", "blocked-terms", "moderation", "shield-mode", "shared-chat", "words", "app/chat-caught"],
+    plan: [],
+    core: ["chat*", "app/chat-caught", "automod", "blocked-terms", "moderation", "shield-mode", "shared-chat", "words"],
     protocol: ["chat*", "automod", "moderation", "shield-mode", "shared-chat"],
     player: ["widgets/chat*"],
     screens: ["chat", "chat-filters", "dashboard/chatters*"],
@@ -179,7 +179,7 @@ export const SEGMENTS = {
   },
   commands: {
     title: "Commands and rules",
-    plan: ["07", "07a", "08", "08a", "09c", "67", "71", "77"],
+    plan: [],
     core: [
       "commands",
       "commands-ipc",
@@ -192,7 +192,6 @@ export const SEGMENTS = {
       "quotes",
       "app/steps",
       "app/step-places",
-      "app/quotes",
     ],
     protocol: ["command*", "rule*", "counters", "quotes", "event-catalogue", "feed-event-names", "points-overlay"],
     player: ["widgets/counter"],
@@ -201,7 +200,7 @@ export const SEGMENTS = {
   },
   assistants: {
     title: "Assistants",
-    plan: ["32a", "73", "72"],
+    plan: [],
     core: ["assistants", "mcp-bridge"],
     protocol: ["assistant*"],
     screens: ["assistants"],
@@ -209,15 +208,15 @@ export const SEGMENTS = {
   },
   obs: {
     title: "OBS and scenes",
-    plan: ["02a", "02c-obs", "09h", "32b-obs", "32d", "46", "78-", "78b"],
+    plan: [],
     core: ["obs*"],
     protocol: ["obs*"],
     screens: ["connections/obs*", "connections/open-obs", "status/obs*", "rules/obs*", "dashboard/overlay-scene*", "overlays/layout-obs*", "setup/obs*"],
   },
   music: {
     title: "Music",
-    plan: ["09t", "35", "35a", "35b", "36", "36a", "36b", "36c", "38", "39", "40", "55", "78-", "78a", "78c"],
-    core: ["music*", "plex", "now-playing", "other-apps", "web-player", "app/music-library", "app/plex", "app/follow-tracks", "app/parts/music"],
+    plan: ["39"],
+    core: ["music*", "plex", "now-playing", "other-apps", "web-player", "app/plex", "app/follow-tracks", "app/parts/music"],
     protocol: ["music*", "now-playing", "web-player", "local-apps", "starter-music", "contract/music"],
     player: ["music", "music-page", "audio", "widgets/now-playing"],
     desktop: ["web-player", "bridge/music*", "bridge/web-player*"],
@@ -237,16 +236,16 @@ export const SEGMENTS = {
   },
   donations: {
     title: "Donations",
-    plan: ["41", "42", "43", "44", "48", "75", "79", "80", "81"],
+    plan: [],
     core: ["donations", "app/donations*", "app/parts/donations"],
-    protocol: ["donation*", "donor*", "real-money", "credential", "contract/donations"],
+    protocol: ["donation*", "donor*", "wishlist*", "real-money", "credential", "contract/donations"],
     player: ["widgets/goal"],
     screens: ["donations", "overlays/charity*", "overlays/own-goal*", "connections/provider*", "setup/donations*"],
     styles: ["app/donations"],
   },
   viewers: {
     title: "Viewers and games",
-    plan: ["09b", "09j", "58", "60", "64", "65", "66", "85", "85a"],
+    plan: [],
     core: [
       "points",
       "wheels",
@@ -278,7 +277,7 @@ export const SEGMENTS = {
   },
   show: {
     title: "Stream and shows",
-    plan: ["01a", "09f", "09l", "52", "53", "54", "56", "57", "59", "61", "62", "63"],
+    plan: [],
     core: [
       "activity",
       "ad-breaks",
@@ -332,7 +331,7 @@ export const SEGMENTS = {
   },
   panic: {
     title: "The panic button",
-    plan: ["06d", "09-panic"],
+    plan: [],
     core: ["panic"],
     protocol: ["panic"],
     screens: ["panic", "dashboard/panic*"],
@@ -340,7 +339,7 @@ export const SEGMENTS = {
   },
   modview: {
     title: "The mod view and the relay",
-    plan: ["83", "83a", "85a", "75-", "41-donations-relay"],
+    plan: [],
     core: ["modview"],
     protocol: ["modview*", "relay"],
     desktop: ["modview-window", "modview-dash", "bridge/modview*"],
@@ -351,7 +350,7 @@ export const SEGMENTS = {
   },
   decks: {
     title: "Decks and hotkeys",
-    plan: ["09m", "09n", "74"],
+    plan: [],
     core: ["deck", "hotkeys", "remote-*", "app/parts/remote"],
     protocol: ["deck", "hotkeys", "remote-*", "contract/remote"],
     desktop: ["hotkeys"],
@@ -361,7 +360,7 @@ export const SEGMENTS = {
   },
   lights: {
     title: "Lights and programs",
-    plan: ["68", "69", "70", "71"],
+    plan: [],
     core: ["lights", "hue", "home-assistant", "web-and-programs", "windows-programs", "app/parts/lights"],
     protocol: ["lights", "web-and-programs", "contract/lights"],
     screens: ["lights", "rules/lights*", "rules/web-program*"],
@@ -369,7 +368,7 @@ export const SEGMENTS = {
   },
   sounds: {
     title: "Sounds and voice",
-    plan: ["09k", "82"],
+    plan: [],
     core: ["sounds", "read-aloud"],
     protocol: ["sounds*", "read-aloud"],
     player: ["sounds", "widgets/sounds"],
@@ -379,7 +378,7 @@ export const SEGMENTS = {
   },
   setup: {
     title: "Set-up, import and backups",
-    plan: ["09i", "45", "46", "47", "48", "84", "84a", "92"],
+    plan: [],
     core: ["setup", "features", "app/parts/features", "app/features", "settings-import", "backups", "profiles", "app-pages"],
     protocol: ["setup", "features", "contract/features", "settings-import", "backups", "profiles"],
     screens: [
@@ -396,16 +395,19 @@ export const SEGMENTS = {
   },
   shell: {
     title: "The app itself",
-    plan: ["01-", "01b", "02-", "02c", "02d", "09-studio", "09u", "32b", "32f", "34", "91", "93"],
+    plan: ["02c"],
     core: ["diagnostics", "eventsub", "helix", "ipc", "notifications", "ports", "secrets", "settings", "tray", "twitch-auth", "twitch-fake", "zip"],
     protocol: [
       "app-pages",
       "appearance",
       "dashboard-layout",
+      "in-a-sentence",
       "ipc",
       "language",
       "main-icons",
+      "not-saved",
       "one-line",
+      "put-back",
       "shell-states",
       "trim-ends",
       "twitch",
@@ -449,6 +451,7 @@ export const SEGMENTS = {
       "core/twitch-fake",
       "core/zip",
       "protocol/ipc",
+      "protocol/not-saved",
       "protocol/validate",
       "protocol/version",
       "ui/base",
@@ -532,8 +535,14 @@ function entryOf(file) {
 }
 
 export const isUnitTest = (file) => /\.unit\.test\.[cm]?[jt]sx?$/.test(file);
-export const isTest = (file) => /\.(?:unit|int|e2e)\.test\.[cm]?[jt]sx?$/.test(file);
-export const isIntTest = (file) => /^(?:apps|packages|tools\/check|tests\/plan\/support)\/.*\.int\.test\.(?:tsx?|mjs)$/.test(file);
+/** The scenarios of one segment (tests/features/<segment>/…): run with the integration tests, as each @core one starts a whole Core. */
+const FEATURE = /^tests\/features\/([^/]+)\/.+\.feature$/;
+export const isTest = (file) => FEATURE.test(file) || /\.(?:unit|int|e2e)\.test\.[cm]?[jt]sx?$/.test(file);
+export const isFeature = (file) => FEATURE.test(file);
+/** Tests, and the stand-ins only they use: no copy of the app has them in, so the app tests can't tell. Read aloud's are in a test copy. */
+export const neverInTheApp = (file) =>
+  /\.test\.[cm]?[jt]sx?$/.test(file) || (/\/testing\.tsx?$/.test(file) && file !== "packages/core/src/read-aloud/testing.ts");
+export const isIntTest = (file) => FEATURE.test(file) || /^(?:apps|packages|tools\/check|tests\/plan\/support)\/.*\.int\.test\.(?:tsx?|mjs)$/.test(file);
 const SPEC = /^tests\/plan\/specs\/([^/]+\.spec\.ts)$/;
 
 /**
@@ -545,7 +554,12 @@ export function placeOf(file) {
   const spec = SPEC.exec(file);
   if (spec) return { kind: "spec", spec: spec[1] };
   if (file.startsWith("tests/plan/safety/")) return { kind: "safety" };
-  if (file.startsWith("tests/plan/support/")) return { kind: "helper" };
+  // Why a step of the plan has no scenario: read by tests/features/run/check.mjs, and no test depends on it.
+  if (/^tests\/features\/left-out\/.+\.json$/.test(file)) return { kind: "untested" };
+  if (file.startsWith("tests/plan/support/") || /^tests\/features\/(?:run|steps)\//.test(file)) return { kind: "helper" };
+  const feature = FEATURE.exec(file)?.[1];
+  // Not "segment": it runs with its segment, but a sentence that changed changes nothing else there.
+  if (feature) return Object.hasOwn(SEGMENTS, feature) ? { kind: "scenarios", segment: feature } : { kind: "unplaced" };
   if (SETUP.test(file)) return { kind: "setup" };
   if (WIRING.some((rule) => rule.test(file))) return { kind: "wiring" };
   const elsewhere = ELSEWHERE.find(([rule]) => rule.test(file));
@@ -558,7 +572,7 @@ export function placeOf(file) {
   return { kind: UNTESTED.test(file) ? "untested" : "unplaced" };
 }
 
-/** Whether a plan spec's file name is one of a segment's groups: "09e" is 09e-own-themes, "09" would be 09-panic-deck. */
+/** Whether a plan spec's file name is one of a segment's groups: "39" is 39-web-player, and "3" is not. */
 const inGroup = (spec, group) => (/^\d+[a-z]?$/.test(group) ? spec.startsWith(`${group}-`) : spec.startsWith(group));
 /** The segments a plan spec tests. */
 export const segmentsOfSpec = (spec) => names.filter((name) => SEGMENTS[name].plan.some((group) => inGroup(spec, group)));
@@ -609,16 +623,17 @@ export function segmentsOf(changes) {
 
 /**
  * What to run for some changed files.
- * @param {{ changes: readonly { file: string, lines: number }[], files: readonly string[], helpers: ReadonlyMap<string, readonly string[]> }} what
- *   `files` is every file there is now.
+ * @param {{ changes: readonly { file: string, lines: number }[], files: readonly string[], helpers: ReadonlyMap<string, readonly string[]>,
+ *   journeys?: readonly string[] }} what `files` is every file there is now, and `journeys` the features with a @journey in them.
  */
-export function choose({ changes, files, helpers }) {
+export function choose({ changes, files, helpers, journeys = [] }) {
   const placed = changes.map((change) => ({ ...change, place: placeOf(change.file) }));
   const kinds = (...wanted) => placed.filter(({ place }) => wanted.includes(place.kind)).map(({ file }) => file);
   const specs = files.flatMap((file) => SPEC.exec(file)?.[1] ?? []);
   let segments = segmentsOf(changes);
+  let inTheApp = segmentsOf(changes.filter(({ file }) => !neverInTheApp(file)));
   const wiring = kinds("wiring");
-  if (segments.length === 0 && wiring.length > 0) segments = [{ name: "shell", files: wiring.length, lines: 0 }];
+  if (segments.length === 0 && wiring.length > 0) segments = inTheApp = [{ name: "shell", files: wiring.length, lines: 0 }];
 
   const touched = new Set(segments.map((segment) => segment.name));
   const changed = new Set(changes.map((change) => change.file));
@@ -626,10 +641,12 @@ export function choose({ changes, files, helpers }) {
   const stem = (file) => file.slice(0, file.lastIndexOf("/") + 1) + path.posix.basename(file).split(".")[0];
   const stems = new Set([...changed].map(stem));
   const tools = [...changed].some((file) => file.startsWith("tools/check/"));
+  /** What every scenario runs on: all of them, as they are quick. */
+  const scenarios = [...changed].some((file) => /^tests\/features\/(?:run|steps)\//.test(file));
   const core = placed.some(({ file, place }) => /^packages\/(?:core|protocol)\//.test(file) && ["segment", "wiring", "setup", "unplaced"].includes(place.kind));
   const affected = (file) => stems.has(stem(file)) || touched.has(placeOf(file).segment) || (tools && file.startsWith("tools/check/"));
 
-  const main = segments.slice(0, 2).map((segment) => segment.name);
+  const main = inTheApp.slice(0, 2).map((segment) => segment.name);
   /** @type {Map<string, string>} */
   const plan = new Map();
   for (const name of main) for (const spec of specs) if (SEGMENTS[name].plan.some((group) => inGroup(spec, group))) plan.set(spec, SEGMENTS[name].title);
@@ -638,6 +655,9 @@ export function choose({ changes, files, helpers }) {
     if (place.kind === "spec" && specs.includes(place.spec)) plan.set(place.spec, "changed");
   }
   if (plan.size > 0) plan.set(COVERAGE_SPEC, "with any other");
+  // As the plan groups: those of what changed most in the app. And all of them with what starts and moves that app.
+  const starter = [...changed].some((file) => file.startsWith("tests/features/run/app/"));
+  const told = journeys.filter((file) => starter || changed.has(file) || main.includes(placeOf(file).segment));
   const setup = kinds("setup");
   return {
     segments,
@@ -646,10 +666,11 @@ export function choose({ changes, files, helpers }) {
     everywhere: placed.filter(({ place }) => place.everywhere).map(({ file }) => file),
     unplaced: kinds("unplaced"),
     unit: files.filter((file) => isUnitTest(file) && (ALWAYS_UNIT.includes(file) || affected(file))),
-    int: files.filter((file) => isIntTest(file) && (affected(file) || (core && ALWAYS_INT.includes(file)))),
+    int: files.filter((file) => isIntTest(file) && (affected(file) || (scenarios && FEATURE.test(file)) || (core && ALWAYS_INT.includes(file)))),
+    journeys: told,
     plan: [...plan].map(([spec, why]) => ({ spec, why })).sort((a, b) => (a.spec < b.spec ? -1 : 1)),
-    leftOut: segments.slice(2).map((segment) => segment.name),
-    build: plan.size > 0 || setup.some((file) => !file.startsWith("tools/check/")),
+    leftOut: inTheApp.slice(2).map((segment) => segment.name),
+    build: plan.size > 0 || told.length > 0 || setup.some((file) => !file.startsWith("tools/check/")),
     safety: kinds("safety").length > 0,
     /** The Rust programs one of the files is built into: their own tests. */
     rust: rustOf([...changed]),

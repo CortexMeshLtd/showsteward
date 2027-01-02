@@ -9,6 +9,7 @@ apps/loupedeck-plugin/**/bin/
 apps/loupedeck-plugin/**/obj/
 pnpm-lock.yaml
 tests/plan/output/
+tests/features/output/
 apps/relay/src/modview-page/client.generated.ts
 # Made by a VS Code extension, and ignored by its own .gitignore.
 .github/modernize/

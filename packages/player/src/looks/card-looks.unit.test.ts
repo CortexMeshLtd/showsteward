@@ -386,17 +386,7 @@ const CARDS: Record<string, { readonly type: LookType; readonly one: object; rea
     changed: { poll: poll({ choices: [{ title: "The castle", votes: 59 }] }) },
     other: { poll: poll({ id: "p2" }) },
   },
-  prediction: {
-    ...{ type: "prediction", one: { prediction: prediction() }, other: { prediction: prediction({ id: "r2" }) } },
-    changed: { prediction: prediction({ outcomes: [{ title: "Yes", points: 1, people: 1 }] }) },
-  },
-  "hype train": { type: "hype-train", one: { train: train() }, changed: { train: train({ progress: 700 }) }, other: { train: train({ id: "t2" }) } },
   "chat highlight": { type: "chat-highlight", one: { message: highlight() }, changed: null, other: { message: highlight({ id: "m2" }) } },
-  giveaway: { type: "giveaway-card", one: { giveaway: open() }, changed: { giveaway: open({ count: 215 }) }, other: { giveaway: open({ id: "g2" }) } },
-  heist: {
-    ...{ type: "heist-card", one: { heist: gathering([["tom", 1]]) }, other: { heist: gathering([["tom", 1]], { id: "h2" }) } },
-    changed: { heist: gathering([["alex", 5], ["tom", 1]]) }, // prettier-ignore
-  },
 };
 
 describe("a card's comings and goings, in a look", () => {
@@ -437,20 +427,6 @@ describe("a card's comings and goings, in a look", () => {
       expect(p.frames).toHaveLength(1);
     },
   );
-
-  it("counts down each second, as the theme's does", () => {
-    const p = page("giveaway-card");
-    p.place({ giveaway: open({ endsAt: START + 12_000, last: [] }) });
-    p.frames[0]!.ready();
-    const seen: string[] = [];
-    for (let i = 0; i < 12; i++) {
-      seen.push(`${p.state().texts.time} ${p.state().classes.join(" ")}`);
-      expect(p.theme()!.texts.time).toBe(p.state().texts.time);
-      p.timers.advance(1_000);
-    }
-    expect(seen.slice(0, 4)).toEqual(["0:12 open timed", "0:11 open timed", "0:10 open last-call timed", "0:09 open last-call timed"]);
-    expect(p.frames[0]!.sent.every((s) => !s.pulse.includes("new"))).toBe(true);
-  });
 
   it("marks only somebody who has just come in, and leaves the others where they are", () => {
     for (const [type, list, first, then] of [
@@ -524,34 +500,6 @@ describe("a result, in a look", () => {
     expect(p.frames[0]!.sent.filter((s) => s.pulse.includes("new"))).toHaveLength(25);
     p.place({ giveaway: won({ winner: WINNER }) });
     expect(p.state().classes).toEqual(["won", "timed"]);
-  });
-
-  it("is not told at all while the names are on the Wheel", () => {
-    const p = page("giveaway-card");
-    p.place({ giveaway: drawing({ onWheel: true }) });
-    p.frames[0]!.ready();
-    p.timers.advance(GIVEAWAY_DRAW_MS * 2);
-    expect(said(p.state())).toEqual({ label: "Giveaway", heading: PRIZE, prize: PRIZE, count: "40" });
-    expect(p.state().classes).toEqual(["on-wheel"]);
-    expect(JSON.stringify(p.frames[0]!.sent)).not.toContain("viewer_");
-  });
-
-  it("goes on from the same place when the look fails half-way through a draw and comes back", () => {
-    const p = page("giveaway-card");
-    p.place({ giveaway: drawing({ startedAt: START - 200 }) });
-    p.frames[0]!.ready();
-    p.timers.advance(1_000);
-    const { name } = p.state().texts;
-    p.frames[0]!.failed("error");
-    expect(p.theme()!.texts.name).toBe(name);
-    // It is tried again after 5 seconds; a new version of it is tried now.
-    p.place({ giveaway: drawing({ startedAt: START - 200 }) }, "b");
-    expect(p.frames).toHaveLength(2);
-    expect(p.state()).toMatchObject({ texts: { name }, classes: ["drawing"], pulse: [] });
-    p.frames[1]!.ready();
-    expect(p.frames.map((f) => f.on)).toEqual([false, true]);
-    p.timers.advance(GIVEAWAY_DRAW_MS);
-    expect(p.state()).toMatchObject({ texts: { name: WINNER }, classes: ["drawing", "landed"] });
   });
 
   it("goes on from the same place in a poll, with nothing coming in again and no vote lost", () => {

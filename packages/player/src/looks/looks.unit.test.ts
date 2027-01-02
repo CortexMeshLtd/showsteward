@@ -222,22 +222,6 @@ describe("widgets' own looks on the page", () => {
 });
 
 describe("what a look is told", () => {
-  it("says what the built-in look says", () => {
-    const goal = { label: "Subs", current: 38, target: 50, unit: "subs" };
-    expect(lookNow("goal", goal)).toMatchObject({
-      texts: { name: "Subs", amount: "38", target: "50 subs", left: "12 subs" },
-      vars: { "--percent": 76 },
-      classes: [],
-    });
-    expect(lookNow("goal", { ...goal, current: 60, currency: "GBP", unit: "" })).toMatchObject({
-      texts: { amount: "£60", target: "£50", left: "£0" },
-      vars: { "--percent": 100 },
-      classes: ["reached"],
-    });
-    expect(lookNow("counter", { value: 1234 })).toMatchObject({ texts: { name: "", amount: "1,234" }, size: null, align: "center" });
-    expect(lookNow("latest-donation", { name: "Dee", amount: "£5.00" })).toMatchObject({ texts: { label: "Latest donation", name: "Dee", amount: "£5.00" } });
-  });
-
   it("leaves it to the built-in look when there is nothing to say, and says when no goal is set", () => {
     for (const raw of [{ target: 5, hidden: true }, {}]) expect(lookNow("goal", raw)).toBeNull();
     // Only the theme has a way to draw that: HTML of the streamer's own never hears of it.

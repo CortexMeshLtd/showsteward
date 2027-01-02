@@ -1,4 +1,4 @@
-import { ownProps, type PlayerState, type StreamEvent } from "@showsteward/protocol";
+import { ownProps, type StreamEvent } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { createEventBus, type ActionContext } from "../engine/index.js";
 import { createFakeTime } from "../obs/testing.js";
@@ -68,7 +68,7 @@ const fakeRun = (test: boolean, render: (t: string) => string = (t) => t) =>
   }) as unknown as ActionContext;
 
 describe("overlay theme (S-O01)", () => {
-  it("puts the theme's look, accent and font into every themed widget, keeps changes per theme, and says how many alerts play something else now", async () => {
+  it("says how many alerts play something else in the theme put on stream", async () => {
     const h = await setup(
       (theme) =>
         new Map([
@@ -76,20 +76,8 @@ describe("overlay theme (S-O01)", () => {
           ["raid", theme === "cosy" ? "cosy-raid" : "boom"],
         ]),
     );
-    const state = (): PlayerState => withTheme(h.overlay.state(), h.theme.get());
-    expect(state().theme).toEqual({ look: "marquee", accent: null, font: "theme" });
-
-    await h.theme.tweak("neon", { accent: "#FF4FD8", font: "condensed" });
-    const used = await h.theme.use("neon");
-    expect(used.alerts).toEqual({ changed: 1, note: null });
-    expect(state().theme).toEqual({ look: "neon", accent: "#ff4fd8", font: "condensed" });
-    expect(state().layout.widgets.find((w) => w.id === "trip")?.live?.look).toBe("neon");
-
-    // Switching back finds Marquee untouched, and Neon's changes still kept.
+    expect((await h.theme.use("neon")).alerts).toEqual({ changed: 1, note: null });
     await h.theme.use("marquee");
-    expect(state().theme).toEqual({ look: "marquee", accent: null, font: "theme" });
-    expect(h.theme.get().tweaks.neon).toEqual({ accent: "#ff4fd8", font: "condensed" });
-
     expect((await h.theme.use("cosy")).alerts.changed).toBe(2);
   });
 
@@ -103,21 +91,22 @@ describe("overlay theme (S-O01)", () => {
 });
 
 describe("countdowns (O-07)", () => {
-  it("fires the zero event once per start, not after a stop, and starts from a rule only outside a test run", async () => {
+  it("names itself when it reaches zero, for the rules that wait for it", async () => {
     const h = await setup();
     h.countdowns.start();
-    await h.countdowns.set("nether trip in", 60);
-    await h.time.advance(59_000);
-    expect(h.finished()).toEqual([]);
-    await h.time.advance(1_000);
+    await h.countdowns.set("trip", 60);
+    await h.time.advance(60_000);
     expect(h.finished()).toEqual([{ widget: "trip", label: "Nether trip in" }]);
-    await h.time.advance(120_000);
-    expect(h.finished()).toHaveLength(1);
+    h.countdowns.stop();
+  });
 
+  it("never reaches zero after a stop, and starts from a rule only outside a test run", async () => {
+    const h = await setup();
+    h.countdowns.start();
     await h.countdowns.set("trip", 30);
     await h.countdowns.set("trip", null);
     await h.time.advance(60_000);
-    expect(h.finished()).toHaveLength(1);
+    expect(h.finished()).toEqual([]);
     await expect(h.countdowns.set("nothing", 10)).rejects.toThrow(/no countdown called "nothing"/);
 
     const action = h.countdowns.startAction;

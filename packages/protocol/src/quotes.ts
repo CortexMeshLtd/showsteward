@@ -180,9 +180,12 @@ const name = z.string().max(QUOTES_LIMITS.name, `A name can be up to ${QUOTES_LI
 const game = z.string().max(QUOTES_LIMITS.game, `A game can be up to ${QUOTES_LIMITS.game} characters.`);
 const when = z.number().int().nonnegative().nullable();
 
-const quotesAddParamsShape = z.object({ text: words, by: name, game, at: when });
-/** S-52 "Add a quote": it takes the next number. */
-export type QuotesAddParams = { text: string; by: string; game: string; at: number | null };
+const quotesAddParamsShape = z.object({ text: words, by: name, game, at: when, asNew: z.string().min(1).max(64).optional() });
+/**
+ * S-52 "Add a quote": it takes the next number. `asNew`: made once by the form, and sent each time it tries: a quote a
+ * full disk wouldn't take is in the book all the same, so the next try changes that one (as asNewSchema, rules.ts).
+ */
+export type QuotesAddParams = { text: string; by: string; game: string; at: number | null; asNew?: string | undefined };
 export const quotesAddParamsSchema: z.ZodType<QuotesAddParams, QuotesAddParams> = quotesAddParamsShape;
 const quotesEditParamsShape = z.object({
   id: z.number().int().min(1).max(QUOTES_LIMITS.number),

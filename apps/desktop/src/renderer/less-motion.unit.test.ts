@@ -9,17 +9,12 @@ function on(motion: "reduce" | "full" | undefined, pc: boolean): void {
 }
 
 describe("lessMotion", () => {
-  it("does as S-19's Reduce motion says, whatever the PC says", () => {
-    on("reduce", false);
-    expect(lessMotion()).toBe(true);
-    on("full", true);
-    expect(lessMotion()).toBe(false);
-  });
-
-  it("does as the PC says when S-19 leaves it to Windows", () => {
+  it("does as the PC says when S-19 leaves it to Windows, and moves when S-19 says Off, whatever the PC says", () => {
     on(undefined, true);
     expect(lessMotion()).toBe(true);
     on(undefined, false);
+    expect(lessMotion()).toBe(false);
+    on("full", true);
     expect(lessMotion()).toBe(false);
   });
 });

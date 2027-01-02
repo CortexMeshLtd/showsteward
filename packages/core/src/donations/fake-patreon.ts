@@ -42,6 +42,10 @@ export interface FakePatron {
   chargeStatus?: string | null;
   freeTrial?: boolean;
   gifted?: boolean;
+  /** Theirs, which the relay must not keep: made up when left out. */
+  email?: string;
+  street?: string;
+  phone?: string;
 }
 
 export interface FakePatreon {
@@ -55,11 +59,15 @@ export interface FakePatreon {
   readonly webhooks: FakePatreonWebhook[];
   /** What the streamer does on Patreon's sign-in page. */
   answersSignIn: "yes" | "no";
+  /** Every token given so far stops working, and can't be refreshed. */
+  endSignIns(): void;
   /** "METHOD /path" for every API request. */
   readonly requests: string[];
+  /** Every token given out, to check that none is written down anywhere. */
+  readonly secrets: string[];
   /** Patreon pauses the webhook, as after failed deliveries. */
   pause(): void;
-  /** Posts a webhook to the registered link, signed. Resolves with the relay's status. */
+  /** Posts a webhook to the registered link, signed. Resolves with the relay's status, or 0 while it is paused. */
   send(event: string, patron: FakePatron): Promise<number>;
   stop(): Promise<void>;
 }
@@ -122,6 +130,7 @@ export async function createFakePatreon(): Promise<FakePatreon> {
       const [a, r] = [token(), token()];
       access.add(a);
       refresh.add(r);
+      fake.secrets.push(a, r);
       return json(res, 200, {
         access_token: a,
         refresh_token: r,
@@ -195,7 +204,7 @@ export async function createFakePatreon(): Promise<FakePatreon> {
         type: "member",
         attributes: {
           full_name: p.name,
-          email: `${(p.name ?? "someone").replace(/\W/g, "").toLowerCase()}@private.example`,
+          email: p.email ?? `${(p.name ?? "someone").replace(/\W/g, "").toLowerCase()}@private.example`,
           note: "The creator's own note",
           patron_status: p.status === undefined ? "active_patron" : p.status,
           currently_entitled_amount_cents: cents,
@@ -221,7 +230,7 @@ export async function createFakePatreon(): Promise<FakePatreon> {
         {
           type: "address",
           id: `address-of-${p.id}`,
-          attributes: { addressee: p.name, line_1: "1 Private Lane", postal_code: "AB1 2CD", phone_number: "07700 900000" },
+          attributes: { addressee: p.name, line_1: p.street ?? "1 Private Lane", postal_code: "AB1 2CD", phone_number: p.phone ?? "07700 900000" },
         },
       ],
     });
@@ -239,13 +248,20 @@ export async function createFakePatreon(): Promise<FakePatreon> {
     ],
     webhooks: [],
     answersSignIn: "yes",
+    endSignIns() {
+      access.clear();
+      refresh.clear();
+    },
     requests: [],
+    secrets: [],
     pause() {
       for (const w of fake.webhooks) w.paused = true;
     },
     async send(event, patron) {
       const hook = fake.webhooks.at(-1);
       if (!hook) throw new Error("no webhook has been made");
+      // It is kept there, and nothing gets out.
+      if (hook.paused) return 0;
       const body = memberBody(patron);
       sent++;
       const answer = await fetch(hook.uri, {

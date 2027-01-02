@@ -83,32 +83,23 @@ describe("putting one layout's source in a scene", () => {
     }),
   );
 
-  it("keeps it where it is, and takes another layout's out", () => {
-    const plan = placeIn(held.get("game"), [1]);
-    expect([plan.adds, plan.remove.map((d) => d.input.uuid)]).toEqual([[], ["l2"]]);
+  it("adds nothing to a scene that shows it through a nested scene, and takes only layouts' sources out for none", () => {
+    expect(placeIn(held.get("group-scene"), [1])).toEqual({ adds: [], remove: [] });
+    expect(placeIn(held.get("game"), []).remove.map((d) => d.input.uuid)).toEqual(["l2", "l1"]);
+    expect(placeIn(held.get("brb"), []).remove).toEqual([]);
   });
 
   it("leaves another group's source that is to be there, and puts a missing one in place of what goes or just above what stays", () => {
     // Decision 77: Minecraft's layout there has number 2, so both stay; 3 goes just above the one there.
     expect(placeIn(held.get("game"), [1, 2])).toEqual({ adds: [], remove: [] });
     expect(placeIn(held.get("game"), [1], [2])).toEqual({ adds: [], remove: [] });
+    // Another layout of the same group goes, or both would draw on stream.
+    expect(placeIn(held.get("game"), [1]).remove.map((d) => d.input.uuid)).toEqual(["l2"]);
     const beside = placeIn(held.get("game"), [1, 2, 3]);
     expect(beside.adds.map((a) => [a.number, a.replace, a.beside?.input.uuid])).toEqual([[3, null, "l2"]]);
     // The one in use changes: its new source takes the old one's place, and the other group's isn't touched.
     const moved = placeIn(held.get("game"), [3, 2]);
     expect(moved.adds.map((a) => [a.number, a.replace?.input.uuid])).toEqual([[3, "l1"]]);
     expect(moved.remove).toEqual([]);
-  });
-
-  it("goes in place of the overlay source that was there, or on top over the whole canvas when there was none", () => {
-    const swap = placeIn(held.get("brb"), [2]);
-    expect([swap.adds.map((a) => [a.number, a.replace?.input.uuid]), swap.remove.map((d) => d.input.uuid)]).toEqual([[[2, "view"]], ["old"]]);
-    expect(placeIn(held.get("chat"), [2])).toEqual({ adds: [{ number: 2, replace: null, beside: null }], remove: [] });
-  });
-
-  it("adds nothing to a scene that shows it through a nested scene, and takes only layouts' sources out for none", () => {
-    expect(placeIn(held.get("group-scene"), [1])).toEqual({ adds: [], remove: [] });
-    expect(placeIn(held.get("game"), []).remove.map((d) => d.input.uuid)).toEqual(["l2", "l1"]);
-    expect(placeIn(held.get("brb"), []).remove).toEqual([]);
   });
 });

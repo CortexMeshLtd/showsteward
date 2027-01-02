@@ -34,6 +34,7 @@ import {
   packAddLabel,
   packContentsLine,
   packSavedToast,
+  PACK_TAKES,
 } from "./pack-file-format.js";
 
 type Inspected = CommandPackInspection & { ok: true };
@@ -353,11 +354,7 @@ export function ExportPackDialog({ commands, onClose }: { commands: readonly Cha
             ))}
           </div>
         )}
-        <span className="help">
-          {tooMany
-            ? `A pack holds at most ${COMMAND_PACK_LIMITS.maxCommands} commands. Untick some.`
-            : "Who can use them, their cooldowns and their steps go in. Roles, groups, prices, hotkeys and deck buttons stay here."}
-        </span>
+        <span className="help">{tooMany ? `A pack holds at most ${COMMAND_PACK_LIMITS.maxCommands} commands. Untick some.` : PACK_TAKES}</span>
       </fieldset>
       <div className="row end">
         <Button label="Cancel" variant="ghost" onClick={() => dialog.current?.close()} />

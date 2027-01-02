@@ -295,7 +295,11 @@ export function NewThemeDialog({
           </div>
         </div>
       )}
-      {failed && <Banner tone="bad" title="The theme wasn't made" text={failed} asWritten />}
+      {failed && (
+        <div role="alert">
+          <Banner tone="bad" title="The theme wasn't made" text={failed} asWritten />
+        </div>
+      )}
       {choice ? (
         <div className="row">
           <Button label="Back" icon="left" variant="ghost" disabled={busy} onClick={back} />

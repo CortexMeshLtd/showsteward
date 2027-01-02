@@ -45,8 +45,6 @@ const inLook = <T>(code: string): Promise<T> => c.frame("mine").evaluate<T>(code
 /** In the closed frame of a kind with a video in it, which has no scripts of its own to ask: read by the page that draws it. */
 const inClosed = <T>(code: string): Promise<T> =>
   c.page.evaluate<T>(`(() => { const doc = document.querySelector("iframe.ss-look").contentDocument; return ${code}; })()`);
-/** What a look's page asked for, not counting its own script. */
-const ofFrames = () => c.asked.filter((r) => r.from.includes("/look/")).map((r) => new URL(r.url).pathname);
 const stage = (props: Record<string, unknown>, live: Record<string, unknown> = {}) => ({
   id: "stage",
   type: "animation-stage",
@@ -61,42 +59,6 @@ const sound: SoundsPlayPayload = {
 };
 
 describe("the streamer's own HTML for pictures, wheels, emotes and videos, in a real browser", () => {
-  it("shows the image widget's own picture as bytes, with nothing asked for by the frame", async () => {
-    give("image");
-    c.show({ id: "logo", type: "image", width: 480, height: 320, props: { asset: "logo.png", label: "The town" }, lookFrame: LOOK });
-    await c.until("shown", "mine");
-    const picture = () => inLook("[...document.images].map((i) => [i.className, i.naturalWidth, new URL(i.src).protocol])");
-    await until(async () => expect(await picture()).toEqual([["ss-picture", 40, "blob:"]]));
-    expect(await inLook("document.body.textContent")).toContain("The town");
-    expect(ofFrames()).toEqual(["/overlay/look.js"]);
-  });
-
-  it("turns the wheel on every frame and lands it with the choice under the pointer", async () => {
-    give("wheel");
-    const choices = ["Nether trip", "Hydrate", "Hard mode"].map((label) => ({ label, shares: 1 }));
-    const spin = { id: "s", wheel: "What next", choices, landed: 2, spot: 0.5, turns: 5, by: null, test: false };
-    const show = (live: Record<string, unknown>) => c.show({ id: "wheel", type: "wheel", ...WHOLE, props: {}, live, lookFrame: LOOK });
-    await withClock();
-    show({});
-    await c.until("shown", "mine");
-    show({ spin: { ...spin, startedAt: await c.hold() } });
-    await c.pass(WHEEL_TIMES.inMs + 100);
-    const turn = () => inLook<number>('Number(document.documentElement.style.getPropertyValue("--turn"))');
-    const first = await turn();
-    // A sixtieth of a second and a bit.
-    await c.pass(20);
-    expect(await turn()).toBeGreaterThan(first);
-    expect(await inLook<string>("document.body.className")).toMatch(/spinning/);
-    await c.pass(WHEEL_TIMES.spinMs - 200);
-    expect(await inLook<string>("document.body.className")).toMatch(/spinning/);
-    await c.pass(200);
-    expect(await inLook<string>("document.body.className")).toMatch(/landed/);
-    // 300 degrees from the top is the middle of the third of three.
-    expect((360 - ((await turn()) % 360)) % 360).toBeCloseTo(300, 0);
-    expect(await inLook("document.body.innerText")).toContain("Hard mode");
-    // Its slice and its words.
-    expect(await inLook("document.querySelectorAll('.won').length")).toBe(2);
-  });
   it("tells the built-in wheel's turn to what turns and to nothing on it, so many choices cost no more on every frame", async () => {
     const choices = Array.from({ length: 50 }, (_, i) => ({ label: `Choice ${i}`, shares: 1 }));
     const spin = { id: "s", wheel: "What next", choices, landed: 2, spot: 0.5, turns: 5, by: null, test: false };
@@ -116,32 +78,6 @@ describe("the streamer's own HTML for pictures, wheels, emotes and videos, in a 
     expect(await turn()).toBeGreaterThan(first);
     expect(await read("getComputedStyle(wheel).transform")).toMatch(/^matrix/);
     expect(await read("[wheel.children.length, [...wheel.children].filter((el) => turn(el) !== '').length]")).toEqual([100, 0]);
-  });
-
-  it("floats each emote once with its picture as bytes, and writes one that can't be had as its name", async () => {
-    give("emote-wall");
-    server.pictures.set("e.25", png(56));
-    await withClock();
-    c.show({ id: "wall", type: "emote-wall", ...WHOLE, props: { combo: false, speed: "slow" }, lookFrame: LOOK });
-    const says = (id: string, emote: string, text: string) =>
-      c.emit("overlay.chat.message", { id, userId: id, name: id, badges: [], action: false, fragments: [{ emote, text }] });
-    await c.until("shown", "mine");
-    // None of them is up and away before it has been looked at.
-    await c.hold();
-    says("1", "25", "Kappa");
-    says("2", "99", "GoneNow");
-    await until(async () =>
-      expect(await inLook("[...document.querySelectorAll('.emote > *')].map((e) => [e.localName, e.className, e.textContent])")).toEqual([
-        ["img", "ss-picture", ""],
-        ["span", "ss-picture ss-tile", "GoneNow"],
-      ]),
-    );
-    // One that is on its way isn't drawn again when another comes.
-    await inLook("(document.querySelector('.emote').mine = true)");
-    says("3", "25", "Kappa");
-    await c.sees(async () => expect(await inLook("document.querySelectorAll('.emote').length")).toBe(3), 1_000);
-    expect(await inLook("document.querySelector('.emote').mine")).toBe(true);
-    expect(ofFrames()).toEqual(["/overlay/look.js"]);
   });
 
   it("names who set an animation off, as words", async () => {

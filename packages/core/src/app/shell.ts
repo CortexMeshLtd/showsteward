@@ -191,8 +191,8 @@ export interface QuitAskerDeps {
   /** Tells the window process (app.quitAsked): it settles unsaved work, then calls app.quit. */
   tell: () => void;
   quit: () => void;
-  /** Decision 67: a scheduled backup is being made. */
-  backupRunning?: () => boolean;
+  /** Decision 67: a backup is being made, or is due. */
+  backupToAsk?: () => boolean;
   /** A window process is running with no window (it holds the hotkeys or plays music): it hears app.quitAsked. */
   windowProcess?: () => boolean;
   /** Starts the window program with no window, to ask about the backup (QUIT_BACKUP_ARG). */
@@ -201,7 +201,7 @@ export interface QuitAskerDeps {
 
 /**
  * "Quit" in the tray: straight away with no window open; otherwise the windows first ask about what is not saved. While a
- * backup is being made (decision 67) it asks about that too, with no window open: through the window process that is
+ * backup is being made or due (decision 67) it asks about that too, with no window open: through the window process that is
  * running without a window, or one started only to ask.
  */
 export function createQuitAsker(deps: QuitAskerDeps): { ask: () => void; heard: () => void } {
@@ -213,7 +213,7 @@ export function createQuitAsker(deps: QuitAskerDeps): { ask: () => void; heard: 
   return {
     ask() {
       if (!deps.windowOpen()) {
-        if (!deps.backupRunning?.()) return deps.quit();
+        if (!deps.backupToAsk?.()) return deps.quit();
         if (!deps.windowProcess?.()) {
           if (!deps.startAsker) return deps.quit();
           deps.startAsker();

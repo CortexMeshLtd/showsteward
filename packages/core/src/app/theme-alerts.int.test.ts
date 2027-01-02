@@ -1,15 +1,14 @@
 /**
  * Decision 92 through the real Core, as the windows ask for it: a theme's alerts and its folder's animations go with it in a
- * copy, a theme file and a theme page, and leave with it; using a theme changes what every alert plays; and a data folder from
- * the version before is moved at its first start, after a whole backup. The move itself is in ../theme-alerts.
+ * copy, a theme file and a theme page, and leave with it.
  */
-import { access, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appContract } from "@showsteward/protocol";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createIpcClient } from "../ipc/index.js";
-import { patient, until } from "../ports/testing.js";
+import { patient } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { STARTER_ALERT_IDS } from "../starter-rules/index.js";
 import { createCore } from "./core.js";
@@ -122,47 +121,4 @@ it("takes a theme's alerts and its folder's animations along in a copy, a file a
     expect(await two.ipc.request("overlayThemes.undoImport", { id: here.id }), kind).toMatchObject({ ok: true });
     expect([await two.own(), (await two.ipc.request("overlayTheme.get", {})).picks], kind).toEqual([[], {}]);
   }
-}, 60_000);
-
-it("moves a data folder from the version before at its first start, with a whole backup the streamer can find", async () => {
-  const before = await computer("one");
-  const theme = await before.ipc.request("overlayThemes.create", { name: "My show", from: { kind: "built-in", id: "marquee" } });
-  await before.ipc.request("overlayTheme.use", { theme: theme.id });
-  const asset = "0123456789abcdef0123456789abcdef.png";
-  await before.ipc.request("animations.save", { document: picture("intermission-raid", "Intermission · Raid", asset) });
-  await before.stop();
-  const file = (area: string) => join(before.root, "settings", `${area}.json`);
-  // The disk as that version left it: ids in the alerts' rules, no picks, and the streamer's alert set.
-  const rules = await readFile(file("rules"), "utf8");
-  await writeFile(
-    file("rules"),
-    rules.replace(
-      /"theme:([a-z-]+)"/g,
-      (_all, slot: string) => `"${slot === "raid" ? "intermission-raid" : slot === "subscription" ? "marquee-subscriber" : `marquee-${slot}`}"`,
-    ),
-  );
-  await writeFile(file("overlay-theme"), JSON.stringify({ schemaVersion: 1, data: { theme: theme.id, tweaks: {} } }));
-  const sets = join(before.root, "animation-sets.json");
-  await writeFile(
-    sets,
-    JSON.stringify({
-      format: "showsteward-animation-sets",
-      version: 1,
-      sets: [{ id: "intermission", name: "Intermission", members: { raid: "intermission-raid" } }],
-    }),
-  );
-
-  const after = await computer("one");
-  // The mark goes last, so by then all of it is done.
-  await until(async () => {
-    const gone = await access(sets).then(
-      () => false,
-      () => true,
-    );
-    return gone && !(await after.ipc.request("overlayTheme.get", {})).moving;
-  });
-  expect((await after.ipc.request("overlayTheme.get", {})).picks).toEqual({ [theme.id]: { [raid]: "intermission-raid" } });
-  expect((await after.own()).map((a) => [a.id, a.folder])).toEqual([["intermission-raid", theme.id]]);
-  expect((await after.ipc.request("alerts.preview", { id: raid })).animation).toBe("intermission-raid");
-  expect(await readdir(join(before.root, "backups", "whole"))).toEqual([expect.stringMatching(/^Before alerts moved into themes, .*\.showsteward-backup$/)]);
 }, 60_000);

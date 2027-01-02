@@ -152,6 +152,13 @@ export const musicStateSchema = z.object({
   /** The playlist being played; null when none. */
   playlist: z.object({ id: text(100), name: text(MUSIC_LIMITS.playlistName) }).nullable(),
   queueCount: whole,
+  /** What "Save as playlist" saves besides what is up next. */
+  saves: z.object({
+    /** The queue's own track now. `playing`: the one the player shows; if not, it waits, as the music is stopped or a website has the sound. */
+    current: z.object({ title: text(300), playing: z.boolean() }).nullable(),
+    /** With repeat all: how many have played this time round, and come again. */
+    again: whole,
+  }),
   /** Whether there is any music at all (S-M14, D-25 "No music yet"). */
   hasMusic: z.boolean(),
   /** A plain sentence about something wrong, for example why the music stopped. */
@@ -194,7 +201,8 @@ export const musicQueueAddParamsSchema = z.object({ selection: musicSelectionSch
 export const musicQueueMoveParamsSchema = z.object({ key: text(100), toIndex: whole });
 /** `track`: the one the place is in. Nothing happens once another is playing; absent: whatever plays. */
 export const musicSeekParamsSchema = z.object({ positionSec: z.number().nonnegative(), track: musicTrackKeySchema.optional() });
-export const musicQueueKeyParamsSchema = z.object({ key: text(100) });
+/** One, or all those ticked, taken out or put back together. */
+export const musicQueueKeysParamsSchema = z.object({ keys: z.array(text(100)).min(1).max(MUSIC_LIMITS.queue) });
 /** How many tracks an action added; ones that were there already, or over the limit, are not counted. */
 export const musicAddedSchema = z.object({ added: whole });
 
@@ -611,7 +619,12 @@ export type MusicVodSettings = z.output<typeof musicVodSettingsSchema>;
 /** One of `vod.others`, by its OBS UUID: on the VOD's track as well. */
 export const musicVodSourceParamsSchema = z.object({ source: text(64).min(1) });
 /** An action that can be refused without the call failing. `message` is for the streamer. */
-export const musicOutcomeSchema = z.object({ ok: z.boolean(), message: text(300).nullable() });
+export const musicOutcomeSchema = z.object({
+  ok: z.boolean(),
+  message: text(300).nullable(),
+  /** The button the message names is on Music, Audio routing: said where it is shown anywhere else. */
+  onRouting: z.boolean().optional(),
+});
 export type MusicOutcome = z.output<typeof musicOutcomeSchema>;
 
 // ---------------------------------------------------------------- Plex (S-M08, S-M09)
@@ -761,6 +774,8 @@ export const webPlayerReportSchema = z.object({
    * says "playing". Without it no key is sent and no title read.
    */
   session: z.enum(["panel", "unsure", "other"]).optional(),
+  /** The page's own title. Windows is told it in place of a song's by a site that doesn't say what it plays. */
+  pageTitle: text(300).optional(),
   /** Presets that were withdrawn, when the window process has just read the list; absent otherwise. */
   withdrawn: z
     .array(z.object({ id: text(64).min(1), why: text(300).min(1) }))

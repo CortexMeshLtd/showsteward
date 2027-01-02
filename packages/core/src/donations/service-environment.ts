@@ -33,13 +33,15 @@ export function serviceFrom(
 export const relayReady = (mode: ServiceMode, online: boolean): boolean => mode !== "off" && (typeof mode === "object" || online);
 
 /**
- * SHOWSTEWARD_SERVICES_READY, for tests: the services named ("patreon,fourthwall") count as ready although
- * SERVICE_READY says "Coming soon" (decision 65). Taken only from a copy with a data folder of its own and its
- * secrets in memory. Left out: SERVICE_READY decides.
+ * SHOWSTEWARD_SERVICES_READY: the services named ("patreon,fourthwall") count as ready although SERVICE_READY says
+ * "Coming soon" (decision 65), for tests and for trying one from source (`pnpm dev`, whose sign-ins last between runs).
+ * Taken only from a copy with a data folder of its own and its secrets in memory or in the development store: a packaged
+ * ShowSteward never hears of either (installed-environment.ts). Left out: SERVICE_READY decides.
  */
 export function servicesReadyFrom(env: NodeJS.ProcessEnv): Record<string, boolean> | undefined {
   const value = env.SHOWSTEWARD_SERVICES_READY;
-  if (!value || !env.SHOWSTEWARD_DATA_DIR || env.SHOWSTEWARD_SECRET_STORE !== "memory") return undefined;
+  const isOwnCopy = env.SHOWSTEWARD_SECRET_STORE === "memory" || env.SHOWSTEWARD_SECRET_STORE === "dev";
+  if (!value || !env.SHOWSTEWARD_DATA_DIR || !isOwnCopy) return undefined;
   return Object.fromEntries(
     value
       .split(",")

@@ -53,8 +53,8 @@ export const PACKAGE_VERSION = 2;
 /** The versions it reads. Version 1 is still written for a file with no fonts. */
 export const PACKAGE_VERSIONS = [1, 2] as const;
 export const PACKAGE_EXTENSION = ".showsteward-anim";
-/** S-A13 "It needs ShowSteward 2.0 or newer to open." */
-export const PACKAGE_NEEDS_APP = "2.0";
+/** S-A13 "It needs ShowSteward 0.1.0-beta.8 or newer to open.": the first whose files hold HTML. Raised with whatever an older one can't open. */
+export const PACKAGE_NEEDS_APP = "0.1.0-beta.8";
 
 export const PACKAGE_LIMITS = {
   /** The whole file. */

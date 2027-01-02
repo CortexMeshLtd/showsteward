@@ -261,12 +261,20 @@
   cursor: pointer;
 }
 
-.mx-name > b,
-.mx-name > span {
+.mx-name > b {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Where the sound comes from takes two lines when it has to: "Your computer's default microphone" is longer than the column. */
+.mx-name > span {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .mx-name > b {

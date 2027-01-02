@@ -106,7 +106,7 @@ function BuiltinOn({ command, data, onSaveState }: { command: BuiltinCommand; da
 }
 
 /** One command's page. */
-function BuiltinPage({
+export function BuiltinPage({
   command,
   data,
   speaker,
@@ -199,9 +199,10 @@ function BuiltinPage({
       )}
     </div>
   );
-  const waitBox = (label: string, after: string, help: string): ReactElement => (
+  // "Cooldown", as the list and every other command say it (decision 99).
+  const waitBox = (after: string, help: string): ReactElement => (
     <div className="field">
-      <label htmlFor={ids("wait")}>{label}</label>
+      <label htmlFor={ids("wait")}>Cooldown</label>
       <div className="row ctr-num-row">
         <input
           id={ids("wait")}
@@ -374,7 +375,7 @@ function BuiltinPage({
           {replyBox(reply, "reply", "When it is changed")}
           {replyBox(askReply, "askReply", "When someone asks")}
           {vars(["title", "user", "game"])}
-          {waitBox("Wait between changes", "seconds", "Stops two mods changing it at once. Asking never waits.")}
+          {waitBox("seconds, for everyone", "Stops two mods changing it at once. Asking never waits.")}
         </div>
       </>
     );
@@ -393,7 +394,6 @@ function BuiltinPage({
         {forms}
         {levelSeg("Who can use it", whoChoices(id), command.who, "who", "Each choice includes the ones to its right.")}
         {waitBox(
-          "Wait between clips",
           Math.round(command.waitSeconds / 60) === 1 ? "minute, for everyone" : "minutes, for everyone",
           "One moment makes one clip, however many people type !clip.",
         )}
@@ -427,7 +427,7 @@ function BuiltinPage({
         {aliasField}
         {forms}
         {levelSeg("Who can use it", whoChoices(id), command.who, "who", "Each choice includes the ones to its right.")}
-        {waitBox("Wait between answers", "seconds, for everyone", "One answer does for everyone who asks at once.")}
+        {waitBox("seconds, for everyone", "One answer does for everyone who asks at once.")}
         <div className="field">
           {replyBox(reply, "reply", "Reply")}
           {vars(["title", "artist", "album", "user"])}
@@ -440,7 +440,7 @@ function BuiltinPage({
         {aliasField}
         {forms}
         {levelSeg("Who can use it", whoChoices(id), command.who, "who", "Each choice includes the ones to its right.")}
-        {waitBox("Wait between answers", "seconds, for everyone", "One answer does for everyone who asks at once.")}
+        {waitBox("seconds, for everyone", "One answer does for everyone who asks at once.")}
         <div className="field">
           {replyBox(reply, "reply", "Reply")}
           {vars(["next_stream", "title", "game", "user"])}
@@ -457,7 +457,7 @@ function BuiltinPage({
         {replyBox(reply, "reply", "Reply")}
         {id === "watchtime" && replyBox(askReply, "askReply", "When there's nothing yet")}
         {vars(LOOKUP_VARIABLES[id])}
-        {waitBox("Wait for each person", minutes === 1 ? "minute" : "minutes", "Asking again sooner gets no reply, so one viewer can't fill chat.")}
+        {waitBox(minutes === 1 ? "minute, for each person" : "minutes, for each person", "Asking again sooner gets no reply, so one viewer can't fill chat.")}
       </div>
     );
   } else if (id === "permit")
@@ -517,10 +517,10 @@ function BuiltinPage({
   if (id === "title") {
     const title = "Nether tonight! Building the portal room | !commands";
     line("20:12", mod, `${name} ${title}`);
-    const changed = sampleReply(command.reply, { title, user: "PixelWarden", game: "Minecraft" });
+    const changed = sampleReply(reply.bind.value, { title, user: "PixelWarden", game: "Minecraft" });
     if (changed) line("20:12", you, changed);
     line("20:14", viewer(null, "mossy_owl", "#b8ffcf"), name);
-    const asked = sampleReply(command.askReply, { title, user: "mossy_owl", game: "Minecraft" });
+    const asked = sampleReply(askReply.bind.value, { title, user: "mossy_owl", game: "Minecraft" });
     if (notAllowedLine(command.askBy, "mossy_owl")) line("20:14", null, notAllowedLine(command.askBy, "mossy_owl") ?? "", true);
     else if (asked) line("20:14", you, asked);
     line("20:15", viewer(null, "tin_can_tom", "#ffd27a"), `${name} lol`);
@@ -528,13 +528,13 @@ function BuiltinPage({
     refusal = "That title is longer than Twitch allows (140 characters).";
   } else if (id === "game") {
     line("21:30", mod, `${name} just chatting`);
-    const changed = sampleReply(command.reply, { game: "Just Chatting", user: "PixelWarden" });
+    const changed = sampleReply(reply.bind.value, { game: "Just Chatting", user: "PixelWarden" });
     if (changed) line("21:30", you, changed);
     line("21:41", mod, `${name} zzzxq`);
     line("21:41", you, 'Twitch has no category like "zzzxq". The category is still Just Chatting.');
   } else if (id === "clip") {
     line("21:02", viewer("sub", "alexplays", "#ff8fc4"), name);
-    const clipped = sampleReply(command.reply, { user: "alexplays", clip_url: "clips.twitch.tv/CosyCreeperFalls" });
+    const clipped = sampleReply(reply.bind.value, { user: "alexplays", clip_url: "clips.twitch.tv/CosyCreeperFalls" });
     if (clipped) line("21:02", you, clipped);
     line("21:02", viewer("sub", "DeeDeeBricks", "#ffb38a"), name);
     line(
@@ -547,14 +547,14 @@ function BuiltinPage({
     line("23:10", you, "Clips work only while the stream is live.");
   } else if (id === "song") {
     line("20:41", viewer(null, "mossy_owl", "#b8ffcf"), name);
-    const asked = sampleReply(command.reply, { title: "Hollow Log", artist: "Low Tide Club", album: "Driftwood", user: "mossy_owl" });
+    const asked = sampleReply(reply.bind.value, { title: "Hollow Log", artist: "Low Tide Club", album: "Driftwood", user: "mossy_owl" });
     if (notAllowedLine(command.who, "mossy_owl")) line("20:41", null, notAllowedLine(command.who, "mossy_owl") ?? "", true);
     else if (asked) line("20:41", you, asked);
     line("23:10", viewer("sub", "alexplays", "#ff8fc4"), name);
     line("23:10", you, "No music is playing on stream right now.");
   } else if (id === "schedule") {
     line("20:41", viewer(null, "mossy_owl", "#b8ffcf"), name);
-    const asked = sampleReply(command.reply, {
+    const asked = sampleReply(reply.bind.value, {
       next_stream: "Wednesday 6 January at 19:00 UK time",
       title: "Building the nether hub",
       game: "Minecraft",
@@ -566,7 +566,7 @@ function BuiltinPage({
     line("23:10", you, "No stream is on the schedule right now.");
   } else if (id === "permit") {
     line("20:47", mod, `${name} alexplays`);
-    const allowed = sampleReply(command.reply, { viewer: "alexplays", user: "PixelWarden" });
+    const allowed = sampleReply(reply.bind.value, { viewer: "alexplays", user: "PixelWarden" });
     if (allowed) line("20:47", you, allowed);
     line("20:47", viewer(null, "alexplays", "#ff8fc4"), "my build from last night imgur.com/a/8x2k");
     line("20:49", viewer(null, "alexplays", "#ff8fc4"), "and this one imgur.com/a/9zq1");
@@ -576,7 +576,7 @@ function BuiltinPage({
     const ask = (time: string, who: ReactNode, viewerName: string, values: Readonly<Record<string, string>>): void => {
       line(time, who, name);
       const refused = notAllowedLine(command.who, viewerName);
-      const said = sampleReply(command.reply, { user: viewerName, ...values });
+      const said = sampleReply(reply.bind.value, { user: viewerName, ...values });
       if (refused) line(time, null, refused, true);
       else if (said) line(time, you, said);
     };
@@ -611,7 +611,7 @@ function BuiltinPage({
     }
   } else {
     line("22:15", mod, `${name} boss down`);
-    const added = sampleReply(command.reply, { uptime: "3:12:07", user: "PixelWarden" });
+    const added = sampleReply(reply.bind.value, { uptime: "3:12:07", user: "PixelWarden" });
     if (added) line("22:15", you, added);
   }
   // S-13-roles' last line, with this command's level and the first role picked: somebody a role lets in. Somebody

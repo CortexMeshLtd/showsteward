@@ -1,8 +1,7 @@
 import type { ActionNode } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { draftGaps, newAction, newDraft } from "./rule-form.js";
-import { actionMenu, NO_LABELS, stepDetail, stepTitle } from "./rule-words.js";
-import { POLL_ACTIONS } from "./poll-words.js";
+import { NO_LABELS, stepDetail, stepTitle } from "./rule-words.js";
 
 const act = (action: string, params: Record<string, unknown>): Extract<ActionNode, { type: "action" }> => ({ type: "action", action, params });
 const both = (node: ActionNode) => [stepTitle(node, NO_LABELS), stepDetail(node, NO_LABELS)];
@@ -30,18 +29,7 @@ describe("the rule editor's poll and prediction actions (S-17, decision record 4
     expect(stepTitle(act("twitch.prediction.resolve", { do: "cancel", winner: "args" }), NO_LABELS)).toBe("Cancel the prediction and give points back");
   });
 
-  it("lists them after Twitch, starts each with usable settings and says what is missing", () => {
-    const menu = actionMenu(new Set(["twitch.shoutout", ...POLL_ACTIONS]), false);
-    const headings = menu.map((g) => g.heading);
-    expect(headings.indexOf("Polls and predictions")).toBe(headings.indexOf("Twitch") + 1);
-    expect(menu.find((g) => g.heading === "Polls and predictions")?.items.map((i) => [i.label, i.note ?? null])).toEqual([
-      ["Start a poll", null],
-      ["End the poll", null],
-      ["Start a prediction", null],
-      ["Lock the prediction", null],
-      ["Pay out or cancel the prediction", "Pays out points; can't be undone."],
-    ]);
-
+  it("starts each with usable settings and says what is missing", () => {
     const start = { animation: null, scene: null };
     const gaps = (node: ActionNode) => draftGaps({ ...newDraft(), name: "x", triggers: [{ event: "stream.started" }], actions: node }).map((g) => g.text);
     expect(newAction("twitch.poll.start", start)).toEqual(act("twitch.poll.start", { question: "", choices: ["", ""], seconds: 120, pointsPerVote: null }));

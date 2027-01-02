@@ -281,20 +281,6 @@ describe("chat pictures: the fetcher", () => {
     expect(await plain(`${CHEER}/cheer/dark/animated/1/1.gif`)).toBeNull();
   });
 
-  it("with no fetcher (a Core built with a fake Twitch) asks Twitch for nothing", async () => {
-    const asked: string[] = [];
-    const pictures = createChatPictures({
-      helix: { request: (_slot, req) => (asked.push(req.path), Promise.resolve({ status: 200, body: GLOBAL as never })) },
-      channel: () => "1001",
-      watchChannel: () => () => {},
-      clock: { now: () => new Date(0) },
-      logger: silentLogger,
-    });
-    expect(await pictures.get({ kind: "badge", setId: "moderator", version: "1" })).toEqual({ picture: null });
-    expect(await pictures.get({ kind: "cheermote", prefix: "cheer", tier: 100, animated: false, theme: "dark" })).toEqual({ picture: null });
-    expect(asked).toEqual([]);
-  });
-
   it("fetches a few at once and the rest in turn", async () => {
     const waiting: (() => void)[] = [];
     let started = 0;

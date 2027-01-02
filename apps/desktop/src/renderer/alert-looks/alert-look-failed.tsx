@@ -7,7 +7,7 @@ import { failureText } from "../commands/commands-format.js";
 import { useEditTheme } from "../overlays/edit-theme.js";
 import { SlowCard } from "../overlays/widget-looks.js";
 import { faultOf } from "./alert-look-routes.js";
-import { causeWords, faultText, sawParts, showing } from "./alert-looks-format.js";
+import { causeWords, faultText, sawParts, showing, stillHidden } from "./alert-looks-format.js";
 import { AlertStage } from "./alert-stage.js";
 import { useAlertClock } from "./time-line.js";
 
@@ -78,7 +78,9 @@ function Failed({
     setTrying(true);
     try {
       const result = await bridge.request("widgetLooks.tryAgain", { id: fault.look });
-      if (result.ok) toaster.show({ kind: "info", title: "Your HTML is used from the next alert", text: "ShowSteward is watching how it does." });
+      const still = result.ok && unseen ? stillHidden(result.hides ?? [], type) : null;
+      if (still) toaster.show({ kind: "info", title: still });
+      else if (result.ok) toaster.show({ kind: "info", title: "Your HTML is used from the next alert", text: "ShowSteward is watching how it does." });
       else toaster.show({ kind: "problem", title: "It wasn't tried again", text: result.reason });
     } catch (err) {
       toaster.show({ kind: "problem", title: "It wasn't tried again", text: failureText(err, "change") });
@@ -135,7 +137,7 @@ function Failed({
         <div className="col">
           <h2 className="ovs-cap">{off ? "Alerts use this now" : "The next alert uses this"}</h2>
           <AlertStage
-            look={of && !unseen ? showing(looks, of.now) : "built-in"}
+            look={of && !unseen ? showing(looks, of.now, { type, variation: null }) : "built-in"}
             ask={{ kind: type, id: alert }}
             clock={clock}
             label="What the next alert looks like"

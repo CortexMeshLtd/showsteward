@@ -21,7 +21,12 @@ export interface StartupReporter {
   choose(choice: "keep" | "fresh"): Promise<StartupReport>;
 }
 
-export function createStartupReport(deps: { settings: Settings; logger: Logger }): StartupReporter {
+export function createStartupReport(deps: {
+  settings: Settings;
+  logger: Logger;
+  /** Those parts began again from nothing: what ShowSteward itself puts in them goes back. */
+  onFresh?: (areas: readonly string[]) => Promise<unknown>;
+}): StartupReporter {
   const log = deps.logger.child("startup");
   let settled = false;
   let fresh: ReadonlySet<string> = new Set();
@@ -50,7 +55,10 @@ export function createStartupReport(deps: { settings: Settings; logger: Logger }
       const now = report();
       if (choice === "fresh") {
         const names = now.areas.filter((a) => a.state === "restored").map((a) => a.area);
-        if (names.length > 0) await deps.settings.resetToDefaults(names);
+        if (names.length > 0) {
+          await deps.settings.resetToDefaults(names);
+          await deps.onFresh?.(names);
+        }
         fresh = new Set([...fresh, ...names]);
       }
       settled = true;

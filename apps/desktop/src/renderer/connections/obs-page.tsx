@@ -38,8 +38,9 @@ import { errorWords } from "./twitch-shared.js";
 import { useNow } from "./use-now.js";
 import { MadeByShowSteward } from "./obs-built.js";
 import { copyText } from "../app-pages/app-pages-data.js";
-import { layoutRoute } from "../overlays/layouts-format.js";
+import { layoutRoute, possessive } from "../overlays/layouts-format.js";
 import { useLayouts, type LayoutsData } from "../overlays/overlay-frame.js";
+import { askOnReturn } from "../shell/on-return.js";
 import { LayoutProblemDialog, LayoutProblemView, useLayoutFix } from "../states/layout-overlay.js";
 import {
   fixDoneWords,
@@ -339,11 +340,12 @@ function ObsSources({
       setPlan(null);
     }
   }, [bridge]);
-  // Read again when the check changes (OBS connected, a scene or source changed, or after a change made here).
+  // Read again when the check changes (OBS connected, a scene or source changed, or after a change made here), and on coming
+  // back from OBS, which doesn't say when its canvas changes.
   useEffect(() => {
     if (!connected || offline) return setPlan(null);
-    void loadPlan();
-  }, [connected, offline, check?.checkedAt, loadPlan]);
+    return askOnReturn(() => bridge.request("obs.planSources", {}), setPlan);
+  }, [bridge, connected, offline, check?.checkedAt]);
 
   const act = async (key: string, work: () => Promise<void>): Promise<void> => {
     setBusy(key);
@@ -413,7 +415,7 @@ function ObsSources({
         <Button label="Check again" icon="refresh" size="sm" busy={busy === "check"} disabled={!connected || offline} onClick={() => void checkAgain()} />
       </div>
       <p className="muted small conn-lead">
-        ShowSteward adds a browser source and looks after it. If it is deleted, resized or pointed at the wrong address, Repair puts it right.
+        ShowSteward adds a browser source and looks after it. If it is deleted or pointed at the wrong address, Repair puts it right.
       </p>
       <div className={`card conn-source${chip.tone === "warn" || chip.tone === "bad" ? " attention" : ""}`}>
         <div className="row">
@@ -609,7 +611,9 @@ function LayoutSources({
     if (!row.address) return;
     const copied = await copyText(row.address);
     toaster.show(
-      copied ? { kind: "done", title: `${row.layout.name}'s address copied` } : { kind: "problem", title: "Could not copy", text: shortAddress(row.address) },
+      copied
+        ? { kind: "done", title: `${possessive(row.layout.name)} address copied` }
+        : { kind: "problem", title: "Could not copy", text: shortAddress(row.address) },
     );
   };
 
@@ -632,8 +636,8 @@ function LayoutSources({
         <Button label="Check again" icon="refresh" size="sm" busy={busy === "check"} disabled={!connected || offline} onClick={() => void checkAgain()} />
       </div>
       <p className="muted small conn-lead">
-        ShowSteward adds a browser source for each overlay layout, and one for music, and looks after them. If one is deleted, resized or pointed at the wrong
-        address, Repair puts it right.
+        ShowSteward adds a browser source for each overlay layout, and one for music, and looks after them. If one is deleted or pointed at the wrong address,
+        Repair puts it right.
       </p>
       {connected && (
         <div className="x20-list" aria-live="polite" data-testid="s05-problems">
@@ -711,7 +715,7 @@ function LayoutSources({
               </div>
             </div>
             {row.address ? (
-              <span className="addr" title={`${row.layout.name}'s own address`} data-testid="s05-address">
+              <span className="addr" title={`${possessive(row.layout.name)} own address`} data-testid="s05-address">
                 {shortAddress(row.address)}
               </span>
             ) : (

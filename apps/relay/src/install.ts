@@ -28,10 +28,13 @@ import { text, wrongReadKey } from "./http.js";
 import { hashName, hashOf, readBearer, sameHash, signedMarksOf } from "./keys.js";
 import { readPatreon } from "./patreon.js";
 import { seal } from "./seal.js";
-import { fourthwallSigned, patreonSigned } from "./signatures.js";
+import { fourthwallSigned, patreonSigned, THRONE_PUBLIC_KEY, throneSigned, type ThroneSignature } from "./signatures.js";
+import { readThrone } from "./throne.js";
 
-/** A service that signs what it sends (decision record 65). */
-export type SignedService = Exclude<RelayService, "kofi">;
+/** A service whose messages only the link lets in: Ko-fi's, and Buy Me a Coffee's (decision 111). */
+export type LinkService = "kofi" | "bmac";
+/** A service that signs what it sends (decision records 65 and 110). */
+export type SignedService = Exclude<RelayService, LinkService>;
 
 /** The headers a signed webhook came with, as the Worker read them. */
 export interface Signed {
@@ -41,6 +44,7 @@ export interface Signed {
   patreonEvent: string | null;
   /** X-Fourthwall-Hmac-Apps-SHA256, then X-Fourthwall-Hmac-SHA256. */
   fourthwall: (string | null)[];
+  throne: ThroneSignature;
 }
 
 interface Kept {
@@ -55,13 +59,13 @@ interface Kept {
   missed: number;
   /** What messages are sealed with. */
   publicKey: string;
-  /** The real sender, once the app has said so; null before that, and again after the link is changed. */
+  /** The real sender, once the app has said so (Throne's: once a message has been taken); null before that, and again after the link is changed. */
   sender: string | null;
-  /** Refused since the app last heard, as they were not from `sender` (or, for a signed service, not signed). */
+  /** Refused since the app last heard, as they were not from `sender` (or, from Patreon and Fourthwall, not signed). */
   turnedAway: { count: number; at: number } | null;
   /** What it collects for, when not Ko-fi (decision record 65). Absent: Ko-fi, as every install made before. */
-  service?: SignedService;
-  /** The key the service signs this install's webhook with, as the app passed it on. Signed services only. */
+  service?: Exclude<RelayService, "kofi">;
+  /** The key the service signs this install's webhook with, as the app passed it on. Patreon and Fourthwall only. */
   webhookKey?: string;
   /** The day a message was last stored, and the number it may store up to before it asks its account for more: no row for each message. */
   today?: { day: number; upTo: number };
@@ -95,6 +99,13 @@ export interface Arrived {
   message: SealedMessage;
   sender: string;
   mark: string | null;
+}
+
+/** What a signed service's message is once it has been read: which one it is, and for Throne whose wishlist it is for. */
+interface Read {
+  message: SealedMessage;
+  unique: string;
+  account: string | null;
 }
 
 type HeldRow = { seq: number; received_at: number; sealed: string };
@@ -133,6 +144,10 @@ export class Install extends DurableObject<Env> {
   }
   protected alarmTime(at: number): number {
     return at;
+  }
+  /** The key Throne's signature is checked with. Tests have one they can sign with (testing.ts). */
+  protected throneKey(): string {
+    return THRONE_PUBLIC_KEY;
   }
 
   /** False when there is already one here. */
@@ -178,7 +193,7 @@ export class Install extends DurableObject<Env> {
   setWebhookKey(readHash: ArrayBuffer, secret: string): "set" | "wrong-key" | "not-signed" | "too-many" {
     const kept = this.kept();
     if (!kept || !sameHash(kept.readHash, readHash)) return "wrong-key";
-    if (!kept.service) return "not-signed";
+    if (kept.service !== "patreon" && kept.service !== "fourthwall") return "not-signed";
     if (kept.webhookKey === secret) return "set";
     const changes = this.change(kept);
     if (!changes) return "too-many";
@@ -186,18 +201,24 @@ export class Install extends DurableObject<Env> {
     return "set";
   }
 
-  /** A message from Ko-fi; null when it could not be read. */
-  async receive(writeHash: ArrayBuffer, install: string, arrived: Arrived | null): Promise<"taken" | "unreadable" | "unknown" | "too-many"> {
+  /** A message from Ko-fi or Buy Me a Coffee; null when it could not be read. */
+  async receive(
+    writeHash: ArrayBuffer,
+    install: string,
+    service: LinkService,
+    arrived: Arrived | null,
+  ): Promise<"taken" | "unreadable" | "unknown" | "too-many"> {
     const before = this.kept();
-    if (!sameHash(before?.writeHash, writeHash) || !before || serviceOf(before) !== "kofi") return "unknown";
+    if (!sameHash(before?.writeHash, writeHash) || !before || serviceOf(before) !== service) return "unknown";
     if (!arrived) return "unreadable";
     return this.hold(writeHash, install, arrived, before);
   }
 
   /**
-   * A message from a service that signs what it sends (decision record 65); `body` null when it was too large. The
-   * signature is checked before anything is read: one that can't be checked is not stored, only counted, as a
-   * message from the wrong sender is. "dropped": signed, but of a kind ShowSteward does not use.
+   * A message from a service that signs what it sends (decision records 65 and 110); `body` null when it was too large.
+   * The signature is checked before anything is read: one that can't be checked is not stored, only counted, as a message
+   * from the wrong sender is. Not Throne's: there the app says that gifts are for another account, and this is no gift.
+   * "dropped": signed, but of a kind ShowSteward does not use.
    */
   async receiveSigned(
     writeHash: ArrayBuffer,
@@ -210,37 +231,52 @@ export class Install extends DurableObject<Env> {
     if (!sameHash(before?.writeHash, writeHash) || !before || serviceOf(before) !== service) return "unknown";
     if (body === null) return "unreadable";
     const bytes = new Uint8Array(body);
-    const ok =
-      service === "patreon"
-        ? patreonSigned(bytes, signed.patreon, before.webhookKey)
-        : await fourthwallSigned(bytes, signed.fourthwall, [before.webhookKey, this.env.FOURTHWALL_WEBHOOK_KEY]);
-    if (!ok) {
+    if (!(await this.isSigned(service, bytes, signed, before))) {
       // Read again: while it was checked, the link may have been changed or the install removed.
       const now = this.kept();
       if (!sameHash(now?.writeHash, writeHash) || !now) return "unknown";
-      this.turnAway(now);
+      if (service !== "throne") this.turnAway(now);
       return "unsigned";
     }
-    const said = new TextDecoder().decode(bytes);
-    let message: SealedMessage;
-    let unique: string;
-    if (service === "patreon") {
-      const read = readPatreon(said, signed.patreonEvent);
-      if (!read) return "unreadable";
-      message = read;
-      // A delivery Patreon tries again is the same body.
-      unique = hashName(await crypto.subtle.digest("SHA-256", bytes));
-    } else {
-      const read = readFourthwall(said);
-      if (read === "not-taken") return "dropped";
-      if (!read) return "unreadable";
-      message = read;
-      unique = read.id;
-    }
+    const read = await this.read(service, bytes, signed);
+    if (read === null) return "unreadable";
+    if (read === "not-taken") return "dropped";
+    const marks = await signedMarksOf(install, service, read.unique, read.account);
     // The link may have been changed, or the install removed, while that was done.
     const now = this.kept();
     if (!sameHash(now?.writeHash, writeHash) || !now) return "unknown";
-    return this.hold(writeHash, install, { message, ...(await signedMarksOf(install, service, unique)) }, now);
+    return this.hold(writeHash, install, { message: read.message, ...marks }, now);
+  }
+
+  private isSigned(service: SignedService, bytes: Uint8Array<ArrayBuffer>, signed: Signed, { webhookKey }: Kept): boolean | Promise<boolean> {
+    switch (service) {
+      case "patreon":
+        return patreonSigned(bytes, signed.patreon, webhookKey);
+      case "fourthwall":
+        return fourthwallSigned(bytes, signed.fourthwall, [webhookKey, this.env.FOURTHWALL_WEBHOOK_KEY]);
+      case "throne":
+        return throneSigned(bytes, signed.throne, this.now(), this.throneKey());
+    }
+  }
+
+  /** "not-taken": a kind ShowSteward does not use. null: not that service's message. */
+  private async read(service: SignedService, bytes: Uint8Array<ArrayBuffer>, signed: Signed): Promise<Read | "not-taken" | null> {
+    const said = new TextDecoder().decode(bytes);
+    switch (service) {
+      case "patreon": {
+        const message = readPatreon(said, signed.patreonEvent);
+        // A delivery Patreon tries again is the same body.
+        return message && { message, unique: hashName(await crypto.subtle.digest("SHA-256", bytes)), account: null };
+      }
+      case "fourthwall": {
+        const message = readFourthwall(said);
+        return message === null || message === "not-taken" ? message : { message, unique: message.id, account: null };
+      }
+      case "throne": {
+        const read = readThrone(said);
+        return read === null || read === "not-taken" ? read : { message: read.message, unique: read.message.id, account: read.creator };
+      }
+    }
   }
 
   /** Seals and stores what has been read, unless it is a repeat or not from the real sender. */
@@ -256,6 +292,11 @@ export class Install extends DurableObject<Env> {
       kept = this.roomFor(writeHash, sender, mark);
     }
     if (typeof kept === "string") return kept;
+    // Throne's link belongs to the account of the first gift that is taken, from that moment: nobody has to say which is the real one.
+    if (kept.service === "throne" && kept.sender === null) {
+      kept = { ...kept, sender };
+      this.keep(kept);
+    }
     const { sql } = this.ctx.storage;
     const row = sql
       .exec<HeldRow>(
@@ -404,7 +445,7 @@ export class Install extends DurableObject<Env> {
     if (!kept) return;
     const ack = relayAckSchema.safeParse(said);
     if (ack.success && this.hasTable()) this.ctx.storage.sql.exec("DELETE FROM held WHERE seq <= ?", ack.data.seq);
-    // Learnt once for each link: a new link (changeLink) asks again. A signed service has none to learn: the signature says who sent it.
+    // Learnt once for each link: a new link (changeLink) asks again. A signed service's isn't the app's to say: the signature does, and for Throne whose gift it is.
     const real = relaySenderSchema.safeParse(said);
     if (real.success && !kept.service && kept.sender === null) this.keep({ ...kept, sender: real.data.sender });
   }

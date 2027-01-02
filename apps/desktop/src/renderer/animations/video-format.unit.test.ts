@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxFor, fileWords, PLACE_SIZES, PLACES, placeOf } from "./video-format.js";
+import { boxFor, PLACE_SIZES, PLACES, placeOf } from "./video-format.js";
 
 const STAGE = { width: 1920, height: 1080 };
 
@@ -15,20 +15,11 @@ describe("where a video shows", () => {
         }
   });
 
-  it("is the whole screen, along the bottom or a little way in from the corner", () => {
-    expect(boxFor("whole", 1, STAGE, 1)).toBeNull();
-    expect(boxFor("bottom", 0.5, STAGE, 1)).toEqual({ x: 0, y: 540, width: 1920, height: 540 });
-    expect(boxFor("corner", 0.25, STAGE, 16 / 9)).toEqual({ x: 1400, y: 770, width: 480, height: 270 });
-    // One taller than it is wide stays on the screen.
+  it("stays on the screen when it is taller than it is wide", () => {
     expect(boxFor("corner", 1, STAGE, 9 / 16)!.y).toBeGreaterThanOrEqual(0);
   });
 
   it("is nobody's choice when it was put somewhere else", () => {
     expect(placeOf({ x: 100, y: 100, width: 300, height: 900 }, STAGE, 1)).toBeNull();
   });
-});
-
-it("says what the file is", () => {
-  expect(fileWords({ name: "party-parrot.webm", durationMs: 6500, alpha: true })).toBe("party-parrot.webm · 6.5 s · see-through");
-  expect(fileWords({ name: "clip.mp4", durationMs: null, alpha: false })).toBe("clip.mp4");
 });

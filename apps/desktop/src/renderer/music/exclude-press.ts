@@ -23,13 +23,13 @@ export class ExcludePress<T> {
     private readonly now: () => number = Date.now,
   ) {}
 
-  /** The track the button is for now; null while it is not there. */
-  show(track: T | null): void {
+  /** The track the button is for now; null while it is not there. `heardAt`: when it begins, where the one before it is still heard. */
+  show(track: T | null, heardAt = 0): void {
     if (!track) return;
     const key = this.keyOf(track);
     const same = this.shown?.key === key;
     // The first one shown was there before the button was.
-    this.shown = { key, track, at: same ? this.shown!.at : this.shown ? this.now() : -Infinity };
+    this.shown = { key, track, at: same ? this.shown!.at : this.shown ? Math.max(this.now(), heardAt) : -Infinity };
   }
 
   /** The mouse or a finger went down: what is shown now is what is meant, whatever is there when it lets go. */

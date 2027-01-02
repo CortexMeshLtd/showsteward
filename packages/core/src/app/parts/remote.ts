@@ -9,6 +9,7 @@ import {
   overlayParts,
   panicIsSetOff,
   remoteAction,
+  type RemoteTargetKind,
   type StreamEvent,
 } from "@showsteward/protocol";
 import { commandTrigger, type createEngine, type createRuleStore } from "../../engine/index.js";
@@ -109,10 +110,12 @@ export function assembleRemote({ deps, settings, secrets, clock, logger, diagnos
     // The runner converts the player's 0 to 1 volumes to the action list's percent. Playlists include Plex's.
     music: {
       state: () => {
-        const { nowPlaying, settings: levels } = music.state();
-        return { nowPlaying, settings: levels, playlists: musicPlayback.playlistNames() };
+        const { nowPlaying, playingFrom, settings: levels } = music.state();
+        return { nowPlaying, playingFrom, settings: levels, playlists: musicPlayback.playlistNames() };
       },
-      toggle: () => music.toggle(),
+      isPlaying: () => music.isPlaying(),
+      play: () => music.play(),
+      pause: () => music.pause(),
       next: () => music.next(),
       previous: () => music.previous(),
       excludeCurrent: () => musicPlayback.excludeCurrent(),
@@ -166,27 +169,30 @@ export function assembleRemote({ deps, settings, secrets, clock, logger, diagnos
     clock,
     logger,
   });
+  /** What the things are called that a hotkey or a deck's button points at. */
+  const names = {
+    command: (id: string) => {
+      const rule = rules.get(id);
+      return rule ? commandTrigger(rule)?.name : undefined;
+    },
+    rule: (id: string) => rules.get(id)?.name,
+    animation: (id: string) => findAnimation(id, animationLookups)?.entry.name,
+    counter: (id: string) => {
+      const counter = counters.get(id);
+      return counter ? { name: counter.name, step: counter.step } : undefined;
+    },
+    playlist: (id: string) => musicPlayback.playlistNames().find((p) => p.id === id)?.name,
+    wheel: (id: string) => wheels.state().wheels.find((entry) => entry.wheel.id === id)?.wheel.name,
+    giveaway: (id: string) => giveaways.state().saved.find((g) => g.id === id)?.name,
+    gameLayout: (id: string) => (id === DEFAULT_GAME_LAYOUT_TARGET ? DEFAULT_LAYOUT_GROUP_NAME : overlayLayout.saved().games?.find((g) => g.id === id)?.name),
+    mixerChannel: (id: string) => mixer?.state().channels.find((c) => c.id === id)?.name,
+    widget: widgetName,
+  };
   const hotkeys = createHotkeys({
     settings,
     run: (call) => remoteRunner.run(call, "hotkey"),
-    names: {
-      command: (id) => {
-        const rule = rules.get(id);
-        return rule ? commandTrigger(rule)?.name : undefined;
-      },
-      rule: (id) => rules.get(id)?.name,
-      animation: (id) => findAnimation(id, animationLookups)?.entry.name,
-      counter: (id) => {
-        const counter = counters.get(id);
-        return counter ? { name: counter.name, step: counter.step } : undefined;
-      },
-      playlist: (id) => musicPlayback.playlistNames().find((p) => p.id === id)?.name,
-      wheel: (id) => wheels.state().wheels.find((entry) => entry.wheel.id === id)?.wheel.name,
-      giveaway: (id) => giveaways.state().saved.find((g) => g.id === id)?.name,
-      gameLayout: (id) => (id === DEFAULT_GAME_LAYOUT_TARGET ? DEFAULT_LAYOUT_GROUP_NAME : overlayLayout.saved().games?.find((g) => g.id === id)?.name),
-      mixerChannel: (id) => mixer?.state().channels.find((c) => c.id === id)?.name,
-      widget: widgetName,
-    },
+    refused: (label, reason) => activity.noteRemote({ ok: false, label, text: reason, how: "by a hotkey" }),
+    names,
     logger,
     onChange: (state) => {
       if (needs.serving()) publish("hotkeys.state", state);
@@ -215,7 +221,20 @@ export function assembleRemote({ deps, settings, secrets, clock, logger, diagnos
   if (remoteLanPort !== undefined) remotePorts.lanPort = remoteLanPort;
   if (remoteLanBind !== undefined) remotePorts.lanBind = remoteLanBind;
   // The web deck's layouts (roadmap 11.5, S-22).
-  const deck = createDeck({ settings });
+  // A scene, a microphone and a filter are pointed at by their names, and a poll and a prediction are written on the button itself.
+  const nameOf: Partial<Record<RemoteTargetKind, (id: string) => string | undefined>> = {
+    ...names,
+    counter: (id) => names.counter(id)?.name,
+    "game-layout": names.gameLayout,
+    "mixer-channel": names.mixerChannel,
+  };
+  const deck = createDeck({ settings, nameOf: (kind, id) => nameOf[kind]?.(id) });
+  /** Something has another name: the hotkey rows and the decks' buttons say the new one. */
+  const renamed = (): void => {
+    hotkeys.refresh();
+    followNames();
+  };
+  const followNames = (): void => void deck.namesChanged().catch((err: unknown) => logger.warn("a deck button could not follow a new name", { error: err }));
   const remoteState = () =>
     collectRemoteState({
       call: callCore,
@@ -251,6 +270,7 @@ export function assembleRemote({ deps, settings, secrets, clock, logger, diagnos
     deck: () => deck.get(),
     recent: () => collectDeckRecent(callCore),
     deckPageDir: deps.deckPageDir ? path.resolve(deps.deckPageDir) : null,
+    pairingCheck: deps.pairingCheckForTests,
     ...remotePorts,
     onChange: (state) => {
       if (needs.serving()) publish("remote.state", state);
@@ -274,6 +294,8 @@ export function assembleRemote({ deps, settings, secrets, clock, logger, diagnos
     "streamStats.state",
     "warnings.state",
   ]);
+  /** The topics that say when a playlist, a wheel or a giveaway has another name. */
+  const NAME_TOPICS: ReadonlySet<string> = new Set(["music.playlists", "wheels.state", "giveaways.state"]);
   /** The topics whose changes K-03's chat and events strip shows. */
   const RECENT_TOPICS: ReadonlySet<string> = new Set(["chat.log", "activity.log"]);
 
@@ -287,6 +309,7 @@ export function assembleRemote({ deps, settings, secrets, clock, logger, diagnos
     heard(topic: string): void {
       if (FEED_TOPICS.has(topic)) remoteApi.stateMayHaveChanged();
       if (RECENT_TOPICS.has(topic)) remoteApi.recentChanged();
+      if (NAME_TOPICS.has(topic) && needs.serving()) renamed();
     },
     handlers: {
       ...hotkeys.handlers,
@@ -311,18 +334,18 @@ export function assembleRemote({ deps, settings, secrets, clock, logger, diagnos
       );
       await steps.start("Hotkeys", () => hotkeys.start());
       cleanups.push(
-        rules.subscribe(() => hotkeys.refresh()),
-        counters.subscribe(() => hotkeys.refresh()),
-        animationLibrary.subscribe(() => hotkeys.refresh()),
+        rules.subscribe(renamed),
+        counters.subscribe(renamed),
+        animationLibrary.subscribe(renamed),
         // A widget renamed or removed: its hotkey row says so.
-        settings.subscribe(overlayLayoutArea, () => hotkeys.refresh()),
+        settings.subscribe(overlayLayoutArea, renamed),
       );
       cleanups.push(music.subscribe(() => remoteApi.stateMayHaveChanged()));
       if (obsFilters) cleanups.push(obsFilters.start());
       if (mixer)
         cleanups.push(
           mixer.subscribe(() => remoteApi.stateMayHaveChanged()),
-          followSounds(mixer, () => hotkeys.refresh()),
+          followSounds(mixer, renamed),
         );
       // Decision record 48: a widget or the whole overlay shown or hidden lights its deck keys.
       cleanups.push(overlayLayout.subscribe(() => remoteApi.stateMayHaveChanged()));
@@ -331,8 +354,10 @@ export function assembleRemote({ deps, settings, secrets, clock, logger, diagnos
         settings.subscribe(deckArea, (value) => {
           publish("deck.state", value);
           remoteApi.deckChanged();
+          followNames();
         }),
       );
+      followNames();
       apiStarted = await steps.start("Remote controls", () => remoteApi.start());
     },
     /** For the steps of closing, in turn. */

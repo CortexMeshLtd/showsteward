@@ -17,6 +17,7 @@ import {
   ANIMATION_FORMAT,
   ANIMATION_VERSION,
   type AnimationDocument,
+  lowerFirst,
   OVERLAY_THEME_IDS,
   OVERLAY_THEMES,
   type AnimationDocumentInput,
@@ -103,8 +104,6 @@ function usedBy(names: readonly string[], then: string): string {
   const room = 300 - then.length - 20;
   return `still used by ${list.length > room ? `${list.slice(0, room - 1)}…` : list}, ${then}`;
 }
-
-const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
 
 export const emptyV1Undo = (themeBefore: string): V1Undo => ({
   assets: [],

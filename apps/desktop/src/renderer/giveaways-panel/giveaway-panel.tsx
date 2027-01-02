@@ -67,6 +67,7 @@ import {
   type FoldAction,
   type HeadChip,
 } from "./giveaway-panel-format.js";
+import { whyNot } from "../shell/why-not.js";
 
 const NO_ANSWER = "ShowSteward's background service did not answer.";
 const TITLE_ID = "giveaway-panel-title";
@@ -175,8 +176,8 @@ export function useGiveaway(connection: ConnectionState | null, { small = false,
         if (result.message && !options.quiet) toaster.show({ kind: "done", title: result.message });
         options.then?.();
       } else toaster.show({ kind: "problem", title: failTitle, text: result.reason });
-    } catch {
-      toaster.show({ kind: "problem", title: failTitle, text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: failTitle, text: whyNot(err, NO_ANSWER) });
     } finally {
       busyRef.current = null;
       setBusy(null);

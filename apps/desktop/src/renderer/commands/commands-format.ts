@@ -11,6 +11,7 @@ import {
   type CommandPrice,
   type CommandPermissionLevel,
   type CommandsSettingsMessage,
+  lowerFirst,
   type Rule,
   type RuleTestResult,
   type TimedMessageMessage,
@@ -18,18 +19,7 @@ import {
 } from "@showsteward/protocol";
 import { timeOfDay } from "../clock.js";
 import { reportPath, stepNumber, topStepIndex } from "../rules/rule-form.js";
-import {
-  checksLine,
-  eventWords,
-  lowerFirst,
-  pointsNameOf,
-  stepsLine,
-  stepTitle,
-  topSteps,
-  triggersLine,
-  triggerTitle,
-  type RuleLabels,
-} from "../rules/rule-words.js";
+import { checksLine, eventWords, pointsNameOf, stepsLine, stepTitle, topSteps, triggersLine, triggerTitle, type RuleLabels } from "../rules/rule-words.js";
 import { dayMonthWords } from "../language.js";
 
 /** How screens say a part of the mock-up is not built yet (as the rail does). */

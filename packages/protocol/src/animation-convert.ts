@@ -188,7 +188,7 @@ class Page {
 const RESERVED = new Set(
   (
     "coming-in on-show going-out none initial inherit unset revert big small at-top at-right counts-down follow subscription resub gift cheer raid " +
-    "donation reward hype-train catch-up membership shop-order commission chat-gift watch-streak sub-upgrade pay-it-forward bits-badge mod-anniversary " +
+    "donation reward hype-train catch-up membership shop-order commission chat-gift wishlist-gift watch-streak sub-upgrade pay-it-forward bits-badge mod-anniversary " +
     "twitch-reward power-up slots-jackpot big-heist"
   ).split(" "),
 );

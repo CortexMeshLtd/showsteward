@@ -818,6 +818,8 @@ export function createMusicLibrary(deps: MusicLibraryDeps): MusicLibrary {
       file.missing,
       file.lastSeen,
     );
+    // One that can't be played changes no track, which is when they are counted again otherwise.
+    if (file.track === null) counts = null;
   }
 
   // ---- putting back what could be read from the file before ----

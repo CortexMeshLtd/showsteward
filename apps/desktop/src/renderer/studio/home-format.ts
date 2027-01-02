@@ -30,6 +30,7 @@ import {
   type MusicSource,
   type ObsSourceCheck,
   type ObsWindowState,
+  type OverlayLayoutsState,
   type PlexState,
   type ReadAloudState,
   type Recap,
@@ -38,18 +39,20 @@ import {
   type RewardsPage,
   type ScheduleState,
   type ShowsState,
+  type SoundsState,
   type TwitchAuthState,
   type ChatFiltersState,
   type BackupsState,
 } from "@showsteward/protocol";
 import type { IconName } from "@showsteward/ui";
 import type { UpdateSnapshot } from "../../bridge/api.js";
-import { healthFix, type HealthFix } from "../app-pages/app-pages-format.js";
+import { healthFix, OFF_WORDS, type HealthFix } from "../app-pages/app-pages-format.js";
 import { homeLine, SCHEDULED_BACKUPS_HASH } from "../app-pages/scheduled-backups-format.js";
-import { obsAttention } from "../connections/connections-format.js";
+import { lostScenes, obsAttention } from "../connections/connections-format.js";
 import { devicesByForm } from "../decks/decks-format.js";
 import { recapDay } from "../recaps/recaps-format.js";
 import { clockWords } from "../schedule/schedule-format.js";
+import { obsNeverFound } from "../status/obs-format.js";
 import type { WarningLook } from "../status/stream-warnings.js";
 import { TAKING_TURNS } from "./studio-routes.js";
 import { dateLocale } from "../language.js";
@@ -89,15 +92,14 @@ export type SummaryPart = string | { label: string; href: string };
  * While Twitch or OBS was never set up it never says "ready" (UX-006): it says what to set up, with links.
  */
 export function summaryLine(
-  items: readonly Pick<AttentionItem, "tone">[],
+  items: readonly Pick<AttentionItem, "tone" | "stops">[],
   connected: boolean,
   notSetUp: NotSetUp = { twitch: false, obs: false },
 ): SummaryPart[] {
   if (!connected) return ["ShowSteward's background service isn't answering, so nothing can be checked. It keeps trying."];
-  const bad = items.filter((i) => i.tone === "bad").length;
   const warn = items.filter((i) => i.tone === "warn").length;
-  if (bad > 0) {
-    const n = bad + warn;
+  if (items.some((i) => i.tone === "bad" || i.stops)) {
+    const n = items.filter((i) => i.tone !== "info").length;
     return [`${sentence(inWords(n))} ${n === 1 ? "thing needs" : "things need"} a look before your next stream.`];
   }
   const twitch = { label: "Sign in to Twitch", href: "#twitch" };
@@ -109,10 +111,17 @@ export function summaryLine(
   return ["Everything is ready for your next stream."];
 }
 
-/** Twitch and OBS never set up, from the same health checks Diagnostics shows as "Not set up" (lesson 103). */
-export function notSetUpFrom(health: HealthReport | null): NotSetUp {
+/**
+ * Twitch and OBS never set up, from the same health checks Diagnostics shows as "Not set up" (lesson 103). An OBS that was
+ * never found on this computer isn't set up either, though the check only says it is closed. The checks run only now and then,
+ * so one that is connected by now is never called missing.
+ */
+export function notSetUpFrom(health: HealthReport | null, obs: ObsWindowState | null = null, auth: TwitchAuthState | null = null): NotSetUp {
   const off = (name: string): boolean => health?.checks.some((c) => c.name === name && c.state === "off" && (c.off ?? "not-set-up") === "not-set-up") === true;
-  return { twitch: off("twitch"), obs: off("OBS") };
+  return {
+    twitch: off("twitch") && auth?.broadcaster.status !== "signed-in",
+    obs: (off("OBS") && obs?.status !== "connected") || obsNeverFound(obs),
+  };
 }
 
 // ---------------------------------------------------------------- Needs attention
@@ -127,6 +136,8 @@ export type AttentionAction =
 export interface AttentionItem {
   key: string;
   tone: "bad" | "warn" | "info";
+  /** A stream can't do without it, though ShowSteward itself works (amber, lesson 74): first in the list, and never called ready. */
+  stops?: true;
   icon: IconName;
   title: string;
   text: string;
@@ -157,6 +168,8 @@ const CHECK_PAGES: Readonly<Record<string, { href: string; icon: IconName; label
   "kept sign-ins": { href: "#diagnostics", icon: "lock", label: "Your sign-ins aren't being kept" },
   [LOOKS_CHECK]: { href: THEMES_ROUTE, icon: "sliders", label: "Your widgets' HTML" },
   "Ko-fi relay": { href: "#integrations/kofi", icon: "dollar", label: "Ko-fi" },
+  "Throne relay": { href: "#integrations/throne", icon: "gift", label: "Throne" },
+  "Buy Me a Coffee relay": { href: "#integrations/bmac", icon: "heart", label: "Buy Me a Coffee" },
   ...Object.fromEntries(Object.values(DONATION_PROVIDER_WORDS).map((name) => [name, { href: "#integrations", icon: "dollar", label: name }])),
 };
 const checkPage = (name: string): { href: string; icon: IconName; label: string } =>
@@ -167,6 +180,8 @@ export interface AttentionFacts {
   obs: ObsWindowState | null;
   auth: TwitchAuthState | null;
   sources: ObsSourceCheck | null;
+  /** Whose source each scene lost (decision 61); absent or null while not known. */
+  layouts?: OverlayLayoutsState | null;
   /** The stream warnings showing now (D-18's strip, D-45's own, and the music source), as the dashboard draws them. */
   warnings: readonly WarningLook[];
   music: readonly MusicSource[] | null;
@@ -188,7 +203,19 @@ const quote = (name: string): string => `"${name}"`;
 /** A folder's own name from its path: "Lo-fi" for D:\Music\Lo-fi. */
 const folderName = (path: string): string => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
-/** Needs attention, most urgent first: problems, then what could do with a look, then news. */
+/**
+ * When an update that is ready installs, as the updater does it (updates/controller.ts): never by itself, only once the
+ * streamer chose "When I next quit", and never while live. Closing the window is not quitting: ShowSteward stays in the tray.
+ */
+function updateWords(version: string, deferred: boolean, live: boolean): string {
+  const lead = `Version ${version}`;
+  if (deferred)
+    return `${lead} installs ${live ? "after your stream ends, the next time you quit ShowSteward" : "when you next quit ShowSteward"}. Nothing to do.`;
+  if (live) return `${lead} is ready and will wait until your stream ends. Then you choose when it installs.`;
+  return `${lead} is ready. Nothing installs until you choose it, in Update ready on the dashboard.`;
+}
+
+/** Needs attention, most urgent first: what a stream can't do without, problems, then what could do with a look, then news. */
 export function attentionItems(facts: AttentionFacts): AttentionItem[] {
   const items: AttentionItem[] = [];
   /** Health checks an item below already says, in its own words. */
@@ -202,9 +229,13 @@ export function attentionItems(facts: AttentionFacts): AttentionItem[] {
       if (one.status !== "needs-sign-in") continue;
       covered.add("twitch");
       const bot = slot === "bot";
+      // What only waits for the same sign-in.
+      if (!bot) for (const name of ["chat", DONATION_PROVIDER_WORDS["twitch-charity"]]) covered.add(name);
       items.push({
         key: `sign-in-${slot}`,
-        tone: "bad",
+        // Amber, as everywhere else: Twitch needs the streamer, ShowSteward isn't broken (lesson 74).
+        tone: "warn",
+        ...(bot ? {} : { stops: true as const }),
         icon: "tv",
         title: bot ? "Your bot account was signed out of Twitch" : "You were signed out of Twitch",
         text:
@@ -222,7 +253,7 @@ export function attentionItems(facts: AttentionFacts): AttentionItem[] {
 
   // ShowSteward's sources in OBS (S-05): the count beside OBS in the sidebar, in words.
   const sources = facts.sources;
-  if (sources && obsAttention(sources) > 0 && sources.overlay) {
+  if (sources?.connected && sources.overlay) {
     const name = quote(sources.overlay.name);
     if (sources.overlay.status !== "ok") covered.add("overlay in OBS");
     if (sources.overlay.status !== "ok")
@@ -234,17 +265,26 @@ export function attentionItems(facts: AttentionFacts): AttentionItem[] {
         text: sources.overlay.message ?? "Alerts and widgets won't show on stream until it is put right.",
         action: { kind: "page", label: "Show me", href: "#obs" },
       });
-    if (sources.missing.length > 0)
+    const lost = lostScenes(sources, facts.layouts ?? null);
+    // The scene on air among them: the check of the overlay on air is about the same scene, so it isn't said again.
+    const onAir = lost.some((s) => s.sceneUuid === facts.obs?.currentScene?.uuid);
+    if (onAir) covered.add("overlay in OBS");
+    const onAirCheck = onAir && lost.length === 1 ? facts.health?.checks.find((c) => c.name === "overlay in OBS") : undefined;
+    const fix = onAirCheck ? healthFix(onAirCheck, facts.obs, facts.auth) : null;
+    const oneSource = new Set(lost.map((s) => s.source)).size === 1 ? quote(lost[0]!.source) : null;
+    if (lost.length > 0)
       items.push({
         key: "obs-missing",
         tone: "warn",
         icon: "layers",
         title:
-          sources.missing.length === 1
-            ? `${name} isn't in your ${sources.missing[0]!.sceneName} scene`
-            : `${name} isn't in ${inWords(sources.missing.length)} of your scenes`,
-        text: `Alerts and widgets won't show on stream while ${sources.missing.length === 1 ? "that scene is" : "those scenes are"} showing.`,
-        action: { kind: "page", label: "Show me", href: "#obs" },
+          lost.length === 1
+            ? `${quote(lost[0]!.source)} isn't in your ${lost[0]!.sceneName} scene`
+            : oneSource
+              ? `${oneSource} isn't in ${inWords(lost.length)} of your scenes`
+              : `${sentence(inWords(lost.length))} of your scenes have lost their overlay`,
+        text: `Alerts and widgets won't show on stream while ${lost.length === 1 ? "that scene is" : "those scenes are"} showing.`,
+        action: fix ? { kind: "fix", label: "Fix", check: "overlay in OBS", fix } : { kind: "page", label: "Show me", href: "#obs" },
       });
   }
 
@@ -261,10 +301,16 @@ export function attentionItems(facts: AttentionFacts): AttentionItem[] {
       action: { kind: "dashboard", label: "Open dashboard" },
     });
 
-  // Music that can't be reached.
+  // Music that can't be reached. Plex's libraries go with their server, which has a line of its own.
+  const plexIsAway = facts.plex?.account.status === "needs-sign-in" || facts.plex?.server?.connection === "offline";
+  if (plexIsAway) covered.add("music");
   for (const source of facts.music ?? []) {
     if (source.status.state !== "unreachable" || source.provider === "web") continue;
     covered.add("music library");
+    // The music's own check gives the same reason, with the folder's whole path.
+    const { why } = source.status;
+    if (facts.health?.checks.some(({ name, reason }) => name === "music" && reason.includes(why))) covered.add("music");
+    if (source.provider === "plex" && plexIsAway) continue;
     items.push({
       key: `music-${source.id}`,
       tone: "warn",
@@ -319,7 +365,7 @@ export function attentionItems(facts: AttentionFacts): AttentionItem[] {
     if (check.state === "off") continue;
     items.push(checkItem(check, facts));
   }
-  const notSetUp = notSetUpFrom(facts.health);
+  const notSetUp = notSetUpFrom(facts.health, facts.obs, facts.auth);
   if (notSetUp.twitch && !covered.has("twitch"))
     items.push({
       key: "set-up-twitch",
@@ -347,9 +393,7 @@ export function attentionItems(facts: AttentionFacts): AttentionItem[] {
       tone: "info",
       icon: "download",
       title: "An update is ready",
-      text: facts.updates?.deferred
-        ? `Version ${update.version} installs next time you close ShowSteward. Nothing to do.`
-        : `Version ${update.version} is ready. Restart from Update ready in the dashboard, or it installs next time you close ShowSteward.`,
+      text: updateWords(update.version, facts.updates?.deferred === true, facts.updates?.live === true),
       action: { kind: "whats-new", label: "What's new" },
     });
 
@@ -367,7 +411,7 @@ export function attentionItems(facts: AttentionFacts): AttentionItem[] {
   const order = { bad: 0, warn: 1, info: 2 } as const;
   return items
     .map((item, i) => ({ item, i }))
-    .sort((a, b) => order[a.item.tone] - order[b.item.tone] || a.i - b.i)
+    .sort((a, b) => Number(b.item.stops ?? false) - Number(a.item.stops ?? false) || order[a.item.tone] - order[b.item.tone] || a.i - b.i)
     .map(({ item }) => item);
 }
 
@@ -499,6 +543,8 @@ export interface SetUpRow {
   href: string;
   /** The word on the right, when the row's page has its own for it (Discord's chip, UX-147); else SET_UP_WORDS's. */
   word?: string;
+  /** Only what every installation comes with: it counts once Twitch or OBS is connected (decision 108). */
+  comesWithIt?: boolean;
 }
 
 /** What's set up, folded (decision 99): its one line, the rows it opens, and whether it starts open. */
@@ -516,9 +562,13 @@ export interface SetUpSummary {
 /** `connected`: Twitch is signed in and OBS answers; null while the Core hasn't said. */
 export function setUpSummary(rows: readonly SetUpRow[], connected: boolean | null): SetUpSummary {
   // A grey row with a word of its own was set up: Discord with every post off, a bridge being looked for.
-  const setUp = rows.filter((row) => row.text !== null && (row.tone !== "neutral" || row.word !== undefined));
+  const wasSetUp = rows.filter((row) => row.text !== null && (row.tone !== "neutral" || row.word !== undefined));
+  const isNeeded = (row: SetUpRow): boolean => row.key === "twitch" || row.key === "obs";
+  const begun = wasSetUp.some(isNeeded);
+  const setUp = wasSetUp.filter((row) => begun || !row.comesWithIt);
   const wrong = setUp.filter((row) => row.tone === "warn" || row.tone === "bad");
-  const shown = rows.filter((row) => setUp.includes(row) || ((row.key === "twitch" || row.key === "obs") && row.text !== null));
+  const shown = rows.filter((row) => setUp.includes(row) || (isNeeded(row) && row.text !== null));
+  const obsClosed = setUp.some((row) => row.key === "obs" && row.word === OBS_CLOSED);
   const things = `${count(setUp.length)} ${setUp.length === 1 ? "thing" : "things"} set up`;
   const line =
     shown.length === 0
@@ -526,7 +576,7 @@ export function setUpSummary(rows: readonly SetUpRow[], connected: boolean | nul
       : setUp.length === 0
         ? "Nothing set up yet"
         : wrong.length === 0
-          ? `${things}, ${setUp.length === 1 ? "working" : "all working"}`
+          ? `${things}, ${obsClosed ? "OBS is closed" : setUp.length === 1 ? "working" : "all working"}`
           : `${things}, ${inWords(wrong.length)} ${wrong.length === 1 ? "needs" : "need"} a look`;
   return {
     tone: wrong.some((row) => row.tone === "bad") ? "bad" : wrong.length > 0 ? "warn" : setUp.length > 0 ? "good" : "neutral",
@@ -542,6 +592,7 @@ export const SET_UP_KEYS = [
   "obs",
   "alerts",
   "commands",
+  "sounds",
   "rewards",
   "music",
   "donations",
@@ -559,6 +610,7 @@ const SET_UP_PAGES: Readonly<Record<SetUpKey, { title: string; icon: IconName; h
   obs: { title: "OBS", icon: "obs", href: "#obs" },
   alerts: { title: "Alerts", icon: "bell", href: "#alerts" },
   commands: { title: "Commands", icon: "command", href: "#commands" },
+  sounds: { title: "Sounds", icon: "volume", href: "#sounds" },
   rewards: { title: "Channel rewards", icon: "award", href: "#rewards" },
   music: { title: "Music", icon: "music", href: "#music/sources" },
   donations: { title: "Donations", icon: "dollar", href: "#integrations" },
@@ -575,6 +627,11 @@ export interface SetUpFacts {
   auth: TwitchAuthState | null;
   obs: ObsWindowState | null;
   sources: ObsSourceCheck | null;
+  /** With `sources`, which scenes lost their overlay (lostScenes). */
+  layouts: OverlayLayoutsState | null;
+  /** Whether a closed OBS is a fault now: only while live or rehearsing (decision 62), which the Core's own check knows. */
+  health: HealthReport | null;
+  sounds: SoundsState | null;
   alerts: { list: AlertsList } | null;
   commands: Pick<CommandsList, "commands" | "timedMessages"> | null;
   rewards: RewardsPage | null;
@@ -588,7 +645,7 @@ export interface SetUpFacts {
   remote: RemoteApiState | null;
 }
 
-type Look = { tone: SetUpTone; text: string | null; word?: string };
+type Look = { tone: SetUpTone; text: string | null; word?: string; comesWithIt?: boolean };
 const waiting: Look = { tone: "neutral", text: null };
 
 const BROADCASTER_WORDS = { affiliate: "Affiliate", partner: "Partner" } as const;
@@ -604,7 +661,7 @@ function twitchLook(auth: TwitchAuthState | null): Look {
       return { tone: "good", text: [`Signed in as ${name ?? "your channel"}`, kind].filter(Boolean).join(" · ") };
     }
     case "needs-sign-in":
-      return { tone: "bad", text: name ? `${name} was signed out: sign in again` : "Signed out: sign in again" };
+      return { tone: "warn", text: name ? `${name} was signed out: sign in again` : "Signed out: sign in again" };
     case "awaiting-approval":
       return { tone: "warn", text: "Waiting for you to approve the sign-in on Twitch" };
     case "signed-out":
@@ -612,15 +669,24 @@ function twitchLook(auth: TwitchAuthState | null): Look {
   }
 }
 
-function obsLook(obs: ObsWindowState | null, sources: ObsSourceCheck | null): Look {
+/** OBS's word while it is closed and that is no fault, as its chip on Diagnostics. */
+const OBS_CLOSED = OFF_WORDS.closed;
+
+function obsLook({ obs, sources, layouts, health }: Pick<SetUpFacts, "obs" | "sources" | "layouts" | "health">): Look {
   if (!obs) return waiting;
   if (!obs.available) return { tone: "neutral", text: "OBS can't be used in this copy of ShowSteward" };
   if (obs.status !== "connected") {
     if (obs.status === "off") return { tone: "neutral", text: "Not connected" };
-    return { tone: "warn", text: obs.problem ? `Not connected: ${obs.problem.message}` : "Connecting…" };
+    // Looking for an OBS that was never found is nothing set up yet.
+    if (!obs.problem) return { tone: "neutral", text: "Connecting…", ...(obs.foundBefore === false ? {} : { word: "Connecting" }) };
+    const text = `Not connected: ${obs.problem.message}`;
+    const check = health?.checks.find((c) => c.name === "OBS")?.state;
+    const fault = obs.problem.code !== "not-running" || check === "degraded" || check === "failed";
+    if (!fault && obsNeverFound(obs)) return { tone: "neutral", text: "Not connected" };
+    return fault ? { tone: "warn", text } : { tone: "neutral", text, word: OBS_CLOSED };
   }
   const connected = obs.version ? `Connected to OBS ${obs.version.obs}` : "Connected";
-  const attention = obsAttention(sources);
+  const attention = obsAttention(sources, layouts);
   if (attention === 0) return { tone: "good", text: connected };
   return { tone: "warn", text: `${connected} · ${inWords(attention)} ${attention === 1 ? "thing needs" : "things need"} a look` };
 }
@@ -629,13 +695,26 @@ function alertsLook(alerts: SetUpFacts["alerts"]): Look {
   if (!alerts) return waiting;
   const { list } = alerts;
   const on = `${count(list.enabledCount)} of ${count(list.alerts.length)} switched on`;
-  return { tone: list.enabledCount > 0 ? "good" : "neutral", text: on };
+  return { tone: list.enabledCount > 0 ? "good" : "neutral", text: on, comesWithIt: list.alerts.every((a) => a.builtIn) };
 }
 
 function commandsLook(commands: SetUpFacts["commands"]): Look {
   if (!commands) return waiting;
   const text = `${plural(commands.commands.length, "command")} · ${plural(commands.timedMessages.length, "timer")}`;
-  return { tone: commands.commands.length + commands.timedMessages.length > 0 ? "good" : "neutral", text };
+  const comesWithIt = commands.commands.every((c) => c.builtIn) && commands.timedMessages.length === 0;
+  return { tone: commands.commands.length + commands.timedMessages.length > 0 ? "good" : "neutral", text, comesWithIt };
+}
+
+function soundsLook(state: SoundsState | null): Look {
+  if (!state) return waiting;
+  const all = state.sounds.length;
+  if (all === 0) return { tone: "neutral", text: "No sounds yet" };
+  const text = plural(all, "sound");
+  if (!state.settings.on) return { tone: "neutral", text, word: "Switched off" };
+  const broken = state.sounds.filter((s) => s.sound.on && s.problem !== null).length;
+  if (broken > 0) return { tone: "warn", text: `${text} · ${inWords(broken)} can't be played` };
+  const off = state.sounds.filter((s) => !s.sound.on).length;
+  return { tone: "good", text: off > 0 ? `${text} · ${count(off)} switched off` : text };
 }
 
 function rewardsLook(page: RewardsPage | null): Look {
@@ -760,7 +839,8 @@ const ROW_ITEMS: Readonly<Partial<Record<SetUpKey, (key: string) => boolean>>> =
     k.startsWith("music-") ||
     k.startsWith("plex-") ||
     ["warning-music-missing", "warning-music-taken-out", "warning-music-new-scene", "check-music", "check-music library", "check-Plex"].includes(k),
-  donations: (k) => k === "check-Ko-fi relay" || Object.values(DONATION_PROVIDER_WORDS).some((name) => k === `check-${name}`),
+  // A service whose link is pasted is checked by its relay: "Ko-fi relay".
+  donations: (k) => Object.values(DONATION_PROVIDER_WORDS).some((name) => k === `check-${name}` || k === `check-${name} relay`),
   "read-aloud": (k) => k === "check-read aloud",
   decks: (k) => k === "check-remote controls",
   commands: (k) => k === "check-commands",
@@ -777,9 +857,10 @@ export function seeAbove(row: Pick<SetUpRow, "key" | "tone">, items: readonly Pi
 export function setUpRows(facts: SetUpFacts): SetUpRow[] {
   const looks: Record<SetUpKey, Look> = {
     twitch: twitchLook(facts.auth),
-    obs: obsLook(facts.obs, facts.sources),
+    obs: obsLook(facts),
     alerts: alertsLook(facts.alerts),
     commands: commandsLook(facts.commands),
+    sounds: soundsLook(facts.sounds),
     rewards: rewardsLook(facts.rewards),
     music: musicLook(facts.music),
     donations: donationsLook(facts.donations),

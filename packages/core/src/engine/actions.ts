@@ -277,6 +277,8 @@ export interface RunStep {
   status: "done" | "failed" | "cancelled" | "running";
   note: string | null;
   reason: string | null;
+  /** The panic button kept it from being done, and the note says so (RunnerDeps.holdBack). */
+  heldBack?: true;
 }
 
 /** Most steps one run keeps. */
@@ -456,11 +458,11 @@ export function startRun(deps: RunnerDeps, request: RunRequest): RunHandle {
       return fail(path, node.action, `Its settings are not valid: ${messageOf(err)}`);
     }
     actionsRun++;
-    const listed = request.test
-      ? null
-      : (deps.holdBack?.(definition, params, request.event) ?? deps.listInstead?.(definition, params, render, request.rehearsal === true) ?? null);
+    const heldBack = request.test ? null : (deps.holdBack?.(definition, params, request.event) ?? null);
+    const listed = request.test ? null : (heldBack ?? deps.listInstead?.(definition, params, render, request.rehearsal === true) ?? null);
     if (listed !== null) {
       if (step) step.note = listed.slice(0, 600);
+      if (step && heldBack !== null) step.heldBack = true;
       return null;
     }
     /** Starts the window of what this action causes again: its event comes once it has had its turn (lesson 13). */

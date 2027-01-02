@@ -315,6 +315,10 @@ describe("twitch-auth: permissions and slots", () => {
     twitch.approve(adding.userCode, stranger);
     await time.advance(5_000);
     await expect(adding.done).resolves.toMatchObject({ ok: false, failure: "wrong-account" });
+    // Both accounts by the names Twitch shows, never one by its sign-in name.
+    expect(slotOf(auth, "broadcaster").reason).toBe(
+      "That was approved as SomeoneElse, not Bonesy. To add permissions, approve as Bonesy, or sign out first to switch accounts.",
+    );
     expect(slotOf(auth, "broadcaster")).toMatchObject({ status: "signed-in", account: { login: "bonesy" } });
     expect(await auth.getAccessToken("broadcaster")).toBe(old.accessToken);
 
@@ -410,6 +414,7 @@ describe("twitch-auth: permissions and slots", () => {
     await signIn(auth, "broadcaster", streamer);
 
     await expect(signIn(auth, "bot", streamer)).resolves.toMatchObject({ ok: false, failure: "same-account" });
+    expect(slotOf(auth, "bot").reason).toBe("Bonesy is your channel account. Sign in with the separate Twitch account you use as your bot.");
     await expect(signIn(auth, "bot", botUser, ["moderation", "ads"])).resolves.toMatchObject({ ok: true });
     expect(twitch.lastScopes()).toEqual(["user:write:chat"]);
     expect(slotOf(auth, "bot")).toMatchObject({ status: "signed-in", account: { displayName: "BonesyBot" }, granted: ["chat-send"], missing: [] });

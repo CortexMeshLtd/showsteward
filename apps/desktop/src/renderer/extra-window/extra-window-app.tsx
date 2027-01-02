@@ -13,7 +13,7 @@
  */
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { MAX_EXTRA_WINDOW_NAME, type DashboardLayout, type ExtraWindow } from "@showsteward/protocol";
-import { Button, Icon, MenuButton, ToastProvider, useToaster } from "@showsteward/ui";
+import { Banner, Button, Icon, MenuButton, ToastProvider, useToaster } from "@showsteward/ui";
 import type { ShowStewardBridge } from "../../bridge/api.js";
 import { useAppearance } from "../appearance.js";
 import { BridgeContext, useTopic } from "../bridge.js";
@@ -31,9 +31,11 @@ import { useMusicLive } from "../music/live.js";
 import { useLayouts as useOverlayLayouts } from "../overlays/overlay-frame.js";
 import { RehearsalQuestion, RehearsalStripe } from "../rehearsal/rehearsal-ui.js";
 import { SetupUnfinished, WizardHere } from "../setup/setup-links.js";
+import { CONNECTION_LOOK } from "../status/format.js";
 import { tellWindows } from "../shell/between-windows.js";
 import { LeaveGuardHost } from "../shell/leave-guard.js";
 import { useTestMode } from "../shell/test-menu.js";
+import { keptToast } from "../shell/why-not.js";
 
 /** Which window this is, and whether it was just made. Loaded again (its page stopped), it is only opened. */
 function readAddress(): { id: string; made: boolean } {
@@ -46,7 +48,7 @@ export function ExtraWindowApp({ bridge }: { bridge: ShowStewardBridge }): React
   const [{ id, made }] = useState(readAddress);
   return (
     <BridgeContext.Provider value={bridge}>
-      <ToastProvider problemLifetimeMs={30_000}>
+      <ToastProvider reword={keptToast} problemLifetimeMs={30_000}>
         <Shell bridge={bridge} id={id} made={made} />
         <LeaveGuardHost />
         <RehearsalQuestion />
@@ -153,6 +155,19 @@ function Shell({ bridge, id, made }: { bridge: ShowStewardBridge; id: string; ma
                 onDone={done}
               />
             )}
+            {/* Opened while the service is away, its name and panels can't be read: without this it would be empty. Once it
+                has its panels they say so themselves, and the dashboard has this over all of it. */}
+            <div role="status">
+              {!shown && connection !== null && connection !== "connected" && (
+                <Banner
+                  tone={CONNECTION_LOOK[connection].tone}
+                  title={CONNECTION_LOOK[connection].title}
+                  text={CONNECTION_LOOK[connection].text}
+                  icon={connection === "connecting" ? "wifi" : "alert"}
+                  className="strip"
+                />
+              )}
+            </div>
             <main className="content dash-content" id="content" tabIndex={-1}>
               {shown && (
                 <PanelBoard

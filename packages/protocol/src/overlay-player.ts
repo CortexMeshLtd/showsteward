@@ -165,6 +165,12 @@ export const alertCardDataSchema = z.object({
   values: cardValuesSchema,
 });
 
+/**
+ * The alerts a look shows no words of, each as the page tells them apart: a kind with the sub tier and the size it came in ("sub tier-2",
+ * "cheer variation-1"), all of a kind ("raid *"), or "" for a sound's small alert.
+ */
+export const lookHidesSchema = z.array(z.string().max(80)).max(500);
+
 export const lookFrameSchema = z.object({
   look: lookIdSchema,
   hash: lookHashSchema,
@@ -179,6 +185,8 @@ export const lookFrameSchema = z.object({
   /** Only in the Studio's preview: how quickly it draws and what its box cuts off are asked of it. */
   measure: z.boolean().optional(),
   trial: lookTrialSchema.optional(),
+  /** Only of a look for alerts or for a sound's: the alerts nobody sees its words in. They have the built-in card from their first moment. */
+  hides: lookHidesSchema.optional(),
 });
 export type LookFrame = z.output<typeof lookFrameSchema>;
 

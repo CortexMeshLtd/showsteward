@@ -83,10 +83,8 @@ export const EXPIRY_MARGIN_MS = 30_000;
 export const POSITION_SAVE_INTERVAL_MS = 15_000;
 export const BACKOFF_MAX_MS = 30_000;
 
-/** Failures in a row before the music stops: at least 3, at most 10, otherwise one per track there is to try (V1). */
-export function failureLimit(tracksToTry: number): number {
-  return Math.max(3, Math.min(10, tracksToTry));
-}
+/** Tracks that would not play, in a row, before the music stops. With fewer to try, each is tried once and then it stops. */
+const MAX_FAILURES = 10;
 
 /** Wait before trying the next track after `failures` in a row: none after the first, then 1 s, 2 s, 4 s ... up to 30 s. */
 export function backoffDelayMs(failures: number): number {
@@ -103,6 +101,7 @@ export const REASONS = {
   playlistFull: `A playlist can hold up to ${MAX_PLAYLIST_TRACKS} tracks.`,
   tooManyPlaylists: `ShowSteward can keep up to ${MAX_PLAYLISTS} playlists.`,
   noName: "Give the playlist a name.",
+  nothingToSave: "The queue is empty, so there is nothing to save.",
   notConnected: "Its music source is not connected.",
   gone: "It is no longer available.",
   notForStream: 'It is labelled "Do not stream".',
@@ -116,6 +115,8 @@ export const REASONS = {
   wouldNotLoad: "It would not load.",
   wouldNotPlay: "It would not play.",
   stoppedAfterFailures: "Several tracks in a row would not play, so the music has stopped. Check your music sources, then press play.",
+  stoppedAfterFailure:
+    "The last track tried would not play and nothing else can play now, so the music has stopped. Check your music sources, then press play.",
   badSource: "That is not a music source ShowSteward knows.",
 } as const;
 
@@ -211,8 +212,11 @@ export interface Music {
    * stop, next and previous go to it. Playing anything from the queue takes the sound back, pausing it first.
    */
   takeOver(source: OutsidePlayer): void;
-  /** The other player has finished. The queue carries on if it was playing before and the streamer has not paused since. */
-  giveBack(): void;
+  /**
+   * The other player has finished. The queue carries on if it was playing before and the streamer has not paused
+   * since, here or (`quiet`) on the other player's own page (decision 104).
+   */
+  giveBack(options?: { quiet?: boolean }): void;
   /** What the other player is doing changed (it started, stopped, or plays something else). */
   outsideChanged(): void;
 
@@ -223,6 +227,8 @@ export interface Music {
   /** `fadeOutAndPause` is why the music is off: nobody has played, paused or stopped anything since. */
   pausedByFade(): boolean;
   toggle(): Promise<void>;
+  /** It plays, or will once its song has loaded: a pause is what turns it round. */
+  isPlaying(): boolean;
   /** Stops and rewinds the current track; clients unload it. Play starts it again from the start. */
   stop(): void;
   next(): Promise<void>;
@@ -237,10 +243,10 @@ export interface Music {
     options?: PlayOptions & { from?: string | null; playlist?: { id: string; name: string } | null },
   ): Promise<string | null>;
 
-  /** Returns how many went in: the queue holds up to 500. */
-  addToQueue(tracks: readonly TrackRef[], options?: { next?: boolean; requestedBy?: string | null; auto?: boolean }): number;
+  /** Returns how many went in: the queue holds up to 500. `key`: the one a single track had before it was taken out, for putting it back. */
+  addToQueue(tracks: readonly TrackRef[], options?: { next?: boolean; requestedBy?: string | null; auto?: boolean; key?: string }): number;
   moveInQueue(key: string, toIndex: number): void;
-  removeFromQueue(key: string): void;
+  removeFromQueue(key: string | readonly string[]): void;
   clearQueue(): void;
 
   createPlaylist(name: string, tracks?: readonly TrackRef[]): { id: string; added: number };
@@ -256,7 +262,7 @@ export interface Music {
   playPlaylist(id: string, options?: PlayOptions): Promise<string | null>;
   /** Adds the playlist's tracks to the end of the queue. */
   queuePlaylist(id: string): void;
-  /** The current queue track, the queue, and (with repeat all) the tracks already played this time round. */
+  /** The track that is playing, the queue, and (with repeat all) the tracks already played this time round, as the state's `saves` says. Refused when there are none. */
   saveQueueAsPlaylist(name: string): { id: string; added: number };
 
   /** `fraction`: from 0 (silent) to 1 (full). Refused outside that: 40 is not 40%, and must not come out as full volume. */
@@ -268,6 +274,8 @@ export interface Music {
   setSendToStream(on: boolean): void;
   /** S-M11 to S-M13. Only what is given changes. */
   setPreferences(change: Partial<Omit<MusicPreferences, "card">> & { card?: Partial<MusicPreferences["card"]> }): void;
+  /** Resolves once the last change of settings is on the disk; rejects when it couldn't be written. */
+  settingsSaved(): Promise<void>;
   /**
    * Lowers what viewers hear to `fraction` over `seconds`, for `by` (a rule's run). Never raises it, and the
    * lowest of several wins. Moving the Stream volume by hand ends them all.
@@ -333,9 +341,8 @@ interface Walk {
 
 /** The music stopped by itself, because what it was playing can't play now. */
 interface Waiting {
-  tracks: TrackRef[];
-  /** They have been seen to be gone, so one that can play again has come back. */
-  gone: boolean;
+  /** `gone`: it has been seen to be gone, so it has come back once it can play again. One that would not play may never have been. */
+  tracks: { track: TrackRef; gone: boolean }[];
   /** Carry on when one is back: nobody has paused or stopped since. */
   resume: boolean;
 }
@@ -382,8 +389,8 @@ export function createMusic(deps: MusicDeps): Music {
   let request = 0;
   let pos = { base: 0, at: 0 };
   let durationSec = 0;
-  /** The tracks that would not play, since one last did. */
-  let failed: TrackRef[] = [];
+  /** The entries that would not play, since one last did: none is picked again before one plays (`hasFailed`). */
+  let failed: Entry[] = [];
   let waiting: Waiting | null = null;
   let problem: string | null = null;
   /** Something is wrong, rather than "nothing here may play while live". */
@@ -432,13 +439,15 @@ export function createMusic(deps: MusicDeps): Music {
   const prefs = (): MusicSettings => ({ ...deps.settings.get(musicArea), ...unsaved });
 
   let savingPrefs = false;
+  let prefsSaved: Promise<void> = Promise.resolve();
   let stopPrefs: (() => void) | null = null;
   function savePrefs(change: (s: MusicSettings) => MusicSettings): void {
     const next = change(prefs());
     forgetVolumes();
     savingPrefs = true;
     try {
-      deps.settings.set(musicArea, next).catch((err: unknown) => log.warn("Could not save music settings", { reason: String(err) }));
+      prefsSaved = deps.settings.set(musicArea, next);
+      prefsSaved.catch((err: unknown) => log.warn("Could not save music settings", { reason: String(err) }));
     } finally {
       savingPrefs = false;
     }
@@ -524,6 +533,8 @@ export function createMusic(deps: MusicDeps): Music {
     if (!e.byHand && heldBack(e.track)) return REASONS.notForStream;
     return isExcluded(e.track) ? REASONS.excluded : whyNot(e.track);
   };
+
+  const hasFailed = (t: TrackRef): boolean => failed.some((e) => sameTrack(e.track, t));
 
   const makeEntry = (track: TrackRef, order = ++lastOrder, more: { requestedBy?: string | null; byHand?: boolean } = {}): Entry => ({
     key: newId(),
@@ -900,22 +911,18 @@ export function createMusic(deps: MusicDeps): Music {
 
   /** `playWhenLoaded` says whether the one tried after it starts playing. */
   async function fail(entry: Entry, origin: TrackOrigin, reason: string): Promise<void> {
-    failed.push(entry.track);
+    failed.push(entry);
     const failures = failed.length;
     log.warn("Skipped a track that would not play", { provider: entry.track.provider, reason, failuresInARow: failures });
     emit({ type: "track-failed", track: entry.track, reason, ...asked(entry) });
     if (prefs().repeat === "all" && origin === "queue" && !played.includes(entry)) played.push(entry);
-    const limit = failureLimit(queue.length + played.length + (walk?.order.length ?? 0));
-    if (failures >= limit) {
-      problem = REASONS.stoppedAfterFailures;
-      problemIsFault = true;
-      ranOut = false;
-      waiting = { tracks: failed, gone: false, resume: playWhenLoaded && faded === null };
-      log.warn("Several tracks in a row would not play; music stopped", { failuresInARow: failures });
+    if (failures >= MAX_FAILURES) {
+      sayWouldNotPlay([], playWhenLoaded && faded === null);
       halt(problem);
       return;
     }
-    const delay = backoffDelayMs(failures);
+    // With nothing left to try, that is said at once.
+    const delay = canCarryOn() ? backoffDelayMs(failures) : 0;
     if (delay === 0) return advance("failed");
     loading = true;
     notify();
@@ -923,6 +930,18 @@ export function createMusic(deps: MusicDeps): Music {
       cancelBackoff = null;
       void advance("failed");
     }, delay);
+  }
+
+  /** The music stops because what it tried would not play. `gone`: what else there is and can't play now, which is waited for too. */
+  function sayWouldNotPlay(gone: readonly TrackRef[], resume: boolean): void {
+    problem = failed.length === 1 ? REASONS.stoppedAfterFailure : REASONS.stoppedAfterFailures;
+    problemIsFault = true;
+    ranOut = false;
+    waiting = {
+      tracks: [...failed.map(({ track }) => ({ track, gone: !isAvailable(track) })), ...gone.map((track) => ({ track, gone: true }))],
+      resume,
+    };
+    log.warn("The tracks tried would not play; music stopped", { failuresInARow: failed.length });
   }
 
   function onPlayError(detail: string | undefined): void {
@@ -1048,7 +1067,7 @@ export function createMusic(deps: MusicDeps): Music {
         look ??= lookAtLibrary();
         if (look.away(t) || look.held(t) || look.excluded(t)) return false;
       }
-      const yes = passReason({ track: t, byHand: false }) === null;
+      const yes = !hasFailed(t) && passReason({ track: t, byHand: false }) === null;
       if (!yes) no += 1;
       return yes;
     };
@@ -1058,6 +1077,9 @@ export function createMusic(deps: MusicDeps): Music {
   function nextFromLibrary(): TrackRef | null {
     const w = libraryWalk();
     const canPlay = libraryTest();
+    // From the queue it may come next here as well: shuffled, it isn't heard twice in a row unless there is nothing else.
+    const heard = w.shuffled ? history.at(-1)?.entry.track : undefined;
+    let again: TrackRef | null = null;
     for (let tried = 0; tried < w.order.length; tried += 1) {
       let index = w.index + 1;
       if (index >= w.order.length) {
@@ -1067,14 +1089,18 @@ export function createMusic(deps: MusicDeps): Music {
       }
       w.index = index;
       const t = w.order[index] as TrackRef;
-      if (canPlay(t)) return t;
+      if (!canPlay(t)) continue;
+      if (!heard || !sameTrack(t, heard)) return t;
+      again = t;
     }
-    return null;
+    if (again) w.index = w.order.indexOf(again);
+    return again;
   }
 
   /** Takes the first entry that can play now. The ones before it stay, and are said to be passed over once each. */
   function takeFromQueue(): Entry | null {
     for (const [i, e] of queue.entries()) {
+      if (hasFailed(e.track)) continue;
       const why = passReason(e);
       if (why === null) {
         queue.splice(i, 1);
@@ -1090,11 +1116,17 @@ export function createMusic(deps: MusicDeps): Music {
 
   /** Whether anything can play after the current track, without moving on to it. */
   function canCarryOn(): boolean {
-    if (queue.some((e) => passReason(e) === null)) return true;
-    const s = prefs();
+    const plays = (e: Entry): boolean => !hasFailed(e.track) && passReason(e) === null;
+    if (queue.some(plays)) return true;
     const round = current?.origin === "queue" ? [current.entry, ...played] : played;
-    if (s.repeat === "all" && round.some((e) => passReason(e) === null)) return true;
-    return s.afterQueue !== "stop" && libraryWalk().order.some(libraryTest());
+    if (prefs().repeat === "all" && round.some(plays)) return true;
+    return goesToLibrary() && libraryWalk().order.some(libraryTest());
+  }
+
+  /** The library carries on after the queue. Not with repeat all, when only what would not play keeps the queue from coming round again. */
+  function goesToLibrary(): boolean {
+    const { repeat, afterQueue } = prefs();
+    return afterQueue !== "stop" && !(repeat === "all" && [...queue, ...played].some((e) => hasFailed(e.track) && passReason(e) === null));
   }
 
   /** Repeat one, on a track that may play again. */
@@ -1121,8 +1153,8 @@ export function createMusic(deps: MusicDeps): Music {
     cancelCrossfade = schedule(
       () => {
         cancelCrossfade = null;
+        failed = []; // this one has played
         if (!canCarryOn()) return;
-        failed = [];
         const left = leftMs();
         void advance("finished", fades || left <= 0 ? {} : { endsAt: nowMs() + left });
       },
@@ -1138,7 +1170,7 @@ export function createMusic(deps: MusicDeps): Music {
       head = takeFromQueue();
     }
     if (head) return { entry: head, origin: "queue" };
-    if (prefs().afterQueue !== "stop") {
+    if (goesToLibrary()) {
       const t = nextFromLibrary();
       if (t) return { entry: makeEntry(t), origin: "library" };
     }
@@ -1183,8 +1215,8 @@ export function createMusic(deps: MusicDeps): Music {
   }
 
   /**
-   * Why nothing can play, when there is music: it has gone for now, and is waited for, viewers must not hear it,
-   * or the streamer excluded it. `resume`: carry on when what has gone is back.
+   * Why nothing can play, when there is music: it was tried and would not, it has gone for now, and is waited for,
+   * viewers must not hear it, or the streamer excluded it. `resume`: carry on when what has gone is back.
    */
   function sayNothingLeft(resume: boolean): void {
     problem = null;
@@ -1197,13 +1229,16 @@ export function createMusic(deps: MusicDeps): Music {
     const excluded = left.length < queued.length + library.length || (current !== null && isExcluded(current.entry.track));
     const inQueue = new Set(queued);
     const gone = left.filter((t) => (inQueue.has(t) ? whyNot(t) !== null : look.away(t)));
+    if (failed.some((e) => isAvailable(e.track))) return sayWouldNotPlay(gone, resume);
+    // What failed has gone too, and may be in neither any more.
+    for (const { track } of failed) if (!isExcluded(track) && !gone.some((t) => sameTrack(t, track))) gone.push(track);
     const first = gone.find((t) => !look.held(t));
     if (first) {
-      problem = `${inQueue.has(first) ? REASONS.noneCanPlay : REASONS.libraryAway} ${whyNot(first) ?? ""}`.trim();
+      problem = `${inQueue.has(first) || library.length === 0 ? REASONS.noneCanPlay : REASONS.libraryAway} ${whyNot(first) ?? ""}`.trim();
       problemIsFault = true;
     } else if (left.length === 0) problem = excluded ? REASONS.onlyExcluded : null;
     else if (live) problem = excluded ? REASONS.onlyHeldOrExcluded : REASONS.onlyNotForStream;
-    if (gone.length > 0) waiting = { tracks: gone, gone: true, resume };
+    if (gone.length > 0) waiting = { tracks: gone.map((track) => ({ track, gone: true })), resume };
     ranOut = problem !== null;
   }
 
@@ -1220,7 +1255,7 @@ export function createMusic(deps: MusicDeps): Music {
   function lookAgain(): void {
     if (waiting) {
       // What was taken out of the library is not waited for, unless the queue still has it.
-      const known = waiting.tracks.filter((t) => deps.label?.(t) !== null || queue.some((e) => e.track === t));
+      const known = waiting.tracks.filter(({ track: t }) => deps.label?.(t) !== null || queue.some((e) => e.track === t));
       if (known.length > 0) waiting.tracks = known;
       else {
         waiting = null;
@@ -1231,18 +1266,25 @@ export function createMusic(deps: MusicDeps): Music {
         }
       }
     }
-    if (waiting && !waiting.gone) {
-      waiting.gone = waiting.tracks.some((t) => !isAvailable(t));
-      return;
+    if (!waiting) return sayAgain();
+    for (const w of waiting.tracks) w.gone ||= !isAvailable(w.track);
+    const tried = failed;
+    failed = []; // one that would not play and has come back since is tried again
+    if (
+      !waiting.tracks
+        .filter((w) => w.gone)
+        .map((w) => w.track)
+        .some(libraryTest())
+    ) {
+      failed = tried;
+      return sayAgain();
     }
-    if (!waiting?.tracks.some(libraryTest())) return sayAgain();
     const { resume } = waiting;
     waiting = null;
     problem = null;
     problemIsFault = false;
     ranOut = false;
     if (!resume || outside) return;
-    failed = [];
     playWhenLoaded = true;
     void advance("skipped");
   }
@@ -1451,6 +1493,15 @@ export function createMusic(deps: MusicDeps): Music {
     return begin(head, "queue");
   }
 
+  /**
+   * What the Queue page shows as playing, however it was started: by hand, from the queue or by the library carrying
+   * on. One from the queue counts while the music is stopped or the web player has the sound, as it is still to come.
+   */
+  function nowInQueue(): Entry | null {
+    if (current && !current.done && (current.origin === "queue" || (loaded && !outside))) return current.entry;
+    return loading && !outside && arriving && !failed.includes(arriving) ? arriving : null;
+  }
+
   /** A playlist goes round until something else is chosen, as in V1. */
   function loopQueue(): void {
     if (prefs().repeat !== "all") savePrefs((s) => ({ ...s, repeat: "all" }));
@@ -1470,6 +1521,7 @@ export function createMusic(deps: MusicDeps): Music {
     const attached = liveClients();
     const c = current;
     const web = outside ? outsideState(outside.source) : null;
+    const saved = nowInQueue();
     const { playlists, ...settings } = s;
     return {
       nowPlaying: web
@@ -1487,6 +1539,7 @@ export function createMusic(deps: MusicDeps): Music {
             track: c?.entry.track ?? null,
             sourceName: c ? (providers.get(c.entry.track.provider)?.displayName ?? null) : null,
             positionSec: c?.done ? 0 : positionNow(),
+            ...(c?.follows && playing && pos.at > nowMs() ? { startsAt: pos.at } : {}),
             durationSec,
             onStream: c ? onStream(c.entry.track) : false,
             requestedBy: c?.entry.requestedBy ?? null,
@@ -1494,6 +1547,7 @@ export function createMusic(deps: MusicDeps): Music {
       playingFrom: web ? "web" : "queue",
       outside: web,
       queueCount: queue.length,
+      saves: { current: saved && { track: saved.track, playing: !outside && status() !== "stopped" }, again: played.length },
       get queue() {
         return queue.map(item);
       },
@@ -1665,7 +1719,7 @@ export function createMusic(deps: MusicDeps): Music {
       const now = (t: TrackRef): TrackRef => moves.get(trackKey(t)) ?? t;
       const entries = new Set([...queue, ...played, ...history.map((h) => h.entry), ...(current ? [current.entry] : []), ...(arriving ? [arriving] : [])]);
       for (const e of entries) e.track = now(e.track);
-      if (waiting) waiting.tracks = waiting.tracks.map(now);
+      for (const w of waiting?.tracks ?? []) w.track = now(w.track);
       walkStale = true;
       if (prefs().playlists.some((p) => p.tracks.some((t) => moves.has(trackKey(t)))))
         savePlaylists((all) =>
@@ -1703,13 +1757,14 @@ export function createMusic(deps: MusicDeps): Music {
       notify();
       noteOutside();
     },
-    giveBack() {
+    giveBack({ quiet = false } = {}) {
       const o = outside;
       if (!o) return;
       outside = null;
       faded = null;
       notify();
-      if (o.resume) api.play({ auto: true }).catch((err: unknown) => log.info("The queue did not carry on after the web player", { reason: String(err) }));
+      if (o.resume && !quiet)
+        api.play({ auto: true }).catch((err: unknown) => log.info("The queue did not carry on after the web player", { reason: String(err) }));
     },
     outsideChanged() {
       if (!outside) return;
@@ -1809,9 +1864,10 @@ export function createMusic(deps: MusicDeps): Music {
         faded = null;
         return tellOutside("toggle");
       }
-      if (loading ? playWhenLoaded : playing) api.pause();
+      if (api.isPlaying()) api.pause();
       else await api.play();
     },
+    isPlaying: () => (outside ? outsideState(outside.source).playing : loading ? playWhenLoaded : playing),
 
     stop() {
       ensureStarted();
@@ -1919,6 +1975,7 @@ export function createMusic(deps: MusicDeps): Music {
       if (options.next) {
         firstOrder -= list.length;
         queue.unshift(...list.map((t, i) => makeEntry(t, firstOrder + i, more)));
+        if (options.key !== undefined && list.length === 1) (queue[0] as Entry).key = options.key;
         if (queue.length > MAX_QUEUE) queue.length = MAX_QUEUE;
       } else {
         queue.push(...list.map((t) => makeEntry(t, undefined, more)));
@@ -1944,7 +2001,8 @@ export function createMusic(deps: MusicDeps): Music {
     removeFromQueue(key) {
       ensureStarted();
       const before = queue.length;
-      queue = queue.filter((e) => e.key !== key);
+      const going = new Set(typeof key === "string" ? [key] : key);
+      queue = queue.filter((e) => !going.has(e.key));
       if (queue.length === before) return;
       queueChanged();
       notify("queue");
@@ -2046,10 +2104,12 @@ export function createMusic(deps: MusicDeps): Music {
 
     saveQueueAsPlaylist(name) {
       ensureStarted();
-      const fromQueue = current && current.origin === "queue" && !current.done ? [current.entry] : [];
+      const now = nowInQueue();
+      const all = [...(now ? [now] : []), ...queue, ...played];
+      if (all.length === 0) throw new MusicError("nothing-to-add", REASONS.nothingToSave);
       return createPlaylist(
         name,
-        [...fromQueue, ...queue, ...played].map((e) => e.track),
+        all.map((e) => e.track),
       );
     },
 
@@ -2102,6 +2162,7 @@ export function createMusic(deps: MusicDeps): Music {
       notify("settings");
     },
 
+    settingsSaved: () => prefsSaved,
     setPreferences(change) {
       ensureStarted();
       const { card, ...rest } = change;

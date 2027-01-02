@@ -174,13 +174,40 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .don-relay {
   gap: 10px;
+}
+
+/* S-08-throne: the four wordings of the Wishlist gift alert, two by two as drawn, each as on a card on stream: dark in either colour of the app. */
+.don-plays {
+  gap: 12px;
+}
+
+.don-plays-four {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(260px, calc((100% - 10px) / 2))), 1fr));
+  gap: 10px;
+}
+
+.don-plays-one {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #15131c;
+  color: #fff;
+}
+
+.don-plays-main {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.7;
 }
 
 /* S-07-streamelements: where the JWT is, as a numbered list inside the connect card. */

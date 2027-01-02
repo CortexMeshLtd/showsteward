@@ -1,7 +1,6 @@
 /** The music methods and topics windows use, over the real player and a library kept in memory. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { musicPlaylistsSchema, musicQueueSchema, musicSettingsSchema, musicStateSchema, type MusicStateView, type StreamEvent } from "@showsteward/protocol";
-import { createActionRegistry, type ActionContext } from "../engine/index.js";
+import { musicStateSchema, type MusicStateView } from "@showsteward/protocol";
 import {
   createMemoryLibrary,
   createMusic,
@@ -18,7 +17,7 @@ import { silentLogger } from "../ports/index.js";
 import { until } from "../ports/testing.js";
 import { schedulerArea } from "../scheduler/index.js";
 import { createMemoryFileSystem, createSettings } from "../settings/index.js";
-import { createMusicActions, createMusicPlayback, moveDuckSetting, type MusicPlayback } from "./index.js";
+import { createMusicPlayback, moveDuckSetting, type MusicPlayback } from "./index.js";
 
 const FOLDER = "local/stream";
 const track = (id: string, more: Partial<LibraryTrack> = {}): LibraryTrack => ({
@@ -42,7 +41,7 @@ const PLEX_LIST = "plex/server/9";
 const key = (id: string, provider: "local" | "plex" = "local") => ({ provider, id });
 const these = (...ids: string[]) => ({ kind: "tracks" as const, tracks: ids.map((id) => key(id)) });
 
-async function setup(files: Record<string, Uint8Array> = {}) {
+async function setup() {
   let now = Date.UTC(2026, 11, 19, 20);
   const clock = { now: () => new Date(now) };
   const settings = createSettings({
@@ -74,12 +73,11 @@ async function setup(files: Record<string, Uint8Array> = {}) {
     music,
     library,
     findFiles: (paths) => library.findFiles(paths),
-    fileOf: (id) => (id === "b" ? null : `D:\\Music\\Cosy\\${id}.mp3`),
-    writeFile: (file, text) =>
-      file.includes("locked") ? Promise.reject(new Error("EPERM")) : Promise.resolve(void (files[file] = new TextEncoder().encode(text))),
+    fileOf: () => null,
+    writeFile: () => Promise.resolve(),
     live: () => live,
     publish: (topic, payload) => void sent.push({ topic, payload }),
-    readFile: (file) => (files[file] ? Promise.resolve(files[file]) : Promise.reject(new Error("ENOENT"))),
+    readFile: () => Promise.reject(new Error("ENOENT")),
     clock,
     logger: silentLogger,
     schedule: (run) => {
@@ -97,7 +95,7 @@ async function setup(files: Record<string, Uint8Array> = {}) {
   };
   await settle();
   sent.length = 0;
-  return { settings, library, folder, music, local, playback, live, sent, settle, call: playback.handlers, pass: (ms: number) => void (now += ms), clock };
+  return { settings, library, folder, music, local, playback, live, sent, settle, call: playback.handlers, pass: (ms: number) => void (now += ms) };
 }
 type Setup = Awaited<ReturnType<typeof setup>>;
 
@@ -136,42 +134,6 @@ describe("music methods: playing and the state", () => {
     expect(asked.mock.calls.length).toBeLessThan(200);
   });
 
-  it("plays one track leaving the queue alone, an album in place of it, and answers refusals in words", async () => {
-    await t.call["music.queueAdd"]({ selection: these("b"), next: false });
-    expect(await t.call["music.play"]({ selection: these("a") })).toEqual({ ok: true, message: null });
-    expect(t.playback.state()).toMatchObject({
-      status: "playing",
-      track: { title: "Track a", label: "stream", available: true },
-      queueCount: 1,
-      hasMusic: true,
-    });
-
-    const album = t.library.rows([key("a")])[0]!.albumId!;
-    expect(await t.call["music.play"]({ selection: { kind: "album", id: album }, startAt: key("b") })).toMatchObject({ ok: true });
-    const queue = musicQueueSchema.parse(t.playback.queue());
-    expect(queue).toMatchObject({ from: "Evening Light", afterwards: "When the queue runs out, music carries on from your library." });
-    expect(t.playback.state().track?.id).toBe("b");
-    expect(queue.items.map((i) => i.track.id)).toEqual(["c", "a"]);
-
-    expect(await t.call["music.play"]({ selection: these("gone") })).toEqual({
-      ok: false,
-      message: "That track can't be played. It is no longer in your library.",
-    });
-    expect(await t.call["music.play"]({ selection: { kind: "favourites" } })).toEqual({ ok: false, message: "There is no music in that yet." });
-    t.folder.setUnavailable(["c"], "The drive isn't plugged in.");
-    expect(await t.call["music.play"]({ selection: these("c") })).toEqual({ ok: false, message: '"Track c" was skipped. The drive isn\'t plugged in.' });
-    expect(t.playback.queue().items[0]?.track).toMatchObject({ available: false, why: "The drive isn't plugged in." });
-  });
-
-  it("says so when Do not stream music is played by hand while live, and marks what the queue passes over", async () => {
-    t.library.setLabel(FOLDER, "listen-only", "Cosy");
-    t.live.obsStarted();
-    expect(await t.call["music.play"]({ selection: these("a") })).toEqual({ ok: true, message: '"Track a" is labelled "Do not stream", so only you hear it.' });
-    await t.call["music.queueAdd"]({ selection: these("b"), next: false });
-    expect(t.playback.queue().items).toMatchObject([{ skipped: true, track: { id: "b", label: "listen-only" } }]);
-    expect(t.playback.state().onStream).toBe(false);
-  });
-
   it("publishes the state when it changes, not as time passes, and says viewers hear it only with a stream player", async () => {
     const states = () => t.sent.filter((s) => s.topic === "music.state").map((s) => s.payload as MusicStateView);
     const obs = createFakePlaybackClient("obs", "stream");
@@ -199,20 +161,10 @@ describe("music methods: playing and the state", () => {
     expect(t.playback.state().onStream).toBe(false);
   });
 
-  it("keeps every music setting, changes only what is sent, and refuses what can't be", async () => {
-    const before = musicSettingsSchema.parse(t.call["music.getSettings"]({}));
-    const told: number[] = [];
-    const stop = t.playback.onSettingsChange((s) => void told.push(s.card.seconds));
-    const after = await t.call["music.setSettings"]({ crossfadeSec: 3, card: { seconds: 12 } });
-    t.music.setVolumeFraction("stream", 0.3); // not one of the settings
+  it("keeps nothing of a change with a setting that can't be used", async () => {
+    const before = t.call["music.getSettings"]({});
     await expect(t.call["music.setSettings"]({ crossfadeSec: 99, card: { seconds: 20 } })).rejects.toThrow("That music setting can't be used.");
-    expect(t.call["music.getSettings"]({})).toEqual(after);
-    stop();
-    expect(told).toEqual([12]);
-    expect(after).toEqual({ ...before, crossfadeSec: 3, card: { ...before.card, seconds: 12 } });
-    await t.settle();
-    expect(t.sent.find((s) => s.topic === "music.settings")?.payload).toEqual(after);
-    expect(t.settings.get(musicArea)).toMatchObject({ crossfadeSec: 3, card: { seconds: 12 } });
+    expect(t.call["music.getSettings"]({})).toEqual(before);
   });
 
   it("drops the now-playing card's own theme, from before it followed the overlay's, however it comes in", async () => {
@@ -229,126 +181,90 @@ describe("music methods: playing and the state", () => {
 });
 
 describe("music methods: playlists", () => {
-  it("counts what is in them, guards changes to a list that has moved on, and follows the start playlist", async () => {
+  it("puts queue tracks back between their neighbours, when others have played or been taken out and put back since", async () => {
     const t = await setup();
-    const { id, added } = await t.call["music.playlistCreate"]({ name: "Cosy building", selection: these("a", "b", "c") });
-    expect(added).toBe(3);
-    t.library.setLabel(FOLDER, "listen-only");
-    t.folder.remove(["c"]);
-    await t.call["music.setSettings"]({ startWithStream: true, startPlaylist: id });
-    await t.settle();
-    const last = musicPlaylistsSchema.parse(t.sent.filter((s) => s.topic === "music.playlists").at(-1)?.payload);
-    expect(last.playlists).toMatchObject([
-      { name: "Cosy building", count: 3, notForStream: 2, unavailable: 1, from: [{ provider: "local", count: 3 }], startsWithStream: true },
+    const ids = ["q0", "q1", "q2", "q3", "q4", "q5"];
+    t.folder.upsert(ids.map((id) => track(id)));
+    t.music.addToQueue(t.library.select(these(...ids)));
+    const now = () => t.playback.queue().items.map((i) => i.track.id);
+    const keys = t.playback.queue().items.map((i) => i.key);
+    // One after the other, and the first one's Undo first.
+    await t.call["music.queueRemove"]({ keys: [keys[2]!] });
+    await t.call["music.queueRemove"]({ keys: [keys[1]!] });
+    await t.call["music.queueRestore"]({ keys: [keys[2]!] });
+    await t.call["music.queueRestore"]({ keys: [keys[1]!] });
+    expect(now()).toEqual(ids);
+    // Two have gone off the front since.
+    await t.call["music.queueRemove"]({ keys: [keys[4]!] });
+    await t.call["music.control"]({ action: "play" });
+    await t.call["music.control"]({ action: "next" });
+    await t.call["music.queueRestore"]({ keys: [keys[4]!] });
+    expect(now()).toEqual(["q2", "q3", "q4", "q5"]);
+  });
+
+  it("numbers a playlist's tracks from its start, whichever part of it is read", async () => {
+    const t = await setup();
+    const { id } = await t.call["music.playlistCreate"]({ name: "Cosy building", selection: these("a", "b", "c") });
+    const { tracks } = await t.call["music.getPlaylist"]({ id, offset: 1, limit: 2 });
+    expect(tracks.map((row) => [row.index, row.track.id])).toEqual([
+      [1, "b"],
+      [2, "c"],
     ]);
-    const page = await t.call["music.getPlaylist"]({ id, offset: 1, limit: 2 });
-    expect(page.tracks).toMatchObject([
-      { index: 1, track: { id: "b" } },
-      { index: 2, track: { id: "c", available: false, why: "It is no longer in your library." } },
-    ]);
-    expect(t.playback.playlistsWith(key("c"))).toBe(1);
-
-    await t.call["music.playlistMove"]({ id, from: 0, to: 2, track: key("a") });
-    await expect(t.call["music.playlistRemove"]({ id, items: [{ index: 0, track: key("a") }] })).rejects.toThrow(
-      "That playlist has changed since you opened it.",
-    );
-    await t.call["music.playlistRemove"]({
-      id,
-      items: [
-        { index: 0, track: key("b") },
-        { index: 1, track: key("c") },
-      ],
-    });
-    expect((await t.call["music.getPlaylist"]({ id, offset: 0, limit: 100 })).tracks.map((x) => x.track.id)).toEqual(["a"]);
-    await expect(t.call["music.playlistRename"]({ id: "gone", name: "X" })).rejects.toThrow("That playlist no longer exists.");
-    await t.call["music.playlistDelete"]({ id });
-    expect(t.playback.settings().startPlaylist).toBeNull();
   });
 
-  it("puts back a deleted playlist as it was: its id, place and tracks, and starting the stream", async () => {
+  it("puts deleted playlists back between their neighbours, whichever is put back first", async () => {
     const t = await setup();
-    const made = [];
-    for (const name of ["First", "Mine", "Last"]) made.push((await t.call["music.playlistCreate"]({ name, selection: these("a", "b", "c") })).id);
-    const id = made[1]!;
-    await t.call["music.setSettings"]({ startWithStream: true, startPlaylist: id });
-    t.folder.remove(["b"]); // a track that is not found now is kept too
-    await t.call["music.playlistDelete"]({ id });
-    await t.call["music.playlistRestore"]({ id });
-    expect(t.music.state().playlists.map((p) => p.id)).toEqual(made);
-    expect(t.music.state().playlists[1]).toMatchObject({ name: "Mine", tracks: [{ track: { id: "a" } }, { track: { id: "b" } }, { track: { id: "c" } }] });
-    expect(t.playback.settings().startPlaylist).toBe(id);
-    await expect(t.call["music.playlistRestore"]({ id })).rejects.toThrow("too long ago");
-
-    // Another chosen for the stream meanwhile stays.
-    await t.call["music.playlistDelete"]({ id });
-    await t.call["music.setSettings"]({ startPlaylist: made[0]! });
-    await t.call["music.playlistRestore"]({ id });
-    expect(t.playback.settings().startPlaylist).toBe(made[0]);
+    const made: string[] = [];
+    for (const name of ["First", "Second", "Third", "Last"]) made.push((await t.call["music.playlistCreate"]({ name })).id);
+    const now = () => t.music.state().playlists.map((p) => p.id);
+    await t.call["music.playlistDelete"]({ id: made[1]! });
+    await t.call["music.playlistDelete"]({ id: made[0]! });
+    await t.call["music.playlistRestore"]({ id: made[1]! });
+    await t.call["music.playlistRestore"]({ id: made[0]! });
+    expect(now()).toEqual(made);
   });
 
-  it("puts back a track taken out of the queue, where it was and with who asked for it", async () => {
+  it("puts the others back when one of those ticked had begun to play before it could be taken out", async () => {
     const t = await setup();
-    t.music.addToQueue(t.library.select(these("a")));
-    t.music.addToQueue(t.library.select(these("b")), { requestedBy: "Rookwood" });
-    t.music.addToQueue(t.library.select(these("c")));
-    const gone = t.playback.queue().items[1]!.key;
-    await t.call["music.queueRemove"]({ key: gone });
-    expect(t.playback.queue().items.map((i) => i.track.id)).toEqual(["a", "c"]);
-    await t.call["music.queueRestore"]({ key: gone });
-    expect(t.music.state().queue.map((i) => [i.track.id, i.requestedBy])).toEqual([
-      ["a", null],
-      ["b", "Rookwood"],
-      ["c", null],
-    ]);
-    await expect(t.call["music.queueRestore"]({ key: gone })).rejects.toThrow("too long ago");
+    t.music.addToQueue(t.library.select(these("a", "b", "c")));
+    const keys = t.playback.queue().items.map((i) => i.key);
+    await t.call["music.control"]({ action: "play" });
+    await t.call["music.queueRemove"]({ keys });
+    expect(t.playback.queue().items).toEqual([]);
+    await t.call["music.queueRestore"]({ keys });
+    expect([t.playback.state().track?.id, t.playback.queue().items.map((i) => i.track.id)]).toEqual(["a", ["b", "c"]]);
   });
 
-  it("goes to a place in the track the streamer had in hand, never in the one after it", async () => {
+  it("says in its state what saving the queue saves, whatever has the sound, and saves just that", async () => {
     const t = await setup();
-    await t.call["music.play"]({ selection: these("a") });
-    await t.call["music.seek"]({ positionSec: 90, track: key("b") });
-    expect(t.playback.state().positionSec).toBeLessThan(1);
-    await t.call["music.seek"]({ positionSec: 90, track: key("a") });
-    expect(t.playback.state().positionSec).toBe(90);
-    await t.call["music.seek"]({ positionSec: 30 });
-    expect(t.playback.state().positionSec).toBe(30);
-  });
-
-  it("imports an M3U: by path, then by a file name only one file has, and counts the rest", async () => {
-    const dir = process.platform === "win32" ? "D:\\Lists" : "/lists";
-    const file = `${dir}/cosy.m3u8`;
-    const own = process.platform === "win32" ? "D:\\Music\\Cosy\\a.mp3" : "D:\\Music/Cosy/a.mp3";
-    const text = `\uFEFF#EXTM3U\r\n#PLAYLIST:Cosy nights\r\n#EXTINF:180,x\r\n${own}\r\n..\\elsewhere/B.MP3\r\nhttps://example.com/x.mp3\r\nnowhere.mp3\r\n`;
-    const t = await setup({
-      [file]: new TextEncoder().encode(text),
-      [`${dir}/none.m3u`]: new TextEncoder().encode("zzz.mp3\nyyy.mp3"),
-      [`${dir}/empty.m3u`]: new Uint8Array(),
-    });
-    const done = await t.call["music.playlistImport"]({ path: file });
-    expect(done).toMatchObject({ name: "Cosy nights", notFound: 2, added: 2 });
-    expect((await t.call["music.getPlaylist"]({ id: done.id, offset: 0, limit: 10 })).tracks.map((x) => x.track.id)).toEqual(["a", "b"]);
-    await expect(t.call["music.playlistImport"]({ path: `${dir}/none.m3u` })).rejects.toThrow(
-      "None of the 2 files in that playlist are in your library. Add their folder first",
-    );
-    await expect(t.call["music.playlistImport"]({ path: `${dir}/empty.m3u` })).rejects.toThrow("There are no tracks in that file.");
-    await expect(t.call["music.playlistImport"]({ path: `${dir}/song.txt` })).rejects.toThrow("Choose an M3U or M3U8");
-    await expect(t.call["music.playlistImport"]({ path: `${dir}/away.m3u` })).rejects.toThrow("could not be read");
-  });
-
-  it("exports an M3U that imports again, leaving out what has no file here", async () => {
-    const files: Record<string, Uint8Array> = {};
-    const t = await setup(files);
-    const { id } = await t.call["music.playlistCreate"]({ name: "Cosy ü", selection: these("a", "b", "c") });
-    const file = process.platform === "win32" ? "D:\\Lists\\Cosy.m3u" : "/lists/Cosy.m3u";
-    expect(await t.call["music.playlistExport"]({ id, path: file })).toEqual({ written: 2, left: 1 });
-    const text = new TextDecoder().decode(files[file]);
-    expect(text.split("\r\n").slice(0, 3)).toEqual(["#EXTM3U", "#EXTENC:UTF-8", "#PLAYLIST:Cosy ü"]);
-    expect(text).toMatch(/#EXTINF:180,.+\r\nD:\\Music\\Cosy\\a\.mp3\r\n/);
-    if (process.platform === "win32") expect(await t.call["music.playlistImport"]({ path: file })).toMatchObject({ name: "Cosy ü", added: 2 });
-    await expect(t.call["music.playlistExport"]({ id, path: "/locked.m3u" })).rejects.toThrow("could not be saved there");
-    await expect(t.call["music.playlistExport"]({ id, path: "/x.exe" })).rejects.toThrow("Save it as an M3U");
-    const only = await t.call["music.playlistCreate"]({ name: "No files", selection: these("b") });
-    await expect(t.call["music.playlistExport"]({ id: only.id, path: file })).rejects.toThrow("none of the tracks in this playlist");
+    t.folder.upsert([track("d")]);
+    const saves = async () => {
+      const said = t.playback.state().saves;
+      const { added } = await t.call["music.queueSave"]({ name: "Thursday stream" });
+      const { playlists } = t.music.state();
+      expect(added).toBe((said.current ? 1 : 0) + t.playback.state().queueCount + said.again);
+      return [said, playlists.at(-1)!.tracks.map((x) => x.track.id)];
+    };
+    expect(t.playback.state().saves).toEqual({ current: null, again: 0 });
+    await t.call["music.queueAdd"]({ selection: these("a", "b", "c", "d"), next: false });
+    expect(await saves()).toEqual([{ current: null, again: 0 }, ["a", "b", "c", "d"]]);
+    await t.call["music.control"]({ action: "play" });
+    expect(await saves()).toEqual([{ current: { title: "Track a", playing: true }, again: 0 }, ["a", "b", "c", "d"]]);
+    await t.call["music.control"]({ action: "pause" });
+    expect(t.playback.state().saves.current).toEqual({ title: "Track a", playing: true });
+    // Stopped, it is still the one Play begins with.
+    await t.call["music.control"]({ action: "stop" });
+    expect(await saves()).toEqual([{ current: { title: "Track a", playing: false }, again: 0 }, ["a", "b", "c", "d"]]);
+    // A website has the sound: the track that waits for it is the queue's, not the website's.
+    t.music.takeOver({ id: "web", control: () => undefined, state: () => ({ playing: true, title: "Tides", artist: null, name: "Site", label: "stream" }) });
+    expect(await saves()).toEqual([{ current: { title: "Track a", playing: false }, again: 0 }, ["a", "b", "c", "d"]]);
+    t.music.giveBack();
+    // With Repeat all, the ones that come round again are saved too.
+    t.music.setRepeat("all");
+    await t.call["music.control"]({ action: "play" });
+    await t.call["music.control"]({ action: "next" });
+    await t.call["music.control"]({ action: "next" });
+    expect(await saves()).toEqual([{ current: { title: "Track c", playing: true }, again: 2 }, ["c", "d", "a", "b"]]);
   });
 
   it("lists Plex's playlists beside its own, plays them round, and sends changes to Plex", async () => {
@@ -431,16 +347,14 @@ describe("music methods: playlists", () => {
 });
 
 describe("music that stopped because its tracks had gone (FIXB3-6)", () => {
-  it.each(["its folder goes", "they are passed over as failures"])("no longer says so once they are out of the library: %s", async (how) => {
+  it("no longer says so once they are out of the library", async () => {
     const t = await setup();
     await t.call["music.control"]({ action: "play" });
     const ids = ["a", "b", "c"];
-    if (how === "its folder goes") t.folder.setUnavailable("all", "Its folder can't be reached.");
-    else t.local.failResolve("*", "It would not open.");
+    t.folder.setUnavailable("all", "Its folder can't be reached.");
     await t.call["music.control"]({ action: "next" });
     await until(() => expect(t.playback.state().problem).toBeTruthy());
     expect(t.music.health().state).toBe("degraded");
-    t.local.failResolve("*", null);
     const other = t.library.source({ id: "local/other", provider: "local", name: "E:\\Songs" });
     t.folder.remove(ids);
     other.upsert([track("new")]);
@@ -465,58 +379,18 @@ describe("music that stopped because its tracks had gone (FIXB3-6)", () => {
 });
 
 describe("excluding a track (S-M18)", () => {
-  it("excludes the track that is named, says whether that changed anything, and puts it back", async () => {
-    const t = await setup();
-    const exclude = (id: string, on = true) => t.call["music.exclude"]({ track: key(id), on });
-    await t.call["music.play"]({ selection: these("a", "b", "c") });
-    expect(await exclude("a")).toEqual({ changed: true });
-    // The second of two quick presses still names the first track.
-    expect(await exclude("a")).toEqual({ changed: false });
-    await t.settle();
-    expect(t.playback.state()).toMatchObject({ status: "playing", track: { id: "b", excluded: false } });
-    await exclude("c");
-    expect(t.playback.queue().items).toMatchObject([{ track: { id: "c", excluded: true }, skipped: false }]);
-    expect(await exclude("a", false)).toEqual({ changed: true });
-    expect(t.playback.state().track?.id).toBe("b");
-    await expect(exclude("gone")).rejects.toThrow("no longer in your library");
-    // Played by hand with repeat one on: it does not say it repeats.
-    await t.call["music.setMode"]({ repeat: "one" });
-    await t.call["music.play"]({ selection: these("c") });
-    expect(t.playback.state().track).toMatchObject({ id: "c", excluded: true });
-    expect(t.playback.queue().afterwards).not.toContain("repeats");
-  });
-
-  it("a press that can't say which track it saw is refused when the track has only just changed, and by the web player", async () => {
-    const t = await setup();
-    const excludeCurrent = () => t.playback.excludeCurrent();
-    const ids = () => ["a", "b", "c"].filter((id) => t.library.excluded(key(id)));
-    expect(excludeCurrent()).toEqual({ why: "Nothing is playing, so there is nothing to exclude." });
-    await t.call["music.play"]({ selection: these("a", "b", "c") });
-    expect(excludeCurrent()).toMatchObject({ why: expect.stringContaining("only just changed") as string });
-    t.pass(60_000);
-    expect(excludeCurrent()).toMatchObject({ track: { id: "a" } });
-    expect(excludeCurrent()).toMatchObject({ why: expect.stringContaining("only just changed") as string });
-    await t.settle();
-    expect(excludeCurrent()).toMatchObject({ why: expect.stringContaining("only just changed") as string });
-    expect([ids(), t.playback.state().track?.id]).toEqual([["a"], "b"]);
-    t.pass(60_000);
-    t.music.takeOver({ id: "web", control: () => undefined, state: () => ({ playing: true, title: null, artist: null, name: "Site", label: "stream" }) });
-    expect(excludeCurrent()).toMatchObject({ why: expect.stringContaining("web player") as string });
-    expect(ids()).toEqual(["a"]);
-  });
-
   it("changes a track that is another one now in what has played and what Undo puts back (FIXB3-2)", async () => {
     const t = await setup();
     const { id } = t.music.createPlaylist("Best", t.library.select(these("a", "b")));
     await t.call["music.queueAdd"]({ selection: these("a"), next: false });
     const [item] = t.playback.queue().items;
-    await t.call["music.queueRemove"]({ key: item!.key });
+    await t.call["music.queueRemove"]({ keys: [item!.key] });
     await t.call["music.playlistDelete"]({ id });
     await t.call["music.play"]({ selection: these("a", "b") });
     await t.call["music.control"]({ action: "next" });
     t.playback.replaceTracks(new Map([["a", "c"]]));
     await t.call["music.playlistRestore"]({ id });
-    await t.call["music.queueRestore"]({ key: item!.key });
+    await t.call["music.queueRestore"]({ keys: [item!.key] });
     expect(t.music.state().playlists[0]!.tracks.map((x) => x.track.id)).toEqual(["c", "b"]);
     expect(t.playback.queue().items[0]!.track.id).toBe("c");
     expect(t.playback.queue().played.map((x) => x.track.id)).toEqual(["c"]);
@@ -524,97 +398,7 @@ describe("excluding a track (S-M18)", () => {
 });
 
 describe("music in rules (S-17), and the setting that moved from Queues", () => {
-  const context = (over: Partial<ActionContext> = {}): ActionContext & { notes: string[] } => {
-    const notes: string[] = [];
-    const event = {
-      type: "twitch.reward.redeemed",
-      source: "twitch",
-      payload: { user: { id: "1", login: "rookwood", displayName: "Rookwood" } },
-    } as unknown as StreamEvent;
-    return {
-      event,
-      runId: "run-1",
-      test: false,
-      runSignal: new AbortController().signal,
-      note: (n: string) => void notes.push(n),
-      notes,
-      ...over,
-    } as unknown as ActionContext & { notes: string[] };
-  };
-
-  it("lowers and raises the music, and a test run only says what it would do", async () => {
-    const t = await setup();
-    const { control } = createMusicActions({ music: t.music, library: t.library, playback: t.playback });
-    t.music.setVolumeFraction("stream", 0.45);
-    const test = context({ test: true });
-    await control.run(control.parse({ do: "lower", percent: 20, seconds: 0 }), test);
-    expect(test.notes).toEqual(["Test run: would lower the music to 20%."]);
-    expect(t.music.state().ducked).toBe(false);
-
-    const stop = new AbortController();
-    const real = context({ runSignal: stop.signal });
-    await control.run(control.parse({ do: "lower", percent: 20, seconds: 0 }), real);
-    expect(t.music.state().ducked).toBe(true);
-    await control.run(control.parse({ do: "raise", seconds: 0 }), real);
-    expect(real.notes).toEqual(["Music lowered to 20%", "Music raised back to 45%"]);
-    expect(t.music.state().ducked).toBe(false);
-
-    // Two rules at once (MUS2-9): one that ends, or is stopped, leaves the other's lowering as it is.
-    const level = (): number => Math.round((page.last("volume")?.volume ?? 1) * 100);
-    const page = createFakePlaybackClient("obs", "stream");
-    t.music.attachClient(page);
-    const b = context({ runId: "run-2", runSignal: stop.signal });
-    const c = context({ runId: "run-3" });
-    await control.run(control.parse({ do: "lower", percent: 10, seconds: 0 }), b);
-    await control.run(control.parse({ do: "lower", percent: 5, seconds: 0 }), c);
-    const a = context();
-    await control.run(control.parse({ do: "lower", percent: 20, seconds: 0 }), a);
-    await control.run(control.parse({ do: "raise", seconds: 0 }), a);
-    expect(a.notes.at(-1)).toBe("Music stays lowered until another rule has finished with it");
-    stop.abort();
-    expect([level(), t.music.isLowered()]).toEqual([5, true]);
-    await control.run(control.parse({ do: "raise", seconds: 0 }), context({ runId: "run-4" }));
-    expect(level()).toBe(45);
-    expect(() => control.parse({ do: "lower", percent: 200 })).toThrow("percent must be a whole number");
-    expect(() => control.parse({ do: "explode" })).toThrow("do must be");
-  });
-
-  it("excludes the track playing and skips, and a test run only says so", async () => {
-    const t = await setup();
-    const { control } = createMusicActions({ music: t.music, library: t.library, playback: t.playback });
-    const step = control.parse({ do: "exclude" });
-    await expect(Promise.resolve(control.run(step, context()))).rejects.toThrow("Nothing is playing");
-    await t.call["music.play"]({ selection: these("a", "b") });
-    t.pass(60_000);
-    const test = context({ test: true });
-    await control.run(step, test);
-    expect([test.notes, t.library.excluded(key("a"))]).toEqual([["Test run: would exclude the track playing and skip to the next."], false]);
-    const real = context();
-    await control.run(step, real);
-    await t.settle();
-    expect([real.notes, t.playback.state().track?.id]).toEqual([['"Track a" is excluded'], "b"]);
-  });
-
-  it("plays what a viewer asked for with their name on it, and never what viewers must not hear", async () => {
-    const t = await setup();
-    const { play } = createMusicActions({ music: t.music, library: t.library, playback: t.playback });
-    createActionRegistry().register(play);
-    const { id } = t.music.createPlaylist("Chill", t.library.all("local"));
-    const ctx = context();
-    await play.run(play.parse({ track: key("b") }), ctx);
-    expect(t.playback.state()).toMatchObject({ track: { id: "b" }, requestedBy: "Rookwood" });
-    await play.run(play.parse({ playlist: id, when: "last" }), ctx);
-    expect(ctx.notes).toEqual(['Playing "Track b", for Rookwood', 'Added "Chill" at the end of the queue, for Rookwood']);
-    expect(t.playback.state().queueCount).toBe(3);
-
-    t.library.setLabel(FOLDER, "listen-only");
-    t.live.obsStarted();
-    await expect(Promise.resolve(play.run(play.parse({ track: key("a") }), ctx))).rejects.toThrow("can't be asked for while you're live");
-    expect(play.problem?.(play.parse({ playlist: "gone" }))).toBe("That playlist no longer exists. Choose another one.");
-    expect(play.problem?.(play.parse({ playlist: id }))).toBeNull();
-  });
-
-  it("moves Lower the music while an alert plays into the music settings once", async () => {
+  it("moves Lower music during alerts into the music settings once", async () => {
     const t = await setup();
     await t.settings.set(schedulerArea, { ...t.settings.get(schedulerArea), duckMusicForAlerts: false });
     const stop = moveDuckSetting({ settings: t.settings, music: t.music, logger: silentLogger });

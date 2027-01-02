@@ -6,6 +6,7 @@ import { createThemeHtml, type HtmlEvents } from "./theme-html.js";
 const content = (html: string): LookContent => ({ html, css: "", files: [] });
 const GOAL: LookPlace = { kind: "type", type: "goal" };
 const NETHER: LookPlace = { kind: "widget", type: "goal", widget: "nether" };
+const BIG_CHEER: LookPlace = { kind: "alert", alert: "cheer", variation: 2 };
 
 /** The Core's looks of one theme, by their place. */
 function core(first: Record<string, { html: string; draft?: string; named?: boolean }>) {
@@ -86,6 +87,22 @@ describe("the HTML of the theme that is open", () => {
     expect([c.looks.get("goal")!.draft, html.leftOver()]).toEqual([null, true]);
     // Started, not saved: what counts as saved is still none.
     expect(told.filter((t) => t.startsWith("saved"))).toEqual([]);
+  });
+
+  it("never puts what is typed before a size's HTML has opened into every alert's", async () => {
+    const c = core({ alert: { html: "card" }, "alert/cheer": { html: "cheer" } });
+    const { html } = editor(c);
+    await html.open({ kind: "type", type: "alert" });
+    const size = lookPlaceKey(BIG_CHEER);
+    const opening = html.open(BIG_CHEER);
+    html.follow({ alert: content("card"), [size]: content("typed too soon") });
+    await opening;
+    expect(await html.flush(["alert", "alert/cheer", size])).toBeNull();
+    expect([...c.looks].map(([key, { current, draft }]) => [key, current.html, draft])).toEqual([
+      ["alert", "card", null],
+      ["alert/cheer", "cheer", null],
+    ]);
+    expect(c.asked.filter((a) => !a.startsWith("open"))).toEqual([]);
   });
 
   it("says which place the Core hasn't got, so nothing is saved without it", async () => {

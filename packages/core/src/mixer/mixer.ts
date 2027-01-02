@@ -110,7 +110,7 @@ export interface MixerMusic {
   /** Any of the above may have changed. */
   subscribe(listener: () => void): () => void;
   /** Null: there is no OBS. */
-  source: Pick<MusicObsSource, "state" | "check" | "everywhere" | "asBefore"> | null;
+  source: Pick<MusicObsSource, "state" | "check" | "everywhere" | "asBefore" | "quietScenes" | "repair"> | null;
   /** The source's state may have changed. */
   onSource(listener: () => void): () => void;
   vodExcluded(): boolean;
@@ -185,6 +185,10 @@ export interface MixerCore extends Mixer {
   sessionEnding(): Promise<void>;
   /** "Exclude music from VODs" was switched on: it needs the music split. */
   needsSplit(): Promise<void>;
+  /** The scenes the music is left out of while the mixer is on, by name: the OBS page shows them as such (decision 108). */
+  musicLeftOut(): string[];
+  /** The OBS page put the music in these scenes, or left it out of them, by name: the same here, whichever game is in use. */
+  musicScenes(scenes: "all" | readonly string[], heard: boolean): Promise<void>;
   health(): HealthStatus;
 }
 
@@ -329,6 +333,22 @@ export function createMixer(deps: MixerDeps): MixerCore {
     channels: s.channels.map((c) => (c.id === id ? change(c) : c)),
   });
 
+  /** Whether viewers hear the music in these scenes, in the mix of every game: it is the streamer's word on the scene, not on a game. */
+  const withMusicIn = (s: MixerSettings, scenes: readonly string[], heard: boolean): MixerSettings => {
+    const ids = new Set(s.channels.filter((c) => c.kind === "music").map((c) => c.id));
+    const change = <T extends { silentIn: string[] }>(one: T): T => {
+      const rest = one.silentIn.filter((uuid) => !scenes.includes(uuid));
+      return { ...one, silentIn: heard ? rest : [...rest, ...scenes].slice(-MIXER_LIMITS.scenes) };
+    };
+    return {
+      ...s,
+      channels: s.channels.map((c) => (ids.has(c.id) ? change(c) : c)),
+      mixes: Object.fromEntries(
+        Object.entries(s.mixes).map(([game, mix]) => [game, Object.fromEntries(Object.entries(mix).map(([id, one]) => [id, ids.has(id) ? change(one) : one]))]),
+      ),
+    };
+  };
+
   /** A channel with the volumes that belong to somebody else in their place. */
   function actual(channel: MixerChannel): MixerChannel {
     if (channel.kind === "alerts") {
@@ -340,7 +360,10 @@ export function createMixer(deps: MixerDeps): MixerCore {
         const percent = music.percent(output);
         return percent > 0 ? { volume: percent, muted: false } : { volume: before[output], muted: true };
       };
-      return { ...channel, ...at("stream"), ears: at("listen") };
+      // With the mixer off, OBS has the say of where it is heard.
+      const quiet = mixing() ? [] : (music.source?.quietScenes() ?? []);
+      const silentIn = quiet.length > 0 ? [...new Set([...channel.silentIn, ...quiet])].slice(0, MIXER_LIMITS.scenes) : channel.silentIn;
+      return { ...channel, ...at("stream"), ears: at("listen"), silentIn };
     }
     return channel;
   }
@@ -417,7 +440,7 @@ export function createMixer(deps: MixerDeps): MixerCore {
     }
     const set = engineSet({ ...rest, mixing: true, channels: all, onAir: lastScene, ears01: (channel) => ears.sent(channel, own01(channel)) });
     // Until the streamer's own sources are muted it would be heard twice: the page is loaded, and waits.
-    return going === "on" && !kept().on ? { ...set, channels: set.channels.map((c) => ({ ...c, heard: false })) } : set;
+    return going === "on" && !has ? { ...set, channels: set.channels.map((c) => ({ ...c, heard: false })) } : set;
   }
   function send(): void {
     disarm("send");
@@ -656,19 +679,19 @@ export function createMixer(deps: MixerDeps): MixerCore {
     if (!music.source) return null;
     const { ok: done, message } = await music.source.everywhere(async (change) => {
       const was = here().music;
-      const join = (key: "added" | "leftOut" | "hidden"): string[] => [...new Set([...change[key], ...(was?.[key] ?? [])])].slice(0, MIXER_LIMITS.scenes);
+      const join = (key: "added" | "leftOut" | "hidden" | "quiet"): string[] =>
+        [...new Set([...change[key], ...(was?.[key] ?? [])])].slice(0, MIXER_LIMITS.scenes);
       const all: MusicEverywhere = {
         added: join("added"),
         leftOut: join("leftOut"),
         hidden: join("hidden"),
+        quiet: join("quiet"),
         removed: was?.removed ?? change.removed,
         absent: was?.absent ?? change.absent,
       };
       await settings.update(mixerHereArea, (value) => ({ ...value, music: all }));
-      // A scene the streamer had kept it out of goes on without it: the mixer keeps it silent there.
-      const silent = [...change.leftOut, ...change.hidden];
-      if (silent.length > 0)
-        await save((s) => withChannel(s, "music", (c) => ({ ...c, silentIn: [...new Set([...c.silentIn, ...silent])].slice(0, MIXER_LIMITS.scenes) })));
+      // A scene the streamer had kept it out of goes on without it: the mixer keeps it silent there (decision 108).
+      if (change.quiet.length > 0) await save((s) => withMusicIn(s, change.quiet, false));
     });
     return done ? null : (message ?? "The music's own source could not be added to OBS.");
   }
@@ -676,7 +699,11 @@ export function createMixer(deps: MixerDeps): MixerCore {
     const change = here().music;
     if (!change || !music.source) return;
     // It wasn't in OBS before, and is needed now: they have music of their own.
-    if (!(change.absent && music.has())) await music.source.asBefore(change);
+    if (!(change.absent && music.has())) {
+      await music.source.asBefore(change);
+      // OBS has the say of these again: what is changed there meanwhile holds when the mixer goes on.
+      if (change.quiet.length > 0) await save((s) => withMusicIn(s, change.quiet, true));
+    }
     saveHere({ music: null });
   }
 
@@ -760,9 +787,9 @@ export function createMixer(deps: MixerDeps): MixerCore {
       theirs?.forgetByHand();
       await followGame();
       await save((s) => ({ ...(quiet ? withChannel(s, "mic", (c) => ({ ...c, muted: true })) : s), on: true, setUp: true }));
+      await settle();
       going = null;
       send();
-      await settle();
       deps.note({ text: "The mixer is on", stopped: false });
       const notes = [
         ...(quiet ? [MIC_STAYS_MUTED] : []),
@@ -977,6 +1004,21 @@ export function createMixer(deps: MixerDeps): MixerCore {
     const channel = kept().channels.find((c) => c.id === id);
     if (!channel) throw bad("That sound isn't in the mixer any more.");
     return channel;
+  }
+  /** The streamer wants the music in these scenes: it is there in OBS too, also when the mixer goes off. */
+  async function musicStaysIn(scenes: readonly string[]): Promise<void> {
+    // How OBS is now, which may not have been read since it opened.
+    if (!mixing() && connected()) await music.source?.check();
+    const quiet = mixing() ? [] : (music.source?.quietScenes() ?? []);
+    const missing = (obs?.state().scenes ?? []).filter((s) => scenes.includes(s.uuid) && quiet.includes(s.uuid)).map((s) => s.name);
+    if (missing.length > 0) {
+      const { ok: done, message } = await music.source!.repair(missing);
+      if (!done) throw bad(message ?? "ShowSteward could not put the music in that scene in OBS.");
+    }
+    const was = here().music;
+    if (!was) return;
+    const others = (uuids: string[]): string[] => uuids.filter((uuid) => !scenes.includes(uuid));
+    saveHere({ music: { ...was, added: others(was.added), leftOut: others(was.leftOut), hidden: others(was.hidden), quiet: others(was.quiet) } });
   }
   const isFixed = (kind: string): boolean => (MIXER_FIXED as readonly string[]).includes(kind);
 
@@ -1200,6 +1242,7 @@ export function createMixer(deps: MixerDeps): MixerCore {
       const silentIn = channel.silentIn.filter((uuid) => uuid !== scene);
       if (!heard) silentIn.push(scene);
       if (silentIn.length > MIXER_LIMITS.scenes) throw bad(`A sound can be left out of ${MIXER_LIMITS.scenes} scenes at most.`);
+      if (heard && channel.kind === "music") await musicStaysIn([scene]);
       endHold();
       const saving = save((s) => withChannel(s, id, (c) => ({ ...c, silentIn })));
       changed();
@@ -1273,6 +1316,20 @@ export function createMixer(deps: MixerDeps): MixerCore {
           sendSoon();
         }
       });
+    },
+    musicLeftOut() {
+      if (!mixing() || !connected()) return [];
+      const silentIn = new Set(kept().channels.find((c) => c.kind === "music")?.silentIn);
+      return (obs?.state().scenes ?? []).filter((s) => silentIn.has(s.uuid)).map((s) => s.name);
+    },
+    async musicScenes(scenes, heard) {
+      const these = (obs?.state().scenes ?? []).filter((s) => scenes === "all" || scenes.includes(s.name)).map((s) => s.uuid);
+      if (these.length === 0) return;
+      if (heard) await musicStaysIn(these);
+      endHold();
+      const saving = save((s) => withMusicIn(s, these, heard));
+      changed();
+      await saving;
     },
     pageLink,
     onPageLink(listener) {

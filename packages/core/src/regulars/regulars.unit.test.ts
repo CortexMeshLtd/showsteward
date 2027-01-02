@@ -1,6 +1,6 @@
 /**
- * Regulars (D-48, S-46): chat on the bus -> the store -> Activity's quiet line, the card and the list, with the
- * real settings store, the real list of who has chatted and the real Activity list, across a restart.
+ * Regulars (D-48, S-46): what is kept of who chats and for how long, full books, records from older versions, each channel's
+ * own, deleting for good, and watch time. The settings store and Activity are real. The pages are in tests/features/viewers.
  */
 import { REGULARS_FORGET_ONCE_MS, REGULARS_LIMITS, type ActivityEntry } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
@@ -10,7 +10,7 @@ import { createFakeTime } from "../twitch-fake/index.js";
 import { silentLogger } from "../ports/index.js";
 import { createMemoryFileSystem, createSettings, type MemoryFileSystem } from "../settings/index.js";
 import { ownRolesArea, regularsArea, viewerRecordsArea } from "./area.js";
-import { awayWords, createRegulars, WATCH_TICK_MS, type RegularsDeps } from "./regulars.js";
+import { createRegulars, WATCH_TICK_MS, type RegularsDeps } from "./regulars.js";
 
 const CHANNEL = "1001";
 const OTHER = "2002";
@@ -206,160 +206,43 @@ describe("who chats (D-48, S-46)", () => {
   });
 });
 
-describe("a regular is back (D-48)", () => {
-  async function regular(name: string, streams: number, note = "") {
-    const fs = createMemoryFileSystem();
+describe("who is a regular, and back after a while", () => {
+  it("is who chatted in as many streams as the streamer set, never who only watched; a ban is over once they chat", async () => {
     const world: World = { channel: CHANNEL, stream: null, rehearsing: false };
-    const app = await start(fs, world);
-    for (let i = 0; i < streams; i++) {
-      await aStream(app, world, () => app.say(name));
-      await app.time.advance(DAY);
-    }
-    if (note) await app.regulars.setNote({ id: `id-${name}`, login: name, name }, note);
-    return { app, world };
-  }
-
-  it("adds a quiet line with the note when a regular chats after the time away, once a visit", async () => {
-    const { app, world } = await regular("mossy_owl", 5, "Building a castle. Asked about the dog.");
-    await app.time.advance(5 * WEEK);
-    await aStream(app, world, () => {
-      app.say("mossy_owl");
-      app.say("mossy_owl");
-      // Not a regular yet.
-      app.say("tin_can_tom");
-    });
-    expect(app.backs().map(app.said)).toEqual(["*mossy_owl* is back after 5 weeks"]);
-    expect(app.backs()[0]).toMatchObject({
-      group: "other",
-      icon: "user",
-      offer: "open-card",
-      detail: '"Building a castle. Asked about the dog."',
-      person: { id: "id-mossy_owl", login: "mossy_owl", name: "mossy_owl" },
-    });
-    // D-48's card: "Last time" is the visit before this one. The next day's stream is another visit.
-    await app.time.advance(DAY);
-    world.stream = now(app);
-    const lastTime = app.regulars.person("id-mossy_owl").person?.lastHere;
-    app.say("mossy_owl");
-    expect(app.regulars.person("id-mossy_owl").person?.lastTime).toBe(lastTime);
-    await app.stop();
-  });
-
-  it("stays quiet before the time away, for a few streams, when switched off, and for somebody banned since", async () => {
-    const { app, world } = await regular("alexplays", 5);
-    await app.time.advance(3 * WEEK);
-    await aStream(app, world, () => app.say("alexplays"));
-    expect(app.backs()).toEqual([]);
-
-    // S-46's own numbers.
-    await app.regulars.saveSettings({ tellMe: true, awayWeeks: 2, regularAfter: 10 });
-    await app.time.advance(3 * WEEK);
-    await aStream(app, world, () => app.say("alexplays"));
-    expect(app.backs()).toEqual([]);
-    await app.regulars.saveSettings({ tellMe: false, awayWeeks: 2, regularAfter: 5 });
-    await app.time.advance(3 * WEEK);
-    await aStream(app, world, () => app.say("alexplays"));
-    expect(app.backs()).toEqual([]);
-
-    await app.regulars.saveSettings({ tellMe: true, awayWeeks: 2, regularAfter: 5 });
-    app.ban("alexplays", false); // a timeout is not a ban
+    const lurker = { id: "id-lurker", login: "lurker", displayName: "lurker" };
+    const app = await start(createMemoryFileSystem(), world, createFakeTime(), { chatters: () => Promise.resolve({ ok: true, chatters: [lurker] }) });
+    await app.regulars.saveSettings({ tellMe: true, awayWeeks: 2, regularAfter: 2 });
+    const stopWatching = app.regulars.start();
+    const visit = async (after: number) => (await app.time.advance(after), aStream(app, world, () => app.say("alexplays")));
+    await visit(0);
+    await visit(DAY);
+    stopWatching();
+    expect(app.regulars.state()).toMatchObject({ all: 2, regulars: 1 });
+    expect(app.regulars.person(lurker.id).person).toMatchObject({ streams: 2, regular: false });
+    await visit(3 * WEEK);
+    expect(app.backs().map(app.said)).toEqual([expect.stringContaining("*alexplays* is back after 3 weeks")]);
     app.ban("alexplays");
-    await app.time.advance(3 * WEEK);
-    await aStream(app, world, () => app.say("alexplays"));
-    expect(app.backs()).toEqual([]);
-    // Unbanned, they chatted: next time they are back, they are announced.
-    await app.time.advance(3 * WEEK);
-    await aStream(app, world, () => app.say("alexplays"));
-    expect(app.backs().map(app.said)).toEqual(["*alexplays* is back after 3 weeks"]);
+    await visit(3 * WEEK);
+    expect(app.backs()).toHaveLength(1);
+    await visit(3 * WEEK);
+    expect(app.backs()).toHaveLength(2);
+    // Signed out, the page still lists the last channel's people.
+    world.channel = null;
+    expect(app.regulars.list({ find: "", show: "all", role: null, order: "last" }).found).toBe(2);
     await app.stop();
-  });
-
-  it("is said in plain words", () => {
-    expect([2 * WEEK, 4 * WEEK + 3 * DAY, 8 * WEEK + 6 * DAY, 10 * WEEK, 200 * DAY, 400 * DAY, 800 * DAY].map(awayWords)).toEqual([
-      "2 weeks",
-      "4 weeks",
-      "8 weeks",
-      "2 months",
-      "6 months",
-      "a year",
-      "2 years",
-    ]);
   });
 });
 
 describe("notes, the list and deleting (S-46)", () => {
-  it("saves a note before it answers, keeps nothing during a rehearsal, and deletes everything about somebody", async () => {
+  it("a note is on disk before the answer says it is saved, and never among the facts chat may be told", async () => {
     const fs = createMemoryFileSystem();
-    const world: World = { channel: CHANNEL, stream: null, rehearsing: false };
-    const app = await start(fs, world);
-    const told: number[] = [];
-    app.regulars.subscribe((s) => told.push(s.withNote));
-    // Somebody pressed in the chatters list, who has not chatted: the note starts their record.
-    const who = { id: "id-deedeebricks", login: "deedeebricks", name: "DeeDeeBricks" };
-    expect(await app.regulars.setNote(who, "Loves the nether.")).toMatchObject({ ok: true, state: { withNote: 1, all: 1 } });
-    expect([...fs.files].find(([name]) => name.endsWith("viewer-records.json"))?.[1]).toContain("Loves the nether.");
-    expect(told.at(-1)).toBe(1);
-
-    world.rehearsing = true;
-    app.rehearse(true);
-    expect(app.regulars.state().rehearsal).toBe(true);
-    const refused = await app.regulars.setNote(who, "changed");
-    expect(refused.ok === false && refused.reason).toContain("rehearsal");
-    world.rehearsing = false;
-    app.rehearse(false);
-    expect(app.regulars.person(who.id).person?.note).toBe("Loves the nether.");
-
-    // Back after a while, so Activity has a line about them; then everything goes, the backup and the line too.
-    for (let i = 0; i < 5; i++) {
-      await aStream(app, world, () => app.say("DeeDeeBricks"));
-      await app.time.advance(DAY);
-    }
-    await app.time.advance(5 * WEEK);
-    await aStream(app, world, () => app.say("DeeDeeBricks"));
-    expect(app.backs()).toHaveLength(1);
-    await app.activity.flush();
-    expect(await app.regulars.forget(who.id)).toMatchObject({ ok: true, state: { withNote: 0, all: 0 } });
-    expect(app.backs()).toEqual([]);
-    await app.stop();
-    expect([...fs.files.values()].join("\n")).not.toMatch(/nether|DeeDeeBricks/);
-  });
-
-  it("lists everyone, with a note, or regulars only, finds by name or note, orders them, and keeps another channel's apart", async () => {
-    const fs = createMemoryFileSystem();
-    const world: World = { channel: CHANNEL, stream: null, rehearsing: false };
-    const app = await start(fs, world);
-    for (let i = 0; i < 5; i++) {
-      await aStream(app, world, () => {
-        app.say("Rookwood");
-        if (i < 2) app.say("tin_can_tom");
-        if (i === 4) app.say("alexplays");
-      });
-      await app.time.advance(DAY);
-    }
-    await app.regulars.setNote({ id: "id-alexplays", login: "alexplays", name: "alexplays" }, "Birthday 12 June. Gifts a lot.");
-    const names = (show: "all" | "note" | "regulars", find = "", order: "last" | "streams" | "first" | "name" = "last") =>
-      app.regulars.list({ find, show, role: null, order }).people.map((p) => p.name);
-    // S-46 (decision record 63): All is everyone; Regulars only, those in at least 5 streams.
-    expect(names("all")).toEqual(["Rookwood", "alexplays", "tin_can_tom"]);
-    expect(names("regulars")).toEqual(["Rookwood"]);
-    expect(names("note")).toEqual(["alexplays"]);
-    expect(names("all", "GIFTS")).toEqual(["alexplays"]);
-    expect(names("all", "rook")).toEqual(["Rookwood"]);
-    expect(names("all", "", "streams")).toEqual(["Rookwood", "tin_can_tom", "alexplays"]);
-    expect(names("all", "", "first")).toEqual(["Rookwood", "tin_can_tom", "alexplays"]);
-    expect(names("all", "", "name")).toEqual(["alexplays", "Rookwood", "tin_can_tom"]);
-    expect(app.regulars.state()).toMatchObject({ all: 3, withNote: 1, regulars: 1, never: 0, channel: true });
-
-    // Another channel signs in: none of these are theirs. Signed out, the last channel used is shown.
-    world.channel = OTHER;
-    expect(names("all")).toEqual([]);
-    app.say("tin_can_tom");
-    world.channel = null;
-    expect(app.regulars.state().channel).toBe(true);
-    // The last channel used: only tin_can_tom chatted there.
-    expect(app.regulars.list({ find: "", show: "all", role: null, order: "last" }).found).toBe(1);
-    world.channel = CHANNEL;
-    expect(names("all")).toEqual(["Rookwood", "alexplays", "tin_can_tom"]);
+    const app = await start(fs, { channel: CHANNEL, stream: null, rehearsing: false });
+    expect(await app.regulars.setNote({ id: "id-alexplays", login: "alexplays", name: "alexplays" }, "Birthday 12 June.")).toMatchObject({ ok: true });
+    expect([...fs.files].find(([name]) => name.endsWith("viewer-records.json"))?.[1]).toContain("Birthday 12 June.");
+    app.say("alexplays");
+    const facts = app.regulars.facts("id-alexplays");
+    expect(facts).toMatchObject({ messages: expect.any(Number) as number });
+    expect(JSON.stringify(facts)).not.toContain("Birthday");
     await app.stop();
   });
 
@@ -594,36 +477,6 @@ describe("the fourth review's faults stay fixed (REG4)", () => {
     expect(activityFile).not.toMatch(/divorce|castle/);
   });
 
-  it("REG4-8: a note on somebody who has never chatted keeps no dates until their first message", async () => {
-    const fs = createMemoryFileSystem();
-    const world: World = { channel: CHANNEL, stream: null, rehearsing: false };
-    const app = await start(fs, world);
-    const lurker = { id: "id-lurker", login: "lurker", name: "lurker" };
-    await app.regulars.setNote(lurker, "Watches every stream, never talks");
-    expect(app.regulars.person(lurker.id).person).toMatchObject({ firstSeen: null, lastHere: null, lastTime: null, before: false, streams: 0 });
-    // Listed with the others, after everybody with a date.
-    app.say("tin_can_tom");
-    await app.regulars.setNote({ id: "id-tin_can_tom", login: "tin_can_tom", name: "tin_can_tom" }, "Mods on Sundays.");
-    expect(app.regulars.list({ find: "", show: "note", role: null, order: "last" }).people.map((p) => p.name)).toEqual(["tin_can_tom", "lurker"]);
-    expect(app.regulars.list({ find: "", show: "note", role: null, order: "first" }).people.map((p) => p.name)).toEqual(["tin_can_tom", "lurker"]);
-    // Kept across a restart.
-    await app.stop();
-    const again = await start(fs, world, app.time);
-    expect(again.regulars.person(lurker.id).person).toMatchObject({ firstSeen: null, lastHere: null, note: "Watches every stream, never talks" });
-    // Their first message gives them their dates.
-    await again.time.advance(DAY);
-    const at = now(again);
-    world.stream = at;
-    again.say("lurker");
-    expect(again.regulars.person(lurker.id).person).toMatchObject({ firstSeen: at, lastHere: at, lastTime: null, streams: 1 });
-    // A note was all there was on somebody who never chatted: emptying it leaves nothing.
-    const quiet = { id: "id-quiet", login: "quiet", name: "quiet" };
-    await again.regulars.setNote(quiet, "x");
-    await again.regulars.setNote(quiet, "");
-    expect(again.regulars.person(quiet.id).person).toBeNull();
-    await again.stop();
-  });
-
   it("REG4-9: a real ban during a rehearsal counts; a pretend one doesn't", async () => {
     const fs = createMemoryFileSystem();
     const world: World = { channel: CHANNEL, stream: null, rehearsing: false };
@@ -719,33 +572,6 @@ describe("viewer records (decision record 63, S-46, D-09)", () => {
     await again.stop();
   });
 
-  it("a regular is somebody who chatted in enough streams: one who comes back only watching gets the quiet line, one who only ever watched never does", async () => {
-    const fs = createMemoryFileSystem();
-    const world: World = { channel: CHANNEL, stream: null, rehearsing: false };
-    const regular = { id: "id-mossy_owl", login: "mossy_owl", displayName: "mossy_owl" };
-    const app = await start(fs, world, createFakeTime(), { chatters: () => Promise.resolve({ ok: true, chatters: [lurker, regular] }) });
-    await app.regulars.saveSettings({ tellMe: true, awayWeeks: 2, regularAfter: 1 });
-    const stopWatching = app.regulars.start();
-    world.stream = now(app);
-    app.say("mossy_owl", "hello", { id: regular.id });
-    app.say("mossy_owl", "still here", { id: regular.id });
-    await app.time.advance(6 * 60_000);
-    // Two messages in one stream are one stream chatted in; watching alone is none.
-    expect(app.regulars.list({ find: "", show: "regulars", role: null, order: "last" }).people.map((p) => p.name)).toEqual(["mossy_owl"]);
-    expect(app.regulars.state()).toMatchObject({ all: 2, regulars: 1, never: 1 });
-    world.stream = null;
-    stopWatching();
-    await app.time.advance(3 * WEEK);
-    const watchAgain = app.regulars.start();
-    world.stream = now(app);
-    await app.time.advance(6 * 60_000);
-    expect(app.backs().map(app.said)).toEqual(["*mossy_owl* is back after 3 weeks"]);
-    expect(app.regulars.person(lurker.id).person).toMatchObject({ streams: 2, watchMinutes: 10, regular: false });
-    expect(app.regulars.person(regular.id).person).toMatchObject({ streams: 2, watchMinutes: 10, regular: true });
-    watchAgain();
-    await app.stop();
-  });
-
   it("brings version 1 records across: their first message is their first-seen day, and counts start from nothing", async () => {
     const first = Date.UTC(2026, 2, 3);
     const v1 = JSON.stringify({
@@ -800,93 +626,6 @@ describe("viewer records (decision record 63, S-46, D-09)", () => {
       roles: [],
     });
     expect(app.regulars.person("77").person).toMatchObject({ firstChat: null, note: "Never talks" });
-    await app.stop();
-  });
-
-  it("roles: made, renamed, given and taken, kept with a person a year on, and deleted from everyone", async () => {
-    const fs = createMemoryFileSystem();
-    const world: World = { channel: CHANNEL, stream: null, rehearsing: false };
-    const dropped: string[] = [];
-    const app = await start(fs, world, createFakeTime(), {
-      roleUsedBy: () => ({ commands: ["!hug", "!songrequest"], rules: [] }),
-      dropRole: (id) => {
-        dropped.push(id);
-        return Promise.resolve();
-      },
-    });
-    const made = await app.regulars.saveRole({ name: " Friend ", colour: "teal" });
-    if (!made.ok || !made.role) throw new Error("not made");
-    const friend = made.role;
-    expect(friend).toMatchObject({ name: "Friend", colour: "teal" });
-    expect(await app.regulars.saveRole({ name: "friend", colour: "blue" })).toMatchObject({
-      ok: false,
-      reason: "You already have a role called Friend. Two roles can't share a name.",
-    });
-    expect(await app.regulars.saveRole({ name: "", colour: "blue" })).toMatchObject({ ok: false, reason: "Give the role a name." });
-    const artist = await app.regulars.saveRole({ name: "Artist", colour: "purple" });
-    if (!artist.ok || !artist.role) throw new Error("not made");
-
-    // Given to somebody ShowSteward hasn't seen: no dates until they are.
-    const owl = { id: "id-mossy_owl", login: "mossy_owl", name: "mossy_owl" };
-    expect(await app.regulars.giveRole(owl, artist.role.id, true)).toMatchObject({ ok: true });
-    expect(await app.regulars.giveRole(owl, friend.id, true)).toMatchObject({ ok: true });
-    // Roles show in the order they were made, whatever order they were given in.
-    expect(app.regulars.person(owl.id).person).toMatchObject({ roles: [friend.id, artist.role.id], firstSeen: null });
-    expect(app.regulars.rolesOf(owl.id)).toEqual([artist.role.id, friend.id]);
-    expect(app.regulars.state().roles).toEqual([
-      { ...friend, people: 1 },
-      { ...artist.role, people: 1 },
-    ]);
-    expect(app.regulars.list({ find: "", show: "all", role: friend.id, order: "last" }).people.map((p) => p.name)).toEqual(["mossy_owl"]);
-    // Renamed and recoloured: the id stays.
-    expect(await app.regulars.saveRole({ id: friend.id, name: "Old friend", colour: "green" })).toMatchObject({
-      ok: true,
-      role: { id: friend.id, name: "Old friend" },
-    });
-    expect(app.regulars.roleName(friend.id)).toBe("Old friend");
-
-    // Somebody who came once, with a role and no note, is still here a year on.
-    await aStream(app, world, () => app.say("once"));
-    await app.regulars.giveRole({ id: "id-once", login: "once", name: "once" }, friend.id, true);
-    await app.time.advance(400 * DAY);
-    await app.stop();
-    const again = await start(fs, world, app.time, {
-      roleUsedBy: () => ({ commands: ["!hug"], rules: [] }),
-      dropRole: (id) => {
-        dropped.push(id);
-        return Promise.resolve();
-      },
-    });
-    expect(again.regulars.person("id-once").person).toMatchObject({ roles: [friend.id] });
-
-    // Not during a rehearsal.
-    again.rehearse(true);
-    expect(await again.regulars.giveRole(owl, friend.id, false)).toMatchObject({ ok: false });
-    again.rehearse(false);
-
-    expect(again.regulars.roleUse(friend.id)).toEqual({ people: 2, commands: ["!hug"], rules: [] });
-    expect(await again.regulars.deleteRole(friend.id)).toMatchObject({ ok: true });
-    expect(dropped).toEqual([friend.id]);
-    expect(again.regulars.person(owl.id).person).toMatchObject({ roles: [artist.role.id] });
-    // Their role was all that kept them, a year after their only stream: now they are forgotten.
-    expect(again.regulars.person("id-once").person).toBeNull();
-    expect(again.regulars.state().roles.map((r) => r.name)).toEqual(["Artist"]);
-    // Taking the last role off somebody never seen leaves nothing to keep.
-    expect(await again.regulars.giveRole(owl, artist.role.id, false)).toMatchObject({ ok: true });
-    expect(again.regulars.person(owl.id).person).toBeNull();
-    await again.stop();
-  });
-
-  it("a chat lookup's facts are the asker's own dates and counts, never a note or a role", async () => {
-    const fs = createMemoryFileSystem();
-    const world: World = { channel: CHANNEL, stream: null, rehearsing: false };
-    const app = await start(fs, world);
-    await aStream(app, world, () => app.say("alexplays"));
-    await app.regulars.setNote({ id: "id-alexplays", login: "alexplays", name: "alexplays" }, "Birthday 12 June.");
-    const facts = app.regulars.facts("id-alexplays");
-    expect(facts).toEqual({ firstSeen: expect.any(Number) as number, before: false, streams: 1, watchMinutes: 0, messages: 1 });
-    expect(JSON.stringify(facts)).not.toContain("Birthday");
-    expect(app.regulars.facts("id-nobody")).toBeNull();
     await app.stop();
   });
 });

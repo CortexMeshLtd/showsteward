@@ -8,6 +8,7 @@ import { isFixedPanicKind, PANIC_ADDED_KINDS, PANIC_LIMITS, panicStepUndoable, t
 import { Button, Dialog, Icon, SkipPast, Switch, useToaster } from "@showsteward/ui";
 import { MenuButton } from "../commands/commands-ui.js";
 import { ObsFilterBox, ObsSourceBox, useFilters, useObsInputs } from "../rules/obs-fields.js";
+import { createPlaces } from "../shell/put-back.js";
 import { useSavedText } from "../shell/saved-text.js";
 import {
   ADD_STEP,
@@ -19,6 +20,7 @@ import {
   movedText,
   moveStep,
   newStepId,
+  putStepBack,
   removeStep,
   sceneChoice,
   setStep,
@@ -27,6 +29,11 @@ import {
   switchStep,
   type PanicChange,
 } from "./panic-format.js";
+
+/** For Undo. Outside the page, as the toast with Undo stays when the page is left. */
+const places = createPlaces();
+/** Never the id of a step taken off, whose Undo would find it in use. */
+const nextStepId = (steps: readonly PanicStep[]): string => newStepId(places.order(steps.map((s) => s.id)));
 
 /** Null once the Core has the change, else why not. */
 type Save = (change: PanicChange) => Promise<string | null>;
@@ -102,13 +109,14 @@ export function StepsSection({
   const remove = async (step: PanicStep, at: number): Promise<void> => {
     const next = steps[at + 1] ?? steps[at - 1];
     if (next) setFocusGrip({ id: next.id });
+    const order = places.order(steps.map((s) => s.id));
     if ((await change(removeStep(step.id))) !== null) return;
     toaster.show({
       kind: "done",
       title: "Step removed",
       text: stepWords(step).title,
       lifetimeMs: 10_000,
-      action: { label: "Undo", run: () => void change(addStep(step, at)) },
+      action: { label: "Undo", run: () => void change(putStepBack(step, order)) },
     });
   };
 
@@ -121,7 +129,7 @@ export function StepsSection({
       case "emotes-only":
       case "subs-only":
       case "pause-timers": {
-        const id = newStepId(steps);
+        const id = nextStepId(steps);
         void change(addStep({ id, kind, on: true }));
         setFocusGrip({ id });
       }
@@ -234,7 +242,7 @@ export function StepsSection({
           inputs={scenes === null ? null : inputs}
           scenes={scenes ?? []}
           onSave={async (answer) => {
-            const id = editing.step?.id ?? newStepId(steps);
+            const id = editing.step?.id ?? nextStepId(steps);
             const step = { ...answer, id, on: editing.step?.on ?? true };
             const problem = await save(editing.step ? setStep(step) : addStep(step));
             if (problem === null && !editing.step) setFocusGrip({ id });

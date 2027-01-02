@@ -760,19 +760,21 @@ export function createShows(deps: ShowsDeps): Shows {
   /** "Go live": the first part's scene, then the stream, then the show. What fails is asked again, with why. Resolves with why, or null. */
   async function goLive(id: string, scene: string | null): Promise<string | null> {
     const t = (goLiveTurn = ++startTurn);
+    const closed = (): boolean => deps.obs?.state().status !== "connected";
+    const AWAY = "OBS isn't connected. Open OBS, then try again.";
     starting = true;
     changed();
     try {
       if (scene !== null) {
-        const at = deps.obs?.state();
-        if (!deps.obs || at?.status !== "connected") throw new Error("OBS isn't connected. Open OBS, then try again.");
-        if (at.currentScene?.name !== scene) await deps.obs.switchScene({ sceneName: scene });
+        if (!deps.obs || closed()) throw new Error(AWAY);
+        if (deps.obs.state().currentScene?.name !== scene) await deps.obs.switchScene({ sceneName: scene });
       }
       if (t !== startTurn) return null;
       await deps.setStreaming(true);
     } catch (err) {
-      const why = err instanceof Error ? err.message : String(err);
-      log.warn("the stream was not started", { reason: why });
+      // It closed while it was asked: that says what to do, and "the connection closed" doesn't.
+      const why = deps.obs && closed() ? AWAY : err instanceof Error ? err.message : String(err);
+      log.warn("the stream was not started", { reason: String(err) });
       if (t === startTurn) goOn(id, why);
       return why;
     }

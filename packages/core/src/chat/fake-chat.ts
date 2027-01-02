@@ -25,6 +25,8 @@ export interface FakeChatRoom {
   /** Messages from this user are refused with this HTTP status. */
   refuse(userId: string, status: number): void;
   allow(userId: string): void;
+  /** The ids of what others have said, which can be replied to. */
+  readonly said: Set<string>;
   /** Called as a message is posted, before Twitch answers: a chat event can arrive first. */
   onPost: ((message: PostedMessage) => void) | null;
 }
@@ -44,6 +46,7 @@ export function installFakeChat(twitch: FakeTwitch, clock: Clock): FakeChatRoom 
       drops.delete(userId);
       refusals.delete(userId);
     },
+    said: new Set(),
     onPost: null,
   };
 
@@ -58,7 +61,7 @@ export function installFakeChat(twitch: FakeTwitch, clock: Clock): FakeChatRoom 
     const refusal = refusals.get(body.sender_id);
     if (refusal) return json(refusal, { status: refusal, message: "The sender is not permitted to send chat messages to the broadcaster's chat room." });
     const replyTo = body.reply_parent_message_id ?? null;
-    if (replyTo !== null && !room.posted.some((m) => m.messageId === replyTo) && !replyTo.startsWith("viewer-")) {
+    if (replyTo !== null && !room.said.has(replyTo) && !room.posted.some((m) => m.messageId === replyTo) && !replyTo.startsWith("viewer-")) {
       return json(400, { status: 400, message: "The reply_parent_message_id is not valid" });
     }
     const drop = drops.get(body.sender_id);

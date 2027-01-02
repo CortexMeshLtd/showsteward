@@ -4,6 +4,7 @@ import { MUSIC_LIMITS, type MusicQueue } from "@showsteward/protocol";
 import { Button, Dialog, Field, useConfirm, useToaster } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
 import { musicFailure } from "../music/failure.js";
+import { canSaveQueue, saveQueueWords } from "../music/music-format.js";
 import type { Live } from "../music/live.js";
 import { Artwork, ExcludedChip, lengthWords, SourceChip } from "../music/shared.js";
 import { Grip, TRACK_ROW, Windowed } from "../music/windowed.js";
@@ -25,7 +26,7 @@ export function QueueTab({ player, live }: { player: MusicPlayer; live: Live<Mus
   };
 
   const remove = async (key: string): Promise<void> => {
-    if (await player.act("The track was not removed", () => bridge.request("music.queueRemove", { key }))) {
+    if (await player.act("The track was not removed", () => bridge.request("music.queueRemove", { keys: [key] }))) {
       toaster.show({ kind: "done", title: "Removed from the queue" });
       await live.refresh();
     }
@@ -48,7 +49,13 @@ export function QueueTab({ player, live }: { player: MusicPlayer; live: Live<Mus
       <div className="row music-queue-head">
         <b>Up next</b>
         <span className="spacer" />
-        <Button label="Save as playlist" size="sm" variant="ghost" disabled={!usable || items.length === 0} onClick={() => setSaving(true)} />
+        <Button
+          label="Save as playlist"
+          size="sm"
+          variant="ghost"
+          disabled={!usable || !canSaveQueue(player.state, items.length)}
+          onClick={() => setSaving(true)}
+        />
         <Button label="Clear" size="sm" variant="ghost" disabled={!usable || items.length === 0} onClick={() => void clear()} />
       </div>
       {items.length === 0 ? (
@@ -92,14 +99,14 @@ export function QueueTab({ player, live }: { player: MusicPlayer; live: Live<Mus
           }}
         </Windowed>
       )}
-      {saving && <SaveQueue count={items.length} playing={player.state?.track != null} onClose={() => setSaving(false)} />}
+      {saving && <SaveQueue text={saveQueueWords(player.state, items.length)} onClose={() => setSaving(false)} />}
       {confirmDialog}
     </div>
   );
 }
 
 /** "Save the queue as a playlist" (S-M06's words). */
-function SaveQueue({ count, playing, onClose }: { count: number; playing: boolean; onClose: () => void }): ReactElement {
+function SaveQueue({ text, onClose }: { text: string; onClose: () => void }): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
   const id = useId();
@@ -123,12 +130,11 @@ function SaveQueue({ count, playing, onClose }: { count: number; playing: boolea
       setBusy(false);
     }
   };
-  const next = `${count} that ${count === 1 ? "is" : "are"} up next`;
   return (
     <Dialog ref={dialog} labelledBy={id} onClose={onClose}>
       <form className="col" onSubmit={(event) => void submit(event)}>
         <h2 id={id}>Save the queue as a playlist</h2>
-        <p>{playing ? `Saves the track that's playing and the ${next}.` : `Saves the ${next}.`}</p>
+        <p>{text}</p>
         <Field label="Name" error={problem ?? undefined}>
           <input className="input" maxLength={MUSIC_LIMITS.playlistName} value={name} onChange={(event) => setName(event.currentTarget.value)} />
         </Field>

@@ -588,7 +588,8 @@ export function createBuiltinCommands(deps: BuiltinCommandsDeps): BuiltinCommand
       const viewer = (args.split(/\s+/)[0] ?? "").replace(/^@/, "").slice(0, 64);
       if (viewer === "" || withinWait(id)) return;
       lastChange[id] = now();
-      deps.links?.permit(viewer, person.displayName);
+      // The chat line reads "link allowed by you" for the streamer, as "Let them post it" makes it.
+      deps.links?.permit(viewer, (person.roles ?? []).includes("broadcaster") ? "you" : person.displayName);
       log.info("a link was allowed from chat", { by: person.login });
       deps.noteChange?.({ command: "permit", by: person.displayName, value: viewer });
       await used(id, person.displayName);

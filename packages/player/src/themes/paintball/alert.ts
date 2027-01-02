@@ -1,6 +1,7 @@
 /** The alerts: a pool of wet paint that hits the screen after two splashes. And the small one for a sound. */
-import { outlineOf, type ShooterIcon } from "../shooter-icons.js";
+import { icon, outlineOf, type ShooterIcon } from "../shooter-icons.js";
 import { css, html, type ThemeHtml } from "../theme-html.js";
+import { WISH, wish } from "../wish.js";
 import { BLOTS } from "./blots.js";
 import { box, inkOn, OUTLINED, PILL, splash, SPLASH, WORDS } from "./parts.js";
 
@@ -39,10 +40,11 @@ export const ALERT: ThemeHtml = {
   </svg>
   <div class="main hd"><span data-fit dir="auto">{main}</span></div>
   <div class="missed"><div class="column" each="missed"><b class="amount hd outlined" data-fit>{amount}</b><span>{what}</span></div></div>
+  ${wish(icon("gift"))}
   <div class="title hd outlined"><span data-fit dir="auto">{title}</span></div>
   <div class="second" data-fit dir="auto">{second}</div>
 </div>`,
-  css: css`${box("center")}${WORDS}${OUTLINED}
+  css: css`${box("center")}${WORDS}${OUTLINED}${WISH}
 html,
 body {
   overflow: visible;
@@ -85,7 +87,7 @@ body {
   --two: var(--second);
 }
 
-:is(.gift, .chat-gift, .forward, .order, .reward, .twitch-reward) .card {
+:is(.gift, .chat-gift, .wishlist-gift, .forward, .order, .reward, .twitch-reward) .card {
   --pool: var(--second);
   --one: var(--third);
   --two: var(--paint);
@@ -147,9 +149,9 @@ body {
   display: none;
 }
 
-body:not(.follow, .gift, .chat-gift, .cheer, .power-up, .raid, .donation, .jackpot, .streak, .mod) .plain,
+body:not(.follow, .gift, .chat-gift, .wishlist-gift, .cheer, .power-up, .raid, .donation, .jackpot, .streak, .mod) .plain,
 .follow .drops.follow,
-:is(.gift, .chat-gift) .drops.gift,
+:is(.gift, .chat-gift, .wishlist-gift) .drops.gift,
 :is(.cheer, .power-up) .drops.cheer,
 .raid .drops.raid,
 :is(.donation, .jackpot) .drops.donation,
@@ -242,6 +244,30 @@ body:not(.follow, .gift, .chat-gift, .cheer, .power-up, .raid, .donation, .jackp
 /* Nothing was written: the name is in the middle of the pool. */
 .card:has(> .second:empty) :is(.main, .title) {
   margin-top: 14px;
+}
+
+/* A Wishlist gift: what it is, stuck in the wet paint. */
+.wishlist-gift .card > .wish {
+  top: 98px;
+  right: auto;
+  left: 138px;
+  width: 158px;
+  height: 158px;
+  border: 7px solid var(--ss-fill-top);
+  border-radius: 34px;
+  color: ${inkOn("var(--third)")};
+  background: var(--third);
+  rotate: -3deg;
+}
+
+.wishlist-gift .card > :is(.main, .title, .second) {
+  right: 128px;
+  left: 322px;
+  text-align: left;
+}
+
+.wishlist-gift .main span {
+  margin: 0;
 }
 
 /* The Catch-up counts instead of a name. */

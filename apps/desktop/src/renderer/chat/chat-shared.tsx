@@ -118,7 +118,6 @@ export function SharedBar({
           className="switch"
           type="checkbox"
           role="switch"
-          aria-label="Show messages from other channels"
           checked={shared.showOthers}
           disabled={disabled}
           onChange={(event) => onShow(event.currentTarget.checked)}

@@ -9,7 +9,7 @@ import { createMemoryFileSystem, createSettings } from "../settings/index.js";
 import {
   createObsRestores,
   createPretendObs,
-  OBS_OFF_REASON,
+  obsPutBackArea,
   obsWindowState,
   registerObsActions,
   shownKey,
@@ -57,155 +57,80 @@ const item = (fake: ReturnType<typeof createFakeObs>, scene: string, source: str
   fake.scenes.find((s) => s.name === scene)!.items.find((i) => i.sourceName === source)!;
 
 describe("OBS actions", () => {
-  it("switch scenes, show and hide sources and mute inputs by name, and leave OBS alone in a test run", async () => {
+  it("mute and unmute as the step says, and leave the sound alone in a test run", async () => {
     const { time, fake, obs, boot } = await setup();
     await boot();
     const run = runner(time, obs);
-    const tree = {
-      type: "sequence",
-      stopOnError: false,
-      steps: [
-        act("obs.switch-scene", { scene: "BRB" }),
-        act("obs.set-source-visible", { scene: "Live Scene", source: "Chat Box", visible: false }),
-        act("obs.set-muted", { input: "Mic/Aux", muted: true }),
-      ],
+    const muted = () => fake.inputs.find((i) => i.name === "Mic/Aux")!.muted;
+    const mute = act("obs.set-muted", { input: "Mic/Aux", muted: true });
+    expect((await run(mute, true).done).steps.map((s) => s.note)).toEqual(['Test run: would mute "Mic/Aux" in OBS.']);
+    expect(muted()).toBe(false);
+    await run(mute).done;
+    expect(muted()).toBe(true);
+    await run(act("obs.set-muted", { input: "Mic/Aux", muted: false })).done;
+    expect(muted()).toBe(false);
+  });
+
+  it("put back at the next start what ShowSteward closed or stopped without putting back, as OBS was away", async () => {
+    const { time, fake, obs, boot } = await setup();
+    await boot();
+    const settings = createSettings({ root: "/data/kept", clock: time.clock, logger: silentLogger, areas: [obsPutBackArea], fs: createMemoryFileSystem() });
+    await settings.open();
+    /** ShowSteward started: what was kept is read. */
+    const start = () => {
+      const restores = createObsRestores(obs, silentLogger, { settings, clock: time.clock });
+      restores.start();
+      return { restores, run: runner(time, obs, restores) };
     };
-    const test = await run(tree, true).done;
-    expect(test).toMatchObject({ status: "completed", failures: [], actionsRun: 3, test: true });
-    expect(test.steps.map((s) => s.note)).toEqual([
-      'Test run: would switch OBS to the scene "BRB".',
-      'Test run: would hide "Chat Box" in "Live Scene".',
-      'Test run: would mute "Mic/Aux" in OBS.',
-    ]);
-    expect(fake.scenes.find((s) => s.uuid === fake.programSceneUuid)?.name).toBe("Live Scene");
-    const report = await run(tree).done;
-    expect(report).toMatchObject({ status: "completed", failures: [], actionsRun: 3, test: false });
-    expect(fake.scenes.find((s) => s.uuid === fake.programSceneUuid)?.name).toBe("BRB");
-    expect(item(fake, "Live Scene", "Chat Box").enabled).toBe(false);
-    expect(fake.inputs.find((i) => i.name === "Mic/Aux")?.muted).toBe(true);
-  });
-
-  it("fail with a plain reason for a renamed scene, an unknown source, OBS closed, and OBS off in this copy", async () => {
-    const { time, fake, obs, boot } = await setup();
-    await boot();
-    const run = runner(time, obs);
-    fake.renameScene("BRB", "Be Right Back");
-    await time.settle();
-    const renamed = await run(act("obs.switch-scene", { scene: "BRB" })).done;
-    expect(renamed.failures[0]?.reason).toBe(
-      'ShowSteward could not switch the scene. OBS has no scene called "BRB"; it may have been renamed or removed. Choose the scene again in this rule.',
-    );
-    const ghost = await run(act("obs.set-source-visible", { scene: "Live Scene", source: "Ghost", visible: true })).done;
-    expect(ghost.failures[0]?.reason).toBe('ShowSteward could not show the source. There is no source called "Ghost" in the scene "Live Scene".');
-    const badParams = await run(act("obs.set-source-visible", { scene: "Live Scene", source: "Ghost", visible: "yes" })).done;
-    expect(badParams.failures[0]?.reason).toBe("Its settings are not valid: visible must be true or false");
-
-    fake.quit();
-    await time.settle();
-    const closed = await run(act("obs.set-muted", { input: "Mic/Aux", muted: true })).done;
-    expect(closed.failures[0]?.reason).toMatch(/^ShowSteward could not mute the audio\. /);
-
-    const off = await runner(time, null)(act("obs.switch-scene", { scene: "BRB" })).done;
-    expect(off.failures[0]?.reason).toBe(OBS_OFF_REASON);
-  });
-
-  it("show a source for a time, then hide it again, also when the run is cancelled", async () => {
-    const { time, fake, obs, boot } = await setup();
-    await boot();
-    const run = runner(time, obs);
-    const webcam = item(fake, "Live Scene", "Webcam");
-    webcam.enabled = false;
-    const flash = act("obs.set-source-visible", { scene: "Live Scene", source: "Webcam", visible: true, forMs: 5_000 });
-
-    const whole = run(flash);
-    await time.advance(4_999);
-    expect(webcam.enabled).toBe(true);
-    await time.advance(1);
-    expect(await whole.done).toMatchObject({ status: "completed", failures: [] });
-    expect(webcam.enabled).toBe(false);
-
-    const cut = run(flash);
-    await time.advance(1_000);
-    expect(webcam.enabled).toBe(true);
-    cut.cancel();
-    expect((await cut.done).status).toBe("cancelled");
-    await time.settle();
-    expect(webcam.enabled).toBe(false);
-  });
-
-  it("put a timed source back as it was before, and only the latest of overlapping runs puts it back", async () => {
-    const { time, fake, obs, boot } = await setup();
-    await boot();
-    const run = runner(time, obs);
+    const kept = () => settings.get(obsPutBackArea).waiting;
     const webcam = item(fake, "Live Scene", "Webcam");
     const hide = act("obs.set-source-visible", { scene: "Live Scene", source: "Webcam", visible: false, forMs: 10_000 });
 
-    // The streamer already had it hidden: hiding it for a while leaves it hidden.
-    webcam.enabled = false;
-    const already = run(hide);
-    await time.advance(10_000);
-    expect(await already.done).toMatchObject({ status: "completed", failures: [] });
+    // OBS closes first, then ShowSteward, before the time is up.
+    const first = start();
+    first.run(hide);
+    const filters = [{ name: "Red alert", kind: "color_filter_v2", enabled: true }];
+    fake.inputs.find((i) => i.name === "Webcam")!.filters = filters;
+    first.restores.begin({ kind: "filter", source: "Webcam", filter: "Red alert" }, false, true);
+    await time.settle();
+    fake.quit();
+    await time.settle();
+    await first.restores.flush();
+    // The second time closing puts things back forgets nothing.
+    await first.restores.flush();
     expect(webcam.enabled).toBe(false);
+    expect(kept()).toHaveLength(2);
 
-    // Two hides 4 s apart: it stays hidden until the second ends, then shows as before both.
-    webcam.enabled = true;
-    const first = run(hide);
-    await time.advance(4_000);
-    const second = run(hide);
-    await time.advance(6_000);
-    expect((await first.done).status).toBe("completed");
-    expect(webcam.enabled).toBe(false);
-    await time.advance(4_000);
-    expect((await second.done).status).toBe("completed");
+    // OBS opens after ShowSteward has: put back, and forgotten.
+    const second = start();
+    fake.launch();
+    await time.advance(60_000);
     expect(webcam.enabled).toBe(true);
-  });
+    expect(filters[0]!.enabled).toBe(false);
+    expect(kept()).toEqual([]);
 
-  it("leave a source as a lasting change set it, put a timed one back once OBS is there again, and put everything back when ShowSteward closes", async () => {
-    const { time, fake, obs, boot } = await setup();
-    await boot();
-    const restores = createObsRestores(obs, silentLogger);
-    const run = runner(time, obs, restores);
-    const webcam = item(fake, "Live Scene", "Webcam");
-    const hide = { scene: "Live Scene", source: "Webcam", visible: false };
-
-    // "Hide for 10 seconds", then "hide": it stays hidden.
-    const timed = run(act("obs.set-source-visible", { ...hide, forMs: 10_000 }));
-    await time.advance(2_000);
-    await run(act("obs.set-source-visible", hide)).done;
-    await time.advance(8_000);
-    await timed.done;
-    expect(webcam.enabled).toBe(false);
-
-    // OBS closes before the time is up.
-    webcam.enabled = true;
-    const interrupted = run(act("obs.set-source-visible", { ...hide, forMs: 10_000 }));
+    // The time is up while OBS is away: kept already, should ShowSteward stop without closing.
+    second.run(hide);
     await time.advance(1_000);
     fake.quit();
     await time.advance(9_000);
-    expect(await interrupted.done).toMatchObject({ status: "completed", failures: [] });
-    expect(webcam.enabled).toBe(false);
-    fake.launch();
-    await time.advance(60_000);
+    expect(kept()).toHaveLength(1);
+  });
+
+  it("leave alone what was to be put back more than a day ago", async () => {
+    const { time, fake, obs, boot } = await setup();
+    const settings = createSettings({ root: "/data/kept", clock: time.clock, logger: silentLogger, areas: [obsPutBackArea], fs: createMemoryFileSystem() });
+    await settings.open();
+    const scene = fake.scenes.find((s) => s.name === "Live Scene")!;
+    const webcam = item(fake, "Live Scene", "Webcam");
+    const what = { kind: "item", sceneUuid: scene.uuid, sceneItemId: webcam.sceneItemId } as const;
+    await settings.set(obsPutBackArea, { waiting: [{ what, to: false, at: time.clock.now().getTime() - 25 * 3_600_000 }] });
+    createObsRestores(obs, silentLogger, { settings, clock: time.clock }).start();
+    await boot();
     expect(obs.state().status).toBe("connected");
     expect(webcam.enabled).toBe(true);
-
-    // Its time is up while OBS is changing its scene collection: put back when that is over.
-    const during = run(act("obs.set-source-visible", { ...hide, forMs: 10_000 }));
-    await time.advance(1_000);
-    const scenes = [...fake.scenes];
-    fake.startCollectionChange();
-    await time.advance(9_000);
-    expect(await during.done).toMatchObject({ status: "completed", failures: [] });
-    expect(webcam.enabled).toBe(false);
-    fake.endCollectionChange("Main", scenes);
-    await time.advance(1_000);
-    expect(webcam.enabled).toBe(true);
-
-    run(act("obs.set-source-visible", { ...hide, forMs: 10_000 }));
     await time.settle();
-    expect(webcam.enabled).toBe(false);
-    await restores.flush();
-    expect(webcam.enabled).toBe(true);
+    expect(settings.get(obsPutBackArea).waiting).toEqual([]);
   });
 });
 

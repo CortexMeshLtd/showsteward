@@ -44,7 +44,7 @@ export {
   type BannerProps,
   type EmptyStateProps,
 } from "./components/status.js";
-export { ToastProvider, useToaster, type Toaster, type ToastProviderProps } from "./components/toast.js";
+export { ToasterContext, ToastProvider, useToaster, type Toaster, type ToastProviderProps } from "./components/toast.js";
 export {
   createToastQueue,
   TOAST_LIFETIME_MS,

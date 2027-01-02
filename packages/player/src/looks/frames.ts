@@ -36,7 +36,7 @@ import { closedFrameElement, openClosedFrame, withClocksOf } from "./closed-fram
 import { countFrames, touching, type FrameCount } from "./count-frames.js";
 import { SAMPLE_PICTURE, assetAddress, styleOf } from "./drawings.js";
 import type { LookFrames, LookMeasured, OpenLook, OpenLookHandlers } from "./looks.js";
-import { createLookPictures } from "./pictures.js";
+import { createLookPictures, wanted } from "./pictures.js";
 import { fitPicture, readOwnPicture } from "./fit-picture.js";
 
 /** One that seems too slow is tried again, as the PC may only have been busy: the quickest of these counts. */
@@ -69,8 +69,8 @@ function fontFiles(style: LookState["style"]): (Omit<LookFont, "bytes"> & { read
 
 /** The look in its own page, as data (look-page.ts lookHtml). */
 export async function readLookPage(win: Window, url: string): Promise<LookDocument | null> {
-  const answer = await win.fetch(url, { redirect: "error" });
-  if (!answer.ok) return null;
+  const answer = wanted(await win.fetch(url, { redirect: "error" }));
+  if (!answer) return null;
   const { DOMParser } = win as Window & typeof globalThis;
   const data = new DOMParser().parseFromString(await answer.text(), "text/html").getElementById("look")?.textContent;
   return data ? (JSON.parse(data) as LookDocument) : null;
@@ -106,7 +106,7 @@ export function domLookFrames(win: Window, visibility: Pick<Visibility, "visible
     let bytes = fonts.get(url);
     if (!bytes) {
       bytes = win.fetch(url).then(
-        (r) => (r.ok ? r.arrayBuffer() : null),
+        (r) => wanted(r)?.arrayBuffer() ?? null,
         () => null,
       );
       fonts.set(url, bytes);
@@ -207,7 +207,7 @@ export function domLookFrames(win: Window, visibility: Pick<Visibility, "visible
     let quickest = Infinity;
     let tries = 0;
     const post = (message: LookToFrame) => port?.postMessage(message);
-    const trying = new Map<number, (blank: boolean) => void>();
+    const trying = new Map<number, (blank: boolean, never: boolean) => void>();
     const asking = (closedOff ? ownAnswers : answers).watch({
       look: url,
       ask: (id) => post({ kind: "there", id }),
@@ -332,7 +332,9 @@ export function domLookFrames(win: Window, visibility: Pick<Visibility, "visible
       port.onmessage = ({ data }: MessageEvent<unknown>) => {
         if (closed || !isMessage(data)) return;
         // Far more than any look has to say, each of which this page would have to read.
-        if (!asking.heard(data)) return handlers.failed("error");
+        // What it is asked for one at a time is never too much: a quick PC tries a hundred alerts in a second.
+        const isAnswer = data.kind === "tried-as" && trying.has(data.id);
+        if (!isAnswer && !asking.heard(data)) return handlers.failed("error");
         if (data.kind === "ready" && !ready) {
           ready = true;
           handlers.ready();
@@ -358,7 +360,7 @@ export function domLookFrames(win: Window, visibility: Pick<Visibility, "visible
           const done = trying.get(data.id);
           trying.delete(data.id);
           if (trying.size === 0) asking.playing(false);
-          done?.(data.blank === true);
+          done?.(data.blank === true, data.never === true);
         } else if (data.kind === "unseen") handlers.unseen?.();
       };
       greet(channel.port2);

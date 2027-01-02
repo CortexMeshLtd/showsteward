@@ -1,17 +1,12 @@
 // S-46-mods and D-09-mods (decision record 64): a mod's note is always marked with the mod's name, never as the streamer's.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ModNoteLines, modNoteBy, modNoteWhen } from "./mod-notes.js";
+import { ModNoteLines, modNoteWhen } from "./mod-notes.js";
 
 const at = (y: number, m: number, d: number, h = 12): number => new Date(y, m - 1, d, h).getTime();
 const note = { byUserId: "1001", byLogin: "pixelwarden", byName: "PixelWarden", text: "Doesn't want <b>Zelda</b> spoilers.", at: at(2026, 12, 20) };
 
 describe("a note from a mod", () => {
-  it("says whose it is, with (mod view), by login when Twitch gave no name", () => {
-    expect(modNoteBy(note)).toBe("PixelWarden (mod view)");
-    expect(modNoteBy({ byName: "", byLogin: "rookwood" })).toBe("rookwood (mod view)");
-  });
-
   it("says when it was written", () => {
     const now = at(2026, 12, 22);
     expect(modNoteWhen(at(2026, 12, 22, 1), now)).toBe("today");

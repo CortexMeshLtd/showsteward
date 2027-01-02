@@ -214,6 +214,12 @@ export function parseAnimationDocument(raw: unknown, { arriving = false }: { rea
   return ok(doc);
 }
 
+/** An amount and a message for one with none of its own: they can be put in anywhere, and would be blank in every picture of it. */
+const SHOWN_WITH = { amount: "£5.00", message: "Love the stream!" } as const;
+/** What an animation is shown with while nothing real sets it off. A built-in alert's card says only what its own samples do. */
+export const samplesOf = (doc: AnimationDocument): Readonly<Record<string, string>> =>
+  doc.kind === "html" && doc.fills === "card" ? doc.samples : { ...SHOWN_WITH, ...doc.samples };
+
 const TEXT_TOKEN = /\{\{|\}\}|\{([A-Za-z0-9_]{1,32})(?:\|([^{}|]*)\|([^{}|]*))?\}/g;
 
 /**

@@ -30,24 +30,6 @@ function setup(extra: Partial<DiagnosticsDeps> = {}) {
 }
 
 describe("logger", () => {
-  it("writes one redacted JSON line per entry, with nested scopes, when flushed", async () => {
-    const { diagnostics, lines } = setup();
-    const log = diagnostics.logger.child("twitch").child("chat");
-    log.info("Joined channel", { channel: "fake_streamer", token: "fake-token-value" });
-    expect(lines).toHaveLength(0); // buffered, not written on the caller's turn
-
-    await diagnostics.flush();
-    expect(lines.map((l) => JSON.parse(l) as unknown)).toEqual([
-      {
-        time: "2026-12-17T12:00:00.000Z",
-        level: "info",
-        scope: "core.twitch.chat",
-        message: "Joined channel",
-        fields: { channel: "fake_streamer", token: "[redacted:secret]" },
-      },
-    ]);
-  });
-
   it("drops entries below the minimum level until the level changes", async () => {
     const { diagnostics, lines } = setup({ minLevel: "warn" });
     diagnostics.logger.info("hidden");

@@ -14,6 +14,7 @@ import {
   hueStepSchema,
   LIGHT_SWATCHES,
   LIGHT_WHITES,
+  lowerFirst,
   type ActionNode,
   type HaStep,
   type HaTarget,
@@ -125,8 +126,6 @@ function flashWords(s: HueStep): string {
       return "breathe once";
   }
 }
-
-const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
 
 /** "the office lights", or one light by its name. */
 function hueWhich(target: HueTarget | HaTarget): string {

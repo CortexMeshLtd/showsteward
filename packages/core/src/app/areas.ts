@@ -5,6 +5,7 @@
 import {
   APP_LANGUAGES,
   APPEARANCE_DEFAULTS,
+  readAppearance,
   appearanceSchema,
   DEFAULT_APP_LANGUAGE,
   firstUpdateChannel,
@@ -25,10 +26,12 @@ import { obsArea } from "../obs/index.js";
 import { obsSourcesArea } from "../obs-sources/index.js";
 import { mixerArea, mixerHereArea } from "../mixer/index.js";
 import { obsBuiltArea } from "../obs-build/index.js";
+import { obsPutBackArea } from "../obs-actions/index.js";
 import { rulesArea, ruleStatsArea, seenChattersArea } from "../engine/index.js";
 import { countersArea } from "../counters/index.js";
 import { commandsArea } from "../commands/index.js";
 import { builtinCommandsArea, twitchGoalsArea } from "../stream-info/index.js";
+import { rewardOrderArea } from "../rewards/index.js";
 import { starterRulesArea } from "../starter-rules/index.js";
 import { schedulerArea } from "../scheduler/index.js";
 import {
@@ -43,7 +46,7 @@ import {
 } from "../overlay/index.js";
 import { assetsArea } from "../assets/index.js";
 // Decision 72: widgets' own HTML and CSS.
-import { lookSuggestionsArea, widgetLooksArea } from "../widget-looks/index.js";
+import { looksNotShownArea, lookSuggestionsArea, widgetLooksArea } from "../widget-looks/index.js";
 import { mediaImportArea } from "../media-convert/index.js";
 import { assistantsArea } from "../assistants/index.js";
 import { streamStatusArea } from "../stream-status/index.js";
@@ -162,6 +165,7 @@ export const appearanceArea = defineArea<Appearance>({
     }
     return out as Appearance;
   },
+  salvage: readAppearance,
 });
 
 /** Overlay server settings. The port is read when the Core starts; a change applies at the next start. */
@@ -353,6 +357,7 @@ export const coreAreas: readonly AreaDefinition<unknown>[] = [
   // The last stream, so a restart knows whether the one running now is new.
   streamStatusArea,
   starterRulesArea,
+  rewardOrderArea,
   commandsArea,
   // S-34 to S-36: the chat filters, and how everything was before family friendly.
   chatFiltersArea,
@@ -376,6 +381,8 @@ export const coreAreas: readonly AreaDefinition<unknown>[] = [
   ownThemesArea,
   // Decision 72: widgets' own HTML and CSS, by look.
   widgetLooksArea,
+  // Which alerts it shows nothing for. Only on this PC, by what is in the HTML.
+  looksNotShownArea,
   lookSuggestionsArea,
   assetsArea,
   mediaImportArea,
@@ -454,6 +461,8 @@ export const coreAreas: readonly AreaDefinition<unknown>[] = [
   homeAssistantArea,
   // LIGHT5-3: the lights a step is to put back later, so a restart still does it. Only on this PC.
   lightsPutBackArea,
+  // What a rule showed or hid in OBS for a while and couldn't put back before ShowSteward closed. Only on this PC.
+  obsPutBackArea,
   // D-47: the rehearsal running now, and what it will put back. Only on this PC.
   rehearsalNowArea,
   // S-17-run and S-17-web: the programs chosen on this PC, and which secret header values its password store keeps. Only on this PC.

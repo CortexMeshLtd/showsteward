@@ -20,14 +20,6 @@ function work(options: { quiet?: boolean; results?: (true | string)[] }): OpenWo
 }
 
 describe("leaving unsaved work", () => {
-  it("asks first, and leaves only once it is saved", async () => {
-    const w = work({});
-    const ask = vi.fn(() => Promise.resolve("save" as const));
-    expect(await settleWork([w], ask)).toBe(true);
-    expect(ask.mock.calls).toEqual([[w, null]]);
-    expect(w.saves).toBe(1);
-  });
-
   it("asks about what only a save made unsaved: a name box saves itself into its page, and the page isn't saved yet", async () => {
     const box = work({ quiet: true });
     const editor = work({});
@@ -50,19 +42,6 @@ describe("leaving unsaved work", () => {
     const ask = vi.fn(() => Promise.resolve("discard" as const));
     expect(await settleAll(() => [w], ask)).toBe(true);
     expect(ask).toHaveBeenCalledTimes(1);
-  });
-
-  it("stays when the person keeps editing, and saves nothing", async () => {
-    const w = work({});
-    expect(await settleWork([w], () => Promise.resolve("keep"))).toBe(false);
-    expect(w.saves).toBe(0);
-  });
-
-  it("saves an editor that saves by itself without a question", async () => {
-    const w = work({ quiet: true });
-    const ask = vi.fn(() => Promise.resolve("keep" as const));
-    expect(await settleWork([w], ask)).toBe(true);
-    expect(ask).not.toHaveBeenCalled();
   });
 
   it("asks with the reason when it can't be saved, and again when it fails again", async () => {

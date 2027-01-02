@@ -25,7 +25,8 @@ export function ExcludeButton({
   const [presses] = useState(() => new ExcludePress<MusicTrack>(trackKey));
   const track = excludable(state);
   // Kept while the button is away between two tracks, so the second of two quick presses is known for what it is.
-  useLayoutEffect(() => presses.show(track), [presses, track]);
+  const heardAt = state?.at;
+  useLayoutEffect(() => presses.show(track, heardAt), [presses, track, heardAt]);
   if (!track) return null;
 
   const press = async (): Promise<void> => {

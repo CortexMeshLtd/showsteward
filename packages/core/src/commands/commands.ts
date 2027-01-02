@@ -33,7 +33,7 @@ import {
   type RuleStore,
 } from "../engine/index.js";
 import type { Clock, Logger, Schedule } from "../ports/index.js";
-import { SettingsError, type Settings } from "../settings/index.js";
+import { SettingsError, unsavedWords, type Settings } from "../settings/index.js";
 import { createCommandActions, type CommandsChat } from "./actions.js";
 import {
   commandRuleParts,
@@ -148,7 +148,7 @@ export interface Commands {
    * Adds a command (no id) or replaces the one with this id. Resolves once it is saved. `readAt` is
    * the `updated` of the version the change was made from: a newer one is not written over.
    */
-  saveCommand(input: ChatCommandInput, readAt?: number): Promise<CommandItem>;
+  saveCommand(input: ChatCommandInput, readAt?: number, asNew?: string): Promise<CommandItem>;
   removeCommand(id: string): Promise<void>;
   setCommandEnabled(id: string, enabled: boolean): Promise<CommandItem>;
   /**
@@ -159,7 +159,7 @@ export interface Commands {
 
   listTimedMessages(): TimedItem[];
   getTimedMessage(id: string): TimedItem | null;
-  saveTimedMessage(input: TimedMessageInput): Promise<TimedItem>;
+  saveTimedMessage(input: TimedMessageInput, asNew?: string): Promise<TimedItem>;
   removeTimedMessage(id: string): Promise<void>;
   setTimedMessageEnabled(id: string, enabled: boolean): Promise<TimedItem>;
   /** V1 "Post it now": the next message at once, whatever the live and chat-lines checks say. */
@@ -312,16 +312,14 @@ export function createCommands(deps: CommandsDeps): Commands {
           );
         if (err.code === "unreadable")
           throw new CommandsError("read-only", "ShowSteward couldn't read your commands yet, so nothing was changed. It keeps trying: try again in a moment.");
-        if (err.code === "write-failed")
-          throw new CommandsError("write-failed", "ShowSteward could not save your commands. Your change is in use, and it keeps trying to save it.");
+        if (err.code === "write-failed") throw new CommandsError("write-failed", err.message);
         throw new CommandsError("invalid", err.message);
       }
       if (err instanceof SettingsError) {
         if (err.code === "read-only")
           throw new CommandsError("read-only", "Your command settings were saved by a newer ShowSteward, so they cannot be changed here.");
         if (err.code === "unreadable") throw new CommandsError("read-only", err.message);
-        if (err.code === "write-failed")
-          throw new CommandsError("write-failed", "ShowSteward could not save your command settings. Your change is in use, and it keeps trying to save it.");
+        if (err.code === "write-failed") throw new CommandsError("write-failed", unsavedWords(err) ?? err.message);
         throw new CommandsError("invalid", "These command settings are not valid.");
       }
       throw err;
@@ -555,6 +553,9 @@ export function createCommands(deps: CommandsDeps): Commands {
     await settings.set(commandsArea, { ...settings.get(commandsArea), builtInsOffered: [...value.builtInsOffered, COMMANDS_LIST_ID] });
   }
 
+  /** A new one saved before, and in use without the disk, is that one by now (protocol asNewSchema). */
+  const savedBefore = (asNew: string | undefined): string | undefined => (asNew !== undefined && deps.rules.get(asNew) ? asNew : undefined);
+
   return {
     registerActions(registry) {
       const removers = [registry.register(actions.reply), registry.register(actions.next)];
@@ -567,15 +568,16 @@ export function createCommands(deps: CommandsDeps): Commands {
       return rule && rule.kind === "command" ? commandItem(rule) : null;
     },
 
-    async saveCommand(input, readAt) {
+    async saveCommand(input, readAt, asNew) {
       return saving(async () => {
-        const existing = input.id === undefined ? null : findRule(input.id, "command");
+        const id = input.id ?? savedBefore(asNew);
+        const existing = id === undefined ? null : findRule(id, "command");
         const before = existing ? viewOf(existing) : null;
         if (before && !before.editable) {
           throw new CommandsError("not-editable", "This command has no chat command any more, so it is changed in the rule editor.");
         }
         const command = parseCommand(
-          { ...before?.command, ...input, ...stepsFor(input, before), id: existing?.id ?? newId() },
+          { ...before?.command, ...input, ...stepsFor(input, before), id: existing?.id ?? asNew ?? newId() },
           animationExists,
           deps.soundFileExists,
         );
@@ -635,14 +637,15 @@ export function createCommands(deps: CommandsDeps): Commands {
       return rule && rule.kind === "timer" ? timedItem(rule) : null;
     },
 
-    async saveTimedMessage(input) {
+    async saveTimedMessage(input, asNew) {
       return saving(async () => {
-        const existing = input.id === undefined ? null : findRule(input.id, "timer");
+        const id = input.id ?? savedBefore(asNew);
+        const existing = id === undefined ? null : findRule(id, "timer");
         const before = existing ? readTimed(existing) : null;
         if (before && !before.editable) {
           throw new CommandsError("not-editable", "This timed message was changed in the rule editor in a way this form cannot show. Change it there.");
         }
-        const timed = parseTimedMessage({ ...before?.timed, ...input, id: existing?.id ?? newId() });
+        const timed = parseTimedMessage({ ...before?.timed, ...input, id: existing?.id ?? asNew ?? newId() });
         const parts = timedRuleParts(timed);
         let rule: Rule;
         if (existing) rule = await deps.rules.update(existing.id, parts);

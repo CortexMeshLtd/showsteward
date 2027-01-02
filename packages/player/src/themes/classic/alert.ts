@@ -4,6 +4,7 @@
  * what is here comes in on it.
  */
 import { css, html } from "../theme-html.js";
+import { WISH, wish } from "../wish.js";
 import type { ClassicHtml } from "./classic-html.js";
 import { ICON, icon } from "./icons.js";
 
@@ -12,13 +13,14 @@ export const ALERT: ClassicHtml = {
   <div class="back"></div>
   <div class="face"></div>
   <div class="trim"></div>
+  ${wish(icon("gift"))}
   <div class="label">${(["heart", "star", "repeat", "gift", "zap", "send", "dollar", "award", "sparkle", "history"] as const).map(icon).join("")}<span class="main" data-fit dir="auto">{main}</span></div>
   <div class="rule"></div>
   <div class="missed"><div class="column" each="missed"><b class="amount" data-fit>{amount}</b><span class="what">{what}</span></div></div>
   <div class="name"><div class="words" data-fit dir="auto">{title}</div></div>
   <div class="message" dir="auto">{second}</div>
 </div>`,
-  css: css`${ICON}
+  css: css`${ICON}${WISH}
 html,
 body {
   overflow: visible;
@@ -140,7 +142,8 @@ body {
 :is(.donation, .membership, .order, .commission, .chat-gift) .dollar,
 :is(.reward, .twitch-reward, .jackpot, .heist) .award,
 :is(.hype, .streak, .mod) .sparkle,
-.catch-up .history {
+.catch-up .history,
+.wishlist-gift .card:has(.wish img) .label .gift {
   display: block;
 }
 
@@ -220,6 +223,63 @@ body {
   -webkit-line-clamp: 2;
   margin-top: 21.1px;
   font-size: calc(30.7px * var(--ss-size));
+}
+
+/* A Wishlist gift: what it is on the left, as high as the words, and who and what beside it. */
+.wishlist-gift .card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  /* The label, the line, the name and the message, in the middle of what the picture leaves above and below them. */
+  grid-template-rows: minmax(0, 1fr) repeat(4, auto) minmax(0, 1fr);
+  column-gap: calc(38.4px * var(--ss-size));
+  text-align: left;
+}
+
+.wishlist-gift .card > :is(.label, .rule, .name, .message) {
+  grid-column: 2;
+}
+
+.wishlist-gift .label {
+  grid-row: 2;
+  justify-content: start;
+}
+
+.wishlist-gift .rule {
+  grid-row: 3;
+}
+
+.wishlist-gift .name {
+  grid-row: 4;
+}
+
+.wishlist-gift .name .words[data-cut] {
+  font-size: calc(40px * var(--ss-size));
+  line-height: 1.2;
+}
+
+.wishlist-gift .wish {
+  position: relative;
+  grid-area: 1 / 1 / -1 / auto;
+  align-self: center;
+  width: calc(184px * var(--ss-size));
+  height: calc(184px * var(--ss-size));
+  border-radius: max(12px, calc(var(--ss-corners) * 0.6));
+  color: var(--label-colour);
+  background: color-mix(in srgb, var(--ss-accent) 18%, transparent);
+  box-shadow: 0 0 0 4px var(--ss-main);
+  animation:
+    pop var(--name-for) ease-out var(--name-at) backwards,
+    seen calc(var(--name-for) * 0.6) linear var(--name-at) backwards;
+}
+
+.wish .icon {
+  stroke-width: 1.5;
+  fill: none;
+}
+
+.wishlist-gift .message {
+  grid-row: 5;
+  -webkit-line-clamp: 2;
 }
 
 @keyframes seen {
@@ -345,6 +405,22 @@ body {
   display: none;
 }
 
+/* Beside the picture there is room for it under the name, where every other theme has it. */
+.wishlist-gift .card .message {
+  position: static;
+  width: auto;
+  max-width: none;
+  translate: none;
+}
+
+.wishlist-gift .wish {
+  color: var(--ss-card-text);
+  background: #00000066;
+  box-shadow:
+    0 0 0 3px var(--ss-main),
+    0 0 15.4px #00000099;
+}
+
 .amount {
   font-weight: 300;
 }
@@ -451,6 +527,8 @@ body {
 .card {
   --label-at: 0.48s;
   --label-for: 0.38s;
+  /* The accent alone is a little pale on cream: with this much of the words' colour, Rose is 3 to 1 (decision 108). */
+  --label-colour: color-mix(in srgb, var(--ss-accent) 90%, var(--ss-card-text));
   --label-size: 38.4px;
   --name-for: 0.52s;
   --message-at: 0.66s;

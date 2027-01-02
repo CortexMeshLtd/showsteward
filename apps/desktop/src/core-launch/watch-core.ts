@@ -16,6 +16,12 @@ export const FROZEN_MS = 20_000;
 
 /** Far longer than a start takes on a slow PC with a large music library. */
 export const SLOW_START_MS = 3 * 60_000;
+/** What is asked about it then. The first answer: end it, and start another. */
+export const SLOW_START_WORDS = {
+  message: "ShowSteward is taking a long time to start",
+  detail: "Its background service has not finished starting. Until it has, alerts, commands and overlays may not work.",
+  buttons: ["Start it again", "Keep waiting"],
+};
 
 export interface WatchCoreDeps {
   client: {

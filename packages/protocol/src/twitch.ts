@@ -170,7 +170,7 @@ export const twitchConnectionStateSchema = z.object({
   lastEventAt: z.number().int().nonnegative().nullable(),
   /** X-01: while reconnecting, when the next try is due (milliseconds since the Unix epoch); otherwise null. */
   nextAttemptAt: z.number().int().nonnegative().nullable().optional(),
-  /** X-01: connections tried since the last one that worked (0 while connected). */
+  /** X-01: tries that have failed since the last connection that worked: 0 while connected, and just after it dropped. */
   attempts: z.number().int().nonnegative().optional(),
 });
 export type TwitchConnectionState = z.output<typeof twitchConnectionStateSchema>;

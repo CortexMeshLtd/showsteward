@@ -152,13 +152,6 @@ describe("a sound from Sounds on the overlay page", () => {
     expect(h.timers.pending()).toBe(0);
   });
 
-  it("plays a video's sound only, with nothing on screen but its small alert, when the layout has no Sounds widget", () => {
-    const { h, media, smallAlert } = setup(page());
-    h.emit(SOUNDS_FEED_EVENTS.play, play({ kind: "video" }));
-    expect(media().map((m) => m.tagName)).toEqual(["audio"]);
-    expect(smallAlert()).toBeDefined();
-  });
-
   it("still plays in a layout with no Alerts element, with no small alert, and a sound with no video leaves the widget empty", () => {
     const { h, media, widget } = setup(page({ alerts: false, widget: {} }));
     h.emit(SOUNDS_FEED_EVENTS.play, play());

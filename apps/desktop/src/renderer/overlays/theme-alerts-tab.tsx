@@ -4,7 +4,7 @@
  * theme only; a built-in theme takes one without being copied. What makes it play and what it says is the alert's own page.
  */
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import { animationHasCard, assetPath, builtInAnimation, type LookPlace, type LookSummary, type OwnTheme, type ThemeAlert } from "@showsteward/protocol";
+import { assetPath, builtInAnimation, type LookPlace, type LookSummary, type OwnTheme, type ThemeAlert } from "@showsteward/protocol";
 import { Banner, Button, Chip, Icon, spell, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { optionIn, useAlertCatalogue } from "../alert-looks/alert-sound.js";
@@ -118,9 +118,6 @@ export function ThemeAlertsTab({
 
   const animation = plays(alert);
   const picked = isPicked(alert);
-  const builtIn = builtInAnimation(animation);
-  // A video, or one made to be on its own, plays as it is: the theme's HTML is for a card.
-  const html = !picked || (builtIn && animationHasCard(builtIn)) ? themeAlertLook(own, alert, looks) : "built-in";
   const canListen = alert.sound !== null && (alert.ownSound || Boolean(optionIn(catalogue, animation)?.sound));
   const from = animations.entries?.find((e) => e.id === animation);
   return (
@@ -142,7 +139,7 @@ export function ThemeAlertsTab({
                   animation={{ id: plays(a), set: builtInAnimation(plays(a))?.set ?? null, forAlert: typeOf(a) }}
                   alert={typeOf(a)}
                   theme={look.theme}
-                  look={isPicked(a) ? "built-in" : themeAlertLook(own, a, looks)}
+                  look={themeAlertLook(own, a, typeOf(a), looks)}
                   icon="film"
                 />
                 <span className="grow">
@@ -161,7 +158,7 @@ export function ThemeAlertsTab({
           <StreamAround look={look} />
           <div className="lks-lay">
             <AlertStage
-              look={html}
+              look={themeAlertLook(own, alert, typeOf(alert), looks)}
               ask={{ kind: typeOf(alert), id: alert.alert, ...(alert.variation === null ? {} : { variation: alert.variation }), animation }}
               clock={clock}
               label={`${alert.label} in ${theme.name}`}

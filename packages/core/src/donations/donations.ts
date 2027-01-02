@@ -4,10 +4,13 @@
  *
  * - One already handled is dropped, by the service's own id for it, also after a restart.
  * - One made while ShowSteward was closed follows S-18's "Donations that arrive while ShowSteward is
- *   closed": listed, or kept for the next stream and played in it. One that only came late, because
- *   the relay or the network was down while ShowSteward was open, is counted and listed at once, and
- *   its alert plays.
- * - The alerts of those that waited, and of those that came late, are let in a few at a time.
+ *   closed": listed, or kept for the next stream and played in it. A kept one is done only when its
+ *   alert has played, or the streamer took it out (decision 105): still in the queue when the stream
+ *   ends or ShowSteward closes, or there so long that it was dropped, it goes back to waiting for the
+ *   next stream. One that only came late, because the relay or the network was down while
+ *   ShowSteward was open, is counted and listed at once, and its alert plays.
+ * - The alerts of those that waited, and of those that came late, are let in a few at a time, and none
+ *   while the alerts are paused or the panic button is on.
  * - With "Play the alert" off, or under the smallest amount, it is listed and counted and its alert
  *   does not play.
  *
@@ -26,13 +29,17 @@ import {
   DONATION_PROVIDER_WORDS,
   DONATION_PROVIDERS,
   eventCatalogue,
+  isWishlistKind,
   oneLine,
+  PRIVATE_DONOR,
+  wishlistPaysStreamer,
   type AppMethodHandlers,
   type DonationKind,
   type DonationOutcome,
   type DonationProviderId,
   type DonationService,
   type DonationsState,
+  type Money,
   type StreamEvent,
 } from "@showsteward/protocol";
 import { formatMoney, type EventBus, type Quiet } from "../engine/index.js";
@@ -40,8 +47,9 @@ import { steadyNow, systemSchedule, type Clock, type Logger, type Schedule } fro
 import { schedulerArea } from "../scheduler/index.js";
 import type { Settings } from "../settings/index.js";
 import { SAME_START_MS, type StreamStatus } from "../stream-status/index.js";
-import { donationLogArea, donationsArea, type DonationChoices, type DonationLog, type KeptDonation, type ServiceLog } from "./area.js";
-import { OFF_STATE, type DonationAdapter, type DonationSink, type IncomingDonation } from "./types.js";
+import { donationLogArea, donationsArea, MOST_NOTES, type DonationChoices, type DonationLog, type KeptDonation, type ServiceLog } from "./area.js";
+import type { GiftPictures } from "./gift-pictures.js";
+import { OFF_STATE, type DonationAdapter, type DonationSink, type IncomingDonation, type IncomingNote } from "./types.js";
 
 /** Patreon's renewals are listed and run the "paid again" rules; the Membership alert is for new members (decision record 65). */
 const RENEWAL = "No alert for renewals";
@@ -57,6 +65,13 @@ const NOT_SAVED_AGAIN_MS = 60_000;
 const TELL_EVERY_MS = 250;
 const MAX_KEY = 500;
 
+export interface AlertEnded {
+  eventId: string;
+  reason: string | null;
+  ifUnknown?: boolean;
+  noTurn?: boolean;
+}
+
 /** What donations need from the alerts (alert-desk.ts). */
 export interface DonationAlerts {
   /** Why no alert is set to play for this event ("Your Donation alert is switched off."); null when one is. */
@@ -71,12 +86,20 @@ export interface DonationAlerts {
   again(event: StreamEvent): DonationOutcome;
   /** How many alerts are waiting their turn. */
   waiting(): number;
+  /** No alert has a turn now: they are paused, or the panic button holds them. */
+  stopped(): boolean;
+  /** The events whose alerts the queue keeps for the next stream (S-18 "Keep it for next time"). */
+  keptForStream(): string[];
   onChange(listener: () => void): () => void;
   /**
    * How each alert of a real or test event ended. `reason` is null when it was seen. `ifUnknown`: its
-   * rule is over and no alert was heard of, so it counts only when nothing better is known.
+   * rule is over and no alert was heard of, so it counts only when nothing better is known. `noTurn`:
+   * it left the queue without a turn, and nobody chose that: the stream ended or dropped, it waited too
+   * long, or nobody approved it in time.
    */
-  onEnded(listener: (ended: { eventId: string; reason: string | null; ifUnknown?: boolean }) => void): () => void;
+  onEnded(listener: (ended: AlertEnded) => void): () => void;
+  /** An event's alert has its turn: it is on stream. May be told more than once. */
+  onStarted(listener: (eventId: string) => void): () => void;
 }
 
 export interface DonationsDeps {
@@ -87,6 +110,10 @@ export interface DonationsDeps {
   stream: Pick<StreamStatus, "state" | "subscribe">;
   /** The streamer's currency: what they chose, or their region's. */
   currency: () => string;
+  /** Wishlist gifts: the items' pictures. Left out: none. */
+  pictures?: Pick<GiftPictures, "fetch" | "pathOf" | "stop">;
+  /** Writes a line in Activity of what is no event (IncomingNote.inActivity). */
+  noteInActivity?: (line: { id: string; at: number; who: string; text: string }) => void;
   clock: Clock;
   logger: Logger;
   schedule?: Schedule;
@@ -135,11 +162,16 @@ const monthOf = (at: number): string => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 };
 
-function payloadOf(d: KeptDonation): Record<string, unknown> {
-  const shared = { provider: d.provider, donorName: d.donorName, amount: d.amount, message: d.message };
+/** `picture`: the path of its picture on the overlay's address, if there is one now. */
+function payloadOf(d: KeptDonation, picture: string): Record<string, unknown> {
+  const surprise = d.surprise === true;
+  const wish = { provider: d.provider, item: surprise ? "" : (d.item ?? ""), picture };
+  // What was written for the streamer alone is in no event: nothing that hears of it could show it, say it or read it out.
+  const message = d.messageHidden ? "" : d.message;
+  const shared = { provider: d.provider, donorName: d.donorName, amount: d.amount, message };
   switch (d.kind) {
     case "donation":
-      return d.charity ? { ...shared, charity: d.charity } : shared;
+      return { ...shared, ...(d.charity ? { charity: d.charity } : {}), ...(d.coffees ? { coffees: d.coffees } : {}) };
     case "membership":
       return { ...shared, tier: d.tier ?? "", first: d.first ?? true };
     case "shop-order":
@@ -148,13 +180,19 @@ function payloadOf(d: KeptDonation): Record<string, unknown> {
       return { ...shared, count: d.items ?? 1, item: d.item ?? "" };
     case "commission":
       return shared;
+    case "wishlist-gift":
+      return { ...wish, wording: surprise ? "surprise" : "gift", donorName: d.donorName, amount: d.amount, message };
+    case "wishlist-chip-in":
+      return { ...wish, wording: "chip-in", surprise, donorName: d.donorName, amount: d.amount, message };
+    case "wishlist-funded":
+      return { ...wish, wording: "funded", surprise };
   }
 }
 
-const eventOf = (d: KeptDonation): StreamEvent => ({ id: d.id, type: DONATION_EVENTS[d.kind], timestamp: d.at, source: d.provider, payload: payloadOf(d) });
-
 const CLOSED = "Arrived while ShowSteward was closed";
 const CLOSED_FIRST = "ShowSteward closed before its alert played";
+/** What goes back to waiting for the next stream: everything but its alert has heard of it. */
+const WAITS_AGAIN = { outcome: "waiting", reason: null, counted: true, forStream: false } as const;
 
 /** Patreon's and Fourthwall's state before their adapter has said anything. */
 const offSupporter = () => ({
@@ -174,7 +212,10 @@ const offService = (provider: DonationProviderId, choices: DonationChoices) => {
     case "fourthwall":
       return { provider, ...offSupporter(), noteSeen: choices.noteSeen };
     case "kofi":
+    case "throne":
       return { provider, ...OFF_STATE, relay: "idle" as const, relayReady: false, heardFrom: false };
+    case "bmac":
+      return { provider, ...OFF_STATE, relay: "idle" as const, relayReady: false, heardFrom: false, notes: [] };
     case "tiltify":
       return { provider, ...OFF_STATE, relayReady: false, campaigns: null, campaign: null };
     case "donordrive":
@@ -210,31 +251,53 @@ export function createDonations(deps: DonationsDeps): Donations {
   const writing = new Map<string, Promise<void>>();
   const unsaved = new Map<string, { provider: DonationProviderId; key: string; donation: KeptDonation }>();
   /** Published to play an alert: whether one has played yet. */
-  const following = new Map<string, { provider: DonationProviderId; played: boolean }>();
+  const following = new Map<string, { provider: DonationProviderId; started: boolean; played: boolean }>();
   /** Those that came late, by the donation's id. On disk they are "waiting", so one left when ShowSteward closes is dealt with at the next start. */
   const late = new Set<string>();
   /** Those of them nothing has heard of yet, because they could not be written down. */
   const uncounted = new Set<string>();
+  /** Waiting again after all their time in the queue, by id, and the start of the stream that was in: they wait for another. */
+  const satOut = new Map<string, number>();
+  /** Those the queue itself keeps for the next stream. */
+  let keptInQueue: readonly string[] = [];
   /** How often each service's list has changed in this run (DonationService.changes). */
   const changes = new Map<DonationProviderId, number>();
+
+  /** Its picture is the one there is as it is published: `fetchesPicture` comes first. */
+  const eventOf = (d: KeptDonation): StreamEvent => ({
+    id: d.id,
+    type: DONATION_EVENTS[d.kind],
+    timestamp: d.at,
+    source: d.provider,
+    payload: payloadOf(d, d.picture === undefined ? "" : (deps.pictures?.pathOf(d.picture) ?? "")),
+  });
+  /** Never throws, and never takes long (gift-pictures.ts). */
+  const fetchesPicture = async (d: Pick<KeptDonation, "picture">): Promise<void> => {
+    if (d.picture !== undefined) await deps.pictures?.fetch(d.picture);
+  };
 
   const choices = () => deps.settings.get(donationsArea);
   const book = (): DonationLog => deps.settings.get(donationLogArea);
 
   // ---------------------------------------------------------------- the list
 
-  /** 30 days and 500 lines for each service. One that waits for a stream is never dropped. */
+  const oldestKept = (): number => now() - DONATION_LIMITS.keptDays * 24 * 60 * 60_000;
+  /** 30 days and 500 lines for each service. One that waits for a stream is never dropped, nor one let into the queue in it: it may have to wait again. */
   function trim(donations: readonly KeptDonation[]): KeptDonation[] {
-    const oldest = now() - DONATION_LIMITS.keptDays * 24 * 60 * 60_000;
-    let room = DONATION_LIMITS.keptEvents - donations.filter((d) => d.outcome === "waiting").length;
-    return donations.filter((d) => d.outcome === "waiting" || (d.at >= oldest && room-- > 0));
+    const oldest = oldestKept();
+    const toPlay = (d: KeptDonation): boolean => d.outcome === "waiting" || (d.outcome === "queued" && d.forStream === true);
+    let room = DONATION_LIMITS.keptEvents - donations.filter(toPlay).length;
+    return donations.filter((d) => toPlay(d) || (d.at >= oldest && room-- > 0));
   }
+
+  /** What supporters did that is no payment goes after the same 30 days: the page promises it of the whole list. */
+  const trimNotes = (notes: ServiceLog["notes"]): ServiceLog["notes"] => notes.filter((n) => n.at >= oldestKept());
 
   function changeService(provider: DonationProviderId, change: (log: ServiceLog) => ServiceLog): Promise<void> {
     changes.set(provider, (changes.get(provider) ?? 0) + 1);
     return deps.settings.update(donationLogArea, (all) => {
       const next = change(all.services[provider]);
-      return { ...all, services: { ...all.services, [provider]: { ...next, donations: trim(next.donations) } } };
+      return { ...all, services: { ...all.services, [provider]: { ...next, donations: trim(next.donations), notes: trimNotes(next.notes) } } };
     });
   }
   /** For what may be written again later without harm. */
@@ -243,7 +306,11 @@ export function createDonations(deps: DonationsDeps): Donations {
 
   const thisMonth = (log: ServiceLog): ServiceLog["month"] => (log.month.id === monthOf(now()) ? log.month : { id: monthOf(now()), count: 0, missed: 0 });
 
-  function change(provider: DonationProviderId, id: string, what: Partial<Pick<KeptDonation, "outcome" | "reason">>): Promise<void> {
+  function change(
+    provider: DonationProviderId,
+    id: string,
+    what: Partial<Pick<KeptDonation, "outcome" | "reason" | "counted" | "forStream" | "onStream">>,
+  ): Promise<void> {
     return changeService(provider, (l) => ({ ...l, donations: l.donations.map((d) => (d.id === id ? { ...d, ...what } : d)) }));
   }
 
@@ -253,11 +320,14 @@ export function createDonations(deps: DonationsDeps): Donations {
       if (l.seen.includes(key)) return l;
       const at = l.donations.findIndex((d) => d.at <= donation.at);
       const month = thisMonth(l);
+      // The payment that made it so has been counted.
+      const isSaidOfAPayment = donation.kind === "wishlist-funded" && wishlistPaysStreamer(provider);
+      const counts = !donation.test && !isSaidOfAPayment && monthOf(donation.at) === month.id;
       return {
         ...l,
         donations: at === -1 ? [...l.donations, donation] : [...l.donations.slice(0, at), donation, ...l.donations.slice(at)],
         seen: [...l.seen, key].slice(-DONATION_LIMITS.seen),
-        month: !donation.test && monthOf(donation.at) === month.id ? { ...month, count: month.count + 1 } : month,
+        month: counts ? { ...month, count: month.count + 1 } : month,
       };
     });
   }
@@ -273,16 +343,21 @@ export function createDonations(deps: DonationsDeps): Donations {
   const waiting = (): KeptDonation[] => kept("waiting").filter((d) => !late.has(d.id));
   const lateOnes = (): KeptDonation[] => kept("waiting").filter((d) => late.has(d.id));
   /** A line as a window sees it. */
-  const shown = (d: KeptDonation): KeptDonation => (late.has(d.id) && d.outcome === "waiting" ? { ...d, outcome: "queued" } : d);
+  const shown = (d: KeptDonation): KeptDonation => {
+    if (late.has(d.id) && d.outcome === "waiting") return { ...d, outcome: "queued" };
+    return d.outcome === "queued" && keptInQueue.includes(d.id) ? { ...d, outcome: "waiting" } : d;
+  };
 
   // ---------------------------------------------------------------- deciding
 
   /** Why its alert stays quiet; null when it may play. */
-  function heldBack(d: Pick<KeptDonation, "provider" | "amount">): string | null {
+  function heldBack(d: Pick<KeptDonation, "provider" | "kind" | "amount">): string | null {
     const { services } = choices();
     const currency = deps.currency();
     const { playAlerts, smallest } = services[d.provider];
     if (!playAlerts) return `Alert switched off for ${DONATION_PROVIDER_WORDS[d.provider]}`;
+    // A wishlist gift isn't money, so it is never too small (decision 110), but where its money reaches the streamer (111).
+    if (d.amount === null || (isWishlistKind(d.kind) && !wishlistPaysStreamer(d.provider))) return null;
     // No money is converted, so one in another currency always plays.
     if (d.amount.currency === currency && d.amount.value < smallest) return `Under your ${formatMoney(smallest, currency)} minimum`;
     return null;
@@ -313,7 +388,7 @@ export function createDonations(deps: DonationsDeps): Donations {
   }
 
   function follow(d: KeptDonation, event: StreamEvent, play: () => void): void {
-    following.set(d.id, { provider: d.provider, played: false });
+    following.set(d.id, { provider: d.provider, started: false, played: false });
     if (following.size > DONATION_LIMITS.keptEvents) following.delete(following.keys().next().value as string);
     // Its alert may be switched off, or have conditions of its own: then the list says so.
     const reason = deps.alerts.during(event, play);
@@ -339,7 +414,8 @@ export function createDonations(deps: DonationsDeps): Donations {
     noteConnected(provider);
     const at = Math.min(Math.max(0, Math.trunc(incoming.at)), now());
     const value = incoming.amount;
-    if (!Number.isFinite(value) || value < 0 || value > DONATION_LIMITS.maxAmount) {
+    const needsAmount = incoming.kind !== "wishlist-gift" && incoming.kind !== "wishlist-funded";
+    if (value === null ? needsAmount : !Number.isFinite(value) || value < 0 || value > DONATION_LIMITS.maxAmount) {
       log.warn("a donation with an amount that can't be right was left out", { provider });
       return;
     }
@@ -349,23 +425,32 @@ export function createDonations(deps: DonationsDeps): Donations {
     const unnamed = choices().services[provider].hideNames;
     const shownAs = incoming.nameHidden === undefined ? null : clean(incoming.nameHidden, 100) || "Someone";
     const counted = incoming.kind === "shop-order" || incoming.kind === "chat-gift";
+    const isWish = isWishlistKind(incoming.kind);
+    const surprise = isWish && incoming.surprise === true;
+    const isFunded = incoming.kind === "wishlist-funded";
     const donation: KeptDonation = {
       id: newId(),
       provider,
       kind: incoming.kind,
       at,
-      donorName: shownAs ?? ((unnamed ? "" : clean(incoming.donorName ?? "", 100)) || "Someone"),
-      amount: { value, currency },
+      // A gift that is fully funded is from nobody in particular: never "Someone".
+      donorName: isFunded ? "" : (shownAs ?? ((unnamed ? "" : clean(incoming.donorName ?? "", 100)) || "Someone")),
+      amount: value === null || isFunded || (surprise && !needsAmount) ? null : { value, currency },
       // A supporter whose name is hidden keeps their message: they did not ask for it to be private.
-      message: hidden && shownAs === null ? "" : clean(incoming.message, 1000),
+      message: isFunded || (hidden && shownAs === null) ? "" : clean(incoming.message, 1000),
       outcome: "queued",
       reason: null,
       test: incoming.test,
+      ...(incoming.messageHidden && incoming.message !== "" ? { messageHidden: true } : {}),
+      ...(incoming.coffees && Number.isSafeInteger(incoming.coffees) && incoming.coffees > 0 ? { coffees: Math.min(incoming.coffees, 1_000_000) } : {}),
       ...(incoming.kind === "membership" ? { tier: clean(incoming.tier ?? "", 100), first: incoming.first ?? true } : {}),
       ...(counted ? { items: Math.min(Math.max(1, Math.trunc(incoming.items ?? 1) || 1), 100_000) } : {}),
       ...(incoming.kind === "chat-gift" ? { item: clean(incoming.item ?? "", 200) } : {}),
+      ...(isWish
+        ? { surprise, ...(surprise ? {} : { item: clean(incoming.item ?? "", 200), ...(incoming.picture ? { picture: incoming.picture } : {}) }) }
+        : {}),
       ...(incoming.charity ? { charity: clean(incoming.charity, 300) } : {}),
-      ...(hidden || shownAs !== null ? { anonymous: true } : {}),
+      ...(!isFunded && (hidden || shownAs !== null) ? { anonymous: true } : {}),
     };
     const closed = at < runStart();
     const why = heldBack(donation);
@@ -398,6 +483,9 @@ export function createDonations(deps: DonationsDeps): Donations {
 
     const work = (async () => {
       let failed: Error | null = null;
+      // Before it is written down: one that closes here meanwhile is handed over again.
+      if (decided.outcome !== "listed") await fetchesPicture(decided);
+      if (phase !== "running") throw new Error("ShowSteward is closing");
       try {
         await write(provider, key, decided);
       } catch (err) {
@@ -420,6 +508,31 @@ export function createDonations(deps: DonationsDeps): Donations {
     } finally {
       writing.delete(mine);
     }
+  }
+
+  /** What a supporter did that is no payment (decision 111): listed once, with no alert, and heard of by Activity and the rules. */
+  async function note(provider: DonationProviderId, incoming: IncomingNote): Promise<void> {
+    if (phase !== "running") throw new Error("ShowSteward is closing");
+    const key = shortKey(incoming.key);
+    if (book().services[provider].seen.includes(key)) return;
+    noteConnected(provider);
+    const at = Math.min(Math.max(0, Math.trunc(incoming.at)), now());
+    const who = (choices().services[provider].hideNames ? "" : clean(incoming.donorName ?? "", 100)) || PRIVATE_DONOR;
+    const line = { id: newId(), at, icon: incoming.icon, text: clean(`${incoming.test ? "A test: " : ""}${incoming.says(who)}`, 300) };
+    await changeService(provider, (l) => ({
+      ...l,
+      notes: [line, ...l.notes].sort((a, b) => b.at - a.at).slice(0, MOST_NOTES),
+      seen: [...l.seen, key].slice(-DONATION_LIMITS.seen),
+    }));
+    if (incoming.inActivity && !incoming.test) deps.noteInActivity?.({ ...line, who });
+    const event = incoming.test ? undefined : incoming.event?.(who);
+    if (event) {
+      // As a donation made while ShowSteward was closed: listed, and no rule runs of it now.
+      const quiet = at < runStart() ? { quiet: "everything" as const } : {};
+      const result = deps.bus.publish({ id: line.id, type: event.type, timestamp: at, source: provider, payload: event.payload }, quiet);
+      if (!result.ok) log.warn("what a supporter did could not be published", { provider, type: event.type, reason: result.error });
+    }
+    changed();
   }
 
   // ---------------------------------------------------------------- waiting for the next stream, or behind others
@@ -445,23 +558,33 @@ export function createDonations(deps: DonationsDeps): Donations {
     const stream = deps.stream.state();
     if (stream.state !== "live") return undefined;
     const { playingFor } = book();
-    const all = playingFor !== null && Math.abs(playingFor - stream.startedAt) < SAME_START_MS;
-    return waiting().find((d) => all || d.at >= stream.startedAt);
+    const isThis = (startedAt: number): boolean => Math.abs(startedAt - stream.startedAt) < SAME_START_MS;
+    const all = playingFor !== null && isThis(playingFor);
+    return waiting().find((d) => (all || d.at >= stream.startedAt) && !isThis(satOut.get(d.id) ?? -Infinity));
   }
 
   /** Lets in the next waiting donation, when there is room: the Alerts lane spaces them. */
   function pump(): void {
     if (phase !== "running" || pumping || pumpTimer) return;
     const next = due();
-    // `onChange` asks again when there is room.
-    if (!next || deps.alerts.waiting() >= MOST_AHEAD) return;
+    // `onChange` asks again when there is room, and when the alerts go on.
+    if (!next || deps.alerts.stopped() || deps.alerts.waiting() >= MOST_AHEAD) return;
     pumping = true;
     const why = heldBack(next);
+    const forStream = !late.has(next.id);
     const decided: KeptDonation = { ...next, outcome: why === null ? "queued" : "listed", reason: why };
-    change(next.provider, next.id, { outcome: decided.outcome, reason: decided.reason }).then(
+    const noted = change(next.provider, next.id, { outcome: decided.outcome, reason: decided.reason, forStream: forStream && why === null });
+    Promise.all([noted, why === null ? fetchesPicture(next) : undefined]).then(
       () => {
         pumping = false;
         late.delete(next.id);
+        satOut.delete(next.id);
+        if (forStream && why === null && (phase !== "running" || deps.stream.state().state !== "live")) {
+          // It ended while this was written down. Nothing has heard of the donation yet, unless it had before.
+          quietly(change(next.provider, next.id, { outcome: "waiting", reason: null, forStream: false }));
+          if (phase === "running") pumpIn(BETWEEN_MS);
+          return;
+        }
         if (decided.counted) {
           count(decided);
           playAlert(decided);
@@ -472,7 +595,7 @@ export function createDonations(deps: DonationsDeps): Donations {
       () => {
         pumping = false;
         log.warn("the waiting donations are not played until the list can be saved");
-        quietly(change(next.provider, next.id, { outcome: "waiting", reason: null }));
+        quietly(change(next.provider, next.id, { outcome: "waiting", reason: null, forStream: false }));
         if (phase === "running") pumpIn(NOT_SAVED_AGAIN_MS);
       },
     );
@@ -503,30 +626,68 @@ export function createDonations(deps: DonationsDeps): Donations {
     );
   }
 
-  /** What the last run left: alerts that were in the queue when it closed, and those that came late and had not had their turn. */
+  /**
+   * What the last run left: alerts that were in the queue when it closed, and those that came late and had not had their
+   * turn. One that was on stream then counts as played, and one kept for a stream waits for the next.
+   */
   function tidyUp(): void {
+    const list = deps.settings.get(schedulerArea).closedDonations === "list";
+    const left = (d: KeptDonation): KeptDonation => {
+      if (d.outcome !== "queued") return d;
+      if (d.onStream) return { ...d, outcome: "played", reason: null };
+      return d.forStream && !list ? { ...d, ...WAITS_AGAIN } : { ...d, outcome: "listed", reason: CLOSED_FIRST };
+    };
     for (const provider of new Set(kept("queued").map((d) => d.provider)))
-      quietly(
-        changeService(provider, (l) => ({
-          ...l,
-          donations: l.donations.map((d) => (d.outcome === "queued" ? { ...d, outcome: "listed", reason: CLOSED_FIRST } : d)),
-        })),
-      );
-    if (deps.settings.get(schedulerArea).closedDonations === "list") listWaiting(CLOSED_FIRST);
+      quietly(changeService(provider, (l) => ({ ...l, donations: l.donations.map(left) })));
+    if (list) listWaiting(CLOSED_FIRST);
   }
 
   // ---------------------------------------------------------------- how its alert went
 
-  function onEnded({ eventId, reason, ifUnknown = false }: { eventId: string; reason: string | null; ifUnknown?: boolean }): void {
+  const lineOf = (provider: DonationProviderId, id: string): KeptDonation | undefined => book().services[provider].donations.find((d) => d.id === id);
+
+  /** Written down at once: if ShowSteward closes now it has been on stream, and doesn't play again. */
+  function onStarted(eventId: string): void {
+    const followed = following.get(eventId);
+    if (!followed || followed.started) return;
+    followed.started = true;
+    if (lineOf(followed.provider, eventId)?.outcome !== "queued") return;
+    quietly(change(followed.provider, eventId, { onStream: true }));
+  }
+
+  function onEnded({ eventId, reason, ifUnknown = false, noTurn = false }: AlertEnded): void {
     const followed = following.get(eventId);
     if (!followed || followed.played) return;
     if (reason === null) followed.played = true;
-    const at = book().services[followed.provider].donations.find((d) => d.id === eventId);
+    const at = lineOf(followed.provider, eventId);
     if (!at || (ifUnknown && at.outcome !== "queued")) return;
+    if (noTurn) {
+      // Another alert of the same donation is, or was, on stream.
+      if (followed.started) return;
+      if (at.outcome === "queued" && at.forStream && deps.settings.get(schedulerArea).closedDonations !== "list") {
+        // The rule that is over now has nothing more to say of it.
+        following.delete(eventId);
+        const stream = deps.stream.state();
+        if (stream.state === "live") satOut.set(eventId, stream.startedAt);
+        quietly(change(followed.provider, eventId, WAITS_AGAIN));
+        return changed();
+      }
+    }
     const now = reason === null ? { outcome: "played" as const, reason: null } : { outcome: "listed" as const, reason: clean(reason, 200) };
     if (at.outcome === now.outcome && at.reason === now.reason) return;
     quietly(change(followed.provider, eventId, now));
     changed();
+  }
+
+  /** The queue moved: there may be room, and what it keeps for the next stream reads differently in the list. */
+  function onQueue(): void {
+    const kept = deps.alerts.keptForStream();
+    const moved = [...kept.filter((id) => !keptInQueue.includes(id)), ...keptInQueue.filter((id) => !kept.includes(id))];
+    keptInQueue = kept;
+    const providers = new Set(moved.flatMap((id) => following.get(id)?.provider ?? []));
+    for (const provider of providers) changes.set(provider, (changes.get(provider) ?? 0) + 1);
+    if (providers.size > 0) changed();
+    pump();
   }
 
   // ---------------------------------------------------------------- state
@@ -550,14 +711,16 @@ export function createDonations(deps: DonationsDeps): Donations {
     const chosen = choices().services[provider];
     const { playAlerts, hideNames, smallest } = chosen;
     const month = thisMonth(kept);
-    const last = kept.donations[0];
+    const [last] = kept.donations;
     return {
       ...(adapters.get(provider)?.state() ?? offService(provider, chosen)),
+      ...(provider === "bmac" ? { notes: kept.notes } : {}),
       connectedAt: kept.connectedAt,
       playAlerts,
       hideNames,
       smallest,
-      last: last ? shown(last) : null,
+      // The state goes to every window, and a hidden note only to the list of recent events.
+      last: last ? shown(last.messageHidden ? { ...last, message: "" } : last) : null,
       changes: changes.get(provider) ?? 0,
       thisMonth: month.count,
       ...(month.missed > 0 ? { missedThisMonth: month.missed } : {}),
@@ -592,6 +755,7 @@ export function createDonations(deps: DonationsDeps): Donations {
 
   const sinkFor = (provider: DonationProviderId): DonationSink => ({
     receive: (donation) => receive(provider, donation),
+    note: (incoming) => note(provider, incoming),
     changed() {
       if (phase !== "running") return;
       noteConnected(provider);
@@ -613,12 +777,19 @@ export function createDonations(deps: DonationsDeps): Donations {
 
   const find = (id: string): KeptDonation | undefined => DONATION_PROVIDERS.flatMap((p) => book().services[p].donations).find((d) => d.id === id);
 
+  /** What is a test's own in its event. */
+  function testOf(kind: DonationKind, amount: Money, surprise: boolean): Record<string, unknown> {
+    if (kind === "wishlist-funded") return { surprise, ...(surprise ? { item: "" } : {}) };
+    return kind === "wishlist-gift" && surprise ? { wording: "surprise", item: "", amount: null } : { amount };
+  }
+
   /** "Send a test": the catalogue's made-up donation, from this service and with this amount. */
-  function test(provider: DonationProviderId, kind: DonationKind, value: number): DonationOutcome {
+  function test(provider: DonationProviderId, kind: DonationKind, value: number, surprise: boolean): DonationOutcome {
     const type = DONATION_EVENTS[kind];
     const example = eventCatalogue.example(type);
     if (!example.ok) return { ok: false, message: "There is no made-up donation of that kind." };
-    const payload = { ...(example.value as Record<string, unknown>), provider, amount: { value: Math.round(value * 100) / 100, currency: deps.currency() } };
+    const amount = { value: Math.round(value * 100) / 100, currency: deps.currency() };
+    const payload = { ...(example.value as Record<string, unknown>), provider, ...testOf(kind, amount, surprise) };
     const event = { id: newId(), type, timestamp: now(), source: provider, payload };
     const problem = deps.alerts.notOnStream() ?? deps.alerts.missing(event);
     if (problem) return { ok: false, message: `No test was played. ${problem}` };
@@ -648,10 +819,11 @@ export function createDonations(deps: DonationsDeps): Donations {
       await deps.settings.update(donationsArea, (s) => ({ ...s, currency }));
       return null;
     },
-    "donations.test": ({ provider, kind, amount }) => test(provider, kind, amount),
-    "donations.replay"({ id }) {
+    "donations.test": ({ provider, kind, amount, surprise }) => test(provider, kind, amount, surprise),
+    async "donations.replay"({ id }) {
       const donation = find(id);
       if (!donation) return { ok: false, message: "That donation is no longer in the list, so its alert can't be played again." };
+      await fetchesPicture(donation);
       const event = eventOf(donation);
       const problem = deps.alerts.notOnStream() ?? deps.alerts.missing(event);
       return problem ? { ok: false, message: problem } : deps.alerts.again(event);
@@ -682,8 +854,9 @@ export function createDonations(deps: DonationsDeps): Donations {
           { types: ["stream.started"] },
         ),
         deps.stream.subscribe(pump),
-        deps.alerts.onChange(pump),
+        deps.alerts.onChange(onQueue),
         deps.alerts.onEnded(onEnded),
+        deps.alerts.onStarted(onStarted),
         deps.settings.subscribe(donationsArea, changed),
         deps.settings.subscribe(schedulerArea, (next) => {
           if (next.closedDonations === closedDonations) return;
@@ -692,7 +865,10 @@ export function createDonations(deps: DonationsDeps): Donations {
         }),
       );
       // Day by day the list gets shorter, also when nothing arrives.
-      const old = DONATION_PROVIDERS.filter((p) => trim(book().services[p].donations).length < book().services[p].donations.length);
+      const old = DONATION_PROVIDERS.filter((p) => {
+        const { donations, notes } = book().services[p];
+        return trim(donations).length < donations.length || trimNotes(notes).length < notes.length;
+      });
       for (const provider of old) quietly(changeService(provider, (l) => l));
       tidyUp();
       for (const adapter of adapters.values()) {
@@ -711,12 +887,16 @@ export function createDonations(deps: DonationsDeps): Donations {
     async stop() {
       if (phase !== "running") return;
       phase = "stopped";
+      // The queue goes on meanwhile: an alert that has its turn before the rest closes is still written down.
+      const stopStarted = deps.alerts.onStarted(onStarted);
       for (const cleanup of cleanups.splice(0)) cleanup();
       pumpTimer?.();
       tellTimer?.();
+      deps.pictures?.stop();
       await Promise.allSettled([...writing.values()]);
       for (const adapter of adapters.values())
         await adapter.stop().catch((err: unknown) => log.warn("a donation service did not stop cleanly", { provider: adapter.provider, error: err }));
+      stopStarted();
     },
 
     state,

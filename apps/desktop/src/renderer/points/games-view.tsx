@@ -49,6 +49,7 @@ import { useSavedText } from "../shell/saved-text.js";
 import { LineBox } from "./line-box.js";
 import { NumberBox } from "./number-box.js";
 import { bigHeistLine, duelCard, heistCard, heistExample, raffleCard, raffleExample, slotsCard, slotsReturnLine, waitForEach } from "./points-format.js";
+import { keptUnsaved, whyNot } from "../shell/why-not.js";
 
 const NO_ANSWER = "ShowSteward's background service did not answer. Try again.";
 
@@ -88,9 +89,9 @@ export function GamesScreen({ hash, connection }: { hash: string; connection: Co
       const answer = await bridge.request("games.save", { settings: next });
       saved.current = answer.state.settings;
       return answer.ok ? null : answer.reason;
-    } catch {
-      saved.current = base;
-      return NO_ANSWER;
+    } catch (err) {
+      if (!keptUnsaved(err)) saved.current = base;
+      return whyNot(err, NO_ANSWER);
     }
   };
   const change = (c: (s: GamesSettings) => GamesSettings): void =>

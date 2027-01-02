@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { foldRows, inOrder, moreWords, ROWS_SHOWN, type WarningLook } from "./stream-warnings.js";
+import { foldRows, inOrder, ROWS_SHOWN, type WarningLook } from "./stream-warnings.js";
 
 const look = (code: WarningLook["code"], tone: WarningLook["tone"]): WarningLook => ({
   code,
@@ -43,12 +43,5 @@ describe("the warnings strip's rows (UX-040)", () => {
         5,
       ).shown.map((r) => r.title),
     ).toEqual(["heard", "ad"]);
-  });
-
-  it("names every folded line, so nothing is hidden without saying what", () => {
-    expect(moreWords(["An ad starts in 1 minute", '"BRB" has been up for 10 minutes'])).toBe(
-      'Show 2 more: An ad starts in 1 minute, "BRB" has been up for 10 minutes',
-    );
-    expect(moreWords(["Low disk space while recording"])).toBe("Show 1 more: Low disk space while recording");
   });
 });

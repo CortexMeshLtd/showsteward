@@ -18,7 +18,7 @@ import { useMusicLive } from "../live.js";
 import { PartHead } from "../page-parts.js";
 import { usePatchSaver } from "../patch-saver.js";
 import { MUSIC_ROUTES, NotYet } from "./setup-ui.js";
-import { crossfadeWords, fadeWords, percentWords, replyPreview } from "./settings-format.js";
+import { crossfadeWords, DUCK_TITLE, fadeWords, percentWords, replyPreview } from "./settings-format.js";
 import { useMusicSettings } from "./use-settings.js";
 
 /** A heading above its card of setting rows. */
@@ -116,7 +116,7 @@ export function MusicSettingsPage({ connection }: { connection: ConnectionState 
           <Section title="During alerts">
             <SettingRow
               toggles
-              title="Lower music during alerts"
+              title={DUCK_TITLE}
               text="The music dips while an alert with sound plays, then comes back."
               control={(names) => <Switch {...names} on={s.duck} disabled={disabled} onChange={(duck) => change({ duck })} />}
             />

@@ -3,7 +3,9 @@
  * answering as Twitch's reference says (https://dev.twitch.tv/docs/api/reference/):
  *
  *   GET  /helix/streams                       title, viewer_count, game_name, started_at, thumbnail_url while live; [] offline
- *   GET  /helix/channels                      game_name (Get Channel Information)
+ *   GET  /helix/channels                      title and game_name (Get Channel Information)
+ *   PATCH /helix/channels                     changes only the fields sent; channel:manage:broadcast
+ *   GET  /helix/search/categories             those with the words in their name, the nearest first
  *   GET  /helix/channels/followers            total (no permission needed for the total)
  *   GET  /helix/subscriptions                 total and points; channel:read:subscriptions
  *   GET  /helix/channels/ads                  the ad schedule in Unix seconds, zeros offline; channel:read:ads
@@ -26,6 +28,7 @@ export interface FakeAdSchedule {
 }
 
 export interface FakeStreamStatsState {
+  title: string;
   /** The stream while live; null offline. `startedAt` is RFC 3339. */
   stream: { viewers: number; startedAt: string } | null;
   category: string;
@@ -38,13 +41,23 @@ export interface FakeStreamStatsState {
 
 export interface FakeStreamStats {
   state: FakeStreamStatsState;
+  /** The channel was changed through Twitch's API: Twitch tells of it as well (channel.update). */
+  changed: (() => void) | null;
+  /** The id Twitch has for a category, by its name; "" for none. */
+  categoryId(name: string): string;
+  /** The other way round. */
+  categoryName(id: string): string | undefined;
 }
+
+/** Some of Twitch's categories. */
+const CATEGORIES = ["Minecraft", "Just Chatting", "Art", "Stardew Valley", "Elden Ring", "Hollow Knight", "Music", "Software and Game Development"];
 
 const ok = (body: unknown): HttpResponse => ({ status: 200, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 const err = (status: number, message: string): HttpResponse => ({ status, headers: {}, body: JSON.stringify({ status, message }) });
 
 export function createFakeStreamStats(twitch: FakeTwitch, clock: { now(): Date }, initial: Partial<FakeStreamStatsState> = {}): FakeStreamStats {
   const state: FakeStreamStatsState = {
+    title: "Cosy survival",
     stream: null,
     category: "Minecraft",
     followers: 4812,
@@ -53,6 +66,14 @@ export function createFakeStreamStats(twitch: FakeTwitch, clock: { now(): Date }
     commercialAllowedAt: 0,
     ...initial,
   };
+  // One nobody has named yet gets an id of its own too.
+  const categories = [...CATEGORIES];
+  const categoryId = (name: string): string => {
+    if (!name) return "";
+    if (!categories.includes(name)) categories.push(name);
+    return String(27471 + categories.indexOf(name));
+  };
+  const categoryName = (id: string): string | undefined => (id === "" || id === "0" ? "" : categories.find((name) => categoryId(name) === id));
   const seconds = (): number => Math.floor(clock.now().getTime() / 1000);
   const missing = (owner: FakeTokenOwner, scope: string): HttpResponse | null => (owner.scopes.includes(scope) ? null : err(401, `Missing scope: ${scope}`));
   const own = (url: URL, owner: FakeTokenOwner, name = "broadcaster_id"): HttpResponse | null =>
@@ -67,7 +88,7 @@ export function createFakeStreamStats(twitch: FakeTwitch, clock: { now(): Date }
           user_id: owner.user.id,
           user_login: owner.user.login,
           type: "live",
-          title: "Cosy survival",
+          title: state.title,
           viewer_count: s.viewers,
           game_name: state.category,
           started_at: s.startedAt,
@@ -81,7 +102,30 @@ export function createFakeStreamStats(twitch: FakeTwitch, clock: { now(): Date }
   twitch.route("GET /helix/channels", (_req, url, owner) => {
     const refused = own(url, owner);
     if (refused) return refused;
-    return ok({ data: [{ broadcaster_id: owner.user.id, title: "Cosy survival", game_id: state.category ? "27471" : "", game_name: state.category }] });
+    return ok({ data: [{ broadcaster_id: owner.user.id, title: state.title, game_id: categoryId(state.category), game_name: state.category }] });
+  });
+  twitch.route("PATCH /helix/channels", (req, url, owner) => {
+    const refused = missing(owner, "channel:manage:broadcast") ?? own(url, owner);
+    if (refused) return refused;
+    const { title, game_id: id } = JSON.parse(req.body ?? "{}") as { title?: string; game_id?: string };
+    if (title === "") return err(400, "The title field cannot be empty.");
+    const category = categoryName(id ?? "");
+    if (category === undefined) return err(400, "The ID in game_id is not valid.");
+    state.title = title ?? state.title;
+    if (id !== undefined) state.category = category;
+    fake.changed?.();
+    return { status: 204, headers: {}, body: "" };
+  });
+  twitch.route("GET /helix/search/categories", (_req, url) => {
+    const query = (url.searchParams.get("query") ?? "").toLowerCase();
+    const withIt = categories.filter((name) => name.toLowerCase().includes(query)).sort((a, b) => a.length - b.length);
+    // With a letter or two left out, it still finds it.
+    const nearly = (name: string): boolean =>
+      query.length >= 5 &&
+      name.length - query.length <= 2 &&
+      [...name.toLowerCase()].reduce((at, letter) => at + (letter === query[at] ? 1 : 0), 0) === query.length;
+    const found = withIt.length > 0 ? withIt : categories.filter(nearly);
+    return ok({ data: found.map((name) => ({ id: categoryId(name), name, box_art_url: "" })), pagination: {} });
   });
 
   twitch.route("GET /helix/channels/followers", (_req, url, owner) => own(url, owner) ?? ok({ total: state.followers, data: [], pagination: {} }));
@@ -135,5 +179,6 @@ export function createFakeStreamStats(twitch: FakeTwitch, clock: { now(): Date }
     return ok({ data: [{ length, message: "", retry_after: 480 }] });
   });
 
-  return { state };
+  const fake: FakeStreamStats = { state, changed: null, categoryId, categoryName };
+  return fake;
 }

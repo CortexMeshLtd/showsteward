@@ -231,7 +231,11 @@ export function createMusicGraph(context: AudioContext, options: MusicGraphOptio
         asking = true;
         // Any piece but the first means "skipping", and is answered once the rest is here.
         const whole = await fetch(url, { headers: { Range: "bytes=1-1" }, cache: "no-store" }).then(
-          (answer) => answer.status === 206,
+          (answer) => {
+            // What is in it isn't wanted. Left unread, the browser would keep it on its way.
+            void answer.body?.cancel().catch(() => undefined);
+            return answer.status === 206;
+          },
           () => false,
         );
         asking = false;

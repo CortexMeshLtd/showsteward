@@ -127,7 +127,7 @@ export function createCommandsHandlers(commands: CommandsHandlerDeps, problems?:
       settings: commands.settings(),
       groups: commands.listGroups(),
     }),
-    "commands.save": ({ command, readAt }) => call(() => commands.saveCommand(defined(command), readAt)).then(withProblems),
+    "commands.save": ({ command, readAt, asNew }) => call(() => commands.saveCommand(defined(command), readAt, asNew)).then(withProblems),
     "commands.duplicate": ({ id }) => call(() => commands.duplicateCommand(id)).then(withProblems),
     "commands.remove": ({ id }) => call(() => commands.removeCommand(id)).then(() => null),
     "commands.setEnabled": ({ id, enabled }) => call(() => commands.setCommandEnabled(id, enabled)).then(withProblems),
@@ -137,7 +137,7 @@ export function createCommandsHandlers(commands: CommandsHandlerDeps, problems?:
     "commands.removeGroup": ({ id }) => call(() => commands.removeGroup(id)).then(() => null),
     // An assistant's Undo only (S-26): not offered to pages.
     "commands.restoreGroup": ({ group }) => call(() => commands.restoreGroup(group)),
-    "timedMessages.save": ({ timedMessage }) => call(() => commands.saveTimedMessage(defined(timedMessage))),
+    "timedMessages.save": ({ timedMessage, asNew }) => call(() => commands.saveTimedMessage(defined(timedMessage), asNew)),
     "timedMessages.remove": ({ id }) => call(() => commands.removeTimedMessage(id)).then(() => null),
     "timedMessages.setEnabled": ({ id, enabled }) => call(() => commands.setTimedMessageEnabled(id, enabled)),
     "timedMessages.postNow": ({ id }) => call(() => commands.postNow(id)),

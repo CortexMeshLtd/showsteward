@@ -9,7 +9,8 @@
  */
 import type { Show, ShowEntry, ShowsResult, ShowThing } from "@showsteward/protocol";
 import { failureText } from "../commands/commands-format.js";
-import { moveThing, placeAfter, putThing, removeThing, sameShow, thingGap, type ShowChange } from "./show-things.js";
+import { createPlaces, putBack, type Places } from "../shell/put-back.js";
+import { moveThing, placeAfter, putPartBack, putThing, putThingBack, removePart, removeThing, sameShow, thingGap, type ShowChange } from "./show-things.js";
 
 /** Typing is sent this long after the last key. */
 const TYPING_MS = 600;
@@ -26,6 +27,24 @@ export interface ShowKeeperDeps {
   typingMs?: number;
   /** A text box is half typed: what was typed waits for `left` (shell/typing.ts, decision 94). */
   typing?: () => boolean;
+  /** For Undo. The page's keepers share one that outlives them, as the toast with Undo stays when the page is left. */
+  places?: ShowPlaces;
+}
+
+/** The order of each show's parts and each part's things, with those taken out still in it (shell/put-back.ts). */
+export interface ShowPlaces {
+  parts(show: string): Places;
+  things(show: string, part: string): Places;
+}
+
+export function createShowPlaces(): ShowPlaces {
+  const lists = new Map<string, Places>();
+  const of = (list: string): Places => {
+    const places = lists.get(list) ?? createPlaces();
+    lists.set(list, places);
+    return places;
+  };
+  return { parts: (show) => of(show), things: (show, part) => of(`${show}/${part}`) };
 }
 
 interface Waiting {
@@ -43,7 +62,7 @@ interface Held {
 export interface ShowKeeper {
   /** The show to draw: the Core's, with every change made here. */
   now(): Show;
-  /** The same without what isn't finished yet: what a copy is made from, and what Undo puts back. */
+  /** The same without what isn't finished yet: what a copy is made from, and what Undo of a whole show puts back. */
   saved(): Show;
   /** The Core's newest. */
   follow(entry: ShowEntry): void;
@@ -53,7 +72,10 @@ export interface ShowKeeper {
   /** A thing as it is now, new or changed; sent once it is finished. `after` places a new one. */
   put(part: string, thing: ShowThing, after: string | null, typing?: boolean): void;
   move(part: string, id: string, after: string | null): void;
-  remove(part: string, id: string): void;
+  /** Takes a thing out. What it answers is its Undo: back between the same neighbours, whatever changed since. */
+  remove(part: string, id: string): () => void;
+  /** The same for a whole part; null when the Core doesn't have it yet. */
+  removePart(id: string): (() => void) | null;
   /** Why the last save was refused, or null. */
   problem(): string | null;
   /** Anything the Core doesn't have yet. */
@@ -82,6 +104,7 @@ export function createShowKeeper(first: ShowEntry, deps: ShowKeeperDeps): ShowKe
   let typed = false;
   let sending: Promise<true | string> | null = null;
   let drawn: Show | null = null;
+  const places = deps.places ?? createShowPlaces();
 
   const saved = (): Show => waiting.reduce((show, w) => w.change(show), core.show);
   const withHeld = (): Show => held.reduce((show, h) => putThing(h.part, h.thing, h.after)(show), saved());
@@ -184,6 +207,22 @@ export function createShowKeeper(first: ShowEntry, deps: ShowKeeperDeps): ShowKe
     now()
       .parts.find((p) => p.id === part)
       ?.things.map((t) => t.id) ?? [];
+  /** A thing taken out goes back, one that wasn't finished too. */
+  const putThingAgain = (part: string, thing: ShowThing, order: readonly string[]): void => {
+    const ids = drawnIds(part);
+    if (ids.includes(thing.id)) return;
+    const wanted = putBack(
+      ids.map((id) => ({ id })),
+      thing,
+      order,
+    ).map((x) => x.id);
+    const unfinished = thingGap(thing.action) !== null;
+    if (unfinished) held = [...held, { part, thing, after: null }];
+    // Those not finished yet stay beside the same ones as well.
+    keepPlaces(part, wanted);
+    if (unfinished) draw();
+    else change(putThingBack(part, thing, order));
+  };
   const savedIds = (part: string): string[] =>
     saved()
       .parts.find((p) => p.id === part)
@@ -222,6 +261,8 @@ export function createShowKeeper(first: ShowEntry, deps: ShowKeeperDeps): ShowKe
       if (thingGap(thing.action) !== null) {
         const next: Held = { part, thing, after: place };
         held = at < 0 ? [...held, next] : held.map((h, i) => (i === at ? next : h));
+        // What was typed before it, and hasn't gone yet, goes nowhere: a title 150 letters long isn't its first 140.
+        waiting = waiting.filter((w) => w.key !== `thing:${thing.id}`);
         return draw();
       }
       const ids = drawnIds(part);
@@ -243,12 +284,25 @@ export function createShowKeeper(first: ShowEntry, deps: ShowKeeperDeps): ShowKe
       else draw();
     },
     remove(part, id) {
+      const thing = now()
+        .parts.find((p) => p.id === part)
+        ?.things.find((t) => t.id === id);
+      const order = places.things(core.show.id, part).order(drawnIds(part));
       const ids = drawnIds(part).filter((x) => x !== id);
       const known = savedIds(part).includes(id);
       held = held.filter((h) => h.thing.id !== id);
       keepPlaces(part, ids);
       if (known) change(removeThing(part, id));
       else draw();
+      return () => {
+        if (thing) putThingAgain(part, thing, order);
+      };
+    },
+    removePart(id) {
+      const part = saved().parts.find((p) => p.id === id);
+      const order = places.parts(core.show.id).order(now().parts.map((p) => p.id));
+      change(removePart(id));
+      return part ? () => change(putPartBack(part, order)) : null;
     },
     problem: () => problem,
     dirty: () => waiting.length > 0 || sending !== null || held.length > 0,

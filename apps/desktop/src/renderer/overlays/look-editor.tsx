@@ -64,13 +64,24 @@ export interface CodeOn {
 export function useCode(problems: readonly LookProblem[], shown: (where: CodeKind) => boolean, show: (where: CodeKind) => void) {
   const html = useRef<HTMLTextAreaElement>(null);
   const css = useRef<HTMLTextAreaElement>(null);
-  const areas = { html, css };
+  return codeIn({ html, css }, problems, shown, show, flushSync);
+}
+type Areas = Readonly<Record<CodeKind, { readonly current: HTMLTextAreaElement | null }>>;
+/** `now`: does a change of what is shown, and has it drawn before it returns. */
+export function codeIn(
+  areas: Areas,
+  problems: readonly LookProblem[],
+  shown: (where: CodeKind) => boolean,
+  show: (where: CodeKind) => void,
+  now: (change: () => void) => void,
+) {
+  const { html, css } = areas;
   const area = (where: CodeKind): HTMLTextAreaElement => areas[where].current!;
 
   /** Puts the keyboard in one of the panes, showing it first if the other has the room. */
   const enter = (where: CodeKind, then: (box: HTMLTextAreaElement) => void): void => {
     // At once: a hidden pane takes no focus and no text, and on a busy computer the next frame can come before React has shown it.
-    if (!shown(where)) flushSync(() => show(where));
+    if (!shown(where)) now(() => show(where));
     requestAnimationFrame(() => {
       const box = area(where);
       box.focus({ preventScroll: true });

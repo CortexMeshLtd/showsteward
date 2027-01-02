@@ -22,6 +22,7 @@ import {
   SUPPORTER_EVENTS,
   SHOW_EVENTS,
   isShowEvent,
+  lowerFirst,
   TWITCH_GOAL_WORDS,
   TWITCH_POWER_UP_WORDS,
   TWITCH_POWER_UPS,
@@ -85,32 +86,6 @@ export const NO_LABELS: RuleLabels = {
   rewardTitle: () => undefined,
 };
 
-/** Names that keep their capital at the start of a line ("Hype Train started", "Twitch goal"). */
-const PROPER_NAMES = [
-  "Hype Train",
-  "Twitch",
-  "Ko-fi",
-  "Discord",
-  "YouTube",
-  "Tiltify",
-  "Streamlabs",
-  "StreamElements",
-  "Patreon",
-  "Fourthwall",
-  "Throne",
-  "Plex",
-];
-
-/**
- * "Someone follows" -> "someone follows", to go inside a sentence. A name stays as it is: one in
- * capitals ("OBS scene changed"), one with a capital inside it ("ShowSteward"), or a proper name
- * ("Hype Train started", "Twitch goal starts"), so no line says "hype Train" (UX-060).
- */
-export function lowerFirst(text: string): string {
-  if (/^[A-Z]{2}|^[A-Z][a-z]+[A-Z]/.test(text)) return text;
-  if (PROPER_NAMES.some((name) => text.startsWith(name) && !/[A-Za-z]/.test(text.charAt(name.length)))) return text;
-  return text.charAt(0).toLowerCase() + text.slice(1);
-}
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const count = (n: number): string => n.toLocaleString("en-GB");
 
@@ -150,10 +125,16 @@ const DECISION_38_TRIGGER_WORDS: Readonly<Record<string, string>> = {
 const DONOR_TRIGGER_WORDS: Readonly<Record<string, string>> = {
   [DONATION_EVENTS.membership]: "Someone joins or renews a membership",
   [DONATION_EVENTS["shop-order"]]: "Someone buys from your shop",
-  [DONATION_EVENTS.commission]: "Someone commissions you on Ko-fi",
+  [DONATION_EVENTS.commission]: "Someone commissions you",
   [DONATION_EVENTS["chat-gift"]]: "Someone buys gifts for chat on Fourthwall",
 };
-/** Decision record 65 (S-17-triggers "Supporters"): what Patreon and Fourthwall supporters do that is no payment. */
+/** Decision 110: gifts from the streamer's wishlist, which are no donations. On Buy Me a Coffee viewers pay towards one (decision 111). */
+const WISHLIST_TRIGGER_WORDS: Readonly<Record<string, string>> = {
+  [DONATION_EVENTS["wishlist-gift"]]: "A viewer buys a wishlist gift",
+  [DONATION_EVENTS["wishlist-chip-in"]]: "A viewer chips in for a gift",
+  [DONATION_EVENTS["wishlist-funded"]]: "A wishlist gift is fully funded",
+};
+/** Decision record 65 (S-17-triggers "Supporters"): what supporters on Patreon, Fourthwall and Buy Me a Coffee do that is no payment. */
 const SUPPORTER_TRIGGER_WORDS: Readonly<Record<string, string>> = {
   [SUPPORTER_EVENTS.changed]: "A member changes tier",
   [SUPPORTER_EVENTS.ended]: "A membership ends",
@@ -169,11 +150,11 @@ export const SERVICE_CHOICES: readonly { value: "" | DonationProviderId; label: 
 ];
 /** The services each trigger with a "From" can come from: only those that send it. null: the trigger has no "From". */
 const FROM_SERVICES: Readonly<Record<string, readonly DonationProviderId[]>> = {
-  [DONATION_EVENTS.donation]: DONATION_PROVIDERS.filter((p) => p !== "patreon"),
-  [DONATION_EVENTS.membership]: ["kofi", "patreon", "fourthwall"],
-  [DONATION_EVENTS["shop-order"]]: ["kofi", "fourthwall"],
-  [SUPPORTER_EVENTS.changed]: ["patreon", "fourthwall"],
-  [SUPPORTER_EVENTS.ended]: ["patreon", "fourthwall"],
+  [DONATION_EVENTS.donation]: DONATION_PROVIDERS.filter((p) => p !== "patreon" && p !== "throne"),
+  [DONATION_EVENTS.membership]: ["kofi", "patreon", "fourthwall", "bmac"],
+  [DONATION_EVENTS["shop-order"]]: ["kofi", "fourthwall", "bmac"],
+  [SUPPORTER_EVENTS.changed]: ["patreon", "fourthwall", "bmac"],
+  [SUPPORTER_EVENTS.ended]: ["patreon", "fourthwall", "bmac"],
 };
 export function fromChoices(event: string, current?: DonationProviderId): { value: "" | DonationProviderId; label: string }[] | null {
   const services = FROM_SERVICES[event];
@@ -271,6 +252,7 @@ const TRIGGER_WORDS: Readonly<Record<string, string>> = {
   "stream.ended": "The stream ends",
   "donation.received": "A donation arrives",
   ...DONOR_TRIGGER_WORDS,
+  ...WISHLIST_TRIGGER_WORDS,
   ...SUPPORTER_TRIGGER_WORDS,
   "timer.fired": "On a timer",
   "manual.fired": "You play it by hand",
@@ -457,12 +439,20 @@ export function triggerHelp(event: string, paid?: Trigger["paid"]): string | nul
   if (event === DONATION_EVENTS.membership)
     return paid === "again"
       ? "Gives {user}, {tier} and {amount}. Renewals play no alert by themselves."
-      : "Ko-fi, Patreon and Fourthwall. Gives {user}, {tier}, {amount} and {joined}. Only a new member plays the Membership alert.";
-  if (event === SUPPORTER_EVENTS.changed) return "Upgrades and downgrades on Patreon, and changes on Fourthwall. Gives {user}, {tier}, {amount} and {change}.";
-  if (event === SUPPORTER_EVENTS.ended) return spell("Cancelled on Patreon, or expired on Fourthwall. Gives {user} and {tier}.");
+      : "Ko-fi, Patreon, Fourthwall and Buy Me a Coffee. Gives {user}, {tier}, {amount} and {joined}. Only a new member plays the Membership alert.";
+  if (event === DONATION_EVENTS.commission) return "On Ko-fi or Buy Me a Coffee. Gives {user}, {amount} and {message}.";
+  if (event === SUPPORTER_EVENTS.changed)
+    return "Upgrades and downgrades on Patreon, and changes on Fourthwall and Buy Me a Coffee. Gives {user}, {tier}, {amount} and {change}.";
+  if (event === SUPPORTER_EVENTS.ended) return spell("Cancelled on Patreon or Buy Me a Coffee, or expired on Fourthwall. Gives {user} and {tier}.");
   if (event === SUPPORTER_EVENTS.drawStarted) return "Fourthwall runs the draw. Gives {item}, {count} and {duration}, how long it runs.";
   if (event === SUPPORTER_EVENTS.drawEnded) return "Fourthwall runs the draw. Gives {item}, {count} and {winners}, the winners' names.";
   if (event === DONATION_EVENTS["chat-gift"]) return "A viewer bought gifts that Fourthwall gives away in chat. Gives {user}, {count}, {item} and {amount}.";
+  if (event === DONATION_EVENTS["wishlist-gift"])
+    return 'On Throne. Gives {user}, {item} and {amount}, what it cost. A surprise has no {amount}, and its {item} is "a surprise gift".';
+  if (event === DONATION_EVENTS["wishlist-chip-in"])
+    return "On Throne or Buy Me a Coffee, for a gift that viewers pay for together. Gives {user}, {item} and {amount}, what they put in.";
+  if (event === DONATION_EVENTS["wishlist-funded"])
+    return "On Throne or Buy Me a Coffee, once viewers have paid for all of it. Gives {item}. It is from nobody in particular, so there is no {user}.";
   if (event === "twitch.channel.updated") return "On Twitch, by you, a mod, a rule, or Twitch's own site.";
   if (GOAL_EVENTS.includes(event)) return "Gives {goal}, {current} and {target}. Goals are made on Twitch, in your Creator Dashboard.";
   if (event === "twitch.sub.upgraded") return "Gives {user}, {kind} and {tier}.";
@@ -1430,6 +1420,7 @@ export function variablesFor(triggers: readonly Trigger[]): string[] {
         GOAL_EVENTS.includes(t.event) ||
         AD_EVENTS.includes(t.event) ||
         t.event === GOAL_REACHED_EVENT ||
+        t.event === DONATION_EVENTS["wishlist-funded"] ||
         DRAW_EVENTS.includes(t.event) ||
         isShowEvent(t.event),
     );
@@ -1451,6 +1442,14 @@ export function variablesFor(triggers: readonly Trigger[]): string[] {
       // Decision record 65.
       case "donation.chat_gift":
         ["count", "item", "amount", "currency", "service"].forEach((v) => out.add(v));
+        break;
+      // Decision 110.
+      case "wishlist.gift":
+      case "wishlist.chip_in":
+        ["item", "amount", "currency", "service"].forEach((v) => out.add(v));
+        break;
+      case "wishlist.funded":
+        ["item", "service"].forEach((v) => out.add(v));
         break;
       case "supporter.membership_changed":
         ["tier", "amount", "currency", "change", "service"].forEach((v) => out.add(v));
@@ -1643,6 +1642,7 @@ const TRIGGER_MENU: readonly { heading: string; events: readonly string[] }[] = 
       "twitch.gift.batch",
       "twitch.cheer",
       ...DONOR_EVENTS.filter((e) => e !== DONATION_EVENTS.membership),
+      ...Object.keys(WISHLIST_TRIGGER_WORDS),
       "twitch.raid",
       "twitch.watch_streak",
       "twitch.sub.upgraded",
@@ -1705,11 +1705,12 @@ export function triggerMenuGroups<E extends { type: string }>(events: readonly E
   }).filter((g) => g.events.length > 0);
 }
 
-/** Triggers new in decision records 38, 48, 51, 58 and 60: they say "New" in the menu until used once. */
+/** Triggers new in decision records 38, 48, 51, 58, 60 and 110: they say "New" in the menu until used once. */
 export const NEW_TRIGGERS: ReadonlySet<string> = new Set([
   ...Object.keys(DECISION_38_TRIGGER_WORDS),
   ...Object.keys(AD_TRIGGER_WORDS),
   ...Object.keys(DONOR_TRIGGER_WORDS),
+  ...Object.keys(WISHLIST_TRIGGER_WORDS),
   ...Object.keys(SUPPORTER_TRIGGER_WORDS),
   ...Object.keys(WHEEL_TRIGGER_WORDS),
   ...Object.keys(POINTS_TRIGGER_WORDS),

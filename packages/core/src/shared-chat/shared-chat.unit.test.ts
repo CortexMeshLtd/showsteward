@@ -9,11 +9,9 @@ import { createChatLog } from "../chat/index.js";
 import type { EventSub, TwitchNotification } from "../eventsub/index.js";
 import { createHelixClient } from "../helix/index.js";
 import { silentLogger, type HttpResponse } from "../ports/index.js";
-import { createMemoryFileSystem, createSettings, type Settings } from "../settings/index.js";
 import { createTwitchHarness, type FakeUser } from "../twitch-fake/index.js";
-import { mapTwitchEvent } from "../twitch-events/index.js";
-import { createPictureFetcher, createSharedChat, sharedChatArea, sharedNoticeWords } from "./index.js";
-import { LATE_LINES_MS, SHARED_CHAT_SUBSCRIPTIONS } from "./shared-chat.js";
+import { createPictureFetcher, createSharedChat, sharedNoticeWords } from "./index.js";
+import { SHARED_CHAT_SUBSCRIPTIONS } from "./shared-chat.js";
 
 const streamer: FakeUser = { id: "1001", login: "comedymonkey", displayName: "comedymonkey" };
 const answer = (status: number, body?: unknown): HttpResponse => ({
@@ -35,32 +33,16 @@ const note = (type: string, event: Record<string, unknown>): TwitchNotification 
   timestamp: Date.UTC(2026, 11, 18, 21, 10),
   event: { broadcaster_user_id: "1001", broadcaster_user_login: "comedymonkey", broadcaster_user_name: "comedymonkey", ...event },
 });
-const session = (type: "begin" | "update", participants: Record<string, string>[]) =>
+const session = (type: "begin" | "update", participants: Record<string, string>[], host: Record<string, string> = ME) =>
   note(`channel.shared_chat.${type}`, {
     session_id: "sess-1",
-    host_broadcaster_user_id: "1001",
-    host_broadcaster_user_login: "comedymonkey",
-    host_broadcaster_user_name: "comedymonkey",
+    host_broadcaster_user_id: host.broadcaster_user_id,
+    host_broadcaster_user_login: host.broadcaster_user_login,
+    host_broadcaster_user_name: host.broadcaster_user_name,
     participants,
   });
-const fromKat = (id: string, text: string, more: Record<string, unknown> = {}) => ({
-  chatter_user_id: "3003",
-  chatter_user_login: "lanternfish",
-  chatter_user_name: "lanternfish",
-  message_id: id,
-  message: { text, fragments: [{ type: "text", text }] },
-  badges: [],
-  color: "#7FD1FF",
-  reply: null,
-  source_broadcaster_user_id: KAT.broadcaster_user_id,
-  source_broadcaster_user_login: KAT.broadcaster_user_login,
-  source_broadcaster_user_name: KAT.broadcaster_user_name,
-  source_message_id: `src-${id}`,
-  source_badges: [{ set_id: "subscriber", id: "6", info: "6" }],
-  ...more,
-});
 
-async function setup(settings?: Settings) {
+async function setup() {
   const h = await createTwitchHarness();
   await h.signIn(streamer, []);
   const helix = createHelixClient({ tokens: h.auth, http: h.twitch, clock: h.time.clock, logger: silentLogger, schedule: h.time.schedule });
@@ -78,9 +60,8 @@ async function setup(settings?: Settings) {
   );
   const log = createChatLog({ limit: 50 });
   let notify: (n: TwitchNotification) => void = () => undefined;
-  const declared: [string, string | null][] = [];
   const eventSub = {
-    declare: (d: { type: string; feature: string | null }) => (declared.push([d.type, d.feature]), () => undefined),
+    declare: () => () => undefined,
     onNotification: (listener: (n: TwitchNotification) => void) => ((notify = listener), () => undefined),
     state: () => connection(false),
     subscribe: (listener: (s: ReturnType<EventSub["state"]>) => void) => ((connect = listener), () => undefined),
@@ -94,7 +75,6 @@ async function setup(settings?: Settings) {
     await h.time.settle();
   };
   const shown: ChatLinePayload[] = [];
-  const removed: string[][] = [];
   const displays: string[] = [];
   const fetched: string[] = [];
   const shared = createSharedChat({
@@ -103,74 +83,28 @@ async function setup(settings?: Settings) {
     eventSub,
     lines: log,
     rememberDisplay: (id) => void displays.push(id),
-    overlay: { show: (line) => void shown.push(line), remove: (ids) => void removed.push([...ids]) },
+    overlay: { show: (line) => void shown.push(line), remove: () => undefined },
     fetchPicture: (url) => (fetched.push(url), Promise.resolve("data:image/png;base64,AAAA")),
-    ...(settings ? { settings } : {}),
     clock: h.time.clock,
     logger: silentLogger,
   });
   shared.start();
   const notices = (): string[] => log.state().entries.flatMap((e) => (e.notice ? [e.notice] : []));
-  return { ...h, shared, log, declared, shown, removed, displays, fetched, notices, running, reconnect, notify: (n: TwitchNotification) => notify(n) };
+  return { ...h, shared, shown, displays, fetched, notices, running, reconnect, notify: (n: TwitchNotification) => notify(n) };
 }
 
 describe("shared chat", () => {
-  it("says when it starts, changes and ends, and shows other channels' messages with their channel, never as events", async () => {
-    const { shared, log, declared, shown, displays, notices, notify, time } = await setup();
-    expect(declared).toEqual([
-      ["channel.shared_chat.begin", null],
-      ["channel.shared_chat.update", null],
-      ["channel.shared_chat.end", null],
-    ]);
-    notify(session("begin", [ME, KAT, ROOK]));
-    await time.settle();
-    expect(shared.state()).toEqual({
-      active: true,
-      showOthers: true,
-      channels: [
-        { id: "2101", login: "kettle_kat", name: "Kettle_Kat" },
-        { id: "2102", login: "rookwood_live", name: "Rookwood_live" },
-      ],
-    });
-
-    const message = note("channel.chat.message", fromKat("m-1", "!hype"));
-    notify(message);
-    // The Twitch mapper never makes it an event, so no command, rule, alert or points see it.
-    expect(mapTwitchEvent(message.type, message.version, message.event)).toMatchObject({ status: "ignored" });
-    const line = log.state().entries.find((e) => e.key === "m:m-1")!;
-    expect(line).toMatchObject({
-      text: "!hype",
-      user: { id: "3003", login: "lanternfish", roles: ["subscriber"] },
-      source: { id: "2101", name: "Kettle_Kat" },
-      fromShowSteward: false,
-    });
-    expect(displays).toEqual(["m-1"]);
-    expect(shown).toEqual([
-      expect.objectContaining({ id: "m-1", name: "lanternfish", badges: ["subscriber"], source: { name: "Kettle_Kat", picture: KAT_PICTURE } }),
-    ]);
-
-    // The streamer's own chat during a shared session is not this module's.
-    notify(note("channel.chat.message", fromKat("m-own", "hello", { source_broadcaster_user_id: "1001" })));
-    notify(note("channel.chat.message", fromKat("m-none", "hello", { source_broadcaster_user_id: null })));
-    expect(log.state().entries.some((e) => e.key === "m:m-own" || e.key === "m:m-none")).toBe(false);
-
-    // A sub in another channel's chat: one grey line, no alert.
-    notify(
-      note("channel.chat.notification", {
-        ...fromKat("m-sub", ""),
-        chatter_user_name: "brickbybrick",
-        notice_type: "shared_chat_sub",
-      }),
-    );
-    notify(session("update", [ME, KAT]));
-    notify(note("channel.shared_chat.end", { session_id: "sess-1" }));
-    expect(notices()).toEqual([
-      "Shared chat started. Kettle_Kat and Rookwood_live joined you.",
-      "In Kettle_Kat's chat: brickbybrick subscribed. No alert plays for it here.",
-      "Shared chat changed. Now with Kettle_Kat.",
-      "Shared chat ended. Chat is just yours again.",
-    ]);
-    expect(shared.state()).toMatchObject({ active: false, channels: [] });
+  it("names the host from the list when Twitch gives no name with it, and nobody when it is not there either", async () => {
+    const { notices, notify } = await setup();
+    const joined = (participants: Record<string, string>[], host: Record<string, string>): string | undefined => {
+      notify(session("begin", participants, host));
+      const said = notices().at(-1);
+      notify(note("channel.shared_chat.end", { session_id: "sess-1" }));
+      return said;
+    };
+    const nameless = (id: string) => ({ broadcaster_user_id: id, broadcaster_user_login: "", broadcaster_user_name: "" });
+    expect(joined([KAT, ME, ROOK], nameless("2101"))).toBe("Shared chat started. You joined Kettle_Kat's shared chat with Rookwood_live.");
+    expect(joined([ME, ROOK], nameless("2103"))).toBe("Shared chat started. You joined a shared chat with Rookwood_live.");
   });
 
   it("asks Twitch what is running after each reconnect, as it does not send again what was missed", async () => {
@@ -186,18 +120,6 @@ describe("shared chat", () => {
     expect(notices().at(-1)).toBe("Shared chat ended. Chat is just yours again.");
   });
 
-  it("a message on its way when shared chat ended does not start it again", async () => {
-    const { shared, log, notify, time } = await setup();
-    notify(session("begin", [ME, KAT]));
-    notify(note("channel.shared_chat.end", { session_id: "sess-1" }));
-    notify(note("channel.chat.message", fromKat("m-late", "bye")));
-    expect(shared.state().active).toBe(false);
-    expect(log.state().entries.some((e) => e.key === "m:m-late")).toBe(false);
-    await time.advance(LATE_LINES_MS);
-    notify(note("channel.chat.message", fromKat("m-new", "back again")));
-    expect(shared.state().active).toBe(true);
-  });
-
   it("forgets the session when another channel signs in", async () => {
     const { shared, signIn, notify } = await setup();
     notify(session("begin", [ME, KAT]));
@@ -205,50 +127,38 @@ describe("shared chat", () => {
     expect(shared.state()).toMatchObject({ active: false, channels: [] });
   });
 
-  it("Show other channels off takes their lines off the overlay and sends no more; pictures are fetched once", async () => {
-    const { shared, log, shown, removed, fetched, notify } = await setup();
-    // No begin event seen (shared chat started before ShowSteward did): the first message starts it.
-    notify(note("channel.chat.message", fromKat("m-1", "hi comedymonkey chat!!")));
-    expect(shared.state()).toMatchObject({ active: true, channels: [{ id: "2101" }] });
-    expect(await shared.setShowOthers(false)).toMatchObject({ showOthers: false });
-    expect(removed).toEqual([["m-1"]]);
-    notify(note("channel.chat.message", fromKat("m-2", "whose base is the lighthouse")));
-    expect(shown.map((l) => l.id)).toEqual(["m-1"]);
-    // The chat panel keeps them, to show again when the switch is turned on.
-    expect(
-      log
-        .state()
-        .entries.filter((e) => e.source)
-        .map((e) => e.key),
-    ).toEqual(["m:m-1", "m:m-2"]);
-
-    await expect(shared.picture("2101")).resolves.toBe("data:image/png;base64,AAAA");
-    await expect(shared.picture("2101")).resolves.toBe("data:image/png;base64,AAAA");
-    expect(fetched).toEqual([KAT_PICTURE]);
-    await expect(shared.picture("2102")).resolves.toBeNull();
+  it("shows another channel's message with that channel's picture, and as Twitch draws it in the chat panel", async () => {
+    const { shown, displays, notify, time } = await setup();
+    notify(session("begin", [ME, KAT]));
+    await time.settle();
+    notify(
+      note("channel.chat.message", {
+        chatter_user_id: "3003",
+        chatter_user_login: "lanternfish",
+        chatter_user_name: "lanternfish",
+        message_id: "m-1",
+        message: { text: "hi", fragments: [{ type: "text", text: "hi" }] },
+        badges: [],
+        color: "#7FD1FF",
+        reply: null,
+        source_broadcaster_user_id: KAT.broadcaster_user_id,
+        source_broadcaster_user_login: KAT.broadcaster_user_login,
+        source_broadcaster_user_name: KAT.broadcaster_user_name,
+        source_message_id: "src-m-1",
+        source_badges: [],
+      }),
+    );
+    expect(shown).toMatchObject([{ id: "m-1", source: { name: "Kettle_Kat", picture: KAT_PICTURE } }]);
+    expect(displays).toEqual(["m-1"]);
   });
 
-  it("keeps Show other channels across a restart", async () => {
-    const fs = createMemoryFileSystem();
-    const clock = { now: () => new Date(Date.UTC(2026, 11, 18, 20)) };
-    const open = async (): Promise<Settings> => {
-      const settings = createSettings({ root: "/s", clock, logger: silentLogger, areas: [sharedChatArea], fs });
-      await settings.open();
-      return settings;
-    };
-    const first = await open();
-    const before = await setup(first);
-    expect(before.shared.state().showOthers).toBe(true);
-    expect(await before.shared.setShowOthers(false)).toMatchObject({ showOthers: false });
-    before.shared.stop();
-    await first.flush();
-
-    const after = await setup(await open());
-    expect(after.shared.state().showOthers).toBe(false);
-    // Off before shared chat starts: none of the other channels' lines reach the overlay.
-    after.notify(note("channel.chat.message", fromKat("m-1", "hi comedymonkey chat!!")));
-    expect(after.shared.state()).toMatchObject({ active: true, showOthers: false });
-    expect(after.shown).toEqual([]);
+  it("fetches a channel's picture once, and has none for a channel Twitch doesn't know", async () => {
+    const { shared, fetched, notify } = await setup();
+    notify(session("begin", [ME, KAT, ROOK]));
+    await expect(shared.picture("2101")).resolves.toBe("data:image/png;base64,AAAA");
+    await expect(shared.picture("2101")).resolves.toBe("data:image/png;base64,AAAA");
+    await expect(shared.picture("2102")).resolves.toBeNull();
+    expect(fetched).toEqual([KAT_PICTURE]);
   });
 
   it("words other channels' subs, gifts and raids, and fetches only Twitch's own pictures", async () => {

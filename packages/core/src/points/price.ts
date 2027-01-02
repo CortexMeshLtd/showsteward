@@ -20,21 +20,20 @@ import type { PointsWallet, PointsWho } from "./points.js";
 export type RunPlays = "shown" | "dropped" | "none";
 
 /**
- * How a run's plays went, from the last play's outcome in each lane (null: it played nothing there) and how the run
- * ended. Shown: one played, or went out in a bundle or the catch-up, or the streamer skipped it once it had its turn.
+ * How a run's plays went, from the last play's outcome in each lane it played in (Scheduler.runPlayed) and how the run
+ * ended. Shown: one played, or went out in a bundle or the catch-up, or was skipped once it had its turn.
  * Only the last play in each lane is known, so a run with two plays in one lane goes by its last.
  */
-export function runPlays(outcomes: readonly (PlayOutcomeKind | null)[], status: RunStatus | null): RunPlays {
-  const had = outcomes.filter((o): o is PlayOutcomeKind => o !== null);
-  if (had.some((o) => o === "played" || o === "bundled" || o === "caught-up" || o === "skipped")) return "shown";
-  if (had.length > 0) return "dropped";
+export function runPlays(outcomes: readonly PlayOutcomeKind[], status: RunStatus | null): RunPlays {
+  if (outcomes.some((o) => o === "played" || o === "bundled" || o === "caught-up" || o === "skipped")) return "shown";
+  if (outcomes.length > 0) return "dropped";
   // Stopped (Panic) before anything had its turn: nothing was seen either.
   return status === "cancelled" ? "dropped" : "none";
 }
 
 /** Gives the price back when nothing the command played was seen. */
 export interface PriceRefunds {
-  /** Waits for the run to end, then says how its plays went. Never rejects. */
+  /** Waits for the run and all it plays to end, then says how its plays went. Never rejects. */
   plays(runId: string): Promise<RunPlays>;
   /** Gives it back to the channel it was taken from (Games.refundPrice): "later" when another's balances are open now. */
   refund(paid: { who: PointsWho; currency: string; amount: number; channel: string | null }): "now" | "later";

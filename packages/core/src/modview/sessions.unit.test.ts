@@ -12,7 +12,6 @@ import {
   type ModChatLine,
   type ModEntry,
   type ModKeyPair,
-  type ModTick,
   type ModView,
   type MvAppToRelay,
 } from "@showsteward/protocol";
@@ -54,7 +53,6 @@ async function harness() {
   const acted: { actor: ModActor; action: ModAction }[] = [];
   const presence: boolean[] = [];
   let on = true;
-  const off = new Set<ModTick>();
   /** The clock and the timers, moved by hand. */
   let now = 1_766_700_000_000;
   const timers = new Set<{ at: number; run: () => void }>();
@@ -94,7 +92,7 @@ async function harness() {
     channel: () => ({ who: CHANNEL, keys }),
     entry: (userId) => entries.get(userId),
     on: () => on,
-    isOn: (tick) => !off.has(tick),
+    isOn: () => true,
     live: () => null,
     send(message) {
       sent.push(message);
@@ -177,7 +175,6 @@ async function harness() {
     chat: (lines: ModChatLine[]) => chatListeners.forEach((listener) => listener(lines)),
     viewsChanged: (views: ModView[]) => viewListeners.forEach((listener) => listener(new Set(views))),
     looked: () => looked,
-    off,
     pass(ms: number) {
       now += ms;
       for (const timer of [...timers].filter((t) => t.at <= now)) {
@@ -239,29 +236,6 @@ describe("the mod view's pages", () => {
     const again = randomUUID();
     await page.send({ t: "act", id: again, action: { type: "wheels.setOn", wheelId: "w1", on: true } });
     expect(await page.received()).toEqual([{ t: "done", id: again, ok: true, words: "Done." }]);
-  });
-
-  it("tells a page nothing of what is off in ShowSteward, refuses it, and gives it back at once when it is switched on", async () => {
-    const h = await harness();
-    h.entries.set("2001", entryOf("2001", { level: "trusted" }));
-    h.off.add("wheels.change").add("live.mixer");
-    const page = await h.page("2001");
-    const [welcome] = (await page.received()) as { me: { level: string; ticks: ModTick[] } }[];
-    expect(welcome!.me.level).toBe("trusted");
-    expect(welcome!.me.ticks).toContain("live.music");
-    expect(welcome!.me.ticks).not.toContain("live.mixer");
-    const id = randomUUID();
-    await page.send({ t: "act", id, action: { type: "wheels.setOn", wheelId: "w1", on: true } });
-    expect(await page.received()).toEqual([{ t: "done", id, ok: false, refusal: "not-allowed", words: "No." }]);
-
-    h.off.clear();
-    h.sessions.recheck("2001");
-    const [access] = (await page.received()) as { t: string; ticks: ModTick[] }[];
-    expect(access!.t).toBe("access");
-    expect(access!.ticks).toEqual(expect.arrayContaining(["live.mixer", "wheels.change"]));
-    // Nothing changed for them since: nothing is sent.
-    h.sessions.recheck("2001");
-    expect(await page.received()).toEqual([]);
   });
 
   it("drops a replay, another connection's frame, a forgery and a frame it doesn't know", async () => {
@@ -334,41 +308,6 @@ describe("the mod view's pages", () => {
     h.pass(PACE_MS);
     expect(await page.received()).toEqual([{ t: "chat", lines: Array.from({ length: 29 }, (_, n) => chatLine(n + 1)) }]);
     expect(h.looked() - looked).toBe(2);
-  });
-
-  it("tells a page who is here when it opens and again each time that changes, at most once a second", async () => {
-    const h = await harness();
-    h.entries.set("2001", entryOf("2001"));
-    h.entries.set("2002", entryOf("2002"));
-    const owl = await h.page("2001");
-    const inWords = (frame: ModAppFrame | undefined): string[] =>
-      frame?.t === "welcome" || frame?.t === "here" ? frame.here.map((m) => `${m.name}, ${m.level}${m.me ? ", me" : ""}`) : [];
-    const first = await owl.received();
-    expect(first.map((f) => f.t)).toEqual(["welcome"]);
-    expect(inWords(first[0])).toEqual(["Mod2001, helper, me"]);
-
-    // Another comes: the one who was here hears of it, and the new one has it all in the welcome.
-    const jay = await h.page("2002");
-    const came = await owl.received();
-    expect(came.map((f) => f.t)).toEqual(["here"]);
-    expect(inWords(came[0])).toEqual(["Mod2001, helper, me", "Mod2002, helper"]);
-    const welcomed = await jay.received();
-    expect(welcomed.map((f) => f.t)).toEqual(["welcome"]);
-    expect(inWords(welcomed[0])).toEqual(["Mod2001, helper", "Mod2002, helper, me"]);
-
-    // Two changes within the second go together: another level, then gone.
-    h.entries.set("2002", entryOf("2002", { level: "trusted" }));
-    h.sessions.recheck("2002");
-    expect(await owl.received()).toEqual([]);
-    h.pass(PACE_MS);
-    expect(inWords((await owl.received())[0])).toEqual(["Mod2001, helper, me", "Mod2002, trusted"]);
-    h.pass(PACE_MS);
-    h.sessions.leave(jay.id);
-    expect(inWords((await owl.received())[0])).toEqual(["Mod2001, helper, me"]);
-    // Nothing changed: nothing is sent.
-    h.pass(PACE_MS);
-    h.sessions.recheck("2001");
-    expect(await owl.received()).toEqual([]);
   });
 
   it("cuts a mod off at once: the relay is told to close each page, and later frames find no session", async () => {

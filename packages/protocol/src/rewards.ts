@@ -162,7 +162,7 @@ export type Reward = z.output<typeof rewardSchema>;
 
 /**
  * `rewards.list` (S-14, X-12). `status`:
- * - "ready": `rewards` is every custom reward on the channel, made here first.
+ * - "ready": `rewards` is every custom reward on the channel, made here first, each part in the streamer's own order.
  * - "not-affiliate": Twitch has not given this channel channel points (X-12).
  * - "not-signed-in", "unavailable": Twitch cannot be asked; `message` says why.
  */
@@ -199,6 +199,12 @@ export const rewardSetEnabledParamsSchema = z.object({ id: z.string().min(1).max
  */
 export const rewardRecreateParamsSchema = z.object({ id: z.string().min(1).max(64), title: rewardFieldsSchema.shape.title });
 
+/**
+ * `rewards.move` (S-14's grips, decision 109): this reward goes in front of `before`, or last with null, in the order ShowSteward
+ * keeps for its own lists. Twitch has no order an app can change, so viewers see Twitch's.
+ */
+export const rewardMoveParamsSchema = z.object({ id: z.string().min(1).max(64), before: z.string().min(1).max(64).nullable() });
+
 /** One redemption waiting in the queue (Get Custom Reward Redemption, status UNFULFILLED). */
 export const rewardRequestSchema = z.object({
   id: z.string().max(64),
@@ -230,4 +236,6 @@ export const rewardResolveParamsSchema = z.object({
 export const rewardResolveResultSchema = z.object({
   /** How many Twitch changed: those no longer waiting are left out. */
   done: z.number().int().nonnegative(),
+  /** The others, by their ids. */
+  left: z.array(z.string().max(64)).max(REWARD_LIMITS.maxRedemptionIds),
 });

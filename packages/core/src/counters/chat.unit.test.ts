@@ -21,7 +21,7 @@ async function setup(follows?: boolean) {
   const bus = createEventBus({ clock: time.clock, logger: silentLogger, catalogue: eventCatalogue });
   const replies: { text: string; replyTo: string | null }[] = [];
   const asked: string[] = [];
-  const stop = startCounterChat({
+  startCounterChat({
     counters,
     bus,
     reply: (text, replyTo) => {
@@ -55,61 +55,27 @@ async function setup(follows?: boolean) {
     expect(result.ok).toBe(true);
     await time.settle();
   };
-  return { time, counters, bus, replies, asked, stop, type };
+  return { time, counters, bus, replies, asked, type };
 }
 
 describe("a counter's chat command", () => {
-  it("reads the four forms, lets only those allowed change it, and replies with the count", async () => {
-    const { time, counters, replies, type } = await setup();
-    await counters.create({ name: "Deaths", value: 12 });
-
-    await type("mossy_owl", [], "");
-    expect(replies).toEqual([{ text: "Deaths so far: 12", replyTo: "m1" }]); // everyone can ask
-    await type("tin_can_tom", [], "+"); // not a mod: ignored, no reply
-    expect(counters.get("deaths")?.value).toBe(12);
-    expect(replies).toHaveLength(1);
-
-    await type("PixelWarden", ["moderator"], "+");
-    expect(counters.get("deaths")).toMatchObject({ value: 13, last: { kind: "add", delta: 1, to: 13, by: "PixelWarden", via: "chat" } });
-    expect(replies.at(-1)?.text).toBe("Deaths so far: 13");
-
-    // A second mod typing + for the same death within the 5-second wait is not counted.
-    await time.advance(2000);
-    await type("Kettle_Kat", ["moderator"], "+");
-    expect(counters.get("deaths")?.value).toBe(13);
-    await time.advance(3000);
-    await type("Kettle_Kat", ["moderator"], "+3");
-    await time.advance(5000);
-    await type("comedymonkey", ["broadcaster"], "- 2"); // the streamer always can
-    await time.advance(5000);
-    await type("PixelWarden", ["moderator"], "−");
-    expect(counters.get("deaths")?.value).toBe(13);
-    await time.advance(5000);
-    await type("PixelWarden", ["moderator"], "20");
-    expect(counters.get("deaths")).toMatchObject({ value: 20, last: { kind: "set", delta: 7 } });
-
-    // Who can ask, the reply's other values, and no reply at all.
-    await counters.update("deaths", { label: "", chat: { askBy: "vips", reply: "{user}: {label} {count}", changeBy: "everyone", waitSeconds: 0 } });
-    replies.length = 0;
+  it("tells the count only to those who may ask, in words of my own", async () => {
+    const { counters, replies, type } = await setup();
+    await counters.create({ name: "Deaths", value: 20, label: "", chat: { askBy: "vips", reply: "{user}: {label} {count}" } });
     await type("mossy_owl", [], "how many?");
     expect(replies).toEqual([]);
     await type("rookwood", ["vip"], "");
-    expect(replies.at(-1)?.text).toBe("rookwood: Deaths 20");
-    await counters.update("deaths", { chat: { reply: "" } });
-    await type("mossy_owl", [], "+");
-    expect(counters.get("deaths")?.value).toBe(21);
-    expect(replies).toHaveLength(1);
-
-    // Off, another command, or a test event: nothing happens.
-    await counters.update("deaths", { chat: { reply: "{count}" } });
-    await type("mossy_owl", [], "+", { test: true });
-    await type("mossy_owl", [], "+", { command: "lurk" });
-    await counters.update("deaths", { chat: { enabled: false } });
-    await type("mossy_owl", [], "+");
-    expect(counters.get("deaths")?.value).toBe(21);
+    expect(replies).toEqual([{ text: "rookwood: Deaths 20", replyTo: "m2" }]);
   });
 
-  it("asks Twitch about following only when it has to, and starts each stream at the chosen number", async () => {
+  it("leaves the count alone when a command is only a test", async () => {
+    const { counters, replies, type } = await setup();
+    await counters.create({ name: "Deaths", value: 21 });
+    await type("PixelWarden", ["moderator"], "+", { test: true });
+    expect([counters.get("deaths")?.value, replies]).toEqual([21, []]);
+  });
+
+  it("asks Twitch about following only when it has to, and lets nobody in when Twitch can't say", async () => {
     const yes = await setup(true);
     await yes.counters.create({ name: "Deaths", chat: { changeBy: "followers", waitSeconds: 0 } });
     await yes.type("sub", ["subscriber"], "+"); // a sub is above Followers: no need to ask
@@ -119,49 +85,8 @@ describe("a counter's chat command", () => {
 
     const unknown = await setup(undefined);
     await unknown.counters.create({ name: "Deaths", chat: { changeBy: "followers" } });
-    await unknown.type("fan", [], "+"); // Twitch could not say: not allowed
+    await unknown.type("fan", [], "+");
     expect(unknown.counters.get("deaths")?.value).toBe(0);
-
-    const { counters, bus, time, stop } = await setup();
-    await counters.create({ name: "Deaths", value: 9, startAt: 0 });
-    await counters.create({ name: "Wins", value: 4 });
-    bus.publish({ type: "stream.started", source: "twitch", payload: { startedAt: time.clock.now().getTime() } }, { test: true });
-    await time.settle();
-    expect(counters.get("deaths")?.value).toBe(9); // a test changes nothing
-    bus.publish({ type: "stream.started", source: "twitch", payload: { startedAt: time.clock.now().getTime() } });
-    await time.settle();
-    expect(counters.list().map((c) => [c.id, c.value, c.last?.via ?? null])).toEqual([
-      ["deaths", 0, "stream"],
-      ["wins", 4, null],
-    ]);
-    stop();
-  });
-
-  it("answers viewers asking again only once its wait is over, whoever asks, and always takes a change", async () => {
-    const { time, counters, replies, type } = await setup();
-    await counters.create({ name: "Deaths", value: 12 });
-    await type("ann", [], "");
-    await type("bob", [], "");
-    await time.advance(4000);
-    await type("ann", [], "");
-    expect(replies).toHaveLength(1);
-    await type("PixelWarden", ["moderator"], "+");
-    expect(replies.map((r) => r.text)).toEqual(["Deaths so far: 12", "Deaths so far: 13"]);
-    await time.advance(5000);
-    await type("bob", [], "");
-    expect(replies).toHaveLength(3);
-  });
-
-  it("carries on counting when the stream comes back after a drop, and starts again for one found running", async () => {
-    const { counters, bus, time } = await setup();
-    await counters.create({ name: "Deaths", value: 37, startAt: 0 });
-    const start = async (more: object) => {
-      bus.publish({ type: "stream.started", source: "twitch", payload: { startedAt: 1, ...more } });
-      await time.settle();
-      return counters.get("deaths")?.value;
-    };
-    expect(await start({ newStream: false })).toBe(37);
-    expect(await start({ late: true })).toBe(0);
   });
 
   it("refuses amounts it cannot use", () => {
@@ -185,20 +110,19 @@ describe("a counter's chat command", () => {
 });
 
 describe("counter changes from rules, hotkeys and deck buttons", () => {
-  it("record where each change came from, and show or hide a counter on stream", async () => {
+  it("show or hide a counter on stream: the other way, on or off, not in a test, and only pretend in a rehearsal", async () => {
     const { time, counters } = await setup();
     await counters.create({ name: "Deaths" });
     const registry = createActionRegistry();
-    counters.registerActions(registry);
     let shown = false;
     const asked: boolean[] = [];
     registry.register(
       createCounterShowAction({
-        resolve: (ref) =>
-          counters.get(ref) ??
-          (() => {
-            throw new Error("none");
-          })(),
+        resolve: (ref) => {
+          const counter = counters.get(ref);
+          if (!counter) throw new Error("none");
+          return counter;
+        },
         isShown: () => shown,
         show: (_id, on, pretend) => {
           asked.push(pretend);
@@ -207,59 +131,29 @@ describe("counter changes from rules, hotkeys and deck buttons", () => {
         },
       }),
     );
-    const run = async (action: string, params: Record<string, unknown>, event: StreamEvent, test = false, rehearsal = false) => {
+    const event: StreamEvent = { id: "e", type: "manual.fired", timestamp: 0, source: "test", payload: { ruleId: "r1", from: "deck" } };
+    const run = async (to?: string, kind: { test?: boolean; rehearsal?: boolean } = {}) => {
+      const params = { counter: "deaths", ...(to ? { to } : {}) };
       const handle = startRun(
         { registry, clock: time.clock, schedule: time.schedule, logger: silentLogger, random: () => 0 },
         {
           runId: "r",
-          tree: parseActionNode({ type: "action", action, params }),
+          tree: parseActionNode({ type: "action", action: COUNTER_ACTIONS.show, params }),
           event,
           rule: { id: "r1", name: "R", kind: "custom" },
-          test,
-          rehearsal,
+          test: false,
           variables: {},
+          ...kind,
         },
       );
       await time.advance(0);
-      return (await handle.done).failures.map((f) => f.reason);
+      expect((await handle.done).failures).toEqual([]);
+      return shown;
     };
-    const fired = (from: string): StreamEvent => ({ id: `e-${from}`, type: "manual.fired", timestamp: 0, source: "test", payload: { ruleId: "r1", from } });
-    const viewer: StreamEvent = {
-      id: "e-chat",
-      type: "chat.command",
-      timestamp: 0,
-      source: "twitch",
-      payload: {
-        messageId: "m",
-        user: { id: "1", login: "pixelwarden", displayName: "PixelWarden", roles: ["moderator"] },
-        command: "d",
-        args: [],
-        argsText: "",
-      },
-    };
-
-    await run(COUNTER_ACTIONS.add, { counter: "Deaths" }, fired("hotkey"));
-    expect(counters.get("deaths")?.last).toMatchObject({ via: "hotkey", by: null });
-    await run(COUNTER_ACTIONS.add, { counter: "Deaths" }, fired("deck"));
-    expect(counters.get("deaths")?.last?.via).toBe("deck");
-    await run(COUNTER_ACTIONS.subtract, { counter: "Deaths" }, viewer);
-    expect(counters.get("deaths")?.last).toMatchObject({ via: "chat", by: "PixelWarden", delta: -1 });
-    await run(COUNTER_ACTIONS.reset, { counter: "Deaths" }, { ...viewer, type: "stream.started", payload: { startedAt: 0 } });
-    expect(counters.get("deaths")?.last).toMatchObject({ via: "rule", kind: "reset", to: 0 });
-
-    expect(await run(COUNTER_ACTIONS.show, { counter: "deaths" }, fired("deck"), true)).toEqual([]);
-    expect(shown).toBe(false); // a test run shows nothing
-    await run(COUNTER_ACTIONS.show, { counter: "deaths" }, fired("deck"));
-    expect(shown).toBe(true);
-    await run(COUNTER_ACTIONS.show, { counter: "deaths", to: "on" }, fired("deck"));
-    expect(shown).toBe(true);
-    await run(COUNTER_ACTIONS.show, { counter: "deaths", to: "off" }, fired("deck"));
-    expect(shown).toBe(false);
+    expect(await run(undefined, { test: true })).toBe(false);
+    expect([await run(), await run("on"), await run("off")]).toEqual([true, true, false]);
     asked.length = 0;
-    await run(COUNTER_ACTIONS.show, { counter: "deaths", to: "on" }, fired("deck"), false, true);
-    expect([shown, asked]).toEqual([false, [true]]);
-    expect(registry.check(parseActionNode({ type: "action", action: COUNTER_ACTIONS.show, params: { counter: "deaths", to: "up" } }))[0]?.reason).toBe(
-      'Its settings are not valid: to must be "on", "off" or "toggle"',
-    );
+    expect(await run("on", { rehearsal: true })).toBe(false);
+    expect(asked).toEqual([true]);
   });
 });

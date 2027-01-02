@@ -37,9 +37,10 @@ export {
   type ObsLocations,
   type ObsServerSettings,
 } from "./discovery.js";
-export { THRESHOLDS as OBS_HEALTH_THRESHOLDS, type ObsMic, type ObsReadings, type ObsWarning, type ObsWarningCode } from "./health-rules.js";
+export { losingFrames, THRESHOLDS as OBS_HEALTH_THRESHOLDS, type ObsMic, type ObsReadings, type ObsWarning, type ObsWarningCode } from "./health-rules.js";
 export { createObsLauncher, windowsObsCandidates, type ObsLauncher, type ObsLauncherDeps } from "./launcher.js";
 export type { ObsProcessInfo, ObsProcessProbe, ObsProgramFile, RunText } from "./process-probe.js";
 export type { ObsScene } from "./scenes.js";
+export { settableTransform } from "./transform.js";
 export { createWsSocketFactory, type ObsSocket, type ObsSocketFactory, type SocketClose, type SocketHandlers } from "./socket.js";
 export type { ObsData } from "./client.js";

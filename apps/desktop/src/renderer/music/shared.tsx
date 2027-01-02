@@ -647,7 +647,15 @@ function useExcludeMany(): (tracks: readonly MusicTrack[], on: boolean) => Promi
             title: `${what} excluded`,
             text: "They won't play again. Your files and Plex aren't touched.",
             lifetimeMs: UNDO_MS,
-            action: { label: "Undo", run: () => void many(done, false) },
+            // They are excluded now, whatever they were when they were ticked.
+            action: {
+              label: "Undo",
+              run: () =>
+                void many(
+                  done.map((track) => ({ ...track, excluded: true })),
+                  false,
+                ),
+            },
           }
         : { kind: "done", title: `${what} can play again` },
     );
@@ -1058,7 +1066,7 @@ export function PlayerBar({ onQueue = false }: { onQueue?: boolean } = {}): Reac
           ) : (
             <>
               <div className="muted truncate">Nothing playing</div>
-              <div className="dim small truncate">{state && !state.hasMusic ? "Add some music to begin" : "Choose something to play"}</div>
+              <div className="dim small">{state && !state.hasMusic ? "Add some music to begin" : "Choose something to play"}</div>
             </>
           )}
         </div>

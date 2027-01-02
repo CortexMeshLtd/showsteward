@@ -318,6 +318,7 @@ export function CommandEditor({ command: openedAs, data, catalogue, reload, refr
 
   /** The form as it was sent, for what a refusal says about it. */
   const sent = useRef(form);
+  const [asNew] = useState(() => crypto.randomUUID());
   const { saver, checkNewer } = useFormSaver<ChatCommandMessage>(bridge, {
     delayMs: AUTOSAVE_MS,
     opened: openedAs,
@@ -362,6 +363,7 @@ export function CommandEditor({ command: openedAs, data, catalogue, reload, refr
       return bridge.request("commands.save", {
         command: { ...(from ? { id: from.id } : {}), name: stripBang(v.name), ...fields(v, all.value, each.value) },
         ...(from?.updated === undefined ? {} : { readAt: from.updated }),
+        ...(from ? {} : { asNew }),
       });
     },
     refused: (err, ask) => {

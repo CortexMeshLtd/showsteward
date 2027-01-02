@@ -196,7 +196,7 @@ export interface Quotes {
   state(): QuotesState;
   list(params: QuotesListParams): QuotesList;
   /** `addedBy`: a mod on the mod view (decision record 64), who writes their own Activity line; the streamer otherwise. */
-  add(params: { text: string; by: string; game: string; at: number | null }, addedBy?: string): Promise<QuotesResult>;
+  add(params: { text: string; by: string; game: string; at: number | null; asNew?: string | undefined }, addedBy?: string): Promise<QuotesResult>;
   edit(params: QuotesEditParams): Promise<QuotesResult>;
   /** `quiet`: no Activity line here (a mod on the mod view writes their own). */
   remove(id: number, options?: { quiet?: boolean }): Promise<QuotesResult>;
@@ -271,14 +271,28 @@ export function createQuotes(deps: QuotesDeps): Quotes {
   const no = (reason: string): QuotesResult => ({ ok: false, state: state(), reason: reason.slice(0, 300) });
   const streamerName = (): string => deps.streamer()?.displayName ?? "";
 
+  /** The last quote a form tried to add. Such a one is only in the book until ShowSteward closes, so it isn't kept. */
+  let tried: { asNew: string; quote: Quote } | null = null;
+  const isSame = (a: Quote, b: Quote): boolean =>
+    a.id === b.id && a.text === b.text && a.by === b.by && a.game === b.game && a.at === b.at && a.addedBy === b.addedBy;
+
   /** Adds one with the next number; null when the book is full. Kept in memory at once, so two adds never share a number. */
-  async function addQuote(q: Omit<Quote, "id">): Promise<Quote | null> {
+  async function addQuote(q: Omit<Quote, "id">, asNew?: string): Promise<Quote | null> {
     let added: Quote | null = null;
     await changeBook((book) => {
+      // Tried before, and in the book without the disk: that one is changed, unless it has been deleted, changed or renumbered since.
+      const before = asNew !== undefined && tried?.asNew === asNew ? tried.quote : null;
+      if (before && book.some((x) => isSame(x, before))) {
+        const again = { ...q, id: before.id };
+        added = again;
+        tried = { asNew: asNew!, quote: again };
+        return book.map((x) => (isSame(x, before) ? again : x));
+      }
       if (book.length >= QUOTES_LIMITS.quotes) return book;
       const id = Math.max(0, ...book.map((x) => x.id)) + 1;
       if (id > QUOTES_LIMITS.number) return book;
       added = { ...q, id };
+      if (asNew !== undefined) tried = { asNew, quote: added };
       return [...book, added];
     });
     return added;
@@ -417,11 +431,14 @@ export function createQuotes(deps: QuotesDeps): Quotes {
       return { quotes: matching.slice(0, limit), found: matching.length };
     },
 
-    async add({ text, by, game, at }, addedBy) {
+    async add({ text, by, game, at, asNew }, addedBy) {
       const words = quoteText(text);
       if (!words) return no("A quote needs its words.");
       if (quotes().length >= QUOTES_LIMITS.quotes) return no(`The quote book is full: it holds up to ${QUOTES_LIMITS.quotes.toLocaleString("en-GB")} quotes.`);
-      const added = await addQuote({ text: words, by: tidy(by), addedBy: (addedBy ?? streamerName()).slice(0, QUOTES_LIMITS.name), game: tidy(game), at });
+      const added = await addQuote(
+        { text: words, by: tidy(by), addedBy: (addedBy ?? streamerName()).slice(0, QUOTES_LIMITS.name), game: tidy(game), at },
+        asNew,
+      );
       if (!added) return no(`The quote book is full: it holds up to ${QUOTES_LIMITS.quotes.toLocaleString("en-GB")} quotes.`);
       log.info("quote added on the page", { quote: added.id, by: addedBy === undefined ? "you" : "a mod" });
       if (addedBy === undefined) deps.note?.({ words: [`You added quote ${added.id}`] });

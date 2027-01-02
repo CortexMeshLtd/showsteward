@@ -18,6 +18,7 @@
 import {
   layoutNameProblem,
   OVERLAY_LAYOUT_LIMITS,
+  putBack,
   showsTheSame,
   widgetTypeOf,
   type OverlayLayoutRemoved,
@@ -208,8 +209,12 @@ export function removeLayout(state: OverlaySettings, id: string): { state: Overl
   };
 }
 
-/** Undo of a delete. A scene given another layout since keeps that one, and a name used since gets " copy" after it. */
-export function restoreLayout(state: OverlaySettings, removed: OverlayLayoutRemoved): OverlaySettings {
+/**
+ * Undo of a delete. A scene given another layout since keeps that one, and a name used since gets " copy" after it.
+ * `order`: the layouts' order with the deleted ones still in it (`createPlaces`); without it, or from before a restart,
+ * the layout goes back by the place it had.
+ */
+export function restoreLayout(state: OverlaySettings, removed: OverlayLayoutRemoved, order: readonly string[] = []): OverlaySettings {
   if (state.layouts.some((l) => l.id === removed.id)) return state;
   room(state);
   const name = layoutNameProblem(removed.name, state.layouts) ? copyName(state, removed.name) : removed.name;
@@ -218,8 +223,8 @@ export function restoreLayout(state: OverlaySettings, removed: OverlayLayoutRemo
   // Its address comes back with it, unless another layout has it now.
   const own =
     removed.number !== undefined && !state.layouts.some((l) => numberOf(l) === removed.number) ? { number: removed.number, state } : takeNumber(state);
-  const layouts = [...own.state.layouts];
-  layouts.splice(Math.min(removed.index, layouts.length), 0, { id: removed.id, name, widgets, number: own.number });
+  const back: SavedLayout = { id: removed.id, name, widgets, number: own.number };
+  const layouts = order.includes(back.id) ? putBack(own.state.layouts, back, order) : own.state.layouts.toSpliced(removed.index, 0, back);
   // Its scenes come back unless given another layout since: the default one given them by the delete does not count.
   const scenes = state.scenes.filter(
     (o) => !removed.scenes.some((s) => s.uuid === o.uuid) || (o.layout !== null && !(state.perLayout && o.layout === state.defaultLayout)),

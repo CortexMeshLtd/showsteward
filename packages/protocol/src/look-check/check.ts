@@ -586,6 +586,8 @@ export interface LookSourceText {
 
 /** A value fewer alerts than this have is left empty by most of them. */
 const FEW_ALERTS = 8;
+/** Made to be empty: a theme draws something of its own in its place, so nobody is told that most alerts have none. */
+const EMPTY_IS_MEANT: ReadonlySet<string> = new Set(["picture"]);
 /** Advice for a look every alert may use (S-O67). */
 function checkForAlerts({ html, css, ownWay }: LookSourceText, add: Add): void {
   /** Each is looked into once, where it is first written. */
@@ -597,6 +599,7 @@ function checkForAlerts({ html, css, ownWay }: LookSourceText, add: Add): void {
       if (used.has(name)) continue;
       used.add(name);
       if (Object.hasOwn(ALERT_LOOK_WORDS, name)) continue;
+      if (EMPTY_IS_MEANT.has(name)) continue;
       const having = alertsWith(name);
       if (having.length === 0 || having.length >= FEW_ALERTS) continue;
       add({

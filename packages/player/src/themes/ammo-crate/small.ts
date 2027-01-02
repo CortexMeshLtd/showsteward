@@ -1,6 +1,6 @@
 /** The small signs: the latest follower and donation, a counter, the countdown, the next stream, text and a picture. */
 import { icon, type ShooterIcon } from "../shooter-icons.js";
-import { css, html, type ThemeHtml } from "../theme-html.js";
+import { css, html, type ThemeHtml, WHOLE_LINES } from "../theme-html.js";
 import { BELT, BELT_HTML, box, HIT, PLATE, STRIPES, WORDS } from "./parts.js";
 
 const latest = (kind: ShooterIcon, more = ""): ThemeHtml => ({
@@ -246,7 +246,7 @@ html {
 };
 
 export const TEXT_LABEL: ThemeHtml = {
-  html: html`<div class="card"><div class="label one">{label}</div><div class="plate">{text}</div></div>`,
+  html: html`<div class="card"><div class="label one">{label}</div><div class="plate"><div class="said">{text}</div></div></div>`,
   css: css`${box()}${PLATE}${WORDS}
 body {
   padding: min(24px, 5cqmin);
@@ -255,7 +255,7 @@ body {
 /* In a low box the words give way, so that the label above them is never cut off. */
 .card {
   zoom: normal;
-  font-size: min(28px * var(--k), 38cqh);
+  font-size: calc(min(28px * var(--k), 38cqh) * var(--text-fit, 1));
 }
 
 .plate {
@@ -298,7 +298,7 @@ body:not(.on-card) {
 
 body:not(.on-card) .plate {
   padding: 0;
-  font: 800 calc(48px * var(--ss-size)) / 1.2 var(--ss-x-stencil);
+  font: 800 calc(48px * var(--ss-size) * var(--text-fit, 1)) / 1.2 var(--ss-x-stencil);
   text-align: var(--ss-align);
   filter: drop-shadow(0 2px 3px rgb(0 0 0 / 65%));
 }
@@ -306,7 +306,7 @@ body:not(.on-card) .plate {
 body:not(.on-card) .plate::before {
   content: none;
 }
-`,
+${WHOLE_LINES(".said")}`,
 };
 
 export const IMAGE: ThemeHtml = {

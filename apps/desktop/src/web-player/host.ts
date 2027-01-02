@@ -16,7 +16,7 @@ import type { BridgeResponse } from "../bridge/api.js";
 import { handle, handleState, listen, refuse, stopHandling } from "../bridge/trusted.js";
 import { WEB_PANEL_ACTIONS, WEB_PLAYER_CHANNELS, type WebPanelAction, type WebPanelState } from "../bridge/web-player-api.js";
 import type { AppFileRoots } from "../window/policy.js";
-import { oneGate, startGate } from "./gate.js";
+import { oneGate, startGate, type GateOptions } from "./gate.js";
 import { parsePlacement, type Placement } from "./guards.js";
 import { clearLeftovers } from "./leftovers.js";
 import { watchMedia } from "./media-watch.js";
@@ -42,6 +42,8 @@ export interface WebPlayerHostOptions {
   testOrigin: string | null;
   /** A test's data folder: nothing is let out to the internet (webPlayerInTests). */
   shut: boolean;
+  /** Tests only: the made-up internet that the gate lets out to. */
+  internet?: Pick<GateOptions, "lookupAll" | "interfaces" | "connect">;
   hidden: boolean;
   openExternal: (url: string) => void;
   /** Reads which presets were withdrawn; null when this copy has no update feed. Asked when a site is opened. */
@@ -74,7 +76,7 @@ export function startWebPlayerHost(options: WebPlayerHostOptions): WebPlayerHost
   const sites = createSiteList();
   let links: WebSoundLinks["links"] = [];
   let open: Open | null = null;
-  const gate = oneGate(() => startGate({ log: options.log, shut: options.shut }));
+  const gate = oneGate(() => startGate({ ...options.internet, log: options.log, shut: options.shut }));
   /** Numbers each opening: one still getting ready when another was asked for, or all was closed, gives way. */
   let turn = 0;
   let placedBy: WebContents | null = null;
@@ -100,6 +102,7 @@ export function startWebPlayerHost(options: WebPlayerHostOptions): WebPlayerHost
       audible: open?.panel.audible() ?? false,
       problem: open?.panel.state().failed ?? null,
       session: open ? media.holder(open.panel.contents) : ("other" as const),
+      ...(open ? { pageTitle: open.panel.title().trim().slice(0, 300) } : {}),
     };
     const text = JSON.stringify(now);
     if (!always && text === reported && !withdrawn) return;

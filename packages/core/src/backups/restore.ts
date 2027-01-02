@@ -29,14 +29,17 @@ import {
   needsLook,
   needsWebKey,
   onAnotherComputer,
+  RUN_PROGRAM_ACTION,
   type ActionNode,
+  type AssetsIndex,
   type BackupAfterRestore,
   type BackupSignIn,
 } from "@showsteward/protocol";
 import type { Logger } from "../ports/index.js";
 import { createNodeFileSystem, encodeDocument, findCredentialKeys, interpret, partsName, type AreaDefinition } from "../settings/index.js";
-import { storedFileProblem, USER_ASSET_ID } from "../assets/index.js";
+import { assetsArea, storedFileProblem, USER_ASSET_ID } from "../assets/index.js";
 import { profilesArriving } from "../profiles/index.js";
+import { webAndProgramsArea } from "../web-and-programs/index.js";
 import { arrivingDatabaseProblem, LIBRARY_DB_FILE } from "../music-library/index.js";
 
 /** `<data>/restore-pending`: a restore staged for the next start. */
@@ -153,9 +156,11 @@ export async function sha256OfFile(file: string): Promise<string> {
 
 const words = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-/** A rule or a show part's steps: how many wait for a look. */
+/** A rule or a show part's steps: how many wait for a look, or for their program to be chosen here. */
 function heldSteps(nodes: readonly ActionNode[]): number {
-  return nodes.reduce((sum, node) => sum + actionStepsOf(node).filter((step) => needsLook(step.params)).length, 0);
+  const waits = (step: Extract<ActionNode, { type: "action" }>): boolean =>
+    needsLook(step.params) || (step.action === RUN_PROGRAM_ACTION && !step.params.program);
+  return nodes.reduce((sum, node) => sum + actionStepsOf(node).filter(waits).length, 0);
 }
 
 /**
@@ -234,14 +239,14 @@ export async function lookForFolders(
 const KEYS_NAMED = 8;
 
 /** The rules and running orders with a web request whose key was left out of the backup, by name: those in use, then each profile's. */
-function needWebKeys(values: ReadonlyMap<string, unknown>): string[] {
+function needWebKeys(values: ReadonlyMap<string, unknown>, isKept: (ref: string) => boolean): string[] {
   const quoted = (name: unknown): string => `"${typeof name === "string" ? name.slice(0, 50) : ""}"`;
   const inSetUp = (area: (name: string) => unknown, where: string): string[] => {
     const rules = (area("rules") as { rules?: { name?: unknown }[] } | undefined)?.rules ?? [];
     const shows = (area("shows") as { shows?: { name?: unknown }[] } | undefined)?.shows ?? [];
     return [
-      ...rules.filter(needsWebKey).map((rule) => `${quoted(rule.name)}${where}`),
-      ...shows.filter(needsWebKey).map((show) => `the running order ${quoted(show.name)}${where}`),
+      ...rules.filter((rule) => needsWebKey(rule, isKept)).map((rule) => `${quoted(rule.name)}${where}`),
+      ...shows.filter((show) => needsWebKey(show, isKept)).map((show) => `the running order ${quoted(show.name)}${where}`),
     ];
   };
   const profiles = values.get("profiles") as
@@ -287,13 +292,13 @@ export const LOOK_LINES = {
 };
 
 /** What else needs a look after the restore, in plain words (X-22), from what is staged. */
-async function lookWords(values: ReadonlyMap<string, unknown>): Promise<string[]> {
+async function lookWords(values: ReadonlyMap<string, unknown>, keptHere: ReadonlySet<string>): Promise<string[]> {
   const out: string[] = [];
   const rules = (values.get("rules") as { rules?: { actions: ActionNode }[] } | undefined)?.rules ?? [];
   const shows = (values.get("shows") as { shows?: { parts: { things: { action: ActionNode }[] }[] }[] } | undefined)?.shows ?? [];
   const held = heldSteps(rules.map((r) => r.actions)) + heldSteps(shows.flatMap((s) => s.parts.flatMap((p) => p.things.map((t) => t.action))));
   if (held > 0) out.push(LOOK_LINES.steps(held));
-  const keys = needWebKeys(values);
+  const keys = needWebKeys(values, (ref) => keptHere.has(ref));
   for (const name of keys.slice(0, KEYS_NAMED)) out.push(LOOK_LINES.webKey(name));
   if (keys.length > KEYS_NAMED) out.push(LOOK_LINES.moreWebKeys(keys.length - KEYS_NAMED));
   // Decisions 72 and 76: a widget's own HTML from a file is not drawn on stream until it has been looked at.
@@ -382,7 +387,7 @@ export async function stageRestore(o: StageOptions): Promise<RestorePlan> {
     }
 
     let files = 0;
-    let filesLeft = 0;
+    const filesLeft = new Set<string>();
     for (const { name } of o.source.entries) {
       const own = name.startsWith(ENTRY.files);
       if (!own && !name.startsWith(ENTRY.originals)) continue;
@@ -397,7 +402,7 @@ export async function stageRestore(o: StageOptions): Promise<RestorePlan> {
       if (problem) {
         log.warn("a media file in a backup is left out", { id, problem });
         await rm(dest, { force: true });
-        filesLeft++;
+        filesLeft.add(id);
         continue;
       }
       files++;
@@ -419,8 +424,17 @@ export async function stageRestore(o: StageOptions): Promise<RestorePlan> {
       if (problem) throw damaged(`the music library: ${problem}`);
     }
 
-    const look = [...(o.plan.look ?? (o.plan.undo ? [] : await lookWords(values)))];
-    if (filesLeft > 0) look.push(LOOK_LINES.filesLeft(filesLeft));
+    // Named in Your files with nothing behind it, one could only ever fail to play.
+    const listed = values.get(assetsArea.name) as AssetsIndex | undefined;
+    if (listed && filesLeft.size > 0) {
+      const text = encodeDocument(assetsArea.version, { ...listed, items: listed.items.filter(({ id }) => !filesLeft.has(id)) });
+      await writeFile(path.join(tmp, "settings", `${assetsArea.name}.json`), text);
+    }
+
+    const secrets = defs.has(webAndProgramsArea.name) ? (o.current(webAndProgramsArea.name) as { secrets: { ref: string }[] }).secrets : [];
+    const keptHere = new Set(secrets.map(({ ref }) => ref));
+    const look = [...(o.plan.look ?? (o.plan.undo ? [] : await lookWords(values, keptHere)))];
+    if (filesLeft.size > 0) look.push(LOOK_LINES.filesLeft(filesLeft.size));
 
     const plan: RestorePlan = {
       version: 1,

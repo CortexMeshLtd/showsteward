@@ -83,6 +83,23 @@ export function watchObsActive(onChange: (active: boolean) => void, win: Window 
   });
 }
 
+/**
+ * Each time what OBS sends out begins to have this source in it. Its page is there long before that: OBS opens it with its scenes,
+ * and keeps it open. The first time it is told so counts too.
+ */
+export function watchComesOnAir(onComes: () => void, win: Window = window): () => void {
+  let on = false;
+  const heard = (event: Event): void => {
+    const active = (event as CustomEvent<{ active?: unknown } | null>).detail?.active;
+    if (typeof active !== "boolean") return;
+    const comes = active && !on;
+    on = active;
+    if (comes) onComes();
+  };
+  win.addEventListener("obsSourceActiveChanged", heard);
+  return () => win.removeEventListener("obsSourceActiveChanged", heard);
+}
+
 /** Runs once on the first click, tap or key press. */
 export function onFirstGesture(doc: Document = document): (run: () => void) => () => void {
   return (run) => {
@@ -119,13 +136,14 @@ function loadFontFile(doc: Document, alias: string, url: string): void {
 }
 
 /**
- * The theme's colours and font on the stage, for the animations that use them (S-A05 "Match my theme") and for the emote
- * wall. Everything else on it is drawn from the theme's HTML, which has settings of its own (looks/drawings.ts).
+ * The theme's colours and font on the stage, or on a widget that is in a theme of its own, for the animations that use them
+ * (S-A05 "Match my theme") and for the emote wall. Everything else is drawn from the theme's HTML, which has settings of its
+ * own (looks/drawings.ts).
  */
 export function applyStageTheme(element: HTMLElement, theme: PlayerTheme | null): void {
   const { parts, font } = themeDrawn(theme ?? plainTheme(undefined));
   const { alerts } = parts;
-  const colours = {
+  const colours: Record<(typeof STAGE_COLOURS)[number], string> = {
     "--ss-font": ownFontStack(alerts.font, font),
     "--ss-accent": alerts.borderWidth > 0 ? alerts.borderColour : alerts.accent,
     "--ss-accent-2": alerts.accent,
@@ -138,6 +156,8 @@ export function applyStageTheme(element: HTMLElement, theme: PlayerTheme | null)
   // The theme's own font file, under the name every part that is in it asks for.
   if (theme?.own?.font) loadFontFile(doc, ownFontAlias(theme.own.font.asset), assetAddress(theme.own.font.asset));
 }
+
+const STAGE_COLOURS = ["--ss-font", "--ss-accent", "--ss-accent-2", "--ss-card-fg", "--ss-card"] as const;
 
 /** The canvas element: sized to the view's region, scaled and centred in the page. */
 export function domStage(root: HTMLElement, win: Window = window): Stage & { readonly element: HTMLElement; dispose(): void } {
@@ -195,6 +215,10 @@ export function domSurface(stage: HTMLElement): Surface {
       element.style.setProperty("height", `${p.height}px`);
       element.style.setProperty("z-index", String(p.layer));
       element.hidden = !p.visible;
+    },
+    theme(element, theme) {
+      if (theme) applyStageTheme(element, theme);
+      else for (const name of STAGE_COLOURS) element.style.removeProperty(name);
     },
     remove(element) {
       element.remove();

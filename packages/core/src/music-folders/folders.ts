@@ -88,6 +88,8 @@ export const TIMINGS = {
   watchedMs: 60_000,
   /** How long a folder may take to answer. */
   probeMs: 15_000,
+  /** How long "Look again" waits for the answer: under the 10 seconds a page gives it. */
+  lookAgainMs: 8_000,
   /** A file that could not be opened is tried again after this, then twice as long, five times. */
   retryMs: 30_000,
 };
@@ -106,8 +108,10 @@ export interface MusicFolders {
    * same turn: off and on again at once must read it again, not find it still "ready" with its tracks taken out.
    */
   setStarter(on: boolean): Promise<void>;
-  /** "Scan now", and "Look again" on Missing files. Answers at once. */
+  /** "Scan now". Answers at once. */
   scan(id?: string): void;
+  /** "Look again" on Missing files: resolves once every folder has been looked at, so that what is still missing then is. */
+  lookAgain(): Promise<void>;
   missing(): Missing;
   /** "Find the folder", "Find the file" and "Use that one". */
   find(group: string, chosen: string): Promise<{ found: number; stillMissing: number }>;
@@ -1398,6 +1402,16 @@ export function createMusicFolders(deps: MusicFoldersDeps): MusicFolders {
       });
     },
 
+    lookAgain: () =>
+      new Promise((resolve) => {
+        for (const folder of folders.values()) look(folder, "asked");
+        if (work === 0) return resolve();
+        const cancel = later(resolve, t.lookAgainMs);
+        idle.push(() => {
+          cancel();
+          resolve();
+        });
+      }),
     settled: () => (work === 0 ? Promise.resolve() : new Promise((resolve) => idle.push(resolve))),
   };
 }

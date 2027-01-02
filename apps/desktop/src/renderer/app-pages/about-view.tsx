@@ -20,7 +20,7 @@ import { copyText, errorText, useLoaded } from "./app-pages-data.js";
 import { filterNotices, LICENCE_GROUPS, OWN_LICENCE, RIGHTS_DISCLAIMER, versionDetails, versionLine, type LicenceGroup } from "./app-pages-format.js";
 
 const NOT_AFFILIATED =
-  "ShowSteward is not affiliated with Twitch, OBS, Ko-fi, Tiltify, DonorDrive, StreamElements, Streamlabs, Plex or Elgato. Their names belong to them.";
+  "ShowSteward is not affiliated with Twitch, OBS, Ko-fi, Tiltify, DonorDrive, StreamElements, Streamlabs, Throne, Buy Me a Coffee, Plex or Elgato. Their names belong to them.";
 
 /** Opens one of APP_LINKS in the browser, saying so. */
 function useOpenLink(): (link: AppLink, opened?: string) => void {
@@ -154,7 +154,7 @@ export function AboutView({ connection }: { connection: ConnectionState | null }
             />
             <SettingRow
               title="Privacy policy"
-              text="In short: everything ShowSteward keeps is stored locally on this computer. We, Cortex Mesh, who make ShowSteward, have no access to it, and there is no ShowSteward account. Ko-fi's donation messages pass through our relay locked, so only your ShowSteward can read them: we can't, and email and postal addresses are removed. If you switch on the #sounds page, our server holds your channel's name and the sounds it lists. Nothing is sold or used for adverts."
+              text="In short: everything ShowSteward keeps is stored locally on this computer. We, Cortex Mesh, who make ShowSteward, have no access to it, and there is no ShowSteward account. Ko-fi's donation messages pass through our relay locked, so only your ShowSteward can read them: we can't, and email and postal addresses are removed. Throne's gifts and Buy Me a Coffee's payments pass through it locked in the same way. If you switch on the #sounds page, our server holds your channel's name and the sounds it lists. Nothing is sold or used for adverts."
               control={<LinkButton link="privacy" label="Read it" />}
             />
           </div>
@@ -377,7 +377,8 @@ export function NoticesView({ connection }: { connection: ConnectionState | null
       <div className="divider" />
       <p className="small dim">
         ShowSteward is not affiliated with, endorsed by or sponsored by Twitch Interactive, Inc. or the OBS Project. Twitch, OBS Studio, Plex, Ko-fi,
-        Streamlabs, Tiltify, DonorDrive and other names are trade marks of their owners and are used only to describe what ShowSteward works with.
+        Streamlabs, Tiltify, DonorDrive, Throne, Buy Me a Coffee and other names are trade marks of their owners and are used only to describe what ShowSteward
+        works with.
       </p>
     </div>
   );

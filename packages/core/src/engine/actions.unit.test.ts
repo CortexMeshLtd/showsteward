@@ -64,7 +64,7 @@ function setup(seed = 1) {
       },
     );
   }
-  return { time, timeline, seen, aborted, registry, run };
+  return { time, timeline, seen, aborted, run };
 }
 
 const probe = (name: string, ms = 0, more: Record<string, unknown> = {}) => ({ type: "action", action: "test.probe", params: { name, ms, ...more } });
@@ -88,40 +88,19 @@ describe("actions: timing", () => {
 });
 
 describe("actions: failures do not jam the rest", () => {
-  it("reports a throwing, missing, misconfigured or stuck action and carries on", async () => {
+  it("stops waiting for an action that never finishes, and carries on", async () => {
     const { time, timeline, run } = setup();
-    const handle = run(
-      seq(
-        probe("A", 0, { fail: true }),
-        { type: "action", action: "obs.scene", params: {} },
-        { type: "action", action: "test.probe", params: {} },
-        { type: "parallel", branches: [{ type: "action", action: "test.stuck", params: {} }, probe("B", 10)] },
-        probe("C"),
-      ),
-    );
+    const handle = run(seq({ type: "parallel", branches: [{ type: "action", action: "test.stuck", params: {} }, probe("B", 10)] }, probe("C")));
     await time.advance(5000);
-    expect(timeline).toEqual(["A start 0", "B start 0", "B end 10", "C start 1000", "C end 1000"]);
-    const report = await handle.done;
-    expect(report.status).toBe("completed-with-failures");
-    expect(report.failures).toEqual([
-      { path: "actions.steps[0]", action: "test.probe", reason: "A broke" },
-      { path: "actions.steps[1]", action: "obs.scene", reason: 'No action called "obs.scene" is installed in this copy of ShowSteward.' },
-      { path: "actions.steps[2]", action: "test.probe", reason: "Its settings are not valid: name must be text" },
+    expect(timeline).toEqual(["B start 0", "B end 10", "C start 1000", "C end 1000"]);
+    expect((await handle.done).failures).toEqual([
       {
-        path: "actions.steps[3].branches[0]",
+        path: "actions.steps[0].branches[0]",
         action: "test.stuck",
         reason: "It took longer than 1 second, so ShowSteward stopped waiting for it.",
         unsure: true,
       },
     ]);
-  });
-
-  it("stops a sequence at the first failure only when asked", async () => {
-    const { time, timeline, run } = setup();
-    const handle = run({ type: "sequence", stopOnError: true, steps: [probe("A", 0, { fail: true }), probe("B")] });
-    await time.advance(10);
-    expect(timeline).toEqual(["A start 0"]);
-    expect((await handle.done).failures).toHaveLength(1);
   });
 });
 
@@ -157,7 +136,26 @@ describe("actions: cancellation", () => {
 });
 
 describe("actions: random, variables and the test flag", () => {
-  it("picks by weight, never picks a zero weight, and repeats exactly with the same seed", async () => {
+  it("has the words of each event for alerts and chat messages to say", () => {
+    const giveaway = { id: "gv-key123", name: "Elden Ring key", prize: "Elden Ring key (Steam)" };
+    const rook = { provider: "patreon", donorName: "Rook", amount: { value: 3, currency: "GBP" }, message: "" };
+    const events: [type: string, payload: Record<string, unknown>, words: Record<string, string>][] = [
+      ["twitch.cheer", { user: null, bits: 50, message: "" }, { user: "Anonymous" }],
+      ["twitch.hype_train.level_up", { level: 3 }, { level: "3" }],
+      ["giveaway.drawn", { giveaway, place: 2, inDraw: 209 }, { giveaway: "Elden Ring key", prize: "Elden Ring key (Steam)", place: "2" }],
+      [
+        "supporter.gift_draw_ended",
+        { provider: "fourthwall", item: "Hoodie", count: 2, winners: ["Ann", "Bo"], winnersText: "Ann and Bo" },
+        { winners: "Ann and Bo" },
+      ],
+      ["donation.received", { ...rook, provider: "tiltify", charity: "SpecialEffect" }, { charity: "SpecialEffect" }],
+      ["supporter.membership_ended", { ...rook, tier: "Gold", why: "expired" }, { why: "expired" }],
+      ["supporter.membership_changed", { ...rook, tier: "", change: "down" }, { change: "moved down", tier: "Member" }],
+    ];
+    for (const [type, payload, words] of events) expect(eventVariables({ ...resub, type, payload }), type).toMatchObject(words);
+  });
+
+  it("picks by weight, and never picks a zero weight", () => {
     const random = seededRandom(42);
     const counts = { a: 0, b: 0, never: 0 };
     const choices = [
@@ -168,22 +166,9 @@ describe("actions: random, variables and the test flag", () => {
     for (let i = 0; i < 4000; i++) counts[pickWeighted(choices, random())?.key ?? "never"]++;
     expect(counts.never).toBe(0);
     expect(counts.a / 4000).toBeCloseTo(0.75, 1);
-
-    const tree = { type: "random", choices: ["x", "y", "z"].map((name) => ({ weight: 1, action: probe(name) })) };
-    const picks = async (seed: number): Promise<string[]> => {
-      const out: string[] = [];
-      for (let i = 0; i < 5; i++) {
-        const s = setup(seed + i);
-        s.run(tree);
-        await s.time.advance(1);
-        out.push(...s.timeline.filter((l) => l.includes("start")));
-      }
-      return out;
-    };
-    expect(await picks(9)).toEqual(await picks(9));
   });
 
-  it("fills templates from the event and earlier steps, safely, and tells actions about test runs", async () => {
+  it("fills templates from the event and earlier steps, safely: a name can't bring words, lines or marks of its own", async () => {
     const { time, seen, run } = setup();
     const tree = seq(
       { type: "set", name: "greeting", template: "{user} just subscribed for {months} months" },
@@ -194,77 +179,15 @@ describe("actions: random, variables and the test flag", () => {
     expect(seen).toEqual([{ test: true, text: "{months} Evil just subscribed for 7 months! {nope} {literal}" }]);
     expect(renderTemplate("{constructor}{toString}", {})).toBe("{constructor}{toString}");
     expect(renderTemplate("{user} gave {amount}", { user: "Jo\u202E", amount: "£10.00" })).toBe("Jo gave £10.00");
-    // A Hype Train's "Level {level}".
-    expect(eventVariables({ ...resub, type: "twitch.hype_train.level_up", payload: { level: 3 } }).level).toBe("3");
-    // Decision record 60's big wins: numbers as viewers read them, the currency's name, not a money code.
+    // Numbers as viewers read them, the currency's name and not a money code, and a time in words.
     const user = { id: "9006", login: "kettle_kat", displayName: "Kettle_Kat" };
     expect(eventVariables({ ...resub, type: "points.slots_jackpot", payload: { user, won: 12000, bet: 1500, currency: "Coins" } })).toMatchObject({
-      user: "Kettle_Kat",
       won: "12,000",
       bet: "1,500",
       currency: "Coins",
     });
     expect(
-      eventVariables({
-        ...resub,
-        type: "points.big_heist",
-        payload: { user, won: 6400, currency: "Gems", crew: 3, winners: "alexplays, mossy_owl and Rookwood" },
-      }),
-    ).toMatchObject({ won: "6,400", currency: "Gems", crew: "3", winners: "alexplays, mossy_owl and Rookwood" });
-    // Decision 68: a giveaway's {giveaway}, {prize} and the winner's {place}.
-    const giveaway = { id: "gv-key123", name: "Elden Ring key", prize: "Elden Ring key (Steam)" };
-    expect(eventVariables({ ...resub, type: "giveaway.drawn", payload: { giveaway, user, place: 2, inDraw: 209 } })).toMatchObject({
-      user: "Kettle_Kat",
-      giveaway: "Elden Ring key",
-      prize: "Elden Ring key (Steam)",
-      place: "2",
-    });
-    expect(eventVariables({ ...resub, type: "giveaway.closed", payload: { giveaway, count: 214 } })).toMatchObject({
-      giveaway: "Elden Ring key",
-      count: "214",
-    });
-    // Decision record 65: a gift to chat's {count} and {item}, and a gift draw's {duration} and {winners}.
-    const gift = { provider: "fourthwall", donorName: "Dee", amount: { value: 25, currency: "GBP" }, message: "", count: 5, item: "Hoodie" };
-    expect(eventVariables({ ...resub, type: "donation.chat_gift", payload: gift })).toMatchObject({
-      user: "Dee",
-      count: "5",
-      item: "Hoodie",
-      service: "Fourthwall",
-      amount: "£25.00",
-    });
-    expect(
       eventVariables({ ...resub, type: "supporter.gift_draw_started", payload: { provider: "fourthwall", item: "Hoodie", count: 5, durationSeconds: 120 } }),
     ).toMatchObject({ item: "Hoodie", count: "5", duration: "2 minutes", service: "Fourthwall" });
-    expect(
-      eventVariables({
-        ...resub,
-        type: "supporter.gift_draw_ended",
-        payload: { provider: "fourthwall", item: "Hoodie", count: 2, winners: ["Ann", "Bo"], winnersText: "Ann and Bo" },
-      }),
-    ).toMatchObject({ winners: "Ann and Bo", count: "2" });
-  });
-});
-
-describe("actions: registry", () => {
-  it("refuses duplicate or malformed names, and lists problems in a tree for the editor", () => {
-    const { registry } = setup();
-    const note: ActionDefinition<null> = {
-      name: "test.note",
-      label: "Note",
-      parse: () => {
-        throw new Error("message must be text");
-      },
-      run: () => undefined,
-    };
-    registry.register(note);
-    expect(() => registry.register({ ...note })).toThrow('An action called "test.note" is already registered.');
-    expect(() => registry.register({ ...note, name: "Bad Name" })).toThrow();
-    const problems = registry.check(
-      parseActionNode(seq(probe("ok"), { type: "action", action: "music.play", params: {} }, { type: "action", action: "test.note", params: {} })),
-    );
-    expect(problems).toEqual([
-      { path: "actions.steps[1]", action: "music.play", reason: 'No action called "music.play" is installed in this copy of ShowSteward.' },
-      { path: "actions.steps[2]", action: "test.note", reason: "Its settings are not valid: message must be text" },
-    ]);
   });
 });

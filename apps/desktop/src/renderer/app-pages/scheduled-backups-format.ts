@@ -193,7 +193,11 @@ export function runLook(running: NonNullable<BackupsState["running"]>): RunLook 
           : "Saving a backup…";
   const known = running.totalBytes > 0;
   const size = known ? `${bytesWords(running.doneBytes)} of ${bytesWords(running.totalBytes)}` : "Working out what goes in";
-  const slow = running.slow ? " · It runs slowly while you're live, so your stream isn't touched." : "";
+  const slow = running.paused
+    ? " · Paused while OBS is dropping frames. It goes on by itself."
+    : running.slow
+      ? " · It runs slowly while you're live, so your stream isn't touched."
+      : "";
   return { title, value: known ? Math.min(1, running.doneBytes / running.totalBytes) : null, line: `${size}${slow}` };
 }
 

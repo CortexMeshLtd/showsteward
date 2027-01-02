@@ -7,7 +7,7 @@
 import { eventCatalogue, drawnProps, type PlayerState, type StreamEvent } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { createEventBus, eventVariables, oneTriggerMatches, parseRule, type ActionContext, type DeliveryMeta } from "../engine/index.js";
-import { TwitchApiError, type HelixRequest } from "../helix/index.js";
+import { type HelixRequest } from "../helix/index.js";
 import { silentLogger } from "../ports/index.js";
 import { createMemoryFileSystem, createSettings } from "../settings/index.js";
 import { createChannelMemory } from "../twitch-events/index.js";
@@ -16,14 +16,10 @@ import { clipByOf, streamInfoActionDefinitions } from "./actions.js";
 import { CHAT_COMMAND_REFUSAL } from "../chat/index.js";
 import type { ForChat } from "../schedule/index.js";
 import { ANSWER_WAIT_MS, builtinCommandsArea, createBuiltinCommands } from "./builtin-commands.js";
-import { createTwitchGoals, twitchGoalsArea, withTwitchGoals } from "./goals.js";
+import { createTwitchGoals, withTwitchGoals } from "./goals.js";
 import { createStreamInfo } from "./stream-info.js";
 
 type Route = (req: HelixRequest) => unknown;
-
-const refuse = (status: number, detail = ""): never => {
-  throw new TwitchApiError("request-failed", `Twitch said ${status}`, { slot: "broadcaster", status, detail });
-};
 
 function setup(options: { live?: boolean; routes?: Record<string, Route>; permitted?: boolean } = {}) {
   const time = createFakeTime();
@@ -114,33 +110,9 @@ describe("stream info (D-23) and Twitch's answers", () => {
     });
     await expect(info.save({ labels: { MatureGame: true } })).rejects.toThrow("Mature-rated game cannot be ticked");
     await expect(info.save({ title: "x".repeat(141) })).rejects.toThrow("longer than Twitch allows (140 characters)");
-
-    for (const [status, words] of [
-      [409, "not letting you change branded content right now"],
-      [429, "too many changes in a short time"],
-    ] as const) {
-      const refused = setup({ routes: { "PATCH channels": () => refuse(status) } });
-      await expect(refused.info.save({ brandedContent: true })).rejects.toThrow(words);
-    }
   });
 
-  it("sets the category to Twitch's closest match, makes one clip at a time with its link, and adds markers only while live", async () => {
-    const { info, time, setLive } = setup();
-    expect(await info.setCategory("minecrat")).toEqual({ category: { id: "27471", name: "Minecraft" }, exact: false });
-    expect(await info.setCategory("just chatting")).toEqual({ category: { id: "509658", name: "Just Chatting" }, exact: true });
-    await expect(info.setCategory("zzzxq")).rejects.toThrow('Twitch has no category like "zzzxq"');
-
-    const clip = info.createClip("streamer");
-    await expect(info.createClip("streamer")).rejects.toMatchObject({ code: "busy" });
-    await time.advance(10_000);
-    await expect(clip).resolves.toEqual({ id: "CosyCreeperFalls", url: "https://clips.twitch.tv/CosyCreeperFalls" });
-    expect(await info.addMarker("boss down")).toEqual({ positionSeconds: 11527 });
-
-    setLive(false);
-    await expect(info.createClip("streamer")).rejects.toThrow("Clips work only while the stream is live.");
-    await expect(info.addMarker("")).rejects.toThrow("only while the stream is live");
-
-    // Twitch never finishes the clip: no link after a minute.
+  it("gives up on a clip Twitch never finishes, after a minute", async () => {
     const slow = setup({ routes: { "GET clips": () => ({ data: [] }) } });
     const never = slow.info.createClip("streamer");
     const outcome = expect(never).rejects.toThrow("did not finish the clip within a minute");
@@ -159,39 +131,13 @@ describe("stream info (D-23) and Twitch's answers", () => {
     await expect(info.setTitleAndCategory("Later", "zzzxq")).rejects.toThrow('The title changed, but not the category. Twitch has no category like "zzzxq"');
     expect(channel).toMatchObject({ title: "Later", game_name: "Minecraft" });
   });
-
-  it("gives rules four actions: test runs only say what they would do, and a clip gives later steps {clip_url}", async () => {
-    const { info, calls } = setup();
-    const actions = streamInfoActionDefinitions(info);
-    const run = async (name: keyof typeof actions, params: Record<string, unknown>, test: boolean) => {
-      const notes: string[] = [];
-      const vars: Record<string, string> = { args: "Boss: Wither" };
-      const ctx = {
-        test,
-        rule: { id: "rule-1", name: "Boss fight" },
-        render: (t: string) => t.replace("{args}", vars.args!),
-        note: (t: string) => notes.push(t),
-        setVariable: (n: string, v: string) => void (vars[n] = v),
-      } as unknown as ActionContext;
-      const action = actions[name] as { parse(p: Record<string, unknown>): unknown; run(p: unknown, c: ActionContext): Promise<void> };
-      await action.run(action.parse(params), ctx);
-      return { notes, vars };
-    };
-    expect((await run("setTitle", { title: "{args}" }, true)).notes).toEqual(['Test run: would set the stream title to "Boss: Wither".']);
-    expect((await run("clip", {}, true)).vars.clip_url).toBe("https://clips.twitch.tv/TestClip");
-    expect(calls).toEqual([]); // nothing reached Twitch
-    expect((await run("marker", { note: "{args}" }, false)).notes).toEqual(["Added a stream marker at 3:12:07."]);
-    expect(() => actions.setTitle.parse({ title: " " })).toThrow("cannot be empty");
-  });
 });
 
 async function builtins(
   options: {
     live?: boolean;
     rules?: unknown[];
-    song?: () => { title: string; artist: string; album: string } | null;
     schedule?: () => ForChat;
-    viewerFacts?: Parameters<typeof createBuiltinCommands>[0]["viewerFacts"];
     ownRoles?: Parameters<typeof createBuiltinCommands>[0]["ownRoles"];
   } = {},
 ) {
@@ -223,9 +169,7 @@ async function builtins(
       pretended.push(pretend);
       return Promise.resolve();
     },
-    ...(options.song && { song: options.song }),
     ...(options.schedule && { schedule: options.schedule }),
-    ...(options.viewerFacts && { viewerFacts: options.viewerFacts }),
     ...(options.ownRoles && { ownRoles: options.ownRoles }),
     liveSince: () => (options.live === false ? null : s.time.clock.now().getTime() - 3_600_000),
     clock: s.time.clock,
@@ -255,27 +199,6 @@ async function builtins(
 }
 
 describe("the built-in !title, !game, !clip, !marker and !song (S-12, S-29)", () => {
-  it("lets everyone ask, only mods change, waits between changes, and says why Twitch refused", async () => {
-    const { type, replies, channel, time, service } = await builtins();
-    await type("mossy_owl", [], "title");
-    await type("tin_can_tom", [], "title", "lol"); // not a mod: nothing happens
-    await type("PixelWarden", ["moderator"], "settitle", "Nether tonight!");
-    await type("PixelWarden", ["moderator"], "title", "Again"); // within the 10-second wait
-    await type("PixelWarden", ["moderator"], "game", "minecrat");
-    await time.advance(11_000);
-    await type("PixelWarden", ["moderator"], "category", "zzzxq");
-    expect(replies).toEqual([
-      "Cosy builds",
-      "Title changed to: Nether tonight!",
-      'No exact match for "minecrat", so Twitch\'s closest is used. Category is now Minecraft',
-      'Twitch has no category like "zzzxq". The category is still Minecraft.',
-    ]);
-    expect(channel.title).toBe("Nether tonight!");
-    await type("comedymonkey", ["broadcaster"], "title", "x".repeat(150));
-    expect(replies.at(-1)).toBe("That title is longer than Twitch allows (140 characters).");
-    expect(service.list().commands.find((c) => c.id === "title")).toMatchObject({ uses: 1, lastUsed: { by: "PixelWarden" } });
-  });
-
   it("answers a rehearsal's pretend viewer as pretend, and a real one meanwhile as real (D-47)", async () => {
     const { type, replies, pretended, time } = await builtins();
     await type("notreal_nia", [], "title", "", { rehearsal: true });
@@ -297,39 +220,6 @@ describe("the built-in !title, !game, !clip, !marker and !song (S-12, S-29)", ()
     expect(service.list().commands.find((c) => c.id === "title")).toMatchObject({ enabled: false });
     await type("mossy_owl", [], "title");
     expect(replies).toEqual([]);
-  });
-
-  it("answers a flood of the same question once, without asking Twitch for each", async () => {
-    const { type, replies, calls, time } = await builtins();
-    for (let i = 0; i < 20; i++) await type(`viewer${i}`, [], "title");
-    expect(replies).toEqual(["Cosy builds"]);
-    await time.advance(ANSWER_WAIT_MS);
-    await type("late", [], "title");
-    expect(replies).toHaveLength(2);
-    expect(calls.filter((c) => c.path === "channels")).toHaveLength(1);
-
-    const off = await builtins({ live: false });
-    for (let i = 0; i < 5; i++) await off.type("alexplays", ["subscriber"], "clip");
-    expect(off.replies).toEqual(["Clips work only while the stream is live."]);
-  });
-
-  it("makes one clip for one moment with its link, adds markers with their time, and replies off stream that they need a live stream", async () => {
-    const live = await builtins();
-    const clips = () => live.calls.filter((c) => c.method === "POST" && c.path === "clips");
-    await live.type("mossy_owl", [], "clip"); // not a sub: ignored
-    expect(clips()).toEqual([]);
-    await live.type("alexplays", ["subscriber"], "clip");
-    await live.type("DeeDeeBricks", ["subscriber"], "clip"); // while the first is being made: ignored
-    await live.time.advance(10_000);
-    await live.type("PixelWarden", ["moderator"], "marker", "boss down");
-    expect(live.replies).toEqual(["Clipped by alexplays: https://clips.twitch.tv/CosyCreeperFalls", "Marker added at 3:12:07"]);
-    expect(clips()).toHaveLength(1);
-    expect(live.calls.find((c) => c.path === "streams/markers")?.body).toEqual({ user_id: "1001", description: "boss down" });
-
-    const off = await builtins({ live: false });
-    await off.type("alexplays", ["subscriber"], "clip");
-    await off.type("PixelWarden", ["moderator"], "marker");
-    expect(off.replies).toEqual(["Clips work only while the stream is live.", "Stream markers work only while the stream is live."]);
   });
 
   it("says who asked for each clip: a viewer's !clip is chat's, the streamer's own !clip and presses are theirs, a rule's is the rule's (DISC4-2)", async () => {
@@ -374,28 +264,7 @@ describe("the built-in !title, !game, !clip, !marker and !song (S-12, S-29)", ()
     expect(byAction).toEqual(["streamer"]);
   });
 
-  it("answers !song for anyone with what viewers can hear, without an empty artist, and says so when there is nothing", async () => {
-    let song: { title: string; artist: string; album: string } | null = { title: "Nether Sunrise", artist: "Pixel Wool", album: "Campfire Maps" };
-    const { type, replies, time, service } = await builtins({ live: false, song: () => song });
-    await type("bee", [], "song");
-    await type("cat", [], "song"); // the same question straight after is not answered twice
-    expect(replies).toEqual(["Now playing: Nether Sunrise by Pixel Wool"]);
-    await time.advance(10_000);
-    song = { title: "Rain loop", artist: "", album: "" };
-    await type("bee", [], "song");
-    await time.advance(10_000);
-    song = null;
-    await type("bee", [], "song");
-    expect(replies.slice(1)).toEqual(["Now playing: Rain loop", "No music is playing on stream right now."]);
-
-    await time.advance(10_000);
-    song = { title: "Nether Sunrise", artist: "Pixel Wool", album: "Campfire Maps" };
-    await service.save({ id: "song", reply: "{title}, from {album}" });
-    await type("bee", [], "song");
-    expect(replies.at(-1)).toBe("Nether Sunrise, from Campfire Maps");
-  });
-
-  it("answers !schedule for anyone with the next stream, only with what it has, and says when there is none or it can't be read", async () => {
+  it("answers !schedule only with what it has", async () => {
     let next: ForChat = {
       kind: "stream",
       when: "Wednesday 6 January at 19:00 UK time",
@@ -404,36 +273,19 @@ describe("the built-in !title, !game, !clip, !marker and !song (S-12, S-29)", ()
       holidayUntil: null,
     };
     const { type, replies, time } = await builtins({ live: false, schedule: () => next });
-    const ask = async (who = "bee"): Promise<string | undefined> => {
-      await type(who, [], "schedule");
+    const ask = async (): Promise<string | undefined> => {
+      await type("bee", [], "schedule");
       await time.advance(10_000);
       return replies.at(-1);
     };
-    expect(await ask()).toBe("Next stream: Wednesday 6 January at 19:00 UK time. Building the nether hub, in Minecraft.");
-    await type("bee", [], "schedule");
-    await type("cat", [], "schedule"); // the same question straight after is not answered twice
-    expect(replies).toHaveLength(2);
-    await time.advance(10_000);
     next = { ...next, game: "" };
     expect(await ask()).toBe("Next stream: Wednesday 6 January at 19:00 UK time. Building the nether hub.");
-    next = { ...next, title: "", holidayUntil: "2027-01-05" };
-    expect(await ask()).toBe("On holiday until Tuesday 5 January. Next stream: Wednesday 6 January at 19:00 UK time.");
-    next = { kind: "none", holidayUntil: null };
-    expect(await ask()).toBe("No stream is on the schedule right now.");
     next = { kind: "none", holidayUntil: "2027-01-05" };
     expect(await ask()).toBe("On holiday until Tuesday 5 January.");
-    next = { kind: "unknown" };
-    expect(await ask()).toBe("The schedule can't be read from Twitch right now.");
   });
 
-  it("stands aside while a command of your own shares its name, and keeps the one you choose", async () => {
-    const mine = { id: "my-clip", name: "!clip", kind: "command", triggers: [{ event: "chat.command", command: { name: "clip", aliases: [] } }] };
-    const { type, replies, service } = await builtins({ rules: [mine] });
-    expect(service.list().commands.find((c) => c.id === "clip")?.clashes).toEqual([{ word: "clip", ruleId: "my-clip", ruleName: "!clip" }]);
-    await type("alexplays", ["subscriber"], "clip");
-    expect(replies).toEqual([]); // the streamer's own command answers
-    const after = await service.resolveClash("clip", "clip", "builtin");
-    expect(after.commands.find((c) => c.id === "clip")?.clashes).toEqual([]);
+  it("can't be saved with another's name, for the streamer alone, or with a reply that is a chat command", async () => {
+    const { service } = await builtins();
     await expect(service.save({ id: "game", aliases: ["!settitle"] })).rejects.toThrow("!settitle is already the built-in !title.");
     await expect(service.save({ id: "clip", who: "broadcaster" })).rejects.toThrow("Choose who can use it");
     await expect(service.save({ id: "title", reply: "/ban {user}" })).rejects.toThrow(CHAT_COMMAND_REFUSAL);
@@ -514,51 +366,6 @@ describe("Twitch's creator goals in a goal bar (O-15, S-O16)", () => {
     expect(goals.state()).toMatchObject({ known: false, goals: [] });
     expect(goals.pick("newest", true)).toBeNull();
   });
-
-  it("keeps the last goal that ended across a restart, for its own channel only", async () => {
-    const time = createFakeTime();
-    const fs = createMemoryFileSystem();
-    const none = { request: <T>() => Promise.resolve({ status: 200, body: { data: [] } as T }) };
-    let channel = "1001";
-    const start = async () => {
-      const settings = createSettings({ root: "/s", clock: time.clock, logger: silentLogger, areas: [twitchGoalsArea], fs });
-      await settings.open();
-      const bus = createEventBus({ clock: time.clock, logger: silentLogger, catalogue: eventCatalogue });
-      const goals = createTwitchGoals({
-        helix: none,
-        broadcasterId: () => channel,
-        permitted: () => true,
-        bus,
-        settings,
-        clock: time.clock,
-        logger: silentLogger,
-      });
-      goals.start();
-      await goals.refresh();
-      return { settings, bus, goals };
-    };
-    const first = await start();
-    const goal = { goalId: "g2", goalType: "new_subscription_count", description: "New workshop", current: 38, target: 50 };
-    first.bus.publish({ type: "twitch.goal.begin", source: "twitch", payload: goal });
-    first.bus.publish({ type: "twitch.goal.end", source: "twitch", payload: { ...goal, current: 50, achieved: true } });
-    await first.settings.flush();
-
-    const again = await start();
-    expect(again.goals.pick("newest", true)).toMatchObject({ id: "g2", description: "New workshop", current: 50 });
-    expect(again.goals.pick("new_subscription", true)).toMatchObject({ id: "g2" });
-    expect(again.goals.pick("follow", true)).toBeNull();
-    expect(again.goals.pick("newest", false)).toBeNull();
-    // Back from a backup: the goal bar hears of it (FIXC3-1).
-    const [backup] = await again.settings.backupNow();
-    await again.settings.set(twitchGoalsArea, twitchGoalsArea.defaults);
-    let told = 0;
-    again.goals.subscribe(() => told++);
-    await again.settings.restoreBackups([backup!]);
-    expect(told).toBe(1);
-    expect(again.goals.pick("newest", true)).toMatchObject({ id: "g2" });
-    channel = "2002";
-    expect(again.goals.pick("newest", true)).toBeNull();
-  });
 });
 
 describe("what a title or category change, a goal and a sub upgrade start (S-17)", () => {
@@ -598,22 +405,20 @@ describe("what a title or category change, a goal and a sub upgrade start (S-17)
 
   const event = (type: string, payload: Record<string, unknown>): StreamEvent => ({ id: "e", type, source: "twitch", timestamp: 0, payload });
 
-  it("says what changed, is not started again by the rule's own change, and matches the goal and upgrade chosen", () => {
-    const memory = createChannelMemory();
-    memory.seed({ title: "Cosy builds", category: { id: "509658", name: "Just Chatting" } });
-    const update = (title: string, id: string, name: string) =>
-      memory.step({ title, category: { id, name }, oldTitle: null, oldCategory: null, titleChanged: true, categoryChanged: true }, 1_000);
-    expect(update("Cosy builds", "509658", "Just Chatting")).toBeNull(); // only the language or labels changed
-    memory.expect("rule-sign", 0);
-    const changed = update("Cosy builds", "27471", "Minecraft")!;
-    expect(changed).toMatchObject({ oldCategory: "Just Chatting", titleChanged: false, categoryChanged: true, changedByRule: "rule-sign" });
+  it("a category change starts no rule that waits for a title, nor the rule that made it", () => {
+    const changed = {
+      title: "Cosy builds",
+      category: { id: "27471", name: "Minecraft" },
+      titleChanged: false,
+      categoryChanged: true,
+      changedByRule: "rule-sign",
+    };
+    const starts = (rule: string, watch?: "title" | "category") =>
+      oneTriggerMatches({ event: "twitch.channel.updated", ...(watch ? { watch } : {}) }, rule, event("twitch.channel.updated", changed));
+    expect([starts("other", "category"), starts("other", "title"), starts("rule-sign")]).toEqual([true, false, false]);
+  });
 
-    const e = event("twitch.channel.updated", changed);
-    expect(oneTriggerMatches({ event: "twitch.channel.updated", watch: "category" }, "other-rule", e)).toBe(true);
-    expect(oneTriggerMatches({ event: "twitch.channel.updated", watch: "title" }, "other-rule", e)).toBe(false);
-    expect(oneTriggerMatches({ event: "twitch.channel.updated" }, "rule-sign", e)).toBe(false);
-    expect(eventVariables(e)).toMatchObject({ category: "Minecraft", old_category: "Just Chatting", title: "Cosy builds" });
-
+  it("matches the goal and upgrade chosen, and says them in words", () => {
     const goal = event("twitch.goal.progress", { goalId: "g", goalType: "subscription_count", description: "", current: 1200, target: 2000 });
     expect(oneTriggerMatches({ event: "twitch.goal.progress", goal: "subscription" }, "r", goal)).toBe(true);
     expect(oneTriggerMatches({ event: "twitch.goal.progress", goal: "follow" }, "r", goal)).toBe(false);
@@ -629,47 +434,6 @@ describe("what a title or category change, a goal and a sub upgrade start (S-17)
 });
 
 describe("!watchtime, !firstseen and !messages (decision record 63, S-29)", () => {
-  it("are off in a new copy, answer only about the asker, wait 2 minutes for each person, and say nothing yet when there is nothing", async () => {
-    // Midday where the test runs: the replies say the day there.
-    const facts: Record<string, { firstSeen: number | null; before: boolean; streams: number; watchMinutes: number; messages: number }> = {
-      "id-mossy_owl": { firstSeen: new Date(2026, 2, 3, 12).getTime(), before: false, streams: 41, watchMinutes: 38 * 60 + 20, messages: 1204 },
-      "id-Rookwood": { firstSeen: new Date(2026, 0, 11, 12).getTime(), before: true, streams: 73, watchMinutes: 0, messages: 3071 },
-    };
-    const { type, replies, time, service } = await builtins({ viewerFacts: (id) => facts[id] ?? null });
-    const lookups = service.list().commands.filter((c) => ["watchtime", "firstseen", "messages"].includes(c.id));
-    expect(lookups.map((c) => [c.id, c.enabled, c.who, c.waitSeconds])).toEqual([
-      ["watchtime", false, "everyone", 120],
-      ["firstseen", false, "everyone", 120],
-      ["messages", false, "everyone", 120],
-    ]);
-    await type("mossy_owl", [], "watchtime");
-    expect(replies).toEqual([]);
-    for (const id of ["watchtime", "firstseen", "messages"] as const) await service.save({ id, enabled: true });
-    // A name after it is ignored: nobody can look anyone else up.
-    await type("mossy_owl", [], "watchtime", "@Rookwood");
-    await type("mossy_owl", [], "watchtime");
-    await type("Rookwood", [], "watchtime");
-    await type("Rookwood", [], "firstseen");
-    await type("new_neighbour", [], "watchtime");
-    await type("new_neighbour", [], "messages");
-    expect(replies).toEqual([
-      "mossy_owl, you've watched for 38 hours 20 minutes since 3 Mar 2026.",
-      "Rookwood, there's no watch time for you yet. It's counted while the stream is live.",
-      "Rookwood, you've been here since before 11 Jan 2026. That's 73 streams so far.",
-      "new_neighbour, there's no watch time for you yet. It's counted while the stream is live.",
-      "new_neighbour, you've sent 0 messages here.",
-    ]);
-    await time.advance(121_000);
-    await type("mossy_owl", [], "messages");
-    await type("mossy_owl", [], "watchtime");
-    await type("mossy_owl", [], "firstseen");
-    expect(replies.slice(5)).toEqual([
-      "mossy_owl, you've sent 1,204 messages here.",
-      "mossy_owl, you've watched for 38 hours 20 minutes since 3 Mar 2026.",
-      "mossy_owl, you've been here since 3 Mar 2026. That's 41 streams so far.",
-    ]);
-  });
-
   it("!firstseen's first starting reply, kept in a file since, becomes the new one; one the streamer wrote stays", async () => {
     const first = "{user}, you were first here on {firstseen}. That's {streams} streams so far.";
     const opened = async (reply: string) => {
@@ -719,70 +483,5 @@ describe("Or anyone with on the built-ins (decision record 63, S-29)", () => {
     expect(settings.get(builtinCommandsArea).commands.title.roles).toEqual([]);
     // Only role ids are read from a file, each once.
     expect(builtinCommandsArea.parse({ commands: { clip: { roles: ["r-a", "Not one", 3, "r-a"] } } }).commands.clip.roles).toEqual(["r-a"]);
-  });
-});
-
-describe("!permit (S-35)", () => {
-  it("is a mods' command that works and shares a name only while the Links filter is on, and replies only when asked to", async () => {
-    const time = createFakeTime();
-    const settings = createSettings({ root: "/s", clock: time.clock, logger: silentLogger, areas: [builtinCommandsArea], fs: createMemoryFileSystem() });
-    await settings.open();
-    const bus = createEventBus({ catalogue: eventCatalogue, clock: time.clock, logger: silentLogger });
-    let on = false;
-    const letThrough: [string, string][] = [];
-    const replies: string[] = [];
-    const notes: unknown[] = [];
-    const mine = [{ id: "r1", name: "!permit", enabled: true, triggers: [{ command: { name: "permit", aliases: [] } }] }];
-    let rules = mine as never[];
-    const service = createBuiltinCommands({
-      settings,
-      rules: {
-        list: () => rules,
-        update: () => Promise.reject(new Error("no")),
-        setEnabled: () => Promise.reject(new Error("no")),
-        subscribe: () => () => undefined,
-      },
-      info: {} as never,
-      bus,
-      reply: (text) => (replies.push(text), Promise.resolve()),
-      liveSince: () => null,
-      links: { on: () => on, permit: (name, by) => void letThrough.push([name, by]) },
-      noteChange: (note) => void notes.push(note),
-      clock: time.clock,
-      logger: silentLogger,
-    });
-    service.start();
-    const permit = () => service.list().commands.find((c) => c.id === "permit")!;
-    const type = async (argsText: string, roles: string[]) => {
-      bus.publish({
-        type: "chat.command",
-        source: "twitch",
-        payload: {
-          messageId: "m1",
-          user: { id: "5", login: "pixelwarden", displayName: "PixelWarden", roles },
-          command: "permit",
-          args: argsText.split(" "),
-          argsText,
-        },
-      });
-      await time.settle();
-    };
-    expect(permit().clashes).toEqual([]);
-    on = true;
-    expect(permit().clashes).toMatchObject([{ word: "permit", ruleId: "r1" }]);
-    await type("alexplays", ["moderator"]);
-    expect(letThrough).toEqual([]); // the streamer's own !permit has the word
-    rules = [];
-    await type("@alexplays please", ["moderator"]);
-    await type("alexplays", ["vip"]);
-    await type("", ["moderator"]);
-    expect(letThrough).toEqual([["alexplays", "PixelWarden"]]);
-    expect([replies, notes]).toEqual([[], [{ command: "permit", by: "PixelWarden", value: "alexplays" }]]);
-    await service.save({ id: "permit", reply: "Go on, {viewer}" });
-    await type("mossy_owl", ["broadcaster"]);
-    expect(replies).toEqual(["Go on, mossy_owl"]);
-    on = false;
-    await type("tin_can_tom", ["moderator"]);
-    expect(letThrough).toHaveLength(2);
   });
 });

@@ -17,7 +17,7 @@ import { fakeTone } from "./fake.js";
 import { macVoices } from "./mac.js";
 import { createPocketEngine, POCKET_RETRY_MS } from "./pocket.js";
 import { encodeWav } from "./wav.js";
-import { createWindowsEngine, windowsVoices } from "./windows.js";
+import { createWindowsEngine } from "./windows.js";
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -207,14 +207,5 @@ describe("read aloud engines", () => {
     await writeFile(path.join(models, "voices", "warm.json"), JSON.stringify({ name: "Warm", language: "English (UK)" }));
     await writeFile(path.join(models, "voices", "nojson.wav"), encodeWav(fakeTone(1)));
     expect(bundledClips(path.join(models, "voices"), silentLogger).map((c) => [c.id, c.name, c.language])).toEqual([["bundled:warm", "Warm", "English (UK)"]]);
-  });
-
-  it("keeps Windows' voices that only SAPI has", () => {
-    expect(
-      windowsVoices([
-        { engine: "sapi", id: "Old Voice", name: "Old Voice", lang: "en-GB" },
-        { engine: "other", id: "x", name: "x" },
-      ]),
-    ).toEqual([{ id: "sapi:Old Voice", name: "Old Voice", group: "system", language: "English (UK)" }]);
   });
 });

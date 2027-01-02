@@ -38,17 +38,17 @@ import {
   fitsRow,
   flashRow,
   longSamples,
-  parseSeconds,
   sameWork,
   secondsText,
   smoothRow,
   soundIn,
   soundName,
   timeNow,
+  typedTime,
   valuesFor,
   withSound,
-  withTime,
   type TimeName,
+  type Times,
 } from "./html-editor-format.js";
 import { loadLibraryPlayer } from "./library-stage.js";
 import { useSendTest } from "./send-test.js";
@@ -419,9 +419,15 @@ function Settings({
       <div className="setting">
         <div className="grow">
           <b id={`${id}-held`}>Stays until you hide it</b>
-          <span>{doc.leavesAt === null ? "It needs a way out for this" : "For a caption or a sign: a command or a rule hides it"}</span>
+          <span id={`${id}-held-about`}>{doc.leavesAt === null ? "It needs a way out for this" : "For a caption or a sign: a command or a rule hides it"}</span>
         </div>
-        <Switch on={doc.untilHidden} disabled={doc.leavesAt === null} aria-labelledby={`${id}-held`} onChange={(untilHidden) => onChange({ untilHidden })} />
+        <Switch
+          on={doc.untilHidden}
+          disabled={doc.leavesAt === null}
+          aria-labelledby={`${id}-held`}
+          aria-describedby={`${id}-held-about`}
+          onChange={(untilHidden) => onChange({ untilHidden })}
+        />
       </div>
       <div className="setting">
         <div className="grow">
@@ -468,7 +474,7 @@ function Settings({
   );
 }
 
-/** Saved as it is typed, once it is a time that can be. What can't be stays in the box, with why. */
+/** Saved as it is typed, once it is a time that can be. What can't be stays in the box, with why, and the time is as it was. */
 function TimeRow({
   title,
   about,
@@ -483,11 +489,10 @@ function TimeRow({
   onChange: (change: Partial<HtmlAnimation>) => void;
 }): ReactElement {
   const id = useId();
-  const now = timeNow(doc, name);
+  /** Its times as the keyboard came to this box. */
+  const before = useRef<Times>(doc);
   const [typed, setTyped] = useState<string | null>(null);
-  const ms = typed === null ? now : parseSeconds(typed);
-  const next = ms === null ? "Seconds, such as 0.6." : withTime(doc, name, ms);
-  const wrong = typed !== null && typeof next === "string" ? next : null;
+  const [wrong, setWrong] = useState<string | null>(null);
   return (
     <div className="setting">
       <div className="grow">
@@ -505,15 +510,18 @@ function TimeRow({
       <input
         id={id}
         className="input af-time"
-        value={typed ?? secondsText(now)}
+        value={typed ?? secondsText(timeNow(doc, name))}
         aria-invalid={wrong !== null}
         aria-describedby={wrong || about ? `${id}-about` : undefined}
+        onFocus={() => {
+          before.current = doc;
+        }}
         onChange={(e) => {
           const text = e.currentTarget.value;
+          const now = typedTime(before.current, name, text);
           setTyped(text);
-          const at = parseSeconds(text);
-          const change = at === null ? null : withTime(doc, name, at);
-          if (change !== null && typeof change !== "string") onChange(change);
+          setWrong(now.wrong);
+          onChange(now.times);
         }}
         onBlur={() => wrong === null && setTyped(null)}
       />

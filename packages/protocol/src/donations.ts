@@ -4,12 +4,14 @@
  * Ko-fi through the relay (S-08), Tiltify, DonorDrive and Twitch's own charity tool (S-07),
  * StreamElements tips through its websocket with the streamer's JWT (S-07-streamelements, decision 65),
  * Streamlabs (S-07-streamlabs, decision 65), whose sign-in goes through the relay and whose
- * donations come straight from its socket, and Patreon and Fourthwall (S-08-patreon and
- * S-08-fourthwall, decision 65), which sign in and send their webhooks through the relay.
+ * donations come straight from its socket, Patreon and Fourthwall (S-08-patreon and
+ * S-08-fourthwall, decision 65), which sign in and send their webhooks through the relay, Throne
+ * (S-08-throne, decision 110), a wishlist site, and Buy Me a Coffee (S-08-bmac, decision 111), whose links are made and pasted
+ * as Ko-fi's is.
  *
  * Nothing here ever carries a token, a relay key or a donor's email address. The StreamElements JWT
- * is only in the one request that connects it. The Ko-fi link is
- * secret too: it is only in the answer to `donations.kofiLink`, never in the state.
+ * is only in the one request that connects it. The links for Ko-fi, Throne and Buy Me
+ * a Coffee are secret too: each is only in the answer to `donations.kofiLink`, `donations.throneLink` or `donations.bmacLink`, never in the state.
  */
 import { z } from "zod";
 import { DONATION_PROVIDERS, donationKindSchema, donationProviderSchema, supporterProviderSchema, type DonationProviderId } from "./donation-services.js";
@@ -38,7 +40,7 @@ export const DONATION_LIMITS = {
  * - "connecting": the streamer has something to finish (paste the link, sign in, pick a campaign).
  * - "on": connected and listening.
  * - "trouble": connected, but the service or the relay cannot be reached now. It keeps trying; `problem` says what it means.
- * - "needs-you": it stopped until the streamer does something (sign in again, allow it on Twitch).
+ * - "needs-you": the streamer has to do something (sign in again, allow it on Twitch). Until then it has stopped, unless `arriving` says otherwise.
  */
 export const donationStatusSchema = z.enum(["off", "connecting", "on", "trouble", "needs-you"]);
 export type DonationStatus = z.output<typeof donationStatusSchema>;
@@ -47,7 +49,7 @@ export type DonationStatus = z.output<typeof donationStatusSchema>;
  * What puts "needs-you" right, so a page can offer it as a button:
  * - "sign-in": sign in to the service again. - "allow": allow it on Twitch again.
  * - "campaign": choose another campaign. - "page": paste another fundraising page's address.
- * - "new-link": make a new Ko-fi link. - "connect-again": `donations.retry`. - "update": update ShowSteward.
+ * - "new-link": make a new link for Ko-fi, Throne or Buy Me a Coffee. - "connect-again": `donations.retry`. - "update": update ShowSteward.
  * - "token": paste the StreamElements JWT again.
  * Patreon and Fourthwall use "sign-in" and "connect-again".
  */
@@ -88,8 +90,13 @@ export const donationRecordSchema = z.object({
   at: time,
   /** As it was published: "Someone" when the donor asked to stay private. */
   donorName: text(100),
-  amount: moneySchema,
+  /** null only for a wishlist gift with no price to say: a surprise, or one that is fully paid for. */
+  amount: moneySchema.nullable(),
   message: text(1000),
+  /** Buy Me a Coffee: they wrote `message` for the streamer alone. It is in "Recent events" and nowhere else (decision 111). */
+  messageHidden: z.boolean().optional(),
+  /** Donations: how many coffees that is, on Buy Me a Coffee. */
+  coffees: z.number().int().min(1).max(1_000_000).optional(),
   /**
    * What ShowSteward did with it: "played", its alert was on stream; "listed", it was not (under the
    * smallest amount, the alert switched off, no overlay page open, or it came while ShowSteward was
@@ -105,26 +112,34 @@ export const donationRecordSchema = z.object({
   first: z.boolean().optional(),
   /** Shop orders: how many things. Gifts to chat: how many gifts. */
   items: z.number().int().min(1).max(100_000).optional(),
-  /** Gifts to chat: what was bought. */
+  /** Gifts to chat and wishlist gifts: what was bought. Missing for a surprise. */
   item: text(200).optional(),
+  /** Wishlist gifts: nobody is told what it is. */
+  surprise: z.boolean().optional(),
+  /** Wishlist gifts: where the item's picture is, for fetching it again when its alert plays later. */
+  picture: text(2000).optional(),
   /** Who it was for, when the service says. */
   charity: text(300).optional(),
   /** The donor asked to stay private, so `donorName` is "Someone". */
   anonymous: z.boolean().optional(),
   /** It came late and everything that lists and counts donations has heard of it: only its alert is left. */
   counted: z.boolean().optional(),
+  /** Kept for a stream, and let into the alerts queue in one: until its alert has its turn it can go back to waiting (decision 105). */
+  forStream: z.boolean().optional(),
+  /** Its alert has had its turn: still "queued" when ShowSteward closed, it was on stream then, and counts as played. */
+  onStream: z.boolean().optional(),
 });
 
 /**
- * Patreon and Fourthwall (decision record 65): what else a supporter did, which plays no alert, as a line of
- * "Recent events" (a membership that changed or ended, a gift draw). Payments are DonationRecords.
+ * Patreon and Fourthwall (decision record 65) and Buy Me a Coffee (111): what else a supporter did, which plays no alert, as a
+ * line of "Recent events" (a membership that changed or ended, a gift draw, a refund). Payments are DonationRecords.
  */
 export const supporterNoteSchema = z.object({
   id: text(64),
   at: time,
   /** "mossy_owl moved up to Silver", "A gift draw started for Hoodie × 5". */
   text: text(300),
-  icon: z.enum(["up", "down", "x", "gift", "flag"]),
+  icon: z.enum(["up", "down", "x", "gift", "flag", "info"]),
 });
 export type SupporterNote = z.output<typeof supporterNoteSchema>;
 export type DonationRecord = z.output<typeof donationRecordSchema>;
@@ -135,6 +150,12 @@ const service = {
   problem: text(400).nullable(),
   /** Only with "needs-you", and only when something in ShowSteward can be done about it. */
   needs: donationNeedsSchema.optional(),
+  /**
+   * Only with "needs-you", when it hasn't simply stopped. "yes": what people give still arrives and plays. "not-known":
+   * messages were ignored, and whether they were the real ones can't be told (Ko-fi's token was changed, or a stranger
+   * sent them), so nothing says that donations arrive, or that they don't.
+   */
+  arriving: z.enum(["yes", "not-known"]).optional(),
   /** Who or what is connected: the Tiltify account, the fundraiser's name. "" when there is none. */
   account: text(200),
   connectedAt: time.nullable(),
@@ -183,6 +204,25 @@ export const donationServiceSchema = z.discriminatedUnion("provider", [
     relayReady: z.boolean(),
     /** Ko-fi has sent something to this link, so step 2 is done. */
     heardFrom: z.boolean(),
+  }),
+  z.object({
+    provider: z.literal("throne"),
+    ...service,
+    /** As Ko-fi's three. */
+    relay: z.enum(["idle", "online", "offline"]),
+    relayReady: z.boolean(),
+    /** Throne has sent something to this link, so it belongs to that Throne account from then on. */
+    heardFrom: z.boolean(),
+  }),
+  z.object({
+    provider: z.literal("bmac"),
+    ...service,
+    /** As Ko-fi's three. */
+    relay: z.enum(["idle", "online", "offline"]),
+    relayReady: z.boolean(),
+    heardFrom: z.boolean(),
+    /** What else its supporters did: refunds, and memberships that changed, were paused or ended. Newest first. */
+    notes: z.array(supporterNoteSchema).max(20),
   }),
   z.object({
     provider: z.literal("tiltify"),
@@ -244,6 +284,8 @@ export type DonationService = z.output<typeof donationServiceSchema>;
 export function donationConnected(service: DonationService): boolean {
   switch (service.provider) {
     case "kofi":
+    case "throne":
+    case "bmac":
       return service.status !== "off" && service.status !== "connecting";
     case "twitch-charity":
       return service.status !== "off";
@@ -312,6 +354,8 @@ export const donationParams = {
   test: ofProvider.extend({
     kind: donationKindSchema.default("donation"),
     amount: z.number().positive().max(DONATION_LIMITS.maxAmount).default(5),
+    /** A wishlist gift, or one that is fully funded: as a surprise. */
+    surprise: z.boolean().default(false),
   }),
   replay: z.object({ id: text(64).min(1) }),
   tiltifyCampaign: z.object({ id: text(200).min(1) }),
@@ -321,12 +365,12 @@ export const donationParams = {
   streamElementsToken: z.object({ token: z.string().min(1).max(4000) }),
 } as const;
 
-/** `donations.kofiLink`: the address to paste into Ko-fi. Only ever given to ShowSteward's own window. */
-export const kofiLinkSchema = z.discriminatedUnion("ok", [
+/** `donations.kofiLink`, `donations.throneLink` and `donations.bmacLink`: the address to paste into the service. Only ever given to ShowSteward's own window. */
+export const serviceLinkSchema = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(true), link: z.string().url().max(400) }),
   z.object({ ok: z.literal(false), message: text(400) }),
 ]);
-export type KofiLink = z.output<typeof kofiLinkSchema>;
+export type ServiceLink = z.output<typeof serviceLinkSchema>;
 
 /** One patron or member ShowSteward has heard of, for D-09's "Link to a patron or member". Kept only on this PC. */
 export const supporterSchema = z.object({

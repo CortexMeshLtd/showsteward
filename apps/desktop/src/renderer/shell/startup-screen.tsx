@@ -73,8 +73,9 @@ export function StartupScreen({ report, onDone }: { report: StartupReport; onDon
     }
   };
 
+  /** The damaged file is kept there, with the folder of backups beside it. */
   const openFolder = (): void =>
-    void bridge.appPages.open("backups").catch(() => toaster.show({ kind: "problem", title: "Could not open the folder", text: "Try again." }));
+    void bridge.appPages.open("settings").catch(() => toaster.show({ kind: "problem", title: "Could not open the folder", text: "Try again." }));
 
   return (
     <div className="startup-screen" role="main" aria-labelledby={`${ids}-title`}>

@@ -25,8 +25,9 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # About 22 minutes when all is well. Without this, something that hangs is stopped after GitHub's own six hours.
-    timeout-minutes: 45
+    # Without this, something that hangs is stopped after GitHub's own six hours. The scenarios (since 2027-01-01) take well
+    # over the 45 minutes this was: how long a run that is well takes is to be read off the first one that finishes.
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

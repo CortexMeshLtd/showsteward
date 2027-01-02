@@ -23,6 +23,7 @@ export const RESTORABLE_AREAS: Readonly<Record<string, RestorableArea>> = {
   "builtin-commands": { label: "ShowSteward's own chat commands", restart: false },
   "rule-stats": { label: "How often each command and rule ran", restart: false },
   "starter-rules": { label: "Starter rules already added", restart: false },
+  "reward-order": { label: "Your order of the channel rewards", restart: false },
   scheduler: { label: "Taking turns", restart: false },
   counters: { label: "Counters", restart: false },
   quotes: { label: "Quotes", restart: false },
@@ -115,7 +116,9 @@ const OTHER_AREA_LABELS: Readonly<Record<string, string>> = {
   discord: "Discord posts and their words (never the address)",
   hue: "Your Philips Hue Bridge (never its key)",
   "home-assistant": "Your Home Assistant's address, and a certificate of its own you trusted (never the token)",
+  "looks-not-shown": "Which alerts your own HTML doesn't show",
   "lights-put-back": "Lights a rule will put back as they were",
+  "obs-put-back": "OBS sources and filters a rule will put back as they were",
   "wheel-paid": "Wheel spins viewers paid for that are still waiting",
   "rehearsal-now": "The rehearsal running now, and the counts it will put back",
   "web-and-programs": "The programs chosen on this PC, and which header secrets it keeps (never their values)",
@@ -236,6 +239,7 @@ export const EXPORT_PART_AREAS: Readonly<Record<Exclude<ExportPart, "app">, read
     "giveaways",
     "scheduler",
     "starter-rules",
+    "reward-order",
     "viewer-roles",
     "sounds",
   ],
@@ -322,6 +326,10 @@ export const NEVER_EXPORTED: readonly string[] = [
   "home-assistant",
   // LIGHT5-3: what this PC's lights will be put back to, and when.
   "lights-put-back",
+  // Found out again on the other PC, by looking at the HTML there.
+  "looks-not-shown",
+  // What will be put back in the OBS on this PC.
+  "obs-put-back",
   // One channel's channel point redemptions still waiting for their spin, to be given back after a crash.
   "wheel-paid",
   // "rehearsal-now": the rehearsal running on this PC, with the latest follower and top lists it will put back.
@@ -470,7 +478,7 @@ export const profileImportResultSchema = z.object({
   restart: z.boolean(),
   /** Animations added; ones you already had (by id) are kept as they are. */
   animations: z.number().int().nonnegative().default(0),
-  /** Files added (or already there), and files ShowSteward refused, with why. */
+  /** Files added, and files ShowSteward refused, with why. */
   files: z.number().int().nonnegative().default(0),
   filesRefused: z.array(z.string().max(300)).max(20).default([]),
   /** The new profile the set-up came in as; null when the file held no part of a profile's set-up. */

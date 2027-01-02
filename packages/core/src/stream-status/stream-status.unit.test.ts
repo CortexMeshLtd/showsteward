@@ -84,21 +84,6 @@ async function setup(options: { signedIn?: boolean; live?: boolean; startedAt?: 
 }
 
 describe("stream status: discovery", () => {
-  it("finds a stream already live at start, and tells of a new one once, as found late", async () => {
-    const t = await setup({ live: true });
-    t.status.start();
-    expect(t.status.state()).toEqual({ state: "unknown", reason: "checking" });
-    await t.time.settle();
-    expect(t.status.state()).toEqual({ state: "live", startedAt: Date.parse(STARTED) });
-    expect(t.liveCalls).toEqual([true]);
-    expect(t.published()).toEqual([started({ late: true })]);
-    expect([...t.eventSub.declared].map((d) => `${d.type}@${d.version} ${JSON.stringify(d.condition("1001"))} ${String(d.feature)}`)).toEqual([
-      'stream.online@1 {"broadcaster_user_id":"1001"} null',
-      'stream.offline@1 {"broadcaster_user_id":"1001"} null',
-    ]);
-    expect(t.status.health()).toEqual({ state: "ok", reason: "Your stream is live." });
-  });
-
   it("finds an offline channel, and waits for sign-in when nobody is signed in", async () => {
     const t = await setup({ signedIn: false });
     const seen: string[] = [];
@@ -177,42 +162,6 @@ describe("stream status: notifications", () => {
 });
 
 describe("stream status: is it a new stream?", () => {
-  it("is decided once: not after a drop of up to 10 minutes, nor after a restart, and kept up to date while live", async () => {
-    const t = await setup();
-    t.status.start();
-    t.eventSub.setState("connected");
-    await t.time.settle();
-    const on = (minutes: number) => {
-      const started_at = new Date(t.now() + minutes * 60_000).toISOString();
-      t.eventSub.notify("stream.online", { broadcaster_user_id: "1001", type: "live", started_at }, t.now());
-      return started_at;
-    };
-    const off = () => t.eventSub.notify("stream.offline", { broadcaster_user_id: "1001" }, t.now());
-    const first = on(0);
-    await t.time.advance(30 * 60_000);
-    off();
-    await t.time.advance(9 * 60_000);
-    const back = on(0);
-    // It goes by the same start as before the drop: what is kept for a stream is kept with that.
-    expect(t.kept.last).toMatchObject({ startedAt: Date.parse(back), since: Date.parse(first) });
-    off();
-    await t.time.advance(11 * 60_000);
-    const next = on(0);
-    expect(t.kept.last).toMatchObject({ startedAt: Date.parse(next), since: Date.parse(next) });
-    expect(t.published().filter((p) => p.startsWith("stream.started"))).toEqual([started({}, first), started({ newStream: false }, back), started({}, next)]);
-    t.twitch.live = true;
-    t.twitch.startedAt = next;
-    await t.time.advance(20 * 60_000);
-    expect(t.now() - (t.kept.last?.seenAt ?? 0)).toBeLessThan(61_000);
-
-    // Opened again during that same stream: nothing to tell.
-    const again = await setup({ live: true, startedAt: next, last: t.kept.last });
-    again.status.start();
-    await again.time.settle();
-    expect(again.status.state().state).toBe("live");
-    expect(again.published()).toEqual([]);
-  });
-
   it("reads a last stream saved before its first start was kept", () => {
     const saved = { channel: "1001", startedAt: 5, endedAt: null, seenAt: 9 };
     expect(streamStatusArea.parse({ last: saved })).toEqual({ last: { ...saved, since: 5, title: null, titleBefore: null } });
@@ -245,6 +194,28 @@ describe("stream status: is it a new stream?", () => {
     on();
     expect(t.status.titleLastTime()).toBe("Nether hub, part 2");
     expect(t.kept.last).toMatchObject({ title: "Charity night", titleBefore: "Nether hub, part 2" });
+  });
+
+  it("is kept up to date while live, so a stream that comes back after the PC went off is the same one", async () => {
+    const t = await setup();
+    t.status.start();
+    t.eventSub.setState("connected");
+    await t.time.settle();
+    const first = new Date(t.now()).toISOString();
+    t.twitch.live = true;
+    t.twitch.startedAt = first;
+    t.eventSub.notify("stream.online", { broadcaster_user_id: "1001", type: "live", started_at: first }, t.now());
+    await t.time.advance(20 * 60_000);
+    expect(t.now() - (t.kept.last?.seenAt ?? 0)).toBeLessThan(61_000);
+
+    // Nobody heard it end. Live again 8 minutes later, before ShowSteward is open.
+    const back = new Date(t.now() + 8 * 60_000).toISOString();
+    const again = await setup({ live: true, startedAt: back, last: t.kept.last });
+    again.status.start();
+    await again.time.settle();
+    expect(again.status.state()).toEqual({ state: "live", startedAt: Date.parse(back) });
+    expect(again.published()).toEqual([]);
+    expect(again.kept.last).toMatchObject({ since: Date.parse(first) });
   });
 
   it("goes by when the last stream was last seen, when it ended with ShowSteward closed", async () => {
@@ -301,19 +272,5 @@ describe("stream status: failures, sign-out and stop", () => {
     expect(t.status.state()).toEqual({ state: "unknown", reason: "signed-out" });
     expect(t.liveCalls).toEqual([true, null]);
     expect(t.published()).toEqual([started({ late: true })]);
-  });
-
-  it("stop cancels the retry and withdraws what it declared", async () => {
-    const t = await setup();
-    t.twitch.failing = true;
-    t.status.start();
-    await t.time.advance(1_000);
-    const asked = t.asked();
-    t.status.stop();
-    await t.time.advance(10 * 60_000);
-    expect(t.asked()).toBe(asked);
-    expect(t.eventSub.declared.size).toBe(0);
-    expect(t.status.state()).toEqual({ state: "unknown", reason: "stopped" });
-    expect(t.status.health().state).toBe("degraded");
   });
 });

@@ -24,10 +24,7 @@ describe("a copy of one that comes with ShowSteward", () => {
     const copy = withBuiltInSound(doc(id), 0.4);
     expect(animationSounds(copy)).toMatchObject([{ name: sound, volume: 0.4 }]);
     expect(withBuiltInSound(copy)).toBe(copy);
-  });
-
-  it("stays as it is when it has none", () => {
-    const own = doc("somebody-elses");
-    expect(withBuiltInSound(own)).toBe(own);
+    const silent = doc("somebody-elses");
+    expect(withBuiltInSound(silent)).toBe(silent);
   });
 });

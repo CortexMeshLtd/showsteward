@@ -1,32 +1,21 @@
-import { builtInThemeParts, OVERLAY_THEMES, type LookContent, type OwnTheme } from "@showsteward/protocol";
+import { builtInThemeParts, type LookContent, type OwnTheme } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import {
   changedHtml,
   changedParts,
   copyPart,
-  deleteInUseBody,
   draftOf,
   everyPart,
-  fileNameParts,
   fromWords,
   leaveBody,
   lookChanged,
-  nameProblem,
   ownPlaces,
-  ownThemeLine,
   parseHex,
   partBack,
-  removeFontToast,
-  removePictureBody,
   setEvery,
   setPart,
-  startName,
   swapHtml,
-  switchChoices,
-  themeFileRefusal,
-  themeUsedToast,
   withHtml,
-  withoutPicture,
 } from "./own-themes-format.js";
 
 const picture = { asset: "p1.png", name: "grass-paper.png", format: "png" as const, bytes: 1_200_000, width: 1920, height: 1080, added: 1 };
@@ -46,23 +35,7 @@ const creeper: OwnTheme = {
 };
 
 describe("themes of your own in the window", () => {
-  it("words S-O01's cards, S-O08's names and S-O11's choices", () => {
-    expect(ownThemeLine(creeper)).toBe("Your copy of Cosy · its own picture and font");
-    expect(ownThemeLine({ madeFrom: null, picture, font: null })).toBe("Started from scratch · its own picture, a built-in font");
-    expect(themeUsedToast("Creeper Cosy", 6).text).toContain("All your alerts changed with it.");
-    expect(themeUsedToast("Creeper Cosy", 0).text).not.toContain("alerts");
-    expect(startName({ kind: "built-in", id: "cosy" }, null)).toBe("Cosy copy");
-    expect(startName({ kind: "scratch" }, null)).toBe("My theme");
-    expect(startName({ kind: "scratch" }, null, [{ id: "own-a", name: "my theme" }])).toBe("My theme 2");
-    expect(nameProblem(" creeper cosy", [creeper])).toBe("You already have a theme called creeper cosy");
-    expect(nameProblem("Creeper Cosy", [creeper], creeper.id)).toBeNull();
-    expect(nameProblem("  ", [])).toBe("Give it a name.");
-    expect(switchChoices([creeper, { ...creeper, id: "own-arcade", name: "Midnight Arcade" }], creeper.id).map((c) => c.name)).toEqual([
-      "Clean",
-      ...OVERLAY_THEMES.map((t) => t.name).filter((name) => name !== "Clean"),
-      "Midnight Arcade",
-    ]);
-    expect(deleteInUseBody(creeper)).toContain("Its picture and font are deleted with it.");
+  it("says which folder a file came from, never its whole path", () => {
     expect(fromWords("C:\\Users\\sam\\Downloads\\midnight-arcade.showsteward-theme")).toBe("your Downloads folder");
     expect(fromWords("/home/sam/Shared/x.showsteward-theme")).toBe("the folder Shared");
   });
@@ -96,19 +69,6 @@ describe("themes of your own in the window", () => {
     expect(parseHex("b6f36a")).toBe("#b6f36a");
     expect(parseHex("#ABC")).toBe("#aabbcc");
     expect(parseHex("green")).toBeNull();
-
-    const onPicture = { ...saved, parts: setPart(setPart(saved.parts, "alerts", "fill", "picture"), "tags", "fill", "picture") };
-    expect(removePictureBody(onPicture)).toBe(
-      "Alert card and Name tags use it. They will use their background colour (#FFF4EA) instead. You can add a picture again at any time.",
-    );
-    expect(withoutPicture(onPicture.parts).alerts.fill).toBe("colour");
-    const onFont = { ...saved, parts: setPart(saved.parts, "widgets", "font", "own") };
-    expect(removeFontToast(onFont)).toBe("BlockyCraft removed. Widgets now uses Nunito.");
-    expect(themeFileRefusal("castle-wall.psd", "picture")).toBe(
-      "It's a Photoshop file, and themes can only use PNG, JPG or WebP pictures. Save it as a PNG and add that instead. Nothing in the theme was changed.",
-    );
-    expect(themeFileRefusal("stars.JPG", "picture")).toBeNull();
-    expect(themeFileRefusal("BlockyCraft.woff", "font")).toContain("an older WOFF font");
   });
 
   it("HTML typed, put in or taken out is a change to save, and one put back is none", () => {
@@ -129,17 +89,4 @@ describe("themes of your own in the window", () => {
     expect(swapHtml(typed, "goal", a, theirs)).toBe(typed);
     expect(swapHtml(saved, "poll", null, theirs)).toBe(saved);
   });
-});
-
-it("splits an exported file's name only after its hyphens and before its dot, never inside a word (UX-138)", () => {
-  expect(fileNameParts("spooky-season-2026-halloween-week.showsteward-theme")).toEqual([
-    "spooky-",
-    "season-",
-    "2026-",
-    "halloween-",
-    "week",
-    ".showsteward-",
-    "theme",
-  ]);
-  expect(fileNameParts("plain.showsteward-theme").join("")).toBe("plain.showsteward-theme");
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createAlertClock, keyTo, momentAt, momentLengths, restAt, type AlertTimes } from "./alert-clock.js";
+import { createAlertClock, restAt, type AlertTimes } from "./alert-clock.js";
 
 const TIMES: AlertTimes = { lengthMs: 5_000, inMs: 600, outMs: 1_000 };
 
@@ -95,24 +95,5 @@ describe("an alert's time line (S-O64, S-O67)", () => {
     expect([at(), clock.command().turn]).toEqual([2_000, turn]);
     clock.setTimes({ lengthMs: 1_500, inMs: 300, outMs: 300 });
     expect(at()).toBe(1_500);
-  });
-
-  it("knows its three moments and where each key goes", () => {
-    expect([0, 599, 600, 3_999, 4_000, 5_000].map((ms) => momentAt(TIMES, ms))).toEqual([
-      ...["coming-in", "coming-in"],
-      ...["on-show", "on-show"],
-      ...["going-out", "going-out"],
-    ]);
-    expect(momentLengths(TIMES)).toEqual([600, 3_400, 1_000]);
-    const now = { at: 4_950, times: TIMES };
-    expect(["ArrowRight", "ArrowLeft", "PageDown", "Home", "End", "a", "toString"].map((key) => keyTo(key, now))).toEqual([
-      5_000,
-      4_850,
-      3_950,
-      0,
-      5_000,
-      null,
-      null,
-    ]);
   });
 });

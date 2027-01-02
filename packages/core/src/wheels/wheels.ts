@@ -22,6 +22,7 @@
  *   starts when the spin gets its turn).
  */
 import { randomBytes } from "node:crypto";
+import type { Random } from "../giveaways/index.js";
 import {
   NEW_WHEEL,
   pickWheelChoice,
@@ -127,7 +128,7 @@ export interface WheelsDeps {
   words?: Pick<CommandWords, "taken">;
   followerCheck?: FollowerCheck;
   /** From 0 up to 1. Default Math.random. */
-  random?: () => number;
+  random?: Random;
   clock: Clock;
   schedule: Schedule;
   logger: Logger;
@@ -200,8 +201,10 @@ export interface Wheels {
   stop(): Promise<void>;
 }
 
+/** How it went: true once it has landed and left, false when it didn't spin. "closing": ShowSteward closed before it was over. */
+export type NamesSpun = boolean | "closing";
 /** `cancel` takes it out of the queue, or off the stream when it spins already; `done` then settles false. */
-export type NamesSpin = { ok: true; done: Promise<boolean>; cancel: () => void } | { ok: false; reason: string };
+export type NamesSpin = { ok: true; done: Promise<NamesSpun>; cancel: () => void } | { ok: false; reason: string };
 
 const newId = (prefix: "wh" | "wc"): string => `${prefix}-${randomBytes(6).toString("hex")}`;
 /** What Spin says when the Alerts lane keeps it waiting, for each reason (WHEEL4-4). */
@@ -223,7 +226,7 @@ const whyUnseen = (notShown: string): string => notShown.replace(/^Not shown: /,
 export function createWheels(deps: WheelsDeps): Wheels {
   const { settings, clock } = deps;
   const log = deps.logger.child("wheels");
-  const random = deps.random ?? Math.random;
+  const random: Random = deps.random ?? Math.random;
   const steady = steadyNow(clock);
   const listeners = new Set<(state: WheelsState) => void>();
   const revs = new Map<string, { json: string; rev: number }>();
@@ -343,7 +346,7 @@ export function createWheels(deps: WheelsDeps): Wheels {
     leftOwed = leftOwed.filter((o) => !ours.includes(o));
     for (const paid of ours) {
       const who: Spinner = { via: "reward", person: null, test: false, pretend: false, replyTo: null, paid };
-      notSpun(paid.wheel, who, "ShowSteward stopped before it landed.", OWED_RETRY.times);
+      notSpun(paid.wheel, who, "ShowSteward stopped before it landed.", paid);
     }
   }
 
@@ -353,10 +356,10 @@ export function createWheels(deps: WheelsDeps): Wheels {
   /**
    * A spin a viewer paid for with channel points didn't happen (WHEEL4-2): the log and Activity say
    * why, and the points go back where ShowSteward made the reward. `why` is a sentence ("Stopped by
-   * the panic button."). Once for each redemption, however many ways it fails. `tries`: how often
-   * Twitch is asked, a minute apart, before Activity says it didn't work.
+   * the panic button."). Once for each redemption, however many ways it fails. `left`: a crash left it
+   * owed, so Twitch is asked a few times, a minute apart, before Activity says it didn't work.
    */
-  function notSpun(wheelName: string, who: Spinner, why: string, tries = 1): void {
+  function notSpun(wheelName: string, who: Spinner, why: string, left: Owed | null = null): void {
     const paid = who.paid;
     if (!paid || unspun.has(paid.redemptionId)) return;
     unspun.add(paid.redemptionId);
@@ -374,13 +377,19 @@ export function createWheels(deps: WheelsDeps): Wheels {
       settled(paid);
       return;
     }
-    /** Null: ShowSteward is closing, so it stays written down and is tried at the next start. */
-    const ask = async (left: number): Promise<WheelRefund | null> => {
+    /** Null: it stays written down, as ShowSteward is closing (tried at the next start) or its channel isn't signed in any more. */
+    const ask = async (tries: number): Promise<WheelRefund | null> => {
+      // At start-up a sign-in that has ended still counts for a moment. Another channel would only say it isn't its own.
+      if (left?.channel && left.channel !== deps.streamer()?.id) {
+        unspun.delete(paid.redemptionId);
+        leftOwed = [...leftOwed, left];
+        return null;
+      }
       const done = await refund(paid).catch((err: unknown): WheelRefund => ({ kind: "failed", reason: err instanceof Error ? err.message : String(err) }));
-      if (done.kind !== "failed" || left <= 1) return done;
-      return (await waitFor(OWED_RETRY.everyMs, stopping.signal)) ? ask(left - 1) : null;
+      if (done.kind !== "failed" || tries <= 1) return done;
+      return (await waitFor(OWED_RETRY.everyMs, stopping.signal)) ? ask(tries - 1) : null;
     };
-    const going = ask(tries)
+    const going = ask(left ? OWED_RETRY.times : 1)
       .then((done) => {
         if (!done) return;
         settled(paid);
@@ -474,7 +483,7 @@ export function createWheels(deps: WheelsDeps): Wheels {
       changed();
       return null;
     }
-    const picked = pickWheelChoice(now.choices, random);
+    const picked = pickWheelChoice(now.choices, () => random({ wheel: now }));
     const choice = picked === null ? undefined : now.choices[picked];
     if (!choice) {
       grant.release(`Not shown: every choice on ${now.name} had been taken off`);
@@ -506,9 +515,11 @@ export function createWheels(deps: WheelsDeps): Wheels {
       test: who.ctx ? showsTestTag(who.ctx) : who.test,
     };
     changed();
+    // Closing ends it as well: waited for to its end, it would use up the time that every part has to close in (app/closing.ts).
+    const over = AbortSignal.any([grant.signal, stopping.signal]);
     try {
-      if (!(await waitFor(WHEEL_TIMES.inMs + WHEEL_TIMES.spinMs, grant.signal))) {
-        notSpun(now.name, who, "It was stopped before it landed.");
+      if (!(await waitFor(WHEEL_TIMES.inMs + WHEEL_TIMES.spinMs, over))) {
+        notSpun(now.name, who, closing ? "ShowSteward was closing." : "It was stopped before it landed.");
         return null;
       }
       // The scene may have changed to one without the wheel while it spun (WHEEL4-5).
@@ -518,10 +529,10 @@ export function createWheels(deps: WheelsDeps): Wheels {
         grant.release(gone);
         return choice.label;
       }
-      await waitFor(WHEEL_TIMES.landedMs, grant.signal);
+      await waitFor(WHEEL_TIMES.landedMs, over);
       current = null;
       changed();
-      await waitFor(WHEEL_TIMES.outMs, grant.signal);
+      await waitFor(WHEEL_TIMES.outMs, over);
       return choice.label;
     } finally {
       current = null;
@@ -627,7 +638,8 @@ export function createWheels(deps: WheelsDeps): Wheels {
    * A giveaway's names on the Wheel: one equal slice each, landing on `landed`, the giveaway's own fair pick (made in
    * the Core before this is asked). It waits its turn in Alerts like any spin. The streamer's wheels and their
    * choices are untouched, no "The wheel lands" event is sent and nothing goes in Activity: the giveaway says who won.
-   * `done` settles true once it has landed, false when it didn't spin (ShowSteward closing, the wheel not on air).
+   * `done` settles true once it has landed, false when it didn't spin (cancelled, the wheel not on air), and "closing"
+   * when ShowSteward closes before it is over: the giveaway then says who won at the next start.
    */
   function spinNames(spin: { names: readonly string[]; landed: number; title: string; test: boolean; rehearsal?: boolean }): NamesSpin {
     if (closing) return { ok: false, reason: "ShowSteward is closing." };
@@ -673,11 +685,13 @@ export function createWheels(deps: WheelsDeps): Wheels {
           names: true,
         };
         changed();
-        if (!(await waitFor(WHEEL_TIMES.inMs + WHEEL_TIMES.spinMs, grant.signal))) return false;
-        await waitFor(WHEEL_TIMES.landedMs, grant.signal);
+        // Closing ends it, as it does a wheel of the streamer's (run).
+        const over = AbortSignal.any([grant.signal, stopping.signal]);
+        if (!(await waitFor(WHEEL_TIMES.inMs + WHEEL_TIMES.spinMs, over))) return false;
+        await waitFor(WHEEL_TIMES.landedMs, over);
         current = null;
         changed();
-        await waitFor(WHEEL_TIMES.outMs, grant.signal);
+        await waitFor(WHEEL_TIMES.outMs, over);
         return true;
       } finally {
         current = null;
@@ -686,11 +700,12 @@ export function createWheels(deps: WheelsDeps): Wheels {
         changed();
       }
     };
-    const done = go()
+    const done: Promise<NamesSpun> = go()
       .catch((err: unknown) => {
         log.warn("a giveaway's names didn't spin", { error: String(err) });
         return false;
       })
+      .then((landed) => (closing ? "closing" : landed))
       .finally(() => {
         runs.delete(done);
         const at = waiting.indexOf(turn);
@@ -840,7 +855,7 @@ export function createWheels(deps: WheelsDeps): Wheels {
     tryIt(shares) {
       const landed = pickWheelChoice(
         shares.map((n) => ({ shares: n, off: false })),
-        random,
+        () => random({ tried: shares }),
       );
       return { landed: landed ?? 0, spot: 0.15 + random() * 0.7, turns: 4 + Math.floor(random() * 3) };
     },

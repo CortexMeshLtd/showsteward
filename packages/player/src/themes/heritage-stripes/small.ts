@@ -1,5 +1,5 @@
 /** The small cards: latest follower and donation, counter, goal, countdown, next stream, text and picture. */
-import { css, html, type ThemeHtml } from "../theme-html.js";
+import { css, html, type ThemeHtml, WHOLE_LINES } from "../theme-html.js";
 import { BOX, CAR, CAR_COLOURS, CARD, COLOURS, ROAD, ROAD_HTML } from "./parts.js";
 
 const latest = (money: string): ThemeHtml => ({
@@ -386,8 +386,8 @@ export const TEXT_LABEL: ThemeHtml = {
 .text {
   min-width: 0;
   overflow-wrap: anywhere;
-  font-size: 24px;
-  line-height: 32px;
+  font-size: calc(24px * var(--text-fit, 1));
+  line-height: calc(32px * var(--text-fit, 1));
   text-align: var(--ss-align);
   white-space: pre-wrap;
 }
@@ -422,10 +422,10 @@ body:not(.on-card) .card::before {
 
 body:not(.on-card) .text {
   font-synthesis-weight: none;
-  font: 700 48px/1.2 var(--ss-x-big);
+  font: 700 calc(48px * var(--text-fit, 1)) / 1.2 var(--ss-x-big);
   text-shadow: 0 2px 3px #000000b3;
 }
-`,
+${WHOLE_LINES(".text")}`,
 };
 
 export const IMAGE: ThemeHtml = {

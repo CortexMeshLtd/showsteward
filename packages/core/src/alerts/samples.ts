@@ -3,7 +3,16 @@
  * catalogue's example for the alert's first event, with the window's sample values put in, checked
  * against the catalogue so a test is always an event that could really arrive.
  */
-import { eventCatalogue, isDonorAlert, withoutEnds, type AlertSample, type AnyAlertKey, type StreamEvent } from "@showsteward/protocol";
+import {
+  DONATION_EVENTS,
+  eventCatalogue,
+  isDonorAlert,
+  WISHLIST_ALERT_KEY,
+  withoutEnds,
+  type AlertSample,
+  type AnyAlertKey,
+  type StreamEvent,
+} from "@showsteward/protocol";
 import { AlertsError, typeInfo } from "./compile.js";
 
 /** The `source` of every sample event, so logs and the activity view can tell it from a real one. */
@@ -79,21 +88,41 @@ function applySample(type: AnyAlertKey, payload: Obj, sample: AlertSample): void
   }
 }
 
+/** The event each of the Wishlist gift's wordings is for (decision 110). Its picture is none of anybody's: nothing is fetched for a sample. */
+function wishlistSampleOf(sample: AlertSample): string {
+  if (sample.wording === "funded") return DONATION_EVENTS["wishlist-funded"];
+  return DONATION_EVENTS[sample.wording === "chip-in" ? "wishlist-chip-in" : "wishlist-gift"];
+}
+function applyWishlistSample(payload: Obj, sample: AlertSample): void {
+  const user = sample.user?.trim();
+  if (user && "donorName" in payload) payload.donorName = user.slice(0, 100);
+  if (sample.item?.trim()) payload.item = sample.item.trim().slice(0, 200);
+  if (sample.wording === "chip-in" && isObj(payload.amount)) {
+    const { amount, currency } = sample;
+    payload.amount = { ...payload.amount, ...(amount === undefined ? {} : { value: Math.round(amount * 100) / 100 }), ...(currency ? { currency } : {}) };
+  }
+  if (sample.wording === "surprise") Object.assign(payload, { wording: "surprise", item: "", amount: null });
+  if (sample.wording === "funded" && sample.surprise) Object.assign(payload, { surprise: true, item: "" });
+}
+
 /**
  * The sample event for an alert type, from its first event (Gift subs: a gift of `amount` subs). Throws
  * AlertsError("invalid") when the type has no sample or the values do not make an event that could
  * arrive. Hype Train: a train starting at the sample's level.
+ * Wishlist gift: the event of the sample's wording, a gift without one.
  */
 export function alertSampleEvent(type: AnyAlertKey, sample: AlertSample, ids: { id: string; now: number }): StreamEvent {
   const info = typeInfo(type);
   const merged: AlertSample = { ...info.sample, ...sample };
-  const eventType = info.events[0] ?? "";
+  const isWish = type === WISHLIST_ALERT_KEY;
+  const eventType = isWish ? wishlistSampleOf(merged) : (info.events[0] ?? "");
   const example = eventCatalogue.example(eventType);
   if (!example.ok || !isObj(example.value)) {
     throw new AlertsError("invalid", `${info.label} alerts cannot be tested yet: ${info.problem ?? "there is no sample event for them."}`);
   }
   const payload: Obj = example.value;
-  applySample(type, payload, merged);
+  if (isWish) applyWishlistSample(payload, merged);
+  else applySample(type, payload, merged);
   const checked = eventCatalogue.check(eventType, payload);
   if (!checked.ok) throw new AlertsError("invalid", "Those sample values do not make an event that could arrive. Check the numbers and try again.");
   return { id: ids.id, type: eventType, timestamp: ids.now, source: ALERT_SAMPLE_SOURCE, payload: checked.value };

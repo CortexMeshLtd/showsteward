@@ -71,6 +71,8 @@ export interface MixerDesk {
 
 /** What a microphone left at 0 comes back at, when the streamer says yes: the mixer's own "unmute with nothing to go back to". */
 const HEARD_AGAIN_PERCENT = 50;
+/** The steps of one slide come this soon after each other: a key held down on the slider sends each. */
+const SLIDING_MS = 2_000;
 
 export function createMixerDesk(deps: MixerDeskDeps): MixerDesk {
   interface Ask extends ModUnmuteAsk {
@@ -83,7 +85,7 @@ export function createMixerDesk(deps: MixerDeskDeps): MixerDesk {
     deps.changed();
   };
   /** Each sound's volume before a mod began to slide it, so one line's Undo goes back past every step of the slide. */
-  const slides = new Map<string, { login: string; from: number; left: number; at: number; undoId: string }>();
+  const slides = new Map<string, { login: string; from: number; left: number; at: number; last: number; undoId: string }>();
 
   /** The mixer while viewers hear it; null when it is off, stopped, or not for this computer. */
   function carrying(): MixerState | null {
@@ -130,6 +132,10 @@ export function createMixerDesk(deps: MixerDeskDeps): MixerDesk {
     if (sound.muted === muted) return `${sound.name} is ${muted ? "muted" : "on"} already.`;
     if (!muted && mustAsk(sound)) return deps.refuse("not-allowed", `Only ${deps.streamer()} can unmute ${sound.name}. Ask them to.`);
     await deps.mixer.update({ id: sound.id, change: { muted } });
+    return said(actor, sound, muted, original);
+  }
+  /** It has been muted, or unmuted: the line, with its Undo. */
+  function said(actor: ModActor, sound: Channel, muted: boolean, original: object): string {
     deps.mark(`mixer:${sound.id}`, actor);
     const undoId = undoOf(actor, sound, { muted: !muted }, (now) => now.muted === muted);
     deps.line(actor, original, [muted ? "muted " : "unmuted ", [sound.name], " on stream"], muted && mixerIsInput(sound) ? "micoff" : "volume", { undoId });
@@ -138,10 +144,19 @@ export function createMixerDesk(deps: MixerDeskDeps): MixerDesk {
 
   async function slide(actor: ModActor, sound: Channel, percent: number, original: object): Promise<string> {
     if (mustAsk(sound)) return deps.refuse("not-allowed", `Only ${deps.streamer()} can unmute ${sound.name}. Ask them to.`);
-    // Down to nothing is a mute, so a yes to "Ask to unmute" brings back the volume there was.
-    if (percent === 0 && mixerIsInput(sound)) return mute(actor, sound, true, original);
-    if (sound.volume === percent) return `${sound.name} is at ${percent}% already.`;
     const before = slides.get(sound.id);
+    // Down to nothing is a mute, so a yes to "Ask to unmute" brings back the volume there was: before the whole slide, not its last step.
+    if (percent === 0 && mixerIsInput(sound)) {
+      const sliding = before?.login === actor.who.login && deps.now() - before.last <= SLIDING_MS && before.left === sound.volume;
+      if (sliding && !sound.muted) {
+        await deps.mixer.update({ id: sound.id, change: { muted: true, volume: before.from } });
+        deps.dropUndo(before.undoId);
+        slides.delete(sound.id);
+        return said(actor, sound, true, original);
+      }
+      return mute(actor, sound, true, original);
+    }
+    if (sound.volume === percent) return `${sound.name} is at ${percent}% already.`;
     await deps.mixer.update({ id: sound.id, change: { volume: percent } });
     deps.mark(`mixer:${sound.id}`, actor);
     const at = deps.now();
@@ -150,7 +165,7 @@ export function createMixerDesk(deps: MixerDeskDeps): MixerDesk {
     const from = same && same.left === sound.volume ? same.from : sound.volume;
     const undoId = undoOf(actor, sound, { volume: from }, (now) => now.volume === percent);
     if (same) deps.dropUndo(same.undoId);
-    slides.set(sound.id, { login: actor.who.login, from, left: percent, at: same?.at ?? at, undoId });
+    slides.set(sound.id, { login: actor.who.login, from, left: percent, at: same?.at ?? at, last: at, undoId });
     deps.line(actor, original, ["set ", [sound.name], ` to ${percent}% on stream`], "volume", { undoId, merge: `mix-${sound.id.slice(0, 30)}` });
     return `${sound.name} at ${percent}%.`;
   }

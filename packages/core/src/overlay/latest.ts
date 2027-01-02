@@ -30,7 +30,8 @@
  * a donation, so it is neither the latest one nor counted in a goal (decision record 51).
  */
 import {
-  donationReceivedPayloadSchema,
+  DONATED_EVENTS,
+  donatedMoney,
   followPayloadSchema,
   GOAL_REACHED_EVENT,
   goalCountsOf,
@@ -269,10 +270,10 @@ export function createOverlayLatest(deps: OverlayLatestDeps): OverlayLatestTrack
     if (event.type === "twitch.follow") {
       const parsed = followPayloadSchema.safeParse(event.payload);
       if (parsed.success) void change((now) => ({ ...now, follower: { name: parsed.data.user.displayName.slice(0, NAME_MAX) } }), pretend);
-    } else if (event.type === "donation.received") {
-      const parsed = donationReceivedPayloadSchema.safeParse(event.payload);
-      if (!parsed.success) return;
-      const { donorName, amount } = parsed.data;
+    }
+    const given = donatedMoney(event);
+    if (given) {
+      const { donorName, amount } = given;
       void change((now) => {
         const shown = now.donation?.at ?? 0;
         // One in the future was saved while this PC's clock was wrong.
@@ -291,7 +292,7 @@ export function createOverlayLatest(deps: OverlayLatestDeps): OverlayLatestTrack
   return {
     start() {
       if (stops.length > 0) return;
-      stops.push(deps.bus.subscribe(onEvent, { types: [...new Set(["twitch.follow", "donation.received", ...GOAL_EVENT_TYPES])] }));
+      stops.push(deps.bus.subscribe(onEvent, { types: [...new Set(["twitch.follow", ...DONATED_EVENTS, ...GOAL_EVENT_TYPES])] }));
       const counters = deps.counters;
       if (counters) {
         seen = counterValues(counters.list());

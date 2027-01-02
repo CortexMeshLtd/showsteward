@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { HealthReport, ObsSourceCheck, ObsWindowState, TwitchAuthState } from "@showsteward/protocol";
+import type { HealthReport, ObsSourceCheck, ObsWindowState } from "@showsteward/protocol";
 import { pillLook, type PillFacts } from "./pill-format.js";
 
 /** Only the fields the pill reads. */
@@ -40,49 +40,30 @@ const look = (over: Partial<PillFacts>): [string, string] | null => {
 };
 
 describe("the top bar's pill follows the worst thing on screen (decision 62, UX-006)", () => {
-  it("says OBS closed in grey while offline, and OBS not found in amber while live or rehearsing", () => {
-    expect(look({})).toEqual(["good", "All good"]);
-    expect(look({ obs: closed })).toEqual(["neutral", "OBS closed"]);
-    expect(look({ obs: closed, onAir: true })).toEqual(["warn", "OBS not found"]);
-    // Live with a stream warning as well: counted together, never red for OBS (lesson 74).
+  it("counts a stream warning with OBS, never red for OBS (lesson 74), and says nothing before it knows", () => {
     expect(look({ obs: closed, onAir: true, warnings: ["warn"] })).toEqual(["warn", "2 to look at"]);
-    // While D-25 says OBS is still to set up, its card is not shown: the pill says it is not set up.
-    expect(look({ obs: closed, onAir: true, obsNotSetUp: true })).toEqual(["neutral", "OBS not set up"]);
     // It knows from OBS's own state, before the slower health report arrives.
     expect(look({ obs: closed, health: null })).toEqual(["neutral", "OBS closed"]);
     expect(look({ health: null })).toBeNull();
   });
 
-  it("never says All good beside a connection card: the overlay missing (X-05), a sign-in ended (X-02)", () => {
-    const missing = as<ObsSourceCheck>({
-      connected: true,
-      overlay: { status: "ok", name: "ShowSteward Overlay" },
-      missing: [{ sceneName: "Ending" }],
-    });
-    expect(look({ sources: missing })).toEqual(["warn", "Overlay missing"]);
-    // With a source for each layout, a missing one is X-20's, a stream warning the strip counts.
-    expect(look({ sources: missing, perLayout: true, warnings: ["warn"] })).toEqual(["warn", "1 to look at"]);
-    const signedOut = as<TwitchAuthState>({ available: true, broadcaster: { status: "needs-sign-in" }, bot: { status: "signed-out" } });
-    expect(look({ auth: signedOut })).toEqual(["warn", "Twitch signed out"]);
-    expect(look({ warnings: ["bad"], sources: missing })).toEqual(["bad", "1 problem"]);
-  });
-
-  it("says what is not set up in grey, and a check that needs a look as before", () => {
-    const off = (checks: HealthReport["checks"]): HealthReport => as<HealthReport>({ overall: "ok", checkedAt: 1, checks });
-    expect(look({ health: off([{ name: "twitch", state: "off", off: "not-set-up", reason: "" }]) })).toEqual(["neutral", "Twitch not set up"]);
-    expect(
-      look({
-        health: off([
-          { name: "twitch", state: "off", off: "not-set-up", reason: "" },
-          { name: "OBS", state: "off", off: "not-set-up", reason: "" },
-        ]),
-      }),
-    ).toEqual(["neutral", "Not set up"]);
-    expect(look({ health: off([{ name: "OBS", state: "off", off: "switched-off", reason: "" }]) })).toEqual(["neutral", "OBS switched off"]);
-    // Ko-fi or Plex not set up is no news for the pill.
-    expect(look({ health: off([{ name: "Ko-fi relay", state: "off", off: "not-set-up", reason: "" }]) })).toEqual(["good", "All good"]);
-    expect(look({ health: as<HealthReport>({ ...healthy, overall: "degraded" }) })).toEqual(["warn", "Needs a look"]);
+  it("puts a problem before what needs a look", () => {
+    expect(look({ warnings: ["bad", "warn"] })).toEqual(["bad", "1 problem"]);
     // A check that is failing outranks OBS being closed.
     expect(look({ obs: closed, health: as<HealthReport>({ ...healthy, overall: "failed" }) })).toEqual(["bad", "Not working"]);
+  });
+
+  it("never says All good while a scene has no overlay, Twitch isn't set up or a check needs a look", () => {
+    const sources = as<ObsSourceCheck>({ connected: true, overlay: { status: "ok", name: "ShowSteward Overlay" }, missing: [{ sceneName: "Ending" }] });
+    expect(look({ sources })).toEqual(["warn", "Overlay missing"]);
+    const off = (...names: string[]) => as<HealthReport>({ ...healthy, checks: names.map((name) => ({ name, state: "off", off: "not-set-up", reason: "" })) });
+    expect(look({ health: off("twitch") })).toEqual(["neutral", "Twitch not set up"]);
+    expect(look({ health: off("twitch", "OBS") })).toEqual(["neutral", "Not set up"]);
+    expect(look({ health: as<HealthReport>({ ...healthy, overall: "degraded" }) })).toEqual(["warn", "Needs a look"]);
+  });
+
+  it("takes Ko-fi or Plex not set up for no news", () => {
+    const off = [{ name: "Ko-fi relay", state: "off", off: "not-set-up", reason: "" }];
+    expect(look({ health: as<HealthReport>({ overall: "ok", checkedAt: 1, checks: off }) })).toEqual(["good", "All good"]);
   });
 });

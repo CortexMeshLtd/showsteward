@@ -19,14 +19,12 @@ import { createAnimationAction } from "../overlay/index.js";
 import { silentLogger } from "../ports/index.js";
 import { createMemoryFileSystem, createSettings, type MemoryFileSystem } from "../settings/index.js";
 import { createFakeTime } from "../twitch-fake/index.js";
-import { CommandsError, createCommands } from "./commands.js";
-import { channelVariables } from "./channel-info.js";
+import { createCommands } from "./commands.js";
 import { COMMANDS_LIST_ID, sharedCooldownsOf } from "./compile.js";
 import { commandsArea, keepLegacyDefinitions, type ChatCommandInput } from "./definitions.js";
 import { createCommandWords, type CommandWordsDeps } from "./words.js";
 
-const S = 1000;
-const MIN = 60 * S;
+const MIN = 60_000;
 
 async function setup(
   options: {
@@ -114,315 +112,34 @@ async function setup(
   return { time, bus, commands, engine, sent, own, viewer, say, add, settle, store, actions, settings };
 }
 
-describe("chat commands", () => {
-  it("match the whole first word, any case, by name or other name, and fill in the viewer's name and words", async () => {
-    const { add, say, viewer, sent, settle } = await setup();
-    await add({ name: "!Discord", aliases: ["dc"], reply: "Join us, {user}: https://discord.example", cooldownSeconds: 0, userCooldownSeconds: 0 });
-    await add({ name: "so", reply: "Go and follow {1}! ({args}) asked by {login}", cooldownSeconds: 0, userCooldownSeconds: 0 });
-    const ann = viewer("Ann");
-
-    say(ann, "!discord");
-    say(ann, "!DISCORD please");
-    say(ann, "!dc");
-    say(ann, "what is the !discord"); // not at the start
-    say(ann, "!discordia"); // a different word
-    say(ann, "!so Bob is great");
-    say(ann, "!so"); // no words: placeholders become empty, not "{1}"
-    await settle();
-
-    expect(sent).toEqual([
-      "Join us, Ann: https://discord.example",
-      "Join us, Ann: https://discord.example",
-      "Join us, Ann: https://discord.example",
-      "Go and follow Bob! (Bob is great) asked by ann",
-      "Go and follow ! () asked by ann",
-    ]);
-  });
-
-  it("let only the chosen viewers use them; the broadcaster always can; switched off means silent", async () => {
-    const { add, commands, say, viewer, sent, settle } = await setup();
-    await add({ name: "mods", reply: "mods only", permission: "moderators", cooldownSeconds: 0, userCooldownSeconds: 0 });
-    await add({ name: "subs", reply: "subs and up", permission: "subscribers", cooldownSeconds: 0, userCooldownSeconds: 0 });
-    const off = await add({ name: "off", reply: "never", cooldownSeconds: 0, userCooldownSeconds: 0 });
-    await commands.setCommandEnabled(off.id, false);
-
-    say(viewer("Ann"), "!mods");
-    say(viewer("Mo", ["moderator"]), "!mods");
-    say(viewer("Streamer", ["broadcaster"]), "!mods");
-    say(viewer("Ann"), "!subs");
-    say(viewer("Vee", ["vip"]), "!subs");
-    say(viewer("Sue", ["subscriber"]), "!subs");
-    say(viewer("Mo", ["moderator"]), "!off");
-    await settle();
-
-    expect(sent).toEqual(["mods only", "mods only", "subs and up", "subs and up"]);
-  });
-
-  it("keep a cooldown for the command and one for each viewer; moderators skip both", async () => {
-    const { add, say, viewer, sent, settle, time } = await setup();
-    await add({ name: "hi", reply: "hi {user}", cooldownSeconds: 30, userCooldownSeconds: 60 });
-    const [ann, bob, mo] = [viewer("Ann"), viewer("Bob"), viewer("Mo", ["moderator"])];
-
-    say(ann, "!hi"); // 0 s: replies
-    await time.advance(5 * S);
-    say(bob, "!hi"); // 5 s: command cooldown
-    say(mo, "!hi"); // 5 s: a moderator skips it
-    await time.advance(30 * S);
-    say(bob, "!hi"); // 35 s: replies
-    await time.advance(10 * S);
-    say(ann, "!hi"); // 45 s: command cooldown (from 35 s)
-    await time.advance(25 * S);
-    say(ann, "!hi"); // 70 s: command free, and Ann's own 60 s are up
-    await time.advance(1 * S);
-    say(bob, "!hi"); // 71 s: command cooldown again
-    await settle();
-
-    expect(sent).toEqual(["hi Ann", "hi Mo", "hi Bob", "hi Ann"]);
-  });
-
-  it("never answer ShowSteward's own messages", async () => {
-    const { add, say, viewer, sent, settle, own } = await setup();
-    await add({ name: "discord", reply: "Type !discord for the link", cooldownSeconds: 0, userCooldownSeconds: 0 });
-    const bot = viewer("StewardBot");
-
-    say(bot, "!discord", { fromShowSteward: true }); // marked by the chat reader
-    own.add("m2");
-    say(bot, "!discord"); // not marked on the event, but the chat module knows the id
-    await settle();
-
-    expect(sent).toEqual([]);
-  });
-
-  it("refuse anything that would run a Twitch chat command, when saved and when filled in", async () => {
-    const { add, commands, say, viewer, sent, settle } = await setup();
-    const refused = async (input: ChatCommandInput) => {
-      const err = await add(input).catch((e: unknown) => e);
-      expect(err).toBeInstanceOf(CommandsError);
-      return (err as Error).message;
-    };
-
-    expect(await refused({ name: "ban", reply: "/ban {1}" })).toBe("The reply cannot start with / or . because Twitch would treat it as a chat command.");
-    expect(await refused({ name: "me", reply: "  .me waves" })).toBe("The reply cannot start with / or . because Twitch would treat it as a chat command.");
-    expect(await refused({ name: "x", reply: "hello {viewer}" })).toMatch(
-      /^The reply uses \{viewer\}, which ShowSteward cannot fill in here\. You can use \{user\}/,
-    );
-    // A counter's value can go in any reply (decision 36).
-    expect((await add({ name: "deaths", reply: "Deaths: {counter_deaths}" })).reply).toBe("Deaths: {counter_deaths}");
-    expect(await refused({ name: "two words", reply: "hi" })).toBe("The command name must be 1 to 50 letters, digits or _ with no spaces, such as discord.");
-    await add({ name: "discord", aliases: ["dc"], reply: "link" });
-    expect(await refused({ name: "dc", reply: "clash" })).toBe("!dc is already used by the command !discord.");
-    expect(commands.listCommands()).toHaveLength(3); // !deaths, !discord and the built-in !commands
-
-    await add({ name: "echo", reply: "{args}", cooldownSeconds: 0, userCooldownSeconds: 0 });
-    say(viewer("Ann"), "!echo /ban Bob");
-    say(viewer("Ann"), "!echo .timeout Bob 600");
-    say(viewer("Ann"), "!echo hello / there");
-    await settle();
-
-    expect(sent).toEqual(["hello / there"]);
-  });
-});
-
-describe("timed messages", () => {
-  it("post in turn on the interval, only after enough chat since the last post, and not counting ShowSteward's own lines", async () => {
-    const { commands, say, viewer, sent, time } = await setup();
-    await commands.saveTimedMessage({ name: "Socials", messages: ["Follow on X", "Join the Discord"], intervalMinutes: 10, minChatLines: 2 });
-    const ann = viewer("Ann");
-
-    await time.advance(10 * MIN); // quiet: nothing
-    say(ann, "hello");
-    say(viewer("Bot"), "beep", { fromShowSteward: true }); // does not count
-    await time.advance(10 * MIN); // one line: nothing
-    expect(sent).toEqual([]);
-    say(ann, "still here");
-    await time.advance(10 * MIN); // two lines since start: first message
-    await time.advance(10 * MIN); // quiet since that post: nothing
-    say(ann, "a");
-    say(ann, "b");
-    await time.advance(10 * MIN); // second message
-    await time.advance(1 * MIN);
-    say(ann, "c");
-    say(ann, "d");
-    await time.advance(9 * MIN); // back to the first
-
-    expect(sent).toEqual(["Follow on X", "Join the Discord", "Follow on X"]);
-  });
-
-  it("follow changes and stop cleanly", async () => {
-    const { commands, say, viewer, sent, time } = await setup();
-    const timed = await commands.saveTimedMessage({ name: "Reminder", messages: ["Type !commands"], intervalMinutes: 5, minChatLines: 0 });
-    await time.advance(5 * MIN);
-    expect(sent).toEqual(["Type !commands"]);
-
-    await commands.setTimedMessageEnabled(timed.id, false);
-    await time.advance(20 * MIN);
-    expect(sent).toHaveLength(1);
-
-    await commands.setTimedMessageEnabled(timed.id, true);
-    await time.advance(5 * MIN);
-    expect(sent).toHaveLength(2);
-    expect(commands.health().state).toBe("ok");
-
-    commands.stop();
-    say(viewer("Ann"), "anyone there?");
-    await time.advance(60 * MIN);
-    expect(sent).toHaveLength(2);
-    expect(commands.health()).toEqual({ state: "degraded", reason: "Timed messages are not running, so none will be posted." });
-  });
-
-  it("post at stream start without waiting for chat, only while live by default, look again a minute after a skip, and post now", async () => {
-    const { commands, engine, say, viewer, sent, time, store } = await setup();
-    const timed = await commands.saveTimedMessage({ name: "Hello", messages: ["Welcome in!"], intervalMinutes: 30, minChatLines: 2 });
-    expect(timed).toMatchObject({ onlyWhenLive: true, atStreamStart: true, editable: true, nextAt: time.clock.now().getTime() + 30 * MIN });
-
-    expect(store.get(timed.id)?.kind).toBe("timer");
-    engine.setLive(false);
-    await time.advance(30 * MIN); // offline: skipped, looked at again in a minute
-    expect(commands.getTimedMessage(timed.id)?.nextAt).toBe(time.clock.now().getTime() + MIN);
-    engine.setLive(true);
-    say(viewer("Ann"), "a");
-    say(viewer("Ann"), "b");
-    await time.advance(MIN);
-    expect(sent).toEqual(["Welcome in!"]);
-
-    await time.advance(MIN);
-    expect(await commands.postNow(timed.id)).toEqual({ posted: true, message: "Posted." }); // chat is quiet, but "post now" posts
-    expect(sent).toHaveLength(2);
-    expect(commands.getTimedMessage(timed.id)?.nextAt).toBe(time.clock.now().getTime() + 30 * MIN);
-  });
-});
-
-describe("timed messages at stream start", () => {
-  it("post for a new stream, not for the last one back after a drop nor for one found already running", async () => {
-    const { commands, engine, bus, sent, time } = await setup();
-    await commands.saveTimedMessage({ name: "Hello", messages: ["Welcome in!"], intervalMinutes: 30, minChatLines: 2 });
-    engine.setLive(true);
-    const start = async (more: object) => {
-      bus.publish({ type: "stream.started", source: "twitch", payload: { startedAt: 1, ...more } });
-      await time.advance(5 * MIN);
-      return sent.length;
-    };
-    expect(await start({ newStream: false })).toBe(0);
-    expect(await start({ late: true })).toBe(0);
-    expect(await start({})).toBe(1);
-  });
-});
-
 describe("commands are rules (decision record 4)", () => {
-  it("count uses, fill {count} and {input}, offer !commands once, and keep a rule changed in the rule editor editable in its own editor (UX-001)", async () => {
-    const { add, commands, say, viewer, sent, settle, store } = await setup();
-    const hug = await add({ name: "hug", reply: "{user} hugs {input} (hug number {count})", cooldownSeconds: 0, userCooldownSeconds: 0 });
-    say(viewer("Ann"), "!hug Bob");
-    say(viewer("Cy"), "!hug everyone");
-    say(viewer("Cy"), "!commands");
-    await settle();
-    expect(sent).toEqual(["Ann hugs Bob (hug number 1)", "Cy hugs everyone (hug number 2)", "Commands: !hug"]);
-    expect(commands.getCommand(hug.id)).toMatchObject({ uses: 2, lastUsed: { by: "Cy" }, editable: true });
-    expect(commands.getCommand(COMMANDS_LIST_ID)).toMatchObject({ builtIn: true, name: "commands" });
-
-    // Changed in the rule editor: still editable here, and what the rule editor set is kept.
-    await store.update(hug.id, { whileRunning: "queue" });
-    expect(commands.getCommand(hug.id)?.editable).toBe(true);
-    await add({ id: hug.id, name: "hug", reply: "changed" });
-    expect(store.get(hug.id)).toMatchObject({ whileRunning: "queue" });
-    expect(commands.getCommand(hug.id)).toMatchObject({
-      reply: "changed",
-      steps: [{ type: "action", action: "chat.command-reply", params: { text: "changed" } }],
-    });
-
-    // A command that plays a sound on its own (made in the rule editor) shows that sound, and stays editable.
-    await store.update(hug.id, {
-      whileRunning: "parallel",
-      actions: { type: "action", action: "sound.play", params: { sound: { source: "library", id: "airhorn" }, volume: 0.4 } },
-    });
-    expect(commands.getCommand(hug.id)).toMatchObject({ animation: null, sound: { source: "library", id: "airhorn" }, soundVolume: 0.4, editable: true });
-    expect(commands.getCommand(hug.id)?.steps).toEqual([
-      { type: "action", action: "sound.play", params: { sound: { source: "library", id: "airhorn" }, volume: 0.4 } },
-    ]);
-  });
-
-  it("copy a command from its saved rule, so the copy runs as the first does: one at a time, stop on error, its own name (AUD5-3)", async () => {
+  it("copy a command from its saved rule, so the copy runs as the first does: one at a time, and under its own name (AUD5-3)", async () => {
     const { add, commands, store } = await setup();
-    const hug = await add({ name: "hug", aliases: ["cuddle"], reply: "{user} hugs {input}", cooldownSeconds: 5, userCooldownSeconds: 0 });
-    await add({ name: "hug2", reply: "taken" });
+    const hug = await add({ name: "hug", reply: "{user} hugs {input}" });
     await store.update(hug.id, { whileRunning: "queue", alsoPlayAlert: false, name: "Hugs for everyone" });
     const copy = await commands.duplicateCommand(hug.id);
-    expect(copy).toMatchObject({ name: "hug3", aliases: [], reply: "{user} hugs {input}", cooldownSeconds: 5, enabled: true });
-    expect(copy.id).not.toBe(hug.id);
-    expect(store.get(copy.id)).toMatchObject({ whileRunning: "queue", alsoPlayAlert: false, name: "!hug3" });
-    expect(store.get(hug.id)).toMatchObject({ name: "Hugs for everyone" });
-    await expect(commands.duplicateCommand("nope")).rejects.toBeInstanceOf(CommandsError);
+    expect(store.get(copy.id)).toMatchObject({ whileRunning: "queue", alsoPlayAlert: false, name: "!hug2" });
   });
 
   it("take a command read back with its steps and only its reply changed as that change: the same steps are no change (UX-001)", async () => {
     const { add, commands } = await setup();
-    const wave = await add({ name: "wave", reply: "hello" });
-    // Simple: the reply is the change.
-    await commands.saveCommand({ ...commands.getCommand(wave.id)!, reply: "hello again" });
-    expect(commands.getCommand(wave.id)).toMatchObject({
-      reply: "hello again",
-      steps: [{ type: "action", action: "chat.command-reply", params: { text: "hello again" } }],
-    });
-    // Longer: the reply step changes, the rest stays.
+    const reply = (text: string) => ({ type: "action" as const, action: "chat.command-reply", params: { text } });
     const wait = { type: "wait" as const, ms: 2000 };
     const say = { type: "action" as const, action: "chat.send", params: { text: "and bye" } };
-    await commands.saveCommand({ ...commands.getCommand(wave.id)!, steps: [...commands.getCommand(wave.id)!.steps!, wait, say] });
+    const wave = await add({ name: "wave", steps: [reply("hello"), wait, say] });
     await commands.saveCommand({ ...commands.getCommand(wave.id)!, reply: "hi" });
-    expect(commands.getCommand(wave.id)?.steps).toEqual([{ type: "action", action: "chat.command-reply", params: { text: "hi" } }, wait, say]);
+    expect(commands.getCommand(wave.id)?.steps).toEqual([reply("hi"), wait, say]);
     // New steps sent win over the form fields sent with them; the reply shown is then the first message's words.
     await commands.saveCommand({ ...commands.getCommand(wave.id)!, steps: [say] });
     expect(commands.getCommand(wave.id)).toMatchObject({ reply: "and bye", steps: [say] });
   });
 
-  it("let a switched-off command share a word with one that is on, and refuse to switch it back on (decision record 39)", async () => {
-    const { add, commands, say, viewer, sent, settle } = await setup();
-    const mine = await add({ name: "clip", reply: "mine" });
-    await commands.setCommandEnabled(mine.id, false);
-    const theirs = await add({ name: "clip", reply: "theirs" });
-    say(viewer("Ann"), "!clip");
-    await settle();
-    expect(sent).toEqual(["theirs"]);
-    await expect(commands.setCommandEnabled(mine.id, true)).rejects.toBeInstanceOf(CommandsError);
-    await commands.setCommandEnabled(theirs.id, false);
-    await expect(commands.setCommandEnabled(mine.id, true)).resolves.toMatchObject({ enabled: true });
-  });
-
-  it("apply the cooldowns every command shares, let mods skip only when allowed, and answer only while live when asked", async () => {
-    const { add, commands, engine, say, viewer, sent, settle, time } = await setup();
-    await add({ name: "a", reply: "a", cooldownSeconds: 0, userCooldownSeconds: 0 });
-    await add({ name: "b", reply: "b", cooldownSeconds: 0, userCooldownSeconds: 0, modsSkipCooldown: false });
-    await add({ name: "live", reply: "live", cooldownSeconds: 0, userCooldownSeconds: 0, liveOnly: true });
-    expect(await commands.saveSettings({ sharedCooldownSeconds: 15 })).toEqual({ sharedCooldownSeconds: 15, sharedUserCooldownSeconds: 0 });
-    const mo = viewer("Mo", ["moderator"]);
-    say(viewer("Ann"), "!a");
-    say(viewer("Ann"), "!b"); // within 15 s of any command
-    say(mo, "!a"); // mods skip it
-    say(mo, "!b"); // not on this one
-    await time.advance(15 * S);
-    engine.setLive(false);
-    say(viewer("Ann"), "!live");
-    await settle();
-    expect(sent).toEqual(["a", "a"]);
-    expect(commands.listCommands().every((c) => c.editable)).toBe(true);
-  });
-
-  it("refuse a word a counter answers to (CORE-12)", async () => {
-    const chat = { enabled: true, command: "deaths" } as never;
-    const { add } = await setup({ counters: () => [{ id: "deaths", name: "Deaths", chat }] });
-    await expect(add({ name: "rip", aliases: ["deaths"], reply: "x" })).rejects.toThrow('!deaths is already used by the counter "Deaths".');
-  });
-
-  it("refuse !join, !giveaway, !raffle and a saved giveaway's word (decision 68)", async () => {
-    const { add } = await setup({
-      giveaways: () => [
-        { id: "giveaways", name: "Giveaways", words: ["join", "giveaway", "raffle"] },
-        { id: "gv-key0001", name: "Game key", words: ["key"] },
-      ],
-    });
-    for (const name of ["join", "giveaway", "raffle"])
-      await expect(add({ name, reply: "x" })).rejects.toThrow(`!${name} is already used by giveaways and the Coins raffle.`);
-    await expect(add({ name: "gift", aliases: ["key"], reply: "x" })).rejects.toThrow('!key is already used by the giveaway "Game key".');
-    await expect(add({ name: "hug", reply: "x" })).resolves.toMatchObject({ name: "hug" });
+  it("show and keep the sound of a command that only plays a sound, made in the rule editor", async () => {
+    const { add, commands, store } = await setup();
+    const hug = await add({ name: "hug", reply: "hugs" });
+    const horn = { type: "action" as const, action: "sound.play", params: { sound: { source: "library" as const, id: "airhorn" }, volume: 0.4 } };
+    await store.update(hug.id, { actions: horn });
+    expect(commands.getCommand(hug.id)).toMatchObject({ animation: null, sound: horn.params.sound, soundVolume: 0.4, editable: true, steps: [horn] });
   });
 
   it("keep the shared cooldowns the same in the settings and in every command's rule (CORE-11)", async () => {
@@ -467,26 +184,10 @@ describe("commands are rules (decision record 4)", () => {
   });
 });
 
-describe("{game} and {uptime}", () => {
-  it("are the category the channel shows now, and the time since it went live", () => {
-    const time = createFakeTime();
-    let game: string | null = null;
-    let since: number | null = null;
-    const now = () => channelVariables({ game: () => game, liveSince: () => since, clock: time.clock });
-    expect(now()).toEqual({ game: "", uptime: "offline" });
-    game = "Minecraft";
-    since = time.clock.now().getTime() - (83 * 60 + 5) * S;
-    expect(now()).toEqual({ game: "Minecraft", uptime: "1h 23m" });
-  });
-});
-
 describe("chat commands: the streamer's own animations (S-A11)", () => {
-  it("play one of the streamer's own animations, and refuse one that is not there", async () => {
-    const { commands } = await setup({ animationExists: (id) => id === "confetti-burst" || id === "marquee-follow" });
-    const hype = await commands.saveCommand({ name: "hype", reply: "", animation: "confetti-burst" });
-    expect(hype).toMatchObject({ animation: "confetti-burst", editable: true });
-    expect(await commands.saveCommand({ id: hype.id, name: "hype", animation: "marquee-follow" })).toMatchObject({ animation: "marquee-follow" });
-    await expect(commands.saveCommand({ id: hype.id, name: "hype", animation: "not-there" })).rejects.toThrow(
+  it("refuse an animation that is not there", async () => {
+    const { commands } = await setup({ animationExists: () => false });
+    await expect(commands.saveCommand({ name: "hype", animation: "not-there" })).rejects.toThrow(
       'There is no animation called "not-there" in this copy of ShowSteward.',
     );
   });
@@ -581,37 +282,53 @@ describe("chat commands: a different sound (S-13 Sound)", () => {
   });
 });
 
+describe("the cooldowns every command shares", () => {
+  it("let mods skip them only when the command allows it", async () => {
+    const { add, commands, say, viewer, sent, settle } = await setup();
+    await add({ name: "a", reply: "a", cooldownSeconds: 0, userCooldownSeconds: 0 });
+    await add({ name: "b", reply: "b", cooldownSeconds: 0, userCooldownSeconds: 0, modsSkipCooldown: false });
+    await commands.saveSettings({ sharedCooldownSeconds: 15 });
+    const mo = viewer("Mo", ["moderator"]);
+    say(viewer("Ann"), "!a");
+    say(viewer("Ann"), "!b"); // within 15 s of any command
+    say(mo, "!a"); // mods skip it
+    say(mo, "!b"); // not on this one
+    await settle();
+    expect(sent).toEqual(["a", "a"]);
+  });
+});
+
+describe("timed messages", () => {
+  it("post only while live unless told otherwise", async () => {
+    const { commands } = await setup();
+    expect(await commands.saveTimedMessage({ name: "Hello", messages: ["Hi"], intervalMinutes: 10 })).toMatchObject({ onlyWhenLive: true });
+  });
+
+  it("stop when switched off, and post again once switched back on", async () => {
+    const { commands, sent, time } = await setup();
+    const timed = await commands.saveTimedMessage({ name: "Reminder", messages: ["Type !commands"], intervalMinutes: 5, minChatLines: 0 });
+    await time.advance(5 * MIN);
+    expect(sent).toEqual(["Type !commands"]);
+
+    await commands.setTimedMessageEnabled(timed.id, false);
+    await time.advance(20 * MIN);
+    expect(sent).toHaveLength(1);
+
+    await commands.setTimedMessageEnabled(timed.id, true);
+    await time.advance(5 * MIN);
+    expect(sent).toHaveLength(2);
+  });
+});
+
 describe("chat commands: Read aloud (S-13, decision record 40)", () => {
-  it("read what the viewer typed after the reply, do nothing for a bare !tts, keep the form editable, and check words of my own", async () => {
-    const { add, actions, commands, say, viewer, sent, settle } = await setup();
-    const read: { input: string; params: Record<string, unknown> }[] = [];
-    actions.register<Record<string, unknown>>({
-      name: "read-aloud",
-      label: "Read aloud",
-      parse: (p) => p,
-      run: (params, ctx) => void read.push({ input: ctx.variables.input ?? "", params }),
-    });
+  it("refuse words of my own that are empty or can't be filled in, and a command left with nothing to do", async () => {
+    const { add } = await setup();
     const step = { voice: null, speed: 1, volume: 0.8, read: "message" as const, text: "" };
-    const tts = await add({ name: "tts", cooldownSeconds: 20, userCooldownSeconds: 0, readAloud: step });
-    expect(tts).toMatchObject({ reply: "", readAloud: step, editable: true });
-
-    say(viewer("Ann"), "!tts");
-    await settle();
-    expect(read).toEqual([]);
-    // The bare !tts started no cooldown.
-    say(viewer("Ann"), "!tts that creeper had a plan");
-    say(viewer("Bob"), "!tts me too");
-    await settle();
-    expect(read.map((r) => r.input)).toEqual(["that creeper had a plan"]);
-    expect(read[0]?.params).toMatchObject({ volume: 0.8, read: "message", minAmount: null });
-    expect(sent).toEqual([]);
-
-    const words = await add({ id: tts.id, name: "tts", readAloud: { ...step, read: "words", text: " {user} says: {input} " } });
-    expect(words).toMatchObject({ readAloud: { read: "words", text: "{user} says: {input}" }, editable: true });
-    await expect(add({ id: tts.id, name: "tts", readAloud: { ...step, read: "words", text: "{nope}" } })).rejects.toMatchObject({ code: "invalid" });
-    await expect(add({ id: tts.id, name: "tts", readAloud: { ...step, read: "words", text: "  " } })).rejects.toMatchObject({ code: "invalid" });
-    // Taking Read aloud away needs a reply again.
-    await expect(add({ id: tts.id, name: "tts", readAloud: null })).rejects.toMatchObject({ code: "invalid" });
-    expect(commands.getCommand(tts.id)?.readAloud?.read).toBe("words");
+    const tts = await add({ name: "tts", readAloud: step });
+    const refused = (readAloud: Parameters<typeof add>[0]["readAloud"]) =>
+      expect(add({ id: tts.id, name: "tts", readAloud })).rejects.toMatchObject({ code: "invalid" });
+    await refused({ ...step, read: "words", text: "{nope}" });
+    await refused({ ...step, read: "words", text: "  " });
+    await refused(null);
   });
 });

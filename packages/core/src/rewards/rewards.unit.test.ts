@@ -1,17 +1,16 @@
 /**
- * Channel point rewards (S-14, S-15, X-12) on the fake Twitch's Channel Points endpoints, with real
- * sign-in, the real Helix client, rule store and engine. Each result is checked against the app
- * contract as the IPC server would.
+ * Channel point rewards (S-14, S-15, X-12) on the fake Twitch: a redemption is followed from its own event, and read again
+ * after a missed one. The rest is in tests/features.
  */
-import { appContract, eventCatalogue, type AppContract, type MethodName, type RewardFieldsInput, type StreamEvent } from "@showsteward/protocol";
+import { appContract, eventCatalogue, type AppContract, type MethodName, type RewardFieldsInput } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import { createActionRegistry, createEngine, createEventBus, createRuleStore, rulesArea } from "../engine/index.js";
+import { createEventBus, createRuleStore, rulesArea } from "../engine/index.js";
 import { createHelixClient } from "../helix/index.js";
-import { IpcMethodError } from "../ipc/index.js";
 import { silentLogger, type HttpClient } from "../ports/index.js";
 import { createMemoryFileSystem, createSettings } from "../settings/index.js";
 import { createFakeRewards, createTwitchHarness, type FakeUser } from "../twitch-fake/index.js";
-import { createRewards, REQUESTS_FRESH_MS, REWARDS_FRESH_MS } from "./rewards.js";
+import { createRewardOrder, rewardOrderArea } from "./reward-order.js";
+import { createRewards, REQUESTS_FRESH_MS } from "./rewards.js";
 
 const streamer: FakeUser = { id: "1001", login: "comedymonkey", displayName: "comedymonkey" };
 const viewer: FakeUser = { id: "2002", login: "rookwood", displayName: "Rookwood" };
@@ -32,13 +31,14 @@ async function setup(options: { features?: ("rewards" | "alerts")[]; signedIn?: 
   if (options.signedIn !== false) await h.signIn(streamer, options.features ?? ["rewards"]);
   const http: HttpClient = { request: (request) => (asked++, h.twitch.request(request)) };
   const helix = createHelixClient({ tokens: h.auth, http, clock: h.time.clock, logger: silentLogger, schedule: h.time.schedule });
-  const settings = createSettings({ root: "/s", clock: h.time.clock, logger: silentLogger, areas: [rulesArea], fs: createMemoryFileSystem() });
+  const settings = createSettings({ root: "/s", clock: h.time.clock, logger: silentLogger, areas: [rulesArea, rewardOrderArea], fs: createMemoryFileSystem() });
   await settings.open();
   const rules = createRuleStore({ settings, clock: h.time.clock, logger: silentLogger });
   const rewards = createRewards({
     helix,
     broadcasterId: () => (h.auth.state().broadcaster.status === "signed-in" ? (h.auth.state().broadcaster.account?.userId ?? null) : null),
     rules,
+    order: createRewardOrder({ settings, logger: silentLogger }),
     lookups: {},
     clock: h.time.clock,
     logger: silentLogger,
@@ -55,192 +55,7 @@ async function setup(options: { features?: ("rewards" | "alerts")[]; signedIn?: 
   return { h, fake, rules, rewards, call, changes: () => changes, asked: () => asked };
 }
 
-const refusal = async (promise: Promise<unknown>): Promise<string> => {
-  const err = await promise.then(
-    () => null,
-    (e: unknown) => e,
-  );
-  expect(err).toBeInstanceOf(IpcMethodError);
-  return (err as IpcMethodError).message;
-};
-
 describe("channel point rewards", () => {
-  it("lists rewards made here first, says why when Twitch cannot list them, and spots a channel without channel points (X-12)", async () => {
-    const t = await setup();
-    t.fake.addOther({ title: "Posture check", cost: 200 });
-    await t.call("rewards.save", { reward: hydrate });
-    const page = await t.call("rewards.list", {});
-    expect(page.status).toBe("ready");
-    expect(page.rewards.map((r) => [r.title, r.madeHere])).toEqual([
-      ["Hydrate!", true],
-      ["Posture check", false],
-    ]);
-    expect(page.rewards[0]).toMatchObject({ cost: 300, colour: "#3BB3E0", cooldownSeconds: 300, maxPerStream: null, maxPerUserPerStream: 2, skipQueue: true });
-    expect(page.rewards[1]?.happens.summary).toBe("The Channel reward alert");
-
-    t.fake.affiliate = false;
-    await t.h.time.advance(REWARDS_FRESH_MS);
-    expect(await t.call("rewards.list", {})).toMatchObject({ status: "not-affiliate", rewards: [] });
-
-    const out = await setup({ signedIn: false });
-    expect(await out.call("rewards.list", {})).toMatchObject({ status: "not-signed-in", rewards: [] });
-  });
-
-  it("makes and changes a reward with every S-15 field, and refuses a name in use, a reward made elsewhere and a missing permission", async () => {
-    const t = await setup();
-    const made = await t.call("rewards.save", {
-      reward: { ...hydrate, userInput: true, maxPerStream: 10, paused: true, skipQueue: false },
-      happens: { animation: "marquee-reward", chat: "Drink up, {user}!" },
-    });
-    const onTwitch = t.fake.rewards.get(made.id);
-    expect(onTwitch).toMatchObject({
-      title: "Hydrate!",
-      cost: 300,
-      is_user_input_required: true,
-      is_paused: true,
-      should_redemptions_skip_request_queue: false,
-      max_per_stream_setting: { is_enabled: true, max_per_stream: 10 },
-      max_per_user_per_stream_setting: { is_enabled: true, max_per_user_per_stream: 2 },
-      global_cooldown_setting: { is_enabled: true, global_cooldown_seconds: 300 },
-    });
-    expect(made.happens).toMatchObject({ editable: true, animation: { id: "marquee-reward" }, chat: "Drink up, {user}!" });
-    // UX-064: what plays only; "you approve" is the list's Done column, from skipQueue.
-    expect(made.happens.summary).toBe("Marquee · Reward, and a chat message");
-
-    // A message the rule editor made longer than S-15 keeps belongs to the rule editor; the list still loads.
-    const rule = t.rules.list().find((r) => r.kind === "reward")!;
-    await t.rules.update(rule.id, { actions: JSON.parse(JSON.stringify(rule.actions).replace("Drink up, {user}!", "x".repeat(501))) as typeof rule.actions });
-    expect((await t.call("rewards.list", {})).rewards.find((r) => r.id === made.id)?.happens).toMatchObject({ editable: false, chat: null });
-    await t.rules.update(rule.id, { actions: rule.actions });
-
-    // Turning a limit off sends the pair, so Twitch switches it off.
-    const changed = await t.call("rewards.save", { id: made.id, reward: { ...hydrate, cost: 450, cooldownSeconds: null, maxPerUserPerStream: null } });
-    expect(changed).toMatchObject({ cost: 450, cooldownSeconds: null, maxPerUserPerStream: null, skipQueue: true });
-    expect(t.fake.rewards.get(made.id)?.global_cooldown_setting.is_enabled).toBe(false);
-    expect(t.changes()).toBe(2);
-
-    expect(await refusal(t.call("rewards.save", { reward: { ...hydrate, title: "HYDRATE!" } }))).toBe(
-      'You already have a reward called "Hydrate!". Twitch needs each reward to have its own name.',
-    );
-    const other = t.fake.addOther({ title: "Posture check", cost: 200 });
-    expect(await refusal(t.call("rewards.setEnabled", { id: other.id, enabled: false }))).toContain("only the rewards it made");
-    expect(await refusal(t.call("rewards.remove", { id: other.id }))).toContain("only the rewards it made");
-    expect(() => appContract.spec.methods["rewards.save"].params.parse({ reward: { ...hydrate, title: "x".repeat(46) } })).toThrow(/at most 45/);
-
-    const readOnly = await setup({ features: ["alerts"] });
-    expect(await refusal(readOnly.call("rewards.save", { reward: hydrate }))).toContain("Allow on Twitch");
-  });
-
-  it("plays a reward's own animation instead of the Channel reward alert, and with approval only once it is accepted", async () => {
-    const t = await setup();
-    const played: string[] = [];
-    const actions = createActionRegistry();
-    actions.register({ name: "overlay.animation", label: "Play", parse: (p) => p, run: (p) => void played.push(String(p.animation)) });
-    actions.register({ name: "chat.send", label: "Chat", parse: (p) => p, run: () => void played.push("chat") });
-    actions.register({ name: "test.alert", label: "Alert", parse: (p) => p, run: () => void played.push("alert") });
-    await t.rules.add({
-      name: "Channel reward alert",
-      kind: "alert",
-      triggers: [{ event: "twitch.reward.redeemed", reward: { id: null } }],
-      actions: { type: "action", action: "test.alert", params: {} },
-    });
-    const bus = createEventBus({ clock: t.h.time.clock, logger: silentLogger, catalogue: eventCatalogue });
-    const engine = createEngine({ bus, rules: t.rules, actions, clock: t.h.time.clock, logger: silentLogger });
-    const event = (type: string, rewardId: string, status?: string): StreamEvent => ({
-      id: `e-${Math.random()}`,
-      type,
-      source: "twitch",
-      timestamp: 0,
-      payload: {
-        user: { id: viewer.id, login: viewer.login, displayName: viewer.displayName },
-        redemptionId: "r1",
-        reward: { id: rewardId, title: "x", cost: 1 },
-        input: "",
-        ...(status ? { status } : {}),
-      },
-    });
-    const run = async (e: StreamEvent): Promise<string[]> => {
-      played.length = 0;
-      engine.handle(e);
-      await engine.settled();
-      return [...played];
-    };
-
-    const instant = await t.call("rewards.save", { reward: hydrate, happens: { animation: "confetti-burst", chat: null } });
-    expect(await run(event("twitch.reward.redeemed", instant.id))).toEqual(["confetti-burst"]);
-    // No animation of its own: the alert plays (and the chat message with it).
-    await t.call("rewards.save", { id: instant.id, reward: hydrate, happens: { animation: null, chat: "Cheers!" } });
-    expect((await run(event("twitch.reward.redeemed", instant.id))).sort()).toEqual(["alert", "chat"]);
-
-    const approved = await t.call("rewards.save", {
-      reward: { ...hydrate, title: "Name a chicken", skipQueue: false },
-      happens: { animation: "confetti-burst", chat: null },
-    });
-    expect(await run(event("twitch.reward.redeemed", approved.id))).toEqual([]);
-    expect(await run(event("twitch.reward.updated", approved.id, "canceled"))).toEqual([]);
-    expect(await run(event("twitch.reward.updated", approved.id, "fulfilled"))).toEqual(["confetti-burst"]);
-    // Switching the mode alone keeps the animation and moves it back to "when redeemed".
-    await t.call("rewards.save", { id: approved.id, reward: { ...hydrate, title: "Name a chicken", skipQueue: true } });
-    expect(await run(event("twitch.reward.redeemed", approved.id))).toEqual(["confetti-burst"]);
-  });
-
-  it("recreates a reward made on Twitch under a new name, keeping what it played, and deletes one it made with its rule", async () => {
-    const t = await setup();
-    const old = t.fake.addOther({
-      title: "Posture check",
-      cost: 200,
-      background_color: "#5FD38D",
-      global_cooldown_setting: { is_enabled: true, global_cooldown_seconds: 30 },
-    });
-    await t.rules.add({
-      name: "Posture check",
-      kind: "reward",
-      triggers: [{ event: "twitch.reward.redeemed", reward: { id: old.id } }],
-      actions: { type: "sequence", steps: [], stopOnError: false },
-    });
-    expect(await refusal(t.call("rewards.recreate", { id: old.id, title: "posture CHECK" }))).toContain("its own name");
-    const copy = await t.call("rewards.recreate", { id: old.id, title: "Posture check (new)" });
-    expect(copy).toMatchObject({ madeHere: true, cost: 200, colour: "#5FD38D", cooldownSeconds: 30 });
-    const rule = t.rules.list().find((r) => r.name === "Posture check");
-    expect(rule?.triggers.map((x) => x.reward?.id)).toEqual([old.id, copy.id]);
-
-    const mine = await t.call("rewards.save", { reward: hydrate, happens: { animation: "confetti-burst", chat: null } });
-    const waiting = t.fake.redeem(copy.id, viewer);
-    await t.call("rewards.remove", { id: mine.id });
-    expect(t.fake.rewards.has(mine.id)).toBe(false);
-    expect(t.rules.list().some((r) => r.triggers.some((x) => x.reward?.id === mine.id))).toBe(false);
-    await t.call("rewards.remove", { id: copy.id });
-    // The shared rule keeps the old reward; Twitch marks the copy's waiting redemption as done.
-    expect(
-      t.rules
-        .list()
-        .find((r) => r.name === "Posture check")
-        ?.triggers.map((x) => x.reward?.id),
-    ).toEqual([old.id]);
-    expect(waiting.status).toBe("FULFILLED");
-  });
-
-  it("lists the waiting redemptions of rewards it made, and accepts or refunds them once", async () => {
-    const t = await setup();
-    const chicken = await t.call("rewards.save", { reward: { ...hydrate, title: "Name a chicken", userInput: true, skipQueue: false } });
-    const instant = await t.call("rewards.save", { reward: hydrate });
-    const first = t.fake.redeem(chicken.id, viewer, "Clucky");
-    const second = t.fake.redeem(chicken.id, streamer, "Nugget");
-    t.fake.redeem(instant.id, viewer);
-    const waiting = await t.call("rewards.requests", {});
-    expect(waiting.unavailable).toBeNull();
-    expect(waiting.requests.map((r) => [r.rewardTitle, r.user.name, r.input])).toEqual([
-      ["Name a chicken", "Rookwood", "Clucky"],
-      ["Name a chicken", "comedymonkey", "Nugget"],
-    ]);
-    expect(await t.call("rewards.resolve", { rewardId: chicken.id, ids: [first.id], status: "fulfilled" })).toEqual({ done: 1 });
-    expect(await t.call("rewards.resolve", { rewardId: chicken.id, ids: [second.id], status: "canceled" })).toEqual({ done: 1 });
-    expect([first.status, second.status]).toEqual(["FULFILLED", "CANCELED"]);
-    // Already finished: nothing changes, and it is not an error.
-    expect(await t.call("rewards.resolve", { rewardId: chicken.id, ids: [first.id], status: "canceled" })).toEqual({ done: 0 });
-    expect((await t.call("rewards.requests", {})).requests).toEqual([]);
-  });
-
   it("follows each redemption from its own event without asking Twitch, reads again after a missed one, and shows nothing of another channel", async () => {
     const t = await setup();
     const rewards = [];
@@ -288,5 +103,44 @@ describe("channel point rewards", () => {
     t.fake.rewards.clear(); // the other channel has none
     await t.h.signIn({ id: "3003", login: "other", displayName: "Other" }, [], undefined, true);
     expect(await ids()).toEqual([]);
+  });
+
+  it("reads a reward's limits as Twitch has them, turns them off again, and won't change one made elsewhere", async () => {
+    const t = await setup();
+    const { id } = await t.call("rewards.save", { reward: hydrate });
+    expect((await t.call("rewards.list", {})).rewards[0]).toMatchObject({ maxPerStream: null, maxPerUserPerStream: 2 });
+    const off = await t.call("rewards.save", { id, reward: { ...hydrate, cooldownSeconds: null, maxPerUserPerStream: null } });
+    expect(off).toMatchObject({ cooldownSeconds: null, maxPerUserPerStream: null });
+    const other = t.fake.addOther({ title: "Posture check", cost: 200 });
+    await expect(t.call("rewards.setEnabled", { id: other.id, enabled: false })).rejects.toThrow("only the rewards it made");
+  });
+
+  it("recreates a reward with its cooldown and what it played, and takes only the new one out of that rule when it goes", async () => {
+    const t = await setup();
+    const old = t.fake.addOther({ title: "Posture check", cost: 200, global_cooldown_setting: { is_enabled: true, global_cooldown_seconds: 30 } });
+    await t.rules.add({
+      name: "Posture check",
+      kind: "reward",
+      triggers: [{ event: "twitch.reward.redeemed", reward: { id: old.id } }],
+      actions: { type: "sequence", steps: [{ type: "wait", ms: 1_000 }], stopOnError: false },
+    });
+    const playsFor = () => t.rules.list().flatMap((r) => r.triggers.map((x) => x.reward?.id));
+    const copy = await t.call("rewards.recreate", { id: old.id, title: "Posture check (new)" });
+    expect(copy).toMatchObject({ cooldownSeconds: 30 });
+    expect(playsFor()).toEqual([old.id, copy.id]);
+    await t.call("rewards.remove", { id: copy.id });
+    expect(playsFor()).toEqual([old.id]);
+  });
+
+  it("shows what a viewer typed, and plays at once again when a reward no longer waits for approval", async () => {
+    const t = await setup();
+    const waits = { ...hydrate, userInput: true, skipQueue: false };
+    const { id } = await t.call("rewards.save", { reward: waits, happens: { animation: "confetti-burst", chat: null } });
+    t.fake.redeem(id, viewer, "Clucky");
+    expect((await t.call("rewards.requests", {})).requests.map((r) => r.input)).toEqual(["Clucky"]);
+    const runsOn = () => t.rules.list().flatMap((r) => r.triggers.map((x) => x.event));
+    expect(runsOn()).toEqual(["twitch.reward.redeemed", "twitch.reward.updated"]);
+    await t.call("rewards.save", { id, reward: { ...waits, skipQueue: true } });
+    expect(runsOn()).toEqual(["twitch.reward.redeemed"]);
   });
 });

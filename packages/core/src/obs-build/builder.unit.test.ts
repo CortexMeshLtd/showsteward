@@ -1,7 +1,6 @@
 /**
- * Building in OBS (decision record 20) against the in-memory fake OBS: only official obs-websocket 5.x
- * requests, kinds as OBS names them, a webcam chosen only when it is known which, the streamer's own
- * scenes changed only when allowed, and what was made removed, or asked about when it has changed since.
+ * Building in OBS (decision record 20) against the in-memory fake OBS: only official obs-websocket 5.x requests, kinds as
+ * OBS names them, groups, and the streamer's own scenes changed only when allowed. Removing is in the scenarios.
  */
 import { describe, expect, it } from "vitest";
 import { createObs, obsArea } from "../obs/index.js";
@@ -212,61 +211,32 @@ describe("building in OBS", () => {
     expect(fake.inputs.some((i) => i.name === '"Hi" text')).toBe(false);
   });
 
-  it("removes what it made in one step, asks first when it has changed since, and never deletes a source of the streamer's", async () => {
-    const { time, fake, builder, scene } = await setup();
-    const made = await builder.build({
-      by: "Claude Desktop",
-      scenes: [
-        {
-          name: "Ending",
-          sources: [
-            { kind: "colour", colour: "#000000" },
-            { kind: "existing", source: "Desktop Audio" },
-          ],
-        },
-      ],
-      transition: { name: "Cut" },
-    });
-    // The streamer adds a source of their own to the scene, and renames ShowSteward's.
-    fake.addScene("Notes");
-    const ending = scene("Ending")!;
-    ending.items.push({ sceneItemId: 99, sourceName: "Notes", sourceUuid: scene("Notes")!.uuid, enabled: true });
-    fake.renameInput("Background colour", "Black");
-    // Desktop Audio is only in ShowSteward's scene now.
-    const undone = await builder.undoBuild(made.build!, false);
-    expect(undone).toEqual({
-      ok: false,
-      message: "It has changed in OBS since ShowSteward made it, so nothing was removed yet.",
-      changed: [
-        '"Notes" was added to "Ending".',
-        '"Background colour" was renamed "Black".',
-        '"Desktop Audio" is in no other scene now, so the scene is kept with it in; the rest of what ShowSteward made goes.',
-      ],
-    });
-    expect(scene("Ending")).toBeDefined();
+  it("arranges in its own scenes, in the streamer's only when allowed, and puts things back only while they are as it left them", async () => {
+    const { builder, scene } = await setup();
+    await builder.build({ by: "Claude Desktop", scenes: [{ name: "Chatting", sources: [{ kind: "text", text: "Hello" }, { kind: "colour" }] }] });
+    const text = { scene: "Chatting", source: '"Hello" text' };
+    const moved = await builder.arrange({ ...text, place: { x: 100, y: 50, width: 600, height: 100 }, order: "top", visible: false });
+    expect(moved.before).toMatchObject({ index: 0, visible: true });
+    expect(moved.after).toMatchObject({ index: 1, visible: false, transform: { positionX: 100, positionY: 50, boundsWidth: 600, boundsHeight: 100 } });
+    const restore = { to: moved.before, expect: moved.after };
+    expect((await builder.arrange({ ...text, restore })).after).toMatchObject(moved.before);
 
-    // On air: refused, whatever the answer.
-    fake.switchScene("Ending");
-    await time.settle();
-    expect(await builder.undoBuild(made.build!, true)).toMatchObject({
-      ok: false,
-      message: '"Ending" is on air in OBS. Switch OBS to another scene first, then try again.',
-    });
-    fake.switchScene("Live Scene");
-    await time.settle();
+    await expect(builder.arrange({ scene: "Live Scene", source: "Webcam", visible: false })).rejects.toThrow("one of the streamer's own scenes");
+    expect(scene("Live Scene")!.items[0]!.enabled).toBe(true);
+    await builder.arrange({ scene: "Live Scene", source: "Webcam", visible: false, ownScenes: true });
+    expect(scene("Live Scene")!.items[0]!.enabled).toBe(false);
 
-    expect(await builder.undoBuild(made.build!, true)).toMatchObject({ ok: true });
-    expect(fake.inputs.some((i) => i.name === "Black")).toBe(false);
-    expect(fake.inputs.some((i) => i.name === "Desktop Audio")).toBe(true);
-    expect(scene("Ending")!.items.map((i) => i.sourceName)).toEqual(["Desktop Audio", "Notes"]);
-    expect(fake.transition.name).toBe("Fade");
-    expect((await builder.built()).rows).toEqual([]);
+    // The webcam has no box round it, as OBS puts a source in: moved by an assistant and put back, it is where it was.
+    const webcam = { scene: "Live Scene", source: "Webcam", ownScenes: true };
+    const mine = await builder.arrange({ ...webcam, place: { x: 10, y: 20 } });
+    expect(mine.before.transform).toMatchObject({ boundsType: "OBS_BOUNDS_NONE" });
+    await builder.arrange({ ...webcam, restore: { to: mine.before, expect: mine.after } });
+    expect(scene("Live Scene")!.items[0]!.transform).toMatchObject({ positionX: 0, positionY: 0, boundsType: "OBS_BOUNDS_NONE" });
 
-    // A scene made and left alone goes in one step, with what it made.
-    const second = await builder.build({ by: "Claude Desktop", scenes: [{ name: "BRB 2", sources: [{ kind: "text", text: "Back soon" }] }] });
-    expect(await builder.undoBuild(second.build!, false)).toMatchObject({ ok: true, message: 'Removed "BRB 2" from OBS.' });
-    expect(scene("BRB 2")).toBeUndefined();
-    expect(fake.inputs.some((i) => i.name === '"Back soon" text')).toBe(false);
+    await builder.arrange({ ...text, place: { x: 400, y: 50 }, order: "top" });
+    const left = structuredClone(scene("Chatting")!.items);
+    await expect(builder.arrange({ ...text, restore })).rejects.toThrow("has been moved since");
+    expect(scene("Chatting")!.items).toEqual(left);
   });
 
   it("looks inside groups: a source of the streamer's in one is never deleted with the scene, nor ShowSteward's in use in one", async () => {
@@ -296,26 +266,5 @@ describe("building in OBS", () => {
     expect([input("Desktop Audio"), input("Background colour")].every(Boolean)).toBe(true);
     expect(scene("Ending")).toBe(ending);
     expect(ending.items.map((i) => i.sourceName)).toEqual(["Sound"]);
-  });
-
-  it("arranges in its own scenes, in the streamer's only when allowed, and puts things back only while they are as it left them", async () => {
-    const { builder, scene } = await setup();
-    await builder.build({ by: "Claude Desktop", scenes: [{ name: "Chatting", sources: [{ kind: "text", text: "Hello" }, { kind: "colour" }] }] });
-    const text = { scene: "Chatting", source: '"Hello" text' };
-    const moved = await builder.arrange({ ...text, place: { x: 100, y: 50, width: 600, height: 100 }, order: "top", visible: false });
-    expect(moved.before).toMatchObject({ index: 0, visible: true });
-    expect(moved.after).toMatchObject({ index: 1, visible: false, transform: { positionX: 100, positionY: 50, boundsWidth: 600, boundsHeight: 100 } });
-    const restore = { to: moved.before, expect: moved.after };
-    expect((await builder.arrange({ ...text, restore })).after).toMatchObject(moved.before);
-
-    await expect(builder.arrange({ scene: "Live Scene", source: "Webcam", visible: false })).rejects.toThrow("one of the streamer's own scenes");
-    expect(scene("Live Scene")!.items[0]!.enabled).toBe(true);
-    await builder.arrange({ scene: "Live Scene", source: "Webcam", visible: false, ownScenes: true });
-    expect(scene("Live Scene")!.items[0]!.enabled).toBe(false);
-
-    await builder.arrange({ ...text, place: { x: 400, y: 50 }, order: "top" });
-    const left = structuredClone(scene("Chatting")!.items);
-    await expect(builder.arrange({ ...text, restore })).rejects.toThrow("has been moved since");
-    expect(scene("Chatting")!.items).toEqual(left);
   });
 });

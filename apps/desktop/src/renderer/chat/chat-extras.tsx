@@ -21,6 +21,7 @@ import type { LayoutsData } from "../overlays/overlay-frame.js";
 import { GiveLayoutMenu } from "../states/layout-overlay.js";
 import { displayName, hidesIn, lineBadges, nameColour, notOnStream, onStreamWords, pinnedLine } from "./chat-format.js";
 import { useAllowOnTwitch } from "./chat-tools.js";
+import { whyNot } from "../shell/why-not.js";
 
 const NO_ANSWER = "ShowSteward's background service did not answer. Try again.";
 
@@ -74,8 +75,8 @@ export function useChatExtras(layouts: OverlayLayoutsState | null = null): ChatE
             ...(feature ? { action: { label: "Allow on Twitch", run: () => void allow(feature) } } : {}),
           });
         }
-      } catch {
-        toaster.show({ kind: "problem", title: "Couldn't pin it", text: NO_ANSWER });
+      } catch (err) {
+        toaster.show({ kind: "problem", title: "Couldn't pin it", text: whyNot(err, NO_ANSWER) });
       }
     },
     async unpin() {
@@ -83,8 +84,8 @@ export function useChatExtras(layouts: OverlayLayoutsState | null = null): ChatE
         const result = await bridge.request("chat.unpin", {});
         if (result.ok) toaster.show({ kind: "done", title: result.done });
         else toaster.show({ kind: "problem", title: "Couldn't unpin it", text: result.reason });
-      } catch {
-        toaster.show({ kind: "problem", title: "Couldn't unpin it", text: NO_ANSWER });
+      } catch (err) {
+        toaster.show({ kind: "problem", title: "Couldn't unpin it", text: whyNot(err, NO_ANSWER) });
       }
     },
     async show(entry) {
@@ -105,16 +106,16 @@ export function useChatExtras(layouts: OverlayLayoutsState | null = null): ChatE
         }
         if (result.placed) setPlaced(result.where ?? "bottom left");
         else toaster.show({ kind: "done", title: result.done });
-      } catch {
-        toaster.show({ kind: "problem", title: "Couldn't show it", text: NO_ANSWER });
+      } catch (err) {
+        toaster.show({ kind: "problem", title: "Couldn't show it", text: whyNot(err, NO_ANSWER) });
       }
     },
     async hide() {
       try {
         await bridge.request("chatHighlight.hide", {});
         toaster.show({ kind: "done", title: "Hidden from stream" });
-      } catch {
-        toaster.show({ kind: "problem", title: "Couldn't hide it", text: NO_ANSWER });
+      } catch (err) {
+        toaster.show({ kind: "problem", title: "Couldn't hide it", text: whyNot(err, NO_ANSWER) });
       }
     },
   };
@@ -200,8 +201,8 @@ export function HighlightBar({
     try {
       const words = ensureWords(await bridge.request("obs.ensureSources", { scenes: [{ sceneUuid: scene.uuid }] }), "Back in place");
       toaster.show(words.ok ? { kind: "done", title: words.title } : { kind: "problem", title: "Not put back", text: words.problem });
-    } catch {
-      toaster.show({ kind: "problem", title: "Not put back", text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: "Not put back", text: whyNot(err, NO_ANSWER) });
     }
   };
   return (
@@ -214,7 +215,7 @@ export function HighlightBar({
             <div className="small muted">
               That's where chat highlights go until you move them.{" "}
               <button type="button" className="chat-link" onClick={onMove}>
-                Move it in the overlay editor
+                Move it in Overlay layouts
               </button>
             </div>
           </div>

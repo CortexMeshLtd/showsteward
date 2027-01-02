@@ -19,10 +19,14 @@
     "test": "vitest run",
     "test:int": "vitest run --mode int",
     "test:e2e": "vitest run --mode e2e",
+    "test:journeys": "vitest run --mode journeys",
     "package": "node apps/desktop/scripts/package.mjs",
     "format": "node tools/check/format.mjs"
   },
   "devDependencies": {
+    "@cucumber/cucumber-expressions": "20.2.0",
+    "@cucumber/gherkin": "43.1.2",
+    "@cucumber/messages": "35.0.0",
     "@eslint/js": "10.0.1",
     "@playwright/test": "^1.66.1",
     "@types/node": "24.19.5",

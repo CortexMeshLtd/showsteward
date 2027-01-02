@@ -1,9 +1,9 @@
 /** Stand-ins and measures for tests, other modules' too. Never in the shipped app (packaging stops on one). */
-import { subscribe } from "node:diagnostics_channel";
 import { once } from "node:events";
-import { createServer, type Server, type Socket } from "node:net";
+import { createServer, type Server } from "node:net";
 import { expect, TestRunner, vi, type RunnerTestCase } from "vitest";
 import type { Clock, Schedule } from "./index.js";
+import { beside, finishedEver, forgetsPipes, notSentYet, onItsWay, working } from "./testing/network.js";
 
 /** What the processor has spent on this thread since, in ms: nothing another program does, and no wait, is in it. */
 function spentSince(from: NodeJS.CpuUsage): number {
@@ -57,108 +57,34 @@ export async function turnsOf(run: () => Promise<unknown>): Promise<{ all: numbe
   return { all: plainJobs(all), most: plainJobs(most) };
 }
 
-// ------------------------------------------------------------ the network between a test's own servers and what it tests
-
-/** One end of a connection in this process. */
-interface End {
-  socket: Socket;
-  /** "from>to", by port, once it is connected; a named pipe has none. */
-  name: string | null;
-  peer: string | null;
-}
-const ends = new Set<End>();
-/** Named pipes have no port to know the other end by: each one taken is the longest waiting of those asked for. */
-let pipes = 0;
-const pipesAsked: End[] = [];
-const isPipe = (socket: Socket): boolean => (socket as unknown as { _handle?: object | null })._handle?.constructor.name === "Pipe";
-function follow(socket: Socket, asked: boolean): void {
-  const end: End = { socket, name: null, peer: null };
-  const named = (): void => {
-    if (socket.remotePort !== undefined) {
-      end.name = `${socket.localPort}>${socket.remotePort}`;
-      end.peer = `${socket.remotePort}>${socket.localPort}`;
-      return;
-    }
-    if (asked) {
-      if (end.name === null) pipesAsked.push(end);
-      return;
-    }
-    // On a Mac the one taken can be told of before the one that asked hears that it is connected.
-    const other = pipesAsked.shift() ?? [...ends].find((one) => one.name === null && one.socket.connecting && isPipe(one.socket));
-    if (!other) return;
-    end.name = other.peer = `pipe ${++pipes} taken`;
-    end.peer = other.name = `pipe ${pipes} asked`;
-  };
-  if (asked) socket.once("connect", named);
-  else named();
-  ends.add(end);
-}
-// Node tells of every socket it makes, whoever asked for it (fetch, ws, http, https).
-subscribe("net.client.socket", (message) => follow((message as { socket: Socket }).socket, true));
-subscribe("net.server.socket", (message) => follow((message as { socket: Socket }).socket, false));
-
-// A fetch asked for and not yet sent: on a connection kept from the last one, that takes a moment in which nothing else goes on.
-const unsent = new Set<unknown>();
-const ofRequest = (message: unknown): unknown => (message as { request: unknown }).request;
-subscribe("undici:request:create", (message) => unsent.add(ofRequest(message)));
-subscribe("undici:client:sendHeaders", (message) => unsent.delete(ofRequest(message)));
-subscribe("undici:request:error", (message) => unsent.delete(ofRequest(message)));
-
-/** Bytes as they are on the wire: a TLS client counts them before they are encrypted, and the connection under it after. */
-function onTheWire(socket: Socket): { sent: number; got: number } {
-  const under = (socket as unknown as { _handle?: { _parent?: { bytesRead: number; bytesWritten: number } } })._handle?._parent;
-  return { sent: under?.bytesWritten ?? socket.bytesWritten, got: under?.bytesRead ?? socket.bytesRead };
-}
-
-/** Nobody is reading what comes in at this end: never begun, or paused, or what it has read already is still there (`fetch` always reads by asking). */
-const unwanted = (socket: Socket): boolean => socket.readableFlowing !== true && (socket.listenerCount("readable") === 0 || socket.readableLength > 0);
-
-/** What is on its way now: a request about to be sent, a connection being made or ending, or bytes one end has sent and the other hasn't read. Null: nothing. */
-function onItsWay(): string | null {
-  if (unsent.size > 0) return "a request not sent yet";
-  const byName = new Map([...ends].flatMap((end) => (end.name === null ? [] : [[end.name, end] as const])));
-  for (const end of ends) {
-    const { socket, name, peer } = end;
-    if (name === null) {
-      // One to another program is nothing to wait for here.
-      if (socket.destroyed) ends.delete(end);
-      else if (socket.connecting) return "a connection being made";
-      continue;
-    }
-    const other = byName.get(peer ?? "");
-    if (!other) {
-      if (!socket.destroyed) return `a connection ${name} the other end hasn't taken`;
-      ends.delete(end);
-    } else if (socket.destroyed && other.socket.destroyed) {
-      ends.delete(end);
-      ends.delete(other);
-    } else if (unwanted(other.socket)) {
-      continue; // Like an answer not given yet.
-    } else if (socket.destroyed) return `the end of ${name}`;
-    else if (onTheWire(socket).sent !== onTheWire(other.socket).got) return `bytes sent by ${name}`;
-  }
-  return null;
-}
-
-/** The disk, or a computer's address: asked for, and not back yet. */
-const beside = (): string | null => process.getActiveResourcesInfo().find((r) => /^(FSReq|GetAddrInfo)/.test(r)) ?? null;
-
 /** Kept from before a test puts its own time in its place. */
 const realLimit = AbortSignal.timeout.bind(AbortSignal);
+const realNow = performance.now.bind(performance);
+/** So long without a step on, in real time, and nothing more will come. */
+const STUCK_MS = 20_000;
 
 /**
  * Waits until nothing is on its way between this test's own servers and the code it tests, over HTTP, HTTPS, a WebSocket or a
  * named pipe, nor to or from the disk, and what came has been acted on: with a pretend clock, so that no answer is overtaken by
  * time however slow the computer is. What a server hasn't answered yet, on purpose, isn't waited for. Both ends have to be in
- * this process.
+ * this process. `threads`: our own threads and programs have to be done as well (at-work.ts). It gives up when nothing has moved
+ * for a while, however long the whole of it takes: a thousand songs are read one after another, on a computer that is busy.
+ * `apart`: what this process is connected to is another program now, and whoever moves its time sees to what is between the two.
+ * `now`: for its own test.
  */
-export async function networkAtRest(): Promise<void> {
-  const tooLong = realLimit(20_000);
+export async function networkAtRest({ threads = false, now = realNow, apart = (): boolean => false } = {}): Promise<void> {
+  let last = "";
+  let since = now();
   for (let turns = 0; turns < 20; turns++) {
     await new Promise<void>((resolve) => setImmediate(resolve));
-    const what = onItsWay() ?? beside();
-    if (what === null) continue;
-    if (tooLong.aborted) throw new Error(`The network never came to rest: ${what}`);
+    const what = (apart() ? notSentYet() : onItsWay()) ?? beside() ?? (threads ? working() : null);
+    if (what === null) {
+      last = "";
+      continue;
+    }
+    const at = `${finishedEver()} ${what}`;
+    if (at !== last) [last, since] = [at, now()];
+    else if (now() - since > STUCK_MS) throw new Error(`Nothing came to rest: ${what}`);
     turns = -1;
   }
 }
@@ -228,6 +154,14 @@ export interface PretendTime {
   now(): number;
   /** Moves time forward, running each timer due at its time, with everything it set going at rest before the next. */
   advance(ms: number): Promise<void>;
+  /**
+   * The same for days, and only for them: walked through, a day is every second's timers 86,400 times. As with a laptop's lid shut
+   * and opened again: the clock goes on to the next of the long waits, and whatever was due by then goes off once, late. The last
+   * minute is walked through, so that what is due there comes at its time.
+   */
+  leap(ms: number): Promise<void>;
+  /** The PC sleeps for so long: nothing runs, and whatever came due meanwhile goes off once, late, in the order it was due. */
+  sleeps(ms: number): Promise<void>;
   /** Everything at rest, without moving time. */
   settle(): Promise<void>;
   /** Moves time by a step for as long as it isn't so: at once when it is, and an error after `most`. Without a step nothing is waited for but rest. */
@@ -246,6 +180,18 @@ export interface PretendTime {
   restore(): void;
 }
 
+/** What has a clock of its own and moves with the pretend one: the pages a scenario has open in a browser (tests/features). */
+export interface Alongside {
+  /** Whether anything went on in it since the last look: true when it was at rest all the while. `still`: it was, and has been neither moved nor touched by the test since. */
+  rest(still: boolean): Promise<boolean>;
+  /** `leap`: whatever is due by then goes off once, at the end of it. */
+  move(ms: number, leap?: boolean): Promise<void>;
+  /** The most it may be moved at once, so that what its timers ask for is answered in time. Infinity while there is nothing. */
+  step(): number;
+  /** How long until the next of its own timers goes off, of waits at least `longer` ms long: it is never moved past one, but where it leaps. */
+  due?(longer?: number): number;
+}
+
 /** Real time again, if a test put a pretend one in its place: first thing in the `afterEach` that closes what it started. */
 export const realTime = (): void => current?.restore();
 
@@ -253,9 +199,23 @@ export const realTime = (): void => current?.restore();
  * Puts a clock that only the test moves in place of this process's own, for code that asks for the time and sets timers itself (a
  * whole Core): `Date`, `performance`, `setTimeout`, `setInterval` and `AbortSignal.timeout`. Node's own insides keep the real
  * one. Don't use `vi.waitFor` or `expect.poll` beside it: they would move it.
+ *
+ * `threads`: no time passes while a thread or program of ours is at work either (at-work.ts), so none is given up on because the
+ * computer is slow. Not for a test that holds one back on purpose, to see it given up on. `alongside`: moved and waited for too.
  */
-export function pretendTime(start = Date.UTC(2026, 11, 17, 19)): PretendTime {
+export function pretendTime(
+  start = Date.UTC(2026, 11, 17, 19),
+  options: { threads?: boolean; alongside?: Alongside; apart?: () => boolean } = {},
+): PretendTime {
+  const { alongside } = options;
+  /** `still`: it was at rest, and neither moved nor touched since. */
+  const atRest = async (still = false): Promise<void> => {
+    do await networkAtRest(options);
+    while (alongside && !(await alongside.rest(still)));
+  };
   interface Timer {
+    /** How long a wait it is. */
+    ms: number;
     at: number;
     order: number;
     run: () => void;
@@ -263,7 +223,7 @@ export function pretendTime(start = Date.UTC(2026, 11, 17, 19)): PretendTime {
   const waiting = new Set<Timer>();
   let order = 0;
   // One asked for before this may have been taken by another program, and is no other end of what is taken here.
-  pipesAsked.length = 0;
+  forgetsPipes();
   vi.useFakeTimers({ now: start, toFake: ["Date", "performance"] });
   let now = start;
   const move = (to: number): void => {
@@ -271,7 +231,8 @@ export function pretendTime(start = Date.UTC(2026, 11, 17, 19)): PretendTime {
     now = Math.max(now, to);
   };
   const schedule: Schedule = (run, ms) => {
-    const timer: Timer = { at: now + Math.max(0, Number(ms) || 0), order: order++, run };
+    const wait = Math.max(0, Number(ms) || 0);
+    const timer: Timer = { ms: wait, at: now + wait, order: order++, run };
     waiting.add(timer);
     return () => void waiting.delete(timer);
   };
@@ -307,8 +268,9 @@ export function pretendTime(start = Date.UTC(2026, 11, 17, 19)): PretendTime {
     if (own) own();
     else if (timer !== undefined && timer !== null) stopReal(timer as never);
   };
-  /** Node's own `fetch` sets its timers by the same names: those stay real, or nothing would be sent. */
-  const byNode = (): boolean => /^\s*at .*node:internal/.test(new Error().stack?.split("\n")[3] ?? "");
+  /** Node's own `fetch` sets its timers by the same names, and so does what drives a browser or the whole app: those stay real, or nothing would be sent. */
+  const byNode = (): boolean =>
+    /^\s*at .*(node:internal|[\\/]playwright-core[\\/]|[\\/]tests[\\/]plan[\\/]support[\\/])/.test(new Error().stack?.split("\n")[3] ?? "");
   const made =
     (again: boolean, realOne: (run: () => void, ms: number) => NodeJS.Timeout) =>
     (run: (...args: unknown[]) => void, ms = 0, ...args: unknown[]): NodeJS.Timeout =>
@@ -339,25 +301,67 @@ export function pretendTime(start = Date.UTC(2026, 11, 17, 19)): PretendTime {
   };
   TestRunner.getCurrentTest<RunnerTestCase | undefined>()?.context.onTestFinished(restore);
 
+  /** On to then in one go: whatever was due by then goes off once, late. */
+  const late = async (to: number): Promise<void> => {
+    const passed = to - now;
+    move(to);
+    await alongside?.move(passed, true);
+    const missed = [...waiting].filter(({ at }) => at <= now).sort((a, b) => a.at - b.at || a.order - b.order);
+    for (const timer of missed) {
+      // One before it may have stopped it.
+      if (!waiting.delete(timer)) continue;
+      timer.run();
+      await atRest();
+    }
+    await atRest();
+  };
   const time: PretendTime = {
     clock: { now: () => new Date(now), steady: () => now },
     schedule,
     now: () => now,
     async advance(ms) {
-      const end = now + ms;
-      await networkAtRest();
+      const [begun, end] = [now, now + ms];
+      await atRest();
       for (;;) {
         let due: Timer | null = null;
         for (const timer of waiting) if (timer.at <= end && (!due || timer.at < due.at || (timer.at === due.at && timer.order < due.order))) due = timer;
-        if (!due) break;
-        waiting.delete(due);
-        move(due.at);
-        due.run();
-        await networkAtRest();
+        // In the middle of a long while nobody looks: bigger steps do.
+        const middle = now - begun >= 5_000 && end - now >= 5_000;
+        const to = Math.min(due?.at ?? end, now + Math.min((alongside?.step() ?? Infinity) * (middle ? 4 : 1), alongside?.due?.() ?? Infinity));
+        const passed = to - now;
+        move(to);
+        if (passed > 0) await alongside?.move(passed);
+        if (due?.at === to) {
+          // What came in while a page was moved may have called it off.
+          if (waiting.delete(due)) due.run();
+        } else if (to === end && !alongside) break;
+        await atRest(passed === 0);
+        if (due?.at !== to && to === end) break;
       }
-      move(end);
     },
-    settle: networkAtRest,
+    async leap(ms) {
+      const walked = Math.min(ms, 60_000);
+      const end = now + ms - walked;
+      // Those worth a stop: a longer while has fewer, and takes no longer.
+      const long = Math.max(10 * 60_000, ms / 50);
+      await atRest();
+      while (now < end)
+        await late(
+          Math.min(
+            end,
+            now + Math.max(1, alongside?.due?.(long) ?? Infinity),
+            ...[...waiting].filter((timer) => timer.ms >= long).map(({ at }) => Math.max(at, now + 1)),
+          ),
+        );
+      await time.advance(walked);
+    },
+    async sleeps(ms) {
+      await atRest();
+      await late(now + ms);
+      // What was put off until just now by what went off: a timer takes a millisecond at least.
+      await time.advance(1);
+    },
+    settle: () => atRest(),
     async until(what, met, stepMs = 0, most = stepMs * 2_000) {
       const end = now + most;
       await time.advance(0);

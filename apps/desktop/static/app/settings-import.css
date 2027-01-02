@@ -196,6 +196,8 @@
 }
 .si-drop .grow > * {
   display: block;
+}
+.si-drop .grow > b {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

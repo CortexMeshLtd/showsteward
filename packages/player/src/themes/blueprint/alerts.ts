@@ -1,5 +1,6 @@
 /** Blueprint's alert: a drawing that is made while the name is written beside it. And the small block for a sound somebody played. */
 import { css, html, type ThemeHtml } from "../theme-html.js";
+import { WISH, wish } from "../wish.js";
 import { BASE, icon } from "./parts.js";
 
 /** What is drawn, in the left part of the sheet (y 60 to 300), and the alerts it is for. The house is for all the others. */
@@ -17,7 +18,7 @@ const DRAWINGS: Readonly<Record<string, { readonly for: string; readonly lines: 
     fine: ["M64 296q4-20 14-2M322 296q10-26 18 0M336 296q8-16 14 0"],
   },
   present: {
-    for: ".gift, .forward, .chat-gift, .order",
+    for: ".gift, .forward, .chat-gift, .wishlist-gift, .order",
     lines: [
       "M70 296H330M104 296V182H296V296",
       "M92 146H308V182H92z",
@@ -96,6 +97,7 @@ ${Object.entries(DRAWINGS)
       ${line("M366 16V344M366 88H944", 'class="fine"')}${line("M366 262H944", 'class="fine floor"')}
     </g>
   </svg>
+  ${wish("")}
   <div class="cell first"><div class="main" data-fit dir="auto">{main}</div></div>
   <div class="cell middle">
     <div class="missed"><div class="column" each="missed"><b class="amount" data-fit>{amount}</b><span class="what" data-fit>{what}</span></div></div>
@@ -103,7 +105,7 @@ ${Object.entries(DRAWINGS)
   </div>
   <div class="cell last"><div class="second" dir="auto">{second}</div></div>
 </div>`,
-  css: css`${BASE}
+  css: css`${BASE}${WISH}
 html,
 body {
   overflow: visible;
@@ -242,6 +244,21 @@ ${Object.entries(DRAWINGS)
   text-overflow: ellipsis;
 }
 
+/* A Wishlist gift: its picture is pinned where the present is drawn, as wide and high as the sizes beside it say. */
+.wishlist-gift .wish:has(img) {
+  position: absolute;
+  top: 84px;
+  left: 92px;
+  width: 216px;
+  height: 212px;
+  border: var(--rule);
+  border-radius: 10px;
+}
+
+.wishlist-gift .card:has(.wish img) .present {
+  display: none;
+}
+
 /* The Catch-up: a cell for each number. */
 .missed {
   display: flex;
@@ -290,7 +307,7 @@ ${Object.entries(DRAWINGS)
   animation: pen calc(var(--alert-in) * 0.7) ease-in-out calc(var(--alert-in) * 0.3) both;
 }
 
-.coming-in .cell > * {
+.coming-in :is(.cell > *, .wish) {
   animation: write calc(var(--alert-in) * 0.7) ease-out calc(var(--alert-in) * 0.3) both;
 }
 

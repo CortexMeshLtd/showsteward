@@ -10,7 +10,7 @@
  */
 import { MUSIC_LIMITS, musicTrackKeySchema, type MusicTrackKey } from "@showsteward/protocol";
 import { personOf, type ActionDefinition } from "../engine/index.js";
-import type { Music, TrackRef } from "../music/index.js";
+import { NOTHING_PLAYED, playsNow, type Music, type TrackRef } from "../music/index.js";
 import type { LibraryStore } from "../music-library/index.js";
 import type { MusicPlayback } from "./playback.js";
 
@@ -73,7 +73,11 @@ function parsePlay(p: Record<string, unknown>): MusicPlayStep {
 
 export function createMusicActions(deps: MusicActionDeps): { control: ActionDefinition<MusicControlStep>; play: ActionDefinition<MusicPlayStep> } {
   const { music, playback, library } = deps;
-  const playing = (): boolean => music.state().nowPlaying.status === "playing";
+  /** `done`, when that is so. */
+  const played = (done: string): string => {
+    const { nowPlaying, playingFrom } = music.state();
+    return playsNow(nowPlaying.status, playingFrom) ? done : NOTHING_PLAYED;
+  };
   const percent = (): number => Math.round(music.state().settings.streamVolume * 100);
 
   const control: ActionDefinition<MusicControlStep> = {
@@ -101,23 +105,23 @@ export function createMusicActions(deps: MusicActionDeps): { control: ActionDefi
           return ctx.note(`Music volume on stream set to ${step.percent}%`);
         case "play":
           if (ctx.test) return would("play the music");
-          if (!playing()) await music.play({ auto: true });
-          return ctx.note(playing() ? "Music playing" : "There was nothing to play");
+          if (!music.isPlaying()) await music.play({ auto: true });
+          return ctx.note(played("Music playing"));
         case "pause":
           if (ctx.test) return would("pause the music");
           music.pause();
           return ctx.note("Music paused");
         case "toggle": {
-          const on = playing();
+          const on = music.isPlaying();
           if (ctx.test) return would(on ? "pause the music" : "play the music");
           if (on) music.pause();
           else await music.play({ auto: true });
-          return ctx.note(on ? "Music paused" : "Music playing");
+          return ctx.note(on ? "Music paused" : played("Music playing"));
         }
         case "next":
           if (ctx.test) return would("skip to the next track");
           await music.next();
-          return ctx.note("Skipped to the next track");
+          return ctx.note(played("Skipped to the next track"));
         case "exclude": {
           if (ctx.test) return would("exclude the track playing and skip to the next");
           const done = playback.excludeCurrent();

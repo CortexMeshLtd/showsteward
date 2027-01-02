@@ -22,17 +22,6 @@ function setup() {
 }
 
 describe("Read aloud on the overlay (decision record 40)", () => {
-  it("plays the served reading once, on the first alerts stage only, at its volume, and ends when the file does", () => {
-    const { h, readings } = setup();
-    h.emit(READ_ALOUD_FEED_EVENTS.play, { id: "r1", asset, durationMs: 4000, volume: 0.6, test: false });
-    expect(readings()).toHaveLength(1);
-    const [one] = readings();
-    expect([one!.src, one!.volume, one!.paused]).toEqual([`/assets/${asset}`, 0.6, false]);
-    one!.dispatch("ended");
-    expect(one!.paused).toBe(true);
-    expect(h.timers.pending()).toBe(0);
-  });
-
   it("plays on the page's hidden sounds stage when the layout's stages play only animations, as a real layout's do", () => {
     const h = animationWidgetHarness([animationStage({ library: builtInLibrary, drawPage: fakePages().draw })]);
     const at = (layer: number, visible = true) => ({ x: 0, y: 0, width: visible ? 1920 : 1, height: visible ? 1080 : 1, layer, visible });
@@ -50,6 +39,8 @@ describe("Read aloud on the overlay (decision record 40)", () => {
   it("stops on Skip for its id, ends at its time if the file never does, and ignores what the Core never sends", () => {
     const { h, readings } = setup();
     h.emit(READ_ALOUD_FEED_EVENTS.play, { id: "r1", asset, durationMs: 4000, volume: 1, test: false });
+    // Heard once, though the layout has two places for alerts.
+    expect(readings().map(({ src }) => src)).toEqual([`/assets/${asset}`]);
     h.emit(READ_ALOUD_FEED_EVENTS.stop, { id: "someone-else" });
     expect(readings()[0]!.paused).toBe(false);
     h.emit(READ_ALOUD_FEED_EVENTS.stop, { id: "r1" });

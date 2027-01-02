@@ -5,7 +5,7 @@ import {
   donationParams,
   donationRecordSchema,
   donationsStateSchema,
-  kofiLinkSchema,
+  serviceLinkSchema,
   streamlabsSignInSchema,
   supportersResultSchema,
   tiltifySignInSchema,
@@ -44,9 +44,17 @@ export const donationsMethods = {
   /** Forgets the service and its keys. Alerts, rules and the last 30 days' list are kept. */
   "donations.disconnect": defineMethod({ params: donationParams.provider, result: donationOutcomeSchema }),
   /** S-08 step 1: makes the link the first time, then gives the same one. */
-  "donations.kofiLink": defineMethod({ params: noParams, result: kofiLinkSchema }),
+  "donations.kofiLink": defineMethod({ params: noParams, result: serviceLinkSchema }),
   /** S-08 "Make a new link": the old one stops at once. */
-  "donations.kofiNewLink": defineMethod({ params: noParams, result: kofiLinkSchema }),
+  "donations.kofiNewLink": defineMethod({ params: noParams, result: serviceLinkSchema }),
+  /** S-08-throne "Make my link": makes it the first time, then gives the same one. */
+  "donations.throneLink": defineMethod({ params: noParams, result: serviceLinkSchema }),
+  /** S-08-throne "Make a new link": the old one stops at once, and the new one belongs to the Throne account of its first gift. */
+  "donations.throneNewLink": defineMethod({ params: noParams, result: serviceLinkSchema }),
+  /** S-08-bmac "Make my link": makes it the first time, then gives the same one. */
+  "donations.bmacLink": defineMethod({ params: noParams, result: serviceLinkSchema }),
+  /** S-08-bmac "Make a new link": the old one stops at once, which is how somebody who has seen it is stopped (decision 111). */
+  "donations.bmacNewLink": defineMethod({ params: noParams, result: serviceLinkSchema }),
   /** Starts a sign-in to Tiltify: the window opens the answer's address in the streamer's browser, and the state says how it went. */
   "donations.tiltifySignIn": defineMethod({ params: noParams, result: tiltifySignInSchema }),
   "donations.tiltifyCancel": defineMethod({ params: noParams, result: z.null() }),

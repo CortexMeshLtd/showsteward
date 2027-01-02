@@ -38,7 +38,12 @@ const spins = cardMadeUp<MadeUpSpin>("made", {
   ),
   many: stopped(Array.from({ length: 24 }, (_, i) => `Choice ${i + 1}`)),
   long: stopped([NEVER, NEVER, ...CHOICES.slice(2)]),
-  away: goesAndComesBack(stopped(CHOICES)),
+  // It comes back as one comes on stream: in, round, and then it stands.
+  away: [
+    { live: ({ from }) => ({ spin: spin(from, CHOICES), stopped: true }), ms: 300 },
+    { live: () => null, ms: 1_600 },
+    ...always<MadeUpSpin>(({ from }) => ({ spin: spin(from, CHOICES), stopped: false })),
+  ],
 } satisfies LookStages<MadeUpSpin>);
 
 export const WHEEL_MADE_UP: LookMadeUp = {

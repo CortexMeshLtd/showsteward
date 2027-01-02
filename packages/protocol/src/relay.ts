@@ -56,6 +56,23 @@
  *   GET    /oauth/<patreon|fourthwall>/start    ?port=&state= → the service's own sign-in page
  *   GET    /oauth/<patreon|fourthwall>/return   → http://127.0.0.1:<port>/donations/<service>?code=&state=
  *   POST   /oauth/<patreon|fourthwall>/token    SignInTokenRequest → the service's own answer, unchanged
+ *
+ * Throne (decision 110). The streamer pastes the link into Throne, as into Ko-fi, and Throne signs every message with one
+ * key of its own, whose public half it publishes: there is no webhook key to give the relay.
+ *   POST   /k/<install>.<write key>/throne       → what Throne's webhook sends. X-Signature-Timestamp: Unix seconds.
+ *                                                X-Signature-Ed25519: hex, over "<timestamp>.<the body>".
+ * The signature says that Throne sent it, not for whom: anybody with a Throne account of their own can have real messages
+ * sent to a link they have seen. So `sender` is SHA-256("<install>.throne.<creator_id>"), which the relay learns itself from
+ * the first message it accepts, and forgets when the link is changed. One for another account is refused, counted and told
+ * ("turned-away"). One that isn't signed by Throne, or is more than RELAY_LIMITS.signedForMs old, is refused and not
+ * counted: it says nothing about the streamer's account.
+ *
+ * Buy Me a Coffee (decision 111). The streamer pastes the link into Buy Me a Coffee, as into Ko-fi. It could sign its messages,
+ * with a secret the streamer would have to paste here too: the owner decided not to ask for one, so nothing is checked but the link.
+ *   POST   /k/<install>.<write key>/bmac         → what Buy Me a Coffee's webhook sends.
+ * There is no token to tell senders apart by either: `sender` is the same for every message of an install, and a link somebody
+ * has seen is stopped by making a new one. Everything sent to the right link is answered 200, what ShowSteward has no use for too:
+ * Buy Me a Coffee tries again what isn't, and stops sending to a link that keeps saying no.
  */
 import { z } from "zod";
 
@@ -79,8 +96,16 @@ export const RELAY_ONLINE: Readonly<Record<"donations" | "soundsPage" | "modView
 /** What a use says while it is off. */
 export const RELAY_WAITING_WORDS = "Works once ShowSteward's relay is online.";
 
+/** While the relay can't be reached. Throne doesn't say that it sends a gift again, as Ko-fi does, so nobody is told that every one arrives. */
+export const THRONE_WHILE_RELAY_AWAY =
+  "Gifts the relay already has will arrive when it reconnects. One bought while the relay itself can't be reached may be lost: check Throne.";
+
+/** Buy Me a Coffee does send a payment again, but gives up in the end. */
+export const BMAC_WHILE_RELAY_AWAY =
+  "Payments the relay already has will arrive when it reconnects. While the relay itself can't be reached, Buy Me a Coffee tries a payment again for about two and a half hours. One it gave up on may be lost: check Buy Me a Coffee. After many failures in a row it switches the webhook off and emails you: switch it on again on the webhook's page there.";
+
 /** What an install collects for. Ko-fi's are the first kind, and are what an install is when it does not say. */
-export const RELAY_SERVICES = ["kofi", "patreon", "fourthwall"] as const;
+export const RELAY_SERVICES = ["kofi", "patreon", "fourthwall", "throne", "bmac"] as const;
 export type RelayService = (typeof RELAY_SERVICES)[number];
 export const relayServiceSchema = z.enum(RELAY_SERVICES);
 
@@ -92,6 +117,8 @@ export const RELAY_LIMITS = {
   /** Messages from at most this many different senders are held while the right one is not known. */
   heldSenders: 5,
   heldMs: 72 * 60 * 60 * 1000,
+  /** Throne's signature says when it was made: one further than this from the relay's clock, either way, is refused. */
+  signedForMs: 24 * 60 * 60 * 1000,
   /** Messages all the installs of one Twitch account store in one day (UTC), between them; the service that sends is asked to try again after that. */
   storedEachDay: 2000,
   /** Installs one Twitch account has for each service: a new one more, and the oldest is removed. */
@@ -106,8 +133,11 @@ export const RELAY_LIMITS = {
   pageKeyMs: 30 * 24 * 60 * 60 * 1000,
   /** Lists one channel's page takes in one day (UTC). */
   listsEachDay: 1000,
-  /** The app sends "ping" this often; the relay answers "pong" without waking up. */
-  pingMs: 60 * 1000,
+  /**
+   * The app sends "ping" this often; the relay answers "pong" without waking up. A line that has gone dead is said within a
+   * minute: this, 15 seconds without an answer, and a new try that is given 10 (core donations/relay-client.ts).
+   */
+  pingMs: 30 * 1000,
 } as const;
 
 const key = /^[A-Za-z0-9_-]{43}$/;
@@ -279,8 +309,105 @@ export const fourthwallMessageSchema = z.object({
 });
 export type FourthwallMessage = z.output<typeof fourthwallMessageSchema>;
 
-/** What the relay seals: Ko-fi's message as it always was, or a Patreon or Fourthwall one, which says which it is. */
-export type SealedMessage = KofiMessage | PatreonMessage | FourthwallMessage;
+/** What Throne sends: a gift bought, somebody chipping in for one, and one that viewers paid for together being fully paid for. */
+export const THRONE_TYPES = ["gift_purchased", "contribution_purchased", "gift_crowdfunded"] as const;
+
+/**
+ * The only parts of Throne's webhook the relay keeps and passes on (decision 110). A surprise stays one: its name, picture
+ * and price are dropped before it is stored, so not even the streamer's own PC has them. Whose wishlist it is goes into the
+ * sender's hash and no further. Throne sends no address and no email, and anything else that comes is dropped.
+ */
+export const throneMessageSchema = z.object({
+  service: z.literal("throne"),
+  /** `event_id`: the same one again is a repeat. */
+  id: z.string().min(1).max(200),
+  type: z.enum(THRONE_TYPES),
+  /** `gifter_username`: THRONE_HIDDEN when they hid it; null when there is none, as for a gift that is fully paid for. */
+  name: kept(400),
+  message: kept(8000),
+  surprise: z.boolean(),
+  /** null for a surprise. */
+  item: kept(400),
+  /** The address of the item's picture; null for a surprise, and when it isn't an https one. */
+  picture: kept(2000),
+  /** What was paid, in hundredths; null for a surprise, and for one that is fully paid for. */
+  cents,
+  currency: kept(8),
+});
+export type ThroneMessage = z.output<typeof throneMessageSchema>;
+/** How Throne names somebody who hid who they are. */
+export const THRONE_HIDDEN = "Anonymous";
+
+/** What somebody pays for on Buy Me a Coffee (coffees, things from the shop, a commission, the wishlist), and getting it back. */
+const BMAC_PAYMENT_TYPES = [
+  "donation.created",
+  "donation.refunded",
+  "extra_purchase.created",
+  "extra_purchase.refunded",
+  "commission_order.created",
+  "commission_order.refunded",
+  "wishlist_payment.created",
+  "wishlist_payment.refunded",
+] as const;
+/** Memberships, and monthly or yearly support, which has no level. An edited shop order and edited support are not taken: neither has anything to say. */
+const BMAC_MEMBER_TYPES = [
+  "membership.started",
+  "membership.updated",
+  "membership.paused",
+  "membership.cancelled",
+  "recurring_donation.started",
+  "recurring_donation.cancelled",
+] as const;
+/** What Buy Me a Coffee sends that the relay passes on (decision 111). */
+export const BMAC_TYPES = [...BMAC_PAYMENT_TYPES, ...BMAC_MEMBER_TYPES] as const;
+export type BmacType = (typeof BMAC_TYPES)[number];
+export const isBmacPayment = (type: string): boolean => (BMAC_PAYMENT_TYPES as readonly string[]).includes(type);
+
+/**
+ * The only parts of Buy Me a Coffee's webhook the relay keeps and passes on (decision 111), flattened. It always sends an email,
+ * and with some orders a postal address, answers to questions and files: all of that, and its own ids of the supporter and the
+ * payment, is dropped before it is stored. Its fields: cdn.buymeacoffee.com/assets/integrations/bmc-webhooks-openapi.json,
+ * read on 2027-01-01. null: not in the message.
+ */
+export const bmacMessageSchema = z.object({
+  service: z.literal("bmac"),
+  /** `data.id`: the payment's or the membership's, the same each time it is sent (bmacRepeat). */
+  id: z.string().min(1).max(200),
+  type: z.enum(BMAC_TYPES),
+  /** When it happened, in Unix seconds. */
+  created: z.number().int().nonnegative(),
+  /** `live_mode` false: the test button on its own page. */
+  test: z.boolean(),
+  /** `supporter_name`. */
+  name: kept(400),
+  /** `support_note`: what they wrote. Its "message" is a summary of its own making, and is dropped. */
+  note: kept(8000),
+  /** `note_hidden`: they wrote it for the streamer alone. */
+  noteHidden: z.boolean(),
+  /** What was paid, in the currency's own units: 15 for $15.00. Not its fee, which comes out of this. */
+  amount: z.number().nonnegative().max(10_000_000).nullable(),
+  currency: kept(8),
+  coffees: z.number().int().nonnegative().max(1_000_000).nullable(),
+  /** Shop orders: how many things. */
+  items: z.number().int().nonnegative().max(100_000).nullable(),
+  /** The wishlist: what it is, and whether this pays for all that was left. */
+  item: kept(400),
+  funded: z.boolean(),
+  /** Memberships: the level's name. */
+  level: kept(400),
+  /** `duration_type`: how often a membership or support without a level is paid. */
+  every: z.enum(["month", "year"]).nullable(),
+});
+export type BmacMessage = z.output<typeof bmacMessageSchema>;
+/**
+ * What tells one message from another tried again, at the relay and in the app: a payment is made once and given back once, and a
+ * membership can change any number of times. null: a test, which is never a repeat, as each test has the same number.
+ */
+export const bmacRepeat = ({ type, id, created, test }: Pick<BmacMessage, "type" | "id" | "created" | "test">): string | null =>
+  test ? null : isBmacPayment(type) ? `${type}:${id}` : `${type}:${id}:${created}`;
+
+/** What the relay seals: Ko-fi's message as it always was, or another service's, which says whose it is. */
+export type SealedMessage = KofiMessage | PatreonMessage | FourthwallMessage | ThroneMessage | BmacMessage;
 
 /** Messages refused since the app last heard, because they were not from its sender, and when the last one came. */
 const turnedAway = { count: z.number().int().positive(), at: z.number().int().nonnegative() };

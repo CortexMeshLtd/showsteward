@@ -163,6 +163,7 @@ function Tile({
     if (on) waiting.current = setTimeout(() => onOver?.(true), REST_MS);
     else onOver?.(false);
   };
+  const under = folder ? folder : usedByWords(entry);
   return (
     <button
       type="button"
@@ -189,7 +190,11 @@ function Tile({
       <small>
         <span className="num">{seconds(entry.durationMs)}</span>
         {entry.sound !== null && <Icon name="volume" size="sm" />}
-        {folder ? <span className="truncate">{folder}</span> : entry.usedBy.length > 0 && <span className="truncate">{usedByWords(entry)}</span>}
+        {under && (
+          <span className="truncate" title={under}>
+            {under}
+          </span>
+        )}
       </small>
     </button>
   );

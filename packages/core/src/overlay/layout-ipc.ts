@@ -12,6 +12,7 @@
 import {
   PRETEND_TWITCH_BADGES,
   ownProps,
+  sampleFragments,
   unfitSettings,
   WIDGET_ANCHORS,
   WIDGET_TYPES,
@@ -22,6 +23,7 @@ import {
   type StreamEvent,
 } from "@showsteward/protocol";
 import { IpcMethodError } from "../ipc/index.js";
+import { unsavedWords } from "../settings/index.js";
 import type { Logger } from "../ports/index.js";
 import { widgetEvent } from "./publish.js";
 import type { OverlaySettings } from "./area.js";
@@ -82,7 +84,7 @@ export async function windowChange<T>(run: () => Promise<T>, logger: Logger): Pr
     if (err instanceof IpcMethodError) throw err;
     if (err instanceof OverlayError) throw new IpcMethodError("bad_request", err.message);
     logger.warn("could not save the overlay layouts", { error: err });
-    throw new IpcMethodError("internal", "The overlay layout could not be saved. Try again.");
+    throw new IpcMethodError("internal", unsavedWords(err) ?? "The overlay layout could not be saved. Try again.");
   }
 }
 
@@ -245,7 +247,8 @@ export function createOverlayLayoutHandlers(deps: OverlayLayoutHandlerDeps): Pic
           // O-03: the sample chatters wear Twitch's badges for their roles, so their pictures show when the Core has them.
           ...(badges.length > 0 ? { badgePictures: badges.map((badge) => ({ badge, ...PRETEND_TWITCH_BADGES[badge] })) } : {}),
           action: false,
-          fragments: [{ text: line.text }],
+          // Emotes as Twitch marks them, so that they are pictures in the chat and float up on the emote wall.
+          fragments: sampleFragments(line.text),
         };
         const result = deps.publish(widgetEvent(WIDGET_EVENTS.chatMessage, payload, deps));
         if (result === undefined) throw new IpcMethodError("bad_request", "The overlay is not running, so the test could not be sent.");

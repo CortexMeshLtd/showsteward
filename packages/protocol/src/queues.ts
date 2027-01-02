@@ -57,8 +57,8 @@ export const QUEUE_LIMITS = {
   togetherOnScreen: 3,
   /** Outcomes a lane lists, newest first. */
   recent: 20,
-  /** Besides those, plays the panic button stopped or dropped that a lane still lists for Replay. */
-  keptAfterPanic: 100,
+  /** Besides those, plays viewers never saw that a lane still lists for Replay: no room, too long a wait, no overlay, or the panic button. */
+  missed: 100,
 } as const;
 
 const modes = z.object({
@@ -77,7 +77,7 @@ export const queueSettingsSchema = z.object({
   /** S-18 "Alerts and full-screen effects share the screen". Off: an effect waits until the alert has finished. */
   shareScreen: z.boolean().default(false),
   /**
-   * Where "Lower the music while an alert plays" was kept before it became a music setting
+   * Where "Lower music during alerts" was kept before it became a music setting
    * (`MusicSettings.duck`, decision record 50). Only read, so a choice saved before then is moved
    * across once; nothing writes or uses it.
    */
@@ -212,8 +212,8 @@ export const queueLaneStateSchema = z.object({
       }),
     )
     .max(1000),
-  /** Newest first. After them, what the panic button stopped or dropped, so Activity can still replay it. */
-  recent: z.array(queueOutcomeSchema).max(QUEUE_LIMITS.recent + QUEUE_LIMITS.keptAfterPanic),
+  /** Newest first. After them, what viewers never saw, so Activity can still say so and replay it. */
+  recent: z.array(queueOutcomeSchema).max(QUEUE_LIMITS.recent + QUEUE_LIMITS.missed),
 });
 export type QueueLaneState = z.output<typeof queueLaneStateSchema>;
 

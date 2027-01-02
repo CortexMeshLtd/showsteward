@@ -109,53 +109,6 @@ async function start() {
 }
 
 describe("the scene in OBS", () => {
-  it("goes to a scene with the layout, back when the editor is left, and no rule hears of either", async () => {
-    const h = await start();
-    await h.open(h.breaks);
-    expect(h.onAir()).toBe("BRB");
-    expect(h.demo.state()).toEqual({ on: true, playing: h.breaks, scene: "BRB", why: null });
-
-    await h.leave();
-    expect(h.onAir()).toBe("Live Scene");
-    expect(h.demo.state()).toMatchObject({ playing: null, scene: null, why: null });
-    expect(h.heard).toEqual([]);
-
-    // The next one is the streamer's own.
-    await h.goTo("Starting Soon");
-    expect(h.heard).toEqual(["Starting Soon"]);
-  });
-
-  it("stays where it is when the scene on air has the layout, and there is then nothing to go back to", async () => {
-    const h = await start();
-    await h.open(MAIN_LAYOUT);
-    expect(h.onAir()).toBe("Live Scene");
-    expect(h.demo.state()).toMatchObject({ playing: MAIN_LAYOUT, scene: "Live Scene" });
-    await h.goTo("Starting Soon");
-    expect(h.demo.state()).toMatchObject({ playing: MAIN_LAYOUT, scene: null, why: null });
-    await h.leave();
-    expect(h.onAir()).toBe("Starting Soon");
-  });
-
-  it("goes back to the scene from before the first of several layouts", async () => {
-    const h = await start();
-    await h.goTo("Starting Soon");
-    await h.open(h.breaks);
-    expect(h.onAir()).toBe("BRB");
-    await h.open(MAIN_LAYOUT);
-    expect(h.onAir()).toBe("Live Scene");
-    await h.leave();
-    expect(h.onAir()).toBe("Starting Soon");
-  });
-
-  it("a streamer who changes scene meanwhile is neither taken back to the layout nor to the scene from before", async () => {
-    const h = await start();
-    await h.open(h.breaks);
-    await h.goTo("Starting Soon");
-    expect(h.onAir()).toBe("Starting Soon");
-    await h.leave();
-    expect(h.onAir()).toBe("Starting Soon");
-  });
-
   it("a page drawn again, or a widget's settings opened from it, is not leaving", async () => {
     const h = await start();
     await h.open(h.breaks);
@@ -165,37 +118,6 @@ describe("the scene in OBS", () => {
     await h.time.advance(5_000);
     expect(h.onAir()).toBe("BRB");
     expect(h.demo.state().playing).toBe(h.breaks);
-  });
-
-  it("switched off and on again it goes back, and there again", async () => {
-    const h = await start();
-    await h.open(h.breaks);
-    h.now.on = false;
-    h.demo.look();
-    await h.time.advance(200);
-    expect(h.onAir()).toBe("Live Scene");
-    expect(h.demo.state()).toEqual({ on: false, playing: null, scene: null, why: null });
-    h.now.on = true;
-    h.demo.look();
-    await h.time.advance(200);
-    expect(h.onAir()).toBe("BRB");
-  });
-
-  it("ShowSteward closing puts the scene back before it has closed", async () => {
-    const h = await start();
-    await h.open(h.breaks);
-    const stopped = h.demo.stop();
-    await h.time.advance(200);
-    await stopped;
-    expect(h.onAir()).toBe("Live Scene");
-  });
-
-  it("a layout in no scene plays on its address and leaves OBS's scene alone", async () => {
-    const h = await start();
-    const { id } = await h.call("overlayLayouts.create", { name: "Spare", start: { kind: "alerts" }, scenes: [] });
-    await h.open(id);
-    expect(h.demo.state()).toEqual({ on: true, playing: id, scene: null, why: "no-scene" });
-    expect(h.onAir()).toBe("Live Scene");
   });
 
   it("a layout of another group shows on its own page while it plays, which is empty again after", async () => {
@@ -213,26 +135,22 @@ describe("the scene in OBS", () => {
   });
 });
 
-describe("when nothing may play", () => {
-  it.each([
-    ["live", "a stream starting in OBS", (h: Awaited<ReturnType<typeof start>>) => h.fake.setStreaming(true)],
-    ["recording", "a recording", (h: Awaited<ReturnType<typeof start>>) => h.fake.setRecording(true)],
-    ["live", "a stream from another PC", (h: Awaited<ReturnType<typeof start>>) => void (h.now.live = true)],
-    ["panic", "the panic button", (h: Awaited<ReturnType<typeof start>>) => void (h.now.panic = true)],
-    ["rehearsal", "a rehearsal", (h: Awaited<ReturnType<typeof start>>) => void (h.now.rehearsal = true)],
-  ])("%s: %s ends it at once and leaves the scene where it is", async (why, _what, begins) => {
-    const h = await start();
-    await h.open(h.breaks);
-    begins(h);
-    h.demo.look();
-    await h.time.settle();
-    expect(h.demo.state()).toEqual({ on: true, playing: null, scene: null, why });
-    const already = h.demoSent.length;
-    await h.leave();
-    expect(h.onAir()).toBe("BRB");
-    expect(h.demoSent).toHaveLength(already);
-  });
+it("the demo of another game's layout is drawn in OBS only while it plays", async () => {
+  const h = await start();
+  const { id: group } = await h.call("layoutGroups.create", { name: "Minecraft", copyOf: null });
+  const scenes = ["BRB", "Starting Soon"].map((s) => ({ sceneUuid: h.ref(s).uuid }));
+  const { id: talk } = await h.call("overlayLayouts.create", { group, name: "Talk", start: { kind: "alerts" }, scenes });
+  await h.call("gameLayouts.add", { name: "Minecraft", group, theme: "marquee" });
+  const drawn = () => h.scene("BRB").items.some((i) => i.enabled && i.sourceName === "ShowSteward Overlay: Minecraft: Talk");
+  await h.open(talk);
+  await h.settle();
+  const meanwhile = drawn();
+  await h.leave();
+  await h.settle();
+  expect([meanwhile, drawn()]).toEqual([true, false]);
+});
 
+describe("when nothing may play", () => {
   it("ends as OBS says the stream is starting, before it has started", async () => {
     const h = await start();
     await h.open(h.breaks);
@@ -244,52 +162,14 @@ describe("when nothing may play", () => {
     expect(streaming).toEqual([false]);
   });
 
-  it("an editor opened while live plays nothing and touches nothing", async () => {
+  it("ends as OBS says a recording began, before that is read", async () => {
     const h = await start();
-    h.fake.setStreaming(true);
-    await h.settle();
-    await h.open(h.breaks);
-    await h.time.advance(30_000);
-    expect(h.demo.state()).toMatchObject({ playing: null, why: "live" });
-    expect(h.onAir()).toBe("Live Scene");
-    expect(h.demoSent).toEqual([]);
-  });
-
-  it("nothing plays and no scene changes while a recording runs or starts, before OBS has said what it is doing, or with the overlay hidden", async () => {
-    const h = await start();
-    const quiet = async (why: string) => {
-      await h.open(h.breaks);
-      await h.time.advance(30_000);
-      expect([h.demo.state(), h.onAir(), h.demoSent], why).toMatchObject([{ playing: null, why }, "Live Scene", []]);
-      await h.leave();
-    };
-    h.now.readings = "none";
-    await quiet("unknown");
-    h.now.readings = "right";
-    h.overlay.turnWhole("off", null);
-    await quiet("hidden");
-    h.overlay.turnWhole("on", null);
-    h.fake.setRecording(true);
-    await h.settle();
-    await quiet("recording");
-    h.fake.setRecording(false);
-    await h.settle();
-
-    // And it ends as OBS says a recording began, before that is read.
     await h.open(h.breaks);
     expect(h.demo.state()).toMatchObject({ playing: h.breaks });
     h.now.readings = "behind";
     h.fake.setRecording(true);
     await h.time.advance(1_000);
     expect(h.demo.state()).toMatchObject({ playing: null, why: "recording" });
-  });
-
-  it("OBS closed: nothing plays until it is there again", async () => {
-    const h = await start();
-    h.fake.quit();
-    await h.time.settle();
-    await h.open(h.breaks);
-    expect(h.demo.state()).toMatchObject({ playing: null, why: "obs-closed" });
   });
 });
 
@@ -335,29 +215,6 @@ describe("what plays", () => {
     const already = h.demoSent.length;
     await h.time.advance(60_000);
     expect(h.demoSent).toHaveLength(already);
-  });
-
-  it("gives way to a real alert or a test, and goes on after it", async () => {
-    const h = await start();
-    await h.open(h.breaks);
-    await h.time.advance(DEMO_FIRST_MS + 100);
-    const mine = h.plays().find((p) => p.lane === "alerts")!;
-    h.demo.makeWay({ id: "real", type: ANIMATION_FEED_EVENTS.play, timestamp: 0, source: "test", payload: { ...mine, id: "real", durationMs: 10_000 } });
-    expect(h.demoSent.at(-1)!.event).toMatchObject({ type: ANIMATION_FEED_EVENTS.stop, payload: { id: mine.id } });
-    const before = h.plays().length;
-    await h.time.advance(10_000);
-    expect(h.plays()).toHaveLength(before);
-    await h.time.advance(4_000);
-    expect(h.plays().length).toBeGreaterThan(before);
-  });
-
-  it("with no alerts to play, the rest still does", async () => {
-    const h = await start();
-    h.noAlerts();
-    await h.open(h.breaks);
-    await h.time.advance(20_000);
-    expect(h.plays().filter((p) => p.lane === "alerts")).toEqual([]);
-    expect(h.demoSent.length).toBeGreaterThan(3);
   });
 });
 

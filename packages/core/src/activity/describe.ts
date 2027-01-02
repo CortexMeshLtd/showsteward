@@ -19,6 +19,10 @@ import {
   type TwitchPowerUp,
   donorDid,
   donorPayment,
+  supportEvery,
+  wishlistGift,
+  wishlistLine,
+  wishlistOnStream,
   type ActivityEntry,
   type ActivityGroup,
   type ActivityIcon,
@@ -79,6 +83,7 @@ interface Look {
   icon: ActivityIcon;
   tone: ActivityTone | null;
   words: ActivityWord[];
+  forMods?: ActivityWord[];
   offer?: ActivityOffer | null;
 }
 
@@ -100,6 +105,14 @@ export function describeEvent(event: StreamEvent, deps: { ruleName?: (id: string
       "don",
       words([payment.donorName], ` ${donorDid(payment, formatMoney(value, currency))}`, quoted(payment.message)),
     );
+  }
+  const gift = wishlistGift(event);
+  if (gift) {
+    const money = gift.amount ? formatMoney(gift.amount.value, gift.amount.currency) : "";
+    const { who, did } = wishlistLine(gift, money);
+    // What a gift cost and its message are for the streamer alone (decision 110): a moderator has what viewers see.
+    const seen = wishlistOnStream(gift, money);
+    return { ...look("alerts", DONOR_ICONS[gift.kind], "don", words([who], ` ${did}`, quoted(gift.message))), forMods: words([seen.who], ` ${seen.did}`) };
   }
   const supporter = describeSupporter(event);
   if (supporter) return supporter;
@@ -215,7 +228,10 @@ export function describeEvent(event: StreamEvent, deps: { ruleName?: (id: string
       const category = isObj(p.category) ? str(p.category.name) : "";
       const title = str(p.title);
       const parts: (string | [string])[] = [];
-      if (p.titleChanged === true && p.categoryChanged === true) parts.push("Title and category changed: ", [clip(title, 140)], " · ", [category]);
+      if (p.categoryChanged === true && category === "") {
+        if (p.titleChanged === true) parts.push("Title changed to ", [clip(title, 140)], ", and the category taken off");
+        else parts.push("Category taken off");
+      } else if (p.titleChanged === true && p.categoryChanged === true) parts.push("Title and category changed: ", [clip(title, 140)], " · ", [category]);
       else if (p.titleChanged === true) parts.push("Title changed to ", [clip(title, 140)]);
       else if (p.categoryChanged === true) parts.push("Category changed to ", [category]);
       else return null;
@@ -307,6 +323,9 @@ const DONOR_ICONS: Readonly<Record<DonationKind, ActivityIcon>> = {
   "shop-order": "package",
   commission: "edit",
   "chat-gift": "gift",
+  "wishlist-gift": "gift",
+  "wishlist-chip-in": "gift",
+  "wishlist-funded": "gift",
 };
 
 /** Decision record 65: what a supporter did that plays no alert. A membership that changed or ended, or a gift draw on Fourthwall. */
@@ -324,13 +343,16 @@ export function describeSupporter(event: StreamEvent): Look | null {
       const how = p.change === "up" ? " moved up" : p.change === "down" ? " moved down" : " changed their membership";
       return look("other", "star", null, words(who, how, tier ? ` to ${tier}` : "", ` on ${service}`, amount ? ` · ${amount}` : ""));
     }
-    case SUPPORTER_EVENTS.ended:
+    case SUPPORTER_EVENTS.ended: {
+      const every = supportEvery(tier);
+      if (every) return look("other", "star", null, words(who, ` stopped their ${every} support on ${service}`));
       return look(
         "other",
         "star",
         null,
         words(who, p.why === "expired" ? "'s membership ended" : " cancelled their membership", tier ? ` (${tier})` : "", ` on ${service}`),
       );
+    }
     case SUPPORTER_EVENTS.drawStarted:
       return look("other", "gift", null, words(`A draw for ${gifts} started on ${service}`));
     case SUPPORTER_EVENTS.drawEnded: {
@@ -348,7 +370,10 @@ export function describeSupporter(event: StreamEvent): Look | null {
 }
 
 /** The same line for an event that was only listed (decision record 51): no alert played, and this says so. */
-export const listedOnly = (l: Look): Look => ({ ...l, words: words(...l.words.map((w): string | [string] => (w.bold ? [w.text] : w.text)), " · Listed only") });
+export const listedOnly = (l: Look): Look => {
+  const only = (line: ActivityWord[]): ActivityWord[] => words(...line.map((w): string | [string] => (w.bold ? [w.text] : w.text)), " · Listed only");
+  return { ...l, words: only(l.words), ...(l.forMods ? { forMods: only(l.forMods) } : {}) };
+};
 
 /** "10 minutes", "90 seconds", "1 hour 30 minutes". */
 export function durationWords(seconds: number): string {
@@ -402,7 +427,7 @@ export function describeRun(
     return null;
   }
   if (activity.type === "switched-off") return look("system", "alert", "warn", words([activity.rule.name], ` ${activity.reason}`));
-  if (activity.type === "finished") return describeFailures(activity.report, deps.actionLabel);
+  if (activity.type === "finished") return describeFailures(activity.report, deps.actionLabel) ?? describeHeldBack(activity.report, deps.actionLabel);
   return null;
 }
 
@@ -418,6 +443,23 @@ export function describeFailures(report: RunReport, actionLabel?: (name: string)
     "alert",
     "err",
     words([report.rule.name], `: "${step}" didn't run: ${reason}`, more > 0 ? ` (and ${plural(more, "more step", "more steps")})` : ""),
+  );
+}
+
+/** A run with steps the panic button kept from being done (decision 69): the first one, why, and how many more. */
+function describeHeldBack(report: RunReport, actionLabel?: (name: string) => string | null): Look | null {
+  const [first, ...more] = report.steps.filter((step) => step.heldBack);
+  if (report.status === "cancelled" || !first?.action) return null;
+  const step = actionLabel?.(first.action) ?? first.action;
+  return look(
+    "system",
+    "alert",
+    "warn",
+    words(
+      [report.rule.name],
+      `: "${step}" wasn't done. ${first.note ?? ""}`,
+      more.length > 0 ? ` (And ${plural(more.length, "more step", "more steps")}.)` : "",
+    ),
   );
 }
 
@@ -483,6 +525,7 @@ export function entryOf(id: string, at: number, test: boolean, eventId: string |
     icon: l.icon,
     tone: l.tone,
     words: l.words,
+    ...(l.forMods ? { forMods: l.forMods } : {}),
     test,
     eventId,
     offer: l.offer ?? null,

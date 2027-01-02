@@ -4,9 +4,12 @@
  * - Patreon signs with HMAC-MD5, as hex (research 20, Patreon "Delivery"). MD5 is not part of standard WebCrypto,
  *   so it is written out here, from RFC 1321 and RFC 2104, and runs the same in Cloudflare's runtime and in Node.
  * - Fourthwall signs with HMAC-SHA-256, as base64, which WebCrypto does.
+ * - Throne signs with Ed25519, as hex, which WebCrypto does in Cloudflare's runtime and in Node. Its key is its own, for
+ *   everybody: there is no secret, and the public half below is the one it publishes (decision 110).
  *
  * Every comparison takes the same time whatever differs. Nothing here logs.
  */
+import { RELAY_LIMITS } from "@showsteward/protocol/relay";
 
 const SHIFTS = [
   7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16,
@@ -127,4 +130,37 @@ export async function fourthwallSigned(
     for (const signature of given) found = sameText(made, signature) || found;
   }
   return found;
+}
+
+/** The public half of the key Throne signs every webhook with, as it publishes it (SPKI, base64). Tests can't sign as Throne: they give their own. */
+export const THRONE_PUBLIC_KEY = "MCowBQYDK2VwAyEAPXbUfxh7XL4SYUVcfhmYMIbxvtR9E9LDd8gPJ1PwSD8=";
+
+/** `X-Signature-Timestamp` and `X-Signature-Ed25519`, as they came. */
+export interface ThroneSignature {
+  timestamp: string | null;
+  signature: string | null;
+}
+
+/**
+ * Throne's signature: over "<timestamp>.<the body>", with the moment it was made, in seconds. One that is further from
+ * `now` than RELAY_LIMITS.signedForMs, either way, is no good any more, so a message somebody has got hold of can't be sent for ever.
+ */
+export async function throneSigned(body: Uint8Array, given: ThroneSignature, now: number, publicKey = THRONE_PUBLIC_KEY): Promise<boolean> {
+  const timestamp = given.timestamp?.trim() ?? "";
+  const signature = given.signature?.trim() ?? "";
+  if (!/^\d{1,12}$/.test(timestamp) || !/^[0-9a-f]{128}$/i.test(signature)) return false;
+  if (Math.abs(now - Number(timestamp) * 1000) > RELAY_LIMITS.signedForMs) return false;
+  const head = utf8(`${timestamp}.`);
+  const signed = new Uint8Array(head.length + body.length);
+  signed.set(head);
+  signed.set(body, head.length);
+  const key = await crypto.subtle.importKey(
+    "spki",
+    Uint8Array.from(atob(publicKey), (c) => c.charCodeAt(0)),
+    { name: "Ed25519" },
+    false,
+    ["verify"],
+  );
+  const bytes = Uint8Array.from(signature.match(/../g)!, (pair) => Number.parseInt(pair, 16));
+  return crypto.subtle.verify({ name: "Ed25519" }, key, bytes, signed);
 }

@@ -26,8 +26,9 @@ export interface SignedInLook {
 }
 
 /**
- * The services signed in now. A donation service counts once it listens (on, or on and having trouble reaching it), not
- * while it waits for the streamer ("needs-you", "connecting"); Hue and Home Assistant once they answer. OBS is never named:
+ * The services signed in now. A donation service counts once it has answered and listens (or listens and has trouble reaching it), not
+ * while it waits for the streamer ("needs-you", "connecting"). One says "on" from the settings alone until its sign-in is looked at
+ * for the first time, and a backup brings the settings without the sign-in. Hue and Home Assistant once they answer. OBS is never named:
  * its step checks the overlay too.
  */
 export function signedInNow(look: SignedInLook): BackupSignIn[] {
@@ -35,7 +36,7 @@ export function signedInNow(look: SignedInLook): BackupSignIn[] {
   if (look.twitch.broadcaster.status === "signed-in") now.add("twitch");
   if (look.plex.account.status === "signed-in") now.add("plex");
   for (const service of look.donations.services)
-    if (donationConnected(service) && (service.status === "on" || service.status === "trouble")) now.add(service.provider);
+    if (donationConnected(service) && ((service.status === "on" && service.checkedAt !== null) || service.status === "trouble")) now.add(service.provider);
   if (look.discord.hook !== null && look.discord.needs === null && look.discordAddressKept) now.add("discord");
   if (look.hue.health === "connected") now.add("hue");
   if (look.homeAssistant.auth !== null && look.homeAssistant.health === "connected") now.add("home-assistant");

@@ -78,7 +78,7 @@ export interface MediaSessions {
 export interface OtherAppsDeps {
   settings: Settings;
   /** The tray helper, which reads the sessions; null when there is none. */
-  tray: Pick<Tray, "setMedia" | "mediaDo" | "onMedia"> | null;
+  tray: Pick<Tray, "setMedia" | "mediaDo" | "onMedia" | "running" | "onRunning"> | null;
   platform: NodeJS.Platform;
   schedule: Schedule;
   logger: Logger;
@@ -112,7 +112,7 @@ export function createOtherApps(deps: OtherAppsDeps): OtherApps {
 
   const saved = (): OtherAppsSettings => deps.settings.get(otherAppsArea);
 
-  const unavailable = (): NoMediaSessions | null => noMediaSessions(deps.platform, deps.tray !== null);
+  const unavailable = (): NoMediaSessions | null => noMediaSessions(deps.platform, deps.tray?.running() === true);
   const WHY_NOT: Record<NoMediaSessions, string> = {
     mac: "This works on Windows only. macOS has no public way for ShowSteward to ask what another app is playing.",
     linux: "This works on Windows only. On Linux, ShowSteward doesn't ask other apps what they are playing.",
@@ -129,7 +129,8 @@ export function createOtherApps(deps: OtherAppsDeps): OtherApps {
 
   /** Asks the helper for what is needed now. `again` asks even when nothing changed, for a fresh answer. */
   function ask(again = false): void {
-    if (!deps.tray || unavailable()) return;
+    // A helper that isn't running now is asked when it starts again: the tray keeps the last that was asked.
+    if (!deps.tray || noMediaSessions(deps.platform, true)) return;
     const s = saved();
     const looking = endLook !== null;
     const apps = new Set([...(s.on || looking ? s.follow.map((a) => a.id) : []), ...[...watches].flatMap((w) => w.apps)]);
@@ -203,6 +204,9 @@ export function createOtherApps(deps: OtherAppsDeps): OtherApps {
     for (const done of [...waiting]) done();
     learn();
     tell();
+  });
+  deps.tray?.onRunning(() => {
+    if (!stopped) tell();
   });
 
   return {

@@ -5,6 +5,7 @@ import {
   AD_WARNING_SECONDS,
   BUILTIN_REWARD_EVENT,
   DONATION_EVENTS,
+  isWishlistEvent,
   EVERY_DAY,
   GOAL_REACHED_EVENT,
   isShowEvent,
@@ -63,6 +64,10 @@ const TRIGGER_ICONS: Readonly<Record<string, IconName>> = {
   "donation.commission": "edit",
   // Decision record 65.
   "donation.chat_gift": "gift",
+  // Decision 110.
+  "wishlist.gift": "gift",
+  "wishlist.chip_in": "gift",
+  "wishlist.funded": "gift",
   [SUPPORTER_EVENTS.changed]: "up",
   [SUPPORTER_EVENTS.ended]: "x",
   [SUPPORTER_EVENTS.drawStarted]: "gift",
@@ -111,6 +116,7 @@ const hasMoreFields = (event: string): boolean =>
   fromChoices(event) !== null ||
   DRAW_EVENTS.includes(event) ||
   event === DONATION_EVENTS["chat-gift"] ||
+  isWishlistEvent(event) ||
   event === "twitch.channel.updated" ||
   event === "twitch.sub.upgraded" ||
   event === "twitch.shoutout.received" ||
@@ -228,8 +234,10 @@ function TriggerFields({ trigger, index }: { trigger: Trigger; index: number }):
       </>
     );
   }
-  // Decision record 65: Fourthwall's gifts to chat and its gift draws say what they give.
-  if (DRAW_EVENTS.includes(trigger.event) || trigger.event === DONATION_EVENTS["chat-gift"]) return <p className="small dim">{triggerHelp(trigger.event)}</p>;
+  // Decision record 65: Fourthwall's gifts to chat and its gift draws say what they give, and so do commissions and wishlist gifts (decisions 110 and 111).
+  const { event } = trigger;
+  if (DRAW_EVENTS.includes(event) || event === DONATION_EVENTS["chat-gift"] || event === DONATION_EVENTS.commission || isWishlistEvent(event))
+    return <p className="small dim">{triggerHelp(event)}</p>;
   // Decision record 38: "Watch", "Goal" and "From" (S-17-triggers).
   if (trigger.event === "twitch.channel.updated") {
     const value = trigger.watch ?? "either";

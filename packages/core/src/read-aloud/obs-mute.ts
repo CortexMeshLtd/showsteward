@@ -9,6 +9,8 @@ import type { Logger } from "../ports/index.js";
 export interface OverlayMuteWatch {
   start(): void;
   stop(): void;
+  /** The scene on air was looked at: read again where the overlay's source is another one now, or is known at last. */
+  look(): void;
   muted(): boolean | null;
 }
 
@@ -23,6 +25,8 @@ export function createOverlayMuteWatch(deps: {
 }): OverlayMuteWatch {
   let value: boolean | null = null;
   let generation = 0;
+  /** The source it was last read of. */
+  let readOf: string | null = null;
   let wasConnected = false;
   const offs: (() => void)[] = [];
   const connected = (): boolean => deps.obs.state().status === "connected";
@@ -35,9 +39,11 @@ export function createOverlayMuteWatch(deps: {
 
   async function read(): Promise<void> {
     const mine = ++generation;
+    readOf = null;
     if (!connected()) return set(null);
+    readOf = deps.sourceName();
     try {
-      const answer = await deps.obs.call("GetInputMute", { inputName: deps.sourceName() });
+      const answer = await deps.obs.call("GetInputMute", { inputName: readOf });
       if (mine === generation) set(typeof answer.inputMuted === "boolean" ? answer.inputMuted : null);
     } catch {
       // No such source (yet): unknown, not muted.
@@ -67,6 +73,9 @@ export function createOverlayMuteWatch(deps: {
     stop() {
       generation++;
       for (const off of offs.splice(0)) off();
+    },
+    look() {
+      if (readOf !== null && deps.sourceName() !== readOf) void read();
     },
     muted: () => (connected() ? value : null),
   };

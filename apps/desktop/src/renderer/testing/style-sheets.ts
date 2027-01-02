@@ -6,7 +6,15 @@ const ROOT = path.resolve(import.meta.dirname, "../../../../..");
 export const STATIC = path.join(ROOT, "apps/desktop/static");
 const UI = path.join(ROOT, "packages/ui/src");
 
-const read = (file: string): string => readFileSync(file, "utf8").replaceAll("\r\n", "\n");
+/** What it says of each file or sheet is worked out once: the windows share most of theirs. */
+function once<T>(work: (of: string) => T): (of: string) => T {
+  const done = new Map<string, T>();
+  return (of) => {
+    if (!done.has(of)) done.set(of, work(of));
+    return done.get(of)!;
+  };
+}
+const read = once((file) => readFileSync(file, "utf8").replaceAll("\r\n", "\n"));
 /** The sheets a sheet is made of, in order: itself, or the ones it brings in with @import. */
 export function sheetsOf(file: string): string[] {
   const inside = [...read(file).matchAll(/^@import "([^"]+)";/gm)].map((m) => path.join(path.dirname(file), m[1]!));
@@ -58,11 +66,12 @@ function inList(list: string): string[] {
   return parts.map((s) => s.trim());
 }
 /** The selectors of every rule, whatever @media it is in. */
-const selectors = (css: string): string[] =>
+const selectors = once((css) =>
   [...plain(css).matchAll(/([^{};]+)\{/g)]
     .map((m) => m[1]!.trim())
     .filter((s) => !s.startsWith("@"))
-    .flatMap((s) => inList(s));
+    .flatMap((s) => inList(s)),
+);
 /** Classes a sheet styles wherever they are: `.name` on its own. */
 export const ownClasses = (css: string): Set<string> => new Set(selectors(css).flatMap((s) => /^\.([\w-]+)$/.exec(s)?.[1] ?? []));
 /** Every class a sheet names at all. */
@@ -70,22 +79,26 @@ export const namedClasses = (css: string): Set<string> => new Set(selectors(css)
 /** Classes a sheet's rules begin with, so not a state such as ".help-faq.open". */
 export const leadingClasses = (css: string): Set<string> => new Set(selectors(css).flatMap((s) => /^\.([a-zA-Z][\w-]*)/.exec(s)?.[1] ?? []));
 
+const isThere = once(existsSync);
+const filesIn = once((file) =>
+  [...read(file).matchAll(/(?:from|import\()\s*"(\.[^"]+)"/g)].flatMap(([, from]) => {
+    const base = path.resolve(path.dirname(file), from!).replace(/\.js$/, "");
+    return [".ts", ".tsx"].map((end) => base + end).filter(isThere);
+  }),
+);
 /** The renderer files a window's program is made of, from its first file. */
 export function filesOf(entry: string): string[] {
   const seen = new Set<string>();
   const visit = (file: string): void => {
     if (seen.has(file)) return;
     seen.add(file);
-    for (const [, from] of read(file).matchAll(/(?:from|import\()\s*"(\.[^"]+)"/g)) {
-      const base = path.resolve(path.dirname(file), from!).replace(/\.js$/, "");
-      for (const end of [".ts", ".tsx"]) if (existsSync(base + end)) visit(base + end);
-    }
+    filesIn(file).forEach(visit);
   };
   visit(path.join(ROOT, "apps/desktop/src/renderer", entry));
   return [...seen];
 }
 /** The classes a file gives its elements, as far as they are written out. */
-export function classesUsed(file: string): Set<string> {
+export const classesUsed = once((file): Set<string> => {
   const found = new Set<string>();
   for (const [, quoted, braced] of read(file).matchAll(/className=(?:"([^"]*)"|\{((?:[^{}]|\{[^{}]*\})*)\})/g)) {
     const texts =
@@ -93,4 +106,4 @@ export function classesUsed(file: string): Set<string> {
     for (const text of texts) for (const name of text.split(/\s+/)) if (/^[a-zA-Z][\w-]*$/.test(name)) found.add(name);
   }
   return found;
-}
+});

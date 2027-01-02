@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createHealthMonitor, type ObsMic, type ObsSample, type ObsWarningCode } from "./health-rules.js";
+import { createHealthMonitor, losingFrames, type ObsMic, type ObsSample, type ObsWarningCode } from "./health-rules.js";
 
 /** A quiet 60 fps OBS, streaming, polled every 2 seconds: 120 frames per poll. */
 function recorder() {
@@ -46,7 +46,7 @@ function recorder() {
     return monitor.add(last, mics);
   }
   const codes = (result: { warnings: { code: ObsWarningCode }[] }): ObsWarningCode[] => result.warnings.map((w) => w.code);
-  return { poll, codes, monitor };
+  return { poll, codes };
 }
 
 describe("obs health: readings", () => {
@@ -69,54 +69,19 @@ describe("obs health: readings", () => {
 });
 
 describe("obs health: warnings trigger and clear", () => {
-  it("dropped frames on the network: on at 1%, held until under 0.5%, off when the stream ends", () => {
+  it("warns of a full disk only while recording to it, and of the processor only when it stays busy", () => {
     const { poll, codes } = recorder();
-    expect(codes(poll({}, { network: 6 }))).toEqual([]); // one poll: nothing to compare yet
-    expect(codes(poll({}, { network: 6 }))).toEqual(["network-drops"]); // 6 / 120 = 5%
-    const held = poll();
-    expect(codes(held)).toEqual(["network-drops"]); // 6 / 240 = 2.5%
-    expect(held.warnings[0]!.message).toMatch(/^Frames are being dropped on the way to the streaming service \(2\.5% in the last minute\)/);
-    for (let i = 0; i < 6; i++) poll();
-    expect(codes(poll())).toEqual(["network-drops"]); // 6 / 1080 = 0.56%: under 1% but not yet under 0.5%
-    poll(); // 6 / 1200 = 0.5%
-    expect(codes(poll())).toEqual([]); // 6 / 1320 = 0.45%
-    expect(codes(poll({}, { network: 60 }))).toEqual(["network-drops"]);
-    expect(codes(poll({ streaming: false }))).toEqual([]);
+    expect(codes(poll({ diskFreeMb: 3_000 }))).toEqual([]);
+    expect(codes(poll({ recording: true, diskFreeMb: 3_000 }))).toEqual(["disk-low"]);
+    poll({ recording: false });
+    expect(codes(poll({ cpuPercent: 95 }))).toEqual([]);
+    for (let i = 0; i < 3; i++) poll({ cpuPercent: 95 });
+    expect(codes(poll({ cpuPercent: 95 }))).toEqual(["cpu-high"]);
   });
 
-  it("render and encoder lag, CPU, reconnecting", () => {
-    const { poll, codes } = recorder();
-    poll();
-    expect(codes(poll({}, { render: 10, encoder: 10 }))).toEqual(["render-lag", "encoder-lag"]); // 10 / 120 = 8.3%
-    for (let i = 0; i < 30; i++) poll();
-    expect(codes(poll())).toEqual([]); // the lag has left the one-minute window
-
-    for (let i = 0; i < 4; i++) poll({ cpuPercent: 95 });
-    expect(codes(poll({ cpuPercent: 95 }))).toEqual(["cpu-high"]); // five polls averaging 95%
-    expect(codes(poll({ cpuPercent: 40 }))).toEqual(["cpu-high"]); // average 86%
-    poll({ cpuPercent: 40 });
-    poll({ cpuPercent: 40 });
-    expect(codes(poll({ cpuPercent: 40 }))).toEqual([]); // average 51%
-
-    expect(codes(poll({ reconnecting: true }))).toEqual(["reconnecting"]);
-    expect(codes(poll({ reconnecting: false }))).toEqual([]);
-  });
-
-  it("low disk only while recording, with a gap between on and off; muted live mic only while streaming", () => {
-    const { poll, codes, monitor } = recorder();
-    expect(codes(poll({ diskFreeMb: 3_000 }))).toEqual([]); // not recording
-    const low = poll({ recording: true, diskFreeMb: 3_000 });
-    expect(codes(low)).toEqual(["disk-low"]);
-    expect(low.warnings[0]!.message).toBe(
-      "Only 2.9 GB of disk space is left for the recording. Free some space, or the recording stops when the disk is full.",
-    );
-    expect(codes(poll({ recording: true, diskFreeMb: 5_500 }))).toEqual(["disk-low"]);
-    expect(codes(poll({ recording: true, diskFreeMb: 7_000 }))).toEqual([]);
-
-    const mic: ObsMic = { name: "Mic/Aux", uuid: "u1", muted: true, live: true };
-    expect(codes(poll({}, {}, [mic]))).toEqual(["mic-muted"]);
-    expect(monitor.recheckMics([{ ...mic, muted: false }]).map((w) => w.code)).toEqual([]);
-    expect(codes(poll({}, {}, [{ ...mic, live: false }]))).toEqual([]); // not in the scene on air
-    expect(codes(poll({ streaming: false }, {}, [mic]))).toEqual([]);
+  it("says frames are being lost for any of the three ways OBS loses them, and for nothing else", () => {
+    const warned = (...codes: ObsWarningCode[]) => losingFrames(codes.map((code) => ({ code, message: "" })));
+    expect([warned("network-drops"), warned("render-lag"), warned("mic-muted", "encoder-lag")]).toEqual([true, true, true]);
+    expect([warned(), warned("cpu-high", "disk-low", "reconnecting", "mic-muted")]).toEqual([false, false]);
   });
 });

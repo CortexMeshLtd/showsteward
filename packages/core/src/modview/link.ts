@@ -321,6 +321,12 @@ export function createModViewLink(deps: ModViewLinkDeps): ModViewLink {
   /** D-53's list was asked for in this run (modView.channels, or a window as a mod elsewhere). */
   let channelsAsked = false;
   let lineStarted = false;
+  /** This run's relay has been told that nobody is chosen, if so. */
+  let emptyTold = false;
+  /** How many changes the relay held as the line opened, and haven't been looked at yet; null until it has said. */
+  let heldLeft: number | null = null;
+  /** The last mod was cut off before what they prepared was looked at: the line stays open, or opens, until it has been. */
+  let lastLook = false;
   let inbox: Promise<void> = Promise.resolve();
   let modsFirst: Promise<void> = Promise.resolve();
 
@@ -394,6 +400,7 @@ export function createModViewLink(deps: ModViewLinkDeps): ModViewLink {
     switch (message.type) {
       case "hello":
         if (message.held > 0) log.info("the relay holds changes mods prepared", { held: message.held });
+        lookedAt(message.held);
         return;
       case "join":
         return sessions.join(message);
@@ -406,6 +413,7 @@ export function createModViewLink(deps: ModViewLinkDeps): ModViewLink {
         const items = message.items;
         void modsFirst
           .then(() => held.handle(items))
+          .then(() => lookedAt(Math.max(0, (heldLeft ?? 0) - items.length)))
           .catch((err: unknown) => log.warn("held changes couldn't be handled", { reason: err instanceof Error ? err.message : "unknown" }));
         return;
       }
@@ -417,6 +425,13 @@ export function createModViewLink(deps: ModViewLinkDeps): ModViewLink {
         return;
       }
     }
+  }
+
+  function lookedAt(left: number): void {
+    heldLeft = left;
+    if (!lastLook || left > 0) return;
+    lastLook = false;
+    void reconcile();
   }
 
   const failureWords = (answer: ModRelayAnswer): { state: "unreachable" | "refused"; words: string } => {
@@ -544,16 +559,28 @@ export function createModViewLink(deps: ModViewLinkDeps): ModViewLink {
     const chosen = chosenNow(me);
     if (!me || chosen.length === 0) {
       let told = true;
-      if (me && claimedAs !== null && claimedLink && claimedLink.channel === me.login) {
+      // Somebody may have been chosen until ShowSteward was last closed: the relay still lets them in.
+      if (me && claimedAs === null && !emptyTold && !claimedLink) claimedLink = await loadLink().catch(() => null);
+      if (me && (claimedAs !== null || !emptyTold) && claimedLink && claimedLink.channel === me.login) {
         // Nobody chosen any more: the relay is given the empty list, so nobody gets in, then the line closes.
+        const look = drops.size > 0 && heldLeft !== 0;
         const keys = await loadChannelKeys();
         const list = keys && listOf(me, keys, []);
         const answer = list ? await http.putLink(bearer(claimedLink), list) : "no-answer";
         // 401: another copy of ShowSteward has the channel now, or the mod view is off there.
         told = answer !== "no-answer" && (answer.status === 200 || answer.status === 401);
         if (told && list) listTaken(list, []);
+        emptyTold = told;
+        if (look && answer !== "no-answer" && answer.status === 200) {
+          lastLook = true;
+          if (!lineStarted) {
+            lineStarted = true;
+            socket.start(claimedLink.channel, claimedLink.key);
+          }
+        }
       }
-      if (claimedAs !== null || socket.up()) {
+      if (lastLook) return setRelay("waiting");
+      if (claimedAs !== null || lineStarted || socket.up()) {
         stopLine();
         sessions.clear(false);
         claimedAs = told ? null : claimedAs;
@@ -562,6 +589,8 @@ export function createModViewLink(deps: ModViewLinkDeps): ModViewLink {
       setRelay("waiting");
       return;
     }
+    emptyTold = false;
+    lastLook = false;
     const keys = await loadChannelKeys();
     if (!keys) {
       setRelay("refused", WORDS.keyStore);
@@ -589,6 +618,7 @@ export function createModViewLink(deps: ModViewLinkDeps): ModViewLink {
   }
   function stopLine(): void {
     lineStarted = false;
+    lastLook = false;
     socket.stop();
   }
 
@@ -697,7 +727,11 @@ export function createModViewLink(deps: ModViewLinkDeps): ModViewLink {
           // Made a mod again: they appear switched off.
           mods.push({ ...old, ...fresh, ...(back ? { on: false, notAModSince: null } : {}) });
         } else if (old.notAModSince === null) {
-          if (isChosen(old)) ended.push(old.userId);
+          if (isChosen(old)) {
+            ended.push(old.userId);
+            // The new list goes to the relay as soon as this is saved, and says why they are left out.
+            drops.set(old.userId, "not-a-mod");
+          }
           mods.push({ ...old, notAModSince: at });
         } else mods.push(old);
       }
@@ -729,6 +763,7 @@ export function createModViewLink(deps: ModViewLinkDeps): ModViewLink {
       }
       if (!old || old.notAModSince !== null) return s;
       wasChosen = isChosen(old);
+      if (wasChosen) drops.set(old.userId, "not-a-mod");
       return { ...s, mods: s.mods.map((m) => (m.userId === old.userId ? { ...m, notAModSince: at } : m)) };
     });
     if (!change.added) {
@@ -1064,7 +1099,7 @@ export function createModViewLink(deps: ModViewLinkDeps): ModViewLink {
           accountMayHaveChanged();
           if (!readThisRun && twitch.me() && twitch.has("mod-view")) {
             readThisRun = true;
-            void readMods();
+            modsFirst = readMods().then(() => undefined);
           }
         }),
         twitch.onModerators(

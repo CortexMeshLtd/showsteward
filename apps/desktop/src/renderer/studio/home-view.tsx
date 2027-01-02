@@ -13,7 +13,7 @@ import type { AlertsData } from "../alerts/alerts-view.js";
 import { ANIMATIONS_ROUTE } from "../animations/animation-routes.js";
 import type { CommandsData } from "../commands/commands-view.js";
 import { errorText } from "../app-pages/app-pages-data.js";
-import { useHealthFixRunner } from "../app-pages/health-fix-runner.js";
+import { useHealthFixRunner, type HealthFixRunner } from "../app-pages/health-fix-runner.js";
 import { musicWarnings } from "../dashboard/music-format.js";
 import { useMusicTopic } from "../music/topics.js";
 import { useThemeData } from "../overlays/own-themes-data.js";
@@ -55,11 +55,13 @@ export function HomeView({ connection, alerts, commands }: HomeViewProps): React
   const auth = useTopic("twitch.auth");
   const obs = useTopic("obs.state");
   const sources = useTopic("obs.sources");
+  const layouts = useTopic("overlayLayouts.state");
   const health = useTopic("diagnostics.health");
   const donations = useTopic("donations.state");
   const looks = useTopic("widgetLooks.state");
   const alertLooks = useTopic("alertLooks.state");
   const readAloud = useTopic("readAloud.state");
+  const sounds = useTopic("sounds.state");
   const chatFilters = useTopic("chatFilters.state");
   const discord = useTopic("discord.state");
   const hue = useTopic("hue.state");
@@ -68,6 +70,8 @@ export function HomeView({ connection, alerts, commands }: HomeViewProps): React
   const schedule = useTopic("schedule.state");
   const shows = useTopic("shows.state");
   const recaps = useTopic("recaps.state");
+  // Held by the page, not by the line whose Fix it is: a line goes once it is put right, and its question must not go with it.
+  const fixer = useHealthFixRunner();
   const backups = useTopic("backups.state");
   const music = useMusicTopic("music.sources");
   const plex = useMusicTopic("plex.state");
@@ -107,7 +111,22 @@ export function HomeView({ connection, alerts, commands }: HomeViewProps): React
     ? inOrder([...visibleWarnings(obs, NONE, warningsState?.off), ...ownWarningLooks(warningsState), ...musicWarnings(routing, musicState)])
     : [];
   const items = online
-    ? attentionItems({ health, obs, auth, sources, warnings, music: music?.sources ?? null, plex, donations, looks, alertLooks, updates, backups, now })
+    ? attentionItems({
+        health,
+        obs,
+        auth,
+        sources,
+        layouts,
+        warnings,
+        music: music?.sources ?? null,
+        plex,
+        donations,
+        looks,
+        alertLooks,
+        updates,
+        backups,
+        now,
+      })
     : updates?.state.kind === "ready"
       ? attentionItems({ health: null, obs: null, auth: null, sources: null, warnings: [], music: null, plex: null, updates })
       : [];
@@ -117,6 +136,9 @@ export function HomeView({ connection, alerts, commands }: HomeViewProps): React
     auth,
     obs,
     sources,
+    layouts,
+    health,
+    sounds,
     alerts: alertsReady ? { list: alertsReady.list } : null,
     commands: commands.data(),
     rewards,
@@ -151,7 +173,7 @@ export function HomeView({ connection, alerts, commands }: HomeViewProps): React
         headingId="home-title"
         lead={
           <span role="status">
-            {summaryLine(items, online, online ? notSetUpFrom(health) : undefined).map((part) =>
+            {summaryLine(items, online, online ? notSetUpFrom(health, obs, auth) : undefined).map((part) =>
               typeof part === "string" ? (
                 part
               ) : (
@@ -190,7 +212,7 @@ export function HomeView({ connection, alerts, commands }: HomeViewProps): React
               {items.length === 0 ? (
                 <p className="small muted">{online ? "Nothing needs a look." : "Nothing can be checked until the background service answers."}</p>
               ) : (
-                items.map((item) => <AttentionBanner key={item.key} item={item} />)
+                items.map((item) => <AttentionBanner key={item.key} item={item} fixer={fixer} />)
               )}
             </section>
           </div>
@@ -237,6 +259,7 @@ export function HomeView({ connection, alerts, commands }: HomeViewProps): React
           </div>
         </div>
 
+        {fixer.dialog}
         {/* The recap card says the same, so the line waits until it has gone (UX-034). */}
         {last && !recaps?.ready && <p className="small dim">{last}</p>}
       </div>
@@ -358,10 +381,9 @@ function NextStream({
   );
 }
 
-function AttentionBanner({ item }: { item: AttentionItem }): ReactElement {
+function AttentionBanner({ item, fixer }: { item: AttentionItem; fixer: HealthFixRunner }): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
-  const fixer = useHealthFixRunner();
   const { action } = item;
   let button: ReactElement;
   switch (action.kind) {
@@ -389,12 +411,7 @@ function AttentionBanner({ item }: { item: AttentionItem }): ReactElement {
       );
       break;
   }
-  return (
-    <>
-      <Banner tone={item.tone} icon={item.icon} title={item.title} text={item.text} asWritten actions={button} />
-      {fixer.dialog}
-    </>
-  );
+  return <Banner tone={item.tone} icon={item.icon} title={item.title} text={item.text} asWritten actions={button} />;
 }
 
 function Shortcut({ href, icon, title, text }: { href: string; icon: IconName; title: string; text: string }): ReactElement {

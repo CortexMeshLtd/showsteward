@@ -4,7 +4,7 @@
  * started the files are read here.
  */
 import { Worker } from "node:worker_threads";
-import type { Logger } from "../ports/index.js";
+import { atWorkOn, type Logger } from "../ports/index.js";
 import { readTags, UNREADABLE, WORKER_DATA, type ReadRequest, type ReadResult } from "./read-tags.js";
 
 export interface TagReader {
@@ -99,7 +99,7 @@ export function createTagReader(deps: TagReaderDeps): TagReader {
   return {
     read(request) {
       if (stopped) return Promise.resolve({ result: "busy", code: "ESTOPPED" });
-      return new Promise((resolve) => {
+      const answer = new Promise<ReadResult>((resolve) => {
         const id = ++nextId;
         clearTimeout(idle);
         const timer = setTimeout(() => {
@@ -121,6 +121,7 @@ export function createTagReader(deps: TagReaderDeps): TagReader {
           }
         }
       });
+      return atWorkOn("reading a song", answer);
     },
     stop() {
       stopped = true;

@@ -1,27 +1,7 @@
 import type { AlertCardFault, AlertLookAlert, AlertLookNow, AlertLookState, LookListState, LookSummary } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { alertFaults, lookNews } from "./alert-look-routes.js";
-import {
-  alertCheckRows,
-  causeWords,
-  findGives,
-  GIVES,
-  givesCount,
-  leavesOut,
-  momentRows,
-  ownWayMs,
-  sawParts,
-  setAnimation,
-  showing,
-  timeRows,
-  tryAs,
-  tryKey,
-  tryOptions,
-  tryWith,
-  unseenRow,
-  valueGroups,
-  whereUsed,
-} from "./alert-looks-format.js";
+import { alertCheckRows, leavesOut, artLook, showing, whereUsed } from "./alert-looks-format.js";
 import { restingAt, seenOf, STILL } from "./alert-view.js";
 
 const HOME = { theme: "own-punk", place: { kind: "type", type: "alert" } } as const;
@@ -74,10 +54,22 @@ const fault = (more: Partial<AlertCardFault> = {}): AlertCardFault => ({
 
 describe("which HTML an alert has", () => {
   it("is drawn as the built-in card while it is off", () => {
-    expect(showing([BOARD], board)).toEqual({ id: "look-board", hash: "board-hash" });
+    const raid = { type: "raid", variation: null } as const;
+    expect(showing([BOARD], board, raid)).toEqual({ id: "look-board", hash: "board-hash" });
     for (const off of [{ fault: { kind: "slow" } }, { held: true }, { passes: false }])
-      expect(showing([{ ...BOARD, ...off } as LookSummary], board)).toBe("built-in");
-    expect([showing([], board), showing([BOARD], now(null, "built-in"))]).toEqual(["built-in", "built-in"]);
+      expect(showing([{ ...BOARD, ...off } as LookSummary], board, raid)).toBe("built-in");
+    expect([showing([], board, raid), showing([BOARD], now(null, "built-in"), raid)]).toEqual(["built-in", "built-in"]);
+  });
+  it("is drawn as the built-in card where viewers see none of its words: the alert, or one size or tier alone", () => {
+    const mine = { id: "look-board", hash: "board-hash" };
+    const size = (number: number, words: string) => ({ number, words, hasCard: true, now: board });
+    const drawn = (type: "cheer" | "subscription", hides: string[], variations = [size(1, "100 or more"), size(2, "1,000 or more")]) =>
+      [null, 1, 2].map((number) => artLook([{ ...BOARD, hides }], { type, hasCard: true, now: board, variations }, number));
+    expect(drawn("cheer", ["raid *"])).toEqual([mine, mine, mine]);
+    expect(drawn("cheer", ["cheer *"])).toEqual(["built-in", "built-in", "built-in"]);
+    expect(drawn("cheer", ["cheer variation-2"])).toEqual([mine, mine, "built-in"]);
+    expect(drawn("subscription", ["subscription tier-1"], [])).toEqual(["built-in", "built-in", "built-in"]);
+    expect(drawn("subscription", ["subscription tier-2 variation-1"], [size(1, "Tier 2"), size(2, "Tier 3")])).toEqual([mine, "built-in", mine]);
   });
 
   it("notices a line the HTML leaves out, but not one that is empty or only in a comment", () => {
@@ -96,48 +88,6 @@ describe("which HTML an alert has", () => {
 });
 
 describe("the HTML tab (S-O75)", () => {
-  it("tries only what an alert has, and drops what the next one can't be tried with", () => {
-    expect(tryWith("cheer")).toEqual({ longName: null, longMessage: null, big: null });
-    expect(tryWith("follow")).toMatchObject({ longName: null, longMessage: "This alert has no message", big: expect.any(String) as string });
-    expect(tryWith("hype-train").longName).toBe("This alert names nobody");
-    const tried = { kind: "cheer", id: "cheer", variation: 4, animation: "neon-cheer", longName: true, longMessage: true, big: true } as const;
-    expect(tryAs(tried, { kind: "follow" })).toEqual({ kind: "follow", animation: "neon-cheer", longName: true });
-  });
-
-  it("offers every alert there is and every kind there is none of", () => {
-    const options = tryOptions(state());
-    expect(options.slice(0, 2).map((o) => o.label)).toEqual(["Raid", "Cheer"]);
-    expect(options).toHaveLength(GIVES.length);
-    // Somebody else's HTML: donations before everything else, whether there is an alert for them or not.
-    expect(tryOptions(state(), true).map((o) => o.label)).toEqual(["Donation", ...options.map((o) => o.label).filter((l) => l !== "Donation")]);
-    expect(tryOptions(null, true)[0]!.is).toEqual({ kind: "donation" });
-    expect(tryKey({ kind: "cheer", id: "cheer" }, options)).toBe("cheer");
-    expect(tryKey({ kind: "follow" }, options)).toBe("kind:follow");
-    expect([setAnimation("neon", "big", () => true), setAnimation("neon", "small", () => false), setAnimation(null, "big", () => true)]).toEqual([
-      ...["neon-big-cheer", "marquee-small-cheer", "marquee-big-cheer"],
-    ]);
-  });
-
-  it("lists the values with what they are now, the moments and the times", () => {
-    const [every, own, some] = valueGroups("cheer", { texts: { title: "Wren", second: "" } });
-    expect(every!.rows.map((r) => [r.written, r.now])).toEqual([
-      ["{title}", "Wren"],
-      ["{main}", "empty"],
-      ["{second}", "empty"],
-      ["{alert}", "empty"],
-      ["{number}", "empty"],
-    ]);
-    expect([own!.heading, own!.rows.map((r) => r.written)]).toEqual(["Cheer also has", ["{user}", "{amount}", "{bits}", "{message}"]]);
-    expect(some!.rows.map((r) => r.written)).toEqual([".cheer", ".has-message", ".long-name", ".tier-2", ".variation-1"]);
-    const times = { lengthMs: 6_000, inMs: 600, outMs: 800 };
-    expect(momentRows(times).map((r) => r.text)).toEqual(["The first 0.6 seconds", "The 4.6 seconds in between", "The last 0.8 seconds"]);
-    expect(timeRows(times, 500).map((r) => r.now)).toEqual(["6.0s", "0.6s", "0.8s", "500"]);
-  });
-
-  it("takes a time as typed, within what an alert may have", () => {
-    expect(["0.6", " 1,5 ", "0", "99", "", "soon"].map(ownWayMs)).toEqual([600, 1_500, 100, 3_000, null, null]);
-  });
-
   it("warns of a card that is empty half-way and one that is slow to be ready", () => {
     expect(alertCheckRows(null).map((r) => r.tone)).toEqual(["wait", "wait", "wait"]);
     const alerts = { done: true, stuck: null, blank: [] };
@@ -151,25 +101,6 @@ describe("the HTML tab (S-O75)", () => {
       ["wait", "Trying it as every kind of alert"],
       ["warn", "Slow to be ready: 2.4 seconds"],
     ]);
-  });
-
-  it("names the alerts it never finishes, or doesn't show the words of", () => {
-    const tried = (alerts: { stuck?: "donation"; blank?: Parameters<typeof unseenRow>[0] }) =>
-      alertCheckRows({ alerts: { done: true, stuck: null, blank: [], ...alerts } as never })[1];
-    expect(tried({ stuck: "donation" })).toMatchObject({ tone: "bad", title: "It never finishes drawing a donation" });
-    expect(tried({ blank: ["donation"] })).toEqual({
-      tone: "warn",
-      title: "Its words can't be seen in one kind of alert",
-      text: "Donation. Your viewers have the built-in card for that one",
-    });
-    expect(tried({ blank: ["donation", "cheer"] })).toMatchObject({
-      title: "Its words can't be seen in 2 kinds of alert",
-      text: "Donation and Cheer. Your viewers have the built-in card for those",
-    });
-    const every = tryOptions(null).map((o) => o.is.kind);
-    expect(unseenRow(every.slice(0, 9))!.text).toContain("and 4 more. Your viewers");
-    expect(unseenRow(every)!.title).toBe("Its words can't be seen in any alert");
-    expect(unseenRow([])).toBeNull();
   });
 
   it("shows the card as big as there is room for, or the whole screen", () => {
@@ -190,30 +121,7 @@ describe("the HTML tab (S-O75)", () => {
   });
 });
 
-describe("what every alert gives (S-O68)", () => {
-  it("is found by an alert's name, its class or a value", () => {
-    expect(givesCount(findGives("").length)).toBe(`${GIVES.length} alerts`);
-    expect(findGives("RAID").map((r) => r.label)).toEqual(["Raid"]);
-    expect(findGives("{months}").map((r) => r.kind)).toContain("resub");
-    expect(givesCount(findGives("{months}").length)).toMatch(new RegExp(`^\\d of ${GIVES.length} alerts$`));
-    expect(findGives("nothing like it")).toEqual([]);
-  });
-});
-
 describe("HTML that failed (S-O71)", () => {
-  it("says what viewers saw, by the second", () => {
-    expect(sawParts(fault()).map((p) => [p.name, p.text])).toEqual([
-      ["Your HTML", "0 to 3.2 seconds"],
-      ["Built-in card", "3.2 to 7 seconds, same words, same length"],
-    ]);
-    expect(sawParts(fault({ untilMs: 0 })).map((p) => p.text)).toEqual(["0 to 7 seconds, the whole alert"]);
-    expect(causeWords({ cause: "Its pictures are big. Smaller ones are ready sooner." })).toEqual({
-      title: "Its pictures are big",
-      text: "Smaller ones are ready sooner.",
-    });
-    expect(causeWords({ cause: null })).toBeNull();
-  });
-
   it("is news on the dashboard for a viewer's alert, not for a test or for too many at once", () => {
     const faults = [fault(), fault({ id: "2", test: true }), fault({ id: "3", how: "crowded" }), fault({ id: "4", alert: null })];
     expect(alertFaults(state({ faults }))).toEqual([

@@ -33,6 +33,8 @@ export interface FakeRaidChannel {
   labels: string[];
   /** Live: viewers, title and when it started (RFC 3339); null offline. */
   stream: { viewers: number; title: string; startedAt: string } | null;
+  /** Its title, live or not; left out: the stream's. */
+  title?: string;
 }
 
 export interface FakeRaidsState {
@@ -134,7 +136,7 @@ export function createFakeRaids(twitch: FakeTwitch, clock: { now(): Date }, init
         broadcaster_language: c.language,
         game_id: c.gameId,
         game_name: c.game,
-        title: c.stream?.title ?? "",
+        title: c.title ?? c.stream?.title ?? "",
         delay: 0,
         tags: c.tags ?? [],
         content_classification_labels: c.labels,

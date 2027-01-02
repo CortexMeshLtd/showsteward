@@ -1,8 +1,9 @@
 /**
  * Words and choices for the donation screens (decision record 51): S-06 Integrations, S-07 the charity
- * services, S-07-streamelements, S-08 Ko-fi, and S-08-patreon and S-08-fourthwall (decision record 65). Pure, so it is tested on its own.
+ * services, S-07-streamelements, S-08 Ko-fi, S-08-throne, S-08-bmac, and S-08-patreon and S-08-fourthwall (decision record 65). Pure, so it is tested on its own.
  */
 import {
+  BMAC_WHILE_RELAY_AWAY,
   DONATION_LIMITS,
   DONATION_PROVIDER_WORDS,
   DONATION_PROVIDERS,
@@ -11,6 +12,14 @@ import {
   isSupporterProvider,
   RELAY_URL,
   SUPPORTER_ROLE_NAMES,
+  THRONE_WHILE_RELAY_AWAY,
+  ALERT_WORDINGS,
+  isWishlistKind,
+  WISHLIST_WORDINGS,
+  wishlistItem,
+  wishlistLine,
+  wordingLines,
+  type AlertWordings,
   type DonationCampaign,
   type DonationKind,
   type DonationNeeds,
@@ -21,12 +30,16 @@ import {
   type Money,
   type SupporterNote,
   type SupporterProviderId,
+  type WishlistWording,
 } from "@showsteward/protocol";
 import type { IconName, Tone } from "@showsteward/ui";
 import { timeOfDay } from "../clock.js";
 import { dateLocale } from "../language.js";
 
 export type ServiceOf<P extends DonationProviderId> = Extract<DonationService, { provider: P }>;
+/** The services a link of ShowSteward's is pasted into (link-parts.tsx). */
+export type PastedId = "kofi" | "throne" | "bmac";
+export type PastedService = ServiceOf<PastedId>;
 /** The services that follow a campaign. */
 export type CharityService = Extract<DonationService, { provider: "tiltify" | "donordrive" | "twitch-charity" }>;
 /** Patreon and Fourthwall (decision record 65): signed in through the relay, with supporters to link to viewers. */
@@ -45,6 +58,10 @@ export const serviceOf = (hash: string): DonationProviderId | null => {
 
 /** Ko-fi's page for webhooks (docs/v2/archive/research/15-spike-kofi.md). */
 export const KOFI_API_PAGE = "https://ko-fi.com/manage/webhooks";
+/** Buy Me a Coffee's page where a webhook is made with the link (S-08-bmac). */
+export const BMAC_INTEGRATIONS_PAGE = "https://studio.buymeacoffee.com/integrations";
+/** Throne's page where the link goes, in its Webhook setting (S-08-throne). */
+export const THRONE_INTEGRATIONS_PAGE = "https://throne.com/profile/integrations";
 /** StreamElements' own site, where the streamer signs in to their dashboard to copy the JWT. */
 export const STREAMELEMENTS_SITE = "https://streamelements.com/";
 /** Twitch's creator dashboard, where a charity campaign is started. */
@@ -136,7 +153,25 @@ export const SERVICE_LOOK: Readonly<Record<DonationProviderId, ServiceLook>> = {
     about:
       "Donations, new members, shop orders and gifts to chat play their alerts. Membership changes and gift draws are listed in Activity, and rules can use them.",
   },
+  throne: {
+    name: DONATION_PROVIDER_WORDS.throne,
+    icon: "gift",
+    tone: "a5",
+    offer: "Gifts from your wishlist. You paste one link into Throne.",
+    about: "When a viewer buys you something from your Throne wishlist, your Wishlist gift alert plays.",
+  },
+  bmac: {
+    name: DONATION_PROVIDER_WORDS.bmac,
+    icon: "heart",
+    tone: "a3",
+    offer: "Coffees, memberships, shop purchases, commissions and wishlist payments. You paste one link into Buy Me a Coffee.",
+    about: "Coffees, memberships, shop purchases, commissions and wishlist payments play their alerts.",
+  },
 };
+
+/** What comes through a service: "donations", from Throne "gifts", which are no donations (decision 110), and from Buy Me a Coffee "payments". */
+export const thingsFrom = (provider: DonationProviderId): "donations" | "gifts" | "payments" =>
+  provider === "throne" ? "gifts" : provider === "bmac" ? "payments" : "donations";
 
 /** The line under the name: DonorDrive says who uses it until it is connected. */
 export const aboutService = (service: DonationService): string =>
@@ -159,6 +194,8 @@ export function statusChip(service: DonationService): StatusChip {
       return { tone: "neutral", text: "Not connected" };
     case "connecting":
       if (service.provider === "kofi") return { tone: "warn", text: "Waiting for Ko-fi" };
+      if (service.provider === "throne") return { tone: "warn", text: "Waiting for your first gift" };
+      if (service.provider === "bmac") return { tone: "warn", text: "Waiting for Buy Me a Coffee" };
       if (service.provider === "streamlabs" && service.signingIn) return { tone: "warn", text: "Waiting for Streamlabs" };
       if (isSupporterService(service)) return service.signingIn ? { tone: "warn", text: "Waiting for you" } : { tone: "neutral", text: "Setting up" };
       return service.provider === "tiltify" ? { tone: "warn", text: "One more step" } : { tone: "neutral", text: "Connecting" };
@@ -177,7 +214,7 @@ export const NEEDS_WORDS: Readonly<Record<DonationNeeds, { title: (name: string)
   allow: { title: () => "Allow it on Twitch again", button: "Allow it on Twitch" },
   campaign: { title: () => "Choose another campaign", button: "Choose a campaign" },
   page: { title: () => "Follow another page", button: "Change page" },
-  "new-link": { title: () => "Make a new Ko-fi link", button: "Make a new link" },
+  "new-link": { title: (name) => `Make a new ${name} link`, button: "Make a new link" },
   "connect-again": { title: (name) => `Connect ${name} again`, button: "Connect again" },
   update: { title: () => "Update ShowSteward", button: "Open General" },
   token: { title: () => "Paste your StreamElements JWT again", button: "Paste it again" },
@@ -186,7 +223,10 @@ export const NEEDS_WORDS: Readonly<Record<DonationNeeds, { title: (name: string)
 // ---------------------------------------------------------------- money
 
 /** "£5.00", "US$5.00": as the list, the alerts and the Core's own words write it. */
-export function moneyWords({ value, currency }: Money): string {
+export function moneyWords(money: Money | null): string {
+  // A wishlist gift may have none to say (decision 110).
+  if (money === null) return "";
+  const { value, currency } = money;
   try {
     return new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(value);
   } catch {
@@ -256,12 +296,15 @@ const KIND_ICON: Readonly<Record<DonationKind, IconName>> = {
   "shop-order": "package",
   commission: "edit",
   "chat-gift": "gift",
+  "wishlist-gift": "gift",
+  "wishlist-chip-in": "gift",
+  "wishlist-funded": "gift",
 };
 
 /** "DeeDeeBricks donated £5.00", "Rookwood became a member, £4.00". */
 export function recordTitle(record: DonationRecord): string {
   const money = moneyWords(record.amount);
-  if (record.test) return `Test from ${DONATION_PROVIDER_WORDS[record.provider]}, ${money}`;
+  if (record.test) return [`Test from ${DONATION_PROVIDER_WORDS[record.provider]}`, money].filter(Boolean).join(", ");
   const { donorName } = record;
   switch (record.kind) {
     case "donation":
@@ -274,18 +317,36 @@ export function recordTitle(record: DonationRecord): string {
       return `${donorName} bought ${count(record.items ?? 1, "thing")}, ${money}`;
     case "commission":
       return `${donorName} commissioned you, ${money}`;
+    case "wishlist-gift":
+      return wishWords(record, record.surprise ? "surprise" : "gift");
+    case "wishlist-chip-in":
+      return wishWords(record, "chip-in");
+    case "wishlist-funded":
+      return wishWords(record, "funded");
     case "chat-gift":
       return `${donorName} gifted ${giftWords(record.items ?? 1)} to chat, ${money}`;
   }
+}
+/** "Kettle_Kat bought you Microphone arm, £40.00", "Camera is fully funded". */
+function wishWords({ donorName, item = "", surprise = false, amount }: DonationRecord, wording: WishlistWording): string {
+  const { who, did } = wishlistLine({ wording, donorName, surprise, item: wishlistItem(item, surprise) }, moneyWords(amount));
+  return `${who} ${did}`;
 }
 /** "a gift", "5 gifts". */
 const giftWords = (n: number): string => (n === 1 ? "a gift" : `${n} gifts`);
 /** Why a donor's name is not shown: Patreon's own "hide who I am", or the donor asked the service. */
 const privateWords = (record: DonationRecord): string => (record.provider === "patreon" ? "Hides who they are on Patreon" : "Asked to stay private");
 
+/** "3 coffees", "1 coffee": a donation on Buy Me a Coffee. */
+export const coffeesInWords = (coffees: number): string => count(coffees, "coffee");
+/** What they wrote. Buy Me a Coffee's hidden note is for the streamer alone, and says so. */
+export const noteInWords = ({ message, messageHidden }: Pick<DonationRecord, "message" | "messageHidden">, quote = ""): string =>
+  message ? `${quote}${message}${quote}${messageHidden ? " (hidden note)" : ""}` : "";
+
 /** The line under it: why it was only listed, or what came with it, and when. `saidAbove`: its reason is said once above the list (UX-150). */
 export function recordDetail(record: DonationRecord, now: number, saidAbove?: ReadonlySet<string>): string {
-  const said = record.message ? `"${record.message}"` : "";
+  const said = noteInWords(record, '"');
+  const coffees = record.coffees === undefined ? "" : coffeesInWords(record.coffees);
   // Patreon and Fourthwall keep the tier beside the reason: "Gold · No alert for renewals".
   const tier = isSupporterProvider(record.provider) ? (record.tier ?? "") : "";
   const gift = record.kind === "chat-gift" ? [record.item ?? "", "Fourthwall runs the draw"] : [];
@@ -294,7 +355,7 @@ export function recordDetail(record: DonationRecord, now: number, saidAbove?: Re
       ? [tier]
       : record.reason !== null
         ? [tier, record.reason]
-        : [record.anonymous ? privateWords(record) : "", record.tier ?? "", ...gift, said, !said && record.charity ? `For ${record.charity}` : ""];
+        : [record.anonymous ? privateWords(record) : "", record.tier ?? "", ...gift, coffees, said, !said && record.charity ? `For ${record.charity}` : ""];
   const parts = record.test && record.reason === null ? [] : about.filter((p) => p !== "");
   return capital([...parts, momentWords(record.at, now)].join(" · "));
 }
@@ -350,8 +411,8 @@ export function recordLook(record: DonationRecord): RecordLook {
 
 export type RecentLine = { kind: "record"; record: DonationRecord } | { kind: "connected"; at: number } | { kind: "note"; note: SupporterNote };
 /**
- * "Recent events", newest first, with when the service was connected in its place among them. `notes`: what Patreon
- * and Fourthwall supporters did that is no payment (decision record 65), each in its place by time; while there are
+ * "Recent events", newest first, with when the service was connected in its place among them. `notes`: what Patreon,
+ * Fourthwall and Buy Me a Coffee supporters did that is no payment (decision records 65 and 111), each in its place by time; while there are
  * more events than shown, only those no older than the last one shown.
  */
 export function recentLines(
@@ -376,30 +437,77 @@ export function recentLines(
 }
 
 /** A supporter's note's icon in "Recent events". */
-export const NOTE_ICON: Readonly<Record<SupporterNote["icon"], IconName>> = { up: "up", down: "down", x: "x", gift: "gift", flag: "flag" };
+export const NOTE_ICON: Readonly<Record<SupporterNote["icon"], IconName>> = { up: "up", down: "down", x: "x", gift: "gift", flag: "flag", info: "info" };
 /** "18 December 18:10", "Today 18:02". */
 export const connectedWords = (at: number, now: number): string =>
   dayStart(at) === dayStart(now) ? `Today ${timeOfDay(at)}` : `${dateWords(at)} ${timeOfDay(at)}`;
 
-// ---------------------------------------------------------------- Ko-fi
+// ---------------------------------------------------------------- Ko-fi, Throne and Buy Me a Coffee
 
-/** S-08's green banner. */
-export function kofiLast(service: ServiceOf<"kofi">, now: number): { title: string; text: string } {
+/** What each of the pages with a pasted link says of its own (link-parts.tsx). */
+export const PASTE_WORDS: Readonly<
+  Record<PastedId, { Things: string; relay: string; away: string; checked: { icon: IconName; text: string }; link: string; newLink: string }>
+> = {
+  kofi: {
+    Things: "Donations",
+    relay:
+      "Ko-fi can only send donations to an address on the internet, and your PC isn't one. So the link points at a small relay run by ShowSteward, which passes each donation straight on to this app. Ko-fi sends it more than an alert needs, such as email and postal addresses. The relay throws those away as they arrive and never stores them. It locks the rest so that only this app can read it: we can't. If ShowSteward is closed, the relay holds the donation for up to 72 hours and hands it over when you next open the app, then deletes it. The relay's backups go back 30 days, and what is in them stays locked.",
+    away: "Donations still reach Ko-fi, and ShowSteward keeps trying by itself. Any the relay is holding arrive when it's back.",
+    checked: { icon: "eyeoff", text: "Addresses thrown away" },
+    link: "The one you pasted into Ko-fi. Treat it like a password.",
+    newLink: "Do this if the link may have been seen by someone else. The old one stops working straight away, and you paste the new one into Ko-fi.",
+  },
+  throne: {
+    Things: "Gifts",
+    relay:
+      "Throne can only send gifts to an address on the internet, and your PC isn't one. So the link points at a small relay run by ShowSteward, which passes each gift straight on to this app. The relay checks that Throne really sent it, keeps only what ShowSteward shows you, and locks that so that only this app can read it: we can't. If ShowSteward is closed, the relay holds the gift for up to 72 hours and hands it over when you next open the app, then deletes it. The relay's backups go back 30 days, and what is in them stays locked.",
+    away: `ShowSteward keeps trying by itself. ${THRONE_WHILE_RELAY_AWAY}`,
+    checked: { icon: "check", text: "Checked it came from Throne" },
+    link: "The one you pasted into Throne.",
+    newLink: "The old one stops working straight away, and you paste the new one into Throne.",
+  },
+  bmac: {
+    Things: "Payments",
+    relay:
+      "Buy Me a Coffee can only send to an address on the internet, and your PC isn't one. So the link points at a small relay run by ShowSteward, which passes each payment straight on to this app. Buy Me a Coffee sends more than an alert needs, such as email and postal addresses. The relay throws those away as they arrive and never stores them. It locks the rest so that only this app can read it: we can't. If ShowSteward is closed, the relay holds the payment for up to 72 hours and hands it over when you next open the app, then deletes it. The relay's backups go back 30 days, and what is in them stays locked.",
+    away: `ShowSteward keeps trying by itself. ${BMAC_WHILE_RELAY_AWAY}`,
+    checked: { icon: "eyeoff", text: "Addresses thrown away" },
+    link: "The one you pasted into Buy Me a Coffee. Treat it like a password.",
+    newLink: "Do this if the link may have been seen by someone else. The old one stops working straight away, and you paste the new one into Buy Me a Coffee.",
+  },
+};
+
+/** S-08's green banner, and S-08-bmac's, and S-08-throne's, which says "gift" and leaves out what one cost. */
+export function kofiLast(service: PastedService, now: number): { title: string; text: string } {
   const { last, thisMonth, missedThisMonth: missed } = service;
-  const month = `${count(thisMonth, "event")} this month.`;
+  const thing = service.provider === "throne" ? "gift" : "event";
+  const month = `${count(thisMonth, thing)} this month.`;
   const lost = missed ? ` ${missed === 1 ? "1 was lost" : `${missed} were lost`} before ShowSteward could collect ${missed === 1 ? "it" : "them"}.` : "";
-  if (!last) return { title: "Ko-fi is connected", text: `Nothing from Ko-fi in the last ${DONATION_LIMITS.keptDays} days. ${month}${lost}` };
-  const what = last.test
-    ? `A test of ${moneyWords(last.amount)}`
-    : `${moneyWords(last.amount)} from ${last.donorName}${last.message ? `, "${last.message}"` : ""}`;
-  return { title: `Last event received ${agoWords(last.at, now)}`, text: `${what}. ${month}${lost}` };
+  const { name } = SERVICE_LOOK[service.provider];
+  if (!last) return { title: `${name} is connected`, text: `Nothing from ${name} in the last ${DONATION_LIMITS.keptDays} days. ${month}${lost}` };
+  const what = isWishlistKind(last.kind)
+    ? lastGift(last)
+    : last.test
+      ? `A test of ${moneyWords(last.amount)}`
+      : [`${moneyWords(last.amount)} from ${last.donorName}`, last.coffees && coffeesInWords(last.coffees), noteInWords(last, '"')].filter(Boolean).join(", ");
+  return { title: `Last ${thing} received ${agoWords(last.at, now)}`, text: `${what}. ${month}${lost}` };
 }
 
-/** S-08 "The relay can't be reached". */
-export const relayAwayWords = (checkedAt: number | null, now: number): string =>
-  `${checkedAt === null ? "" : `Since ${sinceWords(checkedAt, now)}. `}If other sites work on this PC, the relay is down for now and there is nothing to fix on your side. Donations still reach Ko-fi, and ShowSteward keeps trying by itself. Any the relay is holding arrive when it's back.`;
+/** The last gift in a line about it: its price is only in Recent events. */
+const lastGift = (last: DonationRecord): string => (last.test ? "A test" : recordTitle(last.kind === "wishlist-gift" ? { ...last, amount: null } : last));
 
-export const KOFI_KINDS: readonly { value: DonationKind; label: string }[] = [
+/** S-08 "The relay can't be reached", and S-08-throne's and S-08-bmac's. */
+export const relayAwayWords = (checkedAt: number | null, now: number, provider: PastedId = "kofi"): string =>
+  `${checkedAt === null ? "" : `Since ${sinceWords(checkedAt, now)}. `}If other sites work on this PC, the relay is down for now and there is nothing to fix on your side. ${PASTE_WORDS[provider].away}`;
+
+/** One thing "Send a test" can play. `surprise`: the gift is one, which has no name, picture or price. */
+export interface TestKind {
+  value: DonationKind;
+  label: string;
+  surprise?: true;
+}
+
+export const KOFI_KINDS: readonly TestKind[] = [
   { value: "donation", label: "Donation" },
   { value: "membership", label: "Membership" },
   { value: "shop-order", label: "Shop order" },
@@ -407,7 +515,7 @@ export const KOFI_KINDS: readonly { value: DonationKind; label: string }[] = [
 ];
 
 /** What "Send a test" can play for each service: the first is what it starts on, and one alone needs no choice. */
-export const TEST_KINDS: Readonly<Record<DonationProviderId, readonly { value: DonationKind; label: string }[]>> = {
+export const TEST_KINDS: Readonly<Record<DonationProviderId, readonly TestKind[]>> = {
   kofi: KOFI_KINDS,
   tiltify: [{ value: "donation", label: "Donation" }],
   donordrive: [{ value: "donation", label: "Donation" }],
@@ -421,6 +529,34 @@ export const TEST_KINDS: Readonly<Record<DonationProviderId, readonly { value: D
     { value: "shop-order", label: "Shop order" },
     { value: "chat-gift", label: "Gift to chat" },
   ],
+  throne: [
+    { value: "wishlist-gift", label: ALERT_WORDINGS.gift.label },
+    { value: "wishlist-gift", label: ALERT_WORDINGS.surprise.label, surprise: true },
+    { value: "wishlist-chip-in", label: ALERT_WORDINGS["chip-in"].label },
+    { value: "wishlist-funded", label: ALERT_WORDINGS.funded.label },
+  ],
+  bmac: [...KOFI_KINDS, { value: "wishlist-chip-in", label: "Wishlist gift" }],
+};
+
+/** S-08-throne's "What plays on stream": one wording as a card has it, said with a sample. Its words are `wordings`, the streamer's own. */
+export function wordingSamples(
+  wordings: AlertWordings,
+  currency: string,
+): { wording: WishlistWording; title: string; second: string; icon: IconName; tone: string }[] {
+  const money = moneyWords({ value: 5, currency });
+  return WISHLIST_WORDINGS.map((wording) => {
+    const { user, item, icon, tone } = WORDING_SAMPLE[wording];
+    const say = (line: string): string =>
+      line.replaceAll("{user}", user).replaceAll("{item}", item).replaceAll("{amount}", money).replaceAll("{service}", "Throne");
+    const { title, second } = wordingLines(wordings[wording], ALERT_WORDINGS[wording].lead);
+    return { wording, title: say(title), second: say(second), icon, tone };
+  });
+}
+const WORDING_SAMPLE: Readonly<Record<WishlistWording, { user: string; item: string; icon: IconName; tone: string }>> = {
+  gift: { user: "Kettle_Kat", item: "Microphone arm", icon: "mic", tone: "a5" },
+  surprise: { user: "Rookwood", item: "a surprise gift", icon: "gift", tone: "a3" },
+  "chip-in": { user: "SubSam", item: "Camera", icon: "gift", tone: "a2" },
+  funded: { user: "SubSam", item: "Camera", icon: "gift", tone: "a2" },
 };
 
 /** The settings card's words, which say what each service's alerts are. */
@@ -464,6 +600,21 @@ export function settingsWords(provider: DonationProviderId): SettingsWords {
         playText: "When off, everything is still listed in Activity and counted.",
         smallest: "Smallest amount that plays an alert",
         testText: "Plays your alert with a made-up payment. Nothing is sent to Fourthwall.",
+      };
+    case "throne":
+      return {
+        play: "Play alerts for what Throne sends",
+        playText: "When off, gifts are still listed in Activity.",
+        // A gift is never too small for its alert (decision 110): there is no such setting.
+        smallest: "",
+        testText: "Plays your alert with a made-up gift. Nothing is sent to Throne.",
+      };
+    case "bmac":
+      return {
+        play: "Play alerts for what Buy Me a Coffee sends",
+        playText: "When off, payments are still listed in Activity and counted.",
+        smallest: "Smallest amount that plays an alert",
+        testText: "Plays your alert with a made-up payment. Nothing is sent to Buy Me a Coffee.",
       };
   }
 }
@@ -636,6 +787,16 @@ export const DISCONNECT_WORDS: Readonly<Record<DonationProviderId, { line: strin
     body: `ShowSteward removes the webhook it made in your shop and stops listening. Anything the relay is holding is deleted. Linked viewers lose the ${SUPPORTER_ROLE_NAMES.fourthwall} role. Your alerts and rules are kept, and your shop carries on as normal.`,
     done: "Fourthwall disconnected",
   },
+  throne: {
+    line: "Switches the link off. Remove it from Throne's integrations page too.",
+    body: "Your link is switched off, and anything the relay is holding is deleted. Your alerts and rules are kept. Remove the link from Throne's integrations page too. Connecting again makes a new link.",
+    done: "Throne disconnected. The link no longer works.",
+  },
+  bmac: {
+    line: "Switches the link off. Delete the webhook on Buy Me a Coffee too.",
+    body: "Your link is switched off, and anything the relay is holding is deleted. Your alerts and rules are kept. Delete the webhook on Buy Me a Coffee too. Connecting again makes a new link.",
+    done: "Buy Me a Coffee disconnected. The link no longer works.",
+  },
 };
 
 // ---------------------------------------------------------------- S-06
@@ -643,6 +804,8 @@ export const DISCONNECT_WORDS: Readonly<Record<DonationProviderId, { line: strin
 /** Under the name on a connected card: the campaign, or what comes through it. */
 export function cardAbout(service: DonationService): string {
   if (service.provider === "kofi") return "Donations, memberships, shop orders, commissions";
+  if (service.provider === "throne") return "Gifts from your wishlist";
+  if (service.provider === "bmac") return "Coffees, memberships, shop purchases, commissions and wishlist payments";
   if (service.provider === "streamelements") return "Tips made through StreamElements";
   if (service.provider === "streamlabs") return service.account ? `Signed in as ${service.account}` : "Donations made to you on Streamlabs";
   if (isSupporterService(service)) return service.page || SERVICE_LOOK[service.provider].offer;
@@ -654,9 +817,11 @@ export function cardAbout(service: DonationService): string {
 export function cardLine(service: DonationService, now: number): string {
   if (service.status === "needs-you" || service.status === "trouble") return service.problem ?? "";
   const { last } = service;
-  if (service.provider === "kofi" || isSupporterService(service))
+  if (service.provider === "throne")
+    return last ? `Last gift received ${agoWords(last.at, now)} · ${lastGift(last)}` : `Nothing in the last ${DONATION_LIMITS.keptDays} days`;
+  if (service.provider === "kofi" || service.provider === "bmac" || isSupporterService(service))
     return last
-      ? `Last event received ${agoWords(last.at, now)} · ${last.test ? `a test of ${moneyWords(last.amount)}` : `${moneyWords(last.amount)} from ${last.donorName}`}`
+      ? `Last event received ${agoWords(last.at, now)} · ${isWishlistKind(last.kind) ? lastGift(last) : last.test ? `a test of ${moneyWords(last.amount)}` : `${moneyWords(last.amount)} from ${last.donorName}`}`
       : `Nothing in the last ${DONATION_LIMITS.keptDays} days`;
   if (service.provider === "streamelements") return seLastWords(service, now);
   if (service.provider === "streamlabs")
@@ -705,9 +870,14 @@ export function seHeldWords(held: number): { title: string; text: string } | nul
   };
 }
 
-/** Ko-fi, Tiltify, Streamlabs, Patreon and Fourthwall go through ShowSteward's relay: true while it isn't online, when they can't be connected (RELAY_ONLINE). */
+/** Ko-fi, Throne, Buy Me a Coffee, Tiltify, Streamlabs, Patreon and Fourthwall go through ShowSteward's relay: true while it isn't online, when they can't be connected (RELAY_ONLINE). */
 export const waitsForRelay = (service: DonationService): boolean =>
-  (service.provider === "kofi" || service.provider === "tiltify" || service.provider === "streamlabs" || isSupporterService(service)) &&
+  (service.provider === "kofi" ||
+    service.provider === "throne" ||
+    service.provider === "bmac" ||
+    service.provider === "tiltify" ||
+    service.provider === "streamlabs" ||
+    isSupporterService(service)) &&
   !service.relayReady &&
   service.status === "off";
 

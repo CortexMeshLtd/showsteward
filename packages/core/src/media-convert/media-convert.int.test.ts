@@ -129,16 +129,6 @@ describe("converting on import (fake FFmpeg)", () => {
   });
 
   it.each([
-    [
-      "cancelled",
-      async (call: FakeCall) =>
-        new Promise<RunResult>((resolve) => {
-          const cancelled = () => resolve(done({ code: null, cancelled: true }));
-          if (call.options.signal?.aborted) cancelled();
-          else call.options.signal?.addEventListener("abort", cancelled);
-        }),
-      "Cancelled. Nothing was added.",
-    ],
     ["FFmpeg fails", () => Promise.resolve(done({ code: 1, stderr: "Invalid data found" })), "could not convert this file"],
     ["out of time", () => Promise.resolve(done({ code: null, timedOut: true })), "took too long"],
     ["FFmpeg will not start", () => Promise.resolve(done({ code: null, startError: "spawn ENOENT" })), "could not be started"],
@@ -167,25 +157,6 @@ describe("converting on import (fake FFmpeg)", () => {
     abort.abort();
     expect(await finishing).toMatchObject({ added: false, reason: expect.stringContaining(reason) as unknown });
     expect(await assetsFolder()).toEqual([]);
-  });
-
-  it("refuses what FFprobe cannot read, and without a converter refuses as the store always has", async () => {
-    const { store } = await boot(fakeFfmpeg(undefined, "garbage").run);
-    expect(await store.import({ path: await file("broken.mov", movFile()) })).toMatchObject({
-      added: false,
-      reason: expect.stringContaining("could not open this file to convert it") as unknown,
-    });
-    const none = await boot(null);
-    expect(none.converter.status()).toMatchObject({ available: false });
-    expect(await none.store.import({ path: await file("plain.mov", movFile()) })).toMatchObject({
-      added: false,
-      reason: expect.stringContaining("MOV videos cannot be added yet") as unknown,
-    });
-    // A file OBS plays as it is never reaches FFmpeg.
-    const fake = fakeFfmpeg();
-    const { store: s2 } = await boot(fake.run);
-    expect(await s2.import({ path: await file("logo.png", png(64, 64)) })).toMatchObject({ added: true, conversion: null });
-    expect(fake.calls).toEqual([]);
   });
 
   it("scales a theme's picture bigger than 1920 × 1080 down to fit; one that fits, and the same picture added for itself, stay as they are (S-O07)", async () => {

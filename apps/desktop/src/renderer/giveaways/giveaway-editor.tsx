@@ -37,7 +37,7 @@ import { useLayoutContents, useLayouts } from "../overlays/overlay-frame.js";
 import { layoutRoute } from "../overlays/layouts-format.js";
 import { LineBox } from "../points/line-box.js";
 import { useLeaveGuard } from "../shell/leave-guard.js";
-import { isTextBox, useKeepersLeft } from "../shell/typing.js";
+import { isTextBox, useHalfTyped, useKeepersLeft } from "../shell/typing.js";
 import { studioCrumbs } from "../studio/studio-routes.js";
 import { createGiveawayKeeper, type GiveawayChange, type GiveawayKeeper } from "./giveaway-keeper.js";
 import {
@@ -1098,6 +1098,7 @@ function TypedBox({
 }): ReactElement {
   const id = useId();
   const [typed, setTyped] = useState<string | null>(null);
+  const half = useHalfTyped(value, onValue);
   const text = typed ?? (shown ? shown(value) : value);
   const result = typed === null ? null : read(typed);
   const problem = result && "problem" in result ? result.problem : null;
@@ -1105,7 +1106,8 @@ function TypedBox({
   const type = (raw: string): void => {
     setTyped(raw);
     const r = read(raw);
-    if ("ok" in r && r.ok !== value) onValue(r.ok);
+    if ("ok" in r) half.usable(r.ok);
+    else half.unusable();
   };
   const props = {
     id: `${id}-box`,
@@ -1120,6 +1122,7 @@ function TypedBox({
     autoFocus,
     placeholder: startEmpty ? "Elden Ring key (Steam)" : undefined,
     onBlur: () => {
+      half.left();
       if (!problem) setTyped(null);
     },
   };
@@ -1161,6 +1164,7 @@ function NumberField({
   wide?: boolean;
 }): ReactElement {
   const [typed, setTyped] = useState<string | null>(null);
+  const half = useHalfTyped(value, onValue);
   const result = typed === null ? null : readCount(typed, min, max);
   const problem = result && "problem" in result ? result.problem : null;
   return (
@@ -1176,9 +1180,11 @@ function NumberField({
           const raw = e.currentTarget.value;
           setTyped(raw);
           const r = readCount(raw, min, max);
-          if ("value" in r && r.value !== value) onValue(r.value);
+          if ("value" in r) half.usable(r.value);
+          else half.unusable();
         }}
         onBlur={() => {
+          half.left();
           if (!problem) setTyped(null);
         }}
       />

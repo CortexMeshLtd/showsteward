@@ -40,7 +40,7 @@ export interface FakeStreamlabs {
   answersSignIn: "yes" | "no" | "not-let-in";
   /** /user answers 403, as it might if it wanted a scope. */
   userRefused: boolean;
-  /** 503 to every HTTP question. */
+  /** 503 to every HTTP question and to every new socket. */
   down: boolean;
   /** The socket answers the upgrade with 401 to every token, and the socket tokens given out stay refused. */
   refuseSockets: boolean;
@@ -154,6 +154,7 @@ export async function createFakeStreamlabs(schedule: Schedule = systemSchedule):
     const refuse = (status: number): void => {
       socket.end(`HTTP/1.1 ${status} Refused\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
     };
+    if (fake.down) return refuse(503);
     if (url.pathname !== "/socket.io/" || url.searchParams.get("transport") !== "websocket") return refuse(404);
     // Socket.IO 2 speaks Engine.IO 3 only.
     if (url.searchParams.get("EIO") !== "3") return refuse(400);

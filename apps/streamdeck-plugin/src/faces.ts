@@ -21,11 +21,13 @@ import {
   showTimeLeft,
   warningsKeyLook,
   type RemoteActionInfo,
+  type RemoteChoices,
   type RemoteStateView,
 } from "@showsteward/protocol";
 import type { ConnectionKind } from "./inspector-messages.js";
 import { glyphShapes } from "./glyphs.js";
 import { actionInput, type KeySettings } from "./settings.js";
+import { targetChoices } from "./targets.js";
 
 // The design system's dark theme (packages/ui/src/tokens): a raised surface, text, the marquee pink.
 const COLOURS = {
@@ -97,6 +99,8 @@ export function hasLight(info: RemoteActionInfo): boolean {
 export interface FaceContext {
   connection: ConnectionKind;
   state: RemoteStateView | null;
+  /** What actions can point at, with the names they have now. */
+  choices?: RemoteChoices | null;
   /** The key is waiting for its second press (an ad). */
   asking?: boolean;
   /** The time now, for a part of the show that counts down; the state's own when left out. */
@@ -140,7 +144,7 @@ function keyValue(info: RemoteActionInfo, settings: KeySettings, state: RemoteSt
 }
 
 /** The title a key sets: what it points at, by name ("Deaths", "Just Chatting"), or the part of the show that is on; null to leave it. */
-function keyTitle(info: RemoteActionInfo, settings: KeySettings, state: RemoteStateView | null): string | null {
+function keyTitle(info: RemoteActionInfo, settings: KeySettings, { state, choices }: FaceContext): string | null {
   if (info.target === "counter") {
     const counter = state?.counters?.find((c) => c.id === settings.target);
     return counter?.name ?? settings.targetName ?? null;
@@ -149,7 +153,11 @@ function keyTitle(info: RemoteActionInfo, settings: KeySettings, state: RemoteSt
   if (info.target === "mixer-channel") return (state ? mixerSound(state, settings.target)?.name : undefined) ?? settings.targetName ?? null;
   if (info.id === "shows.start-end") return state?.show?.part ?? null;
   if (info.target === "scene" || info.target === "input") return settings.target ?? null;
-  if (info.target && info.target !== "poll" && info.target !== "prediction") return settings.targetName ?? settings.target ?? null;
+  if (info.target && info.target !== "poll" && info.target !== "prediction") {
+    // The key keeps the name its target had when it was chosen; it may have another by now.
+    const now = choices ? targetChoices(info, choices)?.find(({ value }) => value === settings.target)?.label : undefined;
+    return now ?? settings.targetName ?? settings.target ?? null;
+  }
   return null;
 }
 
@@ -206,7 +214,7 @@ function mixerFace(info: RemoteActionInfo, settings: KeySettings, state: RemoteS
 
 /** What one key shows now. */
 export function keyFace(info: RemoteActionInfo, settings: KeySettings, ctx: FaceContext): KeyFace {
-  const title = keyTitle(info, settings, ctx.state);
+  const title = keyTitle(info, settings, ctx);
   if (ctx.held) return { state: 0, art: { glyph: info.icon, look: "ask", caption: "Keep holding" }, title };
   if (ctx.asking) return { state: 0, art: { glyph: info.icon, look: "ask", caption: "Press again" }, title };
   if (ctx.connection !== "connected" || !ctx.state) return { state: 0, art: { glyph: info.icon, look: "offline" }, title };
@@ -246,7 +254,7 @@ export function dialLevel(info: RemoteActionInfo, settings: KeySettings, state: 
 }
 
 export function dialFace(info: RemoteActionInfo, settings: KeySettings, ctx: FaceContext, pending: number | null = null): DialFace {
-  const title = info.target === "mixer-channel" ? keyTitle(info, settings, ctx.state) : null;
+  const title = info.target === "mixer-channel" ? keyTitle(info, settings, ctx) : null;
   const plain = { glyph: info.icon, title };
   if (ctx.connection !== "connected" || !ctx.state) return { level: null, value: "–", look: "offline", ...plain };
   const now = dialLevel(info, settings, ctx.state);

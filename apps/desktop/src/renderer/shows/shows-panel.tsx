@@ -6,7 +6,8 @@
  * Twitch schedule says is due is schedule/.
  *
  * Next and Back name the part they were pressed in, and the second click of a double click or a key
- * held down does nothing, so no part is skipped by accident.
+ * held down does nothing, so no part is skipped by accident. "End show" is a button of its own, so a second Enter
+ * meant for Next doesn't end the show: the keyboard goes to the part instead (useKeptFocus).
  */
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type RefObject } from "react";
 import type { RunningShow, Show, ShowProblem, ShowsState, TwitchFeature } from "@showsteward/protocol";
@@ -256,7 +257,7 @@ export function BeforeShow({
       ) : (
         show &&
         (check?.phase !== "running" || state.starting) && (
-          <div className="ro-go top">
+          <div className="ro-go top" data-toasts-above="">
             {!live && !checking && <RehearseButton show={show.id} name={show.name} disabled={connection !== "connected"} />}
             <button type="button" className="btn primary next" disabled={connection !== "connected" || checking} {...start}>
               <span>{state.goingLive ? "Going live…" : checking ? "Checking first…" : "Start show"}</span>
@@ -318,7 +319,7 @@ function DuringShow({ state, running, ...rest }: { state: ShowsState; running: R
         )}
       </div>
       <ShowNotes {...on} />
-      <div className={view.movesOnTo || running.waitsForPanic || running.problems.length > 0 ? "ro-go top" : "ro-go"}>
+      <div className={view.movesOnTo || running.waitsForPanic || running.problems.length > 0 ? "ro-go top" : "ro-go"} data-toasts-above="">
         <ShowSteps {...on} />
       </div>
       <PartRows {...on} />
@@ -375,6 +376,7 @@ export function ShowSteps({ view, running, offline, ask, small = false }: ShowUn
       )}
       {small && <span className="spacer" />}
       <button
+        key={forwardKey(next)}
         type="button"
         className={small ? "btn primary sm next" : "btn primary next"}
         title={small && next ? `Next: ${next.name}` : undefined}
@@ -456,6 +458,9 @@ export function PartRows({ view, running, offline, ask, studio, small = false }:
 const back = (ask: AskShows, part: string) => once(() => void ask("shows.back", { from: "dashboard", in: part }, "The show didn't go back"));
 const forward = (ask: AskShows, part: string, last: boolean) =>
   once(() => void ask("shows.next", { from: "dashboard", in: part }, last ? "The show didn't end" : "The show didn't move on"));
+
+/** Next and End show are two buttons to React too: the one pressed goes, and takes the keyboard off what is now in its place. */
+const forwardKey = (next: RunningView["next"]): string => (next ? "next" : "end");
 
 /** What didn't work in this part, each with the one thing to do about it. */
 function Problems({
@@ -609,13 +614,15 @@ export function ShowsCompactRow({ connection }: { connection: ConnectionState | 
 
 function CompactRow({ state, running, offline }: { state: ShowsState; running: RunningShow; offline: boolean }): ReactElement | null {
   const ask = useAskShows();
+  const row = useRef<HTMLElement>(null);
+  useKeptFocus(row);
   const view = useRunningView(state, running);
   if (!view) return null;
   const { part, next, previous, clock } = view;
   const problem = running.problems[0];
   const waits = offline || running.waitsForPanic;
   return (
-    <section className="panel ro-compact" id="compact-show" aria-label="Running order">
+    <section className="panel ro-compact" id="compact-show" aria-label="Running order" ref={row} tabIndex={-1}>
       <span title={problem ? `${problem.title} ${problem.why}` : undefined} className={problem ? "ro-warn" : undefined}>
         <Icon name={problem ? "alert" : "list"} size="sm" />
       </span>
@@ -640,7 +647,14 @@ function CompactRow({ state, running, offline }: { state: ShowsState; running: R
           <Icon name="left" size="sm" />
         </button>
       )}
-      <button type="button" className="btn primary sm next" disabled={waits} title={next ? `Next: ${next.name}` : undefined} {...forward(ask, part.id, !next)}>
+      <button
+        key={forwardKey(next)}
+        type="button"
+        className="btn primary sm next"
+        disabled={waits}
+        title={next ? `Next: ${next.name}` : undefined}
+        {...forward(ask, part.id, !next)}
+      >
         <span className="truncate">{next ? `Next: ${next.name}` : "End show"}</span>
       </button>
     </section>

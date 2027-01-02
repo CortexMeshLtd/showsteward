@@ -60,6 +60,34 @@ describe("helix: requests", () => {
     await expect(helix.request("broadcaster", { path: "refused" })).rejects.toMatchObject({ code: "request-failed", status: 400, detail: "bad request" });
     twitch.offline = true;
     await expect(helix.request("broadcaster", { path: "proof" })).rejects.toMatchObject({ code: "twitch-unavailable" });
+    // There was no way to Twitch, so a change never left: nothing to check there.
+    await expect(helix.request("broadcaster", { method: "POST", path: "proof" })).rejects.toMatchObject({ code: "twitch-unavailable", unsure: false });
+    // One that broke off may have arrived; one that never connected, whatever its address, can't have.
+    for (const [cause, unsure] of [
+      [{ code: "ECONNRESET", syscall: "read" }, true],
+      [{ code: "ENETDOWN", syscall: "write" }, true],
+      [{ code: "ENETUNREACH", syscall: "connect" }, false],
+      [
+        {
+          code: "ETIMEDOUT",
+          errors: [
+            { code: "ETIMEDOUT", syscall: "connect" },
+            { code: "ENETUNREACH", syscall: "connect" },
+          ],
+        },
+        false,
+      ],
+      [undefined, true],
+    ] as const) {
+      const lost = createHelixClient({
+        tokens: auth,
+        http: { request: () => Promise.reject(new TypeError("fetch failed", { cause })) },
+        clock: time.clock,
+        logger: silentLogger,
+        schedule: time.schedule,
+      });
+      await expect(lost.request("broadcaster", { method: "POST", path: "proof" })).rejects.toMatchObject({ code: "twitch-unavailable", unsure });
+    }
   });
 
   it("does not repeat a request that is not safe to repeat after a server error, such as sending a chat message", async () => {

@@ -55,33 +55,16 @@ async function setup(commands: string[] = []) {
     builtins: () => [{ id: "clip", enabled: true, aliases: ["clipit"] }],
   });
   const h = createCountersHandlers({ counters, placer, prefix: () => "!", words, logger: silentLogger });
-  return { time, counters, overlay, h, placer, rehearse, onPage, sent: () => sent };
+  return { counters, overlay, h, placer, rehearse, onPage, sent: () => sent };
 }
 
 describe("counters for the windows", () => {
-  it("put new counters on stream in free places, and move, line up, size and hide them", async () => {
+  it("sit in from the corner they are given, and keep where I dragged them when only their size changes", async () => {
     const { h, overlay } = await setup();
-    const deaths = await h["counters.create"]({ name: "Deaths", value: 12 });
-    const creeper = await h["counters.create"]({ name: "Creeper surprises", value: 7 });
-    const boss = await h["counters.create"]({ name: "Boss attempts", value: 23, onStream: false });
-    expect([deaths.onStream, creeper.onStream, boss.onStream]).toEqual([
-      { position: "top-right", align: "center", fontSize: 96 },
-      { position: "right", align: "center", fontSize: 96 },
-      null,
-    ]);
-    // The box sits in from the top-right corner, and its card hugs that corner.
-    expect(overlay.widgets()[0]).toMatchObject({
-      id: "counter-deaths",
-      x: 1920 - 502 - 24,
-      y: 24,
-      width: 502,
-      height: 157,
-      layer: 6,
-      props: { counter: "deaths", align: "right", valign: "top", textAlign: "center", fontSize: 96 },
-    });
-
-    const moved = await h["counters.place"]({ id: "deaths", show: true, position: "bottom-left", align: "left", fontSize: 120 });
-    expect(moved.onStream).toEqual({ position: "bottom-left", align: "left", fontSize: 120 });
+    await h["counters.create"]({ name: "Deaths", value: 12 });
+    // Its card hugs the top-right corner of its box.
+    expect(overlay.widgets()[0]).toMatchObject({ x: 1920 - 502 - 24, y: 24, width: 502, height: 157, props: { align: "right", valign: "top" } });
+    await h["counters.place"]({ id: "deaths", show: true, position: "bottom-left", align: "left", fontSize: 120 });
     expect(overlay.widgets()[0]).toMatchObject({ x: 24, y: 1080 - 182 - 24, width: 612, height: 182, props: { align: "left", valign: "bottom" } });
 
     // Moved somewhere else (the overlay editor): "custom", and a new size keeps its corner.
@@ -89,16 +72,6 @@ describe("counters for the windows", () => {
     expect((await h["counters.list"]({})).counters[0]?.onStream?.position).toBe("custom");
     await h["counters.place"]({ id: "deaths", show: true, fontSize: 60 });
     expect(overlay.widgets()[0]).toMatchObject({ x: 700, y: 300, props: { fontSize: 60 } });
-
-    expect((await h["counters.place"]({ id: "creeper_surprises", show: false })).onStream).toBeNull();
-    // Hidden, not removed: it keeps its place and size for when it comes back.
-    expect(overlay.widgets().map((w) => [w.id, w.visible])).toEqual([
-      ["counter-deaths", true],
-      ["counter-creeper_surprises", false],
-    ]);
-    // One never shown finds the first free place; the hidden one comes back where it was.
-    expect((await h["counters.place"]({ id: "boss_attempts", show: true })).onStream?.position).toBe("top-right");
-    expect((await h["counters.place"]({ id: "creeper_surprises", show: true })).onStream?.position).toBe("right");
   });
 
   it("shown or hidden by a rehearsal are so only until it ends, and the layout never changes (D-47)", async () => {
@@ -127,29 +100,20 @@ describe("counters for the windows", () => {
     expect(placer.onStreamNow("boss")).toBe(false);
   });
 
-  it("change counts as the window, delete with the widget, and keep commands apart from Commands", async () => {
-    const { h, overlay } = await setup(["lurk", "deaths"]);
-    const made = await h["counters.create"]({ name: "Deaths" });
-    expect(made.chat).toMatchObject({ enabled: false, command: "deaths" }); // !deaths is a command already: not answering twice
-    await expect(h["counters.update"]({ id: "deaths", changes: { chat: { enabled: true, command: "lurk" } } })).rejects.toThrow(
-      new IpcMethodError("bad_request", "!lurk is already a command in Commands. Choose another command for this counter."),
-    );
-    // A built-in's words are taken too.
+  it("go to the number I type, and take their box on the overlay with them when deleted", async () => {
+    const { h, overlay } = await setup();
+    await h["counters.create"]({ name: "Deaths", value: 4 });
+    expect((await h["counters.change"]({ id: "deaths", op: "set", value: 30 })).value).toBe(30);
+    await h["counters.remove"]({ id: "deaths" });
+    expect(overlay.widgets()).toEqual([]);
+  });
+
+  it("refuse the words of a built-in command, and put back the ones they had", async () => {
+    const { h } = await setup();
+    await h["counters.create"]({ name: "Deaths" });
     await expect(h["counters.update"]({ id: "deaths", changes: { chat: { enabled: true, command: "clipit" } } })).rejects.toThrow(
       new IpcMethodError("bad_request", "!clipit is already a built-in command of ShowSteward's. Choose another command for this counter."),
     );
-    expect((await h["counters.list"]({})).counters[0]?.chat).toMatchObject({ enabled: false, command: "deaths" }); // put back
-    expect((await h["counters.update"]({ id: "deaths", changes: { chat: { enabled: true, command: "died" }, startAt: 0 } })).chat.command).toBe("died");
-
-    expect((await h["counters.change"]({ id: "deaths", op: "add", amount: 5 })).last).toMatchObject({ kind: "add", delta: 5, by: null, via: "window" });
-    expect((await h["counters.change"]({ id: "deaths", op: "subtract" })).value).toBe(4);
-    expect((await h["counters.change"]({ id: "deaths", op: "set", value: 30 })).value).toBe(30);
-    expect((await h["counters.change"]({ id: "deaths", op: "reset" })).value).toBe(0);
-
-    await h["counters.remove"]({ id: "deaths" });
-    expect(overlay.widgets()).toEqual([]);
-    expect((await h["counters.list"]({})).counters).toEqual([]);
-    await expect(h["counters.change"]({ id: "deaths", op: "add" })).rejects.toThrow("That counter has been deleted.");
-    await expect(h["counters.create"]({ name: "x".repeat(41) })).rejects.toBeInstanceOf(IpcMethodError);
+    expect((await h["counters.list"]({})).counters[0]?.chat).toMatchObject({ command: "deaths" });
   });
 });

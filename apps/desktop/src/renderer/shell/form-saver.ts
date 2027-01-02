@@ -13,6 +13,7 @@ import type { ShowStewardBridge } from "../../bridge/api.js";
 import { useConnection } from "../connections/use-connection.js";
 import { failureText } from "../commands/commands-format.js";
 import { nextStep, useNewerVersion } from "./newer-version.js";
+import { keptUnsaved } from "./why-not.js";
 
 /**
  * "pending": waits for its moment. "held": waits for a Save of the person's own. "incomplete": can't be saved until
@@ -131,6 +132,8 @@ export function createFormSaver<V extends object>(
   let savedEdits = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let running: Promise<boolean> | null = null;
+  /** The changes the Core has in use though its disk wouldn't take them: the next version seen is this form's own. */
+  let inUse: number | null = null;
   /** The last save got no yes from the Core, rather than being stopped here. */
   let unanswered = false;
 
@@ -172,9 +175,11 @@ export function createFormSaver<V extends object>(
       version = await answer;
     } catch (err) {
       unanswered = true;
+      if (from !== null && keptUnsaved(err)) inUse = startedAt;
       return notSaved(options.refused?.(err, ask) ?? { why: failureText(err, "save") });
     }
     savedEdits = startedAt;
+    inUse = null;
     savedAt = Date.now();
     problem = null;
     const newest = edits === startedAt;
@@ -278,6 +283,13 @@ export function createFormSaver<V extends object>(
         dirty: dirty(),
       });
       if (version === null || step === "nothing") return "nothing";
+      if (inUse !== null) {
+        savedEdits = inUse;
+        inUse = null;
+        adopt(next);
+        if (edits !== savedEdits) schedule(0);
+        return "restamp";
+      }
       if (step === "clash") {
         stop();
         clash = next;

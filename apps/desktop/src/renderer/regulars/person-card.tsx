@@ -23,6 +23,7 @@ import { ModNotesPart } from "./mod-notes.js";
 import { firstSeenTile, lastHereTile, messagesTile, watchTile, type Tile } from "./regulars-format.js";
 import { NO_ANSWER, RoleDialog, RoleDot, RoleTicks, useGiveRole } from "./roles.js";
 import { SupporterLink } from "./supporter-link.js";
+import { whyNot } from "../shell/why-not.js";
 
 // ---------- who opens a card ----------
 
@@ -104,8 +105,8 @@ export function RegularSection({ who, focusNote = false, now = Date.now() }: { w
       try {
         const answer = await bridge.request("regulars.setNote", { who, note });
         return answer.ok ? null : answer.reason;
-      } catch {
-        return NO_ANSWER;
+      } catch (err) {
+        return whyNot(err, NO_ANSWER);
       }
     },
     `your note on ${who.name || who.login}`,

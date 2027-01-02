@@ -88,7 +88,7 @@ export function parseSeconds(typed: string): number | null {
 export const secondsText = (ms: number): string => `${Number((ms / 1000).toFixed(3))} s`;
 
 export type TimeName = "length" | "comesIn" | "leaves";
-type Times = Pick<HtmlAnimation, "durationMs" | "comesInMs" | "leavesAt">;
+export type Times = Pick<HtmlAnimation, "durationMs" | "comesInMs" | "leavesAt">;
 export const timeNow = ({ durationMs, comesInMs, leavesAt }: Times, name: TimeName): number =>
   name === "length" ? durationMs : name === "comesIn" ? comesInMs : leavesAt === null ? 0 : durationMs - leavesAt;
 
@@ -104,6 +104,17 @@ export function withTime(times: Times, name: TimeName, ms: number): Times | stri
   }
   if (ms + (name === "comesIn" ? out : comesInMs) > durationMs) return `It is ${seconds(durationMs)} long, so there isn't the time.`;
   return name === "comesIn" ? { ...times, comesInMs: ms } : { ...times, leavesAt: ms === 0 ? null : durationMs - ms };
+}
+
+/**
+ * A time as it is typed: the times with it, or why it can't be. `before` is what they were when the typing began: they are that
+ * again once what is typed can't be, as "9" on the way to "90" could.
+ */
+export function typedTime({ durationMs, comesInMs, leavesAt }: Times, name: TimeName, typed: string): { readonly times: Times; readonly wrong: string | null } {
+  const before: Times = { durationMs, comesInMs, leavesAt };
+  const ms = parseSeconds(typed);
+  const next = ms === null ? "Seconds, such as 0.6." : withTime(before, name, ms);
+  return typeof next === "string" ? { times: before, wrong: next } : { times: next, wrong: null };
 }
 
 // ---------------------------------------------------------------- its checks

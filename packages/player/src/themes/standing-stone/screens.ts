@@ -1,5 +1,5 @@
 /** What is mostly on a scene with nothing else: the countdown, the next stream, text, a picture and the end credits. */
-import { css, html, type ThemeHtml } from "../theme-html.js";
+import { css, html, type ThemeHtml, WHOLE_LINES } from "../theme-html.js";
 import { carved, GROOVE, GROOVE_HTML, marksDown, MARKS_CSS, marksInRow, STONE } from "./parts.js";
 
 export const COUNTDOWN: ThemeHtml = {
@@ -115,7 +115,7 @@ export const TEXT_LABEL: ThemeHtml = {
 }
 
 .text {
-  font-size: 23px;
+  font-size: calc(23px * var(--text-fit, 1));
   line-height: 1.25;
   white-space: pre-wrap;
 }
@@ -136,10 +136,10 @@ body:not(.on-card) .all::before {
 }
 
 body:not(.on-card) .text {
-  font-size: 48px;
+  font-size: calc(48px * var(--text-fit, 1));
   line-height: 1.2;
 }
-`,
+${WHOLE_LINES(".text")}`,
 };
 
 export const IMAGE: ThemeHtml = {

@@ -9,9 +9,9 @@ import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 import type { MusicRouting } from "@showsteward/protocol";
 import { autofocus, Button, Chip, Dialog, Icon, useToaster } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
-import { errorWords } from "../connections/twitch-shared.js";
+import { errorWords, useAlertsCanCome, useChatWorks } from "../connections/twitch-shared.js";
 import type { LayoutsData } from "../overlays/overlay-frame.js";
-import { dbWords, MUSIC_NAME, musicPutBackLook, sceneList, type MusicPutBack } from "./music-source-format.js";
+import { dbWords, MUSIC_NAME, musicPutBackLook, musicPutBackWorks, musicTestFailed, sceneList, type MusicPutBack } from "./music-source-format.js";
 import { sourcesChip } from "./layout-overlay-format.js";
 
 export const MUSIC_TONE_SECONDS = 5;
@@ -79,9 +79,11 @@ export function MusicPutBackDialog({
     setBusy("test");
     toaster.show({ kind: "done", title: "Test sound playing · watch the OBS mixer" });
     try {
-      const { ok, message } = await bridge.request("music.testTone", { output: "stream", seconds: MUSIC_TONE_SECONDS });
+      const tested = await bridge.request("music.testTone", { output: "stream", seconds: MUSIC_TONE_SECONDS });
       toaster.show(
-        ok ? { kind: "done", title: message ?? "It reached OBS" } : { kind: "problem", title: "The test didn't reach OBS", text: message ?? undefined },
+        tested.ok
+          ? { kind: "done", title: tested.message ?? "It reached OBS" }
+          : { kind: "problem", title: "The test didn't reach OBS", text: musicTestFailed(tested) },
       );
     } catch (err) {
       toaster.show({ kind: "problem", title: "ShowSteward could not play the test", text: errorWords(err) });
@@ -92,6 +94,7 @@ export function MusicPutBackDialog({
 
   const overlays = layouts?.state?.perLayout ? layouts.state.layouts : null;
   const overlayChip = layouts?.state?.perLayout ? sourcesChip(layouts.state) : null;
+  const works = musicPutBackWorks(layouts?.state ?? null, { chat: useChatWorks(), alerts: useAlertsCanCome() });
   const scenesNow = routing?.scenes ?? [];
   const volume = routing?.volumeDb ?? null;
 
@@ -106,20 +109,16 @@ export function MusicPutBackDialog({
             </h2>
           </div>
           <p>{look.text}</p>
-          <div className="conn-works">
-            <b>Still working:</b>
-            {overlays && overlays.length > 0 && (
-              <Chip tone="good" icon="check">
-                {overlays.length === 1 ? "Your overlay layout" : `Your ${overlays.length} overlay layouts`}
-              </Chip>
-            )}
-            <Chip tone="good" icon="check">
-              Alerts
-            </Chip>
-            <Chip tone="good" icon="check">
-              Chat
-            </Chip>
-          </div>
+          {works.length > 0 && (
+            <div className="conn-works">
+              <b>Still working:</b>
+              {works.map((w) => (
+                <Chip key={w} tone="good" icon="check">
+                  {w}
+                </Chip>
+              ))}
+            </div>
+          )}
           <div className="col conn-steps">
             <div className="label">"Put it back" will:</div>
             <ol>

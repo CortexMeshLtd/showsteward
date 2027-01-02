@@ -12,7 +12,7 @@ import {
   type RemoteStateView,
 } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import { dialFace, dialLevel, hasLight, keyFace, keySvg, turnedLevel } from "./faces.js";
+import { dialFace, dialLevel, hasLight, keyFace, keySvg } from "./faces.js";
 import { pluginActions } from "./manifest.js";
 import { actionCall, readKeySettings, type KeySettings } from "./settings.js";
 
@@ -67,40 +67,31 @@ const mixed = { connection: "connected" as const, state: { ...STATE, mixer } };
 const switchedOff = { connection: "connected" as const, state: { ...STATE, mixer: { ...mixer, on: false } } };
 
 describe("keys show the state", () => {
-  it("lights toggles that are on, and dims the ones that can't be known", () => {
-    expect(keyFace(action("alerts.pause"), {}, live)).toMatchObject({ state: 1, art: { look: "on" } });
-    expect(keyFace(action("music.play-pause"), {}, live)).toMatchObject({ state: 0, art: { look: "off" } });
-    expect(keyFace(action("obs.mic"), {}, live)).toMatchObject({ state: 1, art: { look: "on" } });
-    // Shield mode is null until Twitch says: the key can't tell, so it is dimmed, not shown as off.
+  it("dims a toggle that can't be known, instead of showing it as off", () => {
     expect(keyFace(action("shield.toggle"), {}, live)).toMatchObject({ state: 0, art: { look: "unknown" } });
-    // A scene key is lit while its scene is the one on air, and titled with the scene's name.
-    expect(keyFace(action("obs.scene"), { target: "Gameplay" }, live)).toMatchObject({ state: 1, title: "Gameplay" });
-    expect(keyFace(action("obs.scene"), { target: "BRB" }, live)).toMatchObject({ state: 0, art: { look: "off" } });
-    // A press action is never "unknown".
+    // A press is never "unknown".
     expect(keyFace(action("twitch.clip"), {}, live).art.look).toBe("off");
   });
 
-  it("lights a widget key while it shows, in its own layout, and the whole overlay key while it is hidden", () => {
+  it("lights a widget key by its own layout, and dims one that has gone", () => {
     const overlay = { hiddenBy: "panic" as const, order: ["main", "brb"], widgets: [{ id: "chat", on: ["main"], off: ["brb"] }] };
     const shown = { connection: "connected" as const, state: { ...STATE, overlay } };
-    expect(keyFace(action("overlay.widget"), { target: "chat", targetName: "Chat" }, shown)).toMatchObject({ state: 1, title: "Chat", art: { glyph: "eye" } });
+    expect(keyFace(action("overlay.widget"), { target: "chat" }, shown)).toMatchObject({ state: 1 });
     expect(keyFace(action("overlay.widget"), { target: "chat", layout: "brb" }, shown)).toMatchObject({ state: 0, art: { look: "off" } });
     expect(keyFace(action("overlay.widget"), { target: "gone" }, shown).art.look).toBe("unknown");
-    expect(keyFace(action("overlay.whole"), {}, shown)).toMatchObject({ state: 1, art: { look: "on" } });
-    expect(keyFace(action("overlay.whole"), {}, live).art.look).toBe("unknown");
   });
 
-  it("shows counts, levels and seconds, and names what the key points at", () => {
-    expect(keyFace(action("counters.add"), { target: "deaths" }, live)).toMatchObject({ art: { value: "12", look: "off" }, title: "Deaths" });
+  it("shows the volume in the headphones on their own key, not the one on stream", () => {
+    const music = { ...STATE.music, streamVolume: 20, listenVolume: 65 };
+    expect(keyFace(action("music.listen-volume"), {}, { connection: "connected", state: { ...STATE, music } }).art.value).toBe("65%");
+  });
+
+  it("keeps the name of a counter that has gone, with ? for its count", () => {
     expect(keyFace(action("counters.add"), { target: "gone", targetName: "Wins" }, live)).toMatchObject({
       art: { value: "?", look: "unknown" },
       title: "Wins",
     });
-    expect(keyFace(action("music.listen-volume"), {}, live).art.value).toBe("65%");
-    expect(keyFace(action("chat.slow"), {}, live)).toMatchObject({ state: 1, art: { value: "10s", look: "on" } });
     expect(keyFace(action("alerts.hold"), {}, live).art.value).toBe("4");
-    expect(keyFace(action("commands.run"), { target: "c1", targetName: "!hype" }, live).title).toBe("!hype");
-    expect(keyFace(action("alerts.skip"), {}, live).title).toBeNull();
   });
 
   it("shows the part of the show that is on, and how long it has left", () => {
@@ -164,13 +155,6 @@ describe("keys show the state", () => {
     expect(keyFace(action("giveaways.draw"), {}, live).art.look).toBe("unknown");
   });
 
-  it("marks every key when ShowSteward isn't there, and an ad key that is asking", () => {
-    for (const connection of ["offline", "refused", "connecting"] as const) {
-      expect(keyFace(action("alerts.pause"), {}, { connection, state: null })).toMatchObject({ state: 0, art: { look: "offline" } });
-    }
-    expect(keyFace(action("twitch.ad"), {}, { ...live, asking: true }).art).toMatchObject({ look: "ask", caption: "Press again" });
-  });
-
   it("lights a filter's key while the filter is on, and dims it only while OBS or the filter isn't there", () => {
     const look = (settings: KeySettings, state: RemoteStateView = STATE): [number, string] => {
       const { state: lit, art } = keyFace(action("obs.filter"), settings, { connection: "connected", state });
@@ -213,16 +197,6 @@ describe("keys show the state", () => {
 });
 
 describe("dials", () => {
-  it("shows the volume, and turns it in steps kept from 0 to 100", () => {
-    expect(dialFace(action("music.listen-volume"), {}, live)).toEqual({ level: 65, value: "65%", look: "off", glyph: "headphones", title: null });
-    expect(dialFace(action("music.stream-volume"), {}, live)).toMatchObject({ level: 0, value: "Muted" });
-    expect(dialFace(action("music.stream-volume"), {}, live, 30).value).toBe("30%");
-    expect(dialFace(action("music.stream-volume"), {}, { connection: "offline", state: null }).look).toBe("offline");
-    expect(turnedLevel(65, 3, 2)).toBe(71);
-    expect(turnedLevel(4, -5, 2)).toBe(0);
-    expect(turnedLevel(98, 4, 5)).toBe(100);
-  });
-
   it("shows each of the mixer's sounds by its name and icon, muted with the volume it goes back to (decision 81)", () => {
     const dial = (target: string, from: Parameters<typeof dialFace>[2] = mixed, turned: number | null = null, id = "mixer.volume") =>
       dialFace(action(id), { target }, from, turned);

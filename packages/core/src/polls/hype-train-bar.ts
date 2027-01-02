@@ -185,6 +185,8 @@ export function createHypeTrainBar(deps: HypeTrainBarDeps): HypeTrainBar {
       return withLive(state, HYPE_TRAIN_WIDGET, () => (shown ? { train: shown } : null));
     },
     test() {
+      // Nothing is started: a sample must not turn up on stream as the real one ends.
+      if (train) return { ok: true, done: "A real hype train is running, so it shows instead of the sample." };
       testStartedAt = now();
       wakeAt(testStartedAt + HYPE_TEST_LEVEL_UP_MS);
       wakeAt(testStartedAt + HYPE_TEST_MS);

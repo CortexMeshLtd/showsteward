@@ -6,6 +6,7 @@ import type { HA_ACTION } from "@showsteward/protocol";
 import {
   actionChildren,
   HUE_ACTION,
+  lowerFirst,
   type ActionNode,
   type HaCheckResult,
   type HaHealth,
@@ -73,7 +74,7 @@ export function tryChoices(lists: HueState["lists"]): { value: string; label: st
 
 /** The toast after Flash it: "The office lights breathed once". */
 export function triedWords(name: string): string {
-  return `The ${name.toLowerCase()} lights breathed once`;
+  return `The ${lowerFirst(name)} lights breathed once`;
 }
 
 /** The chip on Hue's card, and on its page: Connected only when the bridge answers. */
@@ -88,6 +89,7 @@ export function hueChip(state: HueState): { tone: "good" | "warn" | "neutral"; i
     case "not-answering":
     case "different":
     case "missing-key":
+    case "key-refused":
     case "certificate-ended":
     case "certificate-early":
       return { tone: "warn", text: "Needs you" };
@@ -116,6 +118,12 @@ export function hueBanner(state: Pick<HueState, "health" | "bridge">): { title: 
         text: "Its key isn't in this PC's secure store, so ShowSteward can't use it. Rules carry on without the lights until you pair again.",
         fix: "pair",
       };
+    case "key-refused":
+      return {
+        title: "Your Hue Bridge needs pairing again",
+        text: "It no longer accepts ShowSteward's key, perhaps because ShowSteward was removed in the Hue app. Rules carry on without the lights until you pair again.",
+        fix: "pair",
+      };
     case "certificate-ended":
       return {
         title: "Your Hue Bridge's certificate has ended",
@@ -138,6 +146,7 @@ const HUE_CARD_TROUBLE: Readonly<Record<HueHealth, ((address: string) => string)
   "not-answering": (address) => `Not answering at ${address}`,
   different: () => "A different bridge answers: pair again",
   "missing-key": () => "Needs pairing again",
+  "key-refused": () => "Needs pairing again",
   "certificate-ended": () => "Its certificate has ended: check this PC's date",
   "certificate-early": () => "Its certificate isn't good yet: check this PC's date",
 };

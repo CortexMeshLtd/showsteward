@@ -13,7 +13,7 @@ import type { Music } from "../music/index.js";
 import type { Obs } from "../obs/index.js";
 import { systemSchedule, type Logger, type Schedule } from "../ports/index.js";
 import type { MusicChannel } from "./channel.js";
-import type { MusicObsSource } from "./obs-source.js";
+import { notInObs, PRESS_REPAIR, type MusicObsSource, type MusicObsState } from "./obs-source.js";
 
 /** How long the Listen player stays after the music stops. */
 export const LISTEN_STAYS_MS = 5 * 60_000;
@@ -51,6 +51,8 @@ export interface MusicOutputsDeps {
   publishListen: (page: string | null) => void;
   /** "Exclude music from VODs" is about to be switched on: the mixer gives the music a source of its own first (decision 81). */
   beforeExclude?: () => Promise<void>;
+  /** The mixer (decision 81) while it is on: the source is in every scene then, and the mixer keeps it silent in some (decision 108). */
+  mixer?: () => { musicLeftOut(): string[]; musicScenes(scenes: "all" | readonly string[], heard: boolean): Promise<void> };
   logger: Logger;
   schedule?: Schedule;
 }
@@ -79,6 +81,8 @@ export interface MusicOutputs {
 const quote = (name: string): string => `"${name}"`;
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 3)}...` : text);
 const refused = (message: string): MusicOutcome => ({ ok: false, message: clip(message, 300) });
+/** The same, naming a button of Audio routing's. */
+const refusedThere = (message: string): MusicOutcome => ({ ...refused(message), onRouting: true });
 const EARS = "ShowSteward can't check your ears for you.";
 const SWITCHED_OFF = "ShowSteward was started without OBS, so it can't add the music to it.";
 
@@ -151,8 +155,22 @@ export function createMusicOutputs(deps: MusicOutputsDeps): MusicOutputs {
     return null;
   }
 
-  function routing(): MusicRouting {
+  /** The source in OBS, with the scenes the mixer keeps it silent in among those it is left out of. */
+  function sourceNow(): MusicObsState | undefined {
     const source = deps.source?.state();
+    const silent = source?.inObs ? new Set(deps.mixer?.().musicLeftOut()) : new Set<string>();
+    if (!source || silent.size === 0) return source;
+    const quiet = source.scenes.filter((name) => silent.has(name));
+    return {
+      ...source,
+      scenes: source.scenes.filter((name) => !silent.has(name)),
+      missingScenes: [...source.missingScenes, ...quiet],
+      leftOut: [...source.leftOut, ...quiet],
+    };
+  }
+
+  function routing(): MusicRouting {
+    const source = sourceNow();
     const found = problem();
     const names = (scenes: readonly string[]): string[] => scenes.slice(0, MAX_SCENES).map((name) => clip(name, 256));
     return {
@@ -227,21 +245,32 @@ export function createMusicOutputs(deps: MusicOutputsDeps): MusicOutputs {
     const { inObs, uuid } = state;
     const name = quote(state.name);
     if (!state.known) return refused(state.problem ?? "OBS is not connected. Open OBS, then try again.");
-    if (!inObs || uuid === null) return refused(state.problem ?? `${name} is not in OBS yet. Press Repair to add it.`);
-    if (!deps.channel.connected("stream")) return refused(state.problem ?? `${name} is in OBS, but OBS has not loaded it. Press Repair.`);
+    const wrong = state.problem;
+    if (wrong !== null && (!inObs || uuid === null || !deps.channel.connected("stream")))
+      return wrong.endsWith(PRESS_REPAIR) ? refusedThere(wrong) : refused(wrong);
+    if (!inObs || uuid === null) return refusedThere(notInObs(state.name));
+    if (!deps.channel.connected("stream")) return refusedThere(`${name} is in OBS, but OBS has not loaded it. ${PRESS_REPAIR}`);
     const onAir = await deps.source.onAir();
-    if (onAir.status === "not-in-scene")
-      return refused(`${name} is not in the scene on air (${quote(onAir.sceneName)}), so viewers don't hear it. Press Repair to add it.`);
+    if (onAir.status === "not-in-scene") {
+      // Audio routing has "Add it there too" while the music is heard somewhere, for scenes it was not left out of.
+      const offered = state.scenes.length > 0 && !state.leftOut.includes(onAir.sceneName);
+      const why = `${name} is not in the scene on air (${quote(onAir.sceneName)}), so viewers don't hear it.`;
+      return offered ? refusedThere(`${why} Press "Add it there too" to add it.`) : refused(`${why} Add it from the OBS page if you want it there.`);
+    }
     if (onAir.status === "hidden")
-      return refused(`${name} is hidden in the scene on air (${quote(onAir.sceneName)}), so viewers don't hear it. Press Repair to show it.`);
+      return refusedThere(`${name} is hidden in the scene on air (${quote(onAir.sceneName)}), so viewers don't hear it. Press Repair to show it.`);
     if (onAir.status !== "on-air") return refused("message" in onAir ? onAir.message : "OBS could not be read. Try again.");
+    if (deps.mixer?.().musicLeftOut().includes(onAir.sceneName))
+      return refused(
+        `Music is left out of the scene on air (${quote(onAir.sceneName)}), so viewers don't hear it. Put it in from the OBS page if you want it there.`,
+      );
     let peak = 0;
     const stopWatching = deps.obs.watchMeters((levels) => {
       for (const level of levels) if (level.uuid === uuid) peak = Math.max(peak, level.peak);
     });
     try {
       const played = await deps.channel.tone("stream", ms);
-      if (played !== "played") return refused(`${name} could not play the tone. Press Repair, then try again.`);
+      if (played !== "played") return refusedThere(`${name} could not play the tone. Press Repair, then try again.`);
     } finally {
       stopWatching();
     }
@@ -263,7 +292,7 @@ export function createMusicOutputs(deps: MusicOutputsDeps): MusicOutputs {
     if (listenBy === "obs") {
       const state = deps.source?.state();
       if (!state?.known) return refused(deps.source ? "OBS is not connected. Open OBS, then try again." : SWITCHED_OFF);
-      if (!state.inObs) return refused(`${quote(state.name)} is not in OBS yet. Press Repair to add it.`);
+      if (!state.inObs) return refused(notInObs(state.name));
       if (!state.monitoring) return refused(problem() ?? "OBS's monitoring is not on for the music.");
       if ((await deps.channel.tone("stream", ms)) !== "played") return refused(`${quote(state.name)} could not play the tone. Press Repair, then try again.`);
       return { ok: true, message: `It was sent to OBS's monitoring device. ${EARS}` };
@@ -346,6 +375,7 @@ export function createMusicOutputs(deps: MusicOutputsDeps): MusicOutputs {
     async repair(scenes) {
       if (!deps.source) return refused(SWITCHED_OFF);
       const result = await deps.source.repair(scenes);
+      if (result.ok && scenes !== "before" && scenes.length > 0) await deps.mixer?.().musicScenes(scenes, true);
       changed();
       return { ok: result.ok, message: result.message === null ? null : clip(result.message, 300) };
     },
@@ -369,6 +399,7 @@ export function createMusicOutputs(deps: MusicOutputsDeps): MusicOutputs {
     async leaveOut(scene) {
       if (!deps.source) return refused(SWITCHED_OFF);
       const result = await deps.source.leaveOut(scene);
+      if (result.ok) await deps.mixer?.().musicScenes([scene], false);
       changed();
       return { ok: result.ok, message: result.message === null ? null : clip(result.message, 300) };
     },

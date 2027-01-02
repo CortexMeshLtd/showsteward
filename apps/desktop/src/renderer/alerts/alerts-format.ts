@@ -10,6 +10,7 @@ import {
   builtInAnimation,
   builtInSound,
   DONOR_ALERT_KEYS,
+  WISHLIST_ALERT_KEY,
   onlyFromWords,
   type AlertSample,
   type AlertsCatalogue,
@@ -45,6 +46,8 @@ export const TYPE_TONES: Readonly<Record<AnyAlertKey, ArtTone>> = {
   commission: "d",
   // Decision record 65's gifts to chat on Fourthwall.
   "chat-gift": "d",
+  // Decision 110's gifts from a wishlist, which have a look of their own in every theme, and a donation's colour here.
+  "wishlist-gift": "d",
   reward: "a",
   "hype-train": "f",
   "catch-up": "c",
@@ -99,6 +102,7 @@ const ONE: Readonly<Partial<Record<AnyAlertKey, string>>> = {
   commission: "commission",
   "power-up": "Power-up",
   "chat-gift": "gift",
+  "wishlist-gift": "gift",
 };
 /** "cheers", "shop orders": more than one, for S-10's "Smaller … play the alert without reading". */
 export const several = (type: AnyAlertKey): string => `${ONE[type] ?? "alert"}s`;
@@ -197,6 +201,7 @@ const ALERT_GROUP: Readonly<Record<AnyAlertKey, AlertGroup>> = {
   "shop-order": "donations",
   commission: "donations",
   "chat-gift": "donations",
+  "wishlist-gift": "donations",
   "slots-jackpot": "big-wins",
   "big-heist": "big-wins",
   "catch-up": "catch-up",
@@ -510,9 +515,11 @@ const SAMPLE_KEYS = Object.keys({
   crew: 0,
   winners: 0,
   points: 0,
+  item: 0,
   message: 0,
 } satisfies Record<SampleKey, 0>) as SampleKey[];
-type SampleKey = keyof AlertSample;
+/** Which of the Wishlist gift's wordings it is isn't typed in a box. */
+type SampleKey = Exclude<keyof AlertSample, "wording" | "surprise">;
 /** The lowest number each number box takes. */
 const NUMBER_KEYS: Readonly<Partial<Record<SampleKey, number>>> = {
   amount: 0,
@@ -529,8 +536,9 @@ const NUMBER_KEYS: Readonly<Partial<Record<SampleKey, number>>> = {
 };
 /** {kind}'s two values, as its variable words them. */
 const KIND_WORDS = { gift: "gifted sub", prime: "Prime sub" } as const;
+type SampleValues = Readonly<Record<string, string | number | boolean>>;
 /** Each box is named for the variable it fills; a membership tier is a name, so it has a box of its own. */
-const boxWords = (key: SampleKey, sample: Readonly<Record<string, string | number>>): string =>
+const boxWords = (key: SampleKey, sample: SampleValues): string =>
   key === "kind" ? KIND_WORDS[sample.kind === "prime" ? "prime" : "gift"] : String(sample[key]);
 
 export interface SampleField {
@@ -539,12 +547,12 @@ export interface SampleField {
   numeric: boolean;
   value: string;
 }
-/** The Ko-fi alerts' boxes (S-10): what was paid is written as money, so its currency has no box of its own. */
-const KOFI_SAMPLE: readonly SampleKey[] = ["user", "tierName", "items", "amount", "message"];
-const isKofiAlert = (type: string): boolean => (DONOR_ALERT_KEYS as readonly string[]).includes(type);
+/** The boxes of the Ko-fi alerts and of Wishlist gift (S-10): what was paid is written as money, so its currency has no box of its own. */
+const KOFI_SAMPLE: readonly SampleKey[] = ["user", "tierName", "items", "item", "amount", "message"];
+const isKofiAlert = (type: string): boolean => type === WISHLIST_ALERT_KEY || (DONOR_ALERT_KEYS as readonly string[]).includes(type);
 
 /** The sample viewer's boxes for an alert type: the values its own sample has, in the mock-up's order. */
-export function sampleFields(sample: Readonly<Record<string, string | number>>, type = ""): SampleField[] {
+export function sampleFields(sample: SampleValues, type = ""): SampleField[] {
   const kofi = isKofiAlert(type);
   return (
     (kofi ? KOFI_SAMPLE : SAMPLE_KEYS)
@@ -630,10 +638,13 @@ const EVENT_WORDS: Readonly<Record<string, readonly [string, string | null]>> = 
   "twitch.cheer": ["Someone cheers", "Any amount of bits"],
   "twitch.raid": ["Another channel raids you", "Any number of viewers"],
   "donation.received": ["Someone donates", "Through a connected service"],
-  "donation.membership": ["Someone starts a membership", "On Ko-fi, Patreon or Fourthwall"],
-  "donation.shop_order": ["Someone buys from your shop", "On Ko-fi or Fourthwall"],
+  "donation.membership": ["Someone starts a membership", "On Ko-fi, Patreon, Fourthwall or Buy Me a Coffee"],
+  "donation.shop_order": ["Someone buys from your shop", "On Ko-fi, Fourthwall or Buy Me a Coffee"],
   "donation.chat_gift": ["Someone buys gifts for chat", "On Fourthwall"],
-  "donation.commission": ["Someone commissions you", "On Ko-fi"],
+  "donation.commission": ["Someone commissions you", "On Ko-fi or Buy Me a Coffee"],
+  "wishlist.gift": ["A viewer buys a wishlist gift", "On Throne"],
+  "wishlist.chip_in": ["A viewer chips in for a gift", "On Throne or Buy Me a Coffee"],
+  "wishlist.funded": ["A wishlist gift is fully funded", "On Throne or Buy Me a Coffee"],
   "twitch.reward.redeemed": ["A viewer redeems a reward", "Any reward"],
   "twitch.hype_train.begin": ["A Hype Train starts", null],
   "twitch.hype_train.progress": ["A Hype Train levels up", null],

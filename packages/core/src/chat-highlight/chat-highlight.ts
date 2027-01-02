@@ -197,13 +197,21 @@ export function createChatHighlight(deps: ChatHighlightDeps): ChatHighlight {
 
   /** A rule's test run: the trigger's line (or a sample), marked as a test when `tag` says so (a replay is not). */
   async function showTest(event: StreamEvent, tag: boolean): Promise<void> {
-    const p = (event.payload ?? {}) as { messageId?: unknown; user?: Partial<ChatLogUser>; text?: unknown };
+    const p = (event.payload ?? {}) as {
+      messageId?: unknown;
+      user?: Partial<ChatLogUser>;
+      text?: unknown;
+      command?: unknown;
+      argsText?: unknown;
+    };
     const u = p.user;
     const user: ChatLogUser =
       u && typeof u.id === "string" && typeof u.login === "string"
         ? { id: u.id, login: u.login, displayName: typeof u.displayName === "string" ? u.displayName : u.login, roles: Array.isArray(u.roles) ? u.roles : [] }
         : SAMPLE.user;
-    const text = typeof p.text === "string" && p.text.trim() !== "" ? p.text : SAMPLE.text;
+    // A command's event has its words apart; on stream they are the whole message, as the viewer typed it.
+    const typed = typeof p.command === "string" && typeof p.argsText === "string" && p.argsText !== "" ? `!${p.command} ${p.argsText}` : p.text;
+    const text = typeof typed === "string" && typed.trim() !== "" ? typed : SAMPLE.text;
     const id = typeof p.messageId === "string" && p.messageId ? p.messageId.slice(0, 64) : `test-${now()}`;
     const entry: ChatPanelEntry = {
       key: `t:${id}`,

@@ -7,7 +7,6 @@ import { EventEmitter } from "node:events";
 import type { WindowPlace } from "@showsteward/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { homeOf, monitorAt, sized, type Monitor, type Rect } from "./bounds.js";
-import { COMPACT_ID, COMPACT_SIZE, stripPlace } from "./compact.js";
 import { createWindowMemory, type MemorableWindow } from "./memory.js";
 
 function monitor(id: number, label: string, x: number, y: number, width: number, height: number, scale = 1): Monitor {
@@ -142,26 +141,6 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("what is kept", () => {
-  it("nothing until the streamer does something; then where it was dragged, once it rests", () => {
-    const { open } = start();
-    const { win } = open();
-    expect(win.visible).toBe(true);
-    expect(win.getBounds()).toEqual(CENTRE);
-    settle();
-    win.close();
-    expect(kept).toEqual([]);
-
-    const again = open().win;
-    again.drag({ ...ON_SECOND, x: 2050 });
-    again.drag(ON_SECOND);
-    expect(kept).toEqual([]);
-    settle();
-    expect(kept).toEqual(["studio"]);
-    again.close();
-    expect(open().win.getBounds()).toEqual(ON_SECOND);
-    expect(kept).toEqual(["studio"]);
-  });
-
   it("Windows' own shortcuts and the maximise button count, and so does a move just before it closes", () => {
     const { open } = start();
     const { win } = open();
@@ -177,42 +156,12 @@ describe("what is kept", () => {
     expect(back.getBounds()).toEqual(ON_SECOND);
   });
 
-  it("minimised and closed so: it comes back maximised, or full screen, or where it was, never as it was minimised", () => {
+  it("each window by its own id, such as two mod views", () => {
     const { open } = start();
-    const first = open().win;
-    first.drag(ON_SECOND);
-    first.maximize();
+    open("mod-view:comedymonkey").win.drag(ON_SECOND);
+    open("mod-view:somebody_else").win.drag({ ...CENTRE, x: 0 });
     settle();
-    first.minimize();
-    settle();
-    first.close();
-    expect(homes.get("studio")).toEqual(homeAt(ON_SECOND, { maximized: true }));
-
-    const second = open().win;
-    second.setFullScreen(true);
-    second.minimize();
-    second.close();
-    const third = open().win;
-    expect(third.isFullScreen()).toBe(true);
-    // Out of full screen, it is maximised as it was before.
-    third.setFullScreen(false);
-    expect(third.isMaximized()).toBe(true);
-    third.unmaximize();
-    settle();
-    expect(homes.get("studio")).toEqual(homeAt(ON_SECOND));
-  });
-
-  it("each window by its own id", () => {
-    const { open } = start();
-    const a = open("mod-view:comedymonkey").win;
-    const b = open("mod-view:somebody_else").win;
-    a.drag(ON_SECOND);
-    b.drag({ ...CENTRE, x: 0 });
-    settle();
-    a.close();
-    b.close();
     expect(open("mod-view:comedymonkey").win.getBounds()).toEqual(ON_SECOND);
-    expect(open("mod-view:somebody_else").win.getBounds()).toEqual({ ...CENTRE, x: 0 });
   });
 
   it("a place from before the monitor was kept gets its monitor when its window opens", () => {
@@ -224,64 +173,34 @@ describe("what is kept", () => {
 });
 
 describe("a monitor that isn't there", () => {
-  it("at the start: the window opens on a screen, closing it keeps its home, and it goes home when the monitor wakes", () => {
+  it("opened while its monitor is away, and closed there: its home is kept", () => {
     const home = homeAt(ON_SECOND, { maximized: true });
     homes.set("studio", home);
     screens = [MAIN];
-    const { open, change } = start();
-    const away = open().win;
-    expect(away.getBounds()).toEqual(MAIN.workArea);
+    const { win } = start().open();
+    expect(win.getBounds()).toEqual(MAIN.workArea);
     settle();
-    away.close();
-    expect(homes.get("studio")).toEqual(home);
-
-    const { win } = open();
-    change([MAIN, { ...SECOND, id: 40 }]);
-    settle();
-    expect(win.getBounds()).toEqual(SECOND.workArea);
-    expect(win.isMaximized()).toBe(true);
     win.close();
-    expect(kept).toEqual([]);
+    expect(homes.get("studio")).toEqual(home);
   });
 
-  it("unplugged while it runs: Windows moves the window and it is put wholly on a screen, then home when it is back", () => {
+  it("unplugged while it runs: the window is put wholly on a screen, and is home when it is back, wherever Windows left it", () => {
     const { open, change } = start();
     const { win } = open();
     win.drag(ON_SECOND);
     settle();
-    const home = homes.get("studio");
     // Windows may move the window before Electron says the screens changed.
     screens = [MAIN];
     win.shift({ ...ON_SECOND, x: 1500 });
     change([MAIN]);
     settle();
     expect(win.getBounds()).toEqual({ ...ON_SECOND, x: 720, y: 140 });
-    win.shift({ ...ON_SECOND, x: 720, y: 140 });
-    settle();
-    expect(homes.get("studio")).toEqual(home);
     change([MAIN, SECOND]);
     // Windows puts windows about once more after it said so.
     vi.advanceTimersByTime(1_500);
     win.shift({ ...ON_SECOND, x: 60 });
     settle();
     expect(win.getBounds()).toEqual(ON_SECOND);
-    expect(kept).toEqual(["studio"]);
-  });
-
-  it("the streamer moved it meanwhile: that is its home now, and it stays there", () => {
-    const { open, change } = start();
-    const { win } = open();
-    win.drag(ON_SECOND);
-    settle();
-    change([MAIN]);
-    settle();
-    const chosen = { x: 30, y: 40, width: 1200, height: 900 };
-    win.drag(chosen);
-    settle();
-    change([MAIN, SECOND]);
-    settle();
-    expect(win.getBounds()).toEqual(chosen);
-    expect(homes.get("studio")).toEqual(homeAt(chosen));
   });
 
   it("dragged by hand just before, or while, the screens change: still the streamer's", () => {
@@ -309,23 +228,6 @@ describe("a monitor that isn't there", () => {
     win.shift({ ...ON_SECOND, x: 100 });
     win.close();
     expect(homes.get("studio")).toEqual(homeAt(ON_SECOND));
-  });
-
-  it("minimised while its monitor goes and comes: it goes home once it is brought back", () => {
-    const { open, change } = start();
-    const { win } = open();
-    win.drag(ON_SECOND);
-    settle();
-    win.minimize();
-    change([MAIN]);
-    settle();
-    win.normal = { ...ON_SECOND, x: 100 };
-    change([MAIN, SECOND]);
-    settle();
-    win.restore();
-    settle();
-    expect(win.getBounds()).toEqual(ON_SECOND);
-    expect(kept).toEqual(["studio"]);
   });
 
   it("maximised and moved to another screen by Windows: home again, maximised, with its smaller place as it was", () => {
@@ -365,20 +267,12 @@ describe("other screens than before", () => {
 
   it("other scaling on the window's monitor: it still gets the size it had", () => {
     screens = [MAIN, monitor(2, "AOC", 1920, 0, 2560, 1440, 1.5)];
-    const { memory, open, change } = start();
+    const { memory } = start();
     homes.set("studio", homeOf({ normal: ON_SECOND, on: ON_SECOND, maximized: false, fullScreen: false }, screens)!);
     // Made on the main monitor, as Electron does before it moves a window.
     const win = new FakeWindow(CENTRE);
     memory.keep("studio", win as unknown as MemorableWindow, FIRST).show();
     expect(win.getBounds()).toEqual(ON_SECOND);
-    win.close();
-    const again = open().win;
-    change([MAIN]);
-    settle();
-    change([MAIN, monitor(2, "AOC", 1920, 0, 2560, 1440, 1.5)]);
-    settle();
-    expect(again.getBounds()).toEqual(ON_SECOND);
-    expect(kept).toEqual([]);
   });
 
   it("a window with no home of its own is only pulled back when it is off the screens", () => {
@@ -391,30 +285,6 @@ describe("other screens than before", () => {
     settle();
     expect(win.getBounds()).toEqual({ x: 180, y: 0, width: 1100, height: 680 });
     expect(kept).toEqual([]);
-  });
-});
-
-describe("the compact strip (D-03)", () => {
-  it("has a place of its own; the full window comes back where it was, maximised as it was", () => {
-    const { open } = start();
-    const { win, one } = open("dashboard");
-    win.drag(ON_SECOND);
-    win.maximize();
-    // At once: what was just done is kept first.
-    one.become(COMPACT_ID, stripPlace(win.getNormalBounds()), () => win.unmaximize());
-    expect(win.getBounds()).toEqual({ x: 1920 + 2560 - 560 - 16, y: 16, ...COMPACT_SIZE });
-    const moved = { x: 40, y: 30, width: 600, height: 300 };
-    win.drag(moved);
-    one.become("dashboard", FIRST, () => undefined);
-    expect(win.isMaximized()).toBe(true);
-    expect(win.getBounds()).toEqual(SECOND.workArea);
-    settle();
-    expect(homes.get("dashboard")).toEqual(homeAt(ON_SECOND, { maximized: true }));
-    one.become(COMPACT_ID, stripPlace(null), () => win.unmaximize());
-    expect(win.getBounds()).toEqual(moved);
-    settle();
-    expect(homes.get(COMPACT_ID)).toEqual(homeAt(moved));
-    expect(kept).toEqual(["dashboard", COMPACT_ID]);
   });
 });
 

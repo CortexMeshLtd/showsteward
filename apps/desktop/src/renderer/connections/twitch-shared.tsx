@@ -16,12 +16,27 @@ import type { ShowStewardBridge } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { timeOfDay } from "../clock.js";
 import { isActivationLink } from "../status/twitch-format.js";
-import { askFor } from "./connections-format.js";
+import { alertsCanCome, askFor, chatWorks } from "./connections-format.js";
 
 export const errorWords = (err: unknown): string => {
   const message = (err as { message?: unknown } | null)?.message;
   return typeof message === "string" && message ? message : "The background service did not answer. Try again.";
 };
+
+/** Whether chat works now, for a question's "Still working". */
+export function useChatWorks(): boolean {
+  const auth = useTopic("twitch.auth");
+  const live = useTopic("twitch.connection");
+  return chatWorks({ auth, live });
+}
+
+/** Whether an alert can come now, for the same. */
+export function useAlertsCanCome(): boolean {
+  const auth = useTopic("twitch.auth");
+  const live = useTopic("twitch.connection");
+  const donations = useTopic("donations.state");
+  return alertsCanCome({ auth, live, donations });
+}
 
 export interface SignInOptions {
   features?: TwitchFeature[];
@@ -49,6 +64,9 @@ export function openTwitchPage(signIn: TwitchSignIn): void {
   if (isActivationLink(signIn.verificationUri)) window.open(signIn.verificationUri, "_blank", "noopener");
 }
 
+/** The message with each account's code. Once the sign-in is called off there is nothing to approve, so it goes. */
+const toldCodes = new Map<TwitchSlot, number>();
+
 /** startTwitchSignIn with a toast for how it went. Resolves false when it did not start. */
 export function useTwitchSignIn(): (slot: TwitchSlot, options?: SignInOptions) => Promise<boolean> {
   const bridge = useBridge();
@@ -57,7 +75,7 @@ export function useTwitchSignIn(): (slot: TwitchSlot, options?: SignInOptions) =
     async (slot, options = {}) => {
       try {
         const signIn = await startTwitchSignIn(bridge, slot, options);
-        toaster.show({ kind: "info", title: `Twitch opened in your browser. Approve the code ${signIn.userCode}.` });
+        toldCodes.set(slot, toaster.show({ kind: "info", title: `Twitch opened in your browser. Approve the code ${signIn.userCode}.` }));
         return true;
       } catch (err) {
         toaster.show({ kind: "problem", title: "Twitch sign-in did not start", text: errorWords(err) });
@@ -85,11 +103,13 @@ export function SignInCode({ state, compact }: { state: TwitchSlotState; compact
         label={sign.adding ? "Stop adding permissions" : "Cancel"}
         variant="ghost"
         size="sm"
-        onClick={() =>
+        onClick={() => {
+          const told = toldCodes.get(state.slot);
+          if (told !== undefined) toaster.dismiss(told);
           void bridge.request("twitch.cancelSignIn", { slot: state.slot }).catch((err: unknown) => {
             toaster.show({ kind: "problem", title: "ShowSteward could not cancel the sign-in", text: errorWords(err) });
-          })
-        }
+          });
+        }}
       />
       <span className="muted small">Waiting for you to approve on Twitch. The code works until {timeOfDay(sign.expiresAt)}.</span>
     </div>

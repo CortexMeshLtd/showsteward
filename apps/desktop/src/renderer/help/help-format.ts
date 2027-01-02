@@ -7,6 +7,7 @@
  */
 import type { HealthCheckReport, HealthReport, MusicRouting, RemoteApiState } from "@showsteward/protocol";
 import type { IconName } from "@showsteward/ui";
+import { REMOVED_TEXT, silentSceneNames } from "../states/music-source-format.js";
 
 /** One step: the bold part, then the rest of the sentence. */
 export interface HelpStep {
@@ -202,18 +203,19 @@ export function checkLines(topic: HelpTopic, report: Pick<HealthReport, "checks"
 const list = (names: readonly string[]): string => names.join(", ").replace(/, ([^,]*)$/, " and $1");
 
 /** "ShowSteward Music" in OBS, as the music page and the dashboard's warning read it (music.getRouting). */
-export function musicSourceLine(routing: Pick<MusicRouting, "source" | "missingScenes">): HelpLine {
+export function musicSourceLine(routing: Pick<MusicRouting, "source" | "missingScenes" | "leftOut" | "removed">): HelpLine {
   const title = '"ShowSteward Music" in OBS';
+  const silent = silentSceneNames(routing);
   switch (routing.source) {
     case "connected":
     case "in-obs":
       return {
         title,
         look: "working",
-        reason: routing.missingScenes.length > 0 ? `It isn't in ${list(routing.missingScenes.map((s) => `"${s}"`))}, so music isn't heard there.` : null,
+        reason: silent.length > 0 ? `It isn't in ${list(silent.map((s) => `"${s}"`))}, so music isn't heard there.` : null,
       };
     case "missing":
-      return { title, look: "look", reason: "It is missing from OBS. Music can't reach your stream until it's back." };
+      return { title, look: "look", reason: routing.removed ? REMOVED_TEXT : "It is missing from OBS. Music can't reach your stream until it's back." };
     case "unknown":
       return { title, look: "look", reason: "OBS isn't connected, so ShowSteward can't see it." };
   }

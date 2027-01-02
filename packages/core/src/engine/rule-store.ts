@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { decodeJson, forAnotherComputerTree } from "@showsteward/protocol";
 import type { Clock, Logger } from "../ports/index.js";
 import { RUN_RULE_ACTION } from "./engine.js";
-import { defineArea, SettingsError, type Settings } from "../settings/index.js";
+import { defineArea, SettingsError, unsavedWords, type Settings } from "../settings/index.js";
 import {
   MAX_RULES,
   parseRule,
@@ -321,8 +321,7 @@ export function createRuleStore(deps: RuleStoreDeps): RuleStore {
           );
         if (err.code === "unreadable")
           throw new RuleStoreError("unreadable", "ShowSteward couldn't read your rules yet, so nothing was changed. It keeps trying: try again in a moment.");
-        if (err.code === "write-failed")
-          throw new RuleStoreError("write-failed", "ShowSteward could not save your rules. Your change is in use, and it keeps trying to save it.");
+        if (err.code === "write-failed") throw new RuleStoreError("write-failed", unsavedWords(err) ?? err.message);
         if (err.code === "invalid-value") throw new RuleStoreError("invalid-rule", "This rule is not valid.");
       }
       throw err;

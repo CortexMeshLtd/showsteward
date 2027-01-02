@@ -12,6 +12,7 @@ import type { ReactElement } from "react";
 import type { TwitchAuthState } from "@showsteward/protocol";
 import { Button, EmptyState, type IconName } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
+import { PermissionOff } from "../connections/twitch-shared.js";
 import { useNow } from "../connections/use-now.js";
 import { useTopic } from "../bridge.js";
 import { useSetupLink } from "../setup/setup-links.js";
@@ -64,7 +65,9 @@ export function AdsPanel({ connection, auth }: { connection: ConnectionState | n
       body = <ConnectTwitch icon="megaphone" title="Connect Twitch to see your ads" auth={auth} />;
       break;
     case "permission":
-      body = (
+      body = actions.switchedOff ? (
+        <PermissionOff feature="ads" onAsk={actions.allow} />
+      ) : (
         <div className="ads-panel-ask">
           <p className="small muted">{ADS_PERMISSION_WORDS}</p>
           <Button label="Allow on Twitch" icon="external" size="sm" onClick={actions.allow} />

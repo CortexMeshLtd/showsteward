@@ -367,7 +367,7 @@ export function AlertQueueStrip({ model, title, children }: { model: AlertQueueM
             size="sm"
             pressed={muted}
             disabled={!audio || !model.connected}
-            title={'Mute alert sounds (sounds set to "Play anyway" still play). Their volume is in the Mixer'}
+            title="Mute alert sounds (a sound made to play while muted still plays). Their volume is in the Mixer"
             busy={busy.has("mute")}
             onClick={() => void model.toggleMute()}
             {...tracks("mute")}

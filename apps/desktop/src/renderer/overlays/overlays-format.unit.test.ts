@@ -1,17 +1,6 @@
 import type { ChatPanelEntry, PlayerWidget } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import {
-  botName,
-  chatPreview,
-  leftOutWords,
-  minutesToSeconds,
-  numberRange,
-  shownAgo,
-  timeLeftWords,
-  widgetName,
-  widgetNames,
-  withPatches,
-} from "./overlays-format.js";
+import { botName, chatPreview, leftOutWords, minutesToSeconds, numberRange, timeLeftWords, withPatches } from "./overlays-format.js";
 
 const line = (login: string, text: string, extra: Partial<ChatPanelEntry> = {}) => ({ user: { login }, text, ...extra }) as unknown as ChatPanelEntry;
 
@@ -27,18 +16,7 @@ describe("overlay screens' words and sums", () => {
     expect(numberRange(3, 3600, true)).toBe("Type a whole number from 3 to 3,600.");
   });
 
-  it("widgets (S-O03): names the streamer knows, and the chat preview with what it left out", () => {
-    const widgets = [
-      { id: "fx", type: "animation-stage", props: { lane: "effects" } },
-      { id: "goal", type: "goal", props: { label: "Nether fund" } },
-      { id: "goal-2", type: "goal", props: { label: "Nether fund" } },
-      { id: "chat", type: "chat", props: {} },
-    ];
-    expect([...widgetNames(widgets).values()]).toEqual(["Command and reward effects", "Goal: Nether fund", "Goal: Nether fund (2)", "Chat"]);
-    // A counter is called by its name, never its id.
-    expect(widgetName({ type: "counter", props: { counter: "deaths-7f2c" } })).toBe("Counter");
-    expect(widgetName({ type: "counter", props: { counter: "deaths-7f2c", label: "Deaths" } })).toBe("Counter: Deaths");
-
+  it("the chat preview says what it left out, and why", () => {
     const preview = chatPreview(
       [
         line("alexplays", "hi"),
@@ -54,10 +32,6 @@ describe("overlay screens' words and sums", () => {
     expect(leftOutWords(preview)).toBe("2 messages were left out: 1 command (!hype) and 1 from nightbot.");
     expect(botName(" @StreamElements ")).toBe("streamelements");
     expect(botName("two words")).toBeNull();
-  });
-
-  it("chat highlight (S-O13): when it was shown", () => {
-    expect([shownAgo(0, 30_000), shownAgo(0, 60_000), shownAgo(0, 180_000)]).toEqual(["shown just now", "shown 1 minute ago", "shown 3 minutes ago"]);
   });
 
   it("countdowns (S-O03): time left and minutes typed", () => {

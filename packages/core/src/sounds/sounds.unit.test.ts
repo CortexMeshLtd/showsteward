@@ -46,6 +46,16 @@ async function setup(
     picture?: string | null;
     askPicture?: () => Promise<string | null>;
     live?: () => boolean | null;
+    /** Why nobody hears a sound now. */
+    unheard?: () => string | null;
+    /** Twitch won't take an answer about a redemption now. */
+    twitchAway?: () => boolean;
+    /** Twitch won't delete a reward now. */
+    keepsRewards?: () => boolean;
+    /** The rewards the streamer has given a rule of their own. */
+    used?: () => string[];
+    /** No overlay page is open now: what is sent waits for one, on the pretend clock. */
+    noPage?: () => boolean;
     /** Chat can't be reached now. */
     chatAway?: () => boolean;
     layouts?: () => { id: string; name: string; widget: string | null; onAir: boolean }[];
@@ -60,7 +70,7 @@ async function setup(
     fs: createMemoryFileSystem(),
   });
   await settings.open();
-  await settings.set(soundsArea, { settings: { ...SOUNDS_STARTING_SETTINGS, liveOnly: false }, sounds, moved: null, commandsMoved: false, sent: {} });
+  await settings.set(soundsArea, { settings: { ...SOUNDS_STARTING_SETTINGS, liveOnly: false }, sounds, moved: null, commandsMoved: false, sent: {}, left: {} });
   if (options.page) await settings.set(soundsPageArea, { on: true });
   const bus = createEventBus({ clock: time.clock, logger: silentLogger, catalogue: eventCatalogue });
   /** The alert queue: each request waits until the test gives it its turn or takes it out. */
@@ -72,6 +82,7 @@ async function setup(
   /** Prices kept for a channel that isn't signed in now. */
   const kept: { amount: number; channel: string | null }[] = [];
   let bookOwner = "ch1";
+  /** What Twitch was asked about redemptions and rewards, in order. */
   const resolved: string[] = [];
   let balance = options.balance ?? 1000;
   let commands = [...(options.commands ?? [])];
@@ -86,10 +97,11 @@ async function setup(
         play.signal?.addEventListener("abort", () => resolve({ ok: false, outcome: "dropped", reason: "taken out" }), { once: true });
       }),
     publish: (type, payload) => {
+      if (options.noPage?.()) return { ok: true, value: 0 };
       published.push({ type, payload });
       return { ok: true, value: 1 };
     },
-    cannotShow: () => null,
+    cannotShow: () => options.unheard?.() ?? null,
     notOnStream: () => null,
     layouts: () => options.layouts?.() ?? [],
     asset: (id) => Promise.resolve({ id, name: id, kind: "sound", durationMs: 2000, bytes: 1000, width: null, height: null } as never),
@@ -120,8 +132,14 @@ async function setup(
     rewards: {
       make: () => Promise.resolve("r1"),
       change: () => Promise.resolve(),
-      remove: () => Promise.resolve(),
+      used: (id) => options.used?.().includes(id) ?? false,
+      remove: (id) => {
+        if (options.keepsRewards?.()) return Promise.reject(new Error("Twitch could not be reached"));
+        resolved.push(`${id} deleted`);
+        return Promise.resolve();
+      },
       resolve: (_r, id, status) => {
+        if (options.twitchAway?.()) return Promise.reject(new Error("Twitch could not be reached"));
         resolved.push(`${id}:${status}`);
         return Promise.resolve();
       },
@@ -136,7 +154,13 @@ async function setup(
       },
     },
     words,
-    sleep: (_ms, signal) => Promise.resolve(!signal.aborted),
+    sleep: (ms, signal) =>
+      options.noPage
+        ? new Promise((resolve) => {
+            const cancel = time.schedule(() => resolve(true), ms);
+            signal.addEventListener("abort", () => (cancel(), resolve(false)), { once: true });
+          })
+        : Promise.resolve(!signal.aborted),
     clock: time.clock,
     logger: silentLogger,
   });
@@ -155,6 +179,8 @@ async function setup(
   const turn = async (i: number) => {
     const entry = asked[i]!;
     const controller = new AbortController();
+    // As the queue does it: a play that is called off loses its turn.
+    entry.play.signal?.addEventListener("abort", () => controller.abort(), { once: true });
     entry.answer({
       ok: true,
       grant: {
@@ -200,19 +226,6 @@ describe("names", () => {
     expect(soundNameInMessage("#airhorn!")).toBe("airhorn");
     expect(soundNameInMessage("hey #airhorn")).toBeNull();
   });
-
-  it("refuses a name four ways, as S-57 words them", async () => {
-    const rules = [
-      { id: "rule-hype", kind: "command", name: "!hype", enabled: true, triggers: [{ event: "chat.command", command: { name: "hype", aliases: [] } }] },
-    ] as unknown as Rule[];
-    const t = await setup([sound("airhorn")], { rules });
-    expect(t.sounds.checkName({ name: "airhorn" }).problem).toBe("Another sound is called #airhorn. Choose another name, or open #airhorn.");
-    expect(t.sounds.checkName({ name: "hype" })).toMatchObject({ command: "rule-hype", suggest: "hype-2" });
-    expect(t.sounds.checkName({ name: "hype", command: "rule-hype" }).problem).toBeNull();
-    expect(t.sounds.checkName({ name: "sounds" }).problem).toMatch(/^#sounds is ShowSteward's own/);
-    expect(t.sounds.checkName({ name: "big wow!" }).problem).toBe('Only letters, numbers and dashes: "big wow!" has a space and a !. #big-wow would work.');
-    t.stop();
-  });
 });
 
 describe("the layouts' Sounds widgets", () => {
@@ -231,34 +244,6 @@ describe("the layouts' Sounds widgets", () => {
 });
 
 describe("#sounds in chat", () => {
-  const port: SoundsPagePort = { send: () => Promise.resolve({ ok: true }), drop: () => Promise.resolve({ ok: true }) };
-  const price = { on: true, amount: 50, currency: "coins" } as Sound["price"];
-
-  it("answers with the page's link while the page is on, and with the sounds' names while it is off", async () => {
-    const all = [sound("airhorn"), sound("bonk"), sound("dear", { price }), sound("quiet", { on: false }), sound("reward-only", { chat: false })];
-    const t = await setup(all, { page: port });
-    await t.say("alex", "#sounds");
-    expect(t.replies).toEqual(["Sounds you can play: showsteward.com/sounds/comedymonkey"]);
-    await t.settings.set(soundsPageArea, { on: false });
-    // Not again within the wait.
-    await t.say("alex", "#sounds");
-    expect(t.replies).toHaveLength(1);
-    await t.time.advance(30_000);
-    await t.say("alex", "#sounds");
-    expect(t.replies.slice(1)).toEqual(["Sounds you can play: #airhorn, #bonk"]);
-    expect(t.notes).toEqual(["#sounds · alex: the link to your list was sent", "#sounds · alex: the names of your sounds were sent"]);
-    t.stop();
-  });
-
-  it("says nothing with Sounds off, or no sound to name", async () => {
-    const t = await setup([sound("dear", { price })]);
-    await t.say("alex", "#sounds");
-    await t.settings.set(soundsArea, { ...t.settings.get(soundsArea), sounds: [sound("airhorn")], settings: { ...SOUNDS_STARTING_SETTINGS, on: false } });
-    await t.say("alex", "#sounds");
-    expect(t.replies).toEqual([]);
-    t.stop();
-  });
-
   it("fits the names in one chat message, whatever the streamer's words, and says how many are left", async () => {
     const many = Array.from({ length: 100 }, (_, i) => sound(`sound-number-${i + 1}`));
     const t = await setup(many);
@@ -299,16 +284,6 @@ describe("the list page (SP-01)", () => {
     };
     return { port, lists, shown: () => shown, drops: () => drops };
   };
-
-  it("sends the channel's picture from Twitch with the list", async () => {
-    const page = stand();
-    const picture = "https://static-cdn.jtvnw.net/jtv_user_pictures/a1b2c3-profile_image-300x300.png";
-    const t = await setup([sound("airhorn")], { page: page.port, picture });
-    await t.time.settle();
-    expect(page.lists).toHaveLength(1);
-    expect(page.lists[0]).toMatchObject({ channel: "comedymonkey", picture, sounds: [{ name: "airhorn" }] });
-    t.stop();
-  });
 
   it("sends no picture that isn't on Twitch's picture server: the page shows the first letter", async () => {
     for (const picture of [null, "https://evil.example/jtv_user_pictures/a.png", "http://static-cdn.jtvnw.net/jtv_user_pictures/a.png"]) {
@@ -363,27 +338,6 @@ describe("the list page (SP-01)", () => {
     t.stop();
   });
 
-  it("sends the list once after a profile switch or a restore replaces the sounds, and once after an edit here", async () => {
-    // Bug: only edits made here were sent, so the public page kept the sounds of the profile before.
-    const page = stand();
-    const t = await setup([sound("airhorn")], { page: page.port });
-    await t.time.settle();
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    try {
-      await t.settings.set(soundsArea, { ...t.settings.get(soundsArea), sounds: [sound("bonk")] });
-      await vi.advanceTimersByTimeAsync(5000);
-      await t.time.settle();
-      expect(page.lists.map((l) => l.sounds.map((s) => s.name))).toEqual([["airhorn"], ["bonk"]]);
-      await t.sounds.setOn(sound("bonk").id, false);
-      await vi.advanceTimersByTimeAsync(5000);
-      await t.time.settle();
-      expect(page.lists.map((l) => l.sounds.length)).toEqual([1, 1, 0]);
-    } finally {
-      vi.useRealTimers();
-      t.stop();
-    }
-  });
-
   it("sends the newest list by itself after the relay says too many, and calls the page out of date only the third time in a row", async () => {
     const page = stand();
     const sent: number[] = [];
@@ -433,36 +387,6 @@ describe("the list page (SP-01)", () => {
 });
 
 describe("playing from chat", () => {
-  it("queues #name in the Alerts lane, plays it with its small alert and counts it", async () => {
-    const t = await setup([sound("airhorn")]);
-    await t.say("tin_can_tom", "#AIRHORN lol");
-    expect(t.asked).toHaveLength(1);
-    expect(t.asked[0]!.play).toMatchObject({ lane: "alerts", rule: { id: "sound-idairhorn", name: "#airhorn" }, label: "#airhorn · tin_can_tom" });
-    expect(t.asked[0]!.play.paid).toBeUndefined();
-    await t.turn(0);
-    const play = t.published.find((p) => p.type === SOUNDS_FEED_EVENTS.play)!.payload as { alert: { text: string }; volume: number; durationMs: number };
-    expect(play).toMatchObject({ alert: { text: "tin_can_tom played #airhorn" }, volume: 0.8, durationMs: 2000 });
-    expect(t.asked[0]!.released).toEqual([undefined]);
-    expect(t.notes).toContain("tin_can_tom played #airhorn");
-    expect(t.sounds.state().sounds[0]).toMatchObject({ plays: 1, last: { by: "tin_can_tom" } });
-    expect(t.sounds.marks().marks[0]).toMatchObject({ messageId: "m1", mark: "played" });
-    t.stop();
-  });
-
-  it("turns away a sound waiting between plays and one over the queue limit, without a reply", async () => {
-    const t = await setup([sound("airhorn"), sound("bonk", { waitSeconds: 0 })]);
-    await t.say("a", "#airhorn");
-    await t.say("b", "#airhorn");
-    expect(t.sounds.marks().marks[0]).toMatchObject({ messageId: "m2", mark: "waiting", seconds: 30 });
-    await t.say("c", "#bonk");
-    await t.say("d", "#bonk");
-    await t.say("e", "#bonk");
-    expect(t.asked).toHaveLength(3);
-    expect(t.sounds.marks().marks[0]).toMatchObject({ messageId: "m5", mark: "away", why: "queue full" });
-    expect(t.notes).toEqual([]);
-    t.stop();
-  });
-
   it("gives a price back to the channel it was taken on when another has signed in since", async () => {
     // Bug: it went into whichever channel's balances were open when the sound was dropped.
     const t = await setup([sound("airhorn", { price: { on: true, amount: 100, currency: "coins" } })]);
@@ -475,94 +399,149 @@ describe("playing from chat", () => {
     expect(t.notes).toContain("a gets 100 Coins back once the channel they paid on is signed in again: #airhorn didn't play");
     t.stop();
   });
+});
 
-  it("takes the price when it is queued, and gives it back when Catch up in one drops it", async () => {
-    const t = await setup([sound("goat", { waitSeconds: 0, price: { on: true, amount: 100, currency: "coins" } })], { balance: 150 });
-    await t.say("deedee", "#goat");
-    expect(t.balance()).toBe(50);
-    // D-54: the queue carries what was paid, so Take out can name it.
-    expect(t.asked[0]!.play.paid).toBe("100 Coins");
-    await t.say("deedee", "#goat");
-    expect(t.notes).toContain("short");
-    // "Catch up in one" drops it: the play leaves the queue, as one taken out does.
+describe("how often a sound was played", () => {
+  it("counts a sound as it plays, and never one that was taken out, dropped or not shown", async () => {
+    let unheard: string | null = null;
+    const alert = { on: true, text: "{user}: {sound} number {count}" };
+    const t = await setup([sound("airhorn", { waitSeconds: 0, alert }), sound("bonk", { waitSeconds: 0 })], { unheard: () => unheard });
+    const played = () => Object.fromEntries(t.sounds.state().sounds.map((s) => [s.sound.name, [s.plays, s.last?.by ?? null]]));
+    await t.say("ann", "#airhorn");
+    await t.say("ben", "#bonk");
+    // Waiting isn't played.
+    expect(played()).toEqual({ airhorn: [0, null], bonk: [0, null] });
+    // Ben's is dropped by Catch up in one, with Ann's: neither was heard.
     t.sounds.dropHeld();
     await t.time.settle();
-    expect(t.given).toEqual([100]);
-    expect(t.balance()).toBe(150);
-    expect(t.notes).toContain("1 held sound wasn't played");
+    // And this one's turn comes with the overlay hidden.
+    await t.say("ben", "#bonk");
+    unheard = "The overlay is hidden";
+    await t.turn(2);
+    expect(t.sounds.marks().marks[0]).toMatchObject({ mark: "away", why: "not on stream" });
+    expect(played()).toEqual({ airhorn: [0, null], bonk: [0, null] });
+
+    unheard = null;
+    await t.say("cat", "#airhorn");
+    await t.say("dee", "#airhorn");
+    await t.turn(3);
+    expect(played()).toEqual({ airhorn: [1, "cat"], bonk: [0, null] });
+    await t.turn(4);
+    expect(played()).toEqual({ airhorn: [2, "dee"], bonk: [0, null] });
+    // The small alert counts the play it stands beside.
+    const texts = t.published.filter((p) => p.type === SOUNDS_FEED_EVENTS.play).map((p) => (p.payload as { alert: { text: string } }).alert.text);
+    expect(texts).toEqual(["cat: #airhorn number 1", "dee: #airhorn number 2"]);
+    // A test and a replay show the number there is.
+    await t.sounds.test("idairhorn");
+    expect((t.published.at(-1)!.payload as { alert: { text: string } }).alert.text).toBe("You: #airhorn number 2");
+    expect(played()).toEqual({ airhorn: [2, "dee"], bonk: [0, null] });
     t.stop();
   });
 });
 
 describe("rewards", () => {
-  it("plays instead of the reward alert, marks it done, and refunds while the sound is off", async () => {
-    const t = await setup([
-      sound("drumroll", { reward: { on: true, id: "r1", title: "Drumroll please", cost: 500 } }),
-      sound("off", { on: false, reward: { on: true, id: "r2", title: "Off", cost: 5 } }),
-    ]);
-    const redeem = async (rewardId: string, redemptionId: string) => {
-      const sent = t.bus.publish({
-        type: "twitch.reward.redeemed",
-        source: "twitch",
-        payload: {
-          user: { id: "9", login: "rookwood", displayName: "Rookwood", roles: [] },
-          reward: { id: rewardId, title: "Drumroll please", cost: 500 },
-          redemptionId,
-          input: "",
-        },
-      });
-      expect(sent.ok ? "" : sent.error).toBe("");
-      await t.time.settle();
-    };
-    expect(t.sounds.playsInstead({ id: "e", type: "twitch.reward.redeemed", timestamp: 0, source: "twitch", payload: { reward: { id: "r1" } } })).toBe(
-      "#drumroll",
-    );
-    expect(t.sounds.soundFor("r1")).toEqual({ id: "iddrumroll", name: "drumroll" });
-    await redeem("r1", "x1");
-    expect(t.asked[0]!.play.label).toBe("#drumroll · Rookwood, a reward");
-    expect(t.asked[0]!.play.paid).toBe("500 points");
-    await t.turn(0);
-    expect(t.resolved).toEqual(["x1:fulfilled"]);
-    expect(t.notes).toContain("Rookwood redeemed Drumroll please · 500 points: played #drumroll");
-    await redeem("r2", "x2");
-    expect(t.resolved).toEqual(["x1:fulfilled", "x2:canceled"]);
+  const drumroll = () => sound("drumroll", { reward: { on: true, id: "r1", title: "Drumroll please", cost: 500 } });
+  const redeemOn = (t: Awaited<ReturnType<typeof setup>>) => async (redemptionId: string) => {
+    t.bus.publish({
+      type: "twitch.reward.redeemed",
+      source: "twitch",
+      payload: {
+        user: { id: "9", login: "rookwood", displayName: "Rookwood", roles: [] },
+        reward: { id: "r1", title: "Drumroll please", cost: 500 },
+        redemptionId,
+        input: "",
+      },
+    });
+    await t.time.settle();
+  };
+
+  it("gives waiting redemptions back before the reward is deleted with its sound, or by itself", async () => {
+    // Bug: Twitch marks what waits as done when a reward is deleted, so the refund that came after it failed (decision 66).
+    const t = await setup([drumroll()]);
+    const redeem = redeemOn(t);
+    await redeem("x1");
+    await redeem("x2");
+    await t.settings.set(soundsArea, {
+      ...t.settings.get(soundsArea),
+      sounds: [{ ...drumroll(), reward: { ...drumroll().reward, on: false } }],
+    });
+    expect(await t.sounds.sendReward("iddrumroll")).toMatchObject({ ok: true, message: "The reward was deleted from Twitch." });
+    expect(t.resolved).toEqual(["x1:canceled", "x2:canceled", "r1 deleted"]);
+    expect(t.sounds.state().sounds[0]!.sound.reward.id).toBeNull();
+    t.stop();
+
+    const second = await setup([drumroll(), sound("bonk")]);
+    const again = redeemOn(second);
+    await second.say("ann", "#bonk");
+    await again("x3");
+    const deleting = second.sounds.remove("iddrumroll");
+    // Redeemed while it is being deleted: given back too, never left waiting on a reward that goes.
+    await again("x4");
+    expect(await deleting).toMatchObject({ ok: true, message: "#drumroll deleted." });
+    expect(second.resolved.slice(0, 2).sort()).toEqual(["x3:canceled", "x4:canceled"]);
+    expect(second.resolved.slice(2)).toEqual(["r1 deleted"]);
+    // Only this sound's.
+    expect(second.asked[0]!.released).toEqual([]);
+    second.stop();
+  });
+
+  it("gives back what is redeemed while the reward is being deleted by itself, before it goes", async () => {
+    const t = await setup([drumroll()]);
+    const redeem = redeemOn(t);
+    await redeem("x1");
+    await t.settings.set(soundsArea, { ...t.settings.get(soundsArea), sounds: [{ ...drumroll(), reward: { ...drumroll().reward, on: false } }] });
+    const deleting = t.sounds.sendReward("iddrumroll");
+    await redeem("x2");
+    expect(await deleting).toMatchObject({ ok: true });
+    expect(t.resolved.slice(0, 2).sort()).toEqual(["x1:canceled", "x2:canceled"]);
+    expect(t.resolved.slice(2)).toEqual(["r1 deleted"]);
+    expect(t.asked).toHaveLength(1);
     t.stop();
   });
-});
 
-describe("commands that only played a sound", () => {
-  it("become sounds once, with their wait and switch, and the commands are removed", async () => {
-    const step = (asset: string) => [{ type: "action", action: "sound.play", params: { sound: { source: "file", asset }, volume: 1 } }];
-    const command = (id: string, name: string, more: Partial<ChatCommandMessage> = {}): ChatCommandMessage =>
-      ({
-        id,
-        name,
-        aliases: [],
-        reply: "",
-        permission: "everyone",
-        cooldownSeconds: 30,
-        userCooldownSeconds: 0,
-        enabled: true,
-        steps: step(`${name}.ogg`),
-        ...more,
-      }) as ChatCommandMessage;
-    const t = await setup([], {
-      commands: [command("c1", "airhorn"), command("c2", "scream", { permission: "subscribers", enabled: false }), command("c3", "hello", { reply: "Hi!" })],
+  it("gives back one that has its turn but waits for an overlay page, before the reward goes", async () => {
+    const t = await setup([drumroll()], { noPage: () => true });
+    await redeemOn(t)("x1");
+    await t.turn(0);
+    await t.time.advance(1000);
+    const deleting = t.sounds.remove("iddrumroll");
+    await t.time.settle();
+    expect(await deleting).toMatchObject({ ok: true, message: "#drumroll deleted." });
+    expect(t.resolved).toEqual(["x1:canceled", "r1 deleted"]);
+    t.stop();
+  });
+
+  it("gives the points back for a reward that is still on Twitch after its sound was deleted, until I use it for something else", async () => {
+    let used: string[] = [];
+    const t = await setup([drumroll()], { keepsRewards: () => true, used: () => used });
+    const redeem = redeemOn(t);
+    expect(await t.sounds.remove("iddrumroll")).toMatchObject({
+      message: "#drumroll deleted. Its reward couldn't be deleted from Twitch: delete it in Channel rewards.",
     });
-    await t.sounds.moveCommands();
-    const state = t.sounds.state();
-    expect(state.sounds.map((s) => [s.sound.name, s.sound.on, s.sound.waitSeconds])).toEqual([
-      ["airhorn", true, 30],
-      ["scream", false, 30],
-    ]);
-    expect(state.moved?.moved).toEqual([
-      { word: "airhorn", name: "airhorn", note: "Same wait, 30 s. Free.", warn: false },
-      { word: "scream", name: "scream", note: "Was for Subs; sounds are for everyone. It was off, so it stays off.", warn: true },
-    ]);
-    expect(t.commands().map((c) => c.id)).toEqual(["c3"]);
-    expect(t.notes).toEqual(["2 commands that only played a sound became sounds: !airhorn and !scream. The commands were removed."]);
-    await t.sounds.moveCommands();
-    expect(t.sounds.state().sounds).toHaveLength(2);
+    await redeem("x1");
+    expect(t.resolved).toEqual(["x1:canceled"]);
+    expect(t.notes).toEqual(["Rookwood redeemed Drumroll please: #drumroll was deleted, so the points went back. Delete the reward in Channel rewards"]);
+    const event = { id: "e", type: "twitch.reward.redeemed", timestamp: 0, source: "twitch", payload: { reward: { id: "r1" } } };
+    expect(t.sounds.playsInstead(event)).toBe("#drumroll");
+    used = ["r1"];
+    await redeem("x2");
+    expect(t.resolved).toEqual(["x1:canceled"]);
+    expect(t.sounds.playsInstead(event)).toBeNull();
+    t.stop();
+  });
+
+  it("leaves the reward on Twitch when the points of one that waits couldn't be given back, and says so", async () => {
+    let away = false;
+    const t = await setup([drumroll()], { twitchAway: () => away });
+    await redeemOn(t)("x1");
+    away = true;
+    expect(await t.sounds.remove("iddrumroll")).toMatchObject({
+      ok: true,
+      message:
+        "#drumroll deleted. Its reward is still on Twitch, as the points for a redemption that was waiting couldn't be given back: refund it on the dashboard, then delete the reward in Channel rewards.",
+    });
+    expect(t.resolved).toEqual([]);
+    expect(t.sounds.state().sounds).toEqual([]);
     t.stop();
   });
 });

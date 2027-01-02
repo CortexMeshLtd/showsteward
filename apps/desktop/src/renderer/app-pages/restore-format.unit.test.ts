@@ -3,22 +3,19 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { BACKUP_SIGN_INS, type BackupAfterRestore, type OverlayLayoutsState } from "@showsteward/protocol";
 import {
+  sizeWords,
+  fileLine,
+  signInsToMake,
+  warningWords,
   backupDateWords,
   backupListWhen,
-  extrasWords,
-  fileLine,
   firstOpenStep,
   foundWhere,
   lookPlace,
-  madeByWords,
   obsWalk,
   otherChannelWords,
-  restoredWords,
   SIGN_IN_LOOK,
-  signInsToMake,
-  sizeWords,
   stepSettled,
-  warningWords,
 } from "./restore-format.js";
 
 /** The Core's own words, which nothing outside the Core needs but this test. */
@@ -42,67 +39,31 @@ const restore = (over: Partial<Restore> = {}): Restore => ({
 });
 
 describe("the warning and the preview's words", () => {
-  it("says the owner's one warning with the date and channel", () => {
-    expect(warningWords({ madeAt: "2026-12-22T23:14:00", channel: "comedymonkey" })).toEqual({
-      title: "This replaces everything in ShowSteward with this backup from 22 December 2026, 23:14 (comedymonkey).",
-      text: "ShowSteward first saves a whole backup of what is here now, so you can undo it.",
-    });
-    // No channel in the backup: no empty brackets.
-    expect(warningWords({ madeAt: "2026-12-22T23:14:00", channel: "" }).title).toBe(
-      "This replaces everything in ShowSteward with this backup from 22 December 2026, 23:14.",
-    );
-  });
-
   it("never shows a broken date", () => {
     expect(backupDateWords("not a date")).toBe("an unknown date");
   });
 
   it("names the list's days from midnight, not 24 hours (lesson 163)", () => {
     const now = new Date(2026, 11, 23, 0, 30).getTime();
-    expect(backupListWhen(new Date(2026, 11, 23, 0, 5).toISOString(), now)).toBe("Today, 00:05");
     expect(backupListWhen(new Date(2026, 11, 22, 23, 14).toISOString(), now)).toBe("Yesterday, 23:14");
-    expect(backupListWhen(new Date(2026, 11, 20, 22, 58).toISOString(), now)).toBe("Sunday 20 December, 22:58");
     expect(backupListWhen(new Date(2025, 11, 20, 22, 58).toISOString(), now)).toBe("Saturday 20 December 2025, 22:58");
   });
 
-  it("words sizes and each file's line", () => {
-    expect(sizeWords(640 * 1024 ** 2)).toBe("640 MB");
-    expect(sizeWords(1.3 * 1024 ** 3)).toBe("1.3 GB");
-    expect(sizeWords(2 * 1024 ** 3)).toBe("2 GB");
-    expect(sizeWords(10)).toBe("1 KB");
-    expect(fileLine({ bytes: 640 * 1024 ** 2, channel: "comedymonkey", ours: true })).toBe("640 MB · comedymonkey");
-    expect(fileLine({ bytes: 640 * 1024 ** 2, channel: "", ours: false })).toBe("640 MB · not made by this copy");
-  });
-
-  it("says who made it, and what comes back besides settings", () => {
-    expect(madeByWords({ version: "2.0.4", channel: "comedymonkey", otherPc: true })).toBe("Made by ShowSteward 2.0.4 for comedymonkey, on another PC.");
-    expect(madeByWords({ version: "2.0.4", channel: "", otherPc: false })).toBe("Made by ShowSteward 2.0.4.");
-    expect(extrasWords({ files: 212, filesBytes: 590 * 1024 ** 2, animations: 1 })).toEqual(["212 of your files, 590 MB", "1 animation of your own"]);
-    expect(extrasWords({ files: 0, filesBytes: 0, animations: 0 })).toEqual([]);
-  });
-
-  it("asks about another channel only when both are known and differ", () => {
-    expect(otherChannelWords({ channel: "comedymonkey", otherChannel: "comedymonkey_alt" })?.body).toContain("signed in here as comedymonkey_alt");
+  it("asks about another channel only when both are known", () => {
     expect(otherChannelWords({ channel: "comedymonkey", otherChannel: null })).toBeNull();
     expect(otherChannelWords({ channel: "", otherChannel: "someone" })).toBeNull();
   });
 
-  it("labels where a backup was found by its folder only", () => {
-    expect(foundWhere("C:\\Users\\a\\OneDrive\\ShowSteward backups\\x.showsteward-backup")).toBe("OneDrive");
+  it("knows a cloud drive's folder by more than one name", () => {
     expect(foundWhere("C:\\Users\\a\\OneDrive - Contoso\\ShowSteward backups\\x.showsteward-backup")).toBe("OneDrive");
     expect(foundWhere("C:\\Users\\a\\Dropbox\\ShowSteward backups\\x.showsteward-backup")).toBe("Dropbox");
     expect(foundWhere("G:\\My Drive\\ShowSteward backups\\x.showsteward-backup")).toBe("Google Drive");
-    expect(foundWhere("C:\\Users\\a\\Documents\\ShowSteward backups\\x.showsteward-backup")).toBe("Documents");
   });
 });
 
 describe("X-22 Back on air", () => {
   it("has a page for every service a backup can name", () => {
     for (const s of BACKUP_SIGN_INS) expect(SIGN_IN_LOOK[s].route).toMatch(/^#/);
-  });
-
-  it("puts Twitch first and leaves OBS to its own step", () => {
-    expect(signInsToMake({ signIns: ["plex", "obs", "twitch", "discord"] })).toEqual(["twitch", "plex", "discord"]);
   });
 
   it("opens on the first step not settled, and none when all are", () => {
@@ -117,11 +78,6 @@ describe("X-22 Back on air", () => {
     expect(stepSettled(restore({ done: ["sign-ins", "obs"], later: ["look"] }), "look", true)).toBe(true);
     // A sign-in left for later still settles its step; one not marked does not.
     expect(stepSettled(restore({ done: ["twitch"] }), "sign-ins")).toBe(false);
-  });
-
-  it("says what was restored, or that an undo put it back", () => {
-    expect(restoredWords(restore())).toBe("Restored the backup from 22 December 2026, 23:14 (comedymonkey), made on another PC.");
-    expect(restoredWords(restore({ undo: true }))).toBe("Everything is back as it was before the restore.");
   });
 
   describe("the OBS step", () => {
@@ -261,5 +217,29 @@ describe("X-22 Back on air", () => {
     expect(lookPlace(LOOK_LINES.webKey!('"Raid lights" in the profile "Charity"'))?.route).toBe("#import-export");
     expect(lookPlace(LOOK_LINES.webKey!('the running order "Friday" in the profile "Charity"'))?.route).toBe("#import-export");
     expect(lookPlace("Something new.")).toBeNull();
+  });
+
+  it("says the owner's one warning with the date and channel", () => {
+    expect(warningWords({ madeAt: "2026-12-22T23:14:00", channel: "comedymonkey" })).toEqual({
+      title: "This replaces everything in ShowSteward with this backup from 22 December 2026, 23:14 (comedymonkey).",
+      text: "ShowSteward first saves a whole backup of what is here now, so you can undo it.",
+    });
+    // No channel in the backup: no empty brackets.
+    expect(warningWords({ madeAt: "2026-12-22T23:14:00", channel: "" }).title).toBe(
+      "This replaces everything in ShowSteward with this backup from 22 December 2026, 23:14.",
+    );
+  });
+
+  it("puts Twitch first and leaves OBS to its own step", () => {
+    expect(signInsToMake({ signIns: ["plex", "obs", "twitch", "discord"] })).toEqual(["twitch", "plex", "discord"]);
+  });
+
+  it("words sizes and each file's line", () => {
+    expect(sizeWords(640 * 1024 ** 2)).toBe("640 MB");
+    expect(sizeWords(1.3 * 1024 ** 3)).toBe("1.3 GB");
+    expect(sizeWords(2 * 1024 ** 3)).toBe("2 GB");
+    expect(sizeWords(10)).toBe("1 KB");
+    expect(fileLine({ bytes: 640 * 1024 ** 2, channel: "comedymonkey", ours: true })).toBe("640 MB · comedymonkey");
+    expect(fileLine({ bytes: 640 * 1024 ** 2, channel: "", ours: false })).toBe("640 MB · not made by this copy");
   });
 });

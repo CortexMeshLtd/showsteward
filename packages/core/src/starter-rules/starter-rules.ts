@@ -5,7 +5,7 @@
  * ships. Never overwrites, re-adds or duplicates: each starter id is offered once (area.ts), and a
  * starter is not added when the streamer already has an overlay alert for that event (an imported
  * V1 pack, say), so nothing alerts twice. Membership, Shop order and Commission (decision record 51) come in straight after the
- * Donation alert, as S-09 lists them.
+ * Donation alert, as S-09 lists them, and Wishlist gift (decision 110) after those.
  *
  * testAlert(kind): runs the streamer's own alert rules for that event against the catalogue's
  * sample event, as a test run (task 5.5), so the alert shows on the overlay with its "Test" tag.
@@ -15,7 +15,16 @@
  * scene switch) sees it.
  */
 import { randomUUID } from "node:crypto";
-import { ALERT_TYPES, DONATION_EVENTS, DONOR_ALERT_KEYS, eventCatalogue, TEST_ALERT_KINDS, type StreamEvent, type TestAlertKind } from "@showsteward/protocol";
+import {
+  ALERT_TYPES,
+  DONATION_EVENTS,
+  DONOR_ALERT_KEYS,
+  eventCatalogue,
+  TEST_ALERT_KINDS,
+  WISHLIST_ALERT_KEY,
+  type StreamEvent,
+  type TestAlertKind,
+} from "@showsteward/protocol";
 import {
   actionNamesIn,
   evaluateConditions,
@@ -62,6 +71,7 @@ const KIND_WORDS: Readonly<Record<TestAlertKind, string>> = {
   "shop-order": "shop orders",
   commission: "commissions",
   "chat-gift": "gifts to chat",
+  "wishlist-gift": "wishlist gifts",
 };
 
 /** The `source` of every sample event, so logs and the activity view can tell it from a real one. */
@@ -104,8 +114,11 @@ export interface StarterRulesDeps {
 }
 
 export interface StarterRules {
-  /** Adds starter rules not yet offered. Safe to call on every start; never throws. */
-  install(): Promise<StarterInstallResult>;
+  /**
+   * Adds starter rules not yet offered. Safe to call on every start; never throws. `afresh`: the streamer's rules began again
+   * from nothing, so what was offered before counts for nothing. The same by itself when the file was damaged with no backup.
+   */
+  install(options?: { afresh?: boolean }): Promise<StarterInstallResult>;
   /** The sample event for a test kind, marked with the "test" source. */
   sampleEvent(kind: TestAlertKind): StreamEvent;
   /** Plays the alert rules for this kind of event as a test, on the overlay only. */
@@ -123,6 +136,7 @@ function alertsOn(rule: Rule, eventTypes: readonly string[]): boolean {
 }
 
 const isDonorAlert = (id: string): boolean => DONOR_ALERT_KEYS.some((key) => STARTER_ALERT_IDS[key] === id);
+const followsDonations = (id: string): boolean => isDonorAlert(id) || id === STARTER_ALERT_IDS[WISHLIST_ALERT_KEY];
 
 /**
  * The conditions a sample can be judged by: who, how much, which text, which payload value.
@@ -163,7 +177,7 @@ export function createStarterRules(deps: StarterRulesDeps): StarterRules {
   const now = (): number => deps.clock.now().getTime();
   let installing: Promise<StarterInstallResult> | null = null;
 
-  async function installOnce(): Promise<StarterInstallResult> {
+  async function installOnce(afresh: boolean): Promise<StarterInstallResult> {
     const result: StarterInstallResult = { added: [], skipped: [], problem: null };
     // Its record cannot be read or written here, so nothing offered could be remembered: add nothing.
     if (deps.settings.status(starterRulesArea).state === "too-new") {
@@ -177,7 +191,8 @@ export function createStarterRules(deps: StarterRulesDeps): StarterRules {
       log.warn("starter alerts were not installed", { reason: "a settings file could not be read" });
       return result;
     }
-    const offered = new Set(deps.settings.get(starterRulesArea).offered);
+    const none = afresh || deps.settings.status(rulesArea).state === "reset";
+    const offered = new Set(none ? [] : deps.settings.get(starterRulesArea).offered);
     const next: Rule[] = [...deps.rules.list()];
     const newlyOffered: string[] = [];
 
@@ -194,7 +209,7 @@ export function createStarterRules(deps: StarterRulesDeps): StarterRules {
         result.skipped.push({ id: rule.id, reason: "You already have an overlay alert for this event." });
       } else {
         // After the Donation alert and the ones that follow it; at the end without any.
-        const before = isDonorAlert(rule.id) ? next.findLastIndex((r) => r.id === STARTER_ALERT_IDS.donation || isDonorAlert(r.id)) : -1;
+        const before = followsDonations(rule.id) ? next.findLastIndex((r) => r.id === STARTER_ALERT_IDS.donation || isDonorAlert(r.id)) : -1;
         next.splice(before === -1 ? next.length : before + 1, 0, rule);
         result.added.push(rule.id);
       }
@@ -265,11 +280,13 @@ export function createStarterRules(deps: StarterRulesDeps): StarterRules {
   }
 
   return {
-    install() {
-      installing ??= installOnce().finally(() => {
-        installing = null;
+    install({ afresh = false } = {}) {
+      if (installing && !afresh) return installing;
+      const run = (installing ?? Promise.resolve()).then(() => installOnce(afresh));
+      installing = run;
+      return run.finally(() => {
+        if (installing === run) installing = null;
       });
-      return installing;
     },
     sampleEvent,
     testAlert,

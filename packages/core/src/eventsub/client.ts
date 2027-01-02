@@ -224,6 +224,8 @@ export function createEventSub(deps: EventSubDeps): EventSub {
   /** The connection opened for Twitch's reconnect message, until its welcome. */
   let successor: Conn | null = null;
   let failures = 0;
+  /** Tries that have failed since the last connection that worked: that one dropping is no failed try, though it counts in `failures`. */
+  let failedTries = 0;
   let cancelReconnect: (() => void) | null = null;
   /** When the scheduled reconnect is due (X-01's countdown). */
   let reconnectAt: number | null = null;
@@ -303,7 +305,7 @@ export function createEventSub(deps: EventSubDeps): EventSub {
       skipped: phase === "off" ? [] : plan().skipped.slice(0, MAX_TWITCH_EVENT_KINDS),
       lastEventAt,
       nextAttemptAt: phase === "reconnecting" && cancelReconnect ? reconnectAt : null,
-      attempts: failures,
+      attempts: failedTries,
     };
   }
 
@@ -401,6 +403,12 @@ export function createEventSub(deps: EventSubDeps): EventSub {
     else emit();
   }
 
+  /** A connection that works, or none wanted: nothing has failed. */
+  function worked(): void {
+    failures = 0;
+    failedTries = 0;
+  }
+
   function lost(why: string): void {
     primary = null;
     if (successor) {
@@ -411,6 +419,7 @@ export function createEventSub(deps: EventSubDeps): EventSub {
     }
     newSession();
     failures++;
+    if (phase !== "connected") failedTries++;
     const delay = RECONNECT_DELAYS_MS[Math.min(failures, RECONNECT_DELAYS_MS.length) - 1]!;
     reconnectAt = now() + delay;
     cancelReconnect = schedule(() => {
@@ -428,7 +437,7 @@ export function createEventSub(deps: EventSubDeps): EventSub {
     for (const conn of [primary, successor]) if (conn) retire(conn);
     primary = null;
     successor = null;
-    failures = 0;
+    worked();
     refusalTries = 0;
     revokedAt.clear();
     newSession();
@@ -511,7 +520,7 @@ export function createEventSub(deps: EventSubDeps): EventSub {
     }
     if (conn !== primary) return;
     if (conn.resumed) {
-      failures = 0;
+      worked();
       setPhase("connected", null);
       return;
     }
@@ -674,7 +683,7 @@ export function createEventSub(deps: EventSubDeps): EventSub {
 
     const down = turnedDown();
     if (active.size > 0) {
-      failures = 0;
+      worked();
       if (down.length > 0) {
         if (!cancelRefusalRetry) scheduleRefusalRetry();
       } else if (![...revokedAt.values()].some((at) => now() - at <= REVOKED_AGAIN_MS)) refusalTries = 0;

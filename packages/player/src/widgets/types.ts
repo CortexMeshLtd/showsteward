@@ -89,6 +89,8 @@ export interface WidgetInstance<P> {
   unmount?(): void;
   /** Its box has another place or size (only for a widget that draws differently by where it is). */
   moved?(): void;
+  /** The scene its page is in comes on stream. OBS keeps the page of every scene open, so it can have been there for hours. */
+  comesOnAir?(): void;
   /** Something is on show or waiting to be (an alert, an animation), so the page should not reload now. */
   busy?(): boolean;
   /** The theme has changed, for one that draws in it by itself. */

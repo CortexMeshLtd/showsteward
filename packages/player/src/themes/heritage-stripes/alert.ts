@@ -3,6 +3,7 @@
  * The number is on the round door plate, and each kind of alert has a badge or something behind the car to tell it by.
  */
 import { css, html, type ThemeHtml } from "../theme-html.js";
+import { WISH, wish } from "../wish.js";
 import { ICONS, iconCss } from "./icons.js";
 import { CAR, CAR_COLOURS, COLOURS } from "./parts.js";
 
@@ -24,13 +25,14 @@ export const ALERT: ThemeHtml = {
   </svg>
   <div class="no fu"><span class="count" data-fit>{number}</span></div>
   <div class="sign">${ICONS}</div>
+  ${wish(ICONS)}
   <div class="main"><span data-fit dir="auto">{main}</span></div>
   <div class="missed"><div class="column" each="missed"><b class="fu amount" data-fit>{amount}</b><span class="what">{what}</span></div></div>
   <div class="title fu"><span data-fit dir="auto">{title}</span></div>
   <div class="second"><span dir="auto">{second}</span></div>
 </div>
 </div>`,
-  css: css`${COLOURS}${CAR_COLOURS}${iconCss("100%")}
+  css: css`${COLOURS}${CAR_COLOURS}${iconCss("100%")}${WISH}
 html,
 body {
   overflow: visible;
@@ -232,7 +234,7 @@ body:not(.has-message) .title {
 }
 
 /* A box on the roof. */
-:is(.gift, .forward, .chat-gift) .box {
+:is(.gift, .forward, .chat-gift, .wishlist-gift) .box {
   display: block;
 }
 
@@ -244,6 +246,20 @@ body:not(.has-message) .title {
   fill: var(--cream);
   stroke: var(--ink);
   stroke-width: 1.5;
+}
+
+/* A Wishlist gift: what it is, on the round door plate. */
+.wishlist-gift .sign {
+  display: none;
+}
+
+.wishlist-gift .wish {
+  top: 54px;
+  left: 744px;
+  width: 164px;
+  height: 164px;
+  border-radius: 50%;
+  color: var(--one);
 }
 
 /* A raid and a hype train: the rest of the rally is behind. */
@@ -360,7 +376,7 @@ body:not(.has-message) .title {
   animation: tow var(--alert-in) cubic-bezier(0.2, 0.8, 0.3, 1) both;
 }
 
-.coming-in :is(.door, .no, .sign, .main, .missed, .title, .second) {
+.coming-in :is(.door, .no, .sign, .wish, .main, .missed, .title, .second) {
   animation: seen var(--alert-in) ease-out both;
 }
 

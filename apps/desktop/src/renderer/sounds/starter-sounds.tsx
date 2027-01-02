@@ -15,6 +15,7 @@ import { Button, Dialog, Icon, Segmented } from "@showsteward/ui";
 import { useSoundPlayer } from "../assets/media.js";
 import { useBridge } from "../bridge.js";
 import { addStartersLabel, eachStarterLine, secondsText, starterGroups, tickedWords } from "./sounds-format.js";
+import { whyNot } from "../shell/why-not.js";
 
 const NO_ANSWER = "ShowSteward's background service did not answer. Try again.";
 
@@ -81,8 +82,8 @@ export function StarterSounds({ state, onClose, onAdded }: { state: SoundsState;
       // The names they were added as: a clashing one has its dash and number.
       onAdded(names.map((n) => all.find((s) => s.name === n)?.addedAs ?? n));
       dialog.current?.close("added");
-    } catch {
-      setProblem(NO_ANSWER);
+    } catch (err) {
+      setProblem(whyNot(err, NO_ANSWER));
     } finally {
       setBusy(false);
     }

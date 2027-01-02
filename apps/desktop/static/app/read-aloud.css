@@ -206,13 +206,13 @@
 
 .ra-make-foot {
   position: sticky;
-  bottom: calc(-1 * var(--space-6));
+  bottom: calc(-1 * var(--page-y));
   z-index: 2;
   display: flex;
   align-items: center;
   gap: var(--gap);
-  margin: var(--space-6) calc(-1 * var(--space-7)) calc(-1 * var(--space-6));
-  padding: var(--space-3) var(--space-7);
+  margin: var(--space-6) calc(-1 * var(--page-x)) calc(-1 * var(--page-y));
+  padding: var(--space-3) var(--page-x);
   border-top: 1px solid var(--line);
   background: var(--bg-0);
 }

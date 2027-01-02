@@ -53,6 +53,7 @@ import {
   thisStreamCell,
   totalsLine,
 } from "./points-format.js";
+import { keptUnsaved, whyNot } from "../shell/why-not.js";
 
 const NO_ANSWER = "ShowSteward's background service did not answer. Try again.";
 
@@ -86,9 +87,9 @@ export function PointsScreen({ connection }: { connection: ConnectionState | nul
       const back = answer.state.currencies.find((c) => c.id === id);
       if (back) saved.current.set(id, back);
       return answer.ok ? null : answer.reason;
-    } catch {
-      saved.current.set(id, base);
-      return NO_ANSWER;
+    } catch (err) {
+      if (!keptUnsaved(err)) saved.current.set(id, base);
+      return whyNot(err, NO_ANSWER);
     }
   };
   const save = async (params: { on?: boolean; nobodyEarns?: PointsNobody; lines?: PointsLines }, failed: string): Promise<boolean> => {
@@ -96,8 +97,8 @@ export function PointsScreen({ connection }: { connection: ConnectionState | nul
       const answer = await bridge.request("points.save", params);
       if (!answer.ok) toaster.show({ kind: "problem", title: failed, text: answer.reason });
       return answer.ok;
-    } catch {
-      toaster.show({ kind: "problem", title: failed, text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: failed, text: whyNot(err, NO_ANSWER) });
       return false;
     }
   };
@@ -154,8 +155,8 @@ export function PointsScreen({ connection }: { connection: ConnectionState | nul
       const made = answer.state.currencies.find((c) => c.name.toLowerCase() === name.trim().toLowerCase());
       if (made) setChosen(made.id);
       toaster.show({ kind: "done", title: `${made?.name ?? name.trim()} added. It earns nothing until you set it` });
-    } catch {
-      toaster.show({ kind: "problem", title: "Not added", text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: "Not added", text: whyNot(err, NO_ANSWER) });
     }
   };
 
@@ -175,8 +176,8 @@ export function PointsScreen({ connection }: { connection: ConnectionState | nul
         setChosen(null);
         toaster.show({ kind: "done", title: `${currency.name} deleted` });
       } else toaster.show({ kind: "problem", title: "Not deleted", text: answer.reason });
-    } catch {
-      toaster.show({ kind: "problem", title: "Not deleted", text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: "Not deleted", text: whyNot(err, NO_ANSWER) });
     }
   };
 
@@ -438,7 +439,7 @@ function EarnCard({
         icon="dollar"
         title="A donation"
         // Decision record 51: no money is converted, so one in another currency earns nothing.
-        sub={`Ko-fi, Tiltify, DonorDrive, Twitch charity, StreamElements, Streamlabs. In ${state.money} only: ShowSteward converts no money, so a donation in another currency earns nothing`}
+        sub={`Ko-fi, Tiltify, DonorDrive, Twitch charity, StreamElements, Streamlabs, Fourthwall, Buy Me a Coffee. In ${state.money} only: ShowSteward converts no money, so a donation in another currency earns nothing`}
       >
         <span className="amt">
           {amount(e.donationPerUnit, `${name} for a donation`, (x, n) => ({ ...x, donationPerUnit: n }))} for every {oneUnit(state.money)}
@@ -624,8 +625,8 @@ function Balances({
       const answer = await bridge.request("points.reset", { currency: currency.id });
       if (answer.ok) toaster.show({ kind: "done", title: `Everyone's ${name} are back to 0. Undo is in Balances until the next reset.` });
       else toaster.show({ kind: "problem", title: "Not reset", text: answer.reason });
-    } catch {
-      toaster.show({ kind: "problem", title: "Not reset", text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: "Not reset", text: whyNot(err, NO_ANSWER) });
     }
   };
   // Busy while it runs: a second press adds nothing (PTS5-2).
@@ -637,8 +638,8 @@ function Balances({
       const answer = await bridge.request("points.undoReset", {});
       if (answer.ok) toaster.show({ kind: "done", title: `Everyone's ${name} are back as they were` });
       else toaster.show({ kind: "problem", title: "Not undone", text: answer.reason });
-    } catch {
-      toaster.show({ kind: "problem", title: "Not undone", text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: "Not undone", text: whyNot(err, NO_ANSWER) });
     } finally {
       setUndoing(false);
     }
@@ -859,8 +860,8 @@ function ChangeInPlace({
       });
       if (answer.ok) return onDone();
       setError(answer.reason);
-    } catch {
-      setError(NO_ANSWER);
+    } catch (err) {
+      setError(whyNot(err, NO_ANSWER));
     }
     setBusy(false);
   };

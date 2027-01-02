@@ -1,5 +1,5 @@
 /** Words of the streamer's own, the countdown and Next stream. */
-import { css, html, type ThemeHtml } from "../theme-html.js";
+import { css, html, type ThemeHtml, WHOLE_LINES } from "../theme-html.js";
 import { BOUGH, eyes, fruit, path, PLACED, sprig, stem, VINE, VINE_CSS, WOOD } from "./parts.js";
 
 const SIDES = css`
@@ -39,7 +39,7 @@ body {
 }
 
 .text {
-  font-size: 41px;
+  font-size: calc(41px * var(--text-fit, 1));
   line-height: 0.97;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -47,7 +47,7 @@ body {
 
 /* Large words in a low box are drawn smaller sooner than cut. */
 .title:not(:empty) + .text {
-  font-size: clamp(16px, (100cqh / var(--ss-size) - 27px) / 0.97, 41px);
+  font-size: calc(clamp(16px, (100cqh / var(--ss-size) - 27px) / 0.97, 41px) * var(--text-fit, 1));
 }
 
 /* Words alone, from the top of the box: no hollow, but a dark edge round them, so they are read on anything. */
@@ -70,9 +70,9 @@ body:not(.on-card) .card::before {
 }
 
 body:not(.on-card) .title + .text {
-  font-size: 54px;
+  font-size: calc(54px * var(--text-fit, 1));
 }
-`,
+${WHOLE_LINES(".text")}`,
 };
 
 export const COUNTDOWN: ThemeHtml = {

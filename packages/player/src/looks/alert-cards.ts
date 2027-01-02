@@ -16,20 +16,25 @@
 import {
   ALERT_LOOK_BOX,
   ALERT_REPORTS_MAX,
+  ALERT_UNSEEN_MAX,
+  isHidden,
   LOOK_LIMITS,
   lookPath,
+  sortOf,
   type AlertCardReport,
   type AlertLookReport,
   type LookFrame,
+  type LookOver,
+  type LookOverReport,
   type LookPlay,
   type LookState,
   type PlayerTheme,
 } from "@showsteward/protocol";
 import type { TimerHandle, Timers } from "../ports.js";
 import { RETRY_WAITS_MS } from "../widgets/host.js";
-import { plainTheme, type OverlayLook } from "../widgets/look.js";
 import { createAlertWatch, type AlertWatch, type WatchedCard } from "./alert-watch.js";
 import { startTrial, type Try } from "./alert-trial.js";
+import { createLooksOver } from "./look-over.js";
 import { BESIDE_MS, type LookFailure, type LookFrames, type OpenLook } from "./looks.js";
 import type { LookNow } from "./values.js";
 import type { SlowLook } from "./watch.js";
@@ -84,7 +89,7 @@ export interface CardRun {
 /** The looks of one stage: an Alerts widget. */
 export interface CardStage {
   /** The looks to have ready here, most wanted first. `heard`: one of them has become ready, or couldn't. */
-  ready(looks: readonly LookFrame[], theme: OverlayLook, heard?: () => void): void;
+  ready(looks: readonly LookFrame[], heard?: () => void): void;
   /** "waiting": it is on its way, and `heard` is told. "no": it couldn't be drawn, for now at least. */
   state(look: LookFrame): "ready" | "waiting" | "no";
   /** Null: the built-in card has this one, and the Core is told why. */
@@ -93,14 +98,17 @@ export interface CardStage {
 }
 
 export interface AlertCards {
-  /** `type`: what is played there, an alert or a sound's small one. */
-  stage(container: HTMLElement, type: "alert" | "sound-alert"): CardStage;
-  /** The theme the page is in; null: the state names none. */
-  theme(theme: PlayerTheme | null): void;
+  /**
+   * `type`: what is played there, an alert or a sound's small one. `theme`: the one its widget is drawn in, asked each time: the
+   * page's on stream, and the widget's own in the Studio's previews.
+   */
+  stage(container: HTMLElement, type: "alert" | "sound-alert", theme: () => PlayerTheme): CardStage;
+  /** Only on the Studio's preview: a look to look at out of sight, in this element. */
+  look(container: HTMLElement, over: LookOver | null): void;
   /** A look is drawing an alert now. */
   playing(): boolean;
   /** Undefined on a page with none. */
-  reports(): { looks: AlertLookReport[]; cards: AlertCardReport[] } | undefined;
+  reports(): { looks: AlertLookReport[]; cards: AlertCardReport[]; over?: LookOverReport } | undefined;
   /** The Core has started again: those waiting are tried now. */
   retry(): void;
   dispose(): void;
@@ -128,7 +136,7 @@ interface Known {
   slow: SlowLook | null;
   /** It stopped answering for good, and stays away as a slow one does. */
   stuck: boolean;
-  /** The kinds of alert nobody saw its words in: those have the built-in card from their start. */
+  /** The alerts nobody saw its words in here, by sortOf: those have the built-in card from their start, as the look's own `hides` do. */
   readonly unseen: Set<string>;
   readyMs: number | null;
   measured: NonNullable<AlertLookReport["measured"]>;
@@ -154,7 +162,7 @@ interface Stage {
   readonly container: HTMLElement;
   readonly type: "alert" | "sound-alert";
   wanted: readonly LookFrame[];
-  theme: OverlayLook;
+  readonly theme: () => PlayerTheme;
   heard?: (() => void) | undefined;
 }
 
@@ -164,7 +172,6 @@ const REPORT_ORDER: Readonly<Record<AlertLookReport["state"], number>> = { slow:
 export function createAlertCards(deps: AlertCardsDeps): AlertCards {
   const { timers, frames } = deps;
   const steady = (): number => timers.steady?.() ?? timers.now();
-  let pageTheme: PlayerTheme | null = null;
   const stages = new Set<Stage>();
   const known = new Map<string, Known>();
   let slots: Slot[] = [];
@@ -190,20 +197,23 @@ export function createAlertCards(deps: AlertCardsDeps): AlertCards {
   let said = "null";
   const told = (): void => {
     const now = reports();
-    const saying = JSON.stringify(now ? [now.looks.map(({ next: _next, ...look }) => look), now.cards] : null);
+    const saying = JSON.stringify(now ? [now.looks.map(({ next: _next, ...look }) => look), now.cards, now.over] : null);
     if (saying === said) return;
     said = saying;
     deps.changed();
   };
 
+  const over = createLooksOver({ timers, frames, changed: () => told() });
+
   function reports(): ReturnType<AlertCards["reports"]> {
+    const looking = over.report();
     const wanted = new Set([...[...stages].flatMap((s) => s.wanted.map(keyOf)), ...slots.map((s) => s.key)]);
-    if (wanted.size === 0 && cards.length === 0) return undefined;
+    if (wanted.size === 0 && cards.length === 0 && !looking) return undefined;
     const looks = [...wanted].flatMap((key): AlertLookReport[] => {
       const it = known.get(key);
       if (!it) return [];
       const { look, hash, turn } = it.look;
-      const base = { look, hash, turn };
+      const base = { look, hash, turn, ...(it.unseen.size > 0 ? { unseen: [...it.unseen].slice(-ALERT_UNSEEN_MAX) } : {}) };
       if (it.slow) return [{ ...base, state: "slow", fps: it.slow.fps, smooth: it.slow.smooth, counts: [...it.slow.counts] }];
       const measured = Object.keys(it.measured).length === 0 ? {} : { measured: it.measured };
       if (it.stuck) return [{ ...base, state: "stuck", ...measured }];
@@ -217,7 +227,11 @@ export function createAlertCards(deps: AlertCardsDeps): AlertCards {
         return [{ ...base, state: "undrawn", ...it.why, tries: it.tries, next: Math.max(0, Math.round(it.nextAt - steady())), ...measured }];
       return [{ ...base, state: "loading", ...measured }];
     });
-    return { looks: looks.sort((a, b) => REPORT_ORDER[a.state] - REPORT_ORDER[b.state]).slice(0, ALERT_REPORTS_MAX.looks), cards };
+    return {
+      looks: looks.sort((a, b) => REPORT_ORDER[a.state] - REPORT_ORDER[b.state]).slice(0, ALERT_REPORTS_MAX.looks),
+      cards,
+      ...(looking ? { over: looking } : {}),
+    };
   }
 
   const reportCard = (card: AlertCardReport): void => {
@@ -301,7 +315,7 @@ export function createAlertCards(deps: AlertCardsDeps): AlertCards {
 
   const styleOf = (slot: Slot, align: string): LookState["style"] =>
     frames.style(
-      pageTheme ?? plainTheme(slot.stage.theme),
+      slot.stage.theme(),
       { size: null, align, part: "alerts", ...(slot.stage.type === "alert" ? { alert: true } : {}) },
       known.get(slot.key)?.look.trial,
     );
@@ -444,7 +458,8 @@ export function createAlertCards(deps: AlertCardsDeps): AlertCards {
     const key = keyOf(look);
     const base = { play: ask.play, look: look.look, hash: look.hash, turn: look.turn, length: Math.round(times.lengthMs) };
     const mine = slots.filter((s) => s.stage === stage && s.key === key);
-    const unseen = it.unseen.has(ask.kind);
+    const sort = sortOf(ask.kind, ask.now.classes);
+    const unseen = it.unseen.has(sort) || isHidden(look.hides ?? [], ask.kind, ask.now.classes);
     const crowded = slots.filter((s) => s.run !== null).length >= LOOK_LIMITS.alerts.open;
     const slot = unseen || crowded ? undefined : mine.find((s) => s.ready && !s.run && !s.late);
     if (!slot || it.slow) {
@@ -509,7 +524,7 @@ export function createAlertCards(deps: AlertCardsDeps): AlertCards {
         report({ ...base, how: "broke", until: at, ...(why === undefined ? {} : { why }) });
       },
       unseen() {
-        it.unseen.add(ask.kind);
+        it.unseen.add(sort);
         const at = elapsed();
         watch.end(watched);
         takeOver(false);
@@ -572,12 +587,11 @@ export function createAlertCards(deps: AlertCardsDeps): AlertCards {
   }
 
   return {
-    stage(container, type) {
-      const stage: Stage = { container, type, wanted: [], theme: "marquee" };
+    stage(container, type, theme) {
+      const stage: Stage = { container, type, wanted: [], theme };
       stages.add(stage);
       return {
-        ready(looks, theme, heard) {
-          stage.theme = theme;
+        ready(looks, heard) {
           stage.heard = heard;
           stage.wanted = looks.slice(0, LOOK_LIMITS.alerts.ready);
           for (const look of stage.wanted) meet(look);
@@ -605,7 +619,7 @@ export function createAlertCards(deps: AlertCardsDeps): AlertCards {
         },
       };
     },
-    theme: (theme) => void (pageTheme = theme),
+    look: (container, it) => over.look(container, it),
     playing: () => live > 0,
     reports,
     retry() {
@@ -619,6 +633,7 @@ export function createAlertCards(deps: AlertCardsDeps): AlertCards {
     },
     dispose() {
       watch.stop();
+      over.dispose();
       for (const slot of [...slots]) shut(slot);
       for (const it of known.values()) {
         it.trial?.stop();

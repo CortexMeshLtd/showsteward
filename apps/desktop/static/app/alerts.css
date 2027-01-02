@@ -171,6 +171,11 @@ a.alerts-name {
   padding: 0 var(--space-3);
 }
 
+/* A row keeps its space above its line, so that the line touches no words and the box cuts nothing off (UX-033). */
+.sect .alerts-box > .setting {
+  padding-bottom: var(--gap);
+}
+
 .alerts-box > .setting:last-child {
   border-bottom: 0;
 }

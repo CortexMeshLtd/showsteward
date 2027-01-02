@@ -188,7 +188,8 @@ export function createSoundAction(deps: SoundActionDeps): ActionDefinition<Sound
           (note) => ctx.logger.info("a sound that did not wait ended", { rule: ctx.rule.id, note }),
           (err: unknown) => ctx.logger.warn("a sound that did not wait failed", { rule: ctx.rule.id, error: err instanceof Error ? err.message : String(err) }),
         );
-        ctx.note("Carries on without waiting.");
+        const unheard = deps.cannotShow?.();
+        ctx.note(`${unheard ? `${unheard}. ` : ""}Carries on without waiting.`);
         return;
       }
       ctx.note(await turnAndPlay(params, ctx, ctx.signal));

@@ -41,7 +41,9 @@ export function MixerScenes({ mixer, state, disabled }: { mixer: Mixer; state: M
           </tbody>
         </table>
       </div>
-      <p className="small muted mx-under">Sounds fade in and out when the scene changes. A new scene in OBS starts with all of them.</p>
+      <p className="small muted mx-under">
+        Sounds fade in and out when the scene changes. A new scene in OBS starts with all of them. Music starts out in the scenes it is in on the OBS page.
+      </p>
     </>
   );
 }

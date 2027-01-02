@@ -1,5 +1,5 @@
 /**
- * "Lower the music while an alert plays" was a Queues setting (S-18) before it became a music
+ * "Lower music during alerts" was a Queues setting (S-18) before it became a music
  * setting (S-M12, decision record 50). A choice saved there, or brought back by an old profile or
  * backup, is moved across once, and taken out of the Queues settings.
  */

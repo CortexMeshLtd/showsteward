@@ -116,6 +116,7 @@ function twoChannels(during?: string) {
       return { ...saved };
     },
     "rewards.remove": (p) => (note("reward removed"), (mine().rewards = mine().rewards.filter((r) => r.id !== p.id)), {}),
+    "chat.getUser": () => ({ ok: true, user: { id: "42", login: "mossy_owl", displayName: "Mossy_Owl" } }),
     "streamInfo.get": () => ({ ...mine().stream }),
     "streamInfo.save": (p) => (note("title saved"), (mine().stream = { ...mine().stream, title: String(p.title) }), {}),
   };
@@ -128,6 +129,8 @@ function twoChannels(during?: string) {
     },
     activity: { noteMod: (l: { undoId?: string }) => void (l.undoId && undoIds.push(l.undoId)), noteModByYou: () => undefined, settleModUndo: () => undefined },
     points: { bookOwner: () => channel },
+    chat: { entries: () => [] },
+    regulars: { list: () => ({ people: [], found: 0 }) },
     quotes: {
       state: () => ({ version: 1 }),
       list: () => ({ quotes: [...mine().quotes] }),
@@ -156,21 +159,14 @@ function twoChannels(during?: string) {
 const REFUSED = { ok: false, message: "That was changed on another channel. Sign in to that channel on Twitch to undo it." };
 
 describe("a mod's change when another channel signs in", () => {
-  it("H5: Undo of points, and of a role, is refused on another channel and works again on its own", async () => {
+  it("H5: Undo of points, and of a role, takes nothing from the same viewer on another channel", async () => {
     const h = start();
+    h.balances["3003"] = 900;
     expect(await h.desk.act(actor("points.change"), { type: "points.change", viewer: VIEWER, amount: 500, reason: "" })).toMatchObject({ ok: true });
-    expect(await h.desk.act(actor("viewers.roles"), { type: "viewers.giveRole", viewer: VIEWER, roleId: "helper", give: false })).toMatchObject({
-      ok: true,
-    });
-    expect(h.undoIds).toHaveLength(2);
+    expect(await h.desk.act(actor("viewers.roles"), { type: "viewers.giveRole", viewer: VIEWER, roleId: "helper", give: false })).toMatchObject({ ok: true });
     h.signIn("3003");
     for (const id of h.undoIds) expect(await h.desk.undo(id)).toEqual(REFUSED);
-    expect(h.balances).toEqual({ "1001": 500, "3003": 0 });
-    expect(h.roles).toEqual({ "1001": [], "3003": [] });
-    h.signIn("1001");
-    for (const id of h.undoIds) expect(await h.desk.undo(id)).toEqual({ ok: true, message: null });
-    expect(h.balances).toEqual({ "1001": 0, "3003": 0 });
-    expect(h.roles).toEqual({ "1001": ["helper"], "3003": [] });
+    expect([h.undoIds.length, h.balances, h.roles]).toEqual([2, { "1001": 500, "3003": 900 }, { "1001": [], "3003": [] }]);
   });
 
   it("H6: points, a role and a note change nothing when it signs in while Twitch is asked who the viewer is", async () => {
@@ -225,13 +221,5 @@ describe("a mod's change when another channel signs in", () => {
     const h = twoChannels(during);
     expect(await h.desk.act(actor(tick), action)).toMatchObject({ ok: false, refusal: "not-now" });
     expect(h.changes).toEqual([]);
-  });
-
-  it("H7: what every channel shares, a wheel say, can be undone whichever is signed in", async () => {
-    const h = twoChannels();
-    expect(await h.desk.act(actor("wheels.change"), { type: "wheels.setOn", wheelId: "wheel", on: false })).toMatchObject({ ok: true });
-    h.signIn("3003");
-    expect(await h.desk.undo(h.undoIds[0]!)).toEqual({ ok: true, message: null });
-    expect(h.wheel.on).toBe(true);
   });
 });

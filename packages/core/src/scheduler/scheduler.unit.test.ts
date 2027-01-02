@@ -62,17 +62,14 @@ interface PlayOptions {
   eventType?: string;
   test?: boolean;
   kind?: RuleKind;
-  /** The event's own fields, after its user. */
-  payload?: Record<string, unknown>;
   eventId?: string;
   /** Default: a rule of its own. */
   ruleId?: string;
-  follows?: boolean;
-  skipApproval?: boolean;
   runId?: string;
-  alertsInFront?: boolean;
   /** Set going by a rehearsal (D-47). */
   rehearsal?: boolean;
+  /** An alert's own reading. */
+  follows?: boolean;
 }
 
 function setup(settings: QueueSettingsInput = {}, deps: Partial<SchedulerDeps> = {}) {
@@ -97,7 +94,7 @@ function setup(settings: QueueSettingsInput = {}, deps: Partial<SchedulerDeps> =
       type: options.eventType ?? "twitch.cheer",
       timestamp: 0,
       source: "twitch",
-      payload: { user: { id: label, login: label.toLowerCase(), displayName: label }, ...options.payload },
+      payload: { user: { id: label, login: label.toLowerCase(), displayName: label } },
     };
     const answer = scheduler.request({
       lane,
@@ -106,10 +103,8 @@ function setup(settings: QueueSettingsInput = {}, deps: Partial<SchedulerDeps> =
       runId: options.runId ?? `run-${label}`,
       test: options.test === true,
       label,
-      ...(options.follows ? { follows: true } : {}),
-      ...(options.skipApproval ? { skipApproval: true } : {}),
-      ...(options.alertsInFront ? { alertsInFront: true } : {}),
       ...(options.rehearsal ? { rehearsal: true } : {}),
+      ...(options.follows ? { follows: true } : {}),
     });
     void answer.then((a) => {
       if (!a.ok) return void log.push(`${at()} ${label} ${a.outcome}`);
@@ -126,73 +121,11 @@ function setup(settings: QueueSettingsInput = {}, deps: Partial<SchedulerDeps> =
 }
 
 describe("scheduler: each action takes its turn in its own lane (S-18)", () => {
-  it("plays one alert at a time with a two-second gap, never holds a chat reply behind an animation, and keeps alerts and effects apart unless they share the screen", async () => {
-    const { time, scheduler, log, play } = setup();
-    void play("alerts", "A1", { ms: 5 * S });
-    void play("alerts", "A2", { ms: 5 * S });
-    void play("effects", "E1", { ms: 3 * S, kind: "command" });
-    void play("chat", "C1", { ms: 0, kind: "command" });
-    await time.advance(20 * S);
-    // E1 waits for A1; A2 waits out the gap (5 s to 7 s), then for E1 (until 8 s).
-    expect(log).toEqual(["0s A1 starts", "0s C1 starts", "5s E1 starts", "8s A2 starts"]);
-
-    scheduler.configure(parseQueueSettings({ shareScreen: true }));
-    log.length = 0;
-    void play("alerts", "A3", { ms: 5 * S });
-    void play("effects", "E2", { ms: 5 * S });
+  it("plays three sounds together and no more: the fourth waits for one to end", async () => {
+    const { time, log, play } = setup();
     for (let i = 1; i <= 4; i++) void play("sounds", `S${i}`, { ms: 2 * S });
     await time.advance(10 * S);
-    // "Sounds playing together: 3": the fourth waits for one to end.
-    expect(log).toEqual(["20s A3 starts", "20s E2 starts", "20s S1 starts", "20s S2 starts", "20s S3 starts", "22s S4 starts"]);
-  });
-
-  it("skips or shortens what waited too long, bundles a burst of follows, and clears or keeps what waits when the stream goes offline", async () => {
-    const { time, scheduler, log, grants, play, lane } = setup({ alertMaxWaitMs: 30 * S });
-    void play("alerts", "A0");
-    void play("alerts", "A1");
-    await time.advance(31 * S);
-    expect(log).toEqual(["0s A0 starts", "30s A1 timed-out"]);
-    expect(lane("alerts").recent[0]).toMatchObject({
-      label: "A1",
-      outcome: "timed-out",
-      reason: "It waited longer than 30 seconds in Alerts, so it was skipped. You can replay it from Activity.",
-    });
-
-    scheduler.configure(parseQueueSettings({ alertMaxWaitMs: 30 * S, whenWaitedTooLong: "short" }));
-    void play("alerts", "A2", { ms: S });
-    await time.advance(31 * S); // A2 has waited 30 s by 61 s: it will play a short version
-    for (const name of ["Ann", "Bob", "Cy", "Di", "Ed"]) void play("alerts", name, { eventType: "twitch.follow", ruleId: "follow", ms: S });
-    await time.settle();
-    expect(lane("alerts").queued.map((q) => q.label)).toEqual(["A2", "5 follows"]);
-    grants.get("A0")?.release();
-    await time.advance(10 * S);
-    expect(log.slice(2)).toEqual([
-      "62s Bob bundled",
-      "62s Cy bundled",
-      "62s Di bundled",
-      "62s Ed bundled",
-      "64s A2 starts short",
-      "67s Ann starts (5: Ann Bob Cy Di Ed)",
-    ]);
-
-    log.length = 0;
-    scheduler.setLive(true);
-    void play("alerts", "Hold");
-    void play("alerts", "Gone", { ms: S });
-    void play("alerts", "Practice", { ms: S, test: true });
-    await time.settle();
-    scheduler.setLive(false); // "Clear what's waiting": real plays go, tests stay
-    scheduler.configure(parseQueueSettings({ whenOffline: "keep" }));
-    void play("alerts", "Kept", { ms: S });
-    await time.settle();
-    scheduler.setLive(true);
-    scheduler.setLive(false); // "Keep it for next time"
-    grants.get("Hold")?.release();
-    await time.advance(10 * S);
-    expect(lane("alerts").queued).toMatchObject([{ label: "Kept", keptForNextStream: true }]);
-    scheduler.setLive(true);
-    await time.advance(5 * S);
-    expect(log).toEqual(["72s Hold starts", "72s Gone dropped", "74s Practice starts", "82s Kept starts"]);
+    expect(log).toEqual(["0s S1 starts", "0s S2 starts", "0s S3 starts", "2s S4 starts"]);
   });
 
   it("carries what a viewer paid into the queue view, so Take out can name it (D-54)", async () => {
@@ -214,51 +147,7 @@ describe("scheduler: each action takes its turn in its own lane (S-18)", () => {
   });
 });
 
-describe("scheduler: a held alert the streamer refuses or takes out (REL-16)", () => {
-  it("is not counted, nor thanked in Catch up in one", async () => {
-    const { time, scheduler, play, lane } = setup({ approveAlerts: true });
-    scheduler.hold("alerts");
-    for (const name of ["Stays", "Refused", "TakenOut"]) void play("alerts", name, { eventType: "twitch.sub", ruleId: "sub", ms: S });
-    await time.settle();
-    expect(lane("alerts").heldCounts.byEventType).toEqual({ "twitch.sub": 3 });
-    const job = (label: string): string => lane("alerts").queued.find((q) => q.label === label)!.jobId;
-    expect(scheduler.reject(job("Refused"))).toBe(true);
-    expect(scheduler.skip("alerts", job("TakenOut"))).toBe(1);
-    expect(lane("alerts").heldCounts).toEqual({ total: 1, byEventType: { "twitch.sub": 1 }, test: 0 });
-    expect(scheduler.release("alerts", { mode: "summary" }).catchUp?.events).toBe(1);
-  });
-});
-
 describe("scheduler: a rehearsal's plays when it ends (D-47)", () => {
-  it("leaves out every one still waiting or held, says why, and takes them out of Catch up in one", async () => {
-    // Bug: a pretend follow still held played for real after the rehearsal had ended.
-    const { time, scheduler, log, play, lane } = setup();
-    void play("alerts", "Real", { ms: 5 * S });
-    void play("alerts", "PretendWaiting", { ms: S, rehearsal: true });
-    void play("chat", "PretendLine", { ms: 0, kind: "command", rehearsal: true });
-    await time.settle();
-    scheduler.hold("alerts");
-    void play("alerts", "RealFollow", { eventType: "twitch.follow", ruleId: "follow", ms: S });
-    void play("alerts", "PretendFollow", { eventType: "twitch.follow", ruleId: "follow", ms: S, rehearsal: true });
-    await time.settle();
-    expect(lane("alerts").heldCounts.byEventType).toEqual({ "twitch.cheer": 1, "twitch.follow": 2 });
-
-    // Chat lines are left out too, but only what plays on stream is counted.
-    expect(scheduler.endRehearsal()).toBe(2);
-    await time.settle();
-    expect(log).toEqual(["0s Real starts", "0s PretendLine starts", "0s PretendWaiting dropped", "0s PretendFollow dropped"]);
-    expect(lane("alerts").recent.find((o) => o.label === "PretendFollow")).toMatchObject({
-      outcome: "dropped",
-      reason: "Left from the rehearsal: it ended before this had its turn, so it won't play.",
-    });
-    // Only the real follow is still held, and only it goes into the catch-up.
-    expect(lane("alerts").heldCounts.byEventType).toEqual({ "twitch.follow": 1 });
-    expect(lane("alerts").queued.map((q) => q.label)).toEqual(["RealFollow"]);
-    const summary = scheduler.release("alerts", { mode: "summary" });
-    expect(summary.catchUp?.events).toBe(1);
-    expect(scheduler.endRehearsal()).toBe(0);
-  });
-
   it("lets go of what panic held once only pretend plays waited for the choice, and keeps a hold with a real alert in it", async () => {
     // Bug: panic tried and undone in a rehearsal left every real alert afterwards held, waiting for a choice nobody was asked.
     const { time, scheduler, log, play, lane } = setup();
@@ -295,24 +184,16 @@ describe("scheduler: a rehearsal's plays when it ends (D-47)", () => {
   });
 });
 
-describe("scheduler: an instant replay lets alerts play in front of it (O-14)", () => {
-  it("with the screen not shared, an alert during the replay starts at once, while the replay still waits for an alert and other effects still wait for it", async () => {
-    // Bug: the alert waited until the replay ended, about 8 seconds late (plan step 9h/alert-over-replay).
-    const { time, log, play } = setup();
-    void play("effects", "Replay", { ms: 8 * S, kind: "command", alertsInFront: true });
-    await time.advance(S);
-    void play("alerts", "A1", { ms: 3 * S });
-    void play("effects", "E1", { ms: S, kind: "command" });
-    await time.advance(20 * S);
-    // A1 plays in front of the replay at 1 s; E1 waits for the replay to end at 8 s, as one effect at a time.
-    expect(log).toEqual(["0s Replay starts", "1s A1 starts", "8s E1 starts"]);
-
-    log.length = 0;
-    void play("alerts", "A2", { ms: 3 * S });
-    void play("effects", "Replay2", { ms: 8 * S, kind: "command", alertsInFront: true });
-    await time.advance(20 * S);
-    // A replay that asks while an alert plays waits for it, as any effect does.
-    expect(log).toEqual(["21s A2 starts", "24s Replay2 starts"]);
+describe("scheduler: an alert's own reading", () => {
+  it("plays straight after its animation, before the next alert, and isn't approved a second time", async () => {
+    const { time, scheduler, log, play } = setup({ alertGapMs: 2000 });
+    void play("alerts", "Cheer", { ms: 4 * S });
+    void play("alerts", "Next", { ms: S });
+    await time.advance(4 * S);
+    scheduler.configure(parseQueueSettings({ approveAlerts: true, alertGapMs: 2000 }));
+    void play("alerts", "Reading", { ms: 3 * S, follows: true, eventId: "e-Cheer", runId: "run-Cheer" });
+    await time.advance(10 * S);
+    expect(log).toEqual(["0s Cheer starts", "4s Reading starts", "9s Next starts"]);
   });
 });
 
@@ -350,59 +231,25 @@ describe("scheduler: the computer's clock moved by hand", () => {
   });
 });
 
-describe("scheduler: a turn that showed nothing", () => {
-  it("is kept as not shown, with why, needs no gap after it, and can be replayed", async () => {
-    const { time, scheduler, log, grants, play, lane } = setup({}, { rerun: (ruleId) => ({ ruleId, fired: true, runId: "again" }) });
-    void play("alerts", "Ada");
-    void play("alerts", "Ben", { ms: 4 * S });
+describe("scheduler: what viewers never saw", () => {
+  it("can be replayed however many have played since, and what I cleared myself can't", async () => {
+    const { time, scheduler, play, lane } = setup({ alertGapMs: 0 }, { rerun: (ruleId) => ({ ruleId, fired: true, runId: "again" }) });
+    scheduler.pause("alerts");
+    for (let i = 0; i < 50; i++) void play("alerts", `Waiting ${i}`, { eventType: "twitch.watchStreak" });
+    void play("alerts", "No room for it");
+    scheduler.clear("alerts");
     await time.advance(0);
-    grants.get("Ada")!.release("No page was open");
-    await time.advance(0);
-    expect(log).toEqual(["0s Ada starts", "0s Ben starts"]);
-    const recent = lane("alerts").recent[0]!;
-    expect(recent).toMatchObject({ label: "Ada", outcome: "not-shown", reason: "No page was open" });
-    expect(scheduler.replay(recent.jobId)).toEqual({ ok: true, runId: "again" });
-  });
-});
-
-describe("scheduler: Read aloud readings (decision record 40)", () => {
-  it("plays an alert's own reading straight after its animation, before the next alert, and never asks to approve a reading", async () => {
-    const { time, scheduler, log, play } = setup({ alertGapMs: 2000 });
-    void play("alerts", "Cheer", { ms: 4 * S });
-    void play("alerts", "Next", { ms: S });
-    await time.advance(4 * S);
-    // The cheer's animation has ended and the gap has begun; its reading asks now, after "Next" is already waiting.
-    void play("alerts", "Reading", { ms: 3 * S, follows: true, eventId: "e-Cheer", runId: "run-Cheer" });
-    await time.advance(10 * S);
-    expect(log).toEqual(["0s Cheer starts", "4s Reading starts", "9s Next starts"]);
-
-    scheduler.configure(parseQueueSettings({ approveAlerts: true, alertGapMs: 0 }));
-    void play("alerts", "Tts", { ms: S, skipApproval: true, kind: "command" });
-    await time.advance(2 * S);
-    expect(log.at(-1)).toBe("14s Tts starts");
+    const { recent } = lane("alerts");
+    expect(recent.map(({ label }) => label).filter((label) => !label.startsWith("Waiting"))).toEqual(["No room for it"]);
+    expect(recent).toHaveLength(21);
+    expect(scheduler.replay(recent.at(-1)!.jobId)).toEqual({ ok: true, runId: "again" });
   });
 });
 
 describe("scheduler: the streamer's controls (S-18, D-20)", () => {
-  it("pauses, skips, clears, holds and releases, asks for approval, refuses past the cap, replays and panics", async () => {
+  it("lets three effects wait, says in health what is on hold, and sends nothing outside again on a replay", async () => {
     const reruns: unknown[] = [];
-    const { time, scheduler, log, grants, play, lane } = setup(
-      { approveAlerts: true },
-      { rerun: (ruleId, _e, o) => (reruns.push([ruleId, o]), { ruleId, fired: true, runId: "again" }) },
-    );
-    void play("alerts", "Ask");
-    void play("alerts", "No");
-    await time.settle();
-    expect(lane("alerts").queued.map((q) => q.awaitingApproval)).toEqual([true, true]);
-    expect(scheduler.approve("j1")).toBe(true);
-    expect(scheduler.reject("j2")).toBe(true);
-    await time.settle();
-    expect(log).toEqual(["0s Ask starts", "0s No dropped"]);
-    expect(scheduler.skip("alerts")).toBe(1);
-    await time.settle();
-    expect(log.at(-1)).toBe("0s Ask stopped");
-
-    log.length = 0;
+    const { time, scheduler, log, play, lane } = setup({}, { rerun: (ruleId, _e, o) => (reruns.push([ruleId, o]), { ruleId, fired: true, runId: "again" }) });
     scheduler.pause("effects");
     for (const name of ["E1", "E2", "E3", "E4"]) void play("effects", name, { ms: S, kind: "command", eventType: "chat.command" });
     await time.settle();
@@ -411,27 +258,54 @@ describe("scheduler: the streamer's controls (S-18, D-20)", () => {
     scheduler.resume("effects");
     scheduler.hold("effects");
     void play("effects", "H1", { ms: S, kind: "command" });
-    void play("effects", "H2", { ms: S, kind: "command", test: true });
     await time.settle();
     expect(scheduler.health()).toEqual({ state: "degraded", reason: "Full-screen effects is on hold. Nothing there plays until you release it." });
-    expect(scheduler.release("effects")).toMatchObject({ lanes: ["effects"], total: 1, byEventType: { "twitch.cheer": 1 }, test: 1 });
-    await time.advance(5 * S);
-    expect(log.slice(-2)).toEqual(["0s H1 starts", "1s H2 starts"]);
+    scheduler.release("effects");
 
-    expect(scheduler.replay("j1")).toEqual({ ok: true, runId: "again" });
-    expect(scheduler.replay("j1", { test: false })).toEqual({ ok: true, runId: "again" });
+    void play("alerts", "Ask", { ms: S });
+    await time.advance(2 * S);
+    const { jobId } = lane("alerts").recent[0]!;
+    expect(scheduler.replay(jobId)).toEqual({ ok: true, runId: "again" });
+    expect(scheduler.replay(jobId, { test: false })).toEqual({ ok: true, runId: "again" });
     expect(reruns).toEqual([
       ["r-Ask", { test: true, replay: true, now: true }], // nothing sent outside again, and no Test tag (decision record 46)
       ["r-Ask", { test: false, now: true }],
     ]);
+  });
 
-    void play("chat", "Long");
-    void play("chat", "Next", { ms: S });
+  it("says how a run's plays went once none of them waits or plays any more: one skipped before its turn was never seen", async () => {
+    const { time, scheduler, play, grants } = setup();
+    const heard: [string, unknown][] = [];
+    const follow = (runId: string): void => void scheduler.runPlayed(runId).then((outcomes) => heard.push([runId, outcomes]));
+    void play("effects", "Seen", { runId: "seen" });
+    void play("effects", "Stopped", { runId: "stopped", ms: S });
+    void play("chat", "Its reply", { runId: "stopped", ms: S });
+    for (const runId of ["nothing", "seen", "stopped"]) follow(runId);
     await time.settle();
-    expect(scheduler.panicStop()).toEqual({ cancelled: 1, dropped: 1 });
+    expect(heard).toEqual([["nothing", []]]);
+    grants.get("Its reply")?.release("No page is open.");
     await time.settle();
-    expect(grants.get("Long")?.signal.aborted).toBe(true);
-    expect(log.slice(-3)).toEqual(["5s Long starts", "5s Long stopped", "5s Next skipped"]);
+    expect(heard).toHaveLength(1); // its animation still waits
+    scheduler.panicStop();
+    await time.settle();
+    expect(heard.slice(1)).toEqual([
+      ["seen", ["skipped"]],
+      ["stopped", ["dropped", "not-shown"]],
+    ]);
+  });
+
+  it("stops an alert that is stuck on stream after two minutes, and the next one plays after the usual gap", async () => {
+    const { time, log, play, lane } = setup();
+    void play("alerts", "Stuck");
+    void play("alerts", "Next", { ms: S });
+    await time.advance(119 * S);
+    expect(log).toEqual(["0s Stuck starts"]);
+    await time.advance(4 * S);
+    expect(log).toEqual(["0s Stuck starts", "120s Stuck stopped", "122s Next starts"]);
+    expect(lane("alerts").recent.map(({ label, outcome }) => [label, outcome])).toEqual([
+      ["Next", "played"],
+      ["Stuck", "timed-out"],
+    ]);
   });
 
   it("stops a play that runs too long and says so in health", async () => {
@@ -480,56 +354,6 @@ describe("scheduler: hold, then catch up (D-28, decision record 36)", () => {
     expect(log).toContain("630s Late timed-out");
     // Read all at once, so more than the state's short list of recent ones.
     expect(ended.filter((e) => e.endsWith(" played"))).toEqual(names.map((n) => `e-${n} played`));
-  });
-
-  it("lets raids through a hold, catches the rest up in one with the catch-up first, keeps each one replayable, and plays the others after it", async () => {
-    const reruns: string[] = [];
-    const { time, scheduler, log, play, lane } = setup(
-      {},
-      { rerun: (ruleId, _e, o) => (reruns.push(`${ruleId} test=${o.test}`), { ruleId, fired: true, runId: "again" }) },
-    );
-    scheduler.hold("alerts");
-    const follow = { eventType: "twitch.follow", ms: 5 * S };
-    for (const name of ["F1", "F2", "F3", "F4", "F5"]) void play("alerts", name, follow);
-    void play("alerts", "Sub", { eventType: "twitch.sub", payload: { tier: 1, isGift: false }, ms: 5 * S });
-    void play("alerts", "Bits", { eventType: "twitch.cheer", payload: { bits: 500 }, ms: 5 * S });
-    void play("alerts", "Gift", { eventType: "twitch.gift.batch", payload: { count: 5, tier: 1 }, ms: 5 * S });
-    void play("alerts", "Reward", { eventType: "twitch.reward.redeemed", ms: 5 * S });
-    void play("alerts", "Test", { eventType: "twitch.follow", test: true, ms: 5 * S });
-    void play("alerts", "Raid", { eventType: "twitch.raid", payload: { viewers: 42 }, ms: 5 * S });
-    await time.advance(10 * S);
-    // The raid plays straight away; five follows in ten seconds are not bundled while held.
-    expect(log).toEqual(["0s Raid starts"]);
-    const held = lane("alerts");
-    expect(held.heldSince).toBe(time.now() - 10 * S);
-    expect(held.heldCatchUp).toEqual({
-      kinds: [
-        { kind: "followers", count: 5 },
-        { kind: "subs", count: 1 },
-        { kind: "gifted-subs", count: 5 },
-        { kind: "bits", count: 500 },
-      ],
-      names: ["F1", "Sub", "Gift", "Bits", "F2", "F3"],
-      more: 2,
-      events: 8,
-    });
-    expect(held.heldApart).toBe(2); // the reward and the test play on their own
-
-    const released = scheduler.release("alerts", { mode: "summary", catchUpEventId: "cu" });
-    expect(released).toMatchObject({ caughtUp: 8, total: 9, test: 1, catchUp: { events: 8 } });
-    void play("alerts", "Catch-up", { eventType: "alerts.catch_up", eventId: "cu", ms: 8 * S });
-    await time.advance(30 * S);
-    expect(log.slice(1, 3)).toEqual(["10s F1 caught-up", "10s F2 caught-up"]);
-    // The catch-up goes first, then what was held that it does not count, in order.
-    expect(log.filter((l) => l.includes("starts"))).toEqual(["0s Raid starts", "10s Catch-up starts", "20s Reward starts", "27s Test starts"]);
-    const after = lane("alerts");
-    expect(after.held).toBe(false);
-    expect(after.lastCatchUp).toEqual({ eventId: "cu", at: time.now() - 30 * S, events: 8, summary: "5 follows, 1 sub, 5 gifted subs and 500 bits" });
-    const caught = after.recent.filter((o) => o.outcome === "caught-up");
-    expect(caught).toHaveLength(8);
-    // Each one can be replayed on its own, the first ones too once they have left the recent list.
-    expect(scheduler.replay("j1")).toEqual({ ok: true, runId: "again" });
-    expect(reruns).toEqual(["r-F1 test=true"]);
   });
 
   it("counts every follower of a bundle that was already waiting when the hold began", async () => {

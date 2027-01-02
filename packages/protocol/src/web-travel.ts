@@ -145,12 +145,13 @@ function mapWebSteps(value: unknown, change: (params: Obj) => Obj): unknown {
 export const withoutWebKeys = (value: unknown): unknown => mapWebSteps(value, webParamsForFile);
 
 /** Whether a web request step in here had a key left out of the file it came in, so it has to be typed again. */
-export function needsWebKey(value: unknown): boolean {
+/** `isKept`: whether this PC still has a locked header's value, which no backup holds. */
+export function needsWebKey(value: unknown, isKept: (ref: string) => boolean = () => true): boolean {
   let found = false;
   mapWebSteps(value, (params) => {
     const headers = Array.isArray(params.headers) ? (params.headers as unknown[]) : [];
     if (typeof params.url === "string" && params.url.includes(ADDRESS_KEY_LEFT_OUT)) found = true;
-    if (headers.some((header) => isObj(header) && header.secretRef === LEFT_OUT_SECRET_REF)) found = true;
+    if (headers.some((h) => isObj(h) && typeof h.secretRef === "string" && (h.secretRef === LEFT_OUT_SECRET_REF || !isKept(h.secretRef)))) found = true;
     return params;
   });
   return found;

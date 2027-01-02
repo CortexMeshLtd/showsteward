@@ -241,12 +241,16 @@ export function AssistantsScreen({ hash, connection }: { hash: string; connectio
 
         <div className="grid g2">
           <div className="card col">
-            <h2 className="panel-title">Things you can ask for</h2>
-            {EXAMPLES.map((e) => (
-              <div className="row small" key={e.text}>
-                <Icon name={e.icon} size="sm" /> {e.text}
-              </div>
-            ))}
+            <h2 className="panel-title" id="ai-ask">
+              Things you can ask for
+            </h2>
+            <div className="col" role="list" aria-labelledby="ai-ask">
+              {EXAMPLES.map((e) => (
+                <div className="row small" role="listitem" key={e.text}>
+                  <Icon name={e.icon} size="sm" /> {e.text}
+                </div>
+              ))}
+            </div>
           </div>
           <div className="card col">
             <h2 className="panel-title">What the six permissions mean</h2>

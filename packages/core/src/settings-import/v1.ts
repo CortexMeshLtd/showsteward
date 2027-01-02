@@ -73,13 +73,18 @@ const pick = <K extends string>(value: unknown, keys: readonly K[]): Partial<Rec
   return out;
 };
 
+/** V1 wrote these in every file it saved, whatever was set. Only whether they are there is looked at. */
+const V1_MARKS = [...V1_ALLOWED_KEYS, "channel", "clientId", "musicDir"] as const;
+
 export function readV1File(bytes: Uint8Array, fileName: string): V1Read {
   let root: unknown;
+  let isV1 = false;
   try {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/, "");
     // The reviver runs from the inside out; at the top (key "") only the allowed keys are kept.
     root = JSON.parse(text, function (this: unknown, key: string, value: unknown) {
       if (key !== "" || !isObj(value)) return value;
+      isV1 = V1_MARKS.some((k) => Object.hasOwn(value, k));
       const kept: Obj = {};
       for (const k of V1_ALLOWED_KEYS) if (Object.hasOwn(value, k)) kept[k] = value[k];
       return kept;
@@ -87,7 +92,8 @@ export function readV1File(bytes: Uint8Array, fileName: string): V1Read {
   } catch {
     return { ok: false, problem: { part: "v1", code: "damaged", fileName } };
   }
-  if (!isObj(root)) return { ok: false, problem: { part: "v1", code: "not-setup", fileName } };
+  // Another app's settings have none of V1's: read as V1's, they would bring in all of its defaults.
+  if (!isObj(root) || !isV1) return { ok: false, problem: { part: "v1", code: "not-setup", fileName } };
   return {
     ok: true,
     settings: {

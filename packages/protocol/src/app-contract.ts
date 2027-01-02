@@ -236,6 +236,7 @@ import {
 } from "./commands.js";
 import { queueParams, queueReleaseResultSchema, queueSettingsPatchSchema, queueSettingsSchema, queueStateSchema } from "./queues.js";
 import {
+  rewardMoveParamsSchema,
   rewardRecreateParamsSchema,
   rewardRequestsSchema,
   rewardResolveParamsSchema,
@@ -247,6 +248,7 @@ import {
   rewardTargetSchema,
 } from "./rewards.js";
 import {
+  asNewSchema,
   RULE_LIMITS,
   ruleExportResultSchema,
   ruleIdSchema,
@@ -857,7 +859,7 @@ const appMethodsA = {
     params: z.object({
       id: alertIdSchema,
       sample: alertSampleSchema.optional(),
-      words: alertInputSchema.pick({ mainLine: true, secondLine: true, showMessage: true }).optional(),
+      words: alertInputSchema.pick({ mainLine: true, secondLine: true, wordings: true, showMessage: true }).optional(),
     }),
     result: alertPreviewSchema,
   }),
@@ -1253,16 +1255,22 @@ const appMethodsB = {
   // for the area "commands". ----
   /** Both lists, the placeholders each may use, and the limits. */
   "commands.list": defineMethod({ params: noParams, result: commandsListSchema }),
-  /** No id adds a command; an id replaces that command. Returns the command as saved. `readAt`: see readAtSchema. */
-  "commands.save": defineMethod({ params: z.object({ command: chatCommandInputSchema, readAt: readAtSchema.optional() }), result: chatCommandSchema }),
+  /** No id adds a command; an id replaces that command. Returns the command as saved. `readAt`, `asNew`: see readAtSchema and asNewSchema. */
+  "commands.save": defineMethod({
+    params: z.object({ command: chatCommandInputSchema, readAt: readAtSchema.optional(), asNew: asNewSchema.optional() }),
+    result: chatCommandSchema,
+  }),
   "commands.remove": defineMethod({ params: commandsItemTargetSchema, result: z.null() }),
   "commands.setEnabled": defineMethod({ params: commandsSetEnabledSchema, result: chatCommandSchema }),
   /** W-10 and S-12 "Add from a pack": the packs, and which of their words are already taken. */
   "commands.packs": defineMethod({ params: noParams, result: commandPacksSchema }),
   /** Adds the packs' commands; a word already taken is left alone, and a command without its link is added switched off. */
   "commands.addPacks": defineMethod({ params: addCommandPacksParamsSchema, result: addCommandPacksResultSchema }),
-  /** No id adds a timed message; an id replaces that one. Returns it as saved. */
-  "timedMessages.save": defineMethod({ params: z.object({ timedMessage: timedMessageInputSchema }), result: timedMessageSchema }),
+  /** No id adds a timed message; an id replaces that one. Returns it as saved. `asNew`: see asNewSchema. */
+  "timedMessages.save": defineMethod({
+    params: z.object({ timedMessage: timedMessageInputSchema, asNew: asNewSchema.optional() }),
+    result: timedMessageSchema,
+  }),
   "timedMessages.remove": defineMethod({ params: commandsItemTargetSchema, result: z.null() }),
   "timedMessages.setEnabled": defineMethod({ params: commandsSetEnabledSchema, result: timedMessageSchema }),
   /** V1 "Post it now" (S-16): posts the timed message's next message at once, skipping its live and chat-lines checks. */
@@ -1280,7 +1288,7 @@ const appMethodsB = {
     result: z.object({ rules: z.array(ruleViewSchema).max(RULE_LIMITS.maxRules) }),
   }),
   "rules.get": defineMethod({ params: ruleTargetSchema, result: ruleViewSchema }),
-  /** No id adds the rule (at the end); an id replaces that rule. Returns it as saved. `readAt`: see readAtSchema. */
+  /** No id adds the rule (at the end); an id replaces that rule. Returns it as saved. `readAt`, `asNew`: see readAtSchema and asNewSchema. */
   "rules.save": defineMethod({ params: ruleSaveParamsSchema, result: ruleViewSchema }),
   /** Undoing an assistant's change to several rules: all of them in one save, or none. Not offered to pages. */
   "rules.putBack": defineMethod({ params: rulesPutBackParamsSchema, result: z.null() }),
@@ -1357,6 +1365,8 @@ const appMethodsB = {
   "rewards.remove": defineMethod({ params: rewardTargetSchema, result: z.null() }),
   /** S-14 "Recreate in ShowSteward": a copy ShowSteward can manage of a reward made elsewhere. */
   "rewards.recreate": defineMethod({ params: rewardRecreateParamsSchema, result: rewardSchema }),
+  /** S-14's grips: a reward's place in the streamer's own order, which is ShowSteward's only. */
+  "rewards.move": defineMethod({ params: rewardMoveParamsSchema, result: z.null() }),
   /** Reward requests: redemptions of rewards ShowSteward made that wait to be accepted or refunded. */
   "rewards.requests": defineMethod({ params: noParams, result: rewardRequestsSchema }),
   /** Accept ("fulfilled") or refund ("canceled") waiting redemptions of one reward. */
@@ -1923,6 +1933,8 @@ const appTopics = {
   "chat.settings": defineTopic({ payload: chatSettingsStateSchema }),
   /** D-30: the message ShowSteward pinned; the current state arrives first on subscribe. Twitch sends no pin events, so only ShowSteward's own pin is known. */
   "chat.pinned": defineTopic({ payload: chatPinStateSchema }),
+  /** Somebody was timed out or banned, here or on Twitch: a user card that is open on them asks for them again. Nothing arrives on subscribe. */
+  "chat.userChanged": defineTopic({ payload: z.object({ userId: z.string().min(1).max(64) }) }),
   /** D-30, S-O13: the chat highlight on stream now; the current state arrives first on subscribe. */
   "chatHighlight.state": defineTopic({ payload: chatHighlightStateSchema }),
   /** Every layout, every scene and which is showing (decision record 47). */

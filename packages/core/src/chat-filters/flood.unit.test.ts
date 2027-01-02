@@ -107,8 +107,8 @@ async function raid(perSecond: number) {
 }
 
 describe("a raid of bots", () => {
-  it.each([50, 100])("%i messages a second: shield mode still goes through at once, and it is said when there are too many to delete", async (perSecond) => {
-    const r = await raid(perSecond);
+  it("a hundred messages a second: shield mode still goes through at once, and it is said when there are too many to delete", async () => {
+    const r = await raid(100);
     await r.seconds(30);
     expect(await r.shield()).toBe(0);
     await r.seconds(15);

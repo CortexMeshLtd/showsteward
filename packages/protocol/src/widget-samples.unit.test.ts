@@ -22,10 +22,4 @@ describe("the made-up values of each type of widget (decision 93)", () => {
     if (live === null) return expect(type).toBe("text-label");
     expect(WIDGET_TYPES[type].live.safeParse(live).error).toBeUndefined();
   });
-
-  it("puts a goal part of the way there and starts a countdown that has run out, whatever the streamer has set", () => {
-    expect(WIDGET_SAMPLES.goal.live({ target: 200, current: 200, hidden: true }, AT)).toMatchObject({ target: 200, current: 128, hidden: false });
-    const over = WIDGET_SAMPLES.countdown.live({ endsAt: 1 }, AT);
-    expect(over?.endsAt).toBeGreaterThan(AT.now);
-  });
 });

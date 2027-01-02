@@ -1,0 +1,25 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    // Type-checking only: Vitest runs these files itself. What a project reference needs is written out of the way.
+    "outDir": "./output/types",
+    "emitDeclarationOnly": true,
+    "lib": ["es2023"],
+    "types": ["node"]
+  },
+  "include": ["."],
+  "exclude": ["output"],
+  "references": [
+    { "path": "../../packages/protocol" },
+    { "path": "../../packages/core" },
+    { "path": "../../packages/player" },
+    { "path": "../../apps/desktop" },
+    { "path": "../../apps/relay" },
+    { "path": "../../apps/relay/src/modview-page/client" },
+    { "path": "../../apps/desktop/src/renderer" },
+    { "path": "../../apps/streamdeck-plugin" },
+    // A journey starts the built app as the plan suite does.
+    { "path": "../plan" }
+  ]
+}

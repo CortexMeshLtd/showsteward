@@ -11,6 +11,9 @@
  *   `pre-restore`          taken before a backup is restored over the area (X-14), so it can be undone
  *   `pre-switch`           taken before another profile's set-up takes the area's place (S-02 Profiles)
  *   `manual`               X-14 `Back up now`
+ *   `latest`               what was saved last, for a damaged file: written again soon after a change, and one per area.
+ *                          The others hold what was there before a change, so none of them has the newest work. It is
+ *                          not one of the backups the streamer sees, and doesn't count as one below
  *
  * Retention (applied after every new backup of an area, all reasons alike): keep the
  * 10 newest, plus the newest backup of each of the 7 most recent days that have one.
@@ -25,6 +28,11 @@ export const KEEP_RECENT = 10;
 export const KEEP_DAYS = 7;
 export const KEEP_CORRUPT = 3;
 export const ROLLING_BACKUP_INTERVAL_MS = 60 * 60 * 1000;
+export const LATEST = "latest";
+/** How long after a change `latest` is written: many changes in a row are one write. */
+export const LATEST_AFTER_MS = 30_000;
+/** The same for the one backup of a list of people, which can be megabytes and changes all the time. */
+export const LATEST_LIST_AFTER_MS = 10 * 60_000;
 
 export interface BackupInfo {
   name: string;
@@ -69,7 +77,7 @@ export function backupsFor(area: string, names: readonly string[]): BackupInfo[]
 
 /** Names to delete so the area keeps KEEP_RECENT newest plus one per day for KEEP_DAYS days. */
 export function backupsToPrune(area: string, names: readonly string[]): string[] {
-  const all = backupsFor(area, names);
+  const all = backupsFor(area, names).filter((b) => b.reason !== LATEST);
   const keep = new Set(all.slice(0, KEEP_RECENT).map((b) => b.name));
   const days = new Set<string>();
   for (const b of all) {

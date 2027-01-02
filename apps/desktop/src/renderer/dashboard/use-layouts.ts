@@ -16,6 +16,7 @@ import { useToaster } from "@showsteward/ui";
 import type { ConnectionState, ShowStewardBridge } from "../../bridge/api.js";
 import { createLayoutKeeper, type LayoutsSaved } from "./layout-keeper.js";
 import { chooseLayout } from "./layout-model.js";
+import { keptUnsaved } from "../shell/why-not.js";
 
 const AREA = "dashboard-layout";
 
@@ -42,7 +43,12 @@ export function useLayouts(
   const [kept] = useState(() => {
     const keeper = createLayoutKeeper({
       read: () => bridge.request("settings.get", { area: AREA }).then(({ value }) => read(value)),
-      save: (value) => bridge.request("settings.set", { area: AREA, value }),
+      save: (value) =>
+        bridge.request("settings.set", { area: AREA, value }).catch((err: unknown) => {
+          // In use, and saved once the disk has room: it needn't be sent again.
+          if (!keptUnsaved(err)) throw err;
+          toast.current.show({ kind: "problem", title: err.message });
+        }),
       show: setLayouts,
       firstChoice: (stored) => (kind === "extra" ? stored : chooseLayout(stored, firstLayoutFor(window.innerWidth, window.innerHeight))),
       onRefused: () =>

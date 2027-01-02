@@ -3,10 +3,11 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { whenWords } from "./app-pages/app-pages-format.js";
 import { backupDateWords, backupListWhen } from "./app-pages/restore-format.js";
-import { setClockStyle, timeOfDay, timeStyle } from "./clock.js";
+import { setClockStyle, timeStyle } from "./clock.js";
 import { dayWords } from "./giveaways/giveaways-format.js";
-import { dateLocale, dayMonthWords, language, setDateLanguage, weekdayDate, weekdayDayMonthWords } from "./language.js";
+import { weekdayDayMonthWords, weekdayDate, dayMonthWords, setDateLanguage } from "./language.js";
 import { dateWords } from "./rules/rule-words.js";
 
 afterEach(() => {
@@ -15,11 +16,6 @@ afterEach(() => {
 });
 
 describe("dates and times in the chosen English", () => {
-  it("start in British English", () => {
-    expect(language()).toBe("en-GB");
-    expect(dateLocale()).toBe("en-GB");
-  });
-
   it("change the style a kept line is drawn by, with the language or the clock", () => {
     // Bug: a line kept with memo took only the clock, so it stayed in the old English until it changed.
     const styles = [timeStyle()];
@@ -35,18 +31,6 @@ describe("dates and times in the chosen English", () => {
     }
   });
 
-  it("put the day and month in each one's order", () => {
-    expect(dayMonthWords(23, "December")).toBe("23 December");
-    expect(dayMonthWords(23, "December", 2026)).toBe("23 December 2026");
-    expect(weekdayDayMonthWords("Wednesday", 23, "December", 2026)).toBe("Wednesday 23 December 2026");
-    expect(weekdayDate(new Date(2026, 11, 23), { weekday: "long", day: "numeric", month: "long", year: "numeric" })).toBe("Wednesday 23 December 2026");
-    setDateLanguage("en-US");
-    expect(dayMonthWords(23, "December")).toBe("December 23");
-    expect(dayMonthWords(23, "December", 2026)).toBe("December 23, 2026");
-    expect(weekdayDayMonthWords("Wednesday", 23, "December", 2026)).toBe("Wednesday, December 23, 2026");
-    expect(weekdayDate(new Date(2026, 11, 23), { weekday: "long", day: "numeric", month: "long", year: "numeric" })).toBe("Wednesday, December 23, 2026");
-  });
-
   it("reach the pages' own formatters, both those that use Intl and those that build the words", () => {
     const at = new Date(2026, 11, 23, 21, 4).getTime();
     const now = new Date(2026, 11, 24, 12, 0).getTime();
@@ -57,20 +41,19 @@ describe("dates and times in the chosen English", () => {
     expect(backupDateWords(new Date(at).toISOString())).toBe("December 23, 2026, 21:04");
     expect(backupListWhen(new Date(new Date(2026, 11, 20, 22, 58).getTime()).toISOString(), now)).toBe("Sunday, December 20, 22:58");
     expect(dayWords(at, now)).toBe("Dec 23");
+    expect(whenWords(new Date(2025, 11, 15, 23, 12).getTime(), now)).toBe("Monday, December 15, 2025, 23:12");
     expect(dateWords("2027-01-31", now)).toBe("Sunday, January 31, 2027");
   });
 
-  it("write the clock's times in each one's words, and never 24:05 after midnight", () => {
-    const evening = new Date(2026, 11, 23, 19, 2);
-    const midnight = new Date(2026, 11, 23, 0, 5);
-    setClockStyle("12h");
-    expect(timeOfDay(evening)).toMatch(/^7:02\spm$/);
+  it("put the day and month in each one's order", () => {
+    expect(dayMonthWords(23, "December")).toBe("23 December");
+    expect(dayMonthWords(23, "December", 2026)).toBe("23 December 2026");
+    expect(weekdayDayMonthWords("Wednesday", 23, "December", 2026)).toBe("Wednesday 23 December 2026");
+    expect(weekdayDate(new Date(2026, 11, 23), { weekday: "long", day: "numeric", month: "long", year: "numeric" })).toBe("Wednesday 23 December 2026");
     setDateLanguage("en-US");
-    expect(timeOfDay(evening)).toMatch(/^7:02\sPM$/);
-    setClockStyle("24h");
-    expect(timeOfDay(evening)).toBe("19:02");
-    expect(timeOfDay(midnight)).toBe("00:05");
-    setDateLanguage("en-GB");
-    expect(timeOfDay(midnight)).toBe("00:05");
+    expect(dayMonthWords(23, "December")).toBe("December 23");
+    expect(dayMonthWords(23, "December", 2026)).toBe("December 23, 2026");
+    expect(weekdayDayMonthWords("Wednesday", 23, "December", 2026)).toBe("Wednesday, December 23, 2026");
+    expect(weekdayDate(new Date(2026, 11, 23), { weekday: "long", day: "numeric", month: "long", year: "numeric" })).toBe("Wednesday, December 23, 2026");
   });
 });

@@ -82,7 +82,7 @@ describe("built-in animations (S-A01, S-09 to S-16)", () => {
     ]);
   });
 
-  it("gives every set an animation for every alert and S-11's variations, and has the mock-ups' named animations", () => {
+  it("gives every set an animation for every alert and S-11's variations", () => {
     for (const set of ALERT_SETS) {
       for (const alert of ALERT_TYPE_KEYS)
         expect(setAnimationFor(set.id, alert), `${set.id} ${alert}`).toMatchObject({ set: set.id, forAlert: alert, variant: null });
@@ -91,57 +91,8 @@ describe("built-in animations (S-A01, S-09 to S-16)", () => {
           BUILT_IN_ANIMATIONS.find((a) => a.id === `${set.id}-${v.key}`),
           `${set.id} ${v.key}`,
         ).toMatchObject({ forAlert: v.forAlert, footprint: v.footprint });
-      // Decision record 60 (S-09): every set has a Big win, with Coin drop, which both big-win alerts play.
-      expect(setAnimationFor(set.id, "slots-jackpot"), `${set.id} slots-jackpot`).toMatchObject({
-        id: `${set.id}-big-win`,
-        sound: "coin-drop",
-        durationMs: 5000,
-      });
-      expect(setAnimationFor(set.id, "big-heist")?.id).toBe(`${set.id}-big-win`);
+      // Decision record 60 (S-09): both big-win alerts play the set's Big win.
+      for (const alert of ["slots-jackpot", "big-heist"] as const) expect(setAnimationFor(set.id, alert)?.id).toBe(`${set.id}-big-win`);
     }
-    const named = (group: string) => BUILT_IN_ANIMATIONS.filter((a) => a.group === group).map((a) => a.name);
-    expect(named("celebrations")).toEqual([
-      "Confetti burst",
-      "Fireworks",
-      "Balloon rise",
-      "Spotlight sweep",
-      "Streamer cannons",
-      "Gold rain",
-      "Heart flood",
-      "Grand finale",
-      "Heart shower",
-    ]);
-    expect(named("command-reactions")).toEqual(["Hype burst", "GG stamp", "Lurk", "Water break", "Fail", "Clap", "Stand up", "Wave"]);
-    expect(named("text-and-transitions")).toEqual([
-      "Name pop",
-      "Ticker",
-      "Wipe",
-      "Stinger",
-      "Lower third",
-      "Big headline",
-      "Curtain wipe",
-      "Ad starting",
-      "Ad playing",
-    ]);
-    // S-09 and S-11's sounds for Marquee.
-    const sound = (id: string) => BUILT_IN_ANIMATIONS.find((a) => a.id === id)?.sound;
-    expect(
-      ["follow", "subscriber", "resub", "gift", "cheer", "raid", "donation", "reward", "hype-train", "big-cheer", "small-cheer", "gift-tickets"].map((k) =>
-        sound(`marquee-${k}`),
-      ),
-    ).toEqual([
-      "soft-chime",
-      "curtain-up",
-      "curtain-up",
-      "ticket-booth",
-      "coin-drop",
-      "crowd-arrives",
-      "applause",
-      "soft-chime",
-      "whistle",
-      "fanfare",
-      "soft-chime",
-      "ticket-booth",
-    ]);
   });
 });

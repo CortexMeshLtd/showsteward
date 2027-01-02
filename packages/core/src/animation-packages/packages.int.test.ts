@@ -14,7 +14,7 @@ import path from "node:path";
 import { animationFonts, appContract, type AnimationDocumentInput, type PackageImportProgress } from "@showsteward/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAnimationLibrary } from "../animations/index.js";
-import { assetsArea, createAssetStore, defaultBuiltInAssetsDir } from "../assets/index.js";
+import { assetsArea, createAssetStore, defaultBuiltInAssetsDir, type ImportConverter } from "../assets/index.js";
 import { silentLogger } from "../ports/index.js";
 import { createMediaConverter, createNodeProcessRunner, defaultFfmpegDir, ffmpegIn, type FfmpegPaths } from "../media-convert/index.js";
 import { createMemoryFileSystem, createSettings } from "../settings/index.js";
@@ -53,7 +53,11 @@ const mp3 = (frames: number): Buffer => {
 };
 
 /** One computer: its media library, animation library and packages, in its own folder. */
-async function computer(name: string, channel: string | null, options: { builtIns?: boolean; failSave?: boolean } | FfmpegPaths | null = {}) {
+async function computer(
+  name: string,
+  channel: string | null,
+  options: { builtIns?: boolean; failSave?: boolean; converter?: ImportConverter } | FfmpegPaths | null = {},
+) {
   const ffmpeg = options !== null && "ffmpeg" in options ? options : null;
   const opts = options !== null && !("ffmpeg" in options) ? options : {};
   const root = path.join(dir, name);
@@ -65,7 +69,7 @@ async function computer(name: string, channel: string | null, options: { builtIn
     settings,
     mediaDir: path.join(root, "media"),
     ...(opts.builtIns ? { builtInDir: defaultBuiltInAssetsDir() } : {}),
-    ...(converter ? { converter } : {}),
+    ...((converter ?? opts.converter) ? { converter: converter ?? opts.converter! } : {}),
     clock,
     logger: silentLogger,
   });
@@ -114,169 +118,6 @@ const raid = (logo: string, horn: string, extra: Partial<HtmlInput> = {}): HtmlI
 });
 
 describe("animation packages", () => {
-  it("exports an animation with its files and imports it on another computer in two steps", async () => {
-    const sender = await computer("sender", "Rookwood");
-    const logo = await sender.addFile("channel-logo.png", png(1280, 720));
-    const horn = await sender.addFile("airhorn.mp3", mp3(40));
-    await sender.library.save(raid(logo, horn));
-
-    // S-A13: a copy of a built-in is the streamer's own: its own name, whole, and their Twitch name as Made by, never ShowSteward's (UX-084).
-    await sender.library.duplicate("confetti-burst", {
-      ...raid(logo, horn),
-      id: "confetti-burst",
-      name: "Confetti burst",
-      credit: { madeBy: "ShowSteward", licence: "no-credit" },
-    });
-    expect((await sender.packages.plan("confetti-burst-mine")).defaults).toMatchObject({ name: "Confetti burst", madeBy: "Rookwood" });
-    await sender.library.remove("confetti-burst-mine");
-
-    // S-A13: what would go in, and the form's starting values.
-    const plan = await sender.packages.plan("raid-stampede");
-    expect(plan).toMatchObject({
-      animation: { name: "Raid stampede", kind: "html", hasSamples: true },
-      defaults: { name: "Raid stampede", madeBy: "Rookwood", licence: "credit", note: "" },
-      media: [
-        { ref: logo, name: "channel-logo.png", kind: "image", origin: "mine", streamSafety: "unchecked" },
-        { ref: horn, name: "airhorn.mp3", kind: "sound", origin: "mine" },
-      ],
-      missing: [],
-      fonts: [{ ref: "Bangers", family: "Bangers", origin: "system", packable: false }],
-    });
-    expect(appContract.parseResult("animationPackages.plan", plan).ok).toBe(true);
-
-    const out = path.join(dir, "out");
-    await mkdir(out);
-    const file = path.join(out, "raid-stampede.showsteward-anim");
-    expect(
-      await sender.packages.export({ id: "raid-stampede", path: path.join(out, "raid.zip"), name: "x", madeBy: "", licence: "credit", note: "", leaveOut: [] }),
-    ).toMatchObject({ saved: false });
-    const saved = await sender.packages.export({
-      id: "raid-stampede",
-      path: file,
-      name: "Raid stampede",
-      madeBy: "Rookwood",
-      licence: "credit",
-      note: "Logo is mine.",
-      leaveOut: [],
-    });
-    expect(saved).toMatchObject({ saved: true, fileName: "raid-stampede.showsteward-anim" });
-    // Written under a temporary name, then renamed: nothing else is left in the folder.
-    expect(await readdir(out)).toEqual(["raid-stampede.showsteward-anim"]);
-
-    // The other computer already has an animation of its own called "Raid stampede".
-    const receiver = await computer("receiver", null);
-    await receiver.library.save({ ...raid(logo, horn), id: "mine-raid", html: "", css: "" });
-    const inspection = await receiver.packages.inspect(file);
-    expect(appContract.parseResult("animationPackages.inspect", inspection).ok).toBe(true);
-    if (!inspection.ok) throw new Error(inspection.reason);
-    expect(inspection).toMatchObject({
-      fileName: "raid-stampede.showsteward-anim",
-      madeBy: "Rookwood",
-      licence: "credit",
-      note: "Logo is mine.",
-      animations: [
-        {
-          index: 0,
-          name: "Raid stampede",
-          kind: "html",
-          variables: ["user", "viewers"],
-          conflict: { id: "mine-raid", name: "Raid stampede" },
-          keepBothName: "Raid stampede (2)",
-        },
-      ],
-      counts: { animations: 1, pictures: 1, videos: 0, sounds: 1 },
-      files: 3,
-      newSounds: 1,
-      largeVideos: [],
-      fonts: [],
-      // No converter on this computer: the files are added as they are.
-      resave: { available: false, reason: null, drawings: 0 },
-    });
-    // Step 1 adds nothing.
-    expect((await receiver.assets.list({ origin: "mine" })).assets).toEqual([]);
-    expect(receiver.packages.document(inspection.importId, 0)).toMatchObject({ name: "Raid stampede" });
-
-    // Step 2: keep both. The files arrive "Not checked"; the animation goes into Mine, shared by Rookwood.
-    const added = await receiver.packages.apply({ importId: inspection.importId, choices: [{ index: 0, action: "keep-both" }] });
-    expect(added).toEqual({ added: true, animations: [{ id: "raid-stampede-2", name: "Raid stampede (2)", replaced: false }], resaved: 0, scaled: 0 });
-    const mine = (await receiver.assets.list({ origin: "mine" })).assets;
-    expect(mine.map((a) => [a.name, a.streamSafety]).sort()).toEqual([
-      ["airhorn.mp3", "unchecked"],
-      ["channel-logo.png", "unchecked"],
-    ]);
-    const imported = receiver.library.get("raid-stampede-2");
-    expect(imported.credit).toEqual({ madeBy: "Rookwood", licence: "credit", note: "Logo is mine." });
-    expect(receiver.library.list().animations.find((a) => a.id === "raid-stampede-2")?.madeBy).toBe("Rookwood");
-    expect(JSON.stringify(imported)).toContain(mine.find((a) => a.kind === "image")!.id);
-    // The opened file is forgotten and its copy removed.
-    expect(() => receiver.packages.document(inspection.importId, 0)).toThrow("no longer open");
-    expect((await readdir(path.join(receiver.root, "media", "assets"))).filter((n) => n.startsWith("."))).toEqual([]);
-
-    // Replace: the animation keeps its id, so anything using it plays the new one.
-    const again = await receiver.packages.inspect(file);
-    if (!again.ok) throw new Error(again.reason);
-    expect(again.animations[0]?.keepBothName).toBe("Raid stampede (3)");
-    expect(again.newSounds).toBe(0);
-    expect(await receiver.packages.apply({ importId: again.importId, choices: [{ index: 0, action: "replace" }] })).toEqual({
-      added: true,
-      animations: [{ id: "mine-raid", name: "Raid stampede", replaced: true }],
-      resaved: 0,
-      scaled: 0,
-    });
-    expect(receiver.library.get("mine-raid")).toMatchObject({ html: expect.stringContaining("is raiding with") as unknown });
-
-    // Rename: a name already taken is refused; a free one is used.
-    const third = await receiver.packages.inspect(file);
-    if (!third.ok) throw new Error(third.reason);
-    expect(await receiver.packages.apply({ importId: third.importId, choices: [{ index: 0, action: "rename", name: "raid stampede (2)" }] })).toMatchObject({
-      added: false,
-      reason: expect.stringContaining("already have") as unknown,
-    });
-    expect(await receiver.packages.apply({ importId: third.importId, choices: [{ index: 0, action: "rename", name: "  Raid party  " }] })).toMatchObject({
-      added: true,
-      animations: [{ id: "raid-party", name: "Raid party" }],
-    });
-  });
-
-  it("leaves out unticked files with what plays them, and refuses a file that is not an animation without keeping anything", async () => {
-    const sender = await computer("sender", null);
-    const logo = await sender.addFile("channel-logo.png", png(64, 64));
-    const horn = await sender.addFile("airhorn.mp3", mp3(10));
-    await sender.library.save(raid(logo, horn));
-    const file = path.join(dir, "no-sound.showsteward-anim");
-    expect(
-      await sender.packages.export({ id: "raid-stampede", path: file, name: "Quiet raid", madeBy: "", licence: "no-credit", note: "", leaveOut: [horn] }),
-    ).toMatchObject({ saved: true });
-
-    const receiver = await computer("receiver", null);
-    const inspection = await receiver.packages.inspect(file);
-    expect(inspection).toMatchObject({
-      ok: true,
-      madeBy: "",
-      licence: "no-credit",
-      counts: { pictures: 1, sounds: 0 },
-      animations: [{ name: "Quiet raid", kind: "html", conflict: null }],
-    });
-    if (inspection.ok) expect(receiver.packages.document(inspection.importId, 0)).toMatchObject({ html: expect.not.stringContaining("ss-sound") as unknown });
-
-    // A renamed program, and a file that is not there: refused, with nothing copied.
-    const fake = path.join(receiver.root, "downloads", "mega-alert-pack.showsteward-anim");
-    await writeFile(fake, Buffer.concat([Buffer.from("MZ"), Buffer.alloc(4000)]));
-    expect(await receiver.packages.inspect(fake)).toEqual({
-      ok: false,
-      fileName: "mega-alert-pack.showsteward-anim",
-      bytes: 4002,
-      reason: "It is not a ShowSteward animation file, or it is damaged.",
-    });
-    expect(await receiver.packages.inspect(path.join(dir, "missing.showsteward-anim"))).toMatchObject({
-      ok: false,
-      reason: "It could not be found or opened.",
-    });
-    if (inspection.ok) await receiver.packages.cancel(inspection.importId);
-    expect(await readdir(path.join(receiver.root, "media", "assets"))).toEqual([]);
-    await expect(receiver.packages.apply({ importId: "00000000-0000-0000-0000-000000000000", choices: [] })).rejects.toThrow("no longer open");
-  });
-
   it("carries a built-in font and the streamer's own font file, kept once and pointed at on the other computer, and takes them away again when the import fails", async () => {
     const sender = await computer("sender", "Rookwood", { builtIns: true });
     // Their own font: Bungee's bytes with a few more, so it is not the built-in file but still names the OFL.
@@ -469,6 +310,62 @@ describe("an animation file's import while other things happen", () => {
     expect(pc.packages.importing()).toBe(false);
     expect(pc.mine()).toEqual([]);
     expect((await pc.assets.list({ origin: "mine" })).assets).toEqual([]);
+  });
+});
+
+describe("bringing in an animation whose files I have already", () => {
+  /** Writes every file of somebody else's again, a little different each time, as FFmpeg does. */
+  function rewriter(): ImportConverter {
+    let written = 0;
+    return {
+      available: () => true,
+      decide: ({ file, sniffed, resave }) => {
+        if (!resave || !sniffed.ok) return Promise.resolve({ action: "keep" });
+        const { kind, format } = sniffed.facts;
+        const conversion = {
+          kind,
+          video: false,
+          from: format.toUpperCase(),
+          originalExtension: format,
+          extension: format,
+          doing: "",
+          describe: (bytesBefore: number, bytesAfter: number) => ({ from: format, to: format, changes: [], bytesBefore, bytesAfter, summary: "Written again" }),
+          run: async ({ output }: { output: string }) => {
+            await writeFile(output, Buffer.concat([await readFile(file), Buffer.from(`again ${++written}`)]));
+            return { ok: true as const };
+          },
+        };
+        return Promise.resolve({ action: "convert", conversion });
+      },
+    };
+  }
+
+  it("keeps each once, plays the one I have, and doesn't say it was written again", async () => {
+    const sender = await computer("sender", "Rookwood");
+    const logo = await sender.addFile("channel-logo.png", png(1280, 720));
+    const horn = await sender.addFile("airhorn.mp3", mp3(40));
+    await sender.library.save(raid(logo, horn));
+    const file = path.join(dir, "raid-stampede.showsteward-anim");
+    await sender.packages.export({ id: "raid-stampede", path: file, name: "Raid stampede", madeBy: "", licence: "credit", note: "", leaveOut: [] });
+
+    const receiver = await computer("receiver", null, { converter: rewriter() });
+    const mine = await receiver.addFile("my-logo.png", png(1280, 720));
+    const bringIn = async () => {
+      const inspection = await receiver.packages.inspect(file);
+      if (!inspection.ok) throw new Error(inspection.reason);
+      const added = await receiver.packages.apply({ importId: inspection.importId, choices: [{ index: 0, action: "keep-both" }] });
+      if (!added.added) throw new Error("not added");
+      return { resaved: added.resaved, html: JSON.stringify(receiver.library.get(added.animations[0]!.id)) };
+    };
+    const names = async () => (await receiver.assets.list({ origin: "mine" })).assets.map((a) => a.name).sort();
+
+    const first = await bringIn();
+    expect(await names()).toEqual(["airhorn.mp3", "my-logo.png"]);
+    expect(first.html).toContain(mine);
+    expect(first.resaved).toBe(1);
+    // Once more: both are here now, one of them as it was written the first time.
+    expect((await bringIn()).resaved).toBe(0);
+    expect(await names()).toEqual(["airhorn.mp3", "my-logo.png"]);
   });
 });
 

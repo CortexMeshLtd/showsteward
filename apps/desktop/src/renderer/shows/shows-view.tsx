@@ -21,14 +21,15 @@ import { PreshowScreen } from "../preshow/preshow-card.js";
 import { checkSummary } from "../preshow/preshow-format.js";
 import { rulesCatalogue, useRuleNames, type RuleNames } from "../rules/rule-names.js";
 import { useLeaveGuard } from "../shell/leave-guard.js";
+import { createPlaces, placeBack } from "../shell/put-back.js";
 import { isTextBox, useKeepersLeft } from "../shell/typing.js";
 import { studioCrumbs } from "../studio/studio-routes.js";
 import { NameBox, SaveLine, UNDO_MS } from "./show-fields.js";
 import { PartScreen } from "./show-part.js";
 import { useRows } from "./show-rows.js";
-import { addPart, copyPart, movePart, newPart, removePart, setShow } from "./show-things.js";
+import { addPart, copyPart, movePart, newPart, setShow } from "./show-things.js";
 import { CHECK_ROUTE, partChips, partLength, partRoute, readShowsRoute, showLine, showRoute, SHOWS_ROUTE } from "./shows-format.js";
-import { createShowKeeper, type ShowKeeper } from "./shows-keeper.js";
+import { createShowKeeper, createShowPlaces, type ShowKeeper } from "./shows-keeper.js";
 import { useAskShows } from "./use-shows.js";
 
 const go = (route: string): void => void (window.location.hash = route);
@@ -57,6 +58,7 @@ export function ShowsScreen({ hash, connection, commands }: { hash: string; conn
         send: (rev, show) => bridge.request("shows.save", { rev, show }),
         changed: redraw,
         typing: () => isTextBox(document.activeElement),
+        places: partPlaces,
       });
       keepers.current.set(id, keeper);
     }
@@ -203,6 +205,11 @@ function FirstShow({ online }: { online: boolean }): ReactElement {
   );
 }
 
+/** For Undo of a whole show. Outside the page, as the toast with Undo stays when the page is left. */
+const places = createPlaces();
+/** The same for the shows' parts, and what those do. */
+const partPlaces = createShowPlaces();
+
 function ShowPage({
   state,
   entry,
@@ -244,13 +251,20 @@ function ShowPage({
   };
   const remove = async (): Promise<void> => {
     const before = keeper.saved();
-    const place = state.shows.findIndex((e) => e.show.id === show.id);
+    const order = places.order(state.shows.map((e) => e.show.id));
     if (!(await ask("shows.remove", { id: show.id }, "The show wasn't deleted"))) return;
     go(SHOWS_ROUTE);
     onRemoved(`${before.name} deleted`, () => {
-      void ask("shows.restore", { show: before, at: place }, "The show didn't come back").then((result) => {
-        if (result) go(showRoute(before.id));
-      });
+      void (async () => {
+        // The shows there are now, not when it was deleted: others may have gone or come back since.
+        const { shows } = await bridge.request("shows.get", {}).catch(() => state);
+        const at = placeBack(
+          shows.map((e) => e.show.id),
+          before.id,
+          order,
+        );
+        if (await ask("shows.restore", { show: before, at }, "The show didn't come back")) go(showRoute(before.id));
+      })();
     });
   };
   const newShows = (): MenuItem[] => [
@@ -427,11 +441,10 @@ function PartList({
   const kept = (id: string): ShowPart | undefined => keeper.saved().parts.find((p) => p.id === id);
 
   const remove = (part: ShowPart, at: number): void => {
-    const before = kept(part.id);
     const next = parts[at + 1] ?? parts[at - 1];
     if (next) rows.focusRow(next.id, '[data-keep="more"]');
-    keeper.change(removePart(part.id));
-    if (before) onRemoved(`${part.name} deleted`, () => keeper.change(addPart(before, parts[at - 1]?.id ?? null)));
+    const undo = keeper.removePart(part.id);
+    if (undo) onRemoved(`${part.name} deleted`, undo);
   };
   const duplicate = (part: ShowPart): void => {
     const from = kept(part.id);

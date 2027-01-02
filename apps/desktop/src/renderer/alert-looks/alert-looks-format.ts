@@ -6,7 +6,11 @@ import {
   LONG_NAME_LETTERS,
   LOOK_OWN_WAY,
   alertNoun,
+  alertNouns,
+  alertType,
+  isHidden,
   type AlertCardFault,
+  type AlertLookAlert,
   type AlertLookKind,
   type AlertLookNow,
   type AlertLookState,
@@ -33,15 +37,33 @@ export const listed = (names: readonly string[]): string => (names.length <= 1 ?
 // ---------------------------------------------------------------- which HTML
 
 export const lookById = (looks: readonly LookSummary[], id: string | null | undefined): LookSummary | null => looks.find((l) => l.id === id) ?? null;
-/** What the next alert has: the built-in card while its HTML is off, waits to be looked at, or has failed. */
-export const showing = (looks: readonly LookSummary[], now: Pick<AlertLookNow, "look">): PreviewedLook => {
+/** An alert, or one of its sizes: by its number, with the words of what it is for ("Tier 2"). */
+export interface AlertSizeNow {
+  readonly type: AnyAlertKey;
+  readonly variation: { readonly number: number; readonly words: string } | null;
+}
+/** Viewers see none of this HTML's words in the alert, so it has the built-in card on stream. */
+export function hidesIt({ hides = [] }: Pick<LookSummary, "hides">, { type, variation }: AlertSizeNow): boolean {
+  // The tier its made-up one has, where the size is for none.
+  const tier = /^Tier ([123])/.exec(variation?.words ?? "")?.[1] ?? alertType(type)?.sample.tier;
+  return isHidden(hides, type, [...(tier ? [`tier-${tier}`] : []), ...(variation ? [`variation-${variation.number}`] : [])]);
+}
+/** What the next alert has: the built-in card while its HTML is off, waits to be looked at, has failed, or shows nothing for this alert. */
+export const showing = (looks: readonly LookSummary[], now: Pick<AlertLookNow, "look">, alert: AlertSizeNow): PreviewedLook => {
   const look = lookById(looks, now.look);
-  return look && !look.held && look.passes && !look.fault ? { id: look.id, hash: look.hash } : "built-in";
+  return look && !look.held && look.passes && !look.fault && !hidesIt(look, alert) ? { id: look.id, hash: look.hash } : "built-in";
 };
 
-/** HTML of the streamer's own that an alert, or one of its variations, has in the theme on stream, for a small picture of it. */
-export const artLook = (looks: readonly LookSummary[], at: { readonly hasCard: boolean; readonly now: AlertLookNow } | undefined): PreviewedLook =>
-  at?.hasCard ? showing(looks, at.now) : "built-in";
+/** HTML of the streamer's own that viewers see an alert in, or one of its variations, in the theme on stream: for a picture of it. */
+export function artLook(
+  looks: readonly LookSummary[],
+  alert: Pick<AlertLookAlert, "type" | "hasCard" | "now" | "variations"> | undefined,
+  number: number | null = null,
+): PreviewedLook {
+  const variation = alert?.variations.find((v) => v.number === number) ?? null;
+  const at = number === null ? alert : variation;
+  return alert && at?.hasCard ? showing(looks, at.now, { type: alert.type, variation }) : "built-in";
+}
 
 /** The alert page's amber note: a line that is written, and that the HTML leaves out. */
 export const leavesOut = (html: string | null, line: "main" | "second", written: string): boolean =>
@@ -147,6 +169,12 @@ export function timeRows({ lengthMs, inMs, outMs }: AlertTimes, number: number):
     { written: "--alert-out", text: "How long going out takes", now: secs(outMs) },
     { written: "--number", text: "The number that matters, for sizes and bars", now: String(number) },
   ];
+}
+
+/** What "Try it again" says where this alert keeps the built-in card. Null: the HTML shows it now. */
+export function stillHidden(hides: readonly string[], type: AnyAlertKey): string | null {
+  if (hides.includes(`${type} *`)) return `Your HTML still doesn't show ${alertNouns(type)}, so they keep the built-in card`;
+  return hides.some((h) => h.split(" ")[0] === type) ? `Your HTML still doesn't show some of your ${alertNouns(type)}, so those keep the built-in card` : null;
 }
 
 /** Seconds as typed for a look's own way in or out: null when it is no such time. */

@@ -178,8 +178,9 @@ function HoldKey({ text, label, onFire, onTooSoon }: { text: string; label: stri
       onPointerDown={(e) => {
         if (!e.isPrimary || e.button !== 0) return;
         e.preventDefault();
-        // A touch is tied to where it began: untie it, so that sliding off the key is seen.
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+        // A touch is tied to where it began, which may be the words on the key: untie it, so that sliding off the key is seen.
+        const on = e.target as Element;
+        if (on.hasPointerCapture(e.pointerId)) on.releasePointerCapture(e.pointerId);
         hold.start(`pointer ${e.pointerId}`);
       }}
       onPointerUp={(e) => hold.end(`pointer ${e.pointerId}`)}

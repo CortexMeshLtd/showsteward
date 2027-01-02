@@ -387,13 +387,13 @@ export function createDiscord(deps: DiscordDeps): Discord {
   /** The address no longer works: nothing more is sent until a new one is pasted, so what waits is dropped. */
   function lose(needs: "gone" | "missing", item: DiscordWaiting): void {
     const others = get().waiting.length - 1;
-    const what = `“${postName(item.post)}”${others > 0 ? ` and ${others} more` : ""}`;
+    const what = `“${postName(item.post)}”${others > 0 ? ` and ${others} more weren't` : " wasn't"} posted`;
     retry.clear();
     log.warn("the Discord address doesn't work", { needs });
     deps.note(
       needs === "gone"
-        ? `Discord says the address for your posts is gone, so ${what} wasn't posted. Paste a new one in the Studio, under Integrations, Discord.`
-        : `The Discord address isn't in this PC's secure store any more, so ${what} wasn't posted. Paste it again in the Studio, under Integrations, Discord.`,
+        ? `Discord says the address for your posts is gone, so ${what}. Paste a new one in the Studio, under Integrations, Discord.`
+        : `The Discord address isn't in this PC's secure store any more, so ${what}. Paste it again in the Studio, under Integrations, Discord.`,
     );
     saved(update((s) => ({ ...s, needs, waiting: [], failed: { what: postName(item.post), reason: NEEDS_WORDS[needs], at: now() } })));
   }
