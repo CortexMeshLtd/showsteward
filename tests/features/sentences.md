@@ -276,6 +276,8 @@ On a page, the same is done with the buttons.
 | `{window} is as small as it goes` | Given, When | `the Studio is as small as it goes` | the smallest window · the Studio window is narrow |
 | `{window} is on a portrait monitor` | Given, When | `the Studio is on a portrait monitor` | narrow and tall |
 | `nothing is cut off` | Then | `nothing is cut off` | nothing goes past the side · nothing of the card is cut off · the whole name shows · both names wrap |
+| `I see the whole of {string}` | Then | `I see the whole of "Everything we heard on the longest night of summer"` | I see its whole name · its name isn't cut |
+| `ShowSteward is on a Mac` | Given | `ShowSteward is on a Mac`, before any page is open. Its keys are `Command + S` | my computer is a Mac |
 | `{string} is in view` | Then | `"Save" is in view` | its main button is in view · its title and its buttons are in view |
 | `these pages fit in every size of window:` | Then | `these pages fit in every size of window:` page | a scenario or a row for each page and size |
 | `I press the key {string}` | When | `I press the key "Ctrl + S"` | I press Enter · I press Escape · I press the right arrow · I press my hotkey |

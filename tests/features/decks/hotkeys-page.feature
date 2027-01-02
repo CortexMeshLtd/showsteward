@@ -28,6 +28,17 @@ Feature: The Hotkeys page
     When I press "Set" on "Replay the last alert"
     And I press the key "Ctrl + Alt + R"
     Then "Replay the last alert" says "Ctrl Alt R · Working"
+    When I press "Change" on "Replay the last alert"
+    And I press the key "Windows + Alt + R"
+    Then "Replay the last alert" says "Alt Win R · Working"
+
+  @screen @mac @decks/command-key-on-a-mac
+  Scenario: The Command key has its own name on a Mac
+    Given ShowSteward is on a Mac
+    And I am on the Hotkeys page
+    When I press "Set" on "Replay the last alert"
+    And I press the key "Command + Alt + R"
+    Then "Replay the last alert" says "Alt Command R · Working"
 
   @screen @decks/esc-leaves-a-hotkey @decks/volume-asks-for-two @decks/alt-gr-asks-twice
   Scenario: Changing keys: Esc, the two for the volume, and keys that type a character

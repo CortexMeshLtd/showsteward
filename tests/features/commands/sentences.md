@@ -52,6 +52,7 @@ A command has no cooldown but the one it says, and `ShowSteward answers 1 time` 
 | `the steps are:` | Then | number, step. A wait has no number |
 | `{string} is open` | Then | a step, or a part that folds |
 | `{string} is dimmed` | Then | |
+| `each row of the list goes right across it` | Then | `each row of the list goes right across it`: no row stops before the list's edge | the table fills the page |
 | `the keyboard goes through these in order:` | Then | what |
 | `{string} is first in the list` | Then | |
 | `the rule can use {string}` | Then | the values under a box, with commas |

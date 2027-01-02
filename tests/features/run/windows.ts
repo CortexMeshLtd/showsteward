@@ -118,6 +118,8 @@ function countChimes(): void {
     return start.call(this, at);
   };
 }
+/** What nearly all of the app's pages find out which computer they are on by (not open-folder.ts, which asks navigator.platform). */
+const ON_A_MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 /** Run in every page: what it copies never reaches what whoever sits at this computer has copied. */
 export function ownClipboard(): void {
   let copied = "";
@@ -671,7 +673,9 @@ export class Windows implements Alongside {
 
     this.computer.outOfSight = (url, size) => this.outOfSight(url, size);
 
-    const context = await (await theBrowser()).newContext({ locale: "en-GB", timezoneId: "Europe/London", ...this.look });
+    const context = await (
+      await theBrowser()
+    ).newContext({ locale: "en-GB", timezoneId: "Europe/London", ...(this.computer.isMac && { userAgent: ON_A_MAC }), ...this.look });
     let over = false;
     const { extras } = await keepsMyWindows(world, client, {
       open: (id, { editing, asked }) =>

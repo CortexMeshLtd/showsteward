@@ -55,6 +55,25 @@ Feature: Command groups
     And "!raidmsg" is dimmed
     And "!raidmsg" is on
 
+  @screen @mac @commands/group-name-at-every-width
+  Scenario: A group's name shows whole, however wide the Studio is
+    Given I have the command group "Raid tools", with:
+      | what           | is       |
+      | Commands in it | !raidmsg |
+    And I am on the Commands page
+    When I turn off "Raid tools"
+    Then I see the whole of "Raid tools"
+    And each row of the list goes right across it
+    When the Studio is 1920 by 1080
+    Then I see the whole of "Raid tools"
+    And each row of the list goes right across it
+    When the Studio is 1000 by 700
+    Then I see the whole of "Raid tools"
+    And each row of the list goes right across it
+    When the Studio is as small as it goes
+    Then I see the whole of "Raid tools"
+    And each row of the list goes right across it
+
   @core @77/group-switched-off
   Scenario: A group decides who can use its commands, and whether they run at all, by my hotkey too
     Given I have these commands:

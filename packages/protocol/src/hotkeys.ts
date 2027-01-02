@@ -9,7 +9,7 @@
  * itself. Two bindings on the same keys both run, and the second is flagged "Same as ...".
  *
  * Keys are kept as Electron accelerators in one spelling: modifiers in the order Ctrl, Alt,
- * Shift, Super (the Windows key), then one key: "Ctrl+Alt+P", "Ctrl+Alt+Right", "F13".
+ * Shift, Super (the Windows key, or Command on a Mac), then one key: "Ctrl+Alt+P", "Ctrl+Alt+Right", "F13".
  */
 import { z } from "zod";
 import {
@@ -94,7 +94,7 @@ export function parseHotkey(text: string): ParsedKeys {
       mods.add(mod);
       continue;
     }
-    if (key !== null) return { ok: false, reason: "A hotkey is one key with Ctrl, Alt, Shift or the Windows key." };
+    if (key !== null) return { ok: false, reason: "A hotkey is one key with Ctrl, Alt, Shift or the Windows key (Command on a Mac)." };
     key = canonicalKey(bit);
     if (key === null) return { ok: false, reason: `ShowSteward can't use "${bit.slice(0, 20)}" in a hotkey.` };
   }
@@ -131,14 +131,14 @@ function canonicalKey(bit: string): string | null {
   return aliases[lower] ?? null;
 }
 
-/** How a key is shown in a key cap (S-20): arrows as arrows, the Windows key as "Win". */
-export function keyCapText(part: string): string {
+/** How a key is shown in a key cap (S-20): arrows as arrows, the Windows key as "Win", which is Command on a Mac. */
+export function keyCapText(part: string, onMac: boolean): string {
   const caps: Record<string, string> = {
     Up: "↑",
     Down: "↓",
     Left: "←",
     Right: "→",
-    Super: "Win",
+    Super: onMac ? "Command" : "Win",
     Plus: "+",
     PageUp: "Page Up",
     PageDown: "Page Down",
@@ -159,7 +159,11 @@ export function mixerActionLabel(action: string, sound: string): string {
 }
 
 /** "Ctrl + Alt + P", for screen readers and toasts. */
-export const hotkeyWords = (keys: string): string => keys.split("+").map(keyCapText).join(" + ");
+export const hotkeyWords = (keys: string, onMac: boolean): string =>
+  keys
+    .split("+")
+    .map((part) => keyCapText(part, onMac))
+    .join(" + ");
 
 export const hotkeyKeysSchema = z
   .string()

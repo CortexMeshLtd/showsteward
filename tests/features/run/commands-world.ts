@@ -64,7 +64,7 @@ async function setHotkey(world: World, action: RemoteActionId, input: object, sa
 async function hotkeyOf(world: World, action: RemoteActionId, target: string): Promise<string | null> {
   const { rows } = await (await world.client()).request("hotkeys.get", {});
   const keys = rows.find((row) => row.action === action && row.input.target === target)?.keys ?? null;
-  return keys === null ? null : hotkeyWords(keys);
+  return keys === null ? null : hotkeyWords(keys, false);
 }
 
 interface SaidOfCommand {

@@ -85,7 +85,7 @@ describe("hotkey spelling", () => {
     expect(parseHotkey("Ctrl+Alt++")).toMatchObject({ ok: true, keys: "Ctrl+Alt+Plus" });
     expect(parseHotkey("Meta+F5")).toMatchObject({ ok: true, keys: "Super+F5" });
     expect(parseHotkey("F13")).toMatchObject({ ok: true, keys: "F13" });
-    expect(hotkeyWords("Ctrl+Alt+Up")).toBe("Ctrl + Alt + ↑");
+    expect(hotkeyWords("Ctrl+Alt+Up", false)).toBe("Ctrl + Alt + ↑");
   });
 
   it("refuses what could go off while typing, and what isn't one key", () => {

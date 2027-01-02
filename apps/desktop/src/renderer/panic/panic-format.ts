@@ -3,7 +3,6 @@
  * What a step does, and the words it says while panic is on, are the Core's (packages/core/src/panic).
  */
 import {
-  hotkeyWords,
   isFixedPanicKind,
   PANIC_FOLLOW_AGES,
   PANIC_LIMITS,
@@ -17,6 +16,7 @@ import {
   type PanicStepKind,
 } from "@showsteward/protocol";
 import type { IconName } from "@showsteward/ui";
+import { wordsOfKeys } from "../hotkeys/hotkeys-format.js";
 import { createChangeQueue } from "../shell/change-queue.js";
 import { putBack } from "../shell/put-back.js";
 
@@ -167,7 +167,7 @@ export function goneText(step: PanicStep, sources: readonly string[] | null, fil
 export const hotkeyPressText = (hotkey: PanicSettings["hotkey"]): string => (hotkey === "twice" ? "Press twice within 2 seconds" : "Press once");
 
 /** "Also on": the hotkey's real keys, "Ctrl Alt Shift P". */
-export const shortKeys = (row: HotkeyRow | undefined): string => (row?.keys ? hotkeyWords(row.keys).replaceAll(" + ", " ") : "Not set");
+export const shortKeys = (row: HotkeyRow | undefined): string => (row?.keys ? wordsOfKeys(row.keys).replaceAll(" + ", " ") : "Not set");
 
 const isOn = (settings: PanicSettings, kind: PanicStepKind): boolean => settings.steps.some((s) => s.kind === kind && s.on);
 

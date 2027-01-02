@@ -55,6 +55,15 @@ Feature: Writing an animation in HTML
       | "!pop" plays the animation "My text pop"  | I press the key "Ctrl + S" | It's on your stream from the next time it plays. |
       | nothing plays the animation "My text pop" | I press "Save"             | Nothing plays it yet.                            |
 
+  @screen @mac @animations/command-s-on-a-mac
+  Scenario: Command and S save on a Mac
+    Given ShowSteward is on a Mac
+    And I have the animation "My text pop" open
+    When I type "Hello, {user}" in "HTML"
+    And I press the key "Command + S"
+    Then I am told "Saved"
+    And the page says "Everything is saved"
+
   @screen @animations/no-room-while-typing
   Scenario: What I typed is stored by itself as soon as it can be
     Given I have the animation "My text pop" open

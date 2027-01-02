@@ -77,7 +77,3 @@ Then("these can each be labelled:", async (world: World, { rows }: Under) => {
 Then("both are as wide as the page", async (world: World) => {
   for (const name of both.get(world)!) expect({ name, takes: Math.round((await here(world).widthTaken(name)) * 100) }).toEqual({ name, takes: 100 });
 });
-Then("I see the whole of {string}", async (world: World, words: string) => {
-  const disk = await world.disk();
-  await here(world).seesWhole(words, (one) => disk.said(one));
-});

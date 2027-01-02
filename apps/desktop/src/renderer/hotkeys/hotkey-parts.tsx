@@ -11,7 +11,7 @@ import { HOTKEY_LIMITS, type HotkeyRow, type HotkeysState, type HotkeyStatus } f
 import { Button, Chip, SettingRow, useToaster } from "@showsteward/ui";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
-import { keyCaps, needsChange, readPress, statusChip, typesNote } from "./hotkeys-format.js";
+import { keyCaps, keyCapText, modifiersOf, needsChange, readPress, statusChip, typesNote } from "./hotkeys-format.js";
 
 /** The hotkeys as the Core has them, kept up to date. */
 export function useHotkeys(): HotkeysState | null {
@@ -45,9 +45,6 @@ export function StatusChip({ status, sameAs }: { status: HotkeyStatus; sameAs: s
     </Chip>
   );
 }
-
-const heldOf = (e: { ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean }): string[] =>
-  [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Win"].filter((m): m is string => Boolean(m));
 
 /** What keys are being pressed for: its name, and what to do with the keys. */
 export interface CaptureTarget {
@@ -148,7 +145,7 @@ export function KeyCapture({ target, onDone }: { target: CaptureTarget; onDone: 
         aria-label={`Press the keys for ${target.name}. Esc to cancel.`}
         aria-describedby={problem ? `${target.key}-capture-problem` : undefined}
         onKeyDown={keyDown}
-        onKeyUp={(e) => setHeld(heldOf(e))}
+        onKeyUp={(e) => setHeld(modifiersOf(e).map(keyCapText))}
         onBlur={() => {
           if (!saving) onDone(null);
         }}

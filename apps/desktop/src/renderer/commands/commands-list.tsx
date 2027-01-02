@@ -391,12 +391,18 @@ function CommandsTable({
           ) : groups.length > 0 ? (
             <tr key="group:none" className="cmd-group-row cmd-group-none">
               <td />
-              <td colSpan={7}>
+              <td colSpan={2}>
                 <div className="cmd-group-head">
                   <b>Not in a group</b>
                   <span className="small muted">{commandsCount(section.total)}</span>
                 </div>
               </td>
+              {/* A cell for each of the rest, not one across them all: some go where there is less room (lesson 201). */}
+              <td className="cmd-cost" />
+              <td className="cmd-who" />
+              <td className="cmd-cooldown" />
+              <td className="cmd-uses" />
+              <td />
             </tr>
           ) : null,
           ...section.commands.map((command) => (

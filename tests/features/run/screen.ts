@@ -1102,6 +1102,7 @@ export class Screen {
         one
           .replace(/ ?\+ ?/g, "+")
           .replace(/\bCtrl\b/g, "ControlOrMeta")
+          .replace(/\b(?:Command|Windows)\b/g, "Meta")
           .replace(/\bEsc$/, "Escape")
           .replace(/\bPage (Up|Down)$/, "Page$1")
           .replace(/\b(Up|Down|Left|Right)( arrow)?$/, "Arrow$1"),
@@ -2938,6 +2939,17 @@ export class Screen {
   async isAbove(one: string, other: string): Promise<boolean> {
     const [a, b] = [await this.place(one), await this.place(other)];
     return a.y + a.height <= b.y;
+  }
+  /** The rows of a table that stop before its edge, or go past it, by their words. */
+  async shortRows(): Promise<string[]> {
+    const rows = this.page.locator("tr").filter({ visible: true });
+    if ((await rows.count()) === 0) throw new Error("There is no table on the page");
+    return rows.evaluateAll((all) =>
+      (all as unknown as (Omit<El, "closest"> & { closest(selector: string): El })[]).flatMap((row) => {
+        const ends = Math.max(...[...row.children].map((cell) => cell.getBoundingClientRect().right));
+        return Math.abs(row.closest("table").getBoundingClientRect().right - ends) > 2 ? [row.innerText] : [];
+      }),
+    );
   }
   /** How much of the page's width the panel headed with this takes, from 0 to 1. */
   async widthTaken(heading: string): Promise<number> {

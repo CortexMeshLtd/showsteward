@@ -25,6 +25,7 @@ import {
   readPot,
   systemName,
   takenBanner,
+  wordsOfKeys,
   type AddChoice,
   type HotkeyLine,
 } from "./hotkeys-format.js";
@@ -384,7 +385,7 @@ function ShortcutButton({ row, warn, disabled, onCapture }: { row: HotkeyRow; wa
       type="button"
       className="hk-shortcut"
       disabled={disabled}
-      aria-label={`${row.label}: ${row.keys === null ? "not set" : row.keys}. Press to change.`}
+      aria-label={`${row.label}: ${row.keys === null ? "not set" : wordsOfKeys(row.keys)}. Press to change.`}
       onClick={onCapture}
     >
       <Shortcut keys={row.keys} warn={warn} />
@@ -412,7 +413,7 @@ function PairedShortcut({
       type="button"
       className="hk-shortcut"
       disabled={disabled}
-      aria-label={`${row.label}: ${row.keys ?? "not set"}. Press to change.`}
+      aria-label={`${row.label}: ${row.keys === null ? "not set" : wordsOfKeys(row.keys)}. Press to change.`}
       onClick={() => onCapture(row)}
     >
       {own === null ? <span className="dim">Not set</span> : <KeyCaps caps={own} warn={warn && row.status !== "working"} />}
