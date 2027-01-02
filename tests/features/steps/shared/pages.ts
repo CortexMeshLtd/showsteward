@@ -324,6 +324,15 @@ Then("{string} is under {string}", async (world: World, name: string, heading: s
   if (!(await page.isUnder(name, heading))) expect(await page.under(heading)).toContain(name);
 });
 Then("{string} opens", (world: World, name: string) => here(world).isAt(name));
+Then("I see the whole of {string}", async (world: World, words: string) => {
+  const disk = await world.disk();
+  await here(world).seesWhole(words, (one) => disk.said(one));
+});
+/** Its pages find it out as they open, so it is said before any is. */
+Given("ShowSteward is on a Mac", async (world: World) => {
+  await world.core();
+  world.computer.isMac = true;
+});
 Then("the menu is no wider than it was", async (world: World) => {
   const { menuWidth } = here(world);
   expect(menuWidth).not.toBeNull();
@@ -632,6 +641,7 @@ Then("{string} is red", async (world: World, words: string) => {
   expect({ on: stands, red: red > 1.3 * green && red > 1.3 * blue }).toEqual({ on: stands, red: true });
 });
 Then("{string} is dimmed", async (world: World, name: string) => expect(await here(world).isDimmed(name)).toBe(true));
+Then("each row of the list goes right across it", async (world: World) => expect(await here(world).shortRows()).toEqual([]));
 Then("{string} isn't dimmed", async (world: World, name: string) => expect(await here(world).isDimmed(name)).toBe(false));
 
 /** Each of its boxes by the words beside it, and the whole of what is in it. */

@@ -191,7 +191,13 @@ export function keysOf(words: string): string {
   const hotkey = parseHotkey(typed);
   return hotkey.ok ? hotkey.keys : typed;
 }
-const keyWords = (keys: string | null): string => (keys === null ? "Not set" : keys.split("+").map(keyCapText).join(" "));
+const keyWords = (keys: string | null): string =>
+  keys === null
+    ? "Not set"
+    : keys
+        .split("+")
+        .map((part) => keyCapText(part, false))
+        .join(" ");
 /** Windows says a key again half a second after it went down, and then some thirty times a second. */
 const REPEATS_AFTER = 500;
 const REPEATS_EVERY = 33;

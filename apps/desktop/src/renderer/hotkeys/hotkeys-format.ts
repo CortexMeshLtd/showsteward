@@ -7,7 +7,7 @@
 import {
   ADDABLE_HOTKEY_ACTIONS,
   hotkeyWords,
-  keyCapText,
+  keyCapText as capText,
   mixerActionLabel,
   parseHotkey,
   REMOTE_ACTION_GROUP_LABELS,
@@ -100,6 +100,12 @@ export function statusChip(status: HotkeyStatus, sameAs: string | null): { tone:
 /** Taken and "Same as" rows get a filled Change button, as the mock-up draws them. */
 export const needsChange = (status: HotkeyStatus): boolean => status === "taken" || status === "same";
 
+/** As this computer's own keyboard has them: a Mac has Command where others have the Windows key. */
+const onMac = (): boolean => navigator.userAgent.includes("Macintosh");
+export const keyCapText = (part: string): string => capText(part, onMac());
+/** "Ctrl + Alt + P", for screen readers and toasts. */
+export const wordsOfKeys = (keys: string): string => hotkeyWords(keys, onMac());
+
 /** The key caps for a shortcut: "Ctrl+Alt+Up" is Ctrl, Alt, ↑. */
 export const keyCaps = (keys: string): string[] => keys.split("+").map(keyCapText);
 
@@ -126,7 +132,7 @@ export function takenBanner(state: HotkeysState, system: string): { title: strin
   if (!first) return null;
   if (taken.length === 1)
     return {
-      title: `${hotkeyWords(first.keys!)} is already taken by another program`,
+      title: `${wordsOfKeys(first.keys!)} is already taken by another program`,
       text: `${system} gives a shortcut to whichever program asks first, so "${first.label}" won't work at the moment. Choose different keys, or close the other program and try again.`,
       first,
     };
@@ -216,15 +222,16 @@ export function keyOfCode(code: string): string | null {
 export type CaptureStep =
   { kind: "modifiers"; held: string[] } | { kind: "cancel" } | { kind: "keys"; keys: string; types: string | null } | { kind: "problem"; reason: string };
 
+/** The modifiers held down, in the one spelling. */
+export const modifiersOf = (held: { ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean }): string[] =>
+  [held.ctrlKey && "Ctrl", held.altKey && "Alt", held.shiftKey && "Shift", held.metaKey && "Super"].filter((m): m is string => Boolean(m));
+
 export function readPress(e: PressedKeys): CaptureStep {
-  const ctrl = e.ctrlKey || e.altGraph;
-  const alt = e.altKey || e.altGraph;
-  const held = [ctrl && "Ctrl", alt && "Alt", e.shiftKey && "Shift", e.metaKey && "Win"].filter((m): m is string => Boolean(m));
-  if (MODIFIER_CODES.test(e.code)) return { kind: "modifiers", held };
+  const mods = modifiersOf({ ...e, ctrlKey: e.ctrlKey || e.altGraph, altKey: e.altKey || e.altGraph });
+  if (MODIFIER_CODES.test(e.code)) return { kind: "modifiers", held: mods.map(keyCapText) };
   const key = keyOfCode(e.code);
-  if (key === "Escape" && held.length === 0) return { kind: "cancel" };
+  if (key === "Escape" && mods.length === 0) return { kind: "cancel" };
   if (key === null) return { kind: "problem", reason: "ShowSteward can't use that key in a hotkey. Try a letter, a number or an F key." };
-  const mods = [ctrl && "Ctrl", alt && "Alt", e.shiftKey && "Shift", e.metaKey && "Super"].filter((m): m is string => Boolean(m));
   const parsed = parseHotkey([...mods, key].join("+"));
   if (!parsed.ok) return { kind: "problem", reason: parsed.reason };
   const types = !e.altGraph || e.metaKey ? null : e.key === "Dead" ? "an accent" : [...e.key].length === 1 && e.key !== " " ? `"${e.key}"` : null;
@@ -233,7 +240,7 @@ export function readPress(e: PressedKeys): CaptureStep {
 
 /** What the capture says when the keys also type something: they may be used, on a second press. */
 export const typesNote = (keys: string, types: string): string =>
-  `${hotkeyWords(keys)} types ${types} on your keyboard, so typing that would set this off. Press it again to use it anyway, or choose other keys.`;
+  `${wordsOfKeys(keys)} types ${types} on your keyboard, so typing that would set this off. Press it again to use it anyway, or choose other keys.`;
 
 // ---------------------------------------------------------------- "Add a hotkey"
 

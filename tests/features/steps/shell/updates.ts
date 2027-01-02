@@ -146,10 +146,6 @@ setting("Start with Windows", {
   set: async (world, to) =>
     void ((await computerOf(world)).loginItems = to === "on" ? [{ name: "ShowSteward", path: process.execPath, args: ["--background"], enabled: true }] : []),
 });
-Page.Given("ShowSteward is on a Mac", async (world: World) => {
-  await world.core();
-  world.computer.isMac = true;
-});
 Page.Then("{string} has a lock and says {string}", async (world: World, name: string, words: string) => {
   const row = await here(world).thing(name);
   await here(world).saysOf(name, words);

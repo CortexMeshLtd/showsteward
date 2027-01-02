@@ -105,7 +105,6 @@ Songs, albums, artists, folders, playlists and sites are a `{thing}` of the shar
 | `{string} has no {string}` | Then | `"Bus Stop" has no "Play"`: a row or a card without that button or word | |
 | `I point at {string} in the player` | When | `I point at "Low Tide" in the player`: the player along the bottom, when the page has the song too | |
 | `I press the arrow in front of {string}` | When | `I press the arrow in front of "Stream music"`: in the tree of the Folders page. On the Sources page it is the button "Folders inside it" | |
-| `I see the whole of {string}` | Then | `I see the whole of "Everything we heard on the longest night of summer"` | I see its whole name |
 | `each row is {int} pixels tall` | Then | `each row is 28 pixels tall` | |
 
 ## Sites in the web player

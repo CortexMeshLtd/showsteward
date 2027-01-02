@@ -248,7 +248,7 @@ export function HtmlEditorPage({
   const onKeys = (event: KeyboardEvent): void => {
     if (event.key === "F8") code.goToNext();
     else if (event.key === " " && event.ctrlKey && !event.altKey && !event.shiftKey) clock.toggle();
-    else if (event.key.toLowerCase() === "s" && event.ctrlKey && !event.altKey && !event.shiftKey) void save();
+    else if (event.key.toLowerCase() === "s" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) void save();
     else return;
     event.preventDefault();
   };
