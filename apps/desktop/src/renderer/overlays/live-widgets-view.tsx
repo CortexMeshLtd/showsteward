@@ -36,7 +36,7 @@ import {
   type LiveWidgetNeeds,
   liveWidgetPreviewState,
   sampleFor,
-  TEST_TOASTS,
+  testToast,
   type LiveWidgetType,
 } from "./live-widgets-format.js";
 import { ChoiceRow, NumberRow, SliderRow, TextRow, useHelp } from "./widget-rows.js";
@@ -369,9 +369,7 @@ export function TestInObs({ type }: { type: LiveWidgetType }): ReactElement {
   const test = async (): Promise<void> => {
     setTesting(true);
     try {
-      const result = await bridge.request("polls.testOnStream", { widget: type });
-      if (result.ok) toaster.show({ kind: "done", title: TEST_TOASTS[type] });
-      else toaster.show({ kind: "problem", title: "Nothing was sent to OBS", text: result.reason });
+      toaster.show(testToast(await bridge.request("polls.testOnStream", { widget: type })));
     } catch (err) {
       toaster.show({ kind: "problem", title: "Nothing was sent to OBS", text: failureText(err, "change") });
     } finally {

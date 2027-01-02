@@ -88,6 +88,8 @@ export interface HubOptions {
   readonly onReady?: (overlay: string) => readonly StreamEvent[];
   /** Decision 81: where the overlay's pages in OBS send their sound now; null: they play it themselves. Its address holds a key, so it is never logged. */
   readonly mixerLink?: () => MixerPageLink;
+  /** One of the overlay's pages is ready, or has gone (`pages()` has it). */
+  readonly onPages?: () => void;
   /** Decision 72: what the pages say of the widgets' and alerts' own looks has changed (`pages()` has it). */
   readonly onLooks?: () => void;
 }
@@ -277,6 +279,7 @@ export function createHub(options: HubOptions): Hub {
         const raw = serialise({ kind: "event", event });
         if (raw.ok) deliver(page, raw.value);
       }
+      options.onPages?.();
       return;
     }
     if (page.overlay === null) return drop(page, "sent status before ready", { code: CLOSE.violation, reason: "ready first" });
@@ -314,6 +317,7 @@ export function createHub(options: HubOptions): Hub {
           if (!pages.delete(page.id)) return;
           logger.info("Overlay page disconnected", { page: page.id, overlay: page.overlay });
           if (saysOfLooks(page.lastStatus)) options.onLooks?.();
+          if (page.overlay !== null && !isPreview(page)) options.onPages?.();
         },
       };
     },

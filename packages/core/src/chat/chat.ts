@@ -25,7 +25,7 @@ import type { ChatModes, TwitchAccount, TwitchFeature, TwitchSlot } from "@shows
 import type { HealthStatus } from "../diagnostics/index.js";
 import type { EventBus } from "../engine/index.js";
 import { TwitchApiError, type HelixClient } from "../helix/index.js";
-import { systemSchedule, type Clock, type Logger, type Schedule } from "../ports/index.js";
+import { steadyNow, systemSchedule, type Clock, type Logger, type Schedule } from "../ports/index.js";
 import type { TwitchAuth } from "../twitch-auth/index.js";
 import { CHAT_DELETION_EVENTS, CHAT_LINE_EVENT_TYPES, createChatLog, type ChatLog, type ChatLogControl, type ChatLogUser } from "./log.js";
 import { createLane, QueueFullError, SEND_LIMITS, SendCancelledError, type Lane } from "./queue.js";
@@ -603,7 +603,9 @@ export function createChat(deps: ChatDeps): Chat {
   return {
     start() {
       if (lanes) return;
-      lanes = { broadcaster: createLane(SEND_LIMITS.broadcaster, schedule, now), bot: createLane(SEND_LIMITS.bot, schedule, now) };
+      // Not the time of day: with the PC's clock put back an hour, nothing would be sent for an hour.
+      const steady = steadyNow(clock);
+      lanes = { broadcaster: createLane(SEND_LIMITS.broadcaster, schedule, steady), bot: createLane(SEND_LIMITS.bot, schedule, steady) };
       // Started again while the bot is set aside: wait for the end of that time again.
       if (botProblem) setBotProblem(botProblem.until > now() ? botProblem : null);
       unsubscribers = [

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ShowStewardBridge } from "../../bridge/api.js";
-import { createAnimationsStore, folderTheme } from "./animations-data.js";
+import { createAnimationsStore } from "./animations-data.js";
 
 type Asks = Pick<ShowStewardBridge, "request" | "subscribe" | "onConnectionChange">;
 /** Every answer that is ready has been taken in: one turn of the event loop. */
@@ -61,14 +61,5 @@ describe("the animations, for every page that shows them", () => {
     core.down = true;
     await store.load();
     expect(store.now()).toMatchObject({ entries: [{ id: "n2" }], problem: null });
-  });
-
-  it("are drawn in their folder's theme, and Base's in the one on stream", async () => {
-    const { store } = made();
-    store.subscribe(() => undefined);
-    await settle();
-    expect(folderTheme("base", store.now())?.look).toBe("cosy");
-    expect(folderTheme("neon", store.now())?.look).toBe("neon");
-    expect(folderTheme("own-gone", store.now())?.look).toBe("cosy");
   });
 });

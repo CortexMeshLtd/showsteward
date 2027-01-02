@@ -15,6 +15,7 @@ import {
   type WheelsState,
 } from "@showsteward/protocol";
 import { durationWords } from "../rules/rule-words.js";
+import { putBack } from "../shell/put-back.js";
 
 export const WHEELS_ROUTE = "#wheels";
 export const wheelRoute = (id: string): string => `${WHEELS_ROUTE}/${encodeURIComponent(id)}`;
@@ -181,6 +182,12 @@ export const removeChoice =
   (id: string): WheelChange =>
   (wheel) =>
     wheel.choices.length <= WHEEL_LIMITS.minChoices ? wheel : { ...wheel, choices: wheel.choices.filter((c) => c.id !== id) };
+
+/** Undo for a choice taken off. `order`: the choices' order when it was (shell/put-back.ts). A full wheel stays as it is. */
+export const putChoiceBack =
+  (choice: WheelChoice, order: readonly string[]): WheelChange =>
+  (wheel) =>
+    wheel.choices.length >= WHEEL_LIMITS.maxChoices ? wheel : { ...wheel, choices: putBack(wheel.choices, choice, order) };
 
 /** Adds choices at the end, as many as there is room for. */
 export const addChoices =

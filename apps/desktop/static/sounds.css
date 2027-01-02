@@ -252,6 +252,20 @@
   }
 }
 
+/* Under 600 px, as in a small window with larger text, the reward goes too: the name had no room left. "With a reward" still finds them. */
+@container page (max-width: 599px) {
+  .sn-table .sn-c-reward {
+    width: 0;
+    padding: 0;
+    border-inline: 0;
+    visibility: hidden;
+  }
+
+  .sn-table .sn-col-reward {
+    width: 0;
+  }
+}
+
 /* ---------- Settings (S-58) ---------- */
 .sn-two {
   display: grid;

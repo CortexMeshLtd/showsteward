@@ -1,10 +1,12 @@
 /** The Twitch schedule with the real sign-in and Helix client against the fake Twitch. */
 import { describe, expect, it } from "vitest";
 import {
+  drawnProps,
+  instantOf,
+  addDays,
   mondayOf,
   nextWeekly,
   wallTime,
-  drawnProps,
   type ScheduleForm,
   type ScheduleResult,
   type ScheduleSettings,
@@ -55,7 +57,7 @@ const formOf = (s: ScheduleStream, over: Partial<ScheduleForm> = {}): ScheduleFo
 };
 
 /** `v1`: what the settings file held before its shape changed. */
-async function setup(options: { allowed?: boolean; signedIn?: boolean; v1?: unknown } = {}) {
+async function setup(options: { v1?: unknown } = {}) {
   const t = await createTwitchHarness();
   const fake = createFakeSchedule(t.twitch, t.time.clock);
   const common = { root: "/data/settings", clock: t.time.clock, logger: silentLogger, fs: createMemoryFileSystem() };
@@ -68,15 +70,13 @@ async function setup(options: { allowed?: boolean; signedIn?: boolean; v1?: unkn
   }
   const settings = createSettings({ ...common, areas: [scheduleArea] });
   await settings.open();
-  if (options.signedIn !== false) await t.signIn(streamer, options.allowed === false ? [] : ["schedule", "stream-info"]);
+  await t.signIn(streamer, ["schedule", "stream-info"]);
   const is = {
     live: false as boolean | null,
     startedAt: null as number | null,
     channel: { title: "Just chatting before bed", category: MINECRAFT } as { title: string; category: StreamCategory | null },
     shows: ["sh-normal", "sh-charity"],
-    zone: LONDON,
     picked: [] as string[],
-    saved: [] as object[],
   };
   const make = () =>
     createTwitchSchedule({
@@ -91,9 +91,9 @@ async function setup(options: { allowed?: boolean; signedIn?: boolean; v1?: unkn
       live: () => is.live,
       lastStream: () => is.startedAt,
       channel: () => is.channel,
-      streamInfo: { refresh: () => Promise.resolve(), save: (params) => Promise.resolve(void is.saved.push(params)) },
+      streamInfo: { refresh: () => Promise.resolve(), save: () => Promise.resolve() },
       shows: { ids: () => is.shows, pickDue: (id) => void is.picked.push(id) },
-      zone: () => is.zone,
+      zone: () => LONDON,
       clock: t.time.clock,
       logger: silentLogger,
       schedule: t.time.schedule,
@@ -135,60 +135,19 @@ async function setup(options: { allowed?: boolean; signedIn?: boolean; v1?: unkn
     /** ShowSteward is closed until then. */
     async reopen(iso: string): Promise<void> {
       stop();
+      // Nor is the sign-in looked at while it is closed: over a year that is thousands of times.
+      t.auth.stop();
       await t.time.advance(at(iso) - t.time.clock.now().getTime());
+      await t.auth.start();
       schedule = make();
       stop = schedule.start();
       await t.time.settle();
     },
-    reads: () => t.twitch.count("/helix/schedule"),
     kinds: () => fake.sent.map((s) => s.what),
   };
 }
 
 describe("reading the schedule", () => {
-  it("reads it at the start, then every half hour", async () => {
-    const h = await setup();
-    h.fake.put({ startsAt: FRIDAY, title: "Friday night" });
-    await h.did(h.schedule.refresh());
-    const before = h.reads();
-    expect(h.schedule.state()).toMatchObject({
-      status: "ready",
-      canChange: true,
-      canOneOff: true,
-      any: true,
-      next: { title: "Friday night", startsAt: FRIDAY },
-    });
-    await h.time.advance(29 * 60_000);
-    expect(h.reads()).toBe(before);
-    await h.time.advance(2 * 60_000);
-    expect(h.reads()).toBeGreaterThan(before);
-  });
-
-  it("takes Twitch's 404 as nothing on it, and keeps what it has when a read fails", async () => {
-    const h = await setup();
-    expect(h.schedule.state()).toMatchObject({ status: "ready", any: false, next: null, problem: null });
-    h.fake.put({ startsAt: FRIDAY });
-    await h.did(h.schedule.refresh());
-    h.fake.fail("GET", "before");
-    expect(await h.did(h.schedule.refresh())).toMatchObject({ ok: false });
-    expect(h.schedule.state()).toMatchObject({ status: "ready", next: { startsAt: FRIDAY } });
-    expect(h.schedule.state().problem).toContain("could not be reached");
-    // It tries again by itself after five minutes.
-    await h.time.advance(4 * 60_000);
-    expect(h.schedule.state().problem).toContain("could not be reached");
-    await h.time.advance(2 * 60_000);
-    expect(h.schedule.state().problem).toBeNull();
-  });
-
-  it("can be read without the permission, and says it can't change it", async () => {
-    const h = await setup({ allowed: false });
-    h.fake.put({ startsAt: FRIDAY });
-    await h.did(h.schedule.refresh());
-    expect(h.schedule.state()).toMatchObject({ canChange: false, next: { startsAt: FRIDAY } });
-    expect(await h.did(h.schedule.add(form()))).toMatchObject({ ok: false, feature: "schedule" });
-    expect(h.fake.sent).toEqual([]);
-  });
-
   it("finds the next stream however far away, and gives each week what begins in it", async () => {
     const h = await setup();
     h.fake.put({ startsAt: at("2027-06-06T20:00Z"), weekly: false, title: "Far away" });
@@ -201,76 +160,33 @@ describe("reading the schedule", () => {
       ["Just before midnight", "2027-06-06T22:30:00.000Z"],
     ]);
   });
+});
 
-  it("forgets one channel's schedule when another signs in", async () => {
-    const h = await setup();
-    h.fake.put({ startsAt: FRIDAY });
-    await h.did(h.schedule.refresh());
-    h.fake.streams.length = 0;
-    await h.signIn(other, ["schedule"], undefined, true);
-    h.schedule.changed();
-    expect(h.schedule.state()).toMatchObject({ status: "reading", next: null });
-    await h.time.settle();
-    expect(h.schedule.state()).toMatchObject({ status: "ready", any: false });
-  });
-
-  it("says so while nobody is signed in", async () => {
-    const h = await setup({ signedIn: false });
-    expect(h.schedule.state()).toMatchObject({ status: "signed-out", canChange: false });
-    expect(await h.schedule.refresh()).toMatchObject({ ok: false, reason: expect.stringContaining("Connect Twitch first") as string });
-    expect(h.schedule.forChat()).toEqual({ kind: "unknown" });
-  });
+it("forgets one channel's schedule at once when another signs in", async () => {
+  const h = await setup();
+  h.fake.put({ startsAt: FRIDAY });
+  await h.did(h.schedule.refresh());
+  await h.signIn(other, ["schedule"], undefined, true);
+  h.schedule.changed();
+  expect(h.schedule.state()).toMatchObject({ status: "reading", next: null });
 });
 
 describe("adding a stream", () => {
-  it("adds it at the time of the computer's clock and reads it back", async () => {
-    const h = await setup();
-    expect(await h.did(h.schedule.add(form({ show: "sh-normal" })))).toMatchObject({
-      ok: true,
-      note: null,
-      state: { next: { startsAt: FRIDAY, title: "Survival with the Guild", category: MINECRAFT, show: "sh-normal" } },
-    });
-    expect(h.fake.sent[0]).toEqual({
-      what: "POST",
-      query: { broadcaster_id: "1001" },
-      body: {
-        start_time: "2026-12-18T19:00:00Z",
-        timezone: LONDON,
-        duration: "180",
-        title: "Survival with the Guild",
-        category_id: "27471",
-        is_recurring: true,
-      },
-    });
-  });
-
-  it("names the stream it overlaps, and puts each refusal beside its box", async () => {
+  it("fills in {next_stream} in text on the overlay", async () => {
     const h = await setup();
     h.fake.put({ startsAt: FRIDAY, title: "Friday night" });
     await h.did(h.schedule.refresh());
-    expect(await h.did(h.schedule.add(form({ time: "21:00" })))).toMatchObject({
-      ok: false,
-      field: "start",
-      reason: 'This overlaps "Friday night" on Fridays at 19:00. Choose another time.',
-    });
+    const label = { id: "t", type: "text-label", x: 0, y: 0, width: 100, height: 100, visible: true, locked: false, props: { text: "Back {next_stream}" } };
+    const player = { layout: { canvas: { width: 1920, height: 1080 }, widgets: [label] } } as unknown as Parameters<typeof h.schedule.withNextStream>[0];
+    expect(h.schedule.withNextStream(player).layout.widgets.map(drawnProps)).toEqual([{ text: "Back Friday 18 December at 19:00 UK time" }]);
+  });
+
+  it("puts each refusal beside its box", async () => {
+    const h = await setup();
     h.fake.badWord = "rude";
     expect(await h.did(h.schedule.add(form({ weekday: 0, title: "a rude one" })))).toMatchObject({ ok: false, field: "title" });
     expect(await h.did(h.schedule.add(form({ weekday: 0, title: "x".repeat(141) })))).toMatchObject({ ok: false, field: "title" });
-    expect(await h.did(h.schedule.add(form({ weekday: 0, minutes: 29 })))).toMatchObject({ ok: false, field: "length" });
     expect(await h.did(h.schedule.add(form({ weekly: false, date: "2026-12-16" })))).toMatchObject({ ok: false, field: "start" });
-  });
-
-  it("doesn't add it twice when Twitch's answer is lost", async () => {
-    const h = await setup();
-    h.fake.fail("POST", "after");
-    expect(await h.did(h.schedule.add(form()))).toMatchObject({ ok: true });
-    expect(h.fake.streams).toHaveLength(1);
-    h.fake.fail("POST", "before");
-    expect(await h.did(h.schedule.add(form({ weekday: 0 })))).toMatchObject({
-      ok: false,
-      reason: expect.stringContaining("isn't on your schedule") as string,
-    });
-    expect(h.fake.streams).toHaveLength(1);
   });
 
   it("says who may add a one-off", async () => {
@@ -291,15 +207,6 @@ describe("changing a stream", () => {
     return h;
   }
 
-  it("sends only what changed, for the whole series, and keeps its running order", async () => {
-    const h = await friday();
-    expect(await h.did(h.schedule.change(h.next(), formOf(h.next(), { title: "New title" }), false))).toMatchObject({ ok: true, note: null });
-    expect(h.fake.sent.map((s) => s.body)).toEqual([{ title: "New title" }]);
-    expect(h.next()).toMatchObject({ title: "New title", show: "sh-normal" });
-    const later = await h.schedule.week("2026-12-21");
-    expect(later.streams).toMatchObject([{ title: "New title", show: "sh-normal" }]);
-  });
-
   it("changes the running order without asking Twitch for anything", async () => {
     const h = await friday();
     expect(await h.did(h.schedule.change(h.next(), formOf(h.next(), { show: "sh-charity" }), false))).toMatchObject({ ok: true });
@@ -307,25 +214,6 @@ describe("changing a stream", () => {
     expect(h.next().show).toBe("sh-charity");
     h.is.shows = ["sh-normal"];
     expect(h.next().show).toBeNull();
-  });
-
-  it("keeps the running order when the stream is changed on Twitch's own site", async () => {
-    const h = await friday();
-    h.fake.streams[0]!.title = "Renamed on Twitch";
-    await h.did(h.schedule.refresh());
-    expect(h.next()).toMatchObject({ title: "Renamed on Twitch", show: "sh-normal" });
-  });
-
-  it("asks before it moves a weekly stream, then adds the new one before the old one goes", async () => {
-    const h = await friday();
-    const was = h.next();
-    const to = formOf(was, { time: "12:30", minutes: 60 });
-    expect(await h.did(h.schedule.change(was, to, false))).toMatchObject({ ok: false, asksToMove: true });
-    expect(h.fake.sent).toEqual([]);
-    expect(await h.did(h.schedule.change(was, to, true))).toMatchObject({ ok: true, note: null });
-    expect(h.kinds()).toEqual(["POST", "DELETE"]);
-    expect(h.fake.streams).toHaveLength(1);
-    expect(h.next()).toMatchObject({ startsAt: at("2026-12-18T12:30Z"), show: "sh-normal" });
   });
 
   it("changes and deletes a weekly stream that was opened on a week gone by through its next one", async () => {
@@ -336,81 +224,6 @@ describe("changing a stream", () => {
     expect(await h.did(h.schedule.change(was, formOf(was, { title: "New title" }), false))).toMatchObject({ ok: true, note: null });
     expect(await h.did(h.schedule.remove(was))).toMatchObject({ ok: true, state: { any: false } });
     expect(h.kinds()).toEqual(["PATCH", "DELETE"]);
-  });
-
-  it("leaves the old one alone when the new one is refused", async () => {
-    const h = await friday();
-    h.fake.put({ startsAt: at("2026-12-21T19:00Z"), title: "Monday" });
-    await h.did(h.schedule.refresh());
-    expect(await h.did(h.schedule.change(h.next(), formOf(h.next(), { weekday: 0 }), true))).toMatchObject({
-      ok: false,
-      field: "start",
-      reason: 'This overlaps "Monday" on Mondays at 19:00. Choose another time.',
-    });
-    expect(h.kinds()).toEqual([]);
-    h.fake.badWord = "rude";
-    expect(await h.did(h.schedule.change(h.next(), formOf(h.next(), { weekday: 1, title: "a rude one" }), true))).toMatchObject({ ok: false, field: "title" });
-    expect(h.kinds()).toEqual(["POST"]);
-    expect(h.fake.streams.map((s) => s.title)).toEqual(["Survival with the Guild", "Monday"]);
-  });
-
-  it("takes the old one off first when the two overlap, and puts it back when the new one is refused", async () => {
-    const h = await friday();
-    expect(await h.did(h.schedule.change(h.next(), formOf(h.next(), { time: "20:00" }), true))).toMatchObject({ ok: true });
-    expect(h.kinds()).toEqual(["DELETE", "POST"]);
-    expect(h.next()).toMatchObject({ startsAt: at("2026-12-18T20:00Z"), show: "sh-normal" });
-
-    h.fake.badWord = "rude";
-    h.fake.sent.length = 0;
-    expect(await h.did(h.schedule.change(h.next(), formOf(h.next(), { time: "21:00", title: "a rude one" }), true))).toMatchObject({
-      ok: false,
-      field: "title",
-      reason: "Twitch would not take that title. Change it and try again. The old one is back on Friday at 20:00.",
-    });
-    expect(h.kinds()).toEqual(["DELETE", "POST", "POST"]);
-    expect(h.next()).toMatchObject({ startsAt: at("2026-12-18T20:00Z"), title: "Survival with the Guild", show: "sh-normal" });
-    expect(h.settings.get(scheduleArea).moving).toEqual([]);
-  });
-
-  it("says when a stream is on the schedule neither way, and puts it back when asked, after a restart too", async () => {
-    const h = await friday();
-    const no = { status: 400, message: "Something Twitch doesn't explain" };
-    h.fake.fail("POST", no, no, no, no);
-    const answer = await h.did(h.schedule.change(h.next(), formOf(h.next(), { time: "20:00" }), true));
-    expect(answer).toMatchObject({ ok: false, state: { lost: { title: "Survival with the Guild", weekday: 4, time: "19:00" } } });
-    expect(answer.ok ? "" : answer.reason).toContain("Friday at 19:00 is not on your schedule now");
-    h.stop();
-
-    const again = h.make();
-    again.start();
-    await h.time.settle();
-    expect(again.state().lost).toMatchObject({ time: "19:00" });
-    expect(await h.did(again.putBack(true))).toMatchObject({ ok: true, state: { lost: null, next: { startsAt: FRIDAY, show: "sh-normal" } } });
-    expect(h.fake.streams).toHaveLength(1);
-  });
-
-  it("can leave it off", async () => {
-    const h = await friday();
-    const no = { status: 400, message: "no" };
-    h.fake.fail("POST", no, no, no, no);
-    await h.did(h.schedule.change(h.next(), formOf(h.next(), { time: "20:00" }), true));
-    expect(await h.did(h.schedule.putBack(false))).toMatchObject({ ok: true, state: { lost: null } });
-    await h.did(h.schedule.refresh());
-    expect(h.schedule.state().lost).toBeNull();
-  });
-
-  it("stops when Twitch won't take the old one off, or doesn't say whether it did", async () => {
-    const h = await friday();
-    h.fake.fail("DELETE", { status: 400, message: "no" });
-    expect(await h.did(h.schedule.change(h.next(), formOf(h.next(), { time: "20:00" }), true))).toMatchObject({
-      ok: false,
-      reason: expect.stringContaining("nothing has moved") as string,
-      state: { lost: null },
-    });
-    // The answer was lost, but Twitch shows it has gone: the move goes on.
-    h.fake.fail("DELETE", "after");
-    expect(await h.did(h.schedule.change(h.next(), formOf(h.next(), { time: "20:00" }), true))).toMatchObject({ ok: true });
-    expect(h.fake.streams).toHaveLength(1);
   });
 
   it("can't turn a weekly stream into a one-off, or take its category away", async () => {
@@ -429,86 +242,14 @@ describe("changing a stream", () => {
 });
 
 describe("cancelling and deleting", () => {
-  it("offers to cancel only the next of a weekly stream, and goes on to the week after", async () => {
+  it("does nothing more when the same press comes again", async () => {
     const h = await setup();
     h.fake.put({ startsAt: FRIDAY, title: "Friday night" });
     await h.did(h.schedule.refresh());
-    const [after] = (await h.schedule.week("2026-12-21")).streams;
-    expect([h.next().canCancel, after!.canCancel]).toEqual([true, false]);
-    expect(await h.did(h.schedule.cancel(after!.id, after!.startsAt))).toMatchObject({ ok: false });
-    expect(h.fake.sent).toEqual([]);
-
     const first = h.next();
     expect(await h.did(h.schedule.cancel(first.id, first.startsAt))).toMatchObject({ ok: true, state: { next: { startsAt: FRIDAY + 7 * DAY } } });
-    expect((await h.schedule.week("2026-12-14")).streams).toMatchObject([{ cancelled: true, canCancel: false }]);
-    // The same press again does nothing more.
     expect(await h.did(h.schedule.cancel(first.id, first.startsAt))).toMatchObject({ ok: true });
     expect(h.kinds()).toEqual(["PATCH"]);
-  });
-
-  it("doesn't offer it while this week's one is on, as Twitch would take the next", async () => {
-    const h = await setup();
-    h.fake.put({ startsAt: at("2026-12-17T11:00Z") });
-    await h.did(h.schedule.refresh());
-    const [after] = (await h.schedule.week("2026-12-21")).streams;
-    expect(after!.canCancel).toBe(false);
-  });
-
-  it("deletes every week of it, and takes one that has gone already as done", async () => {
-    const h = await setup();
-    await h.did(h.schedule.add(form({ show: "sh-normal" })));
-    const was = h.next();
-    expect(await h.did(h.schedule.remove(was))).toMatchObject({ ok: true, state: { any: false, next: null } });
-    expect(h.settings.get(scheduleArea).links).toEqual([]);
-    expect(await h.did(h.schedule.remove(was))).toMatchObject({ ok: true });
-  });
-});
-
-describe("a holiday", () => {
-  it("goes from the first day to the end of the last, in the address, and the next stream comes after it", async () => {
-    const h = await setup();
-    h.fake.put({ startsAt: FRIDAY });
-    expect(await h.did(h.schedule.setHoliday({ from: "2026-12-18", until: "2026-12-24" }))).toMatchObject({
-      ok: true,
-      state: { holiday: { from: "2026-12-18", until: "2026-12-24", now: false }, next: { startsAt: FRIDAY + 7 * DAY } },
-    });
-    expect(h.fake.sent[0]).toEqual({
-      what: "SETTINGS",
-      query: {
-        broadcaster_id: "1001",
-        is_vacation_enabled: "true",
-        vacation_start_time: "2026-12-18T00:00:00Z",
-        vacation_end_time: "2026-12-24T23:59:59Z",
-        timezone: LONDON,
-      },
-      body: {},
-    });
-    await h.time.advance(13 * HOUR);
-    expect(h.schedule.state().holiday?.now).toBe(true);
-    expect(h.schedule.forChat()).toMatchObject({ kind: "stream", holidayUntil: "2026-12-24" });
-  });
-
-  it("switches itself off the day after, and leaves one set since alone", async () => {
-    const h = await setup();
-    h.fake.put({ startsAt: FRIDAY });
-    await h.did(h.schedule.setHoliday({ from: "2026-12-17", until: "2026-12-18" }));
-    // Changed on Twitch's own site, a moment before this one would end.
-    await h.time.advance(at("2026-12-18T23:59Z") - h.time.clock.now().getTime());
-    h.fake.vacation = { start_time: "2026-12-18T00:00:00Z", end_time: "2026-12-19T23:59:59Z" };
-    await h.time.advance(30 * 60_000);
-    expect(h.schedule.state().holiday).toMatchObject({ until: "2026-12-19" });
-    expect(h.kinds()).toEqual(["SETTINGS"]);
-    await h.time.advance(DAY);
-    expect(h.schedule.state().holiday).toBeNull();
-    expect(h.fake.vacation).toBeNull();
-    expect(h.fake.sent.at(-1)!.query).toEqual({ broadcaster_id: "1001", is_vacation_enabled: "false" });
-  });
-
-  it("refuses days the wrong way round, or gone by", async () => {
-    const h = await setup();
-    expect(await h.did(h.schedule.setHoliday({ from: "2026-12-20", until: "2026-12-19" }))).toMatchObject({ ok: false, field: "holiday" });
-    expect(await h.did(h.schedule.setHoliday({ from: "2026-12-10", until: "2026-12-16" }))).toMatchObject({ ok: false, field: "holiday" });
-    expect(h.fake.sent).toEqual([]);
   });
 });
 
@@ -519,36 +260,6 @@ describe("the stream that is due", () => {
     await h.did(h.schedule.add(form({ weekday: 3, time: "15:00", show: "sh-charity" })));
     return h;
   }
-
-  it("picks its running order once, two hours before", async () => {
-    const h = await due();
-    expect(h.schedule.state().due).toBeNull();
-    await h.time.advance(TODAY - 2 * HOUR - 60_000 - h.time.clock.now().getTime());
-    expect(h.schedule.state().due).toBeNull();
-    expect(h.is.picked).toEqual([]);
-    await h.time.advance(60_000);
-    expect(h.schedule.state().due).toMatchObject({ stream: { startsAt: TODAY }, offer: { title: "Just chatting before bed", category: null } });
-    expect(h.is.picked).toEqual(["sh-charity"]);
-    await h.time.advance(HOUR);
-    expect(h.is.picked).toEqual(["sh-charity"]);
-    // Not after a restart either: the streamer may have picked another one since.
-    h.stop();
-    h.make().start();
-    await h.time.settle();
-    expect(h.is.picked).toEqual(["sh-charity"]);
-  });
-
-  it("puts the schedule's title on Twitch only when it is pressed, and only what differs", async () => {
-    const h = await due();
-    await h.time.advance(2 * HOUR);
-    expect(h.is.saved).toEqual([]);
-    expect(await h.did(h.schedule.useDue(TODAY))).toMatchObject({ ok: true });
-    expect(h.is.saved).toEqual([{ title: "Survival with the Guild" }]);
-    h.is.channel = { title: "Survival with the Guild", category: MINECRAFT };
-    h.schedule.changed();
-    expect(h.schedule.state().due).toMatchObject({ offer: null });
-    expect(await h.did(h.schedule.useDue(TODAY + 1))).toMatchObject({ ok: false });
-  });
 
   it("is over once the streamer has been live for it, also when they end early", async () => {
     const h = await due();
@@ -568,31 +279,6 @@ describe("the stream that is due", () => {
     await h.time.advance(2 * HOUR);
     expect(h.schedule.state().due).toBeNull();
     expect(h.is.picked).toEqual([]);
-  });
-});
-
-describe("on the overlay", () => {
-  it("fills in the widget, and {next_stream} in text", async () => {
-    const h = await setup();
-    const box = { x: 0, y: 0, width: 100, height: 100, visible: true, locked: false } as const;
-    const player = {
-      layout: {
-        canvas: { width: 1920, height: 1080 },
-        widgets: [
-          { id: "n", type: "next-stream", ...box, props: { label: "Next stream" } },
-          { id: "t", type: "text-label", ...box, props: { text: "Back {next_stream}" } },
-        ],
-      },
-    } as unknown as Parameters<typeof h.schedule.withNextStream>[0];
-    const props = () => h.schedule.withNextStream(player).layout.widgets.map(drawnProps);
-    expect(props()).toEqual([{ label: "Next stream", next: null }, { text: "Back " }]);
-    h.fake.put({ startsAt: FRIDAY, title: "Friday night", category: MINECRAFT });
-    await h.did(h.schedule.refresh());
-    expect(props()).toEqual([
-      { label: "Next stream", next: { startsAt: FRIDAY, title: "Friday night", category: "Minecraft", zone: LONDON, holidayUntil: null } },
-      { text: "Back Friday 18 December at 19:00 UK time" },
-    ]);
-    expect(h.schedule.variables()).toEqual({ next_stream: "Friday 18 December at 19:00 UK time" });
   });
 });
 
@@ -671,13 +357,6 @@ describe("another stream at the same time", () => {
     expect(h.fake.streams).toHaveLength(3);
   });
 
-  it("moves nothing when the schedule can't be read first", async () => {
-    const { h, main } = await two();
-    h.fake.fail("GET", "before");
-    expect(await h.did(h.schedule.change(main, formOf(main, { time: "20:00" }), true))).toMatchObject({ ok: false });
-    expect(h.kinds()).toEqual([]);
-  });
-
   it("is never taken for the one that was added", async () => {
     const { h } = await two();
     h.fake.fail("POST", "before", "before");
@@ -686,14 +365,6 @@ describe("another stream at the same time", () => {
     // Nor one that was put there on Twitch's site since the last read.
     h.fake.put({ startsAt: FRIDAY + 3 * DAY, title: "Monday" });
     expect(await h.did(h.schedule.add(form({ title: "Brand new", weekday: 0 })))).toMatchObject(isNot);
-  });
-
-  it("is not named when a refused stream only touches it, in summer or in winter", async () => {
-    const h = await setup();
-    h.fake.put({ startsAt: FRIDAY, title: "Main show" });
-    await h.did(h.schedule.refresh());
-    h.fake.fail("POST", REFUSED);
-    expect(reasonOf(await h.did(h.schedule.add(form({ title: "Before", time: "17:00", minutes: 120 }))))).toContain("It didn't say why");
   });
 });
 
@@ -710,39 +381,11 @@ describe("moving a weekly stream whose next one is cancelled", () => {
   }
   const move = async ({ h, off }: Awaited<ReturnType<typeof cancelled>>, over: Partial<ScheduleForm>) => h.did(h.schedule.change(off, formOf(off, over), true));
 
-  it("cancels the new one that week, and only that one", async () => {
-    const at20 = await cancelled();
-    expect(await move(at20, { time: "20:00" })).toMatchObject({ ok: true, note: "Friday 18 December stays cancelled." });
-    expect(at20.h.kinds()).toEqual(["DELETE", "POST", "PATCH"]);
-    expect(at20.h.next().startsAt).toBe(FRIDAY + 7 * DAY + HOUR);
-    const saturday = await cancelled();
-    expect(await move(saturday, { weekday: 5 })).toMatchObject({ ok: true, note: "Saturday 19 December stays cancelled." });
-    expect(saturday.h.next().startsAt).toBe(FRIDAY + 8 * DAY);
-  });
-
   it("leaves one in another week alone", async () => {
     const c = await cancelled();
     expect(await move(c, { weekday: 2 })).toMatchObject({ ok: true, note: null });
     expect(c.h.kinds()).toEqual(["POST", "DELETE"]);
     expect(c.h.next()).toMatchObject({ startsAt: at("2026-12-23T19:00Z") });
-  });
-
-  it("cancels it again when the old one is put back", async () => {
-    const c = await cancelled();
-    c.h.fake.fail("POST", REFUSED, REFUSED);
-    const answer = await move(c, { time: "20:00" });
-    expect(reasonOf(answer)).toContain("The old one is back on Friday at 19:00. Friday 18 December stays cancelled.");
-    expect(await c.h.shown("2026-12-14", "Main show")).toMatchObject({ cancelled: true });
-    expect(c.h.next().startsAt).toBe(FRIDAY + 7 * DAY);
-  });
-
-  it("says plainly that the week is on again when Twitch won't cancel it", async () => {
-    const c = await cancelled();
-    c.h.fake.fail("PATCH", REFUSED);
-    expect(await move(c, { time: "20:00" })).toMatchObject({
-      ok: true,
-      note: "Friday 18 December was cancelled and is on again. Cancel it once more if you are not streaming.",
-    });
   });
 
   it("says so too when that week's isn't the next one, as Twitch cancels no other", async () => {
@@ -914,22 +557,25 @@ describe("clocks", () => {
     expect(h.next().startsAt).toBe(at("2026-12-18T21:00Z"));
   });
 
-  it("keeps the running order of a stream made in another time zone when only one zone's clocks change", async () => {
+  // Phoenix never changes its clocks; New York does, on other weeks than here.
+  it.each(["America/Phoenix", "America/New_York"])("keeps the running order of a stream made in %s when only one zone's clocks change", async (zone) => {
     const h = await setup();
-    h.fake.put({ startsAt: at("2026-12-19T02:00Z"), zone: "America/Phoenix", title: "Evening" });
+    const FIRST = at("2026-12-19T02:00Z");
+    h.fake.put({ startsAt: FIRST, zone, title: "Evening" });
     for (let d = 1; d < 6; d++) h.fake.put({ startsAt: FRIDAY + d * DAY, title: "Evening", minutes: 120 });
     await h.did(h.schedule.refresh());
     await h.did(h.schedule.change(h.next(), formOf(h.next(), { show: "sh-normal" }), false));
-    const PHOENIX = Date.parse("2026-12-19T02:00Z");
+    const there = wallTime(FIRST, zone);
     // Opened every other week, over both clock changes here.
     for (let days = 9; days < 350; days += 14) {
-      await h.reopen(new Date(PHOENIX + days * DAY).toISOString());
-      const { streams } = await h.schedule.week(mondayOf(wallTime(PHOENIX + (days + 5) * DAY, LONDON).date));
-      expect(streams.filter((s) => s.show !== null).map((s) => s.startsAt)).toEqual([PHOENIX + (days + 5) * DAY]);
+      await h.reopen(new Date(FIRST + days * DAY).toISOString());
+      const startsAt = instantOf(addDays(there.date, days + 5), there.time, zone);
+      const { streams } = await h.schedule.week(mondayOf(wallTime(startsAt, LONDON).date));
+      expect(streams.filter((s) => s.show !== null).map((s) => s.startsAt)).toEqual([startsAt]);
     }
   });
 
-  it("cancels by Twitch's clock, and not in the last minute", async () => {
+  it("cancels by Twitch's clock", async () => {
     const h = await setup();
     h.fake.put({ startsAt: FRIDAY, title: "Main show" });
     h.fake.aheadMs = 2 * 60_000;
@@ -939,26 +585,6 @@ describe("clocks", () => {
     expect(first).toMatchObject({ startsAt: FRIDAY, canCancel: false });
     expect(await h.did(h.schedule.cancel(first.id, first.startsAt))).toMatchObject({ ok: false });
     expect(h.kinds()).toEqual([]);
-    h.fake.aheadMs = 0;
-    await h.goTo("2026-12-18T18:59:30Z");
-    expect(await h.did(h.schedule.cancel(first.id, first.startsAt))).toMatchObject({ ok: false });
-    expect(h.kinds()).toEqual([]);
-  });
-
-  it("says which one Twitch cancelled when it was another", async () => {
-    const h = await setup();
-    h.fake.put({ startsAt: FRIDAY, title: "Main show" });
-    await h.goTo("2026-12-18T18:50Z");
-    await h.did(h.schedule.refresh());
-    const first = h.next();
-    // The request waits on its way until the stream has begun.
-    h.twitch.route("PATCH /helix/schedule/segment", () => {
-      h.fake.streams[0]!.cancelled.push(FRIDAY + 7 * DAY);
-      return { status: 200, headers: {}, body: "{}" };
-    });
-    expect(reasonOf(await h.did(h.schedule.cancel(first.id, first.startsAt)))).toBe(
-      "Friday 18 December had begun by then, so Twitch cancelled Friday 25 December instead. ShowSteward can't bring that one back.",
-    );
   });
 });
 

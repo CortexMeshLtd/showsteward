@@ -10,6 +10,7 @@ import { autofocus, Dialog, Icon, spell } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
 import { roleColour } from "../commands/own-roles.js";
 import { freeColour } from "./regulars-format.js";
+import { whyNot } from "../shell/why-not.js";
 
 export const NO_ANSWER = "ShowSteward's background service did not answer. Try again.";
 
@@ -66,8 +67,8 @@ export function useGiveRole(): (who: RegularWho, role: string, has: boolean) => 
     try {
       const answer = await bridge.request("regulars.giveRole", { who, role, has });
       return answer.ok ? null : answer.reason;
-    } catch {
-      return NO_ANSWER;
+    } catch (err) {
+      return whyNot(err, NO_ANSWER);
     }
   };
 }
@@ -107,8 +108,8 @@ export function RoleDialog({
         return;
       }
       setProblem(answer.reason);
-    } catch {
-      setProblem(NO_ANSWER);
+    } catch (err) {
+      setProblem(whyNot(err, NO_ANSWER));
     } finally {
       setBusy(false);
     }

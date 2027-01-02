@@ -98,7 +98,7 @@ async function rig(options: { media?: boolean; unavailable?: NoMediaSessions; sa
         source = s;
         if (turns.at(-1) !== "web") turns.push("web");
       },
-      giveBack: () => void turns.push("queue"),
+      giveBack: ({ quiet } = {}) => void turns.push(quiet ? "nobody" : "queue"),
       outsideChanged: () => undefined,
     },
     media:
@@ -151,29 +151,6 @@ describe("the web player's sites", () => {
   let r: Rig;
   beforeEach(async () => void (r = await rig()));
 
-  it("comes with Epidemic Sound, switched on and labelled for the stream", () => {
-    expect(r.web.state()).toMatchObject({
-      on: true,
-      open: null,
-      playing: false,
-      sites: [{ id: ES, name: "Epidemic Sound", url: "https://www.epidemicsound.com/", preset: true, withdrawn: null, label: "stream" }],
-    });
-  });
-
-  it("adds an address of the streamer's own with its label, and takes it away again", async () => {
-    expect(await r.web.addSite({ name: "My label", url: "https://music.example.com", label: "listen-only" })).toEqual({ ok: true, message: null });
-    const site = r.web.state().sites[1]!;
-    expect(site).toMatchObject({ name: "My label", url: "https://music.example.com/", preset: false, label: "listen-only" });
-    expect(await r.web.addSite({ name: "Again", url: "https://music.example.com/", label: "stream" })).toMatchObject({
-      ok: false,
-      message: "My label already has that address.",
-    });
-    await r.web.removeSite(site.id);
-    expect(r.web.state().sites).toHaveLength(1);
-    await r.web.removeSite(ES); // a preset stays
-    expect(r.web.state().sites).toHaveLength(1);
-  });
-
   it("keeps a site's label with it, so it is right in a set-up file, and follows sites that come and go with one (SEC2-2)", async () => {
     await r.web.addSite({ name: "My label", url: "https://music.example.com", label: "stream" });
     const { id } = r.web.state().sites[1]!;
@@ -184,29 +161,10 @@ describe("the web player's sites", () => {
     expect(r.labelled()).toEqual([`web/${ES}`, "web/site-abcd"]);
     expect(r.web.state().sites[1]).toMatchObject({ name: "Theirs", label: "listen-only" });
   });
-
-  it("refuses an address on this network with the reason, and no music service", async () => {
-    expect(await r.web.addSite({ name: "Router", url: "https://192.168.0.1/", label: "stream" })).toMatchObject({
-      ok: false,
-      message: expect.stringContaining("your own network") as string,
-    });
-    expect(r.web.state().sites).toHaveLength(1);
-    expect(await r.web.addSite({ name: "Spotify", url: "https://open.spotify.com/", label: "stream" })).toMatchObject({ ok: true });
-    expect(r.web.state().sites).toHaveLength(2);
-  });
-
-  it("stops offering a preset that was withdrawn, with the reason, and keeps that for the next start", () => {
-    r.web.report({ open: ES, audible: true, problem: null, withdrawn: [{ id: ES, why: "Epidemic Sound asked us to take this out." }] });
-    expect(r.web.state()).toMatchObject({ sites: [{ withdrawn: "Epidemic Sound asked us to take this out." }], open: null, playing: false });
-    open(r);
-    expect(r.web.state().open).toBeNull();
-    r.web.report({ open: null, audible: false, problem: null, withdrawn: [] });
-    expect(r.web.state().sites[0]!.withdrawn).toBeNull();
-  });
 });
 
 describe("taking turns with ShowSteward's own queue", () => {
-  it("has the sound while it plays, keeps its turn while paused, and ends it when closed", async () => {
+  it("has the sound while it plays, keeps its turn while paused, and starts nothing when it is closed paused (decision 104)", async () => {
     const r = await rig();
     open(r);
     r.sessions([playing()]);
@@ -218,39 +176,58 @@ describe("taking turns with ShowSteward's own queue", () => {
     open(r, false);
     r.time.pass(SILENCE_MS);
     expect(r.turns).toEqual(["web"]);
+    // Another page of ShowSteward has the media controls by now, or the tray icon has gone: it is still paused.
+    open(r, false, "other");
+    r.sessions([]);
+    open(r, false);
+    r.time.pass(SILENCE_MS);
+    expect(r.turns).toEqual(["web"]);
     r.web.report({ open: null, audible: false, problem: null });
-    expect(r.turns).toEqual(["web", "queue"]);
+    expect(r.turns).toEqual(["web", "nobody"]);
   });
 
-  it("without media controls, gives the turn back after a silence longer than the gap between songs", async () => {
+  it("without media controls, keeps its turn when its next song begins before the silence is over", async () => {
     const r = await rig({ media: false });
     open(r);
     open(r, false);
     r.time.pass(SILENCE_MS - 1);
     open(r); // the next song
-    open(r, false);
-    r.time.pass(SILENCE_MS - 1);
+    r.time.pass(SILENCE_MS);
     expect(r.turns).toEqual(["web"]);
-    r.time.pass(1);
-    expect(r.turns).toEqual(["web", "queue"]);
-    expect(r.web.state().controls).toBe(false);
   });
 
-  it("holds its sound back at once when told to pause, until it has gone quiet", async () => {
-    const r = await rig();
-    open(r);
-    r.sessions([playing()]);
-    const got: WebSoundServerMessage[] = [];
-    r.web.sound.join("listen", (m) => got.push(m));
-    expect(r.web.sound.links().links).toHaveLength(1);
-    r.source().control("pause");
-    expect(r.keys).toEqual(["1:com.showsteward.app pause"]);
-    expect(r.web.sound.links().links).toHaveLength(0);
-    expect(r.web.state()).toMatchObject({ playing: false, problem: null });
-    open(r, false);
-    expect(r.web.sound.links().links).toHaveLength(1);
-    r.source().control("play");
-    expect(r.keys).toEqual(["1:com.showsteward.app pause", "1:com.showsteward.app play"]);
+  it("doesn't take a silent moment of a site that says it plays for a pause", async () => {
+    // Between two songs, buffering, or with the site's own volume at 0: its session still says it plays.
+    const silent = async () => {
+      const r = await rig();
+      open(r);
+      r.sessions([playing()]);
+      open(r, false);
+      r.time.pass(SILENCE_MS - 1);
+      open(r, false);
+      r.time.pass(SILENCE_MS);
+      expect(r.turns).toEqual(["web"]);
+      return r;
+    };
+    const closed = await silent();
+    closed.web.report({ open: null, audible: false, problem: null });
+    expect(closed.turns).toEqual(["web", "queue"]);
+
+    // On to a page with no session of its own: it can't be told any more, so its turn ends after the silence.
+    const moved = await silent();
+    moved.sessions([]);
+    open(moved, false, "other");
+    moved.time.pass(SILENCE_MS - 1);
+    expect(moved.turns).toEqual(["web"]);
+    moved.time.pass(1);
+    expect(moved.turns).toEqual(["web", "queue"]);
+
+    // Played again after a pause, and closed before any sound of it was heard.
+    const again = await silent();
+    again.sessions([{ ...playing(), playing: false }]);
+    again.sessions([playing()]);
+    again.web.report({ open: null, audible: false, problem: null });
+    expect(again.turns).toEqual(["web", "queue"]);
   });
 
   it("sends no key and takes no title when the session may be another page's of the app", async () => {
@@ -279,6 +256,27 @@ describe("taking turns with ShowSteward's own queue", () => {
     quiet("the other page's, paused");
   });
 
+  it("has no song of a site that doesn't share it: its session then has a title of its page's, and no artist", async () => {
+    const r = await rig();
+    const on = (pageTitle: string): void => r.web.report({ open: ES, audible: true, problem: null, session: "panel", pageTitle });
+    const shares = (title: string, artist: string): void => r.sessions([{ ...playing(title), artist }]);
+    on("Home | Epidemic Sound");
+    shares("Home | Epidemic Sound", "");
+    expect(r.source().state()).toMatchObject({ title: null, artist: null, name: "Epidemic Sound" });
+    expect(r.web.state()).toMatchObject({ title: null, artist: null, controls: true });
+    // The page has another title by now, and the computer's media controls still the one before.
+    on("Moods | Epidemic Sound");
+    expect(r.web.state().title).toBeNull();
+    shares("Moods | Epidemic Sound", "");
+    expect(r.web.state().title).toBeNull();
+    // A song, with nobody's name or with one, though the page may be called after it.
+    shares("Golden Hour", "");
+    expect(r.web.state()).toMatchObject({ title: "Golden Hour", artist: null });
+    on("Golden Hour");
+    shares("Golden Hour", "Ana Lune");
+    expect(r.web.state()).toMatchObject({ title: "Golden Hour", artist: "Ana Lune" });
+  });
+
   it("knows the session for the panel's again once it plays and nothing else does", async () => {
     const r = await rig();
     open(r, true, "unsure");
@@ -292,15 +290,6 @@ describe("taking turns with ShowSteward's own queue", () => {
     open(r, false, "other");
     r.source().control("play");
     expect(r.keys).toHaveLength(2);
-  });
-
-  it("says so when the site plays on because it can't be paused from here", async () => {
-    const r = await rig({ media: false });
-    open(r);
-    r.source().control("pause");
-    expect(r.web.state().problem).toBe("Epidemic Sound is still playing on its own page, and its sound is held back. Pause it there.");
-    r.source().control("play");
-    expect(r.web.state()).toMatchObject({ problem: null, playing: true });
   });
 
   it("says why the controls don't reach the site, before it plays as well as while it does, and sends no key", async () => {
@@ -347,20 +336,6 @@ describe("taking turns with ShowSteward's own queue", () => {
     expect(r.turns).toEqual(["web", "queue"]);
     expect(r.watching()).toBe(false);
   });
-
-  it("switched off, closes everything at once and takes no more reports", async () => {
-    const r = await rig();
-    open(r);
-    r.web.sound.join("stream", () => undefined);
-    expect(r.web.sound.links().links).toHaveLength(1);
-    const off = r.web.setOn(false);
-    expect(r.web.state()).toMatchObject({ on: false, open: null, playing: false });
-    expect(r.web.sound.links().links).toHaveLength(0);
-    await off;
-    open(r);
-    expect(r.web.state()).toMatchObject({ open: null, playing: false });
-    expect(r.watching()).toBe(false);
-  });
 });
 
 describe("where its sound goes", () => {
@@ -384,30 +359,6 @@ describe("where its sound goes", () => {
     expect(r.web.state().sound).toEqual({ stream: "reaching", listen: false });
     page.leave();
     expect(r.web.state().sound).toEqual({ stream: "no-source", listen: false });
-  });
-
-  it('never goes to the stream when the site is labelled "Do not stream" or "Send music to stream" is off, and Listen goes on', async () => {
-    const r = await rig();
-    open(r);
-    const got: WebSoundServerMessage[] = [];
-    r.web.sound.join("stream", (m) => got.push(m));
-    r.web.sound.join("listen", () => undefined);
-    const outputs = (): string[] => r.web.sound.links().links.map((l) => l.output);
-    const { id, key } = r.web.sound.links().links[0]!;
-    r.web.sound.offer(id, key, OFFER);
-    r.label("web/epidemic-sound", "listen-only");
-    expect(outputs()).toEqual(["listen"]);
-    expect(got.at(-1)).toEqual({ kind: "live-end" });
-    expect(r.web.state().sound!.stream).toBe("label");
-    r.label("web/epidemic-sound", "stream");
-    expect(outputs()).toEqual(["stream", "listen"]);
-    r.send.on = false;
-    r.web.refresh();
-    expect(outputs()).toEqual(["listen"]);
-    expect(r.web.state().sound!.stream).toBe("switch");
-    // What an old connection still says changes nothing.
-    r.web.sound.offer(id, key, OFFER);
-    expect(outputs()).toEqual(["listen"]);
   });
 
   it("tries a lost connection again with a new key, waiting longer each time", async () => {

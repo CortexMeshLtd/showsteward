@@ -22,6 +22,7 @@ import {
   type SoundStarterGroup,
   type SoundView,
 } from "@showsteward/protocol";
+import { possessive } from "../overlays/layouts-format.js";
 
 // ---------------------------------------------------------------- routes
 
@@ -177,7 +178,7 @@ export function deleteQuestion(sound: Pick<Sound, "name" | "reward">): { title: 
   if (sound.reward.on && sound.reward.id !== null)
     return {
       title,
-      body: `Its channel point reward "${sound.reward.title}" is deleted from Twitch too. Twitch marks any redemptions still waiting as done, so those points are not returned. The file stays in your media library.`,
+      body: `Its channel point reward "${sound.reward.title}" is deleted from Twitch too. Viewers whose redemptions are still waiting get their points back. The file stays in your media library.`,
     };
   return { title, body: "The file stays in your media library." };
 }
@@ -374,7 +375,7 @@ export function playsLine(sound: Pick<Sound, "kind" | "alert">, place: SoundAler
   if (sound.alert.on) parts.push(`the small alert at the ${PLACE_WORDS[place].toLowerCase()}`);
   if (sound.kind === "video") {
     const air = layouts.find((l) => l.onAir);
-    if (air?.widget) parts.push(`the video in ${air.name}'s Sounds widget`);
+    if (air?.widget) parts.push(`the video in ${possessive(air.name)} Sounds widget`);
     else if (air) parts.push(`no video, as ${air.name} has no Sounds widget`);
     else parts.push("the video in the Sounds widget of the layout on air");
   }
@@ -517,6 +518,9 @@ export function alertParts(text: string, fill: { user: string; sound: string; co
   }
   return parts;
 }
+
+/** S-58, while the relay doesn't take the list. */
+export const PAGE_TROUBLE = { title: "Your list page may be out of date", again: "Try now" } as const;
 
 // ---------------------------------------------------------------- how far the music dips (S-58)
 

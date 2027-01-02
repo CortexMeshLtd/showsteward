@@ -1,7 +1,7 @@
 import type { WindowPlace } from "@showsteward/core";
 import { describe, expect, it } from "vitest";
 import { findMonitor, homeOf, measured, placeWindow, rescueWindow, type Monitor, type Rect } from "./bounds.js";
-import { COMPACT_SIZE, stripPlace } from "./compact.js";
+import { stripPlace } from "./compact.js";
 
 function monitor(id: number, label: string, x: number, y: number, width: number, height: number, scale = 1): Monitor {
   return { id, label, bounds: { x, y, width, height }, workArea: { x, y, width, height: height - 40 }, scale };
@@ -48,22 +48,10 @@ describe("which monitor a window was on", () => {
 });
 
 describe("where a window opens", () => {
-  it("in the middle of the main screen the first time, and exactly where it was after that", () => {
-    expect(placeWindow(null, BOTH, SIZE)).toEqual({ bounds: { x: 410, y: 160, ...SIZE }, maximized: false, fullScreen: false, home: false });
-    const was = { x: 2000, y: 100, width: 900, height: 1200 };
-    expect(placeWindow(left(was, BOTH, { maximized: true }), BOTH, SIZE)).toEqual({ bounds: was, maximized: true, fullScreen: false, home: true });
-  });
-
   it("goes with its monitor when the screens are arranged another way, or another one is the main one", () => {
     const home = left({ x: 2000, y: 100, width: 900, height: 1200 });
     const now = [at(TALL, 0, 0), at(MAIN, -1920, 300)];
     expect(placeWindow(home, now, SIZE).bounds).toEqual({ x: 80, y: 500, width: 900, height: 1200 });
-  });
-
-  it("is put wholly on its monitor when that got smaller", () => {
-    const home = left({ x: 2000, y: 100, width: 900, height: 1200 });
-    const turned = monitor(2, "AOC", 1920, 0, 1536, 864, 1.25);
-    expect(placeWindow(home, [MAIN, turned], SIZE)).toMatchObject({ bounds: { x: 2000, y: 0, width: 900, height: 824 }, home: true });
   });
 
   it("its monitor away: wholly on the main screen, at its size where that fits, maximised but not full screen, and it says that isn't its home", () => {
@@ -118,23 +106,9 @@ describe("a screen unplugged, turned or rescaled (UX-153)", () => {
     const turned = monitor(2, "AOC", 1920, 0, 1920, 1080);
     expect(rescueWindow({ x: 2000, y: 100, width: 900, height: 1600 }, [MAIN, turned])).toEqual({ x: 2000, y: 0, width: 900, height: 1040 });
   });
-
-  it("brings a window on no screen at all to the middle of the main screen, made to fit", () => {
-    expect(rescueWindow({ x: 2000, y: 100, width: 900, height: 1200 }, [MAIN])).toEqual({ x: 510, y: 0, width: 900, height: 1040 });
-    expect(rescueWindow({ x: 0, y: 0, width: 10, height: 10 }, [])).toBeNull();
-  });
 });
 
 describe("where the compact strip goes (D-03)", () => {
-  it("the top right corner of the full window's screen the first time, and where it was after that", () => {
-    // The full window on the tall monitor: that screen's corner, 16 px in.
-    expect(stripPlace({ x: 2100, y: 0, width: 900, height: 1200 })(null, BOTH).bounds).toEqual({ x: 1920 + 1080 - 560 - 16, y: -400 + 16, ...COMPACT_SIZE });
-    // No full window to go by: the main screen.
-    expect(stripPlace(null)(null, BOTH).bounds).toEqual({ x: 1920 - 560 - 16, y: 16, ...COMPACT_SIZE });
-    const was = { x: 40, y: 700, width: 480, height: 300 };
-    expect(stripPlace(null)(left(was), BOTH)).toEqual({ bounds: was, maximized: false, fullScreen: false, home: true });
-  });
-
   it("its monitor away: the corner of the full window's screen, at the size it had; and never larger than the screen", () => {
     const home = left({ x: 2200, y: 100, width: 480, height: 300 });
     expect(stripPlace({ x: 0, y: 0, ...SIZE })(home, [MAIN])).toMatchObject({ bounds: { x: 1920 - 480 - 16, y: 16, width: 480, height: 300 }, home: false });

@@ -1,5 +1,14 @@
 /** The words of the Recaps page (S-45) and its "Your recap is ready", with no DOM. */
-import { recapClock, recapLength, type Recap, type RecapEntry, type RecapMoment, type RecapPart, type RecapThank } from "@showsteward/protocol";
+import {
+  pastStreamGoneAt,
+  recapClock,
+  recapLength,
+  type Recap,
+  type RecapEntry,
+  type RecapMoment,
+  type RecapPart,
+  type RecapThank,
+} from "@showsteward/protocol";
 import type { IconName } from "@showsteward/ui";
 import { moneyWords } from "../donations/donations-format.js";
 import { dateLocale, weekdayDate } from "../language.js";
@@ -87,15 +96,21 @@ export function momentWords(moment: RecapMoment, startedAt: number): MomentWords
   }
 }
 
+/** Whether a moment has "Watch on Twitch". After a drop there is more than one past stream, and Twitch can have deleted one of them. */
+export const canWatch = (recap: Pick<Recap, "noPastStreams" | "pastStreamGone" | "segments">, moment: Pick<RecapMoment, "at">): boolean =>
+  !recap.noPastStreams && !pastStreamGoneAt(recap, moment.at);
+
 /** The line under Moments. */
-export function momentsNote(recap: Pick<Recap, "noPastStreams" | "pastStreamGone">): string {
+export function momentsNote(recap: Pick<Recap, "noPastStreams" | "pastStreamGone" | "segments" | "moments">): string {
   if (recap.noPastStreams)
     return "Twitch has no past stream for this, so there is nothing to watch: past streams may be switched off. Here are the times alone.";
-  if (recap.pastStreamGone) return "Twitch has deleted this past stream, so here are the times alone.";
+  const left = recap.moments.filter((moment) => canWatch(recap, moment)).length;
+  if (left === 0) return "Twitch has deleted this past stream, so here are the times alone.";
+  if (left < recap.moments.length) return "Twitch has deleted part of this past stream, so the moments from that part have their times alone.";
   return "Each is a place in your past stream on Twitch, so you can cut a clip there.";
 }
 
-export const THANK_ICONS: Readonly<Record<RecapThank["kind"], IconName>> = { gift: "gift", donation: "dollar", raid: "users", bits: "bolt" };
+export const THANK_ICONS: Readonly<Record<RecapThank["kind"], IconName>> = { gift: "gift", donation: "dollar", wishlist: "gift", raid: "users", bits: "bolt" };
 export const thankWords = (thank: RecapThank): string => `${thank.name} · ${thank.words}`;
 
 /** "10 min planned, 12 min done"; a part with no planned length says what it took. */

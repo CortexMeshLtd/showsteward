@@ -396,7 +396,9 @@ export function drawHtml(
     if (!isCard && !said) return { texts: own, vars: {}, classes: [], pulse: [], lists: {}, style };
     const now = cardSays(doc, said ?? cardFromAnimation(doc, variables), text, variables, card?.room);
     const { texts, vars, classes, lists = {} } = now;
-    return { texts: isCard ? { ...own, ...texts } : { ...texts, ...own }, vars, classes, pulse: [], lists, style };
+    // Where the item of a wishlist gift would say its picture's address, the picture is. While it can't be had, nothing is.
+    const pieces = isCard && texts.picture ? { pieces: { picture: [{ text: "", picture: texts.picture, alone: true as const }] } } : {};
+    return { texts: isCard ? { ...own, ...texts } : { ...texts, ...own }, vars, classes, pulse: [], lists, style, ...pieces };
   };
 
   /** By the clock, when its own time was 0; null while it is stopped. */

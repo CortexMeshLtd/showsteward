@@ -299,6 +299,9 @@ export function createCommandPackFiles(deps: CommandPackFilesDeps): CommandPackF
       if (!command) return refused("One of the commands you chose is no longer there. Choose again.");
       if (command.builtIn) return refused(`!${command.name} is one of ShowSteward's own, which every ShowSteward has. Untick it, then try again.`);
       if (!command.editable) return refused(`!${command.name} is changed in the rule editor, so it can't go in a pack. Untick it, then try again.`);
+      // Without its check, the command would run for people the streamer kept it from (decision 103).
+      if ((command.extraChecks ?? []).length > 0)
+        return refused(`!${command.name} has a check of its own under "Only if", which a pack can't carry. Untick it, then try again.`);
       const steps = command.steps ?? formSteps(command);
       if (steps.length === 0) return refused(`!${command.name} does nothing yet. Untick it, then try again.`);
       for (const step of steps.flatMap(actionStepsOf)) {

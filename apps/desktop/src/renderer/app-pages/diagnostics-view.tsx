@@ -44,7 +44,7 @@ import {
 import { useHealthFixRunner } from "./health-fix-runner.js";
 import { useLayouts } from "../overlays/overlay-frame.js";
 import { LayoutProblemDialog } from "../states/layout-overlay.js";
-import { layoutProblems, layoutsCheckLine, putBackTarget, type LayoutProblem } from "../states/layout-overlay-format.js";
+import { layoutsCheckLine, overlayFix, type LayoutProblem } from "../states/layout-overlay-format.js";
 import { timeOfDay } from "../clock.js";
 import { useNow } from "../connections/use-now.js";
 import { useMusicTopic } from "../music/topics.js";
@@ -72,10 +72,8 @@ export function DiagnosticsView({ connection }: { connection: ConnectionState | 
   const { fixing, run: fix, dialog: fixDialog } = useHealthFixRunner();
   const layouts = useLayouts(connection);
   const perLayout = layouts.state?.perLayout === true;
-  const problems = layoutProblems(layouts.state);
-  const onAir = putBackTarget(layouts.state);
-  // X-20 for the overlay check's Fix: the scene on air's problem first, else the first there is.
-  const layoutFix = offline || !perLayout ? null : onAir !== "obs" ? onAir : (problems[0] ?? null);
+  // X-20 for the overlay check's Fix.
+  const layoutFix = offline ? null : overlayFix(layouts.state);
   const layoutLine = layoutsCheckLine(layouts.state);
   const [x20Problem, setX20] = useState<LayoutProblem | null>(null);
   const [asked, setAsked] = useState<HealthReport | null>(null);

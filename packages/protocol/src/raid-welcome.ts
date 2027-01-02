@@ -51,6 +51,7 @@ export const RAID_HELLO_DETAILS = [
 const { chatMinutes, clipSeconds, volumePercent, minViewers, offerMinutes } = RAID_WELCOME_LIMITS;
 const between = (range: { min: number; max: number }) => z.number().int().min(range.min).max(range.max);
 
+export const RAID_HELLO_EMPTY = "Say something in the hello, or switch it off.";
 /** S-43. The hello's words may be empty only while the hello is off. */
 export const raidWelcomeSettingsSchema = z
   .object({
@@ -67,7 +68,7 @@ export const raidWelcomeSettingsSchema = z
     offerMinutes: between(offerMinutes),
   })
   .superRefine((s, ctx) => {
-    if (s.hello && s.helloText === "") ctx.addIssue({ code: "custom", path: ["helloText"], message: "Say something in the hello, or switch it off." });
+    if (s.hello && s.helloText === "") ctx.addIssue({ code: "custom", path: ["helloText"], message: RAID_HELLO_EMPTY });
   });
 export type RaidWelcomeSettings = z.output<typeof raidWelcomeSettingsSchema>;
 

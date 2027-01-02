@@ -115,7 +115,7 @@ export interface GiftNotice {
   /** Null when anonymous. */
   gifter: ViewerRef | null;
   recipientId: string;
-  /** One of the subs of a gift of several (Twitch's community gift). */
+  /** One of the subs of Twitch's community gift: for whoever is lucky, of several or of one. */
   inBatch: boolean;
 }
 

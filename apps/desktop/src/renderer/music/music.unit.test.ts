@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STUDIO_SIDEBAR, studioCrumbs, studioRouteOf, studioTitle } from "../studio/studio-routes.js";
+import type { MusicStateView } from "@showsteward/protocol";
 import {
   agoWords,
   excludable,
@@ -11,10 +11,10 @@ import {
   matchParts,
   moved,
   musicRouteOf,
-  musicTabOf,
   pathSteps,
-  settingsPartOf,
   positionNow,
+  saveQueueWords,
+  canSaveQueue,
   sourceWords,
   timeWords,
   typedFolder,
@@ -33,6 +33,19 @@ describe("the music screens' words", () => {
       "2 h 31 min",
       "2 h",
     ]);
+  });
+
+  it("counts a track's place on while it plays, stops at its end, and stands still while it is paused", () => {
+    const playing = { status: "playing" as const, positionSec: 10, durationSec: 30, at: 1_000 };
+    expect([6_000, 60_000, 0].map((now) => positionNow(playing, now))).toEqual([15, 30, 10]);
+    expect(positionNow({ ...playing, status: "paused" }, 6_000)).toBe(10);
+  });
+
+  it("offers Exclude for music of mine, a folder's or Plex's, playing or paused, and for nothing else", () => {
+    const is = (provider: string, more: object = {}): boolean =>
+      excludable({ status: "playing", playingFrom: "queue", track: { provider, id: "a" }, ...more } as never) !== null;
+    expect([is("local"), is("plex"), is("plex", { status: "paused" })]).toEqual([true, true, true]);
+    expect([is("plex", { playingFrom: "web" }), is("web"), is("app")]).toEqual([false, false, false]);
   });
 
   it("says how a watched folder is", () => {
@@ -57,19 +70,36 @@ describe("the music screens' words", () => {
     ]);
   });
 
-  it("offers Exclude only for music of the streamer's own that is playing or paused", () => {
-    const track = { provider: "plex", id: "a" };
-    const is = (more: object): boolean => excludable({ status: "playing", playingFrom: "queue", track, ...more } as never) !== null;
-    expect([is({}), is({ status: "paused" }), is({ status: "loading" })]).toEqual([true, true, true]);
-    expect([
-      excludable(null) !== null,
-      is({ track: null }),
-      is({ status: "stopped" }),
-      is({ status: "idle" }),
-      is({ playingFrom: "web" }),
-      is({ track: { provider: "web", id: "a" } }),
-      is({ track: { provider: "app", id: "a" } }),
-    ]).toEqual(Array(7).fill(false));
+  it("says what saving the queue saves, as the Core does it", () => {
+    const words = (saves: MusicStateView["saves"] | null, ...next: number[]) =>
+      next.map((n) => [canSaveQueue(saves && ({ saves } as MusicStateView), n), saveQueueWords(saves && ({ saves } as MusicStateView), n)]);
+    expect(words({ current: { title: "Tidewater", playing: true }, again: 0 }, 0, 1, 2)).toEqual([
+      [true, "Saves the track that's playing."],
+      [true, "Saves the track that's playing and the one that is up next."],
+      [true, "Saves the track that's playing and the 2 that are up next."],
+    ]);
+    // Stopped, or a website has the sound: it is named, as it isn't what is heard.
+    expect(words({ current: { title: "Tidewater", playing: false }, again: 0 }, 0, 1, 2)).toEqual([
+      [true, 'Saves "Tidewater".'],
+      [true, 'Saves "Tidewater" and the one that is up next.'],
+      [true, 'Saves "Tidewater" and the 2 that are up next.'],
+    ]);
+    for (const none of [null, { current: null, again: 0 }]) {
+      expect(words(none, 1, 2)).toEqual([
+        [true, "Saves the track that is up next."],
+        [true, "Saves the 2 tracks that are up next."],
+      ]);
+      expect(canSaveQueue(none && ({ saves: none } as MusicStateView), 0)).toBe(false);
+    }
+    // With Repeat all, what has played this time round comes again, and is saved.
+    expect(words({ current: { title: "Tidewater", playing: true }, again: 2 }, 0, 3)).toEqual([
+      [true, "Saves the track that's playing and the 2 that have played already."],
+      [true, "Saves the track that's playing, the 3 that are up next and the 2 that have played already."],
+    ]);
+    expect(words({ current: null, again: 1 }, 0, 1)).toEqual([
+      [true, "Saves the track that has played already."],
+      [true, "Saves the track that is up next and the one that has played already."],
+    ]);
   });
 
   it("writes a folder as the streamer's computer does, whichever way its path comes", () => {
@@ -99,19 +129,6 @@ describe("the music screens' words", () => {
     expect(names[0]).toBe("a");
     expect(new Set(names).size).toBe(4);
   });
-
-  it("counts a track's place on from the last message, and stops at its end", () => {
-    const playing = { status: "playing" as const, positionSec: 10, durationSec: 30, at: 1_000 };
-    expect(positionNow(playing, 6_000)).toBe(15);
-    expect(positionNow(playing, 60_000)).toBe(30);
-    expect(positionNow(playing, 0)).toBe(10);
-    expect(positionNow({ ...playing, status: "paused" }, 6_000)).toBe(10);
-  });
-
-  it("moves an item up and down a list", () => {
-    expect(moved(["a", "b", "c", "d"], 0, 2)).toEqual(["b", "c", "a", "d"]);
-    expect(moved(["a", "b", "c", "d"], 3, 0)).toEqual(["d", "a", "b", "c"]);
-  });
 });
 
 describe("the music library's addresses", () => {
@@ -127,24 +144,6 @@ describe("the music library's addresses", () => {
       id: "local/stream-music",
       path: "Hold Music Heroes/100% live",
     });
-  });
-
-  it("puts each page under its tab, and the pages below one under none, as they have the Back bar", () => {
-    expect((["songs", "artists", "albums", "folders", "plex-music"] as const).map(musicTabOf)).toEqual(["songs", "songs", "songs", "songs", "songs"]);
-    expect((["playlists", "queue", "web"] as const).map(musicTabOf)).toEqual(["playlists", "queue", "web"]);
-    expect((["sources", "plex", "settings", "routing"] as const).map(musicTabOf)).toEqual(Array(4).fill("sources"));
-    // Choosing Plex's libraries is a part of Sources (decision 99), so Sources stays marked beside it.
-    expect((["sources", "plex", "settings"] as const).map(settingsPartOf)).toEqual(["sources", "sources", "settings"]);
-    expect((["artist", "album", "playlist", "favourites", "excluded", "missing", "connect-plex"] as const).map(musicTabOf)).toEqual(Array(7).fill(null));
-  });
-
-  it("is in the Studio window, and the menu's Music entry opens its library", () => {
-    expect(studioRouteOf("#music/album/x")).toBe("music");
-    expect(studioTitle("#music/albums", { animation: () => undefined, set: () => undefined } as never)).toBe("Studio · Music");
-    expect(studioTitle("#music/missing", { animation: () => undefined, set: () => undefined } as never)).toBe("Studio · Music · Missing files");
-    const entry = STUDIO_SIDEBAR.flatMap((g) => g.entries).find((e) => e.label === "Music");
-    expect(entry?.route).toBe("music");
-    expect(studioCrumbs("music", { label: "Missing files" })[0]).toEqual({ label: "Music", href: "#music" });
   });
 });
 

@@ -14,7 +14,7 @@ import { useState, type ReactElement, type ReactNode } from "react";
 import type { StreamStats, TwitchAuthState } from "@showsteward/protocol";
 import { Icon, useConfirm, useToaster } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
-import { errorWords, usePermissionAsk } from "../connections/twitch-shared.js";
+import { errorWords, PermissionOff, usePermissionAsk } from "../connections/twitch-shared.js";
 import { useNow } from "../connections/use-now.js";
 import { Popover } from "../shell/popover.js";
 import { AD_RUN_LENGTHS, AD_SNOOZE_MINUTES, adChip, adMenuRows, lengthWords, runLabel, runLook, runQuestion, snoozeLook } from "./stream-stats-format.js";
@@ -31,6 +31,8 @@ export interface AdActions {
   busy: boolean;
   /** Asks Twitch for the ads permission (X-03). */
   allow: () => void;
+  /** Not now was the answer: X-03's "Ads are switched off in ShowSteward" stands where Allow on Twitch was. */
+  switchedOff: boolean;
   /** The question and the permission dialog: draw them where the actions are used. */
   dialogs: ReactNode;
 }
@@ -42,6 +44,8 @@ export function useAdActions(auth: TwitchAuthState | null): AdActions {
   const [needs, askDialog] = usePermissionAsk(auth);
   const [confirm, confirmDialog] = useConfirm();
   const [busy, setBusy] = useState(false);
+  const [switchedOff, setSwitchedOff] = useState(false);
+  const allow = async (): Promise<void> => setSwitchedOff(!(await needs("ads")));
 
   const run = async (seconds: number): Promise<void> => {
     const ok = await confirm({
@@ -82,7 +86,7 @@ export function useAdActions(auth: TwitchAuthState | null): AdActions {
         {askDialog}
       </>
     ) : null;
-  return { run, snooze, busy, allow: () => void needs("ads"), dialogs };
+  return { run, snooze, busy, allow: () => void allow(), switchedOff, dialogs };
 }
 
 export function AdsPopover({ stats, live, auth }: { stats: StreamStats | null; live: boolean; auth: TwitchAuthState | null }): ReactElement | null {
@@ -119,16 +123,17 @@ export function AdsPopover({ stats, live, auth }: { stats: StreamStats | null; l
           look.kind === "permission" ? (
             <>
               <h4>Advertisements</h4>
-              <p className="ads-pop-note small muted">{ADS_PERMISSION_WORDS}</p>
-              <button
-                type="button"
-                onClick={() => {
-                  close();
-                  actions.allow();
-                }}
-              >
-                <Icon name="external" size="sm" /> Allow on Twitch
-              </button>
+              {/* Stays open while it asks: Not now is answered here, and Carry on comes back to the menu. */}
+              {actions.switchedOff ? (
+                <PermissionOff feature="ads" onAsk={actions.allow} />
+              ) : (
+                <>
+                  <p className="ads-pop-note small muted">{ADS_PERMISSION_WORDS}</p>
+                  <button type="button" onClick={actions.allow}>
+                    <Icon name="external" size="sm" /> Allow on Twitch
+                  </button>
+                </>
+              )}
             </>
           ) : (
             <>

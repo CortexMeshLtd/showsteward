@@ -61,7 +61,7 @@ export const REMOTE_ACTION_WORDS: Readonly<Record<RemoteActionId, RemoteActionWo
   "obs.filter": toggle("Sending…", "On", "Off"),
   "obs.record": toggle("Sending…", "Recording", "Stopped"),
   "obs.chapter": press("Adding…", "Added"),
-  "obs.replay": press("Saving…", "Saved"),
+  "obs.replay": press("Saving…", "Asked for"),
   "twitch.ad": press("Starting…", "Ad running"),
   "twitch.snooze-ad": press("Snoozing…", "Snoozed"),
   "twitch.clip": press("Saving…", "Asked for"),

@@ -32,7 +32,7 @@ export { createGameLayouts, type GameLayouts, type GameLayoutsDeps } from "./gam
 export { createGameFiles, type GameFiles, type GameFilesDeps } from "./game-files.js";
 export { nextNumberOf, withOwnNumbers } from "./numbers.js";
 // Decision 77: the layouts of every group, for what is counted or kept wherever it is; Default's, where V1's pages go.
-export { defaultGroupOf, everyLayout, groupOfLayout, groupRef, groupsAndGamesIn, groupsAndGamesWords, inDefaultGroup } from "./groups.js";
+export { defaultGroupOf, everyLayout, groupInUse, groupOfLayout, groupRef, groupsAndGamesIn, groupsAndGamesWords, inDefaultGroup } from "./groups.js";
 export { everything } from "./everything.js";
 // A layout for each scene (decision record 47; S-O19 to S-O22).
 export { hasStage, playerLayoutOf, playerStateOf, type ObsSceneRef, type SceneRef } from "./layouts.js";

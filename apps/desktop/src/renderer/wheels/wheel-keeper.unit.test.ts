@@ -55,42 +55,44 @@ describe("the wheel's keeper", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("sends typing once the keys stop, as one save", async () => {
-    keeper.change(setWheel({ name: "F" }), { key: "name", typing: true });
-    keeper.change(setWheel({ name: "Fo" }), { key: "name", typing: true });
-    keeper.change(setWheel({ name: "Forfeits two" }), { key: "name", typing: true });
-    expect(keeper.now().name).toBe("Forfeits two");
-    expect(core.sends).toBe(0);
-    await vi.advanceTimersByTimeAsync(700);
-    expect(core.sends).toBe(1);
-    expect(core.entry.wheel.name).toBe("Forfeits two");
-    expect(keeper.dirty()).toBe(false);
-  });
-
-  it("makes a change again on the newer wheel when another window saved first, keeping both", async () => {
-    core.elsewhere((w) => ({ ...w, takeOff: true }));
-    keeper.change(setChoice("wc-aaaaaaaa", { shares: 3 }));
-    expect(await keeper.settle()).toBe(true);
-    expect(core.entry.wheel.takeOff).toBe(true);
-    expect(core.entry.wheel.choices[0]!.shares).toBe(3);
-  });
-
-  it("holds changes while the Core is away, and sends them when it is back", async () => {
-    keeper.connected(false);
-    keeper.change(setWheel({ takeOff: true }));
-    expect(core.sends).toBe(0);
-    expect(keeper.dirty()).toBe(true);
-    keeper.connected(true);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(core.entry.wheel.takeOff).toBe(true);
-    expect(keeper.dirty()).toBe(false);
-  });
-
   it("follows the Core's newest, and not an older copy", () => {
     core.elsewhere((w) => ({ ...w, name: "Newer" }));
     keeper.follow(core.entry);
     expect(keeper.now().name).toBe("Newer");
     keeper.follow({ wheel: start(), rev: 0 });
     expect(keeper.now().name).toBe("Newer");
+  });
+});
+
+describe("changes made while something else happens", () => {
+  let core: ReturnType<typeof fakeCore>;
+  let keeper: WheelKeeper;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    core = fakeCore();
+    keeper = createWheelKeeper(core.entry, { send: (rev, wheel) => core.send(rev, wheel), changed: () => undefined });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("keeps both when another window saved first, and sends typing as one save", async () => {
+    core.elsewhere((w) => ({ ...w, takeOff: true }));
+    keeper.change(setChoice("wc-aaaaaaaa", { shares: 3 }));
+    expect(await keeper.settle()).toBe(true);
+    expect([core.entry.wheel.takeOff, core.entry.wheel.choices[0]!.shares]).toEqual([true, 3]);
+    const before = core.sends;
+    keeper.change(setWheel({ name: "F" }), { key: "name", typing: true });
+    keeper.change(setWheel({ name: "Forfeits two" }), { key: "name", typing: true });
+    expect([core.sends, keeper.now().name]).toEqual([before, "Forfeits two"]);
+    await vi.advanceTimersByTimeAsync(700);
+    expect([core.sends, core.entry.wheel.name, keeper.dirty()]).toEqual([before + 1, "Forfeits two", false]);
+  });
+
+  it("holds them while the Core is away, and sends them when it is back", async () => {
+    keeper.connected(false);
+    keeper.change(setWheel({ takeOff: true }));
+    expect([core.sends, keeper.dirty()]).toEqual([0, true]);
+    keeper.connected(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([core.entry.wheel.takeOff, keeper.dirty()]).toEqual([true, false]);
   });
 });

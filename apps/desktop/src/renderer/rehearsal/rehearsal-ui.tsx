@@ -31,6 +31,7 @@ import {
   summaryTitle,
   type MakeButton,
 } from "./rehearsal-format.js";
+import { whyNot } from "../shell/why-not.js";
 
 type RehearsalMethod = "rehearsal.start" | "rehearsal.end" | "rehearsal.busy" | "rehearsal.make" | "rehearsal.done";
 
@@ -62,8 +63,8 @@ function usePress(): <M extends RehearsalMethod>(method: M, params: MethodParams
     let result: RehearsalResult;
     try {
       result = await bridge.request(method, params);
-    } catch {
-      toaster.show({ kind: "problem", title: failed, text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: failed, text: whyNot(err, NO_ANSWER) });
       return false;
     }
     if (!result.ok) toaster.show({ kind: "problem", title: failed, text: result.reason });

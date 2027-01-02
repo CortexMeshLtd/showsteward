@@ -5,6 +5,7 @@
  */
 import { sameRuleData, SHOW_LIMITS, STREAM_INFO_LIMITS, type ActionNode, type Show, type ShowPart, type ShowThing } from "@showsteward/protocol";
 import { draftGaps, newDraft } from "../rules/rule-form.js";
+import { putBack } from "../shell/put-back.js";
 
 export type ShowChange = (show: Show) => Show;
 
@@ -88,6 +89,11 @@ export const addPart =
   (part: ShowPart, after: string | null): ShowChange =>
   (show) => ({ ...show, parts: addAfter(show.parts, part, after) });
 
+/** Undo for a part taken out. `order`: the parts' order when it was (shell/put-back.ts). */
+export const putPartBack =
+  (part: ShowPart, order: readonly string[]): ShowChange =>
+  (show) => ({ ...show, parts: putBack(show.parts, part, order) });
+
 export const removePart =
   (id: string): ShowChange =>
   (show) => ({ ...show, parts: show.parts.filter((p) => p.id !== id) });
@@ -108,6 +114,12 @@ export const putThing =
     inPart(show, part, (things) =>
       things.some((t) => t.id === thing.id) ? things.map((t) => (t.id === thing.id ? thing : t)) : addAfter(things, thing, after),
     );
+
+/** The same for a thing taken out of a part. */
+export const putThingBack =
+  (part: string, thing: ShowThing, order: readonly string[]): ShowChange =>
+  (show) =>
+    inPart(show, part, (things) => putBack(things, thing, order));
 
 export const removeThing =
   (part: string, id: string): ShowChange =>

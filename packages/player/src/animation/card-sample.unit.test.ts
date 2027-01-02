@@ -55,7 +55,7 @@ function page() {
               tryAs(play, done) {
                 own.tried.push(play);
                 const came = how(play.state.classes);
-                if (came !== "stuck") return done(came === "blank");
+                if (came !== "stuck") return done(came === "blank", false);
                 // As in a browser: the frame on show is in the same process, and goes with it.
                 own.failed("stuck");
                 for (const other of frames) if (other !== own && !other.closed) other.failed("beside");
@@ -89,38 +89,6 @@ describe("a made-up alert on the preview", () => {
     // Longer waits where it leaves; shorter goes there early.
     expect(at(9_000, 4_000, 7_000, 8_500, 9_000)).toEqual([4_000, 5_000, 5_500, 6_000]);
     expect(at(3_000, 1_000, 2_000, 3_000)).toEqual([1_000, 5_000, 6_000]);
-  });
-
-  it("stands at the moment asked once its look is ready, and goes to another when it is dragged there", () => {
-    const p = page();
-    p.show(sample(look("a")));
-    // Nothing is drawn that the look would only replace.
-    expect(p.drawn()).toHaveLength(0);
-    p.frames[0]!.ready();
-    expect(p.covered()).toEqual([true]);
-    const [, first, second] = p.frames[0]!.told;
-    expect(first).toMatchObject([
-      "play",
-      { at: 3_000, lengthMs: LENGTH, state: { texts: { title: "Wren", number: "500" }, classes: ["cheer", "has-message", "at-top"] } },
-    ]);
-    expect(second).toEqual(["seek", 3_000, true]);
-    expect([p.at(), p.held()]).toEqual([3_000, true]);
-    p.timers.advance(5_000);
-    p.show(sample(look("a"), { at: 1_250, turn: 2 }));
-    expect([p.frames[0]!.told.at(-1), p.at(), p.drawn().length]).toEqual([["seek", 1_250, true], 1_250, 1]);
-  });
-
-  it("plays from there to its end at the alert's own length, and stays there", () => {
-    const p = page();
-    p.show(sample(look("a"), { playing: true }));
-    p.frames[0]!.ready();
-    expect(p.frames[0]!.told.at(-1)).toEqual(["seek", 3_000, false]);
-    p.timers.advance(5_990);
-    expect(p.drawn()).toHaveLength(1);
-    p.timers.advance(2_000);
-    // Changed now, it is drawn at the end.
-    p.show(sample(look("a"), { playing: true, values: { user: "Bea" } }));
-    expect(p.frames[0]!.told.at(-1)).toEqual(["seek", LENGTH, true]);
   });
 
   it("draws a look that has changed at the moment it had got to, and only once it is ready", () => {

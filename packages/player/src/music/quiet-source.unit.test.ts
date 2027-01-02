@@ -1,6 +1,6 @@
 /**
  * The Listen player's source and its cushion without a browser: a stand-in <audio> element, and the real cushion.js on a
- * stand-in audio thread. What it sounds like is measured in plan group 36b.
+ * stand-in audio thread. What it sounds like is measured in tests/features/music (`@real-sound`).
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { quietSource } from "./quiet-source.js";

@@ -7,7 +7,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appContract, lookPath, PROTOCOL_VERSION, type LookContent, type LookPlace, type LookPreviewState, type PlayerState } from "@showsteward/protocol";
+import { appContract, lookPath, PROTOCOL_VERSION, type LookContent, type PlayerState } from "@showsteward/protocol";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import { createIpcClient } from "../ipc/index.js";
@@ -56,81 +56,8 @@ async function begin() {
   return { client, port, page, widget, told, sent: () => JSON.stringify(state) };
 }
 
-it("draws a widget with the HTML of the theme in use, from the theme editor's Save to the page", async () => {
-  const { client, widget, told } = await begin();
-  const theme = await wearOwnTheme(client, "Photocopy Punk", false);
-  const bar = await saveHtml(client, theme.id, every("goal"), BAR);
-  expect(bar).toMatchObject({ home: { theme: theme.id, place: every("goal") }, named: true, usedBy: [] });
-  expect(told()?.lookFrame).toBeUndefined();
-  await client.request("overlayTheme.use", { theme: theme.id });
-  await until(() => expect(told()?.lookFrame).toMatchObject({ look: bar.id, hash: bar.hash }));
-  // This one bar its own.
-  const place: LookPlace = { kind: "widget", type: "goal", widget: widget.id };
-  const own = await saveHtml(client, theme.id, place, { ...BAR, css: ".card { color: red }" });
-  await until(() => expect(told()?.lookFrame).toMatchObject({ look: own.id, hash: own.hash }));
-
-  // A Save that can't be made is an answer, with the widget's name, and changes nothing.
-  const { id, name, parts, picture, font } = theme;
-  const typed = await client.request("widgetLooks.saveDraft", { id: own.id, revision: own.revision, content: { ...BAR, html: "<script>1</script>" } });
-  if (!typed.ok) throw new Error(typed.reason);
-  const change = { place, look: own.id, revision: typed.look.revision, hash: typed.look.check.hash };
-  expect(await client.request("overlayThemes.save", { id, name, parts, picture, font, html: [change] })).toMatchObject({
-    ok: false,
-    why: "problems",
-    place,
-    reason: expect.stringContaining("the HTML for Goal: New microphone") as string,
-  });
-  await client.request("overlayThemes.discard", { id });
-  expect(await client.request("widgetLooks.get", { id: own.id })).toMatchObject({ draft: null, hash: own.hash });
-
-  // "Make a copy" has the same HTML and shares none of it.
-  const copy = await client.request("overlayThemes.create", { name: "Another", from: { kind: "own", id } });
-  expect([copy.looks?.goal, copy.ones?.widgets[widget.id]].every((look) => look !== undefined && look !== bar.id && look !== own.id)).toBe(true);
-  expect((await client.request("widgetLooks.list", {})).looks).toHaveLength(4);
-  await client.request("overlayTheme.use", { theme: "clean" });
-  await until(() => expect(told()?.lookFrame).toBeUndefined());
-  await client.request("overlayTheme.use", { theme: copy.id });
-  await until(() => expect(told()?.lookFrame).toMatchObject({ look: copy.ones!.widgets[widget.id], hash: own.hash }));
-  // Deleted, it takes its own with it; the first theme is as it was.
-  await client.request("overlayThemes.remove", { id: copy.id, switchTo: id });
-  await until(() => expect(told()?.lookFrame).toMatchObject({ look: own.id }));
-  expect((await client.request("widgetLooks.list", {})).looks.map((l) => l.id).sort()).toEqual([bar.id, own.id].sort());
-  // "Same as the others".
-  await saveHtml(client, id, place, null);
-  await until(() => expect(told()?.lookFrame).toMatchObject({ look: bar.id }));
-});
-
-it("draws the HTML in a file being imported, before anything is added, with a widget made up for it", async () => {
-  const { client, port } = await begin();
-  const theme = await wearOwnTheme(client, "Tally", false);
-  const { id } = await saveHtml(client, theme.id, every("counter"), { ...BAR, html: "<p>{name}: {amount}</p>" });
-  const file = join(dir, "tally.showsteward-look");
-  expect(await client.request("widgetLooks.export", { id, path: file, replace: false })).toMatchObject({ saved: true });
-  const seen = await client.request("widgetLooks.inspectFile", { path: file });
-  if (!seen.ok) throw new Error(seen.reason);
-  const { look, hash } = seen.look.frame!;
-  const states: LookPreviewState[] = [];
-  client.subscribe("widgetLooks.preview", (state) => states.push(state));
-  await client.request("widgetLooks.showPreview", {
-    canvas: { width: 360, height: 560 },
-    items: [
-      { key: "a", type: "counter", x: 0, y: 0, look: { id: look, hash } },
-      { key: "b", type: "counter", x: 0, y: 280, look: { id: look, hash: "0".repeat(64) } },
-    ],
-  });
-  await until(() =>
-    expect(states.at(-1)?.items.map((i) => [i.sample, i.drawn?.state, i.drawn?.why])).toEqual([
-      [true, "loading", undefined],
-      [true, "undrawn", "gone"],
-    ]),
-  );
-  const status = await new Promise((resolve) => http.get({ host: "127.0.0.1", port, path: lookPath(look, hash) }, (res) => resolve(res.resume().statusCode)));
-  expect(status).toBe(200);
-  expect((await client.request("widgetLooks.list", {})).looks).toHaveLength(1);
-});
-
-it("gives a widget its HTML, serves it apart from the state, and takes it off when it slows OBS", async () => {
-  const { client, port, page, widget, told, sent } = await begin();
+it("serves a widget's HTML apart from the state, in a frame of its own that may reach nothing", async () => {
+  const { client, port, told, sent } = await begin();
   expect(Object.keys(told()!).filter((key) => /look/i.test(key))).toEqual([]);
 
   const theme = await wearOwnTheme(client);
@@ -158,13 +85,4 @@ it("gives a widget its HTML, serves it apart from the state, and takes it off wh
   expect((await get(lookPath("look-000000000000", hash))).status).toBe(404);
   expect((await get(lookPath(id, hash), { origin: "null" })).status).toBe(404);
   expect((await get("/overlay/", { origin: "null" })).status).toBe(404);
-
-  const report = { widget: widget.id, look: id, hash, turn: 0, state: "slow", fps: 14, smooth: 60, counts: [14, 14, 14, 14] };
-  page.send(JSON.stringify({ kind: "status", fps: 0, visible: true, errors: [], looks: [report] }));
-  await until(() => expect(told()?.lookFrame).toBeUndefined());
-  const health = await client.request("diagnostics.getHealth", {});
-  expect(JSON.stringify(health)).toContain("The HTML for the goal bar in Creeper Cosy was slowing your stream, so the built-in one is showing.");
-  expect((await client.request("widgetLooks.get", { id })).fault).toMatchObject({ kind: "slow", fps: 14 });
-  await client.request("widgetLooks.tryAgain", { id });
-  await until(() => expect(told()?.lookFrame).toMatchObject({ hash, turn: 1 }));
 });

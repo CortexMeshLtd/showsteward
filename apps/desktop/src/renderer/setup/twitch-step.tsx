@@ -77,12 +77,17 @@ export function TwitchStep({ connection, back, done, skip }: SetupStepProps): Re
 
   // A sign-in that was waiting here and is gone, with a reason it did not have before, did not finish.
   const before = useRef<{ waiting: boolean; reason: string | null }>({ waiting: false, reason: null });
+  /** A new code was asked for: the one that was waiting goes first, and what comes of asking is said by `start`. */
+  const replacing = useRef(false);
   const reason = auth?.broadcaster.reason ?? null;
   useEffect(() => {
     if (!auth) return;
     const was = before.current;
     before.current = { waiting: waiting !== null, reason };
-    if (waiting) setProblem((p) => (p?.asked ? p : null));
+    if (waiting) {
+      replacing.current = false;
+      setProblem((p) => (p?.asked ? p : null));
+    } else if (replacing.current) return;
     else if (was.waiting && reason !== null && reason !== was.reason) setProblem(stopped(reason));
     // Approved, or stopped somewhere else: what is asked about here is over.
     else if (was.waiting) setProblem(null);
@@ -93,6 +98,7 @@ export function TwitchStep({ connection, back, done, skip }: SetupStepProps): Re
     asked.current = options;
     setStarting(true);
     setOld(waiting);
+    replacing.current = waiting !== null;
     try {
       await startTwitchSignIn(bridge, "broadcaster", options);
       setProblem(null);

@@ -39,6 +39,8 @@ export interface LocalRelayOptions {
   fourthwall?: { url: string; clientId: string; clientSecret: string };
   /** FOURTHWALL_WEBHOOK_KEY: the app-wide key Fourthwall may sign with. Left out: only a webhook's own key is tried. */
   fourthwallWebhookKey?: string;
+  /** The public half (SPKI, base64) of the key a test signs as Throne with. Left out: Throne's own, which only Throne can sign with. */
+  throneKey?: string;
 }
 
 /** What is stored for one channel's list page of sounds (../testing.ts). */
@@ -94,8 +96,9 @@ export interface Look {
       publicKey: string;
       sender: string | null;
       turnedAway: { count: number; at: number } | null;
+      /** Not Ko-fi's. */
+      service?: "patreon" | "fourthwall" | "throne" | "bmac";
       /** Patreon and Fourthwall installs only. */
-      service?: "patreon" | "fourthwall";
       webhookKey?: string;
       today?: { day: number; upTo: number };
       changes?: { day: number; counts: Record<string, number> };
@@ -159,7 +162,7 @@ const load = createRequire(path.join(PACKAGE, "package.json"));
 /** The one wrangler itself bundles with, so what is tested is what would go online. */
 const loadEsbuild = (): Esbuild => createRequire(load.resolve("wrangler"))("esbuild") as Esbuild;
 
-async function bundle(now: number | undefined, limits: object | undefined): Promise<string> {
+async function bundle({ now, throneKey }: LocalRelayOptions, limits: object | undefined): Promise<string> {
   const built = await loadEsbuild().build({
     entryPoints: [path.join(PACKAGE, "src", "testing.ts")],
     bundle: true,
@@ -167,7 +170,7 @@ async function bundle(now: number | undefined, limits: object | undefined): Prom
     format: "esm",
     target: "es2024",
     external: ["cloudflare:*"],
-    define: { TEST_NOW: JSON.stringify(now ?? null), TEST_LIMITS: JSON.stringify(limits ?? {}) },
+    define: { TEST_NOW: JSON.stringify(now ?? null), TEST_LIMITS: JSON.stringify(limits ?? {}), TEST_THRONE_KEY: JSON.stringify(throneKey ?? null) },
     // The protocol from source, so no build is needed first.
     conditions: ["@showsteward/source", "workerd", "worker", "browser"],
     logLevel: "silent",
@@ -177,7 +180,7 @@ async function bundle(now: number | undefined, limits: object | undefined): Prom
 
 export async function startLocalRelay(options: LocalRelayOptions = {}): Promise<LocalRelay> {
   const { workerOptions } = (load("wrangler") as Wrangler).unstable_getMiniflareWorkerOptions(path.join(PACKAGE, "wrangler.jsonc"));
-  const script = await bundle(options.now, workerOptions.ratelimits);
+  const script = await bundle(options, workerOptions.ratelimits);
   const { tiltify, twitch, streamlabs, patreon, fourthwall, fourthwallWebhookKey } = options;
   const bindings: Record<string, string> = {
     DONATIONS: options.donations ?? "on",

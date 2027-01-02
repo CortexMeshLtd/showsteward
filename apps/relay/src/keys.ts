@@ -1,5 +1,5 @@
 /** The relay's two keys. They are shown once, when made; only their SHA-256 hashes are kept. */
-import type { KofiMessage, RelayService } from "@showsteward/protocol/relay";
+import { bmacRepeat, type BmacMessage, type KofiMessage, type RelayService } from "@showsteward/protocol/relay";
 
 export const base64Url = (bytes: Uint8Array): string =>
   btoa(String.fromCharCode(...bytes))
@@ -46,12 +46,25 @@ export async function marksOf(install: string, message: KofiMessage): Promise<{ 
   return { sender, mark: message.message_id === "" ? null : hashName(await hashOf(`${sender}.${message.message_id}`)) };
 }
 
+/** The same for Buy Me a Coffee, which says nothing of who sends: all of an install's are from one sender, and a test is never a repeat. */
+export async function bmacMarksOf(install: string, message: BmacMessage): Promise<{ sender: string; mark: string | null }> {
+  const sender = hashName(await hashOf(`${install}.bmac`));
+  const repeat = bmacRepeat(message);
+  return { sender, mark: repeat === null ? null : hashName(await hashOf(`${sender}.${repeat}`)) };
+}
+
 /**
- * The same for a service that signs what it sends (Patreon, Fourthwall): the signature says who sent it, so there
- * is one sender for each install and service, and `unique` tells one message from another (Fourthwall: its id;
- * Patreon: a hash of the body, which a repeat delivery has too).
+ * The same for a service that signs what it sends (Patreon, Fourthwall, Throne), where `unique` tells one message from
+ * another (Fourthwall's and Throne's: its id; Patreon's: a hash of the body, which a repeat delivery has too). Patreon and
+ * Fourthwall sign with a key of the streamer's, so there is one sender for each install and service. Throne signs for
+ * everybody with one key, so `account` is whose wishlist it is, and each is a sender of its own.
  */
-export async function signedMarksOf(install: string, service: Exclude<RelayService, "kofi">, unique: string): Promise<{ sender: string; mark: string }> {
-  const sender = hashName(await hashOf(`${install}.${service}`));
+export async function signedMarksOf(
+  install: string,
+  service: Exclude<RelayService, "kofi" | "bmac">,
+  unique: string,
+  account: string | null = null,
+): Promise<{ sender: string; mark: string }> {
+  const sender = hashName(await hashOf(`${install}.${service}${account === null ? "" : `.${account}`}`));
   return { sender, mark: hashName(await hashOf(`${sender}.${unique}`)) };
 }

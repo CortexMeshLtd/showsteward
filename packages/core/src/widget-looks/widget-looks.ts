@@ -40,6 +40,7 @@ import {
   type LookOpened,
   type LookPlace,
   type LookRefusal,
+  type LookOverReport,
   type LookReport,
   type LookResult,
   type LookSource,
@@ -57,11 +58,12 @@ import {
 import type { AssetUseOf } from "../assets/index.js";
 import type { HealthStatus } from "../diagnostics/index.js";
 import { everyLayout, overlayLayoutArea, overlayThemeArea, ownThemesArea, withThemeHtml, type Overlay } from "../overlay/index.js";
-import type { Clock, Logger } from "../ports/index.js";
+import { systemSchedule, type Clock, type Logger, type Schedule } from "../ports/index.js";
 import { areaChange, setTogether, type Settings } from "../settings/index.js";
 import { widgetLooksArea, type LookDraftPart } from "./area.js";
 import { builtInLook, emptyLook } from "./built-in.js";
 import { checkLook, checkLookHere, lookHash, type PictureSize } from "../look-files/index.js";
+import { createNotShown, looksNotShownArea, stillHides, type LookToSee, type NotShown } from "./not-shown.js";
 import {
   contentFor,
   currentVersion,
@@ -95,6 +97,9 @@ export interface WidgetLooksDeps {
   logger: Logger;
   /** New looks' ids (tests pass their own). */
   newId?: () => string;
+  schedule?: Schedule;
+  /** There may be a look to look at out of sight (`toSee`). */
+  toSeeChanged?: () => void;
 }
 
 export interface AlertsWithLooks {
@@ -102,12 +107,25 @@ export interface AlertsWithLooks {
   usedBy(id: string): string | null;
   /** "Cheer alert", "Cheer alert, 1,000 or more"; null when there is no such alert or variation any more. */
   nameOf(alert: string, variation: number | null): string | null;
+  /** Every size the alerts have, for the looks to be looked at in. */
+  sizes?(): readonly AlertSize[];
+}
+
+/** A size of one of the streamer's alerts. */
+export interface AlertSize {
+  readonly kind: AnyAlertKey;
+  readonly alert: string;
+  readonly variation: number;
+  /** The sizes of this alert are its sub tiers. */
+  readonly byTier: boolean;
 }
 
 /** The looks for alerts a page keeps ready, and the last alerts one of them didn't show all of. */
 export interface AlertReports {
   readonly looks: readonly AlertLookReport[];
   readonly cards: readonly AlertCardReport[];
+  /** Only on the previews' page: a look that is looked at out of sight. */
+  readonly over?: LookOverReport | undefined;
 }
 
 /** What the Core knows of a page that says how its looks are doing (the overlay server's pages()). */
@@ -178,6 +196,10 @@ export interface WidgetLooks {
   undrawable(hash: string): string | null;
   /** How long one change took to draw, ms, in the Studio's preview. A long time is told of, and keeps nothing from being used. */
   measured(hash: string, ms: number): void;
+  /** The looks for alerts nobody has looked at yet, and what came of it (not-shown.ts). */
+  toSee: Pick<NotShown, "next" | "heard">;
+  /** The sizes there are to look at them in. */
+  sizes(): readonly AlertSize[];
   /** What `measured` was last told of this version. */
   drawMs(hash: string): number | undefined;
   /** For the frame's own address: what it draws, and its files. Null for anything that isn't a version kept, or doesn't pass the checks. */
@@ -192,6 +214,7 @@ const GONE = "That HTML isn't there any more. It may have been put back to the b
 const THEME_GONE = "That theme isn't there any more. It may have been deleted in another window.";
 const STALE = "This HTML has changed since you opened it. Look at it as it is now, then try again.";
 const PROBLEMS = "It can't go on stream until what is wrong with it is put right.";
+const NOT_LOOKED_AT = "ShowSteward couldn't look at your HTML just now. Try it again in a minute.";
 const HELD = "This HTML came from a file or a backup. Look at it first, then use it.";
 
 /** How many measurements are kept. */
@@ -208,6 +231,8 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
   const turns = new Map<string, number>();
   /** Looks a page couldn't draw, by look id, from what the pages last said. */
   let undrawn = new Map<string, Extract<LookFault, { kind: "undrawn" }>>();
+  /** Which version of each that was, and which try of the streamer's: "hash turn". */
+  let undrawnAs = new Map<string, string>();
   let started = false;
   /** By hash, which is all that is in a look: how long the Studio's preview took over one change. */
   const drawTimes = new Map<string, number>();
@@ -230,6 +255,27 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
   function unusable(look: SavedLook | undefined, hash: string): LookRefusal | null {
     const why = undrawable(hash);
     return why === null ? null : refuse("problems", why, look);
+  }
+
+  const sizes = (): readonly AlertSize[] => deps.alerts?.sizes?.() ?? [];
+  const notShown = createNotShown({
+    settings,
+    looks: toLookAt,
+    isKept: (hash) => all().some((l) => currentVersion(l).hash === hash),
+    sizes: () => [...new Set(sizes().map(({ kind, variation }) => `${kind} ${variation}`))],
+    schedule: deps.schedule ?? systemSchedule,
+    changed: () => deps.toSeeChanged?.(),
+    logger: log,
+  });
+  /** The theme in use first: a viewer may see one of those next. */
+  function toLookAt(): LookToSee[] {
+    const { theme } = settings.get(overlayThemeArea);
+    const mine = all().filter((l) => (l.type === "alert" || l.type === "sound-alert") && isSaved(l) && !l.held && !stopped(l) && passes(l));
+    return [...mine.filter((l) => l.home.theme === theme), ...mine.filter((l) => l.home.theme !== theme)].map((l) => ({
+      id: l.id,
+      hash: currentVersion(l).hash,
+      type: l.type,
+    }));
   }
 
   const passes = (look: SavedLook): boolean => checkLook(look.type, currentVersion(look)).ok;
@@ -361,6 +407,7 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
 
   function summary(look: SavedLook): LookSummary {
     const version = currentVersion(look);
+    const hides = [...notShown.of(version.hash)];
     return {
       id: look.id,
       home: look.home,
@@ -378,6 +425,7 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
       passes: passes(look),
       usedBy: usedBy(look.id),
       ...(look.type === "alert" ? { alerts: deps.alerts?.usedBy(look.id) ?? null } : {}),
+      ...(hides.length > 0 ? { hides } : {}),
       fault: faultOf(look),
     };
   }
@@ -493,7 +541,13 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
     const { hash, at, ownWay, html } = currentVersion(look);
     // An alert's effects and sounds are the page's to play: it is told them here, as it is never told what is in the HTML.
     const tags = look.type === "alert" ? standInTags(html) : "";
-    return { look: look.id, hash, at, turn: turns.get(look.id) ?? 0, ...(ownWay ? { ownWay } : {}), ...(tags === "" ? {} : { tags }) };
+    const hides = [...notShown.of(hash)];
+    return {
+      ...{ look: look.id, hash, at, turn: turns.get(look.id) ?? 0 },
+      ...(ownWay ? { ownWay } : {}),
+      ...(tags === "" ? {} : { tags }),
+      ...(hides.length > 0 ? { hides } : {}),
+    };
   }
   function drawn(widget: PlayerStateWidget, theme: OwnTheme): PlayerStateWidget {
     const look = lookOf(widget, theme);
@@ -508,7 +562,7 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
     JSON.stringify(
       all()
         .filter(isSaved)
-        .map((l) => [l.id, currentVersion(l).hash, l.held, stopped(l) !== null, turns.get(l.id) ?? 0]),
+        .map((l) => [l.id, currentVersion(l).hash, l.held, stopped(l) !== null, turns.get(l.id) ?? 0, notShown.of(currentVersion(l).hash)]),
     );
 
   let lastSaid = "";
@@ -562,6 +616,7 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
   function heard(pages: readonly LookPage[]): void {
     const hung: Pick<LookReport, "look" | "hash">[] = [];
     const failing = new Map<string, Extract<LookFault, { kind: "undrawn" }>>();
+    const failingAs = new Map<string, string>();
     const slow: { look: SavedLook; report: Pick<LookReport, "hash" | "fps" | "smooth" | "counts"> }[] = [];
     for (const page of pages) {
       if (!page.lastStatus) continue;
@@ -570,7 +625,17 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
         const look = find(report.look);
         // What it says of a version changed since, or before "Try it again now", is no longer so.
         if (!look || currentVersion(look).hash !== report.hash || report.turn !== (turns.get(look.id) ?? 0)) continue;
+        // On stream only: a tab of the streamer's own browser may have its own reasons.
+        if (page.obs && "unseen" in report && report.unseen) notShown.seenOnStream(report.hash, report.unseen);
+        const as = `${report.hash} ${report.turn}`;
+        // The page is trying it again: until it has drawn it, it is still what couldn't be drawn.
+        const before = undrawn.get(look.id);
+        if (report.state === "loading" && before && undrawnAs.get(look.id) === as && !failing.has(look.id)) {
+          failing.set(look.id, before);
+          failingAs.set(look.id, as);
+        }
         if (report.state === "undrawn") {
+          failingAs.set(look.id, as);
           failing.set(look.id, {
             kind: "undrawn",
             since: undrawn.get(look.id)?.since ?? at,
@@ -585,6 +650,7 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
       }
     }
     undrawn = failing;
+    undrawnAs = failingAs;
     stopFor("stuck", hung);
     if (slow.length > 0) {
       for (const { look, report } of slow)
@@ -752,8 +818,19 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
       }),
 
     async tryAgain(id) {
+      const asked = find(id);
+      if (!asked) return refuse("gone", GONE);
+      const { hash } = currentVersion(asked);
+      const before = notShown.of(hash);
+      // What it shows nothing for keeps the built-in card until it has been looked at, and longer where that is still so.
+      const looking = before.length > 0 && stopped(asked) === null && !undrawn.has(id);
+      const hides = looking ? await notShown.again(hash) : [];
       const look = find(id);
       if (!look) return refuse("gone", GONE);
+      if (hides === "late") return refuse("busy", NOT_LOOKED_AT, look);
+      if (hides === "undrawn") return refuse("problems", `${htmlOf(look)} couldn't be drawn. Its Checks tab says why.`, look);
+      const still = looking ? { hides: [...hides] } : {};
+      if (looking && stillHides(before, hides)) return { ok: true, look: detail(look), ...still };
       turns.set(id, (turns.get(id) ?? 0) + 1);
       undrawn.delete(id);
       if (look.stopped) await settings.update(widgetLooksArea, (s) => ({ ...s, looks: s.looks.map((l) => (l.id === id ? { ...l, stopped: null } : l)) }));
@@ -761,7 +838,7 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
         overlay.republish();
         tell();
       }
-      return { ok: true, look: detail(find(id) ?? look) };
+      return { ok: true, look: detail(find(id) ?? look), ...still };
     },
 
     alertFrame(id) {
@@ -804,6 +881,8 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
     froze: (looks) => stopFor("froze", looks),
 
     measured: (hash, ms) => keep(drawTimes, hash, ms),
+    toSee: notShown,
+    sizes,
     // Which alert it was is worth more than that it was one.
     neverDrawn: (hash, as) => keep(endless, hash, as ?? endless.get(hash) ?? null),
     undrawable,
@@ -852,6 +931,14 @@ export function createWidgetLooks(deps: WidgetLooksDeps): WidgetLooks {
       lastSaid = JSON.stringify(state());
       const stops = [
         settings.subscribe(widgetLooksArea, () => {
+          const next = sent();
+          if (next !== before) {
+            before = next;
+            overlay.republish();
+          }
+          tell();
+        }),
+        settings.subscribe(looksNotShownArea, () => {
           const next = sent();
           if (next !== before) {
             before = next;

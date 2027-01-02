@@ -114,6 +114,7 @@ export const StillOverlay = memo(function StillOverlay({
   layout,
   moving,
   playing,
+  onTooLong,
 }: {
   drawing: LayoutDrawing;
   /** The layout as the page has it, with a widget where it has just been put. */
@@ -121,6 +122,8 @@ export const StillOverlay = memo(function StillOverlay({
   /** The widget being dragged or sized. */
   moving: string | null;
   playing: boolean;
+  /** A widget has more words than there is room for in its box, even at the smallest, or no longer has. It stays the same function. */
+  onTooLong: (widget: string, is: boolean) => void;
 }): ReactElement {
   const host = useRef<HTMLDivElement>(null);
   const [still, setStill] = useState<{ player: StillPlayer; slotOf: PlayerModule["slotOf"] } | null>(null);
@@ -137,7 +140,7 @@ export const StillOverlay = memo(function StillOverlay({
     void loadPlayer().then(
       (m) => {
         if (!live || !host.current) return;
-        mounted = m.mountStill(host.current);
+        mounted = m.mountStill(host.current, onTooLong);
         setStill({ player: mounted, slotOf: m.slotOf });
       },
       () => live && setFailed(true),
@@ -147,7 +150,7 @@ export const StillOverlay = memo(function StillOverlay({
       mounted?.dispose();
       setStill(null);
     };
-  }, [wall]);
+  }, [wall, onTooLong]);
 
   useLayoutEffect(() => {
     const box = host.current!;

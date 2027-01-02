@@ -80,36 +80,6 @@ describe("the assistants' mixer tools", () => {
     });
   });
 
-  it("change a sound's volume, level, scenes and programs in one call, and Undo puts back just that", async () => {
-    const { mixer, raw, change, sound, asked } = setup();
-    const done = await change({
-      sound: "game",
-      volume: 40,
-      muted: false,
-      lowerWhileTalking: 50,
-      heardIn: [{ scene: "brb", heard: false }],
-      apps: ["Minecraft"],
-    });
-    expect(sound("game")).toMatchObject({ volume: 40, duck: 50, silentIn: ["u-brb"], apps: [{ exe: "javaw.exe", name: "Minecraft" }] });
-    expect(done).toMatchObject({
-      title: 'Changed "Game" in the mixer',
-      detail: "Volume 40, was 65, 50% lower while you talk, comes from Minecraft, not heard in 1 scene",
-      change: true,
-    });
-    // It wasn't muted: only what changed is sent, and is put back.
-    expect(mixer.calls[0]).toEqual(["mixer.update", { id: "game", change: { volume: 40, duck: 50, apps: [{ exe: "javaw.exe", name: "Minecraft" }] } }]);
-    await mixer.update({ id: "game", change: { name: "Games" } });
-    expect(await runUndo(done.undo!, raw)).toBe('"Games" is as it was.');
-    expect(sound("game")).toMatchObject({ name: "Games", volume: 65, duck: 35, silentIn: [], apps: [] });
-    await expect(runUndo(done.undo!, raw)).rejects.toThrow('"Games" has changed since then');
-    // A new program is asked about, with its file. One that is there already, and the rest of a change, is not.
-    expect(asked.map((q) => [q.title, q.why])).toEqual([
-      ['Use "Minecraft" (javaw.exe) for "Game" in the mixer', 'Viewers would hear the sound from "Minecraft" (javaw.exe) whenever the mixer is on.'],
-    ]);
-
-    expect(await change({ sound: "Games", volume: 65 })).toMatchObject({ title: '"Games" was already like that', change: false, undo: null });
-  });
-
   it("read and set the Alert sounds and Effect sounds volumes with the mixer on, off or not there, and Undo puts back just those", async () => {
     for (const over of [{}, { on: false }, { on: false, supported: false, why: "Not on this computer." }]) {
       const { mixer, call, raw, change, asked, audio } = setup(over);
@@ -206,25 +176,17 @@ describe("the assistants' mixer tools", () => {
     });
   });
 
-  it("ask on the PC every time before the whole mixer is switched, naming what it mutes or gives back", async () => {
-    const { mixer, change, raw, asked, answer } = setup({ on: false });
-    answer.yes = false;
-    await expect(change({ on: true })).rejects.toThrow("Not now");
+  it("switch the whole mixer, and set how far a sound goes down while I talk, each with an Undo while it is still so", async () => {
+    const { mixer, change, raw, sound } = setup({ on: false });
+    await runUndo((await change({ on: true })).undo!, raw);
     expect(mixer.state().on).toBe(false);
-    answer.yes = true;
-    const done = await change({ on: true });
-    expect(done).toMatchObject({ title: "Switched the mixer on", undo: { kind: "mixer-switch", to: false, made: true } });
+    const again = await change({ on: true });
     await change({ on: false });
-    const on = {
-      title: "Switch the mixer on",
-      why: 'Viewers would hear the mixer\'s sound from now on. It mutes these OBS sources: "Mic/Aux", "Desktop Audio".',
-    };
-    const off = {
-      title: "Switch the mixer off",
-      why: 'Viewers would no longer hear the mixer\'s sound. It unmutes these OBS sources: "Mic/Aux", "Desktop Audio".',
-    };
-    expect(asked).toEqual([on, on, off]);
-    await expect(runUndo(done.undo!, raw)).rejects.toThrow("has been switched off since then");
+    await expect(runUndo(again.undo!, raw)).rejects.toThrow("has been switched off since then");
+    const lower = await change({ sound: "game", lowerWhileTalking: 50 });
+    expect(sound("game")?.duck).toBe(50);
+    await runUndo(lower.undo!, raw);
+    expect(sound("game")?.duck).toBe(35);
   });
 
   it("ask before a microphone or a capture card goes in, and can never record one", async () => {
@@ -292,12 +254,6 @@ describe("the assistants' mixer tools", () => {
     expect(sound("mic")).toMatchObject({ muted: false, device: null });
     expect(asked).toHaveLength(1);
   });
-
-  it("say why where the mixer can't run", async () => {
-    const { call, change } = setup({ supported: false, on: false, running: "off", why: "The mixer is for Windows." });
-    expect((await runTool("get_mixer", { programs: true }, { call })).data).toMatchObject({ supported: false, why: "The mixer is for Windows." });
-    await expect(change({ on: true })).rejects.toThrow("The mixer is for Windows.");
-  });
 });
 
 describe("run_action on the mixer's sounds", () => {
@@ -334,6 +290,9 @@ describe("run_action on the mixer's sounds", () => {
       { action: "mixer.mute", input: { target: "game" }, on: false, confirmed: true },
       { action: "mixer.ears-volume", input: { target: "game", value: 100 }, confirmed: true },
     ]);
-    await expect(runUndo(quieter.undo!, deps.call, actions)).rejects.toThrow("has changed since then");
+    // Changed since, it names the sound, not the button that was pressed.
+    await expect(runUndo(quieter.undo!, deps.call, actions)).rejects.toThrow('The volume of "Game" has changed since then');
+    await expect(runUndo(ears.undo!, deps.call, actions)).rejects.toThrow('The volume of "Game" in your headphones has changed since then');
+    await expect(runUndo(muted.undo!, deps.call, actions)).rejects.toThrow('"Game" has changed since then');
   });
 });

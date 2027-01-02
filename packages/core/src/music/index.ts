@@ -14,7 +14,6 @@ export {
   backoffDelayMs,
   createMusic,
   EXPIRY_MARGIN_MS,
-  failureLimit,
   MusicError,
   onlyYouHear,
   PREVIOUS_RESTARTS_AFTER_SEC,
@@ -29,6 +28,7 @@ export { MUSIC_DEFAULTS, musicArea, musicSessionArea, type MusicSession, type Mu
 export { createMusicLive, musicHistoryArea, type MusicLive, type PlayedTrack } from "./live.js";
 export { createMemoryLibrary, type MemoryLibrary } from "./memory-library.js";
 export { MAX_M3U_BYTES, readM3u, writeM3u, type M3uEntry, type M3uPlaylist } from "./m3u.js";
+export { NOTHING_PLAYED, playsNow } from "./plays-now.js";
 export type { PlaylistSource, SourcePlaylist } from "./playlist-source.js";
 export { seededRandom, type Random } from "./shuffle.js";
 export type {

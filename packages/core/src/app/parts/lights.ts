@@ -13,12 +13,13 @@ import type { Shared } from "./shared.js";
 export function assembleLights({ deps, settings, secrets, clock, logger, diagnostics, actions, steps, cleanups }: Shared) {
   // S-53, S-54: the lights and other apps rules and commands can use. Their steps run for real in tests and rehearsals
   // (S-17-lights: "Lights, web requests and programs are used for real"); nothing else waits for them.
+  const browse = deps.networkForTests?.browse ?? mdnsBrowse;
   const hueMode = deps.hue ?? "off";
   const hue = createHue({
     settings,
     secrets,
     registerSecret: (value) => diagnostics.registerSecret(value),
-    browse: hueMode === "on" ? mdnsBrowse : null,
+    browse: hueMode === "on" ? browse : null,
     finder: hueMode === "on" ? HUE_FINDER : hueMode === "off" ? null : hueMode.fake,
     available: hueMode !== "off",
     computerName: hostname(),
@@ -32,7 +33,7 @@ export function assembleLights({ deps, settings, secrets, clock, logger, diagnos
     settings,
     secrets,
     registerSecret: (value) => diagnostics.registerSecret(value),
-    browse: haMode === "on" ? mdnsBrowse : null,
+    browse: haMode === "on" ? browse : null,
     pretend: typeof haMode === "object" ? haMode.fake : null,
     available: haMode !== "off",
     clock,

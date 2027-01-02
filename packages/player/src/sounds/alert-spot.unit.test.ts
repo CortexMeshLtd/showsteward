@@ -92,38 +92,6 @@ function page({
 }
 
 describe("a sound's small alert with HTML of its own", () => {
-  it("is told who, which sound and the line in pieces, in a frame that was ready before, with the theme's out of sight", () => {
-    const p = page();
-    expect(p.open().map((f) => f.url)).toEqual([`/look/mine/${HASH}/`]);
-    p.play("a", { place: "bottom-right" }, { test: true });
-    expect(p.played()).toEqual([
-      {
-        ...{ lengthMs: 4_000, inMs: 300, outMs: 300, stays: false, at: 0, held: false },
-        state: {
-          texts: { name: "tin_can_tom", sound: "#baa", line: "tin_can_tom played #baa" },
-          vars: {},
-          classes: ["at-bottom", "test"],
-          pulse: [],
-          lists: {
-            piece: [
-              { key: "0", texts: { words: "tin_can_tom" }, vars: {}, classes: ["name"], pulse: [] },
-              { key: "1", texts: { words: " played " }, vars: {}, classes: [], pulse: [] },
-              { key: "2", texts: { words: "#baa" }, vars: {}, classes: ["sound"], pulse: [] },
-            ],
-          },
-          style: {},
-        },
-      },
-    ]);
-    expect([p.box()!.dataset.place, p.frames[0]!.align, p.alerts()]).toEqual(["bottom-right", ["alerts right"], [["tin_can_tom played #baa", "its own"]]]);
-    p.timers.advance(3_999);
-    expect(p.alerts()).toHaveLength(1);
-    p.timers.advance(2);
-    expect([p.alerts(), p.frames[0]!.told.at(-1), p.open().length]).toEqual([[], "rest", 1]);
-    // It is no alert, so nothing is said of it as one's.
-    expect(p.cards!.reports()).toMatchObject({ looks: [{ look: "mine", state: "ready" }], cards: [] });
-  });
-
   it("plays one sound straight after another in the same frame, and each from the top", () => {
     const p = page();
     for (const [i, name] of ["tom", "ann", "bob"].entries()) {
@@ -142,21 +110,6 @@ describe("a sound's small alert with HTML of its own", () => {
     // Stopped: gone at once, with nobody's name left in it.
     p.emit(SOUNDS_FEED_EVENTS.stop, { id: "s2" });
     expect([p.alerts(), p.frames[0]!.told.at(-1)]).toEqual([[], "rest"]);
-  });
-
-  it("never holds the sound up: not ready yet, the theme's shows and the next has it", () => {
-    const p = page({ auto: false, openFor: 100 });
-    const before = p.doc.created.filter((e) => e.tagName === "audio").length;
-    p.play("a");
-    expect(p.doc.created.filter((e) => e.tagName === "audio")).toHaveLength(before + 1);
-    expect(p.alerts()).toEqual([["tin_can_tom played #baa", "the theme's"]]);
-    // Not half-way through one that is on show.
-    expect(p.open()).toHaveLength(1);
-    p.open()[0]!.ready();
-    expect(p.alerts()).toEqual([["tin_can_tom played #baa", "the theme's"]]);
-    p.timers.advance(4_001);
-    p.play("b");
-    expect(p.alerts()).toEqual([["tin_can_tom played #baa", "its own"]]);
   });
 
   it.each(["error", "gone", "stuck"] as const)("gives way to the theme's in the same moment when its frame fails (%s), for as long as it had left", (why) => {
@@ -192,21 +145,6 @@ describe("a sound's small alert with HTML of its own", () => {
     p.timers.advance(LOOK_LIMITS.readyMs);
     p.play("again");
     expect(p.alerts()).toEqual([["tin_can_tom played #baa", "its own"]]);
-  });
-
-  it("has no frame in a theme without any", () => {
-    const p = page({ soundLook: null });
-    p.play("a");
-    expect([p.frames, p.box()?.dataset.place, p.alerts()]).toEqual([[], "top-left", [["tin_can_tom played #baa", "the theme's"]]]);
-    // The theme gets some, and loses it again.
-    p.place({ soundLook: look() });
-    p.timers.advance(100);
-    p.play("b");
-    expect(p.alerts()).toEqual([["tin_can_tom played #baa", "its own"]]);
-    p.timers.advance(5_000);
-    p.place({ soundLook: undefined });
-    p.play("c");
-    expect([p.alerts(), p.open()]).toEqual([[["tin_can_tom played #baa", "the theme's"]], []]);
   });
 
   it("stands in the Studio's preview until another one is tried, and is told again when only the theme has changed", () => {

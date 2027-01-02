@@ -14,10 +14,10 @@ import { BUILT_IN_ASSETS, BUILT_IN_LICENCE_FILES, defaultBuiltInAssetsDir, type 
 import { png, wav } from "./fixtures.js";
 import { overlayAssetUsage } from "./overlay-usage.js";
 import { ruleAssetUsage } from "./rule-usage.js";
-import { assetsArea, createAssetStore, IMPORT_CANCELLED, USER_ASSET_ID, type AssetUseOf } from "./store.js";
+import { assetsArea, createAssetStore, IMPORT_CANCELLED, type AssetUseOf } from "./store.js";
 
 let dir: string;
-let now = Date.UTC(2026, 11, 17, 20);
+const now = Date.UTC(2026, 11, 17, 20);
 const clock = { now: () => new Date(now) };
 
 beforeEach(async () => {
@@ -63,106 +63,16 @@ async function file(name: string, content: Buffer): Promise<string> {
 }
 
 describe("asset store", () => {
-  it("copies a picked file in under an id from its content, keeps the same file once, and refuses what is not media", async () => {
-    const { store, settings } = await boot();
-    const logo = await file("channel-logo.png", png(800, 800));
-    const first = await store.import({ path: logo });
-    expect(first).toMatchObject({
-      added: true,
-      duplicate: false,
-      warnings: [],
-      asset: { name: "channel-logo.png", origin: "mine", kind: "image", format: "png", width: 800, height: 800, streamSafety: "unchecked" },
-    });
-    if (!first.added) throw new Error("not added");
-    expect(first.asset.id).toMatch(USER_ASSET_ID);
-    expect(appContract.parseResult("assets.import", first).ok).toBe(true);
-    // The copy is in <media>/assets under its id, and nothing else is left there.
-    expect(await readdir(path.join(dir, "media", "assets"))).toEqual([first.asset.id]);
-    expect(await readFile(path.join(dir, "media", "assets", first.asset.id))).toEqual(await readFile(logo));
-
-    now += 1000;
-    const again = await store.import({ path: await file("copy-of-logo.png", png(800, 800)), name: "Another name" });
-    expect(again).toMatchObject({ added: true, duplicate: true, asset: { id: first.asset.id, name: "channel-logo.png" } });
-
-    const sound = await store.import({ path: await file("airhorn.wav", wav(200)), streamSafety: "stream-safe" });
-    expect(sound).toMatchObject({ added: true, asset: { kind: "sound", durationMs: 200, streamSafety: "stream-safe" } });
-
-    expect(await store.import({ path: await file("notes.png", Buffer.from("not a picture at all")) })).toMatchObject({
-      added: false,
-      reason: expect.stringContaining("could not tell what kind of file") as unknown,
-    });
-    expect(await store.import({ path: path.join(dir, "downloads", "missing.png") })).toMatchObject({
-      added: false,
-      reason: expect.stringContaining("could not find") as unknown,
-    });
-    expect(await store.import({ path: path.join(dir, "downloads") })).toMatchObject({ added: false, reason: expect.stringContaining("folder") as unknown });
-    expect(await store.import({ path: "relative/logo.png" })).toMatchObject({ added: false });
-    expect(await readdir(path.join(dir, "media", "assets"))).toHaveLength(2);
-
-    // Built-in first, then mine, newest first; the index is in the settings area.
-    const list = await store.list();
-    expect(list.assets.map((a) => `${a.origin}:${a.name}`)).toEqual(["built-in:Soft chime", "mine:airhorn.wav", "mine:channel-logo.png"]);
-    expect(list.totalBytes).toBe(png(800, 800).length + wav(200).length);
-    expect(appContract.parseResult("assets.list", list).ok).toBe(true);
-    expect((await store.list({ kind: "sound", origin: "mine" })).assets.map((a) => a.name)).toEqual(["airhorn.wav"]);
-    expect(settings.get(assetsArea).items).toHaveLength(2);
-    expect(store.soundFiles()).toEqual([{ asset: sound.added ? sound.asset.id : "", name: "airhorn.wav", durationMs: 200, streamSafety: "stream-safe" }]);
-  });
-
-  it("renames and relabels the streamer's own files, never built-in ones, and refuses to remove a file in use", async () => {
-    const uses: AssetUseOf[] = [];
-    const { store } = await boot(uses);
+  it("cleans a name, refuses an empty one, and keeps a file while it can't tell what uses it", async () => {
+    const { store } = await boot();
     const added = await store.import({ path: await file("airhorn.wav", wav(200)) });
     if (!added.added) throw new Error("not added");
     const id = added.asset.id;
-
     expect(await store.rename(id, "  Air\u0007 horn  ")).toMatchObject({ id, name: "Air horn" });
     await expect(store.rename(id, "   ")).rejects.toMatchObject({ code: "invalid" });
-    expect(await store.setStreamSafety(id, "do-not-stream")).toMatchObject({ streamSafety: "do-not-stream" });
     await expect(store.rename(chime.id, "Mine now")).rejects.toMatchObject({ code: "read-only" });
     await expect(store.remove(chime.id)).rejects.toMatchObject({ code: "read-only" });
-    await expect(store.get("ffffffffffffffffffffffffffffffff.png")).rejects.toMatchObject({ code: "not-found" });
 
-    // An alert uses it (found through the rule store's usage source).
-    const rule = {
-      id: "alert-cheer",
-      name: "Cheer alert",
-      kind: "alert",
-      actions: {
-        type: "first",
-        cases: [],
-        otherwise: { type: "action", action: "overlay.animation", params: { animation: "marquee-cheer", sound: { source: "file", asset: id, volume: 0.7 } } },
-      },
-    } as unknown as Rule;
-    uses.push(...ruleAssetUsage(() => [rule])());
-    expect(store.usage(id)).toEqual([{ where: "alert", id: "alert-cheer", name: "Cheer alert" }]);
-    expect((await store.get(id)).useCount).toBe(1);
-    const refused = await store.remove(id);
-    expect(refused).toMatchObject({
-      removed: false,
-      usedBy: [{ where: "alert", id: "alert-cheer" }],
-      reason: expect.stringContaining("so nothing breaks on stream") as unknown,
-    });
-    expect(appContract.parseResult("assets.remove", refused).ok).toBe(true);
-    expect(await readdir(path.join(dir, "media", "assets"))).toEqual([id]);
-
-    // A picture on the overlay is used too, even in a hidden widget (its own or one nested deeper).
-    uses.length = 0;
-    const widgets = [
-      { id: "logo", type: "image", visible: false, props: { asset: id, label: "Channel logo" } },
-      { id: "chat", type: "chat", visible: true, props: {} },
-    ] as unknown as PlayerWidget[];
-    // In a layout that is not on stream now as much as in the one that is.
-    const layouts = [
-      { name: "Main", widgets: [] },
-      { name: "Breaks", widgets },
-    ];
-    uses.push(...overlayAssetUsage(() => layouts)());
-    expect(store.usage(id)).toEqual([{ where: "overlay", id: "logo", name: "Image: Channel logo, in Breaks" }]);
-    expect((await store.remove(id)).removed).toBe(false);
-
-    // Not knowing what uses a file keeps it.
-    uses.length = 0;
     const stop = store.addUsageSource(() => {
       throw new Error("not ready");
     });
@@ -170,7 +80,21 @@ describe("asset store", () => {
     stop();
     expect(await store.remove(id)).toEqual({ removed: true });
     expect(await readdir(path.join(dir, "media", "assets"))).toEqual([]);
-    expect((await store.list({ origin: "mine" })).assets).toEqual([]);
+  });
+
+  it("finds the sound an alert plays when none of its sizes fits, so it can't be deleted unasked", () => {
+    const otherwise = { type: "action", action: "overlay.animation", params: { sound: { source: "file", asset: "airhorn.wav" } } };
+    const rule = { id: "alert-cheer", name: "Cheer alert", kind: "alert", actions: { type: "first", cases: [], otherwise } } as unknown as Rule;
+    expect(ruleAssetUsage(() => [rule])()).toMatchObject([{ where: "alert", id: "alert-cheer", name: "Cheer alert" }]);
+  });
+
+  it("finds a picture in a hidden widget of a layout that isn't on stream", () => {
+    const widgets = [{ id: "logo", type: "image", visible: false, props: { asset: "a.png", label: "Channel logo" } }] as unknown as PlayerWidget[];
+    const uses = overlayAssetUsage(() => [
+      { name: "Main", widgets: [] },
+      { name: "Breaks", widgets },
+    ])();
+    expect(uses).toMatchObject([{ where: "overlay", id: "logo", name: "Image: Channel logo, in Breaks" }]);
   });
 
   it("keeps the original two copies of one picture share until the last of them goes", async () => {
@@ -224,6 +148,54 @@ describe("asset store", () => {
     expect(await originals()).toHaveLength(1);
     expect(await store.remove(whole.asset.id)).toEqual({ removed: true });
     expect(await originals()).toEqual([]);
+  });
+
+  it("keeps a file from somebody's animation once when I already have it as it is, and does add a smaller copy of a picture", async () => {
+    // Bug: every file that comes with an animation is written again as it is added, so mine was never known in it and was added twice.
+    const { settings } = await boot();
+    let size = { width: 800, height: 600 };
+    let written = 0;
+    const store = createAssetStore({
+      settings,
+      mediaDir: path.join(dir, "media"),
+      converter: {
+        available: () => true,
+        decide: ({ resave }) =>
+          Promise.resolve(
+            resave
+              ? {
+                  action: "convert",
+                  conversion: {
+                    kind: "image",
+                    video: false,
+                    from: "PNG",
+                    originalExtension: "png",
+                    extension: "png",
+                    size,
+                    doing: "",
+                    describe: (bytesBefore, bytesAfter) => ({ from: "PNG", to: "PNG", changes: [], bytesBefore, bytesAfter, summary: "Written again" }),
+                    run: async ({ output }) => {
+                      written++;
+                      await writeFile(output, Buffer.concat([png(size.width, size.height), Buffer.from("again")]));
+                      return { ok: true };
+                    },
+                  },
+                }
+              : { action: "keep" },
+          ),
+      },
+      clock,
+      logger: silentLogger,
+    });
+    const mine = await store.import({ path: await file("logo.png", png(800, 600)) });
+    if (!mine.added) throw new Error("not added");
+    const theirs = await file("from-an-animation.png", png(800, 600));
+    expect(await store.import({ path: theirs, resave: true })).toMatchObject({ added: true, duplicate: true, asset: { id: mine.asset.id }, conversion: null });
+    expect(written).toBe(0);
+    expect((await store.list({ origin: "mine" })).assets).toHaveLength(1);
+    // Asked for smaller, as a theme's picture is, it is another file.
+    size = { width: 400, height: 300 };
+    expect(await store.import({ path: theirs, resave: true })).toMatchObject({ added: true, duplicate: false, asset: { width: 400, height: 300 } });
   });
 
   it("stops copying a file in as soon as it is cancelled, and leaves nothing of it (REL-24)", async () => {

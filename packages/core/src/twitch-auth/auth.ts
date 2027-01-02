@@ -498,6 +498,10 @@ export function createTwitchAuth(deps: TwitchAuthDeps): TwitchAuth {
     }
     if (s.pending !== pending) return discard();
     if (identity?.kind !== "valid") return finish(slot, pending, fail("network", REASONS.noAnswer));
+    // The name Twitch shows, before anything is said about the account: validating gives only the sign-in name.
+    const info = await fetchUserInfo(http, clientId!, session.accessToken).catch(() => null);
+    const displayName = info?.displayName ?? identity.login;
+    if (s.pending !== pending) return discard();
 
     if (pending.adding && s.facts && identity.userId !== s.facts.userId) {
       discard();
@@ -507,7 +511,7 @@ export function createTwitchAuth(deps: TwitchAuthDeps): TwitchAuth {
         pending,
         fail(
           "wrong-account",
-          `That was approved as ${identity.login}, not ${name}. To add permissions, approve as ${name}, or sign out first to switch accounts.`,
+          `That was approved as ${displayName}, not ${name}. To add permissions, approve as ${name}, or sign out first to switch accounts.`,
         ),
       );
     }
@@ -516,14 +520,11 @@ export function createTwitchAuth(deps: TwitchAuthDeps): TwitchAuth {
       discard();
       const message =
         slot === "bot"
-          ? `${identity.login} is your channel account. Sign in with the separate Twitch account you use as your bot.`
-          : `${identity.login} is already connected as your bot. Sign in with your channel account, or remove the bot first.`;
+          ? `${displayName} is your channel account. Sign in with the separate Twitch account you use as your bot.`
+          : `${displayName} is already connected as your bot. Sign in with your channel account, or remove the bot first.`;
       return finish(slot, pending, fail("same-account", message));
     }
 
-    const info = await fetchUserInfo(http, clientId!, session.accessToken).catch(() => null);
-    const displayName = info?.displayName ?? identity.login;
-    if (s.pending !== pending) return discard();
     session.scopes = identity.scopes;
     if (identity.expiresIn !== null) session.expiresAt = now() + identity.expiresIn * 1000;
     const signOuts = s.signOuts;

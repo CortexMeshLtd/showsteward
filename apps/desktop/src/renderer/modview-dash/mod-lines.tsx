@@ -20,6 +20,7 @@ import { timeOfDay, type TimeStyle } from "../clock.js";
 import { chooseClash } from "./clash-question.js";
 import { heldWords, modLineLook, openRoute, refusalWords, wordsAfterName } from "./dash-format.js";
 import { suggestionAsk, type RaidAsk } from "./raid-suggestions.js";
+import { whyNot } from "../shell/why-not.js";
 
 const NO_ANSWER = "ShowSteward's background service did not answer. Try again.";
 /** Viewers (S-46), where a note is when no card can be opened here. */
@@ -45,8 +46,8 @@ function useUndo(entry: ActivityEntry): (undoId: string) => Promise<void> {
         ...(words.text ? { text: words.text } : {}),
         ...(wheel ? { action: { label: "Open the wheel", run: () => void bridge.windows.open("studio", wheel).catch(() => undefined) } } : {}),
       });
-    } catch {
-      toaster.show({ kind: "problem", title: "That wasn't put back", text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: "That wasn't put back", text: whyNot(err, NO_ANSWER) });
     }
   };
 }
@@ -116,8 +117,8 @@ export const ModActivityLine = memo(function ModActivityLine({ entry, offline, o
               text: result.reason,
               ...(feature ? { action: { label: "Allow on Twitch", run: () => void allow(feature) } } : {}),
             });
-          } catch {
-            toaster.show({ kind: "problem", title: "Shield mode is still on", text: NO_ANSWER });
+          } catch (err) {
+            toaster.show({ kind: "problem", title: "Shield mode is still on", text: whyNot(err, NO_ANSWER) });
           }
         });
         return;

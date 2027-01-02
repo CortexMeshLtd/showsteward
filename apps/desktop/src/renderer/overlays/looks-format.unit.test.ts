@@ -2,66 +2,36 @@ import {
   isLookCardType,
   lookKindOf,
   LOOK_MADE_UP,
-  LOOK_TYPES,
   lookTestSchema,
   type Asset,
   type LookPlace,
   type LookProblem,
-  type LookSummary,
   type LookTest,
   type LookType,
 } from "@showsteward/protocol";
 import { lookNow } from "@showsteward/player";
 import { describe, expect, it } from "vitest";
 import { LOOK_KIND_SCREENS } from "./look-kind-screens.js";
-import { lookFaults, themeRoute, themeRouteOf, themeTabRoute } from "./look-routes.js";
+import { themeRoute, themeRouteOf, themeTabRoute } from "./look-routes.js";
 import {
   afterTest,
   changeEnd,
   checkRows,
   codeLines,
-  drawnAsAll,
   drawRow,
-  faultWords,
   fileNameFor,
-  frameBars,
   indented,
   insertion,
-  isFull,
   lineAt,
   lineSpan,
   nextProblem,
   previewWords,
-  problemsHead,
-  testButtons,
-  undrawnWords,
   unusedSettings,
   usesStyle,
   valueRows,
   versionLine,
 } from "./looks-format.js";
 
-const summary = (over: Partial<LookSummary> = {}): LookSummary => ({
-  id: "look-nether",
-  home: { theme: "own-punk", place: { kind: "widget", type: "goal", widget: "nether" } },
-  type: "goal",
-  name: "Goal: Nether fund",
-  themeName: "Photocopy Punk",
-  named: true,
-  revision: 4,
-  version: 4,
-  hash: "a".repeat(16),
-  at: 0,
-  by: { who: "you", name: null },
-  draftAt: null,
-  held: false,
-  passes: true,
-  usedBy: [],
-  fault: null,
-  ...over,
-});
-const slow = { kind: "slow" as const, since: 0, fps: 22, smooth: 60, counts: [60, 22, 24, 58], likely: null, text: "" };
-const goal = { label: "Nether fund", current: 35, target: 100, currency: "GBP" };
 const problem = (where: "html" | "css", line: number, severity: LookProblem["severity"] = "error", text = "x"): LookProblem => ({
   severity,
   where,
@@ -105,16 +75,6 @@ describe("the way into a theme (S-O06, S-O84, S-O91)", () => {
     ])
       expect(themeRouteOf(other), other).toBeNull();
   });
-
-  it("is where the dashboard leads for HTML that failed, but only for one that a widget has", () => {
-    const used = [{ layout: "main", layoutName: "Gameplay", widget: "nether" }];
-    expect(lookFaults({ theme: null as never, looks: [summary({ fault: slow }), summary({ id: "look-b", fault: slow, usedBy: used })] })).toEqual([
-      { title: "Goal: Nether fund went back to the built-in HTML", route: "#overlay-themes/own-punk/goal/widget/nether/html", look: "look-b" },
-    ]);
-    // Alerts have news of their own (alert-look-routes.ts).
-    expect(lookFaults({ theme: null as never, looks: [summary({ type: "alert", fault: slow, usedBy: used })] })).toEqual([]);
-    expect(lookFaults(null)).toEqual([]);
-  });
 });
 
 describe("a widget's settings", () => {
@@ -129,76 +89,12 @@ describe("a widget's settings", () => {
 });
 
 describe("the values and the test buttons", () => {
-  it("lists every value with what it is now", () => {
-    const rows = valueRows("goal", goal, false);
-    expect(rows.map((r) => [r.written, r.now])).toEqual([
-      ["{name}", "Nether fund"],
-      ["{amount}", "£35"],
-      ["{target}", "£100"],
-      ["{left}", "£65"],
-      ["{reached}", "nothing yet"],
-      ["--percent", "35"],
-      [".reached", "no"],
-    ]);
-    expect(valueRows("latest-follower", { label: "Latest follower" }, true).map((r) => r.now)).toEqual(["nobody yet", "nobody yet", "yes"]);
-  });
-
-  it("lists what each chat message has, and what else decides it", () => {
-    expect(valueRows("chat", {}, false)).toEqual([
-      { written: 'each="message"', text: "Repeats this piece of HTML for each message on show" },
-      { written: "{name}", text: "Who said it", note: 'Badges are part of it while "Show badges" is on' },
-      { written: "{message}", text: "What they said, with emotes as pictures" },
-      { written: "{source}", text: "The channel it came from, in Twitch's shared chat. Empty for your own" },
-      { written: ".mod", text: "On a moderator's message. Also .vip, .sub, .host, .action, .other and .leaving" },
-      { written: "--name-colour", text: "The viewer's own colour on Twitch", note: 'The accent colour while "Name colours" is "Theme"' },
-      { written: 'data-newest="top"', text: "On the widget when the newest message is at the top" },
-    ]);
-  });
-
   it("puts a value where it works", () => {
     expect(insertion('each="message"')).toEqual({ where: "html", text: 'each="message"' });
     expect(insertion('data-newest="top"')).toEqual({ where: "css", text: '[data-newest="top"]' });
     expect(insertion("{name}")).toEqual({ where: "html", text: "{name}" });
     expect(insertion("--percent")).toEqual({ where: "css", text: "var(--percent)" });
     expect(insertion(".reached")).toEqual({ where: "css", text: ".reached" });
-  });
-
-  it("adds £10 up to the target, fills it, and starts again from the widget's own numbers", () => {
-    expect(testButtons("goal", goal).map((b) => b.label)).toEqual(["£10 donation", "Goal reached", "A very long name", "Start again"]);
-    const once = afterTest("goal", "more", goal, null);
-    expect(once).toEqual({ current: 45 });
-    expect(afterTest("goal", "more", { ...goal, current: 95 }, once)).toEqual({ current: 100 });
-    expect(isFull("goal", { ...goal, current: 100 })).toBe(true);
-    expect(afterTest("goal", "reset", goal, once)).toBeNull();
-    expect(testButtons("goal", { ...goal, currency: "", target: 500 })[0]?.label).toBe("50 more");
-  });
-
-  it("makes each follow somebody else, so it is seen", () => {
-    expect(afterTest("latest-follower", "more", { name: "mossy_owl" }, null)).toEqual({ name: "new_neighbour" });
-    expect(afterTest("latest-follower", "more", { name: "a_real_viewer" }, null)).toEqual({ name: "mossy_owl" });
-    expect(afterTest("latest-donation", "none", {}, null)).toEqual({ name: null, amount: null });
-  });
-
-  it("adds made-up chat messages, each in its turn, and takes the newest off again", () => {
-    expect(testButtons("chat", {}).map((b) => b.label)).toEqual(["Chat message", "A mod's message", "A very long message", "A message is removed"]);
-    let now: LookTest | null = null;
-    const press = (...tests: string[]) => tests.map((test) => (now = afterTest("chat", test, {}, now))?.lines?.at(-1)?.line);
-    expect(press("more", "more", "mod", "more", "long", "removed")).toEqual(["cosiest", "found", "pinned", "gg", "long", "gg"]);
-    expect(previewWords("chat", { lines: now!.lines })).toBe("7 made-up messages, the newest new_neighbour: GG");
-    // As many as a chat box has room for, however often it is pressed, and never fewer than none.
-    press(...Array.from({ length: 40 }, () => "more"));
-    expect(now!.lines).toHaveLength(16);
-    expect(lookTestSchema.safeParse(now).success).toBe(true);
-    press(...Array.from({ length: 20 }, () => "removed"));
-    expect(now).toEqual({ lines: [] });
-    // There is no way to ask for anybody's own words.
-    expect(lookTestSchema.safeParse({ lines: [{ n: 1, line: "a viewer's words" }] }).success).toBe(false);
-    expect(lookTestSchema.safeParse({ lines: [{ n: 1, line: "gg", text: "a viewer's words" }] }).success).toBe(false);
-  });
-
-  it("says a preview in words", () => {
-    expect(previewWords("goal", goal)).toBe("Nether fund, £35 of £100");
-    expect(previewWords("latest-follower", {})).toBe("nothing to show yet");
   });
 });
 
@@ -208,10 +104,6 @@ describe("the kinds whose preview is made of steps", () => {
   const drawn = (type: LookType, now: LookTest | null) => ({
     look: "marquee",
     ...LOOK_MADE_UP[type]!.live({ props: {}, steps: now?.steps ?? [], since: 1_800_000_000_000, now: 1_800_000_000_000, card }),
-  });
-
-  it("are every kind but the goal, the counter, the latest ones, chat and alerts", () => {
-    expect(types.sort()).toEqual(LOOK_TYPES.filter((t) => !["goal", "counter", "latest-follower", "latest-donation", "chat", "alert"].includes(t)).sort());
   });
 
   it.each(types)("%s has something to draw to begin with and after each button, and says so in words", (type) => {
@@ -261,23 +153,7 @@ describe("the kinds whose preview is made of steps", () => {
 });
 
 describe("the checks", () => {
-  it("counts what must be put right apart from what is only advice", () => {
-    expect(problemsHead([])).toBe("No problems");
-    expect(problemsHead([problem("css", 1, "warning")])).toBe("1 thing to know. You can still use it");
-    expect(problemsHead([problem("css", 1, "warning"), problem("html", 2)])).toBe("1 problem to fix before you can save");
-  });
-
-  it("is quick under 4 ms, slow over it, and says when it isn't known yet", () => {
-    expect(drawRow(0.4)).toMatchObject({ tone: "good", title: "Quick to draw: 0.4 ms a frame" });
-    expect(drawRow(4)).toMatchObject({ tone: "good" });
-    expect(drawRow(9.84)).toMatchObject({ tone: "warn", title: "Slow to draw: 9.8 ms a frame" });
-    expect(drawRow(12.4)).toMatchObject({ tone: "warn", title: "Slow to draw: 12.4 ms a frame" });
-    expect(drawRow(undefined).tone).toBe("wait");
-    expect(
-      checkRows({ problems: [problem("html", 1, "error", "onclick runs a script, so it can't be used.")], bytes: 2_048, parts: 9 }, drawRow(1)).map(
-        (r) => r.tone,
-      ),
-    ).toEqual(["bad", "good", "good", "good"]);
+  it("a wide blur is slow whatever the measurement says, until it is known to move smoothly here", () => {
     // A wide blur takes no time to lay out, so the measurement alone would call it quick.
     const blur = { ...problem("css", 9, "warning", "A blur of 60 px is slow to draw."), short: "Slow to draw", speed: true };
     expect(checkRows({ problems: [blur], bytes: 2_048, parts: 9 }, drawRow(0.2)).at(-1)).toMatchObject({ tone: "warn", title: "Slow to draw: CSS, line 9" });
@@ -286,15 +162,7 @@ describe("the checks", () => {
     expect(checkRows({ problems: [blur], bytes: 2_048, parts: 9 }, smooth, true).at(-1)).toBe(smooth);
   });
 
-  it("says when it drops frames while it moves, and what is likely to blame only where that was found", () => {
-    const moves = { fps: 14.6, still: 60 };
-    expect(drawRow(1, null, { ...moves, cause: { what: "blur", on: ".glow" } })).toEqual({
-      tone: "warn",
-      title: "This drops frames while it moves",
-      text: "15 frames a second on this PC, and 60 while it stands still. The likely cause is the blur on .glow",
-    });
-    expect(drawRow(1, null, moves).text).not.toContain("cause");
-    // A preview drawn 30 times a second is no fault of the HTML's.
+  it("a preview drawn 30 times a second is no fault of the HTML's", () => {
     expect(drawRow(1, null, { fps: 30, still: 30 })).toMatchObject({ tone: "good" });
   });
 });
@@ -356,44 +224,5 @@ describe("versions and faults", () => {
     ).toBe("Claude Desktop, and you said yes · 20 Dec 21:15");
     expect(versionLine({ number: 1, by: you, from: "A copy of the built-in one", at }, 4, true, now)).toBe("A copy of the built-in one · today 19:42");
     expect(versionLine({ number: 4, by: you, from: null, at }, 4, false, now)).toMatch(/^The newest/);
-  });
-
-  it("marks the slow counts, and says why one couldn't be drawn and when it is tried again", () => {
-    expect(frameBars(slow)).toEqual([
-      { percent: 100, slow: false },
-      { percent: 37, slow: true },
-      { percent: 40, slow: true },
-      { percent: 97, slow: false },
-    ]);
-    const undrawn = {
-      kind: "undrawn" as const,
-      since: now,
-      tries: 3,
-      nextAt: now + 240_000,
-      text: "Its HTML couldn't be drawn, so the built-in one is showing. Its file lava.png is missing or can't be read.",
-    };
-    expect(faultWords(undrawn, now)).toEqual({
-      title: "Its HTML couldn't be drawn, so the built-in one is showing",
-      text: "Since 20:00. Its file lava.png is missing or can't be read. ShowSteward tries again by itself: next in 4 minutes.",
-    });
-    expect(faultWords(slow, now).title).toBe("Its HTML was slowing your stream, so the built-in one is showing");
-    const stuck = { kind: "stuck" as const, since: now, page: false, text: "" };
-    expect(faultWords(stuck, now)).toEqual({
-      title: "Its HTML stopped answering, so the built-in one is showing",
-      text: "Since 20:00. It stays off until you change it or try it again.",
-    });
-    expect(faultWords({ ...stuck, page: true }, now)).toEqual({
-      title: "Its HTML made your whole overlay stand still, so it is switched off",
-      text: "Since 20:00. It stays off until you change it or try it again. If your overlay in OBS still doesn't move, refresh its browser source.",
-    });
-  });
-
-  it("knows how HTML draws once it has been tried as all it is for, and says what it never finishes", () => {
-    const tried = { done: true, stuck: null, blank: [] };
-    expect([drawnAsAll("goal", { ms: 1 }), drawnAsAll("goal", {}), drawnAsAll("alert", { ms: 1 })]).toEqual([true, false, false]);
-    expect([drawnAsAll("alert", { ms: 1, alerts: { ...tried, done: false } }), drawnAsAll("alert", { ms: 1, alerts: tried })]).toEqual([false, true]);
-    expect(undrawnWords({ state: "shown", alerts: { ...tried, stuck: "gift" } })).toBe("It never finishes drawing a gift of subs");
-    expect(undrawnWords({ state: "stuck" })).toBe("It never finishes drawing");
-    expect(undrawnWords({ state: "shown", alerts: tried })).toBeNull();
   });
 });

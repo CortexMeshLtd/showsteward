@@ -19,6 +19,27 @@
   width: 54px;
 }
 
+.rewards-col-grip {
+  width: 34px;
+}
+
+.rewards-table td.rewards-col-grip {
+  padding-right: 0;
+}
+
+/* Where the reward that is dragged would go */
+.rewards-page [data-reward] {
+  position: relative;
+}
+
+.rewards-page [data-over] {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.rewards-page [data-over="below"] {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
 .rewards-table td > .switch {
   display: block;
 }

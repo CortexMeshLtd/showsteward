@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AnimationUsage, ChatCommandMessage, ThemeAlert } from "@showsteward/protocol";
-import { changesOf, missingLine, rowLine, rowsFor } from "./use-for-format.js";
+import { rowsFor } from "./use-for-format.js";
 
 const alert = (key: string, own: string, pick: string | null, more: Partial<ThemeAlert> = {}): ThemeAlert =>
   ({
@@ -36,7 +36,6 @@ const rows = rowsFor("burst", {
   rewards: { rewards: [{ id: "t1", title: "Posture check", cost: 1, madeHere: false, paused: false, enabled: true, rule: null }], unavailable: null },
 });
 const row = (key: string) => rows.find((r) => r.key === key)!;
-const name = (id: string): string => `<${id}>`;
 
 describe("Use this animation for", () => {
   it("lists what a theme's alerts, the commands and the rewards play now", () => {
@@ -52,18 +51,7 @@ describe("Use this animation for", () => {
     ]);
     expect(row("alert:cheer/7")).toMatchObject({ now: ["own-big"], target: { id: "cheer", variation: 1 } });
     expect(row("twitch:t1").outside).toBe(true);
-  });
-
-  it("says what each box would change, and what viewers would miss", () => {
-    expect(rowLine(row("alert:raid"), true, name)).toBe("Instead of <own-raid>");
-    expect(missingLine(row("alert:raid"), true)).toBe("This animation doesn't show the amount.");
-    expect(rowLine(row("alert:cheer"), false, name)).toBe("Goes back to <own-cheer>");
-    expect(rowLine(row("command:mods"), false, name)).toBe("No animation. Replies in chat only");
-  });
-
-  it("leaves alone what can't be changed here: a theme's own, and a command with nothing else to do", () => {
+    // A theme's own can't be taken off here: another has to be picked for the alert.
     expect(row("alert:follow").locked).not.toBeNull();
-    expect(row("command:hype").locked).not.toBeNull();
-    expect(changesOf(rows, () => false).map((r) => r.key)).toEqual(["alert:cheer"]);
   });
 });

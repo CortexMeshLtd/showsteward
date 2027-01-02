@@ -4,8 +4,10 @@
  * once, with how many, and thanks the people behind them.
  *
  * The kinds, always in this order: followers, subs (new subs and resubs together), gifted subs,
- * bits (added up) and donations (counted, not totalled; memberships, shop orders and commissions
- * count as donations). Kinds with nothing are left out. Raids are
+ * bits (added up), donations (counted, not totalled; memberships, shop orders and commissions
+ * count as donations, and so does a wishlist payment that is the streamer's own money) and wishlist
+ * gifts (buying one and chipping in each count as one; one that is fully paid for was counted as it was
+ * bought). Kinds with nothing are left out. Raids are
  * never held for it (they always play on their own, straight away), and test alerts are never
  * counted. Up to six people are named, then "and 15 more". When everyone fits, they are named kind
  * by kind; when not, one from each kind in turn, so every kind is thanked.
@@ -15,19 +17,19 @@
  */
 import { z } from "zod";
 import { MISSED_KINDS } from "./alert-look-rules.js";
-import { DONOR_EVENTS, isDonorEvent, PRIVATE_DONOR } from "./donation-services.js";
+import { DONATION_EVENTS, DONOR_EVENTS, isDonorEvent, isWishlistEvent, PRIVATE_DONOR, wishlistPaysStreamer } from "./donation-services.js";
 
 /** The event the Core publishes when held alerts are let play as one. The Catch-up alert plays on it. */
 export const CATCH_UP_EVENT = "alerts.catch_up";
 
-export const CATCH_UP_KINDS = ["followers", "subs", "gifted-subs", "bits", "donations"] as const;
+export const CATCH_UP_KINDS = ["followers", "subs", "gifted-subs", "bits", "donations", "wishlist-gifts"] as const;
 export type CatchUpKind = (typeof CATCH_UP_KINDS)[number];
 
 export const CATCH_UP_LIMITS = {
   /** People named before "and N more" (decision record 36). */
   names: 6,
-  /** Column places in a built-in catch-up card: five kinds at most, centred on half steps. */
-  slots: 9,
+  /** Column places in a catch-up card: nine for up to five kinds, centred on half steps, and an eleventh for a sixth kind. */
+  slots: 11,
   /** O-09: four or more kinds stay longer. */
   longKinds: 4,
   /** O-09: "about 8 seconds, 10 when there are four or more kinds". */
@@ -44,6 +46,9 @@ const KIND_OF_TYPE: Readonly<Record<string, CatchUpKind>> = {
   "twitch.cheer": "bits",
   // Each thing a donor pays for counts as one donation (decision record 51).
   ...Object.fromEntries(DONOR_EVENTS.map((type) => [type, "donations"] as const)),
+  // Decision 110. "wishlist.funded" is no kind: everybody who paid for it was counted as they did.
+  [DONATION_EVENTS["wishlist-gift"]]: "wishlist-gifts",
+  [DONATION_EVENTS["wishlist-chip-in"]]: "wishlist-gifts",
 };
 
 /** How each kind is named: on stream (O-09) and in the window (D-28), where a follower is a follow. */
@@ -53,13 +58,14 @@ const wordsOf = (kind: CatchUpKind, style: "stream" | "window" = "stream"): read
   return [one, many];
 };
 
-/** The variable each kind's count is in: {followers}, {subs}, {giftedSubs}, {bits}, {donations}. */
+/** The variable each kind's count is in: {followers}, {subs}, {giftedSubs}, {bits}, {donations}, {wishlistGifts}. */
 export const CATCH_UP_KIND_VARIABLES: Readonly<Record<CatchUpKind, string>> = {
   followers: "followers",
   subs: "subs",
   "gifted-subs": "giftedSubs",
   bits: "bits",
   donations: "donations",
+  "wishlist-gifts": "wishlistGifts",
 };
 
 const count = z.number().int().min(1).max(1_000_000_000);
@@ -110,6 +116,7 @@ export function catchUpKindOf(type: string, payload: unknown): CatchUpKind | nul
   if (!kind) return null;
   // A gifted sub's recipient: the gift itself is counted.
   if (type === "twitch.sub" && isObj(payload) && payload.isGift === true) return null;
+  if (kind === "wishlist-gifts" && isObj(payload) && wishlistPaysStreamer(text(payload.provider) ?? "")) return "donations";
   return kind;
 }
 
@@ -124,7 +131,7 @@ function amountOf(kind: CatchUpKind, type: string, payload: unknown): number {
 /** Who to thank: the viewer, or a donor's name. Null for anonymous cheers and gifts, and for a donor who asked to stay private. */
 function nameOf(type: string, payload: unknown): string | null {
   if (!isObj(payload)) return null;
-  if (isDonorEvent(type)) {
+  if (isDonorEvent(type) || isWishlistEvent(type)) {
     const donor = text(payload.donorName)?.slice(0, 64) ?? null;
     return donor === PRIVATE_DONOR ? null : donor;
   }
@@ -236,13 +243,13 @@ export function catchUpNames(names: readonly string[], more: number): string {
   return `${names.join(", ")} and ${number(more)} more`;
 }
 
-/** Which column places (1 to 9) hold `n` kinds, centred: 3 kinds use 3, 5 and 7. */
+/** Which column places hold `n` kinds, centred: 3 kinds use 3, 5 and 7. A sixth kind has the place after the ninth, so cards made for five keep theirs. */
 export function catchUpSlots(n: number): number[] {
   const kinds = Math.max(0, Math.min(CATCH_UP_KINDS.length, Math.round(n)));
-  return Array.from({ length: kinds }, (_, i) => 5 - (kinds - 1) + 2 * i);
+  return Array.from({ length: kinds }, (_, i) => 5 - (Math.min(kinds, 5) - 1) + 2 * i);
 }
 
-/** The variable names of column place `slot` (1 to 9): its number, and the kind's word under it. */
+/** The variable names of column place `slot` (1 to 11): its number, and the kind's word under it. */
 export const catchUpSlotVariables = (slot: number): { count: string; kind: string } => ({ count: `tally${slot}`, kind: `tally${slot}Kind` });
 
 /** How long the catch-up plays when it has `kinds` kinds and plays at its own length: two seconds more for four or more. */
@@ -252,8 +259,8 @@ export function catchUpExtraMs(kinds: number): number {
 
 /**
  * The catch-up event's text variables: {summary}, {names}, {total}, {kinds}, each kind's count
- * ({followers}, {subs}, {giftedSubs}, {bits}, {donations}; blank when there were none), and the
- * built-in cards' columns ({tally1} to {tally9} and {tally1Kind} to {tally9Kind}; blank where unused).
+ * ({followers}, {subs}, {giftedSubs}, {bits}, {donations}, {wishlistGifts}; blank when there were none), and the
+ * cards' columns ({tally1} to {tally11} and {tally1Kind} to {tally11Kind}; blank where unused).
  */
 export function catchUpVariables(payload: CatchUpPayload): Record<string, string> {
   const vars: Record<string, string> = {
@@ -290,4 +297,5 @@ export const CATCH_UP_VARIABLE_WORDS: Readonly<Record<string, string>> = {
   giftedSubs: "Subs gifted while held",
   bits: "Bits cheered while held, added up",
   donations: "Donations, memberships, shop orders and commissions while held, counted",
+  wishlistGifts: "Wishlist gifts while held, counted",
 };

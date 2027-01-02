@@ -133,6 +133,7 @@ const isFolded = (node: LayoutNode): boolean => node.kind === "panel" && node.co
 
 /** The panels that are just their header now without being folded (OBS with Details closed). */
 type HeadOnly = ReadonlySet<DashboardPanelId>;
+const isColumn = (node: LayoutNode): boolean => node.kind === "split" && node.direction === "column";
 /** In a column, a panel as tall as its header: folded, or with nothing under it. */
 const isHead = (node: LayoutNode, heads: HeadOnly): boolean => node.kind === "panel" && (node.collapsed || heads.has(node.id));
 
@@ -428,13 +429,22 @@ export function PanelBoard({ place: where, owner, layout, name, onLayout, onPutB
   }, [drawn]);
 
   const splitEl = (path: Path): HTMLElement | null => board.current?.querySelector<HTMLElement>(`.dash-split[data-path="${path.join(".")}"]`) ?? null;
+  /**
+   * The room each child of a split takes, which is what it is given by its share. A column is drawn 3 pixels over it all
+   * round (dashboard.css, its padding and its margin): counted as well, they moved an edge by up to 4 pixels less than the
+   * pointer.
+   */
   const lengths = (path: Path, axis: SplitDirection): number[] =>
-    [...(splitEl(path)?.querySelectorAll<HTMLElement>(":scope > .dash-cell, :scope > .dash-split") ?? [])].map((el) =>
-      axis === "row" ? el.getBoundingClientRect().width : el.getBoundingClientRect().height,
-    );
-  /** The smallest each child of a split may be made by dragging an edge. */
+    [...(splitEl(path)?.querySelectorAll<HTMLElement>(":scope > .dash-cell, :scope > .dash-split") ?? [])].map((el) => {
+      const { width, height } = el.getBoundingClientRect();
+      const { marginLeft, marginRight, marginTop, marginBottom } = getComputedStyle(el);
+      return axis === "row" ? width + parseFloat(marginLeft) + parseFloat(marginRight) : height + parseFloat(marginTop) + parseFloat(marginBottom);
+    });
+  /** The smallest each child of a split may be made by dragging an edge, as `lengths` measures it. */
   const mins = (split: LayoutSplit): number[] =>
-    split.children.map((c) => (split.direction === "row" ? minWidth(c, true) : isFolded(c) ? 0 : minHeight(c, keeps) || MIN_PANEL_PX));
+    split.children.map((c) =>
+      split.direction === "row" ? minWidth(c, true) - (isColumn(c) ? COLUMN_PAD_PX : 0) : isFolded(c) ? 0 : minHeight(c, keeps) || MIN_PANEL_PX,
+    );
 
   // ---------- resizing: the edge between two children of a split ----------
   const resize = (from: DashboardLayout, path: Path, index: number, delta: number, start?: number[]): DashboardLayout | null => {

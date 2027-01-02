@@ -1,18 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OverlayLayoutInfo, OverlayLayoutObs, OverlayLayoutsState, OverlayScene } from "@showsteward/protocol";
-import {
-  fixDoneWords,
-  layoutProblems,
-  layoutsCheckLine,
-  noOverlayLine,
-  onAirSource,
-  overlaySourceCount,
-  problemWords,
-  putBackTarget,
-  sourceRows,
-  sourcesChip,
-  takeOutLabel,
-} from "./layout-overlay-format.js";
+import { layoutProblems, layoutsCheckLine, onAirSource, overlaySourceCount, putBackTarget } from "./layout-overlay-format.js";
 
 const place = (name: string, uuid: string, how: "placed" | "hand" | "nested" = "placed", hidden = false) => ({ name, uuid, how, via: null, hidden });
 const obs = (over: Partial<OverlayLayoutObs>): OverlayLayoutObs => ({
@@ -95,55 +83,6 @@ describe("X-20: a layout's overlay in OBS", () => {
     expect(layoutProblems(answered).map((p) => p.kind)).toEqual(["taken-out", "not-answering"]);
     expect(layoutProblems({ ...state, perLayout: false })).toEqual([]);
     expect(layoutProblems({ ...state, obsOpen: false })).toEqual([]);
-  });
-
-  it("words each variant as drawn, naming the layout's source and the scene", () => {
-    const state = drawn();
-    const [takenOut, notAnswering, noOverlay, two] = layoutProblems(state).map((p) => problemWords(state, p));
-    expect(takenOut).toEqual({
-      title: `"ShowSteward Overlay: Breaks" isn't in BRB any more`,
-      text: "It was taken out of the scene in OBS. While BRB is on air there is no overlay there: nothing is drawn, and alerts are skipped and listed in Activity.",
-      works: ["Gameplay"],
-      note: `"Put it back" adds the same source to BRB, on top and the size of your canvas. Nothing else in the scene is moved.`,
-      details: null,
-    });
-    expect(notAnswering?.title).toBe(`"ShowSteward Overlay: Just Chatting" isn't answering`);
-    expect(notAnswering?.text).toBe(
-      "The source is in Just Chatting, Webcam only and BRB, but its page hasn't loaded in OBS. Reloading it usually clears this.",
-    );
-    expect(notAnswering?.details).toBe(
-      `Browser source "ShowSteward Overlay: Just Chatting" (127.0.0.1:38951/overlay/2) · in 3 scenes · no hello from its page`,
-    );
-    expect(noOverlay?.title).toBe(`"Chat with guests" has no overlay`);
-    expect(two?.text).toBe(
-      `Breaks, its layout, and "ShowSteward Overlay: Just Chatting", which was added by hand. Both draw on stream; alerts play only on Breaks.`,
-    );
-    // A name ending in s takes an apostrophe only.
-    expect([takeOutLabel({ name: "Breaks" }), takeOutLabel({ name: "Main" })]).toEqual(["Take Breaks' out", "Take Main's out"]);
-    expect(fixDoneWords.takenOut("Breaks", "BRB")).toBe("Breaks' source taken out of BRB");
-  });
-});
-
-describe("S-05: a source for each layout", () => {
-  it("lists each layout's scenes, with what it does about a hidden or taken-out one, and counts what to put right", () => {
-    const state = drawn();
-    const rows = sourceRows(state);
-    expect(rows.map((r) => [r.name, r.isDefault])).toEqual([
-      ["ShowSteward Overlay: Gameplay", true],
-      ["ShowSteward Overlay: Just Chatting", false],
-      ["ShowSteward Overlay: Breaks", false],
-    ]);
-    expect(rows[1]?.chips.map((c) => c.label)).toEqual(["Just Chatting", "Webcam only · added by you", "BRB · added by you"]);
-    expect(rows[2]?.chips.map((c) => [c.label, c.fix])).toEqual([["Not in BRB", "put-back"]]);
-    const hidden = {
-      ...state,
-      layouts: state.layouts.map((l) => (l.id === "g" ? { ...l, obs: obs({ scenes: [place("Gameplay", "s1", "placed", true)] }) } : l)),
-    };
-    expect(sourceRows(hidden)[0]?.chips.map((c) => [c.label, c.fix])).toEqual([["Hidden in Gameplay", "show"]]);
-    // Four X-20 problems and the one hidden scene.
-    expect(sourcesChip(hidden)).toEqual({ tone: "warn", label: "5 to put right" });
-    expect(sourcesChip({ ...state, obsOpen: false })).toEqual({ tone: "neutral", label: "OBS not connected" });
-    expect(noOverlayLine(state)).toBe("Which scenes show which layout is chosen in Overlay layouts. A scene with no overlay: Chat with guests.");
   });
 });
 

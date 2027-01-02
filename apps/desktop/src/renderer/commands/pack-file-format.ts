@@ -14,6 +14,10 @@ function andList(items: readonly string[]): string {
   return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]!}`;
 }
 
+/** Under the ticks of Share as a pack: what goes in, what stays, and what can't be shared (decision 103). */
+export const PACK_TAKES =
+  "Who can use them, their cooldowns and their steps go in. Roles, groups, prices, other triggers (hotkeys and deck buttons too) and Running settings stay here. A command with a check of its own can't go in a pack.";
+
 /** "With 2 animations, 3 sounds and 1 picture." for what comes with the commands that are added; "" for nothing. */
 export function packContentsLine(counts: CommandPackCounts): string {
   const parts = [

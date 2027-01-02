@@ -51,6 +51,7 @@ export {
   type Replays,
 } from "./replay.js";
 export { createObsRestores, type ObsRestores } from "./restores.js";
+export { obsPutBackArea } from "./put-back-area.js";
 export { isFarAway } from "./network-files.js";
 export { needObs, obsReason, obsRequest, sourceFilters } from "./requests.js";
 export { setStreaming, STREAM_CHANGE_MS } from "./stream.js";

@@ -7,7 +7,7 @@
  * It belongs to no window: the Studio's page says where to lay it, and takes it off again when the
  * streamer goes elsewhere or closes the Studio. It goes on playing meanwhile.
  */
-import { type BrowserWindow, View, WebContentsView, type Session, type WebContents } from "electron";
+import { net, type BrowserWindow, View, WebContentsView, type Session, type WebContents } from "electron";
 import { pageOf } from "../window/page-of.js";
 import { checkPage, createPresses, newWindow, OUTSIDE_LINKS_MS, shownAddress, toWindow, type GuardOptions, type Placement } from "./guards.js";
 
@@ -51,6 +51,8 @@ export interface Panel {
   openInBrowser: () => void;
   focus: () => void;
   audible(): boolean;
+  /** What the page calls itself, as a browser's tab has it. */
+  title(): string;
   /** Its sound is not being taken, so it must not be heard on its own. */
   silence(on: boolean): void;
   place(window: BrowserWindow | null, placement: Placement | null, zoom: number): void;
@@ -64,8 +66,10 @@ export interface Panel {
 
 const ABORTED = -3;
 const BLOCKED_BY_US = -20;
+/** What the browser makes of any refusal of the gate's, and being offline is one: it never says so itself (Electron 45). */
+const NOT_LET_THROUGH = -111;
 const failure = (code: number): string => {
-  if (code === -106) return "This computer is offline. Connect to the internet, then reload.";
+  if (code === -106 || (code === NOT_LET_THROUGH && !net.isOnline())) return "This computer is offline. Connect to the internet, then reload.";
   if (code === -118 || code === -7) return "The site took too long to answer. Reload to try again.";
   if (code <= -200 && code > -300) return "The site's security certificate isn't right, so it was not opened.";
   return "The site couldn't be reached. Check your internet connection, then reload.";
@@ -241,6 +245,7 @@ export function createPanel(options: PanelOptions): Panel {
     changed();
   });
   contents.on("did-navigate-in-page", changed);
+  contents.on("page-title-updated", changed);
   contents.on("did-fail-load", (_event, code, text, _url, isMainFrame) => {
     if (!isMainFrame || code === ABORTED) return;
     reloaded();
@@ -321,6 +326,7 @@ export function createPanel(options: PanelOptions): Panel {
       if (!gone() && window) contents.focus();
     },
     audible: () => !gone() && contents.isCurrentlyAudible(),
+    title: () => (gone() ? "" : contents.getTitle()),
     silence(on) {
       if (!gone()) contents.setAudioMuted(on);
     },

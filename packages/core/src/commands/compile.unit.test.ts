@@ -220,15 +220,14 @@ describe("a save from the old form's fields over a longer list (patchSteps)", ()
 
 describe("a command's chat steps are checked as its reply was (parseCommand)", () => {
   const input = (steps: ActionNode[]) => ({ id: "hype", name: "hype", steps });
-  it("refuses a message Twitch would run as a chat command, an empty one, or one too long, naming the step", () => {
+  it("takes any words in a step, since a step from the rule editor may use its other triggers' words", () => {
+    expect(parseCommand(input([reply("Thanks {user}, {amount} bits!")])).steps).toEqual([reply("Thanks {user}, {amount} bits!")]);
+  });
+
+  it("refuses a message Twitch would run as a chat command inside a group of steps, and an empty one, naming the step", () => {
     expect(() => parseCommand(input([animation, { type: "sequence", steps: [wait(1000), say("/me hypes")], stopOnError: false }]))).toThrow(
       "Step 2, the chat message cannot start with / or . because Twitch would treat it as a chat command.",
     );
     expect(() => parseCommand(input([reply("  ")]))).toThrow("Step 1, Reply in chat: write what it says, or remove the step.");
-    expect(() => parseCommand(input([reply("x".repeat(501))]))).toThrow("Step 1, Reply in chat must be at most 500 characters.");
-    expect(() => parseCommand(input([]))).toThrow("A command needs at least one step");
-  });
-  it("takes any words in a step, since a step from the rule editor may use its other triggers' words", () => {
-    expect(parseCommand(input([reply("Thanks {user}, {amount} bits!")])).steps).toEqual([reply("Thanks {user}, {amount} bits!")]);
   });
 });

@@ -225,6 +225,9 @@ export function nameFromVoiceId(id: string): string {
   return (value.split(/[\\/]/).pop() ?? value).slice(0, 80) || "A voice";
 }
 
+/** Every voice there was has gone. */
+class NoVoicesError extends Error {}
+
 /** Voice ids X-18 watches: the ones from this PC (Your voices and the bundled ones are ShowSteward's own). */
 const systemVoiceId = (id: string): boolean => !/^(bundled|own|draft):/.test(id);
 
@@ -308,6 +311,19 @@ export function createReadAloud(deps: ReadAloudDeps): ReadAloud {
       return { id, name: "New voice", group: "own", language: "", madeAt: null, available: true };
     const chosen = id ? voices.find((v) => v.id === id && v.available) : undefined;
     return chosen ?? usualVoice(voices);
+  }
+
+  /**
+   * What reads instead of a voice of this PC's that couldn't: nothing says so when somebody takes one off, so only now is it
+   * looked for again. Null when it is there after all, and something else was wrong.
+   */
+  async function insteadOf(voice: ReadAloudVoice, asked: VoiceId | null): Promise<ReadAloudVoice | null> {
+    if (voice.group === "own") return null;
+    await lookAgain();
+    if (allVoices().some((v) => v.id === voice.id && v.available)) return null;
+    const other = voiceFor(asked);
+    if (!other) throw new NoVoicesError(NO_VOICES_REASON);
+    return other;
   }
 
   function goneVoices(uses: readonly ReadAloudUse[]): GoneVoice[] {
@@ -396,7 +412,18 @@ export function createReadAloud(deps: ReadAloudDeps): ReadAloud {
 
   // ---- Making and serving audio ----
 
-  function make(text: string, voice: ReadAloudVoice, speed: number, signal?: AbortSignal): Promise<Audio> {
+  /** With the voice asked for (null: the usual one), or another when that one has gone since ShowSteward last looked. */
+  async function make(text: string, voice: ReadAloudVoice, asked: VoiceId | null, speed: number, signal?: AbortSignal): Promise<Audio> {
+    try {
+      return await makeWith(text, voice, speed, signal);
+    } catch (err) {
+      const other = signal?.aborted ? null : await insteadOf(voice, asked);
+      if (!other) throw err;
+      return makeWith(text, other, speed, signal);
+    }
+  }
+
+  function makeWith(text: string, voice: ReadAloudVoice, speed: number, signal?: AbortSignal): Promise<Audio> {
     const run = making.then(async () => {
       if (signal?.aborted) throw new Error("The reading was stopped.");
       const reference = voice.group === "own" ? await deps.voices.reference(voice.id) : undefined;
@@ -526,7 +553,7 @@ export function createReadAloud(deps: ReadAloudDeps): ReadAloud {
         audio = capped(await abortable(r.audio(), signal));
       } catch (err) {
         if (signal.aborted) return again() ? "again" : { played: false, note: "The reading was skipped." };
-        if (!r.test) addActivity("failed", r.what);
+        if (!r.test) addActivity(err instanceof NoVoicesError ? "no-voices" : "failed", r.what);
         log.warn("a reading could not be made", { error: err });
         throw new Error(`The voice couldn't read it: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
       }
@@ -630,7 +657,7 @@ export function createReadAloud(deps: ReadAloudDeps): ReadAloud {
       const voice = voiceFor(p.voice);
       if (!voice) return ctx.note(NO_VOICES_REASON);
       // Made now, while it waits its turn; past the most that usually wait (alerts are held), only once its turn comes.
-      const speak = (): Promise<Audio> => make(said, voice, p.speed, ctx.signal);
+      const speak = (): Promise<Audio> => make(said, voice, p.voice, p.speed, ctx.signal);
       const ready = waiting < s.maxWaiting ? speak() : null;
       ready?.catch(() => undefined);
       const outcome = await perform({
@@ -765,7 +792,7 @@ export function createReadAloud(deps: ReadAloudDeps): ReadAloud {
       const started = deps.now();
       let audio: Audio;
       try {
-        audio = capped(await make(said, voice, params.speed ?? s.usualSpeed));
+        audio = capped(await make(said, voice, params.voice, params.speed ?? s.usualSpeed));
       } catch (err) {
         log.warn("a test reading could not be made", { error: err });
         return { ok: false, reason: `The voice couldn't read it. ${err instanceof Error ? err.message : ""}`.trim().slice(0, 600) };

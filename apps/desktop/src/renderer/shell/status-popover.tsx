@@ -10,10 +10,14 @@ import type { HealthReport, MusicRouting, ObsWindowState, TwitchAuthState } from
 import { Button, Icon } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
+import type { HealthFix } from "../app-pages/app-pages-format.js";
 import { useHealthFixRunner } from "../app-pages/health-fix-runner.js";
 import { useMusicTopic } from "../music/topics.js";
 import { Popover } from "./popover.js";
 import { connectionRows, type ConnectionRow } from "./shell-format.js";
+
+/** What opens somewhere else, or asks first, takes the pop-over away with it. */
+const LEAVES: ReadonlySet<HealthFix["kind"]> = new Set(["open-studio", "plex-card", "obs-restart", "add-overlay"]);
 
 /** What each dot means, for screen readers. */
 const ROW_WORDS: Readonly<Record<ConnectionRow["tone"], string>> = {
@@ -89,8 +93,7 @@ export function StatusPopover({
                           busy={fixer.fixing === row.fix.check}
                           onClick={() => {
                             const { check, what } = row.fix!;
-                            // What opens somewhere else, or asks first, takes the pop-over away with it.
-                            if (what.kind === "open-studio" || what.kind === "plex-card" || what.kind === "obs-restart") close();
+                            if (LEAVES.has(what.kind)) close();
                             void fixer.run(check, what);
                           }}
                         />

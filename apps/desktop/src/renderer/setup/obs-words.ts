@@ -191,19 +191,26 @@ export function sceneLayouts(state: Pick<OverlayLayoutsState, "layouts" | "defau
 export function sceneRows(
   scenes: readonly ScenePlan[],
   currentUuid: string | null,
-  routing: Pick<MusicRouting, "scenes"> | null,
+  routing: Pick<MusicRouting, "scenes" | "leftOut"> | null,
   chosen: ReadonlyMap<string, boolean>,
   more: { layouts?: ReadonlyMap<string, string>; fromV1?: ReadonlySet<string> } = {},
 ): SceneRow[] {
   const withMusic = new Set(routing?.scenes ?? []);
+  const leftOut = new Set(routing?.leftOut ?? []);
   const any = scenes.some((s) => s.contains || withMusic.has(s.sceneName));
   return scenes.map(({ sceneName, sceneUuid, contains, hidden }) => {
     const current = sceneUuid === currentUuid;
-    const music = withMusic.has(sceneName);
+    // One with the overlay that the music was left out of on purpose lacks nothing.
+    const without = contains && leftOut.has(sceneName);
+    const music = withMusic.has(sceneName) || without;
     const layout = contains ? (more.layouts?.get(sceneUuid) ?? null) : null;
     const usual = any ? music : current || !START_OR_END.test(sceneName);
     const notes = contains
-      ? [layout ? `Layout ${layout}` : "Has the overlay", music ? "with music" : "music not yet", hidden ? "the overlay is hidden in OBS" : null]
+      ? [
+          layout ? `Layout ${layout}` : "Has the overlay",
+          without ? "you left the music out" : music ? "with music" : "music not yet",
+          hidden ? "the overlay is hidden in OBS" : null,
+        ]
       : [music ? "ShowSteward Music is here already" : null];
     const note = notes.filter((n) => n !== null).join(" · ");
     return {
@@ -282,23 +289,37 @@ export function sourcesLook(
         : `${MUSIC} is in ${sceneList(musicIn)}`;
   const attention = (text: string): SourcesLook => ({ kind: "attention", title, text });
   const noOverlay = musicIn.filter((name) => !overlayIn.includes(name));
-  const noMusic = overlayIn.filter((name) => !musicIn.includes(name));
+  const noMusic = overlayIn.filter((name) => !musicIn.includes(name) && !routing.leftOut?.includes(name));
+  // "Not in this scene": the streamer's choice, so it is said, and nothing is wrong.
+  const leftOut = overlayIn.filter((name) => !musicIn.includes(name) && routing.leftOut?.includes(name));
   if (noMusic.length > 0) return attention(routing.problem ?? `${MUSIC} is not in ${sceneList(noMusic)}. Press Repair the sources to add it.`);
   if (noOverlay.length > 0) return attention(check.overlay.message ?? `${overlay} is not in ${sceneList(noOverlay)}. Press Repair the sources to add it.`);
   if (check.overlay.status !== "ok") return attention(check.overlay.message ?? `${overlay} needs to be put right. Press Repair the sources.`);
   if (check.hidden?.length) return attention(hiddenWords(check.hidden));
-  const away = [check.pageLoaded ? null : overlay, routing.source === "connected" ? null : MUSIC].filter((s) => s !== null);
-  if (away.length === 0) return { kind: "good", title, text: `${overlay} and ${MUSIC} are connected and responding.` };
+  // Left out of every one of them, OBS has no reason to load it.
+  const music = musicIn.length > 0;
+  const away = [check.pageLoaded ? null : overlay, !music || routing.source === "connected" ? null : MUSIC].filter((s) => s !== null);
+  if (away.length === 0) {
+    const works = music ? `${overlay} and ${MUSIC} are` : `${overlay} is`;
+    const but = leftOut.length > 0 ? ` You left the music out of ${sceneList(leftOut)}.` : "";
+    return { kind: "good", title, text: `${works} connected and responding.${but}` };
+  }
   return waitedLong
     ? attention(`OBS has not loaded ${away.join(" or ")}. Press Repair the sources, or close OBS and open it again.`)
     : { kind: "loading", title, text: `Waiting for OBS to load ${away.join(" and ")}…` };
 }
 
-/** What Repair puts back: each source in every scene that has the other, and the overlay in those it went missing from. */
-export function repairScenes(check: ObsSourceCheck | null, routing: Pick<MusicRouting, "scenes"> | null): { overlay: string[]; music: string[] } {
+/**
+ * What Repair puts back: each source in every scene that has the other, and the overlay in those it went missing from.
+ * Never the music in a scene it was left out of on purpose.
+ */
+export function repairScenes(check: ObsSourceCheck | null, routing: Pick<MusicRouting, "scenes" | "leftOut"> | null): { overlay: string[]; music: string[] } {
   const overlayIn = (check?.inScenes ?? []).map((s) => s.sceneName);
   const musicIn = routing?.scenes ?? [];
   const missing = (check?.missing ?? []).map((s) => s.sceneName);
   const all = [...new Set([...overlayIn, ...musicIn, ...missing])];
-  return { overlay: all.filter((name) => !overlayIn.includes(name)), music: all.filter((name) => !musicIn.includes(name)) };
+  return {
+    overlay: all.filter((name) => !overlayIn.includes(name)),
+    music: all.filter((name) => !musicIn.includes(name) && !routing?.leftOut?.includes(name)),
+  };
 }

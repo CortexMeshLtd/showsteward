@@ -14,6 +14,7 @@ import { useMusicLive } from "../live.js";
 import { PartHead } from "../page-parts.js";
 import { DEFAULT_DEVICE, useOutputDevices } from "./output-devices.js";
 import { NotYet } from "./setup-ui.js";
+import { silentSceneNames } from "../../states/music-source-format.js";
 import { silentScenes, sourceLook } from "./settings-format.js";
 import { useMusicSettings } from "./use-settings.js";
 import { useVod, VodRows } from "./vod-setting.js";
@@ -221,17 +222,7 @@ function SourceCard({ connection }: { connection: ConnectionState | null }): Rea
         {silent && (
           <div className="small muted">
             {silent}{" "}
-            <button
-              type="button"
-              className="music-link"
-              disabled={busy !== null}
-              onClick={() =>
-                void repair(
-                  "scenes",
-                  routing.missingScenes.filter((s) => !(routing.leftOut ?? []).includes(s)),
-                )
-              }
-            >
+            <button type="button" className="music-link" disabled={busy !== null} onClick={() => void repair("scenes", silentSceneNames(routing))}>
               Add it there too
             </button>{" "}
             <a className="music-link" href="#obs">
@@ -247,8 +238,8 @@ function SourceCard({ connection }: { connection: ConnectionState | null }): Rea
           size="sm"
           variant={look.action === "Repair" ? "ghost" : "primary"}
           busy={busy === "repair"}
-          // Put right where it is; a source that has gone, or is in no scene, goes back where it was.
-          onClick={() => void repair("repair", routing.source === "missing" || routing.scenes.length === 0 ? "before" : [])}
+          // Put right where it is, hidden there or not; one in no scene goes back where it was too (obs-source.ts).
+          onClick={() => void repair("repair", routing.source === "missing" ? "before" : [])}
         />
       )}
     </div>
@@ -293,7 +284,7 @@ function VodCard({ connection }: { connection: ConnectionState | null }): ReactE
                 ))}
               </div>
             ) : (
-              <span className="small muted">{routing?.source === "missing" ? 'Not while "ShowSteward Music" is missing' : "When OBS is connected"}</span>
+              <span className="small muted">{routing?.source === "missing" ? 'When "ShowSteward Music" is in OBS' : "When OBS is connected"}</span>
             )
           }
         />

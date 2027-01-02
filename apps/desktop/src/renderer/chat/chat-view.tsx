@@ -111,6 +111,7 @@ import {
   type DialogKind,
   type Person,
 } from "./chat-tools.js";
+import { whyNot } from "../shell/why-not.js";
 
 /** How close to the bottom (in pixels) still counts as reading the newest line. */
 const PINNED_SLACK = 32;
@@ -125,7 +126,7 @@ const hasMenu = (entry: ChatPanelEntry): boolean =>
   entry.user !== null && heldSystemLine(entry) === null && (pretendLine(entry) || (!entry.test && entry.rehearsal !== true));
 
 /** D-29: a message AutoMod holds, dimmed on an amber strip with why and Allow and Deny. */
-function HeldLine({
+export function HeldLine({
   entry,
   background,
   first,
@@ -165,21 +166,20 @@ function HeldLine({
           <LineWords entry={entry} background={tintedRow(background)} />
         </div>
         <div className="chat-acts">
+          {/* An answer that failed can be given again: one Twitch had already dropped is a grey line instead (HeldGone). */}
+          <Button
+            size="sm"
+            variant="primary"
+            label="Allow"
+            busy={held.answering === "allow"}
+            disabled={held.answering !== null}
+            onClick={() => onAnswer(entry, "allow")}
+          />
+          <Button size="sm" label="Deny" busy={held.answering === "deny"} disabled={held.answering !== null} onClick={() => onAnswer(entry, "deny")} />
           {held.failure ? (
             <span className="small chat-held-failure">{held.failure}</span>
           ) : (
-            <>
-              <Button
-                size="sm"
-                variant="primary"
-                label="Allow"
-                busy={held.answering === "allow"}
-                disabled={held.answering !== null}
-                onClick={() => onAnswer(entry, "allow")}
-              />
-              <Button size="sm" label="Deny" busy={held.answering === "deny"} disabled={held.answering !== null} onClick={() => onAnswer(entry, "deny")} />
-              {first && <span className="small dim">Only you and your mods can see this.</span>}
-            </>
+            first && <span className="small dim">Only you and your mods can see this.</span>
           )}
         </div>
       </div>
@@ -490,8 +490,8 @@ export function ChatView({ store, connection, auth, state, obs = null, sources =
             action: { label: "Allow on Twitch", run: () => void allowOnTwitch(feature) },
           });
         }
-      } catch {
-        toaster.show({ kind: "problem", title: "Not done", text: "ShowSteward's background service did not answer. Try again." });
+      } catch (err) {
+        toaster.show({ kind: "problem", title: "Not done", text: whyNot(err, "ShowSteward's background service did not answer. Try again.") });
       }
     },
     [bridge, toaster, allowOnTwitch],
@@ -517,8 +517,8 @@ export function ChatView({ store, connection, auth, state, obs = null, sources =
         const result = await bridge.request("shield.set", { on });
         // A refusal shows in the banner under the header, from the Core's state.
         if (result.ok) toaster.show({ kind: "done", title: result.done });
-      } catch {
-        toaster.show({ kind: "problem", title: "Not done", text: "ShowSteward's background service did not answer. Try again." });
+      } catch (err) {
+        toaster.show({ kind: "problem", title: "Not done", text: whyNot(err, "ShowSteward's background service did not answer. Try again.") });
       }
     },
     [bridge, toaster, needs],
@@ -528,8 +528,8 @@ export function ChatView({ store, connection, auth, state, obs = null, sources =
   const showOthers = async (show: boolean): Promise<void> => {
     try {
       await bridge.request("chat.setShowOthers", { show });
-    } catch {
-      toaster.show({ kind: "problem", title: "Not changed", text: "ShowSteward's background service did not answer. Try again." });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: "Not changed", text: whyNot(err, "ShowSteward's background service did not answer. Try again.") });
     }
   };
 
@@ -537,8 +537,8 @@ export function ChatView({ store, connection, auth, state, obs = null, sources =
   const retryBot = async (): Promise<void> => {
     try {
       await bridge.request("chat.retryBot", {});
-    } catch {
-      toaster.show({ kind: "problem", title: "Not done", text: "ShowSteward's background service did not answer. Try again." });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: "Not done", text: whyNot(err, "ShowSteward's background service did not answer. Try again.") });
     }
   };
 

@@ -218,9 +218,24 @@ export function giveawayLine(lines: GiveawayLines, set: GiveawayLineSet, key: Gi
   return lines[key] ?? GIVEAWAY_READY_LINES[set][key];
 }
 
-/** Fills {word}s in a line. A word in braces that isn't one of `values` is left as it is. */
+/** What comes straight after a number in a line, as it reads when the number is 1. */
+const JUST_ONE: readonly (readonly [of: string, many: RegExp, one: string])[] = [
+  ["minutes", /\{minutes\} minutes\b/g, "{minutes} minute"],
+  ["seconds", /\{seconds\} seconds\b/g, "{seconds} second"],
+  ["count", /\{count\} people have\b/g, "{count} person has"],
+  ["count", /\{count\} people\b/g, "{count} person"],
+  ["count", /\{count\} viewers have\b/g, "{count} viewer has"],
+  ["count", /\{count\} viewers\b/g, "{count} viewer"],
+  ["count", /\{count\} have\b/g, "{count} has"],
+];
+
+/**
+ * Fills {word}s in a line. A word in braces that isn't one of `values` is left as it is. A number of one reads as one,
+ * in the ready-made lines and the streamer's own: "1 minute left", "1 has entered".
+ */
 export function fillGiveawayLine(text: string, values: Readonly<Record<string, string>>): string {
-  return text.replace(/\{([a-z]+)\}/g, (whole, name: string) => (Object.hasOwn(values, name) ? (values[name] ?? "") : whole));
+  const line = JUST_ONE.reduce((said, [of, many, one]) => (values[of] === "1" ? said.replace(many, one) : said), text);
+  return line.replace(/\{([a-z]+)\}/g, (whole, name: string) => (Object.hasOwn(values, name) ? (values[name] ?? "") : whole));
 }
 
 /**
@@ -432,11 +447,17 @@ export type GiveawayEntryRow = z.output<typeof giveawayEntryRowSchema>;
 /** A winner's state. "answered": said something in chat since the draw. "timedOut": the claim timer ran out. */
 export const GIVEAWAY_WINNER_STATES = ["waiting", "answered", "timedOut", "accepted", "redrawn"] as const;
 
+/** Why somebody was drawn again: they didn't answer in time, or were passed over. Missing in what was kept before it was written. */
+export const GIVEAWAY_PASSED_WHY = ["noAnswer", "passedOver"] as const;
+const passedWhy = z.enum(GIVEAWAY_PASSED_WHY).optional();
+
 export const giveawayWinnerSchema = z.strictObject({
   /** 1 for the first winner drawn, counting the places, not the tries ("2 of 3 drawn"). */
   place: z.number().int().min(1).max(GIVEAWAY_LIMITS.winners.max),
   user: person,
   state: z.enum(GIVEAWAY_WINNER_STATES),
+  /** With "redrawn" only. */
+  why: passedWhy,
   drawnAt: at,
   /** How many were in the draw that picked them ("1 of 209 in the draw"). */
   inDraw: z.number().int().nonnegative(),
@@ -581,11 +602,19 @@ export const giveawayHistoryRowSchema = z.strictObject({
   /** Accepted winners, in the order drawn. */
   winners: z.array(person).max(GIVEAWAY_LIMITS.winners.max),
   /** "drawn again after DeeDeeBricks didn't answer": those drawn and passed over. */
-  redrawn: z.array(person).max(GIVEAWAY_LIMITS.winners.max * 10),
+  redrawn: z.array(person.extend({ why: passedWhy })).max(GIVEAWAY_LIMITS.winners.max * 10),
   outcome: z.enum(["done", "cancelled", "open"]),
-  /** Cancelled: how many Coins prices and rewards were given back, and the redemptions Twitch refused to refund. */
+  /**
+   * Cancelled: how many prices and rewards were given back, and the redemptions Twitch refused to refund. `currency` is
+   * what the price's was called then; none when no price was, or in a row from before it was kept.
+   */
   givenBack: z
-    .strictObject({ coins: z.number().int().nonnegative(), rewards: z.number().int().nonnegative(), refused: z.number().int().nonnegative() })
+    .strictObject({
+      coins: z.number().int().nonnegative(),
+      currency: z.string().max(30).optional(),
+      rewards: z.number().int().nonnegative(),
+      refused: z.number().int().nonnegative(),
+    })
     .nullable(),
   /** "You", "PixelWarden (mod view)", "Rookwood (!giveaway)", "a rule". */
   by: z.string().max(80),

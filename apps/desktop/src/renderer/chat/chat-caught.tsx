@@ -29,6 +29,7 @@ import {
 import { lineTime } from "./chat-format.js";
 import { useAllowOnTwitch } from "./chat-tools.js";
 import { LineWords } from "./chat-words.js";
+import { whyNot } from "../shell/why-not.js";
 
 type Answer = ChatFilterAnswerParams["answer"];
 
@@ -64,8 +65,8 @@ export function useAnswerCaught(): AnswerCaught {
           worked++;
         }
         toaster.show({ kind: "done", title: worked > 1 ? manyDone(answer, worked) : done });
-      } catch {
-        toaster.show({ kind: "problem", title: "Not done", text: "ShowSteward's background service did not answer. Try again." });
+      } catch (err) {
+        toaster.show({ kind: "problem", title: "Not done", text: whyNot(err, "ShowSteward's background service did not answer. Try again.") });
       }
     },
     [bridge, toaster, allow],
@@ -456,8 +457,8 @@ export function CaughtInActivity({ caught, allowed, offline }: { caught: ChatCau
     asking.current = true;
     try {
       setSaid((await bridge.request("chatFilters.said", { messageId: caught.messageId })).text ?? "");
-    } catch {
-      toaster.show({ kind: "problem", title: "Not shown", text: "ShowSteward's background service did not answer. Try again." });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: "Not shown", text: whyNot(err, "ShowSteward's background service did not answer. Try again.") });
     } finally {
       asking.current = false;
     }

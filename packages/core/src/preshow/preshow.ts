@@ -23,7 +23,7 @@ import {
   type Show,
 } from "@showsteward/protocol";
 import { systemSchedule, type Clock, type Logger, type Schedule } from "../ports/index.js";
-import type { Settings } from "../settings/index.js";
+import { unsavedWords, type Settings } from "../settings/index.js";
 import { showsArea } from "../shows/index.js";
 import type { StreamStatus } from "../stream-status/index.js";
 import { preshowArea } from "./area.js";
@@ -400,7 +400,7 @@ export function createPreshow(deps: PreshowDeps): Preshow {
         return yes();
       } catch (err) {
         log.warn("could not save the pre-show check's settings", { error: err });
-        return no("That couldn't be saved. Try again.");
+        return no(unsavedWords(err) ?? "That couldn't be saved. Try again.");
       }
     },
     listen(on, listener) {

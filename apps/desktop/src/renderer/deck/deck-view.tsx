@@ -42,6 +42,7 @@ import {
   showModNote,
   swipePage,
   trimEmpties,
+  viewersWord,
   type ConfirmWording,
 } from "./deck-format.js";
 import { useNow } from "./deck-hooks.js";
@@ -523,7 +524,7 @@ function Deck(props: DeckProps): ReactElement {
         ) : null}
         {stream?.viewers != null && (
           <span className="muted dk-viewers">
-            <Icon name="users" size="sm" /> <b className="num">{stream.viewers.toLocaleString("en-GB")}</b> viewers
+            <Icon name="users" size="sm" /> <b className="num">{stream.viewers.toLocaleString("en-GB")}</b> {viewersWord(stream.viewers)}
           </span>
         )}
         {form === "tablet" && stream?.nextAdAt && stream.nextAdAt > pcNow && (

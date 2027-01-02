@@ -63,7 +63,7 @@ describe("conversion gate", () => {
     t.gate.setLive(true);
     await tick();
     expect(held).toEqual([true]);
-    // A sound is quick, and a video the streamer asked to convert now is theirs to decide.
+    // A sound is quick, and the importer holds its own videos.
     const sound = t.convert("b.flac");
     await tick();
     t.finish.get("b.flac")?.();
@@ -89,6 +89,15 @@ describe("conversion gate", () => {
     t.setWait(false);
     t.gate.recheck();
     await tick();
+    expect(t.started.at(-1)).toBe("d.mov");
+    // On again stops it, and it waits for the stream to end like any other.
+    t.setWait(true);
+    t.gate.recheck();
+    await tick();
+    const runs = t.started.length;
+    t.gate.setLive(false);
+    await tick();
+    expect(t.started.slice(runs)).toEqual(["d.mov"]);
     t.finish.get("d.mov")?.();
     expect(await later).toEqual({ ok: true });
   });

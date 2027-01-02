@@ -30,6 +30,7 @@ import {
   PREDICTION_LIMITS,
   PREDICTION_WIDGET,
   PREDICTION_WIDGET_DEFAULTS,
+  paidOutWords,
   pollDraftSchema,
   pollSchema,
   predictionDraftSchema,
@@ -77,11 +78,20 @@ export interface PollsSaved {
   readonly channel: string | null;
   readonly poll: Poll | null;
   readonly prediction: Prediction | null;
+  /** The ids hidden on stream: what is running on Twitch is still running after a restart, and stays hidden. */
+  readonly hidden: { readonly poll: string | null; readonly prediction: string | null };
   readonly recentPolls: readonly PollDraft[];
   readonly recentPredictions: readonly PredictionDraft[];
 }
 
-const EMPTY: PollsSaved = { channel: null, poll: null, prediction: null, recentPolls: [], recentPredictions: [] };
+const EMPTY: PollsSaved = {
+  channel: null,
+  poll: null,
+  prediction: null,
+  hidden: { poll: null, prediction: null },
+  recentPolls: [],
+  recentPredictions: [],
+};
 
 /** Checks the saved document; anything it cannot use is dropped rather than refusing the file. */
 export function parsePollsSaved(data: unknown): PollsSaved {
@@ -97,10 +107,14 @@ export function parsePollsSaved(data: unknown): PollsSaved {
           .map((r) => r.data as T)
           .slice(0, max)
       : [];
+  const hidden = (typeof d.hidden === "object" && d.hidden !== null ? d.hidden : {}) as Record<string, unknown>;
+  // Only of the one kept beside it: another's id would mean nothing.
+  const hiddenOf = (kept: { id: string } | undefined, raw: unknown): string | null => (kept && raw === kept.id ? kept.id : null);
   return {
     channel: typeof d.channel === "string" && d.channel !== "" && d.channel.length <= 64 ? d.channel : null,
     poll: poll.success ? poll.data : null,
     prediction: prediction.success ? prediction.data : null,
+    hidden: { poll: hiddenOf(poll.data, hidden.poll), prediction: hiddenOf(prediction.data, hidden.prediction) },
     recentPolls: list<PollDraft>(d.recentPolls, (v) => pollDraftSchema.safeParse(v), POLL_LIMITS.recent),
     recentPredictions: list<PredictionDraft>(d.recentPredictions, (v) => predictionDraftSchema.safeParse(v), PREDICTION_LIMITS.recent),
   };
@@ -112,7 +126,7 @@ export const pollsArea = defineArea<PollsSaved>({
   defaults: EMPTY,
   parse: parsePollsSaved,
   forExport: (saved) => ({ ...saved, prediction: saved.prediction && { ...saved.prediction, biggestWin: null } }),
-  keepRunning: (next, { channel, poll, prediction }) => ({ ...next, channel, poll, prediction }),
+  keepRunning: (next, { channel, poll, prediction, hidden }) => ({ ...next, channel, poll, prediction, hidden }),
 });
 
 // ---------------------------------------------------------------- words for problems
@@ -269,6 +283,8 @@ export function createPolls(deps: PollsDeps): Polls {
     poll = s.poll;
     prediction = s.prediction;
     owner = s.channel;
+    hidden.poll = s.hidden.poll;
+    hidden.prediction = s.hidden.prediction;
     if (poll && !pollRuns()) over.add(poll.id);
     if (prediction && !predictionRuns()) over.add(prediction.id);
   };
@@ -362,7 +378,7 @@ export function createPolls(deps: PollsDeps): Polls {
 
   const save = (patch: Partial<PollsSaved>): void => {
     void deps.settings
-      .set(pollsArea, { ...saved(), channel: owner, poll, prediction, ...patch })
+      .set(pollsArea, { ...saved(), channel: owner, poll, prediction, hidden: { ...hidden }, ...patch })
       .catch((err: unknown) => log.warn("could not save polls", { error: err }));
   };
 
@@ -442,13 +458,18 @@ export function createPolls(deps: PollsDeps): Polls {
     return null;
   }
 
+  /** The widget's "Polls started on Twitch too". */
+  function twitchPollsToo(props: PlayerWidget["props"]): boolean {
+    const settings = parsePollWidgetSettings(props);
+    return settings.ok ? settings.value.twitchToo : true;
+  }
+
   function withPolls(playerState: PlayerState): PlayerState {
     if (!playerState.layout.widgets.some((w) => w.type === POLL_WIDGET || w.type === PREDICTION_WIDGET)) return playerState;
     load();
     const t = now();
     const polled = withLive(playerState, POLL_WIDGET, ({ props }) => {
-      const settings = parsePollWidgetSettings(props);
-      const shown = pollOnStream(settings.ok ? settings.value.twitchToo : true, t);
+      const shown = pollOnStream(twitchPollsToo(props), t);
       return shown ? { poll: shown } : null;
     });
     return withLive(polled, PREDICTION_WIDGET, ({ props }) => {
@@ -567,6 +588,7 @@ export function createPolls(deps: PollsDeps): Polls {
     const current = !isMine() ? null : kind === "poll" ? poll : prediction;
     if (!current) return refused("invalid", `There is no ${kind} to hide.`);
     hidden[kind] = hide ? current.id : null;
+    save({});
     notify();
     return { ok: true, done: hide ? `The ${kind} is hidden on stream. It still runs on Twitch.` : `The ${kind} shows on stream again.` };
   }
@@ -661,27 +683,31 @@ export function createPolls(deps: PollsDeps): Polls {
   function payOut(outcomeId: string): Promise<PollsResult> {
     load();
     const p = prediction;
-    const outcome = p?.outcomes.find((o) => o.id === outcomeId);
-    if (p && !outcome) return Promise.resolve(refused("invalid", "That outcome is not in the prediction."));
-    return endPrediction("RESOLVED", outcomeId, "pay out", (done) => {
-      const won = done.outcomes.find((o) => o.id === outcomeId) ?? outcome!;
-      const total = done.outcomes.reduce((a, o) => a + o.points, 0);
-      const people = won.people === 1 ? "1 person" : `${won.people.toLocaleString("en-GB")} people`;
-      return `Paid out. ${people} shared ${total.toLocaleString("en-GB")} points.`;
-    });
+    if (p && !p.outcomes.some((o) => o.id === outcomeId)) return Promise.resolve(refused("invalid", "That outcome is not in the prediction."));
+    return endPrediction("RESOLVED", outcomeId, "pay out", (done) => `Paid out. ${paidOutWords({ ...done, winnerId: outcomeId })}`);
   }
 
   const cancelPrediction = (): Promise<PollsResult> => endPrediction("CANCELED", null, "cancel it", () => "Cancelled. Everyone got their points back.");
 
   function test(kind: PollsTestKind): PollsResult {
+    load();
     const t = now();
+    if (isMine() && (kind === "poll" ? pollRuns() : predictionRuns())) {
+      // No sample is started: it would turn up on stream as the real one ends. The real one may be off the overlay too:
+      // hidden on stream, or started on Twitch with the widget leaving those out.
+      const shows = kind === "poll" ? pollOnStream(twitchPollsToo(deps.findWidget(POLL_WIDGET)?.props ?? {}), t) : predictionOnStream(true, t);
+      return {
+        ok: true,
+        done: shows
+          ? `A real ${kind} is running, so it shows instead of the sample.`
+          : `A real ${kind} is running and is kept off your overlay, so the sample doesn't show.`,
+      };
+    }
     tests[kind] = t + TEST_MS;
     tests.started[kind] = t;
     wakeAt(`test-${kind}-result`, t + TEST_MS - TEST_RESULT_MS);
     wakeAt(`test-${kind}`, t + TEST_MS);
     notify();
-    const busy = isMine() && (kind === "poll" ? pollRuns() : predictionRuns());
-    if (busy) return { ok: true, done: `A real ${kind} is running, so it shows instead of the sample.` };
     return { ok: true, done: `A sample ${kind} is showing on your overlay for ${TEST_MS / 1000} seconds` };
   }
 

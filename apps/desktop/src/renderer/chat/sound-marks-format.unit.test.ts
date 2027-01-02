@@ -1,7 +1,7 @@
 /** The marks beside chat messages that named a sound (D-05, D-54; decision record 66). */
 import type { SoundMark } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import { markFor, marksByMessage, ordinal, soundMarkLook, waitLeft } from "./sound-marks-format.js";
+import { markFor, marksByMessage, ordinal, waitLeft } from "./sound-marks-format.js";
 
 const mark = (messageId: string, over: Partial<SoundMark>): SoundMark => ({
   messageId,
@@ -14,20 +14,6 @@ const mark = (messageId: string, over: Partial<SoundMark>): SoundMark => ({
 });
 
 describe("sound marks in chat (D-54)", () => {
-  it("words each mark as drawn", () => {
-    expect(soundMarkLook(mark("m1", {}))).toEqual({ text: "played", title: "#airhorn played", played: true });
-    expect(soundMarkLook(mark("m2", { name: "bonk", mark: "queued", place: 2 })).text).toBe("in the queue, 2nd");
-    expect(soundMarkLook(mark("m3", { mark: "waiting", seconds: 22 })).text).toBe("waiting, 22 s");
-    expect(soundMarkLook(mark("m3", { mark: "waiting", seconds: 22 })).title).toBe("#airhorn had 22 s of its wait between plays left");
-    expect(soundMarkLook(mark("m4", { name: "crickets", mark: "away", why: "queue full" })).text).toBe("turned away, queue full");
-    // Missing details still say something true.
-    expect(soundMarkLook(mark("m5", { mark: "queued" })).text).toBe("in the queue");
-    expect(soundMarkLook(mark("m6", { mark: "waiting" })).text).toBe("waiting");
-    expect(soundMarkLook(mark("m7", { mark: "away" })).text).toBe("turned away");
-    // Only "played" has the played look.
-    expect(["queued", "waiting", "away"].map((m) => soundMarkLook(mark("x", { mark: m as SoundMark["mark"] })).played)).toEqual([false, false, false]);
-  });
-
   it("counts places and waits in plain words", () => {
     expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101, 111].map(ordinal)).toEqual([
       "1st",

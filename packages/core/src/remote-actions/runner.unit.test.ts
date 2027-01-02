@@ -9,7 +9,7 @@ import { silentLogger } from "../ports/index.js";
 import { until } from "../ports/testing.js";
 import { createFakeTime } from "../twitch-fake/index.js";
 import { createFakeMixer } from "../mixer-fake/index.js";
-import { createRemoteRunner, type CallCore, type LateOutcome, type RemoteRunnerDeps } from "./runner.js";
+import { createRemoteRunner, type CallCore, type RemoteRunnerDeps } from "./runner.js";
 
 function fakePanic(presses = 2): RemoteRunnerDeps["panic"] {
   let phase: "off" | "on" | "undoing" = "off";
@@ -53,8 +53,10 @@ function setup(answers: Record<string, unknown> = {}, over: Partial<RemoteRunner
     },
     catchUp: { hold: () => true, release: () => ({ total: 0, test: 0, summary: null, note: null }) },
     music: {
-      state: () => ({ nowPlaying: { status: "playing" }, settings: { streamVolume: volume }, playlists: [] }),
-      toggle: () => Promise.resolve(),
+      state: () => ({ nowPlaying: { status: "playing" }, playingFrom: "queue", settings: { streamVolume: volume }, playlists: [] }),
+      isPlaying: () => true,
+      play: () => Promise.resolve(),
+      pause: () => undefined,
       next: () => Promise.resolve(),
       previous: () => Promise.resolve(),
       setVolumeFraction: (_o, v) => {
@@ -88,6 +90,57 @@ function setup(answers: Record<string, unknown> = {}, over: Partial<RemoteRunner
   return { runner: createRemoteRunner(deps), calls, music, fired };
 }
 
+/** Music that is on or off, and what its status says of it. */
+function fakeMusic({ on = false, status = "paused", plays = "playing", from = "queue" } = {}) {
+  const now = { on, status, asked: [] as string[] };
+  const ask = (what: string, is: boolean) => () => {
+    now.asked.push(what);
+    now.on = is;
+    if (now.status !== "loading") now.status = is ? plays : "paused";
+    return Promise.resolve();
+  };
+  const music = {
+    state: () => ({ nowPlaying: { status: now.status }, playingFrom: from, settings: { streamVolume: 1 }, playlists: [] }),
+    isPlaying: () => now.on,
+    play: ask("play", true),
+    pause: ask("pause", false),
+    next: ask("next", true),
+    previous: ask("previous", true),
+  } as unknown as RemoteRunnerDeps["music"];
+  return { now, music };
+}
+
+describe("the music from a deck, a hotkey or an assistant", () => {
+  const press = async (action: "music.play-pause" | "music.next" | "music.previous", fake: ReturnType<typeof fakeMusic>, on?: boolean) => {
+    const { runner } = setup({}, { music: fake.music });
+    return runner.run({ action, input: {}, ...(on === undefined ? {} : { on }) }, "deck");
+  };
+
+  it("is asked to play or pause while a song is loading: what was asked for is what it does, however often", async () => {
+    const loading = fakeMusic({ on: true, status: "loading" });
+    expect(await press("music.play-pause", loading, true)).toEqual({ ok: true, done: "Music playing" });
+    expect(loading.now.on).toBe(true);
+    expect(await press("music.play-pause", loading, false)).toEqual({ ok: true, done: "Music paused" });
+    expect(loading.now.on).toBe(false);
+    // The song is still loading, and won't start by itself any more.
+    expect(await press("music.play-pause", loading, false)).toEqual({ ok: true, done: "Music is already paused" });
+    expect(await press("music.play-pause", loading, true)).toEqual({ ok: true, done: "Music playing" });
+    expect(loading.now.on).toBe(true);
+    expect(await press("music.play-pause", loading)).toEqual({ ok: true, done: "Music paused" });
+    expect(await press("music.play-pause", loading)).toEqual({ ok: true, done: "Music playing" });
+  });
+
+  it.each(["music.play-pause", "music.next", "music.previous"] as const)(
+    "refuses %s when nothing could play, as it does all else that can't be done",
+    async (action) => {
+      expect(await press(action, fakeMusic({ plays: "stopped" }))).toEqual({ ok: false, reason: "There was nothing to play." });
+      expect(await press(action, fakeMusic())).toMatchObject({ ok: true });
+      // A site in the web player starts once it has heard.
+      expect(await press(action, fakeMusic({ plays: "paused", from: "web" }))).toMatchObject({ ok: true });
+    },
+  );
+});
+
 describe("the action runner", () => {
   it("sets the panic button off with a deck's confirmed press or a hotkey's second one, and never undoes it with the same press", async () => {
     const { runner } = setup();
@@ -119,30 +172,6 @@ describe("the action runner", () => {
     expect(await runner.run({ action: "warnings.show", input: {} }, "deck")).toEqual({ ok: true, done: "Mic silent" });
     expect(await runner.run({ action: "warnings.quiet", input: {} }, "hotkey")).toEqual({ ok: true, done: "No microphone warning for 30 minutes" });
     expect(quiet).toEqual(["quiet"]);
-  });
-
-  it("answers a long action once it has started, and says later how it went; a quick refusal still answers the press", async () => {
-    let finish: (note: string) => void = () => undefined;
-    let fail: ((err: Error) => void) | null = null;
-    const clip = {
-      name: "twitch.clip",
-      label: "Make a clip",
-      parse: () => ({}),
-      run: (_p: unknown, ctx: { note(text: string): void }) =>
-        new Promise<void>((resolve, reject) => {
-          if (fail) return reject(new Error("You are not live."));
-          finish = (note) => (ctx.note(note), resolve());
-        }),
-    };
-    const reports: LateOutcome[] = [];
-    const { runner } = setup({}, { registry: { get: () => clip }, report: (o) => void reports.push(o), wait: () => new Promise((r) => setImmediate(r)) });
-    expect(await runner.run({ action: "twitch.clip", input: {} }, "api", "Loupedeck")).toEqual({ ok: true, done: "Clip asked for" });
-    expect(reports).toEqual([]);
-    finish("Made a clip.");
-    await until(() => expect(reports).toEqual([{ action: "twitch.clip", ok: true, text: "Made a clip.", from: "api", app: "Loupedeck" }]));
-    fail = () => undefined;
-    expect(await runner.run({ action: "twitch.clip", input: {} }, "api")).toEqual({ ok: false, reason: "You are not live." });
-    expect(reports).toHaveLength(1);
   });
 
   it("gives what a deck puts on stream its own Replay, as no rule made it (lesson 147)", async () => {
@@ -223,23 +252,10 @@ describe("the action runner", () => {
     expect(calls.at(-1)).toEqual({ method: "obs.setInputMuted", params: { inputName: "Mic", muted: true } });
   });
 
-  it("runs actions through the Core's own methods and says what happened", async () => {
-    const { runner, calls, fired } = setup({
-      "counters.change": { name: "Deaths", value: 13 },
-      "shield.get": { active: false },
-      "shield.set": { ok: true, done: "Shield mode on" },
-    });
-    expect(await runner.run({ action: "counters.add", input: { target: "deaths" } }, "deck")).toEqual({ ok: true, done: "Deaths: 13" });
-    expect(calls.at(-1)).toEqual({ method: "counters.change", params: { id: "deaths", op: "add", via: "deck" } });
-    expect(await runner.run({ action: "obs.scene", input: { target: "Gaming" } }, "hotkey")).toMatchObject({ ok: true });
-    expect(calls.at(-1)).toEqual({ method: "obs.switchScene", params: { sceneName: "Gaming" } });
-    expect(await runner.run({ action: "shield.toggle", input: {} }, "api")).toEqual({ ok: true, done: "Shield mode on" });
-    expect(calls.at(-1)).toEqual({ method: "shield.set", params: { on: true } });
-    const twice = setup({ "shield.get": { active: false, changing: "on" }, "shield.set": { ok: true, done: "Shield mode off" } });
-    await twice.runner.run({ action: "shield.toggle", input: {} }, "deck");
-    expect(twice.calls.at(-1)).toEqual({ method: "shield.set", params: { on: false } });
-    expect(await runner.run({ action: "commands.run", input: { target: "r1" } }, "hotkey")).toEqual({ ok: true, done: "Ran !hype" });
-    expect(fired).toEqual(["r1:hotkey"]);
+  it("turns shield mode off again when it is pressed while Twitch is still turning it on", async () => {
+    const { runner, calls } = setup({ "shield.get": { active: false, changing: "on" }, "shield.set": { ok: true, done: "Shield mode off" } });
+    await runner.run({ action: "shield.toggle", input: {} }, "deck");
+    expect(calls.at(-1)).toEqual({ method: "shield.set", params: { on: false } });
   });
 
   it("refuses before running: missing input, a rule switched off, a window action, and an ad not yet confirmed", async () => {
@@ -274,13 +290,6 @@ describe("the action runner", () => {
     await runner.run({ action: "music.lower", input: {}, down: false }, "deck");
     expect(runner.lowered()).toBe(false);
     expect(music.slice(2)).toEqual(["duck remote-lower-deck", "restore remote-lower-deck"]);
-  });
-
-  it("sets volumes from 0 to 100 on the player's 0 to 1", async () => {
-    const { runner, music } = setup();
-    expect(await runner.run({ action: "music.stream-volume", input: { value: 33 } }, "deck")).toEqual({ ok: true, done: "Stream volume 33" });
-    expect(await runner.run({ action: "music.volume-up", input: {} }, "hotkey")).toEqual({ ok: true, done: "Stream volume 38" });
-    expect(music).toEqual(["volume 0.33", "volume 0.38"]);
   });
 });
 

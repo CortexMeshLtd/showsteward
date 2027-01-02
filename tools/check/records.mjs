@@ -24,11 +24,11 @@ const planOwn = (file) => /^tests\/plan\/(?:specs|safety|audit|website)\//.test(
 /** What the app and every test's set-up are made of. */
 const app = (file) => code(file) && !isTest(file) && !planOwn(file);
 
-/** Which files each check could read. A plan group's name is `plan/<spec>`, an integration test's `int/<file>`, a Rust program's `rust/<folder>`. */
+/** Which files each check could read. A plan group's name is `plan/<spec>`, an integration test's `int/<file>`, a feature's journeys `journey/<file>`, a Rust program's `rust/<folder>`. */
 export const INPUTS = {
   types: code,
   lint: code,
-  unit: (file) => code(file) && !planOwn(file) && !/\.(?:int|e2e)\.test\.[cm]?tsx?$/.test(file),
+  unit: (file) => code(file) && !planOwn(file) && !file.endsWith(".feature") && !/\.(?:int|e2e)\.test\.[cm]?tsx?$/.test(file),
   /** What the built app is made of: tools/build/stamp.mjs notes it, so a plan run knows which source it tested. */
   built: (file) => app(file) && !file.startsWith("tests/"),
   safety: (file) => app(file) || file.startsWith("tests/plan/safety/"),
@@ -40,7 +40,7 @@ export function inputsOf(check) {
   if (Object.hasOwn(INPUTS, check)) return INPUTS[check];
   const [kind, ...rest] = check.split("/");
   const name = rest.join("/");
-  if (kind === "int") return (file) => app(file) || file === name;
+  if (kind === "int" || kind === "journey") return (file) => app(file) || file === name;
   if (kind === "rust" && Object.hasOwn(RUST, name)) return (file) => madeOf(name, file);
   if (kind === "plan" && name === COVERAGE_SPEC) return (file) => app(file) || planOwn(file) || /^docs\/v2\/plan\//.test(file);
   if (kind === "plan") return (file) => app(file) || file === `tests/plan/specs/${name}`;

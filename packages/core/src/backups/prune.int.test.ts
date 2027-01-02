@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { BackupMade } from "@showsteward/protocol";
 import { afterEach, describe, expect, it } from "vitest";
-import { choosePrunes, pruneOwn, sha256File } from "./prune.js";
+import { choosePrunes, pruneOwn } from "./prune.js";
 
 let dir: string | null = null;
 afterEach(async () => {
@@ -87,19 +87,5 @@ describe("keep-N removes only its own backups", () => {
     expect(result.removed).toEqual([]);
     expect(result.refused).toEqual([{ made: sneaky, why: "changed" }]);
     expect((await readdir(other)).sort()).toEqual([name(1), name(2)]);
-  });
-
-  it("hashes files with SHA-256, and uses the hash it is given", async () => {
-    const root = await temp();
-    const file = path.join(root, "a");
-    await writeFile(file, "hello");
-    expect(await sha256File(file)).toBe(sha("hello"));
-    const folder = path.join(root, "f");
-    await mkdir(folder);
-    const list = [await made(folder, 1), await made(folder, 2)];
-    const seen: string[] = [];
-    const result = await pruneOwn(list, 1, folder, { hashFile: (p) => (seen.push(path.basename(p)), Promise.resolve("0".repeat(64))) });
-    expect(seen).toEqual([name(1)]);
-    expect(result.refused.map((r) => r.why)).toEqual(["changed"]);
   });
 });

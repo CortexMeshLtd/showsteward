@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AssetImportJob, AssetImportJobs, AssetImportResult, AssetsList, AssetUse } from "@showsteward/protocol";
 import type { ConnectionState, PickedFile, ShowStewardBridge } from "../../bridge/api.js";
 import { finished, type ImportRow } from "./assets-format.js";
+import { keptUnsaved } from "../shell/why-not.js";
 
 export type AssetsLoad = { kind: "loading" } | { kind: "error" } | { kind: "ready"; list: AssetsList; uses: ReadonlyMap<string, readonly AssetUse[]> };
 
@@ -204,7 +205,7 @@ export function useAssetsData(bridge: ShowStewardBridge, connection: ConnectionS
         const saved = await bridge.request("settings.set", { area: MEDIA_IMPORT_AREA, value: { waitWhileLive: wait } });
         setWait(readWait(saved.value) ?? wait);
       } catch (err) {
-        setWait(was);
+        if (!keptUnsaved(err)) setWait(was);
         throw err;
       }
     },

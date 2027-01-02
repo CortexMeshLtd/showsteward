@@ -1,7 +1,7 @@
 /**
  * Viewer points, the games they are played with, and giveaways.
  */
-import { ALERT_TYPES, GIVEAWAY_CARD_WIDGET, giveawayCardSettings, HEIST_CARD_WIDGET, QUEUE_LANES, WHEEL_WIDGET } from "@showsteward/protocol";
+import { ALERT_TYPES, DONATED_EVENTS, GIVEAWAY_CARD_WIDGET, giveawayCardSettings, HEIST_CARD_WIDGET, WHEEL_WIDGET } from "@showsteward/protocol";
 import { createGames, createPoints, createPointsHandlers, createPointsTakeAction, runPlays } from "../../points/index.js";
 import { createGiveaways, createGiveawaysHandlers, registerGiveawayActions } from "../../giveaways/index.js";
 import { settingsImportArea } from "../../settings-import/index.js";
@@ -144,16 +144,15 @@ export function assembleViewerGames({ deps, settings, clock, logger, bus, action
     neverJoins: (who) => giveaways.neverEnters(who),
     rehearsing: () => rehearsal.active(),
     note: (line) => activity.noteGiveaway(line),
+    ...deps.chanceForTests,
   });
   // A priced command none of whose plays was seen gives the price back, and Activity says so (PTS5-4, lesson 146).
   actions.register(
     createPointsTakeAction(points, {
       async plays(runId) {
         const report = await engine.whenDone(runId);
-        return runPlays(
-          QUEUE_LANES.map((lane) => scheduler.runOutcome(runId, lane)),
-          report?.status ?? null,
-        );
+        // A command's animation plays after its rule is over: the rule doesn't wait for it.
+        return runPlays(await scheduler.runPlayed(runId), report?.status ?? null);
       },
       refund: (paid) => games.refundPrice(paid),
       refunded({ who, amount, currency, command, when }) {
@@ -190,6 +189,7 @@ export function assembleViewerGames({ deps, settings, clock, logger, bus, action
     bus,
     clock,
     logger,
+    draw: deps.chanceForTests?.draw,
     streamer: () => {
       const b = twitch.state().broadcaster;
       return b.status === "signed-in" && b.account ? { id: b.account.userId, login: b.account.login, name: b.account.displayName } : null;
@@ -369,16 +369,11 @@ export function assembleViewerGames({ deps, settings, clock, logger, bus, action
       await points.stop();
     };
   };
-  // Decision 68: a giveaway open when ShowSteward closed opens again with its entries; its stop keeps it and pauses its reward.
   let giveawayWasOpen = false;
   let giveawayHistoryWas = -1;
   let raffleWasRunning = false;
   /** Viewer points on, and their currencies: S-63's Entering costs Coins reads them. */
   let giveawayPointsWere = "";
-  const startGiveaways = (): (() => Promise<void>) => {
-    void giveaways.start().catch((err: unknown) => logger.warn("giveaways didn't start well", { error: err instanceof Error ? err.message : String(err) }));
-    return () => giveaways.stop();
-  };
 
   return {
     points,
@@ -412,7 +407,7 @@ export function assembleViewerGames({ deps, settings, clock, logger, bus, action
             "twitch.cheer",
             "twitch.power_up",
             "twitch.raid",
-            "donation.received",
+            ...DONATED_EVENTS,
           ],
         }),
         bus.subscribe((event, meta) => games.heard(event, meta), { types: ["chat.command"] }),
@@ -444,8 +439,18 @@ export function assembleViewerGames({ deps, settings, clock, logger, bus, action
         // The Giveaway card's giveaway, and names on the wheel.
         giveaways.onCard(changed),
         bus.subscribe((event, meta) => giveaways.heard(event, meta), { types: ["chat.message", "chat.command", "twitch.reward.redeemed"] }),
+        // Its stop keeps the one that is open, and pauses its reward.
+        () => giveaways.stop(),
       );
-      await steps.start("Giveaways", () => void cleanups.push(startGiveaways()));
     },
+    /**
+     * Decision 68: a giveaway open when ShowSteward closed opens again with its entries. Once Twitch is signed in and chat is
+     * there: one that was being drawn says who won, and its reward is opened again.
+     */
+    startGiveaways: () =>
+      steps.start("Giveaways", () => {
+        // Not waited for: Twitch is asked who redeemed meanwhile.
+        void giveaways.start().catch((err: unknown) => logger.warn("giveaways didn't start well", { error: err instanceof Error ? err.message : String(err) }));
+      }),
   };
 }

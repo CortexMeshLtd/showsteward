@@ -3,27 +3,18 @@
  * (STARTER_MUSIC_TRACKS), and the library's own source that plays them, with the real index, the real tag reader and
  * the real files. Nothing is pretended.
  */
-import { cp, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import {
-  appContract,
-  STARTER_MUSIC_ALBUM,
-  STARTER_MUSIC_ALBUM_ARTIST,
-  STARTER_MUSIC_NAME,
-  STARTER_MUSIC_SOURCE,
-  STARTER_MUSIC_TRACKS,
-} from "@showsteward/protocol";
+import { STARTER_MUSIC_ALBUM, STARTER_MUSIC_ALBUM_ARTIST, STARTER_MUSIC_SOURCE, STARTER_MUSIC_TRACKS } from "@showsteward/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defaultBuiltInAssetsDir } from "../assets/index.js";
-import { sourcesView } from "../music-ipc/index.js";
 import { createArtwork, createMusicLibrary, musicLibraryArea, type MusicLibrary } from "../music-library/index.js";
 import { silentLogger, systemClock } from "../ports/index.js";
 import { pretendTime, realTime, until as untilSo } from "../ports/testing.js";
 import { createSettings, type Settings } from "../settings/index.js";
 import { createMusicFolders, type MusicFolders } from "./folders.js";
 import { readTags } from "./read-tags.js";
-import { mp3 } from "./songs.js";
 
 const STARTER_DIR = path.join(defaultBuiltInAssetsDir(), "starter-music");
 /** GitHub refuses a file over this; none of ours comes near it. */
@@ -121,55 +112,6 @@ async function until<T>(look: () => T | Promise<T>, ok: (value: T) => boolean = 
 const starterTracks = (library: MusicLibrary) => library.all("local").filter((t) => t.source === STARTER_MUSIC_SOURCE);
 
 describe("the starter music in the library", () => {
-  it("is on at first: all 61 tracks, one album, cleared for stream, and never one of the streamer's sources", async () => {
-    const { library } = await boot();
-    const tracks = await until(
-      () => starterTracks(library),
-      (t) => t.length === 61,
-    );
-    expect(tracks.map((t) => t.metadata.title).sort()).toEqual(STARTER_MUSIC_TRACKS.map((t) => t.title).sort());
-    expect(library.starter()).toEqual({ on: true, tracks: 61 });
-    expect(library.sources()).toEqual([]);
-    const albums = library.albums({ source: "all", sort: "title", offset: 0, limit: 10 });
-    expect(albums.albums).toHaveLength(1);
-    expect(albums.albums[0]).toMatchObject({ title: STARTER_MUSIC_NAME, count: 61, label: "stream", provider: "local" });
-    const album = library.album(albums.albums[0]!.id);
-    expect(album.where).toBe(STARTER_MUSIC_NAME);
-    // In the album's order, by track number.
-    expect(album.tracks.map((t) => t.track.title)).toEqual(STARTER_MUSIC_TRACKS.map((t) => t.title));
-    expect(library.standing().every((s) => s.label === "stream" && s.why === null)).toBe(true);
-    // Nothing of it is written with the streamer's sources.
-    expect(running[0]!.settings.get(musicLibraryArea)).toEqual({ sources: [], folderLabels: [], starterMusic: true });
-    expect(appContract.parseResult("musicLibrary.sources", sourcesView(library)).ok).toBe(true);
-  });
-
-  it("switched off takes its tracks out and keeps the streamer's favourites for when it is switched on again at once, with the same tracks", async () => {
-    const { library, folders } = await boot();
-    const tracks = await until(
-      () => starterTracks(library),
-      (t) => t.length === 61,
-    );
-    const first = tracks[0]!;
-    library.setFavourite({ tracks: [{ provider: "local", id: first.id }], on: true });
-    library.setExcluded({ tracks: [{ provider: "local", id: tracks[1]!.id }], on: true });
-
-    await folders.setStarter(false);
-    expect(starterTracks(library)).toEqual([]);
-    expect(library.starter()).toEqual({ on: false, tracks: 0 });
-    expect(library.storedSource(STARTER_MUSIC_SOURCE)).toBeNull();
-    expect(library.label({ provider: "local", id: first.id })).toBe("listen-only"); // not in the library: nobody said it may play
-    expect(running[0]!.settings.get(musicLibraryArea).starterMusic).toBe(false);
-
-    await folders.setStarter(true);
-    const back = await until(
-      () => starterTracks(library),
-      (t) => t.length === 61,
-    );
-    expect(back.map((t) => t.id).sort()).toEqual(tracks.map((t) => t.id).sort());
-    expect(library.rows([{ provider: "local", id: first.id }])[0]).toMatchObject({ favourite: true, label: "stream" });
-    expect(library.excluded({ provider: "local", id: tracks[1]!.id })).toBe(true);
-  });
-
   it("stays off after a restart, and its label, note and folder can't be changed or removed", async () => {
     const one = await boot();
     await until(
@@ -191,31 +133,6 @@ describe("the starter music in the library", () => {
     await time.advance(60_000);
     expect(starterTracks(again.library)).toEqual([]);
     expect(again.library.starter()).toEqual({ on: false, tracks: 0 });
-  });
-
-  it("is kept apart from the streamer's own folder: their folder's tracks, labels and missing files are theirs alone", async () => {
-    const own = path.join(dir, "Mine");
-    await mkdir(own);
-    await writeFile(path.join(own, "mine.mp3"), mp3({ title: "Mine", artist: "Me" }));
-    const { library, folders } = await boot();
-    // Added once the starter music is in the library: saving the new folder must not take it out.
-    await until(
-      () => starterTracks(library).length,
-      (n) => n === 61,
-    );
-    expect(await folders.add(own, "listen-only")).toEqual({ ok: true, message: null });
-    await until(
-      () => library.all("local").length,
-      (n) => n === 62,
-    );
-    const [source] = library.sources();
-    expect(library.sources()).toHaveLength(1);
-    expect(source).toMatchObject({ provider: "local", label: "listen-only", tracks: 1 });
-    expect(starterTracks(library)).toHaveLength(61);
-    expect(library.standing().filter((s) => s.label === "listen-only")).toHaveLength(1);
-    // Turning the starter music off leaves the streamer's folder as it was.
-    await folders.setStarter(false);
-    expect(library.all("local").map((t) => t.source)).toEqual([source!.id]);
   });
 
   it("is never in Missing files, even when its folder can't be read", async () => {

@@ -3,7 +3,7 @@
  * OBS, and the words of the question before one is sent and of the message after. It goes to the layout showing in OBS now,
  * which needn't be the one being edited, and may have nothing to play it on.
  */
-import type { AlertTypeKey, AnimationPlayTag, PlayerLayout } from "@showsteward/protocol";
+import type { AlertSample, AlertTypeKey, AnimationPlayTag, AppContract, MethodResult, PlayerLayout } from "@showsteward/protocol";
 import type { IconName } from "@showsteward/ui";
 
 export interface ChatSample {
@@ -14,7 +14,7 @@ export interface ChatSample {
 
 /** "Chat burst": a run of quick lines. */
 export const CHAT_BURST: readonly ChatSample[] = [
-  { name: "quietlurker22", text: "let's goooo" },
+  { name: "quietlurker22", text: "let's goooo 🎉" },
   { name: "tin_can_tom", text: "HYPE", badges: ["subscriber"] },
   { name: "teacup_dragon", text: "Kreygasm Kreygasm Kreygasm" },
   { name: "alexplays", text: "what a save", badges: ["vip"] },
@@ -79,7 +79,7 @@ const shows = (layout: PlayerLayout, has: (w: PlayerLayout["widgets"][number]) =
 /** What a sample plays on that this layout does not have or has hidden ("no Alerts element"); null when it would show. */
 export function missingFor(sample: Sample, layout: PlayerLayout): string | null {
   if (sample.alert) return shows(layout, (w) => w.type === "animation-stage" && w.props.lane !== "effects") ? null : "no Alerts element";
-  if (sample.id === "burst") return shows(layout, (w) => w.type === "chat") ? null : "no chat";
+  if (sample.id === "burst") return shows(layout, (w) => w.type === "chat" || w.type === "emote-wall") ? null : "no chat";
   if (sample.id === "name-tag") return shows(layout, (w) => w.type === "animation-stage" && w.props.lane === "effects") ? null : "its effects hidden";
   return null;
 }
@@ -117,8 +117,14 @@ export function sendWords(
   return `${what} If you are live, viewers will see and hear it. Nothing is sent to Twitch.`;
 }
 
+export interface TestToast {
+  kind: "done" | "warning";
+  title: string;
+  text?: string;
+}
+
 /** The toast after a send: how many overlay pages got it. */
-export function sentToast(pages: number | null): { kind: "done" | "warning"; title: string; text?: string } {
+export function sentToast(pages: number): TestToast {
   if (pages === 0)
     return {
       kind: "warning",
@@ -126,4 +132,19 @@ export function sentToast(pages: number | null): { kind: "done" | "warning"; tit
       text: "Nothing showed: OBS is not showing an overlay in the scene on air right now. Give that scene a layout, or open OBS, then try again.",
     };
   return { kind: "done", title: "Test sent. Look at the preview in OBS." };
+}
+
+export type AlertTestResult = MethodResult<AppContract, "alerts.test">;
+/** "alerts.test", with what it is asked for here. */
+export type AskAlertTest = (params: { id: string; sample?: AlertSample; onlyIfOpen?: true }) => Promise<AlertTestResult>;
+
+/**
+ * Sends an alert, and gives the toast after it. It asks for an open overlay page, as the chat lines and the name tag do: with
+ * none, nothing is sent, so nothing is said to have been, and nothing comes up later when OBS opens.
+ */
+export async function sendAlert(ask: AskAlertTest, id: string, sample?: AlertSample): Promise<TestToast> {
+  const result = await ask({ id, sample, onlyIfOpen: true });
+  if (result.noPage) return sentToast(0);
+  if (result.played.length > 0) return sentToast(1);
+  return { kind: "warning", title: "The test did not play", text: result.skipped[0]?.reason ?? result.message };
 }

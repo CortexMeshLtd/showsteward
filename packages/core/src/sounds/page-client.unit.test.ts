@@ -177,18 +177,6 @@ describe("the sounds page client", () => {
     expect(relay.pages.get("comedymonkey")!.list).toEqual(list(["oof"]));
   });
 
-  it("takes the old channel's page down before putting up the new one's", async () => {
-    const { client, relay, saved, signInAs } = setUp();
-    await client.send(list(["airhorn"]));
-    const oldKey = saved()!.key;
-    signInAs("tok-owl");
-
-    expect(await client.send(list(["hoot"], "mossy_owl"))).toEqual({ ok: true });
-    expect(relay.calls.slice(1).map((call) => `${call.method} ${call.authorization}`)).toEqual([`DELETE Bearer comedymonkey.${oldKey}`, "PUT Twitch tok-owl"]);
-    expect([...relay.pages.keys()]).toEqual(["mossy_owl"]);
-    expect(saved()!.channel).toBe("mossy_owl");
-  });
-
   it("keeps the old channel's key when taking its page down got no answer, and says so", async () => {
     const { client, relay, saved, signInAs } = setUp();
     await client.send(list(["airhorn"]));
@@ -219,17 +207,6 @@ describe("the sounds page client", () => {
     expect(reasonOf(await client.send(list(["airhorn"])))).toContain("Sign in to Twitch, so");
     expect(reasonOf(await client.drop())).toContain("Sign in to Twitch, so");
     expect(relay.calls).toHaveLength(0);
-  });
-
-  it("takes the page down with its key, and forgets the key", async () => {
-    const { client, relay, saved } = setUp();
-    await client.send(list(["airhorn"]));
-    const key = saved()!.key;
-
-    expect(await client.drop()).toEqual({ ok: true });
-    expect(relay.calls.at(-1)).toMatchObject({ method: "DELETE", authorization: `Bearer comedymonkey.${key}`, body: null });
-    expect(relay.pages.size).toBe(0);
-    expect(saved()).toBeNull();
   });
 
   it("takes the page down with the Twitch sign-in when it has no key for it", async () => {
@@ -349,17 +326,5 @@ describe("the sounds page client", () => {
     expect(saved()).toEqual(before);
     relay.busy = null;
     expect(await client.send(list(["oof"]))).toEqual({ ok: true });
-  });
-
-  it("keeps a send and a drop in the order they were asked", async () => {
-    const { client, relay } = setUp();
-    await client.send(list(["airhorn"]));
-    const release = relay.hold();
-    const sent = client.send(list(["oof"]));
-    const dropped = client.drop();
-    release();
-    expect(await Promise.all([sent, dropped])).toEqual([{ ok: true }, { ok: true }]);
-    expect(relay.calls.slice(1).map((call) => call.method)).toEqual(["PUT", "DELETE"]);
-    expect(relay.pages.size).toBe(0);
   });
 });

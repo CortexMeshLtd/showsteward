@@ -1,6 +1,6 @@
 import type { MusicTrack } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import { ALL_TICKED, isTicked, nextSort, NO_TICKS, sortedRows, tickedPlaces, tickRow, type Ticks } from "./track-list.js";
+import { ALL_TICKED, NO_TICKS, sortedRows, tickedPlaces, tickRow, type Ticks } from "./track-list.js";
 
 const keys = ["a", "b", "c", "d", "e"];
 const keyAt = (i: number): string | null => keys[i] ?? null;
@@ -8,13 +8,8 @@ const ticked = (ticks: Ticks, count = keys.length, at = keyAt): number[] => tick
 
 describe("ticking rows (UX-094)", () => {
   it("ticks and unticks one row at a time", () => {
-    let t = tickRow(NO_TICKS, 5, keyAt, 1, true, false);
-    t = tickRow(t, 5, keyAt, 3, true, false);
-    expect(ticked(t)).toEqual([1, 3]);
-    t = tickRow(t, 5, keyAt, 1, false, false);
-    expect(ticked(t)).toEqual([3]);
-    expect(isTicked(t, "d")).toBe(true);
-    expect(isTicked(t, null)).toBe(false);
+    const two = tickRow(tickRow(NO_TICKS, 5, keyAt, 1, true, false), 5, keyAt, 3, true, false);
+    expect([ticked(two), ticked(tickRow(two, 5, keyAt, 1, false, false))]).toEqual([[1, 3], [3]]);
   });
 
   it("Shift and click ticks every row from the one ticked last, either way", () => {
@@ -84,14 +79,5 @@ describe("sorting by a column heading (UX-087)", () => {
         ),
       ),
     ).toEqual(["Track 9", "track 10", "A side", "b side"]);
-  });
-
-  it("a heading pressed goes A to Z, Z to A, then back to the list's own order", () => {
-    const first = nextSort(null, "artist");
-    expect(first).toEqual({ by: "artist", down: false });
-    const second = nextSort(first, "artist");
-    expect(second).toEqual({ by: "artist", down: true });
-    expect(nextSort(second, "artist")).toBeNull();
-    expect(nextSort(second, "title")).toEqual({ by: "title", down: false });
   });
 });

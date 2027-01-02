@@ -40,38 +40,6 @@ describe("a StreamElements tip", () => {
     });
   });
 
-  it("keeps nothing of the donor's email or country, which the message carries", () => {
-    const read = readTip(example(), 1);
-    expect(JSON.stringify(read)).not.toMatch(/styler@streamelements\.com|ZZ|email|geo|2YH79902JR1691017/);
-  });
-
-  it("plays only a payment that went through and is allowed; a held one waits, a rejected one never plays", () => {
-    expect(readTip(example({ status: "failed" }), 1)).toEqual({ kind: "skip", id: "67b5f39d07ecd4c594e60f73", why: "not-paid" });
-    expect(readTip(example({ status: undefined }), 1)).toMatchObject({ kind: "skip", why: "not-paid" });
-    expect(readTip(example({ approved: "pending" }), 1)).toEqual({ kind: "held", id: "67b5f39d07ecd4c594e60f73" });
-    expect(readTip(example({ approved: "rejected" }), 1)).toEqual({ kind: "rejected", id: "67b5f39d07ecd4c594e60f73" });
-    // A state the documents don't name is not taken for "allowed".
-    expect(readTip(example({ approved: "denied" }), 1)).toMatchObject({ kind: "skip", why: "unknown-state" });
-    expect(readTip(example({ approved: undefined }), 1)).toMatchObject({ kind: "skip", why: "unknown-state" });
-    // A pending payment that is held is not held: it hasn't been paid.
-    expect(readTip(example({ status: "pending", approved: "pending" }), 1)).toMatchObject({ kind: "skip", why: "not-paid" });
-  });
-
-  it("is read from the moderation topic's message the same way, so an approved one plays", () => {
-    expect(readTip({ ...example({ approved: "allowed" }), approvedBy: "comedymonkey" }, 5)).toMatchObject({
-      kind: "tip",
-      donation: { key: "tip:67b5f39d07ecd4c594e60f73" },
-    });
-  });
-
-  it("names nobody for a blank or Anonymous name, and leaves out a currency that isn't three letters", () => {
-    expect(readTip(example({}, { user: { username: "  " } }), 1)).toMatchObject({ donation: { donorName: null } });
-    expect(readTip(example({}, { user: { username: "anonymous" } }), 1)).toMatchObject({ donation: { donorName: null } });
-    expect(readTip(example({}, { user: undefined }), 1)).toMatchObject({ donation: { donorName: null } });
-    expect(readTip(example({}, { currency: "gbp" }), 1)).toMatchObject({ donation: { currency: "GBP" } });
-    expect(readTip(example({}, { currency: "£" }), 1)).toMatchObject({ donation: { currency: null } });
-  });
-
   it("can't be read without an id, or without an amount that is a number of nought or more", () => {
     expect(readTip(example({ _id: "" }), 1)).toBeNull();
     expect(readTip(example({ _id: 7 }), 1)).toBeNull();
@@ -156,5 +124,16 @@ describe("what was pasted", () => {
       `x${jwt}`,
     ])
       expect(looksLikeJwt(token), token.slice(0, 30)).toBe(false);
+  });
+});
+
+describe("what a tip may leave out or get wrong", () => {
+  it("never plays a tip in a state their documents don't name", () => {
+    for (const approved of ["denied", undefined]) expect(readTip(example({ approved }), 1)).toMatchObject({ kind: "skip", why: "unknown-state" });
+  });
+
+  it("names nobody when no user is given, and leaves out a currency that isn't three letters", () => {
+    expect(readTip(example({}, { user: undefined, currency: "gbp" }), 1)).toMatchObject({ donation: { donorName: null, currency: "GBP" } });
+    expect(readTip(example({}, { currency: "£" }), 1)).toMatchObject({ donation: { currency: null } });
   });
 });

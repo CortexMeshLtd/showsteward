@@ -10,18 +10,22 @@ tray-icon = "0.27"
 tao = "0.38"
 # Decodes the embedded tray mark; same version tray-icon already locks (no new download).
 png = "0.18"
-# X-08's system notifications: WinRT toasts on Windows, the notification centre on macOS.
+
+# X-08's system notifications on macOS. Windows' own are in src/toast.rs.
+[target.'cfg(not(windows))'.dependencies]
 notify-rust = { version = "4.18", default-features = false }
 
 # Launch mode (src/launch.rs): CreateProcessW without handle inheritance. Same version tray-icon
 # already locks (0.61.2), so nothing new is downloaded.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Com", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading"] }
 # What another app is playing (src/media.rs): the system's media sessions, and the apps' names from
-# the Start menu. Same version notify-rust already locks, so nothing new is downloaded.
+# the Start menu. And its notifications (src/toast.rs).
 windows = { version = "0.62", features = [
+  "Data_Xml_Dom",
   "Foundation",
   "Media_Control",
+  "UI_Notifications",
   "Win32_System_Com",
   "Win32_UI_Shell",
   # Which program an app is (src/program.rs).

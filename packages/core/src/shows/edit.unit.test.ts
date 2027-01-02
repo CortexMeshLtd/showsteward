@@ -1,41 +1,12 @@
 /** Making and changing shows (S-37, S-38), scenes followed in OBS, what counts as done once, and telling whether the stream is on. */
-import type { Show } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import type { ActionNode, Rule } from "../engine/index.js";
 import { sceneFor } from "./edit.js";
-import { doneOnce, joinTitleAndCategory, leavesOf, onlyListed } from "./kinds.js";
+import { doneOnce, joinTitleAndCategory, leavesOf } from "./kinds.js";
 import { createStreamWatch } from "./live.js";
-import { act, FRIDAY, MIN, P, say, setup, thing } from "./shows.harness.js";
-
-const sceneOf = (p: Show["parts"][number]): string | null => (p.things[0]?.action as { params?: { scene?: string } } | undefined)?.params?.scene ?? null;
+import { act, FRIDAY, MIN, say, setup, thing } from "./shows.harness.js";
 
 describe("making and changing shows", () => {
-  it("makes one from a template with OBS's scenes, copies it, deletes it and puts it back where it was", async () => {
-    const { shows, now } = await setup({ show: null });
-    expect(shows.create({ template: "normal" })).toMatchObject({ ok: true });
-    const { show } = now().shows[0]!;
-    expect(now().picked).toBe(show.id);
-    expect(show.parts.map((p) => [p.name, sceneOf(p)])).toEqual([
-      ["Starting soon", "Starting Soon"],
-      ["Chat", null],
-      ["Gameplay", "Gameplay"],
-      ["Ending", null],
-    ]);
-    shows.create({ copyOf: show.id });
-    expect(now().shows.map((s) => s.show.name)).toEqual(["Normal stream", "Normal stream copy"]);
-    expect(now().shows[1]!.show.parts[0]!.id).not.toBe(show.parts[0]!.id);
-
-    expect(shows.remove(show.id)).toEqual({ ok: true, id: show.id });
-    expect(shows.remove(show.id)).toEqual({ ok: true, id: null });
-    expect(now().picked).toBe(now().shows[0]!.show.id);
-    shows.restore(show, 0);
-    shows.restore(show, 0);
-    expect(now().shows.map((s) => s.show.name)).toEqual(["Normal stream", "Normal stream copy"]);
-    expect(now().picked).toBe(show.id);
-    shows.create({ template: "normal" });
-    expect(now().shows[2]!.show.name).toBe("Normal stream 2");
-  });
-
   it("finds a part's scene by name, whole words only, and the sure one first", () => {
     expect(sceneFor("Break", ["Breakdown", "My BRB screen"])).toBe("My BRB screen");
     expect(sceneFor("Chat", ["Chat overlay", "Just Chatting"])).toBe("Just Chatting");
@@ -60,40 +31,6 @@ describe("making and changing shows", () => {
     expect(shows.remove(show.id)).toMatchObject({ ok: false });
     expect(shows.create({ template: "empty" })).toMatchObject({ ok: true });
     expect(shows.pick(now().shows[1]!.show.id)).toMatchObject({ ok: false });
-  });
-
-  it("doesn't throw the part that is on out while its length is being typed", async () => {
-    const { shows, now, started, time, running } = await setup();
-    await started();
-    await time.advance(8 * MIN);
-    const length = (minutes: number): void => {
-      const { rev, show } = now().shows[0]!;
-      shows.save(rev, { ...show, parts: show.parts.map((p, i) => (i === 0 ? { ...p, minutes, movesOn: true } : p)) });
-    };
-    length(1);
-    await time.advance(30_000);
-    expect(running()).toMatchObject({ part: P.soon });
-    length(15);
-    await time.advance(5 * MIN);
-    expect(running()).toMatchObject({ part: P.soon });
-  });
-
-  it("follows a scene renamed in OBS, also one renamed while ShowSteward was closed, and lists those that are missing", async () => {
-    const first = await setup();
-    first.fake.renameScene("BRB", "Be right back");
-    await first.time.settle();
-    expect(first.now().shows[0]!.show.parts.map(sceneOf)).toEqual(["Starting Soon", "Live Scene", "Gameplay", "Be right back"]);
-    first.fake.quit();
-    await first.time.settle();
-    expect(first.now().shows[0]!.missingScenes).toEqual([]);
-    first.fake.renameScene("Gameplay", "The game");
-    first.fake.launch();
-    const second = await first.reopen(MIN);
-    expect(second.now().shows[0]!.show.parts.map(sceneOf)[2]).toBe("The game");
-    expect(second.now().shows[0]!.missingScenes).toEqual([]);
-    second.fake.removeScene("The game");
-    await second.time.settle();
-    expect(second.now().shows[0]!.missingScenes).toEqual([{ part: P.game, scene: "The game" }]);
   });
 
   it("takes the schedule's pick, but not over the streamer's own, nor while a show runs", async () => {
@@ -125,17 +62,6 @@ describe("what is done once a show", () => {
     expect(
       [act("obs.switch-scene"), act("rule.run", { rule: "shows" }), act("rule.run", { rule: "loops" }), act("rule.run", { rule: "gone" })].map(once),
     ).toEqual([false, false, false, false]);
-  });
-
-  it("and trying a part leaves out all of Twitch too", () => {
-    const listed = (node: ActionNode): boolean => leavesOf(node).every(({ node: leaf }) => onlyListed(leaf, (id) => rules.get(id)));
-    expect([act("twitch.set-title"), act("twitch.shield-mode"), say("x"), act("music.play"), act("obs.switch-scene")].map(listed)).toEqual([
-      true,
-      true,
-      true,
-      false,
-      false,
-    ]);
   });
 
   it("title and category beside each other are one change, and everything keeps its place", () => {

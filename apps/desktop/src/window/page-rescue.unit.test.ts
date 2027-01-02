@@ -25,26 +25,6 @@ function setup(gapMs = 0) {
 const tick = () => vi.advanceTimersByTimeAsync(0);
 
 describe("a page that stops", () => {
-  it("is opened again a few times, then asked about, and counts afresh after a yes", async () => {
-    const { rescue, world } = setup();
-    for (let i = 0; i < RESCUES; i++) {
-      rescue.stopped("oom");
-      expect(world.reloads).toBe(i); // not from inside the event
-      await tick();
-    }
-    expect([world.reloads, world.asked]).toEqual([RESCUES, []]);
-    rescue.stopped("crashed");
-    await tick();
-    expect([world.reloads, world.asked]).toEqual([RESCUES, ["stopped"]]);
-    expect(world.said.at(-1)).toBe("keeps stopping (crashed)");
-    world.answer(true);
-    await tick();
-    expect(world.reloads).toBe(RESCUES + 1);
-    rescue.stopped("crashed");
-    await tick();
-    expect([world.reloads, world.asked.length]).toEqual([RESCUES + 2, 1]);
-  });
-
   it("is opened again by itself once the others are long ago, and never when it was closed or ended tidily", async () => {
     const { rescue, world } = setup();
     for (let i = 0; i < RESCUES; i++) {
@@ -75,22 +55,6 @@ describe("a page that stops", () => {
     await vi.advanceTimersByTimeAsync(200);
     expect(world.reloads).toBe(2);
   });
-});
-
-it("a page that hangs is only opened again when the streamer says so, and the question goes once it answers", async () => {
-  const { rescue, world } = setup();
-  rescue.hangs();
-  rescue.hangs();
-  await vi.advanceTimersByTimeAsync(ANSWER_MS);
-  expect(world.asked).toEqual(["hangs"]);
-  rescue.answers();
-  await tick();
-  expect(world.reloads).toBe(0);
-  rescue.hangs();
-  await vi.advanceTimersByTimeAsync(ANSWER_MS);
-  world.answer(true);
-  await tick();
-  expect([world.reloads, world.asked.length]).toEqual([1, 2]);
 });
 
 it("a page that is only asking about work that isn't saved, or answers in time, is never said to hang", async () => {

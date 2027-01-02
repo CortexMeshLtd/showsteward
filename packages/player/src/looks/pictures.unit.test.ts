@@ -64,6 +64,15 @@ describe("Twitch's pictures for chat looks", () => {
     expect(p.asked).toHaveLength(6);
   });
 
+  it("lets go of an answer that isn't a picture's, which the browser would keep on its way", async () => {
+    const letGo = vi.fn();
+    const p = setup(() => Promise.resolve(new Response(new ReadableStream({ cancel: letGo }), { status: 404 })));
+    p.get("gone");
+    await p.told(1);
+    expect(p.heard).toEqual([["gone", null]]);
+    expect(letGo).toHaveBeenCalledOnce();
+  });
+
   it("asks for a few at once, lets only so many wait, and keeps a bounded number", async () => {
     let open: (() => void)[] = [];
     const p = setup(() => new Promise((done) => open.push(() => done(new Response(PNG)))));

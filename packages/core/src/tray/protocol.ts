@@ -10,6 +10,7 @@
  *   music <none|playing|paused> <title>    D-26: "Pause music" or "Play music" with the track beside it; greyed with none
  *   panic <on|off>                         D-26: "Panic" or "Undo the panic button", and the red dot while it is on
  *   notify <sound|silent> <title>\t<text>  X-08: a system notification (Windows or macOS)
+ *   notify-gone <title>                    the problem that this notification told of is over: it goes from the system's list
  *   media off                              nobody wants the computer's media sessions: stop reading them
  *   media <only|all> <app>\t<app>...       read what these apps are playing; "all": also name other apps that have
  *                                          something open, without their titles. Answered by a `media` line each time
@@ -120,6 +121,11 @@ export function formatPanicLine(on: boolean): string {
 /** Whether it plays the system's sound, then the title and text, each on one line, joined by a tab. */
 export function formatNotifyLine(title: string, text: string, sound: boolean): string {
   return `notify ${sound ? "sound" : "silent"} ${clean(title, MAX_NOTIFY_TITLE) || "ShowSteward"}\t${clean(text, MAX_NOTIFY_TEXT)}\n`;
+}
+
+/** The notifications with this title are taken back. A helper that doesn't know the line leaves them, as it always did. */
+export function formatNotifyGoneLine(title: string): string {
+  return `notify-gone ${clean(title, MAX_NOTIFY_TITLE)}\n`;
 }
 
 // ---------------------------------------------------------------- media sessions (other-apps)

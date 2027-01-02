@@ -207,6 +207,20 @@ export const predictionSchema = z.object({
 });
 export type Prediction = z.output<typeof predictionSchema>;
 
+/** Who won the points of a paid prediction: the same words where it is paid out and on the card (D-33). */
+export function paidOutWords(p: Prediction): string {
+  const count = (value: number, one: string, many: string): string => `${value.toLocaleString("en-GB")} ${value === 1 ? one : many}`;
+  const winner = p.outcomes.find((o) => o.id === p.winnerId);
+  const total = count(
+    p.outcomes.reduce((a, o) => a + o.points, 0),
+    "point",
+    "points",
+  );
+  if (!winner || winner.people === 0) return `Nobody chose "${winner?.title ?? "the winner"}", so nobody won points.`;
+  if (winner.people === 1) return `1 person won all ${total}.`;
+  return `${count(winner.people, "person", "people")} shared ${total}.`;
+}
+
 /** Whether the card can start things, and why not. */
 export const pollsReadySchema = z.object({
   signedIn: z.boolean(),

@@ -382,7 +382,12 @@ export function RaidDrawer({ auth, atCountdown = false, onClose, fallbackFocus, 
       </div>
     );
   } else if (tab === 2) {
-    const liveFavs = filter(lists.favourites);
+    // One made a favourite since the lists were read is live too, when any of them has it.
+    const listed = lists.favourites.ok ? lists.favourites.channels : [];
+    const others = [lists.following, lists.similar, lists.history, found].flatMap((list) => (list?.ok ? list.channels : []));
+    const added = new Map(others.filter((c) => isFavourite(c) && !listed.some(({ id }) => id === c.id)).map((c) => [c.id, c]));
+    const favsLive = [...listed, ...added.values()];
+    const liveFavs = favsLive.filter((c) => matchesFilter(c, typed));
     body =
       favourites.length === 0 ? (
         <div className="empty" id="raid-favourites">
@@ -394,12 +399,16 @@ export function RaidDrawer({ auth, atCountdown = false, onClose, fallbackFocus, 
         <div className="col raid-panel" id="raid-favourites">
           {!lists.favourites.ok ? (
             <ListProblem list={lists.favourites} title={spell("Twitch did not say which favourites are live")} onAllow={allow} />
-          ) : lists.favourites.channels.length === 0 ? (
-            <p className="small muted">{`None of your ${favourites.length} ${favourites.length === 1 ? spell("favourite is") : spell("favourites are")} live right now.`}</p>
+          ) : favsLive.length === 0 ? (
+            <p className="small muted">
+              {favourites.length === 1
+                ? spell("Your favourite isn't live right now.")
+                : `None of your ${favourites.length} ${spell("favourites are")} live right now.`}
+            </p>
           ) : (
             <>
               <Cards list={liveFavs} now={now} firstPrimary={false} tags act={act} />
-              {nothingMatches(liveFavs.length, lists.favourites.channels.length)}
+              {nothingMatches(liveFavs.length, favsLive.length)}
             </>
           )}
         </div>

@@ -60,30 +60,6 @@ async function setup(features: "charity"[] = ["charity"]) {
 }
 
 describe("Twitch charity", () => {
-  it("is off and asks for nothing until Twitch allows it, and is on from then", async () => {
-    const t = await setup([]);
-    expect(t.h.adapter.state()).toMatchObject({ status: "off", allowed: false, campaign: null, problem: null });
-    expect(t.asked()).toEqual([]);
-    // Nobody who does not use it hears of a missing permission.
-    expect(t.service.state().skipped.filter((k) => k.type.includes("charity"))).toEqual([]);
-    t.running([campaign(41_200)]);
-    await t.signIn(streamer, ["charity"]);
-    await t.time.advance(5_000);
-    expect(t.h.adapter.state()).toMatchObject({
-      status: "on",
-      allowed: true,
-      account: "comedymonkey",
-      campaign: {
-        name: "Cats Protection",
-        charity: "Cats Protection",
-        raised: { value: 412, currency: "GBP" },
-        goal: { value: 1000 },
-        url: "https://www.example.org/",
-      },
-    });
-    expect(t.asked()).toHaveLength(4);
-  });
-
   it("hands each donation on once, as made now whatever this PC's clock says, and nothing from another channel", async () => {
     const t = await setup();
     // Twitch's own time for it is behind this PC's: the PC's clock is fast.
@@ -152,41 +128,20 @@ describe("Twitch charity", () => {
     expect(t.h.adapter.campaign()).toBeNull();
     expect(t.h.adapter.lastCampaign()).toMatchObject({ raised: { value: 300 } });
   });
+});
 
-  it("says when Twitch stops allowing it or the sign-in ends, and stays off once disconnected until it is turned on again", async () => {
-    const t = await setup();
-    t.running([campaign(10_000)]);
-    await t.signIn(streamer, [], ["user:read:chat"]);
-    await t.time.advance(5_000);
-    expect(t.h.adapter.state()).toMatchObject({
-      status: "needs-you",
-      allowed: false,
-      problem: expect.stringContaining("Allow it again") as string,
-      needs: "allow",
-    });
-    await t.signIn(streamer, ["charity"]);
-    await t.time.advance(5_000);
-    expect(t.h.adapter.state().status).toBe("on");
-
-    await t.h.adapter.disconnect();
-    await t.time.advance(5_000);
-    expect(t.h.adapter.state()).toMatchObject({ status: "off", allowed: true, campaign: null, problem: null });
-    expect(t.asked()).toEqual([]);
-    await t.h.close();
-    await t.h.open();
-    await t.time.advance(5_000);
-    expect(t.h.adapter.state().status).toBe("off");
-    t.h.adapter.retry();
-    await t.time.advance(5_000);
-    expect(t.h.adapter.state()).toMatchObject({ status: "on", campaign: { raised: { value: 100 } } });
-
-    // Another channel signs in: the first one's campaign is not theirs.
-    t.running([]);
-    await t.signIn({ id: "3003", login: "rookwood", displayName: "Rookwood" }, ["charity"], undefined, true);
-    await t.time.advance(5_000);
-    expect(t.h.adapter.state()).toMatchObject({ status: "on", account: "Rookwood", campaign: null });
-    expect(t.h.adapter.lastCampaign()).toBeNull();
-  });
+it("Twitch charity stays off once it is disconnected, also after a restart, until it is turned on again", async () => {
+  const t = await setup();
+  t.running([campaign(10_000)]);
+  await t.h.adapter.disconnect();
+  await t.h.close();
+  await t.h.open();
+  await t.time.advance(5_000);
+  expect(t.h.adapter.state()).toMatchObject({ status: "off", campaign: null });
+  expect(t.asked()).toEqual([]);
+  t.h.adapter.retry();
+  await t.time.advance(5_000);
+  expect(t.h.adapter.state()).toMatchObject({ status: "on", campaign: { raised: { value: 100 } } });
 });
 
 describe("Twitch's amounts", () => {

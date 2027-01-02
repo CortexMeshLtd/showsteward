@@ -1,11 +1,11 @@
 /**
  * S-06 Integrations (Studio, Connections): the donation and charity services, connected and not, the
  * streamer's currency, and what is planned. #integrations/<service> is that service's own page
- * (S-07 charity-pages.tsx and streamlabs-page.tsx, S-08 kofi-page.tsx, S-08-patreon and S-08-fourthwall supporter-page.tsx). Discord's card is here too, and #integrations/discord its page
+ * (S-07 charity-pages.tsx and streamlabs-page.tsx, S-08 kofi-page.tsx, S-08-throne throne-page.tsx, S-08-bmac bmac-page.tsx, S-08-patreon and S-08-fourthwall supporter-page.tsx). Discord's card is here too, and #integrations/discord its page
  * (S-47, discord/discord-page.tsx). Philips Hue lights and Home Assistant have theirs too, #integrations/hue and
  * #integrations/home-assistant (decision record 63, S-53 and S-54, lights/).
  *
- * All of it follows the `donations.state` and `discord.state` topics. Nothing in them is secret: the Ko-fi
+ * All of it follows the `donations.state` and `discord.state` topics. Nothing in them is secret: a pasted
  * link is asked for by the page that shows it, and Discord's address never leaves the Core.
  */
 import { useId, type ReactElement } from "react";
@@ -31,6 +31,7 @@ import { HuePage } from "../lights/hue-page.js";
 import { HA_ROUTE, haCardLine, haChip, HUE_ROUTE, hueCardLine, hueChip, isHaRoute, isHueRoute } from "../lights/lights-format.js";
 import { useLightsUses } from "../lights/use-lights.js";
 import { NotYet } from "../music/setup/setup-ui.js";
+import { BmacPage } from "./bmac-page.js";
 import { DonorDrivePage, TiltifyPage, TwitchCharityPage } from "./charity-pages.js";
 import {
   cardAbout,
@@ -52,6 +53,7 @@ import { KofiPage } from "./kofi-page.js";
 import { StreamElementsPage } from "./streamelements-page.js";
 import { streamlabsPage, StreamlabsPage } from "./streamlabs-page.js";
 import { SupporterPage } from "./supporter-page.js";
+import { ThronePage } from "./throne-page.js";
 import { ComingSoonPage, CurrencySelect, RelayWaits, ServiceArt, SoonPill, StatusPill } from "./service-parts.js";
 import { serviceIn, useDonationActions, useDonations, useHeadingFocus, type DonationActions, type DonationsLive } from "./use-donations.js";
 
@@ -113,6 +115,10 @@ function ServicePage({
   switch (provider) {
     case "kofi":
       return <KofiPage service={serviceIn(state, provider)} {...shared} />;
+    case "throne":
+      return <ThronePage service={serviceIn(state, provider)} {...shared} />;
+    case "bmac":
+      return <BmacPage service={serviceIn(state, provider)} {...shared} />;
     case "tiltify":
       return <TiltifyPage service={serviceIn(state, provider)} {...shared} />;
     case "donordrive":
@@ -268,7 +274,7 @@ function ConnectedCard({ service, actions, offline }: { service: DonationService
           disabled={offline}
           onClick={() => {
             const kind = TEST_KINDS[provider][0] ?? { value: "donation" as const, label: "Donation" };
-            void run(() => actions.test(provider, kind.value, 5, `Test ${name} ${kind.label.toLowerCase()} played`));
+            void run(() => actions.test(provider, kind, 5, `Test ${name} ${provider === "throne" ? "gift" : kind.label.toLowerCase()} played`));
           }}
         />
       </div>

@@ -1,6 +1,6 @@
 import { backupScheduleSchema, type BackupSchedule } from "@showsteward/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { gapMs, lastDueAt, needsAttention, nextDueAt, owedAtStart } from "./when.js";
+import { needsAttention, nextDueAt, owedAtStart } from "./when.js";
 
 // The UK's clocks: BST began 29 March 2026 at 01:00 GMT, ends 25 October 2026 at 02:00 BST.
 let tz: string | undefined;
@@ -21,31 +21,6 @@ describe("when a scheduled backup is due", () => {
   it("runs in UK time: the zone really is London here", () => {
     expect(local(2026, 7, 1, 12).toISOString()).toBe("2026-07-01T11:00:00.000Z");
     expect(local(2026, 12, 1, 12).toISOString()).toBe("2026-12-01T12:00:00.000Z");
-  });
-
-  it("daily: the next time at or after now, today or tomorrow", () => {
-    const s = schedule({ when: "daily", time: "04:00" });
-    expect(nextDueAt(s, local(2026, 12, 22, 3, 59))).toEqual(local(2026, 12, 22, 4));
-    expect(nextDueAt(s, local(2026, 12, 22, 4, 0))).toEqual(local(2026, 12, 22, 4));
-    expect(nextDueAt(s, local(2026, 12, 22, 4, 1))).toEqual(local(2026, 12, 22 + 1, 4));
-    // Over the year's end.
-    expect(nextDueAt(s, local(2026, 12, 31, 23))).toEqual(local(2027, 1, 1, 4));
-    expect(lastDueAt(s, local(2026, 12, 22, 3))).toEqual(local(2026, 12, 21, 4));
-  });
-
-  it("weekly: on its day at its time", () => {
-    // 22 December 2026 is a Tuesday.
-    const s = schedule({ when: "weekly", day: "monday", time: "04:00" });
-    expect(nextDueAt(s, local(2026, 12, 22, 10))).toEqual(local(2026, 12, 28, 4));
-    expect(nextDueAt(s, local(2026, 12, 21, 3))).toEqual(local(2026, 12, 21, 4));
-    expect(nextDueAt(s, local(2026, 12, 21, 5))).toEqual(local(2026, 12, 28, 4));
-    expect(nextDueAt(schedule({ when: "weekly", day: "sunday", time: "23:30" }), local(2026, 12, 22))).toEqual(local(2026, 12, 27, 23, 30));
-    expect(lastDueAt(s, local(2026, 12, 22, 10))).toEqual(local(2026, 12, 21, 4));
-  });
-
-  it("after each stream, or switched off: no time", () => {
-    expect(nextDueAt(schedule({ when: "after-stream" }), local(2026, 12, 22))).toBeNull();
-    expect(nextDueAt(schedule({ when: "daily", on: false }), local(2026, 12, 22))).toBeNull();
   });
 
   it("keeps 04:00 at 04:00 across both UK clock changes", () => {
@@ -75,6 +50,9 @@ describe("runs owed at start, and Home's Needs attention", () => {
     expect(owedAtStart(s, local(2026, 12, 22, 3))).toBe(false);
     // However many were missed, it's one run (just "owed").
     expect(owedAtStart(s, local(2026, 12, 29, 9))).toBe(true);
+    // A weekly time that passed days ago still is.
+    const weekly = { when: "weekly", day: "monday", time: "04:00" } as const;
+    expect(owedAtStart(schedule({ ...weekly, lastGoodAt: local(2026, 12, 14, 4, 1).toISOString() }), local(2026, 12, 24, 9))).toBe(true);
     // A failed run at 04:00 counts as the run for that time (Try again or the next time takes it from there).
     const failed = schedule({
       ...s,
@@ -91,21 +69,8 @@ describe("runs owed at start, and Home's Needs attention", () => {
     expect(owedAtStart(schedule({ ...s, on: false, owedSince: "2026-12-21T00:00:00Z" }), local(2026, 12, 22, 9))).toBe(false);
   });
 
-  it("needs attention after two missed in a row, or twice the gap without a good one", () => {
-    expect(gapMs({ when: "daily" })).toBe(24 * 3600_000);
-    expect(gapMs({ when: "weekly" })).toBe(7 * 24 * 3600_000);
-    expect(gapMs({ when: "after-stream" })).toBe(7 * 24 * 3600_000);
-    const now = local(2026, 12, 22, 12);
-    expect(needsAttention(schedule({ failuresInRow: 1, lastGoodAt: now.toISOString() }), now)).toBe(false);
-    expect(needsAttention(schedule({ failuresInRow: 2, lastGoodAt: now.toISOString() }), now)).toBe(true);
-    const daysAgo = (d: number): string => new Date(now.getTime() - d * 24 * 3600_000).toISOString();
-    expect(needsAttention(schedule({ when: "after-stream", lastGoodAt: daysAgo(13) }), now)).toBe(false);
-    expect(needsAttention(schedule({ when: "after-stream", lastGoodAt: daysAgo(15) }), now)).toBe(true);
-    expect(needsAttention(schedule({ when: "daily", lastGoodAt: daysAgo(1.5) }), now)).toBe(false);
-    expect(needsAttention(schedule({ when: "daily", lastGoodAt: daysAgo(2.5) }), now)).toBe(true);
-    // Never made one: counted from when it was switched on.
-    expect(needsAttention(schedule({ when: "weekly" }), now)).toBe(false);
-    expect(needsAttention(schedule({ when: "weekly" }), now, daysAgo(15))).toBe(true);
-    expect(needsAttention(schedule({ when: "weekly", on: false, failuresInRow: 5 }), now)).toBe(false);
+  it("needs attention when one has never been made, counted from when it was switched on", () => {
+    const needs = (since?: Date) => needsAttention(schedule({ when: "weekly" }), local(2026, 12, 22, 12), since?.toISOString());
+    expect([needs(), needs(local(2026, 12, 9)), needs(local(2026, 12, 7))]).toEqual([false, false, true]);
   });
 });

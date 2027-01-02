@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { devicePublicKey, mayNavigate, mayOpenOutside, mayRequest, pageAddress, readCall, sessionFresh, SESSION_KEPT_MS, windowTitle } from "./guards.js";
+import { devicePublicKey, mayNavigate, mayOpenOutside, mayRequest, pageAddress, readCall, sessionFresh, SESSION_KEPT_MS } from "./guards.js";
 
 const RELAY = "https://relay.showsteward.com";
 const ORIGINS = new Set([RELAY]);
@@ -72,10 +72,6 @@ describe("the page's calls", () => {
   it("hands the same session out again until it nears its end", () => {
     expect(sessionFresh(1_000_000 + SESSION_KEPT_MS + 1, 1_000_000)).toBe(true);
     expect(sessionFresh(1_000_000 + SESSION_KEPT_MS, 1_000_000)).toBe(false);
-  });
-
-  it("names the window after the channel", () => {
-    expect(windowTitle("comedymonkey")).toBe("Modding comedymonkey");
   });
 });
 

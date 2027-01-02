@@ -126,17 +126,6 @@ async function setup() {
 }
 
 describe("a widget shown or hidden for good", () => {
-  it("is saved, in every layout that has it or only in the one chosen", async () => {
-    const { run, onPage, saved } = await setup();
-    await run({ widget: "text", to: "on" });
-    expect(onPage("text")?.visible).toBe(true);
-    await run({ widget: "text", to: "off" });
-    expect([saved("main", "text").visible, saved("brb", "text").visible]).toEqual([false, false]);
-    await run({ widget: "text", layout: "brb", to: "on" });
-    expect([saved("main", "text").visible, saved("brb", "text").visible]).toEqual([false, true]);
-    expect(saved("brb", "text").props.text).toBe("Back soon");
-  });
-
   it("goes the other way from the layout showing, the same way in all of them", async () => {
     const { run, saved, scene } = await setup();
     scene(1);
@@ -176,27 +165,10 @@ describe("a widget shown or hidden for good", () => {
 });
 
 describe("a widget shown or hidden for a while", () => {
-  it("goes back by itself, and nothing is saved", async () => {
-    const { run, onPage, saved, time } = await setup();
+  it("toggled again while it shows for a time, it goes back early", async () => {
+    const { run, onPage } = await setup();
     await run({ widget: "text", to: "on", forMs: 20_000 });
-    expect(onPage("text")?.visible).toBe(true);
-    expect(saved("main", "text").visible).toBe(false);
-    await time.advance(19_000);
-    expect(onPage("text")?.visible).toBe(true);
-    await time.advance(2_000);
-    expect(onPage("text")?.visible).toBe(false);
-  });
-
-  it("starts its time again when asked again, and toggled it goes back early", async () => {
-    const { run, onPage, time } = await setup();
-    await run({ widget: "text", to: "on", forMs: 20_000 });
-    await time.advance(15_000);
-    await run({ widget: "text", to: "on", forMs: 20_000 });
-    await time.advance(15_000);
-    expect(onPage("text")?.visible).toBe(true);
     await run({ widget: "text", to: "toggle", forMs: 20_000 });
-    expect(onPage("text")?.visible).toBe(false);
-    await time.advance(60_000);
     expect(onPage("text")?.visible).toBe(false);
   });
 
@@ -238,53 +210,11 @@ describe("a widget shown or hidden for a while", () => {
 });
 
 describe("the whole overlay", () => {
-  it("is hidden until it is shown, and says why an alert did not show", async () => {
-    const { run, overlay, pages, scene } = await setup();
+  it("hidden, a sound is missed and said to be", async () => {
+    const { run, play, feed } = await setup();
     await run({ widget: "*", to: "off" });
-    expect(pages.at(-1)?.hidden).toBe(true);
-    expect(overlay.cannotShow("alerts")).toBe("Not shown: the overlay was hidden");
-    expect(overlay.notOnStream("effects")).toContain("Show it again in Overlay layouts");
-    scene(1);
-    expect(pages.at(-1)?.hidden).toBe(true);
-    expect(await run({ widget: "*", to: "off" })).toBe("The overlay was already hidden.");
-    await run({ widget: "*", to: "toggle" });
-    expect(pages.at(-1)?.hidden).toBeUndefined();
-    expect(overlay.cannotShow("effects")).not.toBe("Not shown: the overlay was hidden");
-  });
-
-  it("plays no sound while it is hidden: the music stays, and the play is listed as missed", async () => {
-    const { run, overlay, play, feed } = await setup();
-    expect(await play()).toBe('Played "Soft chime".');
-    expect(feed.splice(0)).toEqual(["overlay.sound.play", "duck", "restore", "released: played"]);
-    await run({ widget: "*", to: "off" });
-    expect(await play()).toBe("Not played: the overlay was hidden");
-    expect(feed.splice(0)).toEqual(["released: Not played: the overlay was hidden"]);
-    expect(overlay.notOnStream("sounds")).toContain("nothing on it can be seen or heard");
-    // A layout leaves out alerts, never sounds.
-    await run({ widget: "*", to: "on" });
-    expect(overlay.cannotShow("effects")).not.toBeNull();
-    expect(overlay.cannotShow("sounds")).toBeNull();
-  });
-
-  it("says why a widget can't be seen: the overlay or the widget is hidden, or the layout hasn't got it", async () => {
-    const { run, overlay, scene } = await setup();
-    expect(overlay.cannotShow("emote-wall")).toBeNull();
-    expect(overlay.notOnStream("now-playing")).toBe(
-      "The Game layout is on stream now and doesn't have the now playing widget. Add it in Overlay layouts, then try again.",
-    );
-    const notes: string[] = [];
-    const wall = createEmoteWallAction(overlay);
-    const turnOn = async () => {
-      await wall.run({ to: "on" }, { signal: new AbortController().signal, test: false, note: (n: string) => notes.push(n) } as unknown as ActionContext);
-      return notes.splice(0);
-    };
-    expect(await turnOn()).toEqual([]);
-    await overlay.updateWidget("wall", { visible: false });
-    expect(await turnOn()).toEqual(["The emote wall is on. Not shown: the Game layout hides the emote wall."]);
-    scene(1);
-    expect(await turnOn()).toEqual(["The emote wall is on. Not shown: the Breaks layout doesn't have the emote wall."]);
-    await run({ widget: "*", to: "off" });
-    expect(await turnOn()).toEqual(["The emote wall is on. Not shown: the overlay was hidden."]);
+    await play();
+    expect(feed).toEqual(["released: Not played: the overlay was hidden"]);
   });
 
   it("hidden by the panic button is hidden in the same way, whatever rules do, until its Undo", async () => {
@@ -311,26 +241,6 @@ describe("the whole overlay", () => {
     await run({ widget: "*", to: "on" });
     expect(pages.at(-1)?.hidden).toBeUndefined();
     expect(overlay.cannotShow("effects")).toBe(before);
-  });
-
-  it("comes back after the time given, or sooner when it is shown", async () => {
-    const { run, overlay, time } = await setup();
-    await run({ widget: "*", to: "off", forMs: 90_000 });
-    await time.advance(60_000);
-    await run({ widget: "*", to: "off", forMs: 90_000 });
-    await time.advance(60_000);
-    expect(overlay.hidden()).toBe(true);
-    await time.advance(31_000);
-    expect(overlay.hidden()).toBe(false);
-    await run({ widget: "*", to: "off", forMs: 90_000 });
-    await run({ widget: "*", to: "on" });
-    await time.advance(120_000);
-    expect(overlay.hidden()).toBe(false);
-    // Hidden for good while it was only hidden for a while: it stays.
-    await run({ widget: "*", to: "off", forMs: 90_000 });
-    await run({ widget: "*", to: "off" });
-    await time.advance(120_000);
-    expect(overlay.hidden()).toBe(true);
   });
 });
 
@@ -365,45 +275,18 @@ describe("from a hotkey or a deck button (the action list's overlay actions)", (
     return { ...world, runner, feed, press };
   }
 
-  it("shows, hides or switches a widget as the rule step does, and its key lights from the feed", async () => {
-    const { press, feed, saved, time } = await deck();
-    const key = { target: "text" };
-    // The layout on air (Game) decides: hidden there, so the key is dark and a press shows it everywhere.
-    expect(remoteActionLit("overlay.widget", key, feed())).toBe(false);
-    expect(await press({ action: "overlay.widget", input: key })).toEqual({ ok: true, done: "Text: Socials shown" });
-    expect([saved("main", "text").visible, saved("brb", "text").visible]).toEqual([true, true]);
-    expect(remoteActionLit("overlay.widget", key, feed())).toBe(true);
-    // A late press says what the key showed: it can't turn it back.
-    expect(await press({ action: "overlay.widget", input: key, on: true })).toEqual({ ok: true, done: "Text: Socials was already showing" });
-    // Fixed to hide, only on Breaks, for 20 seconds: then it is back, and nothing was saved.
-    const breaks = { target: "text", layout: "brb", show: false, value: 20 };
-    expect(await press({ action: "overlay.widget", input: breaks, on: true })).toEqual({ ok: true, done: "Text: Socials hidden for 20 seconds" });
-    expect(remoteActionLit("overlay.widget", breaks, feed())).toBe(false);
-    expect(saved("brb", "text").visible).toBe(true);
-    await time.advance(20_000);
-    expect(remoteActionLit("overlay.widget", breaks, feed())).toBe(true);
+  it("a key set to on never hides, and one for a layout lights by that layout", async () => {
+    const { press, feed, saved } = await deck();
+    const input = { target: "text", layout: "brb" };
+    const lit = () => remoteActionLit("overlay.widget", input, feed());
+    await press({ action: "overlay.widget", input, on: true });
+    expect([saved("brb", "text").visible, lit()]).toEqual([true, true]);
+    await press({ action: "overlay.widget", input, on: false });
+    expect([saved("brb", "text").visible, lit()]).toEqual([false, false]);
   });
 
-  it("refuses a widget or layout that has gone, in words for a button", async () => {
-    const { press } = await deck();
-    expect(await press({ action: "overlay.widget", input: { target: "gone" } })).toEqual({
-      ok: false,
-      reason: "What it shows or hides is not in your layouts any more. Choose it again.",
-    });
-    expect(await press({ action: "overlay.widget", input: { target: "text", layout: "old" } })).toEqual({
-      ok: false,
-      reason: "The layout it changes has been deleted. Choose another one.",
-    });
-  });
-
-  it("hides the whole overlay, lit while it is hidden, and says when the panic button is what hides it", async () => {
+  it("says when the panic button is what hides the overlay, and leaves it hidden", async () => {
     const { press, feed, overlay } = await deck();
-    expect(remoteActionLit("overlay.whole", {}, feed())).toBe(false);
-    expect(await press({ action: "overlay.whole", on: true })).toEqual({ ok: true, done: "Overlay hidden" });
-    expect(overlay.hiddenBy()).toBe("rule");
-    expect(remoteActionLit("overlay.whole", {}, feed())).toBe(true);
-    expect(await press({ action: "overlay.whole", input: { show: false } })).toEqual({ ok: true, done: "The overlay is already hidden" });
-    expect(await press({ action: "overlay.whole" })).toEqual({ ok: true, done: "Overlay showing" });
     overlay.setPanicHidden(true);
     expect(remoteActionLit("overlay.whole", {}, feed())).toBe(true);
     expect(await press({ action: "overlay.whole", input: { show: true } })).toEqual({

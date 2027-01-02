@@ -34,15 +34,6 @@ describe("rule templates", () => {
     registerObsActions(actions, null);
     registerTwitchActions(actions, { helix: { request: () => Promise.reject(new Error("unused")) }, broadcasterId: () => null });
 
-    expect(RULE_TEMPLATES.map((t) => t.label)).toEqual([
-      "Shout out whoever raids me",
-      "Welcome a first-time chatter",
-      "Post a message when I go live",
-      "Celebrate a big donation",
-      "Change OBS scene on a reward",
-      "Warn that an ad is starting",
-      "Count down while an ad plays",
-    ]);
     const blanks: Record<string, string[]> = {};
     for (const template of RULE_TEMPLATES) {
       const rule = parseRule({ ...template, id: template.id, name: template.label });

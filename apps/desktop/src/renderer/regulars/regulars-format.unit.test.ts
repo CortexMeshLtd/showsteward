@@ -2,16 +2,16 @@ import type { RegularPerson } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import {
   agoWords,
-  deleteRoleWords,
-  firstSeenCell,
   firstSeenTile,
-  freeColour,
-  lastHereCell,
   lastHereTile,
-  messagesTile,
   moreLine,
   watchCell,
   watchShort,
+  deleteRoleWords,
+  firstSeenCell,
+  freeColour,
+  lastHereCell,
+  messagesTile,
   watchTile,
 } from "./regulars-format.js";
 
@@ -39,58 +39,6 @@ const person = (more: Partial<RegularPerson>): RegularPerson => ({
 });
 
 describe("D-09's With you tiles", () => {
-  it("say what mossy_owl's card says in the drawing", () => {
-    const p = person({});
-    expect(firstSeenTile(p, NOW)).toEqual({ value: "3 Mar 2026", note: "41 streams since" });
-    expect(lastHereTile(p, NOW)).toEqual({ value: "Today", note: "before that, Sun 15 Nov" });
-    expect(watchTile(p)).toEqual({ value: "38 h 20 min", note: "1 h 10 min this stream" });
-    expect(messagesTile(p)).toEqual({ value: "1,204", note: "23 this stream" });
-  });
-
-  it("say new_neighbour's: first message today, new here, all this stream", () => {
-    const first = at(2026, 12, 20, 20, 17);
-    const p = person({
-      firstSeen: first,
-      firstChat: at(2026, 12, 20, 20, 42),
-      lastTime: null,
-      streams: 1,
-      watchMinutes: 25,
-      streamMinutes: 25,
-      messages: 3,
-      streamMessages: 3,
-    });
-    expect(firstSeenTile(p, NOW)).toEqual({ value: "Today", note: "first message 20:42" });
-    expect(lastHereTile(p, NOW)).toEqual({ value: "New here", note: null });
-    expect(watchTile(p)).toEqual({ value: "25 min", note: "all this stream" });
-    expect(messagesTile(p)).toEqual({ value: "3", note: "all this stream" });
-  });
-
-  it("say quiet_quill's, who only watches: never chatted", () => {
-    const p = person({
-      firstSeen: at(2026, 11, 2),
-      firstChat: null,
-      streams: 9,
-      lastTime: NOW,
-      watchMinutes: 14 * 60,
-      streamMinutes: 120,
-      messages: 0,
-      streamMessages: 0,
-    });
-    expect(firstSeenTile(p, NOW)).toEqual({ value: "2 Nov 2026", note: "9 streams since" });
-    expect(lastHereTile(p, NOW)).toEqual({ value: "Today", note: null });
-    expect(watchTile(p)).toEqual({ value: "14 h", note: "2 h this stream" });
-    expect(messagesTile(p)).toEqual({ value: "0", note: "never chatted" });
-  });
-
-  it("say when somebody last came, when they aren't here now, and nothing for this stream", () => {
-    // Not in a visit: the Core gives lastHere again as lastTime.
-    const p = person({ lastHere: at(2026, 12, 16), lastTime: at(2026, 12, 16), streamMinutes: 0, streamMessages: 0 });
-    expect(lastHereTile(p, NOW)).toEqual({ value: "4 days ago", note: "Wed 16 Dec" });
-    expect(lastHereTile(person({ lastHere: at(2025, 11, 15), lastTime: at(2025, 11, 15) }), NOW).note).toBe("Sat 15 Nov 2025");
-    expect(watchTile(p).note).toBeNull();
-    expect(messagesTile(p).note).toBeNull();
-  });
-
   it("say so for somebody here before ShowSteward kept dates, or not seen yet", () => {
     expect(firstSeenTile(person({ before: true, firstSeen: at(2026, 1, 11), streams: 1 }), NOW)).toEqual({
       value: "Before 11 Jan 2026",
@@ -105,19 +53,6 @@ describe("D-09's With you tiles", () => {
 });
 
 describe("S-46's columns", () => {
-  it("say the dates as the drawing does", () => {
-    expect(firstSeenCell(person({}), NOW)).toBe("3 Mar 2026");
-    expect(firstSeenCell(person({ firstSeen: at(2026, 12, 20, 9) }), NOW)).toBe("Today");
-    expect(firstSeenCell(person({ before: true, firstSeen: at(2026, 1, 11) }), NOW)).toBe("before 11 Jan 2026");
-    expect(firstSeenCell(person({ firstSeen: null }), NOW)).toBe("Not yet");
-    expect([at(2026, 12, 20, 9), at(2026, 12, 18), at(2025, 11, 15)].map((t) => lastHereCell({ lastHere: t, before: false }, NOW))).toEqual([
-      "Today",
-      "18 Dec",
-      "15 Nov 2025",
-    ]);
-    expect([lastHereCell({ lastHere: null, before: false }, NOW), lastHereCell({ lastHere: null, before: true }, NOW)]).toEqual(["Not yet", "Not known"]);
-  });
-
   it("say watch time in hours from 1 hour up, in minutes below", () => {
     expect([0, 25, 59, 60, 61, 38 * 60 + 20, 112 * 60, 1500 * 60].map(watchCell)).toEqual([
       "0 min",
@@ -143,22 +78,40 @@ describe("S-46's columns", () => {
   });
 });
 
-describe("S-46's roles", () => {
-  it("give a new role the first colour nobody uses", () => {
-    expect(freeColour([])).toBe("teal");
-    expect(freeColour([{ colour: "teal" }, { colour: "purple" }])).toBe("blue");
-    const all = ["teal", "blue", "purple", "green", "orange", "red", "cyan", "grey"] as const;
-    expect(freeColour(all.map((colour) => ({ colour })))).toBe("teal");
+describe("what the scenarios of Regulars don't show", () => {
+  it("writes the year only when it is another one, and says nothing of this stream for who isn't here", () => {
+    expect(lastHereTile(person({}), NOW).note).toBe("before that, Sun 15 Nov");
+    expect(lastHereTile(person({ lastTime: at(2025, 11, 15) }), NOW).note).toBe("before that, Sat 15 Nov 2025");
+    const gone = person({ lastHere: at(2026, 12, 16), lastTime: at(2026, 12, 16), streamMinutes: 0, streamMessages: 0 });
+    expect([lastHereTile(gone, NOW), watchTile(gone).note, messagesTile(gone).note]).toEqual([{ value: "4 days ago", note: "Wed 16 Dec" }, null, null]);
+    expect([watchTile(person({ watchMinutes: 25, streamMinutes: 25 })).note, messagesTile(person({ messages: 3, streamMessages: 3 })).note]).toEqual([
+      "all this stream",
+      "all this stream",
+    ]);
+    const quiet = person({ firstSeen: at(2026, 11, 2), lastTime: NOW });
+    expect(lastHereTile(quiet, NOW)).toEqual({ value: "Today", note: null });
   });
 
-  it("say what deleting a role changes, as the drawing does", () => {
-    expect(deleteRoleWords({ people: 8, commands: ["!hug", "!songrequest"], rules: [] })).toBe(
-      "It comes off the 8 people who have it, and out of Who can use it in 2 commands (!hug and !songrequest). Those commands keep their other choices.",
-    );
+  it("says in the list when somebody was first and last here", () => {
+    expect(
+      [{}, { firstSeen: at(2026, 12, 20, 9) }, { before: true, firstSeen: at(2026, 1, 11) }, { firstSeen: null }].map((p) => firstSeenCell(person(p), NOW)),
+    ).toEqual(["3 Mar 2026", "Today", "before 11 Jan 2026", "Not yet"]);
+    expect([at(2026, 12, 20, 9), at(2026, 12, 18), at(2025, 11, 15), null].map((lastHere) => lastHereCell({ lastHere, before: true }, NOW))).toEqual([
+      "Today",
+      "18 Dec",
+      "15 Nov 2025",
+      "Not known",
+    ]);
+    expect(lastHereCell({ lastHere: null, before: false }, NOW)).toBe("Not yet");
+  });
+
+  it("gives a new role the first colour nobody uses, and names what deleting one changes", () => {
+    expect([freeColour([]), freeColour([{ colour: "teal" }, { colour: "purple" }])]).toEqual(["teal", "blue"]);
+    const all = ["teal", "blue", "purple", "green", "orange", "red", "cyan", "grey"] as const;
+    expect(freeColour(all.map((colour) => ({ colour })))).toBe("teal");
     expect(deleteRoleWords({ people: 1, commands: [], rules: [] })).toBe("It comes off the 1 person who has it.");
-    expect(deleteRoleWords({ people: 0, commands: [], rules: [] })).toBe("Nobody has it yet.");
-    expect(deleteRoleWords({ people: 0, commands: ["!hug"], rules: ["Raid party"] })).toBe(
-      "Nobody has it yet. It comes out of Who can use it in 1 command (!hug), and out of 1 rule (Raid party). Those commands and rules keep their other choices.",
+    expect(deleteRoleWords({ people: 8, commands: ["!hug", "!sr", "!so"], rules: ["Raid party"] })).toBe(
+      "It comes off the 8 people who have it, and out of Who can use it in 3 commands (!hug, !sr and !so), and out of 1 rule (Raid party). Those commands and rules keep their other choices.",
     );
   });
 });

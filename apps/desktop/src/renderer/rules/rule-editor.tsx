@@ -333,6 +333,7 @@ function RuleEditor({
 
   const reloadLists = useCallback(() => void commands.load(), [commands]);
 
+  const [asNew] = useState(() => crypto.randomUUID());
   const { saver, checkNewer } = useFormSaver<RuleView>(bridge, {
     // Nothing is saved by itself: see `held`.
     delayMs: 0,
@@ -368,7 +369,11 @@ function RuleEditor({
         };
       }
       const readAt = d.id === null ? undefined : from?.rule.meta.updatedAt;
-      return bridge.request("rules.save", { rule: ruleFromDraft(d), ...(readAt === undefined ? {} : { readAt }) });
+      return bridge.request("rules.save", {
+        rule: ruleFromDraft(d),
+        ...(readAt === undefined ? {} : { readAt }),
+        ...(d.id === null ? { asNew } : {}),
+      });
     },
     saved: (view, { newest, first }) => {
       setShowGaps(false);
@@ -529,22 +534,32 @@ function RuleEditor({
     return null;
   };
 
+  /** Reads the Core's notes on the saved rule again: what would stop a step working now may be another. */
+  const recheck = (): void => {
+    const id = draftRef.current.id;
+    if (id === null) return;
+    bridge.request("rules.get", { id }).then(
+      (view) => {
+        // The same version, with the Core's notes as they are now; a newer one is followed as usual.
+        if (view.rule.meta.updatedAt === saver.version?.rule.meta.updatedAt) saver.renew(view);
+        else checkNewer(true);
+      },
+      () => undefined,
+    );
+  };
+  // A widget it shows or hides came or went while the rule is open.
+  const overlayBefore = useRef(overlay);
+  useEffect(() => {
+    if (overlayBefore.current !== null && overlayBefore.current !== overlay) recheck();
+    overlayBefore.current = overlay;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when what is in the layouts has changed
+  }, [overlay]);
+
   // Test this rule's sample, for a step's own Test (decision record 63); set once the sample is known below.
   const testSampleRef = useRef<() => RuleSample | undefined>(() => undefined);
   const api: EditorApi = {
     testSample: () => testSampleRef.current(),
-    recheck: () => {
-      const id = draftRef.current.id;
-      if (id === null) return;
-      bridge.request("rules.get", { id }).then(
-        (view) => {
-          // The same version, with the Core's notes as they are now; a newer one is followed as usual.
-          if (view.rule.meta.updatedAt === saver.version?.rule.meta.updatedAt) saver.renew(view);
-          else checkNewer(true);
-        },
-        () => undefined,
-      );
-    },
+    recheck,
     draft,
     labels,
     catalogue: animations,

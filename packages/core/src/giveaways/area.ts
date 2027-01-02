@@ -204,6 +204,8 @@ export interface KeptNow {
   winners: GiveawayWinner[];
   /** Drawn and passed over, or won: never in the next draws. */
   leftOut: string[];
+  /** The giveaway as it was run: who can be picked, its price and the rest. Null in one kept before this was written. */
+  setup: GiveawaySetup | null;
   by: string;
   endedEarly: boolean;
   /** The reward its redemptions came from, while one was on. */
@@ -253,12 +255,15 @@ export function parseNow(data: unknown): GiveawayNowData {
     const e = parseEntry(raw);
     if (e && !entries.has(e.user.id)) entries.set(e.user.id, e);
   }
+  const prize = text(n.prize, GIVEAWAY_LIMITS.prize);
+  // A pick from chat may have no prize, which a saved giveaway can't be without: read with one, and given back its own.
+  const setup = isObj(n.setup) ? parseSavedGiveaway({ ...n.setup, prize: prize.trim() || "A prize" }) : null;
   return {
     now: {
       run: run.data,
       giveaway: giveaway.success ? giveaway.data : null,
       name: text(n.name, GIVEAWAY_LIMITS.name),
-      prize: text(n.prize, GIVEAWAY_LIMITS.prize),
+      prize,
       how: text(n.how, GIVEAWAY_LIMITS.how),
       kind: n.kind === "pick" ? "pick" : "entries",
       phase,
@@ -270,6 +275,7 @@ export function parseNow(data: unknown): GiveawayNowData {
       claimSeconds: claim !== null && claim > 0 ? Math.min(GIVEAWAY_LIMITS.claimSeconds.max, claim) : null,
       winners,
       leftOut: list(n.leftOut, GIVEAWAY_LIMITS.entrants, "Those left out").filter((x): x is string => typeof x === "string" && x.length <= 64),
+      setup: setup && { ...setup, prize },
       by: text(n.by, 64) || "you",
       endedEarly: n.endedEarly === true,
       rewardId: typeof n.rewardId === "string" && n.rewardId ? n.rewardId.slice(0, 64) : null,

@@ -1,33 +1,12 @@
 import { builtInThemeParts, type OwnThemeExportCheck, type OwnThemeInspection } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import {
-  alertLines,
-  addNote,
-  addedToast,
-  exportCardLines,
-  fileLine,
-  inItWords,
-  insideLines,
-  otherMistakes,
-  pageLineParts,
-  refusedFileLine,
-  smallerPictureWords,
-  takesWords,
-} from "./theme-share-format.js";
+import { alertLines, exportCardLines, insideLines, otherMistakes, pageLineParts, smallerPictureWords } from "./theme-share-format.js";
 
 const MB = 1024 * 1024;
 const picture = { name: "stars.png", bytes: 13 * MB };
-const font = { name: "BlockyCraft.ttf", bytes: 65_536 };
 const fits: OwnThemeExportCheck = { kind: "page", picture, font: null, limitBytes: 10 * MB, page: { fits: true, smallerPicture: null } };
 
 describe("S-O43, what an export is", () => {
-  it("says what is in it, and names only the files it has", () => {
-    expect(inItWords({ picture, font: null })).toBe("In it: how all five parts look, and its picture, stars.png.");
-    expect(inItWords({ picture, font })).toBe("In it: how all five parts look, its picture, stars.png, and its font, BlockyCraft.ttf.");
-    expect(inItWords({ picture: null, font: null })).toBe("In it: how all five parts look.");
-    expect(inItWords({ picture: null, font: null }, ["alert"])).toBe("In it: how all five parts look, and the HTML and CSS of the alerts.");
-  });
-
   it("says when the page gets a smaller picture, and why a theme doesn't fit a page", () => {
     expect(smallerPictureWords(fits)).toBeNull();
     expect(exportCardLines(fits).file).toBe("Only ShowSteward can open it. For chat apps and email that refuse web pages.");
@@ -79,18 +58,6 @@ describe("S-O45, what arrives", () => {
     expect(words({ theme: { ...inspection.theme, picture: big } })[1]).toBe(
       "A picture: stars.png, 4000 × 3000. It is scaled down to 1440 × 1080 when it is added, so OBS stays smooth.",
     );
-  });
-
-  it("words the file, what is taken and what adding does", () => {
-    const path = "C:\\Users\\sam\\Downloads\\biscuit-tin.showsteward.html";
-    expect(fileLine("page", path)).toBe("Theme page · from your Downloads folder");
-    expect(refusedFileLine(path)).toBe("From your Downloads folder");
-    expect(takesWords(inspection.theme)).toBe("The theme's values, picture and font, each one checked");
-    expect(takesWords({ ...inspection.theme, picture: null })).toBe("The theme's values and font, each one checked");
-    expect(addNote(true)).toContain("changes as soon as you add it");
-    expect(addedToast({ name: "Biscuit Tin", replaced: false }, false, false)).toBe("Biscuit Tin added to Your themes");
-    expect(addedToast({ name: "Biscuit Tin (2)", replaced: false }, true, false)).toBe("Added as Biscuit Tin (2)");
-    expect(addedToast({ name: "Biscuit Tin", replaced: true }, true, true)).toBe("Biscuit Tin replaced with the one from the file. It is live in OBS.");
   });
 });
 

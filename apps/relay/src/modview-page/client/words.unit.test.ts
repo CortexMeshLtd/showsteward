@@ -1,7 +1,7 @@
 import { MODVIEW_CLOSE } from "@showsteward/protocol/modview";
 import { describe, expect, it } from "vitest";
 import { readOptions, pathFor, readPath } from "./options.js";
-import { closeMeaning, closeTime, liveFor, minutesSeconds, plural, refusedWords, youAre } from "./words.js";
+import { closeMeaning, closeTime, liveFor, minutesSeconds, plural, youAre } from "./words.js";
 
 describe("words worked out from values", () => {
   it("counts, levels and times", () => {
@@ -13,13 +13,6 @@ describe("words worked out from values", () => {
     expect(liveFor(0, 6_127_000, true)).toBe("1:42:07");
     expect(minutesSeconds(1120)).toBe("18:40");
     expect(minutesSeconds(3725)).toBe("1:02:05");
-  });
-
-  it("names the refusals as MV-02 draws them", () => {
-    expect(refusedWords("not-a-mod", "streamer", null, false).title).toBe("You're not a mod in streamer's chat");
-    expect(refusedWords("not-given", "streamer", null, false)).toMatchObject({ title: "streamer hasn't given you the mod view", tryAgain: "plain" });
-    expect(refusedWords("taken-away", "streamer", null, true).body).toContain("just now");
-    expect(refusedWords("taken-away", "streamer", null, false).tryAgain).toBeNull();
   });
 
   it("reads the relay's close codes and the time in a close's reason", () => {

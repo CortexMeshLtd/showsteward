@@ -22,8 +22,6 @@ export interface ImportJobInput {
   path: string;
   name?: string;
   streamSafety?: StreamSafety;
-  /** Default: the saved choice. */
-  waitWhileLive?: boolean;
   /** S-A14: re-save every file (a shared animation's). */
   resave?: boolean;
   /** S-O07: added for a theme of the streamer's own, and goes with it. */
@@ -33,7 +31,7 @@ export interface ImportJobInput {
 export interface ImportQueueDeps {
   store: Pick<AssetStore, "prepare">;
   converterStatus: () => ConverterStatus;
-  /** The saved "Wait to convert videos while I am live" (settings area "media-import"). */
+  /** The saved "Wait to convert videos while I am live" (settings area "media-import"), asked each time: it counts for what waits already. */
   waitWhileLive: () => boolean;
   clock: Clock;
   logger: Logger;
@@ -56,6 +54,8 @@ export interface ImportQueue {
   subscribe(listener: (state: AssetImportJobs) => void): () => void;
   /** Whether the channel is live now. */
   setLive(live: boolean): void;
+  /** The saved choice changed: looks again at what must wait. */
+  recheck(): void;
   /** Cancels everything and drops held copies (Core stopping). */
   stop(): Promise<void>;
 }
@@ -63,12 +63,11 @@ export interface ImportQueue {
 interface Entry {
   job: AssetImportJob;
   input: ImportJobInput;
-  waitWhileLive: boolean;
   prepared: PreparedImport | null;
   /** Known once checked: it needs a video conversion (the kind that waits while live). */
   video: boolean;
   abort: AbortController | null;
-  /** Set when the stream started during this video's conversion: it waits again instead of ending. */
+  /** Set when this video has to wait after all, during its conversion: it waits again instead of ending. */
   requeue: boolean;
   cancelled: boolean;
   waiters: ((result: AssetImportResult) => void)[];
@@ -175,7 +174,22 @@ export function createImportQueue(deps: ImportQueueDeps): ImportQueue {
     }
   }
 
-  const held = (entry: Entry) => entry.waitWhileLive && live && entry.video;
+  const held = (entry: Entry) => live && entry.video && deps.waitWhileLive();
+
+  /** The stream started or ended, or the saved choice changed: stops a video that must wait now, says which wait, and goes on with the rest. */
+  function look(): void {
+    if (running && !running.requeue && held(running) && running.job.state === "converting") {
+      log.info("a video conversion waits until the stream ends");
+      running.requeue = true;
+      running.abort?.abort();
+    }
+    for (const entry of entries) {
+      if (entry.job.state !== "waiting" || entry.job.heldWhileLive === held(entry)) continue;
+      update(entry, held(entry) ? { heldWhileLive: true, message: HELD } : { heldWhileLive: false, message: NEXT_IN_LINE });
+    }
+    emit();
+    pump();
+  }
 
   async function work(entry: Entry): Promise<void> {
     const abort = new AbortController();
@@ -226,9 +240,14 @@ export function createImportQueue(deps: ImportQueueDeps): ImportQueue {
       });
       entry.prepared = null;
       if (entry.requeue && !entry.cancelled && !result.added) {
-        // The stream started before it was added: wait again, and start again from the streamer's file when it ends.
+        // It had to wait before it was added: it starts again from the streamer's file, when the stream ends or at once if it needn't wait by now.
         entry.requeue = false;
-        update(entry, { state: "waiting", heldWhileLive: true, progress: null, secondsLeft: null, message: HELD });
+        update(entry, {
+          state: "waiting",
+          progress: null,
+          secondsLeft: null,
+          ...(held(entry) ? { heldWhileLive: true, message: HELD } : { message: NEXT_IN_LINE }),
+        });
         return;
       }
       finish(entry, result);
@@ -276,7 +295,6 @@ export function createImportQueue(deps: ImportQueueDeps): ImportQueue {
         finishedAt: null,
       },
       input,
-      waitWhileLive: input.waitWhileLive ?? deps.waitWhileLive(),
       prepared: null,
       video: false,
       abort: null,
@@ -349,24 +367,9 @@ export function createImportQueue(deps: ImportQueueDeps): ImportQueue {
     setLive(value) {
       if (live === value) return;
       live = value;
-      if (live) {
-        if (running?.waitWhileLive && running.video && running.job.state === "converting") {
-          log.info("the stream started: a video conversion waits until it ends");
-          running.requeue = true;
-          running.abort?.abort();
-        }
-        for (const entry of entries) {
-          if (entry.job.state === "waiting" && held(entry)) update(entry, { heldWhileLive: true, message: HELD });
-        }
-        emit();
-        return;
-      }
-      for (const entry of entries) {
-        if (entry.job.state === "waiting" && entry.job.heldWhileLive) update(entry, { heldWhileLive: false, message: NEXT_IN_LINE });
-      }
-      emit();
-      pump();
+      look();
     },
+    recheck: look,
     async stop() {
       stopped = true;
       if (pendingProgress) clearTimeout(pendingProgress);

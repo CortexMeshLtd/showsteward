@@ -11,7 +11,7 @@
 import { SOUND_ALERT_WAY, type LookFrame } from "@showsteward/protocol";
 import type { CardRun, CardStage } from "../looks/alert-cards.js";
 import type { Drawing } from "../looks/drawings.js";
-import type { OverlayLook } from "../widgets/look.js";
+import { plainTheme, type OverlayLook } from "../widgets/look.js";
 import type { WidgetContext } from "../widgets/types.js";
 import type { SoundAlertSpot } from "./board.js";
 import { soundAlertNow, type SoundAlertShown } from "./small-alert.js";
@@ -43,7 +43,7 @@ interface Drawn {
 const SAMPLE_MS = 5_000;
 const keyOf = (look: LookFrame | null): string => (look ? `${look.look}/${look.hash}/${look.turn}` : "");
 
-export function mountSoundAlerts(ctx: Pick<WidgetContext, "element" | "cards" | "draw">, first: SoundAlertProps): SoundAlerts {
+export function mountSoundAlerts(ctx: Pick<WidgetContext, "element" | "cards" | "draw" | "playerTheme">, first: SoundAlertProps): SoundAlerts {
   const stage = ctx.element;
   const doc = stage.ownerDocument;
   let props = first;
@@ -62,8 +62,8 @@ export function mountSoundAlerts(ctx: Pick<WidgetContext, "element" | "cards" | 
     return box;
   };
   const ready = (): void => {
-    if (props.soundLook && ctx.cards) own ??= ctx.cards.stage(theBox(), "sound-alert");
-    own?.ready(props.soundLook ? [props.soundLook] : [], props.look, () => {
+    if (props.soundLook && ctx.cards) own ??= ctx.cards.stage(theBox(), "sound-alert", () => ctx.playerTheme?.() ?? plainTheme(props.look));
+    own?.ready(props.soundLook ? [props.soundLook] : [], () => {
       // The previews' waits for its look; a real one never does.
       if (sample && !sample.covered) drawSample();
     });

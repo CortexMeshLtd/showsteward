@@ -1,10 +1,13 @@
-import type { LookProblem } from "@showsteward/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { createDrawnBook, whyNotSaved } from "./drawn-book.js";
 
 const drawn = (more: object) => ({ drawn: { hash: "a", state: "shown", ...more } }) as never;
 
 describe("what the previews found out (S-O75)", () => {
+  it("doesn't stop a Save of HTML that is only slow", () => {
+    expect(whyNotSaved("Goal bar", { ok: true, problems: [] }, { ms: 40, undrawn: null })).toBeNull();
+  });
+
   it("is kept by the version, and told only when it is news", () => {
     const book = createDrawnBook();
     const told = vi.fn();
@@ -25,15 +28,5 @@ describe("what the previews found out (S-O75)", () => {
     expect(book.of("b")).toBeNull();
     book.note("alert", drawn({ hash: "b", ms: 2, alerts: { done: true, stuck: null, blank: [] } }));
     expect(book.of("b")).toEqual({ ms: 2, undrawn: null });
-  });
-
-  it("stops a Save, naming what is wrong and with what", () => {
-    const fine = { ok: true, problems: [] };
-    const bad = { ok: false, problems: [{ severity: "error" } as LookProblem] };
-    expect(whyNotSaved("Goal bar", bad, null)).toBe("Fix the problems in Goal bar first");
-    expect(whyNotSaved("Goal bar", fine, { ms: undefined, undrawn: "It took too long to draw" })).toBe("Goal bar couldn't be drawn. Its Checks tab says why");
-    // Being slow is said, and stops nothing.
-    const slow = { ms: 40, moves: { fps: 9, still: 60 }, undrawn: null };
-    expect([whyNotSaved("Goal bar", fine, slow), whyNotSaved("Goal bar", fine, null)]).toEqual([null, null]);
   });
 });

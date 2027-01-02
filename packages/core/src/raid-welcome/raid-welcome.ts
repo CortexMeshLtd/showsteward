@@ -20,8 +20,8 @@
  * Nothing starts while the panic button is on: panic's chat modes are panic's until its Undo. A raider banned
  * for good after the press gets nothing more: a waiting shoutout is dropped, the clip goes and chat modes go back.
  *
- * While rehearsal is on (or for a raid the pretend audience made), nothing goes to Twitch and nothing is kept:
- * each step says what it would have done. Its pretend raids go when it ends.
+ * While rehearsal is on (or for a raid the pretend audience made), nothing goes to Twitch: each step says what it
+ * would have done. Its pretend raids go when it ends. A real raid keeps its button, and can be welcomed afterwards.
  */
 import { randomUUID } from "node:crypto";
 import {
@@ -95,6 +95,8 @@ export interface RaidWelcomeDeps {
   eventSub: Pick<EventSub, "declare" | "onNotification">;
   /** The signed-in channel, or null. */
   channel: () => { id: string; login: string; name: string } | null;
+  /** Told when another may be signed in. */
+  watchChannel?: (listener: () => void) => () => void;
   /** The stream is live; false when not known. */
   live: () => boolean;
   chat: { send(request: ChatSendRequest): Promise<ChatSendResult> };
@@ -307,7 +309,6 @@ export function createRaidWelcome(deps: RaidWelcomeDeps): RaidWelcome {
   }
 
   async function keepOffers(change: (offers: RaidOffer[]) => RaidOffer[]): Promise<void> {
-    if (deps.rehearsal.active()) return;
     await deps.settings.update(raidWelcomeNowArea, (kept) => ({
       ...kept,
       offers: change(kept.offers.filter((offer) => offer.until > now())).slice(0, RAID_WELCOME_LIMITS.offers),
@@ -1076,7 +1077,8 @@ export function createRaidWelcome(deps: RaidWelcomeDeps): RaidWelcome {
     begin(offer.raider, offer, usable, known, pretend);
     const pretendOffer = pretendOffers.find((o) => o.eventId === eventId);
     if (pretendOffer) pretendOffer.welcomed = true;
-    else
+    // Pressed during a rehearsal, a real raid got nothing on Twitch, so it is still to be welcomed.
+    else if (!pretend)
       try {
         await keepOffers((kept) => kept.map((o) => (o.eventId === eventId ? { ...o, welcomed: true } : o)));
       } catch (err) {
@@ -1141,6 +1143,15 @@ export function createRaidWelcome(deps: RaidWelcomeDeps): RaidWelcome {
           if (run) takeClipOff(run, "The panic button was pressed.");
         }),
       );
+      if (deps.watchChannel)
+        cleanups.push(
+          deps.watchChannel(() => {
+            const me = deps.channel()?.id;
+            if (me === undefined) return;
+            for (const s of [...shouts])
+              if (s.cancel !== null && s.channel !== me) endShout(s, { status: "stopped", title: NOT_DONE.shoutout, detail: SWITCHED });
+          }),
+        );
       // What the rehearsal's pretend audience brought goes with it.
       cleanups.push(
         deps.rehearsal.subscribe((active) => {

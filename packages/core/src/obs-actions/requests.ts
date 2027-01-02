@@ -4,6 +4,7 @@
  * `call` says "could not complete the OBS request SetInputVolume"; these say what ShowSteward was
  * doing ("could not set the volume of "Game audio""), keeping OBS's own reason.
  */
+import { lowerFirst } from "@showsteward/protocol";
 import { ObsError, type Obs, type ObsData } from "../obs/index.js";
 import { OBS_OFF_REASON } from "./state-feed.js";
 
@@ -35,8 +36,6 @@ export function obsReason(err: unknown): string {
   const said = /OBS said no:\s*(.+)$/.exec(message);
   return said?.[1] ? `OBS says ${lowerFirst(said[1].replace(/\.$/, ""))}` : message;
 }
-
-const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
 
 const str = (value: unknown): string => (typeof value === "string" ? value : "");
 

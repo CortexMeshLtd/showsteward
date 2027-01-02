@@ -25,7 +25,7 @@ import { AlertsTabs } from "../alerts/alerts-tabs.js";
 import { useBridge } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
 import { useMusicLive } from "../music/live.js";
-import { duckLine } from "../music/setup/settings-format.js";
+import { DUCK_TITLE, duckLine } from "../music/setup/settings-format.js";
 import { MUSIC_ROUTES } from "../music/setup/setup-ui.js";
 import {
   CHAT_LANE_NOTE,
@@ -39,6 +39,7 @@ import {
   laneNow,
   laneNowSpoken,
   playingTogether,
+  queueSwitches,
   type LaneNow,
   MODE_OPTIONS,
   OFFLINE_CHOICES,
@@ -48,6 +49,7 @@ import {
   waitingMoreText,
   waitingThatFit,
 } from "./queues-format.js";
+import { keptUnsaved } from "../shell/why-not.js";
 
 /** The settings with the fields of `patch` changed, as the Core merges them. */
 function merged(settings: QueueSettings, patch: QueueSettingsPatch): QueueSettings {
@@ -119,7 +121,7 @@ export function TakingTurns({ connection }: { connection: ConnectionState | null
     try {
       setSettings(await bridge.request("queues.saveSettings", { settings: patch }));
     } catch (err) {
-      setSettings(before);
+      if (!keptUnsaved(err)) setSettings(before);
       toaster.show({ kind: "problem", title: "Not saved", text: failureText(err, "save") });
     }
   };
@@ -179,14 +181,17 @@ export function TakingTurns({ connection }: { connection: ConnectionState | null
     />
   );
 
-  const toggle = (key: "shareScreen" | "bundleFollows", title: string, text: string): ReactElement => (
-    <SettingRow
-      toggles
-      title={title}
-      text={text}
-      control={(names) => <Switch {...names} on={s?.[key] ?? false} disabled={disabled} onChange={(on) => void save({ [key]: on })} />}
-    />
-  );
+  /** The switches of one part of the page. */
+  const switches = (part: "timing" | "long"): ReactElement[] =>
+    queueSwitches(part).map(({ key, title, text }) => (
+      <SettingRow
+        key={key}
+        toggles
+        title={title}
+        text={text}
+        control={(names) => <Switch {...names} on={s?.[key] ?? false} disabled={disabled} onChange={(on) => void save({ [key]: on })} />}
+      />
+    ));
   /** A row whose control is a list. */
   const listRow = (
     title: string,
@@ -290,11 +295,11 @@ export function TakingTurns({ connection }: { connection: ConnectionState | null
                   ))}
                 </select>
               ))}
-              {toggle("shareScreen", "Alerts and full-screen effects share the screen", "When off, an effect waits until the alert has finished.")}
+              {switches("timing")}
               {/* Set on Music settings and nowhere else (decision record 50); this says how it is now. */}
               <div id="qs-duck">
                 <SettingRow
-                  title="Lower the music while an alert plays"
+                  title={DUCK_TITLE}
                   text={duckLine(music.value)}
                   control={
                     <a className="btn ghost sm" href={MUSIC_ROUTES.settings}>
@@ -339,7 +344,7 @@ export function TakingTurns({ connection }: { connection: ConnectionState | null
                   ))}
                 </select>
               ))}
-              {toggle("bundleFollows", "Bundle a burst of follows", "Five or more in ten seconds become one alert.")}
+              {switches("long")}
               {listRow("Letting held alerts play", "The main button when you have held alerts. Either way, both are offered.", (names) => (
                 <select
                   {...names}
@@ -381,7 +386,7 @@ export function TakingTurns({ connection }: { connection: ConnectionState | null
               </div>
               {listRow(
                 "Donations that arrive while ShowSteward is closed",
-                "The relay keeps Ko-fi donations for up to 72 hours. Choose what happens when you open the app again.",
+                "The relay keeps Ko-fi donations, Throne gifts and Buy Me a Coffee payments for up to 72 hours. Choose what happens when you open the app again.",
                 (names) => (
                   <select
                     {...names}

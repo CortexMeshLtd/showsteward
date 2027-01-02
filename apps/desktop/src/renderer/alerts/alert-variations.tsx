@@ -11,7 +11,7 @@
  * many each has, the same whichever alert you came from. Amounts show separators ("100,000") when not being typed in.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
-import { builtInAnimation, themePickKey, type Alert, type AmountBasis, type LookSummary } from "@showsteward/protocol";
+import { builtInAnimation, lowerFirst, themePickKey, type Alert, type AmountBasis, type LookSummary } from "@showsteward/protocol";
 import { Banner, Button, Icon, MenuButton, PageHeader, useToaster } from "@showsteward/ui";
 import { artLook } from "../alert-looks/alert-looks-format.js";
 import { useBridge, useTopic } from "../bridge.js";
@@ -295,7 +295,7 @@ function VariationsForm({
   /** What the theme on stream plays for the alert itself (null), or for one of its lines by the number that is its own. */
   const playing = (number: number | null): { art: Pick<AlertArtProps, "animation" | "look">; words: string } => {
     const mine = looks?.alerts.find((a) => a.id === id);
-    const look = artLook(html, number === null ? mine : mine?.variations.find((v) => v.number === number));
+    const look = artLook(html, mine, number);
     const its = themed.alerts?.find((a) => a.alert === id && a.variation === number);
     return its && theme
       ? {
@@ -351,7 +351,7 @@ function VariationsForm({
     const sample = { ...readSample(memory.samples.get(id) ?? {}), ...lineSample(amountBasis, { min, max: d.max === null ? null : readAmount(d.max) }) };
     try {
       const result = await bridge.request("alerts.test", { id, sample });
-      if (result.played.length) toaster.show({ kind: "done", title: `Test ${label.toLowerCase()} played`, text: result.message });
+      if (result.played.length) toaster.show({ kind: "done", title: `Test ${lowerFirst(label)} played`, text: result.message });
       else toaster.show({ kind: "warning", title: `The ${label} alert was not tested`, text: result.message });
     } catch (err) {
       toaster.show({ kind: "problem", title: `Could not test the ${label} alert`, text: failureText(err, "change") });

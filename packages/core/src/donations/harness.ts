@@ -107,6 +107,8 @@ export async function startWorld(options: WorldOptions): Promise<World> {
         return { ok: true };
       },
       waiting: () => alerts.waiting,
+      stopped: () => false,
+      keptForStream: () => [],
       onChange(listener) {
         laneListeners.add(listener);
         return () => void laneListeners.delete(listener);
@@ -115,6 +117,7 @@ export async function startWorld(options: WorldOptions): Promise<World> {
         endedListeners.add(listener);
         return () => void endedListeners.delete(listener);
       },
+      onStarted: () => () => undefined,
     },
     stream: {
       state: () => stream,

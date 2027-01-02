@@ -12,6 +12,7 @@
 import { z } from "zod";
 import { streamEventSchema } from "./events.js";
 import { mixerPageLinkSchema } from "./mixer.js";
+import { lookOverReportSchema } from "./alert-sample.js";
 import { ALERT_REPORTS_MAX, alertCardReportSchema, alertLookReportSchema, LOOK_REPORTS_MAX, lookReportSchema } from "./widget-looks.js";
 import { decodeMessage, OVERLAY_MAX_INBOUND_BYTES, OVERLAY_MAX_OUTBOUND_BYTES, type Result } from "./validate.js";
 import { PROTOCOL_VERSION } from "./version.js";
@@ -83,7 +84,12 @@ const status = z.object({
   looks: z.array(lookReportSchema).max(LOOK_REPORTS_MAX).optional(),
   /** The same for alerts (O-35): the looks kept ready, and the last alerts whose look didn't show all of it. */
   alertLooks: z
-    .object({ looks: z.array(alertLookReportSchema).max(ALERT_REPORTS_MAX.looks), cards: z.array(alertCardReportSchema).max(ALERT_REPORTS_MAX.cards) })
+    .object({
+      looks: z.array(alertLookReportSchema).max(ALERT_REPORTS_MAX.looks),
+      cards: z.array(alertCardReportSchema).max(ALERT_REPORTS_MAX.cards),
+      /** Only from the Studio's preview: the look it was given to look at out of sight. */
+      over: lookOverReportSchema.optional(),
+    })
     .optional(),
 });
 

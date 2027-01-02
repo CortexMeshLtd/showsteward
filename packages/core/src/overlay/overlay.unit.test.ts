@@ -2,17 +2,15 @@ import { ANIMATION_FEED_EVENTS, type PlayerState, type StreamEvent } from "@show
 import { describe, expect, it } from "vitest";
 import {
   ANIMATION_FORMAT,
-  ANIMATION_PLAY_LIMITS,
   ANIMATION_VERSION,
   animationSounds,
   animationVideos,
   builtInAnimation,
   parseAnimationDocument,
   parseQueueSettings,
-  type AnimationDocument,
   type BuiltInSound,
 } from "@showsteward/protocol";
-import { createActionRegistry, createEventBus, eventVariables, parseActionNode, startRun } from "../engine/index.js";
+import { createActionRegistry, createEventBus, parseActionNode, startRun } from "../engine/index.js";
 import { createScheduler, type Scheduler } from "../scheduler/index.js";
 import { silentLogger, type Schedule } from "../ports/index.js";
 import { createMemoryFileSystem, createSettings, type SettingsFileSystem } from "../settings/index.js";
@@ -21,18 +19,15 @@ import {
   ANIMATION_HIDE_ACTION_NAME,
   ANIMATION_HOLD_MAX_MS,
   buildAnimationPlay,
-  bundleNames,
   parseAnimationParams,
-  playTag,
   sendAnimationTest,
   type AnimationLookups,
 } from "./animation.js";
 import { addAnimationStages, FORMER_OVERLAY_SETTINGS, overlayLayoutArea } from "./area.js";
 import { toChatLine } from "./chat.js";
 import { createOverlayLatest, overlayLatestArea, withLatestValues } from "./latest.js";
-import { copyWidget, removeLayout, restoreLayout, sceneRows, setLayoutScenes } from "./layouts.js";
-import { OverlayError } from "./errors.js";
 import { createOverlay } from "./overlay.js";
+import { copyWidget, removeLayout, restoreLayout, setLayoutScenes } from "./layouts.js";
 
 /** A clock and schedule that move only when told; advance lets promise work settle. */
 function fakeTime(start = 1_000_000) {
@@ -115,43 +110,12 @@ async function setup(
   return { time, settings, bus, overlay, states, layoutStates, events, sent, fs, music, scheduler, pages };
 }
 
-const ids = (state: PlayerState) => state.layout.widgets.map((w) => `${w.id}:${w.type}`);
-
-describe("overlay: state", () => {
-  it("publishes the default layout on start, saves every change and publishes it, and refuses bad changes", async () => {
-    const fs = createMemoryFileSystem();
-    const { overlay, states, settings } = await setup(fs);
-    overlay.start();
-    expect(states).toHaveLength(1);
-    expect(states[0]?.overlay).toBe("overlay");
-    expect(ids(states[0]!.state)).toEqual(["alert-animations:animation-stage", "effect-animations:animation-stage", "chat:chat"]);
-
-    const seen: PlayerState[] = [];
-    overlay.subscribe((s) => seen.push(s));
-    await overlay.addWidget({ id: "title", type: "text-label", x: 10, y: 10, width: 400, height: 80, props: { text: "Live" } });
-    await overlay.updateWidget("title", { x: 50, y: 60 });
-    await overlay.updateWidget("title", { visible: false });
-    await overlay.updateWidget("chat", { props: { maxLines: 8 } });
-    await overlay.removeWidget("alert-animations");
-    await overlay.setVolume("music", 0.4);
-    expect(states).toHaveLength(7); // start plus six changes
-    expect(seen).toHaveLength(6);
-
-    const last = states[6]!.state;
-    expect(ids(last)).toEqual(["effect-animations:animation-stage", "chat:chat", "title:text-label"]);
-    expect(last.layout.widgets.find((w) => w.id === "title")).toMatchObject({ x: 50, y: 60, visible: false });
-    expect(last.audio?.buses.music).toBe(0.4);
-
-    await expect(overlay.updateWidget("title", { x: 1e9, y: 0 })).rejects.toMatchObject({ code: "invalid" });
-    await expect(overlay.updateWidget("nope", { visible: true })).rejects.toBeInstanceOf(OverlayError);
-    await expect(overlay.addWidget({ id: "chat", type: "chat", x: 0, y: 0, width: 1, height: 1 })).rejects.toMatchObject({ code: "duplicate-widget" });
-    expect(states).toHaveLength(7);
-
-    // Saved: a fresh start from the same folder has it all.
-    await settings.flush();
-    const again = await setup(fs);
-    expect(again.overlay.state()).toEqual(last);
-  });
+it("keeps a volume that is changed, and sends it to the page at the old address too", async () => {
+  const { overlay, states } = await setup();
+  overlay.start();
+  await overlay.setVolume("music", 0.4);
+  await overlay.setVolume("music", 0.7);
+  expect(states.at(-1)?.state.audio?.buses.music).toBe(0.7);
 });
 
 describe("overlay: chat", () => {
@@ -406,31 +370,6 @@ describe("overlay: goal bars in several layouts", () => {
     return { ...h, give, set, amounts };
   };
 
-  it("share their amount while they are one goal, and one made another goal leaves the first its money", async () => {
-    const h = await start(layoutsWith(PC, PC));
-    await h.set("charity", { label: "Charity night", target: 200 });
-    await h.give(10, "GBP");
-    expect(h.amounts()).toEqual([360, 360]);
-    await h.set("charity", { currency: "USD" });
-    await h.set("charity", { current: 0 });
-    expect(h.amounts()).toEqual([360, 0]);
-    await h.give(5, "USD");
-    await h.give(1, "GBP");
-    expect(h.amounts()).toEqual([361, 5]);
-    // One that goes by hand is not the one donations move on.
-    await h.set("charity", { currency: "GBP", counts: undefined });
-    await h.set("charity", { current: 7 });
-    expect(h.amounts()).toEqual([361, 7]);
-    // The same goal again: the amount there was is the one that stays.
-    await h.set("charity", { counts: "donations" });
-    expect(h.amounts()).toEqual([361, 361]);
-    // A bar that follows Twitch's goal has no amount of its own to share.
-    await h.set("charity", { follows: "twitch" });
-    await h.set("main", { current: 400 });
-    await h.set("charity", { follows: undefined });
-    expect(h.amounts()).toEqual([400, 400]);
-  });
-
   it("are what they were when this version first reads them, whatever they count, and a donation moves on only its own", async () => {
     const dollars = { ...PC, label: "Charity night", currency: "USD" };
     for (const [charity, after] of [
@@ -456,21 +395,27 @@ describe("overlay: goal bars in several layouts", () => {
     await h.set("main", { currency: "USD", current: 0 });
     expect([h.amounts(), inView()]).toEqual([[0], { ...PC, current: 355 }]);
   });
+});
 
-  it("copied, deleted and brought back, each keeps the amount of the goal it is", async () => {
-    const charity = { ...PC, label: "Charity night", currency: "USD", current: 20 };
-    const h = await start(layoutsWith(PC, charity));
-    const before = h.overlay.saved();
-    const { state, changed } = copyWidget(
-      before,
-      { from: "charity", widget: "goal", to: [{ layout: "main", widget: "goal" }], settings: true, place: false },
-      () => "new",
-    );
-    expect(state.layouts.map((l) => l.widgets[0]!.props)).toEqual([charity, charity]);
-    expect(changed[0]?.before?.props).toEqual(PC);
-    const { state: without, removed } = removeLayout(before, "charity");
-    expect(restoreLayout(without, removed).layouts.map((l) => l.widgets[0]!.props.current)).toEqual([350, 20]);
+it("overlay: a goal bar copied over another, or back with its deleted layout, has its own amount and not the other's", async () => {
+  const goal = (label: string, current: number, currency: string) => ({
+    ...{ id: "goal", type: "goal", x: 0, y: 0, width: 600, height: 140, layer: 1, visible: true },
+    props: { label, target: 500, current, currency, counts: "donations" },
   });
+  const { overlay, settings } = await setup();
+  await settings.set(overlayLayoutArea, {
+    ...FORMER_OVERLAY_SETTINGS,
+    layouts: [
+      { id: "main", name: "Main", widgets: [goal("New PC", 350, "GBP")], number: 1 },
+      { id: "charity", name: "Charity", widgets: [goal("Charity night", 20, "USD")], number: 2 },
+    ],
+  });
+  const before = overlay.saved();
+  const amounts = (state: typeof before) => state.layouts.map((l) => l.widgets[0]!.props.current);
+  const to = [{ layout: "main", widget: "goal" }];
+  expect(amounts(copyWidget(before, { from: "charity", widget: "goal", to, settings: true, place: false }, () => "new").state)).toEqual([20, 20]);
+  const { state, removed } = removeLayout(before, "charity");
+  expect(amounts(restoreLayout(state, removed))).toEqual([350, 20]);
 });
 
 describe("overlay: a goal's setting saved while a donation is being counted", () => {
@@ -515,130 +460,6 @@ describe("overlay: the animation action", () => {
   const event: StreamEvent = { id: "ev", type: "twitch.cheer", timestamp: 0, source: "twitch", payload: {} };
   const chime: BuiltInSound = { id: "soft-chime", name: "Soft chime", asset: "sounds/soft-chime.ogg" };
   const lookups: AnimationLookups = { sounds: (id) => (id === chime.id ? chime : undefined) };
-
-  async function play(params: Record<string, unknown>, test = false) {
-    const h = await setup(undefined, lookups);
-    const registry = createActionRegistry();
-    registry.register(h.overlay.animationAction);
-    const handle = startRun(
-      { registry, clock: h.time.clock, schedule: h.time.schedule, logger: silentLogger, random: () => 0 },
-      {
-        runId: "run-1",
-        tree: parseActionNode({ type: "action", action: ANIMATION_ACTION_NAME, params }),
-        event,
-        rule: { id: "r1", name: "Cheer alert", kind: "alert" },
-        test,
-        variables: { user: "alexplays", bits: "250", message: "for the creeper's funeral", login: "alexplays" },
-      },
-    );
-    return { ...h, handle };
-  }
-
-  it("plays with the words it uses, new lines by layer and its own length, stops when cancelled, and lowers music only with a sound", async () => {
-    const h = await play({
-      animation: "marquee-cheer",
-      lines: { main: "{user} cheered {bits} bits", second: "" },
-      variables: { message: "" },
-      sound: { source: "animation", volume: 0.7 },
-    });
-    await h.time.advance(0);
-    expect(h.sent("overlay.animation.play")).toEqual([
-      {
-        id: "id-1",
-        animation: "marquee-cheer",
-        lane: "alerts",
-        variables: { user: "alexplays", bits: "250", message: "" },
-        text: { main: "{user} cheered {bits} bits", second: "" },
-        durationMs: null,
-        sound: null,
-        test: false,
-        countdownTo: null,
-        document: null,
-        first: false,
-        together: false,
-        tag: null,
-      },
-    ]);
-    await h.time.advance(builtInAnimation("marquee-cheer")!.durationMs);
-    expect((await h.handle.done).status).toBe("completed");
-    expect(h.sent("overlay.animation.stop")).toEqual([]);
-    expect(h.music).toEqual([]); // Marquee has no sound, so the music stays up
-
-    const s = await play({ animation: "marquee-follow", durationMs: 3000, sound: { id: "soft-chime", volume: 0.5 } }, true);
-    await s.time.advance(1000);
-    expect(s.sent("overlay.animation.play")[0]).toMatchObject({ durationMs: 3000, sound: { asset: chime.asset, volume: 0.5 }, test: true });
-    expect(s.music).toEqual(["duck animation:id-1"]);
-    s.handle.cancel();
-    await s.time.advance(0);
-    expect((await s.handle.done).status).toBe("cancelled");
-    expect(s.sent("overlay.animation.stop")).toEqual([{ id: "id-1" }]);
-    expect(s.music).toEqual(["duck animation:id-1", "restore animation:id-1"]);
-  });
-
-  it("names who started a command animation or reward effect (O-05, O-06), and nobody for alerts", () => {
-    const viewer = { id: "1", login: "tin_can_tom", displayName: "tin_can_tom" };
-    const command = { type: "chat.command", payload: { messageId: "m", user: viewer, command: "hype", args: [], argsText: "" } };
-    const reward = {
-      type: "twitch.reward.redeemed",
-      payload: { user: { ...viewer, displayName: "Rookwood" }, reward: { id: "r", title: "Hydrate!", cost: 300 } },
-    };
-    expect(playTag("effects", command)).toEqual({ kind: "command", name: "tin_can_tom", what: "!hype" });
-    expect(playTag("effects", reward)).toEqual({ kind: "reward", name: "Rookwood", what: "Hydrate!" });
-    // A video of the streamer's own set not to say who set it off.
-    expect(playTag("effects", command, { kind: "video", nameTag: false } as AnimationDocument)).toBeNull();
-    expect(playTag("alerts", reward)).toBeNull(); // the reward's alert already says who
-    expect(playTag("effects", { type: "twitch.cheer", payload: { user: viewer, bits: 100 } })).toBeNull();
-    expect(playTag("effects", { type: "chat.command", payload: { command: "hype" } })).toBeNull();
-  });
-
-  it("takes its turn in its lane: waits for the alert before it, plays a short version after a long wait, and can let the rule carry on", async () => {
-    const h = await setup(undefined, lookups, { alertMaxWaitMs: 30_000, whenWaitedTooLong: "short" });
-    const registry = createActionRegistry();
-    registry.register(h.overlay.animationAction);
-    let n = 0;
-    const run = (params: Record<string, unknown>) =>
-      startRun(
-        { registry, clock: h.time.clock, schedule: h.time.schedule, logger: silentLogger, random: () => 0 },
-        {
-          runId: `run-${++n}`,
-          tree: parseActionNode({ type: "action", action: ANIMATION_ACTION_NAME, params }),
-          event,
-          rule: { id: `r${n}`, name: "Cheer alert", kind: "alert" },
-          test: false,
-          variables: { user: "alexplays" },
-        },
-      );
-    const length = builtInAnimation("marquee-cheer")!.durationMs;
-    const first = run({ animation: "marquee-cheer" });
-    const second = run({ animation: "marquee-cheer" });
-    await h.time.advance(0);
-    expect(h.sent("overlay.animation.play")).toHaveLength(1);
-    h.scheduler?.pause("alerts");
-    await h.time.advance(31_000);
-    expect((await first.done).status).toBe("completed");
-    h.scheduler?.resume("alerts");
-    await h.time.advance(0);
-    expect(h.sent("overlay.animation.play")[1]).toMatchObject({ durationMs: Math.max(ANIMATION_PLAY_LIMITS.minDurationMs, Math.round(length / 2)) });
-
-    // "Carries on without waiting": the run ends at once; the effect waits for the alert on screen.
-    const effect = run({ animation: "marquee-cheer", lane: "effects", wait: false });
-    const report = await effect.done;
-    expect(report.steps[0]).toMatchObject({ status: "done", note: "Carries on without waiting." });
-    expect(h.sent("overlay.animation.play")).toHaveLength(2);
-    await h.time.advance(length);
-    expect((await second.done).steps[0]?.note).toBe("It waited too long, so a short version played.");
-    expect(h.sent("overlay.animation.play")[2]).toMatchObject({ lane: "effects" });
-    expect(h.sent("overlay.animation.play").map((p) => (p as { together: boolean }).together)).toEqual([false, false, false]);
-
-    // S-18 "Together": both go at once, marked so the page plays them on top of each other.
-    await h.time.advance(60_000);
-    h.scheduler?.configure(parseQueueSettings({ modes: { alerts: "together" } }));
-    run({ animation: "marquee-cheer" });
-    run({ animation: "marquee-cheer" });
-    await h.time.advance(0);
-    expect(h.sent("overlay.animation.play").slice(3)).toMatchObject([{ together: true }, { together: true }]);
-    expect(bundleNames(["Ann", "Bob", "Cy", "Di"], 5)).toBe("Ann, Bob, Cy and 2 more");
-  });
 
   it("refuses unknown animations and sounds, and lengths outside the page's limits", () => {
     const parse = async (params: Record<string, unknown>) => (await setup(undefined, lookups)).overlay.animationAction.parse(params);
@@ -711,78 +532,58 @@ describe("overlay: the animation action", () => {
     await h.time.advance(0);
     expect(plays()[4]).toMatchObject({ lane: "alerts", durationMs: 5000 });
   });
-
-  it("copies the Alerts widget's length and entrance to another layout with its settings (S-O21)", async () => {
-    const stage = (props: Record<string, unknown>) => ({
-      id: "alert-animations",
-      type: "animation-stage",
-      x: 0,
-      y: 0,
-      width: 1920,
-      height: 1080,
-      layer: 10,
-      visible: true,
-      props: { lane: "alerts", ...props },
-    });
-    const saved = {
-      ...FORMER_OVERLAY_SETTINGS,
-      layouts: [
-        { id: "main", name: "Main", widgets: [stage({ durationMs: 9000, entrance: "top" })], number: 1 },
-        { id: "breaks", name: "Breaks", widgets: [stage({})], number: 2 },
-      ],
-    };
-    const h = await setup(createMemoryFileSystem({ "/data/settings/overlay-layout.json": JSON.stringify({ schemaVersion: 4, data: saved }) }));
-    const { state } = copyWidget(
-      h.overlay.saved(),
-      { from: "main", widget: "alert-animations", to: [{ layout: "breaks", widget: "alert-animations" }], settings: true, place: false },
-      () => "new",
-    );
-    expect(state.layouts.find((l) => l.id === "breaks")?.widgets[0]?.props).toEqual({ lane: "alerts", durationMs: 9000, entrance: "top" });
-  });
 });
 
-describe("overlay: a sound on its own", () => {
-  const event: StreamEvent = { id: "ev", type: "chat.command", timestamp: 0, source: "twitch", payload: {} };
+describe("overlay: what a rule asked for is what plays", () => {
   const horn: BuiltInSound = { id: "airhorn", name: "Airhorn", asset: "sounds/airhorn.ogg" };
-  const lookups: AnimationLookups = { sounds: (id) => (id === horn.id ? horn : undefined) };
-
-  it("plays in the Sounds lane for the file's length (or less), lowers the music while it plays, stops when cancelled, and can let the rule carry on", async () => {
-    const h = await setup(undefined, lookups, {}, (asset) => (asset === horn.asset ? 2500 : null));
+  /** Runs actions as a reward's rule does. */
+  const rule = async () => {
+    const h = await setup(undefined, { sounds: (id) => (id === horn.id ? horn : undefined) }, {}, () => 2500);
     const registry = createActionRegistry();
+    registry.register(h.overlay.animationAction);
     registry.register(h.overlay.soundAction);
-    let n = 0;
-    const run = (params: Record<string, unknown>, test = false) =>
+    const payload = { user: { id: "1", login: "rookwood", displayName: "Rookwood" }, reward: { id: "r", title: "Hydrate!", cost: 300 } };
+    const run = (action: string, params: Record<string, unknown>, test = false) =>
       startRun(
         { registry, clock: h.time.clock, schedule: h.time.schedule, logger: silentLogger, random: () => 0 },
         {
-          runId: `run-${++n}`,
-          tree: parseActionNode({ type: "action", action: "sound.play", params }),
-          event,
-          rule: { id: `r${n}`, name: "!airhorn", kind: "command" },
+          runId: "run",
+          tree: parseActionNode({ type: "action", action, params }),
+          event: { id: "ev", type: "twitch.reward.redeemed", timestamp: 0, source: "twitch", payload },
+          rule: { id: "r", name: "Hydrate!", kind: "alert" },
           test,
-          variables: {},
+          variables: { user: "Rookwood" },
         },
       );
-    const whole = run({ sound: { source: "library", id: "airhorn" }, volume: 0.6 });
-    await h.time.advance(0);
-    expect(h.sent("overlay.sound.play")).toEqual([{ id: "id-1", asset: horn.asset, volume: 0.6, bus: "effects", durationMs: 2500, test: false }]);
-    expect(h.music).toEqual(["duck sound:id-1"]);
-    await h.time.advance(2500);
-    expect((await whole.done).steps[0]).toMatchObject({ status: "done", note: 'Played "Airhorn".' });
-    expect(h.music).toEqual(["duck sound:id-1", "restore sound:id-1"]);
+    return { ...h, run };
+  };
 
-    const cut = run({ sound: { source: "library", id: "airhorn" }, bus: "alerts", durationMs: 1000 }, true);
-    await h.time.advance(0);
-    expect(h.sent("overlay.sound.play")[1]).toMatchObject({ bus: "alerts", durationMs: 1000, test: true });
+  it("a sound: as loud and as long as it is, the music lowered only meanwhile, and off when the rule stops", async () => {
+    const { run, sent, music, time } = await rule();
+    const sound = { source: "library", id: "airhorn" };
+    const whole = run("sound.play", { sound, volume: 0.6, bus: "alerts" });
+    await time.advance(2499);
+    expect(sent("overlay.sound.play")).toMatchObject([{ volume: 0.6, bus: "alerts", durationMs: 2500 }]);
+    expect(music).toEqual(["duck sound:id-1"]);
+    await time.advance(1);
+    expect((await whole.done).status).toBe("completed");
+    expect(music).toEqual(["duck sound:id-1", "restore sound:id-1"]);
+
+    const cut = run("sound.play", { sound });
+    await time.advance(0);
     cut.cancel();
-    await h.time.advance(0);
-    expect(h.sent("overlay.sound.stop")).toEqual([{ id: (h.sent("overlay.sound.play")[1] as { id: string }).id }]);
+    await time.advance(0);
+    expect(sent("overlay.sound.stop")).toHaveLength(1);
+    expect((await run("sound.play", { sound, wait: false }).done).steps[0]?.note).toBe("Carries on without waiting.");
+  });
 
-    const carryOn = await run({ sound: { source: "library", id: "airhorn" }, wait: false }).done;
-    expect(carryOn.steps[0]).toMatchObject({ status: "done", note: "Carries on without waiting." });
-    await h.time.advance(0);
-    expect(h.sent("overlay.sound.play")).toHaveLength(3);
-    expect(() => h.overlay.soundAction.parse({ sound: { source: "library", id: "nope" } })).toThrow(/no sound called "nope"/);
+  it("an alert: its sound as loud as set, a line left empty, no name tag, marked when it is a test, and the rule goes on when told not to wait", async () => {
+    const { run, sent, time } = await rule();
+    const params = { animation: "marquee-cheer", lane: "alerts", lines: { second: "" }, sound: { id: "airhorn", volume: 0.5 } };
+    const alert = run("overlay.animation", { ...params, wait: false }, true);
+    await time.advance(0);
+    expect(sent("overlay.animation.play")).toMatchObject([{ text: { second: "" }, sound: { asset: horn.asset, volume: 0.5 }, test: true, tag: null }]);
+    expect((await alert.done).status).toBe("completed");
   });
 });
 
@@ -948,62 +749,24 @@ describe("overlay: the streamer's own animations and Studio tests", () => {
     ).toMatchObject({ holds: true });
     expect(sent[1]?.payload).toMatchObject({ durationMs: null });
   });
+});
 
-  it("counts {ad_left} down to the ad's own moment, however long it waited, and takes itself off at zero (decision 49)", async () => {
-    const h = await setup(undefined, undefined, {});
-    const registry = createActionRegistry();
-    registry.register(h.overlay.animationAction);
-    const now = () => h.time.clock.now().getTime();
-    const run = (type: string, payload: Record<string, unknown>, params: Record<string, unknown> = { animation: "ad-playing", lane: "effects" }) => {
-      const event = { id: "ev", type, timestamp: now(), source: "twitch", payload };
-      return startRun(
-        { registry, clock: h.time.clock, schedule: h.time.schedule, logger: silentLogger, random: () => 0 },
-        {
-          runId: "run",
-          tree: parseActionNode({ type: "action", action: ANIMATION_ACTION_NAME, params }),
-          event,
-          rule: { id: "r", name: "Ad", kind: "custom" },
-          test: false,
-          variables: eventVariables(event),
-        },
-      );
-    };
-    const played = () => h.sent("overlay.animation.play") as { id: string; countdownTo: number | null; variables: Record<string, string> }[];
-    const hidden = () => h.sent("overlay.animation.hide");
-
-    // Held up for 20 of its 90 seconds: it still counts to the end of the ad.
-    const from = now();
-    h.scheduler?.pause("effects");
-    const ad = run("twitch.ad_break.started", { durationSeconds: 90, automatic: true });
-    await h.time.advance(20_000);
-    h.scheduler?.resume("effects");
-    await h.time.advance(0);
-    expect(played()[0]).toMatchObject({ countdownTo: from + 90_000, variables: { ad_left: "90" } });
-    await h.time.advance(69_999);
-    expect((await ad.done).steps[0]?.note).toBe("On screen until it is hidden.");
-    expect(hidden()).toEqual([]);
-    await h.time.advance(1);
-    expect(hidden()).toEqual([{ id: played()[0]!.id }]);
-    await h.time.advance(5_000);
-
-    // Never reached its turn in time: an ad that is over is not counted.
-    h.scheduler?.pause("effects");
-    const late = run("twitch.ad_break.soon", { before: 10, durationSeconds: 90, startsAt: now() + 8_000 }, { animation: "ad-starting", lane: "effects" });
-    await h.time.advance(8_000);
-    h.scheduler?.resume("effects");
-    await h.time.advance(0);
-    expect((await late.done).steps[0]?.note).toBe("Its countdown was over before its turn came, so it did not play.");
-    expect(played()).toHaveLength(1);
-
-    // The warning counts to the time Twitch gave; a number of the rule's own counts from now.
-    run("twitch.ad_break.soon", { before: 10, durationSeconds: 90, startsAt: now() + 9_500 }, { animation: "ad-starting", lane: "effects" });
-    await h.time.advance(0);
-    expect(played()[1]).toMatchObject({ countdownTo: now() + 9_500, variables: { ad_left: "10" } });
-    await h.time.advance(20_000);
-    run("chat.command", {}, { animation: "ad-starting", lane: "effects", variables: { ad_left: "30" } });
-    await h.time.advance(0);
-    expect(played()[2]?.countdownTo).toBe(now() + 30_000);
-  });
+it("forgets a scene no longer in OBS when its layout gives it up", () => {
+  const widgets = FORMER_OVERLAY_SETTINGS.layouts[0]!.widgets;
+  const saved = {
+    ...FORMER_OVERLAY_SETTINGS,
+    perLayout: true,
+    layouts: [
+      { id: "main", name: "Main", widgets, number: 1 },
+      { id: "b", name: "Breaks", widgets, number: 2 },
+    ],
+    scenes: [
+      { uuid: "brb", name: "BRB", layout: "b" },
+      { uuid: "guests", name: "Guests", layout: "b" },
+    ],
+  };
+  // Guests was deleted in OBS; BRB is still there, so it goes to the default layout.
+  expect(setLayoutScenes(saved, "b", [], [{ uuid: "brb", name: "BRB" }]).scenes).toEqual([{ uuid: "brb", name: "BRB", layout: "main" }]);
 });
 
 describe("overlay: layouts saved before the animation stages", () => {
@@ -1027,68 +790,5 @@ describe("overlay: layouts saved before the animation stages", () => {
     ]);
     expect(next.layout.views.alerts.widgets).toEqual(["alerts", "alert-animations-2"]);
     expect(addAnimationStages(next)).toEqual(next);
-  });
-});
-
-describe("overlay: a source for each layout (decision 61)", () => {
-  const stages = FORMER_OVERLAY_SETTINGS.layouts[0]!.widgets;
-  const three = {
-    ...FORMER_OVERLAY_SETTINGS,
-    perLayout: true,
-    layouts: [
-      { id: "main", name: "Main", widgets: stages, number: 1 },
-      { id: "b", name: "Breaks", widgets: stages, number: 2 },
-      { id: "c", name: "Camera", widgets: [], number: 3 },
-    ],
-    nextNumber: 4,
-  };
-  const play = (id: string): StreamEvent => ({
-    id: `e-${id}`,
-    type: ANIMATION_FEED_EVENTS.play,
-    timestamp: 0,
-    source: "overlay",
-    payload: { id, lane: "alerts", durationMs: 4_000 },
-  });
-
-  it("plays only on the layout on air, carries a play on there from where it was when the scene changes, and stops it where it can't play", async () => {
-    const h = await setup(createMemoryFileSystem({ "/data/settings/overlay-layout.json": JSON.stringify({ schemaVersion: 4, data: three }) }));
-    h.overlay.start();
-    h.overlay.setOnAir({ layout: "main", scene: "Game" });
-    expect(h.overlay.routeOf(play("p1"))).toEqual(["layout-1"]);
-    expect(h.overlay.routeOf({ ...play("x"), type: "chat.message" })).toEqual(["overlay", "layout-1", "layout-2", "layout-3"]);
-    expect(h.layoutStates.map((s) => s.overlay).sort()).toEqual(["layout-1", "layout-2", "layout-3"]);
-
-    await h.time.advance(1_500);
-    h.events.length = 0;
-    h.overlay.setOnAir({ layout: "b", scene: "BRB" });
-    const sent = () => h.events.map((e) => [e.overlay, e.event.type, (e.event.payload as { startAtMs?: number }).startAtMs ?? null]);
-    expect(sent()).toEqual([
-      ["layout-1", ANIMATION_FEED_EVENTS.stop, null],
-      ["layout-2", ANIMATION_FEED_EVENTS.play, 1_500],
-    ]);
-
-    h.events.length = 0;
-    h.overlay.setOnAir({ layout: "c", scene: "Webcam" }); // no stage for alerts there
-    expect(sent()).toEqual([["layout-2", ANIMATION_FEED_EVENTS.stop, null]]);
-    h.overlay.setOnAir({ layout: null, scene: "Desktop" });
-    expect([h.overlay.routeOf(play("p2")), h.overlay.cannotShow("alerts")]).toEqual([[], 'Not shown: "Desktop" has no overlay']);
-  });
-  it("forgets a scene no longer in OBS when its layout gives it up (Forget it), and gives one still in OBS the default", () => {
-    const withScenes = {
-      ...three,
-      scenes: [
-        { uuid: "brb", name: "BRB", layout: "b" },
-        { uuid: "guests", name: "Guests", layout: "b" },
-      ],
-    };
-    const obs = [{ uuid: "brb", name: "BRB" }];
-    expect(sceneRows(withScenes, obs).map((r) => [r.name, r.inObs])).toEqual([
-      ["BRB", true],
-      ["Guests", false],
-    ]);
-    const forgotten = setLayoutScenes(withScenes, "b", [{ uuid: "brb", name: "BRB" }], obs);
-    expect(forgotten.scenes).toEqual([{ uuid: "brb", name: "BRB", layout: "b" }]);
-    expect(sceneRows(forgotten, obs).map((r) => r.name)).toEqual(["BRB"]);
-    expect(setLayoutScenes(withScenes, "b", [], obs).scenes).toEqual([{ uuid: "brb", name: "BRB", layout: "main" }]);
   });
 });

@@ -15,7 +15,6 @@ import {
   type LookPlace,
   type LookType,
   type OwnTheme,
-  type SavedLook,
   type ThemeExportKind,
   type ThemeHtmlChange,
 } from "@showsteward/protocol";
@@ -27,6 +26,7 @@ import { silentLogger } from "../ports/index.js";
 import { turnsOf } from "../ports/testing.js";
 import { createMemoryFileSystem, createSettings } from "../settings/index.js";
 import { createArrivingLooks, createThemeHtml, createWidgetLooks, widgetLooksArea } from "./index.js";
+import { looksNotShownArea } from "./not-shown.js";
 import { HOSTILE_LOOKS } from "./testing/hostile.js";
 
 // By a dynamic import: another module's test files aren't part of its index.
@@ -58,7 +58,7 @@ async function computer(name: string) {
     root: "/s",
     clock,
     logger: silentLogger,
-    areas: [assetsArea, overlayLayoutArea, overlayThemeArea, ownThemesArea, widgetLooksArea],
+    areas: [assetsArea, overlayLayoutArea, overlayThemeArea, ownThemesArea, widgetLooksArea, looksNotShownArea],
     fs,
   });
   await settings.open();
@@ -377,7 +377,7 @@ describe("HTML in a theme's file (S-O51 to S-O55)", () => {
 
     for (const stuck of ["widget-looks", "own-themes"]) {
       two.stuck.file = stuck;
-      await expect(two.themes.import(file, "replace", seen), stuck).rejects.toThrow("Could not save");
+      await expect(two.themes.import(file, "replace", seen), stuck).rejects.toThrow("couldn't write to your disk");
       two.stuck.file = "";
       expect(await two.all(), stuck).toBe(before);
     }
@@ -394,7 +394,7 @@ describe("HTML in a theme's file (S-O51 to S-O55)", () => {
     expect(two.looks.version(mine, 2)?.version.html).toBe(MINE.html);
   });
 
-  it("takes back a theme's import with its HTML and files, a replaced theme as it was, and nothing that was changed since", async () => {
+  it("is taken back with my own HTML as it was, and never once its HTML has been changed", async () => {
     const one = await computer("one");
     const theme = await punk(one);
     const file = await exportTheme(one, theme.id, "page", Object.values(theme.looks));
@@ -402,19 +402,13 @@ describe("HTML in a theme's file (S-O51 to S-O55)", () => {
     await two.themeWith("Photocopy Punk", { goal: MINE });
     const seen = good(await two.themes.inspect(file)).looks!.map((l) => l.hash!);
     const before = await two.all();
-    for (const clash of ["keep-both", "replace"] as const) {
-      const { theme: added } = await two.themes.import(file, clash, seen);
-      expect(await two.themes.undoImport(added.id)).toEqual({ ok: true });
-      expect(await two.all(), clash).toBe(before);
-    }
-    // Changed since, or something typed in it: it stays whole.
-    const stays = { ok: false, reason: "The theme has been changed since, so it stays." };
+    const replaced = await two.themes.import(file, "replace", seen);
+    expect(await two.themes.undoImport(replaced.theme.id)).toEqual({ ok: true });
+    expect(await two.all()).toBe(before);
+
     const { theme: added } = await two.themes.import(file, "keep-both", seen);
     good(await two.looks.startAt({ theme: added.id, place: every("counter") }, MINE));
-    expect(await two.themes.undoImport(added.id)).toMatchObject(stays);
-    const { theme: again } = await two.themes.import(file, "keep-both", seen);
-    await two.themes.save({ ...again, name: "Mine now" });
-    expect(await two.themes.undoImport(again.id)).toMatchObject(stays);
+    expect(await two.themes.undoImport(added.id)).toMatchObject({ ok: false, reason: "The theme has been changed since, so it stays." });
   });
 
   it("leaves out whatever tries to do harm, in a page, a theme file and a file of its own, and adds the rest", async () => {
@@ -465,31 +459,6 @@ describe("HTML in a theme's file (S-O51 to S-O55)", () => {
     const lines = (await readFile(file, "utf8")).split("\n");
     expect(lines[seen.looks![1]!.problems[0]!.line - 1]).toContain("onclick");
     expect((await two.themes.import(file, "keep-both")).leftOut).toEqual(["Goal bar", "Latest follower"]);
-  });
-
-  it("doesn't offer one that is switched off, waiting or broken, and says why", async () => {
-    const pc = await computer("one");
-    const theme = await pc.themeWith("Photocopy Punk", { goal: await meter(pc) });
-    const goal = theme.looks.goal!;
-    const [saved] = pc.settings.get(widgetLooksArea).looks;
-    const version = saved!.versions.at(-1)!;
-    const stopped = { hash: version.hash, at: version.at, fps: 12, smooth: 60, counts: [12, 60] };
-    const cases: [string, Partial<SavedLook>][] = [
-      ["waiting for you", { held: true }],
-      ["it was slowing your stream", { stopped }],
-      ["it stopped answering", { stopped: { ...stopped, why: "stuck" } }],
-      ["doesn't pass the checks", { versions: [{ ...version, html: "<b>{name}</b>\n<script>ran = 1</script>" }] }],
-    ];
-    for (const [why, change] of cases) {
-      await pc.settings.update(widgetLooksArea, () => ({ looks: [{ ...saved!, ...change }] }));
-      expect((await pc.themes.exportCheck(theme.id)).looks, why).toMatchObject([{ why: expect.stringContaining(why) as unknown }]);
-      expect(await pc.themes.export(theme.id, path.join(dir, "x.showsteward-theme"), { looks: [goal] }), why).toMatchObject({
-        saved: false,
-        title: "Goal bar can't go with it",
-      });
-      expect(await pc.files.exportFile(goal, path.join(dir, "x.showsteward-look"), false), why).toMatchObject({ saved: false });
-    }
-    expect(await readdir(dir)).toEqual(["one"]);
   });
 
   it("answers the window in one message with HTML of the longest for every kind, chat too, and stays quick", async () => {

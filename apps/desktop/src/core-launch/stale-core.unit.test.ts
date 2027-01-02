@@ -9,7 +9,6 @@ import { BUILD_FILE, coreCodeDirs, fingerprintCode, judgeCore, readBuildRecord, 
 
 describe("is the running Core the one this window would start?", () => {
   const dev = { packaged: false, appVersion: "0.0.0", build: "aaaa" };
-  const packaged = { packaged: true, appVersion: "1.2.0", build: null };
 
   it("development: the code fingerprint decides; an unknown build counts as stale", () => {
     expect(judgeCore(dev, { appVersion: "0.0.0", build: "aaaa" })).toEqual({ stale: false });
@@ -19,10 +18,8 @@ describe("is the running Core the one this window would start?", () => {
     expect(judgeCore({ ...dev, build: null }, { appVersion: "0.0.0", build: null })).toEqual({ stale: false });
   });
 
-  it("packaged: only another version is stale, so opening the window never restarts a live Core otherwise", () => {
-    expect(judgeCore(packaged, { appVersion: "1.2.0", build: null })).toEqual({ stale: false });
-    expect(judgeCore(packaged, { appVersion: null, build: null })).toEqual({ stale: false });
-    expect(judgeCore(packaged, { appVersion: "1.1.0", build: null })).toEqual({ stale: true, reason: "it is version 1.1.0 and this window is version 1.2.0" });
+  it("installed: a Core that doesn't say its version is left running, as it may be live", () => {
+    expect(judgeCore({ packaged: true, appVersion: "1.2.0", build: null }, { appVersion: null, build: null })).toEqual({ stale: false });
   });
 
   it("trusts the build record only for the Core that is running now", () => {

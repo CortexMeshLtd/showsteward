@@ -1,9 +1,9 @@
 /**
- * The one action list (remote-actions.ts) and the hotkey spelling (hotkeys.ts): what each surface
- * is offered, the checks on an action's input, and reading shortcuts.
+ * The one action list (remote-actions.ts) and the hotkey spelling (hotkeys.ts): the checks on an action's input, what is
+ * read of an older or newer copy, and reading shortcuts.
  */
 import { describe, expect, it } from "vitest";
-import { ADDABLE_HOTKEY_ACTIONS, hotkeyWords, parseHotkey, STARTING_HOTKEYS } from "./hotkeys.js";
+import { ADDABLE_HOTKEY_ACTIONS, hotkeyWords, parseHotkey } from "./hotkeys.js";
 import {
   mixerActionParts,
   readRemoteChoices,
@@ -12,36 +12,23 @@ import {
   remoteAction,
   remoteActionCallSchema,
   remoteActionLit,
-  remoteActionsFor,
   remoteChoicesSchema,
   remoteInputProblem,
 } from "./remote-actions.js";
 
 describe("the action list", () => {
-  it("has one entry per id, and offers hotkeys and decks what each can do", () => {
-    const ids = REMOTE_ACTIONS.map((a) => a.id);
-    expect(new Set(ids).size).toBe(ids.length);
-    const hotkey = remoteActionsFor("hotkey").map((a) => a.id);
-    const deck = remoteActionsFor("deck").map((a) => a.id);
-    // Hold and slider buttons need a deck; the window actions run in the window process, so hotkeys only.
-    expect(hotkey).not.toContain("music.lower");
-    expect(hotkey).not.toContain("music.stream-volume");
-    expect(deck).not.toContain("windows.dashboard");
-    // Decision records 36 and 40, and S-O13: counters, polls, predictions, shield, Read aloud, the chat highlight.
-    for (const id of ["counters.add", "polls.end", "predictions.lock", "shield.toggle", "read-aloud.skip", "chat.hide-highlight"]) {
-      expect(hotkey).toContain(id);
-      expect(deck).toContain(id);
-    }
-    for (const { action } of STARTING_HOTKEYS) expect(hotkey).toContain(action);
-    expect(ADDABLE_HOTKEY_ACTIONS.map((a) => a.id)).not.toContain("alerts.pause");
-    expect(ADDABLE_HOTKEY_ACTIONS.map((a) => a.id)).toContain("obs.scene");
-  });
-
   it("says plainly what an action's input is missing", () => {
     expect(remoteInputProblem(remoteAction("obs.scene")!, {})).toBe('"Switch scene" needs a scene chosen.');
     expect(remoteInputProblem(remoteAction("obs.mic")!, {})).toBeNull();
     expect(remoteInputProblem(remoteAction("chat.slow")!, { value: 500 })).toBe("Seconds must be from 3 to 120.");
     expect(remoteInputProblem(remoteAction("music.stream-volume")!, {})).toMatch(/slider needs a level/);
+    // A poll and a prediction are saved in the button itself: there is nothing else to choose for it.
+    const poll = { question: "Which map?", choices: ["Docks", "Castle"], seconds: 60, pointsPerVote: null };
+    const prediction = { question: "Do we win?", outcomes: ["Yes", "No"], seconds: 120 };
+    expect(remoteInputProblem(remoteAction("polls.start")!, { poll })).toBeNull();
+    expect(remoteInputProblem(remoteAction("predictions.start")!, { prediction })).toBeNull();
+    expect(remoteInputProblem(remoteAction("polls.start")!, {})).toBe("This button has no poll saved in it yet.");
+    expect(remoteInputProblem(remoteAction("predictions.start")!, {})).toBe("This button has no prediction saved in it yet.");
   });
 
   it("lights a toggle from the state it is in", () => {

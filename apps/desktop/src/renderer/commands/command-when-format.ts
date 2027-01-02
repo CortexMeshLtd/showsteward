@@ -3,8 +3,8 @@
  * names who and the cooldown and price always, and everything else only when it isn't the usual, so nothing the
  * streamer set is hidden by the fold. Pure.
  */
-import { commandPriceShortLine, type CommandPermissionLevel, type Condition, type Trigger } from "@showsteward/protocol";
-import { conditionTitle, lowerFirst, type RuleLabels } from "../rules/rule-words.js";
+import { commandPriceShortLine, lowerFirst, type CommandPermissionLevel, type Condition, type Trigger } from "@showsteward/protocol";
+import { conditionTitle, type RuleLabels } from "../rules/rule-words.js";
 import { priceWords } from "../points/points-format.js";
 import { alsoStarts, duration, readNumber, whoCanUse } from "./commands-format.js";
 

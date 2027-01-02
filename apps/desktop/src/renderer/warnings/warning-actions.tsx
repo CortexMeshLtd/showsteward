@@ -1,10 +1,10 @@
 /**
  * D-45's buttons on the Core's own warnings, in the strip and in compact mode: "I'm being quiet" and "Check it" on
  * the microphone, "5 more minutes" and "Switch to …" on a waiting scene; and S-48's "Go back now". The Core does
- * each; what it couldn't do comes back in its words. In compact mode, D-18's Unmute too (UX-011).
+ * each; what it couldn't do comes back in its words. "Start it again" is on a mixer that stopped (decision 81). In compact
+ * mode, D-18's Unmute too (UX-011).
  */
 import { useState, type ReactElement } from "react";
-import type { WarningsPressResult } from "@showsteward/protocol";
 import { Button, useToaster } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
@@ -22,22 +22,30 @@ export interface WarningPresses {
   busy: string | null;
   /** D-18's Unmute, for compact mode (UX-011); the full dashboard's strip has its own. */
   unmute(look: WarningLook): Promise<void>;
+  /** Decision 81: the mixer stopped, and the streamer's own sources in OBS are used meanwhile. */
+  startMixer(): Promise<void>;
   quiet(): Promise<void>;
   moreTime(): Promise<void>;
   switchTo(scene: string): Promise<void>;
   adBack(): Promise<void>;
 }
 
+/** The Core's answer: whether it was done, and why not when it says. */
+interface Pressed {
+  ok: boolean;
+  reason?: string | null;
+}
+
 export function useWarningPresses(): WarningPresses {
   const bridge = useBridge();
   const toaster = useToaster();
   const [busy, setBusy] = useState<string | null>(null);
-  const press = async (key: string, failed: string, send: () => Promise<WarningsPressResult>, done?: string): Promise<void> => {
+  const press = async (key: string, failed: string, send: () => Promise<Pressed>, done?: string): Promise<void> => {
     if (busy === key) return;
     setBusy(key);
     try {
       const result = await send();
-      if (!result.ok) toaster.show({ kind: "problem", title: failed, text: result.reason });
+      if (!result.ok) toaster.show({ kind: "problem", title: failed, ...(result.reason ? { text: result.reason } : {}) });
       else if (done) toaster.show({ kind: "done", title: done });
     } catch (err) {
       toaster.show({ kind: "problem", title: failed, text: failureText(err, "change") });
@@ -59,6 +67,11 @@ export function useWarningPresses(): WarningPresses {
         setBusy(null);
       }
     },
+    startMixer: () =>
+      press("mixer", "The mixer didn't start", async () => {
+        const { ok, message } = await bridge.request("mixer.restart", {});
+        return { ok, reason: message };
+      }),
     quiet: () => press("quiet", "Not done", () => bridge.request("warnings.quiet", {}), "No more about the microphone for 30 minutes"),
     moreTime: () => press("more", "Not done", () => bridge.request("warnings.moreTime", {})),
     switchTo: (scene) => press("switch", "The scene didn't change", () => bridge.request("warnings.switchTo", { scene })),
@@ -81,6 +94,17 @@ export function OwnWarningActions({
 }): ReactElement | null {
   if (look.action === "unmute" && compact)
     return <Button label="Unmute" size="sm" aria-label={unmuteLabel(look)} busy={presses.busy === "unmute"} onClick={() => void presses.unmute(look)} />;
+  if (look.action === "mixer")
+    return (
+      <Button
+        label="Start it again"
+        size="sm"
+        variant="primary"
+        aria-label="Start the mixer again"
+        busy={presses.busy === "mixer"}
+        onClick={() => void presses.startMixer()}
+      />
+    );
   if (look.action === "quiet")
     return (
       <>

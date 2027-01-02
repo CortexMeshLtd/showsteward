@@ -65,10 +65,10 @@ import { startThemesHost } from "./bridge/themes-host.js";
 import { type CoreClient } from "./core-launch/connect.js";
 import { endCore, openOrEndCore, pidIn, type SlowStart } from "./core-launch/frozen-core.js";
 import { ensureCore, readCoreHint, type EnsureCoreResult } from "./core-launch/ensure-core.js";
-import { keepCore, MAX_RESTARTS, RESTART_WINDOW_MS } from "./core-launch/keep-core.js";
+import { KEEPS_STOPPING_WORDS, keepCore } from "./core-launch/keep-core.js";
 import { coreEnvironment, launchCore } from "./core-launch/launch-core.js";
 import { coreCodeDirs, fingerprintCode, staleCoreSteps, stopRunningCore } from "./core-launch/stale-core.js";
-import { watchCore } from "./core-launch/watch-core.js";
+import { SLOW_START_WORDS, watchCore } from "./core-launch/watch-core.js";
 import { electronRegistrar, recordingRegistrar, startHotkeyHost, type HotkeyHost, type Registrar } from "./hotkeys/host.js";
 import { startListenHost, type ListenHost } from "./listen/host.js";
 import { startModViewWindows, type ModViewWindows } from "./modview-window/host.js";
@@ -86,6 +86,7 @@ import { createWindowMemory, followScreens, monitorsOf, type KeptWindow } from "
 import { createGivenPackages, IMPORT_OPENED_ROUTE, openablePackage, packageArg } from "./window/open-file.js";
 import { openedFromOf, wholeArgs, wholeVariables } from "./window/opened-from.js";
 import { createWindowPlaces } from "./window/places.js";
+import { createProblemNotes } from "./window/problem-notes.js";
 import { createRestartCore, pageAfterRestart, type Ending } from "./window/restart-core.js";
 import { restartArgs, windowEndpoint } from "./window/second-copy.js";
 import { startWindowAnswer, type WindowAnswerHost } from "./window/second-copy-link.js";
@@ -323,9 +324,7 @@ async function askStartAgain(): Promise<boolean> {
   const { response } = await dialog.showMessageBox({
     type: "warning",
     title: "ShowSteward",
-    message: "ShowSteward is taking a long time to start",
-    detail: "Its background service has not finished starting. Until it has, alerts, commands and overlays may not work.",
-    buttons: ["Start it again", "Keep waiting"],
+    ...SLOW_START_WORDS,
     defaultId: 1,
     cancelId: 1,
   });
@@ -607,12 +606,13 @@ async function runWindow(opening = true): Promise<void> {
   startSettleHost(settler.answer);
   startTextSizeHost(setTextSize);
   const updates = await createUpdates(client, endpoint, settler.settle);
-  // Decision 67: quitting while a scheduled backup is being made asks once, "Wait for it" or "Close now", before the
+  // Decision 67: quitting while a backup is being made or due asks once, "Wait for it" or "Close now", before the
   // windows settle their unsaved work (window/backup-quit.ts).
   const backupBeforeQuit = createBackupQuitGate({
     state: () => client.request("backups.get", {}, { timeoutMs: 5_000 }).catch(() => null),
-    ask: async (percent) => {
-      const words = backupQuitWords(percent);
+    begin: () => client.request("backups.runNow", {}),
+    ask: async (about) => {
+      const words = backupQuitWords(about);
       const { response } = await dialog.showMessageBox({
         type: "question",
         title: "ShowSteward",
@@ -686,7 +686,13 @@ async function runWindow(opening = true): Promise<void> {
   startPackagesHost(client, given);
   startMusicHost(client);
   // S-O10: a test run exports into its own data folder, never the real Videos folder.
-  app.once("will-quit", startLookPreviewHost({ overlayPort: () => overlayPort() }));
+  app.once(
+    "will-quit",
+    startLookPreviewHost({
+      overlayPort: () => overlayPort(),
+      onLooking: (heard) => client.subscribe("widgetLooks.preview", ({ looking }) => heard(looking === true)),
+    }),
+  );
   const exportsFolder = control ? path.join(dataRoot, "exports") : undefined;
   startThemesHost(client, grants, { exportsFolder });
   startLooksHost(client, { exportsFolder });
@@ -782,9 +788,7 @@ async function runWindow(opening = true): Promise<void> {
         .showMessageBox({
           type: "warning",
           title: "ShowSteward",
-          message: "ShowSteward keeps stopping",
-          detail: `Its background service stopped ${MAX_RESTARTS} times in ${RESTART_WINDOW_MS / 60_000} minutes, so it is not being started again by itself. Alerts, commands and overlays are off until it runs.`,
-          buttons: ["Try again", "Not now"],
+          ...KEEPS_STOPPING_WORDS,
           cancelId: 1,
         })
         .then(({ response }) => {
@@ -1102,32 +1106,20 @@ async function runWindow(opening = true): Promise<void> {
   // X-08: while windows are open, this process sends the system notifications the Core leaves to it
   // (only when no window of ours can show the toast: all minimised or hidden; an extra window shows none). A warning while live (D-45) goes
   // even while a window is on screen: the streamer may be in a game.
-  // A warning's message is kept by the warning's key and taken back from Windows' notification centre when no warning
-  // with that key is on any more (lesson 80; WARN4-11).
-  const warningNotes = new Map<string, Notification>();
-  const notifySystem = (title: string, body: string, sound: boolean, always = false, about?: string): void => {
-    if (testHooks.hidden || !Notification.isSupported()) return;
+  const problems = createProblemNotes();
+  const notifySystem = (title: string, body: string, sound: boolean, always = false): Notification | null => {
+    if (testHooks.hidden || !Notification.isSupported()) return null;
     const open = [windows.get("dashboard"), windows.get("studio")].filter((w) => w !== undefined && !w.isDestroyed()) as BrowserWindow[];
-    if (open.length === 0 || (!always && open.some((w) => w.isVisible() && !w.isMinimized()))) return;
+    if (open.length === 0 || (!always && open.some((w) => w.isVisible() && !w.isMinimized()))) return null;
     const note = new Notification({ title, body, silent: !sound });
     note.on("click", () => openWindow("dashboard"));
     note.show();
-    if (about) {
-      warningNotes.get(about)?.close();
-      warningNotes.set(about, note);
-    }
+    return note;
   };
   client.subscribe("notifications.notice", (notice) => {
-    if (notice.system) notifySystem(notice.title, notice.text, notice.sound, notice.always === true, notice.about);
+    problems.noticed(notice, notice.system ? notifySystem(notice.title, notice.text, notice.sound, notice.always === true) : null);
   });
-  client.subscribe("warnings.state", (state) => {
-    const on = new Set(state.on.map(warningKey));
-    for (const [about, note] of warningNotes) {
-      if (on.has(about)) continue;
-      note.close();
-      warningNotes.delete(about);
-    }
-  });
+  client.subscribe("warnings.state", (state) => problems.warningsOn(new Set(state.on.map(warningKey))));
   // X-08 "Update ready" goes to Windows (or macOS) too if its switch is on: the updater lives in this process, not the Core.
   let toldReady: string | null = null;
   updates.onChange(({ state, live }) => {

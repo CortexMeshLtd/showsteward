@@ -15,6 +15,7 @@ import {
   donorPayment,
   isDonationProvider,
   isSupporterEvent,
+  isWishlistEvent,
   SUPPORTER_EVENTS,
   isDonorEvent,
   isShowEvent,
@@ -34,6 +35,9 @@ import {
   TWITCH_POWER_UP_WORDS,
   type TwitchPowerUp,
   WHEEL_LANDED_EVENT,
+  WISHLIST_MESSAGES_ON_STREAM,
+  wishlistGift,
+  wishlistItemFirst,
   GOAL_REACHED_EVENT,
   POINTS_EVENTS,
 } from "@showsteward/protocol";
@@ -277,6 +281,7 @@ function moreTwitchVariables(event: StreamEvent, p: Obj): Record<string, string>
 
 /**
  * A payment from a donor (decision record 51): {user} and {donor}, {service} ("Ko-fi"), {charity},
+ * {coffees} ("" but for Buy Me a Coffee's),
  * and for a membership {tier} (its name, or "Member") and {joined}, for a shop order {items}. Its
  * {amount} and {message} come from the common fields.
  */
@@ -288,9 +293,28 @@ function donorVariables(event: StreamEvent): Record<string, string> {
     donor: cutWords(payment.donorName, DONOR_WORDS_MAX),
     service: payment.service,
     charity: payment.charity,
+    coffees: payment.coffees === null ? "" : payment.coffees.toLocaleString("en-GB"),
     ...(payment.kind === "membership" ? { tier: cutWords(payment.tier, DONOR_WORDS_MAX) || PLAIN_MEMBER, joined: membershipJoined(payment.first) } : {}),
     ...(payment.kind === "shop-order" ? { items: String(payment.items) } : {}),
     ...(payment.kind === "chat-gift" ? { count: String(payment.items), item: cutWords(payment.item, DONOR_WORDS_MAX) } : {}),
+  };
+}
+
+/**
+ * A gift from the wishlist (decision 110): {user} and {donor}, {item}, {service} and {picture}, where its picture is on the
+ * overlay's address. One that is fully funded is from nobody. Its {amount} comes from the common fields; a surprise has none.
+ */
+function wishlistVariables(event: StreamEvent): Record<string, string> {
+  const gift = wishlistGift(event);
+  if (!gift) return {};
+  const who = cutWords(gift.donorName ?? "", DONOR_WORDS_MAX);
+  return {
+    user: who,
+    donor: who,
+    item: gift.wording === "funded" ? wishlistItemFirst(gift) : gift.item,
+    service: gift.service,
+    picture: gift.picture,
+    message: WISHLIST_MESSAGES_ON_STREAM ? gift.message : "",
   };
 }
 
@@ -382,6 +406,7 @@ export function eventVariables(event: StreamEvent): Record<string, string> {
   }
   Object.assign(vars, moreTwitchVariables(event, p));
   if (isDonorEvent(event.type)) Object.assign(vars, donorVariables(event));
+  if (isWishlistEvent(event.type)) Object.assign(vars, wishlistVariables(event));
   if (isSupporterEvent(event.type)) Object.assign(vars, supporterVariables(event, p));
   if (event.type.startsWith("twitch.hype_train.")) Object.assign(vars, hypeTrainVariables(event.type, p));
   // "Catch up in one" (O-09): {summary}, {names}, {total}, each kind's count and the cards' columns.

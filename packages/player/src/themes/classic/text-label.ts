@@ -1,5 +1,5 @@
 /** Text (O-07): plain words in a colour and size of their own, or on the card. */
-import { css, html } from "../theme-html.js";
+import { css, html, WHOLE_LINES } from "../theme-html.js";
 import type { ClassicHtml } from "./classic-html.js";
 import { BOX, CARD, LABEL } from "./parts.js";
 
@@ -15,7 +15,7 @@ export const TEXT_LABEL: ClassicHtml = {
 }
 
 .text {
-  font-size: calc(35px * var(--ss-size));
+  font-size: calc(35px * var(--ss-size) * var(--text-fit, 1));
   white-space: pre-wrap;
 }
 
@@ -42,7 +42,7 @@ body:not(.on-card) .card::before {
 }
 
 body:not(.on-card) .text {
-  font-size: calc(48px * var(--ss-size));
+  font-size: calc(48px * var(--ss-size) * var(--text-fit, 1));
 }
-`,
+${WHOLE_LINES(".text")}`,
 };

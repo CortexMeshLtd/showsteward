@@ -142,6 +142,17 @@ describe("the guard on an assistant's rules", () => {
     expect(Object.keys(RULE_METHODS).sort()).toEqual(inContract.sort());
   });
 
+  it("lets no assistant say which id a new one gets, as that could be one that is there", async () => {
+    const { call, asked, saved } = guarded();
+    for (const [method, params] of [
+      ["rules.save", { rule: { name: "x", actions: HELLO }, asNew: "door" }],
+      ["commands.save", { command: { name: "new", steps: [HELLO] }, asNew: "door" }],
+      ["timedMessages.save", { timedMessage: { name: "x", messages: ["Hi"] }, asNew: "door" }],
+    ] as const)
+      await expect(call(method, params)).rejects.toThrow("An assistant can't choose the id of a new one.");
+    expect({ asked, saved }).toEqual({ asked: [], saved: [] });
+  });
+
   it("asks before each one that puts a program step to work, and lets the same through for words in chat", async () => {
     const show = (action: ActionNode) => ({ rev: 1, show: { id: "s1", name: "Friday", parts: [{ id: "p1", name: "Start", things: [{ id: "t1", action }] }] } });
     // Every method marked "judged", with what makes it reach a program and, where there is one, the same with only words.
@@ -285,7 +296,7 @@ describe("the guard on an assistant's rules", () => {
     expect(saved).toHaveLength(2);
     await expect(call("overlayTheme.use", { theme: "clean" })).rejects.toThrow("Not now");
     expect(asked[0]).toMatchObject({
-      title: 'Switch the overlay theme to "clean"',
+      title: 'Switch the overlay theme to "Clean"',
       why: expect.stringContaining('"Photocopy Punk", has HTML of its own') as string,
     });
     expect(saved).toHaveLength(2);

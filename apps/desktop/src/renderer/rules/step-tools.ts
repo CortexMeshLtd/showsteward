@@ -97,6 +97,39 @@ export function listExists(tree: ActionNode, list: NodePath): boolean {
   return list.length === 0 || nodeAt(tree, list) !== null;
 }
 
+/**
+ * A name for each step of one list, so an Undo can say which steps one goes back between (shell/put-back.ts): a step has no
+ * id of its own, and every change to one makes a new object.
+ */
+export interface StepNames {
+  /**
+   * The names of the list's steps as it is drawn, in order. Given every drawing of it: a step that is a new object now, where
+   * an old one was, is that one changed. One taken out has its own name again when it is put back.
+   */
+  follow(steps: readonly ActionNode[]): readonly string[];
+}
+
+export function createStepNames(): StepNames {
+  const known = new WeakMap<ActionNode, string>();
+  let last: readonly string[] = [];
+  let made = 0;
+  return {
+    follow(steps) {
+      const names = steps.map((step) => known.get(step));
+      steps.forEach((step, i) => {
+        if (names[i] !== undefined) return;
+        const before = i === 0 ? -1 : last.indexOf(names[i - 1]!);
+        const was = i > 0 && before < 0 ? undefined : last[before + 1];
+        const name = was !== undefined && !names.includes(was) ? was : `step-${++made}`;
+        names[i] = name;
+        known.set(step, name);
+      });
+      last = names as string[];
+      return last;
+    },
+  };
+}
+
 // ---------- the add menus' search and recently used ----------
 
 /** The entries a search leaves: those whose words, or whose group's heading, hold what was typed. Case is ignored. */
@@ -214,6 +247,8 @@ const VARIABLE_HELP: Readonly<Record<string, string>> = {
   ad_in: "When the ad break starts",
   ad_length: "How long the ad break is",
   clip_url: "The link to the clip an earlier step made",
+  // Decision record 63.
+  reply: "What the web request before it answered",
   next_stream: "When your next stream is, from your Twitch schedule",
 };
 

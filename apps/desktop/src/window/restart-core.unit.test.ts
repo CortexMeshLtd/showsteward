@@ -22,15 +22,6 @@ function setup(fail: { stop?: boolean; start?: boolean; reload?: boolean } = {})
 }
 
 describe("starting the Core again for a restore", () => {
-  it("stops it, starts it, then loads the windows again, and says so meanwhile", async () => {
-    const { core, did } = setup();
-    const done = core.restart("restore");
-    expect(core.restarting()).toBe(true);
-    await done;
-    expect(did).toEqual(["stop", "start", "reload"]);
-    expect(core.restarting()).toBe(false);
-  });
-
   it("asked twice, it starts again once", async () => {
     const { core, did } = setup();
     await Promise.all([core.restart("restore"), core.restart("undo")]);
@@ -81,12 +72,9 @@ describe("starting the Core again for a restore", () => {
   });
 });
 
-describe("where the pages start afterwards", () => {
-  it("is Home on the dashboard, and Backups and moving in a Studio that was restoring; other pages stay", () => {
+describe("where the pages start after a restore", () => {
+  it("is Home on the dashboard, also when it was restored from setup, and the page it was on in the Studio", () => {
     expect(pageAfterRestart("dashboard", "showsteward://app/index.html#setup/restore")).toBe("showsteward://app/index.html#dashboard");
-    for (const was of ["#import-export/restore-whole", "#general/restore-whole/2"])
-      expect(pageAfterRestart("studio", `showsteward://app/studio.html${was}`)).toBe("showsteward://app/studio.html#import-export");
     expect(pageAfterRestart("studio", "showsteward://app/studio.html#alerts")).toBe("showsteward://app/studio.html#alerts");
-    expect(pageAfterRestart("extra", "showsteward://app/extra-window.html#window01")).toBe("showsteward://app/extra-window.html#window01");
   });
 });

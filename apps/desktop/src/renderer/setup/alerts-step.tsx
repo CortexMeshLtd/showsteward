@@ -77,16 +77,14 @@ export function AlertsStep({ connection, back, done, skip }: SetupStepProps): Re
     try {
       // With no overlay open nothing is sent, so what is said not to have played doesn't come up later.
       const { played, message, noPage = false } = await bridge.request("alerts.test", { id: row.id, onlyIfOpen: true });
-      if (played.length === 0 && !noPage) toaster.show({ kind: "problem", title: "Nothing played", text: message });
-      else {
-        // Answered: another can be played while OBS is read. Asked afresh, as it may have opened, or the source been added, a moment ago.
-        setPlaying(false);
-        const [obs, check] = await Promise.all([
-          bridge.request("obs.getState", {}).catch(() => null),
-          bridge.request("obs.checkSources", {}).catch(() => null),
-        ]);
-        toaster.show(playedWords(label, !noPage, obs, check));
-      }
+      // Answered: another can be played while OBS is read. Asked afresh, as it may have opened, or the source been added, a moment ago.
+      setPlaying(false);
+      const [obs, check] = await Promise.all([bridge.request("obs.getState", {}).catch(() => null), bridge.request("obs.checkSources", {}).catch(() => null)]);
+      const nothing = played.length === 0;
+      // In no scene at all, the step before this one adds it. Otherwise what stopped it is said as it is.
+      const nowhere = nothing && check?.overlay?.status === "missing";
+      if (nothing && !noPage && !nowhere) toaster.show({ kind: "problem", title: "Nothing played", text: message.replace(/^No test was played\. /, "") });
+      else toaster.show(playedWords(label, !noPage && !nowhere, obs, check));
     } catch (err) {
       toaster.show({ kind: "problem", title: "Nothing played", text: failureText(err, "change") });
     } finally {

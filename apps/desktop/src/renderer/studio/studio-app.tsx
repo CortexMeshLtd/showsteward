@@ -82,6 +82,7 @@ import { IntegrationsScreen } from "../donations/integrations-view.js";
 import { PairingPrompt } from "../decks/pairing-prompt.js";
 import { LeaveGuardHost } from "../shell/leave-guard.js";
 import { HelpButton } from "../help/help-panel.js";
+import { keptToast } from "../shell/why-not.js";
 
 const onHashChange = (notify: () => void): (() => void) => {
   window.addEventListener("hashchange", notify);
@@ -96,7 +97,7 @@ const MusicApp = lazy(() => import("../music/music-app.js"));
 export function StudioApp({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
   return (
     <BridgeContext.Provider value={bridge}>
-      <ToastProvider>
+      <ToastProvider reword={keptToast}>
         <StudioShell bridge={bridge} />
         {/* S-26 "Ask me first": a question an AI assistant is waiting on, in every open window. */}
         <AssistantQuestions />

@@ -1,3 +1,4 @@
+export { createRewardOrder, rewardOrderArea, type RewardOrder } from "./reward-order.js";
 export {
   createRewards,
   REDEMPTIONS_PATH,

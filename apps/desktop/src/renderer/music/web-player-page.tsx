@@ -265,7 +265,9 @@ function SitePanel({ site, state, connected, panel, refusal, run, onAgain }: Sit
         <Button label="Reload" title="Reload" icon="refresh" iconOnly size="sm" variant="ghost" disabled={!panel} onClick={() => run("reload")} />
         <div className="input row grow wp-address" role="group" aria-label="Address of the page shown">
           <Icon name="lock" size="sm" className="dim" />
-          <span className="muted small truncate">{panel?.address || (failed ? "" : "Opening…")}</span>
+          <span className="muted small truncate" title={panel?.address}>
+            {panel?.address || (failed ? "" : "Opening…")}
+          </span>
         </div>
         <SoundChip state={state} connected={connected} />
         <Button

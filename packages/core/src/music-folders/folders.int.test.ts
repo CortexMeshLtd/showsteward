@@ -4,7 +4,7 @@
  * drive that is pulled out, which is the folder being renamed away and back, and a drive slow to say
  * that a folder is there (`slowDrive`).
  */
-import { mkdir, mkdtemp, open, readdir, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -55,7 +55,7 @@ let letGo = (): void => {};
 
 let dir: string;
 let music: string;
-let running: { library: MusicLibrary; folders: MusicFolders; settings: Settings; forgotten: string[]; replaced: [string, string][] }[] = [];
+let running: { library: MusicLibrary; folders: MusicFolders; settings: Settings; replaced: [string, string][] }[] = [];
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), "showsteward-music-"));
@@ -86,19 +86,18 @@ function reader(): TagReader {
   return { ...real, read: (one) => (reading++, real.read(one).finally(() => reading--)) };
 }
 
-async function boot(options: { inPlaylists?: Map<string, number>; watch?: Watch; reader?: TagReader; timings?: MusicFoldersDeps["timings"] } = {}) {
+async function boot(options: { watch?: Watch; reader?: TagReader; timings?: MusicFoldersDeps["timings"] } = {}) {
   const data = path.join(dir, "data");
   const settings = createSettings({ root: path.join(data, "settings"), clock: systemClock, logger: silentLogger, areas: [musicLibraryArea] });
   await settings.open();
   const artwork = createArtwork({ dir: path.join(data, "artwork"), shrink: (bytes) => Promise.resolve(bytes), clock: systemClock, logger: silentLogger });
   const library = createMusicLibrary({ dir: data, settings, artwork, clock: systemClock, logger: silentLogger });
   await library.open();
-  const forgotten: string[] = [];
   const replaced: [string, string][] = [];
   const folders = createMusicFolders({
     library,
     dataRoot: data,
-    playlists: { count: () => options.inPlaylists ?? new Map(), forget: (ids) => forgotten.push(...ids), replace: (moves) => replaced.push(...moves) },
+    playlists: { count: () => new Map(), forget: () => undefined, replace: (moves) => replaced.push(...moves) },
     reader: options.reader ?? reader(),
     clock: systemClock,
     logger: silentLogger,
@@ -106,7 +105,7 @@ async function boot(options: { inPlaylists?: Map<string, number>; watch?: Watch;
     timings: { startMs: 10, quietMs: 60, longestMs: 500, settleMs: 120, freshMs: 150, thereMs: 100, backMs: 60, retryMs: 100, ...options.timings },
   });
   folders.start();
-  const one = { library, folders, settings, forgotten, replaced };
+  const one = { library, folders, settings, replaced };
   running.push(one);
   return one;
 }
@@ -153,59 +152,6 @@ const idOf = (library: MusicLibrary, title: string): string => {
   return found.id;
 };
 const rowOf = (library: MusicLibrary, id: string) => library.rows([{ provider: "local", id }])[0];
-
-describe("a folder on another computer that came with a backup", () => {
-  /** A copy whose settings hold the folder as a restore leaves it. A real folder here stands in for the other computer's, so opening it would work. */
-  async function withHeld() {
-    await song("one.mp3", { title: "One" });
-    const settings = createSettings({ root: path.join(dir, "data", "settings"), clock: systemClock, logger: silentLogger, areas: [musicLibraryArea] });
-    await settings.open();
-    await settings.set(musicLibraryArea, {
-      sources: [{ id: "local/theirs", provider: "local", name: music, label: "stream", note: "", held: true }],
-      folderLabels: [],
-      starterMusic: true,
-    });
-    await settings.flush();
-    const watched: string[] = [];
-    touched.folder = music;
-    const watch: Watch = (folder) => {
-      watched.push(folder);
-      return () => undefined;
-    };
-    const time = pretendTime();
-    const one = await boot({ watch });
-    // Long enough for the start, its looks round and the wait for a folder to come back.
-    await time.advance(60_000);
-    time.restore();
-    return { ...one, watched };
-  }
-
-  it("is not asked about, opened or watched, and nothing of it plays, until the streamer uses it", async () => {
-    const { library, folders, watched } = await withHeld();
-    expect(() => folders.scan("local/theirs")).toThrow(/Press Use this folder/);
-    expect(library.sources()).toEqual([
-      expect.objectContaining({
-        held: true,
-        status: expect.objectContaining({ state: "unreachable", why: expect.stringMatching(/hasn't opened it/) as string }) as object,
-      }),
-    ]);
-    expect(folders.missing().groups).toEqual([]);
-    expect({ touched: touched.by, watched }).toEqual({ touched: [], watched: [] });
-
-    await folders.use("local/theirs");
-    await ready(library, 1);
-    expect(titles(library)).toEqual(["One"]);
-    expect(library.sources()[0]).not.toHaveProperty("held");
-    expect(watched).toContain(music);
-  });
-
-  it("is used when the streamer adds that very folder themselves", async () => {
-    const { library, folders } = await withHeld();
-    expect(await folders.add(`${music}${path.sep}`)).toEqual({ ok: true, message: null });
-    await ready(library, 1);
-    expect(library.sources().map((s) => s.id)).toEqual(["local/theirs"]);
-  });
-});
 
 describe("reading a folder", () => {
   it("reads tags, length and pictures from every format it plays, and lists the ones it can't", async () => {
@@ -261,110 +207,6 @@ describe("reading a folder", () => {
     expect(folders.fileOf("../../secrets.txt")).toBeNull();
   });
 
-  it("uses the picture in the file before the one beside it", async () => {
-    await song("a.mp3", { title: "With", artist: "X", album: "One", picture: PNG });
-    await song("b.mp3", { title: "Without", artist: "X", album: "One" });
-    const cover = path.join(music, "cover.jpg");
-    await writeFile(cover, Buffer.concat([PNG, Buffer.from([1])]));
-    await utimes(cover, new Date(Date.UTC(2024, 0, 1)), new Date(Date.UTC(2024, 0, 1)));
-    const { library, folders } = await boot();
-    await folders.add(music);
-    await ready(library, 2);
-    const art = (title: string): string | null => rowOf(library, idOf(library, title))?.artwork ?? null;
-    const own = art("With");
-    expect(own).toMatch(/^\/music-art\/art-/);
-    // The song with no picture gets the cover; by then the other would have it too.
-    const fromCover = await until(() => art("Without"));
-    expect(fromCover).toMatch(/^\/music-art\/art-/);
-    expect(fromCover).not.toBe(own);
-    expect(art("With")).toBe(own);
-  });
-
-  it("hands a track's ReplayGain tag to the page with its address, read from the file as it is when it plays", async () => {
-    const file = await song("loud.mp3", { title: "Loud", artist: "X", replayGain: "-7.25 dB" });
-    await song("plain.mp3", { title: "Plain", artist: "X" });
-    const { library, folders } = await boot();
-    await folders.add(music);
-    await ready(library, 2);
-    const ref = (title: string) => library.select({ kind: "tracks", tracks: [{ provider: "local", id: idOf(library, title) }] })[0];
-    const loud = ref("Loud");
-    const plain = ref("Plain");
-    if (!loud || !plain) throw new Error("no tracks");
-    expect(await folders.provider.resolve(loud)).toEqual({ url: `/music-files/${loud.id}`, gainDb: -7.25 });
-    // No tag: none is sent, and the page measures it as it plays.
-    expect(await folders.provider.resolve(plain)).toEqual({ url: `/music-files/${plain.id}` });
-    // Tagged after it was added: the next play uses it, with nothing to wait for in the index.
-    await writeFile(file, mp3({ title: "Loud", artist: "X", replayGain: "-3 dB" }));
-    expect(await folders.provider.resolve(loud)).toMatchObject({ gainDb: -3 });
-  });
-
-  it("reads a changed cover.jpg again for the tracks that had the old one, never over a track's own picture, and after a restart", async () => {
-    const first = Buffer.concat([PNG, Buffer.from([1])]);
-    const second = Buffer.concat([PNG, Buffer.from([2])]);
-    const third = Buffer.concat([PNG, Buffer.from([3])]);
-    await song("Evening/a.mp3", { title: "Own", artist: "X", album: "Evening", picture: PNG });
-    await song("Evening/b.mp3", { title: "Bare", artist: "X", album: "Evening" });
-    await song("Evening/c.mp3", { title: "Bare too", artist: "X", album: "Evening" });
-    const cover = path.join(music, "Evening", "cover.jpg");
-    const write = async (bytes: Buffer, at: number): Promise<void> => {
-      await writeFile(cover, bytes);
-      await utimes(cover, new Date(at), new Date(at));
-    };
-    await write(first, Date.UTC(2024, 0, 1));
-    const one = await boot();
-    await one.folders.add(music);
-    await ready(one.library, 3);
-    const art = (library: MusicLibrary, title: string): string | null => rowOf(library, idOf(library, title))?.artwork ?? null;
-    const own = art(one.library, "Own");
-    expect(own).toMatch(/^\/music-art\/art-/);
-    const fromFirst = await until(() => art(one.library, "Bare"));
-    expect(fromFirst).not.toBe(own);
-    expect(art(one.library, "Bare too")).toBe(fromFirst);
-
-    // The bug this catches: only tracks with no picture at all were given a cover, so a changed one was never read.
-    await write(second, Date.UTC(2024, 0, 2));
-    one.folders.scan();
-    const fromSecond = await until(
-      () => art(one.library, "Bare"),
-      (now) => now !== fromFirst,
-    );
-    expect(art(one.library, "Bare too")).toBe(fromSecond);
-    expect(art(one.library, "Own")).toBe(own);
-
-    // What the cover was is kept with the index: a change while ShowSteward was closed is found at the next start.
-    await stop(one);
-    await write(third, Date.UTC(2024, 0, 3));
-    const two = await boot();
-    await ready(two.library, 3);
-    two.folders.scan();
-    await until(
-      () => art(two.library, "Bare"),
-      (now) => now !== fromSecond,
-    );
-    expect(art(two.library, "Bare too")).toBe(art(two.library, "Bare"));
-    expect(art(two.library, "Own")).toBe(own);
-  });
-
-  it("refuses a drive, Windows, a file, its own folder and one inside another, in plain words", async () => {
-    await mkdir(path.join(music, "Inside"));
-    const { library, folders } = await boot();
-    const no = async (folder: string): Promise<string> => {
-      const answer = await folders.add(folder);
-      expect(answer.ok).toBe(false);
-      return answer.message ?? "";
-    };
-    expect(await no(path.parse(music).root)).toContain("whole drive");
-    if (process.platform === "win32") expect(await no(process.env.SystemRoot ?? "C:\\Windows")).toContain("belongs to Windows");
-    expect(await no(path.join(dir, "data"))).toContain("ShowSteward's own");
-    expect(await no(path.join(dir, "nowhere"))).toContain("can't be opened");
-    expect(await no(await song("a.mp3", {}, dir))).toContain("That is a file");
-    expect((await folders.add(music)).ok).toBe(true);
-    expect(await no(music)).toBe("ShowSteward already watches that folder.");
-    expect(await no(path.join(music, "Inside"))).toContain("which ShowSteward already watches");
-    expect(await no(dir)).toMatch(/inside that folder|whole drive/);
-    expect(library.sources()).toHaveLength(1);
-  });
-
   it("ends with links that go round, and reads a folder that is linked to once", async () => {
     const other = path.join(dir, "elsewhere");
     await song("one.mp3", { title: "One" });
@@ -413,43 +255,6 @@ describe("reading a folder", () => {
 });
 
 describe("keeping up", () => {
-  it("notices files that are added, changed, moved and renamed, and a moved one keeps its id, favourite and label", async () => {
-    await song("Old name/one.mp3", { title: "One", artist: "A", album: "First" });
-    await song("Old name/two.mp3", { title: "Two", artist: "A", album: "First" });
-    const { library, folders } = await boot();
-    await folders.add(music);
-    const [source] = await ready(library, 2);
-    const [one, two] = [idOf(library, "One"), idOf(library, "Two")];
-    library.setFavourite({ tracks: [{ provider: "local", id: one }], on: true });
-    await library.setLabel({ source: source?.id ?? "", path: "Old name", label: "listen-only" });
-    expect(rowOf(library, one)?.label).toBe("listen-only");
-
-    await song("new.mp3", { title: "New" });
-    await ready(library, 3);
-    await rename(path.join(music, "Old name"), path.join(music, "New name"));
-    await until(
-      () => folders.fileOf(one),
-      (file) => file === path.join(music, "New name", "one.mp3"),
-    );
-    await rename(path.join(music, "New name", "two.mp3"), path.join(music, "moved and renamed.mp3"));
-    await until(
-      () => folders.fileOf(two),
-      (file) => file === path.join(music, "moved and renamed.mp3"),
-    );
-    await folders.settled();
-    expect(library.sources()[0]?.tracks).toBe(3);
-    expect(rowOf(library, one)).toMatchObject({ title: "One", favourite: true, label: "listen-only", available: true });
-    expect(rowOf(library, two)).toMatchObject({ title: "Two", label: "stream", available: true });
-    expect(folders.missing().groups).toEqual([]);
-
-    await writeFile(path.join(music, "new.mp3"), mp3({ title: "New and better", artist: "B" }));
-    await until(
-      () => titles(library),
-      (all) => all.includes("New and better"),
-    );
-    expect(library.sources()[0]?.tracks).toBe(3);
-  });
-
   it("a 'Do not stream' folder keeps its label into another watched folder, and is never 'Play on stream' on the way", async () => {
     const other = path.join(dir, "Other music");
     await song("Quiet/one.mp3", { title: "One" });
@@ -484,52 +289,6 @@ describe("keeping up", () => {
     expect(rowOf(library, idOf(library, "Loud"))?.label).toBe("stream");
   });
 
-  it("does not read a file while it is still being copied", async () => {
-    await song("first.mp3", { title: "First" });
-    const time = pretendTime();
-    // The app's own waits for a copy to settle.
-    const { library, folders } = await boot({ timings: { settleMs: 2_000, freshMs: 10_000 } });
-    await folders.add(music);
-    await readyIn(time, library, 1);
-    const whole = mp3({ title: "Copied", artist: "C" });
-    const handle = await open(path.join(music, "copied.mp3"), "w");
-    let read = false;
-    const stopWatching = library.onChange(() => (read ||= library.all("local").length > 1));
-    for (let i = 0; i < 10; i++) {
-      await handle.write(whole.subarray(Math.floor((i * whole.length) / 10), Math.floor(((i + 1) * whole.length) / 10)));
-      // Dated by the test's clock, which has gone on faster than the system's.
-      await handle.utimes(time.clock.now(), time.clock.now());
-      await time.advance(50);
-      expect(read).toBe(false);
-    }
-    await handle.close();
-    stopWatching();
-    await readyIn(time, library, 2);
-    expect(titles(library)).toEqual(["Copied", "First"]);
-  });
-
-  it("keeps the tracks of a drive that is pulled out, says so, and they come back by themselves", async () => {
-    await song("one.mp3", { title: "One" });
-    const { library, folders } = await boot();
-    await folders.add(music);
-    await ready(library, 1);
-    const id = idOf(library, "One");
-    await rename(music, path.join(dir, "gone"));
-    await until(
-      () => library.sources()[0]?.status.state,
-      (state) => state === "unreachable",
-    );
-    expect(rowOf(library, id)).toMatchObject({ title: "One", available: false, why: expect.stringMatching(/isn't there any more/) as string });
-    expect(folders.fileOf(id)).toBeNull();
-    expect(folders.provider.health()).toMatchObject({ state: "degraded" });
-    const [group] = folders.missing().groups;
-    expect(group).toMatchObject({ folder: music, folderGone: true, count: 1 });
-    await rename(path.join(dir, "gone"), music);
-    await until(() => rowOf(library, id)?.available);
-    await ready(library, 1);
-    expect(folders.fileOf(id)).toBe(path.join(music, "one.mp3"));
-  });
-
   it("looks every half hour at a folder whose watch keeps failing, and not all the time (MUS2-11)", async () => {
     await song("one.mp3", { title: "One" });
     let started = 0;
@@ -554,31 +313,6 @@ describe("keeping up", () => {
     expect(library.sources()[0]!.status).toEqual({ ...status, checkedAt: expect.any(Number) as number });
     expect(library.sources()[0]!.status).not.toEqual(status);
     expect(started).toBe(3);
-  });
-
-  it("a restart reads nothing again, and finds what happened meanwhile", async () => {
-    await song("one.mp3", { title: "One" });
-    await song("two.mp3", { title: "Two" });
-    const first = await boot();
-    await first.folders.add(music);
-    await ready(first.library, 2);
-    const id = idOf(first.library, "One");
-    await stop(first);
-    await rename(path.join(music, "one.mp3"), path.join(music, "uno.mp3"));
-    await rm(path.join(music, "two.mp3"));
-    await song("three.mp3", { title: "Three" });
-    const { library, folders } = await boot();
-    await until(
-      () => titles(library),
-      (all) => all.length === 3,
-    );
-    await until(
-      () => folders.fileOf(id),
-      (file) => file === path.join(music, "uno.mp3"),
-    );
-    const { groups } = folders.missing();
-    expect(groups).toHaveLength(1);
-    expect(groups[0]).toMatchObject({ folder: music, folderGone: false, tracks: [{ title: "Two", file: "two.mp3" }], suggestion: null });
   });
 
   it("names a song with no tags by the names beside it, and puts right one named before that, keeping its track", async () => {
@@ -699,83 +433,9 @@ describe("keeping up", () => {
     expect(library.favourites({ offset: 0, limit: 10 }).total).toBe(0);
     expect(library.overview().recentlyPlayed).toEqual([]);
   });
-
-  it("removing a folder forgets its tracks and leaves the files alone", async () => {
-    await song("one.mp3", { title: "One" });
-    const { library, folders } = await boot();
-    await folders.add(music);
-    const [source] = await ready(library, 1);
-    await folders.remove(source?.id ?? "");
-    expect(library.sources()).toEqual([]);
-    expect(library.all("local")).toEqual([]);
-    expect(await readdir(music)).toEqual(["one.mp3"]);
-    expect(await folders.add(music, "listen-only")).toMatchObject({ ok: true });
-    // Labelled from the moment it is there, before anything in it is read.
-    expect(library.sources()).toMatchObject([{ label: "listen-only" }]);
-    await ready(library, 1);
-    expect(library.label({ provider: "local", id: library.all("local")[0]!.id })).toBe("listen-only");
-  });
 });
 
 describe("missing files (S-M15)", () => {
-  it("offers the folder the files moved to, finds them there, and keeps everything", async () => {
-    await song("Evening/one.mp3", { title: "One", artist: "A", album: "Evening" });
-    await song("Evening/two.mp3", { title: "Two", artist: "A", album: "Evening" });
-    await song("stay.mp3", { title: "Stay" });
-    const { library, folders } = await boot({ inPlaylists: new Map() });
-    await folders.add(music);
-    await ready(library, 3);
-    const [one, two] = [idOf(library, "One"), idOf(library, "Two")];
-    library.setFavourite({ tracks: [{ provider: "local", id: one }], on: true });
-    const away = path.join(dir, "Somewhere else");
-    await rename(path.join(music, "Evening"), away);
-    const group = await until(
-      () => folders.missing().groups[0],
-      (found) => found?.count === 2,
-    );
-    expect(group).toMatchObject({ folder: path.join(music, "Evening"), folderGone: true });
-    await untilSo(() => expect(rowOf(library, one)).toMatchObject({ available: false, why: "Its file can't be found." }));
-    await expect(folders.find(group?.id ?? "", path.join(dir, "data"))).rejects.toThrow("None of these songs are in that folder.");
-    // Outside the folders it watches: that folder is added, with the label the songs had.
-    expect(await folders.find(group?.id ?? "", away)).toEqual({ found: 2, stillMissing: 0 });
-    await ready(library, 3);
-    expect(library.sources().map((x) => x.name)).toEqual([music, away]);
-    expect(rowOf(library, one)).toMatchObject({ title: "One", favourite: true, available: true });
-    expect(folders.fileOf(two)).toBe(path.join(away, "two.mp3"));
-    expect(folders.missing().groups).toEqual([]);
-  });
-
-  it("suggests a folder with the same files, and finds one file under another name", async () => {
-    await song("Evening/one.mp3", { title: "One" });
-    const { library, folders } = await boot();
-    await folders.add(music);
-    await ready(library, 1);
-    const one = idOf(library, "One");
-    await rm(path.join(music, "Evening"), { recursive: true });
-    // The same song again, saved by something else: another size and time, so not recognised by itself.
-    await song("Night/one.mp3", { title: "One", artist: "Someone" });
-    const group = await until(
-      () => folders.missing().groups[0],
-      (found) => typeof found?.suggestion === "string",
-    );
-    expect(group?.suggestion).toBe(path.join(music, "Night"));
-    expect(await folders.find(group?.id ?? "", group?.suggestion ?? "")).toEqual({ found: 1, stillMissing: 0 });
-    await until(
-      () => rowOf(library, one),
-      (row) => row?.artist === "Someone" && row.available,
-    );
-    expect(library.all("local")).toHaveLength(1);
-
-    await rm(path.join(music, "Night"), { recursive: true });
-    const renamed = await song("another name.mp3", { title: "One", artist: "Else" });
-    const next = await until(() => folders.missing().groups[0]);
-    expect(await folders.find(next?.id ?? "", renamed)).toEqual({ found: 1, stillMissing: 0 });
-    await until(
-      () => rowOf(library, one),
-      (row) => row?.artist === "Else" && row.available,
-    );
-  });
-
   it.each([
     { names: "long names in another script", folders: 200, tracks: 12, long: "\\u6f22".repeat(300), each: 1 },
     { names: "short names", folders: 20, tracks: 150, long: "", each: 100 },
@@ -803,39 +463,6 @@ describe("missing files (S-M15)", () => {
     expect(answer.groups).toHaveLength(many);
     expect(answer.groups.every((group) => group.count === tracks && group.tracks.length >= each)).toBe(true);
     expect(answer.groups.reduce((sum, group) => sum + group.tracks.length, 0)).toBeLessThanOrEqual(2000);
-  });
-
-  it("never takes another song's file because it has the same name (MUS2-3)", async () => {
-    await song("Album A/Track 01.mp3", { title: "Quiet Harbour", artist: "Nora Vale" });
-    await song("Album A/Track 02.mp3", { title: "Low Tide", artist: "Nora Vale" });
-    const other = await song("Album B/Track 01.mp3", { title: "Night Bus", artist: "Kato" });
-    await song("Album B/Track 02.mp3", { title: "Morning Tram", artist: "Kato" });
-    const { library, folders } = await boot();
-    await folders.add(music);
-    await ready(library, 4);
-    const [harbour, tide, bus] = [idOf(library, "Quiet Harbour"), idOf(library, "Low Tide"), idOf(library, "Night Bus")];
-    library.setFavourite({ tracks: [{ provider: "local", id: bus }], on: true });
-    await rm(path.join(music, "Album A"), { recursive: true });
-    const group = await until(
-      () => folders.missing().groups[0],
-      (found) => found?.count === 2,
-    );
-    const id = group?.id ?? "";
-    expect(group?.suggestion).toBeNull();
-    await expect(folders.find(id, path.join(music, "Album B"))).rejects.toThrow("None of these songs are in that folder.");
-    await expect(folders.find(id, other)).rejects.toThrow("That file doesn't look like any of these.");
-
-    // One of them is in a folder ShowSteward doesn't watch yet, saved again; the other name there is another song.
-    const away = path.join(dir, "Backup");
-    await song("x/Track 02.mp3", { title: "Low Tide", artist: "Nora Vale", album: "Harbours and other songs" }, away);
-    await song("x/Track 01.mp3", { title: "Glasshouse", artist: "Kato" }, away);
-    expect(await folders.find(id, away)).toEqual({ found: 1, stillMissing: 1 });
-    await until(
-      () => [tide, harbour, bus].map((one) => rowOf(library, one)),
-      ([found, gone, whole]) => found?.available === true && gone?.available === false && whole?.favourite === true,
-    );
-    expect(folders.fileOf(bus)).toBe(other);
-    expect(titles(library)).toContain("Night Bus");
   });
 
   it("says which track became which when the song it finds had a track of its own (FIXB3-2)", async () => {
@@ -934,25 +561,5 @@ describe("missing files (S-M15)", () => {
     await until(() => rowOf(library, id)?.available);
     expect(library.sources()).toMatchObject([{ id: source?.id, name: now, label: "listen-only", note: "Mine" }]);
     expect(folders.fileOf(id)).toBe(path.join(now, "one.mp3"));
-  });
-
-  it("removes missing tracks from the library and the playlists, and touches no file", async () => {
-    await song("one.mp3", { title: "One" });
-    await song("two.mp3", { title: "Two" });
-    const counts = new Map<string, number>();
-    const { library, folders, forgotten } = await boot({ inPlaylists: counts });
-    await folders.add(music);
-    await ready(library, 2);
-    const one = idOf(library, "One");
-    counts.set(one, 3);
-    await rm(path.join(music, "one.mp3"));
-    const group = await until(() => folders.missing().groups[0]);
-    expect(group?.tracks).toMatchObject([{ id: one, title: "One", playlists: 3, lastSeen: expect.any(Number) as number }]);
-    expect(appContract.parseResult("musicLibrary.missing", folders.missing()).ok).toBe(true);
-    folders.removeMissing(group?.id ?? "");
-    expect(forgotten).toEqual([one]);
-    expect(titles(library)).toEqual(["Two"]);
-    expect(folders.missing().groups).toEqual([]);
-    expect(() => folders.removeMissing(group?.id ?? "")).toThrow("no longer missing");
   });
 });

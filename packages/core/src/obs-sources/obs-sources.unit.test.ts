@@ -8,13 +8,10 @@ import { createMemoryFileSystem, createSettings } from "../settings/index.js";
 import {
   createObsSources,
   createOverlayOnAirCheck,
-  createPageWatch,
   createSourceKeeper,
-  createViewSources,
   oldAddress,
   obsSourcesArea,
   OVERLAY_SOURCE_NAME,
-  settingsSourceMemory,
   webSocketServerGuide,
 } from "./index.js";
 
@@ -54,54 +51,6 @@ async function setup() {
 }
 
 describe("the ShowSteward overlay source", () => {
-  it("is planned without changing OBS, then created on top, stretched and locked in the chosen scenes only, and a second ensure changes nothing", async () => {
-    const { fake, sources, scene, ours, during } = await setup();
-    const before = JSON.stringify(scene("Starting Soon"));
-    const liveItems = scene("Live Scene").items.map((i) => ({ ...i }));
-
-    const planned = await during(() => sources.plan());
-    expect(planned.sent.filter((r) => WRITES.test(r))).toEqual([]);
-    expect(planned.value).toMatchObject({ ok: true, canvas: { width: 1920, height: 1080 }, source: { status: "missing" } });
-    expect(planned.value.scenes.map((s) => [s.sceneName, s.contains])).toEqual([
-      ["Starting Soon", false],
-      ["Live Scene", false],
-      ["BRB", false],
-    ]);
-
-    const first = await sources.ensure({ scenes: [{ sceneName: "Live Scene" }, { sceneUuid: scene("BRB").uuid }, { sceneName: "Live Scene" }] });
-    expect(first).toMatchObject({ ok: true, error: null, changed: true, source: { outcome: "created", name: OVERLAY_SOURCE_NAME } });
-    expect(first.scenes.map((s) => [s.sceneName, s.outcome, s.message])).toEqual([
-      ["Live Scene", "added", null],
-      ["BRB", "added", null],
-    ]);
-    expect(ours()?.settings).toEqual({
-      url: "http://127.0.0.1:7420/overlay/",
-      width: 1920,
-      height: 1080,
-      shutdown: false,
-      restart_when_active: false,
-      reroute_audio: true,
-    });
-    for (const name of ["Live Scene", "BRB"]) {
-      const top = scene(name).items.at(-1)!;
-      expect(top).toMatchObject({
-        sourceUuid: ours()!.uuid,
-        locked: true,
-        transform: { positionX: 0, positionY: 0, boundsType: "OBS_BOUNDS_STRETCH", boundsWidth: 1920, boundsHeight: 1080 },
-      });
-    }
-    // The streamer's own sources and the unchosen scene are as they were.
-    expect(scene("Live Scene").items.slice(0, 3)).toEqual(liveItems);
-    expect(JSON.stringify(scene("Starting Soon"))).toBe(before);
-    expect(fake.inputs.filter((i) => i.kind === "browser_source")).toHaveLength(1);
-
-    const second = await during(() => sources.ensure({ scenes: [{ sceneName: "Live Scene" }, { sceneName: "BRB" }] }));
-    expect(second.sent.filter((r) => WRITES.test(r))).toEqual([]);
-    expect(second.value).toMatchObject({ ok: true, changed: false, source: { outcome: "unchanged" } });
-    expect(second.value.scenes.map((s) => s.outcome)).toEqual(["already-there", "already-there"]);
-    expect((await sources.plan()).scenes.map((s) => s.contains)).toEqual([false, true, true]);
-  });
-
   it("is repaired when the overlay port or canvas size drifts, and found again after the streamer renames it", async () => {
     const { fake, page, sources, scene, ours } = await setup();
     await sources.ensure({ scenes: [{ sceneName: "Live Scene" }] });
@@ -164,29 +113,6 @@ describe("the ShowSteward overlay source", () => {
     expect(closed.error).toMatch(/^ShowSteward could not set up the overlay in OBS\. /);
     expect((await sources.plan()).error).toMatch(/^ShowSteward could not read OBS\. /);
     expect((await sources.remove()).outcome).toBe("failed");
-  });
-
-  it("is still recognised after the streamer renames it and ShowSteward restarts", async () => {
-    const { time, fake, obs, page, scene, ours } = await setup();
-    const fs = createMemoryFileSystem();
-    const run = async () => {
-      const settings = createSettings({ root: "/data/settings", clock: time.clock, logger: silentLogger, areas: [obsSourcesArea], fs });
-      await settings.open();
-      return {
-        settings,
-        sources: createObsSources({ obs, overlayUrl: () => page.url, logger: silentLogger, memory: settingsSourceMemory(settings, silentLogger) }),
-      };
-    };
-    const before = await run();
-    await before.sources.ensure({ scenes: [{ sceneName: "Live Scene" }] });
-    await before.settings.flush();
-    ours()!.name = "My Alerts"; // renamed in OBS
-    for (const item of scene("Live Scene").items) if (item.sourceUuid === ours()!.uuid) item.sourceName = "My Alerts";
-
-    const after = await run();
-    const result = await after.sources.ensure({ scenes: [{ sceneName: "Live Scene" }] });
-    expect(result).toMatchObject({ ok: true, changed: false, source: { outcome: "unchanged", name: "My Alerts" } });
-    expect(fake.inputs.filter((i) => i.kind === "browser_source")).toHaveLength(1);
   });
 
   it("is found by its address when ShowSteward has forgotten it, renamed or not, and reads the one source older versions remembered", async () => {
@@ -287,52 +213,6 @@ describe("the overlay in OBS health check", () => {
     return { ...env, check, changes: () => changes, setReady: (value: boolean) => void (ready = value) };
   }
 
-  it("warns with the add-overlay fix while the scene on air lacks the overlay, and follows OBS as scenes switch and items come and go", async () => {
-    const { time, fake, sources, check, changes, setReady } = await watching();
-    expect(check.health()).toEqual({
-      state: "degraded",
-      reason: 'The ShowSteward Overlay is not in OBS yet, so viewers will not see alerts in "Live Scene", the scene on air.',
-      fix: "add-overlay",
-    });
-    const seen = changes();
-
-    // The Fix: the same ensure() the OBS panel's "Add the overlay to this scene" asks for. OBS's events bring the check up to date.
-    await sources.ensure({ scenes: [{ sceneUuid: fake.programSceneUuid }] });
-    await time.advance(1_000);
-    expect(check.health()).toEqual({ state: "ok", reason: 'The ShowSteward Overlay is in "Live Scene", the scene on air.' });
-    expect(changes()).toBeGreaterThan(seen);
-
-    fake.switchScene("BRB");
-    await time.advance(1_000);
-    expect(check.health()).toMatchObject({
-      state: "degraded",
-      reason: expect.stringContaining('not in "BRB", the scene on air') as unknown,
-      fix: "add-overlay",
-    });
-    // No overlay server: adding would fail, so no Fix is offered.
-    setReady(false);
-    expect(check.health()).not.toHaveProperty("fix");
-    setReady(true);
-
-    // Live Scene shown inside BRB as a nested scene counts as on air.
-    fake.scenes.find((s) => s.name === "BRB")!.items.push({ sceneItemId: 9, sourceName: "Live Scene", sourceUuid: fake.scenes[1]!.uuid, enabled: true });
-    check.recheck();
-    await time.advance(1_000);
-    expect(check.health()).toEqual({ state: "ok", reason: 'The ShowSteward Overlay is in "BRB", the scene on air.' });
-
-    // The streamer deleting the overlay from the scene on air is noticed from OBS's event. It was in no other scene,
-    // so OBS deletes the source with it, as a real OBS does.
-    fake.switchScene("Live Scene");
-    await time.advance(1_000);
-    expect(check.health().state).toBe("ok");
-    fake.removeSceneItem("Live Scene", OVERLAY_SOURCE_NAME);
-    await time.advance(1_000);
-    expect(check.health()).toMatchObject({ state: "degraded", reason: expect.stringContaining('"Live Scene", the scene on air') as unknown });
-    expect(fake.inputs.some((i) => i.name === OVERLAY_SOURCE_NAME)).toBe(false);
-
-    check.stop();
-  });
-
   it("warns when the overlay is hidden: its own eye, a group's, or a scene's shown inside another", async () => {
     const { time, fake, sources, scene, check } = await watching();
     await sources.ensure({ scenes: [{ sceneName: "Live Scene" }] });
@@ -366,105 +246,6 @@ describe("the overlay in OBS health check", () => {
       state: "degraded",
       reason: expect.stringContaining('in "BRB", the scene on air, but it is hidden there') as unknown,
     });
-    check.stop();
-  });
-
-  it("has OBS load the pages again once when none has loaded, then says so while the overlay is on air", async () => {
-    const env = await setup();
-    const { time, fake, obs, sources, ours } = env;
-    await sources.ensure({ scenes: [{ sceneName: "Live Scene" }] });
-    const views = createViewSources({ obs, pageUrl: () => env.page.url, logger: silentLogger });
-    const page = { ready: false };
-    const watch = createPageWatch({
-      obs,
-      serving: () => true,
-      pageReady: () => page.ready,
-      asked: () => ours()!.pressed?.length ?? 0, // OBS asks each time, and what it gets doesn't work
-      refresh: () => views.refreshPages(),
-      logger: silentLogger,
-      schedule: time.schedule,
-    });
-    const check = createOverlayOnAirCheck({ obs, sources, pageAway: () => watch.away(), logger: silentLogger, schedule: time.schedule });
-    check.start();
-    watch.start();
-    await time.advance(8_000);
-    expect(ours()!.pressed ?? []).toEqual([]);
-    await time.advance(4_000);
-    expect(ours()!.pressed).toEqual(["refreshnocache"]);
-    expect(check.health().state).toBe("ok"); // given its time to load
-    await time.advance(120_000);
-    expect(ours()!.pressed).toEqual(["refreshnocache"]); // never in a loop
-    expect(check.health()).toMatchObject({ state: "degraded", reason: expect.stringContaining("its page has not loaded") as unknown });
-
-    page.ready = true;
-    await time.advance(2_000);
-    expect(check.health().state).toBe("ok");
-
-    // OBS opened again with the page gone: one more press for this connection.
-    page.ready = false;
-    fake.quit();
-    await time.advance(4_000);
-    fake.launch();
-    await time.advance(90_000);
-    expect(ours()!.pressed).toEqual(["refreshnocache", "refreshnocache"]);
-    watch.stop();
-    check.stop();
-  });
-
-  it("says that OBS's own browser has stopped when OBS asks for nothing after the refresh, and offers to restart OBS where it can", async () => {
-    const env = await setup();
-    const { time, fake, obs, sources } = env;
-    await sources.ensure({ scenes: [{ sceneName: "Live Scene" }] });
-    const views = createViewSources({ obs, pageUrl: () => env.page.url, logger: silentLogger });
-    const page = { ready: false, asked: 4 }; // what it asked for earlier says nothing about now
-    let canRestart = true;
-    let told = 0;
-    const watch = createPageWatch({
-      obs,
-      serving: () => true,
-      pageReady: () => page.ready,
-      asked: () => page.asked,
-      refresh: () => views.refreshPages(),
-      onChange: () => told++,
-      logger: silentLogger,
-      schedule: time.schedule,
-    });
-    const check = createOverlayOnAirCheck({
-      obs,
-      sources,
-      pageAway: () => watch.away(),
-      pageStalled: () => watch.stalled(),
-      canRestart: () => canRestart,
-      logger: silentLogger,
-      schedule: time.schedule,
-    });
-    check.start();
-    watch.start();
-    await time.advance(12_000);
-    expect(watch.stalled()).toBe(false); // refreshed, and given its time
-    await time.advance(12_000);
-    const reason =
-      'The ShowSteward Overlay is in "Live Scene", the scene on air, but OBS has stopped loading web pages, so viewers will not see alerts. Refresh in OBS doesn\'t help with this: OBS has to be closed and opened again.';
-    expect(check.health()).toEqual({ state: "degraded", reason, fix: "restart-obs" });
-    canRestart = false;
-    expect(check.health()).toEqual({ state: "degraded", reason });
-    expect(told).toBe(1);
-
-    // It asks after all: its browser works, so the fault is another one.
-    page.asked++;
-    await time.advance(2_000);
-    expect(check.health()).toMatchObject({ state: "degraded", reason: expect.stringContaining("its page has not loaded") as unknown });
-    expect(told).toBe(2);
-
-    // OBS closed and opened again, and the page loads.
-    fake.quit();
-    await time.advance(4_000);
-    expect(watch.stalled()).toBe(false);
-    page.ready = true;
-    fake.launch();
-    await time.advance(60_000);
-    expect(check.health().state).toBe("ok");
-    watch.stop();
     check.stop();
   });
 
@@ -524,35 +305,6 @@ describe("the source keeper (S-05, X-05, X-13)", () => {
     return { ...base, keeper, remembered, published };
   }
 
-  it("remembers the scenes that show the overlay, names one it goes missing from, and stops once it is removed on purpose", async () => {
-    const { time, fake, sources, keeper, remembered } = await keeping();
-    expect(keeper.state()).toMatchObject({ connected: true, overlay: { status: "missing" }, inScenes: [], missing: [] });
-
-    await sources.ensure({ scenes: [{ sceneName: "Live Scene" }, { sceneName: "BRB" }] });
-    await time.advance(1_000); // OBS's SceneItemCreated events ask for a fresh check
-    expect(keeper.state().inScenes.map((s) => s.sceneName)).toEqual(["Live Scene", "BRB"]);
-    expect(remembered.uuids).toHaveLength(2);
-
-    fake.removeSceneItem("BRB", OVERLAY_SOURCE_NAME); // deleted in OBS
-    await time.advance(1_000);
-    expect(keeper.state()).toMatchObject({ overlay: { status: "ok" }, inScenes: [{ sceneName: "Live Scene" }], missing: [{ sceneName: "BRB" }] });
-
-    // "Put it back" is ensure for those scenes; the next check finds nothing missing.
-    await sources.ensure({ scenes: keeper.state().missing.map((s) => ({ sceneUuid: s.sceneUuid })) });
-    expect((await keeper.checkNow()).missing).toEqual([]);
-
-    // The whole source deleted: every remembered scene misses it. Removed on purpose: nothing is missing.
-    await sources.remove();
-    expect((await keeper.checkNow()).missing.map((s) => s.sceneName)).toEqual(["Live Scene", "BRB"]);
-    keeper.forget();
-    expect((await keeper.checkNow()).missing).toEqual([]);
-
-    fake.quit();
-    await time.settle();
-    expect(keeper.state()).toMatchObject({ connected: false, overlay: null });
-    keeper.stop();
-  });
-
   it("keeps the scenes of the streamer's other scene collections, also when the overlay is removed from this one", async () => {
     const { time, fake, sources, keeper, scene } = await keeping();
     await sources.ensure({ scenes: [{ sceneName: "Live Scene" }] });
@@ -566,26 +318,6 @@ describe("the source keeper (S-05, X-05, X-13)", () => {
     fake.programSceneUuid = scene("Live Scene").uuid;
     fake.removeSceneItem("Live Scene", OVERLAY_SOURCE_NAME);
     expect((await keeper.checkNow()).missing.map((s) => s.sceneName)).toEqual(["Live Scene"]);
-    keeper.stop();
-  });
-
-  it("asks nothing while OBS changes its scene collection, and checks the new one when it is there", async () => {
-    const { time, fake, sources, keeper, published } = await keeping();
-    await sources.ensure({ scenes: [{ sceneName: "Live Scene" }] });
-    await time.advance(1_000);
-    const before = { asked: fake.requests.length, published: published.length };
-    fake.startCollectionChange();
-    await time.advance(3_000);
-    expect(fake.requests.length).toBe(before.asked);
-    expect(published.length).toBe(before.published);
-
-    // "Check again" meanwhile says why not.
-    expect((await keeper.checkNow()).error).toContain("OBS is changing its scene collection or still starting. Try again in a moment.");
-    expect(fake.requests.length).toBe(before.asked);
-
-    fake.endCollectionChange("Charity", [{ name: "Intro", uuid: "other-collection-scene", items: [] }]);
-    await time.advance(1_000);
-    expect(keeper.state()).toMatchObject({ connected: true, error: null, inScenes: [], missing: [] });
     keeper.stop();
   });
 

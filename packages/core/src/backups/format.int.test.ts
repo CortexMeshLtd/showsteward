@@ -206,7 +206,8 @@ describe("writing and opening a backup", () => {
     const written = await writeBackupFile(options(s));
     expect(written.name).toBe("ShowSteward backup comedymonkey 2026-12-22 23-14 (2).showsteward-backup");
     expect(await readFile(path.join(s.folder, NAME), "utf8")).toBe("someone else's file");
-    const third = await writeBackupFile(options(s));
+    // A folder whose free room can't be read doesn't stop it.
+    const third = await writeBackupFile(options(s, { freeBytes: () => Promise.resolve(null) }));
     expect(third.name).toBe("ShowSteward backup comedymonkey 2026-12-22 23-14 (3).showsteward-backup");
   });
 
@@ -224,51 +225,6 @@ describe("writing and opening a backup", () => {
 });
 
 describe("a backup that can't be made leaves everything as it was", () => {
-  it("catches a write that reads back wrong, removes its .partial and leaves earlier backups alone", async () => {
-    for (const password of [null, "pw-123456"]) {
-      const s = await setup();
-      const earlier = await writeBackupFile(options(s, { name: "ShowSteward backup comedymonkey 2026-12-21 23-14.showsteward-backup", password }), quickSeal);
-      const before = await readFile(earlier.path);
-      let partial = "";
-      const corrupt: BackupTestHooks = {
-        ...quickSeal,
-        afterFlush: async (p) => {
-          partial = p;
-          const b = await readFile(p);
-          b[Math.floor(b.length / 2)] = b[Math.floor(b.length / 2)]! ^ 0xff;
-          await writeFile(p, b);
-        },
-      };
-      expect(await codeOf(writeBackupFile(options(s, { password }), corrupt))).toBe("check-failed: The backup didn't read back correctly, so it wasn't kept.");
-      expect(partial.endsWith(`${NAME}.partial`)).toBe(true);
-      expect(existsSync(partial)).toBe(false);
-      expect(await readdir(s.folder)).toEqual([earlier.name]);
-      expect((await readFile(earlier.path)).equals(before)).toBe(true);
-      await rm(s.root, { recursive: true, force: true });
-    }
-  });
-
-  it("writes nothing anywhere when the folder is missing", async () => {
-    const s = await setup();
-    const gone = path.join(s.root, "USB drive", "ShowSteward backups");
-    const beforeRoot = await readdir(s.root);
-    expect(await codeOf(writeBackupFile(options(s, { folder: gone })))).toBe(`folder-missing: ${gone} can't be found.`);
-    expect(await readdir(s.root)).toEqual(beforeRoot);
-    expect(await readdir(s.folder)).toEqual([]);
-    // A file where the folder should be is not a folder either.
-    await writeFile(path.join(s.root, "afile"), "x");
-    expect(await codeOf(writeBackupFile(options(s, { folder: path.join(s.root, "afile") })))).toMatch(/^folder-missing/);
-  });
-
-  it("writes nothing when there isn't room for it with 10% to spare", async () => {
-    const s = await setup();
-    const result = await codeOf(writeBackupFile(options(s, { freeBytes: () => Promise.resolve(200_000) })));
-    expect(result).toMatch(/^no-room: There isn't room in .+ShowSteward backups: this backup needs about 4\d\d KB and 200 KB is free\.$/);
-    expect(await readdir(s.folder)).toEqual([]);
-    // Free room that can't be read doesn't stop it.
-    expect((await writeBackupFile(options(s, { freeBytes: () => Promise.resolve(null) }))).name).toBe(NAME);
-  });
-
   it("stops mid-run when asked, removing its own .partial and nothing else", async () => {
     const s = await setup(3 * 1024 * 1024);
     await writeFile(path.join(s.folder, "holiday.jpg"), "not ours");

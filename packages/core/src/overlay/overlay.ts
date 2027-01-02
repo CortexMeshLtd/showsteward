@@ -23,7 +23,7 @@
  * new one from where it was, or stops there when the new layout has no stage for it.
  *
  * Layout groups (decision 77): only the group in use is on stream. Every number of every group has its page; one that
- * no layout in use has is sent an empty layout, so its source in OBS draws nothing. Picking a game holds what the pages
+ * no layout in use has is sent an empty layout, and its source is hidden in OBS (scene-layouts.ts). Picking a game holds what the pages
  * are sent (`hold`) until its layouts and its theme are both in place, so each page gets one message. A play goes on
  * where both groups' layouts share a page and the same Alerts widget.
  */
@@ -214,6 +214,8 @@ export interface Overlay {
   turnWhole(to: ShowTurn, forMs: number | null): ShowOutcome;
   /** A rule has hidden the whole overlay. */
   hidden(): boolean;
+  /** The numbers whose page shows a layout, by what is saved now: while a game is being picked, those of the new one. Any other page is empty. */
+  drawn(): number[];
   /** The panic button's step hides everything too, until its Undo: what rules show or hide meanwhile is seen after it. */
   setPanicHidden(hidden: boolean): void;
   /** What hides the whole overlay now; null when nothing does. */
@@ -328,14 +330,13 @@ export function createOverlay(deps: OverlayDeps): Overlay {
    * Every page there is, with the layout each shows: each layout in use on its own; a number only other groups have,
    * nothing (null); and the deleted ones still in OBS, the default layout or nothing.
    */
-  const layoutPages = (): { name: string; layout: string | null }[] => {
-    const state = shown();
+  const layoutPages = (state = shown()): { number: number; name: string; layout: string | null }[] => {
     const pages = new Map<number, string | null>(state.layouts.map((l) => [numberOf(l), l.id]));
     for (const l of everyLayout(state)) if (!pages.has(numberOf(l))) pages.set(numberOf(l), null);
     for (const n of retired) if (!pages.has(n)) pages.set(n, blank.includes(n) ? null : state.defaultLayout);
     const demo = everyLayout(state).find((l) => l.id === demoLayout);
     if (demo) pages.set(numberOf(demo), demo.id);
-    return [...pages].map(([number, layout]) => ({ name: layoutOverlayName(number), layout }));
+    return [...pages].map(([number, layout]) => ({ number, name: layoutOverlayName(number), layout }));
   };
   /** The page name of a layout's own address, in any group. */
   const pageOf = (layout: string): string | null => {
@@ -840,6 +841,7 @@ export function createOverlay(deps: OverlayDeps): Overlay {
         }
       return { order: layouts.map((l) => l.id), widgets: [...widgets.values()] };
     },
+    drawn: () => layoutPages(saved()).flatMap(({ number, layout }) => (layout === null ? [] : [number])),
     setPanicHidden(hidden) {
       if (panicHidden === hidden) return;
       panicHidden = hidden;

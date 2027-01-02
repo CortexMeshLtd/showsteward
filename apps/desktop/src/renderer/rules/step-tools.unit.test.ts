@@ -1,20 +1,8 @@
 import type { ActionNode } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import { insertStep, moveStep, removeStep } from "./rule-form.js";
-import {
-  chanceWords,
-  copiedStep,
-  copyStep,
-  everyStep,
-  findStep,
-  listExists,
-  matches,
-  menuKind,
-  pasteable,
-  readRecent,
-  variableChip,
-  withRecent,
-} from "./step-tools.js";
+import { createPlaces, placeBack } from "../shell/put-back.js";
+import { insertStep, moveStep, removeStep, replaceStep, stepsAt } from "./rule-form.js";
+import { chanceWords, createStepNames, findStep, listExists, readRecent, withRecent } from "./step-tools.js";
 
 const say = (message: string): ActionNode => ({ type: "action", action: "chat.send", params: { message } });
 const tree = (): ActionNode => ({
@@ -35,11 +23,6 @@ const tree = (): ActionNode => ({
 });
 
 describe("every step's place (one step open at a time)", () => {
-  it("lists outer steps and the steps inside groups, with the paths StepList uses", () => {
-    const paths = everyStep(tree()).map((s) => s.path.join("."));
-    expect(paths).toEqual(["steps.0", "steps.1", "steps.1.branches.0.steps.0", "steps.1.branches.1", "steps.2", "steps.3", "steps.3.choices.0.action"]);
-  });
-
   it("finds the open step again after a step above it was removed, moved or added", () => {
     const before = tree();
     const open = (before.type === "sequence" && before.steps[3]) as ActionNode;
@@ -64,36 +47,65 @@ describe("every step's place (one step open at a time)", () => {
   });
 });
 
-describe("the copied step", () => {
-  it("keeps its own copy, and every paste is a new step", () => {
-    const step = say("copied");
-    copyStep(step, "Send a chat message");
-    (step as { params: Record<string, unknown> }).params.message = "changed later";
-    const held = copiedStep();
-    expect(held?.title).toBe("Send a chat message");
-    const one = pasteable(held!);
-    const two = pasteable(held!);
-    expect(one).toEqual(say("copied"));
-    expect(one).not.toBe(two);
+describe("Undo for steps, which have no ids", () => {
+  const list = (...words: string[]): ActionNode => ({ type: "sequence", stopOnError: false, steps: words.map(say) });
+  const words = (t: ActionNode): unknown[] => stepsAt(t, []).map((s) => (s.type === "action" ? s.params?.message : s.type));
+  /** An editor of one list, as the step list does it: what is drawn is followed, and a step goes back by its name. */
+  const editor = (first: ActionNode) => {
+    const names = createStepNames();
+    const places = createPlaces();
+    let tree = first;
+    const draw = (next: ActionNode): void => {
+      tree = next;
+      names.follow(stepsAt(tree, []));
+    };
+    draw(first);
+    return {
+      words: () => words(tree),
+      change: (to: (t: ActionNode) => ActionNode) => draw(to(tree)),
+      remove(index: number): () => void {
+        const ids = names.follow(stepsAt(tree, []));
+        const [node, id, order] = [stepsAt(tree, [])[index]!, ids[index]!, places.order(ids)];
+        draw(removeStep(tree, [], index));
+        return () => draw(insertStep(tree, [], placeBack(names.follow(stepsAt(tree, [])), id, order), node));
+      },
+    };
+  };
+
+  it("puts each back in its place, whichever goes back first", () => {
+    for (const out of [
+      [0, 0],
+      [1, 0],
+      [2, 1],
+      [2, 2],
+    ])
+      for (const back of [0, 1]) {
+        const e = editor(list("a", "b", "c", "d"));
+        const undo = out.map((index) => e.remove(index));
+        undo[back]!();
+        undo[1 - back]!();
+        expect(e.words(), `${out.join()} back ${back}`).toEqual(["a", "b", "c", "d"]);
+      }
+  });
+
+  it("knows the steps round it again after they were changed, moved, added to or read again", () => {
+    const e = editor(list("a", "b", "c", "d"));
+    const [a, b] = [e.remove(0), e.remove(0)];
+    e.change((t) => replaceStep(t, [], 0, say("C")));
+    e.change((t) => insertStep(t, [], 2, say("e")));
+    a();
+    e.change((t) => structuredClone(t));
+    b();
+    expect(e.words()).toEqual(["a", "b", "C", "d", "e"]);
+    const d = e.remove(3);
+    // C, which came before it, is at the top now, and what was after C before is still after that.
+    e.change((t) => moveStep(t, [], 2, 0));
+    d();
+    expect(e.words()).toEqual(["C", "d", "a", "b", "e"]);
   });
 });
 
 describe("the add menus' search (UX-120)", () => {
-  it("keeps an entry whose words or whose heading hold what was typed, in any case", () => {
-    expect(matches("count", "Add to a counter", "Counters")).toBe(true);
-    expect(matches("COUNT", "Start a countdown", "Counters")).toBe(true);
-    expect(matches("count", "Switch scene", "OBS")).toBe(false);
-    expect(matches("obs", "Switch scene", "OBS")).toBe(true);
-    expect(matches("  ", "Anything", null)).toBe(true);
-  });
-
-  it("names the kind of menu from its id", () => {
-    expect(menuKind("action-l:")).toBe("action");
-    expect(menuKind("action-l:steps.1.branches.0")).toBe("action");
-    expect(menuKind("check-s:steps.2~case0")).toBe("check");
-    expect(menuKind("trigger")).toBe("trigger");
-  });
-
   it("puts the latest choice first, once, and keeps five", () => {
     expect(withRecent(["a", "b", "c", "d", "e"], "c")).toEqual(["c", "a", "b", "d", "e"]);
     expect(withRecent(["a", "b", "c", "d", "e"], "f")).toEqual(["f", "a", "b", "c", "d"]);
@@ -110,16 +122,7 @@ describe("the add menus' search (UX-120)", () => {
 describe("a chance's meaning", () => {
   it("says how often a choice is picked against the others", () => {
     expect(chanceWords(2, [2, 1])).toBe("2 in 3");
-    expect(chanceWords(1, [2, 1])).toBe("1 in 3");
     expect(chanceWords(0, [0, 1])).toBe("never");
     expect(chanceWords(5, [5, 0])).toBe("always");
-    expect(chanceWords(1000, [1000, 500])).toBe("1,000 in 1,500");
-  });
-});
-
-describe("the Insert chips", () => {
-  it("says what each variable is filled in with, and something for one it does not know", () => {
-    expect(variableChip("amount")).toEqual({ token: "{amount}", help: "How much, with its currency sign" });
-    expect(variableChip("greeting").help).toBe("Filled in when it runs");
   });
 });

@@ -12,6 +12,7 @@ import type {
   PlayerTheme,
   PlayerWidget,
   PollOnStream,
+  PollsResult,
   PredictionOnStream,
   TwitchAuthState,
 } from "@showsteward/protocol";
@@ -99,12 +100,11 @@ export function liveWidgetPreviewState(widget: PlayerWidget, theme: PlayerTheme,
 
 // ---------------------------------------------------------------- words
 
-/** "Test in OBS"'s toast (S-O17, S-O18). */
-export const TEST_TOASTS: Readonly<Record<LiveWidgetType, string>> = {
-  poll: "A sample poll is showing on your overlay for 20 seconds",
-  prediction: "A sample prediction is showing on your overlay for 20 seconds",
-  "hype-train": "A sample hype train is running on your overlay for 30 seconds",
-};
+/** "Test in OBS"'s toast (S-O17, S-O18): what the Core did, in its words, as a real one running shows instead of the sample. */
+export function testToast(result: PollsResult): { kind: "done" | "problem"; title: string; text?: string } {
+  if (result.ok) return { kind: "done", title: result.done };
+  return { kind: "problem", title: "Nothing was sent to OBS", text: result.reason };
+}
 
 /** What may stop the widget showing: the permission it needs, and whether the channel can run polls at all. */
 export interface LiveWidgetNeeds {

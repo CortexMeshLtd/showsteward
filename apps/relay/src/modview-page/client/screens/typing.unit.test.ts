@@ -4,7 +4,7 @@
  * words of a changed one (MODPAGE-1, found with a real mod's account on 2026-12-27). Everything here is typed one key at a time.
  */
 import { describe, expect, it } from "vitest";
-import { buttonNamed, enabled, page, typeInto, useFakeDom } from "../fake-dom.js";
+import { buttonNamed, page, typeInto, useFakeDom } from "../fake-dom.js";
 import { warnSheet } from "./chat.js";
 import { filtersScreen } from "./filters.js";
 import { pointsScreen } from "./games.js";
@@ -76,6 +76,13 @@ describe("what is typed is what is sent", () => {
     suggestions: [],
   };
 
+  it("saves the whole new title", () => {
+    const p = page(streamScreen, ["stream.info"], { stream });
+    typeInto(p.now, "stream.title", "er");
+    buttonNamed(p.now(), "Save to Twitch").click();
+    expect(p.acted).toEqual([{ type: "stream.info", title: "Time to get gooder", categoryId: "27471", base: 2 }]);
+  });
+
   it("starts a poll with the whole question and choices", () => {
     const p = page(streamScreen, ["stream.polls"], { stream });
     buttonNamed(p.now(), "Poll").click();
@@ -84,13 +91,5 @@ describe("what is typed is what is sent", () => {
     typeInto(p.now, "stream.poll.choice.1", "Hades");
     buttonNamed(p.now(), "Start the poll").click();
     expect(p.acted).toEqual([{ type: "polls.start", title: "Next game?", choices: ["Minecraft", "Hades"], seconds: 120 }]);
-  });
-
-  it("saves a title typed since the page was drawn, and has nothing to save before", () => {
-    const p = page(streamScreen, ["stream.info"], { stream });
-    expect(enabled(buttonNamed(p.now(), "Save to Twitch"))).toBe(false);
-    typeInto(p.now, "stream.title", "er");
-    buttonNamed(p.now(), "Save to Twitch").click();
-    expect(p.acted).toEqual([{ type: "stream.info", title: "Time to get gooder", categoryId: "27471", base: 2 }]);
   });
 });

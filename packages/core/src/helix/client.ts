@@ -126,6 +126,19 @@ function buildUrl(path: string, query: HelixRequest["query"]): string {
   return url.toString();
 }
 
+/** What Node says of a request that never got as far as a connection: no internet, or no way to that address. */
+const NO_CONNECTION: readonly unknown[] = ["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "UND_ERR_CONNECT_TIMEOUT"];
+/** The rest ("the network is down") can also break off a connection there was, and what was sent on that may have arrived. */
+interface NetworkError {
+  code?: unknown;
+  syscall?: unknown;
+  /** One for each of Twitch's addresses that was tried. */
+  errors?: NetworkError[];
+}
+const connecting = ({ code, syscall, errors }: NetworkError): boolean =>
+  NO_CONNECTION.includes(code) || syscall === "connect" || (errors !== undefined && errors.length > 0 && errors.every(connecting));
+const neverLeft = (err: unknown): boolean => err instanceof Error && typeof err.cause === "object" && err.cause !== null && connecting(err.cause);
+
 export function createHelixClient(deps: HelixDeps): HelixClient {
   const { tokens, http, clock } = deps;
   const log = deps.logger.child("helix");
@@ -239,9 +252,9 @@ export function createHelixClient(deps: HelixDeps): HelixClient {
       let response: HttpResponse;
       try {
         response = await http.request({ method, url, headers, body });
-      } catch {
-        // It may have arrived all the same, with only the answer lost.
-        throw unavailable(slot, { unsure: method !== "GET" });
+      } catch (err) {
+        // It may have arrived all the same, with only the answer lost: unless there was no way to Twitch at all.
+        throw unavailable(slot, { unsure: method !== "GET" && !neverLeft(err) });
       }
       note(slot, response);
       const { status } = response;

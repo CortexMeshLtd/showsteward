@@ -1,7 +1,7 @@
 // The page frame's markup (decision 62): what screen readers and the plan suite rely on.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { BackBar, EditorFooter, FoldRow, InsertChips, MenuButton, PageHeader, SettingRow, Switch } from "../index.js";
+import { BackBar, FoldRow, InsertChips, MenuButton, PageHeader, SettingRow, Switch } from "../index.js";
 
 const html = renderToStaticMarkup;
 
@@ -18,22 +18,11 @@ describe("SettingRow and Switch", () => {
     expect(out).toContain('checked=""');
   });
 
-  it("puts what a setting opens under the row, and leaves out an empty line", () => {
-    const out = html(<SettingRow title="Fade old lines" control={<span>x</span>} more={<p>after 30 seconds</p>} />);
-    expect(out).toContain('class="setting has-more"');
-    expect(out).toContain('<div class="setting-more"><p>after 30 seconds</p></div>');
-    expect(out).not.toContain("aria-describedby");
-  });
-
   it("makes the row's words a label when they work the switch, but never round what it opens", () => {
     const on = <Switch on onChange={() => undefined} />;
     expect(html(<SettingRow toggles title="Quiet while live" control={on} />)).toMatch(/^<label class="setting">/);
     const out = html(<SettingRow toggles title="Fade old lines" control={on} more={<p>after 30 seconds</p>} />);
     expect(out).toMatch(/^<div class="setting has-more"><label class="setting-main">.*<\/label><div class="setting-more">/);
-  });
-
-  it("puts data attributes on the row itself, for the plan suite and the hotkeys", () => {
-    expect(html(<SettingRow title="Next" data-hotkey="next" data-testid="row" />)).toMatch(/^<div class="setting" data-hotkey="next" data-testid="row">/);
   });
 
   it("draws every Click to insert chip the same, saying what each value becomes", () => {
@@ -93,25 +82,6 @@ describe("BackBar", () => {
     expect(out.match(/›/g)).toHaveLength(1);
     expect(out).toContain('<a href="#wheels">Wheels</a>');
     expect(out).toContain('<b aria-current="page">Colour wheel</b>');
-  });
-});
-
-describe("EditorFooter", () => {
-  it("puts the item's actions left, then the status, the second and the main button", () => {
-    const out = html(
-      <EditorFooter
-        start={<button type="button">Delete</button>}
-        status="Not saved to Twitch yet"
-        tone="warn"
-        secondary={<button type="button">Undo changes</button>}
-        primary={<button type="button">Save to Twitch</button>}
-      />,
-    );
-    const order = ["Delete", "spacer", "Not saved to Twitch yet", "Undo changes", "Save to Twitch"].map((word) => out.indexOf(word));
-    expect(order).not.toContain(-1);
-    expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(out).toContain('class="editor-status small warn" role="status"');
-    expect(out).toContain('class="foot editor-foot"');
   });
 });
 

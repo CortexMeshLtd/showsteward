@@ -1,5 +1,5 @@
 /** Patchwork's plain cards: Next stream, the countdown, text and a picture. */
-import { css, html, type ThemeHtml } from "../theme-html.js";
+import { css, html, type ThemeHtml, WHOLE_LINES } from "../theme-html.js";
 import { icon } from "./icons.js";
 import { BASE, deep, dots, quilt, quiltCss } from "./parts.js";
 
@@ -167,7 +167,7 @@ export const TEXT_LABEL: ThemeHtml = {
 }
 
 .on-card .text {
-  font-size: calc(26px * var(--ss-size));
+  font-size: calc(26px * var(--ss-size) * var(--text-fit, 1));
   font-weight: 700;
   line-height: 1.23;
 }
@@ -197,10 +197,10 @@ body:not(.on-card) {
 }
 
 body:not(.on-card) .text {
-  font-size: calc(48px * var(--ss-size));
+  font-size: calc(48px * var(--ss-size) * var(--text-fit, 1));
   line-height: 1.2;
 }
-`,
+${WHOLE_LINES(".text")}`,
 };
 
 export const IMAGE: ThemeHtml = {

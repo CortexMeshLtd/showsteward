@@ -7,13 +7,14 @@ import type {
   ObsSourceCheck,
   ObsWindowState,
   OverlayLayoutsState,
+  PlexState,
   TwitchAuthState,
   TwitchConnectionState,
   TwitchFeature,
   TwitchSlotState,
 } from "@showsteward/protocol";
 import type { IconName } from "@showsteward/ui";
-import { overlaySourceCount } from "../states/layout-overlay-format.js";
+import { layoutProblems, overlaySourceCount, sourceOf } from "../states/layout-overlay-format.js";
 import { stillWorking, type WorkingFacts } from "./provider-cards-format.js";
 import { dateLocale } from "../language.js";
 
@@ -380,6 +381,48 @@ export function countdownWords(seconds: number): string {
 
 // ------------------------------------------------------------ X-01 and X-02 in the main window
 
+/** Whether chat works now, so a card or a question may name it, and what goes through it, as "Still working". */
+export const chatWorks = (facts: Pick<WorkingFacts, "live" | "auth">): boolean =>
+  stillWorking({ obs: null, status: null, music: null, donations: null, ...facts }).includes("Chat");
+
+/** Whether an alert can come now: from Twitch, or as a donation from a service that is on. One rule for each question's "Still working". */
+export const alertsCanCome = ({ live, auth, donations }: Pick<WorkingFacts, "live" | "auth" | "donations">): boolean =>
+  stillWorking({ live, auth, donations, obs: null, status: null, music: null }).length > 0;
+
+/**
+ * The cards put away with Not now that still are: a card's own trouble over (`over`, by the start of their keys: overNow),
+ * it is forgotten, so the card shows again when the same thing goes wrong again. The same set when nothing changed.
+ */
+export function stillPutAway(hidden: ReadonlySet<string>, over: readonly string[]): ReadonlySet<string> {
+  const kept = [...hidden].filter((key) => !over.includes(key.split("|")[0]!));
+  return kept.length === hidden.size ? hidden : new Set(kept);
+}
+
+/**
+ * The cards whose own trouble is known to be over, by the start of their keys. Asked of the facts, not of which cards are
+ * drawn: a card also goes while another takes its place, or while nothing can be read, and "could not be read" is never
+ * "gone" (lesson 54). What isn't known yet, or is on its way, is left out.
+ */
+export function overNow(facts: Omit<WorkingFacts, "music"> & { sources: ObsSourceCheck | null; plex: PlexState | null }): string[] {
+  const { live, auth, obs, sources, status, donations, plex } = facts;
+  const over: string[] = [];
+  for (const [slot, key] of [
+    ["broadcaster", "twitch-signin"],
+    ["bot", "bot-signin"],
+  ] as const) {
+    const now = auth?.available ? auth[slot].status : null;
+    if (now === "signed-in" || now === "signed-out") over.push(key);
+  }
+  if (live && live.state !== "reconnecting" && live.state !== "connecting") over.push("twitch-down");
+  if (obs?.available && (obs.status === "connected" || obs.status === "off")) over.push("obs-down");
+  for (const service of donations?.services ?? []) if (service.status === "on" || service.status === "off") over.push(`donation-${service.provider}`);
+  if (plex && (!plex.server || plex.server.connection === "connected" || plex.account.status === "signed-out")) over.push("plex");
+  const read = sources?.connected && !sources.error && sources.overlay ? sources : null;
+  if (status?.overlay?.moved === false || (read && !read.repaired && read.overlay?.status !== "needs-repair")) over.push("moved");
+  if (read?.missing.length === 0) over.push("missing");
+  return over;
+}
+
 export interface ConnectionCardLook {
   key: "twitch-down" | "twitch-signin" | "bot-signin" | "obs-down";
   icon: IconName;
@@ -420,7 +463,7 @@ export function signInLook(
   return null;
 }
 
-/** Reconnecting this many times in a row before X-01 shows: a single quick drop is not news. */
+/** This many failed tries in a row before X-01 shows: a single quick drop is not news, nor is one try that fails. */
 export const TWITCH_BANNER_AFTER = 2;
 
 /** X-01 "Twitch unreachable": the live event connection keeps failing. */
@@ -479,7 +522,7 @@ export function obsDownLook(obs: ObsWindowState | null, facts: WorkingFacts | nu
       ? "OBS looks closed, or it closed a moment ago. Alerts need OBS open to reach your stream. ShowSteward will connect by itself as soon as OBS is running."
       : obs.problem.fix,
     // Chat, commands and moderation go through Twitch, so they are named only while it is reached.
-    works: !facts || stillWorking(facts).includes("Chat") ? ["Chat", "Commands", "Moderation"] : [],
+    works: facts && chatWorks(facts) ? ["Chat", "Commands", "Moderation"] : [],
     details: [`obs-websocket at 127.0.0.1:${port ?? 4455}`, obs.problem.code, obs.version ? `OBS ${obs.version.obs} last seen` : null]
       .filter(Boolean)
       .join(" · "),
@@ -520,19 +563,20 @@ export function putBackSteps(check: ObsSourceCheck, scenes: readonly string[]): 
 
 export type MovedLook =
   | { kind: "fixed"; title: string; text: string; details: string }
-  | { kind: "not-fixed"; title: string; text: string; details: string; obsClosed: boolean; foot: string };
+  | { kind: "not-fixed"; title: string; text: string; works: string[]; details: string; obsClosed: boolean; foot: string };
 
 /**
  * X-13: the overlay server could not have its usual address and took another. Fixed: ShowSteward
  * pointed its source at the new one. Not fixed: OBS is not connected, so the source still points
  * at the old one. With a source for each layout (decision 61) every one of them is updated, and
- * ShowSteward Music with them.
+ * ShowSteward Music with them. `facts`: what works now; without them nothing is named as working.
  */
 export function movedLook(
   status: AppStatus | null,
   check: ObsSourceCheck | null,
   obs: ObsWindowState | null,
   layouts: Pick<OverlayLayoutsState, "layouts" | "scenes" | "perLayout"> | null = null,
+  facts: WorkingFacts | null = null,
 ): MovedLook | null {
   const overlay = status?.overlay;
   if (!overlay?.moved) return null;
@@ -556,6 +600,8 @@ export function movedLook(
   if (check?.connected && check.overlay?.status !== "needs-repair") return null;
   if (!obs?.available) return null;
   const obsClosed = obs.status !== "connected";
+  // The overlays and music are what this is about: chat and commands go through Twitch.
+  const works = facts && chatWorks(facts) ? ["Chat", "Commands"] : [];
   if (many)
     return {
       kind: "not-fixed",
@@ -563,6 +609,7 @@ export function movedLook(
       text: obsClosed
         ? "ShowSteward picked another one, but OBS is closed so its sources still point at the old one. Until that is fixed, overlays and music will not show in OBS."
         : "ShowSteward picked another one, but could not update its sources in OBS, so they still point at the old one. Until that is fixed, overlays and music will not show in OBS.",
+      works,
       details: `${details} · ${obsClosed ? "OBS not running" : "OBS connected"}, ${count + 1} browser sources not updated`,
       obsClosed,
       foot: obsClosed ? `"Fix it" opens OBS and updates ${yours}.` : `"Fix it" updates ${yours}.`,
@@ -573,6 +620,7 @@ export function movedLook(
     text: obsClosed
       ? "ShowSteward picked another one, but OBS is closed so its source still points at the old one. Until that is fixed, overlays will not show in OBS."
       : "ShowSteward picked another one, but could not update its source in OBS, so it still points at the old one. Until that is fixed, overlays will not show in OBS.",
+    works,
     details: `${details} · ${obsClosed ? "OBS not connected" : "OBS connected"}, ShowSteward Overlay not updated`,
     obsClosed,
     foot: obsClosed ? '"Fix it" opens OBS; ShowSteward updates ShowSteward Overlay as soon as it connects.' : '"Fix it" updates ShowSteward Overlay.',
@@ -617,9 +665,32 @@ export function overlayChip(check: ObsSourceCheck | null): { tone: "good" | "war
   }
 }
 
-/** The count beside OBS in the Studio's sidebar (S-01): one for each thing S-05 asks the streamer to look at. */
-export function obsAttention(check: ObsSourceCheck | null): number {
+/** A scene that lost the overlay, and the source it should have. */
+export interface LostScene {
+  sceneName: string;
+  sceneUuid: string;
+  source: string;
+}
+
+/**
+ * The scenes that lost their overlay. With a source for each layout (decision 61) X-20 judges them, as S-05 does: each by
+ * its own layout's source, without the scenes left without one on purpose. Before that, all by the one shared source.
+ */
+export function lostScenes(check: ObsSourceCheck | null, layouts: OverlayLayoutsState | null): LostScene[] {
+  if (!check?.connected || !check.overlay) return [];
+  if (layouts?.perLayout && layouts.obsOpen)
+    return layoutProblems(layouts).flatMap((p) =>
+      p.kind === "taken-out" ? [{ sceneName: p.scene.name, sceneUuid: p.scene.uuid, source: sourceOf(p.layout) }] : [],
+    );
+  const source = check.overlay.name;
+  return check.missing.map(({ sceneName, sceneUuid }) => ({ sceneName, sceneUuid, source }));
+}
+
+/** The count beside OBS in the Studio's sidebar (S-01): one for a source that needs putting right, and one for each scene that lost its overlay. */
+export function obsAttention(check: ObsSourceCheck | null, layouts: OverlayLayoutsState | null): number {
   if (!check?.connected || !check.overlay) return 0;
-  const source = check.overlay.status === "ok" ? 0 : 1;
-  return source + check.missing.length;
+  const lost = lostScenes(check, layouts).length;
+  // A source that is in OBS no more was taken out of those scenes: that is one thing to put right, not two.
+  if (check.overlay.status === "missing") return Math.max(1, lost);
+  return (check.overlay.status === "ok" ? 0 : 1) + lost;
 }

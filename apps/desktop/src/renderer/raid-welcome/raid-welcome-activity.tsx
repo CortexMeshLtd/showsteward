@@ -33,7 +33,7 @@ export function WelcomeButton({ offer, offline }: { offer: RaidOffer; offline: b
       id={`raid-welcome-${offer.eventId}`}
       trigger="Welcome them"
       triggerClass="btn primary sm"
-      triggerLabel={`Welcome ${offer.raider.name}`}
+      triggerLabel={`Welcome them: ${offer.raider.name}`}
       label={`Welcome ${offer.raider.name}`}
       className="rw-pop"
     >
@@ -261,7 +261,7 @@ function RunPanel({ run, waiting, offline }: { run: RaidWelcomeRun | null; waiti
                 <Button
                   label="Cancel"
                   size="sm"
-                  aria-label={`Don't shout out ${run.raider.name}`}
+                  aria-label={`Cancel ${run.raider.name}'s shoutout`}
                   disabled={offline}
                   busy={busy === `cancel-${run.eventId}`}
                   onClick={() => void cancel(run.eventId)}
@@ -291,7 +291,7 @@ function RunPanel({ run, waiting, offline }: { run: RaidWelcomeRun | null; waiti
             <Button
               label="Cancel"
               size="sm"
-              aria-label={`Don't shout out ${w.raider.name}`}
+              aria-label={`Cancel ${w.raider.name}'s shoutout`}
               disabled={offline}
               busy={busy === `cancel-${w.eventId}`}
               onClick={() => void cancel(w.eventId)}

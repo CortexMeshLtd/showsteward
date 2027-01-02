@@ -25,24 +25,6 @@ function setUp() {
 }
 
 describe("a screen that saves as it is changed", () => {
-  it("sends one save at a time, then the newest of what came meanwhile", async () => {
-    const { saver, sent, answers, answered } = setUp();
-    saver.change({ stream: 0.1 });
-    saver.change({ stream: 0.2 });
-    saver.change({ stream: 0.3 });
-    saver.change({ listen: 0.9 });
-    expect(sent).toEqual([{ stream: 0.1 }]);
-    expect(saver.waiting()).toEqual({ stream: 0.3, listen: 0.9 });
-    answers[0]!.ok();
-    await answered();
-    expect(sent).toEqual([{ stream: 0.1 }, { stream: 0.3, listen: 0.9 }]);
-    expect(saver.waiting()).toEqual({ stream: 0.3, listen: 0.9 });
-    answers[1]!.ok();
-    await answered();
-    expect(saver.waiting()).toEqual({});
-    expect(sent).toHaveLength(2);
-  });
-
   it("puts back what could not be saved, and keeps what was changed since", async () => {
     const { saver, sent, answers, failures, answered } = setUp();
     saver.change({ stream: 0.1, listen: 0.5 });

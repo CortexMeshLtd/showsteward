@@ -48,7 +48,7 @@ import {
   musicPlaylistTargetSchema,
   musicPlayParamsSchema,
   musicQueueAddParamsSchema,
-  musicQueueKeyParamsSchema,
+  musicQueueKeysParamsSchema,
   musicQueueMoveParamsSchema,
   musicQueueSchema,
   musicRepairParamsSchema,
@@ -115,9 +115,9 @@ export const musicMethods = {
   "music.getQueue": defineMethod({ params: noParams, result: musicQueueSchema }),
   "music.queueAdd": defineMethod({ params: musicQueueAddParamsSchema, result: musicAddedSchema }),
   "music.queueMove": defineMethod({ params: musicQueueMoveParamsSchema, result: z.null() }),
-  "music.queueRemove": defineMethod({ params: musicQueueKeyParamsSchema, result: z.null() }),
-  /** Undo of `music.queueRemove`: back in its place, with who asked for it. */
-  "music.queueRestore": defineMethod({ params: musicQueueKeyParamsSchema, result: z.null() }),
+  "music.queueRemove": defineMethod({ params: musicQueueKeysParamsSchema, result: z.null() }),
+  /** Undo of `music.queueRemove`: each back in its place, with who asked for it. */
+  "music.queueRestore": defineMethod({ params: musicQueueKeysParamsSchema, result: z.null() }),
   "music.queueClear": defineMethod({ params: noParams, result: z.null() }),
   /** "Save as playlist". */
   "music.queueSave": defineMethod({ params: z.object({ name: musicPlaylistCreateParamsSchema.shape.name }), result: musicPlaylistCreatedSchema }),

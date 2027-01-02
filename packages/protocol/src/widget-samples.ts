@@ -124,24 +124,38 @@ const says = (id: LookChatLineId): SampleChatLine => {
   return { name, color: colour, badges: BADGES[name] ?? [], fragments: [{ text }] };
 };
 /** Twitch's own emotes, which every channel has: the emote wall takes them from chat. No two people send the same, which would be a combo. */
-const EMOTES = { HeyGuys: "30259", VoHiYo: "81274", LUL: "425618", SeemsGood: "64138", CoolCat: "58127", Kappa: "25", BibleThump: "86" } as const;
-const sends = (name: string, color: string, ...emotes: (keyof typeof EMOTES)[]): SampleChatLine => ({
+const EMOTES: Readonly<Record<string, string>> = {
+  ...{ HeyGuys: "30259", VoHiYo: "81274", LUL: "425618", SeemsGood: "64138", CoolCat: "58127", Kappa: "25", BibleThump: "86", Kreygasm: "41" },
+};
+/** A made-up line as Twitch would send it: each of those emotes by itself, and the words between them. */
+export function sampleFragments(text: string): ChatLinePayload["fragments"] {
+  const out: ChatLinePayload["fragments"] = [];
+  for (const word of text.split(/(\s+)/).filter(Boolean)) {
+    const last = out.at(-1);
+    const emote = Object.hasOwn(EMOTES, word) ? EMOTES[word] : undefined;
+    if (emote !== undefined) out.push({ emote, text: word });
+    else if (last && !("emote" in last)) last.text += word;
+    else out.push({ text: word });
+  }
+  return out;
+}
+const sends = (name: string, color: string, emotes: string): SampleChatLine => ({
   ...{ name, color, badges: BADGES[name] ?? [] },
-  fragments: emotes.flatMap((text, i) => [...(i > 0 ? [{ text: " " }] : []), { emote: EMOTES[text], text }]),
+  fragments: sampleFragments(emotes),
 });
 
 /** The made-up chat, oldest first. */
 export const SAMPLE_CHAT: readonly SampleChatLine[] = [
   says("welcome"),
   says("creeper"),
-  sends("new_neighbour", "#c9a0ff", "HeyGuys", "VoHiYo"),
+  sends("new_neighbour", "#c9a0ff", "HeyGuys VoHiYo"),
   says("found"),
   says("seed"),
-  sends("tin_can_tom", "#e8a0a0", "LUL", "SeemsGood", "CoolCat"),
+  sends("tin_can_tom", "#e8a0a0", "LUL SeemsGood CoolCat"),
   says("cosiest"),
   says("nether"),
   says("long"),
-  sends("mossy_owl", "#8fd16f", "Kappa", "BibleThump"),
+  sends("mossy_owl", "#8fd16f", "Kappa BibleThump"),
   says("pinned"),
 ];
 

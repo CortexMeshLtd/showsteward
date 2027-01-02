@@ -22,7 +22,7 @@ import {
 } from "@showsteward/protocol";
 import { groupsView, layoutGroupIn } from "./game-layout-tools.js";
 import { findLayout } from "./obs-build-tools.js";
-import { ToolFailure, type CallCore, type ToolDeps, type ToolOutput } from "./tools.js";
+import { themeNameOf, ToolFailure, type CallCore, type ToolDeps, type ToolOutput } from "./tools.js";
 
 export type OverlayUndo =
   | { kind: "overlay-layout-remove"; layout: string; name: string; made: { name: string; widgets: PlayerWidget[] } }
@@ -266,9 +266,10 @@ export const OVERLAY_RUNNERS = {
     }
     const after = await call("overlayTheme.get", {});
     const changed = !sameRuleData(before, after);
+    const called = quote(await themeNameOf(target, call));
     return {
       data: { theme: after.theme, changes: after.tweaks[after.theme] ?? null },
-      title: theme !== undefined && theme !== before.theme ? `Switched the overlay theme to ${quote(theme)}` : `Changed the overlay theme ${quote(target)}`,
+      title: theme !== undefined && theme !== before.theme ? `Switched the overlay theme to ${called}` : `Changed the overlay theme ${called}`,
       detail: [accent !== undefined ? (accent === null ? "its own accent" : `accent ${accent}`) : null, font !== undefined ? `font ${font}` : null]
         .filter(Boolean)
         .join("; "),

@@ -32,6 +32,12 @@ export interface FakePc {
   choices: MixerChoices;
   /** The program file of an engine started now. */
   build?: string;
+  /** How loud a program ("javaw.exe") or the microphone ("mic") is now, 0 to 1, before its volume. Left out: as loud as can be. */
+  loudness?: (of: string) => number;
+  /** Somebody talks into the microphone now. */
+  talking?: () => boolean;
+  /** Microphones and capture cards that aren't plugged in, by name. */
+  unplugged?: ReadonlySet<string>;
 }
 export const fakePc = (): FakePc => ({
   open: new Map(),
@@ -83,7 +89,7 @@ interface Options {
   /** One from before engines proved themselves: it wants the control key in the address. */
   old?: boolean;
   /** How long a recording is, and its playing; null: each until `sampleOver`. */
-  sampleMs?: number | null;
+  sampleMs?: number | null | ((what: "mic" | "mix") => number);
   onExit: (code: number) => void;
   onListening?: (engine: FakeEngine) => void;
 }
@@ -147,7 +153,13 @@ export function startFakeEngine({ env, pc, version = MIXER_ENGINE_VERSION, old =
       const same = sliders.length > 0 && sliders.every((value) => value === sliders[0]);
       const page = channel.kind === "alerts" ? pages.alerts.size > 0 : channel.kind === "music" ? pages.music.size > 0 : false;
       const input = channel.kind === "mic" || channel.device !== null;
-      channels[channel.id] = { state: page || input || open.length > 0 ? "ok" : "waiting", why: null, open, ears01: same ? sliders[0]! : null };
+      const missing = pc.unplugged?.has(channel.device?.name ?? "") === true;
+      channels[channel.id] = {
+        state: missing ? "missing" : page || input || open.length > 0 ? "ok" : "waiting",
+        why: null,
+        open,
+        ears01: same ? sliders[0]! : null,
+      };
     }
     return {
       kind: "status",
@@ -179,24 +191,25 @@ export function startFakeEngine({ env, pc, version = MIXER_ENGINE_VERSION, old =
     levels = next.levels ? setInterval(() => say(measured(next)), 80) : null;
     tell();
   }
-  /** As viewers get it: whatever is there is as loud as can be, but for the pages, which are as loud as what they send. Nobody talks. */
+  /** As viewers get it: whatever is there is as loud as can be, but for the pages, which are as loud as what they send. */
   function measured({ channels, mixing }: EngineSet): Extract<EngineMessage, { kind: "levels" }> {
     const sound = ({ kind, apps, device }: EngineSet["channels"][number]): number => {
       if (kind === "alerts") return loudest.alerts;
-      const open = apps.some((exe) => pc.open.has(exe));
-      if (kind === "music") return open ? 1 : loudest.music;
-      return kind === "mic" || kind === "rest" || device !== null || open ? 1 : 0;
+      const programs = Math.max(0, ...apps.filter((exe) => pc.open.has(exe)).map((exe) => pc.loudness?.(exe) ?? 1));
+      if (kind === "music") return programs || loudest.music;
+      if (kind === "mic") return pc.loudness?.("mic") ?? 1;
+      return kind === "rest" || device !== null ? 1 : programs;
     };
     const levels = Object.fromEntries(channels.map((c) => [c.id, c.heard || !mixing ? Math.min(1, sound(c) * c.volume01 ** 2) : 0]));
     const inputs = Object.fromEntries(channels.map((c) => [c.id, sound(c)]));
     loudest.alerts = 0;
     loudest.music = 0;
-    return { kind: "levels", levels, inputs, talking: false };
+    return { kind: "levels", levels, inputs, talking: pc.talking?.() ?? false };
   }
-  function then(run: (() => void) | null): void {
+  function then(run: (() => void) | null, of: "mic" | "mix" = "mic"): void {
     if (sampling) clearTimeout(sampling);
     next = run;
-    sampling = run && sampleMs !== null ? setTimeout(sampleOver, sampleMs) : null;
+    sampling = run && sampleMs !== null ? setTimeout(sampleOver, typeof sampleMs === "number" ? sampleMs : sampleMs(of)) : null;
   }
   function sampleOver(): void {
     const run = next;
@@ -213,12 +226,12 @@ export function startFakeEngine({ env, pc, version = MIXER_ENGINE_VERSION, old =
     const play = (): void => {
       if (what === "mic") kept = true;
       now("playing");
-      then(() => now("done"));
+      then(() => now("done"), of);
     };
     if (what === "again") return play();
     if (what === "mic") kept = false;
     now("recording");
-    then(play);
+    then(play, of);
   }
   function onCommand(command: EngineCommand): void {
     commands.push(command);
@@ -382,13 +395,15 @@ export interface FakeEngines {
   /** The next ones end at once with this code. Null: they work. */
   fail: number | null;
   version: number;
+  /** Told of each one as it listens, before any Core has found it. */
+  onEngine: ((engine: FakeEngine) => void) | null;
   /** An engine from before this Core, with keys it knows or not. `old`: from before engines proved themselves. */
   before(env: Readonly<Record<string, string>>, old?: boolean): Promise<FakeEngine>;
   end(): void;
 }
 
 /** For the tests: `spawn` runs a fake engine inside the test. */
-export function fakeEngines(pc: FakePc = fakePc()): FakeEngines {
+export function fakeEngines(pc: FakePc = fakePc(), { sampleMs }: Pick<Options, "sampleMs"> = {}): FakeEngines {
   const all: FakeEngine[] = [];
   const running = new Set<{ kill(): void }>();
   let restoring = 0;
@@ -405,7 +420,11 @@ export function fakeEngines(pc: FakePc = fakePc()): FakeEngines {
       setImmediate(() => onExit(failed));
       return { onExit: (listener) => void listeners.push(listener), kill: () => undefined };
     }
-    const one = startFakeEngine({ env, pc, version: self.version, onExit, onListening: (engine) => all.push(engine) });
+    const onListening = (engine: FakeEngine): void => {
+      all.push(engine);
+      self.onEngine?.(engine);
+    };
+    const one = startFakeEngine({ env, pc, version: self.version, sampleMs, onExit, onListening });
     running.add(one);
     return { onExit: (listener) => (code === null ? void listeners.push(listener) : listener(code)), kill: () => one.kill() };
   };
@@ -441,6 +460,7 @@ export function fakeEngines(pc: FakePc = fakePc()): FakeEngines {
     },
     fail: null,
     version: MIXER_ENGINE_VERSION,
+    onEngine: null,
     before: (env, old = false) =>
       new Promise((resolve, reject) => {
         running.add(

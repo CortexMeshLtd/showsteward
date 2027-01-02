@@ -1,28 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { pastAfter, samePage, wayBack, type Place } from "./back.js";
+import { pastAfter, samePage, type Place } from "./back.js";
 
 const place = (hash: string, name: string): Place => ({ hash, name });
 const home = place("#home", "Home");
-const wheels = place("#wheels", "Wheels");
-const wheel = place("#wheels/w1", "Colour wheel");
-const trail = [{ label: "Wheels", href: "#wheels" }, { label: "Colour wheel" }];
 
 describe("Back (decision 94)", () => {
-  it("goes to the page above when the page was opened straight from the menu or from outside", () => {
-    for (const move of ["menu", "outside"] as const) {
-      const past = pastAfter([wheels], home, "#wheels/w1", move);
-      expect(wayBack(past, trail)).toEqual({ hash: "#wheels", label: "Back" });
-    }
-  });
-
-  it("goes to where the streamer came from, and says where only when it isn't the page above", () => {
-    expect(wayBack(pastAfter([], wheels, "#wheels/w1", "link"), trail)).toEqual({ hash: "#wheels", label: "Back" });
-    const past = pastAfter([], home, "#wheels/w1", "link");
-    expect(wayBack(past, trail)).toEqual({ hash: "#home", label: "Back to Home" });
-    // On through another page, and back twice.
-    const further = pastAfter(past, wheel, "#counters/c1", "link");
-    expect(wayBack(further, [{ label: "Counters", href: "#counters" }, { label: "Deaths" }]).label).toBe("Back to Colour wheel");
-    expect(pastAfter(further, place("#counters/c1", "Deaths"), "#wheels/w1", "back")).toEqual(past);
+  it("goes back one page at a time, never to the page it is on", () => {
+    const look = place("#overlay-themes/bramble", "Bramble");
+    const animation = place("#overlay-themes/bramble/animations/follow", "Follow");
+    expect(pastAfter([home, look], animation, look.hash, "back")).toEqual([home]);
   });
 
   it("keeps the place when a new thing gets its own address, and between the tabs of one page", () => {

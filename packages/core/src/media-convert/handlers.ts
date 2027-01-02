@@ -26,13 +26,8 @@ export function createImportHandlers(queue: ImportQueue): Pick<AppMethodHandlers
   return {
     "assets.import": ({ path, name, streamSafety, forTheme }) =>
       queue.run({ path, ...(name !== undefined ? { name } : {}), ...(streamSafety ? { streamSafety } : {}), ...(forTheme ? { forTheme } : {}) }),
-    "assets.importStart": ({ path, name, streamSafety, waitWhileLive }) => ({
-      job: queue.start({
-        path,
-        ...(name !== undefined ? { name } : {}),
-        ...(streamSafety ? { streamSafety } : {}),
-        ...(waitWhileLive !== undefined ? { waitWhileLive } : {}),
-      }),
+    "assets.importStart": ({ path, name, streamSafety }) => ({
+      job: queue.start({ path, ...(name !== undefined ? { name } : {}), ...(streamSafety ? { streamSafety } : {}) }),
     }),
     "assets.importCancel": ({ id }) => ({ cancelled: queue.cancel(id) }),
     "assets.importDismiss": ({ id }) => {

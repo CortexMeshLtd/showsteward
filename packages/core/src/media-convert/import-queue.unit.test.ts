@@ -2,11 +2,11 @@
  * S-A04's import jobs with a fake store: one at a time in order, progress, cancel (waiting and
  * running), "wait to convert videos while I am live", dismiss, and the words under each file.
  */
-import { appContract, type AssetImportJobs, type AssetImportResult } from "@showsteward/protocol";
+import { type AssetImportJobs, type AssetImportResult } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import type { ConversionProgress, PlannedConversion, PreparedImport, PrepareResult } from "../assets/index.js";
 import { silentLogger } from "../ports/index.js";
-import { ADDED_BEFORE_CANCEL, createImportQueue, type ImportJobInput } from "./import-queue.js";
+import { createImportQueue, type ImportJobInput } from "./import-queue.js";
 
 const asset = (kind: "image" | "video" | "sound") => ({
   id: "0123456789abcdef0123456789abcdef.webm",
@@ -73,8 +73,9 @@ function fakeStore(plan: Record<string, { kind?: "image" | "video" | "sound"; vi
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-function boot(plan: Parameters<typeof fakeStore>[0], waitWhileLive = true) {
+function boot(plan: Parameters<typeof fakeStore>[0]) {
   const fake = fakeStore(plan);
+  let waitWhileLive = true;
   let now = 1_000;
   const states: AssetImportJobs[] = [];
   let id = 0;
@@ -90,72 +91,15 @@ function boot(plan: Parameters<typeof fakeStore>[0], waitWhileLive = true) {
   queue.subscribe((s) => states.push(s));
   const job = (path: string) => queue.state().jobs.find((j) => j.fileName === path);
   const start = (path: string, extra: Partial<ImportJobInput> = {}) => queue.start({ path, ...extra });
-  return { ...fake, queue, states, job, start };
+  /** Ticks or unticks "Wait to convert videos while I am live". */
+  const setWait = (wait: boolean): void => {
+    waitWhileLive = wait;
+    queue.recheck();
+  };
+  return { ...fake, queue, states, job, start, setWait };
 }
 
 describe("import jobs", () => {
-  it("run one at a time in order, report progress, and end with S-A04's words", async () => {
-    const t = boot({
-      "creeper-pop.mov": { kind: "video", video: true },
-      "channel-logo.png": {},
-      "logo-layers.psd": { refuse: "Photoshop files cannot be used here." },
-    });
-    t.start("creeper-pop.mov");
-    t.start("channel-logo.png");
-    t.start("logo-layers.psd");
-    await tick();
-    expect(t.job("creeper-pop.mov")).toMatchObject({ state: "converting", progress: 0, message: "Converting creeper-pop.mov.", bytes: 100, kind: "video" });
-    expect(t.job("channel-logo.png")).toMatchObject({ state: "waiting", message: "Next in line." });
-    expect(t.queue.state()).toMatchObject({ working: 3, total: 3, converter: { available: true } });
-    t.steps.get("creeper-pop.mov")?.progress({ fraction: 0.62, secondsLeft: 40 });
-    expect(t.job("creeper-pop.mov")).toMatchObject({ progress: 0.62, secondsLeft: 40 });
-    t.steps.get("creeper-pop.mov")?.release({
-      added: true,
-      asset: asset("video"),
-      duplicate: false,
-      warnings: [],
-      conversion: {
-        from: "MOV",
-        to: "WebM",
-        changes: [],
-        summary: "Converted MOV to WebM so the transparent background works. 48 MB became 6.2 MB.",
-        bytesBefore: 1,
-        bytesAfter: 1,
-      },
-    });
-    await tick();
-    expect(t.job("creeper-pop.mov")).toMatchObject({
-      state: "added",
-      message: "Converted MOV to WebM so the transparent background works. 48 MB became 6.2 MB.",
-      progress: null,
-    });
-    t.steps.get("channel-logo.png")?.release();
-    await tick();
-    await tick();
-    expect(t.job("channel-logo.png")).toMatchObject({ state: "added", message: "No changes needed." });
-    expect(t.job("logo-layers.psd")).toMatchObject({ state: "not-added", message: "Photoshop files cannot be used here." });
-    expect(t.queue.state()).toMatchObject({ working: 0, total: 3 });
-    // Every message a window gets is valid on the topic.
-    for (const s of t.states) expect(appContract.parsePayload("assets.imports", s).ok).toBe(true);
-  });
-
-  it("cancels a waiting job without running it, and a running one through its signal", async () => {
-    const t = boot({ "a.mov": { kind: "video", video: true }, "b.png": {} });
-    const a = t.start("a.mov");
-    const b = t.start("b.png");
-    await tick();
-    expect(t.queue.cancel(b.id)).toBe(true);
-    expect(t.job("b.png")).toMatchObject({ state: "cancelled", message: "Cancelled. Nothing was added." });
-    expect(t.queue.cancel(a.id)).toBe(true);
-    expect(t.steps.get("a.mov")?.signal?.aborted).toBe(true);
-    await tick();
-    expect(t.job("a.mov")).toMatchObject({ state: "cancelled" });
-    expect(t.queue.cancel(a.id)).toBe(false);
-    expect(t.prepared).toEqual(["a.mov"]);
-    t.queue.dismiss(a.id);
-    expect(t.job("a.mov")).toBeUndefined();
-  });
-
   it("cancels a file that is still being copied in, and goes on to the next at once (REL-24)", async () => {
     const t = boot({ "huge.mov": { slowCopy: true }, "b.png": {} });
     const huge = t.start("huge.mov");
@@ -167,24 +111,6 @@ describe("import jobs", () => {
     await tick();
     expect(t.job("huge.mov")).toMatchObject({ state: "cancelled", message: "Cancelled. Nothing was added." });
     expect(t.prepared).toEqual(["huge.mov", "b.png"]);
-  });
-
-  it("says a file was added when Cancel comes just after it went in (IMPORT-CANCEL-END)", async () => {
-    const t = boot({ "a.png": {}, "again.png": {} });
-    const a = t.start("a.png");
-    await tick();
-    // In the library, and Cancel is pressed before the list has heard of it.
-    t.steps.get("a.png")?.release();
-    expect(t.queue.cancel(a.id)).toBe(true);
-    await tick();
-    expect(t.job("a.png")).toMatchObject({ state: "added", message: ADDED_BEFORE_CANCEL, result: { added: true } });
-    // The same file as one that was in the library before: kept, and said so.
-    const again = t.start("again.png");
-    await tick();
-    t.steps.get("again.png")?.release({ added: true, asset: asset("image"), duplicate: true, warnings: [], conversion: null });
-    t.queue.cancel(again.id);
-    await tick();
-    expect(t.job("again.png")).toMatchObject({ state: "added", message: "This file is already in your media library, so it is kept once." });
   });
 
   it("does not convert a video again when the stream starts just after it went in", async () => {
@@ -200,39 +126,35 @@ describe("import jobs", () => {
     expect(t.prepared).toEqual(["raid.mov"]);
   });
 
-  it("holds a video conversion while live, lets other files past, stops one already running when the stream starts, and starts again when it ends", async () => {
-    const t = boot({ "raid-4k.mp4": { kind: "video", video: true }, "party.gif": { kind: "video", video: false }, "now.mov": { kind: "video", video: true } });
+  it("follows 'Wait to convert videos while I am live' for a video that is already waiting or being converted, not only for the next one", async () => {
+    // Bug: each file kept the choice as it was when it was added.
+    const t = boot({ "raid-4k.mp4": { kind: "video", video: true }, "party.mov": { kind: "video", video: true } });
     t.queue.setLive(true);
     t.start("raid-4k.mp4");
-    t.start("party.gif");
-    t.start("now.mov", { waitWhileLive: false });
     await tick();
-    await tick();
-    expect(t.job("raid-4k.mp4")).toMatchObject({ state: "waiting", heldWhileLive: true, message: expect.stringContaining("when your stream ends") as unknown });
-    expect(t.job("party.gif")).toMatchObject({ state: "converting" });
-    t.steps.get("party.gif")?.release();
-    await tick();
-    await tick();
-    // "Convert now" for one file: it does not wait.
-    expect(t.job("now.mov")).toMatchObject({ state: "converting" });
-    t.steps.get("now.mov")?.release();
-    await tick();
-    t.queue.setLive(false);
+    expect(t.job("raid-4k.mp4")).toMatchObject({ state: "waiting", heldWhileLive: true });
+    // Off: it is converted now, during the stream, and the next one is in line behind it.
+    t.setWait(false);
+    t.start("party.mov");
     await tick();
     expect(t.job("raid-4k.mp4")).toMatchObject({ state: "converting", heldWhileLive: false });
-    // The stream starts again mid-conversion: it stops and waits, then starts again from the file.
-    t.queue.setLive(true);
+    expect(t.job("party.mov")).toMatchObject({ state: "waiting", heldWhileLive: false, message: "Next in line." });
+    // On again: the one being converted stops and waits, and so does the one behind it once it is looked at.
+    t.setWait(true);
+    await tick();
     await tick();
     expect(t.steps.get("raid-4k.mp4")?.signal?.aborted).toBe(true);
-    expect(t.job("raid-4k.mp4")).toMatchObject({ state: "waiting", heldWhileLive: true });
-    t.queue.setLive(false);
+    for (const file of ["raid-4k.mp4", "party.mov"]) expect(t.job(file), file).toMatchObject({ state: "waiting", heldWhileLive: true });
+    // Off once more: each is converted, one at a time.
+    t.setWait(false);
+    for (const file of ["raid-4k.mp4", "party.mov"]) {
+      await tick();
+      await tick();
+      expect(t.job(file), file).toMatchObject({ state: "converting", heldWhileLive: false });
+      t.steps.get(file)?.release();
+    }
     await tick();
-    await tick();
-    expect(t.job("raid-4k.mp4")).toMatchObject({ state: "converting" });
-    expect(t.prepared.filter((p) => p === "raid-4k.mp4")).toHaveLength(2);
-    t.steps.get("raid-4k.mp4")?.release();
-    await tick();
-    expect(t.job("raid-4k.mp4")).toMatchObject({ state: "added" });
+    for (const file of ["raid-4k.mp4", "party.mov"]) expect(t.job(file), file).toMatchObject({ state: "added" });
   });
 
   it("run() waits for the outcome (assets.import); stop() cancels what is left and drops held copies", async () => {

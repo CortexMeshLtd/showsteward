@@ -1,14 +1,21 @@
 /** What createCore is given (app/core.ts). */
 import type { AssistantAddApp } from "@showsteward/protocol";
 import type { BackupPlaces } from "../backups/index.js";
+import type { EngineActivity } from "../engine/index.js";
+import type { FairDraw, Random } from "../giveaways/index.js";
 import type { Clock, HttpClient, SecretStore, WebSocketConnect } from "../ports/index.js";
 import type { SpeechEngines } from "../read-aloud/index.js";
+import type { MdnsBrowse } from "../lights/index.js";
 import type { HelperCommand, SpawnHelper } from "../tray/index.js";
+import type { MediaConverterDeps } from "../media-convert/index.js";
 import type { MixerDeps } from "../mixer/index.js";
 import type { ModDeskRunning } from "../modview/index.js";
+import type { ObsSocketFactory } from "../obs/index.js";
+import type { ReplayProbe } from "../obs-actions/index.js";
 import type { ObsComputer } from "../obs-setup/index.js";
-import type { ProgramStarter, WebMode } from "../web-and-programs/index.js";
-import type { ServiceMode } from "../donations/index.js";
+import type { HostAddress, ProgramStarter, WebMode } from "../web-and-programs/index.js";
+import type { HealthReport as HealthCheckReport } from "../diagnostics/index.js";
+import type { AskPicture, ServiceMode } from "../donations/index.js";
 import type { WindowCommand } from "./shell.js";
 import type { Limits } from "./test-limits.js";
 import type { WindowsOpen } from "./handlers.js";
@@ -33,6 +40,10 @@ export interface CoreDeps {
    * in a test can reach a real OBS. The process entry turns it on unless SHOWSTEWARD_OBS=off.
    */
   obs?: boolean;
+  /** Tests only: the way to a pretend OBS (../obs/testing.ts), in place of a connection to the one on this computer. */
+  obsSocketForTests?: ObsSocketFactory;
+  /** Tests only: what a saved replay is, in place of asking FFprobe. */
+  replayProbeForTests?: (file: string) => Promise<ReplayProbe | null>;
   /**
    * The OBS program on this computer and its files: seen, closed, started and, for W-05, one setting written. Default
    * none, so nothing that builds a Core in a test can reach the real one. The process entry passes obsComputerFrom(process.env).
@@ -48,6 +59,10 @@ export interface CoreDeps {
    * reaches the internet.
    */
   fetchPicture?: (url: string) => Promise<string | null>;
+  /**
+   * Decision 110: asks for the picture of a wishlist gift's item. Default: the internet, but only when `http` is not given, as above.
+   */
+  askPicture?: AskPicture;
   /** WebSockets to Twitch's event service. Default: Node's WebSocket. Tests pass a fake server. */
   connectWebSocket?: WebSocketConnect;
   /** Default: ipcEndpoint({ dataRoot }). */
@@ -66,6 +81,8 @@ export interface CoreDeps {
   mixerForTests?: Partial<Pick<MixerDeps, "platform" | "spawn" | "spawnRestore" | "times">>;
   /** How to start the window program when the tray asks for a window. Without it "Open" only logs. */
   windowCommand?: WindowCommand;
+  /** Tests only: replaces starting the window program as a real process. */
+  launchWindowForTests?: (command: WindowCommand) => void;
   /** How often health is checked; a changed report is published on `diagnostics.health`. Default 5 s. */
   healthIntervalMs?: number;
   /** Overrides the `overlay` setting's port. 0 picks any free port (tests). */
@@ -85,8 +102,12 @@ export interface CoreDeps {
   starterMusicDir?: string;
   /** The bundled FFmpeg and FFprobe (media conversion on import). Default: beside the installed app, or apps/desktop/out/ffmpeg/<platform>-<arch> from source. */
   ffmpegDir?: string;
+  /** Tests only: stand-ins for those two programs, for the files I add. With `paths` null they are missing. */
+  converterForTests?: Pick<MediaConverterDeps, "paths" | "run">;
   /** Tests: the one address the web player may open that need not be a public https site (see webPlayerTestOrigin). */
   webPlayerTestSite?: string;
+  /** Tests only: the kind of computer this is taken for. Only Windows has media controls that ShowSteward can use. */
+  platformForTests?: NodeJS.Platform;
   /**
    * Called after app.quit has been answered. The process entry passes its shutdown (stop, then
    * exit 0). Default: stop the Core.
@@ -183,10 +204,20 @@ export interface CoreDeps {
    */
   hue?: ServiceMode;
   homeAssistant?: ServiceMode;
+  /** Tests only: what is found on the home network, and the addresses a site's name has, in place of asking the real network. */
+  networkForTests?: { browse: MdnsBrowse; addressesOf: (url: string) => Promise<HostAddress[]> };
   /** Shorter limits for a test of the whole app (test-limits.ts). Default: the usual ones. The process entry passes limitsFrom(process.env). */
   limits?: Limits;
   /** Tests only: the mod view's desk (decision record 64), to drive it as the link does. */
   modDeskForTests?: (desk: ModDeskRunning) => void;
+  /** Tests only: says what wheels, games, giveaways and raffles pick, and what a rehearsal's audience does. Left out: Math.random, and node:crypto's fair draw. */
+  chanceForTests?: { random: Random; draw: FairDraw };
+  /** Tests only: the check code that a phone and this PC show while they pair. Left out: node:crypto's. */
+  pairingCheckForTests?: () => string | undefined;
+  /** Tests only: what each rule does, as it does it. Of a run that went well only its count is kept, and none of what it says it did. */
+  rulesForTests?: (activity: EngineActivity) => void;
+  /** Tests only: what the health checks found, before a window gets it. */
+  healthForTests?: (found: HealthCheckReport[]) => HealthCheckReport[];
   /** Tests only: told each step of starting and stopping as it begins, and each topic a window gets the current state of. */
   wiringForTests?: (kind: "start" | "stop" | "topic", what: string) => void;
 }

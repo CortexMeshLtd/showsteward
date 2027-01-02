@@ -441,8 +441,9 @@
   max-width: 100%;
 }
 
+/* The longest name there can be is all to be seen. */
 .sw-name {
-  width: 260px;
+  width: 480px;
   max-width: 100%;
   font-weight: 650;
 }

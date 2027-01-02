@@ -489,11 +489,13 @@ export type LookPiece =
 /**
  * Words anybody may write any amount of, in a box of one size: where they are cut off, the look has `.tight` and the sizes
  * they fit at. `words` and `beside` are values: the ones to fit, and the short ones by them. `leastPx`: no smaller than this.
+ * `share`: the words have a size of the streamer's own, so the look is told only the share of it they fit at.
  */
 export interface LookFit {
   readonly words: string;
   readonly beside: string;
   readonly leastPx: number;
+  readonly share?: true;
 }
 
 /** A line of an item's own: a name, and the small words after it. */
@@ -637,8 +639,8 @@ export type LookFromFrame =
   | { readonly kind: "moved"; readonly moves: LookMoves | null }
   /** After each change of values: how far it goes past the frame, in px. `blank`: an alert's shows nothing half-way through. */
   | { readonly kind: "cut"; readonly px: number; readonly blank?: boolean }
-  /** `blank`: nobody would see the words of this alert. */
-  | { readonly kind: "tried-as"; readonly id: number; readonly blank: boolean }
+  /** `blank`: nothing of it is seen around its middle. `never`: nor at any other moment. */
+  | { readonly kind: "tried-as"; readonly id: number; readonly blank: boolean; readonly never: boolean }
   /** The alert it is playing can't be seen, though it should be by now. */
   | { readonly kind: "unseen" }
   /** It is about to change by itself, as an alert's moments do; and that is laid out. */

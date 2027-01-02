@@ -121,6 +121,8 @@ export interface MusicEverywhere {
   removed: boolean;
   /** It was not in OBS at all. */
   absent: boolean;
+  /** Viewers weren't to hear it in these (`quietScenes`): the mixer keeps it silent there. */
+  quiet: string[];
 }
 
 export interface MusicObsSource {
@@ -146,6 +148,11 @@ export interface MusicObsSource {
   excludeFromVods(on: boolean): Promise<{ ok: boolean; message: string | null }>;
   /** Another source that only live viewers hear goes on the VOD's track too. */
   putInVods(source: string): Promise<{ ok: boolean; message: string | null }>;
+  /**
+   * The scenes viewers are not to hear it in, by UUID, as the streamer has them in OBS: left unticked, "Not in this scene", or its
+   * eye off. Not one it has gone from by accident, nor a new one that hasn't been asked about.
+   */
+  quietScenes(): string[];
   /** Whether the scene on air plays it. */
   onAir(): Promise<OverlayOnAir>;
   /**
@@ -158,6 +165,10 @@ export interface MusicObsSource {
 }
 
 const quote = (name: string): string => `"${name}"`;
+/** How a problem that Audio routing's Repair puts right ends. */
+export const PRESS_REPAIR = "Press Repair.";
+/** Audio routing's card has "Put it back" then, and no Repair. */
+export const notInObs = (name: string): string => `${quote(name)} is not in OBS yet. Press "Put it back" to add it.`;
 const str = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
 /** "Track 2", or "Tracks 1 and 3". */
@@ -213,6 +224,15 @@ export function createMusicObsSource(deps: MusicObsSourceDeps): MusicObsSource {
     if (!plan.scenes.some((s) => heard.has(s.sceneUuid))) return plan.scenes;
     const known = new Set(seen());
     return plan.scenes.filter((s) => heard.has(s.sceneUuid) || !known.has(s.sceneUuid));
+  }
+
+  /** What `quietScenes` says of this look at OBS. */
+  function quietIn(plan: ObsSourcesPlan): string[] {
+    const leftOut = new Set(deps.leftOut.get());
+    const belongs = new Set(scenesBefore(plan).map((s) => s.sceneUuid));
+    return plan.scenes.flatMap((s) =>
+      s.contains && !s.hidden ? [] : s.contains || leftOut.has(s.sceneUuid) || !belongs.has(s.sceneUuid) ? [s.sceneUuid] : [],
+    );
   }
 
   const uuidOf = (plan: ObsSourcesPlan | null): string | null => plan?.source?.uuid ?? null;
@@ -413,11 +433,11 @@ export function createMusicObsSource(deps: MusicObsSourceDeps): MusicObsSource {
       source.status === "name-taken"
         ? source.message
         : source.status === "needs-repair"
-          ? `${quote(source.name)} in OBS needs putting right. Press Repair.`
+          ? `${quote(source.name)} in OBS needs putting right. ${PRESS_REPAIR}`
           : inObs && pageWatch.stalled()
             ? `${quote(source.name)} is in OBS, but OBS has stopped loading web pages. Close OBS and open it again.`
             : inObs && pageWatch.away()
-              ? `${quote(source.name)} is in OBS, but OBS has not loaded it. Press Repair.`
+              ? `${quote(source.name)} is in OBS, but OBS has not loaded it. ${PRESS_REPAIR}`
               : null;
     return {
       known: true,
@@ -550,7 +570,14 @@ export function createMusicObsSource(deps: MusicObsSourceDeps): MusicObsSource {
     const hidden = plan.scenes.filter((s) => s.contains && s.hidden).map((s) => s.sceneUuid);
     const absent = plan.source?.uuid == null;
     if (added.length + hidden.length === 0) return { ok: true, message: null };
-    await tell({ added, leftOut: added.filter((uuid) => leftOut.has(uuid)), hidden, removed: absent && deps.source.removed(), absent });
+    await tell({
+      added,
+      leftOut: added.filter((uuid) => leftOut.has(uuid)),
+      hidden,
+      removed: absent && deps.source.removed(),
+      absent,
+      quiet: quietIn(plan),
+    });
     return repair("all");
   }
 
@@ -599,8 +626,7 @@ export function createMusicObsSource(deps: MusicObsSourceDeps): MusicObsSource {
   async function setTracks(wanted: readonly boolean[]): Promise<{ ok: boolean; message: string | null }> {
     const inputUuid = inObsNow;
     if (obs.state().status !== "connected") return { ok: false, message: "OBS is not connected. Open OBS, then try again." };
-    if (inputUuid === null || wanted.length !== AUDIO_TRACKS)
-      return { ok: false, message: `${quote(MUSIC_SOURCE_NAME)} is not in OBS yet. Press Repair to add it.` };
+    if (inputUuid === null || wanted.length !== AUDIO_TRACKS) return { ok: false, message: notInObs(MUSIC_SOURCE_NAME) };
     try {
       await obs.call("SetInputAudioTracks", { inputUuid, inputAudioTracks: tracksObject(wanted) });
       // Lesson 57: done when it has been read back.
@@ -655,6 +681,7 @@ export function createMusicObsSource(deps: MusicObsSourceDeps): MusicObsSource {
       deps.onChange();
       return done;
     },
+    quietScenes: () => (last?.ok ? quietIn(last) : []),
     onAir: () => sources.onAir(),
     everywhere,
     asBefore,

@@ -8,7 +8,7 @@
  * is off" or "The heist is off". Big heist's line names the heist's currency.
  */
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
-import { alertSummary, builtInAnimation, type AlertRow, type LookSummary, type ThemeAlert } from "@showsteward/protocol";
+import { alertSummary, builtInAnimation, lowerFirst, type AlertRow, type LookSummary, type ThemeAlert } from "@showsteward/protocol";
 import { Banner, Button, Icon, PageColumns, PageHeader, Switch, useToaster } from "@showsteward/ui";
 import { artLook } from "../alert-looks/alert-looks-format.js";
 import { useBridge, useTopic } from "../bridge.js";
@@ -141,7 +141,7 @@ export function AlertsListView({ state, reload }: { state: AlertsLoad; reload: (
   async function test(id: string, label: string): Promise<void> {
     try {
       const result = await bridge.request("alerts.test", { id });
-      if (result.played.length) toaster.show({ kind: "done", title: `Test ${label.toLowerCase()} played`, text: result.message });
+      if (result.played.length) toaster.show({ kind: "done", title: `Test ${lowerFirst(label)} played`, text: result.message });
       else toaster.show({ kind: "warning", title: `The ${label} alert was not tested`, text: result.message });
     } catch (err) {
       toaster.show({ kind: "problem", title: `Could not test the ${label} alert`, text: failureText(err, "change") });

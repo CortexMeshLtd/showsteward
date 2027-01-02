@@ -1,5 +1,5 @@
 /** Words of the streamer's own, the countdown and Next stream. */
-import { css, html, type ThemeHtml } from "../theme-html.js";
+import { css, html, type ThemeHtml, WHOLE_LINES } from "../theme-html.js";
 import { CORNERS, CUT_OUT, PLACED, slipped, TAPE, TRACK, VIEWFINDER } from "./parts.js";
 
 const SIDES = css`
@@ -37,7 +37,7 @@ body {
 }
 
 .text {
-  font-size: 35px;
+  font-size: calc(35px * var(--text-fit, 1));
   line-height: 1.05;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -45,7 +45,7 @@ body {
 
 /* Large words in a low box are drawn smaller sooner than cut. */
 .lb:not(:empty) + .text {
-  font-size: clamp(16px, (100cqh / var(--ss-size) - 31px) / 1.05, 35px);
+  font-size: calc(clamp(16px, (100cqh / var(--ss-size) - 31px) / 1.05, 35px) * var(--text-fit, 1));
 }
 
 /* Words alone, from the top of the box: no bar, but a dark edge round them, so they are read on anything. */
@@ -68,9 +68,9 @@ body:not(.on-card) .card::before {
 }
 
 body:not(.on-card) .lb + .text {
-  font-size: 48px;
+  font-size: calc(48px * var(--text-fit, 1));
 }
-`,
+${WHOLE_LINES(".text")}`,
 };
 
 export const COUNTDOWN: ThemeHtml = {

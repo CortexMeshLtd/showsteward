@@ -4,20 +4,11 @@
  */
 import { cutAtWord, PACKAGE_LIMITS, packageFileName, packageName } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import { exportName, freeName } from "./packages.js";
+import { freeName } from "./packages.js";
 
 const LONG = "Trade Bot follow card with confetti, sparks and the crowd cheer";
 
 describe("names on export and import", () => {
-  it("keeps a 63-letter name whole, with no maker added, and takes off (mine)", () => {
-    expect([...LONG]).toHaveLength(63);
-    expect(exportName(LONG)).toBe(LONG);
-    expect(exportName(`${LONG} (mine)`)).toBe(LONG);
-    expect(exportName("Marquee Lights: Follow (mine 2)")).toBe("Marquee Lights: Follow");
-    expect(exportName("Marquee Lights: Follow  (copy)")).toBe("Marquee Lights: Follow");
-    expect(packageName(`  ${LONG}\n `)).toBe(LONG);
-  });
-
   it("cuts a name that must be shorter at a word, with …", () => {
     expect(cutAtWord(LONG, 40)).toBe("Trade Bot follow card with confetti…");
     // The room ends exactly between two words.

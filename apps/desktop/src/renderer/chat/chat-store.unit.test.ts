@@ -33,14 +33,4 @@ describe("ChatStore", () => {
     store.apply({ replace: false, entries: [entry("c")] });
     expect(store.jump).toBe(true);
   });
-
-  it("tells the view on screen before the change is drawn, and lets it decide", () => {
-    const store = new ChatStore();
-    const beforeDraw = vi.fn();
-    store.view = { beforeDraw };
-    store.pinned = false;
-    store.apply({ replace: false, entries: [entry("a")] });
-    expect(beforeDraw).toHaveBeenCalledWith(expect.objectContaining({ replaced: false, added: ["a"] }));
-    expect(store.jump).toBe(false);
-  });
 });

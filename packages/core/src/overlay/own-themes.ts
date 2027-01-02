@@ -317,6 +317,14 @@ const sameName = (a: string, b: string): boolean => a.trim().toLocaleLowerCase("
 const builtInName = (id: string): string => OVERLAY_THEMES.find((t) => t.id === id)?.name ?? id;
 const goneWords = (file: string): string => `${file} isn't in your media library any more. Add it again, or save the theme without it.`;
 
+/** What the computer says when it won't write a file ("ENOSPC: no space left on device, write") is not for streamers. Anything else speaks for itself. */
+function notWritten(err: unknown): unknown {
+  const { code } = (err ?? {}) as NodeJS.ErrnoException;
+  if (code === undefined || !/^E[A-Z]+$/.test(code)) return err;
+  if (code === "ENOSPC") return new OwnThemeError("There isn't enough space on this computer for it. Nothing was added. Free some space and try again.");
+  return new OwnThemeError("It couldn't be saved on this computer. Nothing was added. Try again in a moment.");
+}
+
 /** Reads a file as what it is: a theme file by its content or its name, and a theme page otherwise. */
 async function readTheme(file: string): Promise<{ kind: ThemeExportKind; read: ThemeFileRead }> {
   const isFile = file.toLowerCase().endsWith(THEME_FILE_EXTENSION) || (await looksLikeThemeFile(file));
@@ -823,7 +831,7 @@ export function createOwnThemes(deps: OwnThemesDeps): OwnThemes {
         await animations?.undo();
         await brought?.dropFiles();
         await dropFiles(made);
-        throw err;
+        throw notWritten(err);
       } finally {
         await rm(folder, { recursive: true, force: true }).catch(() => undefined);
       }

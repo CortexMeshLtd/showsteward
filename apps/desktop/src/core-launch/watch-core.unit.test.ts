@@ -53,31 +53,6 @@ function setup() {
 const SLOW = SLOW_START_MS / CHECK_MS;
 
 describe("a Core that is connected", () => {
-  it("is ended, once, after 20 seconds without an answer, and not before", async () => {
-    const s = setup();
-    await s.check(50);
-    expect(s.ended).toEqual([]);
-    s.t.answers = false;
-    await s.check(CHECKS); // the first of these asks
-    expect(s.ended).toEqual([]);
-    await s.check(1);
-    expect(s.ended).toEqual([7]);
-    await s.check(CHECKS * 3);
-    expect(s.ended).toEqual([7]);
-  });
-
-  it("is left alone when it answers late, however often", async () => {
-    const s = setup();
-    await s.check(2);
-    s.t.answers = false;
-    for (let i = 0; i < 5; i++) {
-      await s.check(CHECKS - 1);
-      s.answer();
-      await s.check(1);
-    }
-    expect(s.ended).toEqual([]);
-  });
-
   it("is given 20 seconds afresh when the PC slept, this process was held up or the clock was changed", async () => {
     const s = setup();
     await s.check(2);
@@ -89,25 +64,6 @@ describe("a Core that is connected", () => {
     await s.check(CHECKS - 1);
     expect(s.ended).toEqual([]);
     await s.check(1);
-    expect(s.ended).toEqual([7]);
-  });
-
-  it("is ended while it starts only when the streamer says so, asked after three minutes, and again after three more (FIXC3-5)", async () => {
-    const s = setup();
-    s.t.started = false;
-    await s.check(SLOW - 1);
-    expect(s.t.questions).toBe(0);
-    s.t.answers = false; // frozen on the way, or not: the same question
-    await s.check(2);
-    expect(s.t.questions).toBe(1);
-    await s.check(SLOW * 2);
-    expect(s.t.questions).toBe(1);
-    await s.says(false);
-    await s.check(SLOW - 1);
-    expect([s.t.questions, s.ended.length]).toEqual([1, 0]);
-    await s.check(2);
-    expect(s.t.questions).toBe(2);
-    await s.says(true);
     expect(s.ended).toEqual([7]);
   });
 

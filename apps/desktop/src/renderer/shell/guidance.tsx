@@ -148,6 +148,17 @@ export function Tips({ onDone }: { onDone: () => void }): ReactElement | null {
     };
   }, [tip, step]);
 
+  // Escape puts the tips away wherever the keyboard is: they don't take it. What had a use for the key keeps it from here.
+  const shows = tip !== undefined && place !== null;
+  useEffect(() => {
+    if (!shows) return;
+    const pressed = (event: KeyboardEvent): void => {
+      if (event.key === "Escape" && !event.defaultPrevented) done.current();
+    };
+    document.addEventListener("keydown", pressed);
+    return () => document.removeEventListener("keydown", pressed);
+  }, [shows]);
+
   if (!tip || !place) return null;
   const last = step === TIPS.length - 1;
   const next = (): void => (last ? onDone() : setStep(step + 1));

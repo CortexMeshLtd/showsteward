@@ -112,6 +112,14 @@ export function assembleMixer({ deps, settings, secrets, clock, logger, diagnost
         open = true;
         // Muted there, it is muted on every button, panel and deck that shows OBS's microphone.
         if (obs) mixer.subscribe(() => obs.mixedChanged());
+        // The scenes it keeps the music out of are the OBS page's too.
+        let leftOut = "";
+        mixer.subscribe(() => {
+          const now = JSON.stringify(mixer.musicLeftOut());
+          if (now === leftOut) return;
+          leftOut = now;
+          musicOutputs.changed();
+        });
         return mixer.start();
       });
     },

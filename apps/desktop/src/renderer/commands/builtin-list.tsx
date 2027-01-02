@@ -18,6 +18,7 @@ import { useBridge } from "../bridge.js";
 import type { ShowStewardBridge } from "../../bridge/api.js";
 import { BUILTIN_INFO, builtinRoute, clashQuestion, rowChoices, waitCell } from "./builtin-format.js";
 import { countText, failureText, foldedWait } from "./commands-format.js";
+import { pickedRoleNames, useOwnRoles } from "./own-roles.js";
 
 export type BuiltinState = { kind: "loading" } | { kind: "error" } | { kind: "ready"; list: BuiltinCommandsList };
 
@@ -72,6 +73,7 @@ function BuiltinRow({ command, save }: { command: BuiltinCommand; save: BuiltinD
   const [on, setOn] = useState(command.enabled);
   useEffect(() => setOn(command.enabled), [command.enabled]);
   const [who, setWho] = useState(command.who);
+  const whoLabel = rowChoices(command.id).find((c) => c.value === who)?.label ?? who;
   useEffect(() => setWho(command.who), [command.who]);
 
   async function change(params: Omit<BuiltinCommandSaveParams, "id">, undo: () => void, title: string): Promise<void> {
@@ -83,6 +85,7 @@ function BuiltinRow({ command, save }: { command: BuiltinCommand; save: BuiltinD
   }
 
   const dim = (...names: string[]): string => [...names, off && "dim"].filter(Boolean).join(" ");
+  const roleNames = pickedRoleNames(command.roles, useOwnRoles());
   return (
     <tr className={off ? "off" : undefined}>
       <td>
@@ -115,9 +118,12 @@ function BuiltinRow({ command, save }: { command: BuiltinCommand; save: BuiltinD
         <div className="cmd-does-line" title={info.does}>
           <Icon name={info.icon} size="sm" /> <span className="cmd-cut">{info.does}</span>
         </div>
-        <span className="cmd-sub">{foldedWait(waitCell(command.waitSeconds, command.id))}</span>
+        <span className="cmd-sub">
+          <span className="bi-sub-who">{whoLabel} · </span>
+          {foldedWait(waitCell(command.waitSeconds, command.id))}
+        </span>
       </td>
-      <td>
+      <td className="bi-who-cell">
         <select
           className="select bi-who"
           aria-label={info.whoAria}
@@ -135,6 +141,7 @@ function BuiltinRow({ command, save }: { command: BuiltinCommand; save: BuiltinD
             </option>
           ))}
         </select>
+        {who !== "everyone" && roleNames.length > 0 && <div className="small muted">or anyone with {roleNames.join(", ")}</div>}
       </td>
       <td className={dim("small", "num", "cmd-cooldown")}>{waitCell(command.waitSeconds, command.id)}</td>
       <td className={dim("num", "cmd-uses")}>{countText(command.uses)}</td>

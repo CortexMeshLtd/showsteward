@@ -128,6 +128,25 @@ export function sourceWords(source: Pick<MusicSource, "status" | "tracks" | "lab
 /** The default name for a queue saved as a playlist: "Thursday stream". */
 export const queueName = (now: Date): string => `${now.toLocaleDateString(dateLocale(), { weekday: "long" })} stream`;
 
+/** Whether "Save as playlist" has anything to save, with `next` tracks up next. */
+export const canSaveQueue = (state: MusicStateView | null, next: number): boolean => next > 0 || state?.saves.current != null || (state?.saves.again ?? 0) > 0;
+
+/** What "Save as playlist" saves, with `next` tracks up next: what the Core says it does (`saves`), never worked out here. */
+export function saveQueueWords(state: MusicStateView | null, next: number): string {
+  const { current, again } = state?.saves ?? { current: null, again: 0 };
+  const parts = current === null ? [] : [current.playing ? "the track that's playing" : `"${current.title}"`];
+  /** The first of them says they are tracks. */
+  const some = (n: number, one: string, many: string): void => {
+    if (n === 0) return;
+    const first = parts.length === 0;
+    parts.push(n === 1 ? `the ${first ? "track" : "one"} that ${one}` : `the ${numberWords(n)} ${first ? "tracks " : ""}that ${many}`);
+  };
+  some(next, "is up next", "are up next");
+  some(again, "has played already", "have played already");
+  const last = parts.pop() ?? "the queue";
+  return `Saves ${parts.length > 0 ? `${parts.join(", ")} and ` : ""}${last}.`;
+}
+
 /** A text cut where `query`'s words are, for S-M07's bold matches. Every other part is a match, starting with one that is not. */
 export function matchParts(text: string, query: string): string[] {
   const words = query

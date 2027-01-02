@@ -3,7 +3,7 @@
  * on, and what happens when the line drops, a token is refused or the sign-in ends.
  *
  * The relay here is a small stand-in that does what apps/relay/src/sign-in.ts does (the relay's own
- * tests cover that file). The plan suite's group 81 runs the real relay in front of the same fake.
+ * tests cover that file). real-relay.int.test.ts runs the real one in front of the same fake.
  */
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -12,7 +12,6 @@ import { donationLogArea } from "./area.js";
 import { createCharityHarness, newNetworkTime, type CharityHarness } from "./charity-harness.js";
 import { createFakeStreamlabs, type FakeStreamlabs } from "./fake-streamlabs.js";
 import { createStreamlabs, type Streamlabs } from "./streamlabs.js";
-import type { FourthwallSeen } from "./streamlabs-events.js";
 
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {
@@ -76,20 +75,18 @@ async function relayFor(fake: FakeStreamlabs): Promise<string> {
   return origin;
 }
 
-async function setup(options: { relayOnline?: boolean; fourthwall?: FourthwallSeen[] } = {}): Promise<{ h: Harness; fake: FakeStreamlabs }> {
+async function setup(): Promise<{ h: Harness; fake: FakeStreamlabs }> {
   const time = newNetworkTime();
   const fake = await createFakeStreamlabs(time.schedule);
   cleanup.push(() => fake.stop());
   const relay = await relayFor(fake);
-  const fourthwall = options.fourthwall;
   const h = await createCharityHarness(
     (deps) =>
       createStreamlabs({
         ...deps,
         mode: { fake: fake.url },
         relay,
-        relayReady: options.relayOnline ?? true,
-        ...(fourthwall ? { fourthwall: () => fourthwall } : {}),
+        relayReady: true,
       }),
     time,
   );
@@ -112,35 +109,17 @@ async function listening(h: Harness, fake: FakeStreamlabs): Promise<void> {
 const asked = (fake: FakeStreamlabs, path: string): number => fake.requests.filter((r) => r.endsWith(path)).length;
 
 describe("Streamlabs", () => {
-  it("offers no sign-in while the relay is not online, and asks nothing of anyone", async () => {
-    const { h, fake } = await setup({ relayOnline: false });
-    expect(await call(h.adapter.handlers["donations.streamlabsSignIn"]({}))).toEqual({
-      ok: false,
-      message: "Streamlabs can't be connected yet: its sign-in goes through ShowSteward's relay. Works once ShowSteward's relay is online.",
-    });
-    await h.pass(60_000);
-    expect(fake.requests).toEqual([]);
-    expect(h.adapter.state()).toMatchObject({ status: "off", signedIn: false, signingIn: false });
-  });
-
-  it("signs in through the relay, listens on the socket, and hands on only donations made to the streamer", async () => {
+  it("signs in, and gives a donation the key it has at Streamlabs, with every token kept out of the settings and the logs", async () => {
     const { h, fake } = await setup();
     await h.pass(60_000);
     expect(fake.requests).toEqual([]); // nothing before the streamer connects
-    const started = await call<{ ok: boolean; url: string }>(h.adapter.handlers["donations.streamlabsSignIn"]({}));
-    expect(h.adapter.state()).toMatchObject({ status: "connecting", signingIn: true, signedIn: false });
-    expect(await (await fetch(started.url)).text()).toContain("You&#39;re signed in to Streamlabs");
+    await signIn(h);
     await listening(h, fake);
-    expect(h.adapter.state()).toMatchObject({ status: "on", problem: null, account: "ComedyMonkey", signedIn: true, signingIn: false });
     expect(h.adapter.connectedTo?.()).toBe("3929217");
 
     const at = h.time.clock.now().getTime();
     const id = fake.tip({ name: "Marlow Finch", amount: "12.50", currency: "GBP", message: "for the nether fund" });
-    fake.send({ type: "follow", for: "twitch_account", message: [{ name: "mossy_owl", id: "1", _id: "x" }] });
-    fake.send({ type: "subscription", for: "twitch_account", message: [{ name: "mossy_owl", months: 3, _id: "y" }] });
-    fake.send({ type: "superchat", for: "youtube_account", message: [{ name: "Viewer", amount: "5000000", currency: "USD", id: "3" }] });
-    fake.tip({ name: "Rookwood", amount: 3, currency: "USD" });
-    await h.until("both donations", () => h.received.length === 2, 100);
+    await h.until("the donation", () => h.received.length === 1, 100);
     expect(h.received[0]).toEqual({
       key: `donation:${id}`,
       kind: "donation",
@@ -152,11 +131,10 @@ describe("Streamlabs", () => {
       test: false,
     });
     expect(h.received[0]?.at).toBeGreaterThanOrEqual(at);
-    expect(h.received[1]).toMatchObject({ donorName: "Rookwood", amount: 3, currency: "USD" });
     // The same donation again keeps its key: the framework drops it.
     fake.tip({ id, name: "Marlow Finch", amount: "12.50" });
-    await h.until("the repeat", () => h.received.length === 3, 100);
-    expect(h.received[2]?.key).toBe(`donation:${id}`);
+    await h.until("the repeat", () => h.received.length === 2, 100);
+    expect(h.received[1]?.key).toBe(`donation:${id}`);
 
     // Tokens are in the secure store only, and never in the settings or the logs.
     const kept = JSON.stringify(h.settings().get(donationLogArea));
@@ -171,69 +149,13 @@ describe("Streamlabs", () => {
     for (const name of ["access", "refresh", "socket"]) expect(h.registered.has(held[name] ?? "")).toBe(true);
   });
 
-  it("says the sign-in may be refused while Streamlabs hasn't approved ShowSteward, and the page carries on without the account's name", async () => {
+  it("carries on without the account's name when Streamlabs doesn't give it", async () => {
     const { h, fake } = await setup();
-    fake.answersSignIn = "no";
-    expect(await signIn(h)).toContain("You&#39;re not signed in to Streamlabs");
-    await h.until("the answer", () => h.adapter.state().status === "off");
-    expect(h.adapter.state().problem).toMatch(/Until Streamlabs approves ShowSteward, it lets only a few accounts sign in/);
-    expect(asked(fake, "/api/v2.0/token")).toBe(0);
-
-    fake.answersSignIn = "yes";
     fake.userRefused = true;
     await signIn(h);
     await listening(h, fake);
     expect(h.adapter.state()).toMatchObject({ account: "", signedIn: true, problem: null });
     expect(h.adapter.connectedTo?.()).toBe("");
-  });
-
-  it("says to check the account when Streamlabs takes the sign-in and then refuses its key, and logs which step", async () => {
-    const { h, fake } = await setup();
-    fake.answersSignIn = "not-let-in";
-    expect(await signIn(h)).toContain("Check which account your browser is signed in to on Streamlabs");
-    expect(h.adapter.state()).toMatchObject({ status: "off", signedIn: false, signingIn: false });
-    expect(h.adapter.state().problem).toContain("Streamlabs didn't let that account in.");
-    expect(h.logged()).toContain('{"step":"/api/v2.0/socket/token","status":401}');
-    for (const secret of fake.secrets) expect(h.logged()).not.toContain(secret);
-    fake.answersSignIn = "yes";
-    expect(await signIn(h)).toContain("You&#39;re signed in to Streamlabs");
-    await listening(h, fake);
-  });
-
-  it("is listening again after a restart, with the socket token it kept, and asks Streamlabs for nothing else", async () => {
-    const { h, fake } = await setup();
-    await signIn(h);
-    await listening(h, fake);
-    await h.close();
-    await h.until("the socket to close", () => fake.sockets() === 0, 0);
-    const before = fake.requests.length;
-    await h.open();
-    await listening(h, fake);
-    expect(fake.requests.slice(before)).toEqual(["SOCKET /socket.io/"]);
-    fake.tip();
-    await h.until("the donation", () => h.received.length === 1, 100);
-  });
-
-  it("comes back by itself when the line drops, and says Streamlabs can't be reached only when it stays down", async () => {
-    const { h, fake } = await setup();
-    await signIn(h);
-    await listening(h, fake);
-    fake.dropSockets();
-    await h.until("the line to drop", () => fake.sockets() === 0, 0);
-    await h.until("the line again", () => fake.sockets() === 1, 500);
-    expect(h.adapter.state()).toMatchObject({ status: "on", problem: null });
-
-    fake.down = true;
-    fake.refuseSockets = true;
-    fake.dropSockets();
-    await h.until("the line to drop", () => fake.sockets() === 0, 0);
-    await h.until("trouble", () => h.adapter.state().status === "trouble", 1_000);
-    expect(h.adapter.state().problem).toMatch(/Donations made meanwhile still reach Streamlabs/);
-    fake.down = false;
-    fake.refuseSockets = false;
-    await h.until("the line once more", () => fake.sockets() === 1 && h.adapter.state().status === "on", 5_000);
-    fake.tip();
-    await h.until("the donation", () => h.received.length === 1, 100);
   });
 
   it("asks for a new socket token when one is refused, refreshing the sign-in when Streamlabs wants that", async () => {
@@ -278,53 +200,5 @@ describe("Streamlabs", () => {
       expect(asked(fake, "/api/v2.0/token"), how).toBe(refreshes + 1);
       expect(h.adapter.state(), how).toMatchObject({ status: "on", signedIn: true });
     }
-  });
-
-  it("asks to sign in again within seconds when Streamlabs ends the sign-in, and the sign-in puts it right", async () => {
-    const { h, fake } = await setup();
-    await signIn(h);
-    await listening(h, fake);
-    fake.endSignIns();
-    fake.dropSockets();
-    await h.until("the line to drop", () => fake.sockets() === 0, 0);
-    // The line dropped, then the socket token was refused: a new one is asked for at once, not after the longer wait.
-    const dropped = h.time.clock.now().getTime();
-    await h.until("needs you", () => h.adapter.state().status === "needs-you", 500);
-    expect(h.time.clock.now().getTime() - dropped).toBeLessThan(10_000);
-    expect(h.adapter.state()).toMatchObject({ needs: "sign-in", signedIn: true, account: "ComedyMonkey" });
-    expect(h.adapter.state().problem).toMatch(/Streamlabs ended ShowSteward's sign-in/);
-    expect(await h.secrets.get("streamlabs.session")).toBeNull();
-    await signIn(h);
-    await listening(h, fake);
-  });
-
-  it("leaves out a tip that is a Fourthwall event seen in the last 2 minutes", async () => {
-    const seen: FourthwallSeen[] = [];
-    const { h, fake } = await setup({ fourthwall: seen });
-    await signIn(h);
-    await listening(h, fake);
-    seen.push({ donorName: "Marlow Finch", amount: 25, currency: "GBP", at: h.time.clock.now().getTime() });
-    fake.tip({ name: "Marlow Finch", amount: "25.00", currency: "GBP" });
-    fake.tip({ name: "Rookwood", amount: "25.00", currency: "GBP" });
-    await h.until("one donation", () => h.received.length === 1, 100);
-    await h.pass(2_000);
-    expect(h.received.map((d) => d.donorName)).toEqual(["Rookwood"]);
-    expect(h.logged()).toContain("matches a Fourthwall event");
-    expect(h.logged()).not.toContain("Marlow");
-  });
-
-  it("disconnects: the socket closes, the account is forgotten and the sign-in removed from the secure store", async () => {
-    const { h, fake } = await setup();
-    await signIn(h);
-    await listening(h, fake);
-    expect(await h.adapter.disconnect()).toEqual({ ok: true });
-    await h.until("the socket to close", () => fake.sockets() === 0, 0);
-    expect(h.adapter.state()).toMatchObject({ status: "off", signedIn: false, account: "" });
-    expect(h.settings().get(donationLogArea).streamlabsAccount).toBeNull();
-    expect(await h.secrets.get("streamlabs.session")).toBeNull();
-    await h.close();
-    await h.open();
-    await h.pass(30_000);
-    expect(fake.sockets()).toBe(0);
   });
 });

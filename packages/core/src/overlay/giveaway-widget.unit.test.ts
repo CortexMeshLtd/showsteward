@@ -6,24 +6,19 @@
  */
 import { defaultRegistry } from "@showsteward/player";
 import {
-  ADDABLE_WIDGET_TYPES,
   GIVEAWAY_CARD_DEFAULTS,
   GIVEAWAY_CARD_PROP,
   GIVEAWAY_CARD_WIDGET,
-  ownProps,
-  WIDGET_TYPES,
   overlayThemeSettingsSchema,
   sampleGiveawayOpen,
-  widgetLabel,
   drawnProps,
   type GiveawayOnStream,
   type PlayerState,
-  type PlayerWidget,
   type PlayerStateWidget,
 } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { coverState } from "../on-stream/index.js";
-import { homeBox, NEW_WIDGETS } from "./layout-edit.js";
+import { NEW_WIDGETS } from "./layout-edit.js";
 import { withTheme } from "./theme.js";
 
 const cover = { on: () => true, text: (t: string) => t, parts: (t: string) => [{ text: t }], name: () => "A viewer" } as unknown as Parameters<
@@ -61,23 +56,6 @@ const PHASES: NonNullable<GiveawayOnStream>[] = [
 ];
 
 describe("the Giveaway card as published (O-32)", () => {
-  it("is one of the widgets Add widget offers, one per layout, themed, and called the Giveaway card", () => {
-    expect(ADDABLE_WIDGET_TYPES).toContain(GIVEAWAY_CARD_WIDGET);
-    // After Sounds in the menu's order (decision 68).
-    expect(ADDABLE_WIDGET_TYPES.indexOf(GIVEAWAY_CARD_WIDGET)).toBe(ADDABLE_WIDGET_TYPES.indexOf("sounds") + 1);
-    expect(WIDGET_TYPES[GIVEAWAY_CARD_WIDGET]).toMatchObject({ onePerLayout: true, themed: true });
-    expect(widgetLabel({ type: GIVEAWAY_CARD_WIDGET, props: {} } as PlayerWidget)).toBe("Giveaway card");
-    expect(registry.get(GIVEAWAY_CARD_WIDGET)).toBeDefined();
-  });
-
-  it("goes in at the top right, with the card 2.5% in from the side and 5% down", () => {
-    const box = homeBox({ type: GIVEAWAY_CARD_WIDGET, ...NEW_WIDGETS[GIVEAWAY_CARD_WIDGET] }, { width: 1920, height: 1080 });
-    expect(box).toEqual({ x: 1350, y: 36, width: 540, height: 380 });
-    // The card's own edge: the box less the glow's room (18 px).
-    expect(1920 - (box.x + box.width - 18)).toBe(48);
-    expect(box.y + 18).toBe(54);
-  });
-
   it("the page takes every phase in the theme's look, with viewers' names covered and the streamer's words left", () => {
     for (const giveaway of PHASES) {
       const props = published(giveaway, { ...GIVEAWAY_CARD_DEFAULTS, names: 5, title: "Damn good giveaway" });
@@ -97,12 +75,5 @@ describe("the Giveaway card as published (O-32)", () => {
     expect([drawn.shuffle, drawn.winner]).toEqual([["A viewer", "A viewer", "A viewer"], "A viewer"]);
     // No giveaway running: the module fills in null and the card is not on the overlay.
     expect(pageTakes(published(null)).ok).toBe(true);
-  });
-
-  it("a card's own settings never keep the giveaway or the look", () => {
-    expect(ownProps(GIVEAWAY_CARD_WIDGET, { title: "Giveaway", names: 5, look: "neon", giveaway: sampleGiveawayOpen(1) })).toEqual({
-      title: "Giveaway",
-      names: 5,
-    });
   });
 });

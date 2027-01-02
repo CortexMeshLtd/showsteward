@@ -14,10 +14,12 @@
  * One change at a time. A layout, a group or a theme knows nothing about games.
  */
 import {
+  createPlaces,
   DEFAULT_LAYOUT_GROUP,
   GAME_LAYOUT_LIMITS,
   gameLayoutNameProblem,
   OVERLAY_THEME_IDS,
+  putBack,
   type AppMethodHandlers,
   type GameLayoutsState,
   type OwnTheme,
@@ -51,7 +53,7 @@ type GameLayoutsMethod = Exclude<Extract<keyof AppMethodHandlers, `layoutGroups.
 
 export interface GameLayoutsDeps {
   overlay: Pick<Overlay, "saved" | "edit" | "hold">;
-  scenes: Pick<SceneLayouts, "editScenes" | "scenes" | "crowded" | "swapped">;
+  scenes: Pick<SceneLayouts, "editScenes" | "scenes" | "crowded" | "swapped" | "redrawn">;
   theme: Pick<OverlayTheme, "get" | "use">;
   /** The streamer's own themes. */
   ownThemes: () => readonly Pick<OwnTheme, "id">[];
@@ -108,6 +110,9 @@ export function createGameLayouts(deps: GameLayoutsDeps): GameLayouts {
   };
   const hasTheme = (id: string): boolean => (OVERLAY_THEME_IDS as readonly string[]).includes(id) || deps.ownThemes().some((t) => t.id === id);
   const gamesOf = (saved: OverlaySettings): readonly SavedGameLayout[] => saved.games ?? [];
+  /** The games' order with the deleted ones still in it, so Undo puts one back between the same neighbours. */
+  const places = createPlaces();
+  const orderOf = (saved: OverlaySettings): readonly string[] => places.order(gamesOf(saved).map((g) => g.id));
   const gameOf = (saved: OverlaySettings, id: string): SavedGameLayout => {
     const game = gamesOf(saved).find((g) => g.id === id);
     if (!game) throw new OverlayError("invalid", "That game is not in the list any more. It may have been deleted in another window.");
@@ -214,9 +219,9 @@ export function createGameLayouts(deps: GameLayoutsDeps): GameLayouts {
       const after = overlay.saved();
       const game = gamesOf(after).find((g) => g.id === after.game);
       const wanted = game && hasTheme(game.theme) ? game.theme : usual;
-      if (keepTheme || wanted === themeBefore) return null;
+      let note: string | null = null;
       try {
-        return (await theme.use(wanted)).alerts.note;
+        if (!keepTheme && wanted !== themeBefore) ({ note } = (await theme.use(wanted)).alerts);
       } catch (err) {
         log.warn("the theme could not be changed, so the layouts go back", { theme: wanted, error: err });
         const { games, game: was, themeWithoutGame } = before;
@@ -226,8 +231,15 @@ export function createGameLayouts(deps: GameLayoutsDeps): GameLayouts {
           ...(was !== undefined ? { game: was } : {}),
           ...(themeWithoutGame !== undefined ? { themeWithoutGame } : {}),
         }));
-        throw new OverlayError("invalid", `Nothing was changed on stream, because the theme could not be: ${err instanceof Error ? err.message : String(err)}`);
+        // One that couldn't be saved is drawn all the same, until it can be.
+        if (theme.get().theme !== themeBefore) await theme.use(themeBefore).catch(() => undefined);
+        const isFull = err instanceof Error && (err.cause as NodeJS.ErrnoException | undefined)?.code === "ENOSPC";
+        const why = isFull ? "The disk is full." : err instanceof Error ? err.message : String(err);
+        throw new OverlayError("invalid", `Nothing was changed on stream, because the theme could not be: ${why}`);
       }
+      // The pages of the layouts that come are empty until the release: nobody sees their sources being shown.
+      await scenes.redrawn();
+      return note;
     } finally {
       onStream = onStreamNow();
       scenes.swapped();
@@ -326,6 +338,7 @@ export function createGameLayouts(deps: GameLayoutsDeps): GameLayouts {
         const saved = overlay.saved();
         const game = gameOf(saved, id);
         const inUse = saved.game === id;
+        orderOf(saved);
         const without: Edit = (now) => {
           const left = gamesOf(now).filter((g) => g.id !== id);
           return withGames(now, left, inUse ? undefined : now.game);
@@ -341,11 +354,14 @@ export function createGameLayouts(deps: GameLayoutsDeps): GameLayouts {
         const again = inUse && overlay.saved().game === undefined;
         const back: Edit = (saved) => {
           room(saved);
-          const games = [...gamesOf(saved)];
+          const games = gamesOf(saved);
+          const order = orderOf(saved);
           const names = games.map((g) => g.name);
           const name = gameLayoutNameProblem(game.name, games) ? copyNameOf(game.name, names, GAME_LAYOUT_LIMITS.name) : game.name;
-          games.splice(Math.min(index, games.length), 0, { ...game, name });
-          return withGames(saved, games, again ? game.id : saved.game);
+          // One deleted before a restart has only the place it had.
+          const its = { ...game, name };
+          const all = order.includes(game.id) ? putBack(games, its, order) : games.toSpliced(index, 0, its);
+          return withGames(saved, all, again ? game.id : saved.game);
         };
         if (again) await putOnStream(back);
         else await overlay.edit(back);

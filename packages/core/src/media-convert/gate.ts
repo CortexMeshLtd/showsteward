@@ -4,10 +4,10 @@
  *
  * - One conversion runs at a time.
  * - "Wait to convert videos while I am live" (S-A04): a video's conversion does not start while
- *   live, and one already running when the stream starts is stopped and starts again after it.
+ *   live, and one already running when the stream starts, or when this is ticked, is stopped and starts again after it.
  *
  * The importer (import-queue.ts) holds its own jobs while live, so that the ones behind them carry
- * on and S-A04 can say so. It tells the gate with `whileLive`, as the streamer can for one file.
+ * on and S-A04 can say so. It tells the gate with `whileLive`.
  */
 import type { ImportConverter, PlannedConversion } from "../assets/index.js";
 import type { Logger } from "../ports/index.js";
@@ -117,6 +117,16 @@ export function createConversionGate(deps: ConversionGateDeps): ConversionGate {
     });
   }
 
+  /** Stops a video that must wait now, and goes on with what needn't. */
+  function look(): void {
+    if (running && !running.again && mustWait(running)) {
+      log.info("a video conversion waits until the stream ends");
+      running.again = true;
+      running.stop?.abort();
+    }
+    pump();
+  }
+
   return {
     available: () => deps.converter.available(),
     async decide(input) {
@@ -128,13 +138,8 @@ export function createConversionGate(deps: ConversionGateDeps): ConversionGate {
     setLive(value) {
       if (live === value) return;
       live = value;
-      if (running && mustWait(running)) {
-        log.info("the stream started: a video conversion waits until it ends");
-        running.again = true;
-        running.stop?.abort();
-      }
-      pump();
+      look();
     },
-    recheck: pump,
+    recheck: look,
   };
 }

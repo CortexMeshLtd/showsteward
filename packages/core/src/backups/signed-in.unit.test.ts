@@ -23,7 +23,13 @@ describe("signedInNow", () => {
       signedInNow({
         ...nothing,
         plex: { account: { status: "needs-sign-in", name: "Sam", reason: "Sign in again" } },
-        donations: { services: [service({ provider: "kofi", status: "needs-you" }), service({ provider: "streamlabs", status: "off", signedIn: false })] },
+        donations: {
+          services: [
+            service({ provider: "kofi", status: "needs-you" }),
+            service({ provider: "streamlabs", status: "off", signedIn: false }),
+            service({ provider: "tiltify", status: "on", campaign: {}, checkedAt: null }),
+          ],
+        },
         // Discord's hook is in the settings, so it came back; its address didn't.
         discord: { hook: { name: "Stream posts", ending: "abcd" }, needs: null },
         discordAddressKept: false,
@@ -41,9 +47,9 @@ describe("signedInNow", () => {
         donations: {
           services: [
             service({ provider: "kofi", status: "trouble" }),
-            service({ provider: "streamlabs", status: "on", signedIn: true }),
+            service({ provider: "streamlabs", status: "on", signedIn: true, checkedAt: 1 }),
             service({ provider: "tiltify", status: "connecting", campaign: null }),
-            service({ provider: "twitch-charity", status: "on" }),
+            service({ provider: "twitch-charity", status: "on", checkedAt: 1 }),
           ],
         },
         discord: { hook: { name: "Stream posts", ending: "abcd" }, needs: null },

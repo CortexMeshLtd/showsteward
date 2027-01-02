@@ -3,15 +3,19 @@
  * cheer and never finish as a donation, or show its words in all but one. It has a frame of its own that nobody sees, and is
  * laid out there as one alert after another. One it never finishes ends the trial, and is all there is to say. It is only over
  * when every kind has been tried: a frame that another look stopped, or that says nothing, is opened again.
+ *
+ * It is also how HTML is looked at out of sight (look-over.ts).
  */
 import { LOOK_LIMITS } from "@showsteward/protocol";
 import type { AlertsTried, LookPlay } from "@showsteward/protocol";
 import type { TimerHandle, Timers } from "../ports.js";
 import { BESIDE_MS, type LookFrames, type OpenLook } from "./looks.js";
+import { createHidden } from "./not-shown.js";
 
 type Kind = AlertsTried["blank"][number];
 export interface Try {
-  readonly kind: Kind;
+  /** "": a sound's small alert, which is no kind of alert. */
+  readonly kind: Kind | "";
   readonly play: LookPlay;
 }
 
@@ -29,11 +33,14 @@ export interface TrialDeps {
   readonly tries: readonly Try[];
   /** At the start, and once it is over. */
   readonly told: (tried: AlertsTried) => void;
+  /** Once it is over: the alerts it shows no words of at any moment (not-shown.ts). `whole`: false where it couldn't be drawn. */
+  readonly over?: (hides: string[], whole: boolean) => void;
 }
 
-export function startTrial({ timers, frames, container, url, tries, told }: TrialDeps): { stop(): void } {
+export function startTrial({ timers, frames, container, url, tries, told, over: finished }: TrialDeps): { stop(): void } {
   /** Each kind counts as seen until it is seen in none of its tries. */
-  const seen = new Map<Kind, boolean>();
+  const seen = new Map<Try["kind"], boolean>();
+  const hidden = createHidden();
   let at = 0;
   let opened = 0;
   let stopped = false;
@@ -53,19 +60,21 @@ export function startTrial({ timers, frames, container, url, tries, told }: Tria
     wait(open, AGAIN_MS[Math.min(opened, AGAIN_MS.length) - 1]!);
   };
 
-  const over = (stuck: Kind | null): void => {
+  const over = (stuck: Try["kind"] | null, whole = true): void => {
     if (stopped) return;
     stop();
-    told({ done: true, stuck, blank: [...seen].flatMap(([kind, was]) => (was ? [] : [kind])) });
+    told({ done: true, stuck: stuck || null, blank: [...seen].flatMap(([kind, was]) => (was || kind === "" ? [] : [kind])) });
+    finished?.(hidden.all(), whole);
   };
   const next = (): void => {
     const trying = tries[at];
     if (!trying) return over(null);
     wait(again, SILENT_MS);
-    frame?.tryAs(trying.play, (blank) => {
+    frame?.tryAs(trying.play, (blank, never) => {
       if (stopped) return;
       // Out of sight with a long name or a large amount is out of sight.
       seen.set(trying.kind, (seen.get(trying.kind) ?? true) && !blank);
+      hidden.saw(trying.kind, trying.play.state.classes, !never);
       at++;
       next();
     });
@@ -83,7 +92,7 @@ export function startTrial({ timers, frames, container, url, tries, told }: Tria
         if (why === "stuck") over(tries[at]?.kind ?? null);
         else if (why === "beside") again();
         // Then the one on show can't be drawn either, and says why.
-        else over(null);
+        else over(null, false);
       },
       late: () => undefined,
     });

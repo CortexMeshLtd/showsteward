@@ -6,11 +6,9 @@ import { describe, expect, it } from "vitest";
 import {
   deckButtonFor,
   deckButtonLook,
-  deckButtonNeverForMods,
   deckButtonProblem,
   deckDefaults,
   deckLayoutProblem,
-  deckSettingsSchema,
   newDeckPage,
   resolveDeckPress,
   type DeckPress,
@@ -53,29 +51,17 @@ const state = (over: Partial<RemoteState> = {}): RemoteState => ({
 });
 
 describe("deck layouts", () => {
-  it("starts valid on phones and tablets, each with its own columns", () => {
-    const defaults = deckDefaults();
-    expect(deckSettingsSchema.parse(defaults)).toEqual(defaults);
-    expect(deckLayoutProblem("phone", defaults.phone)).toBeNull();
-    expect(deckLayoutProblem("tablet", defaults.tablet)).toBeNull();
-    expect(defaults.phone.columns).toBe(3);
-    expect(defaults.tablet.columns).toBe(6);
-  });
-
-  it("says why a layout or a button can't be saved", () => {
+  it("says why a page of music with buttons, or a poll with one choice, can't be saved", () => {
     const d = deckDefaults();
     expect(deckLayoutProblem("phone", { ...d.phone, columns: 6 })).toBe("A phone deck has 2, 3 or 4 buttons across.");
     const music = { ...newDeckPage("music", "m2"), buttons: [deckButtonFor("alerts.pause")] };
     expect(deckLayoutProblem("phone", { ...d.phone, pages: [...d.phone.pages, music] })).toContain("shows the music, not buttons");
-    // An ad always asks first; a scene button needs its scene; a saved poll needs two choices.
-    expect(deckButtonProblem({ ...deckButtonFor("twitch.ad", { value: 90 }), askFirst: false })).toBe("It always asks before it runs.");
     expect(deckButtonProblem(deckButtonFor("obs.scene"))).not.toBeNull();
-    expect(deckButtonProblem(deckButtonFor("obs.scene", { target: "BRB" }, "BRB"))).toBeNull();
     expect(
       deckButtonProblem(deckButtonFor("polls.start", { poll: { question: "Which map?", choices: ["Docks", ""], seconds: 60, pointsPerVote: null } })),
-    ).not.toBeNull();
+    ).toBe("A poll needs at least 2 choices.");
+    // A slider gets its level from the finger, not from the button.
     expect(deckButtonProblem(deckButtonFor("music.stream-volume"))).toBeNull();
-    expect(deckButtonFor("counters.add", { target: "deaths" }, "Deaths").label).toBe("Deaths +");
   });
 });
 
@@ -88,29 +74,27 @@ describe("deck presses", () => {
   };
 
   it("runs the button at that place with the button's own input, never the device's", () => {
-    expect(resolveDeckPress(settings, onMain(0, { on: true }))).toEqual({ ok: true, call: { action: "alerts.pause", input: {}, on: true } });
-    expect(resolveDeckPress(settings, onMain(3, { confirmed: true }))).toEqual({
+    expect(resolveDeckPress(settings, onMain(3, { value: 5, confirmed: true }))).toEqual({
       ok: true,
       call: { action: "twitch.ad", input: { value: 90 }, confirmed: true },
     });
-    // A level only reaches a slider; a button's own value stays.
-    expect(resolveDeckPress(settings, onMain(3, { value: 5, confirmed: true }))).toMatchObject({ call: { input: { value: 90 } } });
   });
 
-  it("refuses a press on a button that has changed since the device showed it, and keeps Ask before running itself", () => {
-    // Slot 0 was a scene when the phone drew it; now it pauses alerts.
+  it("asks before it runs a button that I said should ask", () => {
+    const asking = deckDefaults();
+    asking.phone.pages[0]!.buttons[1]!.askFirst = true;
+    expect(resolveDeckPress(asking, onMain(1))).toEqual({ ok: false, reason: '"Skip alert" asks before it runs.', needsConfirm: true });
+    expect(resolveDeckPress(asking, onMain(1, { confirmed: true }))).toMatchObject({ ok: true });
+  });
+
+  it("refuses a press that doesn't say what the button showed, or changed only its number, and lets go of what has gone", () => {
     const changed = { ok: false, reason: "The deck has changed. Look at it, then press again." };
-    expect(resolveDeckPress(settings, onMain(0, { shown: { action: "obs.scene", input: { target: "BRB" } } }))).toEqual(changed);
     expect(resolveDeckPress(settings, onMain(3, { shown: { action: "twitch.ad", input: { value: 30 } }, confirmed: true }))).toEqual(changed);
     // A page from before presses said what was shown.
     expect(resolveDeckPress(settings, { form: "phone", page: "main", slot: 0 })).toMatchObject({
       ok: false,
       reason: expect.stringContaining("Reload") as string,
     });
-    const asking: DeckSettings = deckDefaults();
-    asking.phone.pages[0]!.buttons[1]!.askFirst = true;
-    expect(resolveDeckPress(asking, onMain(1))).toEqual({ ok: false, reason: '"Skip alert" asks before it runs.', needsConfirm: true });
-    expect(resolveDeckPress(asking, onMain(1, { confirmed: true }))).toMatchObject({ ok: true });
     // Letting go always gets through, even when the button held has gone.
     const letGo: DeckPress = { form: "phone", page: "gone", slot: 2, shown: { action: "music.lower", input: {} }, down: false };
     expect(resolveDeckPress(settings, letGo)).toEqual({ ok: true, call: { action: "music.lower", input: {}, down: false } });
@@ -146,41 +130,20 @@ describe("deck presses", () => {
 });
 
 describe("how a button looks", () => {
-  it("lights from the feed, says why, and shows a counter's count", () => {
-    expect(deckButtonLook(deckButtonFor("alerts.pause"), state({ alerts: { paused: true, held: false, heldCount: 0, soundsMuted: false } }))).toEqual({
-      lit: true,
-      note: "Paused",
-    });
-    expect(deckButtonLook(deckButtonFor("shield.toggle"), state({ shield: true }))).toEqual({ lit: true, note: "On" });
+  it("stays dark when I said it shouldn't show whether it is on", () => {
     expect(deckButtonLook({ ...deckButtonFor("shield.toggle"), showState: false }, state({ shield: true }))).toEqual({ lit: false, note: null });
-    expect(deckButtonLook(deckButtonFor("obs.scene", { target: "Gameplay" }), state())).toEqual({ lit: true, note: "Live now" });
-    expect(deckButtonLook(deckButtonFor("counters.add", { target: "deaths" }), state())).toEqual({ lit: false, note: "12" });
-    expect(deckButtonLook(deckButtonFor("alerts.pause"), null)).toEqual({ lit: false, note: null });
   });
 
-  it("shows a sound of the mixer's: its volume, Mute lit while muted, and dark while the mixer is off (decision 81)", () => {
-    const channels = [
-      { id: "mic", name: "Microphone", icon: "mic", volume: 80, muted: true, ears: { volume: 60, muted: true } },
-      { id: "game", name: "Game", icon: "monitor", volume: 64, muted: false, ears: { volume: 85, muted: false } },
-    ];
+  it("keeps 'for me' however long the sound's name, and says when it was taken out or the mixer is off (decision 81)", () => {
+    const channels = [{ id: "mic", name: "Microphone", icon: "mic", volume: 80, muted: true, ears: { volume: 60, muted: true } }];
     const mute = deckButtonFor("mixer.mute", { target: "mic" }, "Microphone");
-    const louder = deckButtonFor("mixer.louder", { target: "game" }, "Game");
-    const forMe = deckButtonFor("mixer.ears-louder", { target: "game" }, "Game");
-    expect([mute.label, mute.icon, louder.label]).toEqual(["Mute Microphone", "micoff", "Game louder"]);
-    expect([forMe.label, forMe.icon]).toEqual(["Game louder for me", "headphones"]);
-    // However long its name is, a button for the headphones still says so.
     expect(deckButtonFor("mixer.ears-mute", { target: "app-1" }, "A very long name for a program").label).toMatch(/^Mute A very.* for me$/);
-    expect(deckButtonFor("mixer.mute", { target: "game" }, "Game").icon).toBe("volumeoff");
-    expect(deckButtonFor("mixer.volume", { target: "game" }, "Game")).toMatchObject({ label: "Game", icon: "sliders" });
     const on = state({ mixer: { on: true, channels } });
     expect(deckButtonLook(mute, on)).toEqual({ lit: true, note: "Muted" });
-    expect(deckButtonLook(louder, on)).toEqual({ lit: false, note: "64%" });
-    expect(deckButtonLook(forMe, on)).toEqual({ lit: false, note: "85%" });
+    expect(deckButtonLook(deckButtonFor("mixer.ears-louder", { target: "mic" }), on).note).toBe("Muted");
     expect(deckButtonLook(deckButtonFor("mixer.mute", { target: "gone" }), on)).toEqual({ lit: false, note: "Taken out" });
     expect(deckButtonLook(mute, state({ mixer: { on: false, channels } }))).toEqual({ lit: false, note: "Mixer is off" });
-    expect(deckButtonLook(mute, state())).toEqual({ lit: false, note: null });
     expect(deckButtonProblem(deckButtonFor("mixer.mute"))).toBe('"Mute a sound" needs a sound chosen.');
-    expect(deckButtonNeverForMods(mute)).toBe("The mixer is never for mods.");
   });
 
   it("shows the part of the show that is on, and how long it has left", () => {

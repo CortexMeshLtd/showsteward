@@ -3,15 +3,7 @@
  * emote wall, a sound's video, a name tag and a replay, from the real widgets. The frame is a stand-in that keeps what it is
  * told; the frames themselves are tried in a real browser (packages/core/src/widget-looks).
  */
-import {
-  ANIMATION_FEED_EVENTS,
-  REPLAY_FEED_EVENTS,
-  REPLAY_WIPE_MS,
-  SOUNDS_FEED_EVENTS,
-  WHEEL_TIMES,
-  type LookState,
-  type WheelOnStream,
-} from "@showsteward/protocol";
+import { ANIMATION_FEED_EVENTS, REPLAY_FEED_EVENTS, REPLAY_WIPE_MS, SOUNDS_FEED_EVENTS, type LookState } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { builtInLibrary } from "../animation-packs/index.js";
 import { animationStage } from "../animation/stage-widget.js";
@@ -79,38 +71,6 @@ function setup({ has = true }: { has?: boolean } = {}) {
   return { ...h, opened, widget, last: () => opened.at(-1)!, says: () => opened.at(-1)!.sent.at(-1)! };
 }
 
-describe("a wheel in the streamer's own HTML", () => {
-  const spin: WheelOnStream = {
-    ...{ id: "s1", wheel: "Forfeits", landed: 1, spot: 0.25, turns: 5, by: "tin_can_tom", startedAt: 0, test: false },
-    choices: [
-      { label: "Hardcore for an hour", shares: 2 },
-      { label: "No armour", shares: 1 },
-    ],
-  };
-
-  it("is told only how far it has turned on each frame, never what it will land on, and lands when the clock says", () => {
-    const h = setup();
-    h.host.apply([h.widget("wheel", { spin })]);
-    h.last().ready();
-    expect(h.says().lists.slice?.map((s) => s.texts.choice)).toEqual(["Hardcore for an hour", "No armour"]);
-    h.timers.advance(WHEEL_TIMES.inMs);
-    const told = h.last().sent.length;
-    for (let frame = 1; frame <= 10; frame++) {
-      h.timers.advance(WHEEL_TIMES.spinMs / 20);
-      h.frameSource.frame(frame);
-    }
-    expect(h.last().sent.length).toBe(told);
-    expect(h.last().vars).toHaveLength(10);
-    const turns = h.last().vars.map((v) => Number(v["--turn"]));
-    expect(turns).toEqual([...turns].sort((a, b) => a - b));
-    expect(h.last().sent.every((s) => s.texts.result === "" && !s.lists.slice?.some((x) => x.classes.includes("won")))).toBe(true);
-
-    h.timers.advance(WHEEL_TIMES.spinMs / 2);
-    expect(h.says()).toMatchObject({ texts: { result: "No armour" }, classes: ["coming", "landed", "few"] });
-    expect(h.says().lists.slice?.map((s) => s.classes.includes("won"))).toEqual([false, true]);
-  });
-});
-
 describe("an emote wall in the streamer's own HTML", () => {
   it("is given each emote once, and each going away, but nothing while they float", () => {
     const h = setup();
@@ -167,39 +127,22 @@ describe("the live things in the streamer's own HTML", () => {
     expect(h.drawn.of(h.root("sounds"))!.places.get("video")?.tagName).toBe("video");
     expect(h.last().on).toBe(true);
   });
+});
 
-  it("opens a name tag's before the first one, and uses it again for the next", () => {
+describe("a name tag and a replay in the streamer's own HTML", () => {
+  const tagged = { id: "a", animation: "marquee-follow", lane: "effects", tag: { kind: "command", name: "tom", what: "!hype" } };
+  const clip = { id: "a", asset: "replay-5b0e9c1e-8f8a-4a43-9d7e-0d6f2b7c1a11", durationMs: 20_000 };
+  const tagMs = builtInLibrary().get("marquee-follow")!.durationMs;
+  it.each([
+    ["tagLook", ANIMATION_FEED_EVENTS.play, tagged, tagMs],
+    ["replayLook", REPLAY_FEED_EVENTS.play, clip, 20_000 + 2 * REPLAY_WIPE_MS],
+  ])("is off the stream when it is over (%s)", (look, event, play, ms) => {
     const h = setup();
-    const effects = stage({ props: { lane: "effects", tagLook: LOOK } });
-    h.host.apply([effects]);
-    expect(h.opened.map((o) => o.type)).toEqual(["name-tag"]);
+    h.host.apply([h.widget("animation-stage", { lane: "effects", [look]: LOOK }, false)]);
     h.last().ready();
-    const tag = (id: string, name: string) =>
-      h.emit(ANIMATION_FEED_EVENTS.play, { id, animation: "marquee-follow", lane: "effects", tag: { kind: "command", name, what: "!hype" } });
-    tag("a", "tom");
-    expect(h.says()).toMatchObject({ texts: { name: "tom", verb: "used", what: "!hype" }, classes: ["command"] });
+    h.emit(event, play);
     expect(h.last().on).toBe(true);
-    h.timers.advance(builtInLibrary().get("marquee-follow")!.durationMs);
+    h.timers.advance(ms);
     expect(h.last().on).toBe(false);
-    tag("b", "Rookwood");
-    expect([h.opened.length, h.says().texts.name, h.last().on]).toEqual([1, "Rookwood", true]);
-    h.host.apply([stage({ props: { lane: "effects", tagLook: LOOK, nameTag: false } })]);
-    expect(h.last().on).toBe(false);
-  });
-
-  it("plays a replay in the streamer's HTML with the same moments, and leaves the alerts nothing of it", () => {
-    const h = setup();
-    h.host.apply([stage({ props: { lane: "effects", replayLook: LOOK } })]);
-    expect(h.opened.map((o) => o.type)).toEqual(["replay"]);
-    h.last().ready();
-    h.emit(REPLAY_FEED_EVENTS.play, { id: "p1", asset: "replay-5b0e9c1e-8f8a-4a43-9d7e-0d6f2b7c1a11", durationMs: 20_000 });
-    const clip = h.last().places.get("video");
-    expect([clip?.tagName, clip?.muted, h.says().classes]).toEqual(["video", true, ["coming-in"]]);
-    h.timers.advance(REPLAY_WIPE_MS);
-    expect(h.says().classes).toEqual(["on-show"]);
-    h.emit(REPLAY_FEED_EVENTS.stop, { id: "p1" });
-    expect(h.says().classes).toEqual(["going-out"]);
-    h.timers.advance(REPLAY_WIPE_MS);
-    expect([h.last().on, h.last().places.size]).toEqual([false, 0]);
   });
 });

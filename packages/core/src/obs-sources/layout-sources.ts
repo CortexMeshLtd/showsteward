@@ -29,7 +29,7 @@
  * SetSourceFilterEnabled. Events: InputVolumeChanged (Inputs, in the default subscription).
  */
 import { layoutSourceName, SHARED_OVERLAY_SOURCE, withoutPageKey } from "@showsteward/protocol";
-import { ObsError, type Obs, type ObsData } from "../obs/index.js";
+import { ObsError, settableTransform, type Obs, type ObsData } from "../obs/index.js";
 import type { Logger } from "../ports/index.js";
 import { oldAddress } from "./keeper.js";
 import { inputsIn, sceneItemsOf, list, num, obsWords, quote, scenesIn, str } from "./reading.js";
@@ -193,25 +193,6 @@ export function placeIn(h: SceneHolding | undefined, want: readonly number[], ke
   return { adds, remove: leaving.slice(missing.length) };
 }
 
-/** The transform fields SetSceneItemTransform takes; the read-only ones (width, sourceWidth...) are left out. */
-const TRANSFORM_KEYS = [
-  "positionX",
-  "positionY",
-  "rotation",
-  "scaleX",
-  "scaleY",
-  "alignment",
-  "boundsType",
-  "boundsAlignment",
-  "boundsWidth",
-  "boundsHeight",
-  "cropLeft",
-  "cropRight",
-  "cropTop",
-  "cropBottom",
-] as const;
-const transformOf = (t: ObsData): ObsData => Object.fromEntries(TRANSFORM_KEYS.filter((k) => t[k] !== undefined).map((k) => [k, t[k]]));
-
 /** OBS's alignment flags. */
 const ALIGN_LEFT = 1;
 const ALIGN_RIGHT = 2;
@@ -241,7 +222,7 @@ export function outOfGroup(item: ObsData, group: ObsData): ObsData {
   const sx = tnum(group.scaleX, 1);
   const sy = tnum(group.scaleY, 1);
   const out: ObsData = {
-    ...transformOf(item),
+    ...settableTransform(item),
     alignment: ALIGN_TOP_LEFT,
     positionX: g.x + i.x * sx,
     positionY: g.y + i.y * sy,
@@ -273,6 +254,8 @@ export interface LayoutSourcesDeps {
   /** A layout's address, or null while the overlay server is not running. */
   addressOf: (number: number) => string | null;
   made: MadeMemory;
+  /** ShowSteward hid this item, as its layout's game isn't on stream (scene-layouts.ts): one put in its place starts shown. */
+  asleep?: (parent: string, item: number) => boolean;
   /** The OBS UUIDs ShowSteward's old single source had (the source memory). */
   sharedUuids: () => readonly string[];
   logger: Logger;
@@ -314,6 +297,12 @@ export interface SwapDone {
   readonly removedViews: number;
 }
 
+/** An item in a scene or a group (`parent`), by OBS's number for it there. */
+export interface Eye {
+  readonly parent: string;
+  readonly item: number;
+}
+
 export interface LayoutSources {
   read(): Promise<ObsOverlayRead>;
   /** Brings each scene to its layouts' sources (placeIn), or none. Never throws: each scene says how it went. */
@@ -336,6 +325,8 @@ export interface LayoutSources {
    * nothing takes its place.
    */
   retire(number: number, to: SourceLayout | null, all: readonly SourceLayout[], wants?: (sceneUuid: string) => readonly SourceLayout[]): Promise<string | null>;
+  /** Turns the eyes of these items on or off. Those OBS did it for; never throws. */
+  setEyes<T extends Eye>(items: readonly T[], on: boolean): Promise<T[]>;
   /** S-O27 and X-20. Null, or why OBS said no. */
   show(number: number, sceneUuid: string): Promise<string | null>;
   takeOut(number: number, sceneUuid: string): Promise<string | null>;
@@ -347,6 +338,11 @@ export interface LayoutSources {
   swap(scenes: readonly SwapScene[], all: readonly SourceLayout[]): Promise<SwapDone>;
   /** X-13: layout sources showing their address at another port, or without the page key, are pointed at the new one. How many. Never throws. */
   repairMoved(): Promise<number>;
+  /**
+   * S-05's Repair: the sources ShowSteward made get their own address and the canvas's size back, whatever was done to them
+   * in OBS. The streamer's own are left as they are. How many, and null or why OBS said no.
+   */
+  repairMade(): Promise<{ repaired: number; problem: string | null }>;
   /** Keeps the volume sliders of the layout sources ShowSteward made in step: moving one moves the others. Returns the stop. */
   followVolumes(): () => void;
 }
@@ -515,7 +511,7 @@ export function createLayoutSources(deps: LayoutSourcesDeps): LayoutSources {
     // In a group the new item goes in the scene itself, just above the group, over the same part of the screen:
     // obs-websocket can't add an item to a group.
     const group = spot.parent === scene.uuid ? null : (r.items[scene.uuid] ?? []).find((i) => i.isGroup && i.sourceUuid === spot.parent);
-    const t = group ? outOfGroup(spot.item.transform, group.transform) : transformOf(spot.item.transform);
+    const t = group ? outOfGroup(spot.item.transform, group.transform) : settableTransform(spot.item.transform);
     await call("SetSceneItemTransform", {
       sceneUuid: scene.uuid,
       sceneItemId: itemId,
@@ -523,7 +519,8 @@ export function createLayoutSources(deps: LayoutSourcesDeps): LayoutSources {
     });
     const index = group ? group.index + 1 : spot.parent === scene.uuid ? spot.item.index + (replace ? 0 : 1) : null;
     if (index !== null) await call("SetSceneItemIndex", { sceneUuid: scene.uuid, sceneItemId: itemId, sceneItemIndex: index });
-    if (replace && !replace.item.enabled) await call("SetSceneItemEnabled", { sceneUuid: scene.uuid, sceneItemId: itemId, sceneItemEnabled: false });
+    if (replace && !replace.item.enabled && !deps.asleep?.(replace.parent, replace.item.id))
+      await call("SetSceneItemEnabled", { sceneUuid: scene.uuid, sceneItemId: itemId, sceneItemEnabled: false });
     if (spot.item.locked) await call("SetSceneItemLocked", { sceneUuid: scene.uuid, sceneItemId: itemId, sceneItemLocked: true });
     return uuid;
   }
@@ -743,6 +740,21 @@ export function createLayoutSources(deps: LayoutSourcesDeps): LayoutSources {
     }
   }
 
+  async function setEyes<T extends Eye>(items: readonly T[], on: boolean): Promise<T[]> {
+    const done = await Promise.all(
+      items.map((eye) =>
+        call("SetSceneItemEnabled", { sceneUuid: eye.parent, sceneItemId: eye.item, sceneItemEnabled: on }).then(
+          () => [eye],
+          (err: unknown) => {
+            failure(on ? "show an overlay source" : "hide an overlay source that shows nothing", err);
+            return [];
+          },
+        ),
+      ),
+    );
+    return done.flat();
+  }
+
   async function takeOut(number: number, sceneUuid: string): Promise<string | null> {
     try {
       for (const d of await itemsIn(number, sceneUuid)) await removeItem(d, sceneUuid);
@@ -862,6 +874,28 @@ export function createLayoutSources(deps: LayoutSourcesDeps): LayoutSources {
     }
   }
 
+  async function repairMade(): Promise<{ repaired: number; problem: string | null }> {
+    let repaired = 0;
+    try {
+      const { canvas } = await read();
+      // By what was made and not by its address: with a wrong address nothing else says that it is ShowSteward's.
+      const there = new Set(inputsIn(await call("GetInputList")).map((i) => i.uuid));
+      for (const { uuid, number } of deps.made.list()) {
+        const url = deps.addressOf(number);
+        if (url === null || !there.has(uuid)) continue;
+        const now = ((await call("GetInputSettings", { inputUuid: uuid })).inputSettings ?? {}) as ObsData;
+        const size = { width: num(now.width, BROWSER_DEFAULTS.width), height: num(now.height, BROWSER_DEFAULTS.height) };
+        if (str(now.url) === url && size.width === canvas.width && size.height === canvas.height) continue;
+        await call("SetInputSettings", { inputUuid: uuid, inputSettings: { url, ...canvas }, overlay: true });
+        log.info("put a layout's source right in OBS", { number, from: withoutPageKey(str(now.url)), size });
+        repaired++;
+      }
+      return { repaired, problem: null };
+    } catch (err) {
+      return { repaired, problem: failure("put ShowSteward's sources right in OBS", err) };
+    }
+  }
+
   /**
    * Keeps the volume sliders of the layout sources ShowSteward made in step. OBS tells of every change, ShowSteward's
    * own included, and a fader drag sends many: each level ShowSteward sets is noted until OBS tells it back, and that
@@ -936,6 +970,8 @@ export function createLayoutSources(deps: LayoutSourcesDeps): LayoutSources {
     isShared,
     removeAll: () => serial(removeAll),
     retire: (number, to, all, wants) => serial(() => retire(number, to, all, wants)),
+    // Not in its turn: a game being picked waits for it.
+    setEyes,
     show: (number, scene) => serial(() => show(number, scene)),
     takeOut: (number, scene) => serial(() => takeOut(number, scene)),
     unmute: (number) => serial(() => unmute(number)),
@@ -943,6 +979,7 @@ export function createLayoutSources(deps: LayoutSourcesDeps): LayoutSources {
     refreshAll: () => serial(refreshAll),
     swap: (scenes, all) => serial(() => swap(scenes, all)),
     repairMoved: () => serial(repairMoved),
+    repairMade: () => serial(repairMade),
     followVolumes,
   };
 }

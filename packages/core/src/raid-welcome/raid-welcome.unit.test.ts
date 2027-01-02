@@ -1,15 +1,16 @@
 /**
- * Raid welcome with Twitch, chat, OBS and time made of plain values: what is offered, what one press does,
- * what Twitch makes wait, what goes wrong, and that chat modes go back exactly as they were.
+ * Raid welcome with Twitch, chat, OBS and time made of plain values: the raider's clip, which is built and not switched on
+ * yet, chat modes when Twitch refuses, doesn't answer or can't be written down, and a raider who is banned. The welcome
+ * itself is in tests/features/show.
  */
-import { RAID_WELCOME_DEFAULTS, raidWelcomeSettingsSchema, raidWelcomeStateSchema, type ChatModes, type RaidTicks } from "@showsteward/protocol";
+import { type ChatModes, type RaidTicks } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import { TwitchApiError, UNSURE_MESSAGE } from "../helix/index.js";
+import { UNSURE_MESSAGE } from "../helix/index.js";
 import { silentLogger } from "../ports/index.js";
 import type { AreaRef, Settings } from "../settings/index.js";
 import type { Schedule } from "../ports/index.js";
 import { createFakeTime } from "../twitch-fake/index.js";
-import { raidWelcomeArea, raidWelcomeNowArea } from "./area.js";
+import { raidWelcomeNowArea } from "./area.js";
 import type { ClipSource } from "./clip-source.js";
 import { createRaidWelcome, PANIC_REFUSAL, STEP_ANSWER_MS, type RaidWelcomeDeps } from "./raid-welcome.js";
 import { raiderClip } from "./twitch.js";
@@ -259,19 +260,6 @@ function setup(
 }
 
 describe("what is offered", () => {
-  it("offers a real raid that is big enough, for as long as set, and keeps it over a restart", async () => {
-    const t = setup();
-    await t.raid(0);
-    expect(t.welcome.state().offers).toHaveLength(0);
-    const id = await t.raid(42);
-    expect(t.welcome.state().offers.map((o) => [o.eventId, o.raider.name, o.viewers])).toEqual([[id, "Kettle_Kat", 42]]);
-    // Kept on this PC: a new start with the same settings still offers it.
-    const again = setup({ settings: t.settings });
-    expect(again.welcome.state().offers.map((o) => o.eventId)).toEqual([id]);
-    await t.time.advance(10 * 60_000 + 1);
-    expect(t.welcome.state().offers).toHaveLength(0);
-  });
-
   it("still takes the button away when the PC's clock was put back a little while it waited (POLL-EARLY-TIMER)", async () => {
     // By the clock, each timer ends 50 ms before its time.
     const t = setup({ timers: (real) => (run, ms) => real(run, ms > 50 ? ms - 50 : ms) });
@@ -282,37 +270,10 @@ describe("what is offered", () => {
     await t.time.advance(20 * 60_000);
     expect(shown).toBe(0);
   });
-
-  it("offers nothing for a test raid, and takes the button away when the raider is banned", async () => {
-    const t = setup();
-    await t.raid(42, { test: true });
-    expect(t.welcome.state().offers).toHaveLength(0);
-    await t.raid(42);
-    await t.ban(false);
-    expect(t.welcome.state().offers).toHaveLength(1);
-    await t.ban(true);
-    expect(t.welcome.state().offers).toHaveLength(0);
-  });
-
-  it("asks with the Studio's ticks, the hello filled in and the chat modes as they are", async () => {
-    const t = setup();
-    const id = await t.raid();
-    const asked = await t.welcome.prepare(id);
-    expect(asked.ok && asked.question).toMatchObject({
-      hello: "Welcome raiders! Go and follow Kettle_Kat, who was playing Stardew Valley.",
-      clipsOffered: false,
-      chat: "Followers-only and subs-only are on now",
-      chatNeeded: true,
-      ticks: { shoutout: true, hello: true, clip: false, chatOpen: true },
-    });
-    t.world.modes = { ...MODES, followersMinutes: null, subscribersOnly: false };
-    const open = await t.welcome.prepare(id);
-    expect(open.ok && open.question).toMatchObject({ chat: "Everyone can chat already", chatNeeded: false, ticks: { chatOpen: false } });
-  });
 });
 
-describe("one press", () => {
-  it("shouts out, says hello and lets everyone chat, once however often it is pressed", async () => {
+describe("pressing Welcome", () => {
+  it("welcomes once when it is pressed twice at the same moment, or again after it is closed", async () => {
     const t = setup();
     const id = await t.raid();
     await t.welcome.prepare(id);
@@ -320,154 +281,54 @@ describe("one press", () => {
     await t.time.settle();
     expect(a.ok && b.ok).toBe(true);
     expect(t.shoutoutSent()).toBe(1);
-    expect(t.world.sent).toEqual(["Welcome raiders! Go and follow Kettle_Kat, who was playing Stardew Valley."]);
-    expect(t.world.moderated).toEqual([{ followersMinutes: null, subscribersOnly: false }]);
-    expect(t.welcome.state().run?.steps.map((s) => [s.kind, s.status, s.title])).toEqual([
-      ["shoutout", "done", "Shouted out"],
-      ["hello", "done", "Said hello in chat"],
-      ["chatOpen", "done", "Everyone can chat"],
-    ]);
-    expect(t.welcome.state().offers[0]?.welcomed).toBe(true);
-    // Pressed again while it goes on: nothing more. After it is closed: said.
-    expect(await t.welcome.welcome(id, ALL)).toEqual({ ok: true, done: "Welcoming them" });
-    expect(t.shoutoutSent()).toBe(1);
-    t.welcome.dismiss();
-    expect(await t.welcome.welcome(id, ALL)).toEqual({ ok: false, reason: "Kettle_Kat has been welcomed already." });
-  });
-
-  it("does only what is ticked, and refuses with nothing ticked", async () => {
-    const t = setup();
-    const id = await t.raid();
-    await t.welcome.prepare(id);
-    expect(await t.welcome.welcome(id, { shoutout: false, hello: false, clip: false, chatOpen: false })).toEqual({
-      ok: false,
-      reason: "Tick at least one thing to do.",
-    });
-    await t.press(id, { shoutout: false, hello: true, clip: false, chatOpen: false });
-    expect(t.shoutoutSent()).toBe(0);
-    expect(t.world.moderated).toEqual([]);
     expect(t.world.sent).toHaveLength(1);
-  });
-
-  it("'Welcome the last raid' welcomes the newest raid still offered, and says when there is none", async () => {
-    const t = setup();
-    expect(await t.welcome.welcomeLast()).toEqual({ ok: false, reason: "No raid is waiting to be welcomed." });
-    await t.raid();
-    const newest = await t.raid(7);
-    const done = await t.welcome.welcomeLast();
-    expect(done).toEqual({ ok: true, done: "Welcoming Kettle_Kat" });
-    expect(t.welcome.state().run?.eventId).toBe(newest);
-  });
-});
-
-describe("what Twitch makes wait, and what goes wrong", () => {
-  it("waits its turn when Twitch allows one shoutout every 2 minutes, then sends it", async () => {
-    const t = setup();
-    t.shoutouts.listener?.({
-      type: "channel.shoutout.create",
-      event: { broadcaster_user_id: "1001", to_broadcaster_user_id: "999", cooldown_ends_at: new Date(t.time.clock.now().getTime() + 48_000).toISOString() },
-    } as never);
-    const id = await t.raid();
-    await t.press(id, { shoutout: true, hello: false, clip: false, chatOpen: false });
-    expect(t.step("shoutout")).toMatchObject({ status: "waiting", title: "The shoutout goes out in", detail: "Twitch allows one every 2 minutes" });
-    expect(t.shoutoutSent()).toBe(0);
-    await t.time.advance(48_000);
-    expect(t.shoutoutSent()).toBe(1);
-    expect(t.step("shoutout")?.status).toBe("done");
-  });
-
-  it("says, and doesn't try, a second shoutout to the same channel within the hour", async () => {
-    const t = setup();
-    const first = await t.raid();
-    await t.press(first, { shoutout: true, hello: false, clip: false, chatOpen: false });
+    expect(t.world.moderated).toHaveLength(1);
     t.welcome.dismiss();
-    await t.time.advance(3 * 60_000);
-    const second = await t.raid();
-    await t.press(second, { shoutout: true, hello: false, clip: false, chatOpen: false });
-    expect(t.shoutoutSent()).toBe(1);
-    expect(t.step("shoutout")).toMatchObject({ status: "skipped", title: "Not shouted out" });
-    expect(t.step("shoutout")?.detail).toMatch(/^Twitch allows the same channel one shoutout an hour\. Kettle_Kat can have another at /);
+    expect(await t.welcome.welcome(id, ALL)).toMatchObject({ ok: false });
   });
 
-  it("doesn't shout out while offline, and Try again does it again", async () => {
+  it("is refused after the panic button, in the question and in the press itself, and offers no clip while clips aren't online", async () => {
     const t = setup();
-    t.world.live = false;
     const id = await t.raid();
-    await t.press(id, { shoutout: true, hello: false, clip: false, chatOpen: false });
-    expect(t.step("shoutout")).toMatchObject({ status: "failed", detail: "Twitch only allows shoutouts while you are live.", retry: true });
-    t.world.live = true;
-    expect(await t.welcome.retry("shoutout")).toEqual({ ok: true, done: "Trying again" });
-    await t.time.settle();
-    expect(t.step("shoutout")?.status).toBe("done");
+    expect(await t.welcome.prepare(id)).toMatchObject({ question: { clipsOffered: false } });
+    t.setPanic(true);
+    expect([await t.welcome.prepare(id), await t.welcome.welcome(id, ALL)]).toEqual([
+      { ok: false, reason: PANIC_REFUSAL },
+      { ok: false, reason: PANIC_REFUSAL },
+    ]);
   });
 
-  it("says the hello wasn't sent, with Twitch's reason, and does the rest", async () => {
+  it("a fault in one step ends it as failed, and the next raid can be welcomed", async () => {
     const t = setup();
-    t.world.say = () => ({ ok: false, code: "refused", reason: "Twitch didn't answer.", from: null, dropCode: null, messageIds: [] });
-    const id = await t.raid();
-    await t.press(id);
-    expect(t.step("hello")).toMatchObject({ status: "failed", title: "The message wasn't sent", detail: "Twitch didn't answer.", retry: true });
-    expect(t.step("shoutout")?.status).toBe("done");
-    expect(t.welcome.state().run?.finished).toBe(true);
-    t.world.say = () => ({ ok: true, from: "broadcaster", messageIds: ["m2"], fellBack: false });
-    await t.welcome.retry("hello");
-    await t.time.settle();
-    expect(t.world.sent).toHaveLength(2);
-    expect(t.step("hello")?.status).toBe("done");
-  });
-
-  it("says a shoutout Twitch gave no clear answer to may not have gone", async () => {
-    const t = setup();
-    const answer = t.world.answer;
-    t.world.answer = (req) => {
-      if (req.path === "chat/shoutouts") throw new TwitchApiError("twitch-unavailable", "no answer", { slot: "broadcaster", unsure: true });
-      return answer(req);
+    t.world.say = () => {
+      throw new Error("a fault in the chat module");
     };
     const id = await t.raid();
-    await t.press(id, { shoutout: true, hello: false, clip: false, chatOpen: false });
-    expect(t.step("shoutout")).toMatchObject({ status: "failed", title: "The shoutout may not have gone", retry: true });
+    await t.press(id, { shoutout: false, hello: true, clip: false, chatOpen: false });
+    expect(t.step("hello")).toMatchObject({ status: "failed", retry: true });
+    expect(t.welcome.state().run?.finished).toBe(true);
+  });
+
+  it("a shoutout waiting its turn can be cancelled after the next welcome, and never goes from another channel", async () => {
+    const t = setup();
+    t.cooldown(90_000);
+    const first = await t.raid();
+    await t.press(first, SHOUTOUT_ONLY);
+    await t.press(await t.raid(42, {}, OWL), SHOUTOUT_ONLY);
+    expect(t.welcome.cancelShoutout(first)).toMatchObject({ ok: true });
+    t.world.channel = { id: "2002", login: "second", name: "Second" };
+    await t.time.advance(5 * 60_000);
+    expect(t.shoutoutSent()).toBe(0);
   });
 });
 
 describe("letting everyone chat", () => {
-  it("puts followers-only and subs-only back exactly as they were when the time is up", async () => {
+  it("says so in Activity when the modes can't be put back", async () => {
     const t = setup();
-    await t.settings.set(raidWelcomeArea, { ...RAID_WELCOME_DEFAULTS, chatMinutes: 1 });
-    const id = await t.raid();
-    await t.press(id, { shoutout: false, hello: false, clip: false, chatOpen: true });
-    // Written down before the change.
-    expect(t.settings.get(raidWelcomeNowArea).chat).toMatchObject({ channel: "1001", followersMinutes: 10, subscribersOnly: true });
-    expect(t.step("chatOpen")?.detail).toMatch(/^Followers-only and subs-only come back at /);
-    await t.time.advance(60_000);
-    expect(t.world.moderated.at(-1)).toEqual({ followersMinutes: 10, subscribersOnly: true });
-    expect(t.world.modes).toMatchObject({ followersMinutes: 10, subscribersOnly: true });
-    expect(t.settings.get(raidWelcomeNowArea).chat).toBeNull();
-    expect(t.step("chatOpen")?.detail).toBe("Followers-only and subs-only are back on");
-  });
-
-  it("leaves a mode somebody put back on since, and puts back the other", async () => {
-    const t = setup();
-    const id = await t.raid();
-    await t.press(id, { shoutout: false, hello: false, clip: false, chatOpen: true });
-    t.world.modes = { ...MODES, followersMinutes: 30, subscribersOnly: false };
-    await t.time.advance(10 * 60_000);
-    expect(t.world.moderated.at(-1)).toEqual({ subscribersOnly: true });
-    expect(t.world.modes).toMatchObject({ followersMinutes: 30, subscribersOnly: true });
-  });
-
-  it("waits while panic is on, and puts them back after a restart", async () => {
-    const t = setup();
-    const id = await t.raid();
-    await t.press(id, { shoutout: false, hello: false, clip: false, chatOpen: true });
-    t.setPanic(true);
-    await t.time.advance(10 * 60_000);
-    expect(t.world.moderated).toHaveLength(1);
-    await t.welcome.stop();
-    // ShowSteward closes; it starts again later with the same settings.
-    const again = setup({ settings: t.settings });
-    again.world.modes = { ...MODES, followersMinutes: null, subscribersOnly: false };
-    await again.time.advance(10 * 60_000);
-    expect(again.world.moderated).toEqual([{ followersMinutes: 10, subscribersOnly: true }]);
+    await t.press(await t.raid(), { shoutout: false, hello: false, clip: false, chatOpen: true });
+    t.world.modes = null;
+    await t.time.advance(20 * 60_000);
+    expect(t.world.notes.at(-1)).toMatchObject({ ok: false, text: expect.stringContaining("couldn't be put back on") as string });
   });
 
   it("waits while a rehearsal runs, without using up its tries, and puts them back when it ends (REH4-11)", async () => {
@@ -482,19 +343,6 @@ describe("letting everyone chat", () => {
     t.endRehearsal();
     await t.time.advance(60_000);
     expect(t.world.moderated.at(-1)).toEqual({ followersMinutes: 10, subscribersOnly: true });
-    expect(t.settings.get(raidWelcomeNowArea).chat).toBeNull();
-  });
-
-  it("tells Activity when the modes can't be put back after ten tries", async () => {
-    const t = setup();
-    const id = await t.raid();
-    await t.press(id, { shoutout: false, hello: false, clip: false, chatOpen: true });
-    t.world.modes = null;
-    await t.time.advance(10 * 60_000 + 10 * 60_000);
-    expect(t.world.notes.at(-1)).toEqual({
-      text: "Followers-only and subs-only couldn't be put back on after the raid. ShowSteward couldn't tell which chat modes are on. Turn them on in Chat modes.",
-      ok: false,
-    });
     expect(t.settings.get(raidWelcomeNowArea).chat).toBeNull();
   });
 });
@@ -579,36 +427,26 @@ describe("the raider's clip", () => {
     await t.time.settle();
     expect(t.world.source.hidden).toBe(2);
   });
-
-  it("offers no clip while clips aren't online", async () => {
-    const t = setup({ clips: false });
-    const id = await t.raid();
-    const { asked } = await t.press(id);
-    expect(asked.clipsOffered).toBe(false);
-    expect(t.world.helix.some((r) => r.path === "clips")).toBe(false);
-    expect(t.step("clip")).toBeUndefined();
-  });
 });
 
 describe("rehearsal", () => {
-  it("sends nothing to Twitch, keeps nothing, and says what it would have done", async () => {
+  it("practising on a real raid sends nothing to Twitch, and it can be welcomed for real afterwards", async () => {
     const t = setup({ rehearsal: true });
-    const id = await t.raid(42, { rehearsal: true });
-    expect(t.settings.get(raidWelcomeNowArea).offers).toHaveLength(0);
+    const id = await t.raid(42);
     await t.press(id);
-    expect(t.shoutoutSent()).toBe(0);
-    expect(t.world.sent).toEqual([]);
-    expect(t.world.moderated).toEqual([]);
-    expect(t.welcome.state().run?.steps.map((s) => s.detail)).toEqual([
-      "Rehearsal: nothing went to Twitch.",
-      "Rehearsal: nothing went to Twitch.",
-      "Rehearsal: nothing went to Twitch.",
-    ]);
-    // Its pretend raids go with it.
-    await t.raid(42, { rehearsal: true });
-    expect(t.welcome.state().offers).toHaveLength(2);
+    expect([t.shoutoutSent(), t.world.sent, t.world.moderated]).toEqual([0, [], []]);
     t.endRehearsal();
-    expect(t.welcome.state()).toMatchObject({ offers: [], run: null });
+    expect(t.welcome.state()).toMatchObject({ offers: [{ eventId: id, welcomed: false }], run: null });
+    await t.press(id);
+    expect(t.shoutoutSent()).toBe(1);
+  });
+
+  it("takes a real raid's button away when its raider is banned during one", async () => {
+    const t = setup();
+    await t.raid();
+    t.world.rehearsal = true;
+    await t.ban();
+    expect(t.welcome.state().offers).toEqual([]);
   });
 });
 
@@ -619,68 +457,7 @@ const SHOUTOUT_ONLY: RaidTicks = { shoutout: true, hello: false, clip: false, ch
 const CHAT_ONLY: RaidTicks = { shoutout: false, hello: false, clip: false, chatOpen: true };
 const CLIP_ONLY: RaidTicks = { shoutout: false, hello: false, clip: true, chatOpen: false };
 
-describe("panic is on (RAID4-1)", () => {
-  it("the question, the press and the hotkey refuse, and nothing touches chat modes or chat", async () => {
-    const t = setup();
-    const id = await t.raid();
-    t.setPanic(true);
-    expect(await t.welcome.prepare(id)).toEqual({ ok: false, reason: PANIC_REFUSAL });
-    expect(await t.welcome.welcome(id, ALL)).toEqual({ ok: false, reason: PANIC_REFUSAL });
-    expect(await t.welcome.welcomeLast()).toEqual({ ok: false, reason: PANIC_REFUSAL });
-    await t.time.advance(5 * 60_000);
-    expect(t.world.moderated).toEqual([]);
-    expect(t.world.sent).toEqual([]);
-    expect(t.shoutoutSent()).toBe(0);
-    // Still offered: after Undo it can be welcomed.
-    t.setPanic(false);
-    expect((await t.press(id, CHAT_ONLY)).done).toEqual({ ok: true, done: "Welcoming Kettle_Kat" });
-  });
-
-  it("a welcome's open chat leaves what panic changed to panic, and puts back what it found after Undo", async () => {
-    const t = setup();
-    t.world.modes = { ...MODES, followersMinutes: 10, subscribersOnly: false };
-    const id = await t.raid();
-    await t.press(id, CHAT_ONLY);
-    expect(t.world.modes.followersMinutes).toBeNull();
-    // Panic: its step turns followers-only on (30 minutes), noting it was off.
-    t.setPanic(true);
-    t.world.modes = { ...t.world.modes, followersMinutes: 30 };
-    await t.time.advance(12 * 60_000);
-    expect(t.world.moderated).toEqual([{ followersMinutes: null }]); // nothing while panic is on
-    // Try again on anything is refused while panic is on.
-    expect(await t.welcome.retry("chatOpen")).toEqual({ ok: false, reason: "There is nothing to try again." });
-    // Undo: panic puts back what it found (off). Then the welcome puts back what it found (10 minutes).
-    t.world.modes = { ...t.world.modes, followersMinutes: null };
-    t.setPanic(false);
-    await t.time.advance(60_000);
-    expect(t.world.moderated).toEqual([{ followersMinutes: null }, { followersMinutes: 10 }]);
-    expect(t.world.modes.followersMinutes).toBe(10);
-  });
-
-  it("Try again while panic is on is refused, and says why", async () => {
-    const t = setup();
-    t.world.say = () => ({ ok: false, code: "refused", reason: "Twitch didn't answer.", from: null, dropCode: null, messageIds: [] });
-    const id = await t.raid();
-    await t.press(id, { shoutout: false, hello: true, clip: false, chatOpen: false });
-    t.setPanic(true);
-    expect(await t.welcome.retry("hello")).toEqual({ ok: false, reason: "The panic button is on. Try again after Undo." });
-    expect(t.world.sent).toHaveLength(1);
-  });
-});
-
 describe("the raider is banned after the press (RAID4-2)", () => {
-  it("a shoutout waiting its turn doesn't go, and says why", async () => {
-    const t = setup();
-    t.cooldown(90_000);
-    const id = await t.raid();
-    await t.press(id, SHOUTOUT_ONLY);
-    expect(t.step("shoutout")?.status).toBe("waiting");
-    await t.ban();
-    expect(t.step("shoutout")).toMatchObject({ status: "stopped", title: "Not shouted out", detail: "They were banned.", retry: false });
-    await t.time.advance(3 * 60_000);
-    expect(t.shoutoutSent()).toBe(0);
-  });
-
   it("their clip goes at once, alerts and music come back, and chat modes go back now", async () => {
     const t = setup({ clips: true });
     await t.welcome.checkSource();
@@ -709,18 +486,6 @@ describe("the raider is banned after the press (RAID4-2)", () => {
     expect(await t.welcome.retry("shoutout")).toEqual({ ok: false, reason: "There is nothing to try again." });
     expect(t.shoutoutSent()).toBe(0);
   });
-
-  it("Cancel stops a shoutout waiting its turn", async () => {
-    const t = setup();
-    t.cooldown(90_000);
-    const id = await t.raid();
-    await t.press(id, SHOUTOUT_ONLY);
-    expect(t.welcome.cancelShoutout(id)).toEqual({ ok: true, done: "Shoutout cancelled" });
-    expect(t.step("shoutout")).toMatchObject({ status: "stopped", detail: "You cancelled it.", retry: true });
-    await t.time.advance(3 * 60_000);
-    expect(t.shoutoutSent()).toBe(0);
-    expect(t.welcome.cancelShoutout(id)).toEqual({ ok: false, reason: "No shoutout is waiting for that raid." });
-  });
 });
 
 describe("Let everyone chat after a refusal (RAID4-3)", () => {
@@ -738,21 +503,6 @@ describe("Let everyone chat after a refusal (RAID4-3)", () => {
     expect(t.world.moderated).toEqual([{ followersMinutes: null }, { followersMinutes: null }]);
     expect(t.world.modes.followersMinutes).toBeNull();
     expect(t.step("chatOpen")?.detail).toMatch(/^Followers-only comes back at /);
-  });
-
-  it("the next raid's question reads the modes as they are, and its press changes them", async () => {
-    const t = setup();
-    t.world.modes = { ...MODES, subscribersOnly: false };
-    t.world.moderate = () => ({ ok: false, reason: "Twitch said no.", feature: null });
-    const first = await t.raid();
-    await t.press(first, CHAT_ONLY);
-    t.welcome.dismiss();
-    t.world.moderate = () => ({ ok: true, done: "Changed" });
-    const second = await t.raid(42, {}, OWL);
-    const { asked } = await t.press(second, CHAT_ONLY);
-    expect(asked.chat).toBe("Followers-only is on now");
-    expect(t.world.modes.followersMinutes).toBeNull();
-    expect(t.step("chatOpen")).toMatchObject({ status: "done", title: "Everyone can chat" });
   });
 
   it("an answer that may or may not have changed them keeps what to put back", async () => {
@@ -799,17 +549,6 @@ describe("a save that fails (RAID4-4)", () => {
     expect((await t.press(next, { shoutout: false, hello: true, clip: false, chatOpen: false })).done).toEqual({ ok: true, done: "Welcoming mossy_owl" });
   });
 
-  it("a step that throws ends as failed with Try again", async () => {
-    const t = setup();
-    t.world.say = () => {
-      throw new Error("a fault in the chat module");
-    };
-    const id = await t.raid();
-    await t.press(id, { shoutout: false, hello: true, clip: false, chatOpen: false });
-    expect(t.step("hello")).toMatchObject({ status: "failed", detail: "Something went wrong in ShowSteward. Try again.", retry: true });
-    expect(t.welcome.state().run?.finished).toBe(true);
-  });
-
   it("a step that is never answered ends as failed, and the next raid can be welcomed", async () => {
     const t = setup();
     const answers = t.world.say;
@@ -837,96 +576,6 @@ describe("a save that fails (RAID4-4)", () => {
     expect(t.step("hello")).toMatchObject({ status: "done" });
     await t.time.advance(STEP_ANSWER_MS * 2);
     expect(t.step("hello")).not.toMatchObject({ status: "failed" });
-  });
-});
-
-describe("a rehearsal's raid (RAID4-5, REH4-5)", () => {
-  it("is offered with the pretend audience's own ids, and the hotkey welcomes it with nothing sent", async () => {
-    const t = setup({ rehearsal: true });
-    // As rehearsal/audience.ts makes them (the real one is driven in raid-welcome.int.test.ts).
-    const pretend = { id: "rehearsal-3", login: "notreal_nia", name: "notreal_nia" };
-    await t.raid(12, { rehearsal: true }, { id: pretend.id, login: pretend.login, displayName: pretend.name });
-    expect(t.welcome.state().offers.map((o) => o.raider.id)).toEqual([pretend.id]);
-    expect(raidWelcomeStateSchema.safeParse(t.welcome.state()).success).toBe(true);
-    expect(await t.welcome.welcomeLast()).toEqual({ ok: true, done: `Welcoming ${pretend.name}` });
-    await t.time.settle();
-    expect(t.shoutoutSent()).toBe(0);
-    expect(t.world.sent).toEqual([]);
-    expect(t.world.welcomed).toEqual([]);
-  });
-
-  it("an id like the pretend audience's from a real raid is not offered", async () => {
-    const t = setup();
-    await t.raid(12, {}, { id: "rehearsal-3", login: "x", displayName: "x" });
-    expect(t.welcome.state().offers).toEqual([]);
-  });
-});
-
-describe("'Welcome the last raid' pressed again (RAID4-6)", () => {
-  it("says the newest was welcomed already, and leaves the older raid alone", async () => {
-    const t = setup();
-    await t.raid(42, {}, OWL);
-    await t.time.advance(60_000);
-    await t.raid();
-    expect(await t.welcome.welcomeLast()).toEqual({ ok: true, done: "Welcoming Kettle_Kat" });
-    await t.time.settle();
-    await t.time.advance(1_000);
-    expect(await t.welcome.welcomeLast()).toEqual({ ok: false, reason: "Kettle_Kat has been welcomed already." });
-    await t.time.advance(3 * 60_000);
-    expect(t.shoutoutsTo(OWL.id)).toBe(0);
-    expect(t.world.sent).toHaveLength(1);
-  });
-});
-
-describe("a shoutout waiting its turn (RAID4-7)", () => {
-  it("doesn't hold up the next welcome; the shoutouts go oldest first, 2 minutes apart, and the panel lists the earlier one", async () => {
-    const t = setup();
-    t.world.modes = { ...MODES, followersMinutes: null, subscribersOnly: false };
-    t.cooldown(110_000);
-    const first = await t.raid();
-    await t.press(first);
-    expect(t.step("shoutout")?.status).toBe("waiting");
-    const second = await t.raid(42, {}, OWL);
-    expect((await t.press(second)).done).toEqual({ ok: true, done: "Welcoming mossy_owl" });
-    expect(t.world.sent).toHaveLength(2);
-    const waiting = t.welcome.state().shoutouts;
-    expect(waiting.map((w) => [w.eventId, w.raider.name])).toEqual([[first, "Kettle_Kat"]]);
-    expect(t.step("shoutout")).toMatchObject({ status: "waiting", waitUntil: waiting[0]!.waitUntil + 2 * 60_000 });
-    await t.time.advance(110_000);
-    expect([t.shoutoutsTo(RAIDER.id), t.shoutoutsTo(OWL.id)]).toEqual([1, 0]);
-    expect(t.world.notes).toContainEqual({ text: "Shouted out Kettle_Kat.", ok: true });
-    expect(t.welcome.state().shoutouts).toEqual([]);
-    await t.time.advance(2 * 60_000);
-    expect(t.shoutoutsTo(OWL.id)).toBe(1);
-    expect(t.step("shoutout")?.status).toBe("done");
-  });
-
-  it("an earlier welcome's waiting shoutout can be cancelled, and panic stops it", async () => {
-    const t = setup();
-    t.cooldown(110_000);
-    const first = await t.raid();
-    await t.press(first, SHOUTOUT_ONLY);
-    const second = await t.raid(42, {}, OWL);
-    await t.press(second, { shoutout: false, hello: true, clip: false, chatOpen: false });
-    expect(t.welcome.cancelShoutout(first)).toEqual({ ok: true, done: "Shoutout cancelled" });
-    expect(t.welcome.state().shoutouts).toEqual([]);
-    const third = await t.raid(42, {}, { id: "888", login: "third", displayName: "Third" });
-    t.welcome.dismiss();
-    await t.press(third, SHOUTOUT_ONLY);
-    t.setPanic(true);
-    expect(t.step("shoutout")).toMatchObject({ status: "stopped", detail: "The panic button was pressed." });
-    await t.time.advance(5 * 60_000);
-    expect(t.shoutoutSent()).toBe(0);
-  });
-
-  it("anything else still unfinished still makes the next welcome wait", async () => {
-    const t = setup({ clips: true });
-    await t.welcome.checkSource();
-    const first = await t.raid();
-    await t.press(first, CLIP_ONLY);
-    const second = await t.raid(42, {}, OWL);
-    await t.welcome.prepare(second);
-    expect(await t.welcome.welcome(second, ALL)).toEqual({ ok: false, reason: "Wait until Kettle_Kat's welcome has finished." });
   });
 });
 
@@ -1063,32 +712,6 @@ describe("switching Twitch account (RAID4-14)", () => {
     t.world.channel = { id: "1001", login: "bonesy", name: "Bonesy" };
     expect(t.welcome.state().offers.map((o) => o.eventId)).toEqual([id]);
   });
-
-  it("a waiting shoutout doesn't go from another channel", async () => {
-    const t = setup();
-    t.cooldown(90_000);
-    const id = await t.raid();
-    await t.press(id, SHOUTOUT_ONLY);
-    t.world.channel = { id: "2002", login: "second", name: "Second" };
-    await t.time.advance(2 * 60_000);
-    expect(t.shoutoutSent()).toBe(0);
-    expect(t.step("shoutout")).toMatchObject({ status: "stopped", detail: "You switched Twitch account since." });
-  });
-});
-
-describe("the recap's 'You welcomed them' (RAID4-15)", () => {
-  it("is told the raid's name and time once something was done, and not when nothing was", async () => {
-    const t = setup();
-    t.world.live = false;
-    const id = await t.raid();
-    const at = t.welcome.state().offers[0]!.at;
-    await t.press(id, SHOUTOUT_ONLY);
-    expect(t.world.welcomed).toEqual([]);
-    t.world.live = true;
-    await t.welcome.retry("shoutout");
-    await t.time.settle();
-    expect(t.world.welcomed).toEqual([{ name: "Kettle_Kat", at }]);
-  });
 });
 
 describe("the clip's own hold on alerts (RAID4-16)", () => {
@@ -1122,19 +745,5 @@ describe("Stop it while the clip starts (RAID4-17)", () => {
     await t.time.settle();
     expect(t.world.source.visible).toBe(false);
     expect(t.step("clip")).toMatchObject({ status: "stopped", stoppable: false });
-  });
-});
-
-describe("the hello's words (RAID4-18)", () => {
-  it("may be empty while the hello is off; on with no words is refused", async () => {
-    const t = setup();
-    const off = { ...RAID_WELCOME_DEFAULTS, hello: false, helloText: "  " };
-    expect((await t.welcome.saveSettings(off)).settings).toMatchObject({ hello: false, helloText: "" });
-    const on = raidWelcomeSettingsSchema.safeParse({ ...off, hello: true });
-    expect(on.success).toBe(false);
-    expect(on.error?.issues[0]).toMatchObject({ path: ["helloText"], message: "Say something in the hello, or switch it off." });
-    const id = await t.raid();
-    const asked = await t.welcome.prepare(id);
-    expect(asked.ok && asked.question.ticks.hello).toBe(false);
   });
 });

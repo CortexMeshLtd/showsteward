@@ -446,6 +446,15 @@ h1.ol-title {
   flex-wrap: wrap;
 }
 
+/* The button goes under the words, which would be one to a line beside it. */
+.ol-props .banner .grow {
+  flex-basis: calc(100% - 60px);
+}
+
+.ol-props .banner .actions {
+  margin-left: auto;
+}
+
 /* "Place and size", folded away. */
 .ol-placing {
   border-block: 1px solid var(--line);

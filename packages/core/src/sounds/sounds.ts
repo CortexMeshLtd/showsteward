@@ -11,7 +11,8 @@
  *   skipping, clearing and Replay work on them as on alerts. One taken out, cleared, not shown, or dropped by
  *   "Catch up in one" gives its points back and refunds its reward.
  * - A sound's channel point reward plays it whatever its wait and however many are waiting (Twitch has taken the
- *   points); it is marked done once played and refunded when it can't play. Its Channel reward alert doesn't play.
+ *   points); it is marked done once played and refunded when it can't play, also while the reward is still on Twitch
+ *   after it was switched off here or its sound was deleted. Its Channel reward alert doesn't play.
  * - On its turn: the small alert and the sound go to the layout on air (SOUNDS_FEED_EVENTS.play), a video's picture
  *   to its Sounds widget if it has one; the music is lowered while it plays when S-58 says so. Activity gets a line
  *   when it plays, not when it was typed.
@@ -59,8 +60,8 @@ import { payloadOf, personOf, type DeliveryMeta, type EventBus } from "../engine
 import { createDelivery, NOT_SHOWN_REASON } from "../overlay-server/index.js";
 import { steadyNow, type Clock, type Logger } from "../ports/index.js";
 import type { PlayAnswer, PlayRequest } from "../scheduler/index.js";
-import type { Settings } from "../settings/index.js";
-import { soundPlaysArea, soundsArea, soundsPageArea, type SoundsData } from "./area.js";
+import { useEvenUnsaved, type Settings } from "../settings/index.js";
+import { newestLeft, soundPlaysArea, soundsArea, soundsPageArea, type SoundsData } from "./area.js";
 import type { SoundsPageOutcome } from "./page-client.js";
 
 /** Who played a sound, as Activity and the small alert name them. */
@@ -77,6 +78,8 @@ export interface SoundRewardsPort {
   /** Changes it, leaving the rest as it is on Twitch. Throws in plain words. */
   change(id: string, fields: { title?: string; cost?: number; paused?: boolean }): Promise<void>;
   remove(id: string): Promise<void>;
+  /** The streamer has given this reward a rule of its own. */
+  used(id: string): boolean;
   /** Marks a redemption done ("fulfilled") or refunds it ("canceled"). */
   resolve(rewardId: string, redemptionId: string, status: "fulfilled" | "canceled"): Promise<void>;
 }
@@ -128,6 +131,8 @@ export interface SoundsDeps {
   live(): boolean | null;
   /** The signed-in channel, for the list page's address. */
   streamer(): { login: string; displayName: string } | null;
+  /** Calls back whenever that may have changed. */
+  watchChannel?(listener: () => void): () => void;
   /**
    * SP-01: the signed-in channel's picture address on Twitch (Get Users' profile_image_url); null when Twitch gave none
    * or couldn't be asked. Only an address on Twitch's picture server (SOUNDS_PAGE_PICTURE) is ever sent.
@@ -285,8 +290,14 @@ interface Play {
   replay: boolean;
   controller: AbortController;
   playing: boolean;
+  /** An overlay page has it: until then what was paid for it can go back. */
+  shown: boolean;
   /** Dropped by "Catch up in one". */
   dropped: boolean;
+  /** Twitch wouldn't give its redemption's points back. */
+  notGivenBack: boolean;
+  /** Settles once it has played, or what was paid for it has gone back. */
+  over: Promise<void>;
 }
 
 /** From this many times in a row that the relay says "too many", the list page is shown as maybe out of date. */
@@ -318,6 +329,8 @@ export function createSounds(deps: SoundsDeps): Sounds {
 
   /** Plays waiting or playing, by key. */
   const plays = new Map<string, Play>();
+  /** Sounds whose reward is being deleted, with them or by itself: what is redeemed meanwhile is given back, and waited for, before it goes. */
+  const leaving = new Map<string, Promise<boolean>[]>();
   /** When each sound last went into the queue from chat (steady ms), for its wait. */
   const lastQueued = new Map<string, number>();
   let answeredAt: number | null = null;
@@ -399,9 +412,12 @@ export function createSounds(deps: SoundsDeps): Sounds {
   const result = (id: string | null, message: string): SoundsResult => ({ ok: true, state: state(), id, message });
   const refused = (reason: string): SoundsResult => ({ ok: false, state: state(), reason });
 
-  async function write(change: (d: SoundsData) => SoundsData): Promise<void> {
-    await deps.settings.set(soundsArea, change(data()));
-    notify();
+  /** What to say when the disk wouldn't take it, or null: it is in use all the same. */
+  function write(change: (d: SoundsData) => SoundsData): Promise<string | null> {
+    return useEvenUnsaved(deps.settings.set(soundsArea, change(data())), (unsaved) => {
+      notify();
+      return unsaved;
+    });
   }
 
   // ---------------------------------------------------------------- marks (D-05)
@@ -574,7 +590,7 @@ export function createSounds(deps: SoundsDeps): Sounds {
       reward: { ...input.reward, id: existing?.reward.id ?? null, title: input.reward.title.trim() },
       addedAt: existing?.addedAt ?? now(),
     };
-    await write((d) => ({ ...d, sounds: existing ? d.sounds.map((s) => (s.id === id ? sound : s)) : [...d.sounds, sound] }));
+    const unsaved = await write((d) => ({ ...d, sounds: existing ? d.sounds.map((s) => (s.id === id ? sound : s)) : [...d.sounds, sound] }));
     let message = existing ? `#${sound.name} saved.` : `#${sound.name} added.`;
     if (params.fromCommand && deps.commands) {
       const word = deps.commands.list().find((c) => c.id === params.fromCommand)?.name;
@@ -587,39 +603,53 @@ export function createSounds(deps: SoundsDeps): Sounds {
       }
     }
     if (existing && existing.on !== sound.on) void pauseReward(sound);
-    return result(id, message);
+    if (existing && unsaved) return refused(unsaved);
+    return result(id, unsaved ?? message);
   }
 
   async function setOn(id: string, on: boolean): Promise<SoundsResult> {
     const s = byId(id);
     if (!s) return refused("That sound has been deleted.");
-    await write((d) => ({ ...d, sounds: d.sounds.map((x) => (x.id === id ? { ...x, on } : x)) }));
+    const unsaved = await write((d) => ({ ...d, sounds: d.sounds.map((x) => (x.id === id ? { ...x, on } : x)) }));
     void pauseReward({ ...s, on });
+    if (unsaved) return refused(unsaved);
     return result(id, on ? `#${s.name} is on.` : `#${s.name} is off.`);
   }
 
   async function remove(id: string): Promise<SoundsResult> {
     const s = byId(id);
     if (!s) return refused("That sound has been deleted.");
-    let rewardLeft = false;
-    if (s.reward.id && deps.rewards) {
-      try {
-        await deps.rewards.remove(s.reward.id);
-      } catch (err) {
-        rewardLeft = true;
-        log.warn("a sound's reward was not deleted from Twitch", { error: String(err) });
+    let left = "";
+    let stays = s.reward.id;
+    let unsaved: string | null = null;
+    try {
+      const back = await giveBackFirst(id, (play) => play.sound.id === id);
+      if (s.reward.id && deps.rewards) {
+        if (back)
+          try {
+            await deps.rewards.remove(s.reward.id);
+            stays = null;
+          } catch (err) {
+            left = " Its reward couldn't be deleted from Twitch: delete it in Channel rewards.";
+            log.warn("a sound's reward was not deleted from Twitch", { error: String(err) });
+          }
+        else
+          left =
+            " Its reward is still on Twitch, as the points for a redemption that was waiting couldn't be given back: refund it on the dashboard, then delete the reward in Channel rewards.";
       }
+      unsaved = await write((d) => {
+        const { [id]: _sent, ...sent } = d.sent;
+        return { ...d, sounds: d.sounds.filter((x) => x.id !== id), sent, left: stays ? newestLeft({ ...d.left, [stays]: s.name }) : d.left };
+      });
+    } finally {
+      leaving.delete(id);
     }
-    for (const play of plays.values()) if (play.sound.id === id && !play.playing) play.controller.abort();
-    await write((d) => {
-      const { [id]: _sent, ...sent } = d.sent;
-      return { ...d, sounds: d.sounds.filter((x) => x.id !== id), sent };
-    });
-    await deps.settings.update(soundPlaysArea, (p) => {
+    const forgot = deps.settings.update(soundPlaysArea, (p) => {
       const { [id]: _gone, ...rest } = p.plays;
       return { plays: rest };
     });
-    return result(null, rewardLeft ? `#${s.name} deleted. Its reward couldn't be deleted from Twitch: delete it in Channel rewards.` : `#${s.name} deleted.`);
+    await useEvenUnsaved(forgot, (too) => (unsaved ??= too));
+    return result(null, unsaved ?? `#${s.name} deleted.${left}`);
   }
 
   async function duplicate(id: string): Promise<SoundsResult> {
@@ -634,8 +664,8 @@ export function createSounds(deps: SoundsDeps): Sounds {
       reward: { on: false, id: null, title: soundRewardTitle(name), cost: s.reward.cost },
       addedAt: now(),
     };
-    await write((d) => ({ ...d, sounds: [...d.sounds, copy] }));
-    return result(copy.id, `#${name} added, a copy of #${s.name}.`);
+    const unsaved = await write((d) => ({ ...d, sounds: [...d.sounds, copy] }));
+    return result(copy.id, unsaved ?? `#${name} added, a copy of #${s.name}.`);
   }
 
   /** Pauses a sound's reward on Twitch while it or Sounds is off, so nobody pays for a sound that won't play. */
@@ -669,11 +699,20 @@ export function createSounds(deps: SoundsDeps): Sounds {
         return result(id, `The reward ${s.reward.title} is up to date on Twitch.`);
       }
       if (!s.reward.on && s.reward.id) {
-        await deps.rewards.remove(s.reward.id);
-        await write((d) => {
-          const { [id]: _sent, ...sent } = d.sent;
-          return { ...d, sounds: d.sounds.map((x) => (x.id === id ? { ...x, reward: { ...x.reward, id: null } } : x)), sent };
-        });
+        const going = s.reward.id;
+        try {
+          if (!(await giveBackFirst(id, (play) => play.redemption?.rewardId === going)))
+            return refused(
+              "The points for a redemption that was waiting couldn't be given back, so the reward is still on Twitch. Refund it on the dashboard, then try again.",
+            );
+          await deps.rewards.remove(going);
+          await write((d) => {
+            const { [id]: _sent, ...sent } = d.sent;
+            return { ...d, sounds: d.sounds.map((x) => (x.id === id ? { ...x, reward: { ...x.reward, id: null } } : x)), sent };
+          });
+        } finally {
+          leaving.delete(id);
+        }
         return result(id, "The reward was deleted from Twitch.");
       }
       return result(id, "Nothing to send.");
@@ -684,8 +723,9 @@ export function createSounds(deps: SoundsDeps): Sounds {
 
   async function saveSettings(next: SoundsSettings): Promise<SoundsResult> {
     const was = settings();
-    await write((d) => ({ ...d, settings: next }));
+    const unsaved = await write((d) => ({ ...d, settings: next }));
     if (was.on !== next.on) for (const s of sounds()) void pauseReward(s);
+    if (unsaved) return refused(unsaved);
     return result(null, "Saved.");
   }
 
@@ -774,13 +814,42 @@ export function createSounds(deps: SoundsDeps): Sounds {
           person: play.who,
         });
     }
-    if (play.redemption && deps.rewards) {
-      await deps.rewards
-        .resolve(play.redemption.rewardId, play.redemption.redemptionId, "canceled")
-        .catch((err: unknown) => log.warn("a sound's redemption was not refunded", { error: String(err) }));
+    if (play.redemption && !(await refundRedemption(play.redemption))) play.notGivenBack = true;
+  }
+
+  /** Gives a redemption's points back on Twitch. False: Twitch wouldn't, or couldn't be asked. */
+  async function refundRedemption(redemption: { rewardId: string; redemptionId: string }): Promise<boolean> {
+    if (!deps.rewards) return false;
+    try {
+      await deps.rewards.resolve(redemption.rewardId, redemption.redemptionId, "canceled");
+      return true;
+    } catch (err) {
+      log.warn("a sound's redemption was not refunded", { error: String(err) });
+      return false;
     }
   }
 
+  /**
+   * Takes these plays out of the queue and waits until what was paid for them has gone back: before a reward is
+   * deleted, as Twitch marks what still waits for it as done then, and nothing can be given back. False: some couldn't.
+   */
+  async function giveBackWaiting(which: (play: Play) => boolean): Promise<boolean> {
+    const waiting = [...plays.values()].filter((play) => !play.shown && which(play));
+    for (const play of waiting) play.controller.abort();
+    await Promise.all(waiting.map((play) => play.over));
+    return !waiting.some((play) => play.notGivenBack);
+  }
+
+  /** The same, with what is redeemed for the sound meanwhile. The caller takes it out of `leaving` once the reward has gone. */
+  async function giveBackFirst(id: string, which: (play: Play) => boolean): Promise<boolean> {
+    const late: Promise<boolean>[] = [];
+    leaving.set(id, late);
+    let back = await giveBackWaiting(which);
+    for (let next = late.shift(); next; next = late.shift()) back = (await next) && back;
+    return back;
+  }
+
+  /** Counts a sound that is playing: what never played isn't counted (a test and a replay neither). */
   function countPlay(play: Play): void {
     if (play.test) return;
     const at = now();
@@ -810,8 +879,10 @@ export function createSounds(deps: SoundsDeps): Sounds {
   function playPayload(play: Play, test: boolean): SoundsPlayPayload {
     const s = play.sound;
     const durationMs = Math.max(SOUNDS_LIMITS.minPartMs, Math.min(s.endMs - s.startMs, partMostMs(s.kind)));
-    const user = play.who?.name ?? deps.streamer()?.displayName ?? "You";
-    const count = playsOf(s.id).count;
+    // Nobody but the streamer tests one.
+    const user = play.who?.name ?? "You";
+    // With this one, which is counted once the overlay has it.
+    const count = playsOf(s.id).count + (play.test ? 0 : 1);
     const text = fillSoundWords(s.alert.text || settings().alert.text, { user, sound: `#${s.name}`, count: count.toLocaleString("en-GB") })
       .trim()
       .slice(0, SOUNDS_LIMITS.alertText + 200);
@@ -831,8 +902,8 @@ export function createSounds(deps: SoundsDeps): Sounds {
     };
   }
 
-  /** Sends it to the overlay and waits while it plays. False: no page got it. */
-  async function show(play: Play, signal: AbortSignal, test: boolean): Promise<boolean> {
+  /** Sends it to the overlay and waits while it plays. `begins`: viewers hear it from now on. False: no page got it. */
+  async function show(play: Play, signal: AbortSignal, test: boolean, begins?: () => void): Promise<boolean> {
     const payload = playPayload(play, test);
     const sent = await deliver(
       () => {
@@ -847,6 +918,9 @@ export function createSounds(deps: SoundsDeps): Sounds {
       signal,
     );
     if (!sent) return false;
+    play.shown = true;
+    countPlay(play);
+    begins?.();
     const duckKey = settings().duckMusic && payload.volume > 0 ? `sounds:${play.key}` : null;
     if (duckKey) deps.duck?.(duckKey);
     try {
@@ -860,10 +934,14 @@ export function createSounds(deps: SoundsDeps): Sounds {
 
   const onAirWithWidget = (): string | null => deps.layouts().find((l) => l.onAir && l.widget !== null)?.name ?? null;
 
+  function run(play: Play): Promise<void> {
+    play.over = seeThrough(play);
+    return play.over;
+  }
+
   /** Puts a play in the queue and sees it through. */
-  async function run(play: Play): Promise<void> {
+  async function seeThrough(play: Play): Promise<void> {
     plays.set(play.key, play);
-    countPlay(play);
     if (play.via === "chat" && !play.test) lastQueued.set(play.sound.id, steady());
     const label = `#${play.sound.name} · ${play.who?.name ?? "you"}${play.redemption ? ", a reward" : ""}`.slice(0, 120);
     // D-54: Take out names what goes back.
@@ -920,8 +998,17 @@ export function createSounds(deps: SoundsDeps): Sounds {
         return;
       }
       let shown = false;
+      let markedDone: Promise<void> | undefined;
       try {
-        shown = await show(play, grant.signal, play.test && !play.replay);
+        shown = await show(play, grant.signal, play.test && !play.replay, () => {
+          // From here on nothing goes back, however it ends: chat, Activity and Twitch say so while it is heard.
+          notePlayed(play, play.sound.kind === "video" ? onAirWithWidget() : null);
+          mark(play.messageId, play.sound.name, { mark: "played", place: null, seconds: null, why: null });
+          if (play.redemption)
+            markedDone = deps.rewards
+              ?.resolve(play.redemption.rewardId, play.redemption.redemptionId, "fulfilled")
+              .catch((err: unknown) => log.warn("a sound's redemption was not marked done", { error: String(err) }));
+        });
       } catch (err) {
         log.warn("a sound could not be played", { sound: play.sound.id, error: err instanceof Error ? err.message : String(err) });
       }
@@ -932,12 +1019,7 @@ export function createSounds(deps: SoundsDeps): Sounds {
         return;
       }
       grant.release();
-      notePlayed(play, play.sound.kind === "video" ? onAirWithWidget() : null);
-      mark(play.messageId, play.sound.name, { mark: "played", place: null, seconds: null, why: null });
-      if (play.redemption && deps.rewards)
-        await deps.rewards
-          .resolve(play.redemption.rewardId, play.redemption.redemptionId, "fulfilled")
-          .catch((err: unknown) => log.warn("a sound's redemption was not marked done", { error: String(err) }));
+      await markedDone;
     } finally {
       plays.delete(play.key);
       notify();
@@ -957,7 +1039,10 @@ export function createSounds(deps: SoundsDeps): Sounds {
       replay: false,
       controller: new AbortController(),
       playing: false,
+      shown: false,
       dropped: false,
+      notGivenBack: false,
+      over: Promise.resolve(),
       ...more,
     };
   }
@@ -1011,27 +1096,42 @@ export function createSounds(deps: SoundsDeps): Sounds {
     void run(newPlay(sound, playEvent(sound, event, who), { via: "chat", who, paid, messageId, test: pretend }));
   }
 
+  /**
+   * The sound a reward is for, also when it doesn't play it any more: the reward was switched off here but is still on
+   * Twitch, or the sound was deleted and Twitch kept the reward. Null for any other, and once the streamer uses it for something else.
+   */
+  function soundOfReward(rewardId: string): { name: string; sound: Sound | null } | null {
+    const sound = sounds().find((s) => s.reward.id === rewardId);
+    if (sound?.reward.on) return { name: sound.name, sound };
+    const name = sound?.name ?? (Object.hasOwn(data().left, rewardId) ? data().left[rewardId] : undefined);
+    return name === undefined || deps.rewards?.used(rewardId) ? null : { name, sound: sound ?? null };
+  }
+
   function onReward(event: StreamEvent, meta: DeliveryMeta): void {
     if (meta.test) return;
     const p = payloadOf(event);
     const reward = p.reward as { id?: unknown; title?: unknown; cost?: unknown } | undefined;
     if (typeof reward?.id !== "string") return;
-    const sound = sounds().find((s) => s.reward.on && s.reward.id === reward.id);
-    if (!sound) return;
+    const found = soundOfReward(reward.id);
+    if (!found) return;
+    const { sound } = found;
     const redemption = {
       rewardId: reward.id,
       redemptionId: typeof p.redemptionId === "string" ? p.redemptionId : event.id,
-      title: typeof reward.title === "string" && reward.title ? reward.title : sound.reward.title,
-      cost: typeof reward.cost === "number" ? reward.cost : sound.reward.cost,
+      title: typeof reward.title === "string" && reward.title ? reward.title : (sound?.reward.title ?? soundRewardTitle(found.name)),
+      cost: typeof reward.cost === "number" ? reward.cost : (sound?.reward.cost ?? 0),
     };
     const who = whoOf(event);
-    if (!settings().on || !sound.on) {
-      if (deps.rewards && meta.rehearsal !== true)
-        void deps.rewards
-          .resolve(redemption.rewardId, redemption.redemptionId, "canceled")
-          .catch((err: unknown) => log.warn("a sound's redemption was not refunded", { error: String(err) }));
+    const late = sound ? leaving.get(sound.id) : undefined;
+    if (!sound?.reward.on || !settings().on || !sound.on || late) {
+      if (deps.rewards && meta.rehearsal !== true) {
+        const back = refundRedemption(redemption);
+        late?.push(back);
+      }
+      const why = !sound ? "was deleted" : !sound.reward.on ? "no longer has a reward" : late ? "is being deleted" : "is off";
+      const rest = sound ? "" : ". Delete the reward in Channel rewards";
       deps.note?.({
-        words: [[who?.name ?? "Someone"], ` redeemed ${redemption.title}: #${sound.name} is off, so the points went back`],
+        words: [[who?.name ?? "Someone"], ` redeemed ${redemption.title}: #${found.name} ${why}, so the points went back${rest}`],
         eventId: event.id,
         warn: true,
         ...(who ? { person: who } : {}),
@@ -1084,12 +1184,7 @@ export function createSounds(deps: SoundsDeps): Sounds {
     if (!sound) return { ok: false, message: id ? "That sound has been deleted." : "You have no sounds yet. Add one in Sounds." };
     const why = deps.notOnStream();
     if (why) return { ok: false, message: why };
-    const streamer = deps.streamer();
-    const play = newPlay(sound, playEvent(sound, null, null), {
-      via: "replay",
-      who: streamer ? { id: "", login: streamer.login, name: streamer.displayName } : null,
-      test: true,
-    });
+    const play = newPlay(sound, playEvent(sound, null, null), { via: "replay", who: null, test: true });
     try {
       const shown = await show(play, play.controller.signal, true);
       return shown ? { ok: true, message: `#${sound.name} played on your overlay.` } : { ok: false, message: NOT_SHOWN_REASON };
@@ -1316,8 +1411,8 @@ export function createSounds(deps: SoundsDeps): Sounds {
       if (event.type !== "twitch.reward.redeemed") return null;
       const reward = payloadOf(event).reward as { id?: unknown } | undefined;
       if (typeof reward?.id !== "string") return null;
-      const s = sounds().find((x) => x.reward.on && x.reward.id === reward.id);
-      return s ? `#${s.name}` : null;
+      const found = soundOfReward(reward.id);
+      return found ? `#${found.name}` : null;
     },
     layoutsChanged() {
       // Layouts change for many other reasons, so only a different list goes out.
@@ -1352,7 +1447,19 @@ export function createSounds(deps: SoundsDeps): Sounds {
     start() {
       started = true;
       pageWasOn = deps.settings.get(soundsPageArea).on;
+      let channel = deps.streamer()?.login ?? null;
       const offs = [
+        // ShowSteward starts before it knows whose it is, and the streamer may sign in to another channel: the page is that one's.
+        ...(deps.watchChannel
+          ? [
+              deps.watchChannel(() => {
+                const now = deps.streamer()?.login ?? null;
+                if (now === null || now === channel) return;
+                channel = now;
+                if (deps.pageOnline() && deps.settings.get(soundsPageArea).on) void sendPage();
+              }),
+            ]
+          : []),
         // A restore or an import that switches the list page on or off: it goes up, or comes down.
         deps.settings.subscribe(soundsPageArea, ({ on }) => {
           const was = pageWasOn;
@@ -1370,14 +1477,14 @@ export function createSounds(deps: SoundsDeps): Sounds {
         }),
       ];
       void checkFiles();
-      if (deps.pageOnline() && deps.settings.get(soundsPageArea).on) void sendPage();
+      if (channel !== null && deps.pageOnline() && deps.settings.get(soundsPageArea).on) void sendPage();
       return () => {
         started = false;
         for (const off of offs) off();
         if (pageTimer) clearTimeout(pageTimer);
         pageTimer = null;
         // What waits is given back: the points and the rewards (as wheels do).
-        for (const play of plays.values()) if (!play.playing) play.controller.abort();
+        for (const play of plays.values()) if (!play.shown) play.controller.abort();
       };
     },
   };

@@ -107,7 +107,7 @@ export function appLinkUrl(link: Exclude<AppLink, AppPluginLink>, platform: stri
  * What a page may ask to open on this computer: ShowSteward's own folders, the scheduled backups' folder (S-60's Open
  * folder: the one the Core has, never a path from the page), and Chromium's licences.
  */
-export const APP_OPENABLE = ["logs", "backups", "scheduled-backups", "chromium-licences"] as const;
+export const APP_OPENABLE = ["logs", "settings", "backups", "scheduled-backups", "chromium-licences"] as const;
 export type AppOpenable = (typeof APP_OPENABLE)[number];
 
 export const isAppLink = (name: unknown): name is AppLink =>

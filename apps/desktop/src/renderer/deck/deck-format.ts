@@ -119,6 +119,9 @@ export function giveawayButtonLook(button: DeckButton, running: RemoteState["giv
 /** A track's position or length, in seconds: m:ss. */
 export const formatTrackTime = (seconds: number): string => formatCountdown(Math.floor(Math.max(0, seconds)) * 1000);
 
+/** What follows the viewer count: "1 viewer", "128 viewers". */
+export const viewersWord = (count: number): string => (count === 1 ? "viewer" : "viewers");
+
 /** A chat line's or an event's time: 20:43 (the device's own clock and zone). */
 export function formatClock(at: number): string {
   const d = new Date(at);

@@ -30,7 +30,7 @@ import { timeOfDay } from "../clock.js";
 import { failureText } from "../commands/commands-format.js";
 import { useHeadingFocus } from "../donations/use-donations.js";
 import { studioCrumbs } from "../studio/studio-routes.js";
-import { asDiscordShows, postsTo, waitingLine } from "./discord-format.js";
+import { asDiscordShows, discordFailedTitle, postsTo, waitingLine } from "./discord-format.js";
 import { useDiscord, useDiscordPreview, type DiscordData } from "./use-discord.js";
 
 const PING_OPTIONS = DISCORD_PINGS.map((value) => ({ value, label: DISCORD_PING_WORDS[value] }));
@@ -216,7 +216,7 @@ function Connected({ data, state, offline }: { data: DiscordData; state: Discord
       )}
       {!state.needs && state.failed && (
         <div role="status">
-          <Banner tone="warn" title={`“${state.failed.what}” didn't reach Discord`} text={state.failed.reason} asWritten />
+          <Banner tone="warn" title={discordFailedTitle(state.failed)} text={state.failed.reason} asWritten />
         </div>
       )}
       {pasting && <Connect title={state.needs ? "Paste a new address" : "Change the address"} offline={offline} onCancel={stopPasting} />}

@@ -17,7 +17,7 @@ export interface Env {
   MOD_PEOPLE: DurableObjectNamespace<ModPerson>;
   /** The one key tickets are signed with (modview/ticket-key.ts). */
   TICKET_KEY: DurableObjectNamespace<TicketKey>;
-  /** "on": Ko-fi, Patreon, Fourthwall and every sign-in through the relay work. Anything else, or nothing: they are refused (`donationsOn`). */
+  /** "on": Ko-fi, Patreon, Fourthwall, Throne, Buy Me a Coffee and every sign-in through the relay work. Anything else, or nothing: they are refused (`donationsOn`). */
   DONATIONS?: string;
   ADDRESS_LIMIT: RateLimit;
   REGISTER_LIMIT: RateLimit;

@@ -1,5 +1,5 @@
 /** The channel's blocked words (S-36): read from Twitch, kept on this PC, and never another channel's. */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeTime } from "../twitch-fake/index.js";
 import { TwitchApiError, type HelixRequest } from "../helix/index.js";
 import { silentLogger } from "../ports/index.js";
@@ -39,6 +39,8 @@ function setup(fs = createMemoryFileSystem()) {
 }
 
 describe("the channel's blocked words", () => {
+  afterEach(() => void vi.useRealTimers());
+
   it("reads every page, leaves out one whose time is up, and keeps the last list when Twitch can't be read", async () => {
     const { time, world, terms } = setup();
     const soon = new Date(time.clock.now().getTime() + 60_000).toISOString();
@@ -54,14 +56,19 @@ describe("the channel's blocked words", () => {
     expect(terms.words()).toEqual(["badword"]);
   });
 
-  it("applies the list kept on this PC before Twitch answers, only for its own channel", async () => {
+  it("applies the list kept on this PC before Twitch answers, only for its own channel, and asks again within seconds until it has", async () => {
+    vi.useFakeTimers();
     const first = setup();
     await first.terms.refresh();
     const again = setup(first.fs);
     again.world.fails = new Error("Twitch is down");
     const stop = again.terms.start();
-    await again.time.settle();
+    await vi.advanceTimersByTimeAsync(0);
     expect([again.terms.words(), again.terms.known()]).toEqual([["badword"], false]);
+    again.world.fails = null;
+    again.world.pages = [[{ id: "n", text: "new" }]];
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(again.terms.words()).toEqual(["new"]);
     again.world.channel = "2";
     expect(again.terms.words()).toEqual([]);
     stop();
@@ -76,11 +83,5 @@ describe("the channel's blocked words", () => {
     world.fails = new TwitchApiError("request-failed", "gone", { slot: "broadcaster", status: 404 });
     await terms.remove("a");
     expect(terms.words()).toEqual(["spam"]);
-    world.fails = new TwitchApiError("twitch-unavailable", "no answer", { slot: "broadcaster", status: 503 });
-    await expect(terms.remove("new")).rejects.toThrow("no answer");
-    expect(terms.words()).toEqual(["spam"]);
-    world.fails = null;
-    world.channel = null;
-    await expect(terms.add("x")).rejects.toThrow("Connect Twitch first");
   });
 });

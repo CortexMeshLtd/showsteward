@@ -32,6 +32,8 @@ import type { RawProps, WidgetContext, WidgetDefinition, WidgetInstance } from "
 export interface Surface {
   create(id: string, type: string): HTMLElement;
   place(element: HTMLElement, placement: Placement): void;
+  /** The widget is in a theme of its own, as one in the Studio's previews is: its colours and font for all that is in it. Null: the page's again. */
+  theme?(element: HTMLElement, theme: PlayerTheme | null): void;
   remove(element: HTMLElement): void;
   /** O-21: fades a container out, hides it at once, fades it in from there, or ends the fade. Without it layouts change at once. */
   fade?(element: HTMLElement, to: "out" | "hide" | "in" | "done", ms: number): void;
@@ -80,6 +82,8 @@ export interface WidgetHost {
   clear(): void;
   /** Ids of the widgets currently mounted, in mount order. */
   mounted(): string[];
+  /** The scene this page is in comes on stream (WidgetInstance.comesOnAir). */
+  comesOnAir(): void;
   /** A widget has something on show or waiting (WidgetInstance.busy). */
   busy(): boolean;
   /** The theme everything is drawn in, unless a widget has one of its own. */
@@ -110,6 +114,8 @@ interface Live {
   readonly covers: Set<{ again(): void; remove(): void }>;
   readonly places: LivePlaces;
   propsKey: string;
+  /** The theme of its own that its element has the colours of; "" for none. */
+  themeKey: string;
   gone: boolean;
 }
 
@@ -405,6 +411,14 @@ export function createWidgetHost(deps: WidgetHostDeps): WidgetHost {
     for (const small of live.covers) small.again();
   };
 
+  /** Before it draws anything in them. */
+  const colour = (live: Live, { theme }: PlacedWidget): void => {
+    const key = theme ? JSON.stringify(theme) : "";
+    if (key === live.themeKey) return;
+    live.themeKey = key;
+    surface.theme?.(live.element, theme ?? null);
+  };
+
   const mount = (w: PlacedWidget) => {
     const definition = registry.get(w.type);
     if (!definition) return miss(w, `Widget "${w.id}" has a type this page does not know: "${w.type}"`, false);
@@ -429,10 +443,12 @@ export function createWidgetHost(deps: WidgetHostDeps): WidgetHost {
         () => live.cover,
       ),
       propsKey: keyOf(w.props),
+      themeKey: "",
       gone: false,
     };
     lives.set(w.id, live);
     place(live);
+    colour(live, w);
     if (deps.draw && isThemeKind(w.type)) live.drawing = deps.draw(element, w.type);
     guard(live, () => {
       live.instance = definition.mount(contextFor(live), props.value);
@@ -493,6 +509,7 @@ export function createWidgetHost(deps: WidgetHostDeps): WidgetHost {
       live.placement = w.placement;
       place(live);
       if (moved) guard(live, () => live.instance?.moved?.())();
+      colour(live, w);
       if (live.propsKey !== keyOf(w.props)) update(live, w);
       else live.widget = w;
       cover(live);
@@ -573,6 +590,9 @@ export function createWidgetHost(deps: WidgetHostDeps): WidgetHost {
       for (const live of lives.values()) draw(live);
     },
     mounted: () => [...lives.keys()],
+    comesOnAir() {
+      for (const live of [...lives.values()]) guard(live, () => live.instance?.comesOnAir?.())();
+    },
     busy: () =>
       [...lives.values()].some((live) => {
         try {

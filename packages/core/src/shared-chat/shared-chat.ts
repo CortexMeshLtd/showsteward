@@ -276,12 +276,13 @@ export function createSharedChat(deps: SharedChatDeps): SharedChat {
     const who = namesWords(channels.map((c) => c.name));
     if (n.type === "channel.shared_chat.begin") {
       const host = str(e.host_broadcaster_user_id);
-      const hostName = (str(e.host_broadcaster_user_name) || str(e.host_broadcaster_user_login)).trim();
-      const words = !who
-        ? "Shared chat started."
-        : host === "" || host === me
-          ? `Shared chat started. ${who} joined you.`
-          : `Shared chat started. You joined ${hostName || "their"}'s shared chat with ${who}.`;
+      let words = who ? `Shared chat started. ${who} joined you.` : "Shared chat started.";
+      if (host !== "" && host !== me) {
+        // The host is named once: the list has them too.
+        const hostName = (str(e.host_broadcaster_user_name) || str(e.host_broadcaster_user_login)).trim() || channels.find((c) => c.id === host)?.name;
+        const others = namesWords(channels.filter((c) => c.id !== host).map((c) => c.name));
+        words = `Shared chat started. You joined ${hostName ? `${hostName}'s` : "a"} shared chat${others ? ` with ${others}` : ""}.`;
+      }
       startSession(channels, words, at);
     } else {
       startSession(channels, who ? `Shared chat changed. Now with ${who}.` : "Shared chat changed.", at);

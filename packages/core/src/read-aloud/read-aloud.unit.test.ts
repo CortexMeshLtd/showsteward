@@ -10,7 +10,7 @@ import path from "node:path";
 import { READ_ALOUD_FEED_EVENTS, type ActionNode, type ReadAloudPlayPayload, type Rule, type StreamEvent } from "@showsteward/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ActionContext, RuleKind } from "../engine/index.js";
-import { createRunWords, type RunWords } from "../on-stream/index.js";
+import { type RunWords } from "../on-stream/index.js";
 import { silentLogger } from "../ports/index.js";
 import { until } from "../ports/testing.js";
 import type { PlayGrant, PlayRequest, RequestPlay } from "../scheduler/index.js";
@@ -113,7 +113,7 @@ async function setup(options: { engines?: FakeEnginesOptions; rules?: Rule[]; ov
   await readAloud.start();
   await readAloud.lookAgain();
   const plays = () => published.filter((e) => e.type === READ_ALOUD_FEED_EVENTS.play).map((e) => e.payload as ReadAloudPlayPayload);
-  return { dataRoot, settings, engines, spoken, published, plays, overlay, ducked, lane, hold, hidden, voices, readAloud, rules: () => rules };
+  return { dataRoot, settings, engines, spoken, plays, overlay, ducked, lane, hold, hidden, voices, readAloud, rules: () => rules };
 }
 
 /** A run's context. `hold`: the reading plays until skipped. */
@@ -155,91 +155,15 @@ function context(
 const step = (params: Record<string, unknown> = {}) => ({ voice: null, speed: 1, volume: 1, read: "message", text: "", ...params });
 
 describe("read aloud readings", () => {
-  it("reads each in its turn in the alerts lane, cleaned up, at the Read aloud volume, with the music lowered", async () => {
-    const t = await setup();
-    const { readAloud } = t;
-    const first = context({ variables: { input: "hello there www.example.com darn it" } });
-    const second = context({ variables: { input: "second one" } });
-    await Promise.all([
-      readAloud.action.run(readAloud.action.parse(step({ volume: 0.5 })), first.ctx),
-      readAloud.action.run(readAloud.action.parse(step()), second.ctx),
-    ]);
-    expect(t.spoken.map((s) => s.text)).toEqual(["hello there it", "second one"]);
-    expect(t.lane.asked.map((p) => [p.label, p.skipApproval, p.follows])).toEqual([
-      ["!tts · alexplays", true, undefined],
-      ["!tts · alexplays", true, undefined],
-    ]);
-    const [a, b] = t.plays();
-    expect(a).toMatchObject({ volume: 0.4, test: false });
-    expect(b?.volume).toBeCloseTo(0.8);
-    expect(t.ducked).toEqual([`duck read-aloud:${a?.id}`, `restore read-aloud:${a?.id}`, `duck read-aloud:${b?.id}`, `restore read-aloud:${b?.id}`]);
-    expect(first.notes).toEqual(["Read it aloud on stream."]);
-    // The overlay gets the WAV from /assets/<asset>, and nothing else under that name.
-    const served = await readAloud.resolve(a?.asset ?? "");
+  it("plays at the reading's own volume of the Read aloud volume, and gives the overlay its WAV and nothing else by such a name", async () => {
+    const { readAloud, plays } = await setup();
+    await readAloud.action.run(readAloud.action.parse(step({ volume: 0.5 })), context({ variables: { input: "hello" } }).ctx);
+    const [play] = plays();
+    expect(play).toMatchObject({ volume: 0.4, test: false });
+    const served = await readAloud.resolve(play?.asset ?? "");
     expect(served?.contentType).toBe("audio/wav");
     expect((await readFile(served?.file ?? "")).toString("ascii", 0, 4)).toBe("RIFF");
     expect(await readAloud.resolve("tts-../../core.json")).toBeNull();
-    // The usual voice is the first there is: Comes with ShowSteward first.
-    expect(t.spoken[0]?.voice).toBe("fake:Stuart Bell");
-  });
-
-  it("reads a name with a swear word in it as A viewer while swear words are covered, and as it is when they are not", async () => {
-    const cover = {
-      on: () => true,
-      text: (t: string) => t,
-      name: (n: string) => (n === "Damn_Dave" ? "A viewer" : n),
-      subscribe: () => () => undefined,
-    };
-    const dave = (): ActionContext =>
-      context({
-        variables: { user: "Damn_Dave" },
-        event: { payload: { user: { id: "1", login: "damn_dave", displayName: "Damn_Dave" } } },
-      }).ctx;
-    const says = step({ read: "words", text: "{user} is here" });
-    const covered = await setup({ words: createRunWords(cover) });
-    await covered.readAloud.action.run(covered.readAloud.action.parse(says), dave());
-    expect(covered.spoken.map((s) => s.text)).toEqual(["A viewer is here"]);
-    const off = await setup({ words: createRunWords({ ...cover, on: () => false }) });
-    await off.readAloud.action.run(off.readAloud.action.parse(says), dave());
-    expect(off.spoken.map((s) => s.text)).toEqual(["Damn Dave is here"]);
-  });
-
-  it("skips when too many are waiting, the overlay isn't connected or there are no voices, and Activity lists each", async () => {
-    const t = await setup();
-    await t.settings.set(readAloudArea, { ...t.settings.get(readAloudArea), maxWaiting: 1 });
-    const playing = context({ hold: true, variables: { input: "first" } });
-    const run1 = t.readAloud.action.run(t.readAloud.action.parse(step()), playing.ctx);
-    await until(() => t.plays().length === 1);
-    const run2 = t.readAloud.action.run(t.readAloud.action.parse(step()), context({ variables: { input: "second" } }).ctx);
-    await until(() => t.readAloud.state().waiting === 1);
-    const third = context({ variables: { input: "third" } });
-    await t.readAloud.action.run(t.readAloud.action.parse(step()), third.ctx);
-    expect(third.notes[0]).toContain("too many readings are waiting");
-    expect(t.readAloud.state().activity[0]?.text).toBe("Didn't read !tts from alexplays: too many waiting");
-
-    // Skip stops the reading on stream now; the waiting one plays next.
-    expect(t.readAloud.state().reading).toEqual({ label: "!tts · alexplays", test: false });
-    expect(t.readAloud.skip()).toBe(1);
-    await Promise.all([run1, run2]);
-    expect(playing.notes).toEqual(["The reading was skipped."]);
-    const stop = t.published.find((e) => e.type === READ_ALOUD_FEED_EVENTS.stop);
-    expect(stop?.payload).toEqual({ id: t.plays()[0]?.id });
-    expect(t.plays()).toHaveLength(2);
-    expect(t.readAloud.skip()).toBe(0);
-
-    t.overlay.connected = false;
-    await t.readAloud.action.run(t.readAloud.action.parse(step()), context({ variables: { input: "anyone?" } }).ctx);
-    expect(t.readAloud.state().activity[0]?.text).toBe("Didn't read !tts from alexplays: the overlay isn't connected");
-    // A test run is not listed.
-    await t.readAloud.action.run(t.readAloud.action.parse(step()), context({ test: true, variables: { input: "test" } }).ctx);
-    expect(t.readAloud.state().activity).toHaveLength(2);
-
-    const none = await setup({ engines: { bundled: false, system: [] }, rules: [rule("r", "!tts", "command", [step()])] });
-    const quiet = context({ variables: { input: "hello" } });
-    await none.readAloud.action.run(none.readAloud.action.parse(step()), quiet.ctx);
-    expect(none.readAloud.state().activity[0]?.text).toBe("Didn't read !tts from alexplays: no voices");
-    expect(none.readAloud.health()).toEqual({ state: "degraded", reason: "Read aloud: no voices" });
-    expect(none.plays()).toHaveLength(0);
   });
 
   it("plays nothing while the overlay is hidden: the music stays, and Activity and the rule's run say so", async () => {
@@ -288,105 +212,76 @@ describe("read aloud readings", () => {
     expect(t.plays().at(-1)?.test).toBe(false);
   });
 
-  it("pauses: what is heard stops and is read again from the start once resumed, the rest wait with none lost, and Skip still skips", async () => {
-    const t = await setup();
-    await t.settings.set(readAloudArea, { ...t.settings.get(readAloudArea), maxWaiting: 1 });
-    const first = context({ hold: true, variables: { input: "first" } });
-    const run1 = t.readAloud.action.run(t.readAloud.action.parse(step()), first.ctx);
-    await until(() => t.plays().length === 1);
-    expect(t.readAloud.pause(true)).toBe(true);
-    // Stopped on stream at once.
-    await until(() => t.published.some((e) => e.type === READ_ALOUD_FEED_EVENTS.stop));
-    const runs = ["two", "three"].map((input) => t.readAloud.action.run(t.readAloud.action.parse(step()), context({ variables: { input } }).ctx));
-    await until(() => t.readAloud.state().waiting === 3);
-    expect(t.readAloud.state()).toMatchObject({ paused: true, reading: null });
-    expect(t.plays()).toHaveLength(1);
-    // More than "Most waiting at once", and none was dropped.
-    expect(t.readAloud.state().activity).toHaveLength(0);
-    expect(t.readAloud.pause(false)).toBe(false);
-    // The first is read again from the start, then the others in turn.
-    await until(() => t.plays().length === 2);
-    expect(t.readAloud.state()).toMatchObject({ paused: false, reading: { label: "!tts · alexplays" } });
-    expect(t.readAloud.skip()).toBe(1);
-    await Promise.all([run1, ...runs]);
-    expect(t.plays()).toHaveLength(4);
-    expect(first.notes).toEqual(["The reading was skipped."]);
-    expect(t.readAloud.pause(false)).toBe(false);
+  it("the health check says when something reads aloud and there are no voices", async () => {
+    const none = { engines: { bundled: false, system: [] } };
+    expect((await setup(none)).readAloud.health()).toMatchObject({ state: "off", off: "not-set-up" });
+    const { readAloud } = await setup({ ...none, rules: [rule("r", "!tts", "command", [step()])] });
+    expect(readAloud.health()).toEqual({ state: "degraded", reason: "Read aloud: no voices" });
   });
 
-  it("reads an alert's message after its alert, only from the amount asked for, never a cheer's cheermotes; test runs are marked", async () => {
+  it("reads an alert's message after the alert without asking again, only from the amount I chose, and never a cheer's cheermotes", async () => {
     const t = await setup();
+    const params = t.readAloud.action.parse(step({ minAmount: { field: "bits", min: 100 } }));
     const cheer = (bits: number) =>
       context({
         name: "Cheer alert",
         kind: "alert",
         event: { type: "twitch.cheer", payload: { bits, user: { id: "2", login: "pp", displayName: "pixel_pete" } } },
-        variables: { message: "Cheer100 3 hours in!" },
+        variables: { message: "Cheer100 three hours in!" },
       });
-    const params = t.readAloud.action.parse(step({ minAmount: { field: "bits", min: 100 } }));
     const small = cheer(50);
     await t.readAloud.action.run(params, small.ctx);
-    expect(small.notes[0]).toContain("Not read");
+    expect([t.spoken, small.notes]).toEqual([[], [expect.stringContaining("Not read")]]);
     await t.readAloud.action.run(params, cheer(500).ctx);
     expect(t.spoken.map((s) => s.text)).toEqual(["three hours in!"]);
-    expect(t.lane.asked[0]).toMatchObject({ follows: true, skipApproval: true, label: "Cheer alert · pixel_pete" });
+    expect(t.lane.asked).toMatchObject([{ follows: true, skipApproval: true }]);
+  });
 
-    // Words of my own, with variables; a test run reads on the overlay marked as a test.
-    const words = context({ test: true, kind: "reward", name: "Say it", variables: { user: "alexplays" } });
-    await t.readAloud.action.run(t.readAloud.action.parse(step({ read: "words", text: "{user} says hi" })), words.ctx);
-    expect(t.spoken.at(-1)?.text).toBe("alexplays says hi");
+  it("marks a test run, and never says a blocked word the voice would have made by splitting a name", async () => {
+    const t = await setup();
+    const says = t.readAloud.action.parse(step({ read: "words", text: "{user} says hi" }));
+    const test = context({ test: true, kind: "reward", name: "Say it" });
+    await t.readAloud.action.run(says, test.ctx);
     expect(t.plays().at(-1)?.test).toBe(true);
-    expect(words.notes).toEqual(["Test run: read it aloud on stream, marked as a test."]);
-
-    // A blocked word the voice would have made by splitting a name never reaches it.
-    const sneaky = context({ kind: "reward", name: "Say it", variables: { user: "darn_it" } });
-    await t.readAloud.action.run(t.readAloud.action.parse(step({ read: "words", text: "{user} says hi" })), sneaky.ctx);
-    expect(t.spoken.at(-1)?.text).toBe("it says hi");
-
-    // Nothing left after the clean-up: nothing happens.
-    const empty = context({ variables: { input: "https://example.com" } });
-    await t.readAloud.action.run(t.readAloud.action.parse(step()), empty.ctx);
-    expect(empty.notes).toEqual(["Nothing was left to read after the clean-up."]);
-    expect(() => t.readAloud.action.parse({ speed: 5 })).toThrow("Read aloud: speed");
+    expect(test.notes).toEqual(["Test run: read it aloud on stream, marked as a test."]);
+    await t.readAloud.action.run(says, context({ kind: "reward", name: "Say it", variables: { user: "darn_it" } }).ctx);
+    expect(t.spoken.map((s) => s.text)).toEqual(["alexplays says hi", "it says hi"]);
   });
 });
 
 describe("read aloud voices", () => {
-  it("keeps Your voices in their own folder, and a deleted usual voice falls back to the first there is", async () => {
+  it("keeps Your voices in their own folder over a restart, but no draft, and deletes the recording with the voice", async () => {
     const t = await setup();
     const draft = await t.voices.draft(fakeTone(12));
-    expect(draft).toMatch(/^draft:/);
     // A draft reads as itself before it is saved (S-32 Listen).
-    const listen = await t.readAloud.say({ text: "Hello there", voice: draft, speed: null, where: "here" });
-    expect(listen).toMatchObject({ ok: true, said: "Hello there" });
+    expect(await t.readAloud.say({ text: "Hello there", voice: draft, speed: null, where: "here" })).toMatchObject({ ok: true });
     expect(t.spoken.at(-1)).toMatchObject({ voice: draft });
     expect(t.spoken.at(-1)?.reference).toBeDefined();
 
     const saved = await t.readAloud.voiceSave(draft, "  Late night me ");
-    expect(saved).toMatchObject({ name: "Late night me", group: "own", available: true });
     await expect(t.readAloud.voiceSave(draft, "Other")).rejects.toThrow("isn't ready to save");
     const second = await t.voices.draft(fakeTone(12));
-    await expect(t.readAloud.voiceSave(second, "late NIGHT me")).rejects.toThrow("already have a voice called");
-    const uuid = saved.id.slice(4);
-    expect((await stat(path.join(t.dataRoot, "voices", uuid, "recording.wav"))).isFile()).toBe(true);
-    expect(JSON.parse(await readFile(path.join(t.dataRoot, "voices", uuid, "voice.json"), "utf8"))).toEqual({ name: "Late night me", madeAt: 1000 });
-    expect((await t.readAloud.voiceRename(saved.id, "Morning me")).name).toBe("Morning me");
-
-    // Read again from disk: the voice is there, the unsaved draft is not.
-    const again = createOwnVoiceStore({ dir: path.join(t.dataRoot, "voices"), now: () => 2_000, logger: silentLogger });
-    await again.open();
-    expect(again.list()).toEqual([{ id: saved.id, name: "Morning me", madeAt: 1000 }]);
-    expect(again.has(second)).toBe(false);
+    const folder = path.join(t.dataRoot, "voices", saved.id.slice(4));
+    expect((await stat(path.join(folder, "recording.wav"))).isFile()).toBe(true);
+    const restarted = async () => {
+      const store = createOwnVoiceStore({ dir: path.join(t.dataRoot, "voices"), now: () => 2_000, logger: silentLogger });
+      await store.open();
+      expect(store.has(second)).toBe(false);
+      return store.list();
+    };
+    expect(await restarted()).toEqual([{ id: saved.id, name: "Late night me", madeAt: 1000 }]);
+    await t.readAloud.voiceRename(saved.id, "Morning me");
+    expect(await restarted()).toEqual([{ id: saved.id, name: "Morning me", madeAt: 1000 }]);
 
     await t.readAloud.saveSettings({ usualVoice: saved.id });
-    expect(t.readAloud.state().usualVoice?.id).toBe(saved.id);
     await t.readAloud.voiceDelete(saved.id);
+    await expect(stat(folder)).rejects.toThrow();
+    // Read aloud carries on, with the first voice there is.
     expect(t.settings.get(readAloudArea).usualVoice).toBeNull();
     expect(t.readAloud.state().usualVoice?.id).toBe("fake:Stuart Bell");
-    await expect(stat(path.join(t.dataRoot, "voices", uuid))).rejects.toThrow();
   });
 
-  it("lists who uses Read aloud, and a voice on this PC that has gone once, until kept as the usual voice", async () => {
+  it("changes only the steps that used a voice that has gone, when I keep my usual one for them", async () => {
     const t = await setup({
       rules: [
         rule("c1", "!tts", "command", [step({ voice: "fake:System Two" })]),
@@ -394,36 +289,16 @@ describe("read aloud voices", () => {
         rule("x1", "Lurk", "custom", [step({ voice: "fake:Stuart Bell" })]),
       ],
     });
-    expect(t.readAloud.state().uses).toEqual([
-      { ruleId: "c1", name: "!tts", kind: "command", voice: "fake:System Two" },
-      { ruleId: "a1", name: "Cheer alert", kind: "alert", voice: null },
-      { ruleId: "a1", name: "Cheer alert", kind: "alert", voice: "fake:System Two" },
-      { ruleId: "x1", name: "Lurk", kind: "rule", voice: "fake:Stuart Bell" },
-    ]);
     expect(t.readAloud.state().gone).toEqual([]);
     t.engines.setSystem(["System One"]);
     const state = await t.readAloud.lookAgain();
     expect(state.gone).toEqual([{ id: "fake:System Two", name: "System Two", uses: [state.uses[0], state.uses[2]] }]);
-    // Until then its steps read with the usual voice.
-    await t.readAloud.action.run(t.readAloud.action.parse(step({ voice: "fake:System Two" })), context({ variables: { input: "hi" } }).ctx);
-    expect(t.spoken.at(-1)?.voice).toBe("fake:Stuart Bell");
-
     const kept = await t.readAloud.keepUsualFor("fake:System Two");
     expect(kept.gone).toEqual([]);
-    expect(kept.uses.filter((u) => u.voice === "fake:System Two")).toEqual([]);
-    expect(t.rules().find((r) => r.id === "x1")).toBeDefined();
-
-    // "Leave it muted" lasts until the stream next goes live.
-    expect((await t.readAloud.dismiss({ card: "muted" })).overlay.mutedWarningOff).toBe(true);
-    t.readAloud.setLive(true);
-    expect(t.readAloud.state().overlay.mutedWarningOff).toBe(false);
-
-    // "Not for this scene" is kept in the settings, for that scene only.
-    t.overlay.onAir = { scene: "Just Chatting", hasOverlay: false };
-    expect(t.readAloud.state().overlay.sceneWarningOff).toBe(false);
-    expect((await t.readAloud.dismiss({ card: "not-in-scene", scene: "Just Chatting" })).overlay.sceneWarningOff).toBe(true);
-    expect(t.readAloud.state().settings.notForScenes).toEqual(["Just Chatting"]);
-    t.overlay.onAir = { scene: "Gameplay", hasOverlay: false };
-    expect(t.readAloud.state().overlay.sceneWarningOff).toBe(false);
+    expect(kept.uses.map((u) => [u.ruleId, u.voice])).toEqual([
+      ["c1", null],
+      ["a1", null],
+      ["x1", "fake:Stuart Bell"],
+    ]);
   });
 });

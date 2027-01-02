@@ -1,6 +1,6 @@
 /**
  * D-51's question (decision record 64): a change a mod prepared while ShowSteward was closed meets one of yours. Asked
- * once, after the start-up checks and never in the middle of going live; Not now leaves it in Activity with Choose
+ * once in each start, after the start-up checks and never in the middle of going live; Not now leaves it in Activity with Choose
  * (`chooseClash`), until the Core's `until`. Keep yours, Use theirs and Not now are `modView.answerClash`; the mod sees
  * which on their page.
  *
@@ -40,7 +40,11 @@ export function ClashQuestions({ holdBack = false }: { holdBack?: boolean }): Re
   /** Answered here: not shown again while the Core's state still has it. */
   const [answered, setAnswered] = useState<readonly string[]>([]);
   useEffect(() => {
-    const choose = (id: string): void => setChosen(id);
+    const choose = (id: string): void => {
+      // "Not now" was an answer here too, and this asks again.
+      setAnswered((a) => a.filter((one) => one !== id));
+      setChosen(id);
+    };
     choosers.add(choose);
     return () => void choosers.delete(choose);
   }, []);

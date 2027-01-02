@@ -1,11 +1,12 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { alive, cleanup, cleanUp, hintFor, start } from "./launch-support.test.js";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { alive, cleanup, cleanUp, hintFor, READING_MS, readsTheSource, start } from "./launch-support.test.js";
 import { stopTestTree } from "./run-mark.test.js";
 import { BUILD_FILE, readBuildRecord } from "./stale-core.js";
 
+beforeAll(readsTheSource, READING_MS);
 afterEach(cleanUp);
 
 describe("a Core built from other code", () => {

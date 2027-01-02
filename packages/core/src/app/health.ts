@@ -48,11 +48,11 @@ export function settingsHealth(settings: Settings, isOpen: () => boolean, others
 }
 
 /**
- * OBS's check as the windows see it (decision 62, UX-006): OBS closed is "off" (grey) while the streamer is
+ * OBS's check as the windows see it (decision 62, UX-006): OBS closed, or not found yet, is "off" (grey) while the streamer is
  * offline, and a warning while live or rehearsing, when alerts can't reach the stream. Amber, never red
  * (lesson 74): OBS needs the streamer, not a fix in ShowSteward.
  */
 export function obsHealthWhileOnAir(status: HealthStatus, onAir: boolean): HealthStatus {
-  if (!onAir || status.state !== "off" || status.off !== "closed") return status;
+  if (!onAir || status.state !== "off" || status.off === "switched-off") return status;
   return { state: "degraded", reason: `${status.reason ?? "OBS isn't running."} Alerts can't reach your stream until it is open.` };
 }

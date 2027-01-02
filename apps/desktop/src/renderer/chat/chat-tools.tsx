@@ -27,6 +27,7 @@ import { SLASH_COMMANDS, type SlashCommand } from "./chat-commands.js";
 import { caughtNote } from "./caught-format.js";
 import { lineParts, lineTime } from "./chat-format.js";
 import { initial, modeDetail, modesButton, slowWaitOptions, unknownNote, userTiles } from "./chat-people.js";
+import { whyNot } from "../shell/why-not.js";
 
 /** A viewer the tools act on. */
 export interface Person {
@@ -70,8 +71,8 @@ export function useModerate(): Moderate {
           text: result.reason,
           ...(feature ? { action: { label: "Allow on Twitch", run: () => void allow(feature) } } : {}),
         });
-      } catch {
-        toaster.show({ kind: "problem", title: "Not done", text: "ShowSteward's background service did not answer. Try again." });
+      } catch (err) {
+        toaster.show({ kind: "problem", title: "Not done", text: whyNot(err, "ShowSteward's background service did not answer. Try again.") });
       }
       return false;
     };
@@ -931,6 +932,8 @@ export function UserDrawer({
       current = false;
     };
   }, [bridge, person.id, round]);
+  // A moderator can stop them while the card is open: what it offers then is to undo that.
+  useEffect(() => bridge.subscribe("chat.userChanged", ({ userId }) => void (userId === person.id && setRound((n) => n + 1))), [bridge, person.id]);
   const user = answer?.ok ? answer.user : null;
   const name = user?.displayName || person.name;
   const act = (params: ChatModerateParams) => () => void moderate(params).then((ok) => ok && setRound((n) => n + 1));

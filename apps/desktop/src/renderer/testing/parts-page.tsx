@@ -6,18 +6,22 @@
  */
 import { useState, useSyncExternalStore, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
-import type { ActivityEntry, ChatPanelEntry } from "@showsteward/protocol";
+import type { ActivityEntry, AppStatus, ChatPanelEntry, OverlayLayoutsState } from "@showsteward/protocol";
 import { ToastProvider } from "@showsteward/ui";
 import type { ConnectionState, ShowStewardBridge } from "../../bridge/api.js";
-import { BridgeContext } from "../bridge.js";
+import { BridgeContext, useTopic } from "../bridge.js";
 import { ChatStore } from "../chat/chat-store.js";
 import { ChatView } from "../chat/chat-view.js";
 import { MenuButton } from "../commands/commands-ui.js";
+import { ConnectionBanners } from "../connections/connection-banners.js";
+import { AdsPopover } from "../dashboard/ads-popover.js";
 import { CompactView } from "../dashboard/compact-view.js";
 import { MakeVoiceScreen } from "../read-aloud/make-voice.js";
+import { MusicPutBackDialog } from "../states/music-put-back.js";
 import { Tips } from "../shell/guidance.js";
 import { Popover } from "../shell/popover.js";
 import { rovingKeys, rovingTab } from "../shell/roving-keys.js";
+import { ShowsPanel } from "../shows/shows-panel.js";
 import { CountersPanel } from "../status/counters-panel.js";
 import { PollsDrafts } from "../status/polls-drafts.js";
 import { PollsPanel } from "../status/polls-panel.js";
@@ -151,6 +155,26 @@ function Row(): ReactElement {
   );
 }
 
+/** The connection cards under the top bar (X-01, X-02, X-05, X-13), as the dashboard gives them what it hears. */
+function Banners({ now }: { now: ConnectionState }): ReactElement {
+  return (
+    <ConnectionBanners
+      connection={now}
+      auth={useTopic("twitch.auth")}
+      live={useTopic("twitch.connection")}
+      obs={useTopic("obs.state")}
+      sources={useTopic("obs.sources")}
+      status={appStatus}
+      donations={useTopic("donations.state")}
+    />
+  );
+}
+
+/** The top bar's Advertisements button. */
+function Ads(): ReactElement {
+  return <AdsPopover stats={useTopic("streamStats.state")} live auth={useTopic("twitch.auth")} />;
+}
+
 /** S-O36 with something in the previews' places that only says what it was asked to draw. Not in either window. */
 const AskedToDraw = ({ frame, sample, turn, label }: LookPreviewProps): ReactElement => (
   <p role="img" aria-label={label}>{`${frame ? `${frame.look} ${frame.hash.slice(0, 4)}` : "built-in"} ${sample} ${turn}`}</p>
@@ -166,7 +190,13 @@ const PARTS = {
   polls: (now) => <PollsPanel connection={now} auth={null} drafts={drafts} />,
   voice: () => <MakeVoiceScreen />,
   compact: () => <CompactView chat={chat} />,
+  shows: (now) => <ShowsPanel connection={now} />,
   stream: () => <StreamInfoDialog auth={null} onClose={() => undefined} />,
+  banners: (now) => <Banners now={now} />,
+  ads: () => <Ads />,
+  "music-put-back": () => (
+    <MusicPutBackDialog what={{ whole: true }} routing={null} layouts={{ state: layoutsGiven, settle: (asked) => asked }} onClose={() => undefined} />
+  ),
   tips: () => <Tips onDone={() => calls.push({ method: "tips.done", params: null })} />,
   rows: () => <Row />,
   studio: () => <StudioApp bridge={bridge} />,
@@ -196,12 +226,22 @@ function Page(): ReactElement {
   );
 }
 
+/** What app.getStatus says, for the banners part. */
+let appStatus: AppStatus | null = null;
+/** The overlay layouts the music-put-back part is given. */
+let layoutsGiven: OverlayLayoutsState | null = null;
 /** The mod's lines in the modview part's Activity. */
 let modLines: ActivityEntry[] = [];
 
 const control = {
   modLines: (entries: ActivityEntry[]) => {
     modLines = entries;
+  },
+  appStatus: (status: AppStatus) => {
+    appStatus = status;
+  },
+  layoutsGiven: (state: OverlayLayoutsState) => {
+    layoutsGiven = state;
   },
   show: (part: keyof typeof PARTS) => show(part),
   topic: (name: string, payload: unknown) => {

@@ -36,7 +36,7 @@ type Put = (changes: Record<string, unknown>) => void;
 export function useLightsStart(): { hueTarget: HueTarget | null; haTarget: HaTarget | null; why: { hue: string | null; ha: string | null } } {
   const hue = useTopic("hue.state");
   const ha = useTopic("homeAssistant.state");
-  const hueOn = !!hue?.bridge && hue.health !== "missing-key";
+  const hueOn = !!hue?.bridge && hue.health !== "missing-key" && hue.health !== "key-refused";
   const haOn = !!ha?.auth && ha.health !== "missing-key" && ha.health !== "signed-out";
   return {
     hueTarget: firstHueTarget(hue?.lists ?? null),

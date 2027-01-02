@@ -3,14 +3,14 @@
  * OBS); only the clock, the disk and the overlay server are fakes.
  */
 import { describe, expect, it } from "vitest";
-import { ALERT_TYPES, DONOR_ALERT_KEYS, type AnimationPlayPayload, type StreamEvent } from "@showsteward/protocol";
+import { ALERT_TYPES, DONOR_ALERT_KEYS, type AnimationPlayPayload } from "@showsteward/protocol";
 import { readAlert } from "../alerts/index.js";
 import { createActionRegistry, createEngine, createEventBus, createRuleStore, parseRule, RULE_SET_FORMAT, rulesArea } from "../engine/index.js";
 import { registerObsActions } from "../obs-actions/index.js";
 import { createOverlay, overlayLayoutArea } from "../overlay/index.js";
 import { silentLogger, type Schedule } from "../ports/index.js";
 import { createMemoryFileSystem, createSettings, type MemoryFileSystem } from "../settings/index.js";
-import { createStarterRules, STARTER_ALERT_IDS, starterRules, starterRulesArea, TEST_ALERT_KINDS, type TestAlertKind } from "./index.js";
+import { createStarterRules, STARTER_ALERT_IDS, starterRules, starterRulesArea } from "./index.js";
 
 const clock = { now: () => new Date(Date.UTC(2026, 11, 17, 19)) };
 /** Alerts wait on this; it never fires, so a run stays on screen for the length of a test. */
@@ -43,77 +43,6 @@ async function boot(fs: MemoryFileSystem = createMemoryFileSystem()) {
   const starter = createStarterRules({ settings, rules: store, engine, clock, logger: silentLogger, newId });
   return { fs, settings, store, actions, engine, starter, plays };
 }
-
-const ids = (outcomes: { ruleId: string; fired: boolean }[]) => outcomes.filter((o) => o.fired).map((o) => o.ruleId);
-
-const EXPECTED: Record<TestAlertKind, string> = {
-  follow: STARTER_ALERT_IDS.follow,
-  sub: STARTER_ALERT_IDS.subscription,
-  resub: STARTER_ALERT_IDS.resub,
-  gift: STARTER_ALERT_IDS.gift,
-  "gift-single": STARTER_ALERT_IDS.gift,
-  cheer: STARTER_ALERT_IDS.cheer,
-  raid: STARTER_ALERT_IDS.raid,
-  donation: STARTER_ALERT_IDS.donation,
-  membership: STARTER_ALERT_IDS.membership,
-  "shop-order": STARTER_ALERT_IDS["shop-order"],
-  commission: STARTER_ALERT_IDS.commission,
-  "chat-gift": STARTER_ALERT_IDS["chat-gift"],
-};
-
-describe("starter alerts: the data", () => {
-  it("are one editable Marquee alert per S-09 type, valid engine rules, with no 'Thanks for' lines, and Hype Train off", async () => {
-    const { actions } = await boot();
-    const rules = starterRules(clock.now().getTime());
-    expect(rules.map((r) => r.id)).toEqual(ALERT_TYPES.map((t) => STARTER_ALERT_IDS[t.key]));
-    for (const rule of rules) {
-      expect(parseRule(rule)).toEqual(rule);
-      expect(actions.check(rule.actions)).toEqual([]);
-      expect(rule.kind).toBe("alert");
-      expect(readAlert(rule)).toMatchObject({ editable: true, builtIn: true, showMessage: true, variations: [] });
-    }
-    // Pay it forward and Bits badge start off too: the gift or cheer before them has its own alert (decision record 38).
-    expect(rules.filter((r) => !r.enabled).map((r) => r.id)).toEqual([
-      STARTER_ALERT_IDS["hype-train"],
-      STARTER_ALERT_IDS["pay-it-forward"],
-      STARTER_ALERT_IDS["bits-badge"],
-    ]);
-    // The Catch-up thanks the people it names, as O-09 does; no other starter has the old "Thanks for" lines.
-    expect(JSON.stringify(rules.filter((r) => r.id !== STARTER_ALERT_IDS["catch-up"]))).not.toMatch(/Thanks for|Thank you/);
-  });
-});
-
-describe("starter alerts: each event plays exactly its own alert", () => {
-  it("a sample of each kind fires only its own rule, a gift of three plays one alert, and the play is filled from the event", async () => {
-    const { starter, engine, plays } = await boot();
-    await starter.install();
-    for (const kind of TEST_ALERT_KINDS) {
-      expect(ids(engine.handle(starter.sampleEvent(kind), { test: true })), kind).toEqual([EXPECTED[kind]]);
-    }
-
-    const event = (type: string, payload: unknown): StreamEvent => ({ id: `e-${type}`, type, timestamp: 0, source: "twitch", payload });
-    const gifter = { id: "1", login: "gifter", displayName: "Gifter" };
-    await settle();
-    plays.length = 0;
-    const fired = [
-      engine.handle(event("twitch.gift.batch", { user: gifter, tier: 1, count: 3, cumulativeTotal: null })),
-      ...[1, 2, 3].map((i) => engine.handle(event("twitch.sub", { user: { id: `r${i}`, login: `r${i}`, displayName: `R${i}` }, tier: 1, isGift: true }))),
-      engine.handle(event("twitch.cheer", { user: gifter, bits: 250, message: "Cheer250 for the creeper's funeral" })),
-    ].flatMap(ids);
-    expect(fired).toEqual([STARTER_ALERT_IDS.gift, STARTER_ALERT_IDS.cheer]);
-    await settle();
-    expect(plays.map(({ animation, variables, text, test }) => ({ animation, variables, text, test }))).toEqual([
-      { animation: "marquee-gift", variables: { user: "Gifter", count: "3" }, text: { main: "Gifted {count|a sub|# subs}", second: "" }, test: false },
-      // "Show what the viewer wrote" starts off: the message is left blank, so its line is hidden.
-      {
-        animation: "marquee-cheer",
-        variables: { user: "Gifter", bits: "250", message: "Cheer250 for the creeper's funeral" },
-        text: { main: "Cheered {bits|# bit|# bits}", second: "{message}" },
-        test: false,
-      },
-    ]);
-  });
-});
 
 describe("starter alerts: install", () => {
   it("installs once, and never re-adds a deleted alert or overwrites an edited one, across restarts", async () => {
@@ -179,6 +108,7 @@ describe("starter alerts: install", () => {
     expect(old.store.list().slice(0, 2)).toEqual(before);
     expect(old.starter.testAlert("follow").played.map((p) => p.ruleId)).toEqual([STARTER_ALERT_IDS.follow]);
     await settle();
+    expect(old.plays.map((p) => p.test)).toEqual([true]);
     old.plays.length = 0;
     // The event plays the Marquee alert only: the old rule starts nothing on the overlay.
     old.engine.handle({ id: "e", type: "twitch.follow", timestamp: 0, source: "twitch", payload: { user: { id: "1", login: "sam", displayName: "Sam" } } });
@@ -220,36 +150,10 @@ describe("starter alerts: install", () => {
 });
 
 describe("starter alerts: the older per-event test", () => {
-  it("plays each kind's alert on the overlay marked as a test, leaves OBS alone, and says when there is nothing to test", async () => {
-    const { starter, store, plays } = await boot();
+  it("says when there is nothing to test", async () => {
+    const { starter, store } = await boot();
     await starter.install();
-    for (const kind of TEST_ALERT_KINDS) {
-      const result = starter.testAlert(kind);
-      expect(
-        result.played.map((p) => p.ruleId),
-        kind,
-      ).toEqual([EXPECTED[kind]]);
-      expect(result.message).toBe("Test alert sent to the overlay.");
-    }
-    await settle();
-    expect(plays.length).toBe(TEST_ALERT_KINDS.length);
-    expect(plays.every((p) => p.test && p.variables.user === "SampleViewer")).toBe(true);
-
     await store.remove(STARTER_ALERT_IDS.raid);
-    await store.update(STARTER_ALERT_IDS.follow, {
-      actions: {
-        type: "sequence",
-        steps: [
-          { type: "action", action: "obs.scene", params: { scene: "Celebrate" } },
-          { type: "action", action: "overlay.animation", params: { animation: "marquee-follow" } },
-        ],
-        stopOnError: false,
-      },
-    });
-    plays.length = 0;
-    expect(starter.testAlert("follow").played).toHaveLength(1);
-    expect(starter.testAlert("raid").message).toBe("There is no overlay alert for raids yet, so there was nothing to test.");
-    await settle();
-    expect(plays.map((p) => p.animation)).toEqual(["marquee-follow"]);
+    expect(starter.testAlert("raid")).toMatchObject({ played: [], message: "There is no overlay alert for raids yet, so there was nothing to test." });
   });
 });

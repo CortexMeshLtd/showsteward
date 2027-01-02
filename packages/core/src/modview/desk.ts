@@ -40,6 +40,7 @@ import type { Activity, ModLine } from "../activity/index.js";
 import type { ChatFilters } from "../chat-filters/index.js";
 import type { Games, Points } from "../points/index.js";
 import type { Mixer } from "../mixer/index.js";
+import { NOTHING_PLAYED, playsNow } from "../music/index.js";
 import type { Clock, Logger } from "../ports/index.js";
 import type { Quotes } from "../quotes/index.js";
 import type { Regulars, RemovedModNote } from "../regulars/index.js";
@@ -60,6 +61,7 @@ import {
   rewardChangeWords,
   rewardVersion,
   wheelChangeWords,
+  wheelNowWords,
   wheelVersion,
   withModGames,
   withModReward,
@@ -336,6 +338,19 @@ export function createModDesk(deps: ModDeskDeps): ModDeskRunning {
     return { id: found.user.id, login: found.user.login.toLowerCase(), name: found.user.displayName || found.user.login };
   }
 
+  /**
+   * Their name as they write it, for a line about something done already (decision 108): what they said last has it, else
+   * Viewers, else Twitch. The page's own word for it isn't taken. Twitch not answering leaves their login.
+   */
+  async function nameOf(viewer: { id?: string | undefined; login: string }): Promise<string> {
+    const said = deps.chat.entries().findLast((e) => e.user?.login.toLowerCase() === viewer.login)?.user;
+    if (said) return said.displayName;
+    const kept = deps.regulars.list({ find: viewer.login, show: "all", role: null, order: "last" }).people.find((p) => p.login.toLowerCase() === viewer.login);
+    if (kept) return kept.name;
+    const found = await deps.call("chat.getUser", { user: { login: viewer.login } }).catch(() => null);
+    return found?.ok && found.user.login.toLowerCase() === viewer.login ? found.user.displayName || viewer.login : viewer.login;
+  }
+
   const userTarget = (viewer: { id?: string | undefined; login: string }) => (viewer.id ? { id: viewer.id } : { login: viewer.login });
 
   // ------------------------------------------------------------ the actions
@@ -350,14 +365,16 @@ export function createModDesk(deps: ModDeskDeps): ModDeskRunning {
     switch (action.type) {
       // ---- Chat (MV-04, MV-15): done by the page on Twitch as the mod; the Core writes the line.
       case "did.delete":
-        line(actor, original, ["deleted a message from ", [action.viewer.login]], "ban", {
+        line(actor, original, ["deleted a message from ", [await nameOf(action.viewer)]], "ban", {
           ...onTwitch,
           echo: { kind: "delete", messageId: action.messageId },
         });
         return "Message deleted.";
       case "did.timeout": {
+        bans.set(action.viewer.login, { at: now(), by: name });
+        const them = await nameOf(action.viewer);
         const undoId = keepUndo({
-          what: `${action.viewer.login}'s time-out`,
+          what: `${them}'s time-out`,
           byHand: "change it from their viewer card",
           channel,
           check: () => null,
@@ -365,28 +382,23 @@ export function createModDesk(deps: ModDeskDeps): ModDeskRunning {
             const done = await deps.call("chat.moderate", { action: "untimeout", user: userTarget(action.viewer) });
             return done.ok ? null : done.reason;
           },
-          done: ["You ended ", [action.viewer.login], `'s time-out from ${name}`],
+          done: ["You ended ", [them], `'s time-out from ${name}`],
           icon: "clock",
         });
-        bans.set(action.viewer.login, { at: now(), by: name });
         const reason = action.reason.trim();
-        line(
-          actor,
-          original,
-          ["timed out ", [action.viewer.login], ` for ${lengthWords(action.seconds)}`, ...(reason ? [`: "${clip(reason, 200)}"`] : [])],
-          "clock",
-          {
-            ...onTwitch,
-            undoId,
-            echo: { kind: "ban", userId: action.viewer.id ?? "", login: action.viewer.login },
-            ...(action.viewer.id ? { person: { id: action.viewer.id, login: action.viewer.login, name: action.viewer.login } } : {}),
-          },
-        );
-        return `${action.viewer.login} timed out.`;
+        line(actor, original, ["timed out ", [them], ` for ${lengthWords(action.seconds)}`, ...(reason ? [`: "${clip(reason, 200)}"`] : [])], "clock", {
+          ...onTwitch,
+          undoId,
+          echo: { kind: "ban", userId: action.viewer.id ?? "", login: action.viewer.login },
+          ...(action.viewer.id ? { person: { id: action.viewer.id, login: action.viewer.login, name: them } } : {}),
+        });
+        return `${them} timed out.`;
       }
       case "did.ban": {
+        bans.set(action.viewer.login, { at: now(), by: name });
+        const them = await nameOf(action.viewer);
         const undoId = keepUndo({
-          what: `${action.viewer.login}'s ban`,
+          what: `${them}'s ban`,
           byHand: "change it from their viewer card",
           channel,
           check: () => null,
@@ -394,28 +406,33 @@ export function createModDesk(deps: ModDeskDeps): ModDeskRunning {
             const done = await deps.call("chat.moderate", { action: "unban", user: userTarget(action.viewer) });
             return done.ok ? null : done.reason;
           },
-          done: ["You unbanned ", [action.viewer.login], `, banned by ${name}`],
+          done: ["You unbanned ", [them], `, banned by ${name}`],
           icon: "ban",
         });
-        bans.set(action.viewer.login, { at: now(), by: name });
         const reason = action.reason.trim();
-        line(actor, original, ["banned ", [action.viewer.login], ...(reason ? [`: "${clip(reason, 200)}"`] : [])], "ban", {
+        line(actor, original, ["banned ", [them], ...(reason ? [`: "${clip(reason, 200)}"`] : [])], "ban", {
           ...onTwitch,
           undoId,
           echo: { kind: "ban", userId: action.viewer.id ?? "", login: action.viewer.login },
         });
-        return `${action.viewer.login} banned.`;
+        return `${them} banned.`;
       }
-      case "did.unban":
+      case "did.unban": {
         bans.delete(action.viewer.login);
-        line(actor, original, ["unbanned ", [action.viewer.login]], "ban", onTwitch);
-        return `${action.viewer.login} can chat again.`;
-      case "did.warn":
-        line(actor, original, ["warned ", [action.viewer.login], `: "${clip(action.reason, 200)}"`], "alert", onTwitch);
-        return `${action.viewer.login} warned.`;
-      case "did.shoutout":
-        line(actor, original, ["shouted out ", [action.channel.login]], "megaphone", onTwitch);
-        return `Shouted out ${action.channel.login}.`;
+        const them = await nameOf(action.viewer);
+        line(actor, original, ["unbanned ", [them]], "ban", onTwitch);
+        return `${them} can chat again.`;
+      }
+      case "did.warn": {
+        const them = await nameOf(action.viewer);
+        line(actor, original, ["warned ", [them], `: "${clip(action.reason, 200)}"`], "alert", onTwitch);
+        return `${them} warned.`;
+      }
+      case "did.shoutout": {
+        const them = await nameOf(action.channel);
+        line(actor, original, ["shouted out ", [them]], "megaphone", onTwitch);
+        return `Shouted out ${them}.`;
+      }
       case "did.shield":
         line(actor, original, [`turned shield mode ${action.on ? "on" : "off"}`], "shield", {
           ...onTwitch,
@@ -431,12 +448,13 @@ export function createModDesk(deps: ModDeskDeps): ModDeskRunning {
         if (!links.on) return refuse("failed", "The Links filter is off, so ShowSteward isn't stopping anybody's links.");
         const span = action.for ?? "next";
         deps.chatFilters.permit(action.viewer.login, name, span);
+        const them = await nameOf(action.viewer);
         if (span === "minute") {
-          line(actor, original, ["let ", [action.viewer.login], " post links for 1 minute"], "send");
-          return `${action.viewer.login} can post links for 1 minute.`;
+          line(actor, original, ["let ", [them], " post links for 1 minute"], "send");
+          return `${them} can post links for 1 minute.`;
         }
-        line(actor, original, ["let ", [action.viewer.login], " post one link"], "send");
-        return `${action.viewer.login} can post one link in the next ${links.permitSeconds === 60 ? "minute" : lengthWords(links.permitSeconds)}.`;
+        line(actor, original, ["let ", [them], " post one link"], "send");
+        return `${them} can post one link in the next ${links.permitSeconds === 60 ? "minute" : lengthWords(links.permitSeconds)}.`;
       }
       case "filters.show": {
         const said = deps.chatFilters.said(action.caughtId);
@@ -968,6 +986,10 @@ export function createModDesk(deps: ModDeskDeps): ModDeskRunning {
       }
       case "music.control": {
         await deps.call("music.control", { action: action.do });
+        if (action.do !== "pause") {
+          const { status, playingFrom } = await deps.call("music.get", {});
+          if (!playsNow(status, playingFrom)) return `${NOTHING_PLAYED}.`;
+        }
         line(actor, original, [action.do === "play" ? "played the music" : action.do === "pause" ? "paused the music" : "skipped to the next track"], "play", {
           merge: "music",
         });
@@ -1241,7 +1263,7 @@ export function createModDesk(deps: ModDeskDeps): ModDeskRunning {
     const found = await deps.call("raids.search", { query: action.channel.login });
     if (!found.ok) return refuse("failed", found.reason);
     const channel = found.channels.find((c) => c.login.toLowerCase() === action.channel.login && (!action.channel.id || c.id === action.channel.id));
-    if (!channel) return refuse("not-found", `${action.channel.login} isn't live now.`);
+    if (!channel) return refuse("not-found", "That channel isn't live now.");
     const already = suggestions.find((s) => s.answer === "waiting" && s.channel.login === action.channel.login);
     if (already) return `${channel.name} is suggested already.`;
     const id = randomUUID();
@@ -1450,7 +1472,7 @@ export function createModDesk(deps: ModDeskDeps): ModDeskRunning {
           return {
             kind: "clash",
             what: `the wheel ${entry.wheel.name}`,
-            yours: { at: now(), words: `${entry.wheel.name} as it is now` },
+            yours: { at: now(), words: wheelNowWords(entry.wheel) },
             theirs: { at: inside.at, words: `${actor.who.name}: ${wheelChangeWords(entry.wheel, withModWheel(entry.wheel, action.wheel))}` },
           };
         }

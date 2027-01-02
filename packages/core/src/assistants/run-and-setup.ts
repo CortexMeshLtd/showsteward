@@ -108,7 +108,22 @@ export type SetupUndo =
 const quote = (name: string): string => `"${name}"`;
 const loginOf = (user: string): string => user.trim().replace(/^@/, "").toLowerCase();
 const newId = (prefix: "wc" | "pt" | "th"): string => `${prefix}-${randomBytes(6).toString("hex")}`;
-const changedSince = (what: string): ToolFailure => new ToolFailure(`${what} has changed since then, so undoing this would lose that change.`);
+/** `many`: the words name several things ("The quote book's settings"). */
+const changedSince = (what: string, many = false): ToolFailure =>
+  new ToolFailure(`${what} ${many ? "have" : "has"} changed since then, so undoing this would lose that change.`);
+
+/** Whether each part's words (SETUP_PART_WORDS) name several things, so what is said about it reads as a sentence. */
+const PART_IS_MANY: Readonly<Record<SetupSettingsPart, boolean>> = {
+  general: true,
+  appearance: false,
+  menu: true,
+  panic: false,
+  "chat-filters": true,
+  "read-aloud": true,
+  quotes: true,
+  viewers: true,
+  music: true,
+};
 
 function needActions(deps: ToolDeps): AssistantActions {
   if (!deps.actions) throw new ToolFailure("ShowSteward's stream controls are not running yet. Try again in a moment.");
@@ -468,7 +483,8 @@ export const RUN_AND_SETUP_RUNNERS: { [N in RunAndSetupToolName]: Runner<N> } = 
     const log = await call("chat.getLog", {});
     // Held by AutoMod, caught by a filter, deleted, a test or a rehearsal: never passed on (lesson 87).
     const lines = log.entries
-      .filter((e) => e.user && !e.held && !e.caught && !e.notice && !e.rehearsal && !e.deleted && !e.test)
+      // Nor a follow, which stands there with no words of theirs: that is an event.
+      .filter((e) => e.user && e.text !== "" && !e.held && !e.caught && !e.notice && !e.rehearsal && !e.deleted && !e.test)
       .slice(-(limit ?? 50))
       .map((e) => ({
         at: e.at,
@@ -596,7 +612,9 @@ export const RUN_AND_SETUP_RUNNERS: { [N in RunAndSetupToolName]: Runner<N> } = 
     const before = await io.read(call);
     const unknown = Object.keys(change).filter((k) => !Object.hasOwn(before, k));
     if (unknown.length > 0)
-      throw new ToolFailure(`${SETUP_PART_WORDS[part]} have no ${unknown.map(quote).join(", ")}. They are: ${Object.keys(before).join(", ")}.`);
+      throw new ToolFailure(
+        `${capitalise(SETUP_PART_WORDS[part])} ${PART_IS_MANY[part] ? "have" : "has"} no ${unknown.map(quote).join(", ")}. What can be changed: ${Object.keys(before).join(", ")}.`,
+      );
     await io.write(call, { ...before, ...change });
     const after = await io.read(call);
     const changed = Object.keys(change).filter((k) => !sameRuleData(before[k], after[k]));
@@ -912,18 +930,28 @@ export const RUN_AND_SETUP_RUNNERS: { [N in RunAndSetupToolName]: Runner<N> } = 
 
 // ---------------------------------------------------------------- undo
 
-function checkAction(expect: ActionExpect, state: RemoteState, what: string): void {
-  const still =
-    "lit" in expect
-      ? remoteActionLit(expect.lit.action, expect.lit.input, state) === expect.lit.is
-      : "scene" in expect
-        ? state.obs?.scene === expect.scene
-        : "volume" in expect
-          ? (expect.volume === "listen" ? state.music.listenVolume : state.music.streamVolume) === expect.is
-          : "sound" in expect
-            ? soundVolume(state, expect.sound, expect.ears) === expect.is
-            : state.counters.find((c) => c.id === expect.counter)?.value === expect.is;
-  if (!still) throw changedSince(`"${what}"`);
+/** Refuses when it is no longer as the assistant left it, naming the thing itself: the button that changed it (`label`) only where that is its name. */
+function checkAction(expect: ActionExpect, state: RemoteState, label: string): void {
+  if ("lit" in expect) {
+    const { action, input, is } = expect.lit;
+    // A sound in the mixer or a microphone has a name of its own; every other switch is the only one of its kind.
+    const name = mixerSound(state, input.target)?.name ?? input.target ?? label;
+    if (remoteActionLit(action, input, state) !== is) throw changedSince(quote(name));
+  } else if ("scene" in expect) {
+    if (state.obs?.scene !== expect.scene) throw changedSince("The scene in OBS");
+  } else if ("volume" in expect) {
+    const { volume, is } = expect;
+    if ((volume === "listen" ? state.music.listenVolume : state.music.streamVolume) !== is) throw changedSince(`The music's ${volume} volume`);
+  } else if ("sound" in expect) {
+    const sound = mixerSound(state, expect.sound);
+    if (!sound) throw new ToolFailure("That sound has been taken out of the mixer since then.");
+    if (soundVolume(state, expect.sound, expect.ears) !== expect.is)
+      throw changedSince(`The volume of ${quote(sound.name)}${expect.ears ? " in your headphones" : ""}`);
+  } else {
+    const counter = state.counters.find((c) => c.id === expect.counter);
+    if (!counter) throw new ToolFailure("That counter has been deleted since then.");
+    if (counter.value !== expect.is) throw changedSince(`The counter ${quote(counter.name)}`);
+  }
 }
 
 /** Puts back one of these tools' changes. Returns the toast's words. */
@@ -939,9 +967,11 @@ export async function runSetupUndo(step: SetupUndo, call: CallCore, actions: Ass
     case "restore-setup": {
       const io = PARTS[step.part];
       const now = await io.read(call);
-      for (const key of Object.keys(step.made)) if (!sameRuleData(now[key], step.made[key])) throw changedSince(capitalise(SETUP_PART_WORDS[step.part]));
+      const words = capitalise(SETUP_PART_WORDS[step.part]);
+      const many = PART_IS_MANY[step.part];
+      for (const key of Object.keys(step.made)) if (!sameRuleData(now[key], step.made[key])) throw changedSince(words, many);
       await io.write(call, { ...now, ...step.before });
-      return `${capitalise(SETUP_PART_WORDS[step.part])} are as they were.`;
+      return many ? `${words} are as they were.` : `${words} is as it was.`;
     }
     case "restore-deck": {
       const now = (await call("deck.get", {}))[step.form];
@@ -1026,7 +1056,7 @@ export async function runSetupUndo(step: SetupUndo, call: CallCore, actions: Ass
     case "restore-viewer": {
       const { note, roles } = await whoIs(call, step.who.login);
       if (step.note && note !== step.note.made) throw changedSince(`${step.who.name}'s note`);
-      for (const r of step.roles) if (roles.includes(r.role) === r.had) throw changedSince(`${step.who.name}'s roles`);
+      for (const r of step.roles) if (roles.includes(r.role) === r.had) throw changedSince(`${step.who.name}'s roles`, true);
       if (step.note) done(await call("regulars.setNote", { who: step.who, note: step.note.before }));
       for (const r of step.roles) done(await call("regulars.giveRole", { who: step.who, role: r.role, has: r.had }));
       return `${step.who.name}'s record is as it was.`;

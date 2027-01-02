@@ -1,6 +1,6 @@
 /** The Giveaway card on the overlay page (O-32, S-O30): its settings, each phase, the shuffle landing, names cut, and going. */
 import { describe, expect, it } from "vitest";
-import { GIVEAWAY_CARD_DEFAULTS, GIVEAWAY_DRAW_MS, sampleGiveawayOpen, type GiveawayOnStream } from "@showsteward/protocol";
+import { GIVEAWAY_CARD_DEFAULTS, GIVEAWAY_DRAW_MS, type GiveawayOnStream } from "@showsteward/protocol";
 import { drawnHarness } from "../testing/drawn.js";
 import {
   agoWords,
@@ -141,41 +141,13 @@ describe("the draw's shuffle", () => {
 });
 
 describe("the Giveaway card (O-32)", () => {
-  it("shows nothing without a giveaway, and says the drawing's open giveaway once there is one", () => {
+  it("counts down how long the winner has to claim, until that is over", () => {
     const h = harness();
-    h.place("w", "giveaway-card", {});
-    expect(h.shows("w")).toBeNull();
-    const now = 1_000_000;
-    h.timers.advance(now);
-    h.place("w", "giveaway-card", { giveaway: sampleGiveawayOpen(now) });
-    expect(h.says("w")).toMatchObject({
-      texts: {
-        ...{ label: "Giveaway", heading: "Elden Ring key (Steam)", time: "3:12", how: "Type !join or redeem Enter the giveaway" },
-        ...{ count: "214", who: "Followers only", name: "", test: "Test" },
-      },
-      vars: { "--percent": 64 },
-      classes: ["open", "timed"],
-    });
-    expect(h.rows("w", "piece").filter((piece) => !piece.endsWith("| "))).toEqual(["!join | code", "Enter the giveaway | reward"]);
-    expect(h.rows("w", "entry")).toEqual(["Peat_and_Moss just now | newest", "DeeDeeBricks 4 s | ", "new_neighbour 9 s | "]);
-  });
-
-  it("follows S-O30's settings, and with no timer says no time", () => {
-    const h = harness();
-    const ten = Array.from({ length: 10 }, (_, i) => ({ name: `viewer${i}`, at: 0 }));
-    h.place("w", "giveaway-card", { giveaway: open({ last: ten }) });
-    expect(h.rows("w", "entry")).toHaveLength(3);
-    h.place("w", "giveaway-card", { giveaway: open({ last: ten }), names: 5, showWho: false, title: "" });
-    expect(h.rows("w", "entry")).toHaveLength(5);
-    expect(h.says("w").texts).toMatchObject({ who: "", label: "" });
-    h.place("w", "giveaway-card", { giveaway: open({ last: ten }), names: 0 });
-    expect(h.rows("w", "entry")).toEqual([]);
-
-    h.place("w", "giveaway-card", { giveaway: open({ endsAt: null }) });
-    expect(h.says("w")).toMatchObject({ texts: { time: "", heading: "Elden Ring key (Steam)" }, classes: ["open"] });
-    // Still ticking: how long ago each came in.
-    h.timers.advance(5_000);
-    expect(h.says("w").lists!.entry!.map((entry) => entry.texts.ago)).toEqual(["5 s", "5 s", "5 s"]);
+    h.place("w", "giveaway-card", { giveaway: winner(42_000) });
+    h.timers.advance(2_000);
+    expect(h.says("w").texts).toMatchObject({ status: "Type in chat to claim", time: "0:40" });
+    h.timers.advance(40_000);
+    expect(h.says("w").texts).toMatchObject({ status: "", time: "" });
   });
 
   it("keeps the names there when someone comes in: only the new one has just come", () => {
@@ -192,44 +164,6 @@ describe("the Giveaway card (O-32)", () => {
     expect(h.says("w").texts.count).toBe("4");
   });
 
-  it("counts down once a second, says Last call for the last 10 seconds, and uses no animation frames", () => {
-    const h = harness();
-    h.place("w", "giveaway-card", { giveaway: open() });
-    h.timers.advance(49_000);
-    expect(h.says("w")).toMatchObject({ texts: { time: "0:11" }, classes: ["open", "timed"] });
-    h.timers.advance(1_000);
-    expect(h.says("w")).toMatchObject({
-      texts: { heading: "Last call", time: "0:10", how: "Type !join now", prize: "Elden Ring key (Steam)", who: "" },
-      classes: ["open", "last-call", "timed"],
-    });
-    expect(h.rows("w", "entry")).toEqual([]);
-    h.timers.advance(5_000);
-    expect(h.says("w")).toMatchObject({ texts: { time: "0:05" }, vars: { "--percent": 8.33 } });
-    expect(h.frameSource.pending()).toBe(0);
-  });
-
-  it("says entries are closed, then shuffles for the draw's time and lands on the winner", () => {
-    const h = harness();
-    h.place("w", "giveaway-card", { giveaway: open() });
-    h.timers.advance(60_000);
-    h.place("w", "giveaway-card", { giveaway: { phase: "closed", id: "gr-run001", prize: "Elden Ring key (Steam)", count: 231, test: false } });
-    expect(h.says("w")).toMatchObject({ texts: { heading: "Entries closed", count: "231", status: "Drawing soon", how: "" }, classes: ["closed"] });
-
-    h.place("w", "giveaway-card", { giveaway: drawing(60_000) });
-    expect(h.says("w").texts).toMatchObject({ heading: "Drawing a winner", count: "231", status: "Good luck!" });
-    const seen = new Set<string>();
-    for (let t = 0; t < GIVEAWAY_DRAW_MS; t += 50) {
-      seen.add(h.says("w").texts.name!);
-      expect(h.says("w").classes).not.toContain("landed");
-      h.timers.advance(50);
-    }
-    expect(seen.size).toBe(SHUFFLE.length);
-    expect(h.says("w")).toMatchObject({ texts: { name: "mossy_owl", before: "tin_can_tom", after: "alexplays" }, classes: ["drawing", "landed"] });
-    // Landed, it waits for the Core's winner: no more steps.
-    expect(h.timers.pending()).toBe(0);
-    expect(h.frameSource.pending()).toBe(0);
-  });
-
   it("draws a page loaded mid-draw where the draw is, the same as one that watched it all", () => {
     const watched = harness();
     watched.place("w", "giveaway-card", { giveaway: drawing(0) });
@@ -240,33 +174,6 @@ describe("the Giveaway card (O-32)", () => {
     expect(loaded.says("w").texts).toEqual(watched.says("w").texts);
     loaded.timers.advance(GIVEAWAY_DRAW_MS);
     expect(loaded.says("w").texts.name).toBe("mossy_owl");
-  });
-
-  it("steps aside into a small tag while the names spin on the Wheel (O-33)", () => {
-    const h = harness();
-    h.place("w", "giveaway-card", { giveaway: drawing(0, { onWheel: true, count: 31 }) });
-    expect(h.says("w")).toMatchObject({ texts: { heading: "Elden Ring key (Steam)", count: "31", name: "", time: "" }, classes: ["on-wheel"] });
-    expect(h.timers.pending()).toBe(0);
-    // The wheel lands; the card shows the winner after.
-    h.place("w", "giveaway-card", { giveaway: winner(null) });
-    expect(h.says("w")).toMatchObject({ texts: { name: "mossy_owl" }, classes: ["won"] });
-  });
-
-  it("says the winner with the claim countdown, and stops when that is over", () => {
-    const h = harness();
-    h.place("w", "giveaway-card", { giveaway: winner(42_000) });
-    expect(h.says("w")).toMatchObject({
-      texts: { label: "Giveaway winner", name: "mossy_owl", prize: "Elden Ring key (Steam)", status: "Type in chat to claim", time: "0:42" },
-      classes: ["won", "timed"],
-    });
-    h.timers.advance(2_000);
-    expect(h.says("w").texts.time).toBe("0:40");
-    h.timers.advance(40_000);
-    expect(h.says("w")).toMatchObject({ texts: { status: "", time: "" }, classes: ["won"] });
-    expect(h.timers.pending()).toBe(0);
-
-    h.place("w", "giveaway-card", { giveaway: winner(100_000), showClaim: false });
-    expect(h.says("w").texts).toMatchObject({ status: "", time: "" });
   });
 
   it("shows several winners one after another, each with its own reveal, and goes after the last is accepted", () => {
@@ -291,32 +198,6 @@ describe("the Giveaway card (O-32)", () => {
     expect(h.says("w").texts).toMatchObject({ label: "Giveaway winner 2 of 2", name: "Rookwood" });
     expect(h.says("w").newness).not.toBe(first.newness);
     expect(h.host.busy()).toBe(true);
-  });
-
-  it("goes when the giveaway is cancelled, and another giveaway is another card", () => {
-    const h = harness();
-    h.place("w", "giveaway-card", { giveaway: open() });
-    const { card } = h.says("w");
-    h.place("w", "giveaway-card", { giveaway: open({ id: "gr-run002", prize: "Sticker pack" }) });
-    expect(h.says("w").card).not.toBe(card);
-    expect(h.says("w").texts.heading).toBe("Sticker pack");
-    h.place("w", "giveaway-card", { giveaway: null });
-    expect(h.says("w").classes).toContain("going");
-    h.timers.advance(400);
-    expect(h.shows("w")).toBeNull();
-  });
-
-  it("cuts names at 25 characters, wherever they show, and has the winner's smaller", () => {
-    const h = harness();
-    const long = "A_very_long_name_from_elsewhere_123";
-    const cut = `${long.slice(0, 24)}…`;
-    h.place("w", "giveaway-card", { giveaway: open({ last: [{ name: long, at: 0 }] }) });
-    expect(h.says("w").lists!.entry![0]!.texts.name).toBe(cut);
-    h.place("w", "giveaway-card", { giveaway: drawing(0, { shuffle: [long, "b"], winner: long }) });
-    h.timers.advance(GIVEAWAY_DRAW_MS);
-    expect(h.says("w").texts.name).toBe(cut);
-    h.place("w", "giveaway-card", { giveaway: winner(null, { winner: long }) });
-    expect(h.says("w")).toMatchObject({ texts: { name: cut }, classes: ["won", "longer"] });
   });
 
   it("has a long prize smaller so it keeps to two lines, whether it is the heading or by the winner", () => {

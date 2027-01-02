@@ -83,6 +83,7 @@ export async function setup(options: { connect?: boolean; fs?: SettingsFileSyste
       add: (uuid, number) => remember([...made, { uuid, number }]),
       forget: (uuid) => remember(made.filter((m) => m.uuid !== uuid)),
     },
+    asleep: (parent, item) => settings.get(overlayScenesArea).asleep.some((a) => a.parent === parent && a.item === item),
     sharedUuids: () => shared,
     logger: silentLogger,
   });

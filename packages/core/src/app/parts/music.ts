@@ -96,7 +96,7 @@ export function assembleMusic({ deps, settings, secrets, clock, logger, diagnost
     logger,
   });
   // What another app is playing (S-M10), and media control for ShowSteward's own sessions (part G).
-  const otherApps = createOtherApps({ settings, tray, platform: process.platform, schedule: systemSchedule, logger });
+  const otherApps = createOtherApps({ settings, tray, platform: deps.platformForTests ?? process.platform, schedule: systemSchedule, logger });
   // O-04 and S-M11: the now-playing widget, from ShowSteward's own music first, then a followed app.
   const nowPlaying = createNowPlaying({
     own: () => musicPlayback.state(),
@@ -272,8 +272,10 @@ export function assembleMusic({ deps, settings, secrets, clock, logger, diagnost
       });
       await steps.start("Your music folders", () => musicFolders.start());
       cleanups.push(
-        // "Send music to stream" is the player's setting, and decides where the site's sound goes too.
-        musicPlayback.onSettingsChange(() => webPlayer.refresh()),
+        // "Send music to stream" decides where the site's sound goes too, and isn't among the settings `onSettingsChange` tells of.
+        music.subscribe((_, change) => {
+          if (change === "settings") webPlayer.refresh();
+        }),
       );
       await steps.start("The web player", () => void cleanups.push(webPlayer.start()));
     },
@@ -285,6 +287,8 @@ export function assembleMusic({ deps, settings, secrets, clock, logger, diagnost
         musicPlayback.onSettingsChange(() => nowPlaying.refresh()),
         otherApps.subscribe(() => {
           nowPlaying.refresh();
+          // Whether a site can be played, paused and skipped from here goes with it.
+          webPlayer.refresh();
         }),
         () => nowPlaying.stop(),
       );
@@ -304,8 +308,8 @@ export interface MusicSoundNeeds {
   overlay: () => OverlayServer | null;
   windowProcess: Parameters<typeof createMusicOutputs>[0]["windowProcess"];
   startWindowProcess: Parameters<typeof createMusicOutputs>[0]["startWindowProcess"];
-  /** The mixer (decision 81), made after this: whether it has muted a source, and what it needs before the music leaves VODs. */
-  mixer: () => Pick<MixerCore, "isReplaced" | "needsSplit">;
+  /** The mixer (decision 81), made after this: what it has muted, what it needs before the music leaves VODs, and the scenes it keeps the music silent in. */
+  mixer: () => Pick<MixerCore, "isReplaced" | "needsSplit" | "musicLeftOut" | "musicScenes">;
 }
 
 /** Where the music is heard (S-M13): the music page in OBS and the app's own Listen player, over the overlay server. */
@@ -375,6 +379,7 @@ export function assembleMusicSound(
     publish: (routing) => publish("music.routing", routing),
     publishListen: (page) => publish("music.listenPlayer", { page }),
     beforeExclude: () => mixer().needsSplit(),
+    mixer: () => mixer(),
     logger,
   });
 

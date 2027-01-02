@@ -4,6 +4,7 @@ import type { MusicStateView } from "@showsteward/protocol";
 import { Banner, Button, useToaster } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
 import { musicFailure } from "./failure.js";
+import { silentSceneNames } from "../states/music-source-format.js";
 import { missingSourceText, silentScenes } from "./setup/settings-format.js";
 import { useMusicConnected, useMusicTopic } from "./topics.js";
 
@@ -60,7 +61,13 @@ export function StreamBanner({ state }: { state: MusicStateView | null }): React
       actions={
         <>
           {(missing || silent) && (
-            <Button label="Put it back" size="sm" variant="primary" busy={fixing} onClick={() => void putBack(missing ? "before" : routing.missingScenes)} />
+            <Button
+              label="Put it back"
+              size="sm"
+              variant="primary"
+              busy={fixing}
+              onClick={() => void putBack(missing ? "before" : silentSceneNames(routing))}
+            />
           )}
           {openRouting}
         </>

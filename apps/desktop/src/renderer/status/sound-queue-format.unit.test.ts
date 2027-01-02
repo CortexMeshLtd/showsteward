@@ -132,15 +132,6 @@ describe("sounds in the alert queue (D-54)", () => {
     expect(takenOutText(drumroll!.takeOut!, 0)).toEqual({ done: false, title: "#drumroll had already left the queue" });
   });
 
-  it("names what a paid sound's Take out gives back, as the queue carries it", () => {
-    const [coins] = waitingList(lane({ queued: [waiting(sound("j4", "boo", "pebble_pip", false, "50 Coins"), 1)] })).rows;
-    expect(coins!.takeOut!.title).toBe("Take #boo out and give back 50 Coins");
-    expect(takenOutText(coins!.takeOut!, 1)).toEqual({ done: true, title: "#boo taken out, and pebble_pip's 50 Coins given back" });
-    // A reward from before the queue carried the amount: the points, without a number.
-    const [old] = waitingList(lane({ queued: [waiting(sound("j5", "drumroll", "Rookwood", true), 1)] })).rows;
-    expect(takenOutText(old!.takeOut!, 1)).toEqual({ done: true, title: "#drumroll taken out, and Rookwood's points refunded" });
-  });
-
   it("while paused or held, says what is held, split into alerts and sounds", () => {
     expect(waitingWords(lane({ ...d54(), paused: true }))).toBe("3 held: 1 alert, 2 sounds");
     expect(waitingWords(lane({ paused: true, queued: [waiting(sound("a", "bonk", "x"), 1)] }))).toBe("1 sound held");
@@ -185,6 +176,20 @@ describe("sounds in the alert queue (D-54)", () => {
     );
     expect(plain.heldStrip?.catchUpDescription).toBe("One alert names everything that was held.");
     expect(plain.heldStrip?.detail).toBe("1 follow.");
+
+    // Two rewards wait too, and play on their own after it: one alert doesn't name everything.
+    const apart = alertQueueLook(
+      state({
+        held: true,
+        heldBy: "you",
+        heldCounts: { total: 3, byEventType: { "twitch.follow": 1 }, test: 0 },
+        heldCatchUp: { kinds: [{ kind: "followers", count: 1 }], names: [], more: 0, events: 1 },
+        heldApart: 2,
+      }),
+      true,
+    );
+    expect(apart.heldStrip?.catchUpHint).toBe("3 alerts");
+    expect(apart.heldStrip?.catchUpDescription).toBe("One alert names the alerts that were held. The others play after it, one by one.");
 
     expect(droppedSoundsText({ byEventType: { "sounds.play": 3 }, caughtUp: 1, summary: "a follow" })).toBe("3 held sounds weren't played");
     expect(droppedSoundsText({ byEventType: { "sounds.play": 1 }, caughtUp: 1, summary: "a follow" })).toBe("1 held sound wasn't played");

@@ -4,22 +4,21 @@ import {
   actionMenu,
   checksLine,
   conditionTitle,
-  lowerFirst,
   NO_LABELS,
   stepDetail,
   stepKinds,
   stepsLine,
   stepTitle,
-  timerHelp,
-  timerTitle,
-  triggerDetail,
   triggersLine,
   triggerMenuGroups,
   triggerTitle,
   variablesFor,
-  WEEK_DAYS,
   type RuleLabels,
+  plainWords,
+  timerHelp,
+  timerTitle,
 } from "./rule-words.js";
+import { newDraft } from "./rule-form.js";
 
 const act = (action: string, params: Record<string, unknown> = {}): ActionNode => ({ type: "action", action, params });
 const wait = (seconds: number): ActionNode => ({ type: "wait", ms: seconds * 1000 });
@@ -54,15 +53,6 @@ describe("one vocabulary for rules, commands and read-outs (UX-060)", () => {
     expect(conditionTitle(role([], ["r1"]))).toBe("The viewer has one of your roles");
   });
 
-  it('keeps a proper name\'s capital inside a sentence, so nothing says "hype Train"', () => {
-    expect(lowerFirst("Hype Train started")).toBe("Hype Train started");
-    expect(lowerFirst("Twitch goal starts")).toBe("Twitch goal starts");
-    expect(lowerFirst("OBS scene changed")).toBe("OBS scene changed");
-    expect(lowerFirst("ShowSteward starts")).toBe("ShowSteward starts");
-    expect(lowerFirst("Someone follows")).toBe("someone follows");
-    expect(lowerFirst("Twitchy viewer")).toBe("twitchy viewer");
-  });
-
   it('names the first triggers, drops a repeated "Someone" and counts the rest', () => {
     const four = ["twitch.raid", "twitch.cheer", "twitch.gift.batch", "twitch.follow"].map(trigger);
     expect(triggersLine(four, NO_LABELS)).toBe("Someone raids you, cheers, gifts several subs, 1 more");
@@ -79,11 +69,6 @@ describe("one vocabulary for rules, commands and read-outs (UX-060)", () => {
         { kind: "live", when: "live" },
       ]),
     ).toBe("if offline, 1 more check");
-  });
-
-  it("names up to three steps one by one, in the rule editor's words", () => {
-    expect(stepsLine([], LABELS)).toEqual({ lead: "", text: "Does nothing yet" });
-    expect(stepsLine([act("counter.add", { counter: "c-hypes", amount: 1 }), wait(2)], LABELS).text).toBe('Add 1 to "Hypes this stream", wait 2 seconds');
   });
 
   it("counts more steps, waits left out, and sums them up by kind", () => {
@@ -146,30 +131,39 @@ describe("giveaways and the Coins raffle (decision 68)", () => {
   });
 });
 
-describe("timers at a time of day or once, and Twitch's own rewards and Power-ups (gap fixes 2026-12-22)", () => {
-  const timer = (more: Partial<NonNullable<Trigger["timer"]>>): NonNullable<Trigger["timer"]> => ({
-    intervalSeconds: 600,
-    atStreamStart: false,
-    startDelaySeconds: 0,
-    ...more,
-  });
-  it("names when a timer runs, as S-17-timers draws it, and says when a one-off has passed", () => {
-    const now = new Date(2027, 0, 4, 9, 0).getTime();
-    expect(timerTitle(timer({}))).toBe("Every 10 minutes");
-    expect(timerTitle(timer({ mode: "daily", time: "19:30", days: [0, 1, 2, 3, 4, 5, 6] }))).toBe("Every day at 19:30");
-    expect(timerTitle(timer({ mode: "daily", time: "19:30", days: [1, 2, 3, 4, 5] }))).toBe("On weekdays at 19:30");
-    expect(timerTitle(timer({ mode: "daily", time: "11:00", days: [0, 6] }))).toBe("At weekends at 11:00");
-    expect(timerTitle(timer({ mode: "daily", time: "18:00", days: [1, 5] }))).toBe("On Monday and Friday at 18:00");
-    expect(timerTitle(timer({ mode: "once", time: "20:00", date: "2027-01-31" }), now)).toBe("Once, on Sunday 31 January at 20:00");
-    expect(timerHelp(timer({ mode: "once", time: "08:00", date: "2027-01-04" }), now)).toBe("That time has passed, so it won't run. Choose a later one.");
-    expect(timerHelp(timer({}), now)).toBe("It runs whether or not you are live; add the check The stream is live to run it only then.");
-    expect(WEEK_DAYS.map((d) => d.short)).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+describe("what the scenarios of Rules don't show", () => {
+  it("says a time in hours, minutes and seconds, on which days, and when a one-off has passed", () => {
+    expect([1, 45, 60, 90, 3600, 5400, 7325].map((intervalSeconds) => timerTitle({ intervalSeconds, atStreamStart: false, startDelaySeconds: 0 }))).toEqual(
+      ["1 second", "45 seconds", "1 minute", "1 minute 30 seconds", "1 hour", "1 hour 30 minutes", "2 hours 2 minutes 5 seconds"].map((t) => `Every ${t}`),
+    );
+    const daily = (days: number[]) => timerTitle({ intervalSeconds: 600, atStreamStart: false, startDelaySeconds: 0, mode: "daily", time: "08:00", days });
+    expect([[1, 2, 3, 4, 5], [6, 0], [5, 1, 3], [2]].map(daily)).toEqual([
+      "On weekdays at 08:00",
+      "At weekends at 08:00",
+      "On Monday, Wednesday and Friday at 08:00",
+      "On Tuesday at 08:00",
+    ]);
+    const once = { intervalSeconds: 600, atStreamStart: false, startDelaySeconds: 0, mode: "once" as const, time: "08:00", date: "2027-01-04" };
+    const at = (hour: number) => timerHelp(once, new Date(2027, 0, 4, hour).getTime());
+    expect([at(9), at(7)].map((t) => t.startsWith("That time has passed"))).toEqual([true, false]);
   });
 
-  it("names Twitch's own rewards and Power-ups by Twitch's words, or any", () => {
+  it("names Twitch's own rewards and Power-ups by Twitch's words", () => {
     expect(triggerTitle({ event: "twitch.reward.builtin", builtin: "send_highlighted_message" }, NO_LABELS)).toBe('Someone uses "Highlight my message"');
     expect(triggerTitle({ event: "twitch.power_up", powerUp: "gigantify_an_emote" }, NO_LABELS)).toBe('Someone uses "Gigantify an emote"');
-    expect(triggerTitle({ event: "twitch.power_up" }, NO_LABELS)).toBe("Someone uses a Power-up");
-    expect(triggerDetail({ event: "twitch.reward.builtin" }, NO_LABELS)).toBe("Any of them");
+  });
+
+  it("says the whole rule in one sentence, and its steps in the list", () => {
+    const steps = (n: number) => Array.from({ length: n }, (_, i) => act("counter.add", { counter: "c-hypes", amount: i + 1 }));
+    const said = (n: number) =>
+      plainWords({ ...newDraft(), triggers: [trigger("twitch.raid")], actions: { type: "sequence", stopOnError: false, steps: steps(n) } } as never, LABELS);
+    const add = (n: number) => `add ${n} to "Hypes this stream"`;
+    expect([0, 2, 6].map(said)).toEqual([
+      "In plain words: when someone raids you, do nothing yet.",
+      `In plain words: when someone raids you, ${add(1)} and ${add(2)}.`,
+      `In plain words: when someone raids you, ${add(1)}, ${add(2)}, ${add(3)} and ${add(4)} and 2 more.`,
+    ]);
+    expect(stepsLine([], LABELS)).toEqual({ lead: "", text: "Does nothing yet" });
+    expect(stepsLine([act("counter.add", { counter: "c-hypes", amount: 1 }), wait(2)], LABELS).text).toBe('Add 1 to "Hypes this stream", wait 2 seconds');
   });
 });

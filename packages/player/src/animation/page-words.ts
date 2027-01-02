@@ -12,6 +12,16 @@ import { fillText, isBlank, type Variables } from "./text.js";
 type Lines = Readonly<Partial<Record<AnimationLine, string>>>;
 const COUNTED = /\{[A-Za-z0-9_]{1,32}\|[^{}|]*\|[^{}|]*\}/g;
 
+/** What has no words of its own. */
+const PIECES = "img, video, ss-effect, ss-sound";
+/** Whether any of the words in it come before this. */
+function textBefore(element: Element, piece: Element): boolean {
+  const range = element.ownerDocument.createRange();
+  range.setStart(element, 0);
+  range.setEndBefore(piece);
+  return range.toString().trim() !== "";
+}
+
 export interface PageWords {
   /** Called with the HTML before it is on the page. */
   prepare(content: DocumentFragment): void;
@@ -38,7 +48,13 @@ export function createPageWords(given: Lines): PageWords {
         const name = element.dataset.line?.trim() ?? "";
         if (!isAnimationLine(name)) continue;
         own[name] = (element.textContent ?? "").replace(/\s+/g, " ").trim();
+        // Only its words are swapped: a picture, an effect or a sound among them stays, before or after them.
+        const pieces = [...element.querySelectorAll(PIECES)];
+        const first = pieces.findIndex((piece) => textBefore(element, piece));
+        const after = first < 0 ? [] : pieces.slice(first);
         element.textContent = `{${name}}`;
+        element.prepend(...pieces.slice(0, pieces.length - after.length));
+        element.append(...after);
       }
       lines = own;
       hides = [...content.querySelectorAll<HTMLElement>("[data-hide-blank]")].map((element) => ({ element, words: element.textContent ?? "" }));

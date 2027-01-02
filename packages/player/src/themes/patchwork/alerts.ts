@@ -1,11 +1,12 @@
 /** Patchwork's alert, a quilt with a linen panel, and the small label for a sound somebody played. */
 import { css, html, type ThemeHtml } from "../theme-html.js";
+import { WISH, wish } from "../wish.js";
 import { icon, iconPath, type Icon } from "./icons.js";
 import { BASE, deep, ink, quilt, quiltCss } from "./parts.js";
 
 /** What is sewn at the top, for each alert. */
 const MOTIFS: Readonly<Partial<Record<Icon, string>>> = {
-  heart: ".follow, .resub, .membership, .donation",
+  heart: ".follow, .resub, .membership, .donation, .wishlist-gift",
   star: ".sub, .upgrade, .hype, .streak",
   gift: ".gift, .forward, .chat-gift, .order",
   bolt: ".cheer, .badge, .power-up",
@@ -21,6 +22,7 @@ export const ALERT: ThemeHtml = {
   html: html`<div class="card">
   ${quilt(10, 4)}
   <div class="middle linen">
+    ${wish(icon("gift"))}
     <svg class="motif" viewBox="0 0 700 60"><path class="seam" d="M20 30H290M410 30H680"></path>${Object.keys(MOTIFS)
       .map((name) => iconPath(name as Icon, `class="m-${name}" transform="translate(326 6) scale(2)"`))
       .join("")}</svg>
@@ -30,7 +32,7 @@ export const ALERT: ThemeHtml = {
     <div class="second" dir="auto">{second}</div>
   </div>
 </div>`,
-  css: css`${BASE}${quiltCss(10, 4)}
+  css: css`${BASE}${quiltCss(10, 4)}${WISH}
 html,
 body {
   overflow: visible;
@@ -170,6 +172,33 @@ ${Object.entries(MOTIFS)
 [data-cut] {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* A Wishlist gift: what it is, on a patch sewn on beside the words. */
+.wishlist-gift .middle {
+  padding-left: 250px;
+}
+
+.wishlist-gift .wish {
+  position: absolute;
+  top: calc(50% - 94px);
+  left: 36px;
+  width: 188px;
+  height: 188px;
+  border: 7px solid ${deep("var(--tone)")};
+  border-radius: 20px;
+  color: ${deep("var(--tone)")};
+  background: var(--cream);
+  box-shadow: 0 4px 9px #00000059;
+}
+
+/* Its stitches, over the picture too. */
+.wish::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 3px dashed #ffffffd9;
+  border-radius: 10px;
 }
 
 /* The Catch-up: a patch for each number. */

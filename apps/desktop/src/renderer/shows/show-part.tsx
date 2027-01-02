@@ -146,12 +146,12 @@ export function PartScreen({
     const near = things[i + 1] ?? things[i - 1];
     if (near) rows.focusRow(near.id, '[data-keep="out"]');
     else addButton.current?.focus();
-    keeper.remove(part.id, thing.id);
+    const undo = keeper.remove(part.id, thing.id);
     toaster.show({
       kind: "done",
       title: `${thingName(thing.action, names.labels)} taken out`,
       lifetimeMs: UNDO_MS,
-      action: { label: "Undo", run: () => keeper.put(part.id, thing, ids[i - 1] ?? null) },
+      action: { label: "Undo", run: undo },
     });
   };
 

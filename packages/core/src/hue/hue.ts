@@ -96,6 +96,8 @@ export const NOT_ANSWERING = "Your Hue Bridge isn't answering, so this step was 
 export const NOTE_FIRST = "Read the note about light effects first, in Integrations, Philips Hue lights.";
 export const DIFFERENT = "This isn't the bridge you paired, so this step was skipped. Pair again in Integrations, Philips Hue lights.";
 export const KEY_REFUSED = "Your Hue Bridge didn't accept ShowSteward's key, so this step was skipped. Pair again in Integrations, Philips Hue lights.";
+export const KEY_MISSING = "ShowSteward's key for your Hue Bridge isn't on this PC, so this step was skipped. Pair again in Integrations, Philips Hue lights.";
+export const KEY_UNREADABLE = "This PC's secure store couldn't be read, so ShowSteward couldn't use your Hue Bridge's key and this step was skipped.";
 export const CERTIFICATE_ENDED = "Your Hue Bridge's certificate has ended, going by this PC's clock, so this step was skipped. Check this PC's date and time.";
 export const CERTIFICATE_EARLY =
   "Your Hue Bridge's certificate isn't good yet, going by this PC's clock, so this step was skipped. Check this PC's date and time.";
@@ -447,7 +449,7 @@ export function createHue(deps: HueDeps): Hue {
         void lookAgain();
         return new Error(NOT_ANSWERING, { cause: err });
       case "key":
-        setHealth("missing-key");
+        setHealth("key-refused");
         return new Error(KEY_REFUSED, { cause: err });
       case "busy":
       case "refused":
@@ -513,7 +515,7 @@ export function createHue(deps: HueDeps): Hue {
       const answer = await linkOf(bridge).link.request("GET", "/clip/v2/resource/bridge", { key: got });
       if (mine !== checkTurn) return;
       if (answer.status === 401 || answer.status === 403) {
-        setHealth("missing-key");
+        setHealth("key-refused");
         return;
       }
       if (answer.status !== 200) {
@@ -610,7 +612,7 @@ export function createHue(deps: HueDeps): Hue {
   /** With a bridge paired: the same bridge found, with its own certificate, is taken at its new address. */
   async function matchPaired(found: HueFound[]): Promise<boolean> {
     const bridge = kept().bridge;
-    if (!bridge || health === "missing-key") return false;
+    if (!bridge || health === "missing-key" || health === "key-refused") return false;
     const p = probed.get(bridge.id);
     if (!p || !found.some((f) => f.id === bridge.id) || p.cert.fingerprint !== bridge.fingerprint) return false;
     if (addressText(p.address) !== bridge.address) await update((v) => (v.bridge ? { ...v, bridge: { ...v.bridge, address: addressText(p.address) } } : v));
@@ -712,8 +714,9 @@ export function createHue(deps: HueDeps): Hue {
   // ---------------------------------------------------------------- put back
 
   /**
-   * Sends the lights back. True when it was done, or can't ever be (no bridge paired); false when nothing reached the
-   * bridge, so it is tried again when the bridge answers (LIGHT5-3). Opens the link if it was closed (LIGHT5-1).
+   * Sends the lights back. True when it was done, or can't ever be (no bridge paired); false when any of them didn't
+   * reach the bridge: those are left in `wait`, and tried again when the bridge answers (LIGHT5-3). Opens the link if it
+   * was closed (LIGHT5-1).
    */
   async function putBack(wait: PutBackWait): Promise<boolean> {
     const bridge = kept().bridge;
@@ -732,20 +735,39 @@ export function createHue(deps: HueDeps): Hue {
       log.warn("couldn't put the lights back", { reason: reasonOf(err) });
       return false;
     }
-    const sends: Promise<unknown>[] = [];
+    const sends: { lights: Iterable<string>; sent: Promise<unknown> }[] = [];
+    const { scene } = wait;
     try {
-      if (wait.scene) sends.push(sender.send(`scene/${pathId(wait.scene.id)}`, { recall: { action: wait.scene.action, duration: PUT_BACK_FADE_MS } }));
-      for (const [id, snap] of wait.lights) if (!wait.scene?.lights.has(id)) sends.push(sender.send(`light/${pathId(id)}`, restoreBody(snap)));
+      if (scene)
+        sends.push({
+          lights: scene.lights,
+          sent: sender.send(`scene/${pathId(scene.id)}`, { recall: { action: scene.action, duration: PUT_BACK_FADE_MS } }),
+        });
+      for (const [id, snap] of wait.lights)
+        if (!scene?.lights.has(id)) sends.push({ lights: [id], sent: sender.send(`light/${pathId(id)}`, restoreBody(snap)) });
     } catch (err) {
       log.warn("couldn't put the lights back", { reason: reasonOf(err) });
       return true;
     }
-    const results = await Promise.allSettled(sends);
-    for (const result of results) if (result.status === "rejected") log.warn("couldn't put a light back", { reason: reasonOf(result.reason) });
-    const ok = results.length === 0 || results.some((r) => r.status === "fulfilled");
+    const results = await Promise.allSettled(sends.map(({ sent }) => sent));
+    let missing: unknown = null;
+    for (const [i, result] of results.entries()) {
+      if (result.status === "rejected") {
+        log.warn("couldn't put a light back", { reason: reasonOf(result.reason) });
+        // The bridge had it and said no: it would say so again.
+        if (!(result.reason instanceof BridgeError && result.reason.kind === "refused")) {
+          missing ??= result.reason;
+          continue;
+        }
+      }
+      // Done with, so only what is left goes again: the lights may be changed by then.
+      for (const id of sends[i]!.lights) wait.lights.delete(id);
+      if (i === 0 && scene) wait.scene = null;
+    }
+    if (missing === null) return true;
     // Not answering: the page says so, and the bridge is checked again, which tries this again (LIGHT5-3).
-    if (!ok && started) failed((results[0] as PromiseRejectedResult).reason);
-    return ok;
+    if (started) failed(missing);
+    return false;
   }
 
   /** Writes what waits to be put back, so a restart still does it (LIGHT5-3). Never throws. */
@@ -882,6 +904,8 @@ export function createHue(deps: HueDeps): Hue {
         void check();
         throw new Error(health === "certificate-ended" ? CERTIFICATE_ENDED : CERTIFICATE_EARLY);
       case "missing-key":
+        throw new Error(KEY_MISSING);
+      case "key-refused":
         throw new Error(KEY_REFUSED);
       case "not-answering":
         // Look again now, so the next step has a chance; this one is skipped.
@@ -892,6 +916,19 @@ export function createHue(deps: HueDeps): Hue {
       case null:
         return s.bridge;
     }
+  }
+
+  /** Stops a step whose bridge has no key on this PC, before anything is sent. */
+  async function needKey(bridge: HueBridgeKept): Promise<void> {
+    let held: string | null;
+    try {
+      held = await readKey(bridge);
+    } catch (err) {
+      throw new Error(KEY_UNREADABLE, { cause: err });
+    }
+    if (held !== null) return;
+    setHealth("missing-key");
+    throw new Error(KEY_MISSING);
   }
 
   async function aimOf(target: HueTarget | null): Promise<Aim> {
@@ -960,10 +997,7 @@ export function createHue(deps: HueDeps): Hue {
     problem: () => (deps.available && kept().bridge ? null : NOT_CONNECTED),
     async run(step: HueStep, ctx: ActionContext) {
       const bridge = ready();
-      if ((await readKey(bridge).catch(() => null)) === null) {
-        setHealth("missing-key");
-        throw new Error(KEY_REFUSED);
-      }
+      await needKey(bridge);
       const aim = sceneOf(step, await aimOf(step.target));
       const command = commandOf(step, aim);
       let wait: PutBackWait | null;
@@ -1145,7 +1179,7 @@ export function createHue(deps: HueDeps): Hue {
     async tryTarget(target) {
       try {
         const bridge = ready();
-        if ((await readKey(bridge).catch(() => null)) === null) throw new Error(KEY_REFUSED);
+        await needKey(bridge);
         const aim = await aimOf(target);
         try {
           await linkOf(bridge).sender.send(aim.path, { alert: { action: "breathe" } });

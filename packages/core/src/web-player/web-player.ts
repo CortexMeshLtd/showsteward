@@ -6,7 +6,8 @@
  * Whose turn it is:
  * - The site makes sound: it has the sound, and ShowSteward's own queue waits (TurnTaking.takeOver).
  * - It pauses: it keeps its turn, so the play button carries on with it. Its turn ends when it is
- *   closed, or after a while of silence when it can't be told whether it is paused or done.
+ *   closed, and nothing starts by itself then (decision 104). When it can't be told whether it is paused
+ *   or done, its turn ends after a while of silence, and the queue carries on.
  * - It is told to pause (the streamer played something from ShowSteward): its sound is held back at
  *   once, whatever the site does, until it has gone quiet. So two things never play at once, even when
  *   the site can't be paused from here.
@@ -15,7 +16,7 @@
  * are any; the page is never touched. Only Windows lets ShowSteward use them (other-apps). Nothing else
  * reaches a page's standard media buttons without running script in it: Electron has no API for them,
  * and media keys sent to the panel as key presses reach neither the page nor its buttons (measured with
- * Electron 45, plan group 78c). The page's title is often the site's name, not the track, so it is never
+ * Electron 45, `78c/media-keys-press-nothing`). The page's title is often the site's name, not the track, so it is never
  * taken for one. Elsewhere the page says so (`noControls`), and Pause still holds the sound back.
  */
 import { randomBytes } from "node:crypto";
@@ -35,7 +36,7 @@ import {
   type WebSoundServerMessage,
 } from "@showsteward/protocol";
 import { systemSchedule, type Logger, type Schedule } from "../ports/index.js";
-import type { Settings } from "../settings/index.js";
+import { useThenSay, type Settings } from "../settings/index.js";
 import { WEB_PRESETS, webPlayerArea, type WebPlayerSettings } from "./area.js";
 import { createSoundLinks, type SoundReceiver } from "./sound-link.js";
 import type { NoMediaSessions } from "../other-apps/index.js";
@@ -100,6 +101,8 @@ export interface WebPlayer {
 }
 
 type OpenReport = { id: string; audible: boolean; problem: string | null; session: "panel" | "unsure" | "other" };
+/** Titles of a site's pages that are remembered: Windows can still have the one before. */
+const PAGE_TITLES = 10;
 
 const sourceId = (site: string): string => `web/${site}`;
 const textOrNull = (text: string | undefined): string | null => text?.trim().slice(0, 300) || null;
@@ -111,6 +114,8 @@ export function createWebPlayer(deps: WebPlayerDeps): WebPlayer {
   const linkListeners = new Set<(links: WebSoundLinks) => void>();
 
   let open: OpenReport | null = null;
+  /** What the open site's page has called itself, the last one last. */
+  let pageTitles: { site: string; titles: string[] } | null = null;
   /** A problem with nothing open, such as a page that was refused. */
   let problem: string | null = null;
   let sessions: readonly WebMediaSession[] = [];
@@ -120,6 +125,8 @@ export function createWebPlayer(deps: WebPlayerDeps): WebPlayer {
   /** It has been told to pause: no sound of it goes anywhere until it has been quiet. */
   let held = false;
   let turn = false;
+  /** Its session last said it is paused, and it has not sounded since. */
+  let paused = false;
   let cancelExpiry: (() => void) | null = null;
   let cancelSilence: (() => void) | null = null;
   let told = "";
@@ -155,6 +162,13 @@ export function createWebPlayer(deps: WebPlayerDeps): WebPlayer {
     return open.session === "panel" || (open.session === "unsure" && proven) ? only : null;
   }
 
+  /** What it plays. A site that doesn't say has its page's own title there instead, and no artist (Chromium's MediaSessionImpl): that is no song. */
+  function song(now: WebMediaSession | null): { title: string | null; artist: string | null } {
+    const [title, artist] = [textOrNull(now?.title), textOrNull(now?.artist)];
+    const pages = pageTitles !== null && pageTitles.site === open?.id ? pageTitles.titles : [];
+    return title !== null && artist === null && pages.includes(title) ? { title: null, artist: null } : { title, artist };
+  }
+
   const links = createSoundLinks({
     allowed: (output) => {
       const site = current();
@@ -177,8 +191,7 @@ export function createWebPlayer(deps: WebPlayerDeps): WebPlayer {
       const now = session();
       return {
         playing: sounding(),
-        title: textOrNull(now?.title),
-        artist: textOrNull(now?.artist),
+        ...song(now),
         name: site?.name ?? "Web player",
         label: site?.label ?? "listen-only",
       };
@@ -224,8 +237,7 @@ export function createWebPlayer(deps: WebPlayerDeps): WebPlayer {
       ...(["unreadable", "too-new"].includes(deps.settings.status(webPlayerArea).state) ? { sitesUnread: true as const } : {}),
       open: site?.id ?? null,
       playing: sounding(),
-      title: textOrNull(now?.title),
-      artist: textOrNull(now?.artist),
+      ...song(now),
       controls: why === null,
       noControls: why,
       sound: {
@@ -260,7 +272,9 @@ export function createWebPlayer(deps: WebPlayerDeps): WebPlayer {
     cancelSilence = null;
     if (!turn) return;
     turn = false;
-    taking(() => deps.player.giveBack());
+    const quiet = paused;
+    paused = false;
+    taking(() => deps.player.giveBack({ quiet }));
   }
 
   /** Everything that follows from what is open and whether it sounds. */
@@ -289,11 +303,15 @@ export function createWebPlayer(deps: WebPlayerDeps): WebPlayer {
       cancelSilence?.();
       cancelSilence = null;
       turn = true;
+      paused = false;
       taking(() => deps.player.takeOver(source));
     } else if (!site) giveBack();
     else if (turn && !open?.audible) {
-      // A session that is there and not playing is paused: it keeps its turn.
-      if (session()) {
+      // While its session is there it keeps its turn. One that says it isn't playing is paused, and stays so whatever
+      // becomes of the session; one that says it plays is between two songs, buffering or turned down on its own page.
+      const now = session();
+      if (now) paused = !now.playing;
+      if (now || paused) {
         cancelSilence?.();
         cancelSilence = null;
       } else cancelSilence ??= schedule(giveBack, SILENCE_MS);
@@ -367,9 +385,13 @@ export function createWebPlayer(deps: WebPlayerDeps): WebPlayer {
     },
 
     async setOn(on) {
-      await save((now) => ({ ...now, on }));
-      if (!on) close(null);
-      return state();
+      return useThenSay(
+        save((now) => ({ ...now, on })),
+        () => {
+          if (!on) close(null);
+          return state();
+        },
+      );
     },
 
     async addSite({ name, url, label }) {
@@ -404,6 +426,9 @@ export function createWebPlayer(deps: WebPlayerDeps): WebPlayer {
       cancelExpiry = site ? schedule(() => close(null), REPORT_WITHIN_MS) : null;
       open = site ? { id: site.id, audible: report.audible, problem: report.problem, session: report.session ?? "other" } : null;
       problem = site ? null : report.problem;
+      if (site?.id !== pageTitles?.site) pageTitles = site ? { site: site.id, titles: [] } : null;
+      const title = report.pageTitle?.trim();
+      if (pageTitles && title && pageTitles.titles.at(-1) !== title) pageTitles.titles = [...pageTitles.titles, title].slice(-PAGE_TITLES);
       changed();
     },
 

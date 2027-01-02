@@ -1,8 +1,7 @@
 /**
- * Giveaways (decision 68): entering by each route and once each, the free checks (Twitch that can't say lets them in),
- * a Coins price, cancelling with everything given back, the reward's refunds, the draw (fair, still in chat, one at a
- * time or all at once, Draw again, the claim timer), a restart with a giveaway open, mods' !giveaway, and a pretend run
- * that sends nothing. The settings are real (in memory); Twitch, the rewards and viewer points are fakes; time is the test's.
+ * What no scenario shows of giveaways: who may enter when Twitch has to be asked about badges, two presses at the same
+ * moment, a press while Twitch is asked or a name is on the card, and what a restart keeps. The rest is in
+ * tests/features/viewers. The settings are real (in memory); Twitch, the rewards and viewer points are fakes; time is the test's.
  */
 import {
   GIVEAWAY_CARD_PROP,
@@ -10,7 +9,6 @@ import {
   GIVEAWAY_DRAW_MS,
   GIVEAWAY_EVENTS,
   newGiveaway,
-  type GiveawayOnStream,
   type GiveawayPerson,
   type GiveawaySetup,
   type PlayerState,
@@ -23,11 +21,10 @@ import { createMemoryFileSystem, createSettings, type MemoryFileSystem } from ".
 import { createFakeTime } from "../twitch-fake/index.js";
 import { giveawayHistoryArea, giveawayNowArea, giveawaysArea } from "./area.js";
 import type { FairDraw } from "./draw.js";
-import { createGiveaways, RESTORE_OPEN_MS, type GiveawayNote, type GiveawaysDeps } from "./giveaways.js";
+import { createGiveaways, type GiveawayNote, type GiveawaysDeps } from "./giveaways.js";
 import { YOU } from "./types.js";
 
 const REAL: DeliveryMeta = { test: false };
-const DAY = 86_400_000;
 const settle = () => new Promise((r) => setImmediate(r));
 async function flush(times = 6): Promise<void> {
   for (let i = 0; i < times; i++) await settle();
@@ -118,7 +115,8 @@ async function start(o: Options = {}) {
       },
       resolve: (rewardId, ids, status) => {
         resolved.push({ rewardId, ids: [...ids], status });
-        return Promise.resolve({ done: ids.filter((i) => !refuse.has(i)).length });
+        const left = ids.filter((i) => refuse.has(i));
+        return Promise.resolve({ done: ids.length - left.length, left });
       },
       waiting: () => Promise.resolve(o.waiting ?? []),
     },
@@ -197,72 +195,8 @@ const redeemed = (name: string, rewardId = "reward-1"): StreamEvent => ({
 const join = (ctx: Ctx, name: string, roles?: string[]) => ctx.giveaways.heard(command(name, "join", [], roles), REAL);
 const entered = (ctx: Ctx) => ctx.giveaways.state().now?.count ?? 0;
 const refusals = (ctx: Ctx) => (ctx.giveaways.state().now?.recent ?? []).filter((r) => r.refused).map((r) => `${r.user.name}: ${r.refused!.kind}`);
-const layout = { layout: { canvas: { width: 1920, height: 1080 }, widgets: [{ id: "g", type: GIVEAWAY_CARD_WIDGET, props: {} }] } } as unknown as PlayerState;
-const card = (ctx: Ctx) => ctx.giveaways.withGiveaway(layout).layout.widgets[0]!.live?.[GIVEAWAY_CARD_PROP] as GiveawayOnStream;
 
 describe("entering", () => {
-  it("lets people in by the command, the reward and a word anywhere (whole word, any capitals), once each across routes", async () => {
-    const ctx = await start();
-    await saved(ctx, (g) => ({
-      ...g,
-      enter: { command: { on: true, word: "join" }, reward: { on: true, title: "Enter", cost: 500, id: null }, anywhere: { on: true, word: "Elden" } },
-    }));
-    expect((await ctx.giveaways.run("gv-elden01")).ok).toBe(true);
-    expect(ctx.rewardCalls).toEqual(["make", "change reward-1 on"]);
-    join(ctx, "mossy_owl");
-    ctx.giveaways.heard(message("Kettle_Kat", "is this for ELDEN ring?"), REAL);
-    ctx.giveaways.heard(message("Rookwood", "eldenring please"), REAL); // not the whole word
-    ctx.giveaways.heard(redeemed("new_neighbour"), REAL);
-    await flush();
-    expect(entered(ctx)).toBe(3);
-    expect(
-      ctx.giveaways
-        .find("")
-        .map((e) => `${e.user.name} ${e.via}`)
-        .sort(),
-    ).toEqual(["Kettle_Kat word", "mossy_owl command", "new_neighbour reward"]);
-    // A second way in for somebody already in: nothing, and a second redemption is refunded at once.
-    join(ctx, "Kettle_Kat");
-    ctx.giveaways.heard(redeemed("mossy_owl"), REAL);
-    await flush();
-    expect(entered(ctx)).toBe(3);
-    expect(ctx.resolved).toEqual([{ rewardId: "reward-1", ids: [expect.stringMatching(/^r\d+$/)], status: "canceled" }]);
-    expect(ctx.published.filter((p) => p.type === GIVEAWAY_EVENTS.entered)).toHaveLength(3);
-  });
-
-  it("never lets in the streamer, the bot account, known bots or S-62's list", async () => {
-    const ctx = await start();
-    await saved(ctx);
-    await ctx.giveaways.saveSettings({ modCommands: true, neverEnter: ["myfriend"], sharedChat: false });
-    await ctx.giveaways.run("gv-elden01");
-    for (const name of ["comedymonkey", "monkeybot", "Nightbot", "MyFriend", "mossy_owl"]) join(ctx, name);
-    await flush();
-    expect(ctx.giveaways.find("").map((e) => e.user.name)).toEqual(["mossy_owl"]);
-    expect(refusals(ctx)).toEqual(["MyFriend: neverEnters", "Nightbot: neverEnters", "monkeybot: neverEnters", "comedymonkey: neverEnters"]);
-  });
-
-  it("asks Twitch once on entry and lets in somebody Twitch can't answer for", async () => {
-    const now = Date.UTC(2026, 11, 22, 20, 0);
-    const ctx = await start({
-      followedAt: (id) => (id === idOf("Rookwood") ? null : id === idOf("Kettle_Kat") ? now - 2 * DAY : id === idOf("mossy_owl") ? now - 30 * DAY : undefined),
-      createdAt: (id) => (id === idOf("mossy_owl") ? now - 400 * DAY : id === idOf("new_neighbour") ? now - 3 * DAY : undefined),
-    });
-    await saved(ctx, (g) => ({ ...g, who: { ...g.who, who: "followers", followDays: 7, accountDays: 30 } }));
-    await ctx.giveaways.run("gv-elden01");
-    for (const name of ["mossy_owl", "Kettle_Kat", "Rookwood", "new_neighbour", "quiet_quill"]) join(ctx, name);
-    await flush();
-    // new_neighbour: Twitch couldn't say whether they follow, so in that far; their account is too new.
-    // quiet_quill: Twitch could say nothing at all, so they are in.
-    expect(
-      ctx.giveaways
-        .find("")
-        .map((e) => e.user.name)
-        .sort(),
-    ).toEqual(["mossy_owl", "quiet_quill"]);
-    expect(refusals(ctx).sort()).toEqual(["Kettle_Kat: followAge", "Rookwood: notFollowing", "new_neighbour: accountAge"]);
-    expect(ctx.asked.filter((a) => a.endsWith(idOf("mossy_owl")))).toEqual([`follow ${idOf("mossy_owl")}`, `created ${idOf("mossy_owl")}`]);
-  });
-
   it("checks this stream's watch time from ShowSteward's own record, and Only… mods, VIPs or roles", async () => {
     const ctx = await start({
       watch: { [idOf("mossy_owl")]: 25, [idOf("Rookwood")]: 4 },
@@ -280,71 +214,56 @@ describe("entering", () => {
     expect(refusals(ctx).sort()).toEqual(["Kettle_Kat: watchTime", "Rookwood: watchTime", "sprout_sam: watchTime", "tin_can_tom: notInRoles"]);
   });
 
-  it("takes a Coins price when the entry counts, and nothing from somebody who can't pay", async () => {
-    const ctx = await start({ balances: { [idOf("mossy_owl")]: 500, [idOf("Rookwood")]: 50 } });
-    await saved(ctx, (g) => ({ ...g, price: { amount: 100, currency: "coins" } }));
-    await ctx.giveaways.run("gv-elden01");
-    join(ctx, "mossy_owl");
-    join(ctx, "Rookwood");
-    join(ctx, "mossy_owl");
-    await flush();
-    expect(ctx.balances.get(idOf("mossy_owl"))).toBe(400);
-    expect(ctx.balances.get(idOf("Rookwood"))).toBe(50);
-    expect(refusals(ctx)).toEqual(["Rookwood: cantPay"]);
-    // Kept with the entry on disk, so a restart can still give it back.
-    expect(ctx.settings.get(giveawayNowArea).now?.entries.map((e) => e.paid)).toEqual([{ currency: "coins", amount: 100 }]);
-  });
-
-  it("refunds a redemption on every way it doesn't count: a check, can't pay, closed, not open", async () => {
-    const ctx = await start({ followedAt: (id) => (id === idOf("Rookwood") ? null : undefined), balances: { [idOf("Kettle_Kat")]: 0 } });
+  it("refunds a redemption by somebody who can't pay the Coins price as well", async () => {
+    const ctx = await start({ balances: { [idOf("Kettle_Kat")]: 0 } });
     await saved(ctx, (g) => ({
       ...g,
       enter: { ...g.enter, reward: { on: true, title: "Enter", cost: 500, id: null } },
-      who: { ...g.who, who: "followers" },
       price: { amount: 10, currency: "coins" },
     }));
     await ctx.giveaways.run("gv-elden01");
-    ctx.giveaways.heard(redeemed("Rookwood"), REAL);
     ctx.giveaways.heard(redeemed("Kettle_Kat"), REAL);
     await flush();
-    await ctx.giveaways.close(YOU);
-    ctx.giveaways.heard(redeemed("mossy_owl"), REAL);
-    await flush();
-    await ctx.giveaways.cancel(YOU);
-    ctx.giveaways.heard(redeemed("sprout_sam"), REAL);
-    await flush();
-    expect(ctx.resolved.map((r) => r.status)).toEqual(["canceled", "canceled", "canceled", "canceled"]);
+    expect(ctx.resolved.map((r) => r.status)).toEqual(["canceled"]);
     expect(entered(ctx)).toBe(0);
-  });
-
-  it("lets another channel's viewer in only with S-62's switch on", async () => {
-    const ctx = await start();
-    await saved(ctx);
-    await ctx.giveaways.run("gv-elden01");
-    ctx.giveaways.heardOther({ messageId: "o1", user: { id: "777", login: "guest", name: "Guest" }, text: "!join" });
-    await flush();
-    expect(refusals(ctx)).toEqual(["Guest: otherChannel"]);
-    await ctx.giveaways.saveSettings({ modCommands: true, neverEnter: [], sharedChat: true });
-    ctx.giveaways.heardOther({ messageId: "o2", user: { id: "777", login: "guest", name: "Guest" }, text: "!join" });
-    await flush();
-    expect(entered(ctx)).toBe(1);
   });
 });
 
-describe("cancelling", () => {
-  it("keeps a price paid on another channel for that channel, and says so, instead of paying it into the one signed in", async () => {
-    const channel = { id: "1001" };
+describe("what goes back, and what is marked done", () => {
+  it("counts and names what Twitch won't refund, and has nothing left to give back after a cancel", async () => {
+    const ctx = await start({ balances: { [idOf("mossy_owl")]: 100, [idOf("sprout_sam")]: 100 } });
+    await saved(ctx, (g) => ({
+      ...g,
+      price: { amount: 50, currency: "coins" },
+      enter: { ...g.enter, reward: { on: true, title: "Enter", cost: 500, id: null } },
+    }));
+    await ctx.giveaways.run("gv-elden01");
+    for (const name of ["mossy_owl", "sprout_sam"]) ctx.giveaways.heard(redeemed(name), REAL);
+    await flush();
+    expect(ctx.published.filter((p) => p.type === GIVEAWAY_EVENTS.entered)).toHaveLength(2);
+    ctx.refuse.add(ctx.settings.get(giveawayNowArea).now!.entries.find((e) => e.user.name === "sprout_sam")!.redemption!.redemptionId);
+    await ctx.giveaways.cancel(YOU);
+    expect(ctx.giveaways.state().now).toMatchObject({
+      cancelled: { coins: 100, people: 2, rewards: 1, refused: ["sprout_sam"] },
+      giveBack: { coins: 0, people: 0, rewards: 0 },
+    });
+    expect(ctx.notes.at(-1)!.words.flat().join("")).toContain("Twitch refused to refund sprout_sam");
+    expect(ctx.giveaways.history()[0]).toMatchObject({ givenBack: { rewards: 1, refused: 1 } });
+  });
+
+  it("keeps a price paid on another channel for that channel, and says so", async () => {
+    let channel = "1001";
+    const given: string[] = [];
     const later: unknown[] = [];
-    const balances = new Map([[idOf("mossy_owl"), 100], [idOf("Rookwood"), 100]]); // prettier-ignore
     const ctx = await start({
       deps: {
         points: {
           on: () => true,
           currency: () => ({ name: "Coins" }),
           currencies: () => [{ id: "coins", name: "Coins" }],
-          take: (who, _c, amount) => (balances.set(who.id, balances.get(who.id)! - amount), { ok: true, left: 0 }),
-          give: (who, _c, amount) => (balances.set(who.id, balances.get(who.id)! + amount), 0),
-          bookOwner: () => channel.id,
+          take: () => ({ ok: true, left: 0 }),
+          give: (who) => (given.push(who.name), 0),
+          bookOwner: () => channel,
           giveBackLater: (_run, owed) => Promise.resolve(void later.push(...owed.map((o) => [o.user.name, o.amount, o.channel]))),
         },
       },
@@ -353,83 +272,94 @@ describe("cancelling", () => {
     await ctx.giveaways.run("gv-elden01");
     join(ctx, "mossy_owl");
     await flush();
-    expect(ctx.settings.get(giveawayNowArea).now?.entries[0]?.paid).toEqual({ currency: "coins", amount: 50, channel: "1001" });
-    channel.id = "2002";
-    join(ctx, "Rookwood");
-    await flush();
-    expect(ctx.giveaways.state().now?.giveBack).toMatchObject({ coins: 50, people: 1 });
-    const cancelled = await ctx.giveaways.cancel(YOU);
-    expect(cancelled.ok && cancelled.message).toBe(
-      "Elden Ring key is cancelled. 50 Coins were paid on another channel, and go back once it's signed in again.",
-    );
-    expect(later).toEqual([["mossy_owl", 50, "1001"]]);
-    expect([balances.get(idOf("mossy_owl")), balances.get(idOf("Rookwood"))]).toEqual([50, 100]);
+    channel = "2002";
+    expect(ctx.giveaways.state().now?.giveBack).toMatchObject({ coins: 0 });
+    expect(await ctx.giveaways.cancel(YOU)).toMatchObject({
+      message: "Elden Ring key is cancelled. 50 Coins were paid on another channel, and go back once it's signed in again.",
+    });
+    expect([given, later]).toEqual([[], [["mossy_owl", 50, "1001"]]]);
   });
 
-  it("gives back every Coins price at once and refunds every redemption, naming any Twitch refuses", async () => {
-    const ctx = await start({ balances: { [idOf("mossy_owl")]: 100, [idOf("Rookwood")]: 100, [idOf("new_neighbour")]: 100, [idOf("sprout_sam")]: 100 } });
+  it("the reward stays off after a restart when entries had closed", async () => {
+    const fs = createMemoryFileSystem();
+    const first = await start({ fs });
+    await saved(first, (g) => ({ ...g, enter: { ...g.enter, reward: { on: true, title: "Enter", cost: 500, id: null } } }));
+    await first.giveaways.run("gv-elden01");
+    await first.giveaways.close(YOU);
+    await first.giveaways.stop();
+    const again = await start({ fs });
+    await flush();
+    expect(again.rewardCalls).not.toContain("change reward-1 on");
+  });
+
+  it("waits for the next draw once a winner is accepted, and an early end marks every redemption done", async () => {
+    const ctx = await start();
     await saved(ctx, (g) => ({
       ...g,
-      price: { amount: 50, currency: "coins" },
+      winners: { ...g.winners, count: 3, mode: "oneByOne" },
       enter: { ...g.enter, reward: { on: true, title: "Enter", cost: 500, id: null } },
     }));
     await ctx.giveaways.run("gv-elden01");
-    join(ctx, "mossy_owl");
-    join(ctx, "Rookwood");
-    ctx.giveaways.heard(redeemed("new_neighbour"), REAL);
-    ctx.giveaways.heard(redeemed("sprout_sam"), REAL);
+    for (const name of ["mossy_owl", "Rookwood"]) ctx.giveaways.heard(redeemed(name), REAL);
     await flush();
-    expect(entered(ctx)).toBe(4);
-    const kept = ctx.settings.get(giveawayNowArea).now!.entries;
-    ctx.refuse.add(kept.find((e) => e.user.name === "new_neighbour")!.redemption!.redemptionId);
-    // The Cancel question names how much goes back before the yes (D-55): four prices of 50 and the two redemptions.
-    expect(ctx.giveaways.state().now?.giveBack).toEqual({ coins: 200, people: 4, rewards: 2 });
-    const cancelled = await ctx.giveaways.cancel(YOU);
-    expect(cancelled.ok && cancelled.message).toBe("Elden Ring key is cancelled. 1 redemption couldn't be refunded: new_neighbour.");
-    expect([...ctx.balances.values()]).toEqual([100, 100, 100, 100]);
-    expect(ctx.giveaways.state().now?.cancelled).toEqual({ coins: 200, people: 4, rewards: 1, refused: ["new_neighbour"] });
-    expect(ctx.giveaways.state().now?.giveBack).toEqual({ coins: 0, people: 0, rewards: 0 });
-    expect(ctx.notes.at(-1)).toMatchObject({ warn: true });
-    expect(ctx.notes.at(-1)!.words.flat().join("")).toContain("Twitch refused to refund new_neighbour");
-    expect(ctx.giveaways.history()[0]).toMatchObject({ outcome: "cancelled", givenBack: { coins: 4, rewards: 1, refused: 1 } });
-    expect(ctx.published.at(-1)?.type).toBe(GIVEAWAY_EVENTS.cancelled);
-    expect(ctx.settings.get(giveawayNowArea).now).toBeNull();
+    await ctx.giveaways.draw({ look: null }, YOU);
+    await ctx.time.advance(GIVEAWAY_DRAW_MS);
+    await ctx.giveaways.accept({ place: null }, YOU);
+    expect(ctx.giveaways.state().now?.phase).toBe("closed");
+    await ctx.giveaways.end(YOU);
+    expect(ctx.resolved.at(-1)).toMatchObject({ status: "fulfilled", ids: [expect.any(String), expect.any(String)] });
   });
 });
 
-describe("Close entries by itself (85.13)", () => {
-  it("closes after its real minutes, not a moment sooner; Open again starts them afresh with the same list", async () => {
-    for (const closeMinutes of [1, 5]) {
-      const ctx = await start();
-      await saved(ctx, (g) => ({ ...g, timer: { closeMinutes, remindMinutes: null } }));
-      await ctx.giveaways.run("gv-elden01");
-      join(ctx, "mossy_owl");
-      await flush();
-      const opened = ctx.time.clock.now().getTime();
-      expect(ctx.giveaways.state().now).toMatchObject({ phase: "open", endsAt: opened + closeMinutes * 60_000 });
-      await ctx.time.advance(closeMinutes * 60_000 - 1);
-      expect(ctx.giveaways.state().now).toMatchObject({ phase: "open" });
-      await ctx.time.advance(1);
-      expect(ctx.giveaways.state().now).toMatchObject({ phase: "closed", endsAt: null, count: 1 });
-
-      await ctx.giveaways.reopen();
-      const again = ctx.time.clock.now().getTime();
-      expect(ctx.giveaways.state().now).toMatchObject({ phase: "open", count: 1, endsAt: again + closeMinutes * 60_000 });
-      await ctx.time.advance(closeMinutes * 60_000 - 1);
-      expect(ctx.giveaways.state().now).toMatchObject({ phase: "open" });
-      await ctx.time.advance(1);
-      expect(ctx.giveaways.state().now).toMatchObject({ phase: "closed" });
-    }
-  });
-
-  it("closes a Try it by itself too, after the same minutes", async () => {
+describe("who is let in and who may run it", () => {
+  it("the streamer runs one from chat, entries opened again close by themselves again, and the streamer never enters", async () => {
     const ctx = await start();
     await saved(ctx, (g) => ({ ...g, timer: { closeMinutes: 1, remindMinutes: null } }));
-    await ctx.giveaways.tryIt("gv-elden01");
+    ctx.giveaways.heard(command("You", "giveaway", ["open"], ["broadcaster"]), REAL);
+    await flush();
+    join(ctx, "You", ["broadcaster"]);
+    join(ctx, "mossy_owl");
+    await flush();
+    expect([ctx.giveaways.state().now?.phase, entered(ctx)]).toEqual(["open", 1]);
+    await ctx.time.advance(60_000);
+    await ctx.giveaways.reopen();
     await ctx.time.advance(59_999);
-    expect(ctx.giveaways.state().now).toMatchObject({ phase: "open" });
+    expect(ctx.giveaways.state().now?.phase).toBe("open");
     await ctx.time.advance(1);
-    expect(ctx.giveaways.state().now).toMatchObject({ phase: "closed" });
+    expect(ctx.giveaways.state().now?.phase).toBe("closed");
+  });
+
+  it("nobody is kept out when Twitch can't say how old their account is", async () => {
+    const ctx = await start();
+    await saved(ctx, (g) => ({ ...g, who: { ...g.who, accountDays: 30 } }));
+    await ctx.giveaways.run("gv-elden01");
+    join(ctx, "mossy_owl");
+    await flush();
+    expect(entered(ctx)).toBe(1);
+  });
+
+  it("a save from an older copy doesn't write over the newer one", async () => {
+    const ctx = await start();
+    const g = await saved(ctx);
+    expect(await ctx.giveaways.save({ giveaway: { ...g, name: "Newer" }, base: g.version })).toMatchObject({ ok: true });
+    expect(await ctx.giveaways.save({ giveaway: { ...g, name: "Older" }, base: g.version })).toMatchObject({ ok: false, changedElsewhere: true });
+  });
+
+  it.each(["Try it", "a rehearsal"])("%s says nothing in chat, asks Twitch nothing and lets no real viewer in", async (how) => {
+    const ctx = await start({ rehearsing: () => how !== "Try it" });
+    await saved(ctx);
+    await (how === "Try it" ? ctx.giveaways.tryIt("gv-elden01") : ctx.giveaways.run("gv-elden01"));
+    await ctx.time.advance(10_000);
+    const before = entered(ctx);
+    join(ctx, "mossy_owl");
+    await flush();
+    expect(entered(ctx)).toBe(before);
+    await ctx.giveaways.draw({ look: null }, YOU);
+    await ctx.time.advance(GIVEAWAY_DRAW_MS);
+    await ctx.giveaways.accept({ place: null }, YOU);
+    expect([ctx.said, ctx.asked]).toEqual([[], []]);
+    const marked = how === "Try it" ? { test: true } : { test: false, rehearsal: true };
+    expect(ctx.published.map((p) => p.options)).toEqual(ctx.published.map(() => marked));
   });
 });
 
@@ -443,400 +373,215 @@ describe("the draw", () => {
     return ctx;
   }
 
-  it("closes entries, shuffles on the card for a few seconds, then shows the winner everywhere at once", async () => {
-    const names = ["alexplays", "BrambleBee", "cobble_carl", "DeeDeeBricks", "fernfox"];
-    const ctx = await withEntrants({ picks: [2] }, names);
-    const result = await ctx.giveaways.draw({ look: null }, YOU);
-    expect(result.ok && result.message).toBe("Drawing from 5 in the draw.");
-    expect(ctx.giveaways.state().now).toMatchObject({ phase: "drawing", winners: [] });
-    const drawing = card(ctx);
-    if (drawing?.phase !== "drawing") throw new Error("not drawing");
-    expect(drawing.winner).toBe("cobble_carl");
-    // The card's names come from the fair draw: never in the order they entered.
-    expect([...drawing.shuffle].sort()).toEqual([...names].sort());
-    expect(drawing.shuffle).not.toEqual(names);
-    expect(ctx.said.some((s) => s.includes("cobble_carl"))).toBe(false);
+  it("lands the card on the winner, and names everybody who won", async () => {
+    const ctx = await withEntrants({ picks: [2, 0] }, ["a_one", "b_two", "c_three"], (g) => ({
+      ...g,
+      winners: { ...g.winners, count: 2, mode: "allAtOnce" },
+    }));
+    await ctx.giveaways.draw({ look: null }, YOU);
+    const card = ctx.giveaways.withGiveaway({
+      layout: { canvas: { width: 1920, height: 1080 }, widgets: [{ id: "g", type: GIVEAWAY_CARD_WIDGET, props: {} }] },
+    } as unknown as PlayerState).layout.widgets[0]!.live?.[GIVEAWAY_CARD_PROP];
+    expect(card).toMatchObject({ phase: "drawing", winner: "c_three" });
     await ctx.time.advance(GIVEAWAY_DRAW_MS);
-    expect(ctx.giveaways.state().now).toMatchObject({ phase: "winner", winners: [{ place: 1, user: { name: "cobble_carl" }, state: "waiting", inDraw: 5 }] });
-    expect(ctx.said.at(-1)).toBe("cobble_carl wins Elden Ring key (Steam)!");
-    expect(ctx.published.filter((p) => p.type === GIVEAWAY_EVENTS.drawn).map((p) => p.payload.inDraw)).toEqual([5]);
-    expect(ctx.notes.at(-1)!.words.flat().join("")).toBe("Drew cobble_carl from 5 in the draw · by you");
+    expect(await ctx.giveaways.accept({ place: null }, YOU)).toMatchObject({ message: "c_three and a_one won Elden Ring key (Steam)." });
   });
 
-  it("cancelled, or closed, while its names are on the wheel: the wheel stops, and nobody is named", async () => {
-    for (const how of ["cancel", "stop"] as const) {
-      let cancelled = 0;
-      let land = (_landed: boolean): void => undefined;
-      const deps = {
-        wheelOnAir: () => true,
-        spinNames: () => ({ ok: true as const, done: new Promise<boolean>((resolve) => (land = resolve)), cancel: () => void cancelled++ }),
-      };
-      const ctx = await withEntrants({ deps }, ["alexplays", "BrambleBee"]);
-      await ctx.giveaways.draw({ look: "wheel" }, YOU);
-      expect(ctx.giveaways.state().now?.phase).toBe("drawing");
-      await ctx.giveaways[how]();
-      expect(cancelled, how).toBe(1);
-      const before = ctx.said.length;
-      land(false);
+  it("History says somebody was picked from chat, and from how many", async () => {
+    const ctx = await start({ chatters: () => ["mossy_owl", "Rookwood"].map((name) => ({ id: idOf(name), login: name.toLowerCase(), name })) });
+    await ctx.giveaways.pick({ prize: "", draw: true, who: newGiveaway("gv-x00000").who }, YOU);
+    await ctx.time.advance(GIVEAWAY_DRAW_MS);
+    await ctx.giveaways.accept({ place: null }, YOU);
+    expect(ctx.giveaways.history()[0]).toMatchObject({ kind: "pick", entered: 2 });
+  });
+
+  it("two draws asked for at the same moment draw one winner, whether for the first time or again", async () => {
+    const ctx = await withEntrants({ picks: [0, 1] }, ["mossy_owl", "Rookwood", "Kettle_Kat"]);
+    const refusedOf = (results: Awaited<ReturnType<Ctx["giveaways"]["draw"]>>[]) => results.map((r) => (r.ok ? "drawn" : r.reason));
+    // Entries are open still, and Twitch is asked who is in chat: neither draw has begun to show when the other is asked for.
+    const both = await Promise.all([ctx.giveaways.draw({ look: null }, YOU), ctx.giveaways.draw({ look: null }, { kind: "deck" })]);
+    expect(refusedOf(both)).toEqual(["drawn", "A winner is being drawn now."]);
+    await ctx.time.advance(GIVEAWAY_DRAW_MS);
+    expect(ctx.giveaways.state().now).toMatchObject({ phase: "winner", winners: [{ place: 1, user: { name: "mossy_owl" } }] });
+    expect(ctx.giveaways.state().now!.winners).toHaveLength(1);
+    expect(ctx.said.filter((s) => s.includes(" wins "))).toEqual(["mossy_owl wins Elden Ring key (Steam)!"]);
+
+    const again = await Promise.all([ctx.giveaways.redraw({ place: null }, YOU), ctx.giveaways.redraw({ place: null }, { kind: "deck" })]);
+    expect(refusedOf(again)).toEqual(["drawn", "A winner is being drawn now."]);
+    await ctx.time.advance(GIVEAWAY_DRAW_MS);
+    expect(ctx.giveaways.state().now!.winners.map((w) => w.state)).toEqual(["redrawn", "waiting"]);
+    expect(ctx.said.filter((s) => s.includes(" wins "))).toHaveLength(2);
+  });
+
+  it("nothing else changes a giveaway while Twitch is asked about its draw, and a cancel ends it for good", async () => {
+    let answerChat = (_: GiveawayPerson[] | null): void => undefined;
+    const twitch = {
+      followedAt: () => Promise.resolve(undefined),
+      createdAt: () => Promise.resolve(undefined),
+      roles: () => Promise.resolve(undefined),
+      chatters: () => new Promise<GiveawayPerson[] | null>((resolve) => (answerChat = resolve)),
+      canHaveRewards: () => true,
+    };
+    const ctx = await withEntrants({ deps: { twitch } }, ["mossy_owl", "Rookwood"]);
+    await ctx.giveaways.close(YOU);
+    const drawing = ctx.giveaways.draw({ look: null }, YOU);
+    const reopened = await ctx.giveaways.reopen(YOU);
+    expect(reopened.ok ? "" : reopened.reason).toBe("A winner is being drawn now.");
+    expect((await ctx.giveaways.cancel(YOU)).ok).toBe(true);
+    answerChat(null);
+    expect((await drawing).ok).toBe(false);
+    await ctx.time.advance(GIVEAWAY_DRAW_MS);
+    expect(ctx.giveaways.state().now).toMatchObject({ phase: "done", winners: [] });
+    expect(ctx.said.some((s) => s.includes(" wins "))).toBe(false);
+  });
+
+  it("an Accept or End while the next one is on the card waits for them to show, and names nobody early", async () => {
+    const ctx = await withEntrants({}, ["a_one", "b_two", "c_three"], (g) => ({ ...g, winners: { ...g.winners, count: 2, mode: "allAtOnce" } }));
+    await ctx.giveaways.draw({ look: null }, YOU);
+    await ctx.time.advance(GIVEAWAY_DRAW_MS);
+    await ctx.giveaways.redraw({ place: 2 }, YOU);
+    for (const press of [() => ctx.giveaways.accept({ place: 1 }, { kind: "deck" }), () => ctx.giveaways.end(YOU)]) {
+      const early = await press();
+      expect(early.ok ? "" : early.reason).toBe("A winner is being drawn now.");
+    }
+    await ctx.time.advance(GIVEAWAY_DRAW_MS);
+    expect(ctx.giveaways.state().now!.winners.map((w) => `${w.place} ${w.user.name} ${w.state}`)).toEqual([
+      "1 a_one waiting",
+      "2 b_two redrawn",
+      "2 c_three waiting",
+    ]);
+  });
+
+  it("a Draw again that finds nobody leaves the winner as they were: out of time, answered, or with their time still running", async () => {
+    const claim = (g: GiveawaySetup): GiveawaySetup => ({ ...g, winners: { ...g.winners, claimSeconds: 60 } });
+    for (const was of ["timedOut", "answered", "waiting"] as const) {
+      let inChat = ["mossy_owl", "Rookwood"];
+      const chatters = () => inChat.map((name) => ({ id: idOf(name), login: name.toLowerCase(), name }));
+      const ctx = await withEntrants({ chatters }, ["mossy_owl", "Rookwood"], claim);
+      await ctx.giveaways.draw({ look: null }, YOU);
       await ctx.time.advance(GIVEAWAY_DRAW_MS);
-      expect(ctx.said.slice(before)).toEqual([]);
-      expect(ctx.published.some((p) => p.type === GIVEAWAY_EVENTS.drawn)).toBe(false);
+      if (was === "timedOut") await ctx.time.advance(60_000);
+      if (was === "answered") ctx.giveaways.heard(message("mossy_owl", "omg me!"), REAL);
+      inChat = ["mossy_owl"];
+      const none = await ctx.giveaways.redraw({ place: null }, YOU);
+      expect(none.ok ? "" : none.reason).toBe("Nobody left to draw.");
+      expect(ctx.giveaways.state().now!.winners.map((w) => `${w.user.name} ${w.state}`)).toEqual([`mossy_owl ${was}`]);
+      // Nobody was passed over, so Activity doesn't say so.
+      expect(ctx.notes.some((n) => n.words[0] === "Drew again: ")).toBe(false);
+      await ctx.time.advance(60_000);
+      expect(ctx.giveaways.state().now!.winners[0]!.state).toBe(was === "answered" ? "answered" : "timedOut");
     }
   });
 
-  it("leaves out who has left chat, and nobody when Twitch can't say who is in chat", async () => {
-    const inChat = await withEntrants({ chatters: () => [{ id: idOf("Rookwood"), login: "rookwood", name: "Rookwood" }] }, [
-      "mossy_owl",
-      "Rookwood",
-      "Kettle_Kat",
-    ]);
-    await inChat.giveaways.draw({ look: null }, YOU);
-    await inChat.time.advance(GIVEAWAY_DRAW_MS);
-    expect(inChat.giveaways.state().now).toMatchObject({ stillInChat: 1, winners: [{ user: { name: "Rookwood" }, inDraw: 1, facts: { inChat: true } }] });
-
-    const unknown = await withEntrants({ picks: [2] }, ["mossy_owl", "Rookwood", "Kettle_Kat"]);
-    await unknown.giveaways.draw({ look: null }, YOU);
-    await unknown.time.advance(GIVEAWAY_DRAW_MS);
-    expect(unknown.giveaways.state().now).toMatchObject({
-      stillInChat: null,
-      inChatAsked: true,
-      winners: [{ user: { name: "Kettle_Kat" }, inDraw: 3, facts: { inChat: null } }],
-    });
-  });
-
-  it("Draw again leaves out the one passed over, until nobody is left", async () => {
-    const ctx = await withEntrants({}, ["mossy_owl", "Rookwood"]);
+  it("History keeps why each one was passed over: no answer in time, or their answer passed over", async () => {
+    const ctx = await withEntrants({}, ["mossy_owl", "Rookwood", "Kettle_Kat"], (g) => ({ ...g, winners: { ...g.winners, claimSeconds: 60 } }));
     await ctx.giveaways.draw({ look: null }, YOU);
-    await ctx.time.advance(GIVEAWAY_DRAW_MS);
-    expect((await ctx.giveaways.redraw({ place: null }, YOU)).ok).toBe(true);
-    await ctx.time.advance(GIVEAWAY_DRAW_MS);
-    expect(ctx.giveaways.state().now!.winners.map((w) => `${w.user.name} ${w.state}`)).toEqual(["mossy_owl redrawn", "Rookwood waiting"]);
-    expect(ctx.notes.some((n) => n.words.flat().join("") === "Drew again: mossy_owl was passed over · by you")).toBe(true);
-    const none = await ctx.giveaways.redraw({ place: null }, YOU);
-    expect(none.ok ? "" : none.reason).toBe("Nobody left to draw.");
-    expect(ctx.giveaways.state().now!.winners.at(-1)?.state).toBe("waiting");
-  });
-
-  it("runs the claim timer: any message answers, and when it runs out nothing is drawn again by itself", async () => {
-    const ctx = await withEntrants({ picks: [0] }, ["mossy_owl", "Rookwood"], (g) => ({ ...g, winners: { ...g.winners, claimSeconds: 60 } }));
-    await ctx.giveaways.draw({ look: null }, YOU);
-    await ctx.time.advance(GIVEAWAY_DRAW_MS);
-    expect(ctx.said.at(-1)).toBe("mossy_owl wins Elden Ring key (Steam)! @mossy_owl, type anything in chat in the next 60 seconds.");
-    ctx.giveaways.heard(message("mossy_owl", "omg me!"), REAL);
-    expect(ctx.giveaways.state().now!.winners[0]).toMatchObject({ state: "answered", chatSince: [{ text: "omg me!" }] });
+    await ctx.time.advance(GIVEAWAY_DRAW_MS + 60_000);
     await ctx.giveaways.redraw({ place: null }, YOU);
     await ctx.time.advance(GIVEAWAY_DRAW_MS);
-    await ctx.time.advance(60_000);
-    const winners = ctx.giveaways.state().now!.winners;
-    expect(winners.map((w) => `${w.user.name} ${w.state}`)).toEqual(["mossy_owl redrawn", "Rookwood timedOut"]);
-    // Accept anyway, after the time ran out.
-    const accepted = await ctx.giveaways.accept({ place: null }, YOU);
-    expect(accepted.ok && accepted.message).toBe("Rookwood won Elden Ring key (Steam).");
-    expect(ctx.giveaways.state().now?.phase).toBe("done");
-    expect(ctx.giveaways.history()[0]).toMatchObject({ outcome: "done", winners: [{ name: "Rookwood" }], redrawn: [{ name: "mossy_owl" }] });
-  });
-
-  it("draws several winners one at a time, or all at once with Accept all", async () => {
-    const one = await withEntrants({}, ["a_one", "b_two", "c_three", "d_four"], (g) => ({ ...g, winners: { ...g.winners, count: 2, mode: "oneByOne" } }));
-    await one.giveaways.draw({ look: null }, YOU);
-    await one.time.advance(GIVEAWAY_DRAW_MS);
-    const early = await one.giveaways.draw({ look: null }, YOU);
-    expect(early.ok ? "" : early.reason).toBe("Accept a_one or draw again first.");
-    expect((await one.giveaways.accept({ place: null }, YOU)).ok).toBe(true);
-    expect(one.giveaways.state().now?.phase).toBe("closed");
-    await one.giveaways.draw({ look: null }, YOU);
-    await one.time.advance(GIVEAWAY_DRAW_MS);
-    await one.giveaways.accept({ place: null }, YOU);
-    expect(one.giveaways.history()[0]!.winners.map((w) => w.name)).toEqual(["a_one", "b_two"]);
-
-    const all = await withEntrants({ picks: [3, 0, 1] }, ["a_one", "b_two", "c_three", "d_four"], (g) => ({
-      ...g,
-      winners: { ...g.winners, count: 3, mode: "allAtOnce" },
-    }));
-    await all.giveaways.draw({ look: null }, YOU);
-    await all.time.advance(GIVEAWAY_DRAW_MS);
-    expect(all.giveaways.state().now!.winners.map((w) => `${w.place} ${w.user.name}`)).toEqual(["1 d_four", "2 a_one", "3 c_three"]);
-    const accepted = await all.giveaways.accept({ place: null }, YOU);
-    expect(accepted.ok && accepted.message).toBe("d_four, a_one and c_three won Elden Ring key (Steam).");
-    expect(all.giveaways.state().now?.phase).toBe("done");
-  });
-
-  it("ends early with the winners accepted so far, and marks waiting redemptions done", async () => {
-    const ctx = await start();
-    await saved(ctx, (g) => ({
-      ...g,
-      winners: { ...g.winners, count: 3 },
-      enter: { ...g.enter, reward: { on: true, title: "Enter", cost: 500, id: null } },
-    }));
-    await ctx.giveaways.run("gv-elden01");
-    ctx.giveaways.heard(redeemed("mossy_owl"), REAL);
-    ctx.giveaways.heard(redeemed("Rookwood"), REAL);
-    await flush();
-    await ctx.giveaways.draw({ look: null }, YOU);
+    const second = ctx.giveaways.state().now!.winners.at(-1)!.user.name;
+    ctx.giveaways.heard(message(second, "omg me!"), REAL);
+    await ctx.giveaways.redraw({ place: null }, YOU);
     await ctx.time.advance(GIVEAWAY_DRAW_MS);
     await ctx.giveaways.accept({ place: null }, YOU);
-    const ended = await ctx.giveaways.end(YOU);
-    expect(ended.ok && ended.message).toBe("Elden Ring key ended with 1 winner.");
-    expect(ctx.resolved.at(-1)).toMatchObject({ status: "fulfilled", ids: [expect.any(String), expect.any(String)] });
-    expect(ctx.rewardCalls.at(-1)).toBe("change reward-1 paused");
-    expect(ctx.giveaways.winnerIds()).toEqual(new Set([idOf("mossy_owl")]));
-    expect(ctx.giveaways.viewer(idOf("mossy_owl"))).toMatchObject({ entered: 1, won: [{ prize: "Elden Ring key (Steam)" }] });
-  });
-
-  it("Pick someone in chat now draws from Twitch's list with the same checks, and History says so", async () => {
-    const ctx = await start({
-      chatters: () => [
-        { id: idOf("mossy_owl"), login: "mossy_owl", name: "mossy_owl" },
-        { id: "2002", login: "monkeybot", name: "monkeybot" },
-        { id: idOf("Rookwood"), login: "rookwood", name: "Rookwood" },
-      ],
-      followedAt: (id) => (id === idOf("mossy_owl") ? null : Date.UTC(2026, 0, 1)),
-    });
-    const picked = await ctx.giveaways.pick({ prize: "", draw: true, who: { ...newGiveaway("gv-x00000").who, who: "followers" } }, YOU);
-    expect(picked.ok && picked.message).toBe("Drawing from 2 in the draw.");
-    await ctx.time.advance(GIVEAWAY_DRAW_MS);
-    expect(ctx.giveaways.state().now!.winners[0]!.user.name).toBe("Rookwood");
-    await ctx.giveaways.accept({ place: null }, YOU);
-    expect(ctx.giveaways.history()[0]).toMatchObject({ prize: "Picked from chat", kind: "pick", entered: 2 });
+    expect(ctx.giveaways.history()[0]!.redrawn).toMatchObject([
+      { name: "mossy_owl", why: "noAnswer" },
+      { name: second, why: "passedOver" },
+    ]);
   });
 });
 
 describe("a restart", () => {
-  it("opens a giveaway again with its entries, the time it had left starting again; one closed long ago comes back closed", async () => {
+  it("opens entries again with the reward it has, never a second one: the one made at Run, before a restart or after", async () => {
+    const fs = createMemoryFileSystem();
+    let connected = false;
+    let made = 0;
+    const changes: string[] = [];
+    const rewards = {
+      make: () => (connected ? Promise.resolve(`reward-${++made}`) : Promise.reject(new Error("Twitch isn't connected"))),
+      change: (id: string, f: { paused?: boolean }) => (changes.push(`${id} ${f.paused ? "paused" : "on"}`), Promise.resolve()),
+      remove: () => Promise.resolve(),
+      resolve: () => Promise.resolve({ done: 0, left: [] }),
+      waiting: () => Promise.resolve([]),
+    };
+    const first = await start({ fs, deps: { rewards } });
+    // Saved before Twitch was connected, so its reward is made at Run.
+    await saved(first, (g) => ({ ...g, enter: { ...g.enter, reward: { ...g.enter.reward, on: true } } }));
+    connected = true;
+    await first.giveaways.run("gv-elden01");
+    await first.giveaways.close(YOU);
+    await first.giveaways.reopen(YOU);
+    await first.giveaways.close(YOU);
+    await first.giveaways.stop();
+    await first.settings.flush();
+    const again = await start({ fs, deps: { rewards } });
+    await again.giveaways.reopen(YOU);
+    expect(made).toBe(1);
+    expect(changes.every((c) => c.startsWith("reward-1 "))).toBe(true);
+    expect(changes.at(-1)).toBe("reward-1 on");
+  });
+
+  it("keeps who can be picked: Draw again after a restart still picks only from followers, and anyone who was in chat at the pick", async () => {
+    const fs = createMemoryFileSystem();
+    const names = ["mossy_owl", "Rookwood", "Kettle_Kat"];
+    const people = names.map((name) => ({ id: idOf(name), login: name.toLowerCase(), name }));
+    const followedAt = (id: string) => (id === idOf("Rookwood") ? null : Date.UTC(2026, 0, 1));
+    const first = await start({ fs, followedAt, chatters: () => people });
+    await first.giveaways.pick({ prize: "", draw: true, who: { ...newGiveaway("gv-x00000").who, who: "followers" } }, YOU);
+    await first.time.advance(GIVEAWAY_DRAW_MS);
+    expect(first.giveaways.state().now!.winners[0]!.user.name).toBe("mossy_owl");
+    await first.giveaways.stop();
+    await first.settings.flush();
+
+    // Kettle_Kat has left chat meanwhile: a pick is from who was there when it was made.
+    const again = await start({ fs, followedAt, chatters: () => people.slice(0, 2) });
+    expect(again.giveaways.state().now).toMatchObject({ kind: "pick", whoWords: "Followers", inChatAsked: false });
+    expect((await again.giveaways.redraw({ place: null }, YOU)).ok).toBe(true);
+    await again.time.advance(GIVEAWAY_DRAW_MS);
+    expect(again.giveaways.state().now!.winners.map((w) => `${w.user.name} ${w.state}`)).toEqual(["mossy_owl redrawn", "Kettle_Kat waiting"]);
+
+    // One kept before the whole giveaway was: it still comes back, and a pick doesn't ask who is in chat again.
+    await again.settings.set(giveawayNowArea, { now: { ...again.settings.get(giveawayNowArea).now!, setup: null } });
+    await again.settings.flush();
+    const older = await start({ fs });
+    expect(older.giveaways.state().now).toMatchObject({ kind: "pick", inChatAsked: false, winners: [{ state: "redrawn" }, { state: "waiting" }] });
+  });
+
+  it("goes on as it was run, not as its saved giveaway was changed since: who, the price and still in chat", async () => {
+    const fs = createMemoryFileSystem();
+    const first = await start({ fs, balances: { [idOf("mossy_owl")]: 500 } });
+    const run = await saved(first, (g) => ({ ...g, price: { amount: 100, currency: "coins" }, who: { ...g.who, who: "followers" } }));
+    await first.giveaways.run("gv-elden01");
+    const base = first.giveaways.state().saved[0]!;
+    await first.giveaways.save({
+      giveaway: { ...base, price: null, who: { ...base.who, who: "anyone" }, winners: { ...base.winners, inChat: false } },
+      base: base.version,
+    });
+    const before = first.giveaways.state().now!;
+    expect(before).toMatchObject({ price: { amount: 100, currency: "Coins" }, whoWords: "Followers", inChatAsked: run.winners.inChat });
+    await first.giveaways.stop();
+    await first.settings.flush();
+    const again = await start({ fs });
+    const { price, whoWords, inChatAsked } = again.giveaways.state().now!;
+    expect({ price, whoWords, inChatAsked }).toEqual({ price: before.price, whoWords: before.whoWords, inChatAsked: before.inChatAsked });
+  });
+
+  it("says only the one who was being drawn when it closed, and none of the winners there were already", async () => {
     const fs = createMemoryFileSystem();
     const first = await start({ fs });
-    await saved(first);
+    await saved(first, (g) => ({ ...g, winners: { ...g.winners, count: 2, mode: "allAtOnce", claimSeconds: null } }));
     await first.giveaways.run("gv-elden01");
-    join(first, "mossy_owl");
-    join(first, "Rookwood");
+    for (const name of ["mossy_owl", "Rookwood", "Kettle_Kat"]) join(first, name);
     await flush();
-    await first.time.advance(60_000);
+    await first.giveaways.draw({ look: null }, YOU);
+    await first.time.advance(GIVEAWAY_DRAW_MS + 1_000);
+    await first.giveaways.redraw({ place: 2 }, YOU);
     await first.giveaways.stop();
     await first.settings.flush();
 
     const again = await start({ fs });
-    const now = again.time.clock.now().getTime();
-    expect(again.giveaways.state().now).toMatchObject({ phase: "open", count: 2, restored: true, endsAt: now + 4 * 60_000 });
-    join(again, "Kettle_Kat");
     await flush();
-    expect(entered(again)).toBe(3);
-    await again.time.advance(4 * 60_000);
-    // Closed by itself now: D-57's "brought back" banner is for one that came back closed.
-    expect(again.giveaways.state().now).toMatchObject({ phase: "closed", restored: false });
-
-    const later = createFakeTime(Date.UTC(2026, 11, 22, 20, 1) + RESTORE_OPEN_MS + 60_000);
-    const settings = createSettings({
-      root: "/s2",
-      clock: later.clock,
-      logger: silentLogger,
-      areas: [giveawaysArea, giveawayHistoryArea, giveawayNowArea],
-      fs: createMemoryFileSystem(),
-    });
-    await settings.open();
-    await settings.set(giveawaysArea, first.settings.get(giveawaysArea));
-    await settings.set(giveawayNowArea, { now: { ...first.settings.get(giveawayNowArea).now!, savedAt: Date.UTC(2026, 11, 22, 20, 1) } });
-    const old = createGiveaways({
-      settings,
-      bus: { publish: (input) => ({ ok: true, value: input as unknown as StreamEvent }) },
-      clock: later.clock,
-      logger: silentLogger,
-      streamer: () => null,
-      bot: () => null,
-      live: () => true,
-      rehearsing: () => false,
-      say: () => Promise.resolve(),
-      raffleRunning: () => false,
-      wheelOnAir: () => false,
-      cardLayouts: () => 0,
-      cardWinnerSeconds: () => null,
-      setTimer: (fn, ms) => later.schedule(fn, ms),
-    });
-    await old.start();
-    expect(old.state().now).toMatchObject({ phase: "closed", count: 2, endsAt: null, restored: true });
-    // It is drawn like any other, with nobody signed in to Twitch.
-    const drawn = await old.draw({ look: null }, YOU);
-    expect(drawn.ok ? "" : drawn.reason).toBe("");
-    await later.advance(GIVEAWAY_DRAW_MS);
-    expect(old.state().now?.phase).toBe("winner");
-  });
-
-  it("refunds redemptions made while ShowSteward was closed when the giveaway isn't open, and enters them when it is", async () => {
-    /** Run, closed with ShowSteward, and brought back with a redemption waiting. */
-    const broughtBack = async (closeFirst: boolean): Promise<Ctx> => {
-      const fs = createMemoryFileSystem();
-      const first = await start({ fs });
-      await saved(first, (g) => ({ ...g, enter: { ...g.enter, reward: { on: true, title: "Enter", cost: 500, id: null } } }));
-      await first.giveaways.run("gv-elden01");
-      if (closeFirst) await first.giveaways.close(YOU);
-      await first.giveaways.stop();
-      expect(first.rewardCalls.at(-1)).toBe("change reward-1 paused");
-      const again = await start({ fs, waiting: [{ redemptionId: "late-1", user: { id: "4242", login: "latecomer", name: "latecomer" } }] });
-      await flush();
-      return again;
-    };
-    const closed = await broughtBack(true);
-    expect(closed.giveaways.state().now?.phase).toBe("closed");
-    expect(closed.resolved).toEqual([{ rewardId: "reward-1", ids: ["late-1"], status: "canceled" }]);
-    expect(closed.giveaways.find("")).toEqual([]);
-    expect(closed.rewardCalls).not.toContain("change reward-1 on");
-
-    const open = await broughtBack(false);
-    expect(open.giveaways.find("").map((e) => e.user.name)).toEqual(["latecomer"]);
-    expect(open.resolved).toEqual([]);
-    expect(open.rewardCalls).toContain("change reward-1 on");
-  });
-});
-
-describe("!giveaway in chat", () => {
-  it("lets mods and the streamer open, close and draw; a viewer, or with the switch off, does nothing", async () => {
-    const ctx = await start();
-    await saved(ctx);
-    ctx.giveaways.heard(command("mossy_owl", "giveaway", ["open"]), REAL);
-    await flush();
-    expect(ctx.giveaways.state().now).toBeNull();
-    ctx.giveaways.heard(command("PixelWarden", "giveaway", ["open", "elden"], ["moderator"]), REAL);
-    await flush();
-    expect(ctx.giveaways.state().now).toMatchObject({ phase: "open", by: "PixelWarden (!giveaway open)" });
-    expect(ctx.published.find((p) => p.type === GIVEAWAY_EVENTS.opened)?.payload.mod).toEqual({ login: "pixelwarden", name: "PixelWarden" });
-    expect(ctx.notes.at(-1)).toMatchObject({ mod: { login: "pixelwarden", name: "PixelWarden", how: "!giveaway" } });
-    join(ctx, "mossy_owl");
-    await flush();
-    ctx.giveaways.heard(command("comedymonkey", "giveaway", ["close"], ["broadcaster"]), REAL);
-    await flush();
-    expect(ctx.giveaways.state().now?.phase).toBe("closed");
-    await ctx.giveaways.saveSettings({ modCommands: false, neverEnter: [], sharedChat: false });
-    ctx.giveaways.heard(command("PixelWarden", "giveaway", ["draw"], ["moderator"]), REAL);
-    await flush();
-    expect(ctx.giveaways.state().now?.phase).toBe("closed");
-    await ctx.giveaways.saveSettings({ modCommands: true, neverEnter: [], sharedChat: false });
-    ctx.giveaways.heard(command("PixelWarden", "giveaway", ["draw"], ["moderator"]), REAL);
-    await flush();
-    expect(ctx.giveaways.state().now?.phase).toBe("drawing");
-  });
-
-  it("answers a mod in chat when it can't, and says so in Activity", async () => {
-    const ctx = await start();
-    ctx.giveaways.heard(command("PixelWarden", "giveaway", ["close"], ["moderator"]), REAL);
-    await flush();
-    expect(ctx.said).toEqual(["@PixelWarden No giveaway is running."]);
-    expect(ctx.notes.at(-1)).toMatchObject({ warn: true, mod: { name: "PixelWarden" } });
-  });
-});
-
-describe("pretend runs", () => {
-  it("Try it brings pretend entrants and sends nothing: no chat, no Twitch, no Coins, no History", async () => {
-    const ctx = await start();
-    await saved(ctx, (g) => ({
-      ...g,
-      price: { amount: 100, currency: "coins" },
-      enter: { ...g.enter, reward: { on: true, title: "Enter", cost: 500, id: null } },
-    }));
-    ctx.rewardCalls.length = 0;
-    await ctx.giveaways.tryIt("gv-elden01");
-    await ctx.time.advance(10_000);
-    expect(entered(ctx)).toBeGreaterThan(6);
-    const ids = ctx.giveaways.find("").map((e) => e.user.id);
-    expect(ids.every((id) => /^rehearsal-\d+$/.test(id))).toBe(true);
-    join(ctx, "mossy_owl"); // a real viewer never enters a pretend one
-    // Nothing was spent, so a Cancel would give nothing back.
-    expect(ctx.giveaways.state().now?.giveBack).toEqual({ coins: 0, people: 0, rewards: 0 });
-    await ctx.giveaways.draw({ look: null }, YOU);
-    await ctx.time.advance(GIVEAWAY_DRAW_MS);
-    await ctx.giveaways.accept({ place: null }, YOU);
-    expect(ctx.said).toEqual([]);
-    expect(ctx.asked).toEqual([]);
-    expect(ctx.rewardCalls).toEqual([]);
-    expect(ctx.resolved).toEqual([]);
-    expect(ctx.giveaways.history()).toEqual([]);
-    expect(ctx.settings.get(giveawayNowArea).now).toBeNull();
-    expect(ctx.published.every((p) => (p.options as { test?: boolean } | undefined)?.test === true)).toBe(true);
-    expect(card(ctx)).toMatchObject({ phase: "accepted", test: true });
-  });
-
-  it("a rehearsal's giveaway brings pretend entrants, takes only the pretend audience and says nothing in chat", async () => {
-    const ctx = await start({ rehearsing: () => true });
-    await saved(ctx);
-    await ctx.giveaways.run("gv-elden01");
-    // The pretend audience never types the entry word by itself, so pretend entrants come in as for Try it.
-    expect(entered(ctx)).toBe(6);
-    ctx.giveaways.heard(command("pretend_penny", "join"), { test: false, rehearsal: true });
-    join(ctx, "mossy_owl");
-    await flush();
-    const ids = ctx.giveaways.find("").map((e) => e.user.id);
-    expect(ids[0]).toBe(idOf("pretend_penny"));
-    // The real viewer, not the pretend entrant who shares the name.
-    expect(ids).not.toContain(idOf("mossy_owl"));
-    expect(entered(ctx)).toBe(7);
-    expect(ctx.said).toEqual([]);
-    expect(ctx.published[0]?.options).toEqual({ test: false, rehearsal: true });
-  });
-
-  it("a rehearsal's giveaway is cancelled when the rehearsal ends; Try it and a real one are left alone", async () => {
-    const ctx = await start({ rehearsing: () => true });
-    await saved(ctx);
-    await ctx.giveaways.run("gv-elden01");
-    await ctx.giveaways.endRehearsal();
-    expect(ctx.giveaways.state().now).toMatchObject({ phase: "done", pretend: true, cancelled: { coins: 0 } });
-    expect(ctx.giveaways.isOpen()).toBe(false);
-    await ctx.giveaways.dismiss();
-    await ctx.giveaways.tryIt("gv-elden01");
-    await ctx.giveaways.endRehearsal();
-    expect(ctx.giveaways.state().now?.phase).toBe("open");
-  });
-
-  it("the streamer never enters by their badge, also typing while rehearsing with no Twitch signed in", async () => {
-    const ctx = await start({ rehearsing: () => true, deps: { streamer: () => null } });
-    await saved(ctx);
-    await ctx.giveaways.run("gv-elden01");
-    const before = entered(ctx);
-    ctx.giveaways.heard(command("You", "join", [], ["broadcaster"]), { test: false, rehearsal: true });
-    await flush();
-    expect(entered(ctx)).toBe(before);
-    expect(ctx.giveaways.state().now?.recent[0]).toMatchObject({ user: { name: "You" }, refused: { kind: "neverEnters" } });
-  });
-});
-
-describe("saved giveaways", () => {
-  it("refuses an entry word a command or a sound has, and a save from an older copy", async () => {
-    const ctx = await start({
-      deps: {
-        words: {
-          owner: () => null,
-          taken: (words) => (words.includes("hug") ? { word: "hug", owner: { kind: "command", id: "r1", name: "!hug" } } : null),
-        },
-        soundNamed: (name) => name === "airhorn",
-      },
-    });
-    const hug = await ctx.giveaways.save({
-      giveaway: { ...newGiveaway("gv-hug001", "Hug", "A hug"), enter: { ...newGiveaway("gv-x").enter, command: { on: true, word: "hug" } } },
-      base: null,
-    });
-    expect(hug.ok ? "" : hug.reason).toBe("!hug is already used by the command !hug. Choose another word, or rename that.");
-    const horn = await ctx.giveaways.save({
-      giveaway: { ...newGiveaway("gv-horn01", "Horn", "A horn"), enter: { ...newGiveaway("gv-x").enter, command: { on: true, word: "airhorn" } } },
-      base: null,
-    });
-    expect(horn.ok ? "" : horn.reason).toBe("!airhorn is the name of a sound. Choose another word.");
-    const g = await saved(ctx);
-    expect((await ctx.giveaways.save({ giveaway: { ...g, name: "Newer" }, base: g.version })).ok).toBe(true);
-    const stale = await ctx.giveaways.save({ giveaway: { ...g, name: "Older" }, base: g.version });
-    expect(stale.ok ? null : stale.changedElsewhere).toBe(true);
-  });
-
-  it("takes a deleted viewer out of History", async () => {
-    const ctx = await start();
-    await saved(ctx);
-    await ctx.giveaways.run("gv-elden01");
-    join(ctx, "mossy_owl");
-    join(ctx, "Rookwood");
-    await flush();
-    await ctx.giveaways.draw({ look: null }, YOU);
-    await ctx.time.advance(GIVEAWAY_DRAW_MS);
-    await ctx.giveaways.accept({ place: null }, YOU);
-    const run = ctx.giveaways.history()[0]!.run;
-    await ctx.giveaways.forgetViewer(idOf("mossy_owl"));
-    expect(ctx.giveaways.history()[0]!.winners).toEqual([]);
-    expect(ctx.giveaways.entrants(run).entrants?.map((e) => e.user.name)).toEqual(["Rookwood"]);
-    expect(ctx.giveaways.winnerIds().size).toBe(0);
+    const [, second] = again.giveaways.state().now!.winners.filter((w) => w.state !== "redrawn");
+    expect(again.said.filter((line) => line.includes("wins"))).toEqual([`${second!.user.name} wins Elden Ring key (Steam)!`]);
   });
 });

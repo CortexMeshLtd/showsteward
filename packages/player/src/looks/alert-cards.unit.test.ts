@@ -4,11 +4,13 @@
  * moment to its last, once, and the next one starts when it would have.
  */
 import {
+  alertCardNow,
   ANIMATION_FEED_EVENTS,
   animationHasCard,
   BUILT_IN_ANIMATIONS,
   LOOK_LIMITS,
   type AnimationPlayCard,
+  type AnyAlertKey,
   type LookFrame,
   type LookPlay,
   type LookState,
@@ -43,7 +45,8 @@ function page({ looks = true, props = {} } = {}) {
   const frames: FakeFrame[] = [];
   let auto = true;
   /** What comes of trying it as an alert with these classes. */
-  let tried = (_classes: readonly string[]): "seen" | "blank" | "stuck" => "seen";
+  /** "blank": not in the middle of the alert, but at another moment. "never": at none. */
+  let tried = (_classes: readonly string[]): "seen" | "blank" | "never" | "stuck" => "seen";
   /** The page's frames a second, by how many looks are playing. */
   let fps = (_playing: number) => 60;
   let playing = 0;
@@ -73,7 +76,7 @@ function page({ looks = true, props = {} } = {}) {
                     own.tried.push(play);
                     const how = tried(play.state.classes);
                     if (how === "stuck") timers.set(() => own.closed || own.failed("stuck"), 5_000);
-                    else timers.set(() => own.closed || done(how === "blank"), 5);
+                    else timers.set(() => own.closed || done(how === "blank" || how === "never", how === "never"), 5);
                   },
                   rest: () => (own.told.push("rest"), put(false)),
                   vars: () => undefined,
@@ -124,6 +127,7 @@ function page({ looks = true, props = {} } = {}) {
     manual: () => (auto = false),
     fps: (next: typeof fps) => (fps = next),
     trying: (next: typeof tried) => (tried = next),
+    said: () => h.cards?.reports(),
     reports: () => h.cards!.reports()!.looks,
     /** Time going by, a hundredth of a second at a time. */
     run(ms: number, at?: (now: number) => void) {
@@ -400,6 +404,87 @@ describe("a look that never finishes, or that nobody can see (decision 72)", () 
     p.play("d", { ...as("donation"), look: next });
     p.run(6_100);
     expect(p.seen.get("d")!.covered).toEqual([true]);
+  });
+
+  const covered = (p: Page, id: string) => p.seen.get(id)!.covered;
+
+  it("finds one sub tier alone, keeps the card for the others, and says which it was for the Core to keep", () => {
+    const p = page();
+    const tier = (n: number): AnimationPlayCard => ({ ...card("board"), alert: "subscription", variation: 1, values: { user: "Wren", tier: `Tier ${n}` } });
+    p.play("a", tier(3));
+    p.run(1_200);
+    expect(p.reports().map((l) => l.unseen)).toEqual([undefined, undefined]);
+    p.frames[0]!.unseen!();
+    p.run(4_900);
+    p.play("b", tier(1));
+    p.run(6_100);
+    p.play("c", tier(3));
+    p.run(6_100);
+    expect([covered(p, "a"), covered(p, "b"), covered(p, "c")]).toEqual([[true, false], [true], [false]]);
+    expect(p.reports().map((l) => l.unseen)).toEqual([["subscription tier-3 variation-1"], undefined]);
+    // "Try it again": the page forgets it, and what the Core says holds.
+    const again = look("board", { turn: 1 });
+    p.place("stage", "animation-stage", { lane: "alerts", cardLooks: [again] });
+    p.run(100);
+    p.play("d", { ...tier(3), look: again });
+    p.run(6_100);
+    expect([covered(p, "d"), p.reports()[0]!.unseen]).toEqual([[true], undefined]);
+  });
+
+  describe("looked at out of sight, on the page of the Studio's previews", () => {
+    const theme = { look: "marquee", accent: null, font: "theme" };
+    const as = (alert: string, variation: number | null = null, more: object = {}) => ({
+      ...{ kind: alert, lengthMs: 6_000 },
+      now: alertCardNow({ alert: alert as AnyAlertKey, values: { user: "Wren", ...more } }, { title: "Wren", main: "m", second: "", variation }),
+    });
+    const lookOver = (alerts: object[], turn = 1, more: object = {}) => ({ turn, look: look("typed"), theme, alerts, ...more });
+    const looks = (p: Page, over: unknown) => p.place("stage", "animation-stage", { lane: "alerts", cardLooks: [], lookOver: over });
+    const said = (p: Page) => p.said()?.over;
+
+    it("says which alerts it shows at no moment: a whole kind, one size or one tier; and never one that is only hidden half-way", () => {
+      const p = page({ props: { cardLooks: [] } });
+      p.trying((classes) => {
+        if (classes.includes("raid") || classes.includes("variation-3") || classes.includes("tier-2")) return "never";
+        return classes.includes("cheer") ? "blank" : "seen";
+      });
+      const sub = (n: number) => as("subscription", null, { tier: `Tier ${n}` });
+      looks(p, lookOver([as("raid"), as("raid", 1), as("cheer"), as("cheer", 3), sub(1), sub(2), sub(3)]));
+      expect(said(p)).toEqual({ hash: HASH, turn: 1, done: false, whole: true, hides: [] });
+      p.run(1_000);
+      expect(said(p)).toEqual({ hash: HASH, turn: 1, done: true, whole: true, hides: ["raid *", "cheer variation-3", "subscription tier-2"] });
+      // It has no more to do with it, and the same again is no new one.
+      expect(p.open()).toEqual([]);
+      looks(p, lookOver([as("raid")]));
+      p.run(1_000);
+      expect(p.frames).toHaveLength(1);
+      p.trying(() => "seen");
+      looks(p, lookOver([as("raid")], 2));
+      p.run(1_000);
+      expect(said(p)).toMatchObject({ turn: 2, done: true, hides: [] });
+      looks(p, undefined);
+      expect(said(p)).toBeUndefined();
+    });
+
+    it("tries a sound's small alert as one, says so when it couldn't be drawn, and keeps what it found before HTML that never ends", () => {
+      const p = page({ props: { cardLooks: [] } });
+      p.trying(() => "never");
+      const sound = { user: "Wren", text: "Wren played #bonk", name: "#bonk", place: "top" };
+      looks(p, lookOver([], 1, { sound }));
+      p.run(1_000);
+      expect(said(p)).toMatchObject({ done: true, whole: true, hides: [""] });
+
+      p.manual();
+      looks(p, lookOver([as("raid")], 2));
+      p.frames.at(-1)!.failed("file", "a.png");
+      expect(said(p)).toMatchObject({ turn: 2, done: true, whole: false, hides: [] });
+    });
+
+    it("never happens on the overlay: nothing is opened or tried there for it", () => {
+      const p = page();
+      p.play("a", card("board"));
+      p.run(6_100);
+      expect([p.frames.length, p.frames.flatMap((f) => f.tried), p.said()?.over]).toEqual([2, [], undefined]);
+    });
   });
 
   it("says while it draws an alert that it does, so the Core notices a page that then falls silent", () => {

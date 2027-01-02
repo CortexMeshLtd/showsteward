@@ -78,7 +78,7 @@ export const assetImportJobsSchema = z.object({
 });
 export type AssetImportJobs = z.output<typeof assetImportJobsSchema>;
 
-/** `assets.importStart`: a file the streamer picked. As `assets.import`, plus whether a video conversion waits while live. */
+/** `assets.importStart`: a file the streamer picked. As `assets.import`. */
 export const assetImportStartParamsSchema = z.object({
   path: z.string().min(1).max(ASSET_LIMITS.maxPathLength),
   name: z
@@ -86,8 +86,6 @@ export const assetImportStartParamsSchema = z.object({
     .max(ASSET_LIMITS.maxNameLength * 4)
     .optional(),
   streamSafety: z.enum(STREAM_SAFETY).optional(),
-  /** S-A04 "Wait to convert videos while I am live". Default: the saved choice (settings area "media-import"). */
-  waitWhileLive: z.boolean().optional(),
 });
 
 export const assetImportJobTargetSchema = z.object({ id: assetImportJobIdSchema });

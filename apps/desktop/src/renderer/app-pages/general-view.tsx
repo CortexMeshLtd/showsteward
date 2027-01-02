@@ -167,7 +167,8 @@ export function GeneralView({ connection }: { connection: ConnectionState | null
               <div className="grow">
                 <b>{look ? look.title : "Checking how this copy updates…"}</b>
                 <span>
-                  {about.kind === "ready" ? `Version ${about.value.version}. ` : ""}
+                  {/* Most of the lines name this version themselves. */}
+                  {about.kind === "ready" && !look?.text.includes(about.value.version) ? `Version ${about.value.version}. ` : ""}
                   {look?.text ?? ""}
                   {snapshot?.tellsOnly ? "" : " Updates are signed, so only genuine ones are installed."}
                 </span>

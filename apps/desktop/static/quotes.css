@@ -120,8 +120,11 @@
     width: 180px;
   }
 
+  /* The only place its game and who added it are said here, so all of it shows. */
   .qt-sub2 {
     display: block;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .qt-e {

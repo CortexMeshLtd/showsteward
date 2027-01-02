@@ -4,14 +4,14 @@
  * charity choice (S-O16) and "Currency for donations" (S-02).
  */
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { DONATION_PROVIDER_WORDS, type DonationKind, type DonationProviderId, type DonationsState, type SupporterProviderId } from "@showsteward/protocol";
+import { DONATION_PROVIDER_WORDS, type DonationProviderId, type DonationsState, type SupporterProviderId } from "@showsteward/protocol";
 import { useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge } from "../bridge.js";
 import { musicFailure as failure } from "../music/failure.js";
 import { useMusicLive, type Live } from "../music/live.js";
 import { layoutRoute, showingNow } from "../overlays/layouts-format.js";
-import { isRelaySignIn, isStreamlabsSignIn, isTiltifySignIn, moneyWords, refusalWords, type ServiceOf } from "./donations-format.js";
+import { isRelaySignIn, isStreamlabsSignIn, isTiltifySignIn, moneyWords, refusalWords, type ServiceOf, type TestKind } from "./donations-format.js";
 
 export type DonationsLive = Live<DonationsState>;
 
@@ -25,7 +25,7 @@ export interface DonationActions {
   save: (provider: DonationProviderId, patch: { playAlerts?: boolean; smallest?: number; hideNames?: boolean; noteSeen?: true }) => Promise<void>;
   setCurrency: (currency: string) => Promise<void>;
   /** "Send a test". Resolves once it has been said how it went. `done`: what the toast says when it played. */
-  test: (provider: DonationProviderId, kind: DonationKind, amount: number, done?: string) => Promise<void>;
+  test: (provider: DonationProviderId, kind: TestKind, amount: number, done?: string) => Promise<void>;
   /** `quiet`: no "Replaying alert" for this one (Replay them says it once). */
   replay: (id: string, quiet?: boolean) => Promise<void>;
   /** "Try now", "Look again" and "Connect again". False when the Core could not be asked. */
@@ -73,7 +73,7 @@ export function useDonationActions(live: DonationsLive): DonationActions {
       },
       async test(provider, kind, amount, done) {
         try {
-          const outcome = await bridge.request("donations.test", { provider, kind, amount });
+          const outcome = await bridge.request("donations.test", { provider, kind: kind.value, amount, surprise: kind.surprise });
           if (!outcome.ok) return refused(outcome.message);
           const currency = latest.current.value?.currency ?? "GBP";
           toaster.show({ kind: "done", title: done ?? `Test of ${moneyWords({ value: amount, currency })} played` });

@@ -8,6 +8,7 @@
 //!   `music <none|playing|paused> <title>`    "Pause music" or "Play music", with the track beside it
 //!   `panic <on|off>`                         "Panic" or "Undo the panic button", and the red dot
 //!   `notify <sound|silent> <title>\t<text>`  a system notification
+//!   `notify-gone <title>`                    the problem it told of is over: out of the system's list (Windows)
 //!   `media off`                              stop reading what other apps play
 //!   `media <only|all> <app>\t<app>...`       read these apps' sessions, with their titles; `all`: say too
 //!                                            which other apps have one, without their titles
@@ -51,6 +52,9 @@ pub enum CoreLine {
         sound: bool,
         title: String,
         text: String,
+    },
+    NotifyGone {
+        title: String,
     },
     MediaOff,
     Media {
@@ -205,6 +209,10 @@ pub fn parse_line(line: &str) -> Option<CoreLine> {
                 text: plain(text),
             })
         }
+        "notify-gone" => {
+            let title = plain(rest);
+            (!title.is_empty()).then_some(CoreLine::NotifyGone { title })
+        }
         "media" => {
             let (word, apps) = rest.split_once(' ').unwrap_or((rest, ""));
             let all = match word {
@@ -287,13 +295,14 @@ pub fn heading(live: Option<&str>, status: &str) -> String {
 
 /// The "Pause music" entry, with the track's title where the menu puts a hint: after a tab on
 /// Windows, in brackets elsewhere. An ampersand would underline a letter, so it is doubled.
-pub fn music_entry(music: Option<&Music>) -> String {
+/// And whether it can be chosen: it is grey while there is nothing to play.
+pub fn music_entry(music: Option<&Music>) -> (String, bool) {
     let words = if music.is_some_and(|m| !m.playing) {
         "Play music"
     } else {
         "Pause music"
     };
-    match music {
+    let words = match music {
         Some(m) if !m.title.is_empty() => {
             let title = m.title.replace('&', "&&");
             if cfg!(windows) {
@@ -303,7 +312,34 @@ pub fn music_entry(music: Option<&Music>) -> String {
             }
         }
         _ => words.to_string(),
+    };
+    (words, music.is_some())
+}
+
+/// The dot on the icon: panic's is the red one, whatever else is going on.
+pub fn dot(core: State, panic_on: bool) -> State {
+    if panic_on { State::Failed } else { core }
+}
+
+/// A menu entry that does one of two things, by how things are: its words, and what it sends.
+pub type Entry = (&'static str, &'static str);
+pub fn alerts_entry(paused: bool) -> Entry {
+    if paused {
+        ("Resume alerts", RESUME_ALERTS)
+    } else {
+        ("Pause alerts", PAUSE_ALERTS)
     }
+}
+/// At once: there is nothing to hold in a menu (decision record 45).
+pub fn panic_entry(on: bool) -> Entry {
+    if on {
+        ("Undo the panic button", UNDO_PANIC)
+    } else {
+        ("Panic", PANIC)
+    }
+}
+pub fn music_command(playing: bool) -> &'static str {
+    if playing { PAUSE_MUSIC } else { PLAY_MUSIC }
 }
 
 #[cfg(test)]
@@ -388,6 +424,13 @@ mod tests {
         );
         assert_eq!(parse_line("notify loud Title\ttext"), None);
         assert_eq!(parse_line("notify sound \ttext"), None);
+        assert_eq!(
+            parse_line("notify-gone Frames are being dropped\r\n"),
+            Some(CoreLine::NotifyGone {
+                title: "Frames are being dropped".into()
+            })
+        );
+        assert_eq!(parse_line("notify-gone "), None);
     }
 
     #[test]
@@ -461,16 +504,36 @@ mod tests {
         );
         assert_eq!(parse_line("music none"), Some(CoreLine::Music(None)));
         assert_eq!(parse_line("music sideways"), None);
-        assert_eq!(music_entry(None), "Pause music");
+        assert_eq!(music_entry(None), ("Pause music".into(), false));
         assert_eq!(
             music_entry(Some(&Music {
                 playing: false,
                 title: "".into()
             })),
-            "Play music"
+            ("Play music".into(), true)
         );
-        assert!(music_entry(Some(&playing)).starts_with("Pause music"));
-        assert!(music_entry(Some(&playing)).contains("Salt && Copper"));
+        let (words, can_be_chosen) = music_entry(Some(&playing));
+        assert!(words.starts_with("Pause music"));
+        assert!(words.contains("Salt && Copper"));
+        assert!(can_be_chosen);
+    }
+
+    #[test]
+    fn an_entry_sends_what_it_says() {
+        assert_eq!(alerts_entry(false), ("Pause alerts", "pause-alerts"));
+        assert_eq!(alerts_entry(true), ("Resume alerts", "resume-alerts"));
+        assert_eq!(panic_entry(false), ("Panic", "panic"));
+        assert_eq!(panic_entry(true), ("Undo the panic button", "undo-panic"));
+        assert_eq!(music_command(true), "pause-music");
+        assert_eq!(music_command(false), "play-music");
+    }
+
+    #[test]
+    fn the_dot_is_red_while_panic_is_on() {
+        for core in [State::Ok, State::Degraded, State::Failed] {
+            assert_eq!(dot(core, true), State::Failed);
+            assert_eq!(dot(core, false), core);
+        }
     }
 
     #[test]

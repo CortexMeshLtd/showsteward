@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { ActivityEntry, StreamEvent } from "@showsteward/protocol";
 import { createActivity } from "../activity/index.js";
+import type { EngineActivity } from "../engine/index.js";
 import { silentLogger } from "../ports/index.js";
 import { forMods, GIVEN_LINE, wordsForMods } from "./desk-activity.js";
 
@@ -9,6 +10,17 @@ const NOW = Date.UTC(2026, 11, 26, 19);
 let n = 0;
 const event = (type: string, payload: object = {}): StreamEvent =>
   ({ id: `e${++n}`, type, version: 1, timestamp: NOW, source: "twitch", payload }) as unknown as StreamEvent;
+/** !brew run, by whoever typed it in chat or by hand. */
+const brew = (its: StreamEvent) =>
+  ({
+    type: "fired",
+    runId: `r${++n}`,
+    rule: { id: "brew", name: "Brew", kind: "command" },
+    eventId: its.id,
+    eventType: its.type,
+    event: its,
+    at: NOW,
+  }) as unknown as EngineActivity;
 const MOD = { login: "pixelwarden", name: "PixelWarden" };
 const PERSON = { id: "42", login: "mossy_owl", name: "mossy_owl" };
 
@@ -36,6 +48,7 @@ describe("Activity for mods", () => {
       () => activity.noteEvent(event("twitch.channel.updated", { title: "New", titleChanged: true })),
       () => activity.noteEvent(event("twitch.reward.redeemed", { user: PERSON, reward: { title: "Hydrate!", cost: 1 } })),
       () => activity.noteEvent(event("twitch.ban", { user: PERSON, permanent: true })),
+      () => activity.noteRun(brew(event("chat.command", { command: "brew", user: PERSON }))),
       () => activity.noteMod({ by: MOD, how: "mod view", words: [["PixelWarden"], " spun a wheel"], icon: "repeat" }),
       () => activity.noteShow("The show started"),
       () => activity.noteQuote({ words: ["A quote added"] }),
@@ -45,6 +58,8 @@ describe("Activity for mods", () => {
       () => activity.noteEvent(event("obs.connected")),
       () => activity.noteEvent(event("obs.disconnected")),
       () => activity.noteAssistant("Claude suggests a theme"),
+      () => activity.noteRun(brew(event("manual.fired", { from: "assistant" }))),
+      () => activity.noteRun(brew(event("manual.fired", { from: "deck", app: "Loupedeck" }))),
       () => activity.noteBackup({ text: "Backup saved", tone: null }),
       () => activity.noteDiscord("Discord didn't take the post"),
       () => activity.noteMixer({ text: "The mixer stopped", stopped: true }),

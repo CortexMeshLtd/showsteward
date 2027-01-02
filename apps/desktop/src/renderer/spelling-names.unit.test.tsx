@@ -7,7 +7,7 @@ import { obsConnectedLine } from "./connections/connections-format.js";
 import { postsTo } from "./discord/discord-format.js";
 import { SignInProblem } from "./donations/charity-pages.js";
 import { kofiLast, seListening, supporterLast } from "./donations/donations-format.js";
-import { NoKofiLink } from "./donations/kofi-page.js";
+import { NoLink } from "./donations/link-parts.js";
 import { bridgeTitle, groupsLine, namesLine } from "./lights/lights-format.js";
 import { CountRow } from "./lights/lights-parts.js";
 import { othersWithWords, sharedGoalWords } from "./overlays/layouts-format.js";
@@ -75,7 +75,7 @@ describe("a name in English (United States)", () => {
   it("stays as written in the parts that draw it themselves", () => {
     expect(html(<CountRow title="Rooms" text={groupsLine(only([{ name: NAME, lights: [1] }]), "None")} count={1} />)).toContain(NAME);
     expect(html(<SignInProblem problem={`${NAME} isn't yours. Pick another.`} />)).toContain(NAME);
-    expect(html(<NoKofiLink problem={`${NAME} did not answer. Try again.`} onAgain={() => undefined} />)).toContain(NAME);
+    expect(html(<NoLink problem={`${NAME} did not answer. Try again.`} onAgain={() => undefined} />)).toContain(NAME);
     expect(html(<Segmented label="Start" options={[{ label: <>{`At marker "${NAME}"`}</> }]} />)).toContain(NAME);
   });
 });

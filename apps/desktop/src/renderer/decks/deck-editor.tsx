@@ -65,7 +65,7 @@ import {
   type ActionEntry,
   type RuleSteps,
 } from "./decks-format.js";
-import { giveawayButtonLook } from "../deck/deck-format.js";
+import { giveawayButtonLook, viewersWord } from "../deck/deck-format.js";
 import { createLayoutSaves, type LayoutSaves, type Saving } from "./layout-saves.js";
 
 const DRAG_TYPE = "application/x-showsteward-deck";
@@ -516,7 +516,11 @@ function Preview(props: PreviewProps): ReactElement {
             <Chip>{live?.stream.live === false ? "Offline" : "Twitch not connected"}</Chip>
           )}
           <span className="spacer" />
-          {live?.stream.viewers != null && <span className="small muted">{live.stream.viewers} viewers</span>}
+          {live?.stream.viewers != null && (
+            <span className="small muted">
+              {live.stream.viewers.toLocaleString("en-GB")} {viewersWord(live.stream.viewers)}
+            </span>
+          )}
           {form === "tablet" && live?.music.title && <span className="small muted truncate"> · {live.music.title}</span>}
         </div>
         {page.kind === "music" ? (

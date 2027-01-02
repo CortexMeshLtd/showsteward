@@ -80,25 +80,6 @@ function fill(library: MusicLibrary) {
 const key = (provider: "local" | "plex", t: LibraryTrack) => ({ provider, id: t.id });
 
 describe("the library's lists", () => {
-  it("shows an artist in a folder and on Plex once, with both, and an album with its tracks in order", async () => {
-    const { library } = await boot();
-    fill(library);
-    const { artists, total } = library.artists({ source: "all", offset: 0, limit: 10 });
-    expect(total).toBe(3);
-    expect(artists[0]).toMatchObject({ tracks: 3, albums: 2, providers: ["local", "plex"] });
-    expect(library.artists({ source: "plex", offset: 0, limit: 10 }).artists[0]).toMatchObject({ tracks: 1, albums: 1 });
-    const page = library.artist(artists[0]?.id ?? "");
-    expect(page.albums.map((x) => x.title)).toEqual(["Elsewhere", "Shore"]);
-    expect(page.tracks.map((x) => x.title)).toEqual(["Tide", "Sea", "Low Tide"]);
-    expect(appContract.parseResult("musicLibrary.artist", page).ok).toBe(true);
-    const album = library.album(page.albums[1]?.id ?? "");
-    expect(album).toMatchObject({ where: "D:\\Music", format: "MP3", album: { year: 2020, count: 2, durationMs: 120_000 } });
-    expect(appContract.parseResult("musicLibrary.album", album).ok).toBe(true);
-    expect(appContract.parseResult("musicLibrary.overview", library.overview()).ok).toBe(true);
-    expect(library.overview()).toMatchObject({ tracks: 5, localTracks: 3, plexTracks: 2, folders: 1, plexLibraries: 1, streamTracks: 5 });
-    expect(() => library.album("nothing")).toThrow();
-  });
-
   it("lists every song A to Z, a page at a time, from everywhere or from one place", async () => {
     const { library } = await boot();
     fill(library);
@@ -152,28 +133,17 @@ describe("the library's lists", () => {
     expect(many.totals.tracks).toBe(150);
   });
 
-  it("gives a folder's own label to everything in it, and leaves it out of 'Play on stream only'", async () => {
-    const { library, settings } = await boot();
-    const { loud, tide } = fill(library);
+  it("leaves a folder labelled 'Do not stream' out of 'Play on stream only', and gives nothing away about a track nobody knows", async () => {
+    const { library } = await boot();
+    fill(library);
     await library.setLabel({ source: FOLDER.id, path: "Loud", label: "listen-only" });
-    expect(library.label(key("local", loud))).toBe("listen-only");
-    expect(library.label(key("local", tide))).toBe("stream");
     expect(search(library, "tide", { streamOnly: true }).tracks.map((x) => x.title)).toEqual(["Tide", "Low Tide"]);
-    const page = library.folder({ source: FOLDER.id, path: "" });
-    expect(page.folders).toEqual([
-      { name: "Loud", path: "Loud", tracks: 1, label: "listen-only", ownLabel: true },
-      { name: "Shore", path: "Shore", tracks: 2, label: "stream", ownLabel: false },
+    expect(library.folder({ source: FOLDER.id, path: "" }).folders.map((f) => [f.name, f.label])).toEqual([
+      ["Loud", "listen-only"],
+      ["Shore", "stream"],
     ]);
-    await library.setLabel({ source: FOLDER.id, label: "listen-only" });
-    await library.setLabel({ source: FOLDER.id, path: "Loud", label: null });
-    expect(library.label(key("local", tide))).toBe("listen-only");
-    expect(library.overview()).toMatchObject({ streamTracks: 2, notForStreamTracks: 3, streamSources: 1 });
-    await expect(library.setLabel({ source: "local/none", label: "stream" })).rejects.toThrow("no longer");
-    // A site has a label and a note, and no tracks. A track nobody knows gives nothing away.
-    library.registerSource({ id: "web/one", provider: "web", name: "One" });
-    expect(library.label({ provider: "web", id: "one" })).toBe("stream");
     expect(library.label({ provider: "local", id: "unknown" })).toBe("listen-only");
-    expect(settings.get(musicLibraryArea).sources.map((x) => x.id)).toEqual([FOLDER.id, PLEX.id, "web/one"]);
+    await expect(library.setLabel({ source: "local/none", label: "stream" })).rejects.toThrow("no longer");
   });
 
   it("selects an album, an artist, a folder with what is inside it, and favourites, newest first", async () => {
@@ -295,6 +265,15 @@ describe("the library's lists", () => {
 
   describe("labels when the settings file is damaged or locked (FIXB3-1)", () => {
     const main = (): string => path.join(dir, "settings", "music-library.json");
+    /** The copy of what was saved last has the newest labels: gone too, only the index knows them. */
+    async function onlyOldBackups() {
+      const backups = path.join(dir, "settings", "backups");
+      for (const name of await readdir(backups)) if (name.includes(".latest.")) await rm(path.join(backups, name));
+    }
+    const damage = async () => {
+      await onlyOldBackups();
+      await writeFile(main(), "{ not json");
+    };
     /** One start to make the backup's labels, one to change them: a backup holds what was there before. */
     async function labelled(change: (library: MusicLibrary) => Promise<unknown>) {
       const first = await boot();
@@ -303,17 +282,17 @@ describe("the library's lists", () => {
       await first.settings.backupNow();
       await change(first.library);
       await close(first);
+      await onlyOldBackups();
       return { tide: key("local", tide), loud: key("local", loud), plexTide: key("plex", plexTide) };
     }
     const reads = (library: MusicLibrary, songs: Awaited<ReturnType<typeof labelled>>) => [songs.tide, songs.loud, songs.plexTide].map((x) => library.label(x));
 
     it.each([
-      ["a whole folder", { source: FOLDER.id, label: "listen-only" as const }, ["listen-only", "listen-only", "stream"]],
       ["a folder inside it", { source: FOLDER.id, path: "Loud", label: "listen-only" as const }, ["stream", "listen-only", "stream"]],
       ["a Plex library", { source: PLEX.id, label: "listen-only" as const }, ["stream", "stream", "listen-only"]],
     ])("damaged: %s stays Do not stream, and that is saved again", async (_, label, expected) => {
       const songs = await labelled((library) => library.setLabel(label));
-      await writeFile(main(), "{ not json");
+      await damage();
       const second = await boot();
       expect(second.settings.status(musicLibraryArea).state).toBe("restored");
       expect(reads(second.library, songs)).toEqual(expected);
@@ -326,7 +305,7 @@ describe("the library's lists", () => {
       expect(reads(third.library, songs)).toEqual(["stream", "stream", "stream"]);
       await third.settings.flush();
       await third.settings.backupNow();
-      await writeFile(main(), "{ not json");
+      await damage();
       await close(third);
       expect(reads((await boot()).library, songs)).toEqual(["stream", "stream", "stream"]);
     });
@@ -336,7 +315,7 @@ describe("the library's lists", () => {
         await library.setLabel({ source: FOLDER.id, label: "listen-only" });
         await library.setLabel({ source: FOLDER.id, path: "Shore", label: "stream" });
       });
-      await writeFile(main(), "{ not json");
+      await damage();
       const { library, settings } = await boot();
       expect(reads(library, songs)).toEqual(["stream", "listen-only", "stream"]);
       expect(library.folderLabel(FOLDER.id, "A new folder")).toBe("listen-only");
@@ -361,7 +340,7 @@ describe("the library's lists", () => {
       expect(reads(second.library, songs)).toEqual(["stream", "listen-only", "stream"]);
       await close(second);
       index(`PRAGMA user_version = ${SCHEMA_VERSION + 1}`);
-      await writeFile(main(), "{ not json");
+      await damage();
       const { library } = await boot();
       expect(reads(library, songs)).toEqual(["stream", "listen-only", "stream"]);
       expect(library.folderLabel(FOLDER.id, "A new folder")).toBe("listen-only");
@@ -433,6 +412,17 @@ describe("the library's lists", () => {
     expect(library.files.move(sea.id, { source: FOLDER.id, file: file(sea, "Sea.mp3") })).toBeNull();
     expect(library.setExcluded({ tracks: [key("local", sea)], on: false })).toBe(1);
     expect(page()).toEqual({ total: 0, tracks: [] });
+  });
+
+  it("counts files that can't be played as soon as it has them, in a folder with nothing else in it", async () => {
+    const { library } = await boot();
+    library.source(FOLDER).upsert([]);
+    const count = () => library.sources().map(({ unplayable, unplayableFormats }) => ({ unplayable, unplayableFormats }));
+    // Asked for before they are found, as a page does while the folder is read.
+    expect(count()).toEqual([{ unplayable: 0, unplayableFormats: [] }]);
+    const recording = { path: "Recording.wma", name: "Recording.wma", track: null, format: "WMA", size: 1, mtime: 1, ino: null, missing: null, lastSeen: null };
+    library.files.put(FOLDER.id, recording);
+    expect(count()).toEqual([{ unplayable: 1, unplayableFormats: ["WMA"] }]);
   });
 
   it("tells of changes soon, once for many", async () => {

@@ -19,7 +19,7 @@ import {
   type LayoutGroupRemoved,
   type PlayerWidget,
 } from "@showsteward/protocol";
-import { ToolFailure, type CallCore, type ToolDeps, type ToolOutput } from "./tools.js";
+import { themeNameOf, ToolFailure, type CallCore, type ToolDeps, type ToolOutput } from "./tools.js";
 
 type GameFields = Pick<GameLayoutInfo, "name" | "group" | "theme">;
 /** What was picked, and the theme there was with it. */
@@ -185,7 +185,7 @@ export const GAME_RUNNERS = {
       data: gameView(done.state, made),
       untrusted: true,
       title: `Added the game ${quote(made.name)}`,
-      detail: `with the layout group ${quote(uses.name)} and the theme ${quote(theme)}`,
+      detail: `with the layout group ${quote(uses.name)} and the theme ${quote(await themeNameOf(theme, call))}`,
       change: true,
       undo: { kind: "game-layout-remove", game: made.id, made: fieldsOf(made) },
     };

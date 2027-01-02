@@ -55,7 +55,7 @@ import type { RegularNote } from "../activity/index.js";
 import { personOf, type DeliveryMeta, type EventPerson } from "../engine/index.js";
 import { steadyNow, type Clock, type Logger } from "../ports/index.js";
 import type { Rehearsal } from "../rehearsal/index.js";
-import type { Settings } from "../settings/index.js";
+import { unsavedWords, type Settings } from "../settings/index.js";
 import {
   isBare,
   MAX_LEFT_OUT,
@@ -679,8 +679,8 @@ export function createRegulars(deps: RegularsDeps): Regulars {
   async function saveNow(): Promise<RegularsResult> {
     try {
       await save();
-    } catch {
-      return refused(NOT_SAVED);
+    } catch (err) {
+      return refused(unsavedWords(err) ?? NOT_SAVED);
     }
     return { ok: true, state: state() };
   }
@@ -911,8 +911,8 @@ export function createRegulars(deps: RegularsDeps): Regulars {
     async saveSettings(settings) {
       try {
         await deps.settings.set(regularsArea, settings);
-      } catch {
-        return refused(NOT_SAVED);
+      } catch (err) {
+        return refused(unsavedWords(err) ?? NOT_SAVED);
       }
       tellNow();
       return { ok: true, state: state() };
@@ -934,8 +934,8 @@ export function createRegulars(deps: RegularsDeps): Regulars {
         await deps.settings.update(ownRolesArea, (kept) => ({
           roles: was ? kept.roles.map((r) => (r.id === role.id ? role : r)) : [...kept.roles, role],
         }));
-      } catch {
-        return refused(NOT_SAVED);
+      } catch (err) {
+        return refused(unsavedWords(err) ?? NOT_SAVED);
       }
       log.info(was ? "a role was changed" : "a role was made");
       tellNow();
@@ -964,8 +964,8 @@ export function createRegulars(deps: RegularsDeps): Regulars {
       try {
         await deps.settings.update(ownRolesArea, (kept) => ({ roles: kept.roles.filter((r) => r.id !== id) }));
         if (gone) await save();
-      } catch {
-        return refused(NOT_SAVED);
+      } catch (err) {
+        return refused(unsavedWords(err) ?? NOT_SAVED);
       }
       log.info("a role was deleted");
       tellNow();

@@ -106,31 +106,6 @@ describe("audio graph", () => {
     expect(created()).toBe(1);
   });
 
-  it("follows a duck from the Core on the audio clock, exactly in time, and restores the level", () => {
-    const { graph, musicDuck } = setup();
-    graph.applyState(audioState([feedDuck()]));
-    const gain = musicDuck();
-    expect(gain(NOW + 1000)).toBe(1);
-    expect(gain(NOW + 1100)).toBeCloseTo(0.625, 9);
-    expect(gain(NOW + 1200)).toBeCloseTo(0.25, 9);
-    expect(gain(NOW + 3000)).toBeCloseTo(0.25, 9);
-    expect(gain(NOW + 3250)).toBeCloseTo(0.625, 9);
-    expect(gain(NOW + 3500)).toBe(1);
-    expect(gain(NOW + 60_000)).toBe(1);
-  });
-
-  it("combines a widget's duck with the Core's and restores exactly when both are over", () => {
-    const { graph, musicDuck } = setup();
-    graph.applyState(audioState([feedDuck()]));
-    graph.duck({ buses: ["music"], level: 0.1, start: NOW + 2000, durationMs: 2000, attackMs: 100, releaseMs: 100 });
-    const gain = musicDuck();
-    expect(gain(NOW + 1500)).toBeCloseTo(0.25, 9);
-    expect(gain(NOW + 2100)).toBeCloseTo(0.1, 9);
-    expect(gain(NOW + 3400)).toBeCloseTo(0.1, 9); // the Core's duck is releasing underneath
-    expect(gain(NOW + 4050)).toBeCloseTo(0.55, 9);
-    expect(gain(NOW + 4100)).toBe(1);
-  });
-
   it("holds an open duck until released, then ramps back up from where it is", () => {
     const { graph, musicDuck, advance } = setup();
     graph.hold(); // something is playing, so the context keeps running

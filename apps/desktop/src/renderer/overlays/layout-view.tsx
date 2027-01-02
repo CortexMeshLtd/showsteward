@@ -66,6 +66,7 @@ import {
   moveInList,
   namePlace,
   nudge,
+  playTip,
   rectOf,
   SAFE_INSET,
   snapMove,
@@ -92,6 +93,7 @@ import {
   showingWords,
   type LayoutRoute,
 } from "./layouts-format.js";
+import { askOnReturn } from "../shell/on-return.js";
 import { groupOfLayout, layoutHistory, useGroupLayouts, useLayoutContents, useOverlayLayout } from "./overlay-frame.js";
 import { widgetName, widgetNames } from "./overlays-format.js";
 import { useThemeData } from "./own-themes-data.js";
@@ -170,6 +172,19 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
   /** "Seen in": a theme to draw the layout in, here only; null is the one it has on stream. */
   const [theme, setTheme] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
+  /** Those with more words than there is room for in their box. */
+  const [tooLong, setTooLong] = useState<ReadonlySet<string>>(new Set());
+  const onTooLong = useCallback(
+    (id: string, is: boolean): void =>
+      setTooLong((was) => {
+        if (was.has(id) === is) return was;
+        const now = new Set(was);
+        if (is) now.add(id);
+        else now.delete(id);
+        return now;
+      }),
+    [],
+  );
   /** S-O02-sounds: a video sound tried in a Sounds widget's box, in this window only. */
   const [tried, setTried] = useState<{ layout: string; video: TriedVideo } | null>(null);
   const [guide, setGuide] = useState<Snapped | null>(null);
@@ -594,7 +609,7 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
 
   // ---- keys: Undo and Redo anywhere in the editor; arrows and Delete on the selected element ----
 
-  const onEditorKey = (event: KeyboardEvent<HTMLElement>): void => {
+  const onEditorKey = (event: Pick<globalThis.KeyboardEvent, "target" | "ctrlKey" | "metaKey" | "shiftKey" | "key" | "preventDefault">): void => {
     const target = event.target as HTMLElement;
     // A dialog's keys are its own, though React passes them on from where it is drawn.
     if (target.closest("dialog") || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable) return;
@@ -608,6 +623,17 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
       void step("redo");
     }
   };
+
+  // Undo and Redo switch off when there is no more to take back, and the keyboard is then on nothing in the editor.
+  const editorKey = useRef(onEditorKey);
+  editorKey.current = onEditorKey;
+  useEffect(() => {
+    const onNothing = (event: globalThis.KeyboardEvent): void => {
+      if (event.target === document.body) editorKey.current(event);
+    };
+    document.addEventListener("keydown", onNothing);
+    return () => document.removeEventListener("keydown", onNothing);
+  }, []);
 
   const onBoxKey = (event: KeyboardEvent<HTMLElement>, w: PlayerWidget): void => {
     if (layoutId === null) return;
@@ -901,13 +927,7 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
           <div className="ol-cols">
             <div className="ol-canvas-wrap" style={{ ["--op-ratio" as string]: canvas.width / canvas.height }}>
               <div className="row ol-canvas-bar" role="toolbar" aria-label="The drawing">
-                <Tooltip
-                  text={
-                    canPlay || !drawing
-                      ? "Shows a few alerts in turn, without a sound"
-                      : "This layout has no Alerts element that shows, so there is nothing to play"
-                  }
-                >
+                <Tooltip text={playTip(hasAlerts, drawing?.alerts.length ?? null)}>
                   <button type="button" className="btn sm" aria-pressed={playing} aria-disabled={!canPlay} onClick={() => canPlay && setPlaying(!playing)}>
                     <Icon name={playing ? "stop" : "play"} size="sm" /> {playing ? "Stop" : "Play"}
                   </button>
@@ -946,7 +966,9 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
                   if (e.target === e.currentTarget) select(null);
                 }}
               >
-                {drawing && drawn && <StillOverlay key={layoutId} drawing={drawing} layout={drawn} moving={draft?.id ?? null} playing={playing} />}
+                {drawing && drawn && (
+                  <StillOverlay key={layoutId} drawing={drawing} layout={drawn} moving={draft?.id ?? null} playing={playing} onTooLong={onTooLong} />
+                )}
                 {!drawing && notDrawn && <p className="op-note">The overlay couldn't be drawn here. Its elements can still be moved.</p>}
                 {safe && (
                   <div className="ol-safe" style={{ inset: `${SAFE_INSET * 100}%` }} aria-hidden="true">
@@ -1031,6 +1053,7 @@ export function LayoutEditor({ hash, connection }: { hash: string; connection: C
                     key={`${layoutId}/${current.id}`}
                     {...{ connection, state, layoutId, contents, themes, drawing, changes, nameOf, headingRef }}
                     counters={counterList}
+                    tooLong={tooLong.has(current.id)}
                     layout={changes.layout}
                     widget={current}
                     name={labelOf(current)}
@@ -1136,14 +1159,11 @@ function useObsCanvas(connection: ConnectionState | null): Canvas | null {
       setSize(null);
       return;
     }
-    let live = true;
-    bridge.request("obs.planSources", {}).then(
-      (plan) => live && setSize(plan.canvas),
-      () => live && setSize(null),
+    // OBS doesn't say when its canvas changes, so it is asked again on coming back from there.
+    return askOnReturn(
+      () => bridge.request("obs.planSources", {}),
+      (plan) => setSize(plan?.canvas ?? null),
     );
-    return () => {
-      live = false;
-    };
   }, [bridge, connection, connected]);
   return size;
 }

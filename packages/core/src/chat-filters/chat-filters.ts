@@ -49,7 +49,7 @@ import type { BlockedTerm, BlockedTerms } from "../blocked-terms/index.js";
 import { TwitchApiError, type HelixClient } from "../helix/index.js";
 import { moderationProblem } from "../moderation/index.js";
 import { systemSchedule, type Clock, type Logger, type Schedule } from "../ports/index.js";
-import type { Settings } from "../settings/index.js";
+import { unsavedWords, type AreaDefinition, type Settings } from "../settings/index.js";
 import { coverParts, findWords, namesList, swearWords, wordsOf, type WordList } from "../words/index.js";
 import { chatFiltersArea, familyFriendlyArea, withSites } from "./area.js";
 import { caughtBy, partsOf } from "./checks.js";
@@ -60,7 +60,7 @@ import { linkPlaces, siteFrom } from "./links.js";
 export const SAY_WHY_EVERY_MS = 30_000;
 /** "For a day at most". */
 export const KEEP_CAUGHT_MS = 24 * 60 * 60_000;
-/** How often what is older than that is looked for. */
+/** How often what is older than that is looked for, at least: the oldest goes as its day is over. */
 const TIDY_EVERY_MS = 60 * 60_000;
 /** AutoMod's level can be changed on Twitch too: an opened page asks for it again, this often at most. */
 const LOOK_AGAIN_MS = 30_000;
@@ -168,7 +168,7 @@ export interface ChatFilters {
   heard(event: StreamEvent): boolean;
   /**
    * That viewer's next link is let through ("next": !permit, and the default), or any number of links for one minute
-   * ("minute": MV-13's "For 1 minute").
+   * ("minute": MV-13's "For 1 minute"). `by` is what the line says after "link allowed by": "you" for the streamer.
    */
   permit(name: string, by: string, span?: "next" | "minute"): void;
   setAutomod(level: number): Promise<ChatFilterResult>;
@@ -508,9 +508,9 @@ export function createChatFilters(deps: ChatFiltersDeps): ChatFilters {
   // ---------- settings ----------
 
   /** What the streamer changes while family friendly is on stays as they have it when it is switched off. */
-  async function touched(keys: readonly (keyof FamilyBefore)[]): Promise<void> {
+  async function touched(keys: readonly (keyof FamilyBefore)[], keep: Keep): Promise<void> {
     if (keys.length === 0 || !familyOn()) return;
-    await deps.settings.update(familyFriendlyArea, (current) => {
+    await keep(familyFriendlyArea, (current) => {
       const before = { ...current.before };
       for (const key of keys) delete before[key];
       return { ...current, before };
@@ -523,7 +523,22 @@ export function createChatFilters(deps: ChatFiltersDeps): ChatFilters {
     ...(before.swearing.level !== after.swearing.level ? (["level"] as const) : []),
   ];
 
-  async function save(patch: ChatFilterSave): Promise<ChatFiltersState> {
+  type Keep = <T extends object>(area: AreaDefinition<T>, change: (now: T) => T) => Promise<void>;
+  /** Every part of the change is made, whether the disk takes it or not. What can't be written is in use all the same, and the streamer is told. */
+  async function keeping(change: (keep: Keep) => Promise<unknown>): Promise<ChatFiltersState> {
+    let failed: unknown = null;
+    await change((area, next) =>
+      deps.settings.update(area, next).catch((err: unknown) => {
+        if (unsavedWords(err) === null) throw err;
+        failed ??= err;
+      }),
+    );
+    if (failed !== null) throw new ChatFiltersError(unsavedWords(failed)!);
+    return service.state();
+  }
+
+  const save = (patch: ChatFilterSave): Promise<ChatFiltersState> => keeping((keep) => write(patch, keep));
+  async function write(patch: ChatFilterSave, keep: Keep): Promise<void> {
     const sites = patch.links?.sites?.map((typed) => {
       const site = siteFrom(typed);
       if (!site) throw new ChatFiltersError(`"${typed.slice(0, 60)}" is not a site. Type it like example.com, or paste a link to it.`);
@@ -533,7 +548,7 @@ export function createChatFilters(deps: ChatFiltersDeps): ChatFilters {
     const { swearing, links, capitals, emotes, leaveAlone, ...rest } = patch;
     const { sites: _typed, ...otherLinks } = links ?? {};
     const before = stored();
-    await deps.settings.update(chatFiltersArea, (current) => ({
+    await keep(chatFiltersArea, (current) => ({
       ...current,
       ...rest,
       swearing: { ...current.swearing, ...swearing, ...(never ? { never: unique(never) } : {}) },
@@ -542,8 +557,7 @@ export function createChatFilters(deps: ChatFiltersDeps): ChatFilters {
       emotes: { ...current.emotes, ...emotes },
       leaveAlone: { ...current.leaveAlone, ...leaveAlone },
     }));
-    await touched(changedBetween(before, stored()));
-    return service.state();
+    await touched(changedBetween(before, stored()), keep);
   }
 
   /** "Put it back on" for what is kept here. It is the switch's doing again, so switching that off goes back to how it was just now. */
@@ -551,15 +565,17 @@ export function createChatFilters(deps: ChatFiltersDeps): ChatFilters {
     const s = stored();
     const off = part === "cover" ? (s.cover ? [] : (["cover"] as const)) : CHAT_FILTER_IDS.filter((id) => !s[id].on);
     if (off.length === 0 || !familyOn()) return;
-    await save(part === "cover" ? { cover: true } : Object.fromEntries(off.map((id) => [id, { on: true }])));
-    await deps.settings.update(familyFriendlyArea, (current) =>
-      current.on ? { ...current, before: { ...current.before, ...Object.fromEntries(off.map((key) => [key, false])) } } : current,
-    );
+    await keeping(async (keep) => {
+      await write(part === "cover" ? { cover: true } : Object.fromEntries(off.map((id) => [id, { on: true }])), keep);
+      await keep(familyFriendlyArea, (current) =>
+        current.on ? { ...current, before: { ...current.before, ...Object.fromEntries(off.map((key) => [key, false])) } } : current,
+      );
+    });
   }
 
   let switching: Promise<unknown> = Promise.resolve();
   function setFamily({ on, level }: FamilySetParams): Promise<ChatFiltersState> {
-    const run = async (): Promise<ChatFiltersState> => {
+    const run = async (keep: Keep): Promise<void> => {
       const was = deps.settings.get(familyFriendlyArea);
       if (on && !was.on) {
         const s = stored();
@@ -572,8 +588,8 @@ export function createChatFilters(deps: ChatFiltersDeps): ChatFilters {
           cover: s.cover,
           level: s.swearing.level,
         };
-        await deps.settings.update(familyFriendlyArea, (current) => ({ ...current, on: true, before }));
-        await deps.settings.update(chatFiltersArea, (c) => ({
+        await keep(familyFriendlyArea, (current) => ({ ...current, on: true, before }));
+        await keep(chatFiltersArea, (c) => ({
           ...c,
           swearing: { ...c.swearing, on: true, level: level ?? c.swearing.level },
           links: { ...c.links, on: true },
@@ -584,7 +600,7 @@ export function createChatFilters(deps: ChatFiltersDeps): ChatFilters {
         log.info("family friendly switched on");
       } else if (!on && was.on) {
         const b = was.before ?? {};
-        await deps.settings.update(chatFiltersArea, (c) => ({
+        await keep(chatFiltersArea, (c) => ({
           ...c,
           swearing: { ...c.swearing, on: b.swearing ?? c.swearing.on, level: level ?? b.level ?? c.swearing.level },
           links: { ...c.links, on: b.links ?? c.links.on },
@@ -592,14 +608,16 @@ export function createChatFilters(deps: ChatFiltersDeps): ChatFilters {
           emotes: { ...c.emotes, on: b.emotes ?? c.emotes.on },
           cover: b.cover ?? c.cover,
         }));
-        await deps.settings.update(familyFriendlyArea, (current) => ({ ...current, on: false, before: null }));
+        await keep(familyFriendlyArea, (current) => ({ ...current, on: false, before: null }));
         log.info("family friendly switched off");
-      } else if (level) await save({ swearing: { level } });
+      } else if (level) await write({ swearing: { level } }, keep);
       // Twitch takes as long as it takes: the card's lines say how each is going.
       void family.settle();
-      return service.state();
     };
-    const result = switching.then(run, run);
+    const result = switching.then(
+      () => keeping(run),
+      () => keeping(run),
+    );
     switching = result.catch(() => undefined);
     return result;
   }
@@ -781,14 +799,15 @@ export function createChatFilters(deps: ChatFiltersDeps): ChatFilters {
   }
 
   function tidy(): void {
-    const before = now() - KEEP_CAUGHT_MS;
+    const before = now() - KEEP_CAUGHT_MS + 1;
     deps.panel.forget(before);
     const kept = caught.filter((c) => c.at >= before);
     if (kept.length !== caught.length) caught.splice(0, caught.length, ...kept);
     for (const id of [...texts.keys()]) if (!caught.some((c) => c.messageId === id)) texts.delete(id);
     for (const [id, at] of timedOutAt) if (now() - at > TIMED_OUT_MS) timedOutAt.delete(id);
     for (const [id, { until }] of out) if (until <= now()) out.delete(id);
-    cancelTidy = schedule(tidy, TIDY_EVERY_MS);
+    const oldest = Math.min(...caught.map((c) => c.at));
+    cancelTidy = schedule(tidy, Math.min(TIDY_EVERY_MS, oldest + KEEP_CAUGHT_MS - now()));
   }
 
   /** Another channel's viewers are not this one's, and nothing from its chat is dealt with or shown here. */
@@ -819,7 +838,8 @@ export function createChatFilters(deps: ChatFiltersDeps): ChatFilters {
         }),
         // Filters from a set-up file or a backup are the streamer's doing too.
         deps.settings.onReplaced((areas) => {
-          if (areas.includes(chatFiltersArea.name)) touched(changedBetween(before, latest)).catch(() => undefined); // logged there
+          if (areas.includes(chatFiltersArea.name))
+            touched(changedBetween(before, latest), (area, next) => deps.settings.update(area, next)).catch(() => undefined); // logged there
         }),
         deps.settings.subscribe(familyFriendlyArea, changed),
       );

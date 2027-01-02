@@ -2,7 +2,9 @@
  * The card of every alert: panes round a middle one, all leaded together, that the sun reaches one after another. Over a big
  * one, a raid, a cheer and what is won, a shaft of light goes by. The Catch-up has its numbers in panes of their own.
  */
+import { filled } from "../filled-icons.js";
 import { css, html, type ThemeHtml } from "../theme-html.js";
+import { WISH, wish } from "../wish.js";
 import { GLASS } from "./parts.js";
 
 const WIDTH = 960;
@@ -49,6 +51,7 @@ export const ALERT: ThemeHtml = {
   </svg>
   <div class="shaft"></div>
   <div class="edge"></div>
+  ${wish(filled("gift"))}
   <div class="words">
     <div class="main"><span data-fit dir="auto">{main}</span></div>
     <div class="missed"><div class="pane" each="missed"><b data-fit>{amount}</b><span>{what}</span></div></div>
@@ -56,7 +59,7 @@ export const ALERT: ThemeHtml = {
     <div class="second" dir="auto">{second}</div>
   </div>
 </div>`,
-  css: css`${GLASS}
+  css: css`${GLASS}${WISH}
 html,
 body {
   overflow: visible;
@@ -272,6 +275,37 @@ svg {
   font-variant-numeric: tabular-nums;
 }
 
+/* A Wishlist gift: what it is, in a round pane of its own. */
+.wishlist-gift .wish {
+  top: 98px;
+  left: 132px;
+  width: 164px;
+  height: 164px;
+  border: var(--w) solid var(--lead);
+  border-radius: 50%;
+  color: var(--ray);
+  background: var(--light), var(--green);
+}
+
+.wishlist-gift .words {
+  left: 322px;
+  text-align: left;
+}
+
+.wishlist-gift .main {
+  padding: 0 96px 0 0;
+}
+
+.wishlist-gift .words > .title {
+  padding: 0;
+  font-size: 92px;
+}
+
+.wishlist-gift .second {
+  padding: 0 64px 0 0;
+  text-wrap: wrap;
+}
+
 /* The Catch-up: one pane each, in a row. */
 .missed {
   display: flex;
@@ -345,7 +379,7 @@ svg {
   animation: up calc(var(--alert-in) * 0.4) ease-out both;
 }
 
-.coming-in .words {
+.coming-in :is(.wish, .words) {
   animation: sun var(--alert-in) ease-out both;
 }
 

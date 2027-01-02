@@ -101,11 +101,13 @@ import {
   type AnimationPlayPayload,
   type CardSample,
   type LookFrame,
+  type LookOver,
   type Result,
   type SoundPlayPayload,
   type SoundTag,
 } from "@showsteward/protocol";
 import type { CardRun } from "../looks/alert-cards.js";
+import { parseLookOver } from "../looks/look-over.js";
 import type { Timers } from "../ports.js";
 import { parseLook, plainTheme, type OverlayLook } from "../widgets/look.js";
 import type { RawProps, WidgetContext, WidgetDefinition } from "../widgets/types.js";
@@ -141,6 +143,8 @@ export interface AnimationStageProps {
   readonly soundLook: LookFrame | null;
   /** The same, for a look for alerts (S-O67): a made-up alert that stands at a moment of itself (card-sample.ts). */
   readonly cardSample: CardSample | null;
+  /** And HTML that is looked at there out of sight, before a viewer sees an alert (../looks/look-over.ts). */
+  readonly lookOver: LookOver | null;
   /** S-O03 "Where they enter from", for an alerts stage (see the top of this file). */
   readonly entrance: AlertEntrance;
   /** Decision 72: the streamer's own looks the alerts have, to be ready before one plays. */
@@ -183,6 +187,7 @@ export function parseAnimationStageProps(raw: RawProps): Result<AnimationStagePr
     soundAlone: raw.soundAlone === true,
     soundLook: lane === "alerts" && plays !== "sounds" ? oneLook(raw.soundLook) : null,
     cardSample: lane === "alerts" ? parseCardSample(raw.cardSample) : null,
+    lookOver: lane === "alerts" ? parseLookOver(raw.lookOver) : null,
     entrance: alerts.value.entrance,
     // None on the page's unseen stages, nor for the effects: neither shows a card.
     cardLooks: lane === "alerts" && plays !== "sounds" ? parseLookFrames(raw.cardLooks) : [],
@@ -243,15 +248,14 @@ function mountStage(ctx: WidgetContext, props: AnimationStageProps, options: Ani
     takes: () => lane === "alerts" && tagProps.plays !== "sounds",
     show: (play) => soundAlerts.show(play),
   });
+  /** The theme this widget is in: the page's on stream, and its own in the Studio's previews. */
+  const theme = () => ctx.playerTheme?.() ?? plainTheme(tagProps.look);
   /** Decision 72: the looks of the streamer's own, on a page that can draw them. */
-  const cards = ctx.cards?.stage(ctx.element, "alert") ?? null;
-  const getReady = ({ cardLooks, cardSample, look }: AnimationStageProps): void =>
-    cards?.ready(cardSample?.look ? [cardSample.look, ...cardLooks] : cardLooks, look, () => sampleCard.heard());
+  const cards = ctx.cards?.stage(ctx.element, "alert", theme) ?? null;
+  const getReady = ({ cardLooks, cardSample }: AnimationStageProps): void =>
+    cards?.ready(cardSample?.look ? [cardSample.look, ...cardLooks] : cardLooks, () => sampleCard.heard());
   /** What starts later is drawn on top: a play, then its look, which is another element of the stage. */
   let layers = 0;
-
-  /** The theme the page is in. */
-  const theme = () => ctx.playerTheme?.() ?? plainTheme(tagProps.look);
 
   ctx.element.classList.toggle("ss-tag-alone", props.tagAlone);
   const nameTags = mountNameTags(ctx, props);
@@ -283,8 +287,14 @@ function mountStage(ctx: WidgetContext, props: AnimationStageProps, options: Ani
     },
   });
   const setSample = ({ cardSample }: AnimationStageProps): void => sampleCard.set(cardSample, JSON.stringify(theme()));
+  let looksOver = false;
+  const setLookOver = (over: LookOver | null): void => {
+    if (over || looksOver) ctx.cards?.look(ctx.element, over);
+    looksOver = over !== null;
+  };
   getReady(props);
   setSample(props);
+  setLookOver(props.lookOver);
   const waiting: AnimationPlayPayload[] = [];
   interface Showing {
     play: AnimationPlayPayload;
@@ -604,6 +614,7 @@ function mountStage(ctx: WidgetContext, props: AnimationStageProps, options: Ani
       tagProps = next;
       getReady(next);
       setSample(next);
+      setLookOver(next.lookOver);
       ctx.element.classList.toggle("ss-tag-alone", next.tagAlone);
       nameTags.set(next);
       replay.set(next);
@@ -633,6 +644,7 @@ function mountStage(ctx: WidgetContext, props: AnimationStageProps, options: Ani
       for (const other of apart.values()) release(other);
       apart.clear();
       sampleCard.remove();
+      setLookOver(null);
       soundAlerts.remove();
       cards?.remove();
     },

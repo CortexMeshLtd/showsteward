@@ -219,7 +219,8 @@ function bestSnap(edges: readonly number[], lines: readonly Line[], within: numb
 
 /** "Snapped to the left safe edge, level with Now playing"; "In line with Chat" when only another widget's line caught it. */
 function noteFor(x: Line | null, y: Line | null): string | null {
-  const canvasParts = [x, y].filter((l): l is Line => l !== null && !l.widget).map((l) => l.what);
+  // Both ways have a line called the middle: at the very middle of the canvas it is said once.
+  const canvasParts = [...new Set([x, y].filter((l): l is Line => l !== null && !l.widget).map((l) => l.what))];
   const widgetParts = [...(x?.widget ? [`in line with ${x.what}`] : []), ...(y?.widget ? [`level with ${y.what}`] : [])];
   if (canvasParts.length) return `Snapped to ${canvasParts.join(" and ")}${widgetParts.length ? `, ${widgetParts.join(", ")}` : ""}`;
   if (!widgetParts.length) return null;
@@ -580,4 +581,12 @@ export function nameCounters(widgets: readonly PlayerWidget[], counters: readonl
 export function countersToAdd<C extends { id: string }>(layout: PlayerLayout, counters: readonly C[]): C[] {
   const shown = new Set(layout.widgets.filter((w) => w.type === "counter").map((w) => w.props.counter));
   return counters.filter((c) => !shown.has(c.id));
+}
+
+/** Play's tip over the canvas. `drawn`: how many alerts the drawing has; null while it isn't drawn yet. */
+export function playTip(hasAlerts: boolean, drawn: number | null): string {
+  if (drawn === null || (hasAlerts && drawn > 0)) return "Shows a few alerts in turn, without a sound";
+  return hasAlerts
+    ? "None of your alerts is switched on, so there is nothing to play. Switch one on in Alerts."
+    : "This layout has no Alerts element that shows, so there is nothing to play";
 }

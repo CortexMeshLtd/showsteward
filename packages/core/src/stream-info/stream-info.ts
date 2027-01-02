@@ -63,7 +63,7 @@ export interface StreamInfoDeps {
   broadcasterId: () => string | null;
   /** Whether the channel account may change stream info. */
   hasFeature: (feature: "stream-info" | "clips") => boolean;
-  /** Whether the stream is live now. */
+  /** Whether the stream is live now, or a rehearsal stands in for one. */
   live: () => boolean;
   /** Told what Twitch has, and which rule is about to change it. */
   memory: ChannelMemory;
@@ -241,6 +241,15 @@ export function createStreamInfo(deps: StreamInfoDeps): StreamInfoService {
     return clean;
   }
 
+  /** `what`: what it was all for, for the words when even that didn't work. */
+  async function titleAlone(title: string, what: string, by?: ChangedBy): Promise<string> {
+    const clean = checkTitle(title);
+    await patch({ title: clean }, what, by);
+    deps.memory.show({ title: clean }, now());
+    log.info("title changed", by?.ruleId ? { rule: by.ruleId } : {});
+    return clean;
+  }
+
   async function search(query: string): Promise<StreamCategory[]> {
     const q = query.trim().slice(0, 100);
     if (!q) return [];
@@ -335,13 +344,7 @@ export function createStreamInfo(deps: StreamInfoDeps): StreamInfoService {
       return info ? info.category : (deps.memory.current()?.category ?? null);
     },
 
-    async setTitle(title, by) {
-      const clean = checkTitle(title);
-      await patch({ title: clean }, "change the title", by);
-      deps.memory.show({ title: clean }, now());
-      log.info("title changed", by?.ruleId ? { rule: by.ruleId } : {});
-      return clean;
-    },
+    setTitle: (title, by) => titleAlone(title, "change the title", by),
 
     async setTitleAndCategory(title, query, by) {
       const clean = checkTitle(title);
@@ -349,7 +352,7 @@ export function createStreamInfo(deps: StreamInfoDeps): StreamInfoService {
       try {
         found = await closest(query);
       } catch (err) {
-        await service.setTitle(clean, by);
+        await titleAlone(clean, "change the title and category", by);
         throw new StreamInfoError(err instanceof StreamInfoError ? err.code : "twitch", `${TITLE_ONLY}${streamInfoProblem(err, "find it")}`, { cause: err });
       }
       await patch({ title: clean, game_id: found.category.id }, "change the title and category", by);

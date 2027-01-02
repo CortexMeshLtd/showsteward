@@ -258,6 +258,8 @@ export const donationReceivedPayloadSchema = z.object({
   ...fromDonor,
   /** The charity it went to; absent when it went to the streamer. */
   charity: shortText(300).optional(),
+  /** Buy Me a Coffee's, and absent from any other service's: how many coffees that is (decision 111). */
+  coffees: z.number().int().min(1).max(1_000_000).optional(),
 });
 
 /** Ko-fi memberships: the first payment, and each one after it. */
@@ -282,6 +284,38 @@ export const chatGiftPayloadSchema = z.object({
   /** What was bought, by the shop's name for it; "" when Fourthwall gives none. */
   item: shortText(200),
 });
+
+/** What every event of a wishlist site carries (Throne, decision 110). */
+const fromWishlist = {
+  provider: fromDonor.provider,
+  /** What it is for; "" for a surprise, whose name ShowSteward is never given. */
+  item: shortText(200),
+  /** The path on the overlay's own address of the item's picture, once ShowSteward has it; "" without one. */
+  picture: shortText(200),
+};
+
+/** Somebody bought a gift from the wishlist. Nobody is told what a surprise is, nor what it cost. */
+export const wishlistGiftPayloadSchema = z.object({
+  ...fromWishlist,
+  wording: z.enum(["gift", "surprise"]),
+  donorName: shortText(100),
+  /** What it cost, for the streamer's own lists and rules. The alert never says it. null for a surprise. */
+  amount: moneySchema.nullable(),
+  message: shortText(1000),
+});
+
+/** Somebody chipped in for a gift that viewers pay for together. */
+export const wishlistChipInPayloadSchema = z.object({
+  ...fromWishlist,
+  wording: z.literal("chip-in"),
+  surprise: z.boolean(),
+  donorName: shortText(100),
+  amount: moneySchema,
+  message: shortText(1000),
+});
+
+/** A gift that viewers paid for together is fully paid for. It is from nobody in particular. */
+export const wishlistFundedPayloadSchema = z.object({ ...fromWishlist, wording: z.literal("funded"), surprise: z.boolean() });
 
 /** Who did it, for decision record 65's supporter events: the service, and the name as shown (already "Someone" when hidden). */
 const fromSupporter = {
@@ -488,6 +522,33 @@ export const EVENT_CATALOGUE = {
     message: "",
     count: 5,
     item: "Hoodie",
+  }),
+  // Decision 110: Throne's wishlist gifts.
+  "wishlist.gift": entry(wishlistGiftPayloadSchema, "Wishlist gift", {
+    provider: "throne",
+    wording: "gift",
+    donorName: "SampleViewer",
+    item: "Microphone arm",
+    amount: { value: 40, currency: "GBP" },
+    message: "",
+    picture: "",
+  }),
+  "wishlist.chip_in": entry(wishlistChipInPayloadSchema, "Chipped in for a wishlist gift", {
+    provider: "throne",
+    wording: "chip-in",
+    surprise: false,
+    donorName: "SampleViewer",
+    item: "Camera",
+    amount: { value: 5, currency: "GBP" },
+    message: "",
+    picture: "",
+  }),
+  "wishlist.funded": entry(wishlistFundedPayloadSchema, "Wishlist gift fully funded", {
+    provider: "throne",
+    wording: "funded",
+    surprise: false,
+    item: "Camera",
+    picture: "",
   }),
   "supporter.membership_changed": entry(membershipChangedPayloadSchema, "Member changed tier", {
     provider: "patreon",

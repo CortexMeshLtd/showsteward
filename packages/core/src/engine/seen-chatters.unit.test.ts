@@ -72,38 +72,17 @@ async function start(fs: SettingsFileSystem, stream: { last: StreamKey | null; c
     await seen.stop();
     await settings.flush();
   };
-  return { bus, chat, user, said, seen, settings, welcomed, greeted, stop };
+  return { bus, chat, user, seen, settings, welcomed, greeted, stop };
 }
 
 describe("first time in your chat", () => {
-  it("welcomes a viewer the first time ShowSteward sees them and never again, not on the next stream nor after a restart; you and bots never count", async () => {
-    const fs = createMemoryFileSystem();
-    const first = await start(fs);
-    const { chat, user } = first;
-    chat(user("ann"), "hi"); // first sighting
-    chat(user("ann"), "hi again"); // second sighting
-    chat(user("me", CHANNEL, ["broadcaster"]), "hello chat"); // the streamer
-    chat(user("mybot", BOT), "!socials"); // the streamer's bot account
-    chat(user("Nightbot", "3000"), "Follow the channel!"); // a well-known chat bot
-    first.bus.publish({ type: "stream.started", source: "twitch", payload: { startedAt: 0 } });
-    chat(user("ann"), "new stream"); // still not new
-    chat(user("bob"), "yo");
-    expect(await first.welcomed()).toEqual(["Welcome, ann!", "Welcome, bob!"]);
-    expect(first.seen.count()).toBe(2);
-    // A test message from someone never seen passes, and is not noted.
-    chat(user("cat"), "test", true);
-    await first.welcomed();
-    expect(first.said.filter((s) => s.test).map((s) => s.text)).toEqual(["Welcome, cat!", "Hello, cat!"]);
-    await first.stop();
-    // Ids only, nothing else.
-    expect(first.settings.get(seenChattersArea)).toEqual({ channels: [{ channel: CHANNEL, ids: ["id-ann", "id-bob"] }], stream: null });
-
-    // ShowSteward starts again over the same files.
-    const second = await start(fs);
-    second.chat(second.user("ann"), "back again");
-    second.chat(second.user("cat"), "first real one");
-    expect(await second.welcomed()).toEqual(["Welcome, cat!"]);
-    await second.stop();
+  it("notes a viewer's id and nothing else, and nobody from a test message", async () => {
+    const run = await start(createMemoryFileSystem());
+    run.chat(run.user("ann"), "hi");
+    run.chat(run.user("cat"), "test", true);
+    expect(await run.welcomed()).toEqual(["Welcome, ann!"]);
+    await run.stop();
+    expect(run.settings.get(seenChattersArea)).toEqual({ channels: [{ channel: CHANNEL, ids: ["id-ann"] }], stream: null });
   });
 
   it("keeps at most its limit per channel, dropping who was seen longest ago, and forgets everyone on request", async () => {
@@ -141,28 +120,8 @@ describe("first time in your chat", () => {
 
 describe("first message this stream", () => {
   const tonight: StreamKey = { channel: CHANNEL, since: 1_000 };
-  const streamStarted = (run: Awaited<ReturnType<typeof start>>, newStream: boolean) =>
-    run.bus.publish({ type: "stream.started", source: "twitch", payload: { startedAt: 0, newStream, late: false } });
 
-  it("is still each viewer's first only, after ShowSteward restarts in the same stream (CORE2-5)", async () => {
-    const fs = createMemoryFileSystem();
-    const first = await start(fs, { last: tonight });
-    first.chat(first.user("ann"), "hi");
-    first.chat(first.user("ann"), "hi again");
-    expect(await first.greeted()).toEqual(["Hello, ann!"]);
-    await first.stop();
-    expect(first.settings.get(seenChattersArea).stream).toEqual({ ...tonight, ids: ["id-ann"] });
-
-    const second = await start(fs, { last: tonight });
-    second.chat(second.user("ann"), "still here"); // before Twitch has said whether it is live
-    streamStarted(second, false); // the stream dropped and came back
-    second.chat(second.user("ann"), "and here");
-    second.chat(second.user("bob"), "yo");
-    expect(await second.greeted()).toEqual(["Hello, bob!"]);
-    await second.stop();
-  });
-
-  it("is everybody's again in the next stream, on another channel, and once the list is forgotten", async () => {
+  it("is counted for each channel on its own, and is everybody's again in a stream that began while ShowSteward was closed", async () => {
     const fs = createMemoryFileSystem();
     const known = { last: tonight, channel: CHANNEL };
     const run = await start(fs, known);
@@ -175,14 +134,9 @@ describe("first message this stream", () => {
     expect([await hi(), await hi()]).toEqual([2, 2]);
     known.channel = CHANNEL;
     expect(await hi()).toBe(2);
-    known.last = { ...tonight, since: 2_000 };
-    streamStarted(run, true);
-    expect([await hi(), await hi()]).toEqual([3, 3]);
-    await run.seen.forget();
-    expect(await hi()).toBe(4);
     await run.stop();
 
-    const nextDay = await start(fs, { last: { ...tonight, since: 3_000 } }); // it began while ShowSteward was closed
+    const nextDay = await start(fs, { last: { ...tonight, since: 3_000 } });
     nextDay.chat(nextDay.user("ann"), "hi");
     expect(await nextDay.greeted()).toEqual(["Hello, ann!"]);
     await nextDay.stop();

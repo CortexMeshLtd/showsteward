@@ -1,4 +1,4 @@
-/** X-01's "delayed", X-04's "has disconnected" and Plex cards, what is still working, and D-04's own rows for them. */
+/** The donation services' and Plex's cards, and D-04's Fix for them: the cases no scenario has. */
 import { describe, expect, it } from "vitest";
 import type {
   AppStatus,
@@ -9,15 +9,11 @@ import type {
   MusicStateView,
   MusicTrack,
   PlexState,
-  RemoteApiState,
   TwitchAuthState,
   TwitchConnectionState,
 } from "@showsteward/protocol";
 import { healthFix } from "../app-pages/app-pages-format.js";
-import { connectionRows, serviceRows } from "../shell/shell-format.js";
-import { pillLook } from "../shell/pill-format.js";
-import { signInLook, twitchDownLook } from "./connections-format.js";
-import { donationCards, localTracks, plexCardLook, removePlexWords, stillWorking, type WorkingFacts } from "./provider-cards-format.js";
+import { donationCards, localTracks, plexCardLook, removePlexWords, type WorkingFacts } from "./provider-cards-format.js";
 
 const NOW = new Date(2026, 11, 22, 20, 50).getTime();
 const MIN = 60_000;
@@ -32,6 +28,7 @@ const services = (over: Partial<Record<DonationService["provider"], Partial<Dona
     { ...shared, provider: "tiltify", status: "off", relayReady: true, campaigns: null, campaign: null, ...over.tiltify } as DonationService,
     { ...shared, provider: "donordrive", status: "off", campaign: null, ...over.donordrive } as DonationService,
     { ...shared, provider: "twitch-charity", status: "off", allowed: true, campaign: null, ...over["twitch-charity"] } as DonationService,
+    { ...shared, provider: "patreon", status: "off", ...over.patreon } as DonationService,
   ],
 });
 
@@ -52,100 +49,28 @@ const facts = (over: Partial<WorkingFacts> = {}): WorkingFacts => ({
   ...over,
 });
 
-describe("what is still working", () => {
-  it("names only what works now, leaving out what the card is about", () => {
-    expect(stillWorking(facts())).toEqual(["Twitch alerts", "Chat", "Overlays", "Music", "OBS", "Ko-fi donations", "Twitch charity"]);
-    // Twitch down: nothing that comes through Twitch, Twitch charity included.
-    expect(stillWorking(facts({ live: live("reconnecting") }), ["twitch"])).toEqual(["Overlays", "Music", "OBS", "Ko-fi donations"]);
-    // OBS closed and no music: neither is named.
-    expect(stillWorking(facts({ obs: { status: "waiting" } as WorkingFacts["obs"], music: null }), ["kofi"])).toEqual([
-      "Twitch alerts",
-      "Chat",
-      "Overlays",
-      "Twitch charity",
-    ]);
-  });
-
-  it("is what X-01 and X-02 say for Twitch, not a fixed list", () => {
-    const down = twitchDownLook(live("reconnecting"), auth, facts({ live: live("reconnecting") }));
-    expect(down?.works).toEqual(["Overlays", "Music", "OBS", "Ko-fi donations"]);
-    const needs = { ...auth, broadcaster: { status: "needs-sign-in", reason: "ended" } } as unknown as TwitchAuthState;
-    expect(signInLook(needs, new Set(), facts({ auth: needs }))?.works).toEqual(["Overlays", "Music", "OBS", "Ko-fi donations"]);
-  });
-});
-
 describe("X-01 and X-04 for a donation service", () => {
-  it("says Ko-fi donations are delayed in the Core's words, with Try now and what is known in Details", () => {
+  it("says a service needs me, not that it has disconnected, while its donations still arrive or may, or there is nothing to arrive", () => {
+    // Bug: one ignored pretend message made it say that donations through Ko-fi don't show as alerts, and they may.
+    const ignored = "One message to your Ko-fi link had the wrong verification token and was ignored.";
+    const ended = '"Cats in hats" has ended on Tiltify, so no more donations come from it. Choose another campaign when you start one.';
     const state = services({
-      kofi: {
-        status: "trouble",
-        problem: "ShowSteward can't reach its relay just now.",
-        last: {
-          id: "d",
-          provider: "kofi",
-          kind: "donation",
-          at: NOW - 52 * MIN,
-          donorName: "DeeDeeBricks",
-          amount: { value: 5, currency: "GBP" },
-          message: "",
-          outcome: "played",
-          reason: null,
-          test: false,
-        },
-      },
-    });
-    const [card] = donationCards(state, facts({ donations: state }), NOW);
-    expect(card).toMatchObject({
-      variant: "delayed",
-      title: "Ko-fi donations are delayed",
-      text: "ShowSteward can't reach its relay just now.",
-      action: { kind: "retry", label: "Try now" },
-      works: ["Twitch alerts", "Chat", "Overlays", "Music", "OBS"],
-    });
-    expect(card!.details).toContain("last donation received 19:58 (£5.00, DeeDeeBricks)");
-  });
-
-  it("says Tiltify has disconnected, with Reconnect Tiltify; the others open their page or connect again", () => {
-    const state = services({
-      tiltify: { status: "needs-you", needs: "sign-in", problem: "Tiltify ended ShowSteward's sign-in." },
-      donordrive: { status: "needs-you", needs: "page", problem: "That fundraising page has gone." },
-      kofi: { status: "needs-you", needs: "connect-again", problem: "Choose Connect again." },
+      kofi: { status: "needs-you", needs: "new-link", problem: ignored, arriving: "not-known" },
+      tiltify: { status: "needs-you", needs: "campaign", problem: ended },
+      patreon: { status: "needs-you", needs: "sign-in", problem: "What already arrives still does.", arriving: "yes" },
     });
     const cards = donationCards(state, facts({ donations: state }), NOW);
-    expect(cards.map((c) => [c.title, c.action.label])).toEqual([
-      ["Ko-fi has disconnected", "Connect again"],
-      ["Tiltify has disconnected", "Reconnect Tiltify"],
-      ["DonorDrive has disconnected", "Open DonorDrive"],
+    expect(cards.map((c) => [c.title, c.text, c.action.label])).toEqual([
+      ["Ko-fi needs you", ignored, "Open Ko-fi"],
+      ["Tiltify needs you", ended, "Open Tiltify"],
+      ["Patreon needs you", "What already arrives still does.", "Open Patreon"],
     ]);
-    expect(cards[1]!.text).toBe(
-      "Tiltify ended ShowSteward's sign-in. Until then, donations through Tiltify don't show as alerts. Tiltify still takes them, so nothing is lost on their side.",
-    );
-    expect(cards[2]!.action).toEqual({ kind: "open", label: "Open DonorDrive", route: "#integrations/donordrive" });
-  });
-
-  it("leaves Twitch charity to X-02 while Twitch needs signing in, and shows nothing while all works", () => {
-    const state = services({ "twitch-charity": { status: "needs-you", needs: "allow", problem: "Allow it on Twitch." } });
-    const needs = { ...auth, broadcaster: { status: "needs-sign-in" } } as unknown as TwitchAuthState;
-    expect(donationCards(state, facts({ auth: needs, donations: state }), NOW)).toEqual([]);
-    expect(donationCards(services({ kofi: { status: "on" } }), facts(), NOW)).toEqual([]);
-  });
-
-  it("counts on the top pill", () => {
-    const state = services({ kofi: { status: "trouble", problem: "Away." } });
-    const look = pillLook({
-      health: { overall: "degraded", checks: [], checkedAt: 0 },
-      warnings: [],
-      obs: null,
-      sources: null,
-      auth,
-      live: live("connected"),
-      status,
-      perLayout: false,
-      onAir: false,
-      obsNotSetUp: false,
-      donations: state,
-    });
-    expect(look).toMatchObject({ label: "Ko-fi delayed", tone: "warn" });
+    // Whether Ko-fi's token was changed or a stranger sent it can't be told: neither "still arriving" nor "stopped".
+    expect(cards.map((c) => c.details.split(" · ")[0])).toEqual([
+      "Ko-fi: some messages were ignored, and it needs you",
+      "Tiltify: waiting for you to choose another campaign",
+      "Patreon: still arriving, but it needs you",
+    ]);
   });
 });
 
@@ -205,49 +130,6 @@ describe("X-04 Plex server offline", () => {
 });
 
 describe("D-04's own rows and their Fix", () => {
-  it("gives each donation service set up its own line, Plex and Decks, and takes them out of ShowSteward's row", () => {
-    const donations = services({
-      kofi: {
-        status: "on",
-        last: {
-          id: "d",
-          provider: "kofi",
-          kind: "donation",
-          at: NOW - 9 * MIN,
-          donorName: "D",
-          amount: { value: 5, currency: "GBP" },
-          message: "",
-          outcome: "played",
-          reason: null,
-          test: false,
-        },
-      },
-      tiltify: { status: "needs-you", needs: "sign-in", problem: "Tiltify ended the sign-in." },
-    });
-    const remote = {
-      problem: null,
-      clients: [{ kind: "device" }, { kind: "app" }],
-      localApps: [{ id: "stream-deck", connected: true }],
-    } as unknown as RemoteApiState;
-    const rows = serviceRows({ donations, plex: plexState("offline"), remote, now: NOW });
-    expect(rows.map((r) => [r.title, r.tone, r.text, r.fix?.what.kind ?? null])).toEqual([
-      ["Ko-fi", "good", "Listening · last donation 9 minutes ago", null],
-      ["Tiltify", "warn", "Tiltify ended the sign-in.", "open-studio"],
-      ["Plex", "warn", '"Attic" is offline. Its tracks are skipped until it\'s back.', "plex-card"],
-      ["Decks", "good", "Stream Deck, and 1 phone paired", null],
-    ]);
-    const checks = [
-      { name: "twitch", state: "ok" as const, reason: "" },
-      { name: "Tiltify", state: "degraded" as const, reason: "Tiltify ended the sign-in." },
-      { name: "Plex", state: "degraded" as const, reason: "Attic offline" },
-      { name: "rules", state: "ok" as const, reason: "" },
-    ];
-    const all = connectionRows({ overall: "degraded", checks, checkedAt: 0 }, null, null, null, { donations, plex: plexState("offline"), remote, now: NOW });
-    expect(all.map((r) => r.key)).toEqual(["twitch", "donation-kofi", "donation-tiltify", "plex", "decks", "app"]);
-    // ShowSteward's own row no longer takes the amber of a service that has a row of its own.
-    expect(all.find((r) => r.key === "app")).toMatchObject({ tone: "good" });
-  });
-
   it("gives S-23 and S-01 a Fix for a donation service and for Plex", () => {
     const donations = services({ kofi: { status: "trouble", problem: "Away." } });
     expect(healthFix({ name: "Ko-fi relay", state: "degraded", reason: "Away." }, null, null, { donations })).toEqual({

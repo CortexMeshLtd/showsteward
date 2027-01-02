@@ -17,6 +17,7 @@ import {
   type OverlayLayoutsState,
   type OverlayScene,
 } from "@showsteward/protocol";
+import { possessive } from "../overlays/layouts-format.js";
 
 type Layouts = Pick<OverlayLayoutsState, "layouts" | "scenes" | "defaultLayout" | "perLayout" | "obsOpen" | "showing">;
 export interface SceneRef {
@@ -121,7 +122,8 @@ export interface ProblemWords {
   details: string | null;
 }
 
-export function problemWords(state: Layouts, problem: LayoutProblem): ProblemWords {
+/** `chat`: whether chat works now (chatWorks), so it can be named as still working. */
+export function problemWords(state: Layouts, problem: LayoutProblem, chat = false): ProblemWords {
   switch (problem.kind) {
     case "taken-out": {
       const scene = problem.scene.name;
@@ -139,7 +141,7 @@ export function problemWords(state: Layouts, problem: LayoutProblem): ProblemWor
       return {
         title: `"${sourceOf(problem.layout)}" isn't answering`,
         text: `The source is in ${sceneList(scenes)}, but its page hasn't loaded in OBS. Reloading it usually clears this.`,
-        works: [...stillWorking(state, problem.layout.id), "Chat"],
+        works: [...stillWorking(state, problem.layout.id), ...(chat ? ["Chat"] : [])],
         note: null,
         details: `Browser source "${sourceOf(problem.layout)}"${address} · in ${scenes.length} ${scenes.length === 1 ? "scene" : "scenes"} · no hello from its page`,
       };
@@ -177,9 +179,6 @@ export const goneWords = (state: Pick<OverlayLayoutsState, "obsOpen">): string =
     : "OBS isn't connected now, so this can't be put right from here. ShowSteward looks again when OBS connects.";
 
 /** X-20's buttons, by variant: what they say, and what they ask the Core for. */
-/** "Main's", "Breaks'". */
-const possessive = (name: string): string => (name.endsWith("s") ? `${name}'` : `${name}'s`);
-
 export const takeOutLabel = (extra: Pick<OverlayLayoutInfo, "name">): string => `Take ${possessive(extra.name)} out`;
 export const leaveWithoutLabel = (scene: string): string => `Leave ${scene} without one`;
 
@@ -194,7 +193,7 @@ export const fixDoneWords = {
   takenOut: (extra: string, scene: string): string => `${possessive(extra)} source taken out of ${scene}`,
   keptBoth: (scene: string): string => `Both kept. Not asked again for ${scene}.`,
   shown: (scene: string): string => `Shown again in ${scene}`,
-  unmuted: (layout: string): string => `${layout}'s source unmuted in OBS`,
+  unmuted: (layout: string): string => `${possessive(layout)} source unmuted in OBS`,
 } as const;
 
 // ------------------------------------------------------------ S-05
@@ -323,6 +322,12 @@ export function onAirSource(state: Layouts | null): string {
   if (!state?.perLayout) return SHARED_OVERLAY_SOURCE;
   const { layout } = onAirLayout(state);
   return layout ? sourceOf(layout) : SHARED_OVERLAY_SOURCE;
+}
+
+/** What Fix opens for the "overlay in OBS" check with a source for each layout: the scene on air's problem first, else the first there is. */
+export function overlayFix(state: Layouts | null): LayoutProblem | null {
+  const onAir = putBackTarget(state);
+  return onAir === "obs" ? (layoutProblems(state)[0] ?? null) : onAir;
 }
 
 /** What X-19's "Put it back" opens for the scene on air: X-20's variant, or the OBS connection when OBS itself is the trouble. */

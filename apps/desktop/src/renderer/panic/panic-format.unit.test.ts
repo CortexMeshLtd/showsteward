@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { PANIC_STARTING_SETTINGS, type PanicSettings, type PanicState, type PanicStep, type PanicStepState } from "@showsteward/protocol";
+import { PANIC_STARTING_SETTINGS, type PanicSettings, type PanicStep } from "@showsteward/protocol";
 import {
   addStep,
   createPanicSaves,
@@ -7,47 +7,49 @@ import {
   liveWarning,
   moveStep,
   newStepId,
-  panicStepOf,
-  panicStepRoute,
+  putStepBack,
   removeStep,
   sceneChoice,
   sceneShown,
   switchStep,
-  triedText,
 } from "./panic-format.js";
+import { createPlaces } from "../shell/put-back.js";
 
 const start = PANIC_STARTING_SETTINGS;
 const emotes: PanicStep = { id: "x-1", kind: "emotes-only", on: true };
 const ids = (s: PanicSettings): string[] => s.steps.map((x) => x.id);
 const off = (...kinds: string[]): PanicSettings => ({ ...start, steps: start.steps.map((s) => (kinds.includes(s.kind) ? { ...s, on: false } : s)) });
 
-it("opens at a step another page asked for", () => {
-  expect(panicStepOf(panicStepRoute("scene"))).toBe("scene");
-  expect(panicStepOf("#panic-button")).toBeNull();
-  expect(panicStepOf('#panic-button/"]')).toBeNull();
-});
-
 it("moves, adds and removes steps; doing one twice changes nothing more, and the six stay", () => {
   const move = moveStep("scene", 0);
   expect(ids(move(start))).toEqual(["scene", "stop-alerts", "hide-overlay", "music", "followers-only", "shield-mode"]);
   expect(move(move(start))).toEqual(move(start));
-  const added = addStep(emotes, 2)(start);
-  expect(ids(added).indexOf("x-1")).toBe(2);
+  const added = addStep(emotes)(start);
+  expect(ids(added).at(-1)).toBe("x-1");
   expect(addStep(emotes)(added)).toBe(added);
-  expect(newStepId(added.steps)).toBe("x-2");
+  expect(newStepId(ids(added))).toBe("x-2");
   expect(ids(removeStep("x-1")(added))).toEqual(ids(start));
   expect(ids(removeStep("scene")(added))).toContain("scene");
 });
 
-it("offers OBS's scenes, the one it would pick, and says when the chosen one has gone", () => {
-  expect(sceneChoice(null, ["Live", "Be right back"])).toMatchObject({ value: "Be right back", problem: null });
-  expect(sceneChoice(null, ["Live"])).toMatchObject({ value: "", problem: expect.stringContaining("Choose one") as string });
-  const gone = sceneChoice("Break", ["Live"]);
-  expect(gone.value).toBe("Break");
-  expect(gone.options.at(-1)).toEqual({ value: "Break", label: "Break (not in OBS)" });
-  expect(gone.problem).toContain('no scene called "Break"');
+it("puts a step taken off back beside the same steps when others moved", () => {
+  const all: PanicSettings = { ...start, steps: [...start.steps, ...[1, 2, 3].map((n) => ({ ...emotes, id: `x-${n}` }))] };
+  const moved = moveStep("scene", 8)(removeStep("x-1")(all));
+  const back = ids(putStepBack(all.steps[6]!, ids(all))(moved));
+  expect(back.slice(-4)).toEqual(["x-1", "x-2", "x-3", "scene"]);
+  // A new step never takes the id of the last one taken off, or its Undo would find it there already.
+  const places = createPlaces();
+  places.order(ids(all));
+  expect(newStepId(places.order(ids(removeStep("x-3")(all))))).toBe("x-4");
+});
+
+it("says nothing about a scene while OBS is closed", () => {
   // OBS is closed: nothing is said about a scene it can't look for.
   expect(sceneChoice("Break", null)).toEqual({ value: "Break", options: [{ value: "Break", label: "Break" }], problem: null });
+});
+
+it("keeps the chosen scene in the list when it has gone from OBS", () => {
+  expect(sceneChoice("Break", ["Live"])).toMatchObject({ value: "Break", options: [{ value: "Live" }, { value: "Break", label: "Break (not in OBS)" }] });
 });
 
 it("says when a step's source or filter has gone", () => {
@@ -68,42 +70,6 @@ it("asks while live with only what the steps that are on will do", () => {
   );
   expect(liveWarning(off("stop-alerts", "hide-overlay", "scene", "followers-only", "shield-mode"), scenes)).toMatch(/^The steps that are on run for real,/);
   expect(sceneShown(off("scene"), scenes)).toBeNull();
-});
-
-it("says how Try it went, with the steps stopped by the same thing together", () => {
-  const step = (title: string, reason?: string): PanicStepState => ({
-    id: "scene",
-    kind: "scene",
-    status: reason ? "failed" : "done",
-    title,
-    text: title,
-    did: title,
-    detail: null,
-    putsBack: "",
-    problem: reason ? { reason, fix: "try-again", feature: null } : null,
-    undo: "none",
-    undone: null,
-    canPutBack: false,
-  });
-  const state = (phase: PanicState["phase"], steps: PanicStepState[]): PanicState => ({
-    phase,
-    since: 1,
-    endedAt: null,
-    from: "studio",
-    steps,
-    scene: null,
-    dropHeld: false,
-    held: null,
-    heldCommands: 0,
-    pressAgainUntil: null,
-    settings: start,
-  });
-  expect(triedText(state("off", []))).toBeNull();
-  expect(triedText(state("on", [step("A"), step("B")]))).toEqual({ text: "Panic is on. All 2 steps are done.", problems: [] });
-  expect(triedText(state("on", [step("A"), step("Followers-only chat", "Twitch isn't connected."), step("Shield mode", "Twitch isn't connected.")]))).toEqual({
-    text: "Panic is on. 1 of 3 steps done.",
-    problems: ["Followers-only chat, Shield mode: Twitch isn't connected."],
-  });
 });
 
 it("keeps two quick changes, and a refused one takes only itself back", async () => {

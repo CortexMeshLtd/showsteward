@@ -92,7 +92,7 @@ export const LOOK_TOOLS: readonly (Omit<AssistantToolInfo, "name"> & { readonly 
   {
     name: "get_widget_look_format",
     group: "html",
-    title: "What a widget's HTML may hold",
+    title: "Read what a widget's HTML may hold",
     readOnly: true,
     description:
       "Returns what the HTML and CSS may hold for one kind of widget, for alerts, or for the small alert a sound plays with: the values it is given with made-up examples, the classes, the style variables, what is refused, the limits, and the built-in HTML as an example. Read this before writing any.",

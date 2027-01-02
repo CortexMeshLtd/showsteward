@@ -167,6 +167,7 @@ const wordsFor = (name: string) => ({
   nobody: `${name} didn't say whose account that is. Wait a minute, then try again.`,
   notSaved: "ShowSteward couldn't save the sign-in in your computer's password store, so it wasn't kept. Try again.",
   signInAgain: `${name} ended ShowSteward's sign-in. Sign in again so ShowSteward can look after its connection. What already arrives still does.`,
+  signInEnded: `${name} ended ShowSteward's sign-in, and nothing more arrives. Sign in again to carry on.`,
   disconnectedThere: `${name} says ShowSteward was disconnected from your account there, so nothing more arrives. Sign in again to carry on.`,
   unreadable: `ShowSteward couldn't read the saved ${name} connection from your computer's password store. It keeps trying.`,
   relayAway: `ShowSteward can't reach its relay just now. The relay keeps what ${name} sends for up to 72 hours, so it arrives, with its alerts, when it reconnects.`,
@@ -366,7 +367,7 @@ export function createSupporterService<P extends SupporterProviderId>(kind: Supp
   }
 
   function remember(payment: IncomingDonation): void {
-    if (payment.test) return;
+    if (payment.test || payment.amount === null) return;
     recent.unshift({
       name: payment.donorName ?? "",
       amount: { value: payment.amount, currency: payment.currency ?? deps.currency() },
@@ -423,7 +424,7 @@ export function createSupporterService<P extends SupporterProviderId>(kind: Supp
         } catch (err) {
           const failure = sessionFailureOf(err);
           log.warn("the webhook could not be made", { why: failure });
-          throw new Error(failure === "refused" ? WORDS.notAllowed : failure === "signed-out" ? WORDS.signInAgain : WORDS.serviceDown, { cause: err });
+          throw new Error(failure === "refused" ? WORDS.notAllowed : failure === "signed-out" ? WORDS.signInEnded : WORDS.serviceDown, { cause: err });
         }
         if (webhook.secret !== null) {
           deps.registerSecret(webhook.secret);
@@ -593,13 +594,19 @@ export function createSupporterService<P extends SupporterProviderId>(kind: Supp
 
   // ---------------------------------------------------------------- what others see
 
-  function standing(): { status: DonationStatus; problem: string | null; needs?: DonationNeeds } {
+  function standing(): { status: DonationStatus; problem: string | null; needs?: DonationNeeds; arriving?: "yes" } {
     const kept = connection();
     if (signIn) return { status: "connecting", problem: null };
     if (!kept) return { status: "off", problem: signInProblem };
     if (unread) return { status: "trouble", problem: WORDS.unreadable };
     if (cutOff) return { status: "needs-you", problem: WORDS.disconnectedThere, needs: "sign-in" };
-    if (session?.ended) return { status: "needs-you", problem: signInProblem ?? WORDS.signInAgain, needs: "sign-in" };
+    // The sign-in only looks after the connection: what people pay comes by the relay, for as long as that has the link.
+    if (session?.ended && saved.install && kept.webhookId !== "" && !feed.state().refused) {
+      // Without the relay nothing arrives for now, and nobody can sign in either.
+      if (feed.state().relay === "offline") return { status: "trouble", problem: WORDS.relayAway };
+      return { status: "needs-you", problem: signInProblem ?? WORDS.signInAgain, needs: "sign-in", arriving: "yes" };
+    }
+    if (session?.ended) return { status: "needs-you", problem: signInProblem ?? WORDS.signInEnded, needs: "sign-in" };
     if (setupProblem) return { status: "trouble", problem: setupProblem };
     if (settingUp || !saved.install || kept.webhookId === "") return { status: "connecting", problem: null };
     const fed = feed.state();

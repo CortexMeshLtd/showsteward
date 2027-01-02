@@ -182,6 +182,93 @@ describe("the watch for slow looks", () => {
     expect([p.blamed, p.off.size]).toEqual([[], 0]);
   });
 
+  const until = (p: ReturnType<typeof pc>, isSo: () => boolean) => {
+    for (let i = 0; !isSo(); i++) {
+      if (i > 3_000) throw new Error("It was never so");
+      p.timers.advance(100);
+    }
+  };
+  /** The page is as slow as this until that look is taken away, and from then on it isn't: a game was loading, and it is over just then. */
+  const overAsItGoes = (p: ReturnType<typeof pc>, look: string, slow: () => number, then: () => number = () => 60) => {
+    p.fps(slow);
+    until(p, () => p.off.has(look));
+    p.fps(then);
+  };
+  const started = (...looks: (typeof A)[]) => {
+    const p = pc(looks, () => 60);
+    p.watch.changed();
+    p.timers.advance(30 * SECOND);
+    return p;
+  };
+  /** A game that loads in fits and starts. */
+  const inFits = (p: ReturnType<typeof pc>) => () => (p.timers.now() % (9 * SECOND) < 5 * SECOND ? 12 : 60);
+
+  it("puts a look back before it is blamed: smooth with it again, or nearly, and it wasn't the look", () => {
+    // 50 of 60 is what this PC does with a game open, and no more slow than without the look.
+    for (const back of [60, 50]) {
+      const p = started(A);
+      overAsItGoes(
+        p,
+        "a",
+        () => 14,
+        () => (p.off.has("a") ? 60 : back),
+      );
+      p.timers.advance(10 * 60 * SECOND);
+      expect([back, p.moves, p.blamed]).toEqual([back, ["-a", "+a"], []]);
+    }
+  });
+
+  it("doesn't blame a look it can't count again, as the page is out of sight by then", () => {
+    const p = started(A);
+    p.fps((on) => (on.has("a") ? 14 : 60));
+    until(p, () => p.moves.length >= 2);
+    expect(p.moves).toEqual(["-a", "+a"]);
+    p.see(false);
+    p.timers.advance(60 * SECOND);
+    expect([p.blamed, p.off.size]).toEqual([[], 0]);
+    p.see(true);
+    p.timers.advance(20 * SECOND);
+    expect(p.blamed.map(([look]) => look)).toEqual(["a"]);
+  });
+
+  it("blames one that rests only when it is found so twice, one time after the other", () => {
+    const once = started(A, B);
+    overAsItGoes(once, "b", inFits(once));
+    once.timers.advance(10 * 60 * SECOND);
+    expect([once.blamed, once.off.size]).toEqual([[], 0]);
+    // Another game, and it ends with the other look away.
+    overAsItGoes(once, "a", inFits(once));
+    once.timers.advance(10 * 60 * SECOND);
+    expect([once.blamed, once.off.size]).toEqual([[], 0]);
+    overAsItGoes(once, "a", inFits(once));
+    once.timers.advance(10 * 60 * SECOND);
+    expect(once.blamed.map(([look]) => look)).toEqual(["a"]);
+  });
+
+  it("no longer suspects a look once it was as slow without it, or once it was changed", () => {
+    const p = started(A);
+    overAsItGoes(p, "a", inFits(p));
+    p.timers.advance(10 * 60 * SECOND);
+    // As slow with it away: put back, and nobody is asked again for 5 minutes.
+    p.fps(inFits(p));
+    until(p, () => p.off.size > 0);
+    until(p, () => p.off.size === 0);
+    p.fps(() => 60);
+    p.timers.advance(10 * 60 * SECOND);
+    overAsItGoes(p, "a", inFits(p));
+    p.timers.advance(10 * 60 * SECOND);
+    expect(p.blamed).toEqual([]);
+    overAsItGoes(p, "a", inFits(p));
+    p.timers.advance(10 * 60 * SECOND);
+    expect(p.blamed).toHaveLength(1);
+    // Put right by the streamer, and on show again.
+    p.set([A]);
+    p.timers.advance(30 * SECOND);
+    overAsItGoes(p, "a", inFits(p));
+    p.timers.advance(10 * 60 * SECOND);
+    expect(p.blamed).toHaveLength(1);
+  });
+
   it("starts again when other looks come while it is trying, with those it had taken away back", () => {
     const p = pc([A, B], () => 60);
     p.watch.changed();

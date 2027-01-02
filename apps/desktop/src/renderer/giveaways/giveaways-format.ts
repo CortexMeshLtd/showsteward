@@ -142,7 +142,10 @@ export function runBlockedWhy(state: Pick<GiveawaysState, "now" | "raffleRunning
   if (!state.facts.channel) return "Connect Twitch first: there is no channel signed in.";
   if (g.enter.reward.on && state.facts.rewards === false)
     return "Twitch gives channel points to Affiliates and Partners only. Switch the reward off for this giveaway.";
-  if (g.price && !state.facts.pointsOn) return "Entering costs Coins, but viewer points are off. Switch them on, or make it free.";
+  if (g.price && !state.facts.pointsOn) {
+    const currency = state.facts.currencies.find((c) => c.id === g.price!.currency)?.name ?? "Coins";
+    return `Entering costs ${currency}, but viewer points are off. Switch them on, or make it free.`;
+  }
   if (g.price && !state.facts.currencies.some((c) => c.id === g.price!.currency)) return "The currency its price is in has been deleted. Choose another.";
   return null;
 }
@@ -250,20 +253,39 @@ export function chatSamples(g: GiveawaySetup, channel: string | null, currency: 
 
 // ---------------------------------------------------------------- History (S-62)
 
+/** Who was drawn again for, and why: "DeeDeeBricks didn't answer, and Kettle_Kat was passed over". Only the names when it wasn't kept. */
+function passedWords(redrawn: GiveawayHistoryRow["redrawn"]): string {
+  const names = (why: (typeof redrawn)[number]["why"]): string[] => redrawn.filter((w) => w.why === why).map((w) => w.name || w.login);
+  const late = names("noAnswer");
+  const over = names("passedOver");
+  const unknown = names(undefined);
+  return [
+    ...(late.length > 0 ? [`${listWords(late)} didn't answer`] : []),
+    ...(over.length > 0 ? [`${listWords(over)} ${over.length === 1 ? "was" : "were"} passed over`] : []),
+    ...(unknown.length > 0 ? [listWords(unknown)] : []),
+  ].join(", and ");
+}
+
 /** "mossy_owl, Rookwood, tin_can_tom", with "drawn again after DeeDeeBricks didn't answer" when someone was passed over. */
 export function winnersCell(row: GiveawayHistoryRow): { names: string; note: string | null } {
   if (row.outcome === "cancelled") {
     const back = row.givenBack;
     const parts = back
-      ? [...(back.coins > 0 ? [`${plural(back.coins, "Coins price")}`] : []), ...(back.rewards > 0 ? [plural(back.rewards, "reward")] : [])]
+      ? [
+          // "1 Coins price" is no English: one of them is a price in Coins.
+          ...(back.coins > 0
+            ? [plural(back.coins, back.currency ? `price in ${back.currency}` : "entry price", back.currency ? `${back.currency} prices` : undefined)]
+            : []),
+          ...(back.rewards > 0 ? [plural(back.rewards, "reward")] : []),
+        ]
       : [];
     const given = parts.length > 0 ? ` · ${listWords(parts)} given back` : "";
     const refused = back && back.refused > 0 ? ` · ${plural(back.refused, "refund")} Twitch refused` : "";
     return { names: "", note: spelt`Cancelled${given}${refused}` };
   }
   const names = row.winners.map((w) => w.name || w.login).join(", ");
-  const passed = row.redrawn.map((w) => w.name || w.login);
-  const note = passed.length > 0 ? `drawn again after ${listWords(passed)} didn't answer` : null;
+  const passed = passedWords(row.redrawn);
+  const note = passed ? `drawn again after ${passed}` : null;
   if (!names) return { names: "", note: row.outcome === "open" ? null : (note ?? "No winner") };
   return { names, note };
 }

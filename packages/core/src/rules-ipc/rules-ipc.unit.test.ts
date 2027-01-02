@@ -59,41 +59,16 @@ const bigDonation = {
 };
 
 describe("rules methods (S-17)", () => {
-  it("save, list, switch off, move, export and import rules, with their run counts and action problems", async () => {
+  it("says why a rule can't be saved, and shows a step ShowSteward hasn't got as a problem", async () => {
     const { call } = await setup();
-    const saved = (await call("rules.save", { rule: bigDonation })) as {
-      rule: { id: string; whileRunning: string };
-      stats: { runs: number };
-      problems: unknown[];
-    };
-    expect(saved).toMatchObject({ rule: { id: "rule-1", whileRunning: "queue", alsoPlayAlert: false }, stats: { runs: 0, lastRunAt: null }, problems: [] });
-    await call("rules.save", { rule: { name: "Scene", triggers: [{ event: "twitch.raid" }], actions: { type: "action", action: "obs.scene", params: {} } } });
-    expect(await call("rules.get", { id: "rule-2" })).toMatchObject({
-      problems: [{ action: "obs.scene", reason: 'No action called "obs.scene" is installed in this copy of ShowSteward.' }],
-    });
-    const [opened] = ((await call("rules.list", {})) as { rules: { rule: { meta: { updatedAt: number } } }[] }).rules;
-    await call("rules.save", { rule: { ...saved.rule, whileRunning: "ignore" }, readAt: opened!.rule.meta.updatedAt });
-    await expect(call("rules.save", { rule: { ...saved.rule, whileRunning: "parallel" }, readAt: opened!.rule.meta.updatedAt })).rejects.toMatchObject({
-      code: "bad_request",
-      message: "This was changed somewhere else after you opened it, so nothing was saved.",
-    });
-    await call("rules.setEnabled", { id: "rule-1", enabled: false });
-    await call("rules.move", { id: "rule-2", toIndex: 0 });
-    const list = (await call("rules.list", {})) as { rules: { rule: { id: string; enabled: boolean; whileRunning: string } }[] };
-    expect(list.rules.map((v) => [v.rule.id, v.rule.enabled, v.rule.whileRunning])).toEqual([
-      ["rule-2", true, "queue"],
-      ["rule-1", false, "ignore"],
-    ]);
-
-    const exported = (await call("rules.export", { ids: ["rule-1"] })) as { text: string; count: number };
-    expect(exported.count).toBe(1);
-    expect(await call("rules.import", { text: exported.text, mode: "add" })).toEqual({ imported: 1, renamedIds: { "rule-1": "rule-3" } });
     await expect(call("rules.save", { rule: { name: "", triggers: [] } })).rejects.toMatchObject({
       code: "bad_request",
       message: expect.stringMatching(/^This rule is not valid: /) as unknown,
     });
-    expect(await call("rules.remove", { id: "rule-3" })).toBeNull();
-    expect(await call("rules.catalogue", {})).toMatchObject({ actions: [{ name: "chat.send" }, { name: "rule.run" }], limits: { maxTriggers: 8 } });
+    const scene = { name: "Scene", triggers: [{ event: "twitch.raid" }], actions: { type: "action", action: "obs.scene", params: {} } };
+    expect(await call("rules.save", { rule: scene })).toMatchObject({
+      problems: [{ action: "obs.scene", reason: 'No action called "obs.scene" is installed in this copy of ShowSteward.' }],
+    });
   });
 
   it("keeps a rule whose step ShowSteward no longer has as it is, says so, and never runs the step (decision 72)", async () => {
@@ -120,79 +95,68 @@ describe("rules methods (S-17)", () => {
     expect(rules.get("starter-follow")?.actions).toEqual(step);
   });
 
-  it("refuses a command word that is already in use, when a rule is saved and when it is switched on (CORE-12)", async () => {
+  it("refuses a rule that comes back from a file with a command word taken since, but not a rule's own word", async () => {
     const { call } = await setup();
-    const rule = (name: string, command: string, enabled = true) => ({
-      name,
-      enabled,
-      triggers: [{ event: "chat.command", command: { name: command, aliases: [] } }],
-      actions: { type: "action", action: "chat.send", params: { text: "hi" } },
-    });
-    await call("rules.save", { rule: rule("One", "!Hype") });
-    await expect(call("rules.save", { rule: rule("Two", "hype") })).rejects.toThrow('!hype is already used by the rule "One".');
-    await call("rules.save", { rule: rule("Two", "hype", false) });
-    await expect(call("rules.setEnabled", { id: "rule-2", enabled: true })).rejects.toThrow('!hype is already used by the rule "One".');
-    // Added from a file (an undo brings a deleted rule back this way), it is checked the same.
+    const rule = { name: "One", triggers: [{ event: "chat.command", command: { name: "!Hype", aliases: [] } }], actions: bigDonation.actions };
+    await call("rules.save", { rule });
+    // An undo brings a deleted rule back this way.
     const one = (await call("rules.export", { ids: ["rule-1"] })) as { text: string };
     await expect(call("rules.import", { text: one.text, mode: "add" })).rejects.toThrow('!hype is already used by the rule "One".');
-    // Its own word is no clash with itself.
-    expect(await call("rules.save", { rule: { ...rule("One", "hype"), id: "rule-1" } })).toMatchObject({ rule: { id: "rule-1" } });
+    expect(await call("rules.save", { rule: { ...rule, id: "rule-1" } })).toMatchObject({ rule: { id: "rule-1" } });
   });
 
-  it("tests a rule with sample data, checks first, and sends nothing to Twitch", async () => {
+  it("refuses a command word another rule answers to, when a rule is saved and when it is switched on (CORE-12)", async () => {
+    const { call } = await setup();
+    const rule = (name: string, enabled: boolean) => ({
+      name,
+      enabled,
+      triggers: [{ event: "chat.command", command: { name: "hype", aliases: [] } }],
+      actions: bigDonation.actions,
+    });
+    await call("rules.save", { rule: rule("One", true) });
+    await expect(call("rules.save", { rule: rule("Two", true) })).rejects.toThrow('!hype is already used by the rule "One".');
+    await call("rules.save", { rule: rule("Two", false) });
+    await expect(call("rules.setEnabled", { id: "rule-2", enabled: true })).rejects.toThrow('!hype is already used by the rule "One".');
+  });
+
+  it("doesn't save over what was changed somewhere else after the rule was opened", async () => {
+    const { call, rules } = await setup();
+    await call("rules.save", { rule: bigDonation });
+    const readAt = rules.get("rule-1")!.meta.updatedAt;
+    await call("rules.save", { rule: { ...bigDonation, id: "rule-1", name: "Bigger" }, readAt });
+    await expect(call("rules.save", { rule: { ...bigDonation, id: "rule-1", name: "Smaller" }, readAt })).rejects.toMatchObject({
+      message: "This was changed somewhere else after you opened it, so nothing was saved.",
+    });
+    expect(rules.get("rule-1")?.name).toBe("Bigger");
+  });
+
+  it("a test that a check stops says which, and that it would not run", async () => {
     const { call, shown } = await setup();
     await call("rules.save", { rule: bigDonation });
-    const ran = await call("rules.test", { id: "rule-1", sample: { user: "DeeDeeBricks", amount: 15, live: true } });
-    expect(ran).toMatchObject({
-      fired: true,
-      eventType: "donation.received",
-      checks: [{ index: 0, pass: true, reason: null }],
-      report: {
-        test: true,
-        status: "completed",
-        steps: [
-          { action: "chat.send", status: "done", note: 'Test run: shown in the chat log only: "Thank you DeeDeeBricks for the £15.00. You are a star."' },
-        ],
-      },
-      message: "Ran in 0.0 seconds.",
-    });
-    expect(shown).toHaveLength(1);
-
     expect(await call("rules.test", { id: "rule-1", sample: { amount: 5 } })).toMatchObject({
       fired: false,
       checks: [{ index: 0, pass: false }],
-      report: null,
       message: expect.stringMatching(/^It would not run: .*below the minimum of 10\.$/) as unknown,
     });
-    expect(shown).toHaveLength(1);
+    expect(shown).toEqual([]);
+  });
 
-    // Switched off, it says so before any check (as a command whose group is off does; gap fixes 2026-12-22).
-    await call("rules.setEnabled", { id: "rule-1", enabled: false });
+  it("a test of a rule that is off says so before any check", async () => {
+    const { call, shown } = await setup();
+    await call("rules.save", { rule: { ...bigDonation, enabled: false } });
     expect(await call("rules.test", { id: "rule-1", sample: { amount: 5 } })).toMatchObject({
       fired: false,
       checks: [],
       message: "It would not run: Turned off.",
     });
+    expect(shown).toEqual([]);
   });
 
-  it("Run now (D-22) plays a command by hand as the streamer's own press, and refuses one that is off", async () => {
-    const { call, bus, engine } = await setup();
-    engine.start();
-    await call("rules.save", {
-      rule: {
-        name: "Hype",
-        kind: "command",
-        triggers: [{ event: "chat.command", command: { name: "hype", aliases: [] } }],
-        actions: { type: "action", action: "log.write", params: {} },
-      },
-    });
-    expect(await call("rules.runNow", { id: "rule-1" })).toEqual({ ok: true, message: "Playing !hype" });
-    expect(
-      bus.recent().map((r) => [r.event.type, (r.event.payload as { ruleId?: string; from?: string }).ruleId, (r.event.payload as { from?: string }).from]),
-    ).toEqual([["manual.fired", "rule-1", "dashboard"]]);
-    await call("rules.setEnabled", { id: "rule-1", enabled: false });
+  it("Run now refuses a command that is off, or that has gone", async () => {
+    const { call } = await setup();
+    const command = { name: "Hype", kind: "command", enabled: false, triggers: [{ event: "chat.command", command: { name: "hype", aliases: [] } }] };
+    await call("rules.save", { rule: { ...command, actions: { type: "action", action: "log.write", params: {} } } });
     expect(await call("rules.runNow", { id: "rule-1" })).toEqual({ ok: false, message: "!hype is switched off. Switch it on to run it." });
     await expect(call("rules.runNow", { id: "rule-9" })).rejects.toMatchObject({ code: "bad_request", message: "That rule no longer exists." });
-    engine.stop();
   });
 });

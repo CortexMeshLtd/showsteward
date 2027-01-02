@@ -5,7 +5,7 @@
 import type { ServerResponse } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { findHueTarget, LIGHT_WHITES } from "@showsteward/protocol";
+import { LIGHT_WHITES } from "@showsteward/protocol";
 import type { ActionContext } from "../engine/index.js";
 import { hexToXy, lightsPutBackArea, type MdnsBrowse } from "../lights/index.js";
 import type { Logger, Schedule } from "../ports/index.js";
@@ -26,11 +26,8 @@ import {
   DIFFERENT,
   FINDER_EVERY_MS,
   HUE_SECRET,
-  KEY_REFUSED,
-  NO_PRESS,
-  NOT_ANSWERING,
-  NOT_CONNECTED,
-  NOTE_FIRST,
+  KEY_MISSING,
+  KEY_UNREADABLE,
   PAIR_EVERY_MS,
   RECHECK_MS,
   type Hue,
@@ -172,15 +169,6 @@ const OFFICE = { kind: "room" as const, id: "room-office", name: "Office" };
 const light = (h: Harness, short: string, name = short) => ({ kind: "light" as const, id: h.fake.ids.lights[short]!, name });
 
 describe("finding a Hue Bridge", () => {
-  it("finds one on the home network, checked with its own config, without asking Signify's finder", async () => {
-    const h = await setup({ browse: browseFinding });
-    const state = await h.hue.find();
-    expect(state.finding).toMatchObject({ phase: "done", problem: null, finderNextAt: null });
-    expect(state.finding.found).toEqual([{ id: PRETEND_BRIDGES.upstairs.id, name: "Upstairs", address: h.fake.address, via: "network" }]);
-    expect(h.fake.finderAsks).toBe(0);
-    expect(h.fake.received()).toEqual([{ method: "GET", path: "/api/0/config" }]);
-  });
-
   it("asks Signify's finder only when the network finds nothing, and at most once in 15 minutes, also after a restart", async () => {
     const h = await setup({ browse: () => () => Promise.resolve([]) });
     const first = await h.hue.find();
@@ -205,17 +193,8 @@ describe("finding a Hue Bridge", () => {
     expect(h.fake.finderAsks).toBe(2);
   });
 
-  it("checks a typed address, and says plainly why one can't be used", async () => {
+  it("something that says it is a bridge, with a certificate named after another one, isn't one", async () => {
     const h = await setup();
-    expect((await h.hue.find(h.fake.address)).finding.found).toEqual([
-      { id: PRETEND_BRIDGES.upstairs.id, name: "Upstairs", address: h.fake.address, via: "typed" },
-    ]);
-    expect((await h.hue.find("http://192.168.1.40")).finding.problem).toBe("That isn't an address ShowSteward can use. Type it as 192.168.1.40.");
-    expect((await h.hue.find("127.0.0.1:1")).finding.problem).toBe(
-      "Nothing answered at 127.0.0.1:1. Check the router, and that the bridge's second light is on.",
-    );
-
-    // Something on HTTPS that says it is a bridge, with a certificate named after another one.
     const other = createHttpsServer({ key: PRETEND_BRIDGES.other.key, cert: PRETEND_BRIDGES.other.cert }, (_req, res) => {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ name: "Not one", bridgeid: PRETEND_BRIDGES.upstairs.id.toUpperCase() }));
@@ -323,20 +302,6 @@ describe("pairing", () => {
     expect(JSON.stringify(h.hue.state())).not.toContain(key);
     expect(h.logs.join("\n")).not.toContain(key);
   });
-
-  it("gives up after 30 seconds when the button isn't pressed", async () => {
-    const h = await setup();
-    await h.hue.adult();
-    await h.hue.find(h.fake.address);
-    await h.hue.pair([h.fake.id]);
-    for (let i = 0; i < 40 && !h.hue.state().pairFailed; i++) {
-      await atRest(() => expect(h.pending(PAIR_EVERY_MS) === 1 || h.hue.state().pairFailed !== null).toBe(true));
-      await h.time.advance(PAIR_EVERY_MS);
-    }
-    expect(h.hue.state()).toMatchObject({ pairing: null, pairFailed: { kind: "no-press", reason: NO_PRESS }, bridge: null });
-    expect(h.fake.deviceTypes()).toHaveLength(30);
-    expect(await h.secrets.get(HUE_SECRET)).toBeNull();
-  });
 });
 
 describe("the paired bridge", () => {
@@ -359,17 +324,6 @@ describe("the paired bridge", () => {
       signals: ["no_signal", "on_off"],
     });
     expect(lists.scenes.map((s) => s.name)).toEqual(["Energise", "Party", "Relax", "Relax"]);
-  });
-
-  it("refuses a different certificate at the same address, and sends it nothing", async () => {
-    const h = await setup();
-    await paired(h);
-    h.fake.swapCertificate();
-    const before = h.fake.received().length;
-    await expect(run(h, { target: light(h, "officeLamp"), do: "on", putBack: NO_PUT_BACK })).rejects.toThrow(DIFFERENT);
-    expect(h.hue.state().health).toBe("different");
-    expect(h.fake.received()).toHaveLength(before);
-    expect(h.fake.commands()).toEqual([]);
   });
 
   it("says the paired bridge's certificate has ended, or isn't good yet, and never that it is another bridge (H8)", async () => {
@@ -431,7 +385,7 @@ describe("the paired bridge", () => {
       await h.settings.update(hueArea, (v) => ({ ...v, bridge: kept }));
       const hue = started();
       await atRest(() => expect(hue.state().health).toBe("missing-key"));
-      await expect(Promise.resolve(hue.action.run(hue.action.parse({ target: OFFICE, do: "on" }), ctx))).rejects.toThrow(KEY_REFUSED);
+      await expect(Promise.resolve(hue.action.run(hue.action.parse({ target: OFFICE, do: "on" }), ctx))).rejects.toThrow(KEY_MISSING);
       expect(await h.secrets.get(HUE_SECRET)).toBe(left);
       await hue.stop();
     }
@@ -455,27 +409,6 @@ describe("the paired bridge", () => {
     expect(h.fake.finderAsks).toBe(asks);
   });
 
-  it("skips a step at once while the bridge isn't answering, and checks it again every minute", async () => {
-    const h = await setup();
-    await paired(h);
-    h.fake.down = true;
-    await expect(run(h, { target: light(h, "officeLamp"), do: "on", putBack: NO_PUT_BACK })).rejects.toThrow(NOT_ANSWERING);
-    expect(h.hue.state().health).toBe("not-answering");
-    const looked = (): number => h.logs.filter((l) => l.includes("the Hue Bridge didn't answer")).length;
-    const before = looked();
-    await expect(Promise.resolve(h.hue.action.run(h.hue.action.parse({ target: light(h, "officeLamp"), do: "off" }), ctx))).rejects.toThrow(NOT_ANSWERING);
-    // It looked at the bridge once more, and wasn't waited for: that is still going on.
-    expect(looked()).toBe(before);
-
-    // Only once that has ended is the bridge there again, for the look a minute later to find.
-    await atRest(() => expect(looked()).toBe(before + 1));
-    h.fake.down = false;
-    expect(h.hue.state().health).toBe("not-answering");
-    expect(h.pending(RECHECK_MS)).toBe(1);
-    await h.time.advance(RECHECK_MS);
-    await atRest(() => expect(h.hue.state().health).toBe("connected"));
-  });
-
   it("finds the paired bridge at a new address, only with its own certificate", async () => {
     const h = await setup({ browse: browseFinding });
     await paired(h);
@@ -497,38 +430,17 @@ describe("the paired bridge", () => {
     await atRest(() => expect(h.hue.state().health).toBe("connected"));
   });
 
-  it("asks to pair again when the bridge refuses the key", async () => {
+  it("a secure store that can't be read isn't one without the key", async () => {
     const h = await setup();
     await paired(h);
-    h.fake.forgetKeys();
-    await h.hue.refresh();
-    expect(h.hue.state().health).toBe("missing-key");
-    await expect(run(h, { target: OFFICE, do: "on" })).rejects.toThrow(KEY_REFUSED);
-  });
-
-  it("forgets the key on disconnect", async () => {
-    const h = await setup();
-    await paired(h);
-    const state = await h.hue.disconnect();
-    expect(state).toMatchObject({ bridge: null, health: null, lists: null });
-    expect(await h.secrets.get(HUE_SECRET)).toBeNull();
-    expect(h.settings.get(hueArea).bridge).toBeNull();
-    await expect(run(h, { target: OFFICE, do: "on" })).rejects.toThrow(NOT_CONNECTED);
+    await h.hue.stop();
+    const locked = createHue({ ...h.deps, secrets: { ...h.secrets, get: () => Promise.reject(new Error("locked")) } });
+    await expect(Promise.resolve(locked.action.run(locked.action.parse({ target: OFFICE, do: "on" }), ctx))).rejects.toThrow(KEY_UNREADABLE);
+    expect(locked.state().health).not.toBe("missing-key");
   });
 });
 
 describe("the Hue step", () => {
-  it("says what is missing before it can run", async () => {
-    const h = await setup();
-    expect(h.hue.action.problem?.(h.hue.action.parse({}))).toBe(NOT_CONNECTED);
-    await expect(run(h, { target: OFFICE })).rejects.toThrow(NOT_CONNECTED);
-    expect(await h.hue.tryTarget(OFFICE)).toEqual({ ok: false, reason: NOT_CONNECTED });
-    await paired(h, { noteSeen: false });
-    expect(h.hue.action.problem?.(h.hue.action.parse({}))).toBeNull();
-    await expect(run(h, { target: OFFICE })).rejects.toThrow(NOTE_FIRST);
-    expect(h.fake.commands()).toEqual([]);
-  });
-
   it("sends each kind of step as the bridge expects, fades included", async () => {
     const h = await setup();
     await paired(h);
@@ -599,13 +511,10 @@ describe("the Hue step", () => {
     expect(notes.at(-1)).toBe("Philips Hue made Hallway breathe once");
   });
 
-  it("keeps a step's room, light and scene by name when the bridge paired now has new ids, and only when one has that name (S-53)", async () => {
+  it("finds a step's scene by name when the bridge paired now has new ids, and never a room as a zone (S-53)", async () => {
     const h = await setup();
     await paired(h);
     // As after pairing a new bridge: the ids the step kept are gone, the names are there.
-    await run(h, { target: { kind: "room", id: "room-on-the-old-bridge", name: "office" }, do: "off", putBack: NO_PUT_BACK });
-    expect(lastCommand(h)).toMatchObject({ path: "grouped_light/grouped-office", body: { on: { on: false } } });
-    expect(notes.at(-1)).toBe("Philips Hue turned off Office (found by its name on the bridge paired now)");
     await run(h, {
       target: { kind: "zone", id: "zone-on-the-old-bridge", name: "Desk" },
       do: "scene",
@@ -617,167 +526,55 @@ describe("the Hue step", () => {
     await expect(run(h, { target: { kind: "zone", id: "gone", name: "Office" }, do: "off", putBack: NO_PUT_BACK })).rejects.toThrow(
       "The zone Office isn't on your Hue Bridge any more.",
     );
-    const lists = h.hue.state().lists!;
-    const twice = { ...lists, rooms: [...lists.rooms, { ...lists.rooms[0]!, id: "room-second-office" }] };
-    expect(findHueTarget(twice, { kind: "room", id: "gone", name: "Office" })).toBeNull();
-    expect(findHueTarget(twice, { kind: "room", id: "room-second-office", name: "Anything" })).toMatchObject({ id: "room-second-office", byName: false });
-  });
-
-  it("sends a room at most once a second", async () => {
-    const h = await setup();
-    await paired(h);
-    const start = (what: "on" | "off"): Promise<void> =>
-      Promise.resolve(h.hue.action.run(h.hue.action.parse({ target: OFFICE, do: what, putBack: NO_PUT_BACK }), ctx));
-    // Pretend time stands still while a command is on its way, so each is noted at the time it was sent.
-    await start("on");
-    const second = start("off");
-    await atRest(() => expect(h.pending(1_000)).toBe(1));
-    expect(h.fake.commands()).toHaveLength(1);
-    await h.time.advance(1_000);
-    await second;
-    const [a, b] = h.fake.commands();
-    expect([a!.body.on, b!.body.on]).toEqual([{ on: true }, { on: false }]);
-    expect(b!.at - a!.at).toBe(1_000);
-  });
-
-  it("tries a target with the bridge's own breathe", async () => {
-    const h = await setup();
-    await paired(h);
-    expect(await h.hue.tryTarget(light(h, "deskStrip"))).toEqual({ ok: true, reason: null });
-    expect(lastCommand(h)).toMatchObject({ path: `light/${h.fake.ids.lights.deskStrip}`, body: { alert: { action: "breathe" } } });
-    expect(h.fake.light(h.fake.ids.lights.deskStrip!).breaths).toBe(1);
   });
 });
 
 describe("putting the lights back", () => {
   const putBack30 = { on: true, after: 30, unit: "seconds" as const };
 
-  it("puts a light back exactly as it was", async () => {
+  it("a put back not due yet when ShowSteward crashed is done by the next start, at its time (LIGHT5-3)", async () => {
     const h = await setup();
     await paired(h);
     const id = h.fake.ids.lights.officeLamp!;
     const before = h.fake.light(id);
-    await run(h, { target: light(h, "officeLamp"), do: "colour", colour: "#3d7bff", brightness: 100, putBack: putBack30 });
-    expect(h.fake.light(id)).toMatchObject({ brightness: 100, xy: hexToXy("#3d7bff") });
-    await h.time.advance(30_000);
-    await atRest(() => expect(h.fake.light(id)).toEqual(before));
-    expect(lastCommand(h)).toMatchObject({
-      path: `light/${id}`,
-      body: { on: { on: true }, dimming: { brightness: 60 }, color: { xy: before.xy }, dynamics: { duration: 400 } },
-    });
-  });
-
-  it("puts a room back by recalling the scene it was showing", async () => {
-    const h = await setup();
-    await paired(h);
-    expect(h.fake.activeScene("room-office")).toEqual({ id: "scene-office-relax", active: "static" });
-    await run(h, { target: OFFICE, do: "colour", colour: "#ff4a4a", putBack: putBack30 });
-    expect(h.fake.activeScene("room-office")).toBeNull();
-    const sent = h.fake.commands().length;
-    await h.time.advance(30_000);
-    await atRest(() => expect(h.fake.activeScene("room-office")).toEqual({ id: "scene-office-relax", active: "static" }));
-    expect(h.fake.commands().slice(sent)).toEqual([
-      expect.objectContaining({ path: "scene/scene-office-relax", body: { recall: { action: "active", duration: 400 } } }),
-    ]);
-  });
-
-  it("lets a later step on the same light win", async () => {
-    const h = await setup();
-    await paired(h);
-    const id = h.fake.ids.lights.tv!;
-    const before = h.fake.light(id);
-    await run(h, { target: light(h, "tv"), do: "colour", colour: "#ff5ca8", putBack: putBack30 });
-    await h.time.advance(10_000);
-    // With its own put back it takes over: the light ends as it was before both.
-    await run(h, { target: light(h, "tv"), do: "colour", colour: "#4fd27a", putBack: putBack30 });
-    await h.time.advance(25_000);
-    expect(h.fake.light(id).xy).toEqual(hexToXy("#4fd27a"));
-    await h.time.advance(10_000);
-    await atRest(() => expect(h.fake.light(id)).toEqual(before));
-
-    // Without one, the earlier put back is dropped for that light.
-    await run(h, { target: light(h, "tv"), do: "colour", colour: "#ff5ca8", putBack: putBack30 });
-    await h.time.advance(10_000);
-    await run(h, { target: light(h, "tv"), do: "colour", colour: "#ffb340", putBack: NO_PUT_BACK });
-    const sent = h.fake.commands().length;
-    await h.time.advance(60_000);
-    // Lights are sent one at a time: a put back would have arrived before this one.
-    await run(h, { target: light(h, "window"), do: "off", putBack: NO_PUT_BACK });
-    expect(h.fake.commands().slice(sent)).toMatchObject([{ path: `light/${h.fake.ids.lights.window}` }]);
-    expect(h.fake.light(id).xy).toEqual(hexToXy("#ffb340"));
-  });
-
-  it("a flash leaves an earlier put back alone, so the room still goes back (LIGHT5-2)", async () => {
-    const h = await setup();
-    await paired(h);
-    await run(h, { target: OFFICE, do: "colour", colour: "#ff4a4a", putBack: putBack30 });
-    await run(h, { target: OFFICE, do: "flash", flash: { how: "blink", colours: ["#ff5ca8"], seconds: 2 }, putBack: NO_PUT_BACK });
-    await h.time.advance(30_000);
-    await atRest(() => expect(h.fake.activeScene("room-office")).toEqual({ id: "scene-office-relax", active: "static" }));
-  });
-
-  it("the stop start() gives puts the lights back before it closes the link (LIGHT5-1)", async () => {
-    const h = await setup();
-    await paired(h);
-    const id = h.fake.ids.lights.window!;
-    const before = h.fake.light(id);
-    await run(h, { target: light(h, "window"), do: "off", putBack: { on: true, after: 5, unit: "minutes" } });
-    await finish(h, h.closing());
-    expect(h.fake.light(id)).toEqual(before);
-  });
-
-  it("a put back that falls while the bridge is away, or while ShowSteward is closed, is done when it answers (LIGHT5-3)", async () => {
-    const h = await setup();
-    await paired(h);
-    const id = h.fake.ids.lights.officeLamp!;
-    const before = h.fake.light(id);
-    await run(h, { target: light(h, "officeLamp"), do: "colour", colour: "#3d7bff", putBack: putBack30 });
-    h.fake.down = true;
-    await h.time.advance(30_000);
-    await atRest(() => expect(h.hue.state().health).toBe("not-answering"));
-    await atRest(() => expect(h.settings.get(lightsPutBackArea).hue).toHaveLength(1));
-    h.fake.down = false;
-    await h.time.advance(RECHECK_MS);
-    await atRest(() => expect(h.fake.light(id)).toEqual(before));
-    await atRest(() => expect(h.settings.get(lightsPutBackArea).hue).toEqual([]));
-
-    // A copy whose long timers never fire, as one that crashed: the next start puts its put back once it is due.
+    // A copy whose long timers never fire, as one that crashed.
     const crashed = h.again((run, ms) => (ms >= 30_000 ? () => undefined : h.deps.schedule!(run, ms)));
     void crashed.start();
     await atRest(() => expect(crashed.state().health).toBe("connected"));
-    await finish(
-      h,
-      Promise.resolve(
-        crashed.action.run(crashed.action.parse({ target: light(h, "officeLamp"), do: "off", putBack: { on: true, after: 1, unit: "minutes" } }), ctx),
-      ),
-    );
-    expect(h.fake.light(id).on).toBe(false);
+    const off = crashed.action.parse({ target: light(h, "officeLamp"), do: "off", putBack: { on: true, after: 1, unit: "minutes" } });
+    await finish(h, Promise.resolve(crashed.action.run(off, ctx)));
     await atRest(() => expect(h.settings.get(lightsPutBackArea).hue).toHaveLength(1));
-    const later = h.again();
-    cleanups.push(later.start());
-    cleanups.push(() => later.stop());
-    await atRest(() => expect(later.state().health).toBe("connected"));
+    const next = h.again();
+    cleanups.push(next.start());
+    cleanups.push(() => next.stop());
+    await atRest(() => expect(next.state().health).toBe("connected"));
+    expect(h.fake.light(id).on).toBe(false);
     await h.time.advance(60_000);
     await atRest(() => expect(h.fake.light(id)).toEqual(before));
   });
 
-  it("never puts back after a flash, and puts back what waits when ShowSteward stops", async () => {
+  it("a bridge that comes back while the lights are put back one by one: the first, which didn't get there, isn't left behind (LIGHT5-3)", async () => {
     const h = await setup();
     await paired(h);
-    await run(h, { target: light(h, "floor"), do: "flash", flash: { how: "blink", colours: ["#ff5ca8"], seconds: 2 }, putBack: putBack30 });
-    const id = h.fake.ids.lights.window!;
-    const before = h.fake.light(id);
-    await run(h, { target: light(h, "window"), do: "off", putBack: { on: true, after: 5, unit: "minutes" } });
-    expect(h.fake.light(id).on).toBe(false);
-    const sent = h.fake.commands().length;
-    await finish(h, h.hue.stop());
-    expect(h.fake.light(id)).toEqual(before);
-    expect(
-      h.fake
-        .commands()
-        .slice(sent)
-        .map((c) => c.path),
-    ).toEqual([`light/${id}`]);
+    await run(h, { target: light(h, "deskStrip"), do: "on", putBack: NO_PUT_BACK });
+    const office = ["officeLamp", "deskStrip", "shelf", "ceiling"].map((name) => h.fake.ids.lights[name]!);
+    const were = office.map((one) => h.fake.light(one));
+    await run(h, { target: OFFICE, do: "colour", colour: "#ff4a4a", putBack: putBack30 });
+    h.fake.down = true;
+    await h.time.advance(30_000);
+    // The first has been tried, and the others wait their turn.
+    await atRest(() => undefined);
+    h.fake.down = false;
+    for (const _another of office.slice(1)) {
+      await h.time.advance(100);
+      await atRest(() => undefined);
+    }
+    expect(h.fake.light(office[0]!)).not.toEqual(were[0]);
+    expect(office.slice(1).map((one) => h.fake.light(one))).toEqual(were.slice(1));
+    await atRest(() => expect(h.hue.state().health).toBe("not-answering"));
+    await h.time.advance(RECHECK_MS);
+    await atRest(() => expect(office.map((one) => h.fake.light(one))).toEqual(were));
+    await atRest(() => expect(h.settings.get(lightsPutBackArea).hue).toEqual([]));
   });
 });
 

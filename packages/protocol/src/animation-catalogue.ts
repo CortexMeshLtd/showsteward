@@ -59,14 +59,18 @@ export type AlertTypeKey = (typeof ALERT_TYPE_KEYS)[number];
 /** The alerts for what else donors pay for (decision record 51). S-09 lists them straight after Donation. */
 export const DONOR_ALERT_KEYS = ["membership", "shop-order", "commission", "chat-gift"] as const;
 
+/** The alert for a gift from the streamer's wishlist (decision 110). It is no payment, so it isn't one of the alerts above; S-09 lists it after them. */
+export const WISHLIST_ALERT_KEY = "wishlist-gift";
+
 /**
- * The alerts with no slot of their own in an alert set: decision record 51's three, which play the
+ * The alerts with no slot of their own in an alert set: decision record 51's three and the Wishlist gift, which play the
  * set's Donation, decision record 38's five, which play the set's Milestone (watch streaks, mod
  * anniversaries) or borrow another alert's animation (ALERT_SET_BORROWS), and decision record 60's
  * two big wins, which play the set's Big win.
  */
 export const MORE_ALERT_KEYS = [
   ...DONOR_ALERT_KEYS,
+  WISHLIST_ALERT_KEY,
   "watch-streak",
   "sub-upgrade",
   "pay-it-forward",
@@ -95,6 +99,7 @@ export const ALERT_SET_BORROWS: Readonly<Record<MoreAlertKey, AlertSetBorrow>> =
   "shop-order": { alert: "donation" },
   commission: { alert: "donation" },
   "chat-gift": { alert: "donation" },
+  "wishlist-gift": { alert: "donation" },
   "watch-streak": { milestone: true },
   "sub-upgrade": { alert: "subscription" },
   "pay-it-forward": { alert: "gift" },

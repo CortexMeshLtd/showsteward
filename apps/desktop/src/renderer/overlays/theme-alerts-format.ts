@@ -1,7 +1,16 @@
 /** What a theme's alerts play, in words and small sums (S-O84, decision 92). Pure, so it is tested alone. */
-import { BASE_FOLDER, lookNamedAt, OVERLAY_THEMES, type LookPlace, type LookSummary, type OwnTheme, type ThemeAlert } from "@showsteward/protocol";
+import {
+  BASE_FOLDER,
+  lookNamedAt,
+  OVERLAY_THEMES,
+  type AnyAlertKey,
+  type LookPlace,
+  type LookSummary,
+  type OwnTheme,
+  type ThemeAlert,
+} from "@showsteward/protocol";
+import { showing } from "../alert-looks/alert-looks-format.js";
 import type { AlertTry } from "../alert-looks/alert-view.js";
-import { frameOf } from "../widget-looks/look-rows.js";
 import type { PreviewedLook } from "./look-preview.js";
 import { placesAbove } from "./theme-places.js";
 
@@ -31,17 +40,22 @@ export const folderWords = (folder: string | null, own: readonly Pick<OwnTheme, 
 
 export const placeOf = ({ alert, variation }: Pick<ThemeAlert, "alert" | "variation">): LookPlace => ({ kind: "alert", alert, variation });
 
-/** The HTML an alert has in one of the streamer's own themes: its own, that of the alert it varies, or that of all alerts. */
+/**
+ * The HTML viewers see an alert in, in one of the streamer's own themes: its own, that of the alert it varies, or that of all alerts.
+ * Whatever plays has it on its card. A video, or an animation made to be on its own, has no card and plays as it is.
+ */
 export function themeAlertLook(
   theme: OwnTheme | null,
-  alert: Pick<ThemeAlert, "alert" | "variation">,
-  looks: readonly Pick<LookSummary, "id" | "hash" | "held" | "passes">[],
+  alert: Pick<ThemeAlert, "alert" | "variation" | "label" | "hasCard">,
+  type: AnyAlertKey,
+  looks: readonly LookSummary[],
 ): PreviewedLook {
-  if (!theme) return "built-in";
+  if (!theme || !alert.hasCard) return "built-in";
   const place = placeOf(alert);
-  const named = [place, ...placesAbove(place)].map((p) => lookNamedAt(theme, p)).find((id) => id !== undefined);
-  const frame = frameOf(looks.find((l) => l.id === named));
-  return frame ? { id: frame.look, hash: frame.hash } : "built-in";
+  const look = [place, ...placesAbove(place)].map((p) => lookNamedAt(theme, p)).find((id) => id !== undefined) ?? null;
+  // "Sub, Tier 2": what the size is for comes last.
+  const variation = alert.variation === null ? null : { number: alert.variation, words: alert.label.split(", ").at(-1)! };
+  return showing(looks, { look }, { type, variation });
 }
 
 /** What an alert is tried in, in this theme: a preview of a theme that isn't on stream would otherwise have what plays now. */

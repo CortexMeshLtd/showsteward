@@ -88,10 +88,12 @@ const sameName = (a: string, b: string): boolean => {
 
 /** The Streamlabs tip is a Fourthwall event seen again: same name, same amount and currency, within 2 minutes either way. */
 export function matchesFourthwall(tip: Pick<IncomingDonation, "donorName" | "amount" | "currency" | "at">, seen: readonly FourthwallSeen[]): boolean {
+  const { amount } = tip;
+  if (amount === null) return false;
   return seen.some(
     (one) =>
       Math.abs(one.at - tip.at) <= FOURTHWALL_MATCH_MS &&
-      Math.round(one.amount * 100) === Math.round(tip.amount * 100) &&
+      Math.round(one.amount * 100) === Math.round(amount * 100) &&
       (one.currency === null || tip.currency === null || one.currency === tip.currency) &&
       sameName(one.donorName, tip.donorName ?? ""),
   );

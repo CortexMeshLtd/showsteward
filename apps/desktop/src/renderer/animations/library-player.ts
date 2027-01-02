@@ -6,7 +6,7 @@
  * Nothing here plays sound: the window has no audio route to the overlay's sound files.
  */
 import { applyStageTheme, browserTimers, builtInLibrary, checkFlashing, playAnimation, type AnimationPlayback, type FlashFinding } from "@showsteward/player";
-import type { AnimationDocument, PlayerTheme } from "@showsteward/protocol";
+import { samplesOf, type AnimationDocument, type PlayerTheme } from "@showsteward/protocol";
 import type { AlertTimes, ClockCommand } from "../alert-looks/alert-clock.js";
 import { stillTime } from "../alerts/alerts-format.js";
 
@@ -47,7 +47,7 @@ export interface LibraryRun {
 /** Puts `doc` in `container`, paused at a still moment once everything has landed. */
 export function startLibraryRun(container: HTMLElement, doc: AnimationDocument): LibraryRun {
   const still = stillTime(doc.durationMs, doc.leavesAt ?? undefined);
-  const playback = playAnimation(container, doc, { variables: doc.samples, timers: browserTimers(), frames, autoplay: false, muted: true });
+  const playback = playAnimation(container, doc, { variables: samplesOf(doc), timers: browserTimers(), frames, autoplay: false, muted: true });
   playback.seek(still);
   return {
     play() {
@@ -81,7 +81,7 @@ export function startFollowedRun(
 ): FollowedRun {
   applyStageTheme(container, theme);
   const playback = playAnimation(container, doc, {
-    variables: { ...doc.samples, ...variables },
+    variables: { ...samplesOf(doc), ...variables },
     timers: browserTimers(),
     frames,
     autoplay: false,

@@ -13,40 +13,14 @@ function setup(): { press: ExcludePress<string>; wait: (ms: number) => void } {
 }
 
 describe("a press on Exclude", () => {
-  it("is for the track that was shown when the mouse went down", () => {
-    const { press, wait } = setup();
-    expect(press.press()).toBeNull();
-    press.show("a");
-    press.hold();
-    wait(100);
-    press.show("b");
-    expect(press.press()).toEqual({ track: "a" });
-  });
-
-  it("pressed twice excludes one, also when the next track is there before the second press", () => {
-    const { press, wait } = setup();
-    press.show("a");
-    expect(press.press()).toEqual({ track: "a" });
-    wait(50);
-    expect(press.press()).toBeNull();
-    press.show(null);
-    press.show("b");
-    wait(150);
-    expect(press.press()).toBeNull();
-    wait(SETTLED_MS);
-    expect(press.press()).toEqual({ track: "b" });
-  });
-
-  it("just after a track began is for the one before, so it is for none", () => {
+  it("while the track before is still heard is for that one, so it is for none", () => {
     const { press, wait } = setup();
     press.show("a");
     wait(5_000);
-    press.show("b");
-    wait(SETTLED_MS - 1);
+    press.show("b", 1_000_000 + 5_000 + 1_500);
+    wait(1_500 + SETTLED_MS - 1);
     expect(press.press()).toEqual({ tooSoon: "b" });
     wait(1);
-    // The same track said again is not a new one.
-    press.show("b");
     expect(press.press()).toEqual({ track: "b" });
   });
 

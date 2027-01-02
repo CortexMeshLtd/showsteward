@@ -12,6 +12,7 @@
     { "path": "apps/relay" },
     { "path": "apps/relay/src/local" },
     { "path": "apps/relay/src/modview-page/client" },
-    { "path": "tests/plan" }
+    { "path": "tests/plan" },
+    { "path": "tests/features" }
   ]
 }

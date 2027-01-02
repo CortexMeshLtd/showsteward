@@ -25,6 +25,8 @@ export interface FakeReward {
   image: null;
   /** Not a Twitch field: true when ShowSteward's client made it. */
   ours: boolean;
+  /** Not one either: the only channel that has it, once one is known. */
+  channel?: string;
 }
 
 export interface FakeRedemption {
@@ -45,6 +47,10 @@ export interface FakeRewards {
   addOther(fields: Partial<FakeReward> & { title: string; cost: number }): FakeReward;
   /** A viewer redeems a reward. Returns the redemption. */
   redeem(rewardId: string, user: FakeUser, input?: string): FakeRedemption;
+  /** ShowSteward has marked these done or given them back; Twitch tells of each as it does of one marked on its own page. */
+  onMarked?: (changed: FakeRedemption[]) => void;
+  /** Twitch leaves these as they are, by their ids. */
+  readonly stuck: Set<string>;
 }
 
 const json = (status: number, body: unknown): HttpResponse => ({ status, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -57,7 +63,8 @@ export function createFakeRewards(twitch: FakeTwitch): FakeRewards {
   let serial = 0;
   const rewards = new Map<string, FakeReward>();
   const redemptions: FakeRedemption[] = [];
-  const fake: FakeRewards = { affiliate: true, rewards, redemptions, addOther, redeem };
+  const stuck = new Set<string>();
+  const fake: FakeRewards = { affiliate: true, rewards, redemptions, stuck, addOther, redeem };
 
   function blank(id: string, ours: boolean): FakeReward {
     return {
@@ -97,10 +104,13 @@ export function createFakeRewards(twitch: FakeTwitch): FakeRewards {
       redeemedAt: new Date(Date.UTC(2026, 11, 18, 20, 0, serial)).toISOString(),
     };
     redemptions.push(r);
+    const { is_enabled: isLimited, max_per_stream: most } = reward.max_per_stream_setting;
+    if (isLimited && redemptions.filter((one) => one.rewardId === rewardId).length >= most) reward.is_in_stock = false;
     return r;
   }
 
-  const visible = ({ ours: _ours, ...reward }: FakeReward): Omit<FakeReward, "ours"> => reward;
+  const visible = ({ ours: _ours, channel: _channel, ...reward }: FakeReward): Omit<FakeReward, "ours" | "channel"> => reward;
+  const isOn = ({ channel }: FakeReward, owner: FakeTokenOwner): boolean => channel === undefined || channel === owner.user.id;
   const redemptionJson = (r: FakeRedemption, owner: FakeTokenOwner): Record<string, unknown> => {
     const reward = rewards.get(r.rewardId);
     return {
@@ -165,7 +175,7 @@ export function createFakeRewards(twitch: FakeTwitch): FakeRewards {
     const no = gate(url, owner, READ);
     if (no) return no;
     const ids = url.searchParams.getAll("id");
-    let list = [...rewards.values()].sort((a, b) => a.id.localeCompare(b.id));
+    let list = [...rewards.values()].filter((r) => isOn(r, owner)).sort((a, b) => a.id.localeCompare(b.id));
     if (url.searchParams.get("only_manageable_rewards") === "true") list = list.filter((r) => r.ours);
     if (ids.length > 0) {
       list = list.filter((r) => ids.includes(r.id));
@@ -181,7 +191,7 @@ export function createFakeRewards(twitch: FakeTwitch): FakeRewards {
     const body = JSON.parse(req.body ?? "{}") as Record<string, unknown>;
     if (typeof body.title !== "string") return fail(400, "The title query parameter is required.");
     if (typeof body.cost !== "number") return fail(400, "The cost query parameter is required.");
-    const reward = blank(`reward-${++serial}`, true);
+    const reward = { ...blank(`reward-${++serial}`, true), channel: owner.user.id };
     const problem = apply(reward, body, true);
     if (problem) return problem;
     rewards.set(reward.id, reward);
@@ -239,10 +249,11 @@ export function createFakeRewards(twitch: FakeTwitch): FakeRewards {
     if (ids.length === 0 || ids.length > 50) return fail(400, "The id query parameter is required and must contain at least one non-empty value.");
     const status = (JSON.parse(req.body ?? "{}") as { status?: unknown }).status;
     if (status !== "FULFILLED" && status !== "CANCELED") return fail(400, "The status field is required and must be CANCELED or FULFILLED.");
-    const changed = redemptions.filter((r) => ids.includes(r.id) && r.rewardId === reward.id && r.status === "UNFULFILLED");
+    const changed = redemptions.filter((r) => ids.includes(r.id) && r.rewardId === reward.id && r.status === "UNFULFILLED" && !stuck.has(r.id));
     if (changed.length === 0)
       return fail(404, "None of the redemptions specified using the id query parameter were found among the reward's UNFULFILLED redemptions.");
     for (const r of changed) r.status = status;
+    fake.onMarked?.(changed);
     return json(200, { data: changed.map((r) => redemptionJson(r, owner)) });
   });
 

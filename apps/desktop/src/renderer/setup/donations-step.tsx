@@ -1,6 +1,6 @@
 /**
  * Donations (mock-ups W-15): the services in one card, one open at a time. What is done in each is the
- * Studio's own (donations/kofi-page.tsx, charity-pages.tsx, streamelements-page.tsx, streamlabs-page.tsx and
+ * Studio's own (donations/link-parts.tsx, bmac-page.tsx, charity-pages.tsx, streamelements-page.tsx, streamlabs-page.tsx and
  * supporter-page.tsx), drawn here as a row and what opens under it. Amounts, alerts and recent donations stay in
  * the Studio. Patreon and Fourthwall (decision record 65) sign in straight from their row, and say they wait for
  * ShowSteward's relay while it isn't online.
@@ -12,8 +12,10 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "
 import type { DonationProviderId, DonationsState, SupporterProviderId } from "@showsteward/protocol";
 import { Button, Icon, Switch, useBusy } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
+import { MAKE_A_WEBHOOK, SEND_A_TEST } from "../donations/bmac-page.js";
 import { PasteAddress, PickCampaign, SignInProblem, SignInWaiting, useCharityAllow, useSignedInAt } from "../donations/charity-pages.js";
 import {
+  BMAC_INTEGRATIONS_PAGE,
   cardAbout,
   comingSoonWords,
   isComingSoon,
@@ -21,11 +23,14 @@ import {
   KOFI_API_PAGE,
   SERVICE_LOOK,
   supporterPage,
+  THRONE_INTEGRATIONS_PAGE,
   tiltifyPage,
   waitsForRelay,
+  type PastedId,
+  type PastedService,
   type ServiceOf,
 } from "../donations/donations-format.js";
-import { KofiLinkBox, NeedsYou, NoKofiLink, RelayAway, useKofiLink } from "../donations/kofi-page.js";
+import { LinkBox, NeedsYou, NoLink, RelayAway, useServiceLink } from "../donations/link-parts.js";
 import { NeedsBanner, OutsideLink, RelayWaits, ServiceArt, SoonPill, StatusPill, TroubleBanner, useDisconnect } from "../donations/service-parts.js";
 import { PasteJwt } from "../donations/streamelements-page.js";
 import { StreamlabsSignIn } from "../donations/streamlabs-page.js";
@@ -84,7 +89,7 @@ function Services({ state, actions, offline }: { state: DonationsState; actions:
   // Decision 65: greyed until it is finished, after the ones that can be connected.
   const soon = (provider: DonationProviderId): boolean => isComingSoon(state, provider) && serviceIn(state, provider).status === "off";
   const rows: [DonationProviderId, ReactElement][] = [
-    ["kofi", <Kofi key="kofi" service={serviceIn(state, "kofi")} {...shared("kofi")} />],
+    ["kofi", <Pasted key="kofi" service={serviceIn(state, "kofi")} {...shared("kofi")} />],
     ["tiltify", <Tiltify key="tiltify" service={serviceIn(state, "tiltify")} {...shared("tiltify")} />],
     ["donordrive", <DonorDrive key="donordrive" service={serviceIn(state, "donordrive")} currency={state.currency} {...shared("donordrive")} />],
     ["twitch-charity", <TwitchCharity key="twitch-charity" service={serviceIn(state, "twitch-charity")} {...shared("twitch-charity")} />],
@@ -92,6 +97,8 @@ function Services({ state, actions, offline }: { state: DonationsState; actions:
     ["streamlabs", <Streamlabs key="streamlabs" service={serviceIn(state, "streamlabs")} {...shared("streamlabs")} />],
     ["patreon", <Supporter key="patreon" service={serviceIn(state, "patreon")} actions={actions} offline={offline} />],
     ["fourthwall", <Supporter key="fourthwall" service={serviceIn(state, "fourthwall")} actions={actions} offline={offline} />],
+    ["throne", <Pasted key="throne" service={serviceIn(state, "throne")} {...shared("throne")} />],
+    ["bmac", <Pasted key="bmac" service={serviceIn(state, "bmac")} {...shared("bmac")} />],
   ];
   return (
     <div className="card setup-dons">
@@ -212,10 +219,59 @@ const CancelRow = ({ name, onPress }: { name: string; onPress: () => void }): Re
   <Button label="Cancel" variant="ghost" aria-label={`Cancel ${name}`} onClick={onPress} />
 );
 
-// ---------------------------------------------------------------- Ko-fi
+// ---------------------------------------------------------------- Ko-fi, Throne and Buy Me a Coffee
 
-function Kofi({ service, actions, offline, open, setOpen }: ServiceProps<"kofi">): ReactElement {
+/** What differs between them: where the link goes, and how the first message comes. */
+const PASTE_STEPS: Readonly<
+  Record<PastedId, { once: string; yours: string; put: string; where: ReactNode; page: string; last: string; lastText: ReactNode; relay: string }>
+> = {
+  kofi: {
+    once: "You give Ko-fi one link, once.",
+    yours: "This link is yours alone. Treat it like a password.",
+    put: "Paste it into Ko-fi",
+    where: (
+      <>
+        On Ko-fi, open <b>More</b>, then <b>API</b>, and paste the link into the box called <b>Webhook URL</b>. Press <b>Update</b>.
+      </>
+    ),
+    page: KOFI_API_PAGE,
+    last: "Send a test from Ko-fi",
+    lastText: "The same Ko-fi page has a test button. Press it: your Donation alert plays, and Ko-fi is connected.",
+    relay:
+      "Ko-fi can only send donations to an address on the internet, so the link points at a small relay run by ShowSteward. It throws away email and postal addresses, locks the rest so only this app can read it, and holds a donation for 72 hours at most.",
+  },
+  throne: {
+    once: "You give Throne one link, once.",
+    yours: "This link is yours alone. Only gifts that Throne itself signed get through it.",
+    put: "Paste it into Throne",
+    where: (
+      <>
+        On Throne, open <b>Integrations</b> and paste the link into its <b>Webhook</b> setting.
+      </>
+    ),
+    page: THRONE_INTEGRATIONS_PAGE,
+    last: "That's it",
+    lastText: "This page says Connected when your first gift arrives. You can carry on with the setup.",
+    relay:
+      "Throne can only send gifts to an address on the internet, so the link points at a small relay run by ShowSteward. It checks that Throne sent them, locks them so only this app can read them, and holds a gift for 72 hours at most.",
+  },
+  bmac: {
+    once: "You give Buy Me a Coffee one link, once.",
+    yours: "This link is yours alone. Treat it like a password: anyone who has it could send pretend donations to your alerts.",
+    put: "Make a webhook on Buy Me a Coffee",
+    where: MAKE_A_WEBHOOK,
+    page: BMAC_INTEGRATIONS_PAGE,
+    last: "Send a test from Buy Me a Coffee",
+    lastText: SEND_A_TEST,
+    relay:
+      "Buy Me a Coffee can only send to an address on the internet, so the link points at a small relay run by ShowSteward. It throws away email and postal addresses, locks the rest so only this app can read it, and holds a payment for 72 hours at most.",
+  },
+};
+
+function Pasted({ service, actions, offline, open, setOpen }: Omit<ServiceProps<PastedId>, "service"> & { service: PastedService }): ReactElement {
   const bridge = useBridge();
+  const { provider } = service;
+  const { name, offer } = SERVICE_LOOK[provider];
   const connected = isConnected(service);
   const opened = open && !connected;
   // Switched off somewhere else while it was open: the link that shows is dead.
@@ -227,13 +283,13 @@ function Kofi({ service, actions, offline, open, setOpen }: ServiceProps<"kofi">
   }, [status, setOpen]);
   return (
     <Row
-      provider="kofi"
-      about={connected ? cardAbout(service) : opened ? "You give Ko-fi one link, once." : SERVICE_LOOK.kofi.offer}
+      provider={provider}
+      about={connected ? cardAbout(service) : opened ? PASTE_STEPS[provider].once : offer}
       end={
         connected || (opened && status === "connecting") ? (
           <Pill service={service} />
         ) : opened ? (
-          <CancelRow name="Ko-fi" onPress={() => setOpen(false)} />
+          <CancelRow name={name} onPress={() => setOpen(false)} />
         ) : (
           <Begin service={service} offline={offline} onPress={() => setOpen(true)} />
         )
@@ -251,50 +307,61 @@ function Kofi({ service, actions, offline, open, setOpen }: ServiceProps<"kofi">
         )
       }
     >
-      {opened && <KofiSteps actions={actions} offline={offline} made={status === "connecting"} onStop={() => setOpen(false)} />}
+      {opened && <PasteSteps provider={provider} actions={actions} offline={offline} made={status === "connecting"} onStop={() => setOpen(false)} />}
     </Row>
   );
 }
 
-function KofiSteps({ actions, offline, made, onStop }: { actions: DonationActions; offline: boolean; made: boolean; onStop: () => void }): ReactElement {
-  const { link, problem, again } = useKofiLink(offline);
-  const [stop, dialog, busy] = useDisconnect("kofi", actions);
-  if (problem !== null && !made) return <NoKofiLink problem={problem} onAgain={again} />;
+function PasteSteps({
+  provider,
+  actions,
+  offline,
+  made,
+  onStop,
+}: {
+  provider: PastedId;
+  actions: DonationActions;
+  offline: boolean;
+  made: boolean;
+  onStop: () => void;
+}): ReactElement {
+  const { name } = SERVICE_LOOK[provider];
+  const words = PASTE_STEPS[provider];
+  const shown = useServiceLink(provider, offline);
+  const [stop, dialog, busy] = useDisconnect(provider, actions);
+  if (shown.problem !== null && !made) return <NoLink problem={shown.problem} onAgain={shown.again} />;
   return (
     <>
       <ol className="setup-numbered">
         <li>
           <div className="grow col">
             <b>Copy your ShowSteward link</b>
-            {problem !== null ? <NoKofiLink problem={problem} onAgain={again} /> : <KofiLinkBox link={link} actions={actions} />}
-            <span className="small muted">This link is yours alone. Treat it like a password.</span>
+            <LinkBox provider={provider} shown={shown} actions={actions} />
+            <span className="small muted">{words.yours}</span>
           </div>
         </li>
         <li>
           <div className="grow col">
-            <b>Paste it into Ko-fi</b>
+            <b>{words.put}</b>
             <div className="row wrap">
-              <span className="small muted grow setup-don-words">
-                On Ko-fi, open <b>More</b>, then <b>API</b>, and paste the link into the box called <b>Webhook URL</b>. Press <b>Update</b>.
-              </span>
-              <OutsideLink href={KOFI_API_PAGE} label="Open Ko-fi's API page" ghost={false} />
+              <span className="small muted grow setup-don-words">{words.where}</span>
+              <OutsideLink href={words.page} label={`Open ${name}'s ${provider === "kofi" ? "API" : "integrations"} page`} ghost={false} />
             </div>
           </div>
         </li>
         <li>
           <div className="grow col">
-            <b>Send a test from Ko-fi</b>
+            <b>{words.last}</b>
             <div className="row muted small" role="status">
               <span className="spin" />
-              <span className="grow">The same Ko-fi page has a test button. Press it: your Donation alert plays, and Ko-fi is connected.</span>
+              <span className="grow">{words.lastText}</span>
             </div>
           </div>
         </li>
       </ol>
       <div className="row wrap">
         <p className="small dim grow setup-don-words">
-          <Icon name="shield" size="sm" /> Ko-fi can only send donations to an address on the internet, so the link points at a small relay run by ShowSteward.
-          It throws away email and postal addresses, locks the rest so only this app can read it, and holds a donation for 72 hours at most.
+          <Icon name="shield" size="sm" /> {words.relay}
         </p>
         <Button
           label="Stop setting up"

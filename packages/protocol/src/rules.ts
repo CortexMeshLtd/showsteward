@@ -22,7 +22,7 @@
  *   rule on an alert's event, whether the normal alert also plays.
  */
 import { z } from "zod";
-import { DONATION_EVENTS, DONATION_PROVIDERS, isDonorEvent, isSupporterEvent, type DonationProviderId } from "./donation-services.js";
+import { DONATION_EVENTS, DONATION_PROVIDERS, isDonorEvent, isSupporterEvent, isWishlistEvent, type DonationProviderId } from "./donation-services.js";
 import { TWITCH_BUILTIN_REWARDS, TWITCH_POWER_UPS, type TwitchBuiltinReward, type TwitchPowerUp } from "./twitch-builtin-events.js";
 import { TWITCH_GOAL_CHOICES, type TwitchGoalChoice } from "./twitch-more-events.js";
 
@@ -309,7 +309,7 @@ export const triggerSchema: z.ZodType<Trigger> = z
     if (t.event === "twitch.sub.upgraded" && t.upgrade) return { event: t.event, upgrade: t.upgrade };
     if (t.event === DONATION_EVENTS.membership && (t.from || t.paid))
       return { event: t.event, ...(t.from ? { from: t.from } : {}), ...(t.paid ? { paid: t.paid } : {}) };
-    if ((isDonorEvent(t.event) || isSupporterEvent(t.event)) && t.from) return { event: t.event, from: t.from };
+    if ((isDonorEvent(t.event) || isWishlistEvent(t.event) || isSupporterEvent(t.event)) && t.from) return { event: t.event, from: t.from };
     if (t.event === AD_BREAK_SOON_EVENT) return { event: t.event, before: t.before ?? AD_WARNING_SECONDS.start };
     if (t.event === BUILTIN_REWARD_EVENT && t.builtin) return { event: t.event, builtin: t.builtin };
     if (t.event === POWER_UP_EVENT && t.powerUp) return { event: t.event, powerUp: t.powerUp };
@@ -830,11 +830,22 @@ export const ruleTargetSchema = z.object({ id: ruleIdSchema });
 export const readAtSchema = z.number().int().nonnegative();
 
 /**
+ * The id a new rule, command or timed message is to have: made once by the form it is made in, and sent with each save
+ * until one is answered. A save can be in use and still come back refused (a full disk: it is kept until ShowSteward
+ * closes), so the next one from the same form changes what is there rather than adding a second. Not for assistants.
+ */
+export const asNewSchema = ruleIdSchema;
+
+/**
  * `rules.save`: a whole rule (as the rule editor holds it). No id adds it; an id replaces that
  * rule. The Core checks it with `ruleSchema` and answers a problem in plain words, so the params
  * are checked for shape only here.
  */
-export const ruleSaveParamsSchema = z.object({ rule: z.record(z.string(), z.unknown()), readAt: readAtSchema.optional() });
+export const ruleSaveParamsSchema = z.object({
+  rule: z.record(z.string(), z.unknown()),
+  readAt: readAtSchema.optional(),
+  asNew: asNewSchema.optional(),
+});
 
 /** `rules.putBack`: rules as they were, each with the `readAt` of the one it replaces. */
 export const rulesPutBackParamsSchema = z.object({

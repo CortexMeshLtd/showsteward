@@ -9,7 +9,9 @@
 export * from "./version.js";
 export * from "./validate.js";
 export * from "./one-line.js";
+export * from "./not-saved.js";
 export * from "./trim-ends.js";
+export * from "./put-back.js";
 export * from "./events.js";
 export * from "./contract.js";
 export * from "./ipc.js";
@@ -164,11 +166,14 @@ export * from "./hotkeys.js";
 export * from "./mixer.js";
 export * from "./music.js";
 export * from "./starter-music.js";
+export * from "./in-a-sentence.js";
 export * from "./now-playing.js";
 export * from "./music-playback.js";
 export * from "./web-player.js";
 export * from "./donations.js";
 export * from "./donor-payments.js";
+// Decision 110: gifts from the streamer's wishlist (Throne).
+export * from "./wishlist-gifts.js";
 export * from "./relay.js";
 export * from "./setup.js";
 export * from "./features.js";

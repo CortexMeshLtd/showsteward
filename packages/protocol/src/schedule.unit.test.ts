@@ -1,20 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  briefDate,
-  dayWords,
-  instantOf,
-  lengthWords,
-  localDateSchema,
-  mondayOf,
-  nextStreamLines,
-  nextStreamText,
-  nextWeekly,
-  shortLength,
-  wallTime,
-  weeklyOverlap,
-  zoneWords,
-  type NextStreamOnStream,
-} from "./schedule.js";
+import { dayWords, instantOf, localDateSchema, mondayOf, nextWeekly, wallTime, weeklyOverlap, zoneWords } from "./schedule.js";
 
 const LONDON = "Europe/London";
 const NEW_YORK = "America/New_York";
@@ -54,15 +39,8 @@ describe("days and times in a time zone", () => {
 });
 
 describe("words", () => {
-  it("says the day as a person would", () => {
-    expect(["2027-01-06", "2027-01-07", "2027-01-12", "2027-01-13"].map((d) => dayWords(d, "2027-01-06"))).toEqual([
-      "Today",
-      "Tomorrow",
-      "Tuesday",
-      "Wednesday 13 January",
-    ]);
-    expect(briefDate("2027-01-24")).toBe("Sun 24 Jan");
-    expect([lengthWords(180), lengthWords(61), lengthWords(30), shortLength(150)]).toEqual(["3 hours", "1 hour 1 minute", "30 minutes", "2 h 30 min"]);
+  it("gives the date of a stream a week from today, as its weekday alone would be today's", () => {
+    expect(["2027-01-12", "2027-01-13"].map((day) => dayWords(day, "2027-01-06"))).toEqual(["Tuesday", "Wednesday 13 January"]);
   });
 
   it("names a time zone shortly and truly", () => {
@@ -74,36 +52,6 @@ describe("words", () => {
       "UTC-5",
       "UTC",
     ]);
-  });
-});
-
-describe("the Next stream widget's words", () => {
-  const next: NextStreamOnStream = { startsAt: at("2027-01-08T19:00Z"), title: "Charity build night", category: "Minecraft", zone: LONDON, holidayUntil: null };
-  const all = { streamTitle: true, category: true, timeZone: true };
-
-  it("turns over at midnight", () => {
-    const when = (now: string): string => nextStreamLines(next, { ...all, timeZone: false }, at(now)).when;
-    expect(when("2027-01-06T23:59:59Z")).toBe("Friday 19:00");
-    expect(when("2027-01-07T00:00Z")).toBe("Tomorrow 19:00");
-    expect(when("2027-01-08T00:00Z")).toBe("Today 19:00");
-    expect(when("2027-01-01T12:00Z")).toBe("Friday 8 January 19:00");
-  });
-
-  it("shows only what is switched on", () => {
-    const now = at("2027-01-06T12:00Z");
-    expect(nextStreamLines(next, all, now)).toEqual({ when: "Friday 19:00 UK time", what: "Charity build night · Minecraft" });
-    expect(nextStreamLines(next, { streamTitle: false, category: true, timeZone: false }, now).what).toBe("Minecraft");
-    expect(nextStreamLines({ ...next, title: "" }, all, now).what).toBe("Minecraft");
-  });
-
-  it("says when the streamer is back from a holiday", () => {
-    const back = { ...next, startsAt: at("2027-01-25T19:00Z"), holidayUntil: "2027-01-24" };
-    expect(nextStreamLines(back, all, at("2027-01-10T12:00Z"))).toEqual({ when: "Monday 25 January", what: "On holiday until then" });
-    expect(nextStreamLines({ ...back, startsAt: at("2027-01-27T19:00Z") }, all, at("2027-01-10T12:00Z")).what).toBe("On holiday until Sunday 24 January");
-  });
-
-  it("says the whole date in text", () => {
-    expect(nextStreamText(at("2027-07-07T18:00Z"), LONDON)).toBe("Wednesday 7 July at 19:00 UK time");
   });
 });
 

@@ -38,6 +38,8 @@ function setup(extra: Partial<OtherAppsDeps> = {}) {
   const asked: TrayMediaRequest[] = [];
   const keys: string[] = [];
   let say: (sessions: readonly TrayMediaSession[] | null) => void = () => {};
+  let running = true;
+  let ran = (): void => {};
   const apps = createOtherApps({
     settings: memory(),
     tray: {
@@ -47,6 +49,8 @@ function setup(extra: Partial<OtherAppsDeps> = {}) {
         say = listener;
         return () => {};
       },
+      running: () => running,
+      onRunning: (listener) => void (ran = listener),
     },
     platform: "win32",
     schedule: time.schedule,
@@ -54,7 +58,11 @@ function setup(extra: Partial<OtherAppsDeps> = {}) {
     ...extra,
   });
   const stop = apps.start();
-  return { time, apps, asked, keys, stop, say: (...s: TrayMediaSession[]) => say(s), none: () => say(null) };
+  const helper = (is: boolean): void => {
+    running = is;
+    ran();
+  };
+  return { time, apps, asked, keys, stop, helper, say: (...s: TrayMediaSession[]) => say(s), none: () => say(null) };
 }
 const spotify = { id: "Spotify.exe", name: "Spotify" };
 
@@ -94,25 +102,35 @@ describe("what another app is playing (S-M10)", () => {
     expect((await h.apps.set({ follow: [{ id: SHOWSTEWARD_APP_ID, name: "Me" }, spotify, spotify] })).follow).toEqual([spotify]);
   });
 
-  it("says why it can't on a Mac, on Linux, with no tray icon, and where Windows does not offer it", async () => {
-    expect(setup({ platform: "darwin" }).apps.state()).toMatchObject({
-      available: false,
-      why: "This works on Windows only. macOS has no public way for ShowSteward to ask what another app is playing.",
-    });
-    // Not "macOS", and no promise that Linux works.
-    expect(setup({ platform: "linux" }).apps.state()).toMatchObject({
-      available: false,
-      why: "This works on Windows only. On Linux, ShowSteward doesn't ask other apps what they are playing.",
-    });
-    expect(setup({ platform: "freebsd" }).apps.state().why).toBe("This works on Windows only.");
-    expect(setup({ platform: "darwin" }).apps.sessions.unavailable()).toBe("mac");
+  it("asks nothing of a helper away from Windows, and says so where Windows doesn't offer it", async () => {
     const linux = setup({ platform: "linux" });
     await linux.apps.set({ on: true, follow: [spotify] });
-    expect(linux.asked, "nothing is asked of a helper there").toEqual([]);
-    expect(setup({ tray: null }).apps.state()).toMatchObject({ available: false, why: expect.stringContaining("tray icon") as string });
+    expect(linux.asked).toEqual([]);
+    expect(setup({ platform: "darwin" }).apps.sessions.unavailable()).toBe("mac");
     const h = setup();
     h.none();
     expect(h.apps.state()).toMatchObject({ available: false, why: expect.stringContaining("Restart your computer") as string });
+  });
+
+  it("says why it can't on a Mac and on Linux", () => {
+    expect(setup({ platform: "darwin" }).apps.state().why).toContain("macOS has no public way");
+    expect(setup({ platform: "linux" }).apps.state().why).toContain("On Linux, ShowSteward doesn't ask");
+  });
+
+  it("says so while the tray icon isn't running, and carries on when it is back", async () => {
+    const h = setup();
+    const told: (string | null)[] = [];
+    h.apps.subscribe(({ why }) => void told.push(why));
+    await h.apps.set({ on: true, follow: [spotify] });
+    h.helper(false);
+    const why = "ShowSteward's tray icon reads this, and it isn't running. Quit ShowSteward and open it again.";
+    expect(h.apps.state()).toMatchObject({ available: false, why, now: null });
+    expect(h.apps.sessions.unavailable()).toBe("helper");
+    h.helper(true);
+    expect(h.apps.state()).toMatchObject({ available: true, why: null });
+    expect(told.slice(-2)).toEqual([why, null]);
+    // The tray asks a new helper itself (tray.ts).
+    expect(h.asked).toEqual([{ apps: ["Spotify.exe"], nameOthers: false }]);
   });
 
   it("gives a part of ShowSteward its own sessions and sends keys to those alone", () => {

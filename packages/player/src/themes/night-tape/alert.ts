@@ -4,6 +4,7 @@
  * line, and for the biggest ones the colour bars of a test card.
  */
 import { css, html, type ThemeHtml } from "../theme-html.js";
+import { WISH, wish } from "../wish.js";
 import { NOISE, slipped } from "./parts.js";
 
 const SIGNS = {
@@ -15,6 +16,9 @@ const SIGNS = {
   play: "M6 3l30 17L6 37z",
 } as const;
 
+/** In steps, as a player draws what it has to say. */
+const GIFT = html`<svg viewBox="0 0 40 40"><path d="M2 12h16v6H2zM22 12h16v6H22zM4 21h14v17H4zM22 21h14v17H22zM8 2h8v4h4V6h4V2h8v8H8z"></path></svg>`;
+
 export const ALERT: ThemeHtml = {
   html: html`<div class="tube">
   <div class="noise n1"></div><div class="noise n2"></div>
@@ -23,11 +27,12 @@ export const ALERT: ThemeHtml = {
     .join("")}</svg>
   <div class="main" data-fit dir="auto">{main}</div>
   <div class="missed"><div class="column" each="missed"><b class="amount" data-fit>{amount}</b><span class="what">{what}</span></div></div>
+  ${wish(GIFT)}
   <div class="title"><div class="words" data-fit dir="auto">{title}</div></div>
   <div class="second"><div class="message" dir="auto">{second}</div></div>
   <div class="scan"></div>
 </div>`,
-  css: css`${NOISE}
+  css: css`${NOISE}${WISH}
 html,
 body {
   overflow: visible;
@@ -169,13 +174,13 @@ body:not(.has-message) .sign {
   display: none;
 }
 
-:is(.follow, .cheer, .badge, .power-up, .raid, .hype, .catch-up, .streak, .mod, .gift, .forward, .chat-gift, .order, .commission) .sign,
+:is(.follow, .cheer, .badge, .power-up, .raid, .hype, .catch-up, .streak, .mod, .gift, .forward, .chat-gift, .wishlist-gift, .order, .commission) .sign,
 :is(.reward, .twitch-reward, .jackpot, .heist) .sign,
 .follow .record,
 :is(.cheer, .badge, .power-up) .plus,
 :is(.raid, .hype) .forward,
 :is(.catch-up, .streak, .mod) .back,
-:is(.gift, .forward, .chat-gift, .order, .commission) .eject,
+:is(.gift, .forward, .chat-gift, .wishlist-gift, .order, .commission) .eject,
 :is(.reward, .twitch-reward, .jackpot, .heist) .play {
   display: block;
 }
@@ -184,7 +189,7 @@ body:not(.has-message) .sign {
   fill: var(--ss-x-second);
 }
 
-:is(.follow, .cheer, .badge, .power-up, .raid, .hype, .catch-up, .streak, .mod, .gift, .forward, .chat-gift, .order, .commission) .main,
+:is(.follow, .cheer, .badge, .power-up, .raid, .hype, .catch-up, .streak, .mod, .gift, .forward, .chat-gift, .wishlist-gift, .order, .commission) .main,
 :is(.reward, .twitch-reward, .jackpot, .heist) .main {
   right: 70px;
 }
@@ -196,6 +201,28 @@ body:not(.has-message) .sign {
 /* Money, and what was won, in the yellow of the numbers. */
 :is(.donation, .membership, .order, .commission, .jackpot, .heist) .title {
   color: var(--ss-accent);
+}
+
+/* A Wishlist gift: what it is under the small line, its colours slipped to both sides as the words' are. */
+.wishlist-gift .wish {
+  top: 100px;
+  right: auto;
+  left: 60px;
+  width: 216px;
+  height: 216px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ss-card-text) 14%, transparent);
+  box-shadow:
+    -5px 0 color-mix(in srgb, var(--ss-x-left) 70%, transparent),
+    5px 0 color-mix(in srgb, var(--ss-x-right) 70%, transparent);
+}
+
+.wishlist-gift :is(.title, .second) {
+  padding-left: 310px;
+}
+
+.wishlist-gift .title {
+  font-size: 150px;
 }
 
 /* The Catch-up counts what was missed, where the name would be. */

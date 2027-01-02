@@ -11,6 +11,7 @@ import {
 } from "@showsteward/protocol";
 import type { IconName } from "@showsteward/ui";
 import { agoWords, countWords } from "../music/music-format.js";
+import { putBack } from "../shell/put-back.js";
 
 export interface CheckLook {
   /** "idle": none made for this show, or so long ago that it no longer counts. */
@@ -78,12 +79,12 @@ const reminders =
   (s) => ({ ...s, reminders: change(s.reminders) });
 
 export const canAddReminder = (list: readonly PreshowReminder[]): boolean => list.length < PRESHOW_LIMITS.reminders;
-export const addReminder = (reminder: PreshowReminder, at?: number): SettingsChange =>
-  reminders((list) => {
-    if (list.some((r) => r.id === reminder.id) || !canAddReminder(list)) return list;
-    const i = at ?? list.length;
-    return [...list.slice(0, i), reminder, ...list.slice(i)];
-  });
+export const addReminder = (reminder: PreshowReminder): SettingsChange =>
+  reminders((list) => (list.some((r) => r.id === reminder.id) || !canAddReminder(list) ? list : [...list, reminder]));
+export const REMINDERS_FULL = `There can be ${PRESHOW_LIMITS.reminders} reminders.`;
+/** Undo for `removeReminder`. `order`: the reminders' order when it was taken off (shell/put-back.ts). A full list stays as it is. */
+export const putReminderBack = (reminder: PreshowReminder, order: readonly string[]): SettingsChange =>
+  reminders((list) => (canAddReminder(list) ? putBack(list, reminder, order) : list));
 export const removeReminder = (id: string): SettingsChange => reminders((list) => list.filter((r) => r.id !== id));
 export const renameReminder = (id: string, text: string): SettingsChange => reminders((list) => list.map((r) => (r.id === id ? { ...r, text } : r)));
 export const moveReminder = (id: string, to: number): SettingsChange =>

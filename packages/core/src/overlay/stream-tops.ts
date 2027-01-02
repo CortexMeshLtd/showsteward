@@ -21,7 +21,9 @@
  */
 import {
   cheerPayloadSchema,
-  donationReceivedPayloadSchema,
+  DONATED_EVENTS,
+  DONATION_EVENTS,
+  donatedMoney,
   PRIVATE_DONOR,
   giftBatchPayloadSchema,
   giftSinglePayloadSchema,
@@ -212,11 +214,12 @@ export function countForTops(tops: StreamTops, event: Pick<StreamEvent, "type" |
       if (!p.success) return tops;
       return { ...tops, biggestRaid: bigger(tops.biggestRaid, p.data.user.displayName || p.data.user.login, p.data.viewers) };
     }
-    case "donation.received": {
-      const p = donationReceivedPayloadSchema.safeParse(event.payload);
-      if (!p.success) return tops;
-      const who = name(p.data.donorName);
-      const { value, currency } = p.data.amount;
+    case DONATION_EVENTS.donation:
+    case DONATION_EVENTS["wishlist-chip-in"]: {
+      const given = donatedMoney(event);
+      if (!given) return tops;
+      const who = name(given.donorName);
+      const { value, currency } = given.amount;
       if (!who || (tops.currency !== null && tops.currency !== currency)) return tops;
       // Hidden donors all arrive as "Someone" (or "Anonymous"): one of them can have the biggest donation, but
       // they are not one person to add up.
@@ -261,7 +264,7 @@ export interface StreamTopsTracker {
 /** How long "Start again now" can be undone (the toast's 10 seconds, and a little more). */
 export const STREAM_TOPS_UNDO_MS = 15_000;
 
-export const STREAM_TOP_SOURCES = ["twitch.cheer", "twitch.gift.single", "twitch.gift.batch", "twitch.raid", "donation.received"];
+export const STREAM_TOP_SOURCES = ["twitch.cheer", "twitch.gift.single", "twitch.gift.batch", "twitch.raid", ...DONATED_EVENTS];
 
 export function createStreamTops(deps: StreamTopsDeps): StreamTopsTracker {
   const log = deps.logger.child("stream-tops");

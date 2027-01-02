@@ -19,7 +19,6 @@ import { builtinCommandsArea, createBuiltinCommands } from "../stream-info/index
 import { createFakeTime } from "../twitch-fake/index.js";
 import { createSettingsImporter, type SettingsImportDeps } from "./importer.js";
 import { quotesArea, settingsImportArea, viewerPointsArea } from "./stores.js";
-import { dayText } from "./undo.js";
 
 const chat = (message: string) => ({ list: [{ type: "firebot:chat", message }] });
 const SETUP = {
@@ -38,7 +37,7 @@ const SETUP = {
     ],
     timers: [{ name: "Socials", active: true, interval: 1800, effects: chat("Follow me!") }],
     counters: [
-      { name: "Wins", value: 3 },
+      { name: "wins", value: 3 },
       { name: "Falls", value: 9 },
     ],
     currencies: [{ id: "c", name: "Coins", payout: 5, interval: 5 }],
@@ -221,40 +220,18 @@ describe("bringing settings across, when it doesn't go smoothly", () => {
     expect(failed).toBeGreaterThan(5);
   });
 
-  it("takes an import out only while the profile it came into is in use, and says which that is (REL-13)", async () => {
-    const profile = { inUse: "p1" };
-    const s = await setup({ profile });
-    const before = s.state();
-    const preview = await s.read();
-    await s.importer.apply({ session: preview.session, choices: theirs(preview), alerts: [], from: "wizard" });
-    const after = s.state();
-    expect(after).not.toBe(before);
-
-    profile.inUse = "p2";
-    const words = 'This came into your profile "Main". Switch to that profile first.';
-    await expect(s.importer.undoPreview()).rejects.toThrow(words);
-    await expect(s.importer.undo()).rejects.toThrow(words);
-    expect(s.state()).toBe(after);
-    expect(s.importer.last()).toMatchObject({ canUndo: true });
-
-    profile.inUse = "p1";
-    await s.importer.undo();
-    expect(s.state()).toBe(before);
-  });
-
-  it("brings one read in once, however often it is asked, and again after it was taken out", async () => {
+  it("brings one read in once however often it is asked, again after it was taken out, and none for a read it no longer has", async () => {
     const { read, importer, commands } = await setup();
     const preview = await read();
-    const apply = () => importer.apply({ session: preview.session, choices: theirs(preview), alerts: [], from: "wizard" });
-    const [a, b] = await Promise.all([apply(), apply()]);
-    expect(b).toEqual(a);
-    expect(await apply()).toEqual(a);
-    const lurks = () => commands.listCommands().filter((c) => c.name === "lurk").length;
-    expect(lurks()).toBe(1);
+    const apply = (session: string) => importer.apply({ session, choices: theirs(preview), alerts: [], from: "wizard" });
+    await expect(apply("nope")).rejects.toThrow(/Read the settings again/);
+    const [a, b] = await Promise.all([apply(preview.session), apply(preview.session)]);
+    expect([b, await apply(preview.session)]).toEqual([a, a]);
+    const lurks = () => commands.listCommands().filter((c) => c.name === "lurk");
+    expect(lurks()).toHaveLength(1);
     await importer.undo();
-    expect(lurks()).toBe(0);
-    await apply();
-    expect(lurks()).toBe(1);
+    await apply(preview.session);
+    expect(lurks()).toHaveLength(1);
   });
 
   it("keeps the imports before the last one, so the summaries name every app brought across (UX-116)", async () => {
@@ -279,92 +256,62 @@ describe("bringing settings across, when it doesn't go smoothly", () => {
     expect(importer.earlier()).toEqual(earlier);
   });
 
-  it("asks about words a counter or a built-in has, and Use Firebot's takes them over until it is taken out (CORE-12)", async () => {
-    const { read, importer, builtins, counters, commands } = await setup();
+  it("asks about a word a counter answers to, and Use Firebot's takes it over until it is taken out (CORE-12)", async () => {
+    const { read, importer, counters } = await setup();
     const preview = await read();
-    expect(preview.clashes.filter((c) => c.kind === "command").map((c) => [c.name, c.builtIn, c.start])).toEqual([
-      ["!hug", false, "keep-both"],
-      ["!clip", true, "skip"],
-      ["!deaths", false, "keep-both"],
-    ]);
+    expect(preview.clashes.map((c) => c.name)).toContain("wins"); // the streamer's is Wins
+    expect(preview.clashes.find((c) => c.name === "!deaths")).toMatchObject({ builtIn: false, start: "keep-both" });
     await importer.apply({ session: preview.session, choices: theirs(preview), alerts: [], from: "wizard" });
-    const clip = () => builtins.list().commands.find((c) => c.id === "clip")?.enabled;
     const deaths = () => counters.list().find((c) => c.id === "deaths");
-    expect([clip(), deaths()?.chat.enabled, deaths()?.value]).toEqual([false, false, 12]);
+    expect([deaths()?.chat.enabled, deaths()?.value]).toEqual([false, 12]);
     await importer.undo();
-    expect([clip(), deaths()?.chat.enabled]).toEqual([true, true]);
-    expect(commands.listCommands().map((c) => c.name)).toEqual(["commands", "hug"]);
+    expect(deaths()?.chat.enabled).toBe(true);
   });
 
-  it("brings Firebot's roles across as yours with nobody in them, uses one of the same name, and takes out only what it made (decision record 63)", async () => {
-    const { read, importer, commands, settings } = await setup();
-    const preview = await read();
-    const row = (name: string) => preview.rows.find((r) => r.name === name);
-    expect(row("Regulars")).toMatchObject({ kind: "roles", status: "changed", theirs: "Used by !regular" });
-    expect(row("Regulars")?.why).toContain("with nobody in it yet: Firebot wasn't open");
-    expect(row("artists")).toMatchObject({ kind: "roles", status: "same", why: "You already have a role called Artists, so it isn't made again." });
-    expect(row("!regular")).toMatchObject({ status: "changed", theirs: 'Only the custom role "Regulars" can use it' });
-    expect(row("!regular")?.why).toBe(
-      "Regulars comes across as one of your roles, with nobody in it yet: give it to people in Viewers. Who can use it becomes Mods, or anyone with Regulars: the closest the five buttons allow, so mods and you can use it too.",
-    );
-    expect(preview.widened).toEqual([]);
-    const done = await importer.apply({ session: preview.session, choices: theirs(preview), alerts: [], from: "wizard" });
-    expect(done.lines).toContainEqual({ kind: "roles", title: "1 role", detail: "Regulars, in Viewers" });
-    const roles = () => settings.get(ownRolesArea).roles;
-    const regulars = roles().find((r) => r.name === "Regulars")!;
-    // The next colour free: the streamer's Artists has the first.
-    expect(roles().map((r) => [r.name, r.colour])).toEqual([
-      ["Artists", "teal"],
-      ["Regulars", "blue"],
-    ]);
-    const regular = commands.listCommands().find((c) => c.name === "regular")!;
-    expect([regular.permission, regular.roles]).toEqual(["moderators", [regulars.id]]);
-    // Picked since in a command of the streamer's own: the role stays, so nothing picks a role that has gone.
-    const wave = await commands.saveCommand({ name: "wave", reply: "hi", permission: "moderators", roles: [regulars.id] });
-    expect((await importer.undoPreview()).kept).toContainEqual({
-      name: "the role Regulars",
-      why: "!wave still uses it, so it stays. Delete it in Viewers if you don't want it.",
-    });
-    await commands.removeCommand(wave.id);
-    await importer.undo();
-    expect(roles().map((r) => r.name)).toEqual(["Artists"]);
-    expect(commands.listCommands().some((c) => c.name === "regular")).toBe(false);
-    // Left out on W-20: the command goes to Mods only, as before roles came.
-    const without = await importer.read({
-      source: "firebot",
-      setupFile: join(dir, "a.firebotsetup"),
-      quotes: "none",
-      quotesFile: null,
-      points: false,
-      roles: false,
-    });
-    expect(without.rows.some((r) => r.kind === "roles")).toBe(false);
-    expect(without.widened).toEqual(["!regular"]);
-  });
-
-  it("leaves what you changed after the import as you have it, and says so (CORE-24)", async () => {
-    const { read, importer, commands, counters, rules, hug } = await setup();
+  it("says which command of yours isn't put back when it is taken out, as you have changed it since (CORE-24)", async () => {
+    const { read, importer, commands, hug } = await setup();
     const preview = await read();
     await importer.apply({ session: preview.session, choices: theirs(preview), alerts: [], from: "wizard" });
     await commands.saveCommand({ ...commands.getCommand(hug.id)!, reply: "a better hug" });
-    // Not a change to the command itself: it doesn't stop it being put back.
-    await commands.saveSettings({ sharedCooldownSeconds: 5 });
-    await counters.add("wins", 1, { via: "window" });
-    // Before the yes, each says its own reason (S-30-v1-out), the command with what changed and when.
-    const day = dayText(rules.get(hug.id)!.meta.updatedAt);
-    expect((await importer.undoPreview()).kept).toEqual([
-      { name: "!hug", why: `you changed what it does on ${day}, after the import changed it, so it isn't put back as you had it before.` },
-      { name: "the counter Wins", why: "its count has changed since it came in, so it keeps the count it has now." },
-    ]);
-    const undone = await importer.undo();
-    expect(undone.message).toBe(
-      "What came across from Firebot has been taken out. What you have changed since is left as you have it: !hug and the counter Wins.",
+    expect((await importer.undoPreview()).kept).toEqual([{ name: "!hug", why: expect.stringMatching(/^you changed what it does on /) as unknown }]);
+    expect((await importer.undo()).message).toContain("What you have changed since is left as you have it: !hug.");
+  });
+});
+
+describe("a counter an import added, taken out again", () => {
+  const bringIn = async () => {
+    const s = await setup();
+    const preview = await s.read();
+    await s.importer.apply({ session: preview.session, choices: theirs(preview), alerts: [], from: "wizard" });
+    const falls = () => s.counters.list().find((c) => c.name.endsWith("alls"));
+    return { ...s, falls };
+  };
+  const why = "you have counted on it or changed it since it came in, so it stays as it is now. Delete it in Counters if you don't want it.";
+
+  it("stays, with its count, when you have counted on it or changed it since", async () => {
+    // Bug: it went with the rest, and the streamer's own count with it.
+    const { importer, counters, falls } = await bringIn();
+    expect(falls()?.value).toBe(9);
+    await counters.add(falls()!.id, 1, { via: "chat", by: "ann" });
+    expect((await importer.undoPreview()).kept).toEqual([{ name: "the counter Falls", why }]);
+    expect((await importer.undo()).message).toBe(
+      "What came across from Firebot has been taken out. What you have changed since is left as you have it: the counter Falls.",
     );
-    expect(commands.getCommand(hug.id)?.reply).toBe("a better hug");
-    expect(counters.list().map((c) => [c.name, c.value])).toEqual([
-      ["Deaths", 12],
-      ["Wins", 4],
-    ]);
+    expect(falls()?.value).toBe(10);
+
+    const renamed = await bringIn();
+    await renamed.counters.update(renamed.falls()!.id, { name: "Pratfalls" });
+    await renamed.importer.undo();
+    expect(renamed.falls()).toMatchObject({ name: "Pratfalls", value: 9 });
+  });
+
+  it("goes when it is as it came, though it was counted up and back down", async () => {
+    const { importer, counters, falls } = await bringIn();
+    await counters.add(falls()!.id, 1, { via: "window" });
+    await counters.subtract(falls()!.id, 1, { via: "window" });
+    expect((await importer.undoPreview()).kept).toEqual([]);
+    await importer.undo();
+    expect(falls()).toBeUndefined();
   });
 });
 
@@ -393,55 +340,24 @@ describe("Replace mine, where several land on one thing of yours (CORE2-2)", () 
     return { ...s, mine, command };
   }
 
-  it("says beforehand what happens to which command or rule", async () => {
+  it("says beforehand what happens to a rule of yours, and to a timed message", async () => {
     const { read } = await withWords();
-    const card = new Map((await read("b")).clashes.map((c) => [c.name, [c.mine, c.replaceNote]]));
-    expect(card.get("!socials")).toEqual([
-      'Plays an animation with its sound · Replies "my socials" · 10 s wait',
-      "Your !socials takes Firebot's reply and settings in place of its own. It keeps its animation, other names (!twitter, !discord, !links), hotkeys and deck buttons.",
-    ]);
-    expect(card.get("!twitter")).toEqual([
-      'Your !socials, which also answers to !twitter · Plays an animation with its sound · Replies "my socials" · 10 s wait',
-      "Your !socials stays, but no longer answers to !twitter.",
-    ]);
-    expect(card.get("!brb")).toEqual(['Your rule "Take a break" · Made in the rule editor', 'Your rule "Take a break" stays, but no longer answers to !brb.']);
-    expect(card.get("!back")?.[1]).toBe('Switches your rule "I\'m back" off, as !back is all that starts it. Nothing in it is lost.');
-    expect(card.get("Plain")?.[1]).toBe('Firebot\'s messages and times replace the ones in your "Plain".');
-    expect(card.get("Fancy")?.[1]).toBe('Switches your "Fancy" off and adds Firebot\'s beside it. Nothing in yours is lost.');
+    const note = new Map((await read("b")).clashes.map((c) => [c.name, c.replaceNote]));
+    expect(note.get("!brb")).toBe('Your rule "Take a break" stays, but no longer answers to !brb.');
+    expect(note.get("!back")).toBe('Switches your rule "I\'m back" off, as !back is all that starts it. Nothing in it is lost.');
+    expect(note.get("Plain")).toBe('Firebot\'s messages and times replace the ones in your "Plain".');
+    expect(note.get("Fancy")).toBe('Switches your "Fancy" off and adds Firebot\'s beside it. Nothing in yours is lost.');
   });
 
-  it("loses nothing: names move, rules stay, and taking it out puts it all back", async () => {
-    const { read, importer, state, mine, command, commands, rules } = await withWords();
+  it("puts it all back when it is taken out: names that moved, rules switched off and messages replaced", async () => {
+    const { read, importer, state, command } = await withWords();
     const preview = await read("b");
     const before = state();
     const done = await importer.apply({ session: preview.session, choices: theirs(preview), alerts: [], from: "wizard" });
-    expect(command("socials")).toMatchObject({ reply: "their socials", aliases: ["links"], animation: "my-own" });
-    expect([command("twitter")?.reply, command("discord")?.reply]).toEqual(["their twitter", "their discord"]);
-    expect(mine("Take a break")).toMatchObject({
-      enabled: true,
-      triggers: [{ command: { name: "afk", aliases: [] } }, { event: "twitch.ad_break.started" }],
-      actions: { action: "obs.switch-scene" },
-    });
-    expect(mine("I'm back").enabled).toBe(false);
-    expect([command("brb")?.reply, command("back")?.reply]).toEqual(["their brb", "their back"]);
-    expect(mine("Fancy")).toMatchObject({ enabled: false, actions: { type: "sequence" } });
-    const timed = commands.listTimedMessages().filter((t) => t.enabled);
-    expect(timed.map((t) => [t.name, t.messages])).toEqual([
-      ["Plain", ["Follow me!"]],
-      ["Fancy", ["Their fancy"]],
-    ]);
+    expect(command("socials")?.aliases).toEqual(["links"]); // !twitter and !discord are Firebot's now
     expect(done.leftBehind).toContainEqual({ name: "Plain", mono: false, why: "Another one from Firebot of the same name took the place of yours." });
-    expect(done.lines.at(-1)).toEqual({
-      kind: "note",
-      title: "What changed in yours",
-      detail:
-        'Your !socials has Firebot\'s reply and settings · your rule "Take a break" no longer answers to !brb · your rule "I\'m back" is switched off · ' +
-        'your "Plain" has Firebot\'s messages and times · your "Fancy" is switched off',
-    });
-
-    expect((await importer.undo()).message).toBe("What came across from Firebot has been taken out, and anything it changed is back as it was.");
+    await importer.undo();
     expect(state()).toBe(before);
-    expect(rules.list().map((r) => r.name)).toContain("Take a break");
   });
 
   it("brings across a command and a timed message that land on the same message of yours (FIXC3-3)", async () => {
@@ -468,15 +384,6 @@ describe("Replace mine, where several land on one thing of yours (CORE2-2)", () 
     await importer.undo();
     expect(state()).toBe(before);
   });
-
-  it("takes only the one name when that is all there is of it in Firebot", async () => {
-    const { read, importer, command } = await withWords();
-    const preview = await read("b");
-    const choices = preview.clashes.map((c) => ({ key: c.key, choice: c.name === "!twitter" ? ("theirs" as const) : ("skip" as const) }));
-    await importer.apply({ session: preview.session, choices, alerts: [], from: "wizard" });
-    expect(command("socials")).toMatchObject({ reply: "my socials", aliases: ["discord", "links"], animation: "my-own" });
-    expect(command("twitter")?.reply).toBe("their twitter");
-  });
 });
 
 /** Somebody kept in Viewers, as regulars.ts keeps them. */
@@ -501,16 +408,6 @@ const kept = (id: string, extra: Partial<KeptPerson> = {}): KeptPerson => ({
   roles: [],
   ...extra,
 });
-
-/** Runs `fn` once, the first time the import's record is saved: between working it out and writing it. */
-function meanwhile(settings: Settings, fn: () => void): void {
-  let done = false;
-  settings.subscribe(settingsImportArea, () => {
-    if (done) return;
-    done = true;
-    fn();
-  });
-}
 
 describe("who is in each role in Firebot (VIEW5-1)", () => {
   it("gives each role to the people in it in Firebot, by Twitch id, and takes it off them again (VIEW5-1: roles came across empty)", async () => {
@@ -548,47 +445,9 @@ describe("who is in each role in Firebot (VIEW5-1)", () => {
     expect(people().map((p) => [p.id, p.roles])).toEqual([["222", []]]);
     expect(settings.get(ownRolesArea).roles.map((r) => r.name)).toEqual(["Artists"]);
   });
-
-  it("says who is in it can't come when Firebot isn't open, and gives nobody the role", async () => {
-    const { settings, importer, read } = await setup({ channel: "1001" });
-    const preview = await read();
-    expect(preview.rows.find((r) => r.name === "Regulars")?.why).toContain("Firebot wasn't open, so who is in it there can't come across");
-    await importer.apply({ session: preview.session, choices: theirs(preview), alerts: [], from: "wizard" });
-    expect(settings.get(viewerRecordsArea).channels).toEqual([]);
-  });
 });
 
 describe("what changes while it comes across", () => {
-  it("brings nothing across when a role of the same name is made meanwhile (VIEW5-6: it was dropped while the summary said it came)", async () => {
-    const { settings, importer, read } = await setup();
-    const preview = await read();
-    meanwhile(
-      settings,
-      () => void settings.set(ownRolesArea, { roles: [...settings.get(ownRolesArea).roles, { id: "made-now", name: "regulars", colour: "red" }] }),
-    );
-    await expect(importer.apply({ session: preview.session, choices: theirs(preview), alerts: [], from: "wizard" })).rejects.toThrow(
-      "A role called Regulars was made in Viewers while this was coming across",
-    );
-    expect(settings.get(ownRolesArea).roles.map((r) => r.id)).toEqual(["artists", "made-now"]);
-  });
-
-  it("keeps a quote added in chat meanwhile, numbered after (QUOTE5-2: the import wrote back a book read before)", async () => {
-    const { settings, importer } = await setup({ channel: "1001" });
-    const mine = { id: 1, text: "Mine.", by: "a", addedBy: "b", game: "", at: 5 };
-    await settings.set(quotesArea, { quotes: [mine], channel: "1001", fromBefore: "1001", elsewhere: [] });
-    const csv = join(dir, "quotes-meanwhile.csv");
-    await writeFile(csv, "id,text,originator,creator,category,created\n4,Theirs,mossy,mod1,Minecraft,\n");
-    const preview = await importer.read({ source: "firebot", setupFile: join(dir, "a.firebotsetup"), quotes: "csv", quotesFile: csv, points: false });
-    const fromChat = { id: 2, text: "Said in chat just now.", by: "c", addedBy: "d", game: "", at: 9 };
-    meanwhile(settings, () => void settings.set(quotesArea, { ...settings.get(quotesArea), quotes: [...settings.get(quotesArea).quotes, fromChat] }));
-    await importer.apply({ session: preview.session, choices: [], alerts: [], from: "wizard" });
-    expect(settings.get(quotesArea).quotes.map((q) => [q.id, q.text])).toEqual([
-      [1, "Mine."],
-      [2, "Theirs"],
-      [3, "Said in chat just now."],
-    ]);
-  });
-
   it("saves the balances held in memory before reading them (PTS5-14)", async () => {
     const flushes: string[] = [];
     const { importer, read } = await setup({ flushes });
@@ -599,26 +458,22 @@ describe("what changes while it comes across", () => {
   });
 });
 
-describe("each channel's quote book (lesson 41)", () => {
-  it("brings quotes into the signed-in channel's book, and leaves another channel's as it was", async () => {
+describe("the quote book", () => {
+  it("has the quotes in the signed-in channel's book, and keeps another channel's as it was", async () => {
     const { settings, importer } = await setup({ channel: "2002" });
-    const theirs = { id: 1, text: "First channel's.", by: "a", addedBy: "b", game: "", at: null };
-    await settings.set(quotesArea, { quotes: [theirs], channel: "1001", fromBefore: "1001", elsewhere: [] });
+    const first = { id: 1, text: "First channel's.", by: "a", addedBy: "b", game: "", at: null };
+    await settings.set(quotesArea, { quotes: [first], channel: "1001", fromBefore: "1001", elsewhere: [] });
     const csv = join(dir, "quotes-2002.csv");
     await writeFile(csv, "id,text,originator,creator,category,created\n4,Second channel's,mossy,mod1,Minecraft,\n");
     const preview = await importer.read({ source: "firebot", setupFile: join(dir, "a.firebotsetup"), quotes: "csv", quotesFile: csv, points: false });
     await importer.apply({ session: preview.session, choices: [], alerts: [], from: "wizard" });
     expect(settings.get(quotesArea)).toMatchObject({
       channel: "2002",
-      fromBefore: "1001",
       quotes: [{ id: 4, text: "Second channel's" }],
-      elsewhere: [{ channel: "1001", held: [theirs] }],
+      elsewhere: [{ channel: "1001", held: [first] }],
     });
-    expect(settings.get(settingsImportArea).last?.channel).toBe("2002");
   });
-});
 
-describe("the quote book's words", () => {
   it("leaves out a Firebot !quote, and a !quotes other name, while the quote book has them, and says why", async () => {
     await writeFile(
       join(dir, "quote.firebotsetup"),

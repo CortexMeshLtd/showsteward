@@ -3,7 +3,7 @@
  * what a theme's Save makes of them, what the overlay page is told, the closed frames' files, looks in files (S-O38, S-O51
  * to S-O55), and what AI assistants suggest (S-O36, S-O37).
  */
-import { widgetLabel, type AlertLookAlert, type LookFrame, type PlayerState } from "@showsteward/protocol";
+import { resolveOverlayTheme, widgetLabel, type AlertLookAlert, type LookFrame, type PlayerState } from "@showsteward/protocol";
 import { createAlertLooks, createAlertLooksHandlers } from "../../alert-looks/index.js";
 import type { AlertCatalogue, Alerts } from "../../alerts/index.js";
 import type { LookPlaceInfo } from "../../assistants/index.js";
@@ -23,7 +23,7 @@ import {
   type LookPreviewDeps,
 } from "../../widget-looks/index.js";
 import { assetsArea, BUILT_IN_ASSETS, type createAssetStore } from "../../assets/index.js";
-import { everyLayout, ownThemesArea, type createOverlay } from "../../overlay/index.js";
+import { everyLayout, overlayThemeArea, ownThemesArea, type createOverlay } from "../../overlay/index.js";
 import type { LookSource } from "../../overlay-server/index.js";
 import { systemSchedule } from "../../ports/index.js";
 import { soundsArea } from "../../sounds/index.js";
@@ -94,6 +94,7 @@ export function assembleWidgetLooks(
       return builtIn ? { format: builtIn.format, width: null, height: null } : null;
     },
     alerts: alertLooks.forLooks,
+    toSeeChanged: () => preview.changed(),
     clock,
     logger,
   });
@@ -123,6 +124,10 @@ export function assembleWidgetLooks(
     now: () => clock.now().getTime(),
     publish: publishPreview,
     schedule: systemSchedule,
+    themeOf(id) {
+      const theme = looks.get(id)?.home.theme;
+      return theme === undefined ? null : resolveOverlayTheme({ ...settings.get(overlayThemeArea), theme }, settings.get(ownThemesArea).themes);
+    },
   });
   const silence = createLookSilence({ pages, now: () => clock.now().getTime(), schedule: systemSchedule, froze: (reports) => looks.froze(reports) });
   cleanups.push(() => silence.stop());
@@ -189,6 +194,9 @@ export function assembleWidgetLooks(
         cleanups.push(looks.start(), alertLooks.start(), suggestions.start());
         // The preview of a sound's small alert has its words and corner (S-58).
         cleanups.push(settings.subscribe(soundsArea, () => preview.changed()));
+        // HTML from before this start, or that came with an update, may not have been looked at; nor an alert's new size.
+        cleanups.push(rules.subscribe(() => preview.changed()));
+        preview.changed();
       }),
   };
 }

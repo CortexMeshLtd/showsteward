@@ -43,7 +43,7 @@ const ALERT_FRAMES = LOOK_LIMITS.alerts.open - 2;
 /** After the last stage has gone: moving between two pages with a preview keeps the page that draws it. */
 const CLOSE_MS = 2_500;
 const AGAIN_MS = 3_000;
-/** With more stages in view than a sheet takes, the next ones get their turn. */
+/** With more stages in view than a sheet takes, the next ones get their turn: once the pictures of these have come, and by then at the latest. */
 const TURN_MS = 1_500;
 /** From a look being ready to its picture having come. */
 const PICTURE_MS = 400;
@@ -78,6 +78,8 @@ interface StageState {
   painted: boolean;
   /** When the page said its look was ready, by performance.now(); 0 before that. */
   readyAt: number;
+  /** The page has painted it since then. */
+  drawn: boolean;
 }
 
 /** Its look is in its picture. A picture of the scene alone, painted while the look was being made ready, doesn't count. */
@@ -90,7 +92,10 @@ interface Sheet {
 }
 
 interface Sheets {
-  add(stage: Omit<StageState, "painted" | "readyAt">): { changed(change: Partial<Pick<StageState, "want" | "scale" | "crop" | "seen">>): void; gone(): void };
+  add(stage: Omit<StageState, "painted" | "readyAt" | "drawn">): {
+    changed(change: Partial<Pick<StageState, "want" | "scale" | "crop" | "seen">>): void;
+    gone(): void;
+  };
   readonly subscribe: (listener: () => void) => () => void;
   item(key: string): PreviewedItem | null;
   /** Why nothing can be drawn now, or null. */
@@ -111,6 +116,8 @@ export function createSheets(bridge: Pick<ShowStewardBridge, "request" | "subscr
   /** When `gathering` goes off, by performance.now(); there is only ever that one. */
   let due = Infinity;
   let gatheringSince = 0;
+  /** More stages in view wait for their turn. */
+  let othersWait = false;
   let closing: ReturnType<typeof setTimeout> | undefined;
 
   const tell = (): void => [...listeners].forEach((listener) => listener());
@@ -134,6 +141,15 @@ export function createSheets(bridge: Pick<ShowStewardBridge, "request" | "subscr
   /** To try again, or for the next ones' turn: the sooner of that and what is waiting already, which does for both. */
   const again = (ms: number): void => {
     if (performance.now() + ms < due) arrangeIn(ms);
+  };
+  /**
+   * The others' turn is as soon as these have their pictures. One whose look the page hasn't been seen to paint may have been
+   * painted before it was said to be ready, or be late: then it is after the whole of TURN_MS.
+   */
+  const turnOver = (on: Sheet): void => {
+    const these = [...on.packed.places.keys()].flatMap((key) => stages.get(key) ?? []);
+    if (!othersWait || !these.every((s) => (typeof s.want.look === "object" ? s.drawn : s.painted))) return;
+    again(Math.max(0, Math.max(...these.map((s) => s.readyAt)) + PICTURE_MS - performance.now()) + 1);
   };
 
   function paintStage(stage: StageState, from: Sheet): void {
@@ -168,8 +184,11 @@ export function createSheets(bridge: Pick<ShowStewardBridge, "request" | "subscr
         number,
         number,
       ];
-      if (stage && whole.some((p) => left < p.x + p.width && right > p.x && top < p.y + p.height && bottom > p.y)) paintStage(stage, sheet);
+      if (!stage || !whole.some((p) => left < p.x + p.width && right > p.x && top < p.y + p.height && bottom > p.y)) continue;
+      paintStage(stage, sheet);
+      stage.drawn = stage.painted && stage.readyAt > 0;
     }
+    turnOver(sheet);
   }
 
   function show(canvas: { width: number; height: number }, list: LookPreviewItem[]): void {
@@ -284,19 +303,20 @@ export function createSheets(bridge: Pick<ShowStewardBridge, "request" | "subscr
           },
         );
     }
-    if (chosen.length < inView.length && !inView.every(hasPicture)) again(TURN_MS);
+    othersWait = chosen.length < inView.length && !inView.every(hasPicture);
+    if (othersWait) again(TURN_MS);
   }
 
   return {
     add(first) {
-      const stage: StageState = { ...first, painted: false, readyAt: 0 };
+      const stage: StageState = { ...first, painted: false, readyAt: 0, drawn: false };
       stages.set(stage.key, stage);
       stage.canvas.addEventListener("contextrestored", restored);
       open();
       later();
       return {
         changed(change) {
-          if (change.want && JSON.stringify(change.want.look) !== JSON.stringify(stage.want.look)) stage.readyAt = 0;
+          if (change.want && JSON.stringify(change.want.look) !== JSON.stringify(stage.want.look)) Object.assign(stage, { readyAt: 0, drawn: false });
           Object.assign(stage, change);
           // Straight away from what is there, so a stage that grows isn't blurred until the page has painted again.
           if ((change.scale !== undefined || change.crop !== undefined) && stage.painted && sheet?.packed.places.has(stage.key)) paintStage(stage, sheet);
@@ -486,6 +506,7 @@ export function LookStage({
       role="img"
       aria-label={words ? `${label}: ${words}` : label}
       aria-describedby={problem && !small ? describedBy : undefined}
+      data-stage={key}
       data-state={item ? (item.drawn?.state ?? "built-in") : undefined}
       data-hash={item?.drawn?.hash}
     >

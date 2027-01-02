@@ -24,6 +24,9 @@ export interface LibraryContext {
   memory: Map<string, unknown>;
 }
 
+/** The window's own: Music may be left for Home or Settings, and come back to. */
+const memory = new Map<string, unknown>();
+
 const Context = createContext<LibraryContext | null>(null);
 
 export function useLibrary(): LibraryContext {
@@ -37,7 +40,6 @@ export function LibraryProvider({ connection, children }: { connection: Connecti
   const [version, setVersion] = useState(0);
   const [overview, setOverview] = useState<MusicOverview | null>(null);
   const [overviewError, setError] = useState<string | null>(null);
-  const [memory] = useState(() => new Map<string, unknown>());
   const asked = useRef(0);
 
   const reloadOverview = useCallback(async (): Promise<void> => {
@@ -73,7 +75,7 @@ export function LibraryProvider({ connection, children }: { connection: Connecti
 
   const value = useMemo<LibraryContext>(
     () => ({ connection, version, overview, overviewError, reloadOverview, memory }),
-    [connection, version, overview, overviewError, reloadOverview, memory],
+    [connection, version, overview, overviewError, reloadOverview],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

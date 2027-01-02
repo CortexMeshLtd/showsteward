@@ -93,8 +93,8 @@ export const recapMomentSchema = z.discriminatedUnion("kind", [
 ]);
 export type RecapMoment = z.output<typeof recapMomentSchema>;
 
-/** Who to thank, and for what, in words with the amount: "5 gift subs", "£20.00", "raid of 42", "800 bits". */
-export const RECAP_THANK_KINDS = ["gift", "donation", "raid", "bits"] as const;
+/** Who to thank, and for what, in words with the amount: "5 gift subs", "£20.00", "Microphone arm" (a wishlist gift), "raid of 42", "800 bits". */
+export const RECAP_THANK_KINDS = ["gift", "donation", "wishlist", "raid", "bits"] as const;
 export const recapThankSchema = z.strictObject({
   kind: z.enum(RECAP_THANK_KINDS),
   name,
@@ -116,6 +116,8 @@ export const recapSegmentSchema = z.strictObject({
   endedAt: time.nullable(),
   /** Its past stream on Twitch, once known; null while not known or with past streams switched off. */
   video: z.string().max(40).nullable(),
+  /** Twitch has deleted that past stream. Absent: not that ShowSteward knows. */
+  gone: z.boolean().optional(),
 });
 
 export const recapSchema = z.strictObject({
@@ -145,7 +147,7 @@ export const recapSchema = z.strictObject({
   segments: z.array(recapSegmentSchema).min(1).max(RECAP_LIMITS.segments),
   /** Twitch had no past stream for any part of it once it ended (past streams switched off, most likely): the times alone. */
   noPastStreams: z.boolean(),
-  /** Twitch has deleted its past stream. */
+  /** Twitch has deleted its past stream; of a stream that dropped, all of them (`pastStreamGoneAt` says it for one moment). */
   pastStreamGone: z.boolean(),
   /** When Discord took its post (by itself or from Post to Discord); null when it hasn't been posted. Recaps kept before this was added have none. */
   postedAt: time.nullable().default(null),
@@ -157,6 +159,19 @@ export const recapSchema = z.strictObject({
   commands: whole.nullable().optional(),
 });
 export type Recap = z.output<typeof recapSchema>;
+
+/** The part of the stream a moment was in: the last to begin by then. */
+export function recapSegmentAt<S extends { readonly startedAt: number }>(recap: { readonly segments: readonly S[] }, at: number): S {
+  return recap.segments.findLast((s) => s.startedAt <= at) ?? recap.segments[0]!;
+}
+
+/**
+ * Whether Twitch has deleted the past stream a moment is in. A stream that dropped has more than one, and one can be deleted
+ * without the others. A recap kept before each said it for itself has only `pastStreamGone`, which is sure for a single one.
+ */
+export function pastStreamGoneAt(recap: Pick<Recap, "segments" | "pastStreamGone">, at: number): boolean {
+  return recapSegmentAt(recap, at).gone === true || (recap.pastStreamGone && recap.segments.length === 1);
+}
 
 /** A recap in the list on the left of S-45. `endedAt` tells one end of a stream from the next, after it came back. */
 export const recapEntrySchema = z.strictObject({
@@ -258,13 +273,15 @@ const credits = (max: number) => z.array(creditKeptSchema).max(max);
 
 const moneySum = z.array(z.strictObject({ currency: z.string().regex(/^[A-Z]{3}$/), value: z.number().nonnegative().max(1e12) })).max(10);
 
-/** Someone to thank, as counted so far: gift subs, raiders or bits in `count`; money in `money`. */
+/** Someone to thank, as counted so far: gift subs, wishlist gifts, raiders or bits in `count`; money in `money`. */
 const thankKeptSchema = z.strictObject({
   key: z.string().min(1).max(120),
   kind: z.enum(RECAP_THANK_KINDS),
   name,
   count: whole,
   money: moneySum,
+  /** The first of their wishlist gifts. */
+  item: z.string().max(60).optional(),
 });
 export type ThankKept = z.output<typeof thankKeptSchema>;
 

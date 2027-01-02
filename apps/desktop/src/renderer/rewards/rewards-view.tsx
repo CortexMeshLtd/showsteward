@@ -6,13 +6,25 @@
  *                    chip, Cost, Limits, What plays, Done, Test, Edit; over 12 of them, Find a reward
  *                    and Sort by: UX-064), then those made elsewhere, which can be seen but not
  *                    changed, each with "Recreate in ShowSteward"; or X-12 when Twitch has not given
- *                    the channel points.
+ *                    the channel points. Both lists are in the streamer's own order (decision 109),
+ *                    put right with each row's grip, by dragging or with the arrow keys.
  *   #rewards/new     S-15 for a new reward.
  *   #rewards/<id>    S-15 for a reward ShowSteward made.
  *
  * Everything comes from the Core's rewards.* methods; `rewards.changed` says when to ask again.
  */
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactElement } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type DragEvent,
+  type FormEvent,
+  type ReactElement,
+} from "react";
 import { REWARD_LIMITS, type AlertsCatalogue, type Reward, type RewardsPage, type TwitchFeature } from "@showsteward/protocol";
 import { autofocus, Banner, Button, Dialog, EmptyState, Icon, PageHeader, Switch, useToaster } from "@showsteward/ui";
 import type { ConnectionState, ShowStewardBridge } from "../../bridge/api.js";
@@ -203,8 +215,122 @@ export function useRewardTest(): (reward: Pick<Reward, "title" | "cost" | "rule"
   };
 }
 
+/** A reward's place among those of its own list, and what its row and its grip need to change it. */
+interface Place {
+  at: number;
+  of: number;
+  /** One is dragged over this one: where it would go. */
+  over: "above" | "below" | undefined;
+  onKey: (up: boolean) => void;
+  start: (event: DragEvent<HTMLButtonElement>) => void;
+  end: () => void;
+  dragOver: (event: DragEvent<HTMLElement>) => void;
+  drop: (event: DragEvent<HTMLElement>) => void;
+}
+
+/** The rewards in the streamer's own order, as the page shows them: at once where they were put, whatever Twitch answers. */
+function useOwnOrder(rewards: readonly Reward[], reload: () => Promise<unknown>) {
+  const bridge = useBridge();
+  const toaster = useToaster();
+  const root = useRef<HTMLElement>(null);
+  const dragged = useRef<string | null>(null);
+  const [over, setOver] = useState<{ id: string; below: boolean } | null>(null);
+  const [said, setSaid] = useState("");
+  const [moved, setMoved] = useState<{ from: readonly Reward[]; ids: string[] } | null>(null);
+  const [focusGrip, setFocusGrip] = useState<{ id: string } | null>(null);
+  // The Core's own list, which came since, is the newer.
+  const ids = moved?.from === rewards ? moved.ids : null;
+  const ordered = ids ? [...rewards].sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)) : [...rewards];
+
+  // A reward moved from the keyboard keeps the focus on its grip, wherever it is now (lesson 104).
+  useLayoutEffect(() => {
+    if (focusGrip) root.current?.querySelector<HTMLElement>(`[data-reward="${CSS.escape(focusGrip.id)}"] .alerts-grip`)?.focus();
+  }, [focusGrip, moved]);
+
+  async function move(list: readonly Reward[], reward: Reward, to: number, words: string, byKeys: boolean): Promise<void> {
+    const from = list.indexOf(reward);
+    if (from < 0 || to < 0 || to >= list.length || to === from) return;
+    const next = list.filter((r) => r !== reward);
+    next.splice(to, 0, reward);
+    const others = ordered.filter((r) => !list.includes(r));
+    setMoved({ from: rewards, ids: [...next, ...others].map((r) => r.id) });
+    if (byKeys) setFocusGrip({ id: reward.id });
+    setSaid(`Moved ${reward.title} ${words}, ${to + 1} of ${list.length}`);
+    try {
+      await bridge.request("rewards.move", { id: reward.id, before: next[to + 1]?.id ?? null });
+    } catch (err) {
+      setMoved(null);
+      setSaid("");
+      toaster.show({ kind: "problem", title: `Could not move "${reward.title}"`, text: failureText(err, "change") });
+      await reload();
+    }
+  }
+
+  /** This reward's place in the list it is shown in. */
+  const placeOf = (list: readonly Reward[], reward: Reward): Place => {
+    const at = list.indexOf(reward);
+    const below = (id: string): boolean => list.findIndex((r) => r.id === id) < at;
+    return {
+      at,
+      of: list.length,
+      over: over?.id === reward.id ? (over.below ? "below" : "above") : undefined,
+      onKey: (up) => void move(list, reward, at + (up ? -1 : 1), up ? "up" : "down", true),
+      start: (event) => {
+        dragged.current = reward.id;
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", reward.title);
+        const row = event.currentTarget.closest("[data-reward]");
+        if (row) event.dataTransfer.setDragImage(row, 12, 12);
+      },
+      end: () => {
+        dragged.current = null;
+        setOver(null);
+      },
+      dragOver: (event) => {
+        const from = dragged.current;
+        // One of the other list has no place in this one.
+        if (from === null || !list.some((r) => r.id === from)) return;
+        event.preventDefault();
+        const next = from === reward.id ? null : { id: reward.id, below: below(from) };
+        if (next?.id !== over?.id || next?.below !== over?.below) setOver(next);
+      },
+      drop: (event) => {
+        const moving = list.find((r) => r.id === dragged.current);
+        if (!moving) return;
+        event.preventDefault();
+        dragged.current = null;
+        setOver(null);
+        void move(list, moving, at, `to place ${at + 1}`, false);
+      },
+    };
+  };
+  return { root, ordered, placeOf, said };
+}
+
+function RewardGrip({ reward, place }: { reward: Reward; place: Place }): ReactElement {
+  return (
+    <button
+      className="alerts-grip hit"
+      type="button"
+      draggable
+      aria-label={`Move ${reward.title}, ${place.at + 1} of ${place.of}`}
+      title="Drag to move, or use the up and down arrow keys"
+      onKeyDown={(event) => {
+        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+        event.preventDefault();
+        place.onKey(event.key === "ArrowUp");
+      }}
+      onDragStart={place.start}
+      onDragEnd={place.end}
+    >
+      <Icon name="grip" size="sm" />
+    </button>
+  );
+}
+
 /** How many made-elsewhere rewards show before "Show all". */
 const ELSEWHERE_SHOWN = 3;
+const NONE: readonly Reward[] = [];
 
 function RewardsList({ data }: { data: RewardsData }): ReactElement {
   const bridge = useBridge();
@@ -217,6 +343,7 @@ function RewardsList({ data }: { data: RewardsData }): ReactElement {
   const [sort, setSort] = useState<RewardSort>("order");
   const [recreating, setRecreating] = useState<Reward | null>(null);
   const [switching, setSwitching] = useState<Readonly<Record<string, boolean>>>({});
+  const own = useOwnOrder(data.state.kind === "ready" ? data.state.page.rewards : NONE, data.load);
   const login = auth?.broadcaster.account?.login ?? null;
   const canManage = auth?.broadcaster.status === "signed-in" && auth.broadcaster.granted.includes("rewards");
 
@@ -294,11 +421,13 @@ function RewardsList({ data }: { data: RewardsData }): ReactElement {
       </section>
     );
 
-  const mine = page.rewards.filter((r) => r.madeHere);
-  // Over 12 rewards: Find a reward and Sort by (UX-064). Fewer: the list as Twitch keeps it.
+  const mine = own.ordered.filter((r) => r.madeHere);
+  // Over 12 rewards: Find a reward and Sort by (UX-064).
   const finding = mine.length > FIND_FROM;
   const listed = finding ? shownRewards(mine, find, sort) : mine;
-  const elsewhere = page.rewards.filter((r) => !r.madeHere);
+  // In another order, or with some of them out of sight, there is no telling where one would go.
+  const moving = mine.length > 1 && (!finding || (sort === "order" && find.trim() === ""));
+  const elsewhere = own.ordered.filter((r) => !r.madeHere);
   const shown = showAll ? elsewhere : elsewhere.slice(0, ELSEWHERE_SHOWN);
 
   async function setEnabled(reward: Reward, enabled: boolean): Promise<void> {
@@ -321,9 +450,13 @@ function RewardsList({ data }: { data: RewardsData }): ReactElement {
     }
   }
 
+  const newOk = canManage && page.rewards.length < REWARD_LIMITS.maxRewards;
   return (
-    <section className="rewards-page" aria-labelledby="rewards-title">
-      {head(page.rewards.length, canManage && page.rewards.length < REWARD_LIMITS.maxRewards)}
+    <section className="rewards-page" aria-labelledby="rewards-title" ref={own.root}>
+      <span className="sr-only" role="status">
+        {own.said}
+      </span>
+      {head(page.rewards.length, newOk)}
       {kept && (
         <Banner
           tone="warn"
@@ -383,7 +516,7 @@ function RewardsList({ data }: { data: RewardsData }): ReactElement {
             title="No rewards made here yet"
             text="A reward made here can play an animation and be marked as done for you."
             action={
-              canManage ? (
+              newOk ? (
                 <a className="btn sm" href="#rewards/new">
                   New reward
                 </a>
@@ -395,6 +528,11 @@ function RewardsList({ data }: { data: RewardsData }): ReactElement {
             <caption className="sr-only">Rewards made in ShowSteward</caption>
             <thead>
               <tr>
+                {moving && (
+                  <th scope="col" className="rewards-col-grip">
+                    <span className="sr-only">Order</span>
+                  </th>
+                )}
                 <th scope="col" className="rewards-col-on">
                   On
                 </th>
@@ -421,8 +559,14 @@ function RewardsList({ data }: { data: RewardsData }): ReactElement {
                 const on = switching[r.id] ?? r.enabled;
                 const dim = on ? undefined : "dim";
                 const status = rewardStatus({ ...r, enabled: on });
+                const place = own.placeOf(mine, r);
                 return (
-                  <tr key={r.id} className={on ? undefined : "off"}>
+                  <tr key={r.id} className={on ? undefined : "off"} data-reward={r.id} data-over={place.over} onDragOver={place.dragOver} onDrop={place.drop}>
+                    {moving && (
+                      <td className="rewards-col-grip">
+                        <RewardGrip reward={r} place={place} />
+                      </td>
+                    )}
                     <td>
                       <Switch
                         label={`${r.title} shown to viewers`}
@@ -486,17 +630,21 @@ function RewardsList({ data }: { data: RewardsData }): ReactElement {
           />
           <div className="panel">
             <ul className="list" aria-label="Rewards made elsewhere">
-              {shown.map((r) => (
-                <li key={r.id} className="item">
-                  <Icon name="lock" size="sm" className="dim" />
-                  <div className="grow">
-                    <div className="t">{r.title}</div>
-                    <div className="s">{`${pointsText(r.cost)} points · made on Twitch or by another app${r.enabled ? "" : " · hidden"}`}</div>
-                  </div>
-                  <span className={r.rule ? "small muted" : "small dim"}>{r.happens.summary}</span>
-                  <Button label="Recreate in ShowSteward" size="sm" disabled={!canManage} onClick={() => setRecreating(r)} />
-                </li>
-              ))}
+              {shown.map((r) => {
+                const place = own.placeOf(elsewhere, r);
+                return (
+                  <li key={r.id} className="item" data-reward={r.id} data-over={place.over} onDragOver={place.dragOver} onDrop={place.drop}>
+                    {elsewhere.length > 1 && <RewardGrip reward={r} place={place} />}
+                    <Icon name="lock" size="sm" className="dim" />
+                    <div className="grow">
+                      <div className="t">{r.title}</div>
+                      <div className="s">{`${pointsText(r.cost)} points · made on Twitch or by another app${r.enabled ? "" : " · hidden"}`}</div>
+                    </div>
+                    <span className={r.rule ? "small muted" : "small dim"}>{r.happens.summary}</span>
+                    <Button label="Recreate in ShowSteward" size="sm" disabled={!canManage} onClick={() => setRecreating(r)} />
+                  </li>
+                );
+              })}
               {(elsewhere.length > ELSEWHERE_SHOWN || login) && (
                 <li className="item">
                   <span className="small dim grow">
@@ -519,6 +667,12 @@ function RewardsList({ data }: { data: RewardsData }): ReactElement {
             </ul>
           </div>
         </>
+      )}
+      {page.rewards.length > 1 && (
+        <p className="small muted rewards-foot">
+          Your order is for ShowSteward's own lists: drag a reward by its dots, or use the up and down arrow keys on them. Twitch has its own order for viewers,
+          which no app can change.
+        </p>
       )}
       <p className="small dim rewards-foot">Channel rewards need Twitch Affiliate or Partner. Your channel has them, so you are all set.</p>
       {recreating && (

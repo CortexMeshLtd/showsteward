@@ -40,6 +40,8 @@ export interface FakeTwitch extends HttpClient {
   readonly clientId: string;
   /** Every request, in order, without bodies. */
   readonly calls: { method: string; path: string; grant?: string }[];
+  /** How long a sign-in code lasts, in seconds: half an hour on Twitch today. */
+  codesLast: number;
   /** Reject every request, like a dropped network. */
   offline: boolean;
   /** While set, refresh answers wait for it to resolve (to test single flight). */
@@ -48,6 +50,8 @@ export interface FakeTwitch extends HttpClient {
   approve(userCode: string, user: FakeUser, scopes?: string[]): void;
   deny(userCode: string): void;
   slowDown(userCode: string, times: number): void;
+  /** Somebody signed in on a page of their own, and allowed these: their access token. */
+  signedIn(user: FakeUser, scopes: string[]): string;
   /** The scopes the last device code asked for. */
   lastScopes(): string[];
   /** Kills an access token, as expiry or a revoke would. */
@@ -63,6 +67,8 @@ export interface FakeTwitch extends HttpClient {
   route(key: string, handler: (req: HttpRequest, url: URL, owner: FakeTokenOwner) => HttpResponse): void;
   /** The next `times` Helix requests answer 429 with an empty bucket that refills `resetInMs` from now. */
   throttle(times: number, resetInMs: number): void;
+  /** Counts the bucket down from `requests`, until it refills a minute from now. Without it the bucket is always full. */
+  hasLeft(requests: number): void;
 }
 
 /** Twitch's default user-token bucket: 800 points a minute. */
@@ -90,6 +96,7 @@ export function createFakeTwitch(clock: Clock, clientId = "fakeclientid012345678
   const routes = new Map<string, (req: HttpRequest, url: URL, owner: FakeTokenOwner) => HttpResponse>();
   let throttled = 0;
   let throttleResetAt = 0;
+  let bucket: { left: number; resetAt: number } | null = null;
   const now = (): number => clock.now().getTime();
 
   const issue = (user: FakeUser, scopes: string[]): HttpResponse => {
@@ -114,12 +121,13 @@ export function createFakeTwitch(clock: Clock, clientId = "fakeclientid012345678
       case "POST id.twitch.tv/oauth2/device": {
         if (form.get("client_id") !== clientId) return err(400, "invalid client");
         serial++;
-        const userCode = `CODE${word(serial).toUpperCase()}`;
+        // As Twitch writes them: ABCD-EFGH is the first.
+        const userCode = `ABCD-EFG${word(serial + 6).toUpperCase()}`;
         lastScopes = (form.get("scopes") ?? "").split(" ").filter(Boolean);
         devices.set(`devicecode${word(serial)}`, { userCode, scopes: lastScopes, state: "pending", slowDowns: 0 });
         return ok({
           device_code: `devicecode${word(serial)}`,
-          expires_in: 1800,
+          expires_in: twitch.codesLast,
           interval: 5,
           user_code: userCode,
           verification_uri: `https://www.twitch.tv/activate?public=true&device-code=${userCode}`,
@@ -197,27 +205,33 @@ export function createFakeTwitch(clock: Clock, clientId = "fakeclientid012345678
   const twitch: FakeTwitch = {
     clientId,
     calls: [],
+    codesLast: 1_800,
     offline: false,
     refreshGate: null,
     async request(req) {
       const url = new URL(req.url);
       const grant = new URLSearchParams(req.body ?? "").get("grant_type") ?? undefined;
       twitch.calls.push({ method: req.method, path: url.pathname, grant });
-      if (twitch.offline) throw new TypeError("fetch failed");
+      if (twitch.offline) throw new TypeError("fetch failed", { cause: Object.assign(new Error(`getaddrinfo ENOTFOUND ${url.host}`), { code: "ENOTFOUND" }) });
       if (grant === "refresh_token" && twitch.refreshGate) await twitch.refreshGate;
       if (url.host !== "api.twitch.tv") return answer(req);
       // Helix: every answer carries the rate-limit headers (Ratelimit-Reset in Unix epoch seconds).
+      const tooMany = (resetAt: number): HttpResponse => ({
+        ...err(429, "Too Many Requests"),
+        headers: { "ratelimit-limit": String(BUCKET), "ratelimit-remaining": "0", "ratelimit-reset": String(Math.ceil(resetAt / 1000)) },
+      });
       if (throttled > 0) {
         throttled--;
-        const limited = err(429, "Too Many Requests");
-        limited.headers = { "ratelimit-limit": String(BUCKET), "ratelimit-remaining": "0", "ratelimit-reset": String(Math.ceil(throttleResetAt / 1000)) };
-        return limited;
+        return tooMany(throttleResetAt);
       }
+      if (bucket && now() >= bucket.resetAt) bucket = null;
+      if (bucket?.left === 0) return tooMany(bucket.resetAt);
+      if (bucket) bucket.left--;
       const response = answer(req);
       response.headers = {
         "ratelimit-limit": String(BUCKET),
-        "ratelimit-remaining": String(BUCKET - 1),
-        "ratelimit-reset": String(Math.ceil(now() / 1000) + 60),
+        "ratelimit-remaining": String(bucket ? bucket.left : BUCKET - 1),
+        "ratelimit-reset": String(bucket ? Math.ceil(bucket.resetAt / 1000) : Math.ceil(now() / 1000) + 60),
         ...response.headers,
       };
       return response;
@@ -226,6 +240,7 @@ export function createFakeTwitch(clock: Clock, clientId = "fakeclientid012345678
     deny: (userCode) => void (device(userCode).state = "denied"),
     slowDown: (userCode, times) => void (device(userCode).slowDowns = times),
     lastScopes: () => lastScopes,
+    signedIn: (user, scopes) => (JSON.parse(issue(user, scopes).body) as { access_token: string }).access_token,
     killAccess(token) {
       const entry = access.get(token);
       if (entry) entry.valid = false;
@@ -240,6 +255,7 @@ export function createFakeTwitch(clock: Clock, clientId = "fakeclientid012345678
       throttled = times;
       throttleResetAt = now() + resetInMs;
     },
+    hasLeft: (requests) => void (bucket = { left: requests, resetAt: now() + 60_000 }),
   };
   return twitch;
 }

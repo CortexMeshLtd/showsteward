@@ -1,6 +1,9 @@
 /** scheduleAt: what is due by the clock runs once the clock says so, however early its timer ends. */
+import { pbkdf2 } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
 import { EventEmitter } from "node:events";
+import { open } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { createFakeTime, endingEarly } from "../twitch-fake/index.js";
 import { scheduleAt } from "./index.js";
@@ -95,5 +98,19 @@ describe("networkAtRest", () => {
       over(asked, taken);
       await networkAtRest();
     }
+  });
+
+  it("waits for a file to be closed, on a disk that is busy", async () => {
+    const file = await open(fileURLToPath(import.meta.url));
+    // As many as Node has threads for the disk: the closing waits for one of them.
+    const busy = Array.from(
+      { length: Number(process.env.UV_THREADPOOL_SIZE ?? 4) },
+      () => new Promise((done) => pbkdf2("a", "b", 200_000, 64, "sha512", done)),
+    );
+    let closed = false;
+    void file.close().then(() => (closed = true));
+    await networkAtRest();
+    expect(closed).toBe(true);
+    await Promise.all(busy);
   });
 });

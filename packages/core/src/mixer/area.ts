@@ -110,6 +110,8 @@ export const mixerHereArea = defineArea<MixerHere>({
             hidden: uuids(music.hidden),
             removed: music.removed === true,
             absent: music.absent === true,
+            // Not there before 2026-12-31, when only these two were kept silent.
+            quiet: music.quiet === undefined ? [...uuids(music.leftOut), ...uuids(music.hidden)] : uuids(music.quiet),
           }
         : null,
       earsKnown: texts(earsKnown, 200, 120),

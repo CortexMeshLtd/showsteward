@@ -45,6 +45,10 @@ export function useChatFilters(): ChatFiltersData {
   useEffect(() => {
     if (topic) queue.follow(topic);
   }, [queue, topic]);
+  // Only to say that the page is open: AutoMod's level may have been changed on Twitch, which tells nobody. The answer comes by the topic.
+  useEffect(() => {
+    bridge.request("chatFilters.get", {}).catch(() => undefined);
+  }, [bridge]);
 
   const actions = useMemo(() => {
     const patch = (change: Change, s: ChatFilterSettings): ChatFilterSave => (typeof change === "function" ? change(s) : change);

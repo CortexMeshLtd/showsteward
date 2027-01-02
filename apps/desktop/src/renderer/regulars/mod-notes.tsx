@@ -11,6 +11,7 @@ import { useToaster } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
 import { NO_ANSWER } from "./roles.js";
 import { dateLocale } from "../language.js";
+import { whyNot } from "../shell/why-not.js";
 
 export type ModNote = NonNullable<RegularPerson["modNotes"]>[number];
 
@@ -72,8 +73,8 @@ export function ModNotesPart({
         setDeleted((d) => d.filter((by) => by !== note.byUserId));
         toaster.show({ kind: "done", title: `${note.byName || note.byLogin}'s note is back` });
       } else toaster.show({ kind: "problem", title: "Not put back", text: answer.message ?? NO_ANSWER });
-    } catch {
-      toaster.show({ kind: "problem", title: "Not put back", text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: "Not put back", text: whyNot(err, NO_ANSWER) });
     }
   };
   const remove = async (note: ModNote): Promise<void> => {
@@ -89,8 +90,8 @@ export function ModNotesPart({
           lifetimeMs: UNDO_MS,
         });
       } else toaster.show({ kind: "problem", title: "Not deleted", text: answer.message ?? NO_ANSWER });
-    } catch {
-      toaster.show({ kind: "problem", title: "Not deleted", text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: "Not deleted", text: whyNot(err, NO_ANSWER) });
     } finally {
       setBusy(null);
     }

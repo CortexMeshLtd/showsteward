@@ -7,7 +7,7 @@
  * online (RAID_CLIPS_ONLINE in protocol/src/raid-welcome.ts).
  */
 import { useEffect, useId, useRef, useState, type ReactElement } from "react";
-import { RAID_HELLO_DETAILS, RAID_WELCOME_LIMITS, type RaidWelcomeSettings, type RaidWelcomeState } from "@showsteward/protocol";
+import { RAID_HELLO_DETAILS, RAID_HELLO_EMPTY, RAID_WELCOME_LIMITS, type RaidWelcomeSettings, type RaidWelcomeState } from "@showsteward/protocol";
 import { Button, Chip, PageColumns, PageHeader, SettingRow, Slider, Switch, useToaster } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
@@ -39,11 +39,14 @@ export function RaidWelcomeScreen({ connection }: { connection: ConnectionState 
     if (offered && !offline) void bridge.request("raidWelcome.checkSource", {}).catch(() => undefined);
   }, [bridge, offered, offline]);
 
-  const save: Save = (patch) =>
-    queue.current!.change(
+  const save: Save = async (patch) => {
+    const next = { ...settings!, ...patch };
+    if (next.hello && next.helloText.trim() === "") return RAID_HELLO_EMPTY;
+    return queue.current!.change(
       (s) => ({ ...s, ...patch }),
       async (s) => (await bridge.request("raidWelcome.saveSettings", { settings: { ...s, ...patch } })).settings,
     );
+  };
   const set = (patch: Partial<RaidWelcomeSettings>): void =>
     void save(patch).then((problem) => {
       if (problem !== null) toaster.show({ kind: "problem", title: "Not saved", text: problem });
@@ -94,7 +97,7 @@ export function RaidWelcomeScreen({ connection }: { connection: ConnectionState 
                   <NumberBox
                     value={settings.chatMinutes}
                     range={RAID_WELCOME_LIMITS.chatMinutes}
-                    unit="minutes"
+                    unit={settings.chatMinutes === 1 ? "minute" : "minutes"}
                     label="Minutes everyone can chat"
                     offline={offline}
                     save={(chatMinutes) => save({ chatMinutes })}
@@ -117,7 +120,7 @@ export function RaidWelcomeScreen({ connection }: { connection: ConnectionState 
                 <NumberBox
                   value={settings.minViewers}
                   range={RAID_WELCOME_LIMITS.minViewers}
-                  unit="viewers"
+                  unit={settings.minViewers === 1 ? "viewer" : "viewers"}
                   label="Smallest raid"
                   offline={offline}
                   save={(minViewers) => save({ minViewers })}
@@ -130,7 +133,7 @@ export function RaidWelcomeScreen({ connection }: { connection: ConnectionState 
                 <NumberBox
                   value={settings.offerMinutes}
                   range={RAID_WELCOME_LIMITS.offerMinutes}
-                  unit="minutes"
+                  unit={settings.offerMinutes === 1 ? "minute" : "minutes"}
                   label="Minutes the button stays"
                   offline={offline}
                   save={(offerMinutes) => save({ offerMinutes })}
@@ -252,7 +255,7 @@ function NumberBox({
   const box = useSavedText(
     String(value),
     async (text) => {
-      const n = readWhole(text, range, unit);
+      const n = readWhole(text, range, unit.endsWith("s") ? unit : `${unit}s`);
       return typeof n === "string" ? n : save(n);
     },
     label.toLowerCase(),

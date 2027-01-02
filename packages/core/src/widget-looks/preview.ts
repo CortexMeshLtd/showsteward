@@ -13,7 +13,6 @@
  */
 import {
   ALERT_KINDS_FIRST,
-  ALERT_LOOK_KINDS,
   ALERT_STAGE,
   alertWidgetSettingsOf,
   drawnProps,
@@ -30,9 +29,13 @@ import {
   NOW_PLAYING_WIDGET,
   nowPlayingAt,
   nowPlayingRoom,
+  OVERLAY_THEMES,
   type LookChatLine,
+  type LookContent,
   type LookDocument,
   type LookFrame,
+  type LookOver,
+  type LookOverReport,
   type LookPreviewItem,
   type LookPreviewParams,
   type LookPreviewState,
@@ -40,13 +43,14 @@ import {
   type LookType,
   type MadeUpAt,
   type PlayerState,
+  type PlayerTheme,
   type PlayerStateWidget,
   type PlayerWidget,
-  type SampleWords,
 } from "@showsteward/protocol";
 import type { Alerts } from "../alerts/index.js";
 import { everyLayout, type Overlay } from "../overlay/index.js";
-import { emptyLook } from "./built-in.js";
+import { builtInLook, emptyLook } from "./built-in.js";
+import { alertsToTry, TRIED, wordsOf } from "./look-over.js";
 import { isStageLookType, ON_STAGES, type StageLookType } from "./looks.js";
 import { lookHash } from "../look-files/index.js";
 import { sampleValues } from "./samples.js";
@@ -54,7 +58,9 @@ import type { Schedule } from "../ports/index.js";
 import type { LookPage, WidgetLooks } from "./widget-looks.js";
 
 export interface LookPreviewDeps {
-  looks: Pick<WidgetLooks, "document" | "asset" | "measured" | "drawMs" | "neverDrawn">;
+  looks: Pick<WidgetLooks, "document" | "asset" | "measured" | "drawMs" | "neverDrawn" | "toSee" | "sizes">;
+  /** The theme a look of the streamer's is in. Left out: the one in use. */
+  themeOf?: (look: string) => PlayerTheme | null;
   /** A made-up alert, for an alert's look (S-O67). Without it none is drawn. */
   sampleCard?: Alerts["sampleCard"];
   saved: () => Pick<ReturnType<Overlay["saved"]>, "canvas" | "layouts" | "groups">;
@@ -66,7 +72,7 @@ export interface LookPreviewDeps {
   sound?: () => MadeUpAt["sound"];
   /**
    * The state, and the made-up lines for its chat boxes (S-O34): real chat never comes here. `again`: a chat box's settings
-   * have changed, which on stream only the messages that follow would show.
+   * have changed, and who is left out by them is, on stream, only for the messages that follow.
    */
   publish: (state: PlayerState, chat: { readonly lines: readonly LookChatLine[]; readonly again: boolean }) => void;
   now: () => number;
@@ -87,6 +93,8 @@ export interface LookPreview {
 
 /** "Almost empty" isn't a look yet, so it has no id of its own. Never a saved look's: those start with "look-". */
 const EMPTY_ID = "almost-empty";
+/** The built-in HTML, while another style is tried on it. */
+const TRIED_ID = "built-in-tried";
 /** Looks kept served: what is asked for now, and the drafts just before it. */
 const SERVED = 48;
 
@@ -95,8 +103,8 @@ const CHAT_HERE = { fadeAfterSeconds: 0, hiddenNames: [] };
 
 /** What a look for alerts is drawn on where none is asked for (looking at one in a file): the alert that matters most, stopped half-way. */
 const FIRST_ALERT: AlertSampleAsk = { kind: "donation", at: 3_000, playing: false, turn: 0 };
-/** And what it is tried as where it is measured: every kind of alert, as it usually is and with all there can be of everything. */
-const TRIED: readonly Pick<AlertSampleAsk, "big" | "longName" | "longMessage">[] = [{}, { big: true, longName: true, longMessage: true }];
+/** Where a look is looked at out of sight. No preview has this name. */
+const OVER = "look-over";
 
 /** What the page says of a look, of either kind. */
 type HowDrawn = Omit<NonNullable<LookPreviewState["items"][number]["drawn"]>, "hash">;
@@ -185,15 +193,17 @@ export function createLookPreview(deps: LookPreviewDeps): LookPreview {
     let id: string | null = null;
     let hash: string | null = null;
     let gone = false;
-    if (item.look === "empty") {
-      const { html, css } = emptyLook(type);
-      id = EMPTY_ID;
-      hash = lookHash(type, emptyLook(type));
-      served.set(lookPath(id, hash), { document: { type, html, css, files: [] }, assets: new Map() });
-    } else if (item.look !== "built-in") {
+    if (typeof item.look === "object") {
       id = item.look.id;
       ({ hash } = item.look);
       gone = !serve(id, hash, type);
+    } else {
+      const made = item.look === "empty" ? emptyLook(type) : builtInTried(item, type);
+      if (made) {
+        id = item.look === "empty" ? EMPTY_ID : TRIED_ID;
+        hash = lookHash(type, made);
+        served.set(lookPath(id, hash), { document: { type, html: made.html, css: made.css, files: [] }, assets: new Map() });
+      }
     }
     const frame =
       id !== null && hash !== null && !gone
@@ -211,17 +221,37 @@ export function createLookPreview(deps: LookPreviewDeps): LookPreview {
     return [{ item, type, at, widget: { ...placed, ...(frame ? { lookFrame: frame } : {}) }, sample: false, hash, gone }];
   }
 
+  /** The page draws the built-in HTML in its theme's style alone. To have another tried on it, it is a look like the streamer's own. */
+  function builtInTried({ trial, theme, alert }: LookPreviewItem, type: LookType): LookContent | null {
+    if (!trial) return null;
+    if (type !== "alert") return theme ? builtInLook(type, theme.look) : null;
+    try {
+      const { animation } = deps.sampleCard!(alert ?? FIRST_ALERT, null).play;
+      // Only an animation of a theme of ShowSteward's own has that theme's card.
+      const set = OVERLAY_THEMES.find(({ id }) => animation.startsWith(`${id}-`));
+      return set ? builtInLook(type, set.id) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  const alertsStage = (layout?: string) =>
+    everyLayout(deps.saved())
+      .find((l) => layout === undefined || l.id === layout)
+      ?.widgets.find((w) => w.type === "animation-stage" && (w.props.lane ?? "alerts") === "alerts");
+  const lengthOn = (stage: ReturnType<typeof alertsStage>): number | null => alertWidgetSettingsOf(stage?.props ?? {}).durationMs;
+
   /** An alert has no widget of its own: a stage with one made-up alert on it, drawn as it would be on the layout named. */
   function drawAlert(item: LookPreviewItem, at: Drawing["at"], look: LookFrame | null, hash: string | null, gone: boolean): Drawing[] {
     const { at: ms, playing, turn, ...ask } = item.alert ?? FIRST_ALERT;
-    const stage = everyLayout(deps.saved())
-      .find((l) => item.layout === undefined || l.id === item.layout)
-      ?.widgets.find((w) => w.type === "animation-stage" && (w.props.lane ?? "alerts") === "alerts");
     let card: CardSample;
     try {
       if (!deps.sampleCard) return [];
-      const length = alertWidgetSettingsOf(stage?.props ?? {}).durationMs;
-      card = { ...deps.sampleCard(ask, length), look, at: ms, playing, turn, ...(item.measure && look ? { tries: triesFor(length) } : {}) };
+      const length = lengthOn(alertsStage(item.layout));
+      const made = deps.sampleCard(ask, length);
+      const tries =
+        item.measure && look ? ALERT_KINDS_FIRST.flatMap((kind) => TRIED.flatMap((how) => wordsOf(deps.sampleCard!, { kind, ...how }, length) ?? [])) : null;
+      card = { ...made, look, at: ms, playing, turn, ...(tries ? { tries } : {}) };
     } catch {
       // The alert, its variation or its animation has gone since it was picked.
       return [];
@@ -243,22 +273,41 @@ export function createLookPreview(deps: LookPreviewDeps): LookPreview {
     ];
   }
 
-  /** Its words and length as each alert would have them. */
-  function triesFor(length: number | null): SampleWords[] {
-    return ALERT_KINDS_FIRST.flatMap((kind) =>
-      TRIED.flatMap((how): SampleWords[] => {
-        try {
-          const { play, alert, values } = deps.sampleCard!({ kind, ...how }, length);
-          // Where the lines of a card would have words, whatever they are, the look has some to show.
-          const { label } = ALERT_LOOK_KINDS[kind];
-          const { user = label, summary = user, amount = label, message = "" } = values;
-          return [{ alert, values, title: summary, main: amount, second: message, lengthMs: play.durationMs ?? 6_000 }];
-        } catch {
-          // An alert changed in the rule editor, so that nothing here can be tried on it.
-          return [];
-        }
-      }),
-    );
+  /** The look that is looked at out of sight now, on a stage of its own beside whatever a window shows. */
+  let over: LookOver | null = null;
+  function lookOver(): PlayerStateWidget[] {
+    const next = looks.toSee.next();
+    if (!next) over = null;
+    else if (over?.turn !== next.turn) {
+      const { id, hash, turn, type } = next;
+      const document = looks.document(id, hash);
+      const { theme } = deps.live({ layout: { id: "preview", canvas: asked.canvas, widgets: [] } });
+      const look = { look: id, hash, at: 0, turn: 0, ...(document?.ownWay ? { ownWay: document.ownWay } : {}) };
+      const isSound = type === "sound-alert";
+      const sound = isSound
+        ? LOOK_MADE_UP[type]?.live({ props: {}, steps: [], since: now, began: now, pressed: [], now, card: deps.card(), sound: deps.sound?.() })
+        : null;
+      over = {
+        ...{ turn, look, theme: deps.themeOf?.(id) ?? theme ?? { look: "marquee", accent: null, font: "theme" } },
+        alerts: isSound || !deps.sampleCard ? [] : alertsToTry(deps.sampleCard, looks.sizes(), lengthOn(alertsStage())),
+        ...(sound ? { sound: sound.soundSample } : {}),
+      };
+    }
+    return over
+      ? [
+          {
+            id: OVER,
+            type: "animation-stage",
+            x: 0,
+            y: 0,
+            ...ALERT_STAGE,
+            layer: 0,
+            visible: true,
+            props: { lane: "alerts", plays: "animations" },
+            live: { lookOver: over },
+          },
+        ]
+      : [];
   }
 
   const madeUpAt = ({ key, test }: LookPreviewItem, props: MadeUpAt["props"]): MadeUpAt => {
@@ -352,7 +401,8 @@ export function createLookPreview(deps: LookPreviewDeps): LookPreview {
       return { ...d, sample, widget: { ...widget, ...(theme ? { theme } : {}), live } };
     });
     // Never the panic button's "Hide the overlay", and no volumes: it is a picture.
-    const next: PlayerState = { layout: { ...state.layout, widgets: drawings.map((d) => d.widget) }, ...(state.theme && !each ? { theme: state.theme } : {}) };
+    const widgets = [...drawings.map((d) => d.widget), ...lookOver()];
+    const next: PlayerState = { layout: { ...state.layout, widgets }, ...(state.theme && !each ? { theme: state.theme } : {}) };
     const chats = drawings.filter((d) => d.widget.type === "chat");
     lines = chats.length === 0 ? [] : (chats.find((d) => d.item.test?.lines)?.item.test?.lines ?? LOOK_CHAT_START);
     const settings = new Map(chats.map((d) => [d.item.key, JSON.stringify(drawnProps(d.widget))]));
@@ -382,6 +432,7 @@ export function createLookPreview(deps: LookPreviewDeps): LookPreview {
   }
 
   const state = (): LookPreviewState => ({
+    ...(over ? { looking: true } : {}),
     items: drawings.map(({ item, type, widget, sample, hash, gone }) => {
       const props = drawnProps(widget);
       const base = { key: item.key, props: widget.type === "chat" ? { ...props, lines } : props, sample };
@@ -426,7 +477,8 @@ export function createLookPreview(deps: LookPreviewDeps): LookPreview {
       return () => listeners.delete(listener);
     },
     changed() {
-      if (waiting || asked.items.length === 0) return;
+      // With no preview open there is only what is looked at out of sight.
+      if (waiting || (asked.items.length === 0 && looks.toSee.next()?.turn === over?.turn)) return;
       waiting = true;
       // Once for everything that changes together, and after it has all been written.
       queueMicrotask(() => {
@@ -446,6 +498,7 @@ export function createLookPreview(deps: LookPreviewDeps): LookPreview {
       }
       for (const { hash, ms } of [...reports, ...alertReports.map((r) => ({ hash: r.hash, ms: r.measured?.ms }))])
         if (ms !== undefined) looks.measured(hash, ms);
+      looks.toSee.heard(pages.flatMap((p): LookOverReport[] => (!p.obs && p.lastStatus?.alertLooks?.over ? [p.lastStatus.alertLooks.over] : [])));
       tell();
     },
     document: (id, hash) => served.get(lookPath(id, hash))?.document ?? null,

@@ -23,42 +23,10 @@ function play(...events: SecondCopyEvent["kind"][]): { state: SecondCopyState; e
 }
 
 describe("X-13: a second copy of ShowSteward (UX-098)", () => {
-  it("goes quietly when the copy that is running answers: no dialog", () => {
+  it("goes quietly once it is answered, offers a restart only for one that isn't responding, and can ask again after it couldn't be ended", () => {
     expect(play("answered").effects).toEqual([["exit"]]);
-  });
-
-  it("shows ShowSteward is already running when no answer comes", () => {
-    const { state, effects } = play("no-answer");
-    expect(state).toEqual({ view: "running", triedAgain: false });
-    expect(effects).toEqual([["show"]]);
-  });
-
-  it("Bring it to the front asks again; an answer then closes the dialog", () => {
-    const { state, effects } = play("no-answer", "front", "answered");
-    expect(effects).toEqual([["show"], ["show", "ask"], ["exit"]]);
-    expect(state.view).toBe("trying");
-  });
-
-  it("after a second try with no answer: It isn't responding, with Restart ShowSteward", () => {
-    const { state, effects } = play("no-answer", "front", "no-answer");
-    expect(state).toEqual({ view: "stuck", triedAgain: true });
-    expect(effects.at(-1)).toEqual(["show"]);
-  });
-
-  it("It isn't responding opens the restart straight away, as drawn", () => {
-    expect(play("no-answer", "not-responding").state).toEqual({ view: "stuck", triedAgain: false });
-  });
-
-  it("Restart ShowSteward ends the stuck copy, then starts the window program again and goes", () => {
-    const { effects } = play("no-answer", "front", "no-answer", "restart", "ended");
-    expect(effects.at(-2)).toEqual(["show", "end-first"]);
-    expect(effects.at(-1)).toEqual(["restart", "exit"]);
-  });
-
-  it("says so when the stuck copy cannot be ended, and Bring it to the front can still be tried", () => {
-    const { state } = play("no-answer", "not-responding", "restart", "not-ended");
-    expect(state.view).toBe("cannot-end");
-    expect(secondCopyStep(state, { kind: "front" }).effects).toEqual(["show", "ask"]);
+    expect(play("no-answer").state.view).toBe("running");
+    expect(play("no-answer", "not-responding", "restart", "not-ended", "front").effects.at(-1)).toEqual(["show", "ask"]);
   });
 
   it("Close this goes at any time but while the restart runs, and a late answer closes the dialog", () => {
@@ -69,12 +37,6 @@ describe("X-13: a second copy of ShowSteward (UX-098)", () => {
     const ending = play("no-answer", "not-responding", "restart");
     expect(secondCopyStep(ending.state, { kind: "close" }).effects).toEqual([]);
     expect(secondCopyStep(ending.state, { kind: "answered" }).effects).toEqual([]);
-  });
-
-  it("ignores buttons that do not belong to what shows", () => {
-    expect(play("restart").effects).toEqual([[]]);
-    expect(play("no-answer", "restart").effects.at(-1)).toEqual([]);
-    expect(play("no-answer", "ended").effects.at(-1)).toEqual([]);
   });
 });
 

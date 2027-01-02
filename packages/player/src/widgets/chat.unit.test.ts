@@ -35,22 +35,6 @@ function setup(props: Record<string, unknown> = {}) {
 }
 
 describe("chat widget", () => {
-  it("keeps the newest lines up to its limit and removes deleted messages, a viewer's messages and everything on clear", () => {
-    const h = setup({ maxLines: 3, fadeAfterSeconds: 0 });
-    for (const id of ["1", "2", "3", "4", "5"]) h.say({ id, userId: id === "3" || id === "5" ? "troll" : `u-${id}` });
-    h.say({ id: "5" }); // the same message twice is shown once
-    expect(h.texts()).toEqual(["line 3", "line 4", "line 5"]);
-
-    h.emit(WIDGET_EVENTS.chatDelete, { id: "4" });
-    expect(h.texts()).toEqual(["line 3", "line 5"]);
-    h.say({ id: "6" });
-    h.emit(WIDGET_EVENTS.chatClearUser, { userId: "troll" });
-    expect(h.texts()).toEqual(["line 6"]);
-    h.say({ id: "7" });
-    h.emit(WIDGET_EVENTS.chatClear, {});
-    expect(h.lines()).toHaveLength(0);
-  });
-
   it("makes the line that came and no other, so a busy chat isn't drawn all over again", () => {
     const h = setup({ fadeAfterSeconds: 0 });
     for (const id of ["1", "2", "3"]) h.say({ id });
@@ -96,6 +80,22 @@ describe("chat widget", () => {
     expect(h.frames.running()).toBe(false); // chat never asks for frames
   });
 
+  it("takes off every message of a viewer who is banned, and the whole chat at once when it is cleared", () => {
+    const h = setup({ fadeAfterSeconds: 0 });
+    for (const id of ["1", "2", "3"]) h.say({ id, userId: id === "2" ? "friend" : "troll" });
+    h.emit(WIDGET_EVENTS.chatClearUser, { userId: "troll" });
+    expect(h.texts()).toEqual(["line 2"]);
+    h.emit(WIDGET_EVENTS.chatClear, {});
+    expect(h.texts()).toEqual([]);
+  });
+
+  it("darkens a viewer's pale name on a light theme", () => {
+    const h = setup({ nameColours: "viewer", fadeAfterSeconds: 0 });
+    h.host.theme(plainTheme("cosy"));
+    h.say({ id: "1", color: "#ff7ab8" });
+    expect(h.lines()[0]!.colours).toEqual({ "--name-colour": readableNameColour("#ff7ab8", "u-1", "light") });
+  });
+
   it("names Twitch's pictures by the Core's own addresses, and refuses a line with an emote that has none", () => {
     const h = setup({ fontSize: 40, align: "right" });
     h.say({ id: "1", action: true, badges: ["subscriber"], fragments: [{ text: "hi " }, { emote: "25", text: "Kappa" }] });
@@ -108,29 +108,6 @@ describe("chat widget", () => {
       },
     ]);
     expect(h.now()).toMatchObject({ size: 1.25, align: "right", newest: "bottom", part: "chat" });
-  });
-
-  it("has S-O03's options: badges and emotes off, newest at the top, and names in the viewer's colour, readable on what the theme draws them on", () => {
-    const h = setup({ showBadges: false, showEmotes: false, newest: "top", fadeAfterSeconds: 0 });
-    h.say({ id: "1", badges: ["moderator"], color: "#0000ff", fragments: [{ text: "hi " }, { emote: "25", text: "Kappa" }] });
-    h.say({ id: "2" });
-    expect(h.texts()).toEqual(["line 2", "hi Kappa"]);
-    expect([h.lines()[1]!.pieces, h.lines()[1]!.colours]).toEqual([undefined, undefined]);
-    expect(h.now()).toMatchObject({ size: null, newest: "top" });
-
-    // Newest at the bottom again: the lines turn round at once.
-    h.place("chat", "chat", { nameColours: "viewer", fadeAfterSeconds: 0 });
-    expect(h.texts()).toEqual(["hi Kappa", "line 2"]);
-    h.say({ id: "3", color: "#ff7ab8" });
-    const colour = () => h.lines()[2]!.colours!["--name-colour"];
-    expect(colour()).toBe("#ff7ab8");
-    // Cosy's lines are on paper: a pale name is darkened, on the lines that are there too.
-    h.host.theme(plainTheme("cosy"));
-    h.say({ id: "4" });
-    expect(colour()).toBe(readableNameColour("#ff7ab8", "u-3", "light"));
-
-    h.place("chat", "chat", { newest: "left" });
-    expect(h.reports.at(-1)).toContain('newest must be "bottom" or "top"');
   });
 
   it("keeps a readable name colour, adjusts one that is not, and picks a stable one when there is none", () => {

@@ -1,34 +1,34 @@
 # Testing
 
-Tests sit next to the code they test, under each package's `src/`.
+A test says, in plain words, something ShowSteward does for a streamer, and it gives the same answer every time it runs.
 
-- `*.unit.test.ts`: no disk, network, child processes or real waiting. Fast.
-- `*.int.test.ts`: uses a temporary folder, sockets or child processes.
-- `*.e2e.test.ts`: starts the real app.
+## The rules
+
+1. **Say what the app should do first.** See the test fail for the reason you expect, then make it pass.
+2. **Test at the lowest level that can show it.** Start the whole app only for what needs the whole app.
+3. **Wait for what you mean,** such as a promise, an event or words on the page. Never a fixed wait, a longer limit or a retry.
+4. **Time is pretend.** The Core's parts are given their clock and schedule, so a test can move them.
+5. **A test that fails now and then is a fault,** in the app or in the test. Find out which, and make it fail on purpose before fixing it.
+6. **Look at the result from outside,** and exactly: what the viewer sees or what was sent. "Something changed" is not a result.
+7. **Each test stands alone,** in any order, in a temporary folder, and leaves nothing running.
+8. **A stand-in behaves like the real service,** slowness and refusals included. None is ever in the app itself.
+
+## Running them
 
 | Run | Command |
 |---|---|
 | Lint and formatting | `pnpm lint` |
 | Type check and build | `pnpm build` |
-| All unit tests | `pnpm test` |
-| All integration tests | `pnpm test:int` |
-| The app itself | `pnpm test:e2e` (build first) |
-| One package | `pnpm test --project core` |
-| One folder | `pnpm test --project core src/settings` |
-| One file | `pnpm test packages/core/src/settings/store.unit.test.ts` |
+| Unit tests: no disk, network or programs | `pnpm test` |
+| Integration tests: one of those is real | `pnpm test:int` |
+| The app itself, after a build | `pnpm test:e2e` |
+| One package, folder or file | `pnpm test --project core`, `pnpm test --project core src/settings`, `pnpm test packages/core/src/settings/store.unit.test.ts` |
 
-Read how many tests ran: a mistyped path can look like a pass.
+Tests sit beside the code they test: `*.unit.test.ts`, `*.int.test.ts` and `*.e2e.test.ts`. Read how many ran: a mistyped path can look like a pass.
 
 The integration tests start Electron. If they say its program isn't there, run `node apps/desktop/node_modules/electron/install.js` once.
 
-## Rules
+## Code that can be tested
 
-1. Test what the change is meant to do, not every function.
-2. No snapshot tests of large objects, and no tests of other people's libraries.
-3. One integration test for each real boundary (file system, socket, child process, keychain) is enough. The rest are unit tests with stand-ins.
-4. Every part of the Core is made by a function that is given what it depends on (folder, clock, log, secret store), so it can be tested alone.
-5. `packages/core` and `packages/protocol` never import Electron.
-6. The Core's parts import each other only through their `index.ts`. Stand-ins for tests are in `testing.ts`, which only tests may import.
-7. Tests never touch the real settings folder, and clean up after themselves.
-
-`pnpm lint` checks 5 and 6.
+- A part of the Core is made by a function that is given what it depends on: folder, clock, schedule, log, secrets. It keeps no state at module level and does nothing on import.
+- `packages/core` and `packages/protocol` never import Electron, and the Core's parts import each other only through their `index.ts`. Stand-ins are in `testing.ts`, which only tests may import. `pnpm lint` checks all of this.

@@ -21,7 +21,7 @@ import type { OverlayLayoutsState } from "@showsteward/protocol";
 import { Button, Chip, Dialog, Icon, useToaster } from "@showsteward/ui";
 import { useBridge } from "../bridge.js";
 import { MenuButton } from "../commands/commands-ui.js";
-import { errorWords } from "../connections/twitch-shared.js";
+import { errorWords, useChatWorks } from "../connections/twitch-shared.js";
 import type { LayoutsData } from "../overlays/overlay-frame.js";
 import {
   fixDoneWords,
@@ -224,7 +224,7 @@ function NotAnswering({ problem, state, settle, disabled, onDone }: ViewProps & 
   const { busy, run } = useLayoutFix(settle);
   const [open, setOpen] = useState(false);
   const id = useId();
-  const words = problemWords(state, problem);
+  const words = problemWords(state, problem, useChatWorks());
   const layout = problem.layout;
   return (
     <section className="card x20-err" aria-labelledby={`na-${id}`} data-testid="x20-not-answering">

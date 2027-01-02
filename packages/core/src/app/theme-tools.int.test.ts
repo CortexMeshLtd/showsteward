@@ -68,9 +68,8 @@ async function assistant() {
 }
 type Added = { files: { id: string; added: boolean; reason?: string }[] };
 
-it("makes a theme with its own colours, picture and widgets, changes it, and undoes each step, with nothing on stream until it is chosen", async () => {
-  const { ipc, tool, undo, themes, mine } = await assistant();
-  const before = await ipc.request("overlayTheme.get", {});
+it("changes nothing of a theme when one part of the change can't be made (lesson 287), and takes one that was made back whole", async () => {
+  const { tool, undo, themes } = await assistant();
   const files = (
     await tool("add_assets", {
       files: [
@@ -82,33 +81,10 @@ it("makes a theme with its own colours, picture and widgets, changes it, and und
   ).data as unknown as Added;
   expect(files.files).toMatchObject([{ added: true }, { added: true }, { added: false, reason: expect.any(String) as string }]);
   const [border, stone] = files.files as [Added["files"][0], Added["files"][0]];
-
-  const made = await tool("create_overlay_theme", {
-    name: "Creeper Cosy",
-    from: "cosy",
-    parts: { all: { accent: "#5fa83f" }, chat: { fill: "picture", fit: "tile" } },
-    extras: { edge: "#3a5f2b" },
-    picture: stone.id,
-  });
-  expect(made, made.text).toMatchObject({ ok: true, data: { name: "Creeper Cosy", inUse: false, madeFrom: "Cosy", picture: { asset: stone.id } } });
+  const parts = { chat: { fill: "picture", fit: "tile" } };
+  const made = await tool("create_overlay_theme", { name: "Creeper Cosy", from: "cosy", parts, extras: { edge: "#3a5f2b" }, picture: stone.id });
+  expect(made.ok, made.text).toBe(true);
   const [theme] = await themes();
-  expect(theme!.knobs).toEqual({ edge: "#3a5f2b" });
-  expect((await tool("get_overlay_theme", { theme: theme!.id })).data).toMatchObject({
-    extras: [
-      { key: "edge", is: "#3a5f2b" },
-      { key: "track", is: "#f3ddcb" },
-      { key: "second", is: "#7fb69a" },
-    ],
-  });
-  expect(theme!.parts).toMatchObject({ alerts: { accent: "#5fa83f", fill: "colour" }, chat: { accent: "#5fa83f", fill: "picture", fit: "tile" } });
-
-  // Its widgets' HTML goes to the streamer, with the picture it drew.
-  const html = { html: '<img src="border.svg"><b>{name}</b>', css: "", files: [{ name: "border.svg", asset: border.id }] };
-  expect(await tool("suggest_widget_look", { ...html, theme: theme!.id, place: "goal", revision: null })).toMatchObject({ ok: true });
-  expect((await ipc.request("lookSuggestions.list", {})).waiting).toMatchObject([{ home: { theme: theme!.id } }]);
-  expect(await ipc.request("overlayTheme.get", {})).toEqual(before);
-
-  // A change that can't be made changes nothing (lesson 287).
   for (const wrong of [
     { theme: "cosy", name: "Mine now" },
     { theme: theme!.id },
@@ -124,18 +100,9 @@ it("makes a theme with its own colours, picture and widgets, changes it, and und
 
   const change = { theme: theme!.id, name: "Creeper", picture: null, extras: { edge: "#ffffff" }, parts: { chat: { fill: "colour" } } };
   expect(await tool("change_overlay_theme", change)).toMatchObject({ ok: true, data: { name: "Creeper", picture: null } });
-  expect(await tool("get_overlay_theme", { theme: theme!.id })).toMatchObject({ ok: true, data: { name: "Creeper", madeFrom: "Cosy" } });
   expect(await undo("change_overlay_theme")).toMatchObject({ ok: true });
-  expect((await themes())[0]).toMatchObject({ name: "Creeper Cosy", parts: theme!.parts, knobs: theme!.knobs, picture: { asset: stone.id } });
-
-  // A file in use stays until what uses it is gone.
-  expect(await undo("add_assets")).toMatchObject({ ok: false });
-  expect(await mine()).toEqual(["border.svg", "stone.png"]);
-  await ipc.request("overlayTheme.use", { theme: theme!.id });
-  expect(await undo("create_overlay_theme")).toMatchObject({ ok: false });
-  await ipc.request("overlayTheme.use", { theme: before.theme });
-  expect(await undo("create_overlay_theme")).toMatchObject({ ok: true });
-  expect(await themes()).toEqual([]);
+  const { name, parts: looks, knobs, picture } = theme!;
+  expect((await themes())[0]).toMatchObject({ name, parts: looks, knobs, picture });
 }, 40_000);
 
 it("says which of a theme's settings change nothing, going by the streamer's own HTML where there is some, and has every setting of one from scratch", async () => {
@@ -163,23 +130,10 @@ it("says which of a theme's settings change nothing, going by the streamer's own
   expect(parts.chat).toEqual(before.changesNothing.parts.chat);
 }, 40_000);
 
-it("asks before it opens a file on the PC, naming it, and never fetches one in a copy that doesn't", async () => {
-  const { tool, answer, undo, mine } = await assistant();
+it("never adds a file by an address that isn't allowed, and asks nothing for it", async () => {
+  const { ipc, tool, mine } = await assistant();
   const at = join(dir, "holiday photo.png");
   await writeFile(at, PNG);
-  const add = () => tool("add_assets", { files: [{ name: "stone.png", file: at }] });
-  const refused = add();
-  expect(await answer(false)).toMatchObject({ title: "Add 1 file to your media library", why: expect.stringContaining(at) as string });
-  expect((await refused).ok).toBe(false);
-  expect(await mine()).toEqual([]);
-  const allowed = add();
-  await answer(true);
-  expect((await allowed).ok).toBe(true);
-  expect(await mine()).toEqual(["stone.png"]);
-  expect(await undo("add_assets")).toMatchObject({ ok: true });
-  expect(await mine()).toEqual([]);
-
-  // Nothing is asked for one that can't be added anyway.
   for (const file of [
     { file: "stone.png" },
     { url: "https://fonts.example/a.woff2" },
@@ -189,5 +143,6 @@ it("asks before it opens a file on the PC, naming it, and never fetches one in a
     ...(process.platform === "win32" ? [{ file: "\\\\evil.example\\share\\a.png" }] : []),
   ])
     expect((await tool("add_assets", { files: [{ name: "x.png", ...file }] })).ok, JSON.stringify(file)).toBe(false);
+  expect((await ipc.request("assistants.get", {})).approvals).toEqual([]);
   expect(await mine()).toEqual([]);
 }, 40_000);

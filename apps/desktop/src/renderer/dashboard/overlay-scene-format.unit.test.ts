@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { OverlayLayoutInfo, OverlayLayoutsState, OverlayScene } from "@showsteward/protocol";
-import { inOrder, type WarningLook } from "../status/stream-warnings.js";
 import { noOverlayLook, overlayLine, overlayWarning } from "./overlay-scene-format.js";
 
 const layout = (id: string, name: string, obs: Partial<NonNullable<OverlayLayoutInfo["obs"]>> = {}): OverlayLayoutInfo => ({
@@ -56,30 +55,7 @@ function state(
 const takenOutOfBrb = { scenes: [], takenOut: [{ name: "BRB", uuid: "u-BRB", since: 1 }] };
 
 describe("D-18: no overlay in the scene on air", () => {
-  it("says which source was taken out, or that the scene has no layout, with X-20's way to put it right", () => {
-    const out = overlayWarning(state("BRB", { hasOverlay: false, holds: [] }, {}, takenOutOfBrb));
-    expect(out).toMatchObject({
-      code: "overlay-taken-out",
-      tone: "warn",
-      title: 'No overlay in "BRB", the scene on air',
-      text: '"ShowSteward Overlay: Breaks" was taken out of it in OBS. Alerts are skipped until it is back.',
-      action: "overlay-put-back",
-      overlay: { kind: "taken-out", layout: { id: "breaks" }, scene: { name: "BRB", uuid: "u-BRB" } },
-    });
-    expect(overlayWarning(state("Chat with guests"))).toMatchObject({
-      code: "overlay-none",
-      title: 'No overlay in "Chat with guests", the scene on air',
-      text: "It has no layout's source in OBS. Alerts are skipped while it is on air, and listed in Activity.",
-      action: "overlay-give-layout",
-      overlay: { kind: "no-overlay", scene: { name: "Chat with guests", uuid: "u-Chat with guests" } },
-    });
-    // It sits with the other warnings, before the music source's (D-18's order).
-    const music = { code: "music-missing" } as WarningLook;
-    expect(inOrder([music, out!]).map((w) => w.code)).toEqual(["overlay-taken-out", "music-missing"]);
-  });
-
-  it("says nothing when the scene on air shows its layout, was left without one, OBS is closed, or before the swap", () => {
-    expect(overlayWarning(state("Gameplay"))).toBeNull();
+  it("says nothing when the scene on air was left without one, OBS is closed, or before the swap", () => {
     // Taken out of a scene that is not on air: that waits in Connections › OBS.
     expect(overlayWarning(state("Gameplay", {}, {}, takenOutOfBrb))).toBeNull();
     expect(overlayWarning(state("Chat with guests", { leftOut: true }))).toBeNull();
@@ -89,26 +65,29 @@ describe("D-18: no overlay in the scene on air", () => {
   });
 });
 
-describe("D-30: Not on stream", () => {
-  it("names the scene on air when it has no layout's source, and carries X-20's problem for the button", () => {
-    expect(noOverlayLook(state("Chat with guests"))).toEqual({
-      title: "Not on stream: this scene has no overlay",
-      text: "\"Chat with guests\" has no layout's source in OBS, so viewers can't see it.",
-      problem: { kind: "no-overlay", key: "no-overlay|u-Chat with guests", scene: { name: "Chat with guests", uuid: "u-Chat with guests" } },
-      scene: { name: "Chat with guests", uuid: "u-Chat with guests" },
+it("a source taken out of the scene on air is offered back", () => {
+  expect(overlayWarning(state("BRB", { hasOverlay: false, holds: [] }, {}, takenOutOfBrb))).toMatchObject({
+    code: "overlay-taken-out",
+    action: "overlay-put-back",
+  });
+});
+
+describe("a scene on air with no layout of its own", () => {
+  it("is offered one, not a source to put back", () => {
+    expect(overlayWarning(state("Chat with guests"))).toMatchObject({
+      text: "It has no layout's source in OBS. Alerts are skipped while it is on air, and listed in Activity.",
+      action: "overlay-give-layout",
     });
-    expect(noOverlayLook(state("BRB", { hasOverlay: false, holds: [] }, {}, takenOutOfBrb))?.problem?.kind).toBe("taken-out");
-    // Left without one on purpose: still not on stream, and still offered a layout.
+  });
+
+  it("is still said to hide a message put on stream when it was left without one, and has the button when it wasn't", () => {
     expect(noOverlayLook(state("Chat with guests", { leftOut: true }))).toMatchObject({ problem: null, scene: { name: "Chat with guests" } });
-    expect(noOverlayLook(state("Gameplay"))).toBeNull();
-    expect(noOverlayLook(state("Chat with guests", {}, { perLayout: false }))).toBeNull();
+    expect(noOverlayLook(state("BRB", { hasOverlay: false, holds: [] }, {}, takenOutOfBrb))?.problem?.kind).toBe("taken-out");
   });
 });
 
 describe("D-17: the OBS panel's sources line", () => {
-  it("names the layout on air and adds Music when that is connected too", () => {
-    expect(overlayLine(state("Gameplay"), "connected")).toEqual({ text: "Overlay (Gameplay) and Music connected", tone: "good" });
-    expect(overlayLine(state("Gameplay"), "missing")).toEqual({ text: "Overlay (Gameplay) connected", tone: "good" });
+  it("names the layout shown through a scene inside the one on air", () => {
     // Shown through a nested scene: that scene's place says whether it is hidden.
     const nested = state("Gameplay", { layout: null, holds: [], through: { layout: "breaks", via: "BRB" } });
     expect(overlayLine(nested, null)?.text).toBe("Overlay (Breaks) connected");
@@ -119,9 +98,7 @@ describe("D-17: the OBS panel's sources line", () => {
       text: '"ShowSteward Overlay: Breaks" is not in the scene on air',
       tone: "warn",
     });
-    expect(overlayLine(state("Chat with guests"), null)).toEqual({ text: "No overlay in the scene on air", tone: "warn" });
     expect(overlayLine(state("BRB", {}, {}, { answering: false }), null)?.text).toBe("Overlay (Breaks) isn't answering");
-    expect(overlayLine(state("BRB", {}, {}, { scenes: [placed("BRB", true)] }), null)?.text).toMatch(/^Overlay \(Breaks\) is hidden in this scene\./);
     expect(overlayLine(state("BRB", {}, {}, { muted: true }), null)?.text).toBe("Overlay (Breaks) is muted in OBS");
     expect(overlayLine(state("BRB", { hasOverlay: null }), null)?.tone).toBe("neutral");
     expect(overlayLine(null, null)?.text).toBe("Checking the overlay in OBS…");

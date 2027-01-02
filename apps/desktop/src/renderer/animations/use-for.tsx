@@ -87,7 +87,11 @@ export function UseForDialog({
     for (const row of changes) await put(row).catch((err: unknown) => failed.push(`${row.title}: ${failureText(err, "save")}`));
     setBusy(null);
     if (failed.length === 0) {
-      toaster.show({ kind: "done", title: "Saved", text: `${entry.name} plays where you ticked it.` });
+      toaster.show({
+        kind: "done",
+        title: "Saved",
+        text: changes.some(ticked) ? `${entry.name} plays where you ticked it.` : `${entry.name} doesn't play there any more.`,
+      });
       dialog.current?.close("done");
       return;
     }

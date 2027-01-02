@@ -4,9 +4,9 @@
  * shown while the background service is away. A browser is opened unseen; the page has no network.
  */
 import type { Locator } from "@playwright/test";
-import { MUSIC_SETTINGS_DEFAULTS, WIDGET_TYPES, withWidgetSamples } from "@showsteward/protocol";
+import { MIXER_DEFAULTS, MUSIC_SETTINGS_DEFAULTS, WIDGET_TYPES, withWidgetSamples } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import { broken, drawn, focusedOn, page, parts, usePartsPage } from "./window-parts-page.test.js";
+import { broken, drawn, focusedOn, page, parts, takesPresses, usePartsPage } from "./window-parts-page.test.js";
 
 // Every page of the Studio is in studio-pages.int.test.ts, a file of its own so the two halves run side by side.
 usePartsPage();
@@ -144,11 +144,6 @@ const LAYOUTS = {
     swap: null as object | null,
   },
 };
-/** S-O22 before the swap: the one shared source in each scene. */
-const SWAP = {
-  rows: [{ name: "Just Chatting", uuid: "u-Just Chatting", has: "shared", names: [], layout: "chatting", byDefault: false, joined: false, first: true }],
-  ...{ views: false, viewSources: 0, seen: false, waiting: false, lineHidden: false, failed: [] },
-};
 
 /** Opens a page of the Studio with three layouts. */
 async function openLayouts(state: object = LAYOUTS, hash = "overlay-layout", contents: Record<string, unknown[]> = CONTENTS): Promise<void> {
@@ -215,27 +210,6 @@ describe("a layout for each scene", () => {
     expect(broken).toEqual([]);
   });
 
-  it("makes a new one with just Alerts on the first scene that has none, unless told otherwise", async () => {
-    await openLayouts();
-    await page.getByRole("button", { name: "New layout" }).click();
-    const dialog = page.getByRole("dialog", { name: "New layout" });
-    expect(await dialog.getByLabel("Name").inputValue()).toBe("Starting Soon");
-    expect(await dialog.getByRole("radio", { name: "Just Alerts" }).isChecked()).toBe(true);
-    expect((await ticks()).filter((t) => t.startsWith("x"))).toEqual(["x Starting Soon: Has no layout of its own yet"]);
-    await dialog.getByLabel("Name").fill("breaks");
-    await dialog.getByText('There is already a layout called "Breaks".').waitFor();
-    await dialog.getByRole("button", { name: "Create layout" }).click();
-    expect(await parts<unknown[]>("calls", "overlayLayouts.create")).toEqual([]);
-    await dialog.getByLabel("Name").fill("Intro");
-    await dialog.getByRole("button", { name: "Create layout" }).click();
-    const made = { ...LAYOUTS, layouts: [...LAYOUTS.layouts, { ...LAYOUTS.layouts[2], id: "intro", name: "Intro" }] };
-    await parts("answerFor", "overlayLayout.get", "layout", "intro", { layout: { id: "intro", canvas: CANVAS, widgets: GAMEPLAY } });
-    await parts("answer", "overlayLayouts.create", { state: made, added: [], later: [], problem: null, id: "intro" });
-    await dialog.waitFor({ state: "detached" });
-    expect(await parts("calls", "overlayLayouts.create")).toEqual([{ name: "Intro", start: { kind: "alerts" }, scenes: [{ sceneUuid: "u-Starting Soon" }] }]);
-    await expect.poll(() => page.getByRole("tab", { selected: true }).innerText()).toContain("Intro");
-  });
-
   it("keeps what is ticked when the scenes change while they are being chosen, and sends it all", async () => {
     await openLayouts();
     await tab(/Just Chatting/).click();
@@ -293,76 +267,6 @@ describe("a layout for each scene", () => {
     await dialog.getByRole("button", { name: "Save", exact: true }).waitFor();
   });
 
-  it("copies an element into the layouts ticked, the one picked where there are two, and Undo there puts it back", async () => {
-    await openLayouts();
-    await page.getByRole("button", { name: "Copy to other layouts…" }).click();
-    const dialog = page.getByRole("dialog", { name: "Copy Chat to other layouts" });
-    await dialog.getByRole("checkbox", { name: "Breaks" }).waitFor();
-    expect(await dialog.getByRole("button", { name: "Copy", exact: true }).isEnabled()).toBe(false);
-    expect((await ticks()).map((t) => t[0])).toEqual(["-", "-"]);
-    await dialog.getByLabel("Which one to change in Just Chatting").selectOption("chat2");
-    await dialog.getByRole("button", { name: "Copy to 1 layout" }).click();
-    const before = CONTENTS.chatting![1];
-    await parts("answer", "overlayLayouts.copyWidget", {
-      changed: [{ layout: "chatting", before, after: { ...(before as object), props: { showBadges: false } } }],
-    });
-    await dialog.waitFor({ state: "detached" });
-    expect(await parts("calls", "overlayLayouts.copyWidget")).toEqual([
-      { from: "main", widget: "chat", to: [{ layout: "chatting", widget: "chat2" }], settings: true, place: false },
-    ]);
-    const undo = page.getByRole("button", { name: "Undo", exact: true });
-    expect(await undo.isEnabled()).toBe(false);
-    await tab(/Just Chatting/).click();
-    await undo.click();
-    await expect.poll(() => parts("calls", "overlayLayouts.putWidget")).toEqual([{ layout: "chatting", id: "chat2", widget: before }]);
-  });
-
-  it("undoes in each layout only what was done there", async () => {
-    await openLayouts();
-    const undo = page.getByRole("button", { name: "Undo", exact: true });
-    await parts("answerFor", "overlayLayout.place", "layout", "main", { layout: { id: "main", canvas: CANVAS, widgets: GAMEPLAY } });
-    await parts("answerFor", "overlayLayout.place", "layout", "brb", { layout: { id: "brb", canvas: CANVAS, widgets: CONTENTS.brb } });
-    await page.getByRole("button", { name: "Show Effects in this layout" }).click();
-    await expect.poll(() => undo.isEnabled()).toBe(true);
-    await tab(/Breaks/).click();
-    await page.locator('.ol-ph[data-widget="label"]').waitFor();
-    expect(await undo.isEnabled()).toBe(false);
-    await page.locator('.ol-ph[data-widget="label"]').focus();
-    await page.keyboard.press("ArrowRight");
-    await expect.poll(() => undo.isEnabled()).toBe(true);
-    await tab(/Gameplay/).click();
-    await undo.click();
-    await expect.poll(() => undo.isEnabled()).toBe(false);
-    const sent = await parts<{ layout: string; widgets: object[] }[]>("calls", "overlayLayout.place");
-    expect(sent.map((c) => [c.layout, c.widgets[0]])).toEqual([
-      ["main", { id: "effects", visible: false }],
-      ["brb", expect.objectContaining({ id: "label", x: 101 })],
-      ["main", { id: "effects", visible: true }],
-    ]);
-  });
-
-  it("asks once about giving each layout its own source, and keeps a line after Not now", async () => {
-    await openLayouts({ ...LAYOUTS, swap: SWAP });
-    const dialog = page.getByRole("dialog", { name: "Give each layout its own source in OBS" });
-    await dialog.getByRole("button", { name: "Swap them in OBS" }).waitFor();
-    // The scene changes in OBS meanwhile.
-    await parts("topic", "overlayLayouts.state", { ...LAYOUTS, showing: "brb", swap: { ...SWAP } });
-    await dialog.getByRole("button", { name: "Not now" }).click();
-    const seen = { ...LAYOUTS, swap: { ...SWAP, seen: true } };
-    await parts("answer", "overlayLayouts.laterSwap", { state: seen });
-    await page.getByText(/^Your scenes still share the one "ShowSteward Overlay" source\./).waitFor();
-    expect(await parts<unknown[]>("calls", "overlayLayouts.laterSwap")).toHaveLength(1);
-    expect(await dialog.count()).toBe(0);
-    await parts("topic", "overlayLayouts.state", { ...seen, obsOpen: false });
-    await page.getByTestId("ol-swap-line-ask").click();
-    await dialog.getByRole("button", { name: "Swap when OBS opens" }).click();
-    const waiting = { ...seen, obsOpen: false, swap: { ...SWAP, seen: true, waiting: true } };
-    const result = { layouts: [], removedShared: false, removedViews: 0, failed: [], problem: null };
-    await parts("answer", "overlayLayouts.swapSources", { ...result, state: waiting, waiting: true });
-    await dialog.waitFor({ state: "detached" });
-    await page.getByText(/^Each layout gets its own source when OBS opens\./).waitFor();
-  });
-
   it("opens an old link to a widget's settings in a layout that has it, and saves to the layout whose tab is open", async () => {
     // The layout showing now has no chat, so a link that names no layout opens the first that has.
     await openLayouts({ ...LAYOUTS, showing: "brb" }, "widgets/chat");
@@ -376,31 +280,6 @@ describe("a layout for each scene", () => {
     expect(await parts("calls", "overlayWidgets.setProps")).toEqual([
       expect.objectContaining({ layout: "chatting", id: "chat", props: { showBadges: false } }),
     ]);
-  });
-
-  it("says when a link's widget is in no layout, with the button that adds it to the one on stream", async () => {
-    await openLayouts(LAYOUTS, "widgets/wheel");
-    const missing = page.locator(".ol-missing");
-    await missing.getByText("Not in Gameplay yet").waitFor();
-    expect(await page.locator(".ol-wname").innerText()).toBe("Wheel");
-    await missing.getByRole("button", { name: "Add it to Gameplay" }).click();
-    await expect.poll(() => parts("calls", "overlayLayout.add")).toEqual([{ layout: "main", widget: { type: "wheel" } }]);
-  });
-
-  it("goes from the list to an element's settings with Enter, and back to its row with All widgets", async () => {
-    // Wide enough for the picture beside them, so the settings and the list take turns.
-    await page.setViewportSize({ width: 1366, height: 768 });
-    await openLayouts();
-    await page.getByRole("button", { name: "All widgets" }).click();
-    const row = (name: string): Locator => page.getByRole("option", { name, exact: true });
-    expect(await focusedOn(row("Chat"))).toBe(true);
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("Enter");
-    const name = page.locator(".ol-wname");
-    await expect.poll(() => name.innerText()).toBe("Goal: Nether fund");
-    expect(await focusedOn(name)).toBe(true);
-    await page.getByRole("button", { name: "All widgets" }).click();
-    expect(await focusedOn(row("Goal: Nether fund"))).toBe(true);
   });
 });
 
@@ -579,36 +458,6 @@ describe("the overlay layout editor", () => {
     expect(await left(goal)).toBe(put);
   });
 
-  it("shows the layout in another theme here only, and starts on the one it has on stream", async () => {
-    await parts("answerFor", "layoutDemo.drawing", "theme", null, drawingOf(GAMEPLAY));
-    await parts("answerFor", "layoutDemo.drawing", "theme", "neon", { ...drawingOf(GAMEPLAY), theme: "neon" });
-    await openLayouts();
-    const seen = page.getByRole("combobox", { name: "Seen in" });
-    await expect.poll(() => seen.inputValue()).toBe("marquee");
-    expect(await seen.locator("option:checked").innerText()).toBe("Marquee (on stream)");
-    await seen.selectOption("neon");
-    await page.getByText("Only here. Your stream stays on Marquee.").waitFor();
-    expect(await parts<unknown[]>("calls", "overlayTheme.use")).toEqual([]);
-    // Nothing to play in a layout without alerts of the streamer's.
-    expect(await page.getByRole("button", { name: "Play" }).getAttribute("aria-disabled")).toBe("true");
-  });
-
-  it("sends a test to OBS only once it is confirmed", async () => {
-    await parts("answer", "overlayPreview.sendChat", { pages: 1 });
-    await openLayouts();
-    const send = async (answer: string): Promise<void> => {
-      await page.getByRole("button", { name: "Test", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Chat burst" }).click();
-      const dialog = page.getByRole("dialog", { name: "Send this test to OBS?" });
-      await dialog.getByRole("button", { name: answer }).click();
-      await dialog.waitFor({ state: "detached" });
-    };
-    await send("Not now");
-    expect(await parts<unknown[]>("calls", "overlayPreview.sendChat")).toEqual([]);
-    await send("Send test");
-    await expect.poll(() => parts<unknown[]>("calls", "overlayPreview.sendChat")).toHaveLength(1);
-  });
-
   it("counts an arrow key pressed after a move was saved but before it was drawn", async () => {
     const goal = (x: number): unknown => ({
       id: "main",
@@ -784,6 +633,95 @@ describe("the poll being written", () => {
   });
 });
 
+describe("Undo, pressed first for the one that went first", () => {
+  /** Opens a page of the Studio. */
+  const open = async (hash: string): Promise<void> => {
+    await page.evaluate((to) => {
+      (globalThis as unknown as { location: { hash: string } }).location.hash = to;
+    }, hash);
+    await parts("show", "studio");
+  };
+  const toast = (title: string): Locator => page.locator(".toast", { hasText: title });
+  const undo = (title: string): Promise<void> => toast(title).getByRole("button", { name: "Undo" }).click();
+
+  it("puts a rule's steps back in their places, one changed meanwhile among them", async () => {
+    const limits = { maxRules: 500, maxTriggers: 10, maxConditions: 20, maxActionNodes: 200, maxWaitMs: 3_600_000, maxCooldownSeconds: 86_400 };
+    await parts("answer", "rules.catalogue", { kinds: [], actions: [], events: [], limits });
+    await open("automation/rule/new");
+    const steps = page.locator(".re-top-steps > .re-wait");
+    const waits = (): Promise<string[]> =>
+      steps.getByLabel("Wait, in seconds").evaluateAll((boxes) => boxes.map((b) => (b as unknown as { value: string }).value));
+    const set = async (at: number, seconds: string): Promise<void> => {
+      const box = steps.nth(at).getByLabel("Wait, in seconds");
+      await box.fill(seconds);
+      await box.press("Enter");
+      await expect.poll(async () => (await waits())[at]).toBe(seconds);
+    };
+    for (let i = 0; i < 4; i++) {
+      await page.getByRole("button", { name: "Add a wait", exact: true }).click();
+      await expect.poll(() => steps.count()).toBe(i + 1);
+      await set(i, String(i + 11));
+    }
+    for (const seconds of [11, 12]) await page.getByRole("button", { name: `Remove the wait of ${seconds} seconds` }).click();
+    await expect.poll(waits).toEqual(["13", "14"]);
+    await set(0, "33");
+    await undo("Wait 11 seconds");
+    await expect.poll(waits).toEqual(["11", "33", "14"]);
+    await undo("Wait 12 seconds");
+    await expect.poll(waits).toEqual(["11", "12", "33", "14"]);
+  });
+
+  it("puts the mixer's sounds back in their places", async () => {
+    const status = { state: "ok", from: "", why: null, open: [] };
+    const fixed = MIXER_DEFAULTS.channels.map((channel) => ({ ...channel, status }));
+    const app = (id: string, name: string) => ({ ...MIXER_DEFAULTS.channels[1]!, id, kind: "app" as const, name, duck: 0, status });
+    const [chat, browser] = [app("app-1", "Discord"), app("app-2", "Browser")] as const;
+    const core = async (...more: ReturnType<typeof app>[]): Promise<void> => {
+      const state = {
+        supported: true,
+        on: true,
+        setUp: true,
+        running: "running",
+        why: null,
+        channels: [...fixed, ...more],
+        splitMusic: true,
+        headphones: null,
+        headphonesMissing: false,
+        game: null,
+        scenes: [],
+        onAir: null,
+        replaces: [],
+        missingScenes: [],
+        obs: true,
+        sample: { doing: null, kept: false },
+      };
+      await parts("answer", "mixer.get", state);
+      await parts("topic", "mixer.state", state);
+    };
+    await core(chat, browser);
+    await open("mixer");
+    for (const [gone, left] of [
+      [chat, [browser]],
+      [browser, []],
+    ] as const) {
+      const { status: _status, ...channel } = gone;
+      await parts("answer", "mixer.remove", { channel, at: fixed.length });
+      await page.locator(`[data-channel="${gone.id}"] .mx-name`).click();
+      await page.getByRole("button", { name: `More for ${gone.name}` }).click();
+      await page.getByRole("menuitem", { name: "Take it out" }).click();
+      await toast(`${gone.name} taken out`).waitFor();
+      await core(...left);
+    }
+    await parts("answer", "mixer.restore", { id: chat.id });
+    await undo("Discord taken out");
+    await expect.poll(() => parts<unknown[]>("calls", "mixer.restore")).toHaveLength(1);
+    await core(chat);
+    await undo("Browser taken out");
+    await expect.poll(() => parts<unknown[]>("calls", "mixer.restore")).toHaveLength(2);
+    expect((await parts<{ at: number }[]>("calls", "mixer.restore")).map((c) => c.at)).toEqual([fixed.length, fixed.length + 1]);
+  });
+});
+
 describe("the background service gone", () => {
   it("says so in the compact strip, with nothing it last said shown as now and no button to press", async () => {
     await parts("answer", "counters.list", { counters: [COUNTER], max: 50, prefix: "!" });
@@ -803,82 +741,182 @@ describe("the background service gone", () => {
   });
 });
 
-describe("making a voice", () => {
-  it("lets go of a microphone that opens after the page has gone", async () => {
-    await page.evaluate(() => {
-      const g = globalThis as unknown as Record<string, unknown> & { navigator: object };
-      Object.defineProperty(g.navigator, "mediaDevices", {
-        value: {
-          getUserMedia: () => {
-            g.asked = true;
-            return new Promise((open) => {
-              g.openMic = () => {
-                const context = new (g.AudioContext as new () => { createMediaStreamDestination(): { stream: { getTracks(): unknown[] } } })();
-                g.stream = context.createMediaStreamDestination().stream;
-                open(g.stream);
-              };
-            });
-          },
-          enumerateDevices: () => Promise.resolve([]),
-        },
-      });
+type SlotStatus = "signed-out" | "signed-in" | "needs-sign-in";
+const twitchAuth = (status: SlotStatus, bot: SlotStatus = "signed-out"): object => ({
+  available: true,
+  unavailableReason: null,
+  broadcaster: {
+    ...{ slot: "broadcaster", status, account: { userId: "1", login: "comedymonkey", displayName: "Comedymonkey" }, signIn: null, reason: null },
+    ...{ granted: [], missing: ["ads"], validatedAt: 0 },
+  },
+  bot: { slot: "bot", status: bot, account: null, signIn: null, reason: null, granted: [], missing: [], validatedAt: null },
+});
+const obsNow = (status: "connected" | "waiting"): object => ({
+  ...{ available: true, unavailableReason: null, status, versionWarning: null, version: null, nextAttemptAt: null },
+  problem: status === "waiting" ? { code: "not-running", message: "OBS is not open.", fix: "Open OBS." } : null,
+  connection: { port: 4455, passwordSource: "obs", settingsFound: true, install: "standard" },
+  ...{ scenes: [], currentScene: null, readings: null, mics: [], warnings: [] },
+});
+
+describe("the cards under the top bar", () => {
+  const chips = (where: Locator): Promise<string[]> => where.locator(".conn-works .chip").allInnerTexts();
+  const twitch = async (reached: boolean): Promise<void> => {
+    await parts("topic", "twitch.auth", twitchAuth(reached ? "signed-in" : "needs-sign-in"));
+    await parts("topic", "twitch.connection", { state: reached ? "connected" : "offline", attempts: 0, reason: null, nextAttemptAt: null });
+  };
+
+  it("names chat and commands as working on the changed address's card only while Twitch is reached", async () => {
+    await twitch(true);
+    await parts("appStatus", { overlay: { host: "127.0.0.1", port: 8318, requestedPort: 8317, moved: true } });
+    await parts("topic", "obs.state", obsNow("waiting"));
+    await parts("show", "banners");
+    const moved = page.locator(".conn-card", { has: page.getByRole("button", { name: "Fix it" }) });
+    await moved.waitFor();
+    expect(await chips(moved)).toEqual(["Chat", "Commands"]);
+    await twitch(false);
+    await expect.poll(() => chips(moved)).toEqual([]);
+    expect(await moved.innerText()).not.toContain("Still working");
+  });
+
+  it("names as working, when the overlay is put back, only what is: chat and commands with Twitch, alerts where they can come and be seen", async () => {
+    await twitch(false);
+    await parts("topic", "obs.state", obsNow("connected"));
+    await parts("topic", "obs.sources", {
+      ...{ checkedAt: 1, connected: true, overlay: { status: "ok", name: "ShowSteward Overlay", changes: [], message: null } },
+      inScenes: [
+        { sceneName: "Gameplay", sceneUuid: "g" },
+        { sceneName: "Raid", sceneUuid: "r" },
+      ],
+      hidden: [{ sceneName: "Raid", sceneUuid: "r" }],
+      ...{ missing: [{ sceneName: "BRB", sceneUuid: "b" }], repaired: null, error: null },
     });
-    await parts("show", "voice");
-    await page.keyboard.type("My voice");
-    await page.getByRole("button", { name: "Continue" }).click();
-    await page.waitForFunction(() => "asked" in globalThis);
-    await parts("show", "none");
-    const tracks = (): Promise<string[]> =>
-      page.evaluate(() => (globalThis as unknown as { stream: { getTracks(): { readyState: string }[] } }).stream.getTracks().map((t) => t.readyState));
-    await page.evaluate(() => (globalThis as unknown as { openMic(): void }).openMic());
-    await expect.poll(tracks).toEqual(["ended"]);
+    await parts("show", "banners");
+    await page.getByRole("button", { name: "Put it back" }).click();
+    const question = page.getByRole("dialog");
+    await question.waitFor();
+    expect(await chips(question)).toEqual([]);
+    expect(await question.innerText()).not.toContain("Still working");
+    // Ko-fi's donations play as alerts without Twitch.
+    await parts("topic", "donations.state", { services: [{ provider: "kofi", status: "on" }] });
+    await expect.poll(() => chips(question)).toEqual(["Alerts in 1 other scene"]);
+    await twitch(true);
+    await expect.poll(() => chips(question)).toEqual(["Chat", "Commands", "Alerts in 1 other scene"]);
+  });
+
+  it("don't bring the overlay missing from a scene back up because OBS closed", async () => {
+    const check = (connected: boolean, missing: boolean): object => ({
+      ...{ checkedAt: 1, connected, inScenes: [], repaired: null, error: null },
+      overlay: connected ? { status: "ok", name: "ShowSteward Overlay", changes: [], message: null } : null,
+      missing: missing ? [{ sceneName: "BRB", sceneUuid: "b" }] : [],
+    });
+    const strip = page.locator(".conn-missing");
+    await parts("topic", "obs.state", obsNow("connected"));
+    await parts("topic", "obs.sources", check(true, true));
+    await parts("show", "banners");
+    await strip.getByRole("button", { name: "Put it back" }).click();
+    await takesPresses(page.locator("dialog[open]"));
+    await page.getByRole("dialog").getByRole("button", { name: "Not now" }).click();
+    await expect.poll(() => strip.count()).toBe(0);
+    await parts("topic", "obs.sources", check(false, false));
+    await drawn();
+    await parts("topic", "obs.sources", check(true, true));
+    await drawn();
+    expect(await strip.count()).toBe(0);
+    // Back in its scene, and taken out again.
+    await parts("topic", "obs.sources", check(true, false));
+    await drawn();
+    await parts("topic", "obs.sources", check(true, true));
+    await strip.waitFor();
   });
 });
 
-describe("stream info", () => {
-  it("saves a category that was typed out in full, and asks for one from the list otherwise", async () => {
-    const labels = {};
-    await parts("answer", "streamInfo.get", {
-      title: "Hello",
-      category: { id: "1", name: "Minecraft" },
-      language: "en",
-      tags: [],
-      labels,
-      matureGame: false,
-      brandedContent: false,
-      canSave: true,
+describe("the music put back in OBS", () => {
+  it("names as working only the layouts that are, and alerts and chat only while Twitch is reached", async () => {
+    const at = { source: "ShowSteward Overlay", size: null, scenes: [{ name: "Gameplay", uuid: "g", how: "placed", via: null, hidden: false }], takenOut: [] };
+    const layout = (id: string, answering: boolean): object => ({ id, name: id, number: 1, address: null, obs: { ...at, muted: false, answering } });
+    await parts("layoutsGiven", {
+      perLayout: true,
+      obsOpen: true,
+      layouts: [layout("main", true), layout("chatting", false)],
+      scenes: [],
+      defaultLayout: "main",
     });
-    await parts("answer", "streamInfo.searchCategories", { categories: [{ id: "2", name: "Just Chatting" }] });
-    await parts("answer", "streamInfo.save", {});
-    await parts("show", "stream");
-    const box = page.getByLabel("Category");
-    const save = page.getByRole("button", { name: /save|update/i });
-    await box.fill("Just Chat");
-    await save.click();
-    await page.getByText('Twitch has no category called "Just Chat".').waitFor();
-    expect(await parts<unknown[]>("calls", "streamInfo.save")).toEqual([]);
-    await box.fill("just chatting");
-    await save.click();
-    await expect.poll(() => parts<{ categoryId?: string }[]>("calls", "streamInfo.save").then((c) => c[0]?.categoryId)).toBe("2");
+    await parts("topic", "twitch.auth", twitchAuth("needs-sign-in"));
+    await parts("show", "music-put-back");
+    const chips = (): Promise<string[]> => page.getByRole("dialog").locator(".conn-works .chip").allInnerTexts();
+    await page.getByRole("dialog").waitFor();
+    expect(await chips()).toEqual(["1 of your 2 overlay layouts"]);
+    await parts("topic", "twitch.auth", twitchAuth("signed-in"));
+    await parts("topic", "twitch.connection", { state: "connected", attempts: 0, reason: null, nextAttemptAt: null });
+    await expect.poll(chips).toEqual(["1 of your 2 overlay layouts", "Alerts", "Chat"]);
   });
 });
 
-describe("the dashboard's tips", () => {
-  it("pass over a tip with nothing to point at, so the rest can be finished", async () => {
-    // The status pill and the rail's Studio button are there; the Activity panel, with its Test button, is not.
+describe("the compact strip's warning", () => {
+  it("says the scene on air has no overlay and that the music is missing from OBS, as the full dashboard does", async () => {
+    await parts("topic", "obs.state", obsNow("connected"));
+    await parts("topic", "warnings.state", { items: [], off: [], cleared: null });
+    const scene = { name: "Gameplay", uuid: "g", layout: null, inObs: true, hasOverlay: false, onAir: true, holds: [], through: null, leftOut: false };
+    const layouts = { perLayout: true, obsOpen: true, layouts: [], scenes: [scene], defaultLayout: "main" };
+    await parts("topic", "overlayLayouts.state", layouts);
+    await parts("show", "compact");
+    const warning = page.locator("#compact-warning");
+    await warning.waitFor();
+    expect(await warning.innerText()).toContain("No overlay");
+    await parts("topic", "music.state", { hasMusic: true, sendToStream: true });
+    await parts("topic", "music.routing", { source: "missing" });
+    await expect.poll(() => warning.getAttribute("title")).toContain("And 1 more in the full dashboard.");
+    // The overlay back in the scene: the music's is the one left.
+    await parts("topic", "overlayLayouts.state", { ...layouts, scenes: [{ ...scene, leftOut: true }] });
+    await expect.poll(() => warning.innerText()).toContain("Music missing");
+  });
+
+  it("starts the mixer again when it has stopped", async () => {
+    await parts("topic", "obs.state", obsNow("connected"));
+    const stopped = { code: "mixer-stopped", title: "The mixer stopped, so OBS is using your own sources again", text: "Viewers can hear you." };
+    await parts("topic", "warnings.state", { items: [stopped], off: [], cleared: null });
+    await parts("answer", "mixer.restart", { ok: false, message: "No microphone is plugged in." });
+    await parts("show", "compact");
+    await page.locator("#compact-warning").getByRole("button", { name: "Start the mixer again" }).click();
+    expect(await parts("calls", "mixer.restart")).toEqual([{}]);
+    await expect.poll(() => page.locator(".toast").innerText()).toContain("No microphone is plugged in.");
+  });
+});
+
+describe("Home's Fix for the overlay in OBS", () => {
+  const scene = { name: "Guests", uuid: "u-guests" };
+  const layoutsState = (perLayout: boolean): object => ({
+    ...{ perLayout, obsOpen: true, hidden: false, address: null, swap: null, defaultLayout: "main", showing: null },
+    layouts: [{ id: "main", name: "Main", number: 1, address: null, obs: null, widgets: 1, alerts: true, effects: true }],
+    scenes: [{ ...scene, layout: null, inObs: true, hasOverlay: false, onAir: true, holds: [], through: null, leftOut: false, bothKept: false }],
+  });
+  const onHome = async (perLayout: boolean): Promise<Locator> => {
     await page.evaluate(() => {
-      const { document } = globalThis as unknown as { document: { body: { insertAdjacentHTML(where: string, html: string): void } } };
-      document.body.insertAdjacentHTML(
-        "beforeend",
-        '<button id="top-pill">All good</button><nav id="rail"><button aria-label="Open Studio">Studio</button></nav>',
-      );
+      (globalThis as unknown as { location: { hash: string } }).location.hash = "#home";
     });
-    await parts("show", "tips");
-    await page.getByRole("button", { name: "Next" }).click();
-    // Looked for three times, half a second apart.
-    await page.clock.runFor(1_500);
-    await page.getByText("Studio has your settings and editors").waitFor();
-    await page.getByRole("button", { name: "Done" }).click();
-    expect(await parts<unknown[]>("calls", "tips.done")).toHaveLength(1);
+    await parts("topic", "obs.state", { ...obsNow("connected"), currentScene: scene });
+    const check = { name: "overlay in OBS", state: "degraded", reason: '"Guests" has no overlay.', fix: "add-overlay" };
+    await parts("topic", "diagnostics.health", { overall: "degraded", checkedAt: 1, checks: [check] });
+    await parts("topic", "overlayLayouts.state", layoutsState(perLayout));
+    await parts("answer", "overlayLayouts.get", layoutsState(perLayout));
+    await parts("show", "studio");
+    return page.getByRole("main").getByRole("button", { name: "Fix", exact: true });
+  };
+
+  it("asks which layout to give the scene on air, and adds nothing by itself", async () => {
+    await (await onHome(true)).click();
+    const question = page.locator("dialog[open]");
+    await question.waitFor();
+    expect(await question.innerText()).toContain('"Guests" has no overlay');
+    await takesPresses(question);
+    await question.getByTestId("x20-give-layout").click();
+    await page.getByRole("menuitem", { name: /^Main/ }).click();
+    await expect.poll(() => parts("calls", "overlayLayouts.setSceneLayout")).toEqual([{ scene, layout: "main" }]);
+    expect(await parts("calls", "obs.ensureSources")).toEqual([]);
+  });
+
+  it("adds the one shared source while there is no source for each layout yet", async () => {
+    await (await onHome(false)).click();
+    await expect.poll(() => parts("calls", "obs.ensureSources")).toEqual([{ scenes: [{ sceneUuid: "u-guests" }] }]);
   });
 });

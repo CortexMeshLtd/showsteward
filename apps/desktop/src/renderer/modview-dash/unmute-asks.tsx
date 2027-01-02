@@ -8,6 +8,7 @@ import type { ModUnmuteAsk } from "@showsteward/protocol";
 import { Banner, Button, useToaster } from "@showsteward/ui";
 import { useBridge, useTopic } from "../bridge.js";
 import { unmuteAsks, unmuteWords } from "./dash-format.js";
+import { whyNot } from "../shell/why-not.js";
 
 const NO_ANSWER = "ShowSteward's background service did not answer. Try again.";
 
@@ -25,8 +26,8 @@ export function UnmuteAsks(): ReactElement | null {
       const { ok, message } = await bridge.request("modView.answerUnmute", { askId: ask.id, answer });
       if (!ok) toaster.show({ kind: "problem", title: failed, text: message ?? NO_ANSWER });
       else toaster.show({ kind: "done", title: answer === "unmute" ? `${ask.sound.name} unmuted` : `${mod} has been told: not now` });
-    } catch {
-      toaster.show({ kind: "problem", title: failed, text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: failed, text: whyNot(err, NO_ANSWER) });
     }
     setBusy(null);
   };

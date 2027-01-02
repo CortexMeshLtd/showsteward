@@ -68,12 +68,10 @@ describe("chat lines on their way to the overlay", () => {
     createOnStream({ cover: fakeCover(), hiddenNames: () => hiddenNames }).event(event(OVERLAY_WIDGET_EVENTS.chatMessage, l))?.payload as
       ChatLinePayload | undefined;
 
-  it("covers a word with four stars, across emotes too, and a name with one is A viewer", () => {
-    expect(said(send(line("1", { fragments: [{ text: "what the damn was that" }] })))).toBe("what the **** was that");
+  it("covers a word an emote cuts in two, a name in a line of /me, and the channel a shared line came from", () => {
     const split = send(line("2", { fragments: [{ text: "oh da" }, { emote: "25", text: "mn" }, { text: " that hurt" }] }));
     expect(split?.fragments).toEqual([{ text: "oh ****" }, { emote: "25", text: "" }, { text: " that hurt" }]);
     expect(send(line("3", { name: "Damn_Dave", action: true }))).toMatchObject({ name: "A viewer", action: true, fragments: [{ text: "hello" }] });
-    expect(said(send(line("4", { fragments: [{ text: "@Damn_Dave no way" }] })))).toBe("@**** no way");
     expect(send(line("5", { source: { name: "DamnGoodGames", picture: "https://static-cdn.jtvnw.net/a.png" } }))?.source).toEqual({
       name: "Another channel",
       picture: "https://static-cdn.jtvnw.net/a.png",
@@ -343,25 +341,12 @@ describe("a run's words", () => {
     return { time, cover, held, of };
   };
 
-  it("changes an alert on screen where it stands when it is switched, and no more once it has gone", async () => {
-    const h = played({ animation: "marquee-cheer" }, { user: viewer, bits: 250, message: "damn" });
+  it("covers the name on a command animation's tag", async () => {
+    const payload = { messageId: "m", user: viewer, command: "hype", args: [], argsText: "" };
+    const h = played({ animation: "marquee-cheer", lane: "effects" }, payload, "chat.command");
+    h.cover.set(true);
     await h.time.advance(0);
-    expect(h.of(ANIMATION_FEED_EVENTS.play)[0]).toMatchObject({ id: "id-1", variables: { user: "Damn_Dave", message: "damn" }, tag: null });
-    h.cover.set(true);
-    h.cover.set(true);
-    expect(h.of(ANIMATION_FEED_EVENTS.words)).toEqual([{ id: "id-1", variables: { user: "A viewer", bits: "250", message: "****" }, tag: null }]);
-    await h.time.advance(60_000);
-    h.cover.set(false);
-    expect(h.of(ANIMATION_FEED_EVENTS.words)).toHaveLength(1);
-
-    const effect = played(
-      { animation: "marquee-cheer", lane: "effects" },
-      { messageId: "m", user: viewer, command: "hype", args: [], argsText: "" },
-      "chat.command",
-    );
-    effect.cover.set(true);
-    await effect.time.advance(0);
-    expect(effect.of(ANIMATION_FEED_EVENTS.play)[0]).toMatchObject({ tag: { kind: "command", name: "A viewer", what: "!hype" } });
+    expect(h.of(ANIMATION_FEED_EVENTS.play)).toMatchObject([{ tag: { name: "A viewer", what: "!hype" } }]);
   });
 
   it("keeps the words of a play that stays on screen, for a page that connects later", async () => {

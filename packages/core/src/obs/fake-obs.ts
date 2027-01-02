@@ -168,6 +168,8 @@ export interface FakeObs {
   readonly received: string[];
   /** Request types received, in order (batches expanded). */
   readonly requests: string[];
+  /** Request types it gives no proper answer to. */
+  readonly failing: Set<string>;
   /** Connection attempts so far (including refused ones). */
   connectionAttempts: number;
   /** True while a client is identified. */
@@ -181,6 +183,10 @@ export interface FakeObs {
   setMuted(inputName: string, muted: boolean): void;
   /** The streamer moves a source's slider in OBS's mixer (InputVolumeChanged). */
   setVolume(inputName: string, db: number): void;
+  /** The streamer gives a source another sync offset in Advanced Audio Properties, in ms (InputAudioSyncOffsetChanged). */
+  setSyncOffset(inputName: string, ms: number): void;
+  /** The streamer picks "Monitor and Output" for a source in Advanced Audio Properties, or "Monitor Off" (InputAudioMonitorTypeChanged). */
+  setMonitoring(inputName: string, on: boolean): void;
   /** The streamer ticks a source's tracks in Advanced Audio Properties (InputAudioTracksChanged), Track 1 first. */
   setAudioTracks(inputName: string, tracks: boolean[]): void;
   /** The streamer gives a source another name in OBS (InputNameChanged). */
@@ -192,6 +198,8 @@ export interface FakeObs {
   sendMeters(inputName: string, peak: number): void;
   /** The streamer adds a browser source to the top of a scene, a new one or "Add Existing" (InputCreated, SceneItemCreated). */
   addBrowserSource(sceneName: string, inputName: string, url: string): void;
+  /** The streamer adds a source to the top of a scene: one OBS has, another scene, or else a new one of this kind (InputCreated, SceneItemCreated). */
+  addSource(sceneName: string, sourceName: string, kind?: string): void;
   /** The streamer deletes a source from one scene (SceneItemRemoved). The source stays in OBS. */
   removeSceneItem(sceneName: string, sourceName: string): void;
   /** The streamer clicks a source's eye in a scene or a group (SceneItemEnableStateChanged). */
@@ -204,6 +212,8 @@ export interface FakeObs {
   startCollectionChange(): void;
   /** The other collection is there: its scenes, with the first on air, then CurrentSceneCollectionChanged (`silent`: OBS never says so). */
   endCollectionChange(name: string, scenes: FakeScene[], silent?: boolean): void;
+  /** The streamer opens another profile (Profile menu), with its own settings: CurrentProfileChanged. */
+  openProfile(name: string, parameters: Record<string, string>): void;
   /** OBS answers every request with "not ready" (207), with no event that says why. */
   refuseNotReady(on: boolean): void;
   /** OBS closes: ExitStarted, then the socket closes; later connections are refused. */
@@ -228,6 +238,7 @@ const EVENT_CATEGORY: Record<string, number> = {
   ExitStarted: EventSubscription.General,
   CurrentSceneCollectionChanging: EventSubscription.Config,
   CurrentSceneCollectionChanged: EventSubscription.Config,
+  CurrentProfileChanged: EventSubscription.Config,
   CurrentProgramSceneChanged: EventSubscription.Scenes,
   SceneCreated: EventSubscription.Scenes,
   SceneRemoved: EventSubscription.Scenes,
@@ -256,6 +267,23 @@ const EVENT_CATEGORY: Record<string, number> = {
   SourceFilterNameChanged: EventSubscription.Filters,
 };
 
+/** Where OBS puts a new item: at the top left, in its own size, with no box round it. */
+const NEW_ITEM: ObsData = {
+  positionX: 0,
+  positionY: 0,
+  rotation: 0,
+  scaleX: 1,
+  scaleY: 1,
+  alignment: 5,
+  boundsType: "OBS_BOUNDS_NONE",
+  boundsAlignment: 0,
+  boundsWidth: 0,
+  boundsHeight: 0,
+  cropLeft: 0,
+  cropRight: 0,
+  cropTop: 0,
+  cropBottom: 0,
+};
 type Answer = { ok: true; data?: ObsData } | { ok: false; code: number; comment: string };
 
 interface Client {
@@ -377,6 +405,7 @@ export function createFakeObs(): FakeObs {
     },
     received: [],
     requests: [],
+    failing: new Set(),
     connectionAttempts: 0,
     get connected() {
       return [...clients].some((c) => c.identified && !c.closed);
@@ -392,6 +421,8 @@ export function createFakeObs(): FakeObs {
       const scene = sceneBy({ sceneName: name })!;
       fake.scenes = fake.scenes.filter((s) => s !== scene);
       broadcast("SceneRemoved", { sceneName: scene.name, sceneUuid: scene.uuid, isGroup: false });
+      // OBS puts another on air when the one there is deleted.
+      if (scene.uuid === fake.programSceneUuid && fake.scenes[0]) fake.switchScene(fake.scenes[0].name);
     },
     renameScene(oldName, newName) {
       const scene = sceneBy({ sceneName: oldName })!;
@@ -414,6 +445,16 @@ export function createFakeObs(): FakeObs {
       const input = fake.inputs.find((i) => i.name === inputName)!;
       input.volumeMul = 10 ** (db / 20);
       broadcast("InputVolumeChanged", { inputName: input.name, inputUuid: input.uuid, inputVolumeMul: input.volumeMul, inputVolumeDb: db });
+    },
+    setSyncOffset(inputName, ms) {
+      const input = fake.inputs.find((i) => i.name === inputName)!;
+      input.syncOffsetMs = ms;
+      broadcast("InputAudioSyncOffsetChanged", { inputName: input.name, inputUuid: input.uuid, inputAudioSyncOffset: ms });
+    },
+    setMonitoring(inputName, on) {
+      const input = fake.inputs.find((i) => i.name === inputName)!;
+      input.monitorType = on ? "OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT" : "OBS_MONITORING_TYPE_NONE";
+      broadcast("InputAudioMonitorTypeChanged", { inputName: input.name, inputUuid: input.uuid, monitorType: input.monitorType });
     },
     setAudioTracks(inputName, tracks) {
       const input = fake.inputs.find((i) => i.name === inputName)!;
@@ -452,6 +493,10 @@ export function createFakeObs(): FakeObs {
       const input =
         fake.inputs.find((i) => i.name === inputName) ?? createInput({ name: inputName, kind: "browser_source", settings: { url, width: 1920, height: 1080 } });
       addItem(sceneBy({ sceneName })!, input, true);
+    },
+    addSource(sceneName, sourceName, kind = "image_source") {
+      const source = fake.inputs.find((i) => i.name === sourceName) ?? fake.scenes.find((s) => s.name === sourceName);
+      addItem(sceneBy({ sceneName })!, source ?? createInput({ name: sourceName, kind, settings: {} }), true);
     },
     removeSceneItem(sceneName, sourceName) {
       const scene = sceneBy({ sceneName })!;
@@ -503,6 +548,11 @@ export function createFakeObs(): FakeObs {
         broadcast("SceneRemoved", { sceneName: scene.name, sceneUuid: scene.uuid, isGroup: false });
       }
     },
+    openProfile(name, parameters) {
+      fake.profile = name;
+      fake.profileParameters = parameters;
+      broadcast("CurrentProfileChanged", { profileName: name });
+    },
     refuseNotReady(on) {
       turn++;
       changing = on;
@@ -521,6 +571,9 @@ export function createFakeObs(): FakeObs {
       broadcast("ExitStarted", {});
       // The event goes out before the socket closes, as in OBS: closing at once would drop it unsent.
       fake.running = false;
+      // Opened again, it is in the middle of nothing.
+      turn++;
+      changing = false;
       later(() => {
         for (const client of clients) closeClient(client, 1001, "");
       });
@@ -565,7 +618,7 @@ export function createFakeObs(): FakeObs {
   }
 
   /** OBS puts a new item on top of the scene, and says so (SceneItemCreated). */
-  function addItem(scene: FakeScene, input: FakeInput, enabled: boolean): number {
+  function addItem(scene: FakeScene, input: { name: string; uuid: string }, enabled: boolean): number {
     const sceneItemId = Math.max(0, ...scene.items.map((i) => i.sceneItemId)) + 1;
     scene.items.push({ sceneItemId, sourceName: input.name, sourceUuid: input.uuid, enabled });
     broadcast("SceneItemCreated", {
@@ -627,6 +680,7 @@ export function createFakeObs(): FakeObs {
   function handle(requestType: string, d: ObsData): Answer {
     fake.requests.push(requestType);
     if (changing) return { ok: false, code: 207, comment: "The server is not ready to handle the request." };
+    if (fake.failing.has(requestType)) return { ok: false, code: 205, comment: "The request failed." };
     switch (requestType) {
       case "GetVersion":
         return {
@@ -678,7 +732,7 @@ export function createFakeObs(): FakeObs {
               ...i,
               sceneItemEnabled: i.enabled,
               sceneItemLocked: locked === true,
-              sceneItemTransform: transform ?? {},
+              sceneItemTransform: { ...NEW_ITEM, ...transform },
               sceneItemIndex: n,
               isGroup: fake.groups.some((g) => g.uuid === i.sourceUuid),
             })),
@@ -791,7 +845,7 @@ export function createFakeObs(): FakeObs {
         // A scene can be a source in another scene (nested), as in OBS.
         const source = fake.inputs.find(named) ?? fake.scenes.find(named);
         if (!scene || !source) return notFound(scene ? "source" : "scene");
-        return { ok: true, data: { sceneItemId: addItem(scene, source as FakeInput, d.sceneItemEnabled !== false) } };
+        return { ok: true, data: { sceneItemId: addItem(scene, source, d.sceneItemEnabled !== false) } };
       }
       case "GetInputSettings": {
         const input = inputBy(d);
@@ -842,6 +896,13 @@ export function createFakeObs(): FakeObs {
         const scene = sceneOrGroupBy(d);
         const item = scene?.items.find((i) => i.sceneItemId === d.sceneItemId);
         if (!scene || !item) return notFound("scene item");
+        if (requestType === "SetSceneItemTransform")
+          // OBS says no to these, though it gives them itself for an item that has no box (seen with OBS 33.0.3).
+          for (const side of ["boundsWidth", "boundsHeight"]) {
+            const size = (d.sceneItemTransform as ObsData)[side];
+            if (typeof size === "number" && size < 1)
+              return { ok: false, code: 402, comment: `The field value of \`${side}\` is below the minimum of \`1.000000\`` };
+          }
         if (requestType === "SetSceneItemTransform") item.transform = { ...item.transform, ...(d.sceneItemTransform as ObsData) };
         if (requestType === "SetSceneItemLocked") item.locked = d.sceneItemLocked === true;
         if (requestType === "SetSceneItemIndex") {

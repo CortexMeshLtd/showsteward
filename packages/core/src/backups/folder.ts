@@ -21,6 +21,8 @@ export interface BackupPlaces {
   env: NodeJS.ProcessEnv;
   home: string;
   systemDrives: boolean;
+  /** How a drive's kind is found (tests); the system's own by default. */
+  drive?: DriveLookup;
 }
 
 const within = (outer: string, inner: string): boolean => {

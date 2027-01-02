@@ -110,13 +110,10 @@ export function createAlertLooks(deps: AlertLooksDeps): AlertLooks {
     };
   }
 
-  interface AlertNow extends AlertLookAlert {
-    readonly enabled: boolean;
-  }
-  let kept: { readonly rules: readonly Rule[]; readonly areas: readonly unknown[]; readonly alerts: readonly AlertNow[] } | null = null;
+  let kept: { readonly rules: readonly Rule[]; readonly areas: readonly unknown[]; readonly alerts: readonly AlertLookAlert[] } | null = null;
   const alike = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
   /** Every alert with the look each has. Worked out again only when a rule, a look or the theme changed. */
-  function alertsNow(): readonly AlertNow[] {
+  function alertsNow(): readonly AlertLookAlert[] {
     const list = rules.list("alert");
     const areas = [settings.get(widgetLooksArea), settings.get(overlayThemeArea), settings.get(ownThemesArea)];
     if (kept && alike(kept.areas, areas) && alike(kept.rules, list)) return kept.alerts;
@@ -125,7 +122,7 @@ export function createAlertLooks(deps: AlertLooksDeps): AlertLooks {
       return alert ? [{ ...alert, cardFor: hasCardFor(rule) }] : [];
     });
     const lookOf = (alert: string, variation: number | null): AlertLookNow => deps.looks().alertLook(alert, variation);
-    const alerts = read.map((alert): AlertNow => {
+    const alerts = read.map((alert): AlertLookAlert => {
       const { label } = ALERT_LOOK_KINDS[alert.type];
       const basis = typeInfo(alert.type).variationBy ?? "bits";
       return {
@@ -180,7 +177,7 @@ export function createAlertLooks(deps: AlertLooksDeps): AlertLooks {
     const { id, name } = deps.looks().theme();
     return {
       theme: { id, name, look: deps.looks().everyAlert() },
-      alerts: alertsNow().map(({ enabled: _on, ...alert }) => alert),
+      alerts: [...alertsNow()],
       faults: faults.map(faultNow),
     };
   }
@@ -296,6 +293,12 @@ export function createAlertLooks(deps: AlertLooksDeps): AlertLooks {
 
     forLooks: {
       usedBy: (id) => usedByWords(id, alertsNow()),
+      sizes: () =>
+        alertsNow().flatMap(({ id, type, variations }) =>
+          variations.flatMap(({ number, hasCard }) =>
+            hasCard ? [{ kind: type, alert: id, variation: number, byTier: typeInfo(type).variationBy === "tier" }] : [],
+          ),
+        ),
       nameOf(alert, variation) {
         const found = alertsNow().find((a) => a.id === alert);
         if (!found) return null;

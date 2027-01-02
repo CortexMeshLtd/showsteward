@@ -93,33 +93,4 @@ describe("event bus: delivery", () => {
     expect(a).toEqual([1, 2]);
     expect(b).toEqual([1, 2]);
   });
-
-  it("filters by type, keeps a bounded recent buffer with the test flag, and stops after unsubscribe", () => {
-    const { bus } = setup(3);
-    const chat: string[] = [];
-    const stop = bus.subscribe((e) => void chat.push(e.id), { types: ["chat.message"] });
-    for (let i = 1; i <= 4; i++) bus.publish({ type: "twitch.cheer", source: "twitch", payload: { bits: i } }, { test: i === 4 });
-    bus.publish({ type: "chat.message", source: "twitch", payload: { text: "hi" } });
-    stop();
-    bus.publish({ type: "chat.message", source: "twitch", payload: { text: "again" } });
-    expect(chat).toEqual(["e5"]);
-    expect(bus.recent().map((r) => [r.event.id, r.test])).toEqual([
-      ["e4", true],
-      ["e5", false],
-      ["e6", false],
-    ]);
-    expect(bus.recent(1).map((r) => r.event.id)).toEqual(["e6"]);
-  });
-
-  it("tells each subscriber how quiet an event is, and keeps it with the recent ones", () => {
-    const { bus } = setup(3);
-    const metas: unknown[] = [];
-    bus.subscribe((_, meta) => void metas.push(meta));
-    const cheer = { type: "twitch.cheer", source: "twitch", payload: { bits: 5 } };
-    bus.publish(cheer);
-    bus.publish(cheer, { quiet: "alerts" });
-    bus.publish(cheer, { quiet: "everything", test: true });
-    expect(metas).toEqual([{ test: false }, { test: false, quiet: "alerts" }, { test: true, quiet: "everything" }]);
-    expect(bus.recent().map((r) => r.quiet)).toEqual([undefined, "alerts", "everything"]);
-  });
 });

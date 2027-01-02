@@ -75,48 +75,6 @@ async function setup() {
 }
 
 describe("a rehearsal", () => {
-  it("is written down before it starts, and ending it early stops the audience, the show and what waits, then the switch", async () => {
-    const t = await setup();
-    const stop = t.run.start();
-    expect(await t.run.begin({ show: SHOW, busy: "busy" })).toEqual({ ok: true });
-    expect([t.rehearsal.active(), t.kept()?.show]).toEqual([true, SHOW]);
-    t.run.make("follow");
-    await t.time.advance(60_000);
-    expect(t.world.heard).toContain("chat.message");
-    expect(t.world.heard.filter((h) => h.endsWith("REAL"))).toEqual([]);
-
-    // Ended during a play, with two more still waiting.
-    t.world.waiting = 2;
-    await Promise.all([t.run.end(), t.run.end()]);
-    expect(t.world.log).toEqual(["show ended", "pretend stopped, switch on"]);
-    expect([t.rehearsal.active(), t.kept(), t.run.state().on]).toEqual([false, null, false]);
-    expect(t.world.notes.at(-1)).toBe(
-      "The rehearsal ended. What it changed has gone. 2 alerts still waiting from it were left from the rehearsal and won't play.",
-    );
-    expect(t.run.state().summary).toMatchObject({ minutes: 1, parts: 1, ended: "done" });
-    const said = t.world.heard.length;
-    await t.time.advance(10 * 60_000);
-    expect(t.world.heard).toHaveLength(said);
-    expect(t.run.make("follow")).toMatchObject({ ok: false });
-    await stop();
-  });
-
-  it("is off in the same turn the stream goes live, can't start while live, and ends as ShowSteward closes", async () => {
-    const t = await setup();
-    const stop = t.run.start();
-    await t.run.begin({ show: null, busy: "quiet" });
-    t.goLive();
-    expect(t.rehearsal.active()).toBe(false);
-    await t.time.settle();
-    expect(t.world.notes.at(-1)).toBe("Your stream went live, so the rehearsal ended.");
-    expect(await t.run.begin({ show: null, busy: "quiet" })).toMatchObject({ ok: false });
-
-    t.world.live = false;
-    await t.run.begin({ show: null, busy: "quiet" });
-    await stop();
-    expect([t.rehearsal.active(), t.kept()]).toEqual([false, null]);
-  });
-
   it("found still on at the start is put back and ended with its own show, never one started since", async () => {
     for (const started of ["then", "now"] as const) {
       const t = await setup();

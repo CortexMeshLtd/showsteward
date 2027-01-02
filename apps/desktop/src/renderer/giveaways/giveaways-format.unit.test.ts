@@ -1,32 +1,26 @@
 /**
- * Giveaways in the Studio (S-62, S-63; decision 68): the routes, S-62's line under each giveaway, why Run is greyed,
- * the editor's checks, What chat sees, History's cells and the rule step's choices.
+ * Giveaways in the Studio (S-62, S-63; decision 68): ids the contract takes, every reason Run is greyed, and History's
+ * cells. What the pages say otherwise is in tests/features/viewers.
  */
 import { newGiveaway, type GiveawayHistoryRow, type GiveawaySetup, type GiveawaysState } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import {
-  chatSamples,
-  dayWords,
-  enterWords,
-  giveawayLine62,
-  historyMatches,
-  lastRunWords,
   newGiveawayId,
   openBannerText,
+  runBlockedWhy,
+  saveProblem,
+  winnersCell,
+  chatSamples,
+  dayWords,
+  giveawayLine62,
+  lastRunWords,
   readCommandWord,
   readCount,
   readGiveawaysRoute,
-  runBlockedWhy,
-  saveProblem,
   stepChoices,
-  whoLine,
-  winnersCell,
-  winnersWords,
 } from "./giveaways-format.js";
 
 const elden = (patch: Partial<GiveawaySetup> = {}): GiveawaySetup => ({ ...newGiveaway("gv-elden01", "Elden Ring key", "Elden Ring key (Steam)"), ...patch });
-const coins = (): string => "Coins";
-const noRole = (): string | null => null;
 
 const facts: GiveawaysState["facts"] = {
   live: true,
@@ -43,15 +37,6 @@ const running = (patch: Record<string, unknown>): GiveawaysState["now"] =>
   ({ giveaway: "gv-elden01", name: "Elden Ring key", phase: "open", kind: "entries", count: 214, endsAt: null, ...patch }) as unknown as GiveawaysState["now"];
 
 describe("the routes", () => {
-  it("opens the tabs, a new giveaway and a saved one", () => {
-    expect(readGiveawaysRoute("#giveaways")).toEqual({ tab: "yours", giveaway: null });
-    expect(readGiveawaysRoute("#giveaways/history")).toEqual({ tab: "history", giveaway: null });
-    expect(readGiveawaysRoute("#giveaways/settings")).toEqual({ tab: "settings", giveaway: null });
-    expect(readGiveawaysRoute("#giveaways/new")).toEqual({ tab: "yours", giveaway: "new" });
-    expect(readGiveawaysRoute("#giveaways/gv-elden01")).toEqual({ tab: "yours", giveaway: "gv-elden01" });
-    expect(readGiveawaysRoute("#giveaways/not-an-id!")).toEqual({ tab: "yours", giveaway: null });
-  });
-
   it("makes ids the contract takes", () => {
     const id = newGiveawayId(() => new Uint8Array(12).fill(37));
     expect(id).toBe("gv-bbbbbbbbbbbb");
@@ -62,55 +47,8 @@ describe("the routes", () => {
   });
 });
 
-describe("S-62's line under each giveaway", () => {
-  it("says how to enter, the price, who and the winners, as the mock-up does", () => {
-    const g = elden({
-      enter: {
-        command: { on: true, word: "join" },
-        reward: { on: true, title: "Enter the giveaway", cost: 1000, id: null },
-        anywhere: { on: false, word: "x" },
-      },
-      who: { ...elden().who, who: "followers", followDays: 7 },
-      winners: { count: 1, mode: "oneByOne", inChat: true, claimSeconds: 60 },
-    });
-    expect(giveawayLine62(g, coins, noRole)).toBe('!join or the reward "Enter the giveaway" · free · followers of 7 days or more · 1 winner, 60 s to answer');
-    const sticker = elden({ price: { amount: 100, currency: "coins" }, winners: { count: 3, mode: "oneByOne", inChat: true, claimSeconds: null } });
-    expect(giveawayLine62(sticker, coins, noRole)).toBe("!join · 100 Coins · anyone in chat · 3 winners, one at a time");
-  });
-
-  it("words each way to enter and each Who", () => {
-    const word = elden({ enter: { ...elden().enter, command: { on: false, word: "join" }, anywhere: { on: true, word: "lantern" } } });
-    expect(enterWords(word)).toBe('The word "lantern" anywhere in a message');
-    expect(enterWords(elden({ enter: { ...elden().enter, command: { on: false, word: "join" } } }))).toBe("No way to enter yet");
-    const only = { ...elden().who, who: "only" as const, only: { mods: true, vips: true, roles: ["r1", "gone"] } };
-    expect(whoLine(only, (id) => (id === "r1" ? "Friend" : null))).toBe("only mods, VIPs or Friend");
-    expect(whoLine({ ...elden().who, watchMinutes: 30 }, noRole)).toBe("watched 30 minutes this stream");
-    expect(whoLine({ ...elden().who, who: "only" }, noRole)).toBe("nobody yet: choose who");
-    expect(winnersWords({ count: 2, mode: "allAtOnce", inChat: true, claimSeconds: null })).toBe("2 winners, all at once");
-  });
-
-  it("says when each was last run", () => {
-    const now = new Date(2026, 11, 22, 21, 30).getTime();
-    expect(lastRunWords(null, now)).toBe("Never run");
-    expect(lastRunWords(new Date(2026, 11, 15, 20, 0).getTime(), now)).toBe("Last run 15 Dec");
-    expect(dayWords(new Date(2025, 11, 15).getTime(), now)).toBe("15 Dec 2025");
-    expect(dayWords(new Date(2026, 11, 22, 21, 4).getTime(), now, true)).toBe("Today 21:04");
-  });
-});
-
 describe("why Run is greyed", () => {
   const state = (patch: Partial<Pick<GiveawaysState, "now" | "raffleRunning" | "facts">> = {}) => ({ now: null, raffleRunning: false, facts, ...patch });
-
-  it("uses the Core's words while another giveaway or a raffle runs", () => {
-    const sticker = elden({ id: "gv-sticker01", name: "Sticker pack" });
-    expect(runBlockedWhy(state({ now: running({}) }), sticker)).toBe(
-      "Elden Ring key is open. One giveaway runs at a time: end or cancel it on the dashboard first.",
-    );
-    expect(runBlockedWhy(state({ now: running({}) }), elden())).toBe("Elden Ring key is open already.");
-    // One that is done doesn't hold the others back.
-    expect(runBlockedWhy(state({ now: running({ phase: "done" }) }), sticker)).toBeNull();
-    expect(runBlockedWhy(state({ raffleRunning: true }), sticker)).toBe("A Coins raffle is running. Run the giveaway once it has ended.");
-  });
 
   it("says what the giveaway itself lacks, and what the channel can't do", () => {
     expect(runBlockedWhy(state(), elden({ prize: " " }))).toBe("Write the prize first.");
@@ -118,50 +56,12 @@ describe("why Run is greyed", () => {
     const reward = elden({ enter: { ...elden().enter, reward: { ...elden().enter.reward, on: true } } });
     expect(runBlockedWhy(state({ facts: { ...facts, rewards: false } }), reward)).toMatch(/^Twitch gives channel points to Affiliates and Partners only/);
     const priced = elden({ price: { amount: 100, currency: "coins" } });
-    expect(runBlockedWhy(state({ facts: { ...facts, pointsOn: false } }), priced)).toMatch(/viewer points are off/);
+    expect(runBlockedWhy(state({ facts: { ...facts, pointsOn: false, currencies: [{ id: "coins", name: "Gems" }] } }), priced)).toBe(
+      "Entering costs Gems, but viewer points are off. Switch them on, or make it free.",
+    );
     expect(runBlockedWhy(state({ facts: { ...facts, currencies: [] } }), priced)).toBe("The currency its price is in has been deleted. Choose another.");
     // Rehearsal and Try it are pretend: Twitch isn't asked.
     expect(runBlockedWhy(state({ facts: { ...facts, channel: false, pretend: true } }), elden())).toBeNull();
-  });
-});
-
-describe("the editor's checks", () => {
-  it("reads the entry command and numbers as typed", () => {
-    expect(readCommandWord(" !Join ")).toEqual({ word: "join" });
-    expect(readCommandWord("two words")).toEqual({ problem: "Use letters, digits or _, with no spaces." });
-    expect(readCount("1,000", 1, 1_000_000)).toEqual({ value: 1000 });
-    expect(readCount("0", 1, 10)).toEqual({ problem: "Write a number from 1 to 10." });
-  });
-
-  it("won't save a new giveaway until it has a prize", () => {
-    expect(saveProblem(newGiveaway("gv-new0000001"))).not.toBeNull();
-    expect(saveProblem(elden())).toBeNull();
-  });
-});
-
-describe("What chat sees", () => {
-  it("fills the giveaway's own lines, leaving out what isn't there", () => {
-    const lines = chatSamples(elden(), "comedymonkey", coins);
-    expect(lines[0]).toMatchObject({ from: "you", name: "comedymonkey" });
-    expect(lines[0]!.text).toMatch(/^Giveaway: Elden Ring key \(Steam\)! Type !join to enter\. Closes in 5 minutes\. /);
-    // No claim timer: the winner's "type anything in the next {seconds} seconds" goes.
-    const winner = lines.find((l) => l.text.startsWith("mossy_owl wins"));
-    expect(winner?.text).toBe("mossy_owl wins Elden Ring key (Steam)!");
-    // No reminders by default.
-    expect(lines.some((l) => l.text.includes("have entered"))).toBe(false);
-    expect(lines.at(-1)?.text).toBe("Congratulations mossy_owl!");
-  });
-
-  it("says a timer's minutes and the claim seconds when they are on", () => {
-    const g = elden({
-      timer: { closeMinutes: 10, remindMinutes: 2 },
-      winners: { count: 1, mode: "oneByOne", inChat: true, claimSeconds: 60 },
-      how: "I'll whisper the key.",
-    });
-    const text = chatSamples(g, null, coins).map((l) => l.text);
-    expect(text).toContain("162 have entered for Elden Ring key (Steam). Type !join to join them: 8 minutes left.");
-    expect(text).toContain("mossy_owl wins Elden Ring key (Steam)! @mossy_owl, type anything in chat in the next 60 seconds.");
-    expect(text).toContain("Congratulations mossy_owl! I'll whisper the key.");
   });
 });
 
@@ -184,21 +84,33 @@ describe("History", () => {
   });
 
   it("names the winners, who was passed over, and what a cancel gave back", () => {
-    expect(winnersCell(row({ redrawn: [{ id: "2", login: "deedeebricks", name: "DeeDeeBricks" }] }))).toEqual({
-      names: "mossy_owl",
-      note: "drawn again after DeeDeeBricks didn't answer",
-    });
-    expect(winnersCell(row({ outcome: "cancelled", winners: [], givenBack: { coins: 3, rewards: 1, refused: 0 } }))).toEqual({
-      names: "",
-      note: "Cancelled · 3 Coins prices and 1 reward given back",
-    });
+    const dee = { id: "2", login: "deedeebricks", name: "DeeDeeBricks" };
+    const kat = { id: "3", login: "kettle_kat", name: "Kettle_Kat" };
+    const sam = { id: "4", login: "sprout_sam", name: "sprout_sam" };
+    const noteOf = (redrawn: GiveawayHistoryRow["redrawn"]) => winnersCell(row({ redrawn })).note;
+    expect(winnersCell(row({ redrawn: [{ ...dee, why: "noAnswer" }] }))).toEqual({ names: "mossy_owl", note: "drawn again after DeeDeeBricks didn't answer" });
+    expect(noteOf([{ ...kat, why: "passedOver" }])).toBe("drawn again after Kettle_Kat was passed over");
+    expect(
+      noteOf([
+        { ...dee, why: "noAnswer" },
+        { ...sam, why: "noAnswer" },
+        { ...kat, why: "passedOver" },
+      ]),
+    ).toBe("drawn again after DeeDeeBricks and sprout_sam didn't answer, and Kettle_Kat was passed over");
+    expect(
+      noteOf([
+        { ...kat, why: "passedOver" },
+        { ...sam, why: "passedOver" },
+      ]),
+    ).toBe("drawn again after Kettle_Kat and sprout_sam were passed over");
+    // A row from before why was kept doesn't guess.
+    expect(noteOf([dee])).toBe("drawn again after DeeDeeBricks");
+    // The price in the currency it was paid in; a row from before that was kept doesn't guess either.
+    const back = (givenBack: GiveawayHistoryRow["givenBack"]) => winnersCell(row({ outcome: "cancelled", winners: [], givenBack }));
+    expect(back({ coins: 3, currency: "Gems", rewards: 1, refused: 0 })).toEqual({ names: "", note: "Cancelled · 3 Gems prices and 1 reward given back" });
+    expect(back({ coins: 1, currency: "Gems", rewards: 0, refused: 0 }).note).toBe("Cancelled · 1 price in Gems given back");
+    expect(back({ coins: 1, rewards: 0, refused: 0 }).note).toBe("Cancelled · 1 entry price given back");
     expect(winnersCell(row({ winners: [] })).note).toBe("No winner");
-  });
-
-  it("finds a prize or a winner", () => {
-    expect(historyMatches(row(), "elden")).toBe(true);
-    expect(historyMatches(row(), "MOSSY")).toBe(true);
-    expect(historyMatches(row(), "sticker")).toBe(false);
   });
 
   it("says how the open one is going over the list", () => {
@@ -210,14 +122,71 @@ describe("History", () => {
   });
 });
 
-describe("the rule step's choices", () => {
-  const saved = [{ id: "gv-elden01", name: "Elden Ring key" }];
-  it("asks to choose, lists the saved ones, and shows a deleted one as such", () => {
-    expect(stepChoices(saved, "")).toEqual([
-      { value: "", label: "Choose a giveaway" },
-      { value: "gv-elden01", label: "Elden Ring key" },
+describe("what the scenarios of Giveaways don't show", () => {
+  const coins = (): string => "Coins";
+  const line = (patch: Partial<GiveawaySetup>) => giveawayLine62(elden(patch), coins, (id) => (id === "r1" ? "Friend" : null));
+  const { enter, who } = elden();
+
+  it("sums one up: every way in, who can, and how many win", () => {
+    expect(
+      line({
+        enter: { command: { on: true, word: "join" }, reward: { ...enter.reward, on: true, title: "Enter it" }, anywhere: { on: true, word: "lantern" } },
+        who: { ...who, who: "followers", followDays: 7, watchMinutes: 30 },
+        winners: { count: 1, mode: "oneByOne", inChat: true, claimSeconds: 60 },
+      }),
+    ).toBe(
+      '!join, the reward "Enter it" or the word "lantern" anywhere in a message · free · followers of 7 days or more, watched 30 minutes this stream · 1 winner, 60 s to answer',
+    );
+    expect(
+      line({
+        enter: { ...enter, command: { on: false, word: "join" } },
+        price: { amount: 100, currency: "coins" },
+        who: { ...who, who: "only", only: { mods: true, vips: true, roles: ["r1", "gone"] } },
+        winners: { count: 2, mode: "allAtOnce", inChat: true, claimSeconds: null },
+      }),
+    ).toBe("No way to enter yet · 100 Coins · only mods, VIPs or Friend · 2 winners, all at once");
+    expect(line({ winners: { count: 3, mode: "oneByOne", inChat: true, claimSeconds: null } })).toBe(
+      "!join · free · anyone in chat · 3 winners, one at a time",
+    );
+  });
+
+  it("says when each was last run, and opens the one of the address", () => {
+    const now = new Date(2026, 11, 22, 21, 30).getTime();
+    expect([lastRunWords(null, now), lastRunWords(new Date(2026, 11, 15).getTime(), now), dayWords(new Date(2025, 11, 15).getTime(), now)]).toEqual([
+      "Never run",
+      "Last run 15 Dec",
+      "15 Dec 2025",
     ]);
-    expect(stepChoices(saved, "gv-elden01")).toEqual([{ value: "gv-elden01", label: "Elden Ring key" }]);
+    expect(dayWords(new Date(2026, 11, 22, 21, 4).getTime(), now, true)).toBe("Today 21:04");
+    expect(["#giveaways/gv-elden01", "#giveaways/not-an-id!"].map((at) => readGiveawaysRoute(at).giveaway)).toEqual(["gv-elden01", null]);
+  });
+
+  it("lists the saved ones for a rule's step, and shows a deleted one as such", () => {
+    const saved = [{ id: "gv-elden01", name: "Elden Ring key" }];
+    const one = { value: "gv-elden01", label: "Elden Ring key" };
+    expect(stepChoices(saved, "")).toEqual([{ value: "", label: "Choose a giveaway" }, one]);
+    expect(stepChoices(saved, "gv-elden01")).toEqual([one]);
     expect(stepChoices(saved, "gv-gone0001")[0]).toEqual({ value: "gv-gone0001", label: "A deleted giveaway" });
+  });
+
+  it("reads what is typed, and lets another run once the last is done", () => {
+    expect([readCommandWord(" !Join "), readCommandWord("two words")]).toEqual([{ word: "join" }, { problem: "Use letters, digits or _, with no spaces." }]);
+    expect([readCount("1,000", 1, 5_000), readCount("0", 1, 10)]).toEqual([{ value: 1000 }, { problem: "Write a number from 1 to 10." }]);
+    const sticker = elden({ id: "gv-sticker01" });
+    expect(runBlockedWhy({ now: running({ phase: "done" }), raffleRunning: false, facts }, sticker)).toBeNull();
+    expect(runBlockedWhy({ now: running({}), raffleRunning: false, facts }, sticker)).toMatch(/^Elden Ring key is open\. One giveaway runs at a time/);
+  });
+
+  it("shows what chat will see: the reminder with the time left then, and the seconds to answer", () => {
+    const said = (closeMinutes: number) =>
+      chatSamples(
+        elden({ timer: { closeMinutes, remindMinutes: 2 }, winners: { count: 1, mode: "oneByOne", inChat: true, claimSeconds: 60 } }),
+        "comedymonkey",
+        coins,
+      ).map((l) => l.text);
+    expect(said(10)).toContain("162 have entered for Elden Ring key (Steam). Type !join to join them: 8 minutes left.");
+    expect(said(3)).toContain("162 have entered for Elden Ring key (Steam). Type !join to join them: 1 minute left.");
+    expect(said(3)).toContain("mossy_owl wins Elden Ring key (Steam)! @mossy_owl, type anything in chat in the next 60 seconds.");
+    expect(chatSamples(elden(), null, coins).some((l) => l.text.includes("have entered"))).toBe(false);
   });
 });

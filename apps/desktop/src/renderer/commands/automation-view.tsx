@@ -275,6 +275,7 @@ function TimerDialog({
   const messageBoxes = useRef(new Map<number, HTMLTextAreaElement>());
   const addButton = useRef<HTMLButtonElement>(null);
   const nextKey = useRef(0);
+  const [asNew] = useState(() => crypto.randomUUID());
   const [name, setName] = useState(timer?.name ?? "");
   const [every, setEvery] = useState(String(timer?.intervalMinutes ?? 20));
   const [lines, setLines] = useState(String(timer?.minChatLines ?? 15));
@@ -318,6 +319,7 @@ function TimerDialog({
           atStreamStart: atStart,
           enabled: timer?.enabled ?? true,
         },
+        ...(timer ? {} : { asNew }),
       });
       dialog.current?.close();
       toaster.show({ kind: "done", title: timer ? `Saved ${saved.name}` : `Added ${saved.name}` });

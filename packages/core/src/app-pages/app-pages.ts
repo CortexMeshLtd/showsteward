@@ -612,7 +612,6 @@ export function createAppPagesHandlers(deps: AppPagesDeps): Pick<AppMethodHandle
     /** Those that weren't here, to take away again when the import is refused. */
     readonly added: string[];
     readonly refused: string[];
-    count: number;
   }
   /** Adds a set-up file's files to the media library, each opened and saved again. One that can't be added is named, and the rest still come in. */
   const addFiles = async (zip: ZipReader, listing: readonly FileListing[], folder: string, into: FilesIn): Promise<void> => {
@@ -629,11 +628,8 @@ export function createAppPagesHandlers(deps: AppPagesDeps): Pick<AppMethodHandle
     };
     try {
       for (const f of listing) {
-        // An id is made from what is in the file, so one that is here already is this file.
-        if (await assets.resolve(f.id)) {
-          into.count++;
-          continue;
-        }
+        // An id is made from what is in the file, so one that is here already is this file: nothing is added.
+        if (await assets.resolve(f.id)) continue;
         const staged = path.join(staging, f.id);
         let refused: string | null = null;
         try {
@@ -641,7 +637,6 @@ export function createAppPagesHandlers(deps: AppPagesDeps): Pick<AppMethodHandle
           await writeFile(staged, await zip.read(SETUP.file(f.id)));
           const result = await add(f, staged);
           if (result.added) {
-            into.count++;
             into.ids.set(f.id, result.asset.id);
             if (!result.duplicate) into.added.push(result.asset.id);
           } else refused = result.reason;
@@ -744,7 +739,7 @@ export function createAppPagesHandlers(deps: AppPagesDeps): Pick<AppMethodHandle
 
       // The files first, as one saved again has another id here; then the settings, all or nothing, each part backed up
       // before it is replaced. A refusal at either takes the files away again.
-      const files: FilesIn = { ids: new Map(), added: [], refused: [], count: 0 };
+      const files: FilesIn = { ids: new Map(), added: [], refused: [] };
       const here = (text: string): string => text.replace(USER_ASSET_IN_TEXT, (id) => files.ids.get(id) ?? id);
       let brought: Awaited<ReturnType<typeof bringIn>>;
       try {
@@ -770,8 +765,8 @@ export function createAppPagesHandlers(deps: AppPagesDeps): Pick<AppMethodHandle
           }
         }
       }
-      log?.info("set-up imported", { areas: done.imported, animations, files: files.count, refused: files.refused.length });
-      return { done, profile, animations, files: files.count, filesRefused: files.refused, before };
+      log?.info("set-up imported", { areas: done.imported, animations, files: files.added.length, refused: files.refused.length });
+      return { done, profile, animations, files: files.added.length, filesRefused: files.refused, before };
     } finally {
       await zip.close();
     }

@@ -3,7 +3,9 @@
  * name through, then close over it (alertWay). What each kind has beside that is what grows or lives there: blossom for who
  * is new, bunches of berries for a gift or money, fireflies for a cheer or a win, a lot more eyes for a raid.
  */
+import { FILLED } from "../filled-icons.js";
 import { css, html, type ThemeHtml } from "../theme-html.js";
+import { WISH, wish } from "../wish.js";
 import { eyes, fruit, path, stem, WOOD } from "./parts.js";
 
 /** What grows from one side; the other has the same, turned round. */
@@ -106,11 +108,12 @@ export const ALERT: ThemeHtml = {
     </svg>
     <div class="main" data-fit dir="auto">{main}</div>
     <div class="missed"><div class="column" each="missed"><b class="amount jo" data-fit>{amount}</b><span class="what">{what}</span></div></div>
+    ${wish(html`<svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="${FILLED.gift}"></path></svg>`)}
     <div class="title jo"><div class="words" data-fit dir="auto">{title}</div></div>
     <div class="second"><div class="message" dir="auto">{second}</div></div>
   </div>
 </div>`,
-  css: css`${WOOD}
+  css: css`${WOOD}${WISH}
 html,
 body {
   overflow: visible;
@@ -228,7 +231,7 @@ body:not(.has-message) .title {
 }
 
 /* A gift, or money: bunches of berries under the stems. */
-:is(.gift, .forward, .chat-gift, .donation, .membership, .order, .commission) .bunch {
+:is(.gift, .forward, .chat-gift, .wishlist-gift, .donation, .membership, .order, .commission) .bunch {
   display: block;
 }
 
@@ -240,6 +243,32 @@ body:not(.has-message) .title {
 
 :is(.donation, .membership, .order, .commission) .title {
   color: color-mix(in srgb, var(--pale) 60%, var(--ss-card-text));
+}
+
+/* A Wishlist gift: what it is lies in the hollow, and the words beside it. */
+.wishlist-gift .wish {
+  inset: 96px auto auto 166px;
+  width: 168px;
+  height: 168px;
+  border: 3px solid var(--stem);
+  border-radius: 12px 40px;
+  color: var(--pale);
+  background: #00000066;
+  box-shadow: 0 0 26px var(--ss-x-glow);
+}
+
+.wishlist-gift :is(.main, .title, .second) {
+  right: 164px;
+  left: 358px;
+  text-align: left;
+}
+
+.wishlist-gift .main {
+  right: 262px;
+}
+
+.wishlist-gift .second {
+  justify-content: start;
 }
 
 /* Somebody new, or who has been here for a while: the brambles are in blossom. */
@@ -404,7 +433,7 @@ body:not(.has-message) .title {
   animation: grow-right var(--alert-in) cubic-bezier(0.2, 0.8, 0.3, 1) both;
 }
 
-.coming-in :is(.main, .title, .second, .missed, .berries, .dwellers, .flies, .thorns .more) {
+.coming-in :is(.main, .wish, .title, .second, .missed, .berries, .dwellers, .flies, .thorns .more) {
   animation: seen var(--alert-in) ease-out both;
 }
 

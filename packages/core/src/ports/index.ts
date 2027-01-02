@@ -3,6 +3,7 @@
  * Types only. Real implementations live in the module that owns them (for example `diagnostics` owns
  * the real Logger and `secrets` owns the real SecretStore); tests pass fakes.
  */
+export { atWorkOn } from "./at-work.js";
 
 /** Structured logging. `fields` must never carry tokens or personal data; `diagnostics` also redacts. */
 export interface Logger {

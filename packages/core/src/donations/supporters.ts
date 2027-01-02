@@ -39,11 +39,13 @@ export interface SupporterRow {
   tier: string;
   paying: boolean;
   lastAt: number;
-  /** Patreon: the last charge date it said, to tell a new payment from a repeat; Fourthwall: "". */
+  /** Patreon: the date of the last charge that went through, to tell a new payment from a repeat; "" once they have left. Fourthwall: "". */
   charge: string;
   /** What they pay, in the service's smallest unit, to tell moving up from moving down. 0: not known. */
   cents: number;
   viewer: RegularWho | null;
+  /** Their membership is over. Somebody who isn't paying and hasn't left has a payment that failed. */
+  ended: boolean;
 }
 
 export interface SupporterConnection {
@@ -75,15 +77,18 @@ const emptyBook = (): SupporterBook => ({ people: [], notes: [], roleId: null, c
 function parseRow(v: unknown): SupporterRow | null {
   if (!isObject(v) || typeof v.id !== "string" || v.id === "") return null;
   const viewer = regularWhoSchema.safeParse(v.viewer).data ?? null;
+  // Up to beta.10 it wasn't kept, and whoever had left still had their last charge: back again, they would be taken for a renewal.
+  const ended = typeof v.ended === "boolean" ? v.ended : v.paying !== true;
   return {
     id: v.id.slice(0, 200),
     name: str(v.name, 100),
     tier: str(v.tier, 100),
     paying: v.paying === true,
     lastAt: typeof v.lastAt === "number" && Number.isSafeInteger(v.lastAt) && v.lastAt >= 0 ? v.lastAt : 0,
-    charge: str(v.charge, 64),
+    charge: ended ? "" : str(v.charge, 64),
     cents: typeof v.cents === "number" && Number.isSafeInteger(v.cents) && v.cents >= 0 ? v.cents : 0,
     viewer,
+    ended,
   };
 }
 
@@ -218,6 +223,8 @@ export function createSupporters(deps: { settings: Settings; roles: SupporterRol
         charge: heard.charge ?? was?.charge ?? "",
         cents: heard.cents ?? was?.cents ?? 0,
         viewer,
+        // Told again of somebody who has left: they still have.
+        ended: heard.ended === true || (was?.ended === true && !heard.paying),
       };
       await update(provider, (b) => ({ ...b, people: [row, ...b.people.filter((p) => p.id !== row.id)].slice(0, MOST_PEOPLE) }));
       // The role follows paying; a link that has gone takes it with it.

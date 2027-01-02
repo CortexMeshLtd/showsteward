@@ -47,11 +47,30 @@ export function useRuleNames(
       (r) => setRules(r.rules.map((v) => ({ id: v.rule.id, name: v.rule.name, kind: v.rule.kind }))),
       () => undefined,
     );
-    void readOverlayParts(bridge).then(setOverlay, () => undefined);
     void bridge.request("counters.list", {}).then(
       (r) => setCounters(r.counters),
       () => undefined,
     );
+  }, [bridge, connected]);
+  // What is in the layouts, and again when a widget comes, goes or gets another name while the rule is open.
+  useEffect(() => {
+    if (!connected) return;
+    let newest = 0;
+    const read = (): void => {
+      const n = ++newest;
+      void readOverlayParts(bridge).then(
+        (parts) => n === newest && setOverlay(parts),
+        () => undefined,
+      );
+    };
+    read();
+    const stop = bridge.subscribe("settings.changed", ({ area }) => {
+      if (area === "overlay-layout") read();
+    });
+    return () => {
+      newest = Infinity;
+      stop();
+    };
   }, [bridge, connected]);
   const playlists = useTopic("music.playlists")?.playlists ?? null;
   const wheels = useTopic("wheels.state")?.wheels.map((e) => e.wheel) ?? [];

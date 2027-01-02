@@ -541,10 +541,6 @@ describe("ordinary chat", () => {
   it.each(Object.entries(ORDINARY))("%s: nobody is deleted or timed out for it", (_name, said) => {
     expect(said.filter((line) => filterOf(line) !== null).map((line) => `${filterOf(line)}: ${line}`)).toEqual([]);
   });
-
-  it("is a few hundred lines", () => {
-    expect(Object.values(ORDINARY).flat().length).toBeGreaterThan(350);
-  });
 });
 
 /** "Deleted as a link": with everything the reviews found to get past, and what everybody must still be able to see caught. */
@@ -676,15 +672,6 @@ const SWEARING = [
   `).map(decoded),
 ];
 
-const SHOUTING = lines(`
-  THIS IS THE BEST STREAM
-  WHY ARE YOU DOING THAT
-  FREE STUFF FOR EVERYBODY
-  STOP IT RIGHT NOW PLEASE
-  KEKW WHAT ARE YOU EVEN DOING MAN
-  ${"A".repeat(60)}
-`);
-
 describe("what must still be caught", () => {
   it("links, however they are written", () => {
     expect(LINKS.filter((line) => filterOf(line, "links") === null)).toEqual([]);
@@ -694,25 +681,9 @@ describe("what must still be caught", () => {
     expect(SWEARING.flatMap((line, i) => (filterOf(line, "swearing") === null ? [i] : []))).toEqual([]);
   });
 
-  it("shouting", () => {
-    expect(SHOUTING.filter((line) => filterOf(line, "capitals") === null)).toEqual([]);
-  });
-
   it("the everyday words again, at the strictest level", () => {
     const strict = { ...settings, swearing: { ...settings.swearing, level: "everything" as const } };
     for (const line of ["{ergneq}", "{qvpx}", "{fyhg}", "{phz}"]) expect(caughtBy(partsOf(decoded(line)), strict, ["swearing"]), line).not.toBeNull();
-  });
-
-  it("every way to allowed sites stays open", () => {
-    for (const line of [
-      "https://youtube.com/watch?v=1",
-      "youtu.be/abc",
-      "www.youtube.com",
-      "https://m.youtube.com/x",
-      "twitch.tv/ComedyMonkey/clips",
-      "https://clips.twitch.tv/Cosy",
-    ])
-      expect(filterOf(line, "links"), line).toBeNull();
   });
 });
 

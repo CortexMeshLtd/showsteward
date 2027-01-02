@@ -129,14 +129,12 @@ export const chatNow = ({ fontSize, align, newest }: ChatProps): LookNow => ({
 
 interface Live {
   readonly line: ChatLine;
-  /** The settings it came with: new ones are for the lines that follow. */
-  readonly options: ChatProps;
   readonly cancels: (() => void)[];
   /** A number of its own, not Twitch's id. */
   readonly key: string;
   readonly leaving: boolean;
   /** What it says, made when it is first asked for, and what it was made for. */
-  item: { readonly surface: ChatSurface; readonly leaving: boolean; readonly said: LookItem } | null;
+  item: { readonly options: ChatProps; readonly surface: ChatSurface; readonly leaving: boolean; readonly said: LookItem } | null;
 }
 
 function mountChat(ctx: WidgetContext, initial: ChatProps) {
@@ -147,11 +145,11 @@ function mountChat(ctx: WidgetContext, initial: ChatProps) {
   let made = 0;
 
   const itemOf = (live: Live, theme: ChatSurface): LookItem => {
-    const surface = live.options.surface ?? theme;
-    if (live.item?.surface === surface && live.item.leaving === live.leaving) return live.item.said;
-    const item = chatItem(live.line, { ...live.options, surface });
+    const surface = props.surface ?? theme;
+    if (live.item?.options === props && live.item.surface === surface && live.item.leaving === live.leaving) return live.item.said;
+    const item = chatItem(live.line, { ...props, surface });
     const said = { ...item, key: live.key, turn: ++made, ...(live.leaving ? { leaving: true as const, classes: [...item.classes, "leaving"] } : {}) };
-    live.item = { surface, leaving: live.leaving, said };
+    live.item = { options: props, surface, leaving: live.leaving, said };
     return said;
   };
 
@@ -178,7 +176,7 @@ function mountChat(ctx: WidgetContext, initial: ChatProps) {
     const { id } = line;
     const left = props.fadeAfterSeconds * 1000 - age;
     if (lines.has(id) || hidden(line) || (props.fadeAfterSeconds > 0 && left <= 0)) return;
-    const live: Live = { line, options: props, cancels: [], key: String(++made), leaving: false, item: null };
+    const live: Live = { line, cancels: [], key: String(++made), leaving: false, item: null };
     lines.set(id, live);
     if (props.fadeAfterSeconds > 0) {
       const gone = (): void => {
@@ -214,7 +212,7 @@ function mountChat(ctx: WidgetContext, initial: ChatProps) {
       return ctx.listsChanged();
     }
     // It has been here a while: it keeps its number, so it does not come in again, and goes on leaving if it was.
-    lines.set(line.value.id, { ...live, line: line.value, options: props, item: null });
+    lines.set(line.value.id, { ...live, line: line.value, item: null });
     ctx.listsChanged();
   });
   ctx.on(WIDGET_EVENTS.chatDelete, (event) => {
@@ -241,7 +239,7 @@ function mountChat(ctx: WidgetContext, initial: ChatProps) {
       const message = [...lines.values()].map((live) => itemOf(live, theme));
       return { message: props.newest === "top" ? message.reverse() : message };
     },
-    /** New settings apply to the lines that follow; the line limit, the size and the direction apply at once. */
+    /** At once, for the lines on show too. Only who and what is left out is for the lines that follow, and how long one stays. */
     update(next: ChatProps) {
       props = next;
       now = chatNow(props);

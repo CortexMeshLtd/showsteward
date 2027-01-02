@@ -4,10 +4,10 @@
  * says about it. Anything that shows, counts or thanks "donations" asks here, so a new kind
  * reaches all of them at once.
  *
- * "Latest donation", "Top of the stream" and {top_donation} are about donations alone, so they
- * listen to "donation.received" themselves.
+ * "Latest donation", "Top of the stream" and {top_donation} are about donations alone, so they ask
+ * `donatedMoney` (wishlist-gifts.ts). A wishlist gift is no payment: that file reads those.
  */
-import { DONATION_EVENTS, DONATION_KINDS, DONATION_PROVIDER_WORDS, PRIVATE_DONOR, type DonationKind } from "./donation-services.js";
+import { DONATION_EVENTS, DONATION_PROVIDER_WORDS, PAYMENT_KINDS, PRIVATE_DONOR, supportEvery, type PaymentKind } from "./donation-services.js";
 import {
   chatGiftPayloadSchema,
   commissionPayloadSchema,
@@ -27,7 +27,7 @@ export function donationServiceName(provider: string): string {
 }
 
 export interface DonorPayment {
-  readonly kind: DonationKind;
+  readonly kind: PaymentKind;
   readonly provider: string;
   /** The service's own name: "Ko-fi". */
   readonly service: string;
@@ -37,6 +37,8 @@ export interface DonorPayment {
   readonly message: string;
   /** Donations: the charity it went to; "" when it went to the streamer. */
   readonly charity: string;
+  /** Donations: how many coffees that is, on Buy Me a Coffee; null on any other service. */
+  readonly coffees: number | null;
   /** Memberships: the tier's name; "" when the service gives none. */
   readonly tier: string;
   /** Memberships: the payment that started it. */
@@ -49,11 +51,11 @@ export interface DonorPayment {
 
 /** The payment in an event, or null when it is not one (or not a good one). */
 export function donorPayment(event: { readonly type: string; readonly payload: unknown }): DonorPayment | null {
-  const kind = DONATION_KINDS.find((k) => DONATION_EVENTS[k] === event.type);
+  const kind = PAYMENT_KINDS.find((k) => DONATION_EVENTS[k] === event.type);
   if (!kind) return null;
   const of = (
     p: { provider: string; donorName: string; amount: Money; message: string },
-    more: Partial<Pick<DonorPayment, "charity" | "tier" | "first" | "items" | "item">> = {},
+    more: Partial<Pick<DonorPayment, "charity" | "coffees" | "tier" | "first" | "items" | "item">> = {},
   ): DonorPayment => ({
     kind,
     provider: p.provider,
@@ -62,6 +64,7 @@ export function donorPayment(event: { readonly type: string; readonly payload: u
     amount: p.amount,
     message: p.message,
     charity: "",
+    coffees: null,
     tier: "",
     first: false,
     items: 1,
@@ -71,7 +74,7 @@ export function donorPayment(event: { readonly type: string; readonly payload: u
   switch (kind) {
     case "donation": {
       const p = donationReceivedPayloadSchema.safeParse(event.payload);
-      return p.success ? of(p.data, { charity: p.data.charity?.trim() ?? "" }) : null;
+      return p.success ? of(p.data, { charity: p.data.charity?.trim() ?? "", coffees: p.data.coffees ?? null }) : null;
     }
     case "membership": {
       const p = membershipPayloadSchema.safeParse(event.payload);
@@ -125,6 +128,8 @@ export function donorDid(payment: DonorPayment, money: string): string {
     case "membership": {
       const tier = tierWord(payment.tier);
       if (!payment.first) return `renewed their ${tier ? `${tier} ` : ""}membership on ${service} · ${money}`;
+      const every = supportEvery(payment.tier);
+      if (every) return `became a ${every} supporter on ${service} · ${money}`;
       const a = /^[aeiou]/i.test(tier) ? "an" : "a";
       return `became ${tier ? `${a} ${tier}` : "a"} member on ${service} · ${money}`;
     }

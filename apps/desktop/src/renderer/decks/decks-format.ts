@@ -12,6 +12,7 @@ import {
   REMOTE_ACTION_GROUP_LABELS,
   REMOTE_ACTION_GROUPS,
   TARGET_WORDS,
+  needsTarget,
   deckButtonFor,
   mixerActionParts,
   remoteAction,
@@ -270,7 +271,7 @@ export function doesText(button: DeckButton, choices: RemoteChoices | null): str
   const info = remoteAction(button.action);
   if (!info) return button.label;
   const name = targetName(button, choices);
-  if (info.target && !button.input.target && !info.targetOptional) return `${info.label}: choose a ${TARGET_WORDS[info.target]}`;
+  if (info.target && needsTarget(info) && !button.input.target) return `${info.label}: choose a ${TARGET_WORDS[info.target]}`;
   switch (button.action) {
     case "commands.run":
       return name ? `Run the command !${name}` : "Run a command that has been deleted";
@@ -282,6 +283,10 @@ export function doesText(button: DeckButton, choices: RemoteChoices | null): str
       return `Switch to "${button.input.target}"`;
     case "music.playlist":
       return name ? `Play the playlist "${name}"` : "Play a playlist that has been deleted";
+    case "polls.start":
+      return button.input.poll?.question ? `Start the poll "${button.input.poll.question}"` : info.label;
+    case "predictions.start":
+      return button.input.prediction?.question ? `Start the prediction "${button.input.prediction.question}"` : info.label;
     case "twitch.ad":
       return `Run a ${button.input.value ?? 90} second ad`;
     case "wheels.spin":
@@ -393,18 +398,19 @@ export function counterButtonsText(found: ReturnType<typeof counterButtons>): st
 
 /**
  * S-28's "Add a deck button": an Add button for the counter in the first free place on the phone
- * deck's first page of buttons; null when that deck has no page of buttons or it is full.
+ * deck's first page of buttons with room; null when that deck has no page of buttons, or they are all full.
  */
 export function addCounterButton(settings: DeckSettings, counterId: string, counterName: string): { layout: DeckLayout; page: string } | null {
   const layout = settings.phone;
-  const index = layout.pages.findIndex((p) => p.kind === "buttons");
-  const page = layout.pages[index];
+  /** The first empty place, else the one after the last button. */
+  const freeSlot = (page: DeckPage): number => {
+    const empty = page.buttons.indexOf(null);
+    return empty === -1 ? page.buttons.length : empty;
+  };
+  const page = layout.pages.find((p) => p.kind === "buttons" && freeSlot(p) < DECK_LIMITS.buttons);
   if (!page) return null;
-  let slot = page.buttons.findIndex((b) => b === null);
-  if (slot < 0) slot = page.buttons.length;
-  if (slot >= DECK_LIMITS.buttons) return null;
-  const next = putButton(page, slot, deckButtonFor("counters.add", { target: counterId }, counterName));
-  return { layout: { ...layout, pages: layout.pages.map((p, i) => (i === index ? next : p)) }, page: page.name };
+  const next = putButton(page, freeSlot(page), deckButtonFor("counters.add", { target: counterId }, counterName));
+  return { layout: { ...layout, pages: layout.pages.map((p) => (p === page ? next : p)) }, page: page.name };
 }
 
 // ---------- S-22-mods (decision record 64): "Mods can press this" ----------

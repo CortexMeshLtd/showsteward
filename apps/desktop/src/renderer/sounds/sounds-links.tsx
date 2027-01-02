@@ -12,6 +12,7 @@ import { Banner, Button, Icon, useToaster } from "@showsteward/ui";
 import { useBridge, useTopic } from "../bridge.js";
 import { addSound } from "./sounds-draft.js";
 import { movedWords, onlySoundStep, soundNameFrom, soundRoute } from "./sounds-format.js";
+import { whyNot } from "../shell/why-not.js";
 
 const NO_ANSWER = "ShowSteward's background service did not answer. Try again.";
 
@@ -29,8 +30,8 @@ export function SoundsMovedNote({ place }: { place: "sounds" | "commands" }): Re
     try {
       const result = await bridge.request("sounds.dismissMoved", {});
       if (!result.ok) toaster.show({ kind: "problem", title: "The note stays", text: result.reason });
-    } catch {
-      toaster.show({ kind: "problem", title: "The note stays", text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: "The note stays", text: whyNot(err, NO_ANSWER) });
     } finally {
       setBusy(false);
     }

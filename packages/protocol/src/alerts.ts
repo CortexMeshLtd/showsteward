@@ -8,10 +8,11 @@
  * shape and size only, and the Core answers a bad value with a sentence a streamer can read.
  */
 import { z } from "zod";
-import { ALL_ALERT_KEYS, ANIMATION_GROUP_LABELS, DONOR_ALERT_KEYS, type AnyAlertKey, type AnimationGroup } from "./animation-catalogue.js";
+import { ALL_ALERT_KEYS, ANIMATION_GROUP_LABELS, DONOR_ALERT_KEYS, WISHLIST_ALERT_KEY, type AnyAlertKey, type AnimationGroup } from "./animation-catalogue.js";
 import { ANIMATION_GROUPS, ANIMATION_LANES, ANIMATION_PLAY_LIMITS, animationIdSchema, animationPlayCardSchema, assetIdSchema } from "./animation.js";
 import { ASSET_LIMITS, STREAM_SAFETY } from "./assets.js";
 import { CATCH_UP_EVENT, CATCH_UP_VARIABLE_WORDS } from "./catch-up.js";
+import { DONATION_EVENTS, WISHLIST_WORDINGS, type WishlistWording } from "./donation-services.js";
 import { variationNumberSchema } from "./overlay-player.js";
 import { POINTS_EVENTS } from "./points-on-stream.js";
 import { BIG_HEIST_EVENT_SAMPLE, SLOTS_JACKPOT_EVENT_SAMPLE } from "./points-overlay.js";
@@ -104,6 +105,7 @@ export const ALERT_VARIABLE_WORDS: Readonly<Record<string, string>> = {
   // Decision record 51: donations and what else donors pay for (O-22).
   service: "Where it came from, such as Ko-fi",
   charity: "The charity it went to; blank when it went to you",
+  coffees: "How many coffees, on Buy Me a Coffee; blank on any other service",
   items: "How many things they bought",
   // Gap fixes 2026-12-22: Twitch's own rewards and Power-ups.
   emote: "The emote unlocked, changed or made giant",
@@ -116,6 +118,33 @@ export const ALERT_VARIABLE_WORDS: Readonly<Record<string, string>> = {
   crew: "How many got away",
   winners: "The names of those who got away",
 };
+
+/**
+ * The Wishlist gift alert's four wordings (decision 110), in the order its page and "What to test" have them: each is one
+ * sentence the streamer can change. `lead` is who or what it is about, which is its big line (wordingLines).
+ */
+export const ALERT_WORDINGS: Readonly<Record<WishlistWording, { readonly label: string; readonly words: string; readonly lead: "user" | "item" }>> = {
+  gift: { label: "A gift", words: "{user} bought you {item}", lead: "user" },
+  surprise: { label: "A surprise gift", words: "{user} sent a surprise gift", lead: "user" },
+  "chip-in": { label: "Chipping in", words: "{user} put {amount} towards {item}", lead: "user" },
+  funded: { label: "Fully funded", words: "{item} is fully funded", lead: "item" },
+};
+
+/** A wording on a card: who or what it is about as the big line with the rest under it, or the whole sentence where it begins with something else. */
+export function wordingLines(sentence: string, lead: "user" | "item"): { title: string; second: string } {
+  const name = `{${lead}}`;
+  const words = sentence.trim();
+  const rest = words.startsWith(`${name} `) ? words.slice(name.length + 1).trim() : "";
+  if (rest !== "" && !rest.includes(name)) return { title: name, second: rest };
+  return words.includes(name) && words !== name ? { title: name, second: words } : { title: words, second: "" };
+}
+/** The sentence back from its lines; null when they aren't a wording's. */
+export function wordingOf({ title, second }: { title: string; second: string }, lead: "user" | "item"): string | null {
+  const name = `{${lead}}`;
+  if (second === "") return title;
+  if (title !== name) return null;
+  return second.includes(name) ? second : `${name} ${second}`;
+}
 
 /** Sample values for tests and previews (S-10 "Sample viewer"); each alert type uses the ones it has. */
 export interface AlertSample {
@@ -142,6 +171,10 @@ export interface AlertSample {
   tierName?: string;
   /** Shop order: how many things. Gift to chat: how many gifts. */
   items?: number;
+  /** Wishlist gift: what was bought, which of its four wordings it is, and whether one that is fully funded is a surprise. */
+  item?: string;
+  wording?: WishlistWording;
+  surprise?: boolean;
   /** Slots jackpot and Big heist (decision record 60): what was won ({won}). */
   won?: number;
   /** Slots jackpot: what was bet ({bet}). */
@@ -185,6 +218,8 @@ export interface AlertTypeInfo {
    * `title`: its own big line too (a membership's tier, where a donation has its amount).
    */
   readonly lines?: { readonly main: string; readonly second: string; readonly title?: string };
+  /** It has the four wordings of ALERT_WORDINGS in place of a second line. */
+  readonly wordings?: true;
   /** The smallest amount that plays it (O-16: watch streaks start from 5 streams), on its `variationBy` number. Absent: any. */
   readonly minAmount?: number;
   /**
@@ -296,14 +331,14 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
   {
     key: "donation",
     label: "Donation",
-    summary: "Ko-fi, Tiltify, DonorDrive, Twitch charity, StreamElements, Streamlabs and Fourthwall",
+    summary: "Ko-fi, Tiltify, DonorDrive, Twitch charity, StreamElements, Streamlabs, Fourthwall and Buy Me a Coffee",
     plays: "Plays when someone donates through a connected service.",
     icon: "dollar",
     events: ["donation.received"],
     supported: true,
     problem: null,
     variationBy: "money",
-    variables: ["user", "amount", "currency", "message", "service", "charity"],
+    variables: ["user", "amount", "currency", "message", "service", "charity", "coffees"],
     startsOn: true,
     sample: { user: "DeeDeeBricks", amount: 5, currency: "GBP", message: "for the nether fund" },
     onlyFor: { field: "amount", start: null, min: 0.01 },
@@ -312,8 +347,8 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
   {
     key: "membership",
     label: "Membership",
-    summary: "Someone starts a membership on Ko-fi, Patreon or Fourthwall",
-    plays: "Plays when someone starts a membership on Ko-fi, Patreon or Fourthwall. Renewals are listed in Activity, without an alert.",
+    summary: "Someone starts a membership on Ko-fi, Patreon, Fourthwall or Buy Me a Coffee",
+    plays: "Plays when someone starts a membership on Ko-fi, Patreon, Fourthwall or Buy Me a Coffee. Renewals are listed in Activity, without an alert.",
     icon: "star",
     events: ["donation.membership"],
     supported: true,
@@ -327,8 +362,8 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
   {
     key: "shop-order",
     label: "Shop order",
-    summary: "Someone buys from your Ko-fi or Fourthwall shop",
-    plays: "Plays when someone buys from your Ko-fi or Fourthwall shop.",
+    summary: "Someone buys from your Ko-fi, Fourthwall or Buy Me a Coffee shop",
+    plays: "Plays when someone buys from your Ko-fi, Fourthwall or Buy Me a Coffee shop.",
     icon: "package",
     events: ["donation.shop_order"],
     supported: true,
@@ -342,8 +377,8 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
   {
     key: "commission",
     label: "Commission",
-    summary: "Someone commissions you on Ko-fi",
-    plays: "Plays when someone commissions you on Ko-fi.",
+    summary: "Someone commissions you on Ko-fi or Buy Me a Coffee",
+    plays: "Plays when someone commissions you on Ko-fi or Buy Me a Coffee.",
     icon: "edit",
     events: ["donation.commission"],
     supported: true,
@@ -369,6 +404,23 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     startsOn: true,
     sample: { user: "DeeDeeBricks", amount: 150, currency: "GBP", items: 5 },
     lines: { main: "{user} gifted {count|a gift|# gifts} to chat", second: "{item}" },
+  },
+  // Decision 110: a gift from the streamer's wishlist, which is no payment: it has no sizes by amount and no "Only from".
+  {
+    key: "wishlist-gift",
+    label: "Wishlist gift",
+    summary: "Someone buys you a gift on Throne, or pays towards one on Buy Me a Coffee",
+    plays: "Plays when someone buys you a gift on Throne, when someone chips in for one there or on Buy Me a Coffee, and when one is fully funded.",
+    icon: "gift",
+    events: [DONATION_EVENTS["wishlist-gift"], DONATION_EVENTS["wishlist-chip-in"], DONATION_EVENTS["wishlist-funded"]],
+    supported: true,
+    problem: null,
+    variationBy: null,
+    variables: ["user", "item", "amount", "service"],
+    startsOn: true,
+    sample: { user: "Kettle_Kat", item: "Microphone arm", amount: 5, currency: "GBP" },
+    lines: { main: "Wishlist gift", second: "" },
+    wordings: true,
   },
   {
     key: "reward",
@@ -410,7 +462,7 @@ export const ALERT_TYPES: readonly AlertTypeInfo[] = [
     supported: true,
     problem: null,
     variationBy: null,
-    variables: ["summary", "names", "total", "followers", "subs", "giftedSubs", "bits", "donations"],
+    variables: ["summary", "names", "total", "followers", "subs", "giftedSubs", "bits", "donations", "wishlistGifts"],
     startsOn: true,
     sample: {},
   },
@@ -616,6 +668,11 @@ export function alertVariableWords(type: AnyAlertKey, name: string): string {
   if (type === "membership" && name === "tier") return "The membership tier's name";
   if (type === "chat-gift" && name === "count") return "How many gifts";
   if (type === "chat-gift" && name === "item") return "What they bought";
+  if (type === WISHLIST_ALERT_KEY) {
+    if (name === "user") return "The name they have on Throne, or gave on Buy Me a Coffee";
+    if (name === "item") return 'What it is; "a surprise gift" for a surprise';
+    if (name === "amount") return "How much they chipped in. Never a gift's price";
+  }
   if (isDonorAlert(type)) {
     if (name === "user") return DONOR_WORDS[type] ?? "The name they gave";
     if (name === "amount") return "How much they paid";
@@ -682,6 +739,13 @@ export const alertVariationSchema = z.object({
 });
 export type AlertVariation = z.output<typeof alertVariationSchema>;
 
+const alertWordingsSchema = (max: number) =>
+  z.object({ gift: z.string().max(max), surprise: z.string().max(max), "chip-in": z.string().max(max), funded: z.string().max(max) } satisfies Record<
+    WishlistWording,
+    z.ZodString
+  >);
+export type AlertWordings = Record<WishlistWording, string>;
+
 /** One alert, as S-10 edits it. */
 export const alertSchema = z.object({
   id: alertIdSchema,
@@ -701,6 +765,8 @@ export const alertSchema = z.object({
   /** S-10 "Main line" and "Second line"; an empty second line is hidden. Variables in braces. */
   mainLine: z.string().max(ALERTS_LIMITS.maxLineLength),
   secondLine: z.string().max(ALERTS_LIMITS.maxLineLength),
+  /** The Wishlist gift's four wordings (ALERT_WORDINGS), which it has in place of a second line; missing for every other alert. */
+  wordings: alertWordingsSchema(ALERTS_LIMITS.maxLineLength).optional(),
   /** S-10 "Show what the viewer wrote". Off: {message} (and a reward's {input}) are left blank. */
   showMessage: z.boolean(),
   sound: alertSoundSchema,
@@ -788,6 +854,11 @@ const alertTypeInfoSchema = z.object({
   variables: z.array(z.object({ name: z.string().max(32), description: z.string().max(120) })).max(20),
   startsOn: z.boolean(),
   sample: z.record(z.string().max(32), z.union([z.string().max(500), z.number()])),
+  /** The Wishlist gift's wordings, in order, each with its name and the words it starts with; absent for the others. */
+  wordings: z
+    .array(z.object({ key: z.enum(WISHLIST_WORDINGS), label: z.string().max(40), words: z.string().max(200) }))
+    .max(WISHLIST_WORDINGS.length)
+    .optional(),
   /** "Only from": what it compares, starts at (null: empty, any amount) and may go down to; absent for alerts without one. */
   onlyFor: z.object({ field: z.string().max(32), start: z.number().min(0).nullable(), min: z.number().min(0) }).optional(),
 });
@@ -838,6 +909,9 @@ export const alertSampleSchema = z.object({
   kind: z.enum(["gift", "prime"]).optional(),
   tierName: z.string().max(100).optional(),
   items: z.number().int().min(1).max(100_000).optional(),
+  item: z.string().max(200).optional(),
+  wording: z.enum(WISHLIST_WORDINGS).optional(),
+  surprise: z.boolean().optional(),
   won: z.number().int().min(0).max(ALERTS_LIMITS.maxAmount).optional(),
   bet: z.number().int().min(0).max(ALERTS_LIMITS.maxAmount).optional(),
   crew: z.number().int().min(1).max(500).optional(),
@@ -861,6 +935,10 @@ export const alertInputSchema = z.object({
   secondLine: z
     .string()
     .max(ALERTS_LIMITS.maxLineLength * ROOM)
+    .optional(),
+  /** Any of the Wishlist gift's four wordings; those left out keep what they say. */
+  wordings: alertWordingsSchema(ALERTS_LIMITS.maxLineLength * ROOM)
+    .partial()
     .optional(),
   showMessage: z.boolean().optional(),
   sound: alertSoundSchema.optional(),
@@ -918,6 +996,7 @@ export const TEST_ALERT_KINDS = [
   "shop-order",
   "commission",
   "chat-gift",
+  "wishlist-gift",
 ] as const;
 export type TestAlertKind = (typeof TEST_ALERT_KINDS)[number];
 

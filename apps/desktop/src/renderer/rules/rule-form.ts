@@ -386,6 +386,10 @@ const SHAPES: Readonly<Record<string, EventShape>> = {
   "donation.commission": { amounts: ["amount"], texts: ["message"], viewer: false, details: [] },
   // Decision record 65: Fourthwall's gifts to chat, and what Patreon and Fourthwall supporters do that is no payment.
   "donation.chat_gift": { amounts: ["amount", "count"], texts: [], viewer: false, details: ["provider", "item"] },
+  // Decision 110: a surprise has no amount. One that is fully funded is from nobody.
+  "wishlist.gift": { amounts: ["amount"], texts: [], viewer: false, details: ["item"] },
+  "wishlist.chip_in": { amounts: ["amount"], texts: [], viewer: false, details: ["item"] },
+  "wishlist.funded": { amounts: [], texts: [], viewer: false, details: ["item"] },
   "supporter.membership_changed": { amounts: ["amount"], texts: [], viewer: false, details: ["provider", "tier", "change"] },
   "supporter.membership_ended": { amounts: [], texts: [], viewer: false, details: ["provider", "tier", "why"] },
   "supporter.gift_draw_started": { amounts: ["count"], texts: [], viewer: false, details: ["item"] },

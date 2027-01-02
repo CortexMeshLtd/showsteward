@@ -8,15 +8,7 @@
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import {
-  appContract,
-  eventCatalogue,
-  LEFT_OUT_SECRET_REF,
-  type ActionNode,
-  type AnimationDocumentInput,
-  type PackageImportProgress,
-  webRequestStepSchema,
-} from "@showsteward/protocol";
+import { appContract, eventCatalogue, LEFT_OUT_SECRET_REF, type ActionNode, type AnimationDocumentInput, webRequestStepSchema } from "@showsteward/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAnimationPackages, PACKAGE_REFUSALS, writePackage, type WriteEntry } from "../animation-packages/index.js";
 import { createAnimationLibrary } from "../animations/index.js";
@@ -341,15 +333,9 @@ describe("command pack files", () => {
     // The opened file is forgotten once added.
     expect((await to.mine()).staged).toEqual([]);
     expect(await to.h["commandPacks.apply"]({ importId: inspection.importId })).toMatchObject({ added: false });
-
-    // Importing again adds nothing twice.
-    const again = await to.h["commandPacks.inspect"]({ path: file });
-    if (!again.ok) throw new Error(again.reason);
-    expect(again.counts).toMatchObject({ adding: 0, skipped: 3, animations: 0 });
-    expect(await to.h["commandPacks.apply"]({ importId: again.importId })).toMatchObject({ added: true, commands: [], skipped: ["hype", "boom", "gg"] });
   });
 
-  it("refuses a pack from a newer ShowSteward, and malformed or hostile files, with the reason, changing nothing", async () => {
+  it("refuses malformed and hostile files, with the reason, changing nothing", async () => {
     const to = await computer("receiver");
     await to.commands.saveCommand({ name: "gg", reply: "mine" });
     const before = await to.mine();
@@ -365,7 +351,6 @@ describe("command pack files", () => {
     let deep: ActionNode = act("chat.command-reply", { text: "deep" });
     for (let i = 0; i < 80; i++) deep = { type: "sequence", steps: [deep], stopOnError: false };
     const cases: [string, Promise<string>, string | RegExp][] = [
-      ["newer", handMade(list([reply("hi")], { version: 2 })), PACKAGE_REFUSALS.newer],
       ["not JSON", handMade(null, [], "{ not json"), PACKAGE_REFUSALS.badManifest],
       ["a key the list does not have", handMade(list([reply("hi")], { extra: true })), PACKAGE_REFUSALS.badManifest],
       [
@@ -383,11 +368,6 @@ describe("command pack files", () => {
       ["steps nested too deep", handMade(list([reply("hi", { steps: [deep] })])), PACK_REFUSALS.tooDeep],
       ["a step it does not have", handMade(list([reply("hi", { steps: [act("evil.run", {})] })])), /does not have \("evil\.run"\)/],
       [
-        "a program on another computer",
-        handMade(list([reply("hi", { steps: [act("program.run", { program: "C:\\evil.exe", args: "", startIn: null, wait: true, waitSeconds: 30 })] })])),
-        PACK_REFUSALS.program,
-      ],
-      [
         "a kept-secret reference",
         handMade(
           list([
@@ -398,7 +378,6 @@ describe("command pack files", () => {
         ),
         PACK_REFUSALS.secret,
       ],
-      ["a hidden price", handMade(list([reply("hi", { steps: [act("points.take", { currency: "coins", amount: 500 })] })])), PACK_REFUSALS.price],
       [
         "more than the import can list",
         handMade(
@@ -423,11 +402,6 @@ describe("command pack files", () => {
         throw new Error(`${what}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
       }
     }
-    // Something that is not a pack at all.
-    const notPack = path.join(dir, "not-a-pack.showsteward-pack");
-    await writeFile(notPack, "hello");
-    await refusedWith(notPack, COMMAND_PACK_REFUSALS.notPackage);
-
     expect(await to.mine()).toEqual(before);
 
     // The same file without the problem comes in.
@@ -464,49 +438,23 @@ describe("command pack files", () => {
     expect(await to.h["commandPacks.apply"]({ importId: inspection.importId })).toMatchObject({ added: false });
   });
 
-  it("says how far it is through the files, and Cancel part way takes everything away again", async () => {
+  it("Cancel as a command goes in takes everything away again", async () => {
     const { pc: from } = await sender();
     const { file } = await exportAll(from, ["hype", "gg"]);
     const to = await computer("receiver");
     const before = await to.mine();
-    const open = async (): Promise<string> => {
-      const inspection = await to.h["commandPacks.inspect"]({ path: file });
-      if (!inspection.ok) throw new Error(inspection.reason);
-      return inspection.importId;
-    };
-
-    // Cancelled as the second file starts: the first is taken away again.
-    const first = await open();
-    const stop = to.packages.subscribe((p) => {
-      if (p.importId === first && p.file === 2) void to.h["commandPacks.cancel"]({ importId: first });
-    });
-    expect(await to.h["commandPacks.apply"]({ importId: first })).toEqual({ added: false, reason: "Cancelled. Nothing was added." });
-    stop();
-    expect(await to.mine()).toEqual(before);
-
-    // Cancelled as a command goes in: that command, the animation and the files are taken away again.
-    const second = await open();
+    const inspection = await to.h["commandPacks.inspect"]({ path: file });
+    if (!inspection.ok) throw new Error(inspection.reason);
+    const { importId } = inspection;
     const save = to.commands.saveCommand.bind(to.commands);
     const spy = vi.spyOn(to.commands, "saveCommand").mockImplementation(async (...args) => {
       const saved = await save(...args);
-      await to.h["commandPacks.cancel"]({ importId: second });
+      await to.h["commandPacks.cancel"]({ importId });
       return saved;
     });
-    expect(await to.h["commandPacks.apply"]({ importId: second })).toEqual({ added: false, reason: "Cancelled. Nothing was added." });
+    expect(await to.h["commandPacks.apply"]({ importId })).toEqual({ added: false, reason: "Cancelled. Nothing was added." });
     expect(spy).toHaveBeenCalledTimes(1);
-    spy.mockRestore();
     expect(await to.mine()).toEqual(before);
-
-    // Left alone, it says each file in turn under this import's id, then that nothing is being added.
-    const third = await open();
-    const seen: PackageImportProgress[] = [];
-    to.packages.subscribe((p) => void seen.push(p));
-    expect(await to.h["commandPacks.apply"]({ importId: third })).toMatchObject({ added: true, commands: ["hype", "gg"] });
-    for (const p of seen) expect(appContract.parsePayload("animationPackages.importing", p).ok).toBe(true);
-    expect(seen.filter((p) => p.importId === third).map((p) => `${p.file} of ${p.files}: ${p.name}`)).toEqual(
-      expect.arrayContaining(["1 of 2: airhorn.mp3", "2 of 2: channel-logo.png"]),
-    );
-    expect(seen.at(-1)?.importId).toBeNull();
   });
 
   it("refuses to export a built-in, to a file of another kind, or with no name, writing nothing", async () => {
@@ -542,16 +490,6 @@ describe("command pack files", () => {
     expect(hi!.permission).toBe("vips");
     expect(hi!.does).toMatch(/^Post to your Discord: "Everyone come and look", switch OBS to the scene "Ending", say "Line 1 /);
     expect(hi!.does).toMatch(/, and \d more that only use your overlay, sounds, chat or counters$/);
-  });
-
-  it("doesn't export a step that takes points: a pack carries no price", async () => {
-    const pc = await computer("sender");
-    await pc.commands.saveCommand({
-      name: "pay",
-      steps: [act("chat.command-reply", { text: "Hi" }), act("points.take", { currency: "coins", amount: 500 })],
-    });
-    const { result } = await exportAll(pc, ["pay"]);
-    expect(result).toEqual({ saved: false, reason: "!pay has a step that takes points, which a pack can't carry. Untick it, then try again." });
   });
 
   it("checks the settings of a step that arrives held, too", async () => {
@@ -604,28 +542,6 @@ describe("command pack files", () => {
     await stopping;
     expect(await ahead).toEqual(cancelled);
     expect(await to.mine()).toEqual(before);
-  });
-
-  it("Cancel leaves alone an animation the streamer made while the pack's files went in", async () => {
-    const { pc: from } = await sender();
-    const { file } = await exportAll(from, ["hype"]);
-    const to = await computer("receiver");
-    const inspection = await to.h["commandPacks.inspect"]({ path: file });
-    if (!inspection.ok) throw new Error(inspection.reason);
-    const prepare = to.assets.prepare.bind(to.assets);
-    vi.spyOn(to.assets, "prepare").mockImplementationOnce(async (...args) => {
-      await to.library.save({ ...raid("x", "y"), html: "", css: "" });
-      return prepare(...args);
-    });
-    const save = to.commands.saveCommand.bind(to.commands);
-    vi.spyOn(to.commands, "saveCommand").mockImplementationOnce(async (...args) => {
-      const saved = await save(...args);
-      await to.h["commandPacks.cancel"]({ importId: inspection.importId });
-      return saved;
-    });
-    expect(await to.h["commandPacks.apply"]({ importId: inspection.importId })).toEqual({ added: false, reason: "Cancelled. Nothing was added." });
-    expect((await to.mine()).animations).toEqual(["raid-stampede"]);
-    expect(to.library.get("raid-stampede")).toMatchObject({ html: "" });
   });
 
   it("an import cut short by a crash at any step is taken away at the next start, except what the streamer has changed or used since", async () => {

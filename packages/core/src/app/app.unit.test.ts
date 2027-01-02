@@ -135,7 +135,7 @@ describe("app handlers", () => {
     await expect(handlers["twitch.signOut"]({ slot: "bot" })).resolves.toBeNull();
   });
 
-  it("serve OBS over IPC: plain errors, a password that is never sent back, and a plain reason when OBS is off in this copy", async () => {
+  it("serve OBS over IPC: a plain reason when OBS can't do it, a password that is never sent back, and a plain reason when OBS is off in this copy", async () => {
     const off = createObsHandlers(null);
     expect(off["obs.getState"]({})).toMatchObject({ available: false, unavailableReason: OBS_OFF_REASON, status: "off", scenes: [] });
     const calls: [string, () => unknown][] = [
@@ -179,19 +179,8 @@ describe("app handlers", () => {
     expect(JSON.stringify([configured, handlers["obs.getState"]({})])).not.toContain("hunter2");
     expect(await secrets.get(OBS_PASSWORD_SECRET)).toBe("hunter2-obs-password");
 
-    await expect(handlers["obs.switchScene"]({ sceneName: "BRB" })).resolves.toBeNull();
-    expect(fake.scenes.find((s) => s.uuid === fake.programSceneUuid)?.name).toBe("BRB");
-    expect(await handlers["obs.toggleInputMute"]({ inputName: "Mic/Aux" })).toEqual({ muted: true });
-    expect((await handlers["obs.getSceneItems"]({ sceneName: "Live Scene" })).items.map((i) => i.sourceName)).toEqual(["Webcam", "Game Capture", "Chat Box"]);
-    expect((await handlers["obs.getInputs"]({})).inputs.map((i) => i.name)).toContain("Desktop Audio");
     expect(await codeOf(() => handlers["obs.switchScene"]({ sceneName: "Nope" }))).toBe(
       'bad_request: ShowSteward could not switch the scene. OBS has no scene called "Nope".',
-    );
-
-    fake.quit();
-    await time.settle();
-    expect(await codeOf(() => handlers["obs.setSourceVisible"]({ sceneName: "Live Scene", sourceName: "Webcam", visible: false }))).toMatch(
-      /^unavailable: ShowSteward could not hide the source\. /,
     );
     obs.stop();
   });
@@ -219,27 +208,6 @@ describe("app handlers", () => {
     expect(quits).toBe(1);
   });
 
-  it("reports the worst check as overall health, with diagnostics' fields unchanged", () => {
-    const report = toHealthReport(
-      [
-        { name: "logs", state: "degraded", reason: "Memory only." },
-        { name: "settings", state: "ok", reason: "Settings loaded." },
-        { name: "overlay in OBS", state: "degraded", reason: "Not in the scene on air.", fix: "add-overlay" },
-      ],
-      new Date(5),
-    );
-    expect(report).toEqual({
-      overall: "degraded",
-      checks: [
-        { name: "logs", state: "degraded", reason: "Memory only." },
-        { name: "settings", state: "ok", reason: "Settings loaded." },
-        { name: "overlay in OBS", state: "degraded", reason: "Not in the scene on air.", fix: "add-overlay" },
-      ],
-      checkedAt: 5,
-    });
-    expect(toHealthReport([], new Date(0)).overall).toBe("ok");
-  });
-
   it("says 'not set up' apart from 'ok' (decision 62): grey, never raising the overall, and OBS closed is a warning only while live", () => {
     const checks = [
       { name: "twitch", state: "off" as const, off: "not-set-up" as const, reason: "Not connected to Twitch." },
@@ -249,6 +217,10 @@ describe("app handlers", () => {
     expect(toHealthReport(checks, new Date(1)).overall).toBe("ok");
     expect(toHealthReport(checks, new Date(1)).checks[0]).toEqual({ name: "twitch", state: "off", off: "not-set-up", reason: "Not connected to Twitch." });
     expect(toHealthReport([...checks, { name: "rules", state: "degraded", reason: "x" }], new Date(1)).overall).toBe("degraded");
+
+    // What a check has to put it right goes with it.
+    const fixable = { name: "overlay in OBS", state: "degraded" as const, reason: "Not in the scene on air.", fix: "add-overlay" as const };
+    expect(toHealthReport([fixable], new Date(1)).checks).toEqual([fixable]);
 
     const closed = { state: "off" as const, off: "closed" as const, reason: "OBS is not open." };
     expect(obsHealthWhileOnAir(closed, false)).toBe(closed);

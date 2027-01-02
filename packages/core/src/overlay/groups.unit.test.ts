@@ -2,7 +2,7 @@
 import type { PlayerWidget, SavedLayoutGroup } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { changeProblem, onLeftOut, parseOverlaySettings, withoutStarting, type LeftOut, type OverlaySettings } from "./area.js";
-import { allGroups, copyGroup, createGroup, everyLayout, groupOfLayout, inGroup, removeGroup, renameGroup, restoreGroup, swapTo } from "./groups.js";
+import { allGroups, everyLayout, groupOfLayout, inGroup, swapTo, removeGroup, renameGroup } from "./groups.js";
 import { replaceWidget, setLayoutScenes } from "./layouts.js";
 import { numberOf, scenesKey, withOwnNumbers } from "./numbers.js";
 
@@ -68,37 +68,9 @@ describe("layout groups", () => {
     expect(() => inGroup(state, "g-gone", (s) => s)).toThrow("not there any more");
   });
 
-  it("are made with just Alerts or as a copy, renamed, deleted and put back; Default keeps its name and stays", () => {
-    let id = 0;
-    const made = parseOverlaySettings(createGroup(base(), "g-new", " Racing ", "race"));
-    expect(made.groups).toMatchObject([{ id: "g-new", name: "Racing", layouts: [{ id: "race", name: "Main" }], defaultLayout: "race", scenes: [] }]);
-    expect(made.groups![0]!.layouts[0]!.widgets.every((w) => w.type === "animation-stage")).toBe(true);
-    for (const name of ["racing", "Default"]) expect(() => createGroup(made, "g-2", name, "x")).toThrow("You already have one called");
-
-    // A copy is on the same scenes, so it has the same sources in OBS.
-    const copied = parseOverlaySettings(copyGroup(made, "default", "g-copy", () => `c-${++id}`));
-    const copy = copied.groups!.find((g) => g.id === "g-copy")!;
-    expect(copy).toMatchObject({ name: "Default copy", defaultLayout: "c-1", scenes: [{ layout: "c-1" }, { layout: "c-1" }, { layout: "c-2" }] });
-    expect(copy.layouts.map(numberOf)).toEqual(copied.layouts.map(numberOf));
-
-    expect(renameGroup(copied, "g-copy", "Default 2").groups!.map((g) => g.name)).toContain("Default 2");
-    expect(() => renameGroup(copied, "default", "Usual")).toThrow("can't be renamed");
-    expect(() => removeGroup(copied, "default")).toThrow("can't be deleted");
-    const { state, removed } = removeGroup(copied, "g-copy");
-    expect(everyLayout(state).map((l) => l.id)).toEqual(["main", "breaks", "race"]);
-    expect(parseOverlaySettings(restoreGroup(state, removed))).toEqual(copied);
-  });
-
-  it("of the game in use are on top; when they go, Default's are, and the game has them again when they come back", () => {
-    const state = base({ groups: [minecraft], games: [game], game: "gl-1", themeWithoutGame: "clean" });
-    expect(state.group).toEqual({ id: "g-mine", name: "Minecraft" });
-    const { state: without, removed } = removeGroup(state, "g-mine");
-    const read = parseOverlaySettings(without);
-    expect(read.group).toBeUndefined();
-    expect(read).toMatchObject({ defaultLayout: "main", game: "gl-1", games: [game] });
-    expect(parseOverlaySettings(restoreGroup(read, removed))).toEqual(state);
-    // With no game picked, Default's are in use whatever the file says.
-    expect(parseOverlaySettings({ ...state, game: undefined })).toEqual(base({ groups: [minecraft], games: [game] }));
+  it("always have Default, by that name, whoever asks", () => {
+    expect(() => renameGroup(base(), "default", "Usual")).toThrow("can't be renamed");
+    expect(() => removeGroup(base(), "default")).toThrow("can't be deleted");
   });
 
   it("show what runs the same in every group: a goal's amount, and a countdown a backup must not start", () => {

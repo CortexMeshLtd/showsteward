@@ -38,6 +38,7 @@ import { ModNoteLines } from "./mod-notes.js";
 import { RegularDrawer } from "./person-card.js";
 import { awayLabel, deleteRoleWords, firstSeenCell, lastHereCell, moreLine, ORDER_LABELS, watchCell } from "./regulars-format.js";
 import { NO_ANSWER, RoleDialog, RoleDot, RoleTicks, useGiveRole } from "./roles.js";
+import { keptUnsaved, whyNot } from "../shell/why-not.js";
 
 // S-46-mods (decision record 64): "From mods", people with a note from a mod. Decision 68 (D-09-won): "Won a giveaway", last.
 const SHOWS: readonly RegularsShow[] = ["all", "note", "regulars", "never", "mods", "won"];
@@ -105,9 +106,9 @@ export function RegularsScreen({ connection }: { connection: ConnectionState | n
       const answer = await bridge.request("regulars.saveSettings", { settings: next });
       settings.current = answer.state.settings;
       return answer.ok ? null : answer.reason;
-    } catch {
-      settings.current = base;
-      return NO_ANSWER;
+    } catch (err) {
+      if (!keptUnsaved(err)) settings.current = base;
+      return whyNot(err, NO_ANSWER);
     }
   };
   const change = (patch: Partial<RegularsSettings>): void =>
@@ -126,8 +127,8 @@ export function RegularsScreen({ connection }: { connection: ConnectionState | n
       const answer = await bridge.request("regulars.forget", { id: p.id });
       if (answer.ok) toaster.show({ kind: "done", title: `Deleted what you had on ${p.name}` });
       else toaster.show({ kind: "problem", title: "Not deleted", text: answer.reason });
-    } catch {
-      toaster.show({ kind: "problem", title: "Not deleted", text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: "Not deleted", text: whyNot(err, NO_ANSWER) });
     }
   };
 
@@ -135,8 +136,8 @@ export function RegularsScreen({ connection }: { connection: ConnectionState | n
     let use;
     try {
       use = await bridge.request("regulars.roleUse", { id: r.id });
-    } catch {
-      toaster.show({ kind: "problem", title: "Not deleted", text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: "Not deleted", text: whyNot(err, NO_ANSWER) });
       return;
     }
     const ok = await confirm({
@@ -152,8 +153,8 @@ export function RegularsScreen({ connection }: { connection: ConnectionState | n
       const answer = await bridge.request("regulars.deleteRole", { id: r.id });
       if (answer.ok) toaster.show({ kind: "done", title: `${r.name} deleted` });
       else toaster.show({ kind: "problem", title: "Not deleted", text: answer.reason });
-    } catch {
-      toaster.show({ kind: "problem", title: "Not deleted", text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: "Not deleted", text: whyNot(err, NO_ANSWER) });
     }
   };
 
@@ -300,7 +301,7 @@ export function RegularsScreen({ connection }: { connection: ConnectionState | n
                     className="input"
                     type="search"
                     placeholder="Find a name or note"
-                    aria-label="Find a name or a note"
+                    aria-label="Find a name or note"
                     maxLength={REGULARS_LIMITS.find}
                     value={find}
                     onChange={(e) => setFind(e.currentTarget.value)}
@@ -370,7 +371,7 @@ export function RegularsScreen({ connection }: { connection: ConnectionState | n
                 </p>
               ) : (
                 <div className="rg-table-wrap long-wrap">
-                  <table className="table rg-table vw-table long-head">
+                  <table className="table rg-table vw-table long-head" aria-label="Viewers">
                     <thead>
                       <tr>
                         <th>Name</th>

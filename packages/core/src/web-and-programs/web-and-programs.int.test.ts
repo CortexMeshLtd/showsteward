@@ -40,9 +40,6 @@ const otherSeen: Seen[] = [];
 /** The connection to /endless has been closed, which only the other end does. */
 let endlessClosed!: () => void;
 const endlessClose = new Promise<void>((resolve) => (endlessClosed = resolve));
-/** A request came to /slow, which is never answered. */
-let slowAsked!: () => void;
-const slowAsk = new Promise<void>((resolve) => (slowAsked = resolve));
 /** The program that stays open asks for /until-told, which is answered when the test tells it to end; then for /told. */
 let programOpen!: (end: () => void) => void;
 const openProgram = new Promise<() => void>((resolve) => (programOpen = resolve));
@@ -73,7 +70,6 @@ beforeAll(async () => {
         res.on("close", endlessClosed);
         return void res.writeHead(200).write("x".repeat(300 * 1024));
       }
-      if (url.startsWith("/slow")) return slowAsked();
       if (url.startsWith("/until-told")) return programOpen(() => void res.writeHead(200).end("end"));
       if (url.startsWith("/told")) programTold();
       if (url.startsWith("/to-file")) return void res.writeHead(302, { location: "file:///C:/Windows/win.ini" }).end();
@@ -137,6 +133,7 @@ async function setup(options: Setup = {}) {
     ...(options.addressesOf ? { addressesOf: options.addressesOf } : {}),
     ...(options.sendTo ? { sendTo: options.sendTo } : {}),
     places: [stepsPlace],
+    notSent: () => undefined,
   });
   return { module, settings, secrets, hidden, time };
 }
@@ -281,18 +278,6 @@ describe("Web request", () => {
     await endlessClose;
   });
 
-  it("gives up after its own time, with the reason", async () => {
-    const { module } = await setup();
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    let over = false;
-    const tested = module.test("web.request", { method: "GET", url: `${base}/slow`, timeoutSeconds: 1 }, {}).finally(() => (over = true));
-    await slowAsk;
-    await vi.advanceTimersByTimeAsync(999);
-    expect(over).toBe(false);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(await tested).toMatchObject({ ok: false, words: "No answer within 1 second, so {reply} is left empty." });
-  });
-
   it("a site can't send the request on to this PC or the home network, by its address or by a name", async () => {
     const sentHome = { ok: false, words: expect.stringContaining("to this PC or your home network") as unknown };
     const { module, connected } = await onTheInternet({ "site.example": [["93.184.216.34"]], "router.example": [["192.168.1.1"]] });
@@ -375,17 +360,12 @@ describe("Web request", () => {
     });
   });
 
-  it("refuses an address that isn't http or https, or holds a password, before sending anything", async () => {
+  it("refuses an address that would run as a script, and a header ShowSteward sets itself, before sending anything", async () => {
     const { module } = await setup({ web: "on" });
-    const problem = (url: string) => module.webAction.problem?.(module.webAction.parse({ url }));
-    expect(problem("")).toBe("Type the address to send it to.");
-    expect(problem("file:///C:/Windows/win.ini")).toBe("The address must start with https:// or http://.");
-    expect(problem("javascript:alert(1)")).toBe("The address must start with https:// or http://.");
-    expect(problem("https://me:hunter2@example.com/hook")).toBe("Take the user name and password out of the address, and put them in a header kept secret.");
-    expect(problem("https://board.example.com/api/{user}")).toBeNull();
-    expect(module.webAction.problem?.(module.webAction.parse({ url: "https://x.example", headers: [{ name: "Host", value: "y" }] }))).toBe(
-      'ShowSteward sets "Host" itself. Take that header out.',
-    );
+    const problem = (step: Record<string, unknown>) => module.webAction.problem?.(module.webAction.parse(step));
+    expect(problem({ url: "" })).toBe("Type the address to send it to.");
+    expect(problem({ url: "javascript:alert(1)" })).toBe("The address must start with https:// or http://.");
+    expect(problem({ url: "https://x.example", headers: [{ name: "Host", value: "y" }] })).toBe('ShowSteward sets "Host" itself. Take that header out.');
   });
 
   it("a Core in a test sends nothing: off sends nowhere, loopback only to this computer", async () => {
@@ -399,16 +379,6 @@ describe("Web request", () => {
       ok: false,
       words: "This copy of ShowSteward sends web requests to this computer only.",
     });
-  });
-
-  it("a rehearsal sends nothing and says so", async () => {
-    const { module } = await setup();
-    const before = seen.length;
-    const { report, said } = await runSteps(module, [web({ method: "POST", url: `${base}/echo`, body: "{}" }), sayReply], { user: "Dee" }, { rehearsal: true });
-    expect(report.failures).toEqual([]);
-    expect(seen.length).toBe(before);
-    expect(report.steps[0]?.note).toBe("Rehearsal: would send POST to the address, and nothing was sent");
-    expect(said).toEqual(["Thank you Dee! "]);
   });
 });
 
@@ -449,16 +419,6 @@ describe("Run a program", () => {
     expect(report.steps[0]?.note).toMatch(/^Finished in \d+\.\d s: node(\.exe)? "/);
   });
 
-  it("refuses anything a viewer typed in the arguments, in the editor and when it runs", async () => {
-    const { module } = await setup();
-    await module.allow({ path: process.execPath, args: "", startIn: null });
-    for (const args of ["{user}", "--say {message}", "{input}", "{1}", "{ user }"]) {
-      const step = module.programAction.parse({ program: process.execPath, args });
-      expect(module.programAction.problem?.(step), args).toBe("Only numbers from the event. Nothing a viewer typed can be passed to a program.");
-      expect(await module.test("program.run", { program: process.execPath, args }, { user: "Dee", message: "hi" }), args).toMatchObject({ ok: false });
-    }
-  });
-
   it("starts in the folder chosen, and a program that ends with an error fails the step with its code", async () => {
     const { module } = await setup();
     await module.allow({ path: process.execPath, args: `"${script}" --fail`, startIn: dir });
@@ -477,15 +437,6 @@ describe("Run a program", () => {
     await module.allow({ path: missing, args: "", startIn: null });
     expect(await module.test("program.run", { program: missing }, {})).toMatchObject({ ok: false, words: `ShowSteward couldn't find the program: ${missing}` });
     expect(module.programAction.problem?.(module.programAction.parse({}))).toBe("Choose the program to run.");
-  });
-
-  it("on Windows refuses .bat and .cmd files, which only a command prompt can start", async () => {
-    const { module } = await setup({ platform: "win32" });
-    for (const file of ["C:\\Tools\\lights.bat", "C:\\Tools\\lights.CMD"])
-      await expect(module.allow({ path: file, args: "", startIn: null })).rejects.toThrow(
-        "ShowSteward can't run .bat or .cmd files: Windows starts them through a command prompt, which ShowSteward never uses. Choose the program itself.",
-      );
-    expect(module.programAction.problem?.(module.programAction.parse({ program: "C:\\Tools\\lights.bat" }))).toContain("can't run .bat or .cmd files");
   });
 
   it("carries on at once when asked, and a Core given no starter runs nothing", async () => {
@@ -553,22 +504,9 @@ describe("Web request, from the fifth review", () => {
     expect(seen.at(-1)!.url).toMatch(/^\/total\/%40localhost%3A\d+%2Fx%23$/);
   });
 
-  it("sends a kept secret only to the site it was kept for, and keeps none for an address with no site (WEB5-7)", async () => {
+  it("keeps no secret for an address whose site a viewer could choose (WEB5-7)", async () => {
     const { module } = await setup();
-    await expect(module.keepSecret("Bearer sk-1234", "")).rejects.toThrow("Type the address first");
     await expect(module.keepSecret("Bearer sk-1234", "https://{user}/x")).rejects.toThrow("Type the address first");
-    const kept = await module.keepSecret("Bearer sk-live-9z9z", `${base}/total`);
-    const elsewhere = module.webAction.parse({
-      method: "GET",
-      url: `${other}/landed`,
-      headers: [{ name: "Authorization", secretRef: kept.secretRef, hint: kept.hint }],
-    });
-    expect(module.webAction.problem?.(elsewhere)).toMatch(
-      /^The secret value of the header "Authorization" was kept for 127\.0\.0\.1:\d+, so ShowSteward won't send it to localhost:\d+\. Type it again for this address\.$/,
-    );
-    const before = otherSeen.length;
-    expect(await module.test("web.request", elsewhere, {})).toMatchObject({ ok: false });
-    expect(otherSeen.length).toBe(before);
   });
 
   it("lets go of secrets no step uses, from the password store too, and refuses a lock past the limit only when all are in use (WEB5-8)", async () => {

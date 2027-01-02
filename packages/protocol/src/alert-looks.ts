@@ -40,6 +40,8 @@ export const alertLookAlertSchema = setSchema.extend({
   /** The alert's own name, "Cheer alert", and what the screens call it in a line: "Cheer". */
   name: words(100),
   label: words(100),
+  /** Switched on, so that it plays. */
+  enabled: z.boolean(),
   /** False: changed in the rule editor in a way the form can't show. */
   editable: z.boolean(),
   /** In the order of the list. */

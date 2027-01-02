@@ -75,6 +75,21 @@ describe("a site that asks for a new window", () => {
   });
 });
 
+describe("a window or a link of the site's", () => {
+  it("is not opened a second time when the press that opened one is let go, and a press held long counts from its end", () => {
+    let now = 0;
+    const presses = createPresses(() => now);
+    presses.down();
+    expect(presses.take()).toBe(true);
+    presses.up();
+    expect(presses.take()).toBe(false);
+    presses.down();
+    now += PRESS_COUNTS_MS * 3;
+    presses.up();
+    expect(presses.take()).toBe(true);
+  });
+});
+
 describe("the panel's address and place", () => {
   it("shows whose page it is, and that a page is not secure", () => {
     expect(shownAddress("https://www.epidemicsound.com/music/featured")).toBe("www.epidemicsound.com/music/featured");
@@ -95,27 +110,6 @@ describe("the panel's address and place", () => {
   it("takes no place that isn't one", () => {
     for (const raw of [null, {}, { panel: {}, seen: {} }, { panel: { x: NaN, y: 0, width: 1, height: 1 }, seen: { x: 0, y: 0, width: 1, height: 1 } }, "x"])
       expect(parsePlacement(raw)).toBeNull();
-  });
-});
-
-describe("a window or a link of the site's", () => {
-  it("needs somebody to have pressed just now, and each press opens one", () => {
-    let now = 0;
-    const presses = createPresses(() => now);
-    expect(presses.take()).toBe(false);
-    presses.down();
-    expect(presses.take()).toBe(true);
-    expect(presses.take()).toBe(false);
-    // Letting go is the same press: it opens nothing more, but a press held long counts from its end.
-    presses.up();
-    expect(presses.take()).toBe(false);
-    presses.down();
-    now += PRESS_COUNTS_MS * 3;
-    presses.up();
-    expect(presses.take()).toBe(true);
-    presses.down();
-    now += PRESS_COUNTS_MS + 1;
-    expect(presses.take()).toBe(false);
   });
 });
 

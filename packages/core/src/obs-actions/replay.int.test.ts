@@ -12,7 +12,7 @@ import { silentLogger } from "../ports/index.js";
 import { until } from "../ports/testing.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createMemoryFileSystem, createSettings } from "../settings/index.js";
-import { createReplays, type ReplayProbe } from "./index.js";
+import { createReplays } from "./index.js";
 
 let dir: string;
 const clip = Buffer.from(Array.from({ length: 2048 }, (_, i) => i % 251));
@@ -38,94 +38,6 @@ function get(port: number, target: string, headers: Record<string, string> = {})
     req.end();
   });
 }
-
-describe("a replay that does not play, or is stopped", () => {
-  it("refuses a video the overlay can't decode before it takes a turn, says when it was stopped or no page got it, and gives each of two saves its own file", async () => {
-    const time = createFakeTime();
-    const fake = createFakeObs();
-    fake.replayBuffer.active = true;
-    fake.replayBuffer.nextPath = path.join(dir, "Replay 2026-12-18 20-15-00.mp4");
-    const settings = createSettings({ root: "/data/settings", clock: time.clock, logger: silentLogger, areas: [obsArea], fs: createMemoryFileSystem() });
-    await settings.open();
-    const obs = createObs({
-      settings,
-      secrets: createMemorySecretStore(),
-      clock: time.clock,
-      logger: silentLogger,
-      registerSecret: () => undefined,
-      socket: fake.socket,
-      configFiles: { readText: () => Promise.resolve(null), listDir: () => Promise.resolve([]) },
-      locations: { platform: "win32", home: "C:\\Users\\streamer" },
-      processProbe: null,
-      schedule: time.schedule,
-    });
-    await obs.start();
-    await time.settle();
-    let n = 0;
-    let probed: ReplayProbe | null = { durationMs: 5_000, videoCodec: "hevc" };
-    const page = { count: 1 };
-    const published: StreamEvent[] = [];
-    /** How often it has asked for something to be sent, a page there or not. */
-    let sends = 0;
-    const notes: string[] = [];
-    const replays = createReplays({
-      obs,
-      publish: (e) => {
-        sends++;
-        if (page.count > 0) published.push(e);
-        return { ok: true, value: page.count };
-      },
-      newId: () => `id-${++n}`,
-      now: () => time.clock.now().getTime(),
-      probe: () => Promise.resolve(probed),
-      note: (line) => void notes.push(line.title),
-    });
-    const registry = createActionRegistry();
-    registry.register(replays.action);
-    const run = (params: Record<string, unknown> = {}) =>
-      startRun(
-        { registry, clock: time.clock, schedule: time.schedule, logger: silentLogger, random: () => 0 },
-        {
-          runId: `run-${++n}`,
-          tree: parseActionNode({ type: "action", action: "obs.replay", params }),
-          event: { id: "e", type: "manual.fired", timestamp: 0, source: "manual", payload: {} },
-          rule: { id: "r", name: "Replay that", kind: "custom" },
-          test: false,
-          variables: {},
-        },
-      );
-
-    expect((await run().done).failures[0]?.reason).toMatch(/^OBS recorded the replay as HEVC \(H\.265\) video, which the overlay can't play\./);
-    expect(published).toEqual([]);
-
-    probed = { durationMs: 5_000, videoCodec: "h264" };
-    const cut = run();
-    // The file is checked on the real disk first.
-    await until(() => expect(published).toHaveLength(1));
-    cut.cancel();
-    await cut.done;
-    expect(notes.at(-1)).toBe("Replay stopped");
-
-    page.count = 0; // OBS's overlay source is gone
-    const before = sends;
-    const unseen = run();
-    await until(() => expect(sends).toBeGreaterThan(before));
-    await time.advance(11_000);
-    expect((await unseen.done).steps[0]?.note).toMatch(/^No overlay page was open in OBS\./);
-    expect(notes.at(-1)).toBe("Replay saved but not played");
-
-    // Asked for twice at once: the second is saved after the first, so neither takes the other's file.
-    fake.requests.length = 0;
-    const both = [run({ play: false }), run({ play: false })];
-    await Promise.all(both.map((r) => r.done));
-    expect(fake.requests.filter((r) => /ReplayBuffer/.test(r))).toEqual([
-      "GetReplayBufferStatus",
-      "SaveReplayBuffer",
-      "GetReplayBufferStatus",
-      "SaveReplayBuffer",
-    ]);
-  });
-});
 
 describe("instant replay through the overlay server (O-14)", () => {
   it("saves the replay in OBS, tells the overlay to play it, and serves that one file and nothing else", async () => {

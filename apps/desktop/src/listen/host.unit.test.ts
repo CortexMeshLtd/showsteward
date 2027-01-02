@@ -31,18 +31,15 @@ function setup() {
 }
 
 describe("the Listen player's host", () => {
-  it("has one page open while it is wanted, changes it with the address, and says when the process is needed", async () => {
-    const { host, opened, holding, say } = setup();
-    say(null);
-    await host.ready();
-    expect([host.holding(), opened.length, holding]).toEqual([false, 0, []]);
+  it("leaves the page playing when told the same again, follows the Core to a new address, and says when the process is needed", () => {
+    const { opened, holding, say } = setup();
     say("http://127.0.0.1:1/music/?listen=a");
     say("http://127.0.0.1:1/music/?listen=a");
-    expect([host.holding(), opened.length]).toEqual([true, 1]);
+    expect(opened).toHaveLength(1);
     say("http://127.0.0.1:2/music/?listen=b"); // the Core started again
     expect(opened.map((o) => o.open)).toEqual([false, true]);
     say(null);
-    expect([host.holding(), opened.some((o) => o.open), holding]).toEqual([false, false, [true, false]]);
+    expect([opened.some((o) => o.open), holding]).toEqual([false, [true, false]]);
   });
 
   it("opens a page that crashed again, a few times, and not once it is no longer wanted", () => {

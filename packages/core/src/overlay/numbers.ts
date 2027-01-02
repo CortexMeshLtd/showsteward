@@ -3,7 +3,7 @@
  *
  * Decision 77: a number always means the same set of scenes, in every layout group that uses it. A layout takes the
  * number of one in another group that is on exactly the same scenes, so the same source draws whichever group is in use
- * and picking a game asks OBS for nothing. One on other scenes has a number of its own. Default's layouts always keep
+ * and picking a game adds and removes nothing in OBS. One on other scenes has a number of its own. Default's layouts always keep
  * theirs, so an address copied by hand stays right.
  */
 import type { SavedLayoutGroup } from "@showsteward/protocol";

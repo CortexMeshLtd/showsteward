@@ -45,19 +45,17 @@ import { useExtraWindows } from "./dashboard/use-extra-windows.js";
 import { titleText } from "./dashboard/stream-stats-format.js";
 import { CONNECTION_LOOK } from "./status/format.js";
 import { obsNeverFound } from "./status/obs-format.js";
-import { musicWarnings } from "./dashboard/music-format.js";
 import { MusicPutBackDialog } from "./states/music-put-back.js";
 import type { MusicPutBack } from "./states/music-source-format.js";
-import { overlayWarning } from "./dashboard/overlay-scene-format.js";
 import { useLayouts as useOverlayLayouts } from "./overlays/overlay-frame.js";
 import { musicFailure } from "./music/failure.js";
 import { useMusicLive } from "./music/live.js";
-import { inOrder, keepDismissed, visibleWarnings, type WarningCode, type WarningLook } from "./status/stream-warnings.js";
+import { keepDismissed, type WarningCode, type WarningLook } from "./status/stream-warnings.js";
 import { WarningsStrip } from "./status/warnings-strip.js";
 import { useWarnings } from "./warnings/use-warnings.js";
 import { useWarningVoice } from "./warnings/voice.js";
 import { unmuteInObs } from "./warnings/warning-actions.js";
-import { ownWarningLooks } from "./warnings/warnings-format.js";
+import { allWarnings } from "./warnings/all-warnings.js";
 import { pillLook, type PillFacts } from "./shell/pill-format.js";
 import { Tips, useGuidance, useWhatsNew, WhatsNewDialog } from "./shell/guidance.js";
 import { LeaveGuardHost } from "./shell/leave-guard.js";
@@ -86,6 +84,7 @@ import { LookSuggestionNotices } from "./widget-looks/look-suggestion-notice.js"
 import { suggestionRoute } from "./widget-looks/suggestion-format.js";
 import { leaveCompact, useCompactMode } from "./dashboard/compact-hook.js";
 import { askGiveawayPick, GIVEAWAY_PICK_ROUTE } from "./giveaways-panel/giveaway-panel.js";
+import { keptToast } from "./shell/why-not.js";
 
 type Route = "dashboard" | "gallery";
 
@@ -104,7 +103,7 @@ export function App({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
   return (
     <BridgeContext.Provider value={bridge}>
       {/* AUD-2: on the dashboard a problem goes by itself after 30 s, so it never sits over a panel for the rest of a stream. */}
-      <ToastProvider problemLifetimeMs={30_000}>
+      <ToastProvider reword={keptToast} problemLifetimeMs={30_000}>
         <Shell bridge={bridge} />
         <LeaveGuardHost />
         {/* S-26 "Ask me first": a question an AI assistant is waiting on, in every open window. */}
@@ -265,9 +264,7 @@ function Shell({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
   const musicState = useMusicLive("music.state", connection);
   const warnings = useMemo(() => {
     if (connection !== "connected") return [];
-    const music = musicWarnings(musicRouting.value, musicState.value);
-    const overlay = overlayWarning(overlayLayouts.state);
-    return inOrder([...visibleWarnings(obs, dismissed, warningsState?.off), ...ownWarningLooks(warningsState), ...(overlay ? [overlay] : []), ...music]);
+    return allWarnings({ obs, dismissed, own: warningsState, layouts: overlayLayouts.state, routing: musicRouting.value, music: musicState.value });
   }, [connection, obs, dismissed, warningsState, musicRouting.value, musicState.value, overlayLayouts.state]);
   // X-05's music dialog, from D-18's Put it back.
   const [musicPutBack, setMusicPutBack] = useState<MusicPutBack | null>(null);
@@ -331,6 +328,11 @@ function Shell({ bridge }: { bridge: ShowStewardBridge }): ReactElement {
   useEffect(() => {
     if (compact && (startupAsks || inSetup)) leaveCompact();
   }, [compact, startupAsks, inSetup]);
+
+  // The strip has no layout to edit: the dashboard comes back as it is used, not still being edited.
+  useEffect(() => {
+    if (compact) setEditing(false);
+  }, [compact]);
 
   if (compact)
     return (

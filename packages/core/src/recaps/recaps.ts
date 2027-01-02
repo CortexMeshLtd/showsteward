@@ -24,7 +24,9 @@ import { randomBytes } from "node:crypto";
 import {
   RECAP_LIMITS,
   RECAP_WILD,
+  pastStreamGoneAt,
   recapLength,
+  recapSegmentAt,
   STREAM_TOP_LIMITS,
   type EndCreditsOnStream,
   type Recap,
@@ -43,7 +45,7 @@ import { personOf, type DeliveryMeta, type EventBus, type EventPerson } from "..
 import type { HelixClient } from "../helix/index.js";
 import type { Clock, Logger, Schedule } from "../ports/index.js";
 import type { Rehearsal } from "../rehearsal/index.js";
-import type { AreaStatus, Settings } from "../settings/index.js";
+import { unsavedWords, useThenSay, type AreaStatus, type Settings } from "../settings/index.js";
 import type { LastStream, StreamStatusState } from "../stream-status/index.js";
 import { recapNowArea, recapsArea, recapSettingsArea } from "./area.js";
 import {
@@ -658,11 +660,10 @@ export function createRecaps(deps: RecapsDeps): Recaps {
     async saveSettings(patch) {
       const next = { ...prefs(), ...patch };
       try {
-        await settings.set(recapSettingsArea, next);
-        if (patch.keep !== undefined) await prune();
+        await useThenSay(settings.set(recapSettingsArea, next), () => (patch.keep === undefined ? undefined : prune()));
       } catch (err) {
         log.warn("could not save the recap settings", { error: err });
-        return result("The settings could not be saved. Try again.");
+        return result(unsavedWords(err) ?? "The settings could not be saved. Try again.");
       }
       return result(true);
     },
@@ -689,7 +690,7 @@ export function createRecaps(deps: RecapsDeps): Recaps {
         await settings.set(recapsArea, { ...k, ready: null });
       } catch (err) {
         log.warn("could not take the message away", { error: err });
-        return result("That could not be saved. Try again.");
+        return result(unsavedWords(err) ?? "That could not be saved. Try again.");
       }
       return result(true);
     },
@@ -697,8 +698,8 @@ export function createRecaps(deps: RecapsDeps): Recaps {
     async watch(id, at) {
       const recap = findRecap(id);
       if (!recap) return { ok: false, reason: GONE, gone: false };
-      if (recap.pastStreamGone) return { ok: false, reason: "Twitch has deleted this past stream.", gone: true };
-      const segment = [...recap.segments].reverse().find((s) => s.startedAt <= at) ?? recap.segments[0]!;
+      if (pastStreamGoneAt(recap, at)) return { ok: false, reason: "Twitch has deleted this past stream.", gone: true };
+      const segment = recapSegmentAt(recap, at);
       let video = segment.video;
       if (!video) {
         try {
@@ -719,8 +720,8 @@ export function createRecaps(deps: RecapsDeps): Recaps {
       // After the wait: it may have been deleted meanwhile.
       const still = findRecap(id);
       if (still) {
-        const segments = still.segments.map((s) => (s.startedAt === segment.startedAt ? { ...s, video } : s));
-        const changed: Recap = { ...still, segments, pastStreamGone: !there, noPastStreams: false };
+        const segments = still.segments.map((s) => (s.startedAt === segment.startedAt ? { ...s, video, ...(there ? {} : { gone: true }) } : s));
+        const changed: Recap = { ...still, segments, pastStreamGone: segments.every((s) => s.gone), noPastStreams: false };
         if (JSON.stringify(changed) !== JSON.stringify(still))
           await keep(changed, false).catch((err: unknown) => log.warn("could not save what Twitch said about the past stream", { error: err }));
       }

@@ -14,7 +14,7 @@
  * - A secret header value is kept for the one site it was locked for (WEB5-7).
  * - What no step uses any more is let go: chosen programs, and secrets, which leave the password store
  *   too (WEB5-8). That is done when ShowSteward starts (`tidy`), so an Undo of a deleted rule within the
- *   session keeps its secrets, and when a list is full.
+ *   session keeps its secrets, and when a list is full. Not while a whole restore can be undone.
  * - `tidy` also keeps secret any header value that was saved as it was before S-17-web locked such
  *   headers by themselves, and takes those values out of the settings' backups (WEB5-3).
  */
@@ -82,6 +82,8 @@ export interface WebAndProgramsDeps {
   logger: Logger;
   /** Where steps live (app/step-places.ts): what they use is kept. None: nothing is ever let go (a test's Core). */
   places?: readonly StepPlace[];
+  /** What a rehearsal kept back, for its list of what wasn't sent. */
+  notSent?: (what: string) => void;
   /** Where a web request's site is, and how it is sent: the system's own look-up and connection otherwise. */
   addressesOf?: WebSenderDeps["addressesOf"];
   sendTo?: WebSenderDeps["sendTo"];
@@ -104,8 +106,11 @@ export interface WebAndPrograms {
   allow(choice: ProgramChoice): Promise<{ path: string; name: string }>;
   /** S-17-web and S-17-run "Test", with the event's variables. Never throws. */
   test(action: WebOrProgramAction, params: Record<string, unknown>, variables: Readonly<Record<string, string>>): Promise<StepTestResult>;
-  /** When ShowSteward starts: secret values saved as they were are kept secret, and what no step uses is let go. Never throws. */
-  tidy(): Promise<void>;
+  /**
+   * When ShowSteward starts: secret values saved as they were are kept secret, and what no step uses is let go, unless `keepUnused`:
+   * a restore that can still be undone brings back steps that use them. Never throws.
+   */
+  tidy(o?: { keepUnused: boolean }): Promise<void>;
 }
 
 /** The same program on Windows, whatever the case of its letters. */
@@ -161,7 +166,11 @@ export function createWebAndPrograms(deps: WebAndProgramsDeps): WebAndPrograms {
 
   const sender = createWebSender({
     mode: deps.web,
-    readSecret: (ref) => deps.secrets.get(secretName(ref)),
+    readSecret: async (ref) => {
+      const value = await deps.secrets.get(secretName(ref));
+      if (value !== null) hide(value);
+      return value;
+    },
     keptSecret: (ref) => keptSecret(ref) ?? null,
     registerSecret: (value) => deps.registerSecret(value),
     now: () => deps.now(),
@@ -183,8 +192,11 @@ export function createWebAndPrograms(deps: WebAndProgramsDeps): WebAndPrograms {
     logger: deps.logger,
   });
 
-  /** A rehearsal or a replay: say what it would do, and do nothing. */
-  const pretend = (ctx: ActionContext): string | null => (ctx.rehearsal ? "Rehearsal" : ctx.replay ? "Replay" : null);
+  /** A rehearsal or a replay: say what it would do, and do nothing. A rehearsal lists it too. */
+  const pretend = (ctx: ActionContext, what: string): string | null => {
+    if (ctx.rehearsal) deps.notSent?.(what);
+    return ctx.rehearsal ? "Rehearsal" : ctx.replay ? "Replay" : null;
+  };
 
   const webAction: ActionDefinition<WebRequestStep> = {
     name: WEB_REQUEST_ACTION,
@@ -196,7 +208,7 @@ export function createWebAndPrograms(deps: WebAndProgramsDeps): WebAndPrograms {
     async run(step, ctx) {
       // Left empty until this request answers, so a failed one leaves nothing behind (S-17-web).
       ctx.setVariable?.(REPLY_VARIABLE, "");
-      const as = pretend(ctx);
+      const as = pretend(ctx, "send a web request");
       if (as) {
         ctx.note(`${as}: would send ${step.method} to the address, and nothing was sent`);
         return;
@@ -216,9 +228,10 @@ export function createWebAndPrograms(deps: WebAndProgramsDeps): WebAndPrograms {
     parse: (params) => parseWith(programStepSchema, params),
     problem: (step) => runner.problem(step),
     async run(step, ctx) {
-      const as = pretend(ctx);
+      const program = step.program ? programName(step.program) : "the program";
+      const as = pretend(ctx, `run ${program}`);
       if (as) {
-        ctx.note(`${as}: would run ${step.program ? programName(step.program) : "the program"}, and nothing was run`);
+        ctx.note(`${as}: would run ${program}, and nothing was run`);
         return;
       }
       const outcome = await runner.run(step, ctx.variables, ctx.signal);
@@ -279,6 +292,13 @@ export function createWebAndPrograms(deps: WebAndProgramsDeps): WebAndPrograms {
 
   // ---- S-17-web's lock ----
 
+  /** From the logs, whole and by itself: a site's answer may say the key back without the "Bearer" before it. */
+  function hide(value: string): void {
+    deps.registerSecret(value);
+    const bare = /^[A-Za-z]+\s+(\S+)$/.exec(value.trim())?.[1];
+    if (bare) deps.registerSecret(bare);
+  }
+
   async function keepSecret(value: string, url: string): Promise<{ secretRef: string; hint: string }> {
     const origin = placeholderInSite(url) ? null : addressOrigin(url);
     if (origin === null) throw new StepFailure("Type the address first: a secret value is kept for that site, and sent nowhere else.", "no-site");
@@ -291,7 +311,7 @@ export function createWebAndPrograms(deps: WebAndProgramsDeps): WebAndPrograms {
     const secretRef = newId().toLowerCase();
     if (!SECRET_REF.test(secretRef)) throw new Error("a secret's reference must be letters, digits and dashes");
     await deps.secrets.set(secretName(secretRef), value);
-    deps.registerSecret(value);
+    hide(value);
     await deps.settings.update(webAndProgramsArea, (now) => ({
       ...now,
       secrets: [...now.secrets.filter((s) => s.ref !== secretRef), { ref: secretRef, origin, at: deps.now() }],
@@ -427,11 +447,11 @@ export function createWebAndPrograms(deps: WebAndProgramsDeps): WebAndPrograms {
     for (const place of places) await deps.settings.rewriteBackups(place.area, scrub);
   }
 
-  async function tidy(): Promise<void> {
+  async function tidy({ keepUnused } = { keepUnused: false }): Promise<void> {
     for (const [what, run] of [
       ["the sites of kept secrets", fillSites],
       ["header values saved as they were", lockSavedSecrets],
-      ["programs and secrets no step uses", () => letGoUnused(0)],
+      ["programs and secrets no step uses", () => (keepUnused ? Promise.resolve() : letGoUnused(0))],
     ] as const) {
       try {
         await run();

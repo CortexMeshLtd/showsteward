@@ -1,26 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { ensureCore, INCOMPATIBLE, readCoreHint, type CoreHint, type CoreLaunchResult, type CoreVerdict } from "./ensure-core.js";
+import { ensureCore, INCOMPATIBLE, readCoreHint, type CoreHint, type CoreLaunchResult } from "./ensure-core.js";
 import { coreEnvironment } from "./launch-core.js";
 
 const PIPE = "\\\\.\\pipe\\showsteward-abc";
 
 /**
  * `answering`: endpoints that connect. `incompatible`: endpoints whose Core speaks another protocol.
- * `launch`: what starting a Core does (and which endpoint then answers). `verdict`: examine's
- * answer for a found Core. `stop`: what asking a stale Core to quit does (it then stops answering).
+ * `launch`: what starting a Core does (and which endpoint then answers). `stop`: what asking a stale Core to quit does (it then stops answering).
  */
 function run(opts: {
   hint?: CoreHint | null;
   answering?: string[];
   incompatible?: string[];
   launch?: () => Promise<CoreLaunchResult>;
-  verdict?: CoreVerdict;
   stop?: () => Promise<void>;
 }) {
   const answering = new Set(opts.answering ?? []);
   const incompatible = new Set(opts.incompatible ?? []);
   const log: string[] = [];
-  const { verdict, stop } = opts;
+  const { stop } = opts;
   const result = ensureCore<string>({
     endpoint: PIPE,
     readHint: () => Promise.resolve(opts.hint ?? null),
@@ -35,7 +33,6 @@ function run(opts: {
       answering.add(launched.endpoint);
       return launched;
     },
-    examine: verdict && ((connection) => (log.push(`examine ${connection}`), Promise.resolve(verdict))),
     stop:
       stop &&
       (async ({ connection, endpoint }) => {
@@ -77,24 +74,10 @@ describe("finding or starting the Core", () => {
 describe("replacing a Core built from other code", () => {
   const ready = () => Promise.resolve<CoreLaunchResult>({ kind: "ready", endpoint: PIPE, pid: 2 });
 
-  it("keeps a current Core, and stops a stale or other-protocol one before starting this one", async () => {
-    const current = run({ answering: [PIPE], verdict: { stale: false }, stop: () => Promise.resolve() });
-    await expect(current.result).resolves.toMatchObject({ connection: `client:${PIPE}`, how: "found" });
-    expect(current.log).toEqual([`connect ${PIPE}`, `examine client:${PIPE}`]);
-
-    const stale = run({ answering: [PIPE], verdict: { stale: true, reason: "it was built from other code" }, stop: () => Promise.resolve(), launch: ready });
-    await expect(stale.result).resolves.toMatchObject({ connection: `client:${PIPE}`, how: "restarted" });
-    expect(stale.log).toEqual([`connect ${PIPE}`, `examine client:${PIPE}`, `stop client:${PIPE}`, "launch", `connect ${PIPE}`]);
-
+  it("stops one that speaks another protocol before starting this one, and says so when it can't", async () => {
     const otherProtocol = run({ incompatible: [PIPE], stop: () => Promise.resolve(), launch: ready });
     await expect(otherProtocol.result).resolves.toMatchObject({ how: "restarted" });
     expect(otherProtocol.log).toEqual([`connect ${PIPE}`, "stop (other protocol)", "launch", `connect ${PIPE}`]);
-  });
-
-  it("tells the user plainly when the old Core will not go, and starts nothing", async () => {
-    const stuck = run({ answering: [PIPE], verdict: { stale: true, reason: "x" }, stop: () => Promise.reject(new Error("did not stop in time")) });
-    await expect(stuck.result).rejects.toThrow(/still running and did not stop when asked\. Choose Quit from the ShowSteward icon/);
-    expect(stuck.log).not.toContain("launch");
 
     const noStop = run({ incompatible: [PIPE] });
     await expect(noStop.result).rejects.toThrow(/cannot be used: it speaks another protocol version/);

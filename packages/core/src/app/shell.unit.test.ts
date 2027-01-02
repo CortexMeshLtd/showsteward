@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { silentLogger } from "../ports/index.js";
 import {
-  createGoLiveOpener,
   createQuitAsker,
   createWindowLauncher,
   createWindowsRegistry,
@@ -65,7 +64,7 @@ describe("Quit in the tray", () => {
         windowOpen: () => open,
         tell: () => log.push("tell"),
         quit: () => log.push("quit"),
-        backupRunning: () => o.backup === true,
+        backupToAsk: () => o.backup === true,
         windowProcess: () => o.process === true,
         startAsker: () => log.push("start asker"),
       }),
@@ -176,27 +175,5 @@ describe("windows registry", () => {
     alive.add(13);
     elapse();
     expect(killed).toEqual([10]);
-  });
-});
-
-describe("opening the dashboard on going live", () => {
-  it("opens it when the channel goes from offline to live, the setting is on and it is closed; never on a first live, or while open", () => {
-    let enabled = true;
-    let open = false;
-    const opened: number[] = [];
-    const setLive = createGoLiveOpener({ enabled: () => enabled, dashboardOpen: () => open, open: () => opened.push(1), logger: silentLogger });
-    setLive(true); // started mid-stream
-    setLive(false);
-    setLive(null); // a check that failed keeps what was known
-    setLive(true);
-    expect(opened).toHaveLength(1);
-    setLive(false);
-    open = true;
-    setLive(true);
-    setLive(false);
-    open = false;
-    enabled = false;
-    setLive(true);
-    expect(opened).toHaveLength(1);
   });
 });

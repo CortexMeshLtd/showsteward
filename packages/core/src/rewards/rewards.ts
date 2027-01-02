@@ -51,6 +51,7 @@ import { IpcMethodError } from "../ipc/index.js";
 import { ANIMATION_ACTION_NAME, findAnimation, type AnimationLookups } from "../overlay/index.js";
 import type { Clock, Logger } from "../ports/index.js";
 import { newAnimationStep, rewardRuleFor, rulesIpcError } from "../rules-ipc/index.js";
+import type { RewardOrder } from "./reward-order.js";
 
 export const REWARDS_PATH = "channel_points/custom_rewards";
 export const REDEMPTIONS_PATH = "channel_points/custom_rewards/redemptions";
@@ -61,7 +62,7 @@ const CHAT_ACTION = "chat.send";
 const ACCEPTED: Condition = { kind: "field", field: "status", equals: "fulfilled" };
 
 export type RewardsMethod =
-  "rewards.list" | "rewards.save" | "rewards.setEnabled" | "rewards.remove" | "rewards.recreate" | "rewards.requests" | "rewards.resolve";
+  "rewards.list" | "rewards.save" | "rewards.setEnabled" | "rewards.remove" | "rewards.recreate" | "rewards.move" | "rewards.requests" | "rewards.resolve";
 
 export interface RewardsDeps {
   helix: Pick<HelixClient, "request">;
@@ -69,6 +70,8 @@ export interface RewardsDeps {
   broadcasterId: () => string | null;
   rules: Pick<RuleStore, "list" | "get" | "add" | "update" | "remove">;
   stats?: Pick<RuleStatsStore, "get">;
+  /** The streamer's own order of them (reward-order.ts). */
+  order: RewardOrder;
   /** Where animations are found, for their names. */
   lookups: AnimationLookups;
   /** Decision 66: the sound a reward plays, when it is a sound's own (S-57); its name and cost are changed there. */
@@ -81,7 +84,7 @@ export interface Rewards {
   handlers: Pick<AppMethodHandlers, RewardsMethod>;
   /** Tells `listener` whenever rewards or waiting redemptions change (for the `rewards.changed` topic); `redemption` when only redemptions did. */
   subscribe(listener: (change: { redemption?: true }) => void): () => void;
-  /** Follows redemptions on the bus, so open windows hear of new and finished ones. Returns a stop function. */
+  /** Follows redemptions on the bus, and the streamer's order, so open windows hear of what is new. Returns a stop function. */
   watch(bus: Pick<EventBus, "subscribe">): () => void;
   /** Redemptions may have been missed (the connection to Twitch was away): the next ask reads them again. */
   reread(): void;
@@ -380,8 +383,9 @@ export function createRewards(deps: RewardsDeps): Rewards {
     if (sound) return { rule: null, happens: { editable: false, animation: null, chat: null, summary: say(`Plays the sound #${sound.name}`), sound } };
     const rule = rewardRuleFor(deps.rules.list(), rewardId);
     if (!rule) return { rule: null, happens: { editable: true, animation: null, chat: null, summary: say("The Channel reward alert") } };
+    const named = `Your rule "${rule.name}"${rule.enabled ? "" : " is off"}`;
     const simple = simpleRule(rule, rewardId);
-    if (!simple) return { rule: rule.id, happens: { editable: false, animation: null, chat: null, summary: say(`Your rule "${rule.name}"`) } };
+    if (!simple) return { rule: rule.id, happens: { editable: false, animation: null, chat: null, summary: say(named) } };
     const animation = simple.animation
       ? { id: String(simple.animation.params.animation), name: animationName(String(simple.animation.params.animation)) }
       : null;
@@ -392,7 +396,7 @@ export function createRewards(deps: RewardsDeps): Rewards {
     else what = simple.approve ? "Nothing on screen" : "The Channel reward alert";
     return {
       rule: rule.id,
-      happens: { editable: rule.enabled, animation, chat: simple.chat, summary: say(rule.enabled ? what : `Your rule "${rule.name}" is off`) },
+      happens: { editable: rule.enabled, animation, chat: simple.chat, summary: say(rule.enabled ? what : named) },
     };
   }
 
@@ -456,10 +460,11 @@ export function createRewards(deps: RewardsDeps): Rewards {
       .slice(0, 100)
       .map((r) => view(r, mine.has(str(r.id, 64))))
       .filter((r): r is Reward => r !== null);
-    // Made in ShowSteward first, then the rest, each in Twitch's order.
-    rewards.sort((a, b) => Number(b.madeHere) - Number(a.madeHere));
-    return { status: "ready", message: null, rewards, checkedAt };
+    await deps.order.seen(rewards);
+    return { status: "ready", message: null, rewards: arranged(rewards), checkedAt };
   }
+  /** Made in ShowSteward first, then the rest, each in the streamer's order. */
+  const arranged = (rewards: readonly Reward[]): Reward[] => deps.order.arrange(rewards).sort((a, b) => Number(b.madeHere) - Number(a.madeHere));
 
   async function mineById(broadcasterId: string, id: string): Promise<TwitchReward> {
     let found: TwitchReward | undefined;
@@ -524,7 +529,8 @@ export function createRewards(deps: RewardsDeps): Rewards {
     }
   }
 
-  async function save(id: string | undefined, fields: RewardFields, happens: RewardHappensInput | undefined): Promise<Reward> {
+  /** `after`: a new one's place is straight after this one's, not the last. */
+  async function save(id: string | undefined, fields: RewardFields, happens: RewardHappensInput | undefined, after?: string): Promise<Reward> {
     const broadcasterId = channel();
     let saved: TwitchReward;
     if (id === undefined) {
@@ -546,6 +552,7 @@ export function createRewards(deps: RewardsDeps): Rewards {
     }
     const savedId = str(saved.id, 64);
     if (!savedId) throw bad("Twitch did not say what it saved. Open the page again to see it.");
+    if (id === undefined) await deps.order.add(savedId, after);
     if (happens) await applyHappens(savedId, fields.title, happens, !fields.skipQueue);
     else if (id !== undefined) await keepMode(savedId, !fields.skipQueue);
     edited();
@@ -586,6 +593,7 @@ export function createRewards(deps: RewardsDeps): Rewards {
       throw bad(rewardsProblem(err));
     }
     await forget(id);
+    await deps.order.drop(id);
     edited();
     return null;
   }
@@ -613,19 +621,30 @@ export function createRewards(deps: RewardsDeps): Rewards {
       maxPerUserPerStream: pair(old.max_per_user_per_stream_setting?.is_enabled, old.max_per_user_per_stream_setting?.max_per_user_per_stream),
       skipQueue: old.should_redemptions_skip_request_queue === true,
     };
-    const made = await save(undefined, fields, undefined);
-    // What the old reward played plays for the copy too, from the same rule.
+    const made = await save(undefined, fields, undefined, id);
+    // What the old reward played plays for the copy too. In S-15's simple form it is the copy's own, to change on its page;
+    // a rule of the streamer's own is for both.
     const rule = rewardRuleFor(deps.rules.list(), id);
     if (rule) {
       const extra = rule.triggers.filter((t) => t.reward?.id === id).map((t) => ({ ...t, reward: { id: made.id } }));
       try {
-        await deps.rules.update(rule.id, { triggers: [...rule.triggers, ...extra] });
+        if (simpleRule(rule, id)) {
+          const { id: _id, meta: _meta, ...same } = rule;
+          await deps.rules.add({ ...same, name: title, triggers: extra } satisfies RuleInput);
+        } else await deps.rules.update(rule.id, { triggers: [...rule.triggers, ...extra] });
       } catch (err) {
         log.warn("the recreated reward was made, but its rule could not follow", { error: err instanceof Error ? err.message : String(err) });
       }
     }
     edited();
     return { ...made, ...happensOf(made.id) };
+  }
+
+  /** A place of its own in the streamer's lists. Twitch isn't told: it has no order that an app can change. */
+  async function move(id: string, before: string | null): Promise<null> {
+    channel();
+    await deps.order.move(id, before);
+    return null;
   }
 
   /** Reads the waiting redemptions from Twitch. Resolves with why it could not, or null. */
@@ -717,10 +736,10 @@ export function createRewards(deps: RewardsDeps): Rewards {
     return { requests: [], unavailable: "Your rewards are changing. Try again in a moment." };
   }
 
-  async function resolve(rewardId: string, ids: readonly string[], status: "fulfilled" | "canceled"): Promise<{ done: number }> {
+  async function resolve(rewardId: string, ids: readonly string[], status: "fulfilled" | "canceled"): Promise<{ done: number; left: string[] }> {
     const broadcasterId = channel();
     try {
-      const { body } = await deps.helix.request<{ data?: unknown[] } | null>("broadcaster", {
+      const { body } = await deps.helix.request<RedemptionsPage | null>("broadcaster", {
         method: "PATCH",
         path: REDEMPTIONS_PATH,
         query: { id: [...new Set(ids)], broadcaster_id: broadcasterId, reward_id: rewardId },
@@ -730,12 +749,13 @@ export function createRewards(deps: RewardsDeps): Rewards {
       // Those Twitch's answer leaves out were no longer waiting either.
       finish(ids);
       changed(true);
-      return { done: Array.isArray(body?.data) ? body.data.length : 0 };
+      const all = new Set((Array.isArray(body?.data) ? body.data : []).map((r) => str(r.id, 64)));
+      return { done: all.size, left: ids.filter((id) => !all.has(id)) };
     } catch (err) {
       if (err instanceof TwitchApiError && err.status === 404) {
         finish(ids);
         changed(true);
-        return { done: 0 };
+        return { done: 0, left: [...ids] };
       }
       if (err instanceof TwitchApiError && err.unsure) queue = null; // it may have happened: ask Twitch next time
       throw bad(rewardsProblem(err));
@@ -749,6 +769,7 @@ export function createRewards(deps: RewardsDeps): Rewards {
       "rewards.setEnabled": ({ id, enabled }) => setEnabled(id, enabled),
       "rewards.remove": ({ id }) => remove(id),
       "rewards.recreate": ({ id, title }) => recreate(id, title),
+      "rewards.move": ({ id, before }) => move(id, before),
       "rewards.requests": () => requests(),
       "rewards.resolve": ({ rewardId, ids, status }) => resolve(rewardId, ids, status),
     },
@@ -757,12 +778,16 @@ export function createRewards(deps: RewardsDeps): Rewards {
       return () => listeners.delete(listener);
     },
     watch(bus) {
-      return bus.subscribe(
-        (event, meta) => {
-          if (!meta.test) onRedemption(event);
-        },
-        { types: [REDEEMED, UPDATED] },
-      );
+      const stops = [
+        bus.subscribe(
+          (event, meta) => {
+            if (!meta.test) onRedemption(event);
+          },
+          { types: [REDEEMED, UPDATED] },
+        ),
+        deps.order.subscribe(() => changed()),
+      ];
+      return () => stops.forEach((stop) => stop());
     },
     reread() {
       queue = null;

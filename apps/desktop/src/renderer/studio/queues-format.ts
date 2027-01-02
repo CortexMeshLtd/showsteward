@@ -3,7 +3,7 @@
  * (`queues.getSettings`, `queues.state`). Pure, so it is tested alone.
  */
 import type { IconName } from "@showsteward/ui";
-import type { CLOSED_DONATIONS, HeldRelease, WHEN_OFFLINE, WHEN_WAITED_TOO_LONG } from "@showsteward/protocol";
+import type { CLOSED_DONATIONS, HeldRelease, QueueSettings, WHEN_OFFLINE, WHEN_WAITED_TOO_LONG } from "@showsteward/protocol";
 import { QUEUE_LIMITS, type QueueLane, type QueueLaneState } from "@showsteward/protocol";
 
 /** S-18's lanes, in its order, with the line under each name. */
@@ -85,6 +85,28 @@ export const CLOSED_DONATION_LABELS: Readonly<Record<(typeof CLOSED_DONATIONS)[n
   list: "List them in Activity, no alert",
   "play-when-live": "Play them when I next go live",
 };
+
+/** The settings that are on or off. "Lower the music while an alert plays" was one, and is Music settings' now (decision record 50). */
+export type QueueSwitch = Exclude<{ [K in keyof QueueSettings]-?: QueueSettings[K] extends boolean ? K : never }[keyof QueueSettings], "duckMusicForAlerts">;
+
+interface QueueSwitchWords {
+  part: "timing" | "long";
+  title: string;
+  text: string;
+}
+/** Each of them, with the part of the page it is in, in the page's order. A setting without a switch breaks the build: approving had none. */
+export const QUEUE_SWITCHES: Readonly<Record<QueueSwitch, QueueSwitchWords>> = {
+  approveAlerts: {
+    part: "timing",
+    title: "Approve each alert",
+    text: "Each one waits in Activity on the dashboard until you press Accept or Reject. One left longer than an alert may wait doesn't play. Your tests don't ask.",
+  },
+  shareScreen: { part: "timing", title: "Alerts and full-screen effects share the screen", text: "When off, an effect waits until the alert has finished." },
+  bundleFollows: { part: "long", title: "Bundle a burst of follows", text: "Five or more in ten seconds become one alert." },
+};
+
+export const queueSwitches = (part: QueueSwitchWords["part"]): (QueueSwitchWords & { key: QueueSwitch })[] =>
+  (Object.keys(QUEUE_SWITCHES) as QueueSwitch[]).map((key) => ({ key, ...QUEUE_SWITCHES[key] })).filter((row) => row.part === part);
 
 /** "Letting held alerts play" (D-28, decision record 36): which button is the main one in the held strip. */
 export const HELD_RELEASE_LABELS: Readonly<Record<HeldRelease, string>> = {

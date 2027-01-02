@@ -31,94 +31,28 @@ function setup() {
     },
   };
   const windows: string[] = [];
-  let at = 0;
-  let timers: { due: number; fn: () => void }[] = [];
-  /** Moves the clock on, running what falls due. */
-  const pass = (ms: number): void => {
-    at += ms;
-    const due = timers.filter((t) => t.due <= at);
-    timers = timers.filter((t) => t.due > at);
-    for (const t of due) t.fn();
-  };
   const host = startHotkeyHost({
     registrar,
     core,
     pid: 42,
     windowAction: (a) => windows.push(a),
-    now: () => at,
-    setTimer: (fn, ms) => {
-      const timer = { due: at + ms, fn };
-      timers.push(timer);
-      return () => void (timers = timers.filter((t) => t !== timer));
-    },
+    now: () => 0,
+    setTimer: () => () => undefined,
   });
-  return { registrar, sent, windows, host, pass, push: (s: HotkeysState) => listener(s) };
+  return { registrar, sent, windows, host, push: (s: HotkeysState) => listener(s) };
 }
 
 describe("the hotkey host", () => {
-  it("registers every set shortcut and the media keys, and reports which the system refused", () => {
-    const { registrar, sent, push } = setup();
-    registrar.refuse(["Ctrl+Alt+S"]);
-    push(base);
-    expect(registrar.registered()).toEqual(expect.arrayContaining(["Ctrl+Alt+P", "Ctrl+Alt+Space", "Ctrl+Alt+I", "MediaPlayPause", "MediaNextTrack"]));
-    expect(registrar.registered()).not.toContain("Ctrl+Alt+S");
-    const report = sent.find((s) => s.method === "hotkeys.report")?.params as { pid: number; results: { keys: string; ok: boolean }[] };
-    expect(report.pid).toBe(42);
-    expect(report.results).toContainEqual({ keys: "Ctrl+Alt+S", ok: false });
-    expect(report.results).toContainEqual({ keys: "Ctrl+Alt+P", ok: true });
-
-    // Nothing changed and the Core has the report: no second one.
-    const reports = () => sent.filter((s) => s.method === "hotkeys.report").length;
-    push({ ...base, host: { running: true, available: true } });
-    expect(reports()).toBe(1);
-    // "Try again" registers and reports again.
-    registrar.refuse([]);
-    push({ ...base, attempt: 1, host: { running: true, available: true } });
-    expect(reports()).toBe(2);
-    expect(registrar.registered()).toContain("Ctrl+Alt+S");
-  });
-
-  it("lets every key go while a window captures keys, without reporting", () => {
+  it("lets every key go while a window waits for new keys, and takes them back after", () => {
     const { registrar, sent, push } = setup();
     push(base);
+    const before = registrar.registered();
     push({ ...base, capturing: true });
     expect(registrar.registered()).toEqual([]);
-    const reports = () => sent.filter((s) => s.method === "hotkeys.report").map((s) => s.params);
-    expect(reports()).toHaveLength(1);
-    // The window has its keys: the hotkeys are back, and reported (the media keys were switched off meanwhile).
-    push({ ...base, mediaKeys: false });
-    const keys = rows.flatMap((row) => row.keys ?? []);
-    expect(keys).toContain("Ctrl+Alt+P");
-    expect(registrar.registered()).toEqual(keys);
-    expect(reports()).toHaveLength(2);
-    expect(reports()[1]).toEqual({ pid: 42, available: true, results: keys.map((k) => ({ keys: k, ok: true })) });
-  });
-
-  it("counts a held shortcut as one press, keeps the volume going, and still takes quick presses", () => {
-    const { registrar, sent, push, pass } = setup();
     push(base);
-    const presses = (keys: string) => sent.filter((s) => s.method === "hotkeys.press" && (s.params as { keys: string }).keys === keys).length;
-    /** Held as Windows reports it: the press, half a second, then about 30 a second. */
-    const hold = (keys: string, repeats: number): void => {
-      registrar.press(keys);
-      pass(500);
-      for (let i = 0; i < repeats; i++) {
-        registrar.press(keys);
-        pass(33);
-      }
-      pass(1000);
-    };
-    hold("Ctrl+Alt+P", 40);
-    expect(presses("Ctrl+Alt+P")).toBe(1);
-    hold("Ctrl+Alt+Up", 10);
-    expect(presses("Ctrl+Alt+Up")).toBe(11);
-    // Three presses in a row, fast and not so fast, are three presses.
-    pass(2000);
-    for (const gap of [90, 400, 400]) {
-      registrar.press("Ctrl+Alt+S");
-      pass(gap);
-    }
-    expect(presses("Ctrl+Alt+S")).toBe(3);
+    expect(registrar.registered()).toEqual(before);
+    // Never that the system refused them all.
+    expect(sent.filter((s) => s.method === "hotkeys.report").flatMap((s) => (s.params as { results: unknown[] }).results.length)).not.toContain(0);
   });
 
   it("runs window actions itself and sends the rest to the Core", () => {

@@ -329,7 +329,7 @@ export function SliderRow({
             max={max}
             value={shown}
             {...names}
-            aria-valuetext={unit === "px" ? `${shown} pixels` : String(shown)}
+            aria-valuetext={unit === "px" ? `${shown} pixels` : `${shown}${unit}`}
             style={sliderFill(shown, min, max)}
             disabled={disabled}
             onChange={(e) => {

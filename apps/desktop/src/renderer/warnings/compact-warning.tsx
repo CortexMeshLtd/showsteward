@@ -1,5 +1,5 @@
 /**
- * D-45 in compact mode: the most important warning, with "Unmute", "I'm being quiet" or "5 more minutes"; and "We can
+ * D-45 in compact mode: the most important of the dashboard's warnings (all-warnings.ts), with "Unmute", "I'm being quiet", "5 more minutes" or "Start it again"; and "We can
  * hear you again" for 5 seconds once the microphone is heard again. The full dashboard's strip has the rest.
  *
  * UX-011 (mock-up dashboard-compact.html): at the strip's own size the warning is a chip in the status row, a few words
@@ -11,10 +11,12 @@ import type { ObsWindowState } from "@showsteward/protocol";
 import { Icon } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { WARNING_CHIP, warningSentence } from "../dashboard/compact-format.js";
-import { inOrder, visibleWarnings, type WarningLook } from "../status/stream-warnings.js";
+import { useMusicLive } from "../music/live.js";
+import type { WarningLook } from "../status/stream-warnings.js";
+import { useLayouts } from "../overlays/overlay-frame.js";
 import { useWarnings } from "./use-warnings.js";
 import { OwnWarningActions, useWarningPresses } from "./warning-actions.js";
-import { ownWarningLooks } from "./warnings-format.js";
+import { allWarnings } from "./all-warnings.js";
 
 const NONE = new Set<never>();
 
@@ -23,8 +25,11 @@ export type TopWarning = { kind: "warning"; look: WarningLook; more: number } | 
 
 export function useTopWarning(connection: ConnectionState | null, obs: ObsWindowState | null): TopWarning | null {
   const state = useWarnings(connection);
+  const layouts = useLayouts(connection).state;
+  const routing = useMusicLive("music.routing", connection).value;
+  const music = useMusicLive("music.state", connection).value;
   if (connection !== "connected") return null;
-  const looks = inOrder([...visibleWarnings(obs, NONE, state?.off), ...ownWarningLooks(state)]);
+  const looks = allWarnings({ obs, dismissed: NONE, own: state, layouts, routing, music });
   const first = looks[0];
   if (first) return { kind: "warning", look: first, more: looks.length - 1 };
   return state?.cleared ? { kind: "cleared", title: state.cleared.title } : null;

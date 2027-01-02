@@ -63,6 +63,8 @@ export const themeAlertSchema = z.object({
   sound: z.string().max(80).nullable(),
   /** The alert has a sound of its own, which plays in every theme. */
   ownSound: z.boolean(),
+  /** What plays has a card, one of ShowSteward's or of the streamer's own: the theme's HTML is drawn in its place. A video has none. */
+  hasCard: z.boolean(),
   /** The theme has HTML of its own for this one alert or variation (decision 76). */
   ownHtml: z.boolean(),
 });

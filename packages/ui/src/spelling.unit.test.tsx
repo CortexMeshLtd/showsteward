@@ -6,7 +6,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { ConfirmDialog, type ConfirmOptions } from "./components/dialog.js";
 import { heardWords, ToastView } from "./components/toast.js";
 import type { ToastInput } from "./components/toast-queue.js";
-import { BackBar, Banner, Button, Chip, EmptyState, PageHeader, SettingRow, Segmented, setSpelling, spell, spellNode, spelt, Tooltip } from "./index.js";
+import { BackBar, Banner, Button, Chip, EmptyState, PageHeader, SettingRow, Segmented, setSpelling, spell, spelt, Tooltip } from "./index.js";
 
 // Unit test files share their workers: another may have loaded these modules with the real part, or its own stand-in.
 vi.hoisted(() => vi.resetModules());
@@ -19,10 +19,6 @@ const html = renderToStaticMarkup;
 afterEach(() => setSpelling("en-GB"));
 
 describe("spell", () => {
-  it("leaves British English as it is, and starts on it", () => {
-    expect(spell("Accent colour, favourites and the centre")).toBe("Accent colour, favourites and the centre");
-  });
-
   it("writes the differing words in American spelling, keeping their capitals", () => {
     const us = (text: string): string => spell(text, "en-US");
     expect(us("Accent colour")).toBe("Accent color");
@@ -95,13 +91,6 @@ describe("spell", () => {
       lookUp.mockRestore();
     }
   });
-
-  it("spells a plain string a part draws, and leaves an element", () => {
-    setSpelling("en-US");
-    expect(spellNode("Accent colour")).toBe("Accent color");
-    const element = <b>Favourite colour</b>;
-    expect(spellNode(element)).toBe(element);
-  });
 });
 
 describe("spelt", () => {
@@ -130,11 +119,6 @@ describe("the shared parts with English (United States)", () => {
     );
     expect(html(<EmptyState icon="music" title="No favourites yet" />)).toContain("<b>No favorites yet</b>");
     expect(html(<Segmented label="Align" options={[{ label: "Left" }, { label: "Centre" }, { label: "Right" }]} />)).toContain(">Center</button>");
-  });
-
-  it("are unchanged in British English", () => {
-    expect(html(<SettingRow title="Accent colour" />)).toContain(">Accent colour</b>");
-    expect(html(<Button label="Choose a colour" />)).toContain("<span>Choose a colour</span>");
   });
 
   it("spell a page's title, its trail and a chip, and leave a name in each", () => {

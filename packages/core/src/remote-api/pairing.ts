@@ -31,6 +31,8 @@ import {
 /** How long an allowed phone has to collect its key. */
 const COLLECT_MS = 30_000;
 const MAX_REQUESTS = 8;
+const OLD_CODES = 8;
+const NO_LONGER = "That code has run out or has been used. Make a new one on your PC, in Studio → Connections → Decks.";
 
 interface Code {
   secret: string;
@@ -67,6 +69,8 @@ export interface PairingDeps {
   onChange: () => void;
   /** A key that was never collected: the client goes again. */
   revoke: (clientId: string) => void;
+  /** Tests only: the four digits both screens show. Left out: node:crypto's. */
+  check?: (() => string | undefined) | undefined;
 }
 
 export interface Pairing {
@@ -93,6 +97,8 @@ const sameSecret = (a: string, b: string): boolean => {
 
 export function createPairing(deps: PairingDeps): Pairing {
   let code: Code | null = null;
+  /** The digits of the codes before this one. The Decks page shows a new one as soon as one is used or has run out, and somebody may still type the old. */
+  let old: string[] = [];
   const requests: Request[] = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -101,7 +107,7 @@ export function createPairing(deps: PairingDeps): Pairing {
     const now = deps.now();
     let changed = false;
     if (code && code.expiresAt <= now) {
-      code = null;
+      ends();
       changed = true;
     }
     for (const r of requests.filter((x) => x.expiresAt <= now)) {
@@ -109,6 +115,11 @@ export function createPairing(deps: PairingDeps): Pairing {
       changed = true;
     }
     return changed;
+  }
+
+  function ends(): void {
+    if (code) old = [code.typed, ...old].slice(0, OLD_CODES);
+    code = null;
   }
 
   /** A request goes, and with it a key it was given but never collected. */
@@ -146,6 +157,7 @@ export function createPairing(deps: PairingDeps): Pairing {
   return {
     start() {
       sweep();
+      ends();
       const typed = String(randomInt(0, 1_000_000)).padStart(6, "0");
       code = { secret: randomBytes(32).toString("base64url"), typed, expiresAt: deps.now() + PAIRING_MS, used: false, wrong: new Map() };
       changed();
@@ -159,8 +171,7 @@ export function createPairing(deps: PairingDeps): Pairing {
     open(given, name, address, form) {
       sweep();
       const typed = given.replace(/\s+/g, "");
-      if (!code || code.used)
-        return { ok: false, reason: "That code has run out or has been used. Make a new one on your PC, in Studio → Connections → Decks." };
+      if (!code || code.used) return { ok: false, reason: NO_LONGER };
       // The QR code's secret can't be guessed, so nobody's wrong codes stand in its way. Six digits can be.
       if (!sameSecret(given, code.secret)) {
         const wrong = code.wrong.get(address) ?? 0;
@@ -168,9 +179,10 @@ export function createPairing(deps: PairingDeps): Pairing {
         if (!sameSecret(typed, code.typed)) {
           code.wrong.set(address, wrong + 1);
           if ([...code.wrong.values()].reduce((a, b) => a + b, 0) >= PAIRING_MAX_WRONG_IN_ALL) {
-            code = null;
+            ends();
             changed();
           }
+          if (old.includes(typed)) return { ok: false, reason: NO_LONGER };
           return { ok: false, reason: "That code doesn't match. Check the code on your PC and try again." };
         }
       }
@@ -178,7 +190,7 @@ export function createPairing(deps: PairingDeps): Pairing {
       const request: Request = {
         id: randomBytes(8).toString("hex"),
         secret: randomBytes(32).toString("base64url"),
-        check: String(randomInt(0, 10_000)).padStart(4, "0"),
+        check: deps.check?.() ?? String(randomInt(0, 10_000)).padStart(4, "0"),
         name,
         ...(form ? { form } : {}),
         expiresAt: deps.now() + PAIRING_MS,

@@ -4,7 +4,6 @@
  * ShowSteward, and presses. Also the connection file it reads (endpoint.ts).
  */
 import {
-  PANIC_HOLD_MS,
   REMOTE_LATE_WORDS,
   remoteAction,
   type LocalConnection,
@@ -18,7 +17,7 @@ import {
 import type { DialAction, KeyAction } from "@elgato/streamdeck";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BUSY, BUSY_MS, Connection, MESSAGES, OLD_SHOWSTEWARD, RETRY_MS } from "./connection.js";
+import { BUSY, BUSY_MS, Connection, MESSAGES, RETRY_MS } from "./connection.js";
 import { hardwareReport } from "./hardware.js";
 import { Deck, DIAL_SEND_MS, LET_GO_AGAIN_MS, type JsonObject } from "./deck.js";
 import { connectionFolder, readConnection } from "./endpoint.js";
@@ -116,7 +115,7 @@ function setup() {
 }
 
 describe("S-21: which Stream Decks are plugged in", () => {
-  it("names each connected device by its SDK type and counts the ShowSteward keys it shows", () => {
+  it("leaves out a device that isn't plugged in, and names one it has never heard of a Stream Deck", () => {
     expect(
       hardwareReport([
         { id: "a", type: 7, isConnected: true, keys: 14 },
@@ -158,48 +157,20 @@ describe("S-21: which Stream Decks are plugged in", () => {
 });
 
 describe("connecting", () => {
-  it("connects by itself, says which app it is, opens the feed and shows the state", async () => {
-    const { world, connection, settle, sendState } = setup();
-    let changes = 0;
-    connection.onChange(() => changes++);
-    connection.start();
-    await settle();
-    expect(world.requests[0]).toMatchObject({
-      url: "http://127.0.0.1:8318/api/v1/whoami",
-      headers: { Authorization: `Bearer ${KEY}`, "ShowSteward-App": "stream-deck.0.2.0.0" },
-    });
-    expect(world.sockets).toHaveLength(1);
-    expect(world.sockets[0]!.protocols).toEqual(["showsteward.v1", `showsteward-token.${KEY}`, "showsteward-app.stream-deck.0.2.0.0"]);
-    sendState();
-    expect(connection.status).toEqual({ kind: "connected", message: MESSAGES.connected });
-    expect(connection.state?.counters?.[0]?.value).toBe(7);
-    expect(changes).toBeGreaterThan(0);
-  });
-
-  it("looks again every 2 seconds while ShowSteward isn't running, and comes back with the new port and key when it restarts", async () => {
+  it("keeps looking for ShowSteward, however long it is before it is started", async () => {
     const { world, connection, settle, tick, sendState } = setup();
     world.file = null;
     connection.start();
     await settle();
+    await tick();
+    await tick();
     expect(connection.status.kind).toBe("offline");
-    expect(world.requests).toHaveLength(0);
     expect(world.timers.at(-1)!.ms).toBe(RETRY_MS);
 
     world.file = { pid: 1, port: 8318, key: KEY };
     await tick();
     sendState();
     expect(connection.status.kind).toBe("connected");
-
-    // ShowSteward restarts: the keys go dark, then it is found where it is now.
-    world.sockets.at(-1)!.onclose!({ code: 1006, reason: "" });
-    expect(connection.state).toBeNull();
-    expect(connection.status.kind).toBe("offline");
-    world.file = { pid: 2, port: 8319, key: NEW_KEY };
-    world.key = NEW_KEY;
-    await tick();
-    sendState();
-    expect(connection.status.kind).toBe("connected");
-    expect(world.sockets.at(-1)!.url).toBe("ws://127.0.0.1:8319/api/v1/feed");
   });
 
   it("never asks twice with a refused key, so it can't run into the limit on wrong keys; a new file connects", async () => {
@@ -250,44 +221,32 @@ describe("connecting", () => {
 });
 
 describe("pressing", () => {
-  it("runs actions through the Remote API and says why when it can't", async () => {
+  it("stays connected after a press that gets no answer, until the feed closes", async () => {
     const { world, connection, settle, sendState } = setup();
     connection.start();
     await settle();
     sendState();
-    await expect(connection.run({ action: "alerts.pause" })).resolves.toEqual({ ok: true, done: "Alerts paused" });
-
-    // One press that gets no answer is one press: the keys stay lit, and nothing connects again.
     world.slow = true;
     await expect(connection.run({ action: "twitch.clip" })).resolves.toEqual({ ok: false, reason: REMOTE_LATE_WORDS });
     world.up = false;
     await expect(connection.run({ action: "alerts.pause" })).resolves.toMatchObject({ ok: false });
     expect(connection.status.kind).toBe("connected");
     expect(world.sockets).toHaveLength(1);
-    // The feed closing is what says ShowSteward has gone.
     world.sockets[0]!.onclose!({ code: 1006, reason: "" });
     expect(connection.status.kind).toBe("offline");
   });
 
-  it("lights what it understands, and says which to update when ShowSteward and the plugin can't work together", async () => {
+  it("lights what it understands of a state it doesn't wholly know, and doesn't ask again while a version won't do", async () => {
     const { world, connection, settle, tick, sendState } = setup();
     connection.start();
     await settle();
     sendState({ ...STATE, prediction: { status: "under-review", question: "Win?" } as never });
     expect(connection.state).toMatchObject({ alerts: { paused: true }, prediction: null });
 
-    const hello = (version: number) =>
-      world.sockets.at(-1)!.onmessage!({ data: JSON.stringify({ type: "hello", client: { name: "x", scopes: [] }, version }) });
-    hello(99);
-    expect(connection.status).toEqual({ kind: "update", message: MESSAGES.update });
+    world.sockets.at(-1)!.onmessage!({ data: JSON.stringify({ type: "hello", client: { name: "x", scopes: [] }, version: 99 }) });
+    expect(connection.status.kind).toBe("update");
     await tick();
-    // Not asked again until ShowSteward starts again (with a new file).
     expect(world.sockets).toHaveLength(1);
-    world.file = { pid: 2, port: 8318, key: KEY };
-    world.file.port = 8319;
-    await tick();
-    hello(0);
-    expect(connection.status).toEqual({ kind: "update", message: OLD_SHOWSTEWARD });
   });
 });
 
@@ -330,25 +289,6 @@ describe("a key held down", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(calls).toHaveLength(3);
     expect(calls.slice(1).map((c) => c.down)).toEqual([false, false]);
-
-    // A toggle asks for the other way from what its key shows (alerts are paused).
-    deck.appear(remoteAction("alerts.pause")!, key, {});
-    await deck.keyDown(key, { isInMultiAction: false } as never);
-    expect(calls.at(-1)).toEqual({ action: "alerts.pause", input: {}, on: false });
-
-    // The panic key is held for a second: a tap does nothing, and it goes off while still held.
-    const before = calls.length;
-    deck.appear(remoteAction("panic.press")!, key, {});
-    await deck.keyDown(key, { isInMultiAction: false } as never);
-    await deck.keyUp(key);
-    await deck.keyDown(key, { isInMultiAction: false } as never);
-    await vi.advanceTimersByTimeAsync(PANIC_HOLD_MS - 1);
-    expect(calls).toHaveLength(before);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(calls).toHaveLength(before + 1);
-    expect(calls.at(-1)).toEqual({ action: "panic.press", input: {}, confirmed: true });
-    await deck.keyUp(key);
-    expect(calls).toHaveLength(before + 1);
   });
 });
 

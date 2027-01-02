@@ -5,12 +5,11 @@ import path from "node:path";
 import type { Rule } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { createAnimationsHandlers } from "../animations-ipc/index.js";
-import { IpcMethodError } from "../ipc/index.js";
 import { ANIMATION_ACTION_NAME } from "../overlay/index.js";
 import { silentLogger } from "../ports/index.js";
 import type { ThemeAlerts } from "../theme-alerts/index.js";
 import { createMemoryFileSystem, type MemoryFileSystem } from "../settings/index.js";
-import { AnimationLibraryError, createAnimationLibrary } from "./library.js";
+import { createAnimationLibrary } from "./library.js";
 
 const doc = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
   format: "showsteward-animation",
@@ -55,54 +54,6 @@ async function setup(fs: MemoryFileSystem = createMemoryFileSystem()) {
 const handlersFor = (library: ReturnType<typeof createAnimationLibrary>) => createAnimationsHandlers(library, { folder: (folder) => folder } as ThemeAlerts);
 
 describe("animation library", () => {
-  it("lists built-ins with what uses them, copies a built-in into Mine, and keeps the copy across a restart", async () => {
-    const { fs, library, tick } = await setup();
-    const list = library.list();
-    const follow = list.animations.find((a) => a.id === "marquee-follow");
-    expect(follow).toMatchObject({ builtIn: true, group: "alert-sets", set: "marquee", forAlert: "follow" });
-    expect(follow?.usedBy).toEqual([
-      { kind: "alert", name: "Follow alert" },
-      { kind: "command", name: "!hype" },
-    ]);
-    expect(list.animations.find((a) => a.id === "marquee-cheer")?.usedBy).toEqual([{ kind: "alert", name: "Follow alert" }]);
-
-    // A built-in is copied from the document the window's player built; a second copy gets a new name.
-    await expect(library.duplicate("marquee-follow")).rejects.toThrow(AnimationLibraryError);
-    await expect(library.duplicate("marquee-follow", doc("marquee-cheer", "Marquee · Cheer"))).rejects.toThrow("not the animation asked for");
-    const copy = await library.duplicate("marquee-follow", doc("marquee-follow", "Marquee · Follow", { group: "alert-sets", set: "marquee" }));
-    expect(copy).toMatchObject({
-      id: "marquee-follow-mine",
-      name: "Marquee · Follow (mine)",
-      group: "mine",
-      set: null,
-      builtIn: false,
-      basedOn: "marquee-follow",
-    });
-    expect(copy).toMatchObject({ variables: ["user", "bits"], sound: "Your own sound", usedBy: [], createdAt: 1_000, updatedAt: 1_000 });
-    tick(500);
-    const second = await library.duplicate("marquee-follow", doc("marquee-follow", "Marquee · Follow"));
-    expect(second).toMatchObject({ id: "marquee-follow-mine-2", name: "Marquee · Follow (mine 2)" });
-    // Copying one of your own says "copy"; Mine lists newest change first.
-    expect(await library.duplicate("marquee-follow-mine")).toMatchObject({
-      id: "marquee-follow-mine-copy",
-      name: "Marquee · Follow (mine) (copy)",
-      basedOn: "marquee-follow-mine",
-    });
-    expect(
-      library
-        .list()
-        .animations.filter((a) => !a.builtIn)
-        .map((a) => a.id),
-    ).toEqual(["marquee-follow-mine-2", "marquee-follow-mine-copy", "marquee-follow-mine"]);
-
-    // A restart reads the files back; one that cannot be read is kept aside and skipped.
-    fs.files.set(path.join("/data/animations", "broken.json"), "{ not json");
-    const again = await setup(fs);
-    expect(again.library.get("marquee-follow-mine").name).toBe("Marquee · Follow (mine)");
-    expect(again.library.list().animations.filter((a) => !a.builtIn)).toHaveLength(3);
-    expect([...fs.files.keys()].some((k) => k.endsWith("broken.json.unreadable"))).toBe(true);
-  });
-
   it("never moves or writes over a file it can't read just now, or one from a newer ShowSteward (MEDIA-12)", async () => {
     const before = await setup();
     await before.library.save(doc("my-raid", "My raid"));
@@ -171,22 +122,11 @@ describe("animation library", () => {
     expect((await setup(fs)).library.problems()).toEqual([]);
   });
 
-  it("saves and removes your own, refuses built-in ids and bad documents in plain words, and maps errors for IPC", async () => {
-    const { library, tick } = await setup();
-    const saved = await library.save(doc("my-raid", "My raid"));
-    expect(saved).toMatchObject({ id: "my-raid", group: "mine", createdAt: 1_000 });
-    tick(60_000);
-    expect(await library.save(doc("my-raid", "My raid, louder"))).toMatchObject({ name: "My raid, louder", createdAt: 1_000, updatedAt: 61_000 });
-
+  it("refuses a save over a built-in one and one that is no animation, in plain words, and says a full disk is no fault of the document", async () => {
+    const { library } = await setup();
     await expect(library.save(doc("marquee-raid", "Mine now"))).rejects.toMatchObject({ code: "built-in" });
     await expect(library.save({ ...doc("x", "X"), durationMs: 5 })).rejects.toThrow(/^This animation cannot be saved\. durationMs: must be at least 100 ms/);
-
-    await library.remove("my-raid");
-    expect(() => library.get("my-raid")).toThrow("not in your library any more");
-
-    const handlers = handlersFor(library);
-    await expect(handlers["animations.get"]({ id: "my-raid" })).rejects.toBeInstanceOf(IpcMethodError);
-    await expect(handlers["animations.get"]({ id: "my-raid" })).rejects.toMatchObject({ code: "bad_request" });
+    await expect(handlersFor(library)["animations.get"]({ id: "my-raid" })).rejects.toMatchObject({ code: "bad_request" });
     const failing = createAnimationLibrary({
       dir: "/d",
       fs: { ...createMemoryFileSystem(), writeAtomic: () => Promise.reject(new Error("disk full")) },
@@ -305,26 +245,5 @@ describe("animation library", () => {
       ["neon-raid-mine-copy", "cosy"],
       ["pop", "own-theme"],
     ]);
-  });
-
-  it("tells its listeners after every change that was written, whoever asked, and not after one that failed", async () => {
-    const { library } = await setup();
-    let heard = 0;
-    const stop = library.subscribe(() => heard++);
-    library.subscribe(() => {
-      throw new Error("a listener that fails does not stop the others");
-    });
-    await library.save(doc("pop", "Pop"));
-    await library.rename("pop", "Purple pop");
-    const copy = await library.duplicate("pop");
-    await library.addAll([{ document: doc("set-a", "Set A"), basedOn: null }]);
-    await library.remove(copy.id);
-    expect(heard).toBe(5);
-    await expect(library.save({ ...doc("bad", "Bad"), durationMs: 5 })).rejects.toThrow();
-    await expect(library.rename("not-there", "X")).rejects.toThrow();
-    expect(heard).toBe(5);
-    stop();
-    await library.remove("pop");
-    expect(heard).toBe(5);
   });
 });

@@ -17,6 +17,7 @@ import { assetIdSchema } from "./animation.js";
 import {
   lookFrameSchema,
   lookHashSchema,
+  lookHidesSchema,
   lookIdSchema,
   lookOwnWaySchema,
   lookTrialSchema,
@@ -221,6 +222,8 @@ export const lookSummarySchema = z.object({
   usedBy: z.array(lookUseSchema).max(1000),
   /** For a look for alerts, which no widget has: what has it now, "every alert but Cheer", or null when nothing does. */
   alerts: words(300).nullable().optional(),
+  /** And the alerts viewers see none of its words in: those have the built-in card (isHidden). Left out: none. */
+  hides: lookHidesSchema.optional(),
   fault: lookFaultSchema.nullable(),
 });
 export type LookSummary = z.output<typeof lookSummarySchema>;
@@ -249,18 +252,27 @@ export type LookDetail = z.output<typeof lookDetailSchema>;
 
 /**
  * Why a change was not made. `stale`: it has changed since, and `look` has the newer one. `problems`: the checks found
- * errors. `held`: it came from a file and must be looked at first. `type`: not HTML for this kind of widget.
+ * errors. `held`: it came from a file and must be looked at first. `type`: not HTML for this kind of widget. `busy`: it
+ * couldn't be looked at now ("Try it again").
  */
 export const lookRefusalSchema = z.object({
   ok: z.literal(false),
-  why: z.enum(["stale", "problems", "held", "gone", "full", "type"]),
+  why: z.enum(["stale", "problems", "held", "gone", "full", "type", "busy"]),
   reason: words(400),
   problems: z.array(lookProblemSchema).max(100),
   /** The look as it is now, where there still is one. */
   look: lookDetailSchema.nullable(),
 });
 export type LookRefusal = z.output<typeof lookRefusalSchema>;
-export const lookResultSchema = z.discriminatedUnion("ok", [z.object({ ok: z.literal(true), look: lookDetailSchema }), lookRefusalSchema]);
+export const lookResultSchema = z.discriminatedUnion("ok", [
+  z.object({
+    ok: z.literal(true),
+    look: lookDetailSchema,
+    /** After "Try it again" on one that showed nothing for some alerts: those it still shows nothing for (LookFrame's `hides`). */
+    hides: lookHidesSchema.optional(),
+  }),
+  lookRefusalSchema,
+]);
 export type LookResult = z.output<typeof lookResultSchema>;
 
 /** The themes, each with an alert's card to start from (S-O66). */
@@ -326,6 +338,24 @@ const lookMovesSchema = z.object({
   still: z.number().min(0).max(1000),
   cause: z.object({ what: z.enum(LOOK_CAUSES), on: z.string().regex(LOOK_CAUSE_NAME) }).optional(),
 });
+/** What the Core keeps of a version of a look for alerts, by its hash (its widget-looks/not-shown.ts). */
+export const looksNotShownSchema = z.object({
+  looks: z
+    .array(
+      z.object({
+        hash: lookHashSchema,
+        /** The alerts it shows nothing for, from looking at it. */
+        hides: lookHidesSchema,
+        /** From alerts that viewers saw. */
+        onStream: lookHidesSchema,
+        /** The sizes it was looked at in ("cheer 2"). Null: it hasn't been. */
+        sizes: z.array(z.string().max(80)).max(2_000).nullable(),
+      }),
+    )
+    .max(500),
+});
+export type LooksNotShown = z.output<typeof looksNotShownSchema>;
+
 export const lookReportSchema = z.object({
   widget: playerWidgetIdSchema,
   ...lookFrameSchema.pick({ look: true, hash: true, turn: true }).shape,
@@ -358,6 +388,8 @@ export type LookReport = z.output<typeof lookReportSchema>;
  */
 export const alertsTriedSchema = z.object({ done: z.boolean(), stuck: alertKind.nullable(), blank: z.array(alertKind).max(40) });
 export type AlertsTried = z.output<typeof alertsTriedSchema>;
+/** A page plays no more kinds, sizes and tiers than this without the Core having heard of the first of them. */
+export const ALERT_UNSEEN_MAX = 40;
 /** One look for alerts on one overlay page (O-35), kept ready there before an alert needs it. */
 export const alertLookReportSchema = z.object({
   ...lookFrameSchema.pick({ look: true, hash: true, turn: true }).shape,
@@ -369,6 +401,8 @@ export const alertLookReportSchema = z.object({
   measured: lookReportSchema.pick({ ms: true, moves: true, cut: true, blank: true }).extend({ alerts: alertsTriedSchema.optional() }).optional(),
   /** It is drawing an alert at this moment, on a page that is being drawn. */
   playing: z.boolean().optional(),
+  /** The alerts nobody saw its words in while they played on this page (LookFrame's `hides`). */
+  unseen: z.array(z.string().max(80)).max(ALERT_UNSEEN_MAX).optional(),
 });
 export type AlertLookReport = z.output<typeof alertLookReportSchema>;
 /** One alert whose look didn't show all of it (alert-looks.ts alertCardFaultSchema). `until`: when the built-in card took over, ms from its start. */
@@ -500,5 +534,7 @@ export const lookPreviewStateSchema = z.object({
       }),
     )
     .max(LOOK_REPORTS_MAX),
+  /** Something is to be looked at out of sight (lookOverSchema), so the preview's page is needed though no window shows a preview. */
+  looking: z.boolean().optional(),
 });
 export type LookPreviewState = z.output<typeof lookPreviewStateSchema>;

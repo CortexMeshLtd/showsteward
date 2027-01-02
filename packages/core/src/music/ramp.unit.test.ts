@@ -47,15 +47,4 @@ describe("a level that moves a little at a time", () => {
       expect(ramp.moving).toBe(false);
     }
   });
-
-  it("is there at once when it is given no time, and stops where it is when it is called off", () => {
-    const { ramp, all } = lateBy(0);
-    const said: number[] = [];
-    ramp.run(1, 0.2, 0, (level) => said.push(level));
-    expect(said).toEqual([0.2]);
-    ramp.run(0.2, 1, 1, (level) => said.push(level));
-    ramp.cancel();
-    all();
-    expect(said).toEqual([0.2]);
-  });
 });

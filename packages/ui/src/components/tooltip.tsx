@@ -87,6 +87,9 @@ export function Tooltip({ text: given, asWritten, placement = "bottom", delayMs 
 
   const show = useCallback((): void => {
     clearTimeout(hideTimer.current);
+    // What it has opened says more than its tip, which would lie over it and take the first Escape. The pointer comes to a
+    // button anew when what it opens is drawn.
+    if (target.current?.matches("[aria-haspopup][aria-expanded=true]")) return;
     setHost(themeBox());
     setOpen(true);
   }, []);

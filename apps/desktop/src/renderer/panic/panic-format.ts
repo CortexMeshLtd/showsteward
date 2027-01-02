@@ -18,6 +18,7 @@ import {
 } from "@showsteward/protocol";
 import type { IconName } from "@showsteward/ui";
 import { createChangeQueue } from "../shell/change-queue.js";
+import { putBack } from "../shell/put-back.js";
 
 // ---------------------------------------------------------------- the page's route
 
@@ -76,9 +77,9 @@ export const stepsOnText = (steps: readonly PanicStep[]): string => `${steps.fil
 
 export const canAddStep = (steps: readonly PanicStep[]): boolean => steps.filter((s) => !isFixedPanicKind(s.kind)).length < PANIC_LIMITS.added;
 
-/** An id no step has: "x-3". */
-export function newStepId(steps: readonly PanicStep[]): string {
-  const used = steps.map((s) => Number(/^x-(\d+)$/.exec(s.id)?.[1] ?? 0));
+/** An id that is none of `ids`: "x-3". */
+export function newStepId(ids: readonly string[]): string {
+  const used = ids.map((id) => Number(/^x-(\d+)$/.exec(id)?.[1] ?? 0));
   return `x-${Math.max(0, ...used) + 1}`;
 }
 
@@ -98,9 +99,14 @@ export const switchStep =
   (s) => ({ ...s, steps: s.steps.map((x) => (x.id === id ? { ...x, on } : x)) });
 
 export const addStep =
-  (step: PanicStep, at?: number): PanicChange =>
+  (step: PanicStep): PanicChange =>
   (s) =>
-    s.steps.some((x) => x.id === step.id) ? s : { ...s, steps: s.steps.toSpliced(at ?? s.steps.length, 0, step) };
+    s.steps.some((x) => x.id === step.id) ? s : { ...s, steps: [...s.steps, step] };
+
+/** Undo for `removeStep`. `order`: the steps' order when it was taken off (shell/put-back.ts). */
+export const putStepBack =
+  (step: PanicStep, order: readonly string[]): PanicChange =>
+  (s) => ({ ...s, steps: putBack(s.steps, step, order) });
 
 /** Takes off an added step; one of the six stays. */
 export const removeStep =

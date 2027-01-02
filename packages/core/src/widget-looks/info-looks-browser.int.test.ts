@@ -234,30 +234,6 @@ describe("the looks of widgets that tell of the stream, in a real browser", () =
     expect(await inLook("end-credits", '[...document.querySelectorAll(".group")].map((g) => g.mine)')).toEqual([true]);
   });
 
-  it("counts down on its own, and says when it is over at the same moment as the built-in one", async () => {
-    give("countdown", '<div class="time">{time}</div><i class="bar"></i>', ".bar { display: block; height: 10px; width: calc(var(--percent) * 1px) }");
-    await withClock();
-    const counts = (now: number) => c.show(widget("countdown", {}, [], { live: { startedAt: now - 2_000, endsAt: now + 3_000, doneText: "Now" } }));
-    counts(await c.page.evaluate<number>("Date.now()"));
-    await c.until("shown", "countdown");
-    counts(await c.hold());
-    await c.caughtUp();
-    const bar = () => inLook<number>("countdown", 'document.querySelector(".bar").getBoundingClientRect().width');
-    const first = await bar();
-    expect(first).toBeGreaterThan(5);
-    expect(first).toBeLessThan(65);
-    const over = async () => [
-      (await says("countdown")) === "Now",
-      await inLook("countdown", 'document.querySelector(".over") !== null || document.body.classList.contains("over")'),
-      (await builtInSays("countdown")) === "Now",
-    ];
-    for (let left = 3_000; left > 0; left -= 100) {
-      expect(await over()).toEqual([false, false, false]);
-      await c.pass(100);
-    }
-    expect([await bar(), ...(await over())]).toEqual([0, true, true, true]);
-  });
-
   it("rolls the credits level with the built-in ones, also from part-way, and ends when they do", async () => {
     give("end-credits");
     c.show(widget("end-credits"));

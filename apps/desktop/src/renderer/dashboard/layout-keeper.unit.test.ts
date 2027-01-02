@@ -41,23 +41,6 @@ function setUp(stored: DashboardLayouts = STORED) {
 }
 
 describe("the dashboard's layouts and the background service", () => {
-  it("keeps a change made while the service is away, says so on Done, and saves it when the service is back", async () => {
-    const { core, keeper, shown, without } = setUp();
-    keeper.connected(true);
-    await tick();
-    core.up = false;
-    keeper.connected(false);
-    without("obs");
-    expect(await keeper.settled()).toBe("waiting");
-    expect(core.sent).toBe(0);
-    core.up = true;
-    keeper.connected(true);
-    await tick();
-    expect(panelsOn(shown().portrait)).toEqual(["chat", "activity"]);
-    expect(core.stored).toEqual(shown());
-    expect(await keeper.settled()).toBe("saved");
-  });
-
   it("never saves the usual layouts over the stored ones when the first read fails", async () => {
     const { core, keeper, shown, without } = setUp();
     core.reads = false;
@@ -90,13 +73,6 @@ describe("the dashboard's layouts and the background service", () => {
     without("activity");
     expect(await keeper.settled()).toBe("saved");
     expect(panelsOn(core.stored.portrait)).toEqual(["chat"]);
-  });
-
-  it("chooses by the window's shape the first time, and keeps the choice", async () => {
-    const { core, keeper } = setUp(DEFAULT_DASHBOARD_LAYOUTS);
-    keeper.connected(true);
-    await tick();
-    expect(core.stored).toMatchObject({ chosen: "landscape", picked: true });
   });
 });
 

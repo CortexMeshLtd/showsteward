@@ -24,7 +24,8 @@ import { useBridge, useTopic } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
 import { ruleRoute } from "../rules/rule-routes.js";
 import { useLeaveGuard } from "../shell/leave-guard.js";
-import { isTextBox, useKeepersLeft } from "../shell/typing.js";
+import { createPlaces, placeBack, type Places } from "../shell/put-back.js";
+import { isTextBox, useHalfTyped, useKeepersLeft } from "../shell/typing.js";
 import { studioCrumbs } from "../studio/studio-routes.js";
 import { CommandDialog, PasteDialog, RewardDialog, SayDialog } from "./wheel-dialogs.js";
 import { createWheelKeeper, type WheelKeeper } from "./wheel-keeper.js";
@@ -36,6 +37,7 @@ import {
   commandText,
   newChoiceId,
   newChoiceLabel,
+  putChoiceBack,
   readWheelsRoute,
   removeChoice,
   rewardText,
@@ -50,6 +52,14 @@ import {
 
 /** Undo is offered this long. */
 const UNDO_MS = 10_000;
+/** For Undo: the wheels' places, and each wheel's choices'. Outside the page, as the message with Undo stays when the page is left. */
+const wheelPlaces = createPlaces();
+const choicePlaces = new Map<string, Places>();
+const placesOf = (wheel: string): Places => {
+  const places = choicePlaces.get(wheel) ?? createPlaces();
+  choicePlaces.set(wheel, places);
+  return places;
+};
 
 const go = (route: string): void => void (window.location.hash = route);
 
@@ -264,7 +274,8 @@ function WheelPage({ state, keeper, online }: { state: WheelsState; keeper: Whee
     keeper.change(addChoices([next]));
     setFresh(next.id);
   };
-  const removeOne = (c: WheelChoice, at: number): void => {
+  const removeOne = (c: WheelChoice): void => {
+    const order = placesOf(wheel.id).order(keeper.now().choices.map((x) => x.id));
     keeper.change(removeChoice(c.id));
     toaster.show({
       kind: "done",
@@ -272,12 +283,7 @@ function WheelPage({ state, keeper, online }: { state: WheelsState; keeper: Whee
       lifetimeMs: UNDO_MS,
       action: {
         label: "Undo",
-        run: () =>
-          keeper.change((w) =>
-            w.choices.length >= WHEEL_LIMITS.maxChoices || w.choices.some((x) => x.id === c.id)
-              ? w
-              : { ...w, choices: [...w.choices.slice(0, at), c, ...w.choices.slice(at)] },
-          ),
+        run: () => keeper.change(putChoiceBack(c, order)),
       },
     });
   };
@@ -309,16 +315,31 @@ function WheelPage({ state, keeper, online }: { state: WheelsState; keeper: Whee
   const remove = async (): Promise<void> => {
     await keeper.settle();
     const before = keeper.now();
-    const at = state.wheels.findIndex((e) => e.wheel.id === wheel.id);
+    const order = wheelPlaces.order(state.wheels.map((e) => e.wheel.id));
     if (!(await ask("wheels.remove", { id: wheel.id }, "The wheel wasn't deleted"))) return;
     go(WHEELS_ROUTE);
+    const putBack = async (): Promise<void> => {
+      const failed = "The wheel didn't come back";
+      try {
+        // The wheels there are now, not when it was deleted: others may have gone or come back since.
+        const { wheels } = await bridge.request("wheels.get", {});
+        const at = placeBack(
+          wheels.map((e) => e.wheel.id),
+          before.id,
+          order,
+        );
+        if (await ask("wheels.restore", { wheel: before, at }, failed)) go(wheelRoute(before.id));
+      } catch (err) {
+        toaster.show({ kind: "problem", title: failed, text: failureText(err, "change") });
+      }
+    };
     toaster.show({
       kind: "done",
       title: `${before.name} deleted`,
       lifetimeMs: UNDO_MS,
       action: {
         label: "Undo",
-        run: () => void ask("wheels.restore", { wheel: before, at: Math.max(0, at) }, "The wheel didn't come back").then((r) => r && go(wheelRoute(before.id))),
+        run: () => void putBack(),
       },
     });
   };
@@ -514,7 +535,7 @@ function WheelPage({ state, keeper, online }: { state: WheelsState; keeper: Whee
                     asWritten
                     disabled={count <= WHEEL_LIMITS.minChoices}
                     title={count <= WHEEL_LIMITS.minChoices ? `A wheel needs at least ${WHEEL_LIMITS.minChoices} choices` : undefined}
-                    onClick={() => removeOne(c, at)}
+                    onClick={() => removeOne(c)}
                   />
                 </li>
               ))}
@@ -629,6 +650,7 @@ function WordsBox({
   select?: boolean;
 }): ReactElement {
   const [typed, setTyped] = useState<string | null>(null);
+  const half = useHalfTyped(value, onChange);
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (select) box.current?.select();
@@ -648,9 +670,13 @@ function WordsBox({
         onChange={(event) => {
           const raw = event.currentTarget.value;
           setTyped(raw);
-          if (raw.trim()) onChange(raw.trim());
+          if (raw.trim()) half.usable(raw.trim());
+          else half.unusable();
         }}
-        onBlur={() => setTyped(null)}
+        onBlur={() => {
+          half.left();
+          setTyped(null);
+        }}
       />
       {blank && (
         <span className="error" role="status">

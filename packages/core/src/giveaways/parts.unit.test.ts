@@ -1,12 +1,12 @@
 /**
- * Giveaways' smaller parts (decision 68): the fair draw, the CSV export (lesson 152), the chat lines with nothing to
- * say about a timer, and reading the saved giveaways back with one that can't be read left out on its own.
+ * Giveaways' smaller parts (decision 68): where the draw's numbers come from, the CSV export (lesson 152), one minute and
+ * one person in chat's lines, and reading the saved giveaways back with one that can't be read left out on its own.
  */
-import { GIVEAWAY_CSV_COLUMNS, GIVEAWAY_READY_LINES, giveawayChatLine, newGiveaway, type GiveawayHistoryRow } from "@showsteward/protocol";
+import { GIVEAWAY_CSV_COLUMNS, giveawayChatLine, newGiveaway, type GiveawayHistoryRow } from "@showsteward/protocol";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { parseGiveaways, type KeptRun } from "./area.js";
 import { csvCell, giveawaysCsv } from "./csv.js";
-import { CRYPTO_DRAW, drawPlaces, shuffled } from "./draw.js";
+import { CRYPTO_DRAW } from "./draw.js";
 
 /** What node:crypto was asked for. It answers with each number it may, in turn, so every run of this file is the same. */
 const crypto = vi.hoisted(() => ({ asked: [] as [min: number, max: number][] }));
@@ -33,15 +33,6 @@ describe("the fair draw", () => {
     expect(counts).toEqual([10, 10, 10, 10, 10]);
     expect(() => CRYPTO_DRAW.index(0)).toThrow("There is nobody to draw from.");
     expect(crypto.asked).toHaveLength(50);
-  });
-
-  it("draws different places and shuffles a copy", () => {
-    const picks = [2, 0, 0];
-    const draw = { index: (n: number) => Math.min(n - 1, picks.shift() ?? 0) };
-    expect(drawPlaces(draw, 4, 3)).toEqual([2, 0, 3]);
-    const names = ["a", "b", "c"];
-    expect(shuffled({ index: () => 0 }, names)).toEqual(["b", "c", "a"]);
-    expect(names).toEqual(["a", "b", "c"]);
   });
 });
 
@@ -91,17 +82,16 @@ describe("the CSV", () => {
 describe("chat lines", () => {
   const values = { prize: "a key", word: "!join", minutes: "", seconds: "", count: "3", how: "", winner: "mossy_owl" };
 
-  it("leaves out what is about a timer that isn't on, and keeps the rest of the sentence before a colon", () => {
-    expect(giveawayChatLine({}, "friendly", "opening", values)).toBe(
-      GIVEAWAY_READY_LINES.friendly.opening.replace("{prize}", "a key").replace("{word}", "!join").replace(" Closes in {minutes} minutes.", ""),
+  it("says one minute and one person as one, in the ready-made lines and the streamer's own", () => {
+    const one = { ...values, minutes: "1", count: "1" };
+    expect(giveawayChatLine({}, "friendly", "opening", one)).toContain(" Closes in 1 minute. ");
+    expect(giveawayChatLine({}, "friendly", "reminder", one)).toBe("1 has entered for a key. Type !join to join them: 1 minute left.");
+    expect(giveawayChatLine({ reminder: "{count} people have entered. {minutes} minutes!" }, "plain", "reminder", one)).toBe("1 person has entered. 1 minute!");
+    // Only straight after the number, and only when it is one.
+    expect(giveawayChatLine({ reminder: "Minutes left: {minutes}. The minutes fly." }, "plain", "reminder", one)).toBe("Minutes left: 1. The minutes fly.");
+    expect(giveawayChatLine({}, "friendly", "reminder", { ...values, minutes: "21" })).toBe(
+      "3 have entered for a key. Type !join to join them: 21 minutes left.",
     );
-    expect(giveawayChatLine({}, "friendly", "reminder", values)).toBe("3 have entered for a key. Type !join to join them.");
-    expect(giveawayChatLine({}, "friendly", "winner", values)).toBe("mossy_owl wins a key!");
-    expect(giveawayChatLine({}, "friendly", "accepted", values)).toBe("Congratulations mossy_owl!");
-    expect(giveawayChatLine({}, "friendly", "winner", { ...values, seconds: "60" })).toBe(
-      "mossy_owl wins a key! @mossy_owl, type anything in chat in the next 60 seconds.",
-    );
-    expect(giveawayChatLine({ closed: "" }, "friendly", "closed", values)).toBe("");
   });
 });
 

@@ -44,21 +44,6 @@ async function setup() {
 }
 
 describe("what an animation's editor keeps", () => {
-  it("puts the version before aside at each save, newest first, but not for a new name", async () => {
-    const { library, history, save } = await setup();
-    await save("one");
-    expect((await history.get("my-burst")).versions).toEqual([]);
-    await save("two");
-    await save("three");
-    await library.rename("my-burst", "Another name");
-    const { versions } = await history.get("my-burst");
-    expect(versions).toEqual([
-      { number: 2, at: 3_000 },
-      { number: 1, at: 2_000 },
-    ]);
-    expect(await history.version("my-burst", 1)).toMatchObject({ html: "<p>one</p>" });
-  });
-
   it("keeps a draft made from the newest when only its name or folder changes, and not when something newer was saved", async () => {
     const { library, history, save } = await setup();
     await save("one");
@@ -106,26 +91,6 @@ describe("what an animation's editor keeps", () => {
     expect(again.assetUses().map((u) => u.asset)).toEqual([picture]);
     await stop();
     await history.get("my-burst");
-  });
-
-  it("keeps the last twenty", async () => {
-    const { history, save } = await setup();
-    for (let n = 0; n < 23; n++) await save(`text ${n}`);
-    const { versions } = await history.get("my-burst");
-    expect(versions).toHaveLength(20);
-    expect(versions[0]?.number).toBe(22);
-  });
-
-  it("keeps a draft with its mistakes, and forgets it all when the animation goes", async () => {
-    const { library, history, save } = await setup();
-    await save("one");
-    await save("two");
-    const draft = { html: "<div>half a ta", css: ".x {", document: doc("two"), madeFrom: 3_000 };
-    await history.keepDraft("my-burst", draft);
-    expect((await history.get("my-burst")).draft).toMatchObject({ html: "<div>half a ta", css: ".x {" });
-    await library.remove("my-burst");
-    expect(await history.get("my-burst")).toEqual({ draft: null, versions: [] });
-    await expect(history.keepDraft("my-burst", draft)).rejects.toThrow("deleted");
   });
 
   it("says which files a draft and the earlier versions have, also after a restart, until the animation goes", async () => {

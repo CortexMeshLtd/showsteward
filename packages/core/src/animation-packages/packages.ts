@@ -1036,7 +1036,8 @@ export function createAnimationPackages(deps: AnimationPackagesDeps): AnimationP
         if (result.added && !result.duplicate) await added(result.asset);
         if (signal.aborted) return { refused: IMPORT_CANCELLED };
         if (!result.added) return { refused: `One of the files inside cannot be used. ${result.reason}` };
-        if (result.conversion) {
+        // One that is here already was not written again now, whatever was done to it when it came.
+        if (result.conversion && !result.duplicate) {
           resaved++;
           if (result.conversion.changes.some((c) => c.endsWith("to 1080p"))) scaled++;
         }

@@ -345,7 +345,11 @@ export function createRaids(deps: RaidsDeps): Raids {
   async function search(query: string): Promise<RaidSearchResult> {
     const me = deps.channel();
     if (!me) return { ok: false, reason: NOT_SIGNED_IN, feature: null };
-    const words = query.trim().slice(0, RAID_LIMITS.queryMax);
+    // Without the "@" a name is often copied with, as rankSearch looks for the exact one below.
+    const words = query
+      .trim()
+      .replace(/^@\s*(?=.)/, "")
+      .slice(0, RAID_LIMITS.queryMax);
     let channels: RaidChannel[];
     try {
       const body = await read<SearchRow>("search/channels", { query: words, live_only: "true", first: RAID_LIMITS.searchShown });

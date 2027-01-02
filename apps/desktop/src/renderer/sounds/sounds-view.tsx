@@ -47,6 +47,7 @@ import {
 import { SoundsMovedNote } from "./sounds-links.js";
 import { SoundsSettingsTab, useSoundsSettings } from "./sounds-settings.js";
 import { StarterSounds } from "./starter-sounds.js";
+import { whyNot } from "../shell/why-not.js";
 
 const NO_ANSWER = "ShowSteward's background service did not answer. Try again.";
 /** Rows shown before "Show all". */
@@ -92,8 +93,8 @@ export function useSoundsRun(): (ask: () => Promise<SoundsResult>, problemTitle:
       if (!result.ok) toaster.show({ kind: "problem", title: problemTitle, text: result.reason });
       else if (done && result.message) toaster.show({ kind: "done", title: result.message });
       return result;
-    } catch {
-      toaster.show({ kind: "problem", title: problemTitle, text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: problemTitle, text: whyNot(err, NO_ANSWER) });
       return null;
     }
   };
@@ -356,7 +357,9 @@ function SoundsList({ state, offline, onStarters }: { state: SoundsState; offlin
                 </th>
                 <th scope="col">Wait</th>
                 <th scope="col">In chat</th>
-                <th scope="col">Channel point reward</th>
+                <th scope="col" className="sn-c-reward">
+                  Channel point reward
+                </th>
                 <th scope="col" className="sn-c-plays">
                   Plays
                 </th>
@@ -381,8 +384,8 @@ function SoundsList({ state, offline, onStarters }: { state: SoundsState; offlin
       )}
       <p className="small dim sn-foot">
         A sound plays when a message starts with its name, such as <span className="mono">#airhorn</span> or <span className="mono">#airhorn lol</span>. Its
-        wait counts from the last time it played. A channel point reward plays it whatever the wait. Test plays it on your overlay only, skips the wait and
-        costs nothing.
+        wait starts when it is asked for in chat, not when its turn comes. A channel point reward plays it whatever the wait. Test plays it on your overlay
+        only, skips the wait and costs nothing.
       </p>
       {confirmDialog}
     </div>
@@ -439,8 +442,8 @@ function SoundRow({
     try {
       const result = await bridge.request("sounds.test", { id: sound.id });
       toaster.show(result.ok ? { kind: "done", title: result.message } : { kind: "problem", title: `${name} did not play`, text: result.message });
-    } catch {
-      toaster.show({ kind: "problem", title: `${name} did not play`, text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: `${name} did not play`, text: whyNot(err, NO_ANSWER) });
     } finally {
       setTesting(false);
     }
@@ -502,7 +505,7 @@ function SoundRow({
       <td className={chat.dim ? "small dim" : "small"} title={chat.title}>
         {chat.text}
       </td>
-      <td className={reward ? "small" : "small dim"}>
+      <td className={reward ? "small sn-c-reward" : "small dim sn-c-reward"}>
         {reward ? (
           <>
             <Icon name="award" size="sm" /> {reward.title} · <span className="num">{reward.cost}</span>

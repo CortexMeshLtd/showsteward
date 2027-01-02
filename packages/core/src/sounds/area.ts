@@ -33,7 +33,13 @@ export interface SoundsData {
   commandsMoved: boolean;
   /** Each sound's reward as last sent to Twitch ("title|cost"), so S-57 can say "Not on Twitch yet". */
   sent: Record<string, string>;
+  /** Rewards still on Twitch although their sound was deleted, by id, with the sound's name: what is redeemed on one is given back. */
+  left: Record<string, string>;
 }
+
+/** Most of those kept, the newest. Twitch has 50 rewards at most, and one deleted there since is still in here. */
+const LEFT_REWARDS = 100;
+export const newestLeft = (left: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(left).slice(-LEFT_REWARDS));
 
 /** Each setting on its own, so one that can't be used doesn't take the rest with it. */
 export function readSoundsSettings(data: unknown): SoundsSettings {
@@ -66,7 +72,7 @@ function readMoved(data: unknown): SoundsMoved | null {
 }
 
 export function readSounds(data: unknown): SoundsData {
-  const d: SoundsData = { settings: readSoundsSettings(undefined), sounds: [], moved: null, commandsMoved: false, sent: {} };
+  const d: SoundsData = { settings: readSoundsSettings(undefined), sounds: [], moved: null, commandsMoved: false, sent: {}, left: {} };
   if (!isObj(data)) return d;
   const names = new Set<string>();
   const ids = new Set<string>();
@@ -80,12 +86,16 @@ export function readSounds(data: unknown): SoundsData {
   }
   const sent: Record<string, string> = {};
   if (isObj(data.sent)) for (const [id, sig] of Object.entries(data.sent)) if (ids.has(id) && typeof sig === "string") sent[id] = sig.slice(0, 200);
+  const left: Record<string, string> = {};
+  if (isObj(data.left))
+    for (const [id, name] of Object.entries(data.left)) if (typeof name === "string") left[id.slice(0, 64)] = name.slice(0, SOUNDS_LIMITS.name);
   return {
     settings: readSoundsSettings(data.settings),
     sounds,
     moved: readMoved(data.moved),
     commandsMoved: data.commandsMoved === true,
     sent,
+    left: newestLeft(left),
   };
 }
 
@@ -96,7 +106,7 @@ export const soundsArea = defineArea<SoundsData>({
   parse: readSounds,
 });
 
-/** One sound's plays: every time it went into the queue (tests not counted), and who played it last. */
+/** One sound's plays: every time it was heard (tests, replays and what never got its turn not counted), and who played it last. */
 export interface SoundPlays {
   count: number;
   lastBy: string | null;

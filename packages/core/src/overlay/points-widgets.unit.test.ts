@@ -16,7 +16,6 @@ import {
   sampleHeistGathering,
   sampleHeistResult,
   sampleLeaderboard,
-  ownProps,
   drawnProps,
   type PlayerState,
   type PlayerStateWidget,
@@ -69,10 +68,5 @@ describe("the points widgets as published (O-28, O-29)", () => {
     const props = published(LEADERBOARD_WIDGET, { [LEADERBOARD_PROP]: sampleLeaderboard() }, { ...LEADERBOARD_DEFAULTS, title: "Richest", howMany: 10 });
     expect(pageTakes(LEADERBOARD_WIDGET, props).ok).toBe(true);
     expect(pageTakes(LEADERBOARD_WIDGET, published(LEADERBOARD_WIDGET, { [LEADERBOARD_PROP]: { currency: "Gems", rows: [], movedUp: null } })).ok).toBe(true);
-  });
-
-  it("a widget's own settings never keep what the engine fills in, or the look", () => {
-    expect(ownProps(HEIST_CARD_WIDGET, { title: "Heist", look: "neon", heist: null })).toEqual({ title: "Heist" });
-    expect(ownProps(LEADERBOARD_WIDGET, { howMany: 3, look: "cosy", board: sampleLeaderboard() })).toEqual({ howMany: 3 });
   });
 });

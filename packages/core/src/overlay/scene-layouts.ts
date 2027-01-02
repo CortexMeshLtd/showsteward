@@ -17,9 +17,11 @@
  *   connects or opens another scene collection. Until then nothing in OBS counts as the streamer's choice.
  * - The scene on air decides where alerts play (Overlay.setOnAir): its own layout, if its source is there.
  *
- * Layout groups (decision 77): only the group in use is on stream, but OBS holds every group's sources all the time, so
- * picking a game asks OBS for nothing. A scene holds the source of the layout each group gives it, once for each number
- * (numbers.ts gives layouts on the same scenes the same one); those of the groups not in use draw an empty page. What
+ * Layout groups (decision 77): only the group in use is on stream, but OBS holds every group's sources all the time, with
+ * their pages loaded, so picking a game waits for nothing to load. Those of the others are hidden, so OBS doesn't draw them
+ * (the eyes, below): what comes is shown before the pages change, and what goes is hidden once it has faded. A scene holds
+ * the source of the layout each group gives it, once for each number (numbers.ts gives layouts on the same scenes the same
+ * one); those of the groups not in use have an empty page. What
  * OBS holds counts for the group in use only. An edit in one group never takes another's source out of a scene.
  *
  * Until the one-time swap (S-O22) a streamer from before keeps the one "ShowSteward Overlay" source
@@ -33,6 +35,7 @@
  * A change to the layouts is saved whatever OBS says: `problem` tells the streamer what it would not do.
  */
 import {
+  createPlaces,
   DEFAULT_LAYOUT_GROUP,
   groupLayoutName,
   layoutSourceName,
@@ -45,6 +48,7 @@ import {
   type OverlaySwap,
   type OverlaySwapResult,
   type OverlaySwapRow,
+  type Places,
 } from "@showsteward/protocol";
 import { IpcMethodError } from "../ipc/index.js";
 import type { Obs, ObsData, SceneTarget } from "../obs/index.js";
@@ -107,7 +111,7 @@ type SceneLayoutsMethod = Extract<keyof AppMethodHandlers, `overlayLayouts.${str
 export interface SceneLayoutsDeps {
   /** Open, with the overlay's areas registered. */
   settings: Settings;
-  overlay: Pick<Overlay, "saved" | "showing" | "hidden" | "turnWhole" | "edit" | "hold" | "setScene" | "setOnAir" | "setRetired" | "subscribe">;
+  overlay: Pick<Overlay, "saved" | "showing" | "drawn" | "hidden" | "turnWhole" | "edit" | "hold" | "setScene" | "setOnAir" | "setRetired" | "subscribe">;
   /** Null when OBS is switched off for this Core (tests): every scene shows the default layout. */
   obs: Pick<Obs, "state" | "subscribe" | "onEvent"> | null;
   /** The old single source (before the swap). */
@@ -143,12 +147,19 @@ export interface SceneLayouts {
   scenes(): ObsSceneRef[];
   /** Scenes with more than three layout sources, as OBS was last read: each is a page OBS keeps loaded (decision 77). */
   crowded(): { scene: string; sources: number }[];
-  /** Another layout group is in use: the layout on air is that group's now. Asks OBS for nothing. */
+  /**
+   * Which pages show a layout has changed, or is about to (Overlay.hold): their sources are shown in OBS, where ShowSteward hid
+   * them, and those of the pages that are empty now are hidden a moment later. Done once they are shown, or OBS takes too long.
+   */
+  redrawn(): Promise<void>;
+  /** Another layout group is in use: the layout on air is that group's now. */
   swapped(): void;
   /** The source keeper has checked OBS again: which scenes have the overlay may have changed. */
   checked(check: ObsSourceCheck): void;
   /** Publishes the state when it differs from the last one sent (the overlay server started, say). */
   refresh(): void;
+  /** One of the overlay's pages has come or gone: which layouts' sources answer may be another now. */
+  pagesChanged(): void;
   /** Each layout has its own source (decision 61). */
   perLayout(): boolean;
   /** ShowSteward's source in OBS, as the rest of Core sees it: the old one before the swap, every layout's after it. Null without OBS. */
@@ -168,6 +179,11 @@ const targetOf = (s: SceneRef): SceneTarget => (s.uuid !== null ? { sceneUuid: s
 export const ON_AIR_GRACE_MS = 20_000;
 /** How soon scenes OBS refused are tried again while it is connected (LAY5-6). */
 export const PUT_RETRY_MS = 30_000;
+
+/** The most a game being picked waits for OBS to show its sources. */
+const WAKE_MS = 1_000;
+/** How long after a page goes empty its source is hidden: the player fades it out first (LAYOUT_FADE_MS). */
+export const REST_MS = 1_000;
 
 /** How long a read of OBS may serve the other checks that follow the same event. */
 const RECENT_MS = 5_000;
@@ -196,6 +212,7 @@ const joined = (problems: readonly string[]): string | null => (problems.length 
 
 interface Read {
   readonly r: ObsOverlayRead;
+  /** With what ShowSteward hid itself as if it were shown: only what the streamer hid is hidden. */
   readonly held: Map<string, SceneHolding>;
 }
 
@@ -379,6 +396,81 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
       if (id) return { layout: id, via: n.via };
     }
     return null;
+  }
+
+  // ------------------------------------------------------------ the eyes in OBS of sources that show nothing
+
+  type Asleep = ReturnType<typeof seen>["asleep"][number];
+  const sameEye = (a: Asleep, b: Asleep): boolean => a.parent === b.parent && a.item === b.item;
+  let cancelRest: (() => void) | null = null;
+  /** One at a time, and not behind the rest of the work with OBS: a game being picked waits for it. */
+  const eyes = (() => {
+    let queue: Promise<unknown> = Promise.resolve();
+    return (doing: string, run: () => Promise<void>): Promise<void> => {
+      const next = queue.then(() => quietly(doing, run));
+      queue = next;
+      return next;
+    };
+  })();
+  /** What OBS was read to hold, with what ShowSteward hid itself as if it were shown. */
+  function asShown(r: ObsOverlayRead): ObsOverlayRead {
+    const { asleep } = seen();
+    if (asleep.length === 0) return r;
+    const hid = new Set(asleep.map((a) => `${a.parent} ${a.item}`));
+    const items = Object.entries(r.items).map(([parent, its]) => [parent, its.map((i) => (hid.has(`${parent} ${i.id}`) ? { ...i, enabled: true } : i))]);
+    return { ...r, items: Object.fromEntries(items) as ObsOverlayRead["items"] };
+  }
+  /** Shows the sources whose pages show a layout, of those ShowSteward hid. */
+  const wake = (): Promise<void> =>
+    eyes("show the overlay's sources", async () => {
+      if (!ls || !open()) return;
+      const drawn = new Set(overlay.drawn());
+      // One of another scene collection waits until that is open.
+      const here = (a: Asleep): boolean => !last || (last.r.items[a.parent] ?? []).some((i) => i.id === a.item);
+      const up = seen().asleep.filter((a) => drawn.has(a.number) && here(a));
+      if (up.length === 0) return;
+      const done = await ls.setEyes(up, true);
+      if (done.length > 0) await editSeen((s) => ({ ...s, asleep: s.asleep.filter((a) => !done.some((d) => sameEye(a, d))) }));
+      if (done.length < up.length) retryLater();
+    });
+  /** Hides the sources whose pages are empty. One the streamer has shown since ShowSteward hid it stays, until `anew`: another game. */
+  const rest = (anew: boolean): Promise<void> =>
+    eyes("hide the overlay's sources that show nothing", async () => {
+      if (!ls || !perLayout() || seen().behind) return;
+      const read = await readNow(true);
+      if (!read) return;
+      const { items, inputs } = read.r;
+      const drawn = new Set(overlay.drawn());
+      const known = new Set(everyLayout(overlay.saved()).map(numberOf));
+      const numbers = new Map(inputs.flatMap((i) => (i.address.kind === "layout" ? [[i.uuid, i.address.number] as const] : [])));
+      const all = Object.entries(items).flatMap(([parent, its]) =>
+        its.flatMap((i) => {
+          const number = numbers.get(i.sourceUuid);
+          return number === undefined || i.id < 0 ? [] : [{ parent, item: i.id, number, enabled: i.enabled }];
+        }),
+      );
+      const before = seen().asleep;
+      const idle = all.filter((e) => e.enabled && known.has(e.number) && !drawn.has(e.number) && (anew || !before.some((a) => sameEye(a, e))));
+      // Those no longer in OBS are forgotten.
+      const kept = before.flatMap((a) => (items[a.parent] ? all.filter((e) => sameEye(a, e)) : [a]));
+      const next = [...kept.filter((a) => !idle.some((e) => sameEye(a, e))), ...idle].map(({ parent, item, number }) => ({ parent, item, number }));
+      // Noted before it is hidden: a source hidden with no note of it would never be shown again.
+      if (JSON.stringify(next) !== JSON.stringify(before)) await editSeen((s) => ({ ...s, asleep: next.slice(-5000) }));
+      if (idle.length > 0) await ls.setEyes(idle, false);
+    });
+  function restLater(anew: boolean): void {
+    cancelRest?.();
+    cancelRest = schedule(() => {
+      cancelRest = null;
+      void rest(anew);
+    }, REST_MS);
+  }
+  async function redrawn(): Promise<void> {
+    if (!ls || !open() || !perLayout()) return;
+    let cancel = (): void => undefined;
+    await Promise.race([wake(), new Promise<void>((resolve) => (cancel = schedule(resolve, WAKE_MS)))]);
+    cancel();
+    restLater(true);
   }
 
   // ------------------------------------------------------------ what windows see
@@ -675,7 +767,7 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
     const at = changes;
     try {
       const r = await ls.read();
-      last = { r, held: holdingsOf(r) };
+      last = { r, held: holdingsOf(asShown(r)) };
       lastAt = at;
       lastTime = clock();
     } catch (err) {
@@ -707,6 +799,8 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
       // Read again only when it is not as it was: something was changed here, or in OBS meanwhile.
       if (renamed > 0 || retiring || !upToDate()) await readNow();
       await adopt();
+      await wake();
+      if (cancelRest === null) await rest(false);
     }
     tellOnAir();
     await remember();
@@ -935,6 +1029,8 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
     });
     await readNow();
     await adopt(again);
+    await wake();
+    if (cancelRest === null) restLater(false);
     tellOnAir();
     const names = new Map(scenesNow().map((s) => [s.uuid, s.name]));
     return {
@@ -1179,11 +1275,14 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
     const saved = overlay.saved();
     const name = layoutSourceName(defaultSource(saved).name);
     if (options.scenes.length === 0) {
-      const repaired = await ls.repairMoved();
+      const moved = await ls.repairMoved();
+      // Asked for by the streamer, and not only because the overlay moved.
+      const made = options.addressOnly ? { repaired: 0, problem: null } : await ls.repairMade();
+      const repaired = moved + made.repaired;
       await oneAtATime(() => readNow());
       return {
-        ok: true,
-        error: null,
+        ok: made.problem === null,
+        error: made.problem,
         source: { outcome: repaired > 0 ? "repaired" : "unchanged", name, uuid: null, message: null },
         scenes: [],
         changed: repaired > 0,
@@ -1392,6 +1491,7 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
       const release = overlay.hold();
       try {
         await overlay.edit(edit, layout);
+        if (groupInUse(overlay.saved()) !== groupInUse(before)) await redrawn();
         tellOnAir();
       } finally {
         release();
@@ -1432,6 +1532,14 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
   };
   const isInUse = (group: string | null | undefined): boolean => groupIdOf(overlay.saved(), group) === groupInUse(overlay.saved());
   const needsObs = (): string | null => (open() && ls ? null : notConnected());
+
+  /** The order of each group's layouts with the deleted ones still in it, so Undo puts one back between the same neighbours. */
+  const places = new Map<string, Places>();
+  const orderOf = (group: string, now: OverlaySettings): readonly string[] => {
+    const its = places.get(group) ?? createPlaces();
+    places.set(group, its);
+    return its.order(now.layouts.map((l) => l.id));
+  };
 
   const handlers: SceneLayouts["handlers"] = {
     "overlayLayouts.get": ({ group }) => change(() => Promise.resolve(state(group))),
@@ -1477,6 +1585,7 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
         // Its scenes get its group's default layout's source, and its own is deleted, now or when OBS next connects (S-O28).
         const { waits, problem } = await rescene(
           (saved) => {
+            orderOf(groupIdOf(saved, group), saved);
             const done = removeLayout(saved, layout);
             removed = done.removed;
             return done.state;
@@ -1489,7 +1598,7 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
     "overlayLayouts.restore": ({ removed }) =>
       change(async () => {
         const { group } = removed;
-        await rescene((saved) => inGroup(saved, groupIdOf(saved, group), (now) => restoreLayout(now, removed)), {
+        await rescene((saved) => inGroup(saved, groupIdOf(saved, group), (now) => restoreLayout(now, removed, orderOf(groupIdOf(saved, group), now))), {
           wanted: isInUse(group) ? removed.scenes.map(sceneOf) : [],
         });
         return { state: state(group) };
@@ -1715,11 +1824,14 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
       cancelGrace = null;
       cancelRetry?.();
       cancelRetry = null;
+      cancelRest?.();
+      cancelRest = null;
       for (const stop of stops.splice(0)) stop();
     },
     state,
     scenes: scenesNow,
     crowded,
+    redrawn,
     swapped() {
       tellOnAir();
       void quietly("remember OBS's scenes", remember);
@@ -1731,6 +1843,9 @@ export function createSceneLayouts(deps: SceneLayoutsDeps): SceneLayouts {
       refresh();
     },
     refresh,
+    pagesChanged() {
+      if (running) refresh();
+    },
     perLayout,
     sources: facade,
     editScenes: (edit) =>

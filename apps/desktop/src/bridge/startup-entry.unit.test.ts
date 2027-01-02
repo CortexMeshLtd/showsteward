@@ -14,8 +14,7 @@ describe("Start with Windows, read back", () => {
     expect(windowsStartup(read(), PROGRAM)).toEqual({ on: false, offInSystem: false });
   });
 
-  it("knows when it is switched off in Windows, and takes no other program's entry, or an old copy's, for its own", () => {
-    expect(windowsStartup(read(item({ enabled: false })), PROGRAM)).toEqual({ on: true, offInSystem: true });
+  it("takes no other program's entry, or an old copy's, for its own", () => {
     expect(windowsStartup(read(item({ name: "Another" }), item({ path: "D:\\Old\\ShowSteward.exe" })), PROGRAM).on).toBe(false);
   });
 });

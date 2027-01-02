@@ -63,29 +63,12 @@ it("says which alert is missing or switched off", () => {
   expect(desk([]).alerts.missing(event)).toBe("There is no alert for donations.");
   expect(desk([]).alerts.missing({ ...event, type: "donation.shop_order" })).toBe("There is no alert for shop orders.");
   expect(desk([alert("Donation", { enabled: false })]).alerts.missing(event)).toBe('Your "Donation" alert is switched off.');
+  expect(desk([alert("Donation alert", { enabled: false })]).alerts.missing(event)).toBe('Your "Donation" alert is switched off.');
   expect(desk([alert("a", { enabled: false }), alert("b")]).alerts.missing(event)).toBeNull();
   // A rule that only writes in chat is no alert.
   expect(desk([alert("chat", { kind: "rule", actions: { type: "action", action: "chat.send", params: {} } })]).alerts.missing(event)).toBe(
     "There is no alert for donations.",
   );
-});
-
-it("says why no alert started while the event went out, and nothing when one did", () => {
-  const { alerts, said } = desk([alert("a"), alert("b")]);
-  expect(alerts.during(event, () => said("skipped", "a", "Only while live."))).toBe("Only while live.");
-  expect(alerts.during(event, () => (said("skipped", "a", "Only while live."), said("fired", "b")))).toBeNull();
-});
-
-it("hands the turn of a late donation to the engine, and says why nothing started", () => {
-  const { alerts, runs } = desk([alert("a")]);
-  expect(alerts.during(event, () => alerts.play(event, { test: true }))).toBe("Too soon.");
-  expect(runs).toEqual([["e1", { test: true }]]);
-});
-
-it("plays again every alert that is on and fits the donation, whatever its cooldown", () => {
-  const { alerts, runs } = desk([alert("off", { enabled: false }), alert("a", { conditions: [{ kind: "live" }] })]);
-  expect(alerts.again(event)).toEqual({ ok: true });
-  expect(runs).toEqual([["a", "e1", { replay: true, now: true }]]);
 });
 
 it("tells how an alert ended: seen, or why not", () => {
@@ -126,4 +109,30 @@ it("says so when a rule is over and its alert never came to the queue, and leave
   expect(over([], { type: "dropped", reason: "Too many were waiting." })).toEqual([{ eventId: "e1", reason: "Too many were waiting.", ifUnknown: true }]);
   expect(over(["e1"], failed)).toEqual([]);
   expect(over([], { ...failed, rule: { id: "another" } })).toEqual([]);
+});
+
+it("says why no alert started while the event went out, and nothing when one did", () => {
+  const { alerts, said } = desk([alert("a"), alert("b")]);
+  expect(alerts.during(event, () => said("skipped", "a", "Only while live."))).toBe("Only while live.");
+  expect(alerts.during(event, () => (said("skipped", "a", "Only while live."), said("fired", "b")))).toBeNull();
+  // What another rule of theirs does is no alert.
+  expect(alerts.during(event, () => (said("skipped", "a", "Only while live."), said("fired", "chat")))).toBe("Only while live.");
+});
+
+it("plays again only the alerts that are on, whatever their cooldown", () => {
+  const { alerts, runs } = desk([alert("off", { enabled: false }), alert("a", { conditions: [{ kind: "live" }] })]);
+  expect(alerts.again(event)).toEqual({ ok: true });
+  expect(runs).toEqual([["a", "e1", { replay: true, now: true }]]);
+});
+
+it("says when an alert waited too long for a turn, unless another alert of the donation is still to come", () => {
+  const dropped = (waitingFor: string[]) => {
+    const { alerts, ended } = desk([], waitingFor);
+    const heard: unknown[] = [];
+    alerts.onEnded((e) => heard.push(e));
+    ended({ outcome: "timed-out", ran: false });
+    return heard;
+  };
+  expect(dropped([])).toMatchObject([{ eventId: "e1", noTurn: true }]);
+  expect(dropped(["e1"])).toEqual([]);
 });

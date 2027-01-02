@@ -17,6 +17,7 @@ import {
   holdChanged,
   LOOK_FIRST_ACTIONS,
   needsLook,
+  OVERLAY_THEMES,
   type ActionNode,
   type AppContract,
   type AssistantGroup,
@@ -441,6 +442,7 @@ export const RULE_METHODS: Readonly<Record<RuleMethod, "judged" | "asks" | "free
   "rewards.remove": "free",
   "rewards.setEnabled": "refused",
   "rewards.recreate": "refused",
+  "rewards.move": "refused",
   "rewards.resolve": "refused",
 
   "shows.save": "judged",
@@ -867,7 +869,11 @@ export function createGuard(call: CallCore, groups: readonly AssistantGroup[], a
     ];
     if (why.length === 0) return null;
     const steps = JSON.stringify([now, current?.looks ?? null, current?.ones ?? null, next?.looks ?? null, next?.ones ?? null]);
-    return { title: title ?? `Switch the overlay theme to ${named(next?.name ?? to)}`, why: why.join(" "), steps };
+    return {
+      title: title ?? `Switch the overlay theme to ${named(next?.name ?? OVERLAY_THEMES.find((t) => t.id === to)?.name ?? to)}`,
+      why: why.join(" "),
+      steps,
+    };
   }
 
   /** Decision 77: the theme a change of the games puts on stream, asked about as a switch to it is. Null when it changes none. */
@@ -1156,6 +1162,8 @@ export function createGuard(call: CallCore, groups: readonly AssistantGroup[], a
     given: MethodParamsInput<AppContract, M>,
   ): Promise<MethodResult<AppContract, M>> => {
     if (isRuleMethod(method) && RULE_METHODS[method] === "refused") throw new ToolFailure("An assistant can't do that in ShowSteward.");
+    // It would change a rule without the questions an id brings: only the app's own forms send it.
+    if ("asNew" in given) throw new ToolFailure("An assistant can't choose the id of a new one.");
     const no = await themeRefusal(method, given);
     if (no) throw new ToolFailure(no);
     const params = (await held(method, given)) as MethodParamsInput<AppContract, M>;

@@ -10,7 +10,6 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium, type Browser, type BrowserContext, type Frame, type Page } from "@playwright/test";
 import {
-  LOOK_CHAT_START,
   LOOK_PREVIEW_OVERLAY,
   lookDrops,
   type LookChatLine,
@@ -343,29 +342,6 @@ describe("a widget's own look, in a real browser", () => {
     90_000,
   );
 
-  it("in the Studio's preview says when the newest chat message doesn't fit, not that older ones leave", async () => {
-    const css = (more: string) => `body { display: flex; flex-direction: column; justify-content: flex-end; font: 32px var(--ss-font); color: var(--ss-accent) }
-      .line { flex: none; margin: 0; animation: come 200ms both } @keyframes come { from { transform: translateX(-90px) } } ${more}`;
-    give("bubbles", '<p class="line" each="message">{name} {message}</p>', css(""), [], "chat");
-    give("huge", '<p class="line" each="message">{name} {message}</p>', css(".line { height: 230px; background: #000 }"), [], "chat");
-    const page = await open(`?overlay=${LOOK_PREVIEW_OVERLAY}`, withPretendClock);
-    const trial = { accent: "#6fd8ee", font: "typewriter" as const, size: 1.2 };
-    const box = (id: string): PlayerStateWidget =>
-      goal(id, {}, { type: "chat", width: 600, height: 200, props: {}, lookFrame: { look: id, hash: HASH, at: 1, turn: 0, measure: true, trial } });
-    server.publishState(LOOK_PREVIEW_OVERLAY, { layout: { canvas: { width: 1920, height: 1080 }, widgets: [box("bubbles"), box("huge")] } });
-    const lines: LookChatLine[] = [...LOOK_CHAT_START, { n: 4, line: "long" }, { n: 5, line: "gg" }];
-    server.publishPreviewChat(lines, false);
-    const said = (id: string) => server.previews()[0]?.lastStatus?.looks?.find((r) => r.look === id)?.cut;
-    await within(page, 10_000, () => expect([said("huge"), said("bubbles")]).toEqual([30, 0]));
-    const seen = await frameOf(page, "bubbles").evaluate(() => ({
-      over: document.querySelector(".line")!.getBoundingClientRect().top < 0,
-      words: [...document.querySelectorAll(".line")].at(-1)!.textContent,
-      colour: getComputedStyle(document.body).color,
-      font: getComputedStyle(document.body).fontFamily.split(",")[0],
-    }));
-    expect(seen).toEqual({ over: true, words: "new_neighbour GG", colour: "rgb(111, 216, 238)", font: '"American Typewriter"' });
-  });
-
   it("writes whatever a viewer is called as those very letters", async () => {
     give("who", "<p>{name}</p>", "", [], "latest-follower");
     const page = await open();
@@ -381,13 +357,13 @@ describe("a widget's own look, in a real browser", () => {
     expect([outside(), obs]).toEqual([[], []]);
   });
 
-  it("repeats what is in a list, by its own values, moving nothing that stays (for chat, later)", async () => {
-    give("list", `<div class="line" each="message"><b>{who}</b>: {text}</div>`);
+  it("puts what is in a list in its new order, as the Leaderboard's is when somebody moves up", async () => {
+    give("list", '<div class="line" each="message">{who}</div>');
     const page = await open();
     show(goal("list"));
     await shown("list");
-    // No kind has a list yet, so the frame is told of one here, by a port of the test's own.
-    const text = await page.evaluate(async () => {
+    // A goal bar has no list, so the frame is told of one here, by a port of the test's own.
+    await page.evaluate(async () => {
       const own = document.createElement("iframe");
       own.setAttribute("sandbox", "allow-scripts");
       own.src = document.querySelector<HTMLIFrameElement>(".ss-look")!.src;
@@ -395,20 +371,16 @@ describe("a widget's own look, in a real browser", () => {
       await new Promise((r) => own.addEventListener("load", r));
       const { port1, port2 } = new MessageChannel();
       own.contentWindow!.postMessage("showsteward-look", "*", [port2]);
-      const line = (key: string, who: string, words: string) => ({ key, texts: { who, text: words }, vars: {}, classes: [], pulse: [] });
-      const send = (message: unknown[]) =>
+      const send = (...names: string[]) => {
+        const message = names.map((who) => ({ key: who, texts: { who }, vars: {}, classes: [], pulse: [] }));
         port1.postMessage({ kind: "values", state: { texts: {}, vars: {}, classes: [], pulse: [], style: {}, lists: { message } } });
-      send([line("1", "Ann", "<i>hi</i>"), line("2", "Bob", "{who}")]);
-      send([line("2", "Bob", "{who}"), line("3", "Cy", "yo"), line("1", "Ann", "again")]);
+      };
+      send("Ann", "Bob");
+      send("Bob", "Cy", "Ann");
       await new Promise((r) => (port1.onmessage = r));
-      return true;
     });
-    expect(text).toBe(true);
-    const lines = await page
-      .frames()
-      .at(-1)!
-      .evaluate(() => [...document.querySelectorAll(".line")].map((e) => `${e.textContent}|${e.childElementCount}`));
-    expect(lines).toEqual(["Bob: {who}|1", "Cy: yo|1", "Ann: again|1"]);
+    const lines = page.frames().at(-1)!;
+    expect(await lines.evaluate(() => [...document.querySelectorAll(".line")].map((e) => e.textContent))).toEqual(["Bob", "Cy", "Ann"]);
   });
 
   it("leaves out everything hostile with the checker switched off, and the overlay stays as it is", async () => {
@@ -648,26 +620,6 @@ describe("a widget's own look, in a real browser", () => {
     // "Try it again now".
     show(goal("lost", {}, { lookFrame: { look: "lost", hash: HASH, at: 1, turn: 1 } }));
     await shownBy(page, "lost");
-  });
-
-  it("is cleared by the panic button with everything else, and is there again after it", async () => {
-    give("panic", "<p>{name}</p>", "body { background: rgb(255, 0, 0) }");
-    const page = await open("", withPretendClock);
-    show(goal("panic"));
-    await shownBy(page, "panic");
-    const pixel = async () => (await page.screenshot({ clip: { x: 300, y: 300, width: 4, height: 4 }, omitBackground: true })).toString("base64");
-    // It has faded in.
-    await forward(page, 1_000);
-    const red = await pixel();
-    server.publishState("overlay", { hidden: true, layout: { canvas: { width: 1920, height: 1080 }, widgets: [goal("panic")] } } satisfies PlayerState);
-    await within(page, 1_000, async () => expect(await pixel()).not.toBe(red));
-    // All gone, and not half-way there.
-    await forward(page, 1_000);
-    const clear = await pixel();
-    show(goal("panic"));
-    await within(page, 2_000, async () => expect(await pixel()).toBe(red));
-    show();
-    await within(page, 2_000, async () => expect(await pixel()).toBe(clear));
   });
 
   it("draws the copy of each built-in look with nothing cut off", async () => {

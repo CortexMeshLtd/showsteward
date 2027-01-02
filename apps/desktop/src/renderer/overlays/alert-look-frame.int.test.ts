@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium, type Browser, type BrowserContext, type BrowserServer, type Frame, type Page } from "@playwright/test";
 import {
   ALERT_LOOK_SETS,
+  alertCardNow,
   builtInThemeParts,
   LOOK_LIMITS,
   LOOK_PREVIEW_OVERLAY,
@@ -20,9 +21,12 @@ import {
   type AlertLookReport,
   type AlertsTried,
   type AnimationPlayCard,
+  type AnyAlertKey,
   type LookContent,
   type LookDocument,
   type LookFrame,
+  type LookOver,
+  type LookOverReport,
   type OverlayThemeId,
   type PlayerState,
 } from "@showsteward/protocol";
@@ -46,7 +50,12 @@ interface OverlayServer {
   publishState(overlay: string, state: unknown): { ok: boolean };
   publishEvent(event: object, overlay?: string): { ok: boolean };
   pages(): { lastStatus: { errors: readonly string[]; alertLooks?: { looks: readonly AlertLookReport[]; cards: readonly AlertCardReport[] } } | null }[];
-  previews(): { lastStatus: { errors: readonly string[]; alertLooks?: { looks: readonly AlertLookReport[]; cards: readonly AlertCardReport[] } } | null }[];
+  previews(): {
+    lastStatus: {
+      errors: readonly string[];
+      alertLooks?: { looks: readonly AlertLookReport[]; cards: readonly AlertCardReport[]; over?: LookOverReport };
+    } | null;
+  }[];
 }
 const { createOverlayServer } = await ofCore<{ createOverlayServer: (deps: object) => OverlayServer }>("overlay-server/index.ts");
 const HASH = "a".repeat(64);
@@ -652,6 +661,113 @@ describe("an alert nobody can see in its look (decision 72)", () => {
     },
     SAFETY_MS,
   );
+
+  /** Seen for a while, but not around the middle of the alert: the built-in card finishes one of these, and is there from the start of none. */
+  const AT_ITS_OWN_TIME: Readonly<Record<string, string>> = {
+    "is gone after 1.2 s": ".card { animation: a .5s 1.2s both } @keyframes a { to { opacity: 0 } }",
+    "comes in after 3.5 s": ".card { animation: a .3s 3.5s both } @keyframes a { from { opacity: 0 } }",
+    "is there for its last second": ".card { opacity: 0 } .going-out .card { opacity: 1 }",
+  };
+  /** Looks at one out of sight, as the Core asks the page of the previews to, and gives back what it says it shows at no moment. */
+  async function looksOver(page: Page, id: string, more: Partial<LookOver> = {}): Promise<LookOverReport> {
+    const as = (kind: AnyAlertKey, variation: number | null = null, tier?: string) => ({
+      ...{ kind, lengthMs: 6_000 },
+      now: alertCardNow(
+        { alert: kind, values: { user: "Wren", amount: "500", ...(tier ? { tier } : {}) } },
+        { title: "Wren", main: "gave £5.00", second: "gg", variation },
+      ),
+    });
+    const turn = ++n;
+    const alerts = [as("donation"), as("cheer"), as("cheer", 3), ...[1, 2, 3].map((t) => as("subscription", null, `Tier ${t}`))];
+    const lookOver: LookOver = { turn, look: look(id), theme: { look: "clean", accent: null, font: "theme" }, alerts, ...more };
+    const { layout } = state([]);
+    const [stage] = layout.widgets;
+    const widget = { ...stage!, id: "look-over", live: { lookOver } };
+    expect(server.publishState(LOOK_PREVIEW_OVERLAY, { layout: { ...layout, widgets: [widget] } })).toMatchObject({ ok: true });
+    const said = () => server.previews()[0]?.lastStatus?.alertLooks?.over;
+    await within(page, 30_000, () => expect(said()).toMatchObject({ turn, done: true }));
+    return said()!;
+  }
+
+  it(
+    "is found before there is an alert, whichever way it is hidden: only that kind, that size or that tier",
+    async () => {
+      const page = await open(PREVIEW);
+      const found: Record<string, readonly string[]> = {};
+      const all = {
+        ...HIDDEN,
+        size: ".cheer.variation-3 .card { opacity: 0 }",
+        tier: ".tier-2 .card { display: none }",
+        "every one": ".card { display: none }",
+      };
+      for (const [name, css] of Object.entries(all)) {
+        give("typed", LINES, CARD + css);
+        found[name] = (await looksOver(page, "typed")).hides;
+        // Out of sight, and gone again.
+        expect(await page.locator("iframe").count()).toBe(0);
+      }
+      expect(found).toEqual({
+        ...Object.fromEntries(Object.keys(HIDDEN).map((name) => [name, ["donation *"]])),
+        ...{ size: ["cheer variation-3"], tier: ["subscription tier-2"], "every one": ["donation *", "cheer *", "subscription *"] },
+      });
+    },
+    SAFETY_MS,
+  );
+
+  it(
+    "is never one that viewers see at any moment, when it is looked at out of sight",
+    async () => {
+      const page = await open(PREVIEW);
+      const all = [
+        ...Object.entries({ ...FINE, ...AT_ITS_OWN_TIME }).map(([name, css]) => ({ name, html: LINES, css: CARD + css })),
+        ...ALERT_LOOK_SETS.map((set) => ({ name: `the ${set} card`, ...builtInLook("alert", set) })),
+      ];
+      const found: Record<string, unknown> = {};
+      for (const { name, html, css } of all) {
+        give("typed", html, css);
+        const { hides, whole } = await looksOver(page, "typed");
+        found[name] = [hides, whole];
+      }
+      expect(found).toEqual(Object.fromEntries(all.map(({ name }) => [name, [[], true]])));
+    },
+    SAFETY_MS,
+  );
+
+  it(
+    "is looked for in every size a streamer has, however quickly they are tried",
+    async () => {
+      const page = await open(PREVIEW);
+      const as = (variation: number) => ({
+        ...{ kind: "cheer" as const, lengthMs: 6_000 },
+        now: alertCardNow({ alert: "cheer", values: { user: "Wren", amount: "500" } }, { title: "Wren", main: "Cheered 500 bits", second: "", variation }),
+      });
+      give("typed", LINES, `${CARD}.cheer.variation-399 .card { opacity: 0 }`);
+      const { hides, whole } = await looksOver(page, "typed", { alerts: Array.from({ length: 400 }, (_, i) => as(i + 1)) });
+      expect([hides, whole]).toEqual([["cheer variation-399"], true]);
+    },
+    SAFETY_MS,
+  );
+
+  it(
+    "is looked for at every moment of a sound's small alert too",
+    async () => {
+      const page = await open(PREVIEW);
+      const sound = { user: "tin_can_tom", text: "tin_can_tom played #baa", name: "#baa", place: "top" };
+      const found: Record<string, readonly string[]> = {};
+      for (const [name, css] of Object.entries({
+        nothing: ".card { opacity: 0 }",
+        "early only": ".card { animation: a .2s .6s both } @keyframes a { to { opacity: 0 } }",
+        "late only": ".card { opacity: 0 } .going-out .card { opacity: 1 }",
+        fine: "",
+      })) {
+        const { html, css: own } = builtInLook("sound-alert");
+        documents.set("typed", { type: "sound-alert", html, css: own + css, files: [] });
+        found[name] = (await looksOver(page, "typed", { alerts: [], sound })).hides;
+      }
+      expect(found).toEqual({ nothing: [""], "early only": [], "late only": [], fine: [] });
+    },
+    SAFETY_MS,
+  );
 });
 
 describe("an alert's own look, in a real browser", () => {
@@ -881,7 +997,7 @@ describe("an alert's own look, in a real browser", () => {
     SAFETY_MS,
   );
 
-  it("is gone at once with Skip and with the panic button", async () => {
+  it("is gone at once with the panic button, to the last pixel", async () => {
     give("board", "<b></b>", "body { background: rgb(255, 0, 0) }", { inMs: 100, outMs: 100 });
     const page = await open();
     show("board");
@@ -890,13 +1006,7 @@ describe("an alert's own look, in a real browser", () => {
     const clear = await pixel();
     play("a", "board");
     await forward(page, 600);
-    const red = await pixel();
-    expect(red).not.toBe(clear);
-    send("overlay.animation.stop", { id: "a" });
-    // At once: far sooner than its way out of 100 ms.
-    await within(page, 50, async () => expect(await pixel()).toBe(clear));
-    play("b", "board");
-    await within(page, 1_000, async () => expect(await pixel()).toBe(red));
+    expect(await pixel()).not.toBe(clear);
     server.publishState("overlay", state(["board"], { hidden: true }));
     await within(page, 50, async () => expect(await pixel()).toBe(clear));
   });

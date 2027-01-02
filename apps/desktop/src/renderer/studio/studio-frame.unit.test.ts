@@ -1,7 +1,7 @@
 // The Studio's page frame (decisions 62 and 94): the page box each route gets (UX-005), the path its Back bar shows, and
 // the addresses pages had before.
 import { describe, expect, it } from "vitest";
-import { addressNow, pageWidthOf, studioCrumbs } from "./studio-routes.js";
+import { addressNow, pageWidthOf } from "./studio-routes.js";
 
 describe("the page box", () => {
   it("gives settings and list pages 1,040 px, pages with a side column 1,400, canvases the window", () => {
@@ -10,16 +10,6 @@ describe("the page box", () => {
       ["#home", "#mixer", "#viewer-points", "#chat-filters", "#wheels/w1", "#running-order", "#running-order/check", "#integrations/discord"].map(pageWidthOf),
     ).toEqual(Array(8).fill("wide"));
     expect(["#schedule", "#overlay-layout/-/chat", "#overlay-layout", "#decks/layout", "#overlay-themes"].map(pageWidthOf)).toEqual(Array(5).fill("full"));
-  });
-});
-
-describe("the path", () => {
-  it("starts at the menu's entry in the menu's words, without its group, then the page", () => {
-    expect(studioCrumbs("about", { label: "Licences and notices" })).toEqual([
-      { label: "About and support", href: "#about" },
-      { label: "Licences and notices" },
-    ]);
-    expect(studioCrumbs("overlay-themes")).toEqual([{ label: "Themes", href: "#overlay-themes" }]);
   });
 });
 

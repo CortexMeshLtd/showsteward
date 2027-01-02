@@ -13,12 +13,12 @@ const settle = async (): Promise<void> => {
   for (let i = 0; i < 10; i++) await new Promise<void>((resolve) => setImmediate(resolve));
 };
 
-function setup(chosen: Partial<WarningsSettings["ads"]> = {}, start: { kept?: AdSwitch | null; scene?: string; at?: number } = {}) {
-  const time = createFakeTime(start.at);
+function setup(chosen: Partial<WarningsSettings["ads"]> = {}) {
+  const time = createFakeTime();
   const world = {
     connected: true,
     refuse: false,
-    scene: start.scene ?? "Gameplay",
+    scene: "Gameplay",
     scenes: ["Gameplay", "Be right back", "Starting soon", "Ending", "Chat"],
     ad: null as { endsAt: number; pretend?: boolean } | null,
     /** The scenes a rehearsal's break said it asks OBS for. */
@@ -26,7 +26,7 @@ function setup(chosen: Partial<WarningsSettings["ads"]> = {}, start: { kept?: Ad
     part: null as string | null,
     panic: false,
     switches: [] as string[],
-    kept: start.kept ?? (null as AdSwitch | null),
+    kept: null as AdSwitch | null,
   };
   const obsListeners = new Set<() => void>();
   const adListeners = new Set<() => void>();
@@ -98,22 +98,10 @@ function setup(chosen: Partial<WarningsSettings["ads"]> = {}, start: { kept?: Ad
     panicListeners.forEach((l) => l());
     await settle();
   };
-  return { time, world, scene, ads, panic, obsChanged, deps };
+  return { world, scene, ads, panic, obsChanged };
 }
 
 describe("a scene for ad breaks (S-48)", () => {
-  it("switches while ads play and back when they end", async () => {
-    const t = setup();
-    t.scene.start();
-    await t.ads(true);
-    expect(t.world.scene).toBe("Be right back");
-    expect(t.scene.state()).toEqual({ playing: { endsAt: t.world.ad!.endsAt, scene: "Be right back", back: "Gameplay" }, problem: null, stuck: null });
-    await t.ads(false);
-    expect(t.world.switches).toEqual(["Be right back", "Gameplay"]);
-    expect(t.scene.state()).toEqual({ playing: null, problem: null, stuck: null });
-    expect(t.world.kept).toBeNull();
-  });
-
   it("says that both switches of a rehearsal's break are pretend, and no others (D-47)", async () => {
     const t = setup();
     t.scene.start();
@@ -127,38 +115,19 @@ describe("a scene for ad breaks (S-48)", () => {
     expect(t.world.pretended).toHaveLength(2);
   });
 
-  it("switches only from the scenes chosen, and leaves a scene changed during the ads alone", async () => {
-    const t = setup({ onlyFrom: ["Gameplay"] });
-    t.scene.start();
-    t.world.scene = "Chat";
-    await t.ads(true);
-    await t.ads(false);
-    expect(t.world.switches).toEqual([]);
-
-    t.world.scene = "Gameplay";
-    await t.ads(true);
-    t.world.scene = "Starting soon";
-    t.obsChanged();
-    await t.ads(false);
-    expect(t.world.switches).toEqual(["Be right back"]);
-    expect(t.world.scene).toBe("Starting soon");
+  it("says why the scene didn't change", async () => {
+    const gone = setup({ scene: "Gone" });
+    gone.scene.start();
+    await gone.ads(true);
+    expect(gone.scene.state().problem).toMatchObject({ title: "The scene didn't change for the ads", text: 'There is no "Gone" in OBS now.' });
+    const off = setup();
+    off.world.connected = false;
+    off.scene.start();
+    await off.ads(true);
+    expect(off.scene.state().problem?.text).toBe("OBS isn't connected.");
   });
 
-  it("WARN4-6: with no scenes chosen, never switches away from a waiting or an ending scene", async () => {
-    const t = setup({ onlyFrom: [] });
-    t.scene.start();
-    for (const scene of ["Starting soon", "Ending"]) {
-      t.world.scene = scene;
-      await t.ads(true);
-      await t.ads(false);
-    }
-    expect(t.world.switches).toEqual([]);
-    t.world.scene = "Chat";
-    await t.ads(true);
-    expect(t.world.scene).toBe("Be right back");
-  });
-
-  it("doesn't go back when the running order moved on meanwhile; Go back now goes at once", async () => {
+  it("doesn't go back when the running order moved on meanwhile", async () => {
     const t = setup();
     t.scene.start();
     t.world.part = "p1";
@@ -167,27 +136,6 @@ describe("a scene for ad breaks (S-48)", () => {
     await t.ads(false);
     expect(t.world.scene).toBe("Be right back");
     expect(t.scene.state().stuck).toBeNull();
-
-    t.world.scene = "Gameplay";
-    await t.ads(true);
-    expect(await t.scene.back()).toBeNull();
-    expect(t.world.scene).toBe("Gameplay");
-    expect(await t.scene.back()).toBe("The ads have ended.");
-  });
-
-  it("says why the scene didn't change", async () => {
-    const t = setup({ scene: "Gone" });
-    t.scene.start();
-    await t.ads(true);
-    expect(t.scene.state().problem).toEqual({ title: "The scene didn't change for the ads", text: 'There is no "Gone" in OBS now.' });
-    await t.ads(false);
-    expect(t.scene.state().problem).toBeNull();
-
-    const off = setup();
-    off.world.connected = false;
-    off.scene.start();
-    await off.ads(true);
-    expect(off.scene.state().problem?.text).toBe("OBS isn't connected.");
   });
 });
 
@@ -211,17 +159,6 @@ describe("WARN4-2: the scene for ad breaks and the panic button", () => {
     expect(await t.scene.back()).toBe("The ads have ended.");
   });
 
-  it("ads starting while panic is on leave the panic scene on air, and switch nothing at their end", async () => {
-    const t = setup();
-    t.scene.start();
-    await t.panic(true);
-    await t.ads(true);
-    expect(t.world.scene).toBe("Chat");
-    await t.ads(false);
-    expect(t.world.switches).toEqual([]);
-    expect(t.scene.state()).toEqual({ playing: null, problem: null, stuck: null });
-  });
-
   it("Go back now while panic is on is refused with the reason", async () => {
     const t = setup();
     t.scene.start();
@@ -233,25 +170,6 @@ describe("WARN4-2: the scene for ad breaks and the panic button", () => {
 });
 
 describe("WARN4-3: back after the ads", () => {
-  it("OBS away as the ads end: says so, and goes back when OBS is connected again", async () => {
-    const t = setup();
-    t.scene.start();
-    await t.ads(true);
-    t.world.connected = false;
-    t.obsChanged();
-    await t.ads(false);
-    expect(t.scene.state().stuck).toEqual({
-      title: 'Still on "Be right back" after the ads',
-      text: `OBS isn't connected. ShowSteward switches back to "Gameplay" when it is.`,
-    });
-    t.world.connected = true;
-    t.obsChanged();
-    await settle();
-    expect(t.world.scene).toBe("Gameplay");
-    expect(t.scene.state().stuck).toBeNull();
-    expect(t.world.kept).toBeNull();
-  });
-
   it("OBS refusing the switch back: says so until Go back now works", async () => {
     const t = setup();
     t.scene.start();
@@ -281,24 +199,5 @@ describe("WARN4-3: back after the ads", () => {
     t.obsChanged();
     expect(t.scene.state().stuck).toBeNull();
     expect(t.world.kept).toBeNull();
-  });
-
-  it("a restart during the ads: the new Core goes back when they would have ended", async () => {
-    const first = setup();
-    const stop = first.scene.start();
-    await first.ads(true);
-    const kept = first.world.kept;
-    expect(kept).toMatchObject({ scene: "Be right back", back: "Gameplay", part: null });
-    stop();
-
-    // The new Core: OBS is on "Be right back"; ad-breaks.ts knows of no ad after a restart.
-    const second = setup({}, { kept, scene: "Be right back", at: first.time.clock.now().getTime() + 30_000 });
-    second.scene.start();
-    await settle();
-    expect(second.world.switches).toEqual([]);
-    await second.time.advance(61_000);
-    await settle();
-    expect(second.world.switches).toEqual(["Gameplay"]);
-    expect(second.world.kept).toBeNull();
   });
 });

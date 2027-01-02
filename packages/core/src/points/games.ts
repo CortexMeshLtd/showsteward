@@ -30,6 +30,7 @@ import {
   POINTS_EVENTS,
   GIVEAWAY_ACTIONS,
   RAFFLE_READY_LINES,
+  raffleWonLine,
   raffleStartParamsSchema,
   raffleWinnersFor,
   SLOTS_READY_LINES,
@@ -56,10 +57,20 @@ import {
 import { payloadOf, personOf, type DeliveryMeta, type EventBus, type EventPerson, type FollowerCheck } from "../engine/index.js";
 import { wordTakenMessage, type CommandWords } from "../commands/index.js";
 import { steadyNow, type Clock, type Logger } from "../ports/index.js";
-import type { Settings } from "../settings/index.js";
+import { unsavedWords, type Settings } from "../settings/index.js";
 import { gamesArea, pointsBetsArea, type KeptBet } from "./area.js";
 import type { PointsWallet, PointsWho } from "./points.js";
-import { byWords, CRYPTO_DRAW, drawPlaces, giveawayActorWords, PRETEND_NAMES, YOU, type FairDraw, type GiveawayActor } from "../giveaways/index.js";
+import {
+  byWords,
+  CRYPTO_DRAW,
+  drawPlaces,
+  giveawayActorWords,
+  PRETEND_NAMES,
+  YOU,
+  type FairDraw,
+  type GiveawayActor,
+  type Random,
+} from "../giveaways/index.js";
 import type { ActionDefinition } from "../engine/index.js";
 
 /** After "The crew goes in", the result comes this much later. */
@@ -115,7 +126,7 @@ export interface GamesDeps {
   note?(line: { words: (string | [string])[]; mod?: { login: string; name: string; how: string }; test: boolean }): void;
   /** The raffle's fair draw; tests pass their own. */
   draw?: FairDraw;
-  random?: () => number;
+  random?: Random;
   setTimer?: (fn: () => void, ms: number) => () => void;
 }
 
@@ -232,8 +243,8 @@ export function slotsOutcome(s: Pick<GamesSettings["slots"], "jackpot" | "three"
 }
 
 /** What the reels show for an outcome. Three the same is never three 7s; nothing won never shows two the same. */
-export function slotsReels(outcome: SlotsOutcome, random: () => number): string {
-  const pick = (from: readonly string[]): string => from[Math.min(from.length - 1, Math.floor(random() * from.length))]!;
+export function slotsReels(outcome: SlotsOutcome, random: Random): string {
+  const pick = (from: readonly string[]): string => from[Math.min(from.length - 1, Math.floor(random({ reel: from }) * from.length))]!;
   if (outcome === "jackpot") return `${SEVEN} ${SEVEN} ${SEVEN}`;
   if (outcome === "three") {
     const s = pick(SYMBOLS);
@@ -243,7 +254,7 @@ export function slotsReels(outcome: SlotsOutcome, random: () => number): string 
   if (outcome === "two") {
     const same = pick(all);
     const other = pick(all.filter((x) => x !== same));
-    const at = Math.min(2, Math.floor(random() * 3));
+    const at = Number(pick(["0", "1", "2"]));
     const reels = [same, same, same];
     reels[at] = other;
     return reels.join(" ");
@@ -256,7 +267,7 @@ export function slotsReels(outcome: SlotsOutcome, random: () => number): string 
 
 export function createGames(deps: GamesDeps): Games {
   const log = deps.logger.child("games");
-  const random = deps.random ?? Math.random;
+  const random: Random = deps.random ?? Math.random;
   const setTimer =
     deps.setTimer ??
     ((fn: () => void, ms: number) => {
@@ -470,7 +481,7 @@ export function createGames(deps: GamesDeps): Games {
     const taken = deps.points.take(me, s.currency, bet);
     if (!taken.ok) return say(slotsLine("short"), { ...base, balance: n(taken.balance), points: n(bet) }, replyTo, { id: me.id, kind: "slots:short" });
     lastSpin.set(me.id, t);
-    const outcome = slotsOutcome(s, random());
+    const outcome = slotsOutcome(s, random({ slots: s }));
     const reels = slotsReels(outcome, random);
     const won = outcome === "lost" ? 0 : bet * s[outcome].pays;
     if (won > 0) deps.points.give(me, s.currency, won);
@@ -576,7 +587,7 @@ export function createGames(deps: GamesDeps): Games {
     const caught: Member[] = [];
     // The crew in the order they joined.
     for (const m of [...h.crew].reverse()) {
-      if (random() < chance) gotAway.push({ ...m, won: m.bet * s.pays });
+      if (random({ heist: m.who.name }) < chance) gotAway.push({ ...m, won: m.bet * s.pays });
       else caught.push(m);
     }
     for (const m of gotAway) deps.points.give(m.who, h.currency, m.won);
@@ -701,7 +712,7 @@ export function createGames(deps: GamesDeps): Games {
       deps.points.give(d.from, d.currency, d.amount);
       return say(duelLine("short"), { ...values, user: to.name, balance: n(toTaken.balance) }, replyTo);
     }
-    const challengerWins = random() < 0.5;
+    const challengerWins = random({ duel: { from: d.from.name, to: to.name } }) < 0.5;
     const winner = challengerWins ? d.from : to;
     const loser = challengerWins ? to : d.from;
     deps.points.give(winner, d.currency, d.amount * 2);
@@ -853,20 +864,20 @@ export function createGames(deps: GamesDeps): Games {
       tell();
       return;
     }
-    const winners = drawPlaces(draw, joined.length, count).map((i) => joined[i]!);
+    const winners = drawPlaces(draw, joined.length, count, joined).map((i) => joined[i]!);
     const each = Math.floor(r.pot / count);
     if (!r.pretend) {
       for (const w of winners) deps.points.give(w, r.currency, each);
       await deps.flush?.();
     }
     say(
-      raffleLine("winners"),
+      raffleWonLine(raffleLine("winners"), count),
       { winners: namesInWords(winners.map((w) => w.name)), each: n(each), currency: r.currencyName, pot: n(r.pot), joined: n(joined.length) },
       null,
       undefined,
       r.pretend,
     );
-    raffleNote(r, `${head}, ${n(joined.length)} joined, ${n(count)} won ${n(each)} each`);
+    raffleNote(r, `${head}, ${n(joined.length)} joined, ${n(count)} won ${n(each)}${count === 1 ? "" : " each"}`);
     log.info("a raffle ended", { joined: joined.length, winners: count });
     tell();
   }
@@ -973,8 +984,8 @@ export function createGames(deps: GamesDeps): Games {
       if (problem) return refused(problem);
       try {
         await deps.settings.set(gamesArea, next);
-      } catch {
-        return refused("ShowSteward could not save it on this computer. Try again.");
+      } catch (err) {
+        return refused(unsavedWords(err) ?? "ShowSteward could not save it on this computer. Try again.");
       }
       tell();
       return { ok: true, state: state() };

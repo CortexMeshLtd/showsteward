@@ -20,6 +20,7 @@ import {
   amountFitting,
   amountSample,
   ALERT_TYPES,
+  ALERT_WORDINGS,
   ALERTS_LIMITS,
   alertCardValues,
   alertLengthMs,
@@ -32,10 +33,12 @@ import {
   onlyFromWords,
   readingExtraMs,
   themeSlotRef,
+  WISHLIST_WORDINGS,
   type AlertSampleAsk,
   type Alert,
   type AlertInput,
   type AlertPreview,
+  lowerFirst,
   type AlertRow,
   type AlertSample,
   type AlertsCatalogue,
@@ -67,6 +70,7 @@ import {
   alertRuleInput,
   alertRuleParts,
   alertSteps,
+  ownStep,
   AlertsError,
   alertTypeOf,
   builtInCatalogue,
@@ -91,7 +95,7 @@ export interface AlertTestResult {
 }
 
 /** An alert, or one variation of one, as a theme's list shows it (S-O84). */
-export type AlertWords = Pick<AlertInput, "mainLine" | "secondLine" | "showMessage">;
+export type AlertWords = Pick<AlertInput, "mainLine" | "secondLine" | "wordings" | "showMessage">;
 
 export interface AlertInThemes extends AlertPlayStep {
   readonly alert: string;
@@ -380,6 +384,7 @@ export function createAlerts(deps: AlertsDeps): Alerts {
       ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
       ...(input.mainLine !== undefined ? { mainLine: input.mainLine } : {}),
       ...(input.secondLine !== undefined ? { secondLine: input.secondLine } : {}),
+      ...(input.wordings !== undefined ? withWordings(base, input.wordings) : {}),
       ...(input.showMessage !== undefined ? { showMessage: input.showMessage } : {}),
       ...(input.sound !== undefined ? { sound: input.sound } : {}),
       ...(input.volume !== undefined ? { volume: input.volume } : {}),
@@ -395,17 +400,25 @@ export function createAlerts(deps: AlertsDeps): Alerts {
     return saved;
   }
 
-  /** What one play node of an alert would send, for previews. */
+  /** The wordings sent over those it has; nothing for an alert that has none. */
+  function withWordings(alert: Alert, sent: NonNullable<AlertInput["wordings"]>): Partial<Alert> {
+    const { wordings } = alert;
+    return wordings ? { wordings: Object.fromEntries(WISHLIST_WORDINGS.map((one) => [one, sent[one] ?? wordings[one]])) as typeof wordings } : {};
+  }
+
   /** Words as they are being typed, which may be longer than an alert can be saved with. */
-  function typedWords({ mainLine, secondLine, showMessage }: AlertWords): Partial<Alert> {
+  function typedWords(alert: Alert, { mainLine, secondLine, wordings, showMessage }: AlertWords): Partial<Alert> {
     const cut = (line: string): string => line.slice(0, ALERTS_LIMITS.maxLineLength);
+    const typed = wordings && Object.fromEntries(Object.entries(wordings).map(([one, line]) => [one, cut(line)]));
     return {
       ...(mainLine === undefined ? {} : { mainLine: cut(mainLine) }),
       ...(secondLine === undefined ? {} : { secondLine: cut(secondLine) }),
+      ...(typed === undefined ? {} : withWordings(alert, typed)),
       ...(showMessage === undefined ? {} : { showMessage }),
     };
   }
 
+  /** What one play node of an alert would send, for previews. */
   function previewNode(
     alert: Pick<Alert, "id" | "type">,
     node: ActionNode | null,
@@ -428,7 +441,7 @@ export function createAlerts(deps: AlertsDeps): Alerts {
     return {
       ...{ animation: play.animation, lane: play.lane, variables: play.variables, text: play.text, durationMs: lengthMs, sound: play.sound, variation },
       ...(play.silent ? { silent: true } : {}),
-      card: { alert: alert.type, variation, values: alertCardValues(alert.type, variables) },
+      card: { alert: alert.type, variation, values: alertCardValues(alert.type, { ...variables, ...play.variables }) },
     };
   }
 
@@ -589,12 +602,13 @@ export function createAlerts(deps: AlertsDeps): Alerts {
       const event = sampleFor(alert.type, sample);
       const variables = eventVariables(event);
       // A rule changed in the rule editor has no words here to type.
-      const typed = words && alert.editable ? alertRuleParts({ ...alert, ...typedWords(words) }).actions : rule.actions;
+      const typed = words && alert.editable ? alertRuleParts({ ...alert, ...typedWords(alert, words) }).actions : rule.actions;
       let node: ActionNode | null = alertSteps(typed).alert;
       let variation: number | null = null;
       if (node.type === "first") {
         const index = firstCase(node, event, now());
-        variation = index === null ? null : index + 1;
+        // The wordings aren't sizes.
+        variation = index === null || typeInfo(alert.type).wordings ? null : index + 1;
         node = index === null ? node.otherwise : (node.cases[index]?.action ?? null);
       }
       return previewNode(alert, node, variables, variation);
@@ -608,7 +622,7 @@ export function createAlerts(deps: AlertsDeps): Alerts {
       const index = variation === undefined ? -1 : alert.variations.findIndex((v) => v.number === variation);
       const v = alert.variations[index];
       if (variation !== undefined && !v) throw new AlertsError("invalid", "That size isn't there any more.");
-      const node = steps.type !== "first" ? steps : v ? steps.cases[index]?.action : steps.otherwise;
+      const node = steps.type === "first" && v ? steps.cases[index]?.action : ownStep(alert.type, steps);
       if (node?.type !== "action" || node.action !== ANIMATION_ACTION_NAME)
         throw new AlertsError("invalid", "This alert's rule was changed in the rule editor, so HTML can't be tried on it here.");
       const params = paramsNow(node, alert.id, animation);
@@ -649,7 +663,7 @@ export function createAlerts(deps: AlertsDeps): Alerts {
       const v = variation === undefined ? undefined : alert.variations[variation - 1];
       if (variation !== undefined && !v) throw new AlertsError("invalid", `This alert has no size ${variation}.`);
       const actions = alertSteps(alertRuleParts(alert).actions).alert;
-      const node = actions.type === "first" ? (variation === undefined ? actions.otherwise : actions.cases[variation - 1]?.action) : actions;
+      const node = actions.type === "first" && variation !== undefined ? actions.cases[variation - 1]?.action : ownStep(alert.type, actions);
       const basis = typeInfo(alert.type).variationBy;
       // A variation's test uses an amount it fits.
       const sample: AlertSample = v && basis && basis !== "per-reward" ? amountSample(basis, amountFitting(v)) : {};
@@ -672,7 +686,7 @@ export function createAlerts(deps: AlertsDeps): Alerts {
       return {
         played: [{ ruleId: rule.id, name: rule.name }],
         skipped: [],
-        message: `Test ${info.label.toLowerCase()} sent to your overlay. Nothing was sent to Twitch.${rule.enabled ? "" : " This alert is still switched off."}`,
+        message: `Test ${lowerFirst(info.label)} sent to your overlay. Nothing was sent to Twitch.${rule.enabled ? "" : " This alert is still switched off."}`,
       };
     },
 
@@ -703,7 +717,9 @@ export function createAlerts(deps: AlertsDeps): Alerts {
           variationBy: t.variationBy,
           variables: t.variables.map((name) => ({ name, description: alertVariableWords(t.key, name) })),
           startsOn: t.startsOn,
-          sample: { ...t.sample },
+          // Words and numbers, as its page's sample has them.
+          sample: Object.fromEntries(Object.entries(t.sample).filter((one): one is [string, string | number] => typeof one[1] !== "boolean")),
+          ...(t.wordings ? { wordings: WISHLIST_WORDINGS.map((key) => ({ key, label: ALERT_WORDINGS[key].label, words: ALERT_WORDINGS[key].words })) } : {}),
           ...(t.onlyFor ? { onlyFor: { ...t.onlyFor } } : {}),
         })),
         groups: ALERT_PICKER_GROUPS.map((g) => ({

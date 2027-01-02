@@ -19,11 +19,12 @@
  * ShowSteward (ShowSteward.exe), an Electron program from another folder, a process of another checkout or of a run
  * still going, or a window program or Core with no run's mark (`pnpm dev`'s, which is meant to stay running).
  */
-import { execFile, execFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { electronUnder, mainCheckout } from "../../../tools/electron-program.mjs";
+import { realNow } from "./limits.js";
 
 export const TEST_RUN_ARG = "--showsteward-test-run=";
 /** The environment variable a run's id is handed to its workers in (Playwright and Vitest workers inherit it). */
@@ -260,55 +261,51 @@ export function listProcesses(): ProcessRow[] {
   return Array.isArray(parsed) ? parsed : [parsed];
 }
 
-/** Ends a process and every process it started (on Windows ending a parent leaves its children running). Sync, for exit handlers. */
-export function stopTreeNow(pid: number): void {
+/** A process a test started, or was told of: its pid, and a time by which it was running already. */
+export interface Started {
+  pid: number;
+  /** ms since 1970. What runs under that pid and started later is another program: Windows soon gives a pid out again. */
+  by: number;
+}
+
+/** Those of `started` that still run: the same process, never a later one given its pid. Pure. */
+export const stillRunning = (rows: readonly ProcessRow[], started: readonly Started[]): ProcessRow[] =>
+  rows.filter((row) => row.created > 0 && started.some((s) => s.pid === row.pid && row.created <= s.by));
+
+/**
+ * These processes and all they started, a parent before its children (on Windows ending a parent leaves its children running).
+ * One that started before its "parent" is a child of whatever had that pid earlier, and is left alone. Pure.
+ */
+export function treesOf(rows: readonly ProcessRow[], roots: readonly ProcessRow[]): ProcessRow[] {
+  const found = new Map(roots.map((row) => [row.pid, row]));
+  for (const parent of found.values())
+    for (const row of rows) if (row.ppid === parent.pid && row.created >= parent.created && row.pid !== parent.pid) found.set(row.pid, row);
+  return [...found.values()];
+}
+
+function end(pid: number): void {
   try {
-    if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore", timeout: 15_000 });
-    else process.kill(pid, "SIGKILL");
+    process.kill(pid, "SIGKILL");
   } catch {
     // already gone
   }
 }
 
-/** The programs a test's pid may be found running: anything else under that pid now is not the test's. */
-const TEST_PROGRAMS = ["electron.exe", "node.exe"];
-const TASKLIST = (pid: number): string[] => ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"];
-/** Whether tasklist's answer lets the pid be ended: it runs Electron or Node, or tasklist could not say (busy, timed out). */
-const mayEnd = (failed: boolean, csv: string): boolean => {
-  if (failed) return true;
-  const image = /^"([^"]+)"/.exec(csv.trim())?.[1]?.toLowerCase();
-  return !!image && TEST_PROGRAMS.includes(image);
+/** Those of `started` that still run, asked of Windows (about a second). Elsewhere: those whose pid is in use. */
+export const runningOf = (started: readonly Started[]): Started[] => {
+  const inUse = started.filter(({ pid }) => alive(pid));
+  if (process.platform !== "win32" || inUse.length === 0) return inUse;
+  const rows = stillRunning(listProcesses(), inUse);
+  return inUse.filter(({ pid }) => rows.some((row) => row.pid === pid));
 };
 
-/**
- * Ends a process a test started, with everything it started, if that pid still runs Electron or Node. A pid read
- * from a file (core.json) or kept after the process ended can belong to another program by now.
- */
-export async function stopTree(pid: number): Promise<void> {
-  if (process.platform !== "win32") {
-    stopTreeNow(pid);
-    return;
-  }
-  const ours = await new Promise<boolean>((resolve) =>
-    execFile("tasklist", TASKLIST(pid), { windowsHide: true, timeout: 15_000 }, (err, out) => resolve(mayEnd(!!err, String(out)))),
-  );
-  if (!ours) return;
-  await new Promise<void>((resolve) => execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, timeout: 15_000 }, () => resolve()));
-}
-
-/** As stopTree, at once: for a process on its way out ('exit' handlers cannot wait). */
-export function stopTestTreeNow(pid: number): void {
-  if (process.platform === "win32") {
-    let out = "";
-    let failed = false;
-    try {
-      out = execFileSync("tasklist", TASKLIST(pid), { encoding: "utf8", windowsHide: true, timeout: 15_000 });
-    } catch {
-      failed = true;
-    }
-    if (!mayEnd(failed, out)) return;
-  }
-  stopTreeNow(pid);
+/** Ends those of `started` that still run, with everything they started. At once, for exit handlers too, which cannot wait. */
+export function stopStarted(started: readonly Started[]): void {
+  const inUse = started.filter(({ pid }) => alive(pid));
+  if (inUse.length === 0) return;
+  if (process.platform !== "win32") return inUse.forEach(({ pid }) => end(pid));
+  const rows = listProcesses();
+  for (const row of treesOf(rows, stillRunning(rows, inUse))) end(row.pid);
 }
 
 export function alive(pid: number): boolean {
@@ -330,9 +327,17 @@ export function pidInFile(file: string): number | null {
   }
 }
 
+const CORE_FILES = ["core.json", "core-starting.json"];
 /** The Core pids a data folder names: the running one (core.json) and one part-way through starting. */
-export const corePidsIn = (data: string): number[] =>
-  [pidInFile(path.join(data, "core.json")), pidInFile(path.join(data, "core-starting.json"))].filter((pid): pid is number => pid !== null);
+export const corePidsIn = (data: string): number[] => coresIn(data).map(({ pid }) => pid);
+/** The same, each running by the time its file was written: one that crashed leaves its file, and its pid goes to another program. */
+export const coresIn = (data: string): Started[] =>
+  CORE_FILES.flatMap((name) => {
+    const file = path.join(data, name);
+    const pid = pidInFile(file);
+    const by = statSync(file, { throwIfNoEntry: false })?.mtimeMs;
+    return pid !== null && by !== undefined ? [{ pid, by }] : [];
+  });
 
 // ---- Runs ----------------------------------------------------------------------------------------------------------
 
@@ -360,7 +365,7 @@ export function recordLaunch(checkout: Checkout, run: string, launch: { sandbox:
   const dir = path.join(launch.sandbox, "test-processes");
   mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${launch.pid}.json`);
-  const record: LaunchRecord = { run, pid: launch.pid, at: Date.now(), data: launch.data };
+  const record: LaunchRecord = { run, pid: launch.pid, at: realNow(), data: launch.data };
   writeFileSync(file, `${JSON.stringify(record)}\n`);
   mkdirSync(registryOf(checkout), { recursive: true });
   appendFileSync(runFileOf(checkout, run), `${launch.sandbox}\n`);
@@ -428,10 +433,7 @@ export function sweep(checkout: Checkout, options: { ending?: string } = {}): Pr
     checkout,
     ended.flatMap((run) => launchesOf(checkout, run)),
   );
-  // Parents first: taskkill /T takes their children with them.
-  const stopping = new Set(stop.map((row) => row.pid));
-  for (const row of stop) if (!stopping.has(row.ppid)) stopTreeNow(row.pid);
-  for (const row of stop) if (stopping.has(row.ppid)) stopTreeNow(row.pid);
+  for (const row of treesOf(rows, stop)) end(row.pid);
   for (const run of ended) rmSync(runFileOf(checkout, run), { force: true });
   return stop;
 }

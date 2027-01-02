@@ -41,6 +41,7 @@ import { Button, Chip, Icon, Segmented, SettingRow, Switch, useConfirm, useToast
 import { useBridge } from "../bridge.js";
 import { timeOfDay } from "../clock.js";
 import { failureText } from "../commands/commands-format.js";
+import { createPlaces } from "../shell/put-back.js";
 import type { PreviewPlayer } from "./preview-player.js";
 import {
   addRow,
@@ -48,6 +49,7 @@ import {
   comboEvent,
   EVENT_KIND_ICONS,
   moveRow,
+  putBackRow,
   recentChatEvents,
   SAMPLE_EVENTS,
   sampleEvent,
@@ -58,6 +60,7 @@ import {
   topRowsOf,
   widgetPreviewState,
   type TopRow,
+  whyRowStaysOut,
 } from "./stream-widgets-format.js";
 import { ChoiceRow, Help, SliderRow, TextRow, useCommitOnLeave } from "./widget-rows.js";
 
@@ -107,14 +110,24 @@ function StepperRow({
 // ---------------------------------------------------------------- the settings
 
 /** The page's settings for one of the three widgets. */
-export function StreamWidgetSettings({ widget, disabled, save }: { widget: PlayerWidget; disabled: boolean; save: Save }): ReactElement | null {
+export function StreamWidgetSettings({
+  layoutId,
+  widget,
+  disabled,
+  save,
+}: {
+  layoutId: string;
+  widget: PlayerWidget;
+  disabled: boolean;
+  save: Save;
+}): ReactElement | null {
   switch (widget.type) {
     case "event-list":
       return <EventListSettings props={widget.props} disabled={disabled} save={save} />;
     case "emote-wall":
       return <EmoteWallSettings props={widget.props} disabled={disabled} save={save} />;
     case "stream-tops":
-      return <StreamTopsSettings props={widget.props} disabled={disabled} save={save} />;
+      return <StreamTopsSettings layoutId={layoutId} id={widget.id} props={widget.props} disabled={disabled} save={save} />;
     default:
       return null;
   }
@@ -327,7 +340,19 @@ function EmoteWallSettings({ props, disabled, save }: { props: Props; disabled: 
   );
 }
 
-function StreamTopsSettings({ props, disabled, save }: { props: Props; disabled: boolean; save: Save }): ReactElement {
+function StreamTopsSettings({
+  layoutId,
+  id,
+  props,
+  disabled,
+  save,
+}: {
+  layoutId: string;
+  id: string;
+  props: Props;
+  disabled: boolean;
+  save: Save;
+}): ReactElement {
   const bridge = useBridge();
   const toaster = useToaster();
   const [confirm, confirmDialog] = useConfirm();
@@ -347,10 +372,26 @@ function StreamTopsSettings({ props, disabled, save }: { props: Props; disabled:
   useCommitOnLeave(() => emptyDraft !== t.emptyText && void save({ emptyText: emptyDraft }));
 
   const saveRows = (next: readonly TopRow[]): Promise<boolean> => save({ rows: next.map((r) => ({ kind: r.kind, label: r.label })) });
+  const [places] = useState(createPlaces);
+  const putBack = async (row: TopRow, order: readonly string[]): Promise<void> => {
+    let why: string | null;
+    try {
+      // The rows there are now, not when it was removed: others may have been changed, added or moved since.
+      const { layout } = await bridge.request("overlayLayout.get", { layout: layoutId });
+      const widget = layout.widgets.find((w) => w.id === id);
+      const now = topRowsOf(widget?.props.rows);
+      why = widget ? whyRowStaysOut(now, row) : "This widget has been removed since.";
+      if (why === null) return void (await saveRows(putBackRow(now, row, order)));
+    } catch (err) {
+      why = failureText(err, "change");
+    }
+    toaster.show({ kind: "problem", title: "The row was not brought back", text: why });
+  };
   const remove = (index: number): void => {
-    const before = rows;
+    const row = rows[index]!;
+    const order = places.order(rows.map((r) => r.kind));
     void saveRows(rows.filter((_, i) => i !== index)).then((saved) => {
-      if (saved) toaster.show({ kind: "done", title: "Row removed. Undo brings it back.", action: { label: "Undo", run: () => void saveRows(before) } });
+      if (saved) toaster.show({ kind: "done", title: "Row removed. Undo brings it back.", action: { label: "Undo", run: () => void putBack(row, order) } });
     });
   };
 

@@ -93,7 +93,13 @@ export function createScheduleLinks(deps: {
       const goes = (l: ScheduleLink): boolean => l.channel === channel && (sameSlot(l, at) || (before !== undefined && sameSlot(l, before)));
       if (show === null && !all().some(goes)) return;
       const { weekly, weekday, date, time, title } = at;
-      const made = show === null ? [] : [{ channel, show, weekly, weekday, date, time, title, ids: [], seenAt: now() }];
+      // Its ids too: it can get another title or time on Twitch's own site before the next read.
+      const ids = deps
+        .segments()
+        .filter((s) => sameSlot(slotOf(s), at))
+        .slice(-SCHEDULE_MAX_IDS)
+        .map((s) => s.id);
+      const made = show === null ? [] : [{ channel, show, weekly, weekday, date, time, title, ids, seenAt: now() }];
       await settings.update(scheduleArea, (s) => ({ ...s, links: [...s.links.filter((l) => !goes(l)), ...made].slice(-SCHEDULE_MAX_LINKS) }));
     },
 

@@ -4,6 +4,8 @@
  * tier, no gifter). Twitch does not promise the order, and neither of the two says which belongs to
  * which. The `sub_gift` chat notice does (gifter, recipient, and whether it is part of a larger
  * gift); it needs the chat-read permission, so it is used when it comes and never waited on for long.
+ * One sub for whoever is lucky is a "larger gift" of one to Twitch: its notice says it is part of a community gift too, and the
+ * docs give `total` no least number. So such a notice belongs first to the gift its own gifter has here, of one or of several.
  * V1 raised one alert per gift message and hid gifted subscribes for 15 seconds after it, so a
  * gift of five raised one alert, not six.
  *
@@ -70,9 +72,10 @@ interface Waiting<T> {
 
 interface Batch {
   tier: GiftSignal["tier"];
+  gifter: GiftSignal["gifter"];
   remaining: number;
-  /** A gift of one already played without its recipient's name: whose it was. Undefined for a gift of several. */
-  one?: { gifter: GiftSignal["gifter"] };
+  /** A gift of one that has played without its recipient's name. */
+  one?: true;
 }
 
 export function createGiftMatcher(deps: GiftMatcherDeps): GiftMatcher {
@@ -135,25 +138,29 @@ export function createGiftMatcher(deps: GiftMatcherDeps): GiftMatcher {
       take(notices, (n) => n === notice);
       return true;
     };
-    if (notice.inBatch) {
-      const open = openBatch(r.tier, (b) => b.one === undefined);
-      return open ? absorb(open) && done() : false;
-    }
+    const several = notice.inBatch ? openBatch(r.tier, (b) => !b.one && sameGifter(b.gifter, notice.gifter)) : undefined;
+    if (several) return absorb(several) && done();
     const gift = take(singles, (g) => g.tier === r.tier && sameGifter(g.gifter, notice.gifter));
     if (gift) {
       single(gift.gifter, r);
       return done();
     }
-    const played = openBatch(r.tier, (b) => b.one !== undefined && sameGifter(b.one.gifter, notice.gifter));
-    return played ? absorb(played) && done() : false;
+    const played = openBatch(r.tier, (b) => b.one === true && sameGifter(b.gifter, notice.gifter));
+    // Twitch's matched gifts add subs to somebody else's.
+    const open = played ?? (notice.inBatch ? openBatch(r.tier, (b) => !b.one) : undefined);
+    return open ? absorb(open) && done() : false;
   }
 
-  /** Gives a recipient with no notice to a gift of its tier: one of several first, then a gift of one in arrival order. */
-  function guess(r: GiftedSubSignal): boolean {
+  /**
+   * Gives a recipient with no notice to a gift of its tier: one of several first, then a gift of one in arrival order.
+   * `nameless`: a gift of several was open as it came, so whose it is can't be known, and the gift of one names nobody.
+   */
+  function guess(r: GiftedSubSignal, nameless = false): boolean {
     const open = openBatch(r.tier);
     if (open) return absorb(open);
     const gift = take(singles, (g) => g.tier === r.tier);
-    if (gift) single(gift.gifter, r);
+    if (gift && nameless) batch(gift, 1);
+    else if (gift) single(gift.gifter, r);
     return gift !== null;
   }
 
@@ -184,11 +191,12 @@ export function createGiftMatcher(deps: GiftMatcherDeps): GiftMatcher {
     if (notice) {
       if (!place(recipient, notice)) hold(recipient);
     } else if (unclear(recipient)) {
+      const nameless = openBatch(recipient.tier) !== undefined;
       wait(
         held,
         recipient,
         (r) => {
-          if (!guess(r)) hold(r);
+          if (!guess(r, nameless)) hold(r);
         },
         LINK_WAIT_MS,
       );
@@ -203,7 +211,7 @@ export function createGiftMatcher(deps: GiftMatcherDeps): GiftMatcher {
       if (gift.total === 1) {
         const named = take(held, (r) => {
           const notice = r.tier === gift.tier ? noticeFor(r) : null;
-          return notice !== null && !notice.inBatch && sameGifter(notice.gifter, gift.gifter);
+          return notice !== null && sameGifter(notice.gifter, gift.gifter);
         });
         const waiting = held.filter((h) => free(gift.tier, h.value)).map((h) => h.value);
         const recipient = named ?? (waiting.length === 1 && !openBatch(gift.tier) ? take(held, (r) => r === waiting[0]) : null);
@@ -218,18 +226,19 @@ export function createGiftMatcher(deps: GiftMatcherDeps): GiftMatcher {
           gift,
           (g) => {
             batch(g, 1);
-            keepOpen({ tier: g.tier, remaining: 1, one: { gifter: g.gifter } });
+            keepOpen({ tier: g.tier, gifter: g.gifter, remaining: 1, one: true });
           },
           singleWaitMs,
         );
         // Several it could be for: their notices decide, or arrival order a moment later.
+        const nameless = openBatch(gift.tier) !== undefined;
         for (const r of waiting) {
           take(held, (h) => h === r);
           wait(
             held,
             r,
             (v) => {
-              if (!guess(v)) hold(v);
+              if (!guess(v, nameless)) hold(v);
             },
             LINK_WAIT_MS,
           );
@@ -245,9 +254,14 @@ export function createGiftMatcher(deps: GiftMatcherDeps): GiftMatcher {
           remaining--;
         }
       };
-      claim((r) => r.tier === gift.tier && noticeFor(r)?.inBatch === true);
+      const inBatch = (r: GiftedSubSignal): GiftNotice | null => {
+        const notice = r.tier === gift.tier ? noticeFor(r) : null;
+        return notice?.inBatch ? notice : null;
+      };
+      claim((r) => sameGifter(inBatch(r)?.gifter ?? null, gift.gifter) && inBatch(r) !== null);
+      claim((r) => inBatch(r) !== null);
       claim((r) => free(gift.tier, r));
-      keepOpen({ tier: gift.tier, remaining });
+      keepOpen({ tier: gift.tier, gifter: gift.gifter, remaining });
     },
 
     giftedSub: match,

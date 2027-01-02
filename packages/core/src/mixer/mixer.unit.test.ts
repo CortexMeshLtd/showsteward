@@ -96,22 +96,15 @@ describe("what the engine is told", () => {
     ...over,
   });
 
-  it("hears nothing that is muted or left out of the scene on air, nor a microphone that may be while no scene is known", () => {
-    const channels = [
-      channel("mic", { silentIn: ["scene-1"] }),
-      channel("game", { muted: true }),
-      channel("alerts", { muted: true }),
-      channel("music", { muted: true }),
-    ];
-    const heard = (onAir: string | null, mixing = true) => engineSet(from({ channels, onAir, mixing })).channels.map((c) => c.heard);
-    // The alerts' and the music's own mutes are done where they are kept.
-    expect(heard("scene-1")).toEqual([false, false, true, true]);
-    expect(heard(null)).toEqual([false, false, true, true]);
-    expect(heard("scene-2")).toEqual([true, false, true, true]);
-    expect(engineSet(from({ onAir: null })).channels.every((c) => c.heard)).toBe(true);
-    // With the mixer off nobody is sent anything.
-    expect(heard("scene-2", false)).toEqual([false, false, false, false]);
-    expect(engineSet(from({ mixing: false })).mixing).toBe(false);
+  it("doesn't let viewers hear a microphone that is left out of some scene until the scene on air is known, and never takes OBS's own sound", () => {
+    const channels = [channel("mic", { silentIn: ["scene-1"] }), channel("game", { silentIn: ["scene-1"] })];
+    const heard = (onAir: string | null) => engineSet(from({ channels, onAir })).channels.map((c) => c.heard);
+    expect([heard(null), heard("scene-1"), heard("scene-2")]).toEqual([
+      [false, true],
+      [false, false],
+      [true, true],
+    ]);
+    expect(engineSet(from()).never).toContain("obs64.exe");
   });
 
   it("gives a voice its numbers, with the evenness by itself, and only while it is switched on", () => {

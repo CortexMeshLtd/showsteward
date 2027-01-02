@@ -181,10 +181,20 @@ export type HueFound = z.output<typeof hueFoundSchema>;
 /**
  * How the paired bridge is. `checking`: not known yet. `not-answering`: nothing answered at its address.
  * `different`: a bridge answered with another certificate (a move to a Bridge Pro, a reset): ShowSteward sent it
- * nothing. `missing-key`: this bridge's key isn't in this PC's secure store. `certificate-ended` and `certificate-early`:
+ * nothing. `missing-key`: this bridge's key isn't in this PC's secure store. `key-refused`: the bridge no longer takes
+ * the key (ShowSteward was taken out in the Hue app). `certificate-ended` and `certificate-early`:
  * the paired bridge answered, but by this PC's clock its certificate has ended or isn't good yet: nothing was sent.
  */
-export const HUE_HEALTH = ["checking", "connected", "not-answering", "different", "missing-key", "certificate-ended", "certificate-early"] as const;
+export const HUE_HEALTH = [
+  "checking",
+  "connected",
+  "not-answering",
+  "different",
+  "missing-key",
+  "key-refused",
+  "certificate-ended",
+  "certificate-early",
+] as const;
 export type HueHealth = (typeof HUE_HEALTH)[number];
 
 const hueStateShape = z.object({

@@ -27,7 +27,11 @@ import {
   banPayloadSchema,
   cheerPayloadSchema,
   DONOR_EVENTS,
+  cutWords,
   donorPayment,
+  WISHLIST_EVENTS,
+  wishlistGift,
+  wishlistOnStream,
   EVENT_LIST_KINDS,
   EVENT_LIST_LIMITS,
   followPayloadSchema,
@@ -79,6 +83,7 @@ export const EVENT_LIST_SOURCES = [
   "twitch.cheer",
   "twitch.raid",
   ...DONOR_EVENTS,
+  ...WISHLIST_EVENTS,
 ];
 
 /** How long an event's rule has to ask for an alert before the event joins on its own. */
@@ -142,6 +147,12 @@ export function eventListRowOf(
 ): { kind: EventListKind; name: string; amount: string; userId: string | null } | null {
   const payment = donorPayment(event);
   if (payment) return { kind: "donation", name: payment.donorName.slice(0, 64), userId: null, amount: donorWords(payment) };
+  const gift = wishlistGift(event);
+  if (gift) {
+    // Shown and hidden with donations, as every other thing supporters buy.
+    const { who, did } = wishlistOnStream(gift, gift.amount ? formatMoney(gift.amount.value, gift.amount.currency) : "");
+    return { kind: "donation", name: who.slice(0, EVENT_LIST_LIMITS.name), userId: null, amount: cutWords(did, EVENT_LIST_LIMITS.amount) };
+  }
   const viewer = (u: { id: string; displayName: string; login: string } | null) => ({
     name: (u?.displayName || u?.login || "Anonymous").slice(0, 64),
     userId: u?.id ?? null,

@@ -12,7 +12,7 @@ import { IpcMethodError } from "../ipc/index.js";
 import type { Engine } from "../engine/index.js";
 import type { Logger } from "../ports/index.js";
 import { schedulerArea, type Scheduler } from "../scheduler/index.js";
-import type { Settings } from "../settings/index.js";
+import { unsavedWords, type Settings } from "../settings/index.js";
 
 export type QueuesMethod =
   | "queues.getState"
@@ -56,7 +56,7 @@ export function createQueuesHandlers({ scheduler, settings, logger, catchUp, eng
       await settings.set(schedulerArea, value);
     } catch (err) {
       log.warn("could not save the queue settings", { error: err });
-      throw new IpcMethodError("internal", "The queue settings could not be saved. Try again.");
+      throw new IpcMethodError("internal", unsavedWords(err) ?? "The queue settings could not be saved. Try again.");
     }
     return settings.get(schedulerArea);
   };

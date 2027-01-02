@@ -1,6 +1,6 @@
 import type { AdSchedule, StreamStats } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import { adsPanelLook, ASKING_FOR_ADS, streamFacts, titleShown } from "./stream-panels-format.js";
+import { adsPanelLook, ASKING_FOR_ADS, streamFacts } from "./stream-panels-format.js";
 
 const NOW = Date.UTC(2026, 11, 22, 20, 0, 0);
 const ads: AdSchedule = {
@@ -53,17 +53,11 @@ describe("the Ads panel (D-24-panels)", () => {
 });
 
 describe("the Stream info panel (D-24-panels)", () => {
-  it("shows the category, then while live the viewers and how long it has run, and 'Offline' when it isn't", () => {
-    const words = (facts: ReturnType<typeof streamFacts>): string[] => facts.map((f) => `${f.label}: ${f.value}`);
-    expect(words(streamFacts("Minecraft", true, NOW - (60 + 42) * 60_000 - 7_000, 1482, NOW))).toEqual([
-      "Category: Minecraft",
-      "Viewers: 1,482",
-      "Live for: 1:42:07",
-    ]);
+  it("says Offline when the stream is off, and nothing about it while nobody can say", () => {
+    const words = (live: boolean | null): string[] => streamFacts("Just Chatting", live, null, 12, NOW).map((f) => `${f.label}: ${f.value}`);
+    expect(words(false)).toEqual(["Category: Just Chatting", "Stream: Offline"]);
+    expect(words(null)).toEqual(["Category: Just Chatting"]);
     // What Twitch has not said is left out, never 0.
-    expect(words(streamFacts(null, true, null, null, NOW))).toEqual(["Category: None set"]);
-    expect(words(streamFacts("Just Chatting", false, null, 12, NOW))).toEqual(["Category: Just Chatting", "Stream: Offline"]);
-    expect(words(streamFacts("Just Chatting", null, null, 12, NOW))).toEqual(["Category: Just Chatting"]);
-    expect([titleShown("Cosy survival | !commands"), titleShown("  "), titleShown(null)]).toEqual(["Cosy survival | !commands", null, null]);
+    expect(streamFacts(null, true, null, null, NOW).map((f) => `${f.label}: ${f.value}`)).toEqual(["Category: None set"]);
   });
 });

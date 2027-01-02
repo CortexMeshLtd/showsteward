@@ -36,6 +36,7 @@ const state: MusicStateView = {
   ducked: false,
   playlist: null,
   queueCount: 0,
+  saves: { current: null, again: 0 },
   hasMusic: true,
   problem: null,
 };
@@ -49,11 +50,9 @@ describe("the Music panel's figures (D-15)", () => {
     expect(positionNow(state, 0)).toBe(72); // a clock behind the Core's never goes backwards
   });
 
-  it("says who asked for a track, and why only the streamer hears it", () => {
+  it("says who asked for a track, and 'only you' for nothing that has a warning of its own", () => {
     expect(underTitle(track, "mossy_owl")).toBe("Hold Music Heroes · Evening Light · requested by mossy_owl");
     expect(onlyYou(state)).toBeNull();
-    expect(onlyYou({ ...state, onStream: false, track: { ...track, label: "listen-only" } })).toContain('labelled "Do not stream"');
-    expect(onlyYou({ ...state, onStream: false, sendToStream: false })).toContain('"Send music to stream" is off');
     // Not on stream for another reason (the source is missing): the warning strip says that.
     expect(onlyYou({ ...state, onStream: false })).toBeNull();
     expect(onlyYou({ ...state, onStream: false, sendToStream: false, status: "paused" })).toBeNull();
@@ -61,16 +60,6 @@ describe("the Music panel's figures (D-15)", () => {
 
   it("goes round all three repeats", () => {
     expect([REPEAT.off.next, REPEAT.all.next, REPEAT.one.next]).toEqual(["all", "one", "off"]);
-  });
-
-  it("warns about the missing source only when the streamer's music goes to the stream, and not after Remove from OBS (D-18)", () => {
-    const routing: MusicRouting = { source: "missing", scenes: [], missingScenes: [], monitoring: false, listening: true, problem: null };
-    expect(musicWarnings(routing, state)).toMatchObject([{ code: "music-missing", action: "put-back" }]);
-    expect(musicWarnings(routing, { ...state, hasMusic: false })).toEqual([]);
-    expect(musicWarnings(routing, { ...state, sendToStream: false })).toEqual([]);
-    expect(musicWarnings({ ...routing, removed: true }, state)).toEqual([]);
-    expect(musicWarnings({ ...routing, source: "unknown" }, state)).toEqual([]);
-    expect(musicWarnings(null, null)).toEqual([]);
   });
 
   it("names the scenes it was taken out of (X-05) and asks about one new scene at a time (decision record 3)", () => {

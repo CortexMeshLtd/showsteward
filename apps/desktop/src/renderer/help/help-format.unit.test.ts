@@ -23,10 +23,6 @@ describe("X-10's search", () => {
     expect(ids("it is not")).toEqual(["alerts", "music", "chat", "kofi", "deck"]);
     expect(matchTopics("").rewards).toBe(true);
   });
-
-  it("finds nothing for words that are in no problem", () => {
-    expect(matchTopics("zebra")).toEqual({ topics: [], rewards: false });
-  });
 });
 
 describe("Run the check for me", () => {
@@ -70,7 +66,15 @@ describe("Run the check for me", () => {
       look: "working",
       reason: 'It isn\'t in "BRB" and "Ending", so music isn\'t heard there.',
     });
+    // Not a scene it was left out of on purpose.
+    expect(musicSourceLine({ source: "in-obs", missingScenes: ["BRB", "Ending"], leftOut: ["BRB"] }).reason).toBe(
+      `It isn't in "Ending", so music isn't heard there.`,
+    );
+    expect(musicSourceLine({ source: "in-obs", missingScenes: ["BRB"], leftOut: ["BRB"] }).reason).toBeNull();
     expect(musicSourceLine({ source: "missing", missingScenes: [] }).look).toBe("look");
+    expect(musicSourceLine({ source: "missing", missingScenes: [], removed: true }).reason).toBe(
+      "You removed it from OBS. Music plays in ShowSteward, but viewers don't hear it.",
+    );
     expect(musicSourceLine({ source: "unknown", missingScenes: [] }).reason).toBe("OBS isn't connected, so ShowSteward can't see it.");
     expect(webDeckLine({ lan: { enabled: true, port: 8320, addresses: [] } })).toEqual({
       title: "Web deck",

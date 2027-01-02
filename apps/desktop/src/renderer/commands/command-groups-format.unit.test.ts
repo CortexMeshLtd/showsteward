@@ -1,6 +1,6 @@
 import type { ChatCommandMessage, CommandGroupMessage } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import { deleteGroupQuestion, groupDefaults, groupNameProblem, groupSections, heldByGroup } from "./command-groups-format.js";
+import { groupNameProblem, groupSections } from "./command-groups-format.js";
 
 const group = (id: string, name: string, more: Partial<CommandGroupMessage> = {}): CommandGroupMessage => ({
   id,
@@ -39,17 +39,9 @@ describe("command groups on S-12", () => {
     expect(groupSections(all, all, [], false)).toEqual([{ group: null, commands: all, total: 4 }]);
   });
 
-  it("say what a group's commands use, whether one is held off, and check a name", () => {
-    expect(groupDefaults({ permission: "moderators", cooldownSeconds: 30, userCooldownSeconds: 120 }).line).toBe("Mods · 30 s, 2 min each");
-    expect(groupDefaults({ permission: "everyone", cooldownSeconds: 0, userCooldownSeconds: 0 }).line).toBe("Everyone · no cooldown");
-    expect(heldByGroup(command("a", "g-1"), [group("g-1", "Horror", { enabled: false })])).toBe(true);
-    expect(heldByGroup(command("a"), [group("g-1", "Horror", { enabled: false })])).toBe(false);
-    expect(groupNameProblem("  ", [], null, 40)).toBe("Give the group a name.");
-    expect(groupNameProblem("raid TOOLS", [group("g-2", "Raid tools")], null, 40)).toBe("There is already a group called Raid tools.");
-    expect(groupNameProblem("Raid tools", [group("g-2", "Raid tools")], "g-2", 40)).toBeNull();
-    expect(deleteGroupQuestion({ name: "Raid tools" }, 3)).toEqual({
-      title: "Delete the group Raid tools?",
-      body: 'Its 3 commands stay, with who can use them and their cooldowns as they are now, in "Not in a group".',
-    });
+  it("a group can keep its own name when it is changed", () => {
+    const groups = [group("g-2", "Raid tools")];
+    expect(groupNameProblem("Raid tools", groups, "g-2", 40)).toBeNull();
+    expect(groupNameProblem("raid TOOLS", groups, null, 40)).toBe("There is already a group called Raid tools.");
   });
 });

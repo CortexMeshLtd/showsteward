@@ -28,6 +28,8 @@ export const PROFILE_AREAS: readonly string[] = [
   "rules",
   "rule-stats",
   "starter-rules",
+  // Decision 109: your own order of the channel rewards.
+  "reward-order",
   "commands",
   "builtin-commands",
   "counters",
@@ -91,6 +93,9 @@ export const SHARED_AREAS: readonly string[] = [
   "hue",
   "home-assistant",
   "lights-put-back",
+  // By what is in the HTML, whichever profile has it.
+  "looks-not-shown",
+  "obs-put-back",
   "web-and-programs",
   "plex",
   "web-player",

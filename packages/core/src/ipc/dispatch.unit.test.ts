@@ -1,6 +1,7 @@
 import { appContract, type AppContract, type AppMethodHandlers, type HealthReport } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { silentLogger, type Logger } from "../ports/index.js";
+import { KeptUnsavedError } from "../settings/index.js";
 import { IpcMethodError } from "./dispatch.js";
 import { createFakeChannel, type FakeChannel } from "./fake-channel.js";
 import { createIpcServer, type IpcServerDeps } from "./server.js";
@@ -98,6 +99,21 @@ describe("IPC server sessions", () => {
     expect(JSON.stringify(client.sent)).not.toContain("abc123");
     expect(logged.join("\n")).toContain("abc123"); // the real error goes to the (redacting) log only
     expect(client.closed).toBe(false);
+  });
+
+  it("says that a change is kept and couldn't be saved, whichever part it is of (decision 108)", async () => {
+    const full = Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+    const fails = (): never => {
+      throw new KeptUnsavedError("quotes", full);
+    };
+    const { connect } = setup({ handlers: { ...handlers, "app.quit": fails } });
+    const client = connect();
+    client.receive({ kind: "request", id: "1", method: "app.quit", params: {} });
+    await nextTurn();
+    expect(client.sent.at(-1)).toMatchObject({
+      id: "1",
+      error: { code: "internal", message: "Not saved: your disk is full. It is kept until you close ShowSteward." },
+    });
   });
 
   it("publishes only to subscribers, sends a snapshot on subscribe, and refuses unknown topics and bad payloads", () => {

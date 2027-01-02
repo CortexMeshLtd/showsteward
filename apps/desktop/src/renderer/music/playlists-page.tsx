@@ -6,6 +6,7 @@ import { useBridge } from "../bridge.js";
 import { MenuButton } from "../commands/commands-ui.js";
 import { useMusicActions } from "./actions.js";
 import { useAnswer, usePages } from "./library.js";
+import { takeOut } from "./playlist-undo.js";
 import { ART_COLOURS, countWords, fromWords, keyOf, lastsWords, moved, numberWords, playlistHref, sameTrack, trackKey } from "./music-format.js";
 import { Gone, ListFault, ListGap, musicCrumbs, PartHead, PlaylistArt, Waiting } from "./page-parts.js";
 import { RowGap, TrackRow, TrackTable, useMusicState, useNowPlaying, type TickedRow, type TrackColumns } from "./shared.js";
@@ -173,33 +174,23 @@ function Playlist({ playlist }: { playlist: MusicPlaylist }): ReactElement {
     if (gone.length === 0) return;
     const places = new Set(gone.map((row) => row.index));
     const what = gone.length === 1 ? gone[0]!.track.title : countWords(gone.length, "track");
-    const done = await attempt(`${what} ${gone.length === 1 ? "was" : "were"} not removed`, () =>
+    let putBack: (() => Promise<void>) | null = null;
+    await attempt(`${what} ${gone.length === 1 ? "was" : "were"} not removed`, () =>
       tracks.change(
         (list) => list.filter((_, i) => !places.has(i)),
-        () => bridge.request("music.playlistRemove", { id, items: gone.map((row) => ({ index: row.index, track: keyOf(row.track) })) }),
+        async () => void (putBack = await takeOut(bridge, id, gone)),
       ),
     );
-    if (!done) return;
+    const undo = putBack as (() => Promise<void>) | null;
+    if (!undo) return;
     toaster.show({
       kind: "done",
       title: `${what} removed from ${name}`,
       lifetimeMs: UNDO_MS,
       action: {
         label: "Undo",
-        run: () =>
-          void attempt(`${what} ${gone.length === 1 ? "was" : "were"} not put back`, async () => {
-            try {
-              // In order from the top, so each goes back where it was.
-              for (const { index, track } of gone) {
-                const { added } = await bridge.request("music.playlistAdd", { id, selection: { kind: "tracks", tracks: [keyOf(track)] } });
-                if (added === 0) throw Object.assign(new Error("It is in the playlist already, or the playlist is full."), { code: "bad_request" });
-                const { count } = (await bridge.request("music.getPlaylist", { id, limit: 1 })).playlist;
-                if (index < count - 1) await bridge.request("music.playlistMove", { id, from: count - 1, to: index, track: keyOf(track) });
-              }
-            } finally {
-              tracks.refresh();
-            }
-          }),
+        // Sent as the page's other changes are, one at a time, and then the list is read again.
+        run: () => void attempt(`${what} ${gone.length === 1 ? "was" : "were"} not put back`, () => tracks.change((list) => list, undo)),
       },
     });
   };

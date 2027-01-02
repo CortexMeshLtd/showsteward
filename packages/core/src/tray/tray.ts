@@ -14,6 +14,7 @@ import {
   formatMediaDoLine,
   formatMediaLine,
   formatMusicLine,
+  formatNotifyGoneLine,
   formatNotifyLine,
   formatPanicLine,
   formatStatusLine,
@@ -93,12 +94,18 @@ export interface Tray {
   setPanic(on: boolean): void;
   /** X-08: a system notification. Dropped while the helper is not running. */
   notify(title: string, text: string, sound: boolean): void;
+  /** Takes back the notifications with this title: what they told of is over. */
+  notifyGone(title: string): void;
   /** The computer's media sessions (other-apps): whose to read, now and after any restart. null: nobody's. */
   setMedia(request: TrayMediaRequest): void;
   /** Play, pause, next or previous to one session being read. Dropped while the helper is not running. */
   mediaDo(action: TrayMediaAction, session: string): void;
   /** What is being read, after each change. null: this computer doesn't offer it. One listener. */
   onMedia(listener: (sessions: readonly TrayMediaSession[] | null) => void): void;
+  /** Whether the helper runs now: while it doesn't, nobody reads or presses anything. */
+  running(): boolean;
+  /** Called after `running` changed. One listener. */
+  onRunning(listener: () => void): void;
   /** The Core is about to stop, and means to: from here on its silence is no freeze. Before anything that may take long. */
   stopping(): void;
   /** For the diagnostics health registry. */
@@ -153,6 +160,7 @@ export function createTray(deps: TrayDeps): Tray {
   let panic: boolean | null = null;
   let media: TrayMediaRequest = null;
   let mediaListener: ((sessions: readonly TrayMediaSession[] | null) => void) | null = null;
+  let runningListener: (() => void) | null = null;
   let restartTimer: ReturnType<typeof setTimeout> | null = null;
   let aliveTimer: ReturnType<typeof setInterval> | null = null;
   const sayAlive = (): void => current?.send("alive\n");
@@ -203,6 +211,7 @@ export function createTray(deps: TrayDeps): Tray {
     if (panic !== null) helper.send(formatPanicLine(panic));
     if (media) helper.send(formatMediaLine(media));
     if (aliveTimer) sayAlive();
+    runningListener?.();
   };
 
   function onExit(helper: HelperProcess | null, code: number | null, error?: Error): void {
@@ -210,6 +219,7 @@ export function createTray(deps: TrayDeps): Tray {
     current = null;
     if (media) mediaListener?.([]); // until the next helper answers
     if (state === "stopped") return;
+    runningListener?.();
     const now = clock.now().getTime();
     while (restartTimes.length > 0 && now - restartTimes[0]! > windowMs) restartTimes.shift();
     if (restartTimes.length >= maxRestarts) {
@@ -276,6 +286,10 @@ export function createTray(deps: TrayDeps): Tray {
       current?.send(formatNotifyLine(title, text, sound));
     },
 
+    notifyGone(title) {
+      current?.send(formatNotifyGoneLine(title));
+    },
+
     setMedia(request) {
       media = request;
       current?.send(formatMediaLine(request));
@@ -287,6 +301,12 @@ export function createTray(deps: TrayDeps): Tray {
 
     onMedia(listener) {
       mediaListener = listener;
+    },
+
+    running: () => current !== null,
+
+    onRunning(listener) {
+      runningListener = listener;
     },
 
     stopping,

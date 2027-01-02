@@ -8,6 +8,10 @@ import {
   chatMessagePayloadSchema,
   DONOR_EVENTS,
   donorPayment,
+  cutWords,
+  donatedMoney,
+  DONATION_EVENTS,
+  wishlistGift,
   END_CREDITS_GROUPS,
   END_CREDITS_LIMITS,
   followPayloadSchema,
@@ -28,6 +32,7 @@ import {
   type RecapThank,
   type StreamEvent,
   type ThankKept,
+  type WishlistGift,
 } from "@showsteward/protocol";
 import { formatMoney } from "../engine/index.js";
 
@@ -43,6 +48,9 @@ export const RECAP_EVENTS: readonly string[] = [
   "twitch.ban",
   "chat.message",
   ...DONOR_EVENTS,
+  // One that is fully funded is from nobody, and those who paid for it are thanked already (decision 110).
+  DONATION_EVENTS["wishlist-gift"],
+  DONATION_EVENTS["wishlist-chip-in"],
 ];
 
 const EMPTY_CREDITS: RecapNow["credits"] = Object.fromEntries(END_CREDITS_GROUPS.map((g) => [g, []])) as unknown as RecapNow["credits"];
@@ -107,7 +115,14 @@ function addMoney(sum: RecapNow["money"], currency: string, value: number): Reca
   return sum.length >= 10 ? sum : [...sum, { currency, value: round(value) }];
 }
 
-function thank(r: RecapNow, kind: ThankKept["kind"], key: string, name: string, count: number, money?: { currency: string; value: number }): RecapNow {
+function thank(
+  r: RecapNow,
+  kind: ThankKept["kind"],
+  key: string,
+  name: string,
+  count: number,
+  { money, item }: { money?: { currency: string; value: number }; item?: string } = {},
+): RecapNow {
   if (r.banned.includes(key)) return r;
   const at = r.thank.findIndex((t) => t.key === key && t.kind === kind);
   const before = at >= 0 ? r.thank[at]! : { key, kind, name, count: 0, money: [] };
@@ -116,6 +131,7 @@ function thank(r: RecapNow, kind: ThankKept["kind"], key: string, name: string, 
     name,
     count: kind === "raid" ? Math.max(before.count, count) : before.count + count,
     money: money ? addMoney(before.money, money.currency, money.value) : before.money,
+    ...(item !== undefined && before.item === undefined ? { item } : {}),
   };
   if (at >= 0) return { ...r, thank: r.thank.map((t, i) => (i === at ? next : t)) };
   return r.thank.length >= 1_000 ? r : { ...r, thank: [...r.thank, next] };
@@ -130,6 +146,14 @@ function ban(r: RecapNow, key: string): RecapNow {
   if (r.banned.includes(key)) return r;
   const credits = Object.fromEntries(END_CREDITS_GROUPS.map((g) => [g, r.credits[g].filter((c) => c.key !== key)])) as unknown as RecapNow["credits"];
   return { ...r, credits, thank: r.thank.filter((t) => t.key !== key), banned: r.banned.length >= 1_000 ? r.banned : [...r.banned, key] };
+}
+
+const isPrivate = (who: string): boolean => !who || who === PRIVATE_DONOR || who.toLowerCase() === "anonymous";
+
+/** A gift from the wishlist is a thank-you with its item, and never money (decision 110). One that is the streamer's money is a donation instead (111). */
+function countWishlistGift(r: RecapNow, gift: WishlistGift): RecapNow {
+  const who = (gift.donorName ?? "").trim();
+  return isPrivate(who) ? r : thank(r, "wishlist", `d:${who.toLowerCase()}`, cut(who, RECAP_LIMITS.name), 1, { item: gift.item });
 }
 
 /** The record after one event; the same object when it counts nothing. The streamer is never in the credits. */
@@ -193,14 +217,16 @@ export function countEvent(r: RecapNow, event: Pick<StreamEvent, "type" | "paylo
       return roles.includes("moderator") ? credit(chatted, "mods", key, nameOf(user)) : chatted;
     }
     default: {
-      const pay = donorPayment(event);
+      const pay = donorPayment(event) ?? donatedMoney(event);
+      const gift = wishlistGift(event);
+      if (gift && !pay) return countWishlistGift(r, gift);
       if (!pay) return r;
       const counted = { ...r, money: addMoney(r.money, pay.amount.currency, pay.amount.value) };
       // Private donations have no name here either.
       const who = pay.donorName.trim();
-      if (!who || who === PRIVATE_DONOR || who.toLowerCase() === "anonymous") return counted;
+      if (isPrivate(who)) return counted;
       const key = `d:${who.toLowerCase()}`;
-      return credit(thank(counted, "donation", key, cut(who, RECAP_LIMITS.name), 0, pay.amount), "supporters", key, who);
+      return credit(thank(counted, "donation", key, cut(who, RECAP_LIMITS.name), 0, { money: pay.amount }), "supporters", key, who);
     }
   }
 }
@@ -239,8 +265,10 @@ export function countWild(r: RecapNow, wild: { at: number; times: number; quotes
   const last = r.moments.findLastIndex((m) => m.kind === "wild");
   const was = last >= 0 ? r.moments[last] : undefined;
   if (was?.kind === "wild" && wild.at - was.at < apartMs) {
-    if (wild.times <= was.times) return { record: r, isNew: false };
-    const grown: RecapMoment = { ...was, times: wild.times, quotes: wild.quotes.length > 0 ? wild.quotes : was.quotes };
+    // What they say may come after the rush began (a "!join" first): it has words from then on.
+    const isBusier = wild.times > was.times;
+    if (!isBusier && (was.quotes.length > 0 || wild.quotes.length === 0)) return { record: r, isNew: false };
+    const grown: RecapMoment = { ...was, times: Math.max(wild.times, was.times), quotes: wild.quotes.length > 0 ? wild.quotes : was.quotes };
     return { record: { ...r, moments: r.moments.map((m, i) => (i === last ? grown : m)) }, isNew: false };
   }
   if (r.lastWildAt !== null && wild.at - r.lastWildAt < apartMs) return { record: r, isNew: false };
@@ -267,7 +295,9 @@ export function minutesOnAir(r: Pick<RecapNow, "segments">, now: number): number
   return Math.round(ms / 60_000);
 }
 
-const KIND_ORDER: readonly ThankKept["kind"][] = ["gift", "donation", "raid", "bits"];
+const KIND_ORDER: readonly ThankKept["kind"][] = ["gift", "donation", "wishlist", "raid", "bits"];
+/** "Mug", "Mug and 2 more": as long as a recap's words may be. */
+const WORDS_MAX = 60;
 
 function thankWords(t: ThankKept): string {
   switch (t.kind) {
@@ -275,6 +305,10 @@ function thankWords(t: ThankKept): string {
       return plural(t.count, "gift sub");
     case "donation":
       return t.money.map((m) => formatMoney(m.value, m.currency)).join(" and ");
+    case "wishlist": {
+      const more = t.count > 1 ? ` and ${(t.count - 1).toLocaleString("en-GB")} more` : "";
+      return `${cutWords(t.item ?? "a gift", WORDS_MAX - more.length)}${more}`;
+    }
     case "raid":
       return `raid of ${t.count.toLocaleString("en-GB")}`;
     case "bits":
@@ -282,7 +316,7 @@ function thankWords(t: ThankKept): string {
   }
 }
 
-/** Who to thank, biggest first within each kind: gift subs, donations, raids, then bits. */
+/** Who to thank, biggest first within each kind: gift subs, donations, wishlist gifts, raids, then bits. */
 export function thankList(r: RecapNow): RecapThank[] {
   const size = (t: ThankKept): number => (t.kind === "donation" ? (t.money[0]?.value ?? 0) : t.count);
   return [...r.thank]

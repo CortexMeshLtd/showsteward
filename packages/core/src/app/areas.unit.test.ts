@@ -134,6 +134,7 @@ const BACKED_UP: readonly string[] = [
   "rule-stats",
   "seen-chatters",
   "starter-rules",
+  "reward-order",
   "commands",
   "chat-filters",
   "family-friendly",
@@ -239,13 +240,6 @@ describe("what a profile holds (S-02)", () => {
     expect(new Set([...PROFILE_AREAS, ...SHARED_AREAS]).size).toBe(PROFILE_AREAS.length + SHARED_AREAS.length);
   });
 
-  it("holds what the mock-up names, and shares sign-ins, the music library, viewers and this PC", () => {
-    // "alerts, commands, overlays, layouts and hotkeys"
-    for (const name of ["rules", "commands", "overlay-layout", "overlay-theme", "dashboard-layout", "deck", "hotkeys"]) expect(PROFILE_AREAS).toContain(name);
-    for (const name of ["twitch", "music-library", "music", "quotes", "viewer-points", "viewer-records", "windows", "backup-schedule", "mod-view", "profiles"])
-      expect(SHARED_AREAS).toContain(name);
-  });
-
   it("keeps the set-up of a profile only in areas a set-up file can carry, and none that is about viewers or runs now", () => {
     const exported = EXPORT_PARTS.flatMap((part) => exportPartAreas(part, names));
     expect(PROFILE_AREAS.filter((name) => !exported.includes(name))).toEqual([]);
@@ -311,6 +305,10 @@ describe("where the windows were", () => {
 describe("S-19 Appearance's area", () => {
   it("fills in what is missing, keeps what is given, and refuses a value it can't be", () => {
     expect(appearanceArea.parse({})).toEqual(appearanceArea.defaults);
+    // From a file, one that can't be read doesn't cost the others.
+    const kept = { schemaVersion: 2, data: { theme: "light", density: "compact", accent: "mauve" } };
+    expect(interpret(appearanceArea, JSON.stringify(kept))).toMatchObject({ kind: "ok", value: { theme: "light", density: "compact", accent: "pink" } });
+    expect(interpret(appearanceArea, '{ "schemaVersion": 2, "data": 7 }')).toMatchObject({ kind: "bad" });
     expect(appearanceArea.parse({ theme: "light", accent: "cyan", textPercent: 115, reduceMotion: "on", dotNames: true, later: 1 })).toEqual({
       ...appearanceArea.defaults,
       theme: "light",

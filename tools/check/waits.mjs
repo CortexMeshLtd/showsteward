@@ -12,6 +12,7 @@ export const TESTS = [
   "{packages,apps}/**/{fake,fakes,fake-*,testing,harness,*-harness,*.harness}.ts",
   "{packages,apps}/**/{testing,*-fake}/**/*.ts",
   "tests/plan/**/*.ts",
+  "tests/features/**/*.ts",
 ];
 
 if (process.argv[1]?.endsWith("waits.mjs")) {

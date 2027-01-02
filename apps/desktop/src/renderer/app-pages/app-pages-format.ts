@@ -30,7 +30,7 @@ import { CONNECTION_LOOK } from "../status/format.js";
 import { serviceRoute } from "../donations/donations-format.js";
 import { lookNews } from "../alert-looks/alert-look-routes.js";
 import { LOOKS_CHECK, THEMES_ROUTE } from "../overlays/look-routes.js";
-import { dateLocale } from "../language.js";
+import { dateLocale, weekdayDate } from "../language.js";
 
 /**
  * Decision 32's disclaimer, word for word (docs/v2/decisions/release.md). It appears here and on the
@@ -52,8 +52,8 @@ export function whenWords(at: number, now: number): string {
   const days = Math.round((startOfDay(new Date(now)) - startOfDay(d)) / DAY_MS);
   if (days === 0) return `Today, ${time(d)}`;
   if (days === 1) return `Yesterday, ${time(d)}`;
-  const day = d.toLocaleDateString(dateLocale(), { weekday: "long", day: "numeric", month: "long" });
-  return `${day}${d.getFullYear() === new Date(now).getFullYear() ? "" : ` ${d.getFullYear()}`}, ${time(d)}`;
+  const sameYear = d.getFullYear() === new Date(now).getFullYear();
+  return `${weekdayDate(d, { weekday: "long", day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) })}, ${time(d)}`;
 }
 
 const REASON_WORDS: Readonly<Record<BackupReason, string>> = {
@@ -338,9 +338,10 @@ export type HealthFix =
   /** The Plex server is offline: X-04's card on the dashboard, with Retry and Remove this server. */
   | { kind: "plex-card"; says: string };
 
-/** The health check that speaks for each donation service (core.ts): Ko-fi's is its relay's. */
+/** The services that send to a link the streamer pasted into them: the health check that speaks for each is its relay's (core.ts). */
+const LINKED: readonly DonationProviderId[] = ["kofi", "throne", "bmac"];
 const DONATION_CHECKS: Readonly<Record<string, DonationProviderId>> = Object.fromEntries(
-  DONATION_PROVIDERS.map((p) => [p === "kofi" ? "Ko-fi relay" : DONATION_PROVIDER_WORDS[p], p]),
+  DONATION_PROVIDERS.map((p) => [LINKED.includes(p) ? `${DONATION_PROVIDER_WORDS[p]} relay` : DONATION_PROVIDER_WORDS[p], p]),
 );
 
 /** The donation service a health check is about; null for the others. */
@@ -371,8 +372,8 @@ const OBS_RETRY_FIXES: ReadonlySet<string> = new Set(["server-off", "not-reachab
  * S-23's Fix button for a check, or null where nothing ShowSteward can do would fix it:
  *   OBS     not connected, for a reason connecting again can clear: obs.retry
  *   twitch  a sign-in that ended on Twitch's side: twitch.signIn for that account
- *   a check the Core marks "add-overlay" (overlay in OBS) while OBS is connected: obs.ensureSources
- *           for the scene on air, as the OBS panel's "Add the overlay to this scene"
+ *   a check the Core marks "add-overlay" (overlay in OBS) while OBS is connected: X-20's question for the scene on air
+ *           with a source for each layout, else obs.ensureSources, as the OBS panel's "Add the overlay to this scene"
  *   a check the Core marks "restart-obs" (the same one), while OBS is connected: obs.restart, which asks first
  *   a donation service  donationFix, from `more.donations`; any other trouble opens its page
  *   Plex    plexFix, from `more.plex`

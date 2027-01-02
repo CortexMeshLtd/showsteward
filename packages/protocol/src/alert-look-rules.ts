@@ -33,14 +33,15 @@ export const ALERT_LOOK_KINDS = {
   gift: kind("Gift subs", "gift", "user amount count tier recipient", "amount"),
   cheer: kind("Cheer", "cheer", "user amount bits message", "amount"),
   raid: kind("Raid", "raid", "user viewers", "viewers"),
-  donation: kind("Donation", "donation", "user amount currency message service charity", "amount"),
+  donation: kind("Donation", "donation", "user amount currency message service charity coffees", "amount"),
   membership: kind("Membership", "membership", "user tier amount message service", "amount"),
   "shop-order": kind("Shop order", "order", "user items amount message service", "amount"),
   commission: kind("Commission", "commission", "user amount message service", "amount"),
   "chat-gift": kind("Gift to chat", "chat-gift", "user count item amount service", "count"),
+  "wishlist-gift": kind("Wishlist gift", "wishlist-gift", "user item amount picture service"),
   reward: kind("Channel reward", "reward", "user reward input"),
   "hype-train": kind("Hype Train", "hype", "train train_big train_note level top", "level"),
-  "catch-up": kind("Catch-up", "catch-up", "summary names total followers subs giftedSubs bits donations", "total"),
+  "catch-up": kind("Catch-up", "catch-up", "summary names total followers subs giftedSubs bits donations wishlistGifts", "total"),
   "watch-streak": kind("Watch streak", "streak", "user streak message", "streak"),
   "sub-upgrade": kind("Sub upgrade", "upgrade", "user kind tier gifter"),
   "pay-it-forward": kind("Pay it forward", "forward", "user gifter recipient"),
@@ -60,6 +61,15 @@ const NOUNS: Partial<Record<AnyAlertKey, string>> = {
 };
 /** One of them in a sentence, as in "BlockByBlockBea's raid" and "a donation". */
 export const alertNoun = (alert: AnyAlertKey): string => NOUNS[alert] ?? ALERT_LOOK_KINDS[alert].label.toLowerCase();
+/** Those that don't only get an "s" at the end. */
+const PLURALS: Partial<Record<AnyAlertKey, string>> = {
+  gift: "gifts of subs",
+  "chat-gift": "gifts to chat",
+  "pay-it-forward": "pay it forward alerts",
+  "mod-anniversary": "mod anniversaries",
+};
+/** All of them, as in "Your HTML doesn't show raids". */
+export const alertNouns = (alert: AnyAlertKey): string => PLURALS[alert] ?? `${alertNoun(alert)}s`;
 
 /** The three lines, as they are written for the alert, its name and its number: a look made with these works for all of them. */
 export const ALERT_LOOK_WORDS = {
@@ -84,8 +94,10 @@ export const ALERT_LOOK_VALUES = {
   currency: "The money's code, or your points' name",
   service: "Where it came from, such as Ko-fi",
   charity: "The charity, for a fundraiser",
+  coffees: "How many coffees, on Buy Me a Coffee. Empty on any other service",
   items: "What they bought",
   item: "What they bought",
+  picture: "The address of the item's picture. Empty when there is none",
   reward: "The reward's name",
   input: "What they typed for the reward",
   emote: "The emote",
@@ -110,6 +122,7 @@ export const ALERT_LOOK_VALUES = {
   subs: "How many subscribed",
   giftedSubs: "How many subs were gifted",
   donations: "How much was donated",
+  wishlistGifts: "How many wishlist gifts",
 } as const;
 
 /** The kinds the Catch-up's card counts, in its order: the value each is in, and its words for one and for more. */
@@ -119,6 +132,7 @@ export const MISSED_KINDS = [
   ["giftedSubs", "gifted sub", "gifted subs"],
   ["bits", "bit", "bits"],
   ["donations", "donation", "donations"],
+  ["wishlistGifts", "wishlist gift", "wishlist gifts"],
 ] as const;
 
 /** The card a look for alerts is drawn on, whatever the animation: it is sized for each. */
@@ -195,6 +209,18 @@ export function alertCardNow(
     lists: { missed: alert === "catch-up" && columns ? missedIn(values) : [] },
   };
 }
+
+/**
+ * What `hides` says of an alert (LookFrame, LookSummary). HTML can be fine for a cheer and show nothing for a raid, for a big cheer or
+ * for one sub tier alone, so an alert goes by its kind with the classes its HTML can tell it apart by.
+ */
+const APART = /^(?:tier|variation)-\d+$/;
+/** "raid", "sub tier-2", "cheer variation-1"; "" for a sound's small alert. */
+export const sortOf = (kind: string, classes: readonly string[]): string => [kind, ...classes.filter((c) => APART.test(c)).sort()].join(" ").trim();
+/** Every one of a kind. */
+export const allOf = (kind: string): string => `${kind} *`;
+export const isHidden = (hides: readonly string[], kind: string, classes: readonly string[]): boolean =>
+  hides.length > 0 && (hides.includes(sortOf(kind, classes)) || (kind !== "" && hides.includes(allOf(kind))));
 
 /** A look's own way in and out, made shorter where the alert has no room for both. */
 export function ownWayIn({ inMs, outMs }: LookOwnWay, lengthMs: number): LookOwnWay {

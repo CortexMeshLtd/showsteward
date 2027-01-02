@@ -18,7 +18,7 @@ import type { ActionDefinition } from "../engine/index.js";
 import { IpcMethodError } from "../ipc/index.js";
 import { overlayLayoutArea } from "../overlay/index.js";
 import type { Logger } from "../ports/index.js";
-import type { Settings } from "../settings/index.js";
+import { unsavedWords, type Settings } from "../settings/index.js";
 
 export const ALERT_AUDIO_ACTIONS = { mute: "alerts.mute-sounds", volume: "alerts.sound-volume" } as const;
 
@@ -139,7 +139,7 @@ export function createAlertAudioHandlers(control: AlertAudioControl, logger: Log
         return await control.set(change);
       } catch (err) {
         logger.warn("could not save the alert audio", { error: err });
-        throw new IpcMethodError("internal", "The alert sound settings could not be saved. Try again.");
+        throw new IpcMethodError("internal", unsavedWords(err) ?? "The alert sound settings could not be saved. Try again.");
       }
     },
   };

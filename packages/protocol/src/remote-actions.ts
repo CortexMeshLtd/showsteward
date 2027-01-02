@@ -891,9 +891,13 @@ export const remoteActionResultSchema = z.discriminatedUnion("ok", [
 ]);
 export type RemoteActionResult = z.output<typeof remoteActionResultSchema>;
 
+/** Whether something has to be chosen for it. A poll or prediction is saved in the button itself, so it has nothing to choose. */
+export const needsTarget = (info: RemoteActionInfo): boolean =>
+  info.target !== undefined && !info.targetOptional && info.target !== "poll" && info.target !== "prediction";
+
 /** Checks that an action got what it needs; null when it did, else the reason in plain words. */
 export function remoteInputProblem(info: RemoteActionInfo, input: RemoteActionInput): string | null {
-  if (info.target && !info.targetOptional && !input.target) return `"${info.label}" needs a ${TARGET_WORDS[info.target]} chosen.`;
+  if (info.target && needsTarget(info) && !input.target) return `"${info.label}" needs a ${TARGET_WORDS[info.target]} chosen.`;
   if (info.target === "filter" && input.target && !input.source) return "Choose which OBS source the filter is on.";
   if (info.target === "poll" && !input.poll) return "This button has no poll saved in it yet.";
   if (info.target === "prediction" && !input.prediction) return "This button has no prediction saved in it yet.";

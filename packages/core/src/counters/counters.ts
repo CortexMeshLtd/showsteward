@@ -17,7 +17,7 @@
 import type { HealthStatus } from "../diagnostics/index.js";
 import type { ActionRegistry } from "../engine/index.js";
 import { systemClock, type Clock, type Logger } from "../ports/index.js";
-import { SettingsError, type Settings } from "../settings/index.js";
+import { SettingsError, unsavedWords, type Settings } from "../settings/index.js";
 import { createCounterActions } from "./actions.js";
 import {
   clampValue,
@@ -165,8 +165,7 @@ export function createCounters(deps: CountersDeps): Counters {
           );
         if (err.code === "unreadable")
           throw new CountersError("read-only", "ShowSteward couldn't read your counters yet, so nothing was changed. It keeps trying: try again in a moment.");
-        if (err.code === "write-failed")
-          throw new CountersError("write-failed", "ShowSteward could not save your counters. The new count is in use, and it keeps trying to save it.");
+        if (err.code === "write-failed") throw new CountersError("write-failed", unsavedWords(err) ?? err.message);
         if (err.code === "invalid-value" || err.code === "credential-in-settings") throw new CountersError("invalid", "This counter is not valid.");
       }
       throw err;

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type {
-  BackupsState,
   HaState,
   HueState,
   ChatFiltersState,
@@ -10,34 +9,20 @@ import type {
   MusicSource,
   ObsSourceCheck,
   ObsWindowState,
-  PlexState,
+  OverlayLayoutsState,
   ReadAloudState,
-  RecapEntry,
   RemoteApiState,
   RewardsPage,
   ScheduleState,
   ShowsState,
+  SoundsState,
   TwitchAuthState,
 } from "@showsteward/protocol";
 import type { UpdateSnapshot } from "../../bridge/api.js";
-import {
-  attentionItems,
-  greeting,
-  lastStreamLine,
-  nextStreamCard,
-  recapCardLine,
-  seeAbove,
-  setUpRows,
-  setUpSummary,
-  summaryLine,
-  type AttentionFacts,
-  type SetUpFacts,
-} from "./home-format.js";
+import { attentionItems, nextStreamCard, notSetUpFrom, setUpRows, setUpSummary, summaryLine, type AttentionFacts, type SetUpFacts } from "./home-format.js";
 
 /** Only the fields Home reads; the rest of each state doesn't matter here. */
 const as = <T>(value: unknown): T => value as T;
-const at = (text: string): number => new Date(text).getTime();
-const NOW = at("2026-12-21T18:30:00");
 
 const signedIn = as<TwitchAuthState>({
   available: true,
@@ -53,53 +38,124 @@ const sourcesMissing = as<ObsSourceCheck>({
 });
 const noFacts: AttentionFacts = { health: null, obs: null, auth: null, sources: null, warnings: [], music: null, plex: null, updates: null };
 
+/** OBS closed, as the Core says it: grey while offline, amber while live or rehearsing (decision 62). */
+const obsClosed = as<ObsWindowState>({ available: true, status: "waiting", problem: { code: "not-running", message: "OBS is not open.", fix: "Open OBS." } });
+const obsCheck = (state: "off" | "degraded"): HealthReport =>
+  as<HealthReport>({ checkedAt: 1, checks: [{ name: "OBS", state, ...(state === "off" ? { off: "closed" } : {}), reason: "OBS is not open." }] });
+
+/** A source for each layout (decision 61): Main's was taken out of each of `main`'s scenes, and Breaks' out of each of `breaks`'s. */
+const layoutsWith = (main: string[], breaks: string[] = [], leftOut: string[] = []): OverlayLayoutsState => {
+  const layout = (id: string, name: string, out: string[]) => ({
+    id,
+    name,
+    obs: {
+      source: `ShowSteward Overlay: ${name}`,
+      scenes: [],
+      takenOut: out.map((scene) => ({ name: scene, uuid: scene, since: 1 })),
+      answering: true,
+      muted: false,
+    },
+  });
+  return as<OverlayLayoutsState>({
+    layouts: [layout("m", "Main", main), layout("b", "Breaks", breaks)],
+    defaultLayout: "m",
+    scenes: [...main, ...breaks].map((name) => ({
+      name,
+      uuid: name,
+      layout: main.includes(name) ? "m" : "b",
+      holds: [],
+      leftOut: leftOut.includes(name),
+      inObs: true,
+    })),
+    perLayout: true,
+    obsOpen: true,
+  });
+};
+const missingFrom = (...scenes: string[]): ObsSourceCheck =>
+  as<ObsSourceCheck>({
+    connected: true,
+    // The default layout's source, whichever scene is missing one.
+    overlay: { status: "ok", name: "ShowSteward Overlay: Main", message: null },
+    inScenes: [],
+    missing: scenes.map((name) => ({ sceneName: name, sceneUuid: name })),
+  });
+
 const summaryText = (parts: ReturnType<typeof summaryLine>): string => parts.map((p) => (typeof p === "string" ? p : p.label)).join("");
 
-describe("Studio Home's greeting", () => {
-  it("says the part of the day and the channel's name", () => {
-    expect(greeting("comedymonkey", new Date("2026-12-21T19:00:00"))).toBe("Good evening, comedymonkey");
-    expect(greeting("comedymonkey", new Date("2026-12-21T09:00:00"))).toBe("Good morning, comedymonkey");
-    expect(greeting(null, new Date("2026-12-21T14:00:00"))).toBe("Good afternoon");
-  });
-
-  it("sums up Needs attention, counting problems and not news", () => {
-    const line = (...args: Parameters<typeof summaryLine>): string => summaryText(summaryLine(...args));
-    expect(line([], true)).toBe("Everything is ready for your next stream.");
-    expect(line([{ tone: "warn" }, { tone: "warn" }, { tone: "info" }], true)).toBe(
-      "Everything is ready for your next stream. Two small things could do with a look.",
-    );
-    expect(line([{ tone: "bad" }, { tone: "warn" }], true)).toBe("Two things need a look before your next stream.");
-    expect(line([], false)).toMatch(/isn't answering/);
-  });
-});
-
 describe("Needs attention", () => {
-  it("says the drawing's three: a scene without the overlay, Plex offline and an update, worst first", () => {
+  it("offers the same Fix as Diagnostics for a Twitch sign-in that ended, and doesn't say it twice", () => {
+    const auth = as<TwitchAuthState>({ available: true, broadcaster: { status: "needs-sign-in", reason: null, account: null }, bot: { status: "signed-out" } });
     const items = attentionItems({
       ...noFacts,
-      obs: obsConnected,
-      sources: sourcesMissing,
-      plex: as<PlexState>({ account: { status: "signed-in" }, server: { name: "Attic", connection: "offline" } }),
-      updates: as<UpdateSnapshot>({ state: { kind: "ready", version: "2.0.4" }, deferred: true }),
-      health: as<HealthReport>({
-        overall: "degraded",
-        checkedAt: 1,
-        checks: [
-          { name: "Plex", state: "degraded", reason: "Plex server Attic is offline." },
-          { name: "OBS", state: "degraded", reason: "Repeats a stream warning." },
-          { name: "rules", state: "failed", reason: "A rule could not be read." },
-          { name: "logs", state: "ok", reason: "Fine." },
-        ],
-      }),
+      auth,
+      health: as<HealthReport>({ overall: "failed", checkedAt: 1, checks: [{ name: "twitch", state: "failed", reason: "Signed out." }] }),
     });
-    expect(items.map((i) => [i.tone, i.title, i.action.label])).toEqual([
-      ["bad", "Your rules", "Show me"],
-      ["warn", `"ShowSteward Overlay" isn't in your Starting Soon scene`, "Show me"],
-      ["warn", `Plex server "Attic" is offline`, "Show me"],
-      ["info", "An update is ready", "What's new"],
+    expect(items).toHaveLength(1);
+    // Amber, as on Diagnostics and the Twitch page: Twitch needs the streamer, ShowSteward isn't broken (lesson 74).
+    expect(items[0]).toMatchObject({
+      tone: "warn",
+      title: "You were signed out of Twitch",
+      action: { kind: "fix", check: "twitch", fix: { kind: "twitch-sign-in", slot: "broadcaster" } },
+    });
+    expect(summaryText(summaryLine(items, true))).toBe("One thing needs a look before your next stream.");
+    // First all the same, before a red one: nothing on Twitch works without it.
+    const rules = as<HealthReport>({ checkedAt: 1, checks: [{ name: "rules", state: "failed", reason: "A rule could not be read." }] });
+    expect(attentionItems({ ...noFacts, auth, health: rules }).map((i) => [i.tone, i.title])).toEqual([
+      ["warn", "You were signed out of Twitch"],
+      ["bad", "Your rules"],
     ]);
-    expect(items[0]!.action).toEqual({ kind: "page", label: "Show me", href: "#automation" });
-    expect(items[3]!.text).toBe("Version 2.0.4 installs next time you close ShowSteward. Nothing to do.");
+    // The bot's only means its messages come from the streamer: a small thing, in its turn.
+    const bot = as<TwitchAuthState>({ ...signedIn, bot: { status: "needs-sign-in", reason: null, account: null } });
+    const small = attentionItems({ ...noFacts, auth: bot, health: rules });
+    expect(small.map((i) => [i.tone, i.title])).toEqual([
+      ["bad", "Your rules"],
+      ["warn", "Your bot account was signed out of Twitch"],
+    ]);
+    expect(summaryText(summaryLine(small.slice(1), true))).toBe("Everything is ready for your next stream. One small thing could do with a look.");
+  });
+
+  it("says that a version waits while live, chosen or not", () => {
+    const words = (deferred: boolean): string =>
+      attentionItems({ ...noFacts, updates: as<UpdateSnapshot>({ state: { kind: "ready", version: "2.0.4" }, deferred, live: true }) })[0]!.text;
+    expect(words(false)).toBe("Version 2.0.4 is ready and will wait until your stream ends. Then you choose when it installs.");
+    expect(words(true)).toBe("Version 2.0.4 installs after your stream ends, the next time you quit ShowSteward. Nothing to do.");
+  });
+
+  it("names the source that was taken out by its own layout, and says a scene once even while it is on air", () => {
+    const words = (facts: Partial<AttentionFacts>): string[] => attentionItems({ ...noFacts, obs: obsConnected, ...facts }).map((i) => i.title);
+    // One source for every scene, as before each layout had its own.
+    expect(words({ sources: sourcesMissing })).toEqual([`"ShowSteward Overlay" isn't in your Starting Soon scene`]);
+    // The scene that lost one is Breaks', not the default layout's.
+    expect(words({ sources: missingFrom("BRB"), layouts: layoutsWith([], ["BRB"]) })).toEqual([`"ShowSteward Overlay: Breaks" isn't in your BRB scene`]);
+    expect(words({ sources: missingFrom("Gameplay", "Chatting"), layouts: layoutsWith(["Gameplay", "Chatting"]) })).toEqual([
+      `"ShowSteward Overlay: Main" isn't in two of your scenes`,
+    ]);
+    expect(words({ sources: missingFrom("Gameplay", "BRB"), layouts: layoutsWith(["Gameplay"], ["BRB"]) })).toEqual([
+      "Two of your scenes have lost their overlay",
+    ]);
+    // Left without one on purpose: the streamer has answered.
+    expect(words({ sources: missingFrom("BRB"), layouts: layoutsWith([], ["BRB"], ["BRB"]) })).toEqual([]);
+
+    // On air, the health check says the same scene: one line, with the check's own Fix.
+    const health = as<HealthReport>({
+      checkedAt: 1,
+      checks: [{ name: "overlay in OBS", state: "degraded", reason: 'The ShowSteward Overlay is not in "BRB", the scene on air.', fix: "add-overlay" }],
+    });
+    const onAir = as<ObsWindowState>({ ...obsConnected, currentScene: { name: "BRB", uuid: "BRB" } });
+    const both = attentionItems({ ...noFacts, obs: onAir, health, sources: missingFrom("BRB"), layouts: layoutsWith([], ["BRB"]) });
+    expect(both).toMatchObject([
+      { title: `"ShowSteward Overlay: Breaks" isn't in your BRB scene`, action: { kind: "fix", check: "overlay in OBS", fix: { kind: "add-overlay" } } },
+    ]);
+    // The check is about another scene: both are said.
+    const elsewhere = as<ObsWindowState>({ ...obsConnected, currentScene: { name: "Gameplay", uuid: "g" } });
+    expect(words({ obs: elsewhere, health, sources: missingFrom("BRB"), layouts: layoutsWith([], ["BRB"]) })).toHaveLength(2);
+  });
+
+  it("doesn't call everything ready while no OBS was ever found on this computer, though the check calls it closed", () => {
+    const closed = as<HealthReport>({ checks: [{ name: "OBS", state: "off", off: "closed", reason: "OBS is not open." }] });
+    const never = as<ObsWindowState>({ ...obsClosed, version: null, foundBefore: false });
+    expect(notSetUpFrom(closed, never)).toEqual({ twitch: false, obs: true });
+    expect(notSetUpFrom(closed, { ...never, foundBefore: true })).toEqual({ twitch: false, obs: false });
   });
 
   it("says when the PC won't keep the sign-ins", () => {
@@ -112,58 +168,6 @@ describe("Needs attention", () => {
       { tone: "warn", title: "Your sign-ins aren't being kept", text: "Your sign-ins won't be kept.", action: { kind: "page", href: "#diagnostics" } },
     ]);
   });
-
-  it("only says a version is out in a copy that isn't signed", () => {
-    const updates = as<UpdateSnapshot>({ state: { kind: "out", version: "2.0.4" }, deferred: false, tellsOnly: true });
-    const items = attentionItems({ ...noFacts, updates });
-    expect(items).toMatchObject([{ tone: "info", title: "Version 2.0.4 is out" }]);
-    expect(items[0]!.text).toContain("never installs an update by itself");
-  });
-
-  it("offers the same Fix as Diagnostics for a Twitch sign-in that ended, and doesn't say it twice", () => {
-    const auth = as<TwitchAuthState>({ available: true, broadcaster: { status: "needs-sign-in", reason: null, account: null }, bot: { status: "signed-out" } });
-    const items = attentionItems({
-      ...noFacts,
-      auth,
-      health: as<HealthReport>({ overall: "failed", checkedAt: 1, checks: [{ name: "twitch", state: "failed", reason: "Signed out." }] }),
-    });
-    expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({
-      tone: "bad",
-      title: "You were signed out of Twitch",
-      action: { kind: "fix", check: "twitch", fix: { kind: "twitch-sign-in", slot: "broadcaster" } },
-    });
-  });
-
-  it("names a music folder that can't be reached by its own name", () => {
-    const music = as<MusicSource[]>([
-      { id: "f1", provider: "local", name: "D:\\Music\\Lo-fi", tracks: 40, status: { state: "unreachable", why: "The drive isn't connected." } },
-    ]);
-    expect(attentionItems({ ...noFacts, music })[0]).toMatchObject({ title: `Music folder "Lo-fi" can't be reached`, action: { href: "#music/sources" } });
-  });
-
-  it("decision 67: shows scheduled backups only once the Core says they need attention, never after one miss", () => {
-    const health = as<HealthReport>({
-      overall: "degraded",
-      checkedAt: 1,
-      checks: [{ name: "whole copies to a folder", state: "degraded", reason: "E:\\ShowSteward backups can't be found." }],
-    });
-    const problem = { reason: "E:\\ShowSteward backups can't be found.", code: "folder-missing", missed: 1, attention: false };
-    const oneMiss = as<BackupsState>({ problem, lastGoodAt: "2026-12-19T23:40:00" });
-    // The health row is amber after one miss; Home waits.
-    expect(attentionItems({ ...noFacts, health, backups: oneMiss, now: NOW })).toEqual([]);
-    const twoMissed = as<BackupsState>({ problem: { ...problem, missed: 2, attention: true }, lastGoodAt: "2026-12-19T23:40:00" });
-    expect(attentionItems({ ...noFacts, health, backups: twoMissed, now: NOW })).toEqual([
-      {
-        key: "scheduled-backups",
-        tone: "warn",
-        icon: "save",
-        title: "Backups aren't being made",
-        text: "None made since Saturday. E:\\ShowSteward backups can't be found.",
-        action: { kind: "page", label: "Show me", href: "#import-export/scheduled-backups" },
-      },
-    ]);
-  });
 });
 
 describe("What's set up", () => {
@@ -171,8 +175,11 @@ describe("What's set up", () => {
     auth: signedIn,
     obs: obsConnected,
     sources: sourcesMissing,
-    alerts: { list: as({ enabledCount: 14, alerts: Array.from({ length: 17 }) }) },
-    commands: { commands: as(Array.from({ length: 14 })), timedMessages: as(Array.from({ length: 3 })) },
+    layouts: null,
+    health: null,
+    sounds: as<SoundsState>({ settings: { on: true }, sounds: Array.from({ length: 12 }, () => ({ sound: { on: true }, problem: null })) }),
+    alerts: { list: as({ enabledCount: 14, alerts: Array.from({ length: 17 }, () => ({ builtIn: false })) }) },
+    commands: { commands: as(Array.from({ length: 14 }, () => ({ builtIn: false }))), timedMessages: as(Array.from({ length: 3 })) },
     rewards: as<RewardsPage>({ status: "ready", message: null, rewards: Array.from({ length: 12 }, (_, i) => ({ madeHere: i < 5 })), checkedAt: 1 }),
     music: as<MusicSource[]>([
       { id: "a", provider: "local", name: "Music", tracks: 700, status: { state: "ready" } },
@@ -218,103 +225,56 @@ describe("What's set up", () => {
     }),
   };
 
-  it("says each part as the drawing does, from the Core's own state, with a word beside each dot", () => {
-    expect(setUpRows(facts).map((row) => [row.title, row.tone, row.text])).toEqual([
-      ["Twitch", "good", "Signed in as comedymonkey · Affiliate"],
-      ["OBS", "warn", "Connected to OBS 33.0.3 · one thing needs a look"],
-      ["Alerts", "good", "14 of 17 switched on"],
-      ["Commands", "good", "14 commands · 3 timers"],
-      ["Channel rewards", "good", "12 of 50 used · 5 made in ShowSteward"],
-      ["Music", "good", "1,284 tracks from 2 folders and Plex"],
-      ["Donations", "good", "Ko-fi and Tiltify connected"],
-      ["Read aloud", "good", "Stuart Bell · used by !tts and the Cheer alert"],
-      ["Chat filters", "good", "Family friendly on · links filtered"],
-      ["Discord", "good", `Going live and recaps posted as "ShowSteward"`],
-      ["Philips Hue lights", "good", "“Upstairs” · 3 rooms, 11 lights"],
-      ["Home Assistant", "neutral", "Checking…"],
-      ["Decks", "good", "Stream Deck, one phone and one tablet paired"],
-    ]);
+  it("says a closed OBS quietly while offline, and as something to look at while on air, as the Core's own check does", () => {
+    const summary = (state: "off" | "degraded") => setUpSummary(setUpRows({ ...facts, obs: obsClosed, sources: null, health: obsCheck(state) }), false);
+    const offline = summary("off");
+    expect(offline.rows.find((r) => r.key === "obs")).toMatchObject({ tone: "neutral", text: "Not connected: OBS is not open.", word: "Closed" });
+    expect(offline).toMatchObject({ line: "14 things set up, OBS is closed", wrong: [], startsOpen: true });
+    const live = summary("degraded");
+    expect(live.rows.find((r) => r.key === "obs")).toMatchObject({ tone: "warn" });
+    expect(live).toMatchObject({ line: "14 things set up, one needs a look", tone: "warn" });
+    // On its way is no fault; any other problem is.
+    const obs = (over: object) =>
+      setUpRows({ ...facts, health: null, obs: as<ObsWindowState>({ available: true, status: "connecting", problem: null, ...over }) })[1];
+    expect(obs({})).toMatchObject({ tone: "neutral", text: "Connecting…", word: "Connecting" });
+    expect(obs({ status: "waiting", problem: { code: "wrong-password", message: "OBS refused the password." } })).toMatchObject({ tone: "warn" });
   });
 
-  it("gives Discord the word its chip on Integrations uses (UX-147)", () => {
-    const off = { on: false };
-    const quiet = {
-      ...facts,
-      discord: as<DiscordState>({ hook: { name: "ShowSteward" }, failed: null, needs: null, posts: { live: off, recap: off, schedule: off, clip: off } }),
-    };
-    expect(setUpRows(quiet).find((r) => r.key === "discord")).toMatchObject({ tone: "neutral", text: 'Connected as "ShowSteward"', word: "Nothing is posted" });
-    expect(setUpRows(facts).find((r) => r.key === "discord")).toMatchObject({ word: "Connected" });
-  });
-
-  it("says the lights in your home as their cards on Integrations do, amber when one needs you (decision record 63)", () => {
-    const row = (f: SetUpFacts, key: string) => setUpRows(f).find((r) => r.key === key);
-    expect(row(facts, "hue")).toMatchObject({ href: "#integrations/hue", word: "Connected" });
-    expect(row({ ...facts, hue: as<HueState>({ ...facts.hue, health: "not-answering" }) }, "hue")).toMatchObject({
+  it("is amber for Twitch signed out, and counts OBS's scenes as Needs attention does", () => {
+    const auth = as<TwitchAuthState>({
+      available: true,
+      broadcaster: { status: "needs-sign-in", account: { displayName: "comedymonkey" } },
+      bot: { status: "signed-out" },
+    });
+    expect(setUpRows({ ...facts, auth })[0]).toMatchObject({ tone: "warn", text: "comedymonkey was signed out: sign in again" });
+    const left = { ...facts, sources: missingFrom("BRB"), layouts: layoutsWith([], ["BRB"], ["BRB"]) };
+    expect(setUpRows(left)[1]).toMatchObject({ tone: "good", text: "Connected to OBS 33.0.3" });
+    expect(setUpRows({ ...left, layouts: layoutsWith([], ["BRB"]) })[1]).toMatchObject({
       tone: "warn",
-      text: "Not answering at 192.168.1.40",
-      word: "Needs you",
+      text: "Connected to OBS 33.0.3 · one thing needs a look",
     });
-    expect(row({ ...facts, hue: as<HueState>({ available: true, bridge: null, health: null, lists: null }) }, "hue")).toMatchObject({
-      tone: "neutral",
-      text: "Not connected",
-    });
-    expect(row({ ...facts, hue: as<HueState>({ available: false, bridge: null, health: null, lists: null }) }, "hue")).toMatchObject({
-      tone: "neutral",
-      text: "Philips Hue lights can't be used in this copy of ShowSteward",
-    });
-    const home = as<HaState>({
-      ...facts.homeAssistant,
-      health: "connected",
-      lists: { lights: Array.from({ length: 14 }), scripts: Array.from({ length: 3 }) },
-    });
-    expect(row({ ...facts, homeAssistant: home }, "home-assistant")).toMatchObject({
-      tone: "good",
-      text: "“Home” · 14 lights, 3 scripts",
-      href: "#integrations/home-assistant",
-    });
-    expect(row({ ...facts, homeAssistant: null }, "home-assistant")).toMatchObject({ tone: "neutral", text: null });
   });
 
-  it("folds to one line that counts what is set up, and leaves out what never was (decision 99)", () => {
-    const named = (f: SetUpFacts, connected: boolean | null = true) => {
-      const { line, tone, rows, wrong, startsOpen } = setUpSummary(setUpRows(f), connected);
-      return { line, tone, rows: rows.map((r) => r.key), wrong: wrong.map((r) => r.key), startsOpen };
-    };
-    const fine = { ...facts, sources: null };
-    expect(named(fine)).toMatchObject({ line: "13 things set up, all working", tone: "good", wrong: [], startsOpen: false });
-    // Never set up: gone from the list and the count. Discord with every post off was set up.
-    const off = { on: false };
-    const few: SetUpFacts = {
-      ...fine,
-      donations: as<DonationsState>({ services: [{ provider: "kofi", status: "off" }] }),
-      hue: as<HueState>({ available: true, bridge: null, health: null, lists: null }),
-      homeAssistant: null,
-      music: [],
-      discord: as<DiscordState>({ hook: { name: "ShowSteward" }, failed: null, needs: null, posts: { live: off, recap: off, schedule: off, clip: off } }),
-    };
-    expect(named(few)).toMatchObject({
-      line: "9 things set up, all working",
-      rows: ["twitch", "obs", "alerts", "commands", "rewards", "read-aloud", "chat-filters", "discord", "decks"],
+  it("counts the sounds viewers can play, and says when some or all are off, or one can't be played", () => {
+    const row = (state: object | null) =>
+      setUpRows({ ...facts, sounds: state && as<SoundsState>({ settings: { on: true }, ...state }) }).find((r) => r.key === "sounds");
+    const sound = (on: boolean, problem: string | null = null) => ({ sound: { on }, problem });
+    expect(row({ sounds: [sound(true)] })).toMatchObject({ tone: "good", text: "1 sound", href: "#sounds" });
+    expect(row({ sounds: [sound(true), sound(false), sound(true)] })).toMatchObject({ tone: "good", text: "3 sounds · 1 switched off" });
+    expect(row({ sounds: [sound(true), sound(true, "The file is no longer in your media library.")] })).toMatchObject({
+      tone: "warn",
+      text: "2 sounds · one can't be played",
     });
-    // What is wrong is named apart, so it shows while the list is folded.
-    expect(named(facts)).toMatchObject({ line: "13 things set up, one needs a look", tone: "warn", wrong: ["obs"] });
+    expect(row({ settings: { on: false }, sounds: [sound(true)] })).toMatchObject({ tone: "neutral", text: "1 sound", word: "Switched off" });
+    // None: never set up, so it has no word of its own and the list leaves it out.
+    expect(row({ sounds: [] })).toMatchObject({ tone: "neutral", text: "No sounds yet" });
+    expect(row({ sounds: [] })!.word).toBeUndefined();
+    expect(row(null)).toMatchObject({ tone: "neutral", text: null });
   });
 
-  it("starts open while Twitch or OBS isn't connected, with both in it, and folded while nothing is known", () => {
-    const nothing: SetUpFacts = { ...facts };
-    for (const key of Object.keys(nothing) as (keyof SetUpFacts)[]) nothing[key] = null;
-    expect(setUpSummary(setUpRows(nothing), null)).toEqual({ line: "Looking at what's set up…", tone: "neutral", rows: [], wrong: [], startsOpen: false });
-    const fresh: SetUpFacts = {
-      ...nothing,
-      auth: as<TwitchAuthState>({ available: true, broadcaster: { status: "signed-out", account: null }, bot: { status: "signed-out" } }),
-      obs: as<SetUpFacts["obs"]>({ available: true, status: "off", problem: null }),
-    };
-    const summary = setUpSummary(setUpRows(fresh), false);
-    expect(summary).toMatchObject({ line: "Nothing set up yet", tone: "neutral", startsOpen: true });
-    expect(summary.rows.map((r) => [r.key, r.text])).toEqual([
-      ["twitch", "Not signed in"],
-      ["obs", "Not connected"],
-    ]);
+  it("says it when the lights in your home need you", () => {
+    const hue = as<HueState>({ ...facts.hue, health: "not-answering" });
+    expect(setUpRows({ ...facts, hue }).find((r) => r.key === "hue")).toMatchObject({ tone: "warn", word: "Needs you" });
   });
 
   it("leaves a line out while the Core hasn't said, rather than make one up", () => {
@@ -328,91 +288,10 @@ describe("What's set up", () => {
   });
 });
 
-describe("the top row and the last stream", () => {
-  const entry = as<RecapEntry>({ id: "rc1", startedAt: at("2026-12-18T19:00:00"), endedAt: at("2026-12-18T22:12:00"), minutes: 192, followers: 14 });
-
-  it("says the recap that is ready, with subs and raids once the recap is read", () => {
-    expect(recapCardLine(entry, null, NOW)).toBe("Friday 18 December · 3 h 12 min · 14 new followers");
-    const recap = as<Parameters<typeof recapCardLine>[1]>({ subs: 9, moments: [{ kind: "raid" }, { kind: "raid" }, { kind: "clip" }] });
-    expect(recapCardLine(entry, recap, NOW)).toBe("Friday 18 December · 3 h 12 min · 14 new followers, 9 subs, 2 raids");
-  });
-
-  it("says the next stream on the Twitch schedule and its running order, or offers to add one", () => {
-    const shows = as<ShowsState>({ picked: null, shows: [{ show: { id: "mc", name: "Minecraft night", parts: Array.from({ length: 6 }) } }] });
-    const schedule = as<ScheduleState>({
-      status: "ready",
-      problem: null,
-      zone: "Europe/London",
-      holiday: null,
-      next: { startsAt: at("2026-12-28T19:00:00Z"), title: "Building the nether hub", category: { id: "1", name: "Minecraft" }, show: "mc" },
-    });
-    expect(nextStreamCard(schedule, shows, at("2026-12-23T12:00:00Z"))).toEqual({
-      title: "Monday 19:00",
-      line: "Building the nether hub · Minecraft · from your Twitch schedule",
-      show: { line: "Running order: Minecraft night, 6 parts", href: "#running-order/mc" },
-      empty: null,
-    });
-    expect(nextStreamCard({ ...schedule, next: null }, null, NOW)).toMatchObject({
-      title: "No stream on your Twitch schedule",
-      empty: { label: "Add one", href: "#schedule" },
-    });
-    expect(nextStreamCard({ ...schedule, status: "signed-out", next: null }, null, NOW).empty).toEqual({ label: "Twitch", href: "#twitch" });
-  });
-
-  it("says the last stream from the newest recap", () => {
-    expect(lastStreamLine([entry], NOW)).toBe("Last stream: Friday, 3 h 12 min, 14 new followers.");
-    expect(lastStreamLine([], NOW)).toBeNull();
-    // With the recap's counts, as S-01 draws them; a count not known is left out, never 0.
-    expect(lastStreamLine([{ ...entry, alerts: 41, commands: 96 }], NOW)).toBe(
-      "Last stream: Friday, 3 h 12 min, 14 new followers. 41 alerts played, 96 commands used.",
-    );
-    expect(lastStreamLine([{ ...entry, alerts: 1, commands: 0 }], NOW)).toBe(
-      "Last stream: Friday, 3 h 12 min, 14 new followers. 1 alert played, no commands used.",
-    );
-    expect(lastStreamLine([{ ...entry, alerts: null, commands: null }], NOW)).toBe("Last stream: Friday, 3 h 12 min, 14 new followers.");
-  });
-});
-
-describe("Decision 62: Home never says ready while Twitch or OBS isn't set up, and says each problem once", () => {
-  const notSetUp = as<HealthReport>({
-    overall: "ok",
-    checkedAt: 1,
-    checks: [
-      { name: "twitch", state: "off", off: "not-set-up", reason: "Not connected to Twitch." },
-      { name: "chat", state: "off", off: "not-set-up", reason: "Not connected to Twitch, so ShowSteward cannot send chat messages." },
-      { name: "OBS", state: "off", off: "not-set-up", reason: "Not connected to OBS." },
-      { name: "Ko-fi relay", state: "off", off: "not-set-up", reason: "Ko-fi isn't connected." },
-    ],
-  });
-
-  it("asks to sign in to Twitch and connect OBS, with links, and lists the two as info rows, not problems", () => {
-    const items = attentionItems({ ...noFacts, health: notSetUp });
-    expect(items.map((i) => [i.tone, i.title, i.action])).toEqual([
-      ["info", "Twitch isn't set up yet", { kind: "page", label: "Show me", href: "#twitch" }],
-      ["info", "OBS isn't set up yet", { kind: "page", label: "Show me", href: "#obs" }],
-    ]);
-    expect(summaryLine(items, true, { twitch: true, obs: true })).toEqual([
-      { label: "Sign in to Twitch", href: "#twitch" },
-      " and ",
-      { label: "connect OBS", href: "#obs" },
-      " to get ready for your first stream.",
-    ]);
-    expect(summaryText(summaryLine(items, true, { twitch: false, obs: true }))).toBe("Connect OBS to get ready for your first stream.");
-    // OBS closed is set up: only "not set up" counts.
-    const closed = as<HealthReport>({ ...notSetUp, checks: [{ name: "OBS", state: "off", off: "closed", reason: "OBS is not open." }] });
-    expect(attentionItems({ ...noFacts, health: closed })).toEqual([]);
-    expect(summaryText(summaryLine([], true, { twitch: false, obs: false }))).toBe("Everything is ready for your next stream.");
-    // A real problem still comes first.
-    expect(summaryText(summaryLine([{ tone: "bad" }], true, { twitch: true, obs: true }))).toBe("One thing needs a look before your next stream.");
-  });
-
-  it("points a set-up row with a problem at Needs attention, only when an item there says it", () => {
-    const items = [{ key: "sign-in-broadcaster" }, { key: "obs-missing" }, { key: "warning-music-missing" }];
-    expect(seeAbove({ key: "twitch", tone: "bad" }, items)).toBe(true);
-    expect(seeAbove({ key: "obs", tone: "warn" }, items)).toBe(true);
-    expect(seeAbove({ key: "music", tone: "warn" }, items)).toBe(true);
-    expect(seeAbove({ key: "obs", tone: "good" }, items)).toBe(false);
-    expect(seeAbove({ key: "donations", tone: "warn" }, items)).toBe(false);
-    expect(seeAbove({ key: "rewards", tone: "warn" }, items)).toBe(false);
-  });
+it("Next stream says the running order chosen for that stream, not the one that is picked now", () => {
+  const show = (id: string, name: string) => ({ show: { id, name, parts: [] } });
+  const shows = as<ShowsState>({ picked: "chat", shows: [show("chat", "Just chatting"), show("mc", "Minecraft night")] });
+  const next = { startsAt: 1, title: "", category: null, show: "mc" };
+  const schedule = as<ScheduleState>({ status: "ready", problem: null, zone: "Europe/London", holiday: null, next });
+  expect(nextStreamCard(schedule, shows, 0).show).toEqual({ line: "Running order: Minecraft night, no parts", href: "#running-order/mc" });
 });

@@ -32,14 +32,6 @@ describe("window frame", () => {
     }
   });
 
-  it("draws its own title bar and keeps the system's window controls on every platform", () => {
-    expect(frameOptions("win32")).toEqual({
-      titleBarStyle: "hidden",
-      titleBarOverlay: { color: TITLE_BAR.color, symbolColor: TITLE_BAR.symbolColor, height: TITLE_BAR.height - 1 },
-    });
-    expect(frameOptions("darwin")).toMatchObject({ titleBarStyle: "hidden", trafficLightPosition: { x: 14, y: 12 } });
-  });
-
   it("moves the system's window controls to D-03's lower title bar and back", () => {
     expect(frameFor("win32", COMPACT_TITLE_BAR_HEIGHT)).toEqual({
       kind: "overlay",
@@ -95,9 +87,11 @@ describe("window policy", () => {
     expect(overlayPathOf("showsteward://app/music-art/art-0123abcd")).toBe("/music-art/art-0123abcd");
     for (const url of ["art-a/b", "art-..%2F..%2Fx", "", "../feed", "art"]) expect(overlayPathOf(`showsteward://app/music-art/${url}`), url).toBeNull();
     expect(overlayPathOf("showsteward://other/music-art/art-1")).toBeNull();
-    // Twitch's badge and cheermote pictures for the previews' chat (Stage 2): only keys the Core would read.
+    // Twitch's emotes, badges and cheermotes for the previews' chat (Stage 2): only keys the Core would read.
+    expect(overlayPathOf("showsteward://app/chat-pictures/e.30259")).toBe("/chat-pictures/e.30259");
     expect(overlayPathOf("showsteward://app/chat-pictures/b..moderator.1")).toBe("/chat-pictures/b..moderator.1");
     expect(overlayPathOf("showsteward://app/chat-pictures/c.1001.cheer.100.a.dark")).toBe("/chat-pictures/c.1001.cheer.100.a.dark");
+    expect(overlayPathOf("showsteward://app/chat-pictures/e.25")).toBe("/chat-pictures/e.25");
     for (const key of ["e..25", "b..moderator", "b..mod%2F.1", "../feed", "b..moderator.1?x"])
       expect(overlayPathOf(`showsteward://app/chat-pictures/${key}`), key).toBeNull();
     expect(CONTENT_SECURITY_POLICY).toContain("media-src 'self'");

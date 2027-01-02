@@ -4,10 +4,10 @@
  */
 import { ACTIVITY_LIMITS, type ActivityEntry, type ChatCaught, type StreamEvent, WHEEL_LANDED_SAMPLE } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import type { EngineActivity, RunReport } from "../engine/index.js";
+import type { EngineActivity, RunReport, RunStep } from "../engine/index.js";
 import { silentLogger } from "../ports/index.js";
 import { createMemoryFileSystem } from "../settings/index.js";
-import { createActivity, describeEvent, describeCaught, describeRecording, describeRun } from "./index.js";
+import { createActivity, describeCaught, describeEvent, describeRun } from "./index.js";
 
 const at = Date.UTC(2026, 11, 18, 20, 43);
 const viewer = (name: string) => ({ id: `id-${name}`, login: name.toLowerCase(), displayName: name });
@@ -17,35 +17,16 @@ const text = (entry: { words: { text: string; bold: boolean }[] } | null): strin
   entry ? entry.words.map((w) => (w.bold ? `*${w.text}*` : w.text)).join("") : null;
 
 describe("Activity's words (D-19)", () => {
-  it("words each event as the mock-up does, in its tab, and leaves out what Activity doesn't list", () => {
+  it("words what no scenario meets, and leaves out what Activity doesn't list", () => {
     const cases: [StreamEvent, string | null, string?][] = [
-      [ev("twitch.follow", { user: viewer("mossy_owl") }), "*mossy_owl* followed", "alerts"],
-      [ev("twitch.gift.batch", { user: viewer("alexplays"), tier: 1, count: 5, cumulativeTotal: null }), "*alexplays* gifted 5 Tier 1 subs", "alerts"],
       [ev("twitch.sub", { user: viewer("Rookwood"), tier: 1, isGift: true }), null],
-      [ev("twitch.sub", { user: viewer("Rookwood"), tier: 2, isGift: false }), "*Rookwood* subscribed at Tier 2", "alerts"],
-      [ev("twitch.cheer", { user: viewer("tin_can_tom"), bits: 500, message: "well played" }), '*tin_can_tom* cheered 500 bits · "well played"', "alerts"],
-      [ev("twitch.raid", { user: viewer("BlockByBlockBea"), viewers: 42 }), "*BlockByBlockBea* raided with 42 viewers", "alerts"],
-      [
-        ev("donation.received", { provider: "kofi", donorName: "DeeDeeBricks", amount: { value: 5, currency: "GBP" }, message: "for the nether fund" }),
-        '*DeeDeeBricks* donated £5.00 on Ko-fi · "for the nether fund"',
-        "alerts",
-      ],
-      [ev("donation.received", { ...paid("tiltify", 10, "USD"), charity: "SpecialEffect" }), "*Ada* gave US$10.00 to SpecialEffect through Tiltify", "alerts"],
-      [ev("donation.membership", { ...paid("kofi", 4), tier: "Gold", first: true }), "*Ada* became a Gold member on Ko-fi · £4.00", "alerts"],
       [ev("donation.membership", { ...paid("kofi", 4), tier: "", first: true }), "*Ada* became a member on Ko-fi · £4.00", "alerts"],
-      [ev("donation.membership", { ...paid("kofi", 4), tier: "Iron Tier", first: false }), "*Ada* renewed their Iron membership on Ko-fi · £4.00", "alerts"],
-      [ev("donation.shop_order", { ...paid("kofi", 12), items: 2 }), "*Ada* bought 2 things from your Ko-fi shop · £12.00", "alerts"],
       [ev("donation.commission", { ...paid("kofi", 30), donorName: " " }), "*Someone* commissioned you on Ko-fi · £30.00", "alerts"],
       // Decision record 65: a gift to chat, and what supporters do that plays no alert.
       [
         ev("donation.chat_gift", { ...paid("fourthwall", 25), count: 5, item: "Hoodie" }),
         "*Ada* gave 5 gifts to chat on Fourthwall (Hoodie) · £25.00",
         "alerts",
-      ],
-      [
-        ev("supporter.membership_changed", { provider: "patreon", donorName: "Rook", tier: "Gold", amount: { value: 10, currency: "GBP" }, change: "up" }),
-        "*Rook* moved up to Gold on Patreon · £10.00",
-        "other",
       ],
       [
         ev("supporter.membership_ended", { provider: "fourthwall", donorName: "Rook", tier: "Gold", why: "expired" }),
@@ -68,30 +49,9 @@ describe("Activity's words (D-19)", () => {
         "other",
       ],
       [
-        ev("twitch.ban", { user: viewer("buy_f0llowers"), moderator: viewer("PixelWarden"), reason: "", permanent: false, durationSeconds: 600 }),
-        "*buy_f0llowers* was timed out for 10 minutes by *PixelWarden*",
-        "mod",
-      ],
-      [ev("chat.message.deleted", { messageId: "m", user: viewer("buy_f0llowers") }), "A message from *buy_f0llowers* was deleted", "mod"],
-      [ev("stream.started", { startedAt: at }), "Stream started", "system"],
-      [ev("alerts.catch_up", { kinds: [{ kind: "followers", count: 3 }], names: [], more: 0, events: 3 }), "*Catch-up* · 3 follows", "alerts"],
-      [ev("wheel.landed", { ...WHEEL_LANDED_SAMPLE, user: viewer("tin_can_tom") }), "*tin_can_tom* spun Forfeits: *No armour*", "other"],
-      [ev("wheel.landed", { ...WHEEL_LANDED_SAMPLE, user: viewer("Bones"), via: "you" }), "You spun Forfeits: *No armour*", "other"],
-      [
         ev("wheel.landed", { ...WHEEL_LANDED_SAMPLE, user: null, via: "rule", shown: false, why: "the Main layout doesn't have the wheel" }),
         "A rule spun Forfeits: *No armour* · Viewers didn't see it: the Main layout doesn't have the wheel",
         "other",
-      ],
-      // Decision record 60's big wins.
-      [
-        ev("points.slots_jackpot", { user: viewer("Kettle_Kat"), won: 1000, bet: 50, currency: "Coins" }),
-        "*Kettle_Kat* hit the slots jackpot: *1,000 Coins* on a bet of 50",
-        "alerts",
-      ],
-      [
-        ev("points.big_heist", { user: viewer("alexplays"), won: 6400, currency: "Gems", crew: 3, winners: "alexplays, mossy_owl and Rookwood" }),
-        "*alexplays*'s heist took home *6,400 Gems* · 3 got away",
-        "alerts",
       ],
       [ev("chat.message", { messageId: "m", user: viewer("a"), text: "hi", fromShowSteward: false }), null],
       [ev("obs.scene.changed", { scene: "BRB" }), null],
@@ -174,44 +134,63 @@ const saved = (fs: { files: Map<string, string> }): ActivityEntry[] => {
   return raw ? (JSON.parse(raw) as { entries: ActivityEntry[] }).entries : [];
 };
 
-describe("Activity and rule runs", () => {
-  it("says when an event was only listed (decision record 51)", async () => {
-    const activity = setup().make();
-    await activity.load();
-    const order = ev("donation.shop_order", { ...paid("kofi", 12), items: 1, message: "ta" });
-    activity.noteEvent(order, { test: false, quiet: "alerts" });
-    activity.noteEvent({ ...order, id: "2", timestamp: at + 1 }, { test: false });
-    const said = '*Ada* bought something from your Ko-fi shop · £12.00 · "ta"';
-    expect(activity.list().map(text)).toEqual([said, `${said} · Listed only`]);
-    expect(activity.list()[0]).toMatchObject({ icon: "package", tone: "don" });
-    // Its alert is still to come.
-    activity.noteEvent({ ...order, id: "3", timestamp: at + 2 }, { test: false, quiet: "later" });
-    expect(text(activity.list()[0]!)).toBe(said);
-  });
+it("says when an event was only listed, and not of one whose alert is still to come (decision record 51)", async () => {
+  const activity = setup().make();
+  await activity.load();
+  const order = ev("donation.shop_order", { ...paid("kofi", 12), items: 1 });
+  activity.noteEvent(order, { test: false, quiet: "later" });
+  activity.noteEvent({ ...order, id: "2", timestamp: at + 1 }, { test: false, quiet: "alerts" });
+  const said = "*Ada* bought something from your Ko-fi shop · £12.00";
+  expect(activity.list().map(text)).toEqual([`${said} · Listed only`, said]);
+});
 
-  it("says when a rule that kept setting itself off is switched off, and lists of a replay only a step that failed", async () => {
+describe("Activity and rule runs", () => {
+  it("lists of a replay only a step that failed", async () => {
     const activity = setup().make();
     await activity.load();
     const rule = { id: "r1", name: "Scene swap", kind: "custom" as const };
     const base = { at, rule, eventId: "e1", eventType: "obs.scene.changed", test: false };
-    activity.noteRun({ ...base, type: "switched-off", reason: "ran 20 times in 10 seconds, so it is off for a minute.", until: at + 60_000 });
-    expect(text(activity.list()[0] ?? null)).toBe("*Scene swap* ran 20 times in 10 seconds, so it is off for a minute.");
-    expect(activity.list()[0]).toMatchObject({ group: "system", tone: "warn", test: false });
-
     const follow = ev("twitch.follow", { user: viewer("a") }, "old-one");
     const replay = { ...base, runId: "run-r", test: true, replay: true as const };
     activity.noteRun({ ...replay, type: "fired", event: follow });
-    expect(activity.list()).toHaveLength(1);
     const run = { runId: "run-r", rule, eventId: "e1", test: true, actionsRun: 1, startedAt: at, endedAt: at + 10, steps: [] };
     const report: RunReport = { ...run, status: "completed", failures: [] };
     activity.noteRun({ ...replay, type: "finished", report });
-    expect(activity.list()).toHaveLength(1);
+    expect(activity.list()).toEqual([]);
     const failures = [{ path: "actions", action: "obs.switch-scene", reason: "OBS is closed." }];
     activity.noteRun({ ...replay, type: "finished", report: { ...report, status: "completed-with-failures", failures } });
-    expect(activity.list()).toHaveLength(2);
+    expect(activity.list()).toHaveLength(1);
     expect(text(activity.list()[0]!)).toBe('*Scene swap*: "obs.switch-scene" didn\'t run: OBS is closed');
     // What didn't work is real, though the run was a replay.
     expect(activity.list()[0]).toMatchObject({ group: "system", tone: "err", test: false });
+  });
+
+  it("says a step the panic button kept from being done, and how many more", () => {
+    const activity = setup().make();
+    const rule = { id: "r1", name: "Hello", kind: "custom" as const };
+    const step = (action: string, heldBack = true): RunStep => ({
+      ...{ path: action, type: "action" as const, action, status: "done" as const, startMs: 0, endMs: 0, reason: null },
+      note: heldBack ? "The panic button is on." : null,
+      ...(heldBack ? { heldBack: true as const } : {}),
+    });
+    const run = { at, runId: "run-1", rule, eventId: "e1", eventType: "twitch.follow", test: false };
+    const over = (id: string, steps: RunStep[]): void => {
+      const report: RunReport = {
+        ...{ runId: id, rule, eventId: "e1", test: false, status: "completed", failures: [] },
+        actionsRun: 1,
+        startedAt: at,
+        endedAt: at,
+        steps,
+      };
+      activity.noteRun({ ...run, runId: id, type: "finished", report });
+    };
+    over("run-1", [step("chat.send", false)]);
+    expect(activity.list()).toEqual([]);
+    over("run-2", [step("chat.send", false), step("sound.play")]);
+    expect(text(activity.list()[0]!)).toBe('*Hello*: "sound.play" wasn\'t done. The panic button is on.');
+    expect(activity.list()[0]).toMatchObject({ group: "system", tone: "warn", test: false });
+    over("run-3", [step("sound.play"), step("obs.switch-scene")]);
+    expect(text(activity.list()[0]!)).toBe('*Hello*: "sound.play" wasn\'t done. The panic button is on. (And 1 more step.)');
   });
 });
 
@@ -292,65 +271,6 @@ describe("the Activity list", () => {
     expect(heard).toEqual([]);
   });
 
-  it("a raid of spam has a share of its own: 600 caught messages and what Twitch says of them leave the evening's follows", async () => {
-    const { make } = setup();
-    const activity = make();
-    await activity.load();
-    for (let i = 0; i < 30; i++) activity.noteEvent(ev("twitch.follow", { user: viewer(`f${i}`) }, `f${i}`, at + i));
-    activity.noteEvent(ev("stream.started", { startedAt: at }, "s1", at));
-    const caught: ChatCaught = {
-      messageId: "",
-      at: 0,
-      userId: "u",
-      name: "spammer",
-      filter: "links",
-      site: "imgur.com",
-      status: "deleted",
-      reason: null,
-      feature: null,
-      timeoutSeconds: 0,
-      timeoutUndone: false,
-      letThrough: false,
-    };
-    for (let i = 0; i < 600; i++) {
-      activity.noteCaught({ ...caught, messageId: `c${i}`, at: at + 1000 + i });
-      activity.noteEvent(ev("chat.message.deleted", { messageId: `c${i}`, user: viewer("spammer") }, `d${i}`, at + 1000 + i));
-    }
-    activity.noteFlood();
-    const list = activity.list();
-    expect(list.filter((e) => e.group === "alerts")).toHaveLength(30);
-    expect(list.some((e) => e.id === "s1")).toBe(true);
-    expect(list.filter((e) => e.id.startsWith("caught:"))).toHaveLength(ACTIVITY_LIMITS.maxCaught);
-    expect(list.filter((e) => e.group === "mod")).toHaveLength(ACTIVITY_LIMITS.maxCaught + ACTIVITY_LIMITS.maxMod);
-  });
-
-  it("says once that a flood was too much to delete one by one, and offers shield mode", async () => {
-    const activity = setup().make();
-    await activity.load();
-    activity.noteFlood();
-    expect(activity.list()).toMatchObject([{ group: "mod", tone: "warn", offer: "shield-mode" }]);
-  });
-
-  it("lists a redemption that didn't spin the wheel with the viewer in bold, and forgets it with them", async () => {
-    const activity = setup().make();
-    await activity.load();
-    const person = { id: "id-alice", login: "alice", name: "alice" };
-    activity.noteWheel({
-      who: "alice",
-      text: `'s "Spin the wheel" didn't spin Forfeits. It is switched off. Their 2,000 points were given back.`,
-      ok: true,
-      test: false,
-      person,
-    });
-    activity.noteWheel({ who: "bob", text: `'s "Spin the wheel" didn't spin Forfeits. It is switched off. Refund it on Twitch.`, ok: false, test: true });
-    expect(activity.list().map((e) => [text(e), e.tone, e.test])).toEqual([
-      [`*bob*'s "Spin the wheel" didn't spin Forfeits. It is switched off. Refund it on Twitch.`, "warn", true],
-      [`*alice*'s "Spin the wheel" didn't spin Forfeits. It is switched off. Their 2,000 points were given back.`, null, false],
-    ]);
-    activity.forgetPerson("id-alice");
-    expect(activity.list().map((e) => e.words[0]?.text)).toEqual(["bob"]);
-  });
-
   it("lists a giveaway's winner with Their card (D-56), a mod's in the Mod tab, and a Try it's pretend winner with no card", async () => {
     const activity = setup().make();
     await activity.load();
@@ -375,6 +295,37 @@ describe("the Activity list", () => {
     expect(activity.list()).toHaveLength(2);
   });
 
+  it("lists a redemption that didn't spin the wheel, a test's as a test, and forgets it with the viewer", async () => {
+    const activity = setup().make();
+    await activity.load();
+    const didNot = `'s "Spin the wheel" didn't spin Forfeits. It is switched off.`;
+    activity.noteWheel({ who: "alice", text: didNot, ok: true, test: false, person: { id: "id-alice", login: "alice", name: "alice" } });
+    activity.noteWheel({ who: "bob", text: `${didNot} Refund it on Twitch.`, ok: false, test: true });
+    expect(activity.list().map((e) => [text(e), e.tone, e.test])).toEqual([
+      [`*bob*${didNot} Refund it on Twitch.`, "warn", true],
+      [`*alice*${didNot}`, null, false],
+    ]);
+    activity.forgetPerson("id-alice");
+    expect(activity.list().map((e) => e.words[0]?.text)).toEqual(["bob"]);
+  });
+
+  it("lists a recording once, however often it is told of it", async () => {
+    const activity = setup().make();
+    await activity.load();
+    const line = {
+      id: "c1",
+      at,
+      kind: "recording" as const,
+      outcome: "not-done" as const,
+      title: "Recording not started",
+      detail: "",
+      offer: "start" as const,
+    };
+    activity.noteRecording([line]);
+    activity.noteRecording([line]);
+    expect(activity.list().map((e) => e.id)).toEqual(["rec:c1"]);
+  });
+
   it("reads the kept list back after a restart, dropping entries that no longer fit, and starts empty from a bad file", async () => {
     const first = setup();
     const before = first.make();
@@ -396,47 +347,10 @@ describe("the Activity list", () => {
     expect(bad.list()).toEqual([]);
   });
 
-  it("adds each skipped reading and recording line once, and a title changed from chat is listed once, with who did it", async () => {
+  it("a title changed somewhere else after one from chat is listed, and so is how a deck's press went", async () => {
     const { make, tick } = setup();
     const activity = make();
     await activity.load();
-    const reading = { id: "r1", at, reason: "too-many" as const, text: "Didn't read !tts from alexplays: too many waiting" };
-    activity.noteReadings([reading]);
-    activity.noteReadings([{ ...reading, id: "r2", at: at + 1 }, reading]);
-    const line = {
-      id: "c1",
-      at,
-      kind: "recording" as const,
-      outcome: "not-done" as const,
-      title: "Recording not started",
-      detail: 'you chose Not now for "Going live"',
-      offer: "start" as const,
-    };
-    activity.noteRecording([line]);
-    activity.noteRecording([line]);
-    expect(activity.list().filter((e) => e.id.startsWith("ra:") || e.id.startsWith("rec:"))).toHaveLength(3);
-    expect(activity.list().find((e) => e.id === "rec:c1")).toMatchObject({
-      offer: "start-recording",
-      words: [{ text: 'Recording not started · you chose Not now for "Going live"', bold: false }],
-    });
-    // D-31's wording: a recording that started is bold; one that failed says why and offers OBS settings.
-    expect(describeRecording({ ...line, outcome: "done", title: "Recording started", detail: 'you allowed "Going live"', offer: null })).toMatchObject({
-      tone: "rec",
-      offer: null,
-      words: [
-        { text: "Recording started", bold: true },
-        { text: ' · you allowed "Going live"', bold: false },
-      ],
-    });
-    expect(
-      describeRecording({ ...line, outcome: "failed", title: "Recording didn't start", detail: "OBS says the folder can't be written to", offer: null }),
-    ).toMatchObject({
-      tone: "err",
-      offer: "obs-settings",
-      words: [{ text: "Recording didn't start: OBS says the folder can't be written to", bold: false }],
-    });
-
-    tick(1000);
     activity.noteBuiltin({ command: "title", by: "PixelWarden", value: "Nether tonight" });
     const update = {
       title: "Nether tonight",
@@ -464,7 +378,7 @@ describe("the Activity list", () => {
   });
 });
 
-it("lists what a chat filter did, never what the message said (D-40)", () => {
+it("a caught message deleted on trying again changes its own line, in its place", () => {
   const caught = {
     messageId: "m1",
     at: 1,
@@ -479,15 +393,13 @@ it("lists what a chat filter did, never what the message said (D-40)", () => {
     timeoutUndone: false,
     letThrough: false,
   };
-  const said = (l: ReturnType<typeof describeCaught>) => l.words.map((w) => w.text).join("");
-  expect(said(describeCaught(caught))).toBe("Deleted a link from alexplays and timed them out for 10 minutes");
-  expect(said(describeCaught({ ...caught, filter: "capitals", timeoutSeconds: 60 }))).toBe(
-    "Deleted a message in capitals from alexplays and timed them out for 1 minute",
-  );
-  expect(describeCaught({ ...caught, status: "failed", timeoutSeconds: 0, reason: "Twitch didn't answer." })).toMatchObject({ group: "mod", tone: "warn" });
-  expect(said(describeCaught({ ...caught, status: "failed", reason: "Twitch didn't answer." }))).toBe(
-    "Twitch did not delete a link from alexplays: Twitch didn't answer.",
-  );
+  // What Twitch did not delete is never said to be gone.
+  const said = (c: ChatCaught) =>
+    describeCaught(c)
+      .words.map((w) => w.text)
+      .join("");
+  expect(said(caught)).toBe("Deleted a link from alexplays and timed them out for 10 minutes");
+  expect(said({ ...caught, status: "failed", reason: "Twitch didn't answer." })).toBe("Twitch did not delete a link from alexplays: Twitch didn't answer.");
 
   // "Try again" worked: the same line says so, in its place, and windows hear of it.
   const activity = createActivity({ dataRoot: "/a", fs: createMemoryFileSystem(), clock: { now: () => new Date(at) }, logger: silentLogger });

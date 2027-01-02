@@ -124,7 +124,7 @@ function oggPage(granule: bigint, packet: Buffer, flags: number): Buffer {
 
 export function oggVorbis(ms: number): Buffer {
   const id = Buffer.concat([text("\u0001vorbis"), u32le(0), Buffer.from([1]), u32le(44100), Buffer.alloc(14)]);
-  return Buffer.concat([oggPage(0n, id, 2), oggPage(BigInt((44100 * ms) / 1000), Buffer.alloc(10), 4)]);
+  return Buffer.concat([oggPage(0n, id, 2), oggPage(BigInt(Math.round((44100 * ms) / 1000)), Buffer.alloc(10), 4)]);
 }
 
 export function oggTheora(): Buffer {

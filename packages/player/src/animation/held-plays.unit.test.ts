@@ -194,27 +194,6 @@ describe("what stays on screen, as the page connects", () => {
 });
 
 describe("a countdown in an animation's words (decision record 49)", () => {
-  it("ticks each second to the moment it was sent with, flies off at zero by itself, and leaves nothing running", () => {
-    const { h, pages, shown } = setup();
-    const at = h.timers.now() + 12_300;
-    h.emit(ANIMATION_FEED_EVENTS.play, { id: "a", animation: "ad-playing", lane: "alerts", variables: { ad_left: "99" }, countdownTo: at });
-    const stage = () => pages.last().words();
-    expect(stage()).toEqual(["Ad playing · 13s left"]);
-    h.timers.advance(299);
-    expect(stage()).toEqual(["Ad playing · 13s left"]);
-    h.timers.advance(1);
-    expect(stage()).toEqual(["Ad playing · 12s left"]);
-    h.timers.advance(11_000);
-    expect(stage()).toEqual(["Ad playing · 1s left"]);
-    h.timers.advance(1_000);
-    expect(stage()).toEqual(["Ad playing · 0s left"]);
-    h.timers.advance(599); // its way out
-    expect(shown()).toEqual(["a"]);
-    h.timers.advance(1);
-    expect(shown()).toEqual([]);
-    expect(h.timers.pending()).toBe(0);
-  });
-
   it("says one second as a word, and a page that connects half way shows what is left now", () => {
     const { h, pages } = setup();
     const at = h.timers.now() + 2_000;

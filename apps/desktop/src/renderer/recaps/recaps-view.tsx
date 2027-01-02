@@ -22,6 +22,7 @@ import { useBridge, useTopic } from "../bridge.js";
 import { Popover } from "../shell/popover.js";
 import { studioCrumbs } from "../studio/studio-routes.js";
 import {
+  canWatch,
   discordLine,
   entryLine,
   momentsNote,
@@ -323,7 +324,6 @@ function Actions({ state, recap, online, onGone }: { state: RecapsState; recap: 
 function RecapBody({ recap, online, onWatched }: { recap: Recap; online: boolean; onWatched: () => void }): ReactElement {
   const [allThanks, setAllThanks] = useState(false);
   useEffect(() => setAllThanks(false), [recap.id]);
-  const timesAlone = recap.noPastStreams || recap.pastStreamGone;
   const more = recap.thank.length - THANK_SHOWN + recap.thankMore;
   const thanks = allThanks ? recap.thank : recap.thank.slice(0, THANK_SHOWN);
 
@@ -349,7 +349,14 @@ function RecapBody({ recap, online, onWatched }: { recap: Recap; online: boolean
         ) : (
           <ul className="card rcp-moments">
             {recap.moments.map((moment) => (
-              <Moment key={`${moment.kind}-${moment.at}`} recap={recap} moment={moment} watchable={!timesAlone} online={online} onWatched={onWatched} />
+              <Moment
+                key={`${moment.kind}-${moment.at}`}
+                recap={recap}
+                moment={moment}
+                watchable={canWatch(recap, moment)}
+                online={online}
+                onWatched={onWatched}
+              />
             ))}
           </ul>
         )}

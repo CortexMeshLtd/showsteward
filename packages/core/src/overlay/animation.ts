@@ -82,6 +82,7 @@ import {
   catchUpExtraMs,
   readingExtraMs,
   parseAnimationDocument,
+  samplesOf,
   slotAnimation,
   takesTitle,
   themePickKey,
@@ -523,7 +524,8 @@ export function playLabel(ctx: Pick<ActionContext, "rule" | "variables" | "event
     const n = Number(ctx.variables.total ?? "0");
     return `Catch-up · ${n} ${n === 1 ? "alert" : "alerts"}`;
   }
-  const who = ctx.event.type.startsWith("chat.") || ctx.variables.user === undefined || ctx.variables.user === "Anonymous" ? "" : ` · ${ctx.variables.user}`;
+  const { user } = ctx.variables;
+  const who = ctx.event.type.startsWith("chat.") || !user || user === "Anonymous" ? "" : ` · ${user}`;
   return `${ctx.rule.name}${who}`.slice(0, 120);
 }
 
@@ -778,7 +780,9 @@ export function createAnimationAction(deps: AnimationActionDeps): ActionDefiniti
           (note) => (note ? ctx.logger.info("a play that did not wait ended", { rule: ctx.rule.id, note }) : undefined),
           (err: unknown) => ctx.logger.warn("a play that did not wait failed", { rule: ctx.rule.id, error: err instanceof Error ? err.message : String(err) }),
         );
-        ctx.note("Carries on without waiting.");
+        // Whoever looks at the run now is told why nothing is seen. Shown again before its turn comes, it plays all the same.
+        const unseen = deps.cannotShow?.(params.lane);
+        ctx.note(`${unseen ? `${unseen}. ` : ""}Carries on without waiting.`);
         return;
       }
       const note = await turnAndPlay(params, ctx, ctx.signal);
@@ -896,7 +900,7 @@ export function sendAnimationTest(
   const lane = request.lane ?? "alerts";
   if (!(ANIMATION_LANES as readonly unknown[]).includes(lane)) throw new Error(`lane must be ${ANIMATION_LANES.join(" or ")}`);
   const variables: Record<string, string> = {};
-  for (const [name, value] of Object.entries(request.variables ?? document.samples).slice(0, MAX_VARIABLES)) {
+  for (const [name, value] of Object.entries(request.variables ?? samplesOf(document)).slice(0, MAX_VARIABLES)) {
     if (VARIABLE_NAME.test(name) && typeof value === "string") variables[name] = value.slice(0, MAX_TEMPLATE);
   }
   const holds = document.untilHidden && deps.held !== undefined;

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActionNode, Show, ShowEntry, ShowsResult } from "@showsteward/protocol";
 import { addPart, movePart, newPart, removePart, setPart, setShow } from "./show-things.js";
-import { createShowKeeper, type ShowKeeper } from "./shows-keeper.js";
+import { createShowKeeper, createShowPlaces, type ShowKeeper } from "./shows-keeper.js";
 
 const message = (text: string): ActionNode => ({ type: "action", action: "chat.send", params: { text } });
 const thing = (n: number, text = String(n)) => ({ id: `th-00000${n}`, action: message(text) });
@@ -65,16 +65,6 @@ describe("the show's keeper", () => {
     vi.useRealTimers();
   });
 
-  it("shows a change at once, and sends typing once it stops", async () => {
-    for (const name of ["C", "Ch", "Chat"]) keeper.change(setPart(P1, { name }), { key: "name", typing: true });
-    expect(keeper.now().parts[0]!.name).toBe("Chat");
-    expect(core.sends).toBe(0);
-    await vi.advanceTimersByTimeAsync(600);
-    expect(core.sends).toBe(1);
-    expect(core.entry.show.parts[0]!.name).toBe("Chat");
-    expect(keeper.dirty()).toBe(false);
-  });
-
   it("has one save on its way at a time, and sends what came meanwhile after it", async () => {
     core.hold = true;
     keeper.change(setShow({ goLive: true }));
@@ -97,21 +87,6 @@ describe("the show's keeper", () => {
     expect(keeper.problem()).toBeNull();
   });
 
-  it("keeps what was typed while the Core is away, and sends it when it is back", async () => {
-    core.away = true;
-    keeper.connected(false);
-    keeper.change(setShow({ name: "Typed offline" }), { key: "name", typing: true });
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(core.sends).toBe(0);
-    expect(await keeper.settle()).toMatch(/isn't answering/);
-    core.away = false;
-    core.restart(0);
-    keeper.connected(true);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(core.entry.show.name).toBe("Typed offline");
-    expect(keeper.dirty()).toBe(false);
-  });
-
   it("tries again by itself when one save gets no answer", async () => {
     core.away = true;
     keeper.change(setShow({ goLive: true }));
@@ -121,6 +96,91 @@ describe("the show's keeper", () => {
     expect(core.entry.show.goLive).toBe(true);
   });
 
+  it("tries a part while something in another isn't finished", async () => {
+    keeper.put(P1, thing(3, ""), "th-000001");
+    expect(await keeper.settle(P1)).toBe("Type the message to send.");
+    expect(await keeper.settle("pt-000002")).toBe(true);
+  });
+
+  it("puts parts and things taken out back in their places, whichever goes back first", async () => {
+    const names = (): string => core.entry.show.parts.map((p) => p.name).join(" ");
+    core.elsewhere((show) => ({ ...show, parts: [...show.parts, { ...newPart([], "pt-000003"), name: "P3" }, { ...newPart([], "pt-000004"), name: "P4" }] }));
+    keeper.follow(core.entry);
+    for (const out of [
+      ["pt-000001", "pt-000002"],
+      ["pt-000002", "pt-000001"],
+      ["pt-000003", "pt-000002"],
+      ["pt-000003", "pt-000004"],
+    ])
+      for (const back of [0, 1]) {
+        const undo = out.map((id) => keeper.removePart(id)!);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(core.entry.show.parts).toHaveLength(2);
+        undo[back]!();
+        undo[1 - back]!();
+        undo[back]!();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(names()).toBe("P1 P2 P3 P4");
+      }
+
+    for (const n of [3, 4]) keeper.put(P1, thing(n), `th-00000${n - 1}`);
+    for (const out of [
+      [1, 2],
+      [2, 1],
+      [3, 2],
+      [2, 3, 4],
+    ])
+      for (const back of [out, [...out].reverse()]) {
+        const undo = new Map(out.map((n) => [n, keeper.remove(P1, `th-00000${n}`)]));
+        for (const n of back) undo.get(n)!();
+        expect(texts(keeper.now())).toEqual(["1", "2", "3", "4"]);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(texts(core.entry.show)).toEqual(["1", "2", "3", "4"]);
+      }
+  });
+
+  it("puts them back in their places when the page was left between two deletions", async () => {
+    const places = createShowPlaces();
+    const visit = (): ShowKeeper => createShowKeeper(core.entry, { send: (rev, show) => core.send(rev, show), changed, places });
+    core.elsewhere((show) => ({ ...show, parts: [...show.parts, { ...newPart([], "pt-000003"), name: "P3" }] }));
+    const first = visit();
+    const undoPart = first.removePart("pt-000002")!;
+    const undoThing = first.remove(P1, "th-000001");
+    await first.settle();
+    first.stop();
+    const second = visit();
+    const undoNextPart = second.removePart("pt-000003")!;
+    const undoNextThing = second.remove(P1, "th-000002");
+    await second.settle();
+    for (const undo of [undoPart, undoNextPart, undoThing, undoNextThing]) {
+      undo();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(core.entry.show.parts.map((p) => p.name)).toEqual(["P1", "P2", "P3"]);
+    expect(texts(core.entry.show)).toEqual(["1", "2"]);
+    first.stop();
+    second.stop();
+  });
+
+  it("puts one back beside the same things when others moved, and beside one that isn't finished", async () => {
+    keeper.put(P1, thing(3), "th-000002");
+    keeper.put(P1, thing(9, ""), "th-000002");
+    expect(texts(keeper.now())).toEqual(["1", "2", "", "3"]);
+    const two = keeper.remove(P1, "th-000002");
+    keeper.move(P1, "th-000003", null);
+    two();
+    expect(texts(keeper.now())).toEqual(["3", "1", "2", ""]);
+    // The one that isn't finished goes back too, and changed since, it isn't undone by a second press.
+    const nine = keeper.remove(P1, "th-000009");
+    expect(texts(keeper.now())).toEqual(["3", "1", "2"]);
+    nine();
+    expect(texts(keeper.now())).toEqual(["3", "1", "2", ""]);
+    keeper.put(P1, thing(9, "Hello"), null);
+    nine();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(texts(core.entry.show)).toEqual(["3", "1", "2", "Hello"]);
+  });
+
   it("follows a Core that started again and counts from the beginning", () => {
     keeper.follow({ ...core.entry, show: { ...start(), name: "Older" }, rev: 0 });
     expect(keeper.now().name).toBe("Normal stream");
@@ -128,36 +188,6 @@ describe("the show's keeper", () => {
     keeper.connected(true);
     keeper.follow({ ...core.entry, show: { ...start(), name: "After the restart" }, rev: 0 });
     expect(keeper.now().name).toBe("After the restart");
-  });
-
-  it("says why a save was refused, keeps the change, and sends it again when asked", async () => {
-    core.refuse = "There can be 40 parts.";
-    keeper.change(setShow({ name: "Too much" }));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(keeper.problem()).toBe("There can be 40 parts.");
-    expect(keeper.now().name).toBe("Too much");
-    core.refuse = null;
-    expect(await keeper.settle()).toBe(true);
-    expect(keeper.problem()).toBeNull();
-    expect(core.entry.show.name).toBe("Too much");
-  });
-
-  it("holds a thing that isn't finished, in its place, and still saves everything else", async () => {
-    keeper.put(P1, thing(3, ""), "th-000001");
-    expect(texts(keeper.now())).toEqual(["1", "", "2"]);
-    keeper.change(setShow({ goLive: true }));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(core.entry.show.goLive).toBe(true);
-    expect(texts(core.entry.show)).toEqual(["1", "2"]);
-    expect(keeper.dirty()).toBe(true);
-    expect(await keeper.settle()).toBe("In P1: Type the message to send.");
-    // Try this part, in this part and in another.
-    expect(await keeper.settle(P1)).toBe("Type the message to send.");
-    expect(await keeper.settle("pt-000002")).toBe(true);
-    keeper.put(P1, thing(3, "Hello"), null, true);
-    await vi.advanceTimersByTimeAsync(600);
-    expect(texts(core.entry.show)).toEqual(["1", "Hello", "2"]);
-    expect(keeper.dirty()).toBe(false);
   });
 
   it("keeps the order on screen when an unfinished thing is moved, or one is moved past it", async () => {
@@ -217,20 +247,6 @@ describe("the show's keeper", () => {
     expect(core.entry.show).toMatchObject({ name: "Before", goLive: true, endStream: true });
     expect(keeper.problem()).toBeNull();
     expect(keeper.dirty()).toBe(false);
-  });
-
-  it("sends nothing more once what wasn't saved is thrown away", async () => {
-    core.away = true;
-    keeper.change(setShow({ name: "Not this" }));
-    keeper.put(P1, thing(3, ""), null);
-    await vi.advanceTimersByTimeAsync(0);
-    keeper.discard();
-    expect(keeper.dirty()).toBe(false);
-    expect(keeper.now()).toEqual(start());
-    core.away = false;
-    core.sends = 0;
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(core.sends).toBe(0);
   });
 
   it("lets go of what was being written in a part that was deleted", async () => {

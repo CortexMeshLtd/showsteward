@@ -13,7 +13,7 @@
  * UX-010: the bar is one row at every size down to the window's smallest, and Panic stays last at its right end. When
  * it does not fit, it gives way in this order: the counts fold into the first one (the rest in its tip), Stream info and
  * the ad chip keep their icon and figure, the game layout (D-58) its icon, the health pill its icon and count, LIVE its dot and time, the first count its
- * figure, the divider before Panic goes, and what is left moves closer together.
+ * figure, the divider before Panic goes, what is left moves closer together, and closer still, and last the first count goes (larger text in the smallest window).
  *
  * Decision record 64: "Modding comedymonkey" while a channel's mod view window is open (MV-18), and "2 mods here"
  * beside Stream info while mods have the mod view open (D-49); their words fold with Stream info's.
@@ -153,7 +153,7 @@ export function TopBar({
 }
 
 /** UX-010: what the top bar gives up when it does not fit, in order. */
-const FOLDS = ["counts", "info", "ads", "game", "pill", "live", "label", "divider", "close"] as const;
+const FOLDS = ["counts", "info", "ads", "game", "pill", "live", "label", "divider", "close", "tight", "first-count"] as const;
 type Fold = (typeof FOLDS)[number];
 /** A count in the bar: one of Twitch's (stream-stats-format.ts) or how many are in chat. */
 type Count = Omit<TopStatLook, "key"> & { key: string };

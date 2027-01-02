@@ -43,8 +43,10 @@ import { typingIn } from "../shell/typing.js";
 import { studioCrumbs } from "../studio/studio-routes.js";
 import { soundRoute } from "../sounds/sounds-format.js";
 import {
+  APPROVE_EACH_NOTE,
   charactersText,
   costShown,
+  DELETE_REWARD_BODY,
   draftOf,
   followReward,
   newDraft,
@@ -315,7 +317,7 @@ function Form({ reward, used, taken, data, catalogue, refreshCatalogue }: FormPr
     if (!reward) return;
     const ok = await confirm({
       title: `Delete "${reward.title}"?`,
-      body: "It is removed from Twitch as well. Twitch marks any redemptions still waiting as done, so those points are not returned. To refund them, reject them on the dashboard first.",
+      body: DELETE_REWARD_BODY,
       confirmLabel: "Delete",
       cancelLabel: "Keep it",
       tone: "danger",
@@ -688,9 +690,7 @@ function Form({ reward, used, taken, data, catalogue, refreshCatalogue }: FormPr
             <span>
               <b>I'll approve each one</b>
               <br />
-              <span className="muted small">
-                It waits in the dashboard's Reward requests panel. Accept to play it, or reject and the viewer gets their points back.
-              </span>
+              <span className="muted small">{APPROVE_EACH_NOTE}</span>
             </span>
           </label>
         </div>

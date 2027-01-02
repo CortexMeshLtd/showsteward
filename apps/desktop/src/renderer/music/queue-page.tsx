@@ -6,11 +6,11 @@ import { copyText } from "../app-pages/app-pages-data.js";
 import { useBridge } from "../bridge.js";
 import { timeOfDay } from "../clock.js";
 import { useMusicActions } from "./actions.js";
-import { artistLine, countWords, lastsWords, moved, numberWords, playlistHref, queueName, trackKey } from "./music-format.js";
+import { artistLine, countWords, lastsWords, moved, numberWords, playlistHref, queueName, saveQueueWords, canSaveQueue, trackKey } from "./music-format.js";
 import { useKept } from "./library.js";
 import { PartHead, Waiting } from "./page-parts.js";
 import { timeWords, TrackRow, TrackTable, useMusicState, type TrackColumns } from "./shared.js";
-import { useMusicTopic } from "./topics.js";
+import { useMusicConnected, useMusicTopic } from "./topics.js";
 import { NameDialog } from "./track-menu.js";
 
 /**
@@ -77,6 +77,7 @@ export function QueuePage(): ReactElement {
   const toaster = useToaster();
   const { attempt, setMode, open } = useMusicActions();
   const state = useMusicState({ tick: false });
+  const connected = useMusicConnected();
   const { queue, change } = useQueue();
   const live = useMusicTopic("stream.live")?.live ?? false;
   const [confirm, confirmDialog] = useConfirm();
@@ -105,14 +106,12 @@ export function QueuePage(): ReactElement {
   /** Takes tracks out of the queue, with one Undo for all of them. */
   const remove = async (gone: readonly MusicQueue["items"][number][]): Promise<void> => {
     if (gone.length === 0) return;
-    const keys = new Set(gone.map((i) => i.key));
+    const keys = gone.map((i) => i.key);
     const one = gone.length === 1 ? gone[0]!.track.title : countWords(gone.length, "track");
     const done = await attempt(`${one} ${gone.length === 1 ? "was" : "were"} not removed`, () =>
       change(
-        (list) => list.filter((i) => !keys.has(i.key)),
-        async () => {
-          for (const item of gone) await bridge.request("music.queueRemove", { key: item.key });
-        },
+        (list) => list.filter((i) => !keys.includes(i.key)),
+        () => bridge.request("music.queueRemove", { keys }),
       ),
     );
     if (!done) return;
@@ -123,10 +122,7 @@ export function QueuePage(): ReactElement {
       lifetimeMs: 10_000,
       action: {
         label: "Undo",
-        run: () =>
-          void attempt(`${one} ${gone.length === 1 ? "was" : "were"} not put back`, async () => {
-            for (const item of gone) await bridge.request("music.queueRestore", { key: item.key });
-          }),
+        run: () => void attempt(`${one} ${gone.length === 1 ? "was" : "were"} not put back`, () => bridge.request("music.queueRestore", { keys })),
       },
     });
   };
@@ -170,7 +166,7 @@ export function QueuePage(): ReactElement {
     toaster.show(ok ? { kind: "done", title: "Track list copied" } : { kind: "problem", title: "The track list was not copied", text: "Try again." });
   };
 
-  const savable = items.length + (track ? 1 : 0);
+  const savable = canSaveQueue(state, items.length);
   const nextPanel = (
     <section aria-labelledby="mus-next" className="stack mus-q-next">
       <div className="row mus-part mus-q-head">
@@ -296,9 +292,9 @@ export function QueuePage(): ReactElement {
   return (
     <div className="stack-lg">
       <PartHead title="Queue" text="What's playing, what's coming, and what has played this stream.">
-        <Button label="Shuffle" icon="shuffle" pressed={state.shuffle} onClick={() => void setMode({ shuffle: !state.shuffle })} />
-        <Button label="Save as playlist" icon="save" disabled={savable === 0} onClick={() => setSaving(true)} />
-        <Button label="Clear" icon="trash" variant="ghost" disabled={items.length === 0} onClick={() => void clear()} />
+        <Button label="Shuffle" icon="shuffle" pressed={state.shuffle} disabled={!connected} onClick={() => void setMode({ shuffle: !state.shuffle })} />
+        <Button label="Save as playlist" icon="save" disabled={!connected || !savable} onClick={() => setSaving(true)} />
+        <Button label="Clear" icon="trash" variant="ghost" disabled={!connected || items.length === 0} onClick={() => void clear()} />
       </PartHead>
 
       {/* Two tabs; from 1,600 px wide, Played is a column beside Up next instead (UX-089, app.css .mus-queue). */}
@@ -325,7 +321,7 @@ export function QueuePage(): ReactElement {
       {saving && (
         <NameDialog
           title="Save the queue as a playlist"
-          text={saveWords(track !== null, items.length)}
+          text={saveQueueWords(state, items.length)}
           value={queueName(new Date())}
           confirmLabel="Save playlist"
           onDone={(name) => {
@@ -343,12 +339,6 @@ export function QueuePage(): ReactElement {
 const UP_NEXT: Partial<TrackColumns> = { ticks: true, num: "number" };
 /** Played: the time it played, Title, Artist (under it in the narrow column), why it was passed over, time. */
 const PLAYED: Partial<TrackColumns> = { num: "time", art: false, c: null, source: false };
-
-function saveWords(playing: boolean, next: number): string {
-  if (!playing) return next === 1 ? "Saves the track that is up next." : `Saves the ${next} tracks that are up next.`;
-  if (next === 0) return "Saves the track that's playing.";
-  return `Saves the track that's playing and the ${next === 1 ? "one that is" : `${next} that are`} up next.`;
-}
 
 /**
  * One line at the top of Up next for what is playing (UX-089): the player bar has its controls. Its own

@@ -1,20 +1,7 @@
-import type { ChatHeld, ChatPanelEntry, CounterView, ObsWindowState, StreamStats } from "@showsteward/protocol";
+import type { ChatHeld, ChatPanelEntry, ObsWindowState, StreamStats } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { applyChatLog, emptyChatLines } from "../chat/chat-format.js";
-import {
-  chipsThatFit,
-  compactAd,
-  compactCounters,
-  compactViewers,
-  counterForm,
-  latestChatLines,
-  liveChip,
-  moreCounters,
-  obsChip,
-  rowsHeight,
-  WARNING_CHIP,
-  warningSentence,
-} from "./compact-format.js";
+import { chipsThatFit, compactViewers, counterForm, latestChatLines, liveChip, obsChip, rowsHeight } from "./compact-format.js";
 
 const line = (n: number, over: Partial<ChatPanelEntry> = {}): ChatPanelEntry => ({
   key: `m:${n}`,
@@ -42,45 +29,20 @@ const held = (state: ChatHeld["state"]): ChatHeld => ({
   failure: null,
 });
 
-const obs = (over: Partial<ObsWindowState>): ObsWindowState => ({
-  status: "connected",
-  problem: null,
-  versionWarning: null,
-  version: { obs: "33.0.3", webSocket: "5.7.6", rpc: 1 },
-  connection: { port: 4455, passwordSource: "none", settingsFound: true, install: "standard" },
-  nextAttemptAt: null,
-  scenes: [],
-  currentScene: null,
-  readings: null,
-  mics: [],
-  warnings: [],
-  available: true,
-  unavailableReason: null,
-  ...over,
-});
-
 describe("the compact strip (D-03)", () => {
-  it("shows LIVE with the time since Twitch says the stream started, Offline when not live, and nothing while unknown", () => {
+  it("says neither LIVE nor Offline while it isn't known, and never the last LIVE once the background service is gone", () => {
     const started = Date.UTC(2026, 11, 18, 19, 3, 0);
-    expect(liveChip({ live: true, startedAt: started }, started + (1 * 3600 + 42 * 60 + 7) * 1000, true)).toEqual({
-      live: true,
-      time: "1:42:07",
-      label: "Live for 1:42:07",
-    });
-    expect(liveChip({ live: true, startedAt: null }, started, true)).toEqual({ live: true, time: null, label: "Live" });
-    expect(liveChip({ live: false, startedAt: null }, started, true)).toEqual({ live: false, label: "Offline" });
     expect(liveChip({ live: null, startedAt: null }, started, true)).toBeNull();
     expect(liveChip(null, started, true)).toBeNull();
-    // The background service is gone: the last "live" is not shown as now.
     expect(liveChip({ live: true, startedAt: started }, started, false)).toBeNull();
   });
 
-  it("colours the OBS chip as the OBS panel's chip and says its words", () => {
-    expect(obsChip(obs({}), true)).toEqual({ tone: "good", label: "OBS: Healthy" });
-    expect(obsChip(obs({ status: "waiting" }), true)).toEqual({ tone: "neutral", label: "OBS: Not found" });
-    expect(obsChip(obs({ available: false }), true)).toEqual({ tone: "neutral", label: "OBS: Off" });
-    expect(obsChip(null, true)).toEqual({ tone: "neutral", label: "OBS: Checking…" });
-    expect(obsChip(obs({}), false)).toEqual({ tone: "neutral", label: "OBS: Not known" });
+  it("calls OBS healthy only while it is, and shows no viewers Twitch hasn't said", () => {
+    const obs = { status: "connected", available: true, warnings: [], problem: null } as unknown as ObsWindowState;
+    expect(obsChip(obs, true)).toEqual({ tone: "good", label: "OBS: Healthy" });
+    expect(obsChip({ ...obs, status: "waiting" }, true)).toEqual({ tone: "neutral", label: "OBS: Not found" });
+    expect(obsChip(obs, false)).toEqual({ tone: "neutral", label: "OBS: Not known" });
+    expect(compactViewers({ signedIn: true, viewers: null } as StreamStats, true)).toBeNull();
   });
 
   it("keeps the newest chat lines, oldest first, without held messages or hidden channels", () => {
@@ -103,55 +65,6 @@ describe("the compact strip (D-03)", () => {
     expect(keys(latestChatLines(lines, true))).toEqual(["m:1", "m:2", "m:6", "m:7"]);
     expect(keys(latestChatLines(lines, false, 2))).toEqual(["m:6", "m:7"]);
     expect(latestChatLines(emptyChatLines(), false)).toEqual([]);
-  });
-
-  it("lists the counters with Show in compact mode on, in their order", () => {
-    const counter = (id: string, inCompact: boolean): CounterView => ({
-      id,
-      name: id,
-      label: id,
-      value: 0,
-      step: 1,
-      min: 0,
-      startAt: null,
-      chat: { enabled: false, command: id, changeBy: "moderators", askBy: "everyone", reply: "{count}", waitSeconds: 5 },
-      last: null,
-      onStream: null,
-      inCompact,
-    });
-    expect(compactCounters([counter("deaths", true), counter("wins", false), counter("boss", true)]).map((c) => c.id)).toEqual(["deaths", "boss"]);
-    expect(compactCounters(null)).toEqual([]);
-  });
-
-  it("shows viewers and the time to the next ad only while live, and leaves out what Twitch has not said", () => {
-    const now = 1_000_000_000_000;
-    const stats: StreamStats = {
-      signedIn: true,
-      viewers: 1280,
-      followers: 4812,
-      subs: null,
-      subsWhy: null,
-      category: null,
-      ads: {
-        nextAdAt: now + 760_000,
-        lastAdAt: null,
-        prerollFreeUntil: null,
-        snoozeRefreshAt: null,
-        breakEndsAt: null,
-        runAgainAt: null,
-        durationSeconds: 90,
-        snoozeCount: 2,
-      },
-      adsWhy: null,
-    };
-    expect(compactViewers(stats, true)).toMatchObject({ value: "1,280", label: "viewers" });
-    expect(compactAd(stats, true, now)).toEqual({ time: "12:40", label: "Next ad in 12:40" });
-    // Offline, unknown or not offered: nothing, never a 0.
-    expect(compactViewers(stats, false)).toBeNull();
-    expect(compactAd(stats, false, now)).toBeNull();
-    expect(compactViewers({ ...stats, viewers: null }, true)).toBeNull();
-    expect(compactAd({ ...stats, ads: null, adsWhy: "not-affiliate" }, true, now)).toBeNull();
-    expect(compactViewers(null, true)).toBeNull();
   });
 });
 
@@ -178,14 +91,5 @@ describe("the compact strip gives chat the room first (UX-011)", () => {
     expect(chipsThatFit([90, 140, 120], 330, 150, 70, 6)).toBe(1);
     expect(chipsThatFit([200], 300, 150, 70, 6)).toBe(0);
     expect(chipsThatFit([], 300, 0, 70, 6)).toBe(0);
-    expect(moreCounters(5)).toEqual({ label: "5 more", spoken: "5 more counters" });
-    expect(moreCounters(1)).toEqual({ label: "1 more", spoken: "1 more counter" });
-  });
-
-  it("folds the warning into a chip with a few words, and its whole sentence for the tooltip", () => {
-    expect(WARNING_CHIP["mic-muted"]).toBe("Mic muted");
-    const look = { title: "Your microphone is muted in OBS", text: '"Mic/Aux" is in the scene on air but muted. Viewers can\'t hear you.' };
-    expect(warningSentence(look, 0)).toBe('Your microphone is muted in OBS. "Mic/Aux" is in the scene on air but muted. Viewers can\'t hear you.');
-    expect(warningSentence({ title: "Low disk space while recording", text: "" }, 2)).toBe("Low disk space while recording. And 2 more in the full dashboard.");
   });
 });

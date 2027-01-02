@@ -14,10 +14,12 @@ import { twitchSlotSchema } from "./twitch.js";
 
 /** Twitch's limit for one chat message is 500 characters; a longer message is split into at most three. */
 export const MAX_CHAT_INPUT_LENGTH = 1500;
+/** A window may ask to send far more than that, a pasted page even: the Core says why it is too long. */
+const MAX_TYPED_LENGTH = 100_000;
 
 /** A message the streamer typed in ShowSteward. It always goes from their own account (decision record 27). */
 export const chatSendParamsSchema = z.object({
-  text: z.string().min(1).max(MAX_CHAT_INPUT_LENGTH),
+  text: z.string().min(1).max(MAX_TYPED_LENGTH),
   /** Twitch's id of the chat message being replied to. */
   replyTo: z.string().max(64).nullable().optional(),
 });

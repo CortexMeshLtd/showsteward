@@ -12,6 +12,7 @@ import { useBridge, useTopic } from "../bridge.js";
 import { isSupporterService } from "../donations/donations-format.js";
 import { NO_ANSWER } from "./roles.js";
 import { linkedLine, linkedToast, supporterChoices, supporterOf, unlinkedToast } from "./supporter-words.js";
+import { whyNot } from "../shell/why-not.js";
 
 /** The supporters the Core has heard of, read again whenever the donation services or the viewers change. null until read. */
 function useSupporters(enabled: boolean): { supporters: readonly Supporter[] | null; failed: boolean; again: () => void } {
@@ -61,8 +62,8 @@ export function SupporterLink({ who }: { who: RegularWho }): ReactElement | null
         if (!outcome.ok) return setProblem(outcome.message);
         toaster.show({ kind: "done", title: to ? linkedToast(label, supporter) : unlinkedToast(label, supporter) });
         again();
-      } catch {
-        setProblem(NO_ANSWER);
+      } catch (err) {
+        setProblem(whyNot(err, NO_ANSWER));
       }
     });
 

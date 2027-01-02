@@ -22,7 +22,6 @@ import {
   type AppContract,
   type LocalConnection,
   type RemoteScope,
-  type RemoteState,
 } from "@showsteward/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
@@ -165,45 +164,6 @@ describe("the state feed's life", () => {
     await time.during(closed, 60);
     expect(listener.feeds()).toBe(1);
     expect(alive.ws.readyState).toBe(WebSocket.OPEN);
-  });
-
-  it("sends a feed that comes back every change after it, also back to what the feed before it last heard", async () => {
-    const now = (time = pretendTime());
-    const { ipc, port } = await startCore();
-    const { id, token: look } = await token(ipc, ["look"]);
-    const open = async () => {
-      const opened = await feed(port, auth(look));
-      if (!("ws" in opened)) throw new Error("refused");
-      const states = () =>
-        opened.messages.filter((m) => (m as { type: string }).type === "state").map((m) => (m as { state: RemoteState }).state.alerts.paused);
-      return { ws: opened.ws, states };
-    };
-    const first = await open();
-    await ipc.request("queues.pause", { lane: "alerts" });
-    await now.sees(() => expect(first.states().at(-1)).toBe(true));
-    await ipc.request("queues.resume", { lane: "alerts" });
-    await now.sees(() => expect(first.states().at(-1)).toBe(false));
-    // The phone sleeps, and the alerts are paused meanwhile.
-    first.ws.terminate();
-    await now.sees(async () => expect((await ipc.request("remote.get", {})).clients.find((c) => c.id === id)?.connected).toBe(0));
-    await ipc.request("queues.pause", { lane: "alerts" });
-    await now.advance(10_000);
-    const second = await open();
-    expect(second.states()).toEqual([true]);
-    await ipc.request("queues.resume", { lane: "alerts" });
-    await now.sees(() => expect(second.states().at(-1)).toBe(false));
-  });
-
-  it("ends what a client holds when its last feed closes", async () => {
-    const { ipc, port } = await startCore();
-    const { token: control } = await token(ipc, ["look", "control"]);
-    const opened = await feed(port, auth(control));
-    if (!("ws" in opened)) throw new Error("refused");
-    expect((await run(port, control, { action: "music.lower", down: true })).body).toEqual({ ok: true, done: "Music lowered" });
-    const lowered = async () => ((await call(port, "/state", { headers: auth(control) })).body.music as { lowered: boolean }).lowered;
-    expect(await lowered()).toBe(true);
-    opened.ws.terminate();
-    await until(async () => expect(await lowered()).toBe(false));
   });
 });
 
@@ -354,24 +314,6 @@ describe("the Remote API", () => {
     await ipc.request("remote.revoke", { id });
     expect(await closed).toEqual({ code: 4001, last: { type: "revoked" } });
     expect((await call(port, "/state", { headers: auth(look) })).status).toBe(401);
-  });
-
-  it("serves the web deck's port only to paired devices, and only once switched on", async () => {
-    const { ipc, port } = await startCore();
-    const { token: app } = await token(ipc, ["look", "control"]);
-    const { token: device } = await token(ipc, ["look", "control"], "device");
-    expect((await ipc.request("remote.get", {})).lan).toMatchObject({ enabled: false, port: null });
-
-    const on = await ipc.request("remote.setLan", { enabled: true });
-    const lanPort = on.lan.port!;
-    expect(lanPort).not.toBe(port);
-    expect((await call(lanPort, "/state", { headers: auth(app) })).status).toBe(403);
-    expect((await call(lanPort, "/state", { headers: auth(device) })).status).toBe(200);
-    // A device's key works on this PC too.
-    expect((await call(port, "/state", { headers: auth(device) })).status).toBe(200);
-
-    await ipc.request("remote.setLan", { enabled: false });
-    await expect(call(lanPort, "/state", { headers: auth(device) })).rejects.toThrow();
   });
 });
 
@@ -552,66 +494,17 @@ describe("pairing a phone and its deck", () => {
     await until(async () => expect((await call(lanPort, "/state").catch(() => null))?.status).toBe(401));
   });
 
-  it("refuses a device after five wrong codes, and slows down an address that keeps guessing", async () => {
-    const { ipc, lanPort } = await lanOn();
-    const { code } = await ipc.request("remote.pairStart", {});
-    const wrong = code === "000000" ? "111111" : "000000";
-    for (let i = 0; i < 5; i++) expect((await post(lanPort, "/pair/open", { code: wrong })).status).toBe(403);
-    expect((await post(lanPort, "/pair/open", { code })).status).toBe(403);
-    // Another device could still pair with it.
-    expect((await ipc.request("remote.get", {})).pairing.codeExpiresAt).not.toBeNull();
-    for (let i = 0; i < 14; i++) await post(lanPort, "/pair/open", { code: wrong });
-    const slowed = await post(lanPort, "/pair/open", { code: wrong });
-    expect(slowed.status).toBe(429);
-  });
-
-  it("lets a paired device press only the buttons on its deck, and its page's own controls", async () => {
+  it("takes a press only as a deck sends it, and only from a device that may do it", async () => {
     const { ipc, lanPort } = await lanOn();
     const { token: device } = await token(ipc, ["look", "control", "moderate"], "device");
     const { token: look } = await token(ipc, ["look"], "device");
-    const press = (t: string, body: unknown) => post(lanPort, "/deck/press", body, auth(t));
-    const pause = { action: "alerts.pause", input: {} };
-
-    const deck = await call(lanPort, "/deck", { headers: auth(device) });
-    expect(deck.body).toMatchObject({ device: "Test look control moderate", layouts: { phone: { columns: 3 }, tablet: { columns: 6 } } });
-    expect((await call(lanPort, "/recent", { headers: auth(device) })).body).toMatchObject({ chat: [], events: [] });
-
-    const paused = await press(device, { form: "phone", page: "main", slot: 0, shown: pause, on: true });
-    expect(paused.status).toBe(200);
-    expect(paused.body).toEqual({ ok: true, done: "Alerts paused" });
-    // The same press again (a tap that seemed not to work) leaves them paused.
-    expect((await press(device, { form: "phone", page: "main", slot: 0, shown: pause, on: true })).body).toEqual({
-      ok: true,
-      done: "Alerts are already paused",
-    });
-    // Nothing else: not an action by name, not a place with no button, not another page's controls.
-    const direct = await run(lanPort, device, { action: "alerts.pause" });
-    expect(direct.status).toBe(403);
-    expect(direct.body.error?.message).toBe("A paired device presses the buttons on its deck, and nothing else.");
-    expect((await press(device, { form: "phone", page: "main", slot: 40 })).status).toBe(422);
-    expect((await press(device, { form: "phone", page: "main", control: "music.stream-volume", value: 90 })).status).toBe(422);
-    expect((await press(device, { form: "phone", page: "main", slot: 0, input: { target: "x" } })).status).toBe(400);
-    // The key's scopes still count: a look-only device can't press, and an ad asks first.
-    expect((await press(look, { form: "phone", page: "main", slot: 0, shown: pause })).status).toBe(403);
-    expect((await press(device, { form: "phone", page: "main", slot: 3, shown: { action: "twitch.ad", input: { value: 90 } } })).status).toBe(409);
-    // A changed layout is the new truth at once.
-    await ipc.request("deck.reset", { form: "phone" });
-    const settings = await ipc.request("deck.get", {});
-    const main = settings.phone.pages[0]!;
-    await ipc.request("deck.set", {
-      form: "phone",
-      layout: { ...settings.phone, pages: [{ ...main, buttons: main.buttons.slice(1) }, ...settings.phone.pages.slice(1)] },
-    });
-    const moved = await press(device, { form: "phone", page: "main", slot: 0, shown: pause });
-    expect(moved.status).toBe(422);
-    expect(moved.body.error?.message).toContain("The deck has changed");
-    expect((await press(device, { form: "phone", page: "main", slot: 0, shown: { action: "alerts.skip", input: {} } })).body).toEqual({
-      ok: true,
-      done: "No alert was playing",
-    });
-    await expect(ipc.request("deck.set", { form: "phone", layout: { ...settings.phone, columns: 6 } })).rejects.toThrow(
-      "A phone deck has 2, 3 or 4 buttons across.",
-    );
+    const pause = { form: "phone", page: "main", slot: 0, shown: { action: "alerts.pause", input: {} } };
+    // What the button does is the PC's to say, never the press's.
+    expect((await post(lanPort, "/deck/press", { ...pause, input: { target: "x" } }, auth(device))).status).toBe(400);
+    expect((await post(lanPort, "/deck/press", pause, auth(look))).status).toBe(403);
+    expect((await post(lanPort, "/deck/press", pause, auth(device))).status).toBe(200);
+    const { phone } = await ipc.request("deck.get", {});
+    await expect(ipc.request("deck.set", { form: "phone", layout: { ...phone, columns: 6 } })).rejects.toThrow("A phone deck has 2, 3 or 4 buttons across.");
   });
 
   it("sets the panic button off, drops what is held and undoes it, only from a device that may moderate and has its panic key on", async () => {
@@ -678,16 +571,5 @@ describe("pairing a phone and its deck", () => {
     expect((await raw(lanPort, "/", { method: "POST" })).status).toBe(405);
     expect((await raw(port, "/")).status).toBe(404);
     expect((await raw(port, "/pair")).status).toBe(404);
-  });
-
-  it("closes a paired device's feed on the LAN listener the moment it is revoked", async () => {
-    const { ipc, lanPort } = await lanOn();
-    const { id, token: device } = await token(ipc, ["look", "control"], "device");
-    const opened = await feed(lanPort, { Host: `127.0.0.1:${lanPort}` }, ["showsteward.v1", `showsteward-token.${device}`]);
-    if (!("ws" in opened)) throw new Error(`feed refused: ${opened.refused}`);
-    const closed = new Promise<number>((resolve) => opened.ws.on("close", (code) => resolve(code)));
-    await ipc.request("remote.revoke", { id });
-    expect(await closed).toBe(4001);
-    expect((await call(lanPort, "/deck", { headers: auth(device) })).status).toBe(401);
   });
 });

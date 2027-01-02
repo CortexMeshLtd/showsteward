@@ -19,11 +19,14 @@ import {
   corruptName,
   corruptToPrune,
   formatStamp,
+  LATEST,
+  LATEST_AFTER_MS,
+  LATEST_LIST_AFTER_MS,
   parseBackupName,
   ROLLING_BACKUP_INTERVAL_MS,
   type BackupInfo,
 } from "./backups.js";
-import { SettingsError } from "./errors.js";
+import { KeptUnsavedError, SettingsError } from "./errors.js";
 import { createNodeFileSystem, TEMP_SUFFIX, type SettingsFileSystem } from "./fs.js";
 import { findCredentialKeys } from "./guard.js";
 import { createPartsKeeper, nameOf, partsName, putAll, readParts, withName, withoutName, type PartsKeeper } from "./parts.js";
@@ -122,7 +125,7 @@ export interface Settings {
    * For a module that keeps two areas in step. Returns an unsubscribe function.
    */
   onReplaced(listener: (areas: readonly string[]) => void): () => void;
-  /** Waits for every pending save, and tries once more to save what failed. Call before exit. */
+  /** Waits for every pending save, tries once more to save what failed, and writes the copies that are behind. Call before exit. */
   flush(): Promise<void>;
   /**
    * Every area, or only `only` (S-25's ticks); names this version does not know are ignored. `from`: documents to
@@ -195,6 +198,12 @@ interface Runtime {
   /** For an area with parts. */
   parts: PartsKeeper | null;
   lastBackupAt: number | null;
+  /** The text the copy of what was saved last holds (backups.ts, "latest"); null when that isn't known. */
+  copied: DocumentText | null;
+  /** That copy is behind, and will be written. */
+  cancelCopy: (() => void) | null;
+  /** The writing of it, one after another. */
+  copying: Promise<void>;
   /** The last save failed: what is in memory is not on disk. */
   unsaved: boolean;
   /** The next save also deletes every older copy (setAndForget). */
@@ -276,6 +285,9 @@ export function createSettings(deps: SettingsDeps): Settings {
       large: null,
       parts: def.parts ? createPartsKeeper(def.parts) : null,
       lastBackupAt: null,
+      copied: null,
+      cancelCopy: null,
+      copying: Promise.resolve(),
       unsaved: false,
       forget: false,
       failures: 0,
@@ -468,6 +480,39 @@ export function createSettings(deps: SettingsDeps): Settings {
     }
   };
 
+  /** The copy of what was saved last is behind now: it is written soon, once for all that changes until then. */
+  function copyLater(rt: Runtime): void {
+    rt.cancelCopy ??= schedule(() => void copySaved(rt), rt.def.oneBackup ? LATEST_LIST_AFTER_MS : LATEST_AFTER_MS);
+  }
+
+  function copySaved(rt: Runtime): Promise<void> {
+    rt.cancelCopy?.();
+    rt.cancelCopy = null;
+    return (rt.copying = rt.copying.then(() => copyOnce(rt)));
+  }
+
+  async function copyOnce(rt: Runtime): Promise<void> {
+    const text = rt.diskText;
+    if (text === null || text === rt.copied || rt.status.state === "too-new" || rt.status.state === "unreadable") return;
+    const { name, oneBackup } = rt.def;
+    try {
+      if (oneBackup) await writeBackup(rt, text, "rolling");
+      else {
+        const old = backupsFor(name, await fs.list(backupDir)).filter((b) => b.reason === LATEST);
+        rt.copied ??= old[0] ? await fs.readText(join(backupDir, old[0].name)).catch(() => null) : null;
+        if (rt.copied === null || wholeText(rt.copied) !== wholeText(text)) {
+          const file = backupName(name, formatStamp(now()), LATEST);
+          await fs.writeAtomic(join(backupDir, file), text);
+          for (const b of old) if (b.name !== file) await fs.remove(join(backupDir, b.name));
+        }
+      }
+      rt.copied = text;
+    } catch (e) {
+      log.warn("the copy of what was saved last could not be written; trying again later", { area: name, code: errCode(e) });
+      copyLater(rt);
+    }
+  }
+
   const backupDue = (rt: Runtime): boolean => {
     const since = rt.lastBackupAt === null ? Infinity : now().getTime() - rt.lastBackupAt;
     // Below zero: the computer's clock was set back since the last one.
@@ -487,6 +532,9 @@ export function createSettings(deps: SettingsDeps): Settings {
   }
 
   async function removeCopies(rt: Runtime): Promise<void> {
+    // One being written has what is to be forgotten in it.
+    await rt.copying;
+    rt.copied = null;
     if (rt.parts) await fs.remove(partsPath(rt));
     for (const old of backupsFor(rt.def.name, await fs.list(backupDir))) await fs.remove(join(backupDir, old.name));
     rt.lastBackupAt = null;
@@ -495,8 +543,7 @@ export function createSettings(deps: SettingsDeps): Settings {
 
   /** An area with one backup, when its file has been read: the backup is the same again, and older copies go. */
   async function keepOneBackup(rt: Runtime, text: string): Promise<void> {
-    if (!rt.def.oneBackup) return;
-    await tryBackup(rt, text, "rolling");
+    if ((await tryBackup(rt, text, "rolling")) !== null) rt.copied = text;
     await removeCorrupt(rt).catch((e: unknown) => log.warn("could not clear old bad settings files", { area: rt.def.name, code: errCode(e) }));
   }
 
@@ -506,7 +553,7 @@ export function createSettings(deps: SettingsDeps): Settings {
     } catch (e) {
       log.error("settings save failed; trying again later", { area: rt.def.name, code: errCode(e) });
       notSaved(rt);
-      throw new SettingsError("write-failed", `Could not save "${rt.def.name}" settings.`, [rt.def.name]);
+      throw new KeptUnsavedError(rt.def.name, e);
     }
   }
 
@@ -543,10 +590,11 @@ export function createSettings(deps: SettingsDeps): Settings {
       }
       rt.forget = false;
     } else {
-      if (rt.def.oneBackup && backupDue(rt)) await tryBackup(rt, text, "rolling");
+      if (rt.def.oneBackup && backupDue(rt) && (await tryBackup(rt, text, "rolling")) !== null) rt.copied = text;
       // All in the whole file now. One left behind counts for nothing (parts.ts).
       if (rt.parts) await fs.remove(partsPath(rt)).catch((e: unknown) => log.warn("could not clear a parts file", { area: rt.def.name, code: errCode(e) }));
     }
+    copyLater(rt);
     saved(rt);
   }
 
@@ -680,7 +728,7 @@ export function createSettings(deps: SettingsDeps): Settings {
 
   async function load(rt: Runtime, backupNames: readonly string[]): Promise<void> {
     const { def } = rt;
-    rt.lastBackupAt = backupsFor(def.name, backupNames)[0]?.time ?? null;
+    rt.lastBackupAt = backupsFor(def.name, backupNames).find((b) => b.reason !== LATEST)?.time ?? null;
     let text: string | null;
     let partsText: string | null;
     try {
@@ -730,7 +778,9 @@ export function createSettings(deps: SettingsDeps): Settings {
     if (result.fromVersion === def.version) {
       rt.diskText = text;
       rt.status = { state: "loaded" };
-      await keepOneBackup(rt, text);
+      if (def.oneBackup) await keepOneBackup(rt, text);
+      // Saved by a ShowSteward that made no copy, or that ended before it did.
+      else copyLater(rt);
       return;
     }
     if (joined) text = encodeDocument(result.fromVersion, joined.data);
@@ -903,6 +953,8 @@ export function createSettings(deps: SettingsDeps): Settings {
       ensureOpen();
       const rt = runtime(area);
       let rewritten = 0;
+      await rt.copying;
+      rt.copied = null;
       for (const backup of backupsFor(rt.def.name, await fs.list(backupDir))) {
         const file = join(backupDir, backup.name);
         const text = await fs.readText(file).catch(() => null);
@@ -946,6 +998,8 @@ export function createSettings(deps: SettingsDeps): Settings {
           if (rt.unsaved) await rt.save().catch(() => undefined); // already logged
         }),
       );
+      // Once all is saved: Windows may give no time for more.
+      await Promise.all([...areas.values()].map((rt) => (rt.cancelCopy ? copySaved(rt) : rt.copying)));
     },
 
     exportProfile(only, from) {
@@ -1021,7 +1075,7 @@ export function createSettings(deps: SettingsDeps): Settings {
       const names = await fs.list(backupDir);
       return names
         .map(parseBackupName)
-        .filter((b): b is BackupInfo => b !== null && areas.has(b.area))
+        .filter((b): b is BackupInfo => b !== null && areas.has(b.area) && b.reason !== LATEST)
         .sort((a, b) => b.time - a.time || b.seq - a.seq || a.area.localeCompare(b.area));
     },
 

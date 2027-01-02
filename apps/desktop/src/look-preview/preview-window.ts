@@ -31,12 +31,18 @@ const HUNG_MOST = 3;
 
 export interface PreviewWindow {
   arrange(sheet: LookSheet, port: number): void;
+  /** Loads the page with no picture asked of it: for HTML that is looked at out of sight, which the page does by itself. */
+  open(port: number): void;
   /** Stops and starts painting: nobody can see the Studio. */
   rest(on: boolean): void;
   /** The Studio has drawn this picture. */
   answered(picture: number): void;
   close(): void;
 }
+
+const windows = new WeakSet<BrowserWindow>();
+/** Whether it is one of these, and no window of the streamer's. */
+export const isPreviewWindow = (window: BrowserWindow): boolean => windows.has(window);
 
 /** The port the one session may load from now. */
 let allowed: number | null = null;
@@ -77,11 +83,13 @@ export function openPreviewWindow(send: PictureDeps["send"]): PreviewWindow {
       backgroundThrottling: false,
     },
   });
+  windows.add(win);
   const { webContents: page } = win;
   page.setAudioMuted(true);
   page.setFrameRate(FRAMES_A_SECOND);
   let closed = false;
   let sheet: LookSheet | null = null;
+  let isAsked = false;
   /** The sheet the page is known to show. Until then what it paints is a mixture, and stays here. */
   let drawn: number | null = null;
   let looking: NodeJS.Timeout | undefined;
@@ -124,7 +132,7 @@ export function openPreviewWindow(send: PictureDeps["send"]): PreviewWindow {
     if (drawn === null) look();
   });
   const alive = setInterval(() => {
-    if (closed || !sheet || page.isCrashed() || page.isLoadingMainFrame()) return void (askedAt = null);
+    if (closed || !isAsked || page.isCrashed() || page.isLoadingMainFrame()) return void (askedAt = null);
     if (askedAt === null) {
       const mine = (askedAt = performance.now());
       const answered = (): void => void (askedAt === mine && (askedAt = null));
@@ -187,7 +195,8 @@ export function openPreviewWindow(send: PictureDeps["send"]): PreviewWindow {
       if (closed) return;
       const moved = allowed !== port;
       allowed = port;
-      const first = sheet === null;
+      const first = !isAsked;
+      isAsked = true;
       sheet = next;
       drawn = null;
       pictures.show(null);
@@ -198,6 +207,12 @@ export function openPreviewWindow(send: PictureDeps["send"]): PreviewWindow {
       hung = 0;
       if (first || moved || again) load();
       look();
+    },
+    open(port) {
+      if (closed) return;
+      allowed = port;
+      isAsked = true;
+      load();
     },
     rest(on) {
       if (closed) return;

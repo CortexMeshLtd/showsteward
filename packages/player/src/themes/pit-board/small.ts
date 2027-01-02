@@ -1,5 +1,5 @@
 /** The small boards: latest follower and donation, counter, goal, countdown, next stream, text and picture. */
-import { css, html, type ThemeHtml } from "../theme-html.js";
+import { css, html, type ThemeHtml, WHOLE_LINES } from "../theme-html.js";
 import { BOARD, BOX, DROP, STRAIGHT } from "./parts.js";
 
 const latest = (money: string): ThemeHtml => ({
@@ -316,8 +316,8 @@ export const TEXT_LABEL: ThemeHtml = {
   min-width: 0;
   padding: 0 9px 1px 7px;
   overflow-wrap: anywhere;
-  font-size: 26px;
-  line-height: 32px;
+  font-size: calc(26px * var(--text-fit, 1));
+  line-height: calc(32px * var(--text-fit, 1));
   text-align: var(--ss-align);
   white-space: pre-wrap;
 }
@@ -352,11 +352,11 @@ body:not(.on-card) .card::before {
 
 body:not(.on-card) .text {
   padding: 0;
-  font-size: 48px;
+  font-size: calc(48px * var(--text-fit, 1));
   line-height: 1.2;
   text-shadow: 0 2px 3px #000000b3;
 }
-`,
+${WHOLE_LINES(".text")}`,
 };
 
 export const IMAGE: ThemeHtml = {

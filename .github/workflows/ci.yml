@@ -3,7 +3,11 @@ name: CI
 # Not on pushes to main: the full checks run locally before each push, and each run here
 # costs a Windows and a Mac runner. Runs on pull requests, and by hand. A release (package.yml) runs
 # this same file, unless a run in this repository has passed on exactly the same files.
-# Main takes pull requests only, and only when both jobs here pass: a job renamed is renamed in that rule too.
+# Main takes pull requests only, and only when both build-and-test jobs pass (the last one here, which waits for the others):
+# a job renamed is renamed in that rule too.
+#
+# What is not run here: the scenarios with a page (@screen). Each takes these small computers about five seconds, and there are
+# 2,500. They are told on the owner's PC, and the copy this repository gets is not made until they have passed there on the same files.
 on:
   pull_request:
   workflow_dispatch:
@@ -19,13 +23,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-and-test:
+  code:
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # About 22 minutes when all is well. Without this, something that hangs is stopped after GitHub's own six hours.
+    # Without this, something that hangs is stopped after GitHub's own six hours. A job that needs more than this is too much for
+    # one computer: give it more of them, and not more time.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -94,7 +99,14 @@ jobs:
 
       - name: Integration tests
         if: ${{ !cancelled() && steps.ffmpeg.outcome == 'success' && steps.electron.outcome == 'success' }}
-        run: pnpm test:int
+        run: pnpm test:int --project "!features" --project "!desktop-drawn"
+
+      # The few about ShowSteward on a Mac, with their pages.
+      - name: The scenarios about a Mac
+        if: ${{ !cancelled() && runner.os == 'macOS' && steps.build.outcome == 'success' }}
+        run: pnpm test:int --project features
+        env:
+          SHOWSTEWARD_SCENARIOS: mac
 
       # Builds each program with its tests: the tray helper on both systems, the mixer's engine on Windows, the only one it is for.
       - name: The Rust programs' tests
@@ -106,7 +118,112 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-results-${{ matrix.os }}
+          name: test-results-code-${{ matrix.os }}
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
+
+  # The scenarios with no page, shared by four computers: each takes about a second, two at a time. They read the source, so nothing is built.
+  scenarios:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Uses the pnpm version in package.json "packageManager".
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # GitHub's own has two spellings (RUNNER~1 and runneradmin; /var and /private/var), and tests compare paths.
+      - name: A temporary folder with one name
+        shell: bash
+        run: printf 'TEMP=%s\nTMP=%s\nTMPDIR=%s\n' "$RUNNER_TEMP" "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+      - name: Scenarios, part ${{ matrix.part }} of 4
+        run: pnpm test:int --project features --shard=${{ matrix.part }}/4
+        env:
+          SHOWSTEWARD_SCENARIOS: core
+
+      - name: Keep the results of a failed run
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-scenarios-${{ matrix.part }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # These watch a browser draw, frame by frame, one at a time (vitest.config.ts): on the Mac, 18 minutes by themselves.
+  drawn:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Uses the pnpm version in package.json "packageManager".
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # GitHub's own has two spellings (RUNNER~1 and runneradmin; /var and /private/var), and tests compare paths.
+      - name: A temporary folder with one name
+        shell: bash
+        run: printf 'TEMP=%s\nTMP=%s\nTMPDIR=%s\n' "$RUNNER_TEMP" "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+      # The runner's Chrome changes with GitHub's image, and tests draw with it: a failure's first question is which one it was.
+      - name: What the tests run on
+        shell: bash
+        run: |
+          node --version
+          if [ "$RUNNER_OS" = "Windows" ]; then powershell -NoProfile -Command "(Get-Item 'C:\Program Files\Google\Chrome\Application\chrome.exe').VersionInfo.ProductVersion"
+          else "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version; fi
+
+      - name: Drawing tests
+        run: pnpm test:int --project desktop-drawn
+
+      - name: Keep the results of a failed run
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-drawn-${{ matrix.os }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The two names main's rule asks for. Each passes only when everything above did, on both systems.
+  build-and-test:
+    needs: [code, scenarios, drawn]
+    if: ${{ always() }}
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Everything passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "code, scenarios, drawn: $RESULTS"
+          [ "$RESULTS" = "success success success" ]

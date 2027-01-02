@@ -4,13 +4,13 @@
  * "Counter +1" through counters.change on the first counter in the layout: a real change, with Undo.
  */
 import { useCallback, type ReactElement } from "react";
-import type { AlertRow, AlertSample, CounterView, OverlayLayoutsState, PlayerLayout } from "@showsteward/protocol";
+import type { AlertRow, CounterView, OverlayLayoutsState, PlayerLayout } from "@showsteward/protocol";
 import { Icon, MenuButton, useConfirm, useToaster, type MenuItem } from "@showsteward/ui";
 import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
 import { testTarget } from "./layout-obs-format.js";
-import { CHAT_BURST, counterTarget, NAME_TAG, SAMPLES, sendWords, sentToast, type Sample } from "./layout-test-format.js";
+import { CHAT_BURST, counterTarget, NAME_TAG, SAMPLES, sendAlert, sendWords, sentToast, type Sample } from "./layout-test-format.js";
 import { layoutName, showingNow } from "./layouts-format.js";
 import { useOverlayLayout } from "./overlay-frame.js";
 
@@ -89,10 +89,7 @@ export function LayoutTest({
       });
       if (!sent) return;
       if (alert) {
-        const result = await bridge.request("alerts.test", { id: alert.id, sample: sample.alert?.sample as AlertSample });
-        toaster.show(
-          result.played.length > 0 ? sentToast(null) : { kind: "warning", title: "The test did not play", text: result.skipped[0]?.reason ?? result.message },
-        );
+        toaster.show(await sendAlert((params) => bridge.request("alerts.test", params), alert.id, sample.alert?.sample));
       } else if (sample.id === "counter") {
         if (counter) await addOne(counter.id);
       } else if (sample.id === "burst") {

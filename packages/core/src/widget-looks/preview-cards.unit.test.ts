@@ -19,7 +19,10 @@ function studio() {
   const sent: PlayerState[] = [];
   const waits = new Set<{ at: number; run: () => void }>();
   const preview = createLookPreview({
-    looks: { document: () => null, asset: () => null, measured: () => undefined, drawMs: () => undefined, neverDrawn: () => undefined },
+    looks: {
+      ...{ document: () => null, asset: () => null, measured: () => undefined, drawMs: () => undefined, neverDrawn: () => undefined },
+      ...{ toSee: { next: () => null, heard: () => undefined }, sizes: () => [] },
+    },
     saved: () => ({ canvas: { width: 1920, height: 1080 }, layouts: [] }),
     card: () => ({ artwork: true, artist: true, requestText: "" }),
     live: (state) => ({ ...state, layout: { ...state.layout, widgets: state.layout.widgets.map((w) => ({ ...w, live: { ...REAL } })) } }),

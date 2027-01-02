@@ -49,7 +49,7 @@ import { assetsArea } from "../assets/index.js";
 import type { HealthStatus } from "../diagnostics/index.js";
 import { snapshotDatabase, LIBRARY_DB_FILE } from "../music-library/index.js";
 import { groupsAndGamesIn, overlayLayoutArea } from "../overlay/index.js";
-import { systemSchedule, type Clock, type Logger, type Schedule, type SecretStore } from "../ports/index.js";
+import { atWorkOn, systemSchedule, type Clock, type Logger, type Schedule, type SecretStore } from "../ports/index.js";
 import { encodeDocument, type AreaDefinition, type Settings } from "../settings/index.js";
 import { setupArea } from "../setup/index.js";
 import { BACKUP_PASSWORD_SECRET, backupScheduleArea } from "./area.js";
@@ -98,6 +98,8 @@ import {
 
 /** While live or rehearsing, a run waits this long between pieces, so the stream isn't touched (decision 67). */
 export const LIVE_PACE_MS = 100;
+/** While OBS loses frames on stream, a run stands still and looks this often whether it still does (decision 67). */
+export const DROPS_LOOK_MS = 1_000;
 /** The longest a timer waits before it looks at the clock again (a computer that slept, a clock set forward). */
 const RECHECK_MS = 60 * 60_000;
 /** State is sent at most this often while a run moves on. */
@@ -121,6 +123,8 @@ export interface BackupsDeps {
   channel: () => string;
   /** Live or rehearsing now (lesson 156: stream status decides "live"). */
   onAir: () => OnAir;
+  /** OBS says frames are being lost now. */
+  droppingFrames: () => boolean;
   /** The services this copy uses now, to sign in to again after a restore (X-22), Twitch first. */
   signIns: () => BackupSignIn[];
   publishState: (state: BackupsState) => void;
@@ -250,6 +254,8 @@ interface Run {
   phase: "preparing" | "writing" | "checking" | "finishing";
   doneBytes: number;
   totalBytes: number;
+  /** Standing still while OBS loses frames. */
+  paused: boolean;
   done: Promise<void>;
 }
 
@@ -327,12 +333,14 @@ export function createBackups(deps: BackupsDeps): Backups {
         doneBytes: current.doneBytes,
         totalBytes: current.totalBytes,
         slow: onAir !== null,
+        paused: current.paused,
         by: current.by,
       },
       last: s.last,
       lastGoodAt: s.lastGoodAt,
       nextAt: due ? due.toISOString() : null,
       waiting: s.on && s.owedSince !== null && !current ? onAir : null,
+      due: s.owedSince !== null && s.folder !== null && !current && onAir === null,
       problem: problemOf(s),
       estimateBytes: estimate,
       madeCount,
@@ -351,7 +359,7 @@ export function createBackups(deps: BackupsDeps): Backups {
   async function refresh(): Promise<void> {
     const s = sched();
     try {
-      note = s.folder === null ? null : await folderNote(s.folder, { dataRoot: deps.dataRoot, env, home });
+      note = s.folder === null ? null : await folderNote(s.folder, { dataRoot: deps.dataRoot, env, home, ...(places?.drive ? { drive: places.drive } : {}) });
     } catch (err) {
       log.warn("could not look at the backup folder", { error: words(err) });
     }
@@ -513,7 +521,8 @@ export function createBackups(deps: BackupsDeps): Backups {
       return;
     }
     if (outcome.code === "stopped" && quitting) {
-      await change((s) => ({ ...s, owedSince: s.on ? (s.owedSince ?? outcome.at) : null }));
+      // Whatever the switch says: the question on Quit promises it for a Back up now too.
+      await change((s) => ({ ...s, owedSince: s.owedSince ?? outcome.at }));
       log.info("backup cut short by quitting; made at the next start");
       return;
     }
@@ -552,6 +561,34 @@ export function createBackups(deps: BackupsDeps): Backups {
     const code = err instanceof BackupError ? err.code : "write-failed";
     const reason = err instanceof BackupError ? err.message : `The backup couldn't be written (${words(err)}).`;
     return { at, ok: false, name: null, bytes: null, locked: sched().locked, reason: reason.slice(0, 400), code };
+  }
+
+  /** The wait between a run's pieces: none off stream, a little on stream, and as long as it takes while OBS loses frames. */
+  async function pace(run: Run): Promise<void> {
+    const { signal } = run.controller;
+    while (deps.onAir() !== null && deps.droppingFrames() && !signal.aborted) {
+      if (!run.paused) {
+        run.paused = true;
+        log.info("OBS is losing frames, so the backup waits");
+        publish();
+      }
+      await new Promise<void>((resolve) => {
+        const cancel = schedule(() => {
+          signal.removeEventListener("abort", stopped);
+          resolve();
+        }, DROPS_LOOK_MS);
+        const stopped = (): void => {
+          cancel();
+          resolve();
+        };
+        signal.addEventListener("abort", stopped, { once: true });
+      });
+    }
+    if (run.paused) {
+      run.paused = false;
+      publish();
+    }
+    if (deps.onAir() !== null && !signal.aborted) await new Promise((resolve) => setTimeout(resolve, deps.livePaceMs ?? LIVE_PACE_MS));
   }
 
   async function runOnce(run: Run): Promise<void> {
@@ -601,8 +638,8 @@ export function createBackups(deps: BackupsDeps): Backups {
             publish();
           }
         },
-        // While live or rehearsing it runs at its slowest (decision 67): the stream comes first.
-        pace: () => (deps.onAir() === null ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, deps.livePaceMs ?? LIVE_PACE_MS))),
+        // While live or rehearsing it runs at its slowest, and not at all while OBS loses frames (decision 67): the stream comes first.
+        pace: () => pace(run),
         skipMissing: true,
       });
       if (written.skipped.length > 0) log.info("files deleted during the backup were left out", { count: written.skipped.length });
@@ -627,7 +664,7 @@ export function createBackups(deps: BackupsDeps): Backups {
     if (current) return { started: false, message: "A backup is being made already." };
     if (restoring) return { started: false, message: "A restore is under way." };
     if (sched().folder === null) return { started: false, message: "Choose a folder for your backups first." };
-    const run: Run = { controller: new AbortController(), by, phase: "preparing", doneBytes: 0, totalBytes: 0, done: Promise.resolve() };
+    const run: Run = { controller: new AbortController(), by, phase: "preparing", doneBytes: 0, totalBytes: 0, paused: false, done: Promise.resolve() };
     current = run;
     run.done = runOnce(run)
       .catch((err: unknown) => log.error("a backup run failed", { error: words(err) }))
@@ -640,10 +677,13 @@ export function createBackups(deps: BackupsDeps): Backups {
     return { started: true, message: null };
   }
 
-  /** A scheduled run that is due or owed: made now, or waits for the end of the stream or rehearsal. */
+  /**
+   * A scheduled run that is owed: made now, or waits for the end of the stream or rehearsal. One made meanwhile (Back up now in
+   * the 2 minutes after a stream) leaves nothing owed. With the schedule off, only a Back up now that quitting cut short is.
+   */
   function tryScheduled(): void {
     const s = sched();
-    if (!s.on || s.folder === null || current) return;
+    if (s.owedSince === null || s.folder === null || current) return;
     if (deps.onAir() !== null) {
       log.info("a backup is owed and waits for the stream to end", { onAir: deps.onAir() });
       publish();
@@ -666,6 +706,9 @@ export function createBackups(deps: BackupsDeps): Backups {
     }, ms);
   }
 
+  /** The due time that has had its turn: the timer can go off, and the run be over, within the same millisecond. */
+  let hadItsTurn = 0;
+
   /** The daily or weekly timer. Looks at the clock again at least hourly. */
   function arm(): void {
     dueTimer?.();
@@ -673,13 +716,14 @@ export function createBackups(deps: BackupsDeps): Backups {
     if (!started) return;
     const s = sched();
     if (!s.on || s.folder === null || s.when === "after-stream") return;
-    const due = nextDueAt(s, now());
+    const due = nextDueAt(s, new Date(Math.max(now().getTime(), hadItsTurn + 1)));
     if (!due) return;
     const wait = Math.max(0, due.getTime() - now().getTime());
     dueTimer = schedule(
       () => {
         dueTimer = null;
         if (now().getTime() < due.getTime()) return arm();
+        hadItsTurn = due.getTime();
         void owe(due)
           .catch((err: unknown) => log.warn("could not note an owed backup", { error: words(err) }))
           .then(() => {
@@ -721,7 +765,7 @@ export function createBackups(deps: BackupsDeps): Backups {
     await forget();
     const c: Chosen = { token: randomUUID(), file, name: path.basename(file), bytes: 0, locked: false, opened: null, problem: null };
     chosen = c;
-    const peek = await peekBackup(file);
+    const peek = await atWorkOn("looking at a backup", peekBackup(file));
     if ("problem" in peek) {
       c.problem = PROBLEM_WORDS[peek.problem] ?? "This backup can't be used.";
       return asChosen(c);
@@ -729,7 +773,7 @@ export function createBackups(deps: BackupsDeps): Backups {
     c.bytes = peek.bytes;
     c.locked = peek.locked;
     if (!c.locked) {
-      const opened = await openBackup(file, { password: null, tempDir, ...room });
+      const opened = await atWorkOn("reading a backup", openBackup(file, { password: null, tempDir, ...room }));
       if (chosen !== c) {
         if (!("problem" in opened)) await opened.close();
         throw new BackupsRefused("Another backup was chosen meanwhile.");
@@ -759,12 +803,15 @@ export function createBackups(deps: BackupsDeps): Backups {
     if (names.every((name) => deps.settings.status(name).state === "defaults")) asNew = new Map(names.map((name) => [name, deps.settings.get(name)]));
   }
 
+  /** An area without what the dashboard chooses by itself on a new copy, setup being open or not: which way up its layout is. */
+  const chosenByMe = (name: string, value: unknown): unknown => (name === "dashboard-layout" ? { ...(value as object), chosen: null, picked: null } : value);
+
   /** Anything here that a restore would replace: then the warning says so. */
   async function anythingHere(): Promise<boolean> {
     for (const name of deps.settings.areaNames()) {
       if (isNeverInBackup(name)) continue;
       if (deps.settings.status(name).state !== "defaults") return true;
-      if (asNew && !isDeepStrictEqual(asNew.get(name), deps.settings.get(name))) return true;
+      if (asNew && !isDeepStrictEqual(chosenByMe(name, asNew.get(name)), chosenByMe(name, deps.settings.get(name)))) return true;
     }
     const animations = await readdir(path.join(deps.dataRoot, "animations")).catch(() => [] as string[]);
     return animations.some((n) => ANIMATION_FILE.test(n)) || existsSync(path.join(deps.dataRoot, ENTRY.sets));
@@ -972,11 +1019,16 @@ export function createBackups(deps: BackupsDeps): Backups {
       void refresh();
       void keepNewestWhole("");
       arm();
-      // A run missed while ShowSteward was closed, or one that wasn't made: 2 minutes after it is ready.
-      if (s.on && s.folder !== null && (owedAtStart(s, now(), s.switchedOnAt) || (s.last !== null && !s.last.ok && s.last.code !== "stopped"))) {
+      // A run missed while ShowSteward was closed, or one that wasn't made: 2 minutes after it is ready. With the schedule
+      // off, one that quitting cut short (nothing else is owed then).
+      const missed = s.on ? owedAtStart(s, now(), s.switchedOnAt) || (s.last !== null && !s.last.ok && s.last.code !== "stopped") : s.owedSince !== null;
+      if (s.folder !== null && missed) {
         void owe(now())
           .catch(() => undefined)
-          .then(() => soon(BACKUP_CATCH_UP_MS));
+          .then(() => {
+            publish();
+            soon(BACKUP_CATCH_UP_MS);
+          });
       }
       deps.publishAfterRestore(afterRestore());
       return () => {
@@ -1162,7 +1214,7 @@ export function createBackups(deps: BackupsDeps): Backups {
       const c = chosenFor(token);
       if (!c.locked) return { ok: true, message: null };
       deps.registerSecret(password);
-      const opened = await openBackup(c.file, { password, tempDir, ...room });
+      const opened = await atWorkOn("reading a backup", openBackup(c.file, { password, tempDir, ...room }));
       if (chosen !== c) {
         if (!("problem" in opened)) await opened.close();
         throw new BackupsRefused("Another backup was chosen meanwhile.");

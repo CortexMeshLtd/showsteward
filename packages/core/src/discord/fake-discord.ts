@@ -36,10 +36,12 @@ export interface FakeDiscord {
   deleteWebhook(id: string): void;
   /** Every post that arrived, oldest first. */
   posts(): FakePost[];
-  /** Answers every request with 503, as when Discord has trouble. */
-  down: boolean;
+  /** Answers every request with 503, as when Discord has trouble; or with this status. */
+  down: boolean | number;
   /** No answer at all: the request fails as a lost connection does. */
   away: boolean;
+  /** Takes every request, and never says so: whoever asked gives up. */
+  silent: boolean;
   /** The next `count` posts are answered 429, with this wait. */
   limit(count: number, retryAfterSeconds: number): void;
   /** Requests that reached it, posts and reads. */
@@ -66,7 +68,7 @@ export function createFakeDiscord(): FakeDiscord {
 
   function answer(request: HttpRequest): HttpResponse {
     requests++;
-    if (fake.down) return json(503, { message: "Service unavailable" });
+    if (fake.down !== false) return json(fake.down === true ? 503 : fake.down, { message: "Service unavailable" });
     const path = new URL(request.url, "http://x").pathname;
     const match = /\/webhooks\/(\d+)\/([^/]+)$/.exec(path);
     if (!match) return json(404, { message: "404: Not Found", code: 0 });
@@ -98,7 +100,8 @@ export function createFakeDiscord(): FakeDiscord {
     http: {
       request(request) {
         if (fake.away) return Promise.reject(new Error("fetch failed"));
-        return Promise.resolve(answer(request));
+        const said = answer(request);
+        return fake.silent ? Promise.reject(new Error("The request timed out.")) : Promise.resolve(said);
       },
     },
     addWebhook(name = "Captain Hook") {
@@ -114,6 +117,7 @@ export function createFakeDiscord(): FakeDiscord {
     posts: () => posts.map((p) => structuredClone(p)),
     down: false,
     away: false,
+    silent: false,
     limit(count, retryAfterSeconds) {
       limited = { count, after: retryAfterSeconds };
     },

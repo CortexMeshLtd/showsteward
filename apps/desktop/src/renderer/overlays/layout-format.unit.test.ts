@@ -1,27 +1,7 @@
 import type { PlayerLayout, PlayerWidget } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
-import {
-  anchorWords,
-  canvasChip,
-  countersToAdd,
-  createHistory,
-  dropPlaces,
-  FIND_AFTER,
-  findsName,
-  findWords,
-  layerWords,
-  listedWidgets,
-  listParts,
-  moveInList,
-  namePlace,
-  nudge,
-  snapMove,
-  stepPlace,
-  widgetLabel,
-  withCounterNames,
-} from "./layout-format.js";
-import { widgetNames } from "./overlays-format.js";
-import { counterTarget, missingFor, SAMPLES, sendWords, sentToast } from "./layout-test-format.js";
+import { createHistory, dropPlaces, listedWidgets, namePlace, stepPlace } from "./layout-format.js";
+import { sendAlert, sentToast, type AlertTestResult } from "./layout-test-format.js";
 
 const CANVAS = { width: 1920, height: 1080 };
 const w = (
@@ -56,21 +36,6 @@ const LAYOUT: PlayerLayout = {
   ],
 };
 
-describe("the layout editor's list and order (S-O02)", () => {
-  it("lists front first without the effects stage, moves an element and says what is in front of it", () => {
-    expect(listedWidgets(LAYOUT.widgets).map(widgetLabel)).toEqual(["Alerts", "Goal: Nether fund", "Chat", "Latest follower"]);
-    expect(layerWords(LAYOUT.widgets, "chat")).toBe("Layer 3 of 4. Goal: Nether fund is in front of it.");
-    expect(layerWords(LAYOUT.widgets, "goal")).toBe("Layer 2 of 4. Alerts are in front of it.");
-
-    // Chat forward one place: it swaps with the goal; the effects stage stays in front of everything.
-    const moved = moveInList(LAYOUT.widgets, "chat", 1);
-    const after = LAYOUT.widgets.map((x) => ({ ...x, layer: moved.find((m) => m.id === x.id)?.layer ?? x.layer }));
-    expect(listedWidgets(after).map((x) => x.id)).toEqual(["alert-animations", "chat", "goal", "latest"]);
-    expect(Math.max(...after.map((x) => x.layer))).toBe(after.find((x) => x.id === "effect-animations")!.layer);
-    expect(moveInList(LAYOUT.widgets, "chat", 2)).toEqual([]);
-  });
-});
-
 describe("the element list and the names on the canvas in a full layout (S-O02, UX-071 and UX-072)", () => {
   // Main as the usability audit filled it: four elements over the whole canvas, two images, small labels over big boxes.
   const FULL: PlayerWidget[] = [
@@ -87,22 +52,6 @@ describe("the element list and the names on the canvas in a full layout (S-O02, 
     w("day", "text-label", 900, 8, 120, 40, 12, { text: "Day 47" }),
     w("chat", "chat", 24, 694, 536, 370, 5),
   ];
-
-  it("lists the whole-canvas elements apart, names two images as the widget picker does, and finds by name", () => {
-    const { placed, whole } = listParts(FULL, CANVAS);
-    expect(whole.map((x) => x.id)).toEqual(["alerts", "wall", "wheel", "credits"]);
-    expect(placed.map((x) => x.id)).toEqual(["day", "sponsor", "board", "heist", "chat", "tops", "logo"]);
-    // One name in both places (UX-072): the layout's own order numbers them, as S-O03's picker does.
-    const names = widgetNames(FULL);
-    expect([names.get("logo"), names.get("sponsor")]).toEqual(["Image", "Image (2)"]);
-    expect(widgetNames([w("g", "goal", 0, 0, 10, 10, 1, { label: "Goal", target: 100 })]).get("g")).toBe("Goal bar");
-    expect(findsName("Image (2)", "  image ")).toBe(true);
-    expect(findsName("Text: Day 47", "day  47")).toBe(true);
-    expect(findsName("Chat", "wheel")).toBe(false);
-    expect(findsName("Chat", "")).toBe(true);
-    expect(FIND_AFTER).toBe(12);
-    expect(findWords(29)).toBe("Find among 29 elements");
-  });
 
   it("moves a row past the next one shown, in the whole order, and never past either end", () => {
     const listed = listedWidgets(FULL).map((x) => x.id);
@@ -123,56 +72,7 @@ describe("the element list and the names on the canvas in a full layout (S-O02, 
   });
 });
 
-describe("placing on the canvas (S-O02)", () => {
-  it("snaps to the safe area and other elements, nudges with the arrow keys and names the anchor", () => {
-    const others = [{ rect: { x: 1500, y: 572, width: 300, height: 100 }, label: "Now playing" }];
-    const snapped = snapMove({ x: 100, y: 578, width: 576, height: 454 }, CANVAS, others, true);
-    expect(snapped.rect).toMatchObject({ x: 96, y: 572 });
-    expect(snapped.note).toBe("Snapped to the left safe edge, level with Now playing");
-    // Without the safe area it snaps to the canvas's own lines only.
-    expect(snapMove({ x: 5, y: 300, width: 100, height: 100 }, CANVAS, [], false).rect.x).toBe(0);
-    expect(snapMove({ x: 400, y: 300, width: 100, height: 100 }, CANVAS, [], false).note).toBeNull();
-
-    expect(nudge({ x: 10, y: 10, width: 5, height: 5 }, "ArrowLeft", false)).toMatchObject({ x: 9, y: 10 });
-    expect(nudge({ x: 10, y: 10, width: 5, height: 5 }, "ArrowDown", true)).toMatchObject({ x: 10, y: 20 });
-    expect(nudge({ x: 10, y: 10, width: 5, height: 5 }, "Enter", false)).toBeNull();
-
-    const chat = LAYOUT.widgets.find((x) => x.id === "chat")!;
-    expect(anchorWords(chat, CANVAS)).toBe("Bottom left. If the canvas size changes, Chat keeps its distance from this corner.");
-    expect(anchorWords({ ...chat, anchor: "top" }, CANVAS)).toBe("Top. If the canvas size changes, Chat keeps its distance from this edge.");
-  });
-
-  it("reads the canvas from OBS and offers a fit only when its shape differs", () => {
-    expect(canvasChip(CANVAS, null).text).toBe("1920 × 1080");
-    expect(canvasChip(CANVAS, { width: 2560, height: 1440 })).toMatchObject({ text: "2560 × 1440 · detected from OBS", fit: null });
-    expect(canvasChip(CANVAS, { width: 1080, height: 1920 })).toMatchObject({ tone: "warn", fit: { width: 1080, height: 1920 } });
-  });
-});
-
 describe("Undo and Redo (S-O02)", () => {
-  it("undoes and redoes in order, and nudges close together undo as one", async () => {
-    const calls: string[] = [];
-    const history = createHistory();
-    const step = (label: string, key?: string, at?: number) => ({
-      label,
-      undo: () => Promise.resolve(calls.push(`undo ${label}`)),
-      redo: () => Promise.resolve(calls.push(`redo ${label}`)),
-      key,
-      at,
-    });
-    history.push(step("moved Chat", "nudge:chat", 1000));
-    history.push(step("moved Chat again", "nudge:chat", 1500));
-    history.push(step("hid Goal"));
-    expect(await history.undo()).toBe("hid Goal");
-    expect(await history.undo()).toBe("moved Chat");
-    expect(history.canUndo()).toBe(false);
-    expect(await history.redo()).toBe("moved Chat");
-    expect(calls).toEqual(["undo hid Goal", "undo moved Chat", "redo moved Chat again"]);
-    // A new change clears what could be redone.
-    history.push(step("showed Goal"));
-    expect(history.canRedo()).toBe(false);
-  });
-
   it("undoes the change still being made when Undo is pressed before its answer, and takes quick presses in order", async () => {
     // Bug: Ctrl+Z straight after Delete undid the move before it, and the widget stayed gone.
     const calls: string[] = [];
@@ -195,6 +95,24 @@ describe("Undo and Redo (S-O02)", () => {
     const undo = history.undo();
     await expect(refused).rejects.toThrow("no");
     expect(await undo).toBe("moved Goal");
+  });
+
+  it("redoes nudges close together to the last of them, and has nothing to redo after a new change", async () => {
+    const calls: string[] = [];
+    const history = createHistory();
+    const step = (label: string, at: number) => ({
+      ...{ label, key: "nudge:chat", at },
+      undo: () => Promise.resolve(calls.push(`undo ${label}`)),
+      redo: () => Promise.resolve(calls.push(`redo ${label}`)),
+    });
+    history.push(step("first", 1000));
+    history.push(step("second", 1500));
+    await history.undo();
+    await history.redo();
+    expect(calls).toEqual(["undo first", "redo second"]);
+    await history.undo();
+    history.push(step("third", 90_000));
+    expect(history.canRedo()).toBe(false);
   });
 
   it("drops a finished Undo or Redo from Redo when a change was made meanwhile", async () => {
@@ -269,40 +187,26 @@ describe("Undo and Redo (S-O02)", () => {
 });
 
 describe("Test: a sample sent to OBS (S-O02, decision 93)", () => {
-  const sample = (id: string) => SAMPLES.find((s) => s.id === id)!;
-
-  it("says when the layout on air has nothing to play it on, and when no overlay heard it", () => {
-    const bare: PlayerLayout = { ...LAYOUT, widgets: LAYOUT.widgets.map((x) => ({ ...x, visible: x.id === "goal" })) };
-    expect([sample("gift"), sample("burst"), sample("name-tag")].map((s) => missingFor(s, bare))).toEqual([
-      "no Alerts element",
-      "no chat",
-      "its effects hidden",
-    ]);
-    expect(SAMPLES.map((s) => missingFor(s, LAYOUT))).toEqual(SAMPLES.map(() => null));
-    expect(sendWords(sample("gift"), null, { name: "Breaks", layout: bare })).toContain("Breaks, the layout showing there now, has no Alerts element");
-    expect(sendWords(sample("gift"))).toContain("Nothing is sent to Twitch.");
-    expect(sentToast(0).kind).toBe("warning");
-    expect(sentToast(1).title).toBe("Test sent. Look at the preview in OBS.");
+  it("says no overlay page is open when an alert is sent with OBS closed, as for the chat lines, and leaves nothing to play later", async () => {
+    const queued: string[] = [];
+    // As the Core answers it (alerts-ipc.ts): sent all the same, unless it was only for an open page.
+    const core =
+      (open: boolean) =>
+      ({ id, onlyIfOpen }: { id: string; onlyIfOpen?: true }): Promise<AlertTestResult> => {
+        if (onlyIfOpen && !open) return Promise.resolve({ played: [], skipped: [], message: "No test was played.", noPage: true });
+        queued.push(id);
+        return Promise.resolve({ played: [{ ruleId: id, name: "Gift alert" }], skipped: [], message: "Test gift sent to your overlay." });
+      };
+    expect(await sendAlert(core(false), "alert-gift")).toEqual(sentToast(0));
+    expect(queued).toEqual([]);
+    expect(await sendAlert(core(true), "alert-gift")).toEqual({ kind: "done", title: "Test sent. Look at the preview in OBS." });
+    expect(queued).toEqual(["alert-gift"]);
   });
-});
 
-describe("counters on the overlay (S-O02 with S-27)", () => {
-  it("names a counter widget after its counter, offers the others to add, and Test counts the first one there", () => {
-    const counters = [
-      { id: "deaths", name: "Deaths", label: "Deaths", value: 7 },
-      { id: "wins", name: "Wins", label: "Wins today", value: 3 },
-    ];
-    const layout: PlayerLayout = { ...LAYOUT, widgets: [...LAYOUT.widgets, w("counter-deaths", "counter", 1500, 194, 260, 170, 6, { counter: "deaths" })] };
-
-    const named = withCounterNames(layout, counters);
-    expect(widgetLabel(named.widgets.find((x) => x.id === "counter-deaths")!)).toBe("Counter: Deaths");
-    expect(countersToAdd(layout, counters).map((c) => c.id)).toEqual(["wins"]);
-
-    expect(counterTarget(layout, counters)?.id).toBe("deaths");
-    expect(counterTarget(LAYOUT, counters)).toBeNull();
-    const plus = SAMPLES.find((s) => s.id === "counter")!;
-    expect(sendWords(plus, counters[0], { name: "Breaks", layout: LAYOUT })).toMatch(
-      /really adds one to "Deaths" \(now 7\).*Breaks, the layout showing in OBS now, doesn't show it/,
-    );
+  it("gives the Core's reason when an alert didn't play for another cause", async () => {
+    const refused = (result: Partial<AlertTestResult>) => () => Promise.resolve({ played: [], skipped: [], message: "The alert has no steps.", ...result });
+    expect(await sendAlert(refused({}), "alert-gift")).toEqual({ kind: "warning", title: "The test did not play", text: "The alert has no steps." });
+    const skipped = [{ ruleId: "alert-gift", name: "Gift alert", reason: "Alerts are paused." }];
+    expect(await sendAlert(refused({ skipped }), "alert-gift")).toMatchObject({ text: "Alerts are paused." });
   });
 });

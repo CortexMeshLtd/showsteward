@@ -18,8 +18,9 @@ import { useSavedText } from "../shell/saved-text.js";
 import { VarText } from "../shell/var-text.js";
 import { LookSuggestionNotices } from "../widget-looks/look-suggestion-notice.js";
 import { suggestionRoute } from "../widget-looks/suggestion-format.js";
-import { countProblem, DUCK_STEPS, duckStep, pageListedLine, PLACE_WORDS, placeIndex, readCount, videosLine } from "./sounds-format.js";
+import { countProblem, DUCK_STEPS, duckStep, PAGE_TROUBLE, pageListedLine, PLACE_WORDS, placeIndex, readCount, videosLine } from "./sounds-format.js";
 import { SmallAlertNow, SoundAlertLook, useSoundAlertHtml, VideoBox } from "./sounds-preview.js";
+import { whyNot } from "../shell/why-not.js";
 
 const NO_ANSWER = "ShowSteward's background service did not answer. Try again.";
 
@@ -80,7 +81,6 @@ export function SoundsSettingsTab({
   offline: boolean;
   onStarters: () => void;
 }): ReactElement {
-  const bridge = useBridge();
   const s = queue.now ?? state.settings;
   const html = useSoundAlertHtml();
   const saveText = (apply: (s: SoundsSettings, text: string) => SoundsSettings) => (text: string) => queue.change((now) => apply(now, text));
@@ -135,7 +135,11 @@ export function SoundsSettingsTab({
             <SettingRow
               title="Volume"
               text="Each sound has its own, then the Mixer's Alert sounds volume and Mute alert sounds apply to them all"
-              control={<Button label="On the dashboard" size="sm" variant="ghost" onClick={() => void bridge.windows.open("dashboard")} />}
+              control={
+                <a className="btn ghost sm" href="#mixer">
+                  Open the mixer
+                </a>
+              }
             />
           </div>
 
@@ -197,7 +201,7 @@ export function SoundsSettingsTab({
             <h2>#sounds and the list page</h2>
           </div>
           {state.page.problem && (
-            <Banner tone="warn" className="sn-banner" title="Your list page may be out of date" text={state.page.problem} asWritten actions={<TryNow />} />
+            <Banner tone="warn" className="sn-banner" title={PAGE_TROUBLE.title} text={state.page.problem} asWritten actions={<TryNow />} />
           )}
           <div className="card setting-list">
             <ListPage state={state} offline={offline} />
@@ -272,7 +276,7 @@ function TryNow(): ReactElement {
   const [busy, setBusy] = useState(false);
   return (
     <Button
-      label="Try now"
+      label={PAGE_TROUBLE.again}
       size="sm"
       busy={busy}
       onClick={() => {
@@ -318,8 +322,8 @@ function ListPage({ state, offline }: { state: SoundsState; offline: boolean }):
     try {
       const result = await bridge.request("sounds.setPage", { on: next });
       if (!result.ok) toaster.show({ kind: "problem", title: next ? "The page was not switched on" : "The page was not switched off", text: result.reason });
-    } catch {
-      toaster.show({ kind: "problem", title: "Not changed", text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: "Not changed", text: whyNot(err, NO_ANSWER) });
     } finally {
       setSwitching(null);
     }
@@ -493,9 +497,9 @@ function MusicDip({ on, offline }: { on: boolean; offline: boolean }): ReactElem
     try {
       const saved = await bridge.request("music.setSettings", { duckBy: step.duckBy });
       setDuckBy(saved.duckBy);
-    } catch {
+    } catch (err) {
       setDuckBy(was);
-      toaster.show({ kind: "problem", title: "The music's dip was not changed", text: NO_ANSWER });
+      toaster.show({ kind: "problem", title: "The music's dip was not changed", text: whyNot(err, NO_ANSWER) });
     }
   };
   const usable = on && !offline && duckBy !== null;

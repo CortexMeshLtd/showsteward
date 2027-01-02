@@ -65,6 +65,7 @@ import {
   subLine,
   VARIABLE_HELP,
 } from "./quotes-format.js";
+import { keptUnsaved, whyNot } from "../shell/why-not.js";
 
 const NO_ANSWER = "ShowSteward's background service did not answer. Try again.";
 const LEVELS = askChoices().filter((c) => (QUOTE_LEVELS as readonly string[]).includes(c.value));
@@ -126,9 +127,9 @@ export function QuotesScreen({ connection }: { connection: ConnectionState | nul
       const answer = await bridge.request("quotes.saveSettings", { settings: next });
       settings.current = answer.state.settings;
       return answer.ok ? null : answer.reason;
-    } catch {
-      settings.current = base;
-      return NO_ANSWER;
+    } catch (err) {
+      if (!keptUnsaved(err)) settings.current = base;
+      return whyNot(err, NO_ANSWER);
     }
   };
   const change = (patch: Partial<QuoteSettings>): void =>
@@ -144,8 +145,8 @@ export function QuotesScreen({ connection }: { connection: ConnectionState | nul
       }
       if (done) toaster.show({ kind: "done", title: done(result) });
       return true;
-    } catch {
-      toaster.show({ kind: "problem", title: problemTitle, text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: problemTitle, text: whyNot(err, NO_ANSWER) });
       return false;
     }
   };
@@ -197,8 +198,8 @@ export function QuotesScreen({ connection }: { connection: ConnectionState | nul
     try {
       const saved = await bridge.appPages.saveQuotes();
       if (saved) toaster.show({ kind: "done", title: `Saved ${saved.name} to ${saved.folder}` });
-    } catch {
-      toaster.show({ kind: "problem", title: "The quotes were not saved", text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: "The quotes were not saved", text: whyNot(err, NO_ANSWER) });
     } finally {
       setSaving(false);
     }
@@ -851,8 +852,8 @@ function EditRow({ quote, onDone }: { quote: QuoteView; onDone: () => void }): R
       });
       if (result.ok) onDone();
       else setProblem(result.reason);
-    } catch {
-      setProblem(NO_ANSWER);
+    } catch (err) {
+      setProblem(whyNot(err, NO_ANSWER));
     } finally {
       setBusy(false);
     }
@@ -909,6 +910,7 @@ function AddDialog({ state, onClose }: { state: QuotesState; onClose: () => void
   const ids = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const now = useRef(Date.now());
+  const [asNew] = useState(() => crypto.randomUUID());
   const [draft, setDraft] = useState<Draft>({ text: "", by: "", game: state.game, date: quoteDate(now.current) });
   const [next, setNext] = useState(state.next);
   const [problem, setProblem] = useState<string | null>(null);
@@ -938,13 +940,13 @@ function AddDialog({ state, onClose }: { state: QuotesState; onClose: () => void
     if (at === undefined) return setProblem(DATE_PROBLEM);
     setBusy(true);
     try {
-      const result = await bridge.request("quotes.add", { text: draft.text, by: draft.by, game: draft.game, at });
+      const result = await bridge.request("quotes.add", { text: draft.text, by: draft.by, game: draft.game, at, asNew });
       if (result.ok) {
         toaster.show({ kind: "done", title: `Quote ${result.id ?? next} added` });
         dialog.current?.close("added");
       } else setProblem(result.reason);
-    } catch {
-      setProblem(NO_ANSWER);
+    } catch (err) {
+      setProblem(whyNot(err, NO_ANSWER));
     } finally {
       setBusy(false);
     }

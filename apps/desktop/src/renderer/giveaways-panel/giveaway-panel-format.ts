@@ -354,7 +354,7 @@ export function cancelledBanners(now: GiveawayNow): { given: { title: string; te
   const c = now.cancelled;
   if (!c) return null;
   const back: string[] = [];
-  if (c.coins > 0) back.push(`${n(c.coins)} Coins to ${plural(c.people, "person", "people")}`);
+  if (c.coins > 0) back.push(`${n(c.coins)} ${now.price?.currency ?? "Coins"} to ${plural(c.people, "person", "people")}`);
   if (c.rewards > 0) back.push(`${plural(c.rewards, "channel point redemption")} refunded on Twitch`);
   const given =
     back.length > 0

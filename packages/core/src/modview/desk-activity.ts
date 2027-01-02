@@ -12,7 +12,7 @@ export const GIVEN_LINE = "given:";
 /** The stream going live and ending, an ad break, and a new title or category (activity/describe.ts). */
 const STREAM_ICONS: readonly ActivityIcon[] = ["play", "stop", "megaphone", "edit"];
 /** Lines of ShowSteward's own that are about the stream, by how their ids start (activity/activity.ts). */
-const STREAM_LINES = ["chat:", "giveaway:", "panic:", "points:", "quote:", "raid-welcome:", "regular:", "show:", "wheel:"];
+const STREAM_LINES = ["chat:", "giveaway:", "panic:", "points:", "quote:", "raid-welcome:", "refund:", "regular:", "show:", "wheel:"];
 
 /** Whether a line is one for mods. */
 export function forMods(entry: ActivityEntry): boolean {
@@ -27,6 +27,7 @@ export function forMods(entry: ActivityEntry): boolean {
       return (itself || entry.id.startsWith("chat:")) && STREAM_ICONS.includes(entry.icon);
     case "other":
       // A command or a timer; not what the streamer, a deck or an assistant set off by hand.
+      if (entry.id.startsWith("run:hand:")) return false;
       if (entry.id.startsWith("run:")) return entry.icon === "command" || entry.icon === "clock";
       return itself || STREAM_LINES.some((start) => entry.id.startsWith(start));
   }
@@ -37,10 +38,10 @@ export function forMods(entry: ActivityEntry): boolean {
  * own doing: the streamer is named instead. Only the words ShowSteward itself writes are changed, each by where it stands:
  * never a name, or something a viewer wrote, that has "you" in it.
  */
-export function wordsForMods(entry: Pick<ActivityEntry, "words">, streamer: string | null): string {
+export function wordsForMods(entry: Pick<ActivityEntry, "words" | "forMods">, streamer: string | null): string {
   const start = streamer ?? "The streamer";
   const inside = streamer ?? "the streamer";
-  return entry.words
+  return (entry.forMods ?? entry.words)
     .map(({ text, bold }, i) => {
       if (i === 0 && (text === "You" || (!bold && text.startsWith("You ")))) return start + text.slice(3);
       if (bold) return text === "you" ? inside : text;

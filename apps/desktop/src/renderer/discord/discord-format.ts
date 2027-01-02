@@ -48,5 +48,8 @@ export function waitingLine(state: DiscordState): string | null {
   return state.waiting === 1 ? "1 post is waiting to go to Discord." : `${state.waiting} posts are waiting to go to Discord.`;
 }
 
+/** Until one does. */
+export const discordFailedTitle = ({ what }: { what: string }): string => `“${what}” didn't reach Discord`;
+
 /** Discord shows `\_` as `_`, and a role's ping by its name: the preview does the same with what is sent. */
 export const asDiscordShows = (content: string): string => content.replace(/<@&\d+>/g, "@your role").replace(/\\([^A-Za-z0-9\s])/g, "$1");

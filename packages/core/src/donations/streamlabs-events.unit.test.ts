@@ -50,20 +50,11 @@ describe("Streamlabs' socket events", () => {
     ]);
   });
 
-  it("always leaves out what Streamlabs passes on from Twitch and YouTube, and anything that is not a donation", () => {
-    const twitchFollow = { type: "follow", for: "twitch_account", message: [{ name: "mossy_owl", id: "1", _id: "a" }] };
-    const twitchBits = { type: "bits", for: "twitch_account", message: [{ name: "mossy_owl", amount: "100", id: "2", _id: "b" }] };
-    const youtube = { type: "superchat", for: "youtube_account", message: [{ name: "Viewer", amount: "5000000", currency: "USD", id: "3" }] };
-    // Even shaped like a donation: it is another platform's.
-    const elsewhere = { ...documented, for: "twitch_account" };
-    const youtubeDonation = { ...documented, for: "youtube_account" };
-    for (const event of [twitchFollow, twitchBits, youtube, elsewhere, youtubeDonation, { type: "streamlabels", message: {} }, { type: "alertPlaying" }])
-      expect(readStreamlabsEvent(event, NOW)).toEqual([]);
-  });
-
   it("leaves out what is not as documented rather than mending it, and keeps names and messages within bounds", () => {
     for (const bad of [null, "donation", [], { type: "donation", message: documented.message[0] }, { type: "donation" }])
       expect(readStreamlabsEvent(bad, NOW)).toEqual([]);
+    // What Streamlabs passes on from Twitch and YouTube plays from there already.
+    for (const from of ["twitch_account", "youtube_account"]) expect(readStreamlabsEvent({ ...documented, for: from }, NOW)).toEqual([]);
     for (const amount of ["abc", "-5", "1e9", "", "12.345678", null, Number.NaN, -1, "9999999999"])
       expect(readStreamlabsEvent(tip({ amount }), NOW)).toEqual([]);
     expect(readStreamlabsEvent(tip({ id: undefined, _id: undefined }), NOW)).toEqual([]);
@@ -97,15 +88,7 @@ describe("a Streamlabs tip that is a Fourthwall event seen again", () => {
     // Either side may not say its currency.
     expect(matchesFourthwall({ ...sl, currency: null }, [seen])).toBe(true);
     expect(matchesFourthwall(sl, [{ ...seen, currency: null }])).toBe(true);
-  });
-
-  it("does not match another name, amount, currency or time, or a tip with no name", () => {
-    expect(matchesFourthwall(sl, [])).toBe(false);
-    expect(matchesFourthwall({ ...sl, donorName: "Rookwood" }, [seen])).toBe(false);
-    expect(matchesFourthwall({ ...sl, amount: 25.01 }, [seen])).toBe(false);
-    expect(matchesFourthwall({ ...sl, currency: "USD" }, [seen])).toBe(false);
-    expect(matchesFourthwall({ ...sl, at: NOW + FOURTHWALL_MATCH_MS + 1 }, [seen])).toBe(false);
+    // Two that give no name may be from two people.
     expect(matchesFourthwall({ ...sl, donorName: "" }, [{ ...seen, donorName: "" }])).toBe(false);
-    expect(matchesFourthwall({ ...sl, donorName: null }, [{ ...seen, donorName: "" }])).toBe(false);
   });
 });

@@ -25,8 +25,6 @@ import {
   createHomeAssistant,
   DIFFERENT,
   HA_SECRET,
-  NOT_ANSWERING,
-  NOT_CONNECTED,
   OLD_TOKEN_SECRET,
   PING_EVERY_MS,
   RECONNECT_MS,
@@ -205,28 +203,15 @@ describe("addresses and finding Home Assistant", () => {
     });
   });
 
-  it("checks an address: Home Assistant answers with its version; nothing, or something else, says so", async () => {
+  it("an address with no scheme is https, and one that speaks plain http says so", async () => {
     const h = await setup();
-    expect(await h.ha.check(h.fake.url)).toEqual({ ok: true, address: h.fake.url, version: "2026.12.1", reason: null, certificate: null });
-    // No scheme is https, and something that speaks plain http says so; http:// is the streamer's to type.
+    // http:// is the streamer's to type.
     expect(await h.ha.check(h.fake.url.replace("http://", ""))).toEqual({
       ok: false,
       address: h.fake.url.replace("http://", "https://"),
       version: null,
       reason: `${h.fake.url.replace("http://", "")} doesn't use https. If it is your Home Assistant at home, type http:// in front of its address. ShowSteward then signs in to it without encryption, as Home Assistant's own app does at home.`,
       certificate: null,
-    });
-    expect((await h.ha.check("http://myhome.example.com:8123")).reason).toContain("isn't on your home network");
-
-    const other = createServer((_q, res) => res.writeHead(404).end());
-    await new Promise<void>((resolve) => other.listen(0, "127.0.0.1", resolve));
-    const port = (other.address() as { port: number }).port;
-    const notHa = await h.ha.check(`http://127.0.0.1:${port}`);
-    expect(notHa).toMatchObject({ ok: false, reason: `http://127.0.0.1:${port} answered, but it isn't a Home Assistant address.` });
-    await new Promise((resolve) => other.close(resolve));
-    expect(await h.ha.check(`http://127.0.0.1:${port}`)).toMatchObject({
-      ok: false,
-      reason: `Nothing answered at http://127.0.0.1:${port}. Check the address, and that Home Assistant is running.`,
     });
     expect(await h.ha.check("ftp://x")).toMatchObject({ ok: false, address: null });
   });
@@ -295,25 +280,6 @@ describe("signing in on Home Assistant's own page", () => {
     expect(h.ha.state().health).toBe("connected");
   });
 
-  it("an older Home Assistant is asked to update first", async () => {
-    const h = await setup({ fake: { version: "2026.10.0" } });
-    expect(await h.ha.signIn(h.fake.url)).toEqual({
-      ok: false,
-      url: null,
-      reason: "This Home Assistant is version 2026.10.0. Signing in needs 2026.10.1 or newer, so update Home Assistant first.",
-    });
-  });
-
-  it("a sign-in not finished in 10 minutes ends, and says so; Cancel ends one at once", async () => {
-    const h = await setup({ fake: { user: null } });
-    const started = await h.ha.signIn(h.fake.url);
-    expect((await browse(started.url!)).status).toBe(200);
-    await h.time.advance(SIGN_IN_MS);
-    expect(h.ha.state()).toMatchObject({ signingIn: null, signInProblem: expect.stringContaining("longer than 10 minutes") as unknown, auth: null });
-    await h.ha.signIn(h.fake.url);
-    expect(h.ha.cancelSignIn()).toMatchObject({ signingIn: null, signInProblem: null });
-  });
-
   it("a new access token once the one in hand has run out, and once a day, which keeps the sign-in from ending", async () => {
     const h = await setup({ pings: false });
     await connected(h);
@@ -372,28 +338,6 @@ describe("signing in on Home Assistant's own page", () => {
     expect(refreshOf(h)).not.toBe(first);
   });
 
-  it("Change the address: a new one is signed in to again, and never sent the sign-in, even with the same Home Assistant there", async () => {
-    const h = await setup();
-    await connected(h);
-    const first = refreshOf(h);
-    const given = h.fake.signIns()[0]!.access.length;
-    const also = await h.fake.serveAlso();
-    expect(await h.ha.moveTo(also)).toEqual({ ok: true, same: false, reason: null, certificate: null });
-    // Nothing of the sign-in went there: no new access token, and the address before is still in use.
-    expect(h.fake.signIns()[0]!.access).toHaveLength(given);
-    expect(h.ha.state()).toMatchObject({ address: h.fake.url, health: "connected" });
-    expect(JSON.parse((await h.secrets.get(HA_SECRET))!)).toMatchObject({ address: h.fake.url });
-    // The address in use: still signed in.
-    expect(await h.ha.moveTo(h.fake.url)).toEqual({ ok: true, same: true, reason: null, certificate: null });
-    expect(await h.ha.moveTo("http://127.0.0.1:1")).toMatchObject({ ok: false, same: false });
-
-    // Signed in there: it is the one in use, and the sign-in before has ended.
-    await connected(h, also);
-    expect(h.ha.state()).toMatchObject({ address: also, health: "connected", auth: { user: "Sam" } });
-    await atRest(() => expect(h.fake.signIns()).toHaveLength(1));
-    expect(refreshOf(h)).not.toBe(first);
-  });
-
   it("sends the sign-in only to the address it came from, whatever the settings say (HA5-1)", async () => {
     const h = await setup();
     await connected(h);
@@ -412,21 +356,6 @@ describe("signing in on Home Assistant's own page", () => {
     await atRest(() => expect(h.ha.state().health).toBe("missing-key"));
     expect(asked.filter((a) => a.startsWith("POST /auth/token"))).toEqual([]);
     expect(h.logs.some((l) => l.includes("sign-in is for another address, so it wasn't sent"))).toBe(true);
-  });
-
-  it("disconnecting ends the sign-in in Home Assistant, then forgets it and the lists", async () => {
-    const h = await setup();
-    await connected(h);
-    expect(await h.ha.disconnect()).toEqual({ signedOutThere: true });
-    expect(h.fake.signIns()).toEqual([]);
-    expect(h.ha.state()).toMatchObject({ address: null, auth: null, health: null, lists: null });
-    expect(await h.secrets.get(HA_SECRET)).toBeNull();
-    await atRest(() => expect(h.fake.sessions()).toBe(0));
-
-    await connected(h);
-    h.fake.down = true;
-    expect(await h.ha.disconnect()).toEqual({ signedOutThere: false });
-    expect(await h.secrets.get(HA_SECRET)).toBeNull();
   });
 
   it("an earlier copy's long-lived token is deleted from the secure store at start", async () => {
@@ -587,24 +516,6 @@ describe("the step", () => {
     expect(lastCall(h)).toEqual({ service: "fan.turn_on", data: { percentage: 60 }, target: { entity_id: ["fan.desk_fan"] } });
     expect(h.fake.fan()).toEqual({ on: true, percentage: 60 });
     expect(h.fake.calls()).toHaveLength(8);
-
-    // Home Assistant's own reason, when it refuses.
-    await expect(run(h, { what: "action", action: { id: "nope.nothing", name: "Nope" } })).rejects.toThrow(
-      "Home Assistant refused it: Action nope.nothing not found.",
-    );
-  });
-
-  it("keeps 0% as the dimmest, as on Hue: the lights stay on (HA5-3)", async () => {
-    const h = await setup();
-    await connected(h);
-    await run(h, { what: "lights", target: OFFICE, do: "colour", colour: "#ff5ca8", brightness: 0, putBack: { on: false, after: 2, unit: "minutes" } });
-    expect(lastCall(h)).toEqual({
-      service: "light.turn_on",
-      data: { rgb_color: [255, 92, 168], brightness: 1, transition: 0.4 },
-      target: { area_id: "office" },
-    });
-    expect(h.fake.light("light.office_lamp")).toMatchObject({ on: true, brightness: 1 });
-    expect(notes.at(-1)).toBe("Home Assistant set Office to #ff5ca8 at the dimmest");
   });
 
   it("does nothing with a scene, script or action step from a file or an assistant until it is looked at here (HA5-2)", async () => {
@@ -642,27 +553,6 @@ describe("the step", () => {
     expect(h.fake.fan()).toMatchObject({ on: true });
   });
 
-  it("puts the lights back exactly as they were after the time, even after the rule has ended", async () => {
-    const h = await setup();
-    await connected(h);
-    const before = h.fake.lights();
-    await run(h, { what: "lights", target: OFFICE, do: "colour", colour: "#3d7bff", brightness: 70, putBack: { on: true, after: 30, unit: "seconds" } });
-    expect(h.fake.light("light.office_lamp")).toMatchObject({ on: true, rgb: [61, 123, 255], brightness: 70 });
-    // One snapshot for each light (LIGHT5-2).
-    const creates = h.fake.calls().filter((c) => c.service === "scene.create");
-    expect(creates.map((c) => c.data.snapshot_entities)).toEqual([["light.desk_strip"], ["light.office_lamp"]]);
-    expect(creates[0]).toEqual({
-      service: "scene.create",
-      data: { scene_id: expect.stringMatching(/^showsteward_putback_[a-z0-9]+_\d+$/) as unknown, snapshot_entities: ["light.desk_strip"] },
-      target: null,
-    });
-    await h.time.advance(29_000);
-    expect(h.fake.light("light.office_lamp").rgb).toEqual([61, 123, 255]);
-    await h.time.advance(1_000);
-    await atRest(() => expect(h.fake.lights()).toEqual(before));
-    await atRest(() => expect(h.fake.snapshots()).toEqual([]));
-  });
-
   it("a later step on the same lights wins: with its own put back they end as before both; without, they stay", async () => {
     const h = await setup();
     await connected(h);
@@ -678,6 +568,8 @@ describe("the step", () => {
     expect(h.fake.light("light.office_lamp").rgb).toEqual([61, 123, 255]);
     await h.time.advance(10_000);
     await atRest(() => expect(h.fake.lights()).toEqual(before));
+    // Nothing of ShowSteward's is left in Home Assistant.
+    await atRest(() => expect(h.fake.snapshots()).toEqual([]));
 
     await run(h, { what: "lights", target: OFFICE, do: "colour", colour: "#ff5ca8", putBack: back });
     await h.time.advance(10_000);
@@ -745,62 +637,6 @@ describe("the step", () => {
     expect(h.fake.calls().filter((c) => c.service === "scene.turn_on")).toEqual([]);
     expect(h.fake.light("light.office_lamp").rgb).toEqual([61, 123, 255]);
   });
-
-  it("a put back due while Home Assistant isn't answering waits for it, and happens when it answers", async () => {
-    const h = await setup();
-    await connected(h);
-    const before = h.fake.lights();
-    await run(h, { what: "lights", target: OFFICE, do: "off", putBack: { on: true, after: 5, unit: "seconds" } });
-    h.fake.dropSessions();
-    await atRest(() => expect(h.ha.state().health).toBe("not-answering"));
-    h.fake.down = true;
-    await h.time.advance(5_000);
-    await atRest(() => expect(h.logs.join("\n")).toContain("Home Assistant didn't answer"));
-    expect(h.logs.join("\n")).toContain("a put back waits for Home Assistant to answer");
-    expect(h.fake.light("light.desk_strip").on).toBe(false);
-    // Kept on disk while it waits, so a restart meanwhile still does it (LIGHT5-3).
-    await atRest(() => expect(h.settings.get(lightsPutBackArea).homeAssistant).toHaveLength(1));
-    h.fake.down = false;
-    await h.time.advance(RECONNECT_MS[1]!);
-    await atRest(() => expect(h.fake.lights()).toEqual(before));
-    await atRest(() => expect(h.settings.get(lightsPutBackArea).homeAssistant).toEqual([]));
-  });
-
-  it("closing ShowSteward puts back what waits at once", async () => {
-    const h = await setup();
-    await connected(h);
-    const before = h.fake.lights();
-    await run(h, { what: "lights", target: OFFICE, do: "off", putBack: { on: true, after: 5, unit: "minutes" } });
-    expect(h.fake.light("light.desk_strip").on).toBe(false);
-    await h.ha.stop();
-    expect(h.fake.lights()).toEqual(before);
-  });
-
-  it("not connected: the step needs a look, and fails at once with the reason; not answering: it is skipped", async () => {
-    const h = await setup();
-    const parsed = h.ha.action.parse(step({ what: "lights", target: OFFICE }));
-    expect(h.ha.action.problem?.(parsed)).toBe(NOT_CONNECTED);
-    await expect(Promise.resolve(h.ha.action.run(parsed, ctx))).rejects.toThrow(NOT_CONNECTED);
-
-    await connected(h);
-    expect(h.ha.action.problem?.(parsed)).toBeNull();
-    h.fake.down = true;
-    await atRest(() => expect(h.ha.state().health).toBe("not-answering"));
-    await expect(Promise.resolve(h.ha.action.run(parsed, ctx))).rejects.toThrow(NOT_ANSWERING);
-    expect(await h.ha.tryLight("light.office_lamp")).toEqual({ ok: false, reason: "Home Assistant isn't answering." });
-  });
-
-  it("connects again after Home Assistant restarts, and reads the lists again", async () => {
-    const h = await setup();
-    await connected(h);
-    const reads = (): number => h.fake.received().filter((t) => t === "get_states").length;
-    expect(reads()).toBe(1);
-    h.fake.dropSessions();
-    await atRest(() => expect(h.ha.state().health).toBe("not-answering"));
-    await h.time.advance(RECONNECT_MS[0]!);
-    await atRest(() => expect(h.ha.state().health).toBe("connected"));
-    await atRest(() => expect(reads()).toBe(2));
-  });
 });
 
 describe("a Home Assistant at home with a certificate of its own (HA5-1)", () => {
@@ -830,86 +666,6 @@ describe("a Home Assistant at home with a certificate of its own (HA5-1)", () =>
   }
   const accessGiven = (h: Harness): number => h.fake.signIns().reduce((n, s) => n + s.access.length, 0);
 
-  it("shows the certificate once, trusts only the one shown, and then signs in over it and nothing else", async () => {
-    const h = await setup({ fake: { certificate: "home" } });
-    const url = h.fake.url;
-    expect(url).toMatch(/^https:\/\/127\.0\.0\.1:\d+$/);
-    const checked = await h.ha.check(url);
-    expect(checked).toMatchObject({
-      ok: false,
-      address: url,
-      reason: `This PC doesn't trust the certificate of ${url.replace("https://", "")}, so ShowSteward didn't sign in there. If it is your own Home Assistant at home, you can trust its certificate.`,
-      certificate: { fingerprint: HOME.fingerprint, name: "homeassistant.local", changed: false },
-    });
-    expect(checked.certificate!.validTo).toBe(Date.UTC(2126, 10, 29, 7, 40, 36));
-    // Not trusted yet: nothing is signed in to.
-    expect(await h.ha.signIn(url)).toMatchObject({ ok: false, url: null });
-    expect(h.fake.authorizeAsked()).toEqual([]);
-
-    // Another fingerprint than the one answering now is never trusted: the one answering is shown instead.
-    expect(await h.ha.trust(url, RENEWED.fingerprint)).toMatchObject({
-      ok: false,
-      reason: expect.stringContaining("changed after it was shown to you, so it wasn't trusted") as unknown,
-      certificate: { fingerprint: HOME.fingerprint, changed: false },
-    });
-    expect((await h.ha.check(url)).ok).toBe(false);
-
-    expect(await h.ha.trust(url, HOME.fingerprint)).toEqual({ ok: true, address: url, version: "2026.12.1", reason: null, certificate: null });
-    expect(await h.ha.check(url)).toEqual({ ok: true, address: url, version: "2026.12.1", reason: null, certificate: null });
-    // Trusting keeps nothing until a sign-in is made over it.
-    expect(h.settings.get(homeAssistantArea).certificate).toBeNull();
-
-    const started = await h.ha.signIn(url);
-    const page = await browsePast(started.url!);
-    expect(page.text).toContain("You can close this page and go back to ShowSteward.");
-    expect(h.ha.state()).toMatchObject({ address: url, health: "connected", auth: { user: "Sam" }, certificate: { fingerprint: HOME.fingerprint } });
-    // Kept with the address, and beside the sign-in in the secure store.
-    expect(h.settings.get(homeAssistantArea).certificate).toEqual({ pem: HOME.cert, fingerprint: HOME.fingerprint });
-    expect(JSON.parse((await h.secrets.get(HA_SECRET))!)).toMatchObject({ address: url, pin: HOME.fingerprint });
-
-    // After a restart it is known again, by itself.
-    await h.ha.stop();
-    const next = h.again();
-    cleanups.push(next.start());
-    await atRest(() => expect(next.state().health).toBe("connected"));
-    // An address away from home is never offered one, and Disconnect forgets it.
-    expect((await next.trust("https://myhome.example.com:8123", HOME.fingerprint)).reason).toBe(
-      "ShowSteward trusts a certificate of your own only for an https address on your home network. Use your Home Assistant Cloud address, or an address with a certificate this PC trusts.",
-    );
-    expect(await next.disconnect()).toEqual({ signedOutThere: true });
-    expect(h.settings.get(homeAssistantArea).certificate).toBeNull();
-    expect((await next.check(url)).certificate).toMatchObject({ fingerprint: HOME.fingerprint, changed: false });
-  });
-
-  it("refuses the certificate once it changes: nothing is sent, steps say why, and trusting the new one keeps the sign-in", async () => {
-    const h = await setup({ fake: { certificate: "home" } });
-    await signedInTrusting(h);
-    const given = accessGiven(h);
-    h.fake.useCertificate("renewed");
-    await atRest(() => expect(h.ha.state().health).toBe("not-answering"));
-    await h.time.advance(RECONNECT_MS[0]!);
-    await atRest(() => expect(h.ha.state().health).toBe("different"));
-    const parsed = h.ha.action.parse(step({ what: "lights", target: OFFICE }));
-    await expect(Promise.resolve(h.ha.action.run(parsed, ctx))).rejects.toThrow(DIFFERENT);
-    // Once the access token in hand has run out, the refresh token isn't sent over the new certificate either.
-    await h.time.advance(31 * 60_000);
-    await h.time.advance(RECONNECT_MS.at(-1)!);
-    expect(h.logs.some((l) => l.includes("Home Assistant gave no access token") && l.includes('"kind":"different"'))).toBe(true);
-    expect(h.ha.state().health).toBe("different");
-    expect(accessGiven(h)).toBe(given);
-    expect(h.fake.sessions()).toBe(0);
-
-    // Looking at it again shows it changed; trusting it keeps the same sign-in.
-    const moved = await h.ha.moveTo(h.fake.url);
-    expect(moved).toMatchObject({ ok: false, same: false, certificate: { fingerprint: RENEWED.fingerprint, changed: true } });
-    expect((await h.ha.check(h.fake.url)).certificate).toMatchObject({ fingerprint: RENEWED.fingerprint, changed: true });
-    expect(await h.ha.trust(h.fake.url, RENEWED.fingerprint)).toMatchObject({ ok: true });
-    expect(await h.ha.moveTo(h.fake.url)).toEqual({ ok: true, same: true, reason: null, certificate: null });
-    expect(h.ha.state()).toMatchObject({ health: "connected", certificate: { fingerprint: RENEWED.fingerprint } });
-    expect(JSON.parse((await h.secrets.get(HA_SECRET))!)).toMatchObject({ pin: RENEWED.fingerprint });
-    expect(h.fake.signIns()).toHaveLength(1);
-  });
-
   it("a restore that left the certificate out: the very one signed in with is kept again, and any other is refused (H10)", async () => {
     const h = await setup({ fake: { certificate: "home" } });
     await signedInTrusting(h);
@@ -933,6 +689,14 @@ describe("a Home Assistant at home with a certificate of its own (HA5-1)", () =>
     const same = await restored();
     await atRest(() => expect(same.state().health).toBe("connected"));
     expect(h.settings.get(homeAssistantArea).certificate).toEqual({ pem: HOME.cert, fingerprint: HOME.fingerprint });
+  });
+
+  it("never trusts a certificate for an address away from home", async () => {
+    const h = await setup();
+    expect(await h.ha.trust("https://myhome.example.com:8123", HOME.fingerprint)).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("only for an https address on your home network") as unknown,
+    });
   });
 
   it("trusting a certificate doesn't send the sign-in to an address the settings changed to", async () => {
@@ -1006,12 +770,5 @@ describe("a Home Assistant at home with a certificate of its own (HA5-1)", () =>
     // None of them was sent anything.
     expect(accessGiven(h)).toBe(given);
     expect(h.fake.sessions()).toBe(0);
-  });
-
-  it("doesn't offer a certificate that has ended", async () => {
-    const h = await setup({ fake: { certificate: "home" }, at: Date.UTC(2127, 0, 1) });
-    const ended = `The certificate of ${h.fake.url.replace("https://", "")} has ended, so ShowSteward can't trust it. Make Home Assistant a new one, then try again.`;
-    expect(await h.ha.check(h.fake.url)).toMatchObject({ ok: false, reason: ended, certificate: null });
-    expect(await h.ha.trust(h.fake.url, HOME.fingerprint)).toMatchObject({ ok: false, reason: ended, certificate: null });
   });
 });

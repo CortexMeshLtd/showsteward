@@ -15,7 +15,8 @@
  */
 import {
   cheerPayloadSchema,
-  donationReceivedPayloadSchema,
+  DONATED_EVENTS,
+  donatedMoney,
   followPayloadSchema,
   followsOwnTarget,
   giftBatchPayloadSchema,
@@ -54,10 +55,10 @@ const one: Counted = { n: 1, currency: "" };
 /** For each kind: the events that move it on, and by how much. A new kind must be added here or the build fails. */
 const COUNTED: { readonly [K in EventCounts]: { readonly types: readonly string[]; count(event: StreamEvent): Counted | null } } = {
   donations: {
-    types: ["donation.received"],
+    types: DONATED_EVENTS,
     count: (event) => {
-      const p = donationReceivedPayloadSchema.safeParse(event.payload);
-      return p.success ? { n: p.data.amount.value, currency: p.data.amount.currency } : null;
+      const given = donatedMoney(event);
+      return given && { n: given.amount.value, currency: given.amount.currency };
     },
   },
   bits: {

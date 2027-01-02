@@ -5,7 +5,8 @@
  *
  * Patreon:
  * - A new paid pledge is a new member: the Membership alert, with the tier's name.
- * - A charge on a member already seen to have paid is a renewal: listed and counted, and its rules run.
+ * - A charge on a member already seen to have paid is a renewal: listed and counted, and its rules run. One that
+ *   failed first is too, once it goes through. Somebody who left and comes back is a new member.
  * - Moving up or down, cancelling, and the membership ending are supporter events: Activity and rules.
  * - Free members, free trials and gifted memberships play nothing (the owner's answer: new paid patrons only).
  *
@@ -95,7 +96,10 @@ export function readPatreon(m: PatreonMessage, ctx: ReadContext): SupporterOutco
   const paying = m.status === "active_patron";
   const charge = m.lastChargeDate ?? "";
   const paid = m.lastChargeStatus === "Paid";
-  const supporter: HeardSupporter = { id: m.memberId, name: m.name, tier, paying, at: ctx.at, charge, cents };
+  // The last charge that went through. One that failed or still waits may go through later under the same date.
+  const paidCharge = paid && paying && charge !== "" ? charge : (ctx.was?.charge ?? "");
+  const supporter: HeardSupporter = { id: m.memberId, name: m.name, tier, paying, at: ctx.at, charge: paidCharge, cents };
+  const left: HeardSupporter = { ...supporter, paying: false, charge: "", ended: true };
   const payment = (first: boolean, key: string): IncomingDonation => ({
     key,
     kind: "membership",
@@ -117,19 +121,17 @@ export function readPatreon(m: PatreonMessage, ctx: ReadContext): SupporterOutco
     case "members:pledge:update":
       return { ...changed("patreon", ctx, m.name, tier, cents, currency), supporter };
     case "members:pledge:delete":
-      return { ...ended("patreon", ctx, m.name, tier, "cancelled"), supporter: { ...supporter, paying: false, ended: true } };
+      return { ...ended("patreon", ctx, m.name, tier, "cancelled"), supporter: left };
     case "members:update": {
       const was = ctx.was;
       // A charge after one already seen: a renewal. The first charge of a new pledge comes with members:pledge:create.
-      if (paid && paying && charge !== "" && was && was.charge !== "" && was.charge !== charge && was.paying)
-        return { ...NOTHING, supporter, payment: payment(false, `charge:${m.memberId}:${charge}`) };
-      if (m.status === "former_patron" && was?.paying)
-        return { ...ended("patreon", ctx, m.name, tier, "cancelled"), supporter: { ...supporter, paying: false, ended: true } };
+      if (was && was.charge !== "" && was.charge !== paidCharge) return { ...NOTHING, supporter, payment: payment(false, `charge:${m.memberId}:${charge}`) };
+      if (m.status === "former_patron" && was?.paying) return { ...ended("patreon", ctx, m.name, tier, "cancelled"), supporter: left };
       // The amount is left as it was: a change of tier is told by members:pledge:update, which may come after this.
-      return { ...NOTHING, supporter: { id: m.memberId, name: m.name, tier: was?.tier || tier, paying, at: ctx.at, charge } };
+      return { ...NOTHING, supporter: { id: m.memberId, name: m.name, tier: was?.tier || tier, paying, at: ctx.at, charge: paidCharge } };
     }
     case "members:delete":
-      return { ...NOTHING, supporter: { ...supporter, paying: false, ended: true } };
+      return { ...NOTHING, supporter: left };
     default:
       // members:create (a free member, or a new one whose pledge comes on its own), and anything Patreon adds later.
       return { ...NOTHING, supporter };

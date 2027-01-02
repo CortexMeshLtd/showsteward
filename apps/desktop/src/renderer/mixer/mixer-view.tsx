@@ -12,6 +12,7 @@ import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
 import { DEFAULT_DEVICE } from "../music/setup/output-devices.js";
+import { createPlaces, placeBack } from "../shell/put-back.js";
 import { AlertVolumesCard, EffectRow } from "./alert-volumes.js";
 import { gameWords, hasRest, heardNow, mayAdd, missingWords, offer, onAirWords, stoppedWords, type ChannelView } from "./mixer-format.js";
 import { useMeters } from "./mixer-meter.js";
@@ -81,6 +82,9 @@ export function MixerScreen({ connection }: { connection: ConnectionState | null
   );
 }
 
+/** For Undo. Outside the page, as the toast with Undo stays when the page is left. */
+const places = createPlaces();
+
 type Tab = "sounds" | "scenes";
 const TABS: readonly Tab[] = ["sounds", "scenes"];
 
@@ -134,24 +138,32 @@ function MixerOn({
       toaster.show({ kind: "problem", title: "The sound wasn't added", text: failureText(err, "change") });
     }
   };
-  const putBack = async (removed: MixerRemoved): Promise<void> => {
+  const putBack = async ({ channel }: MixerRemoved, order: readonly string[]): Promise<void> => {
     try {
-      const { id } = await bridge.request("mixer.restore", removed);
+      // The sounds there are now, not when it was taken out: others may have gone or come back since.
+      const { channels } = await bridge.request("mixer.get", {});
+      const at = placeBack(
+        channels.map((c) => c.id),
+        channel.id,
+        order,
+      );
+      const { id } = await bridge.request("mixer.restore", { channel, at });
       setChosen(id);
     } catch (err) {
-      toaster.show({ kind: "problem", title: `${removed.channel.name} was not brought back`, text: failureText(err, "change") });
+      toaster.show({ kind: "problem", title: `${channel.name} was not brought back`, text: failureText(err, "change") });
     }
   };
   const takeOut = async (channel: ChannelView): Promise<void> => {
     const at = state.channels.findIndex((c) => c.id === channel.id);
     const next = state.channels[at + 1] ?? state.channels[at - 1];
+    const order = places.order(state.channels.map((c) => c.id));
     try {
       const removed = await bridge.request("mixer.remove", { id: channel.id });
       if (next) {
         setChosen(next.id);
         setGoTo(next.id);
       }
-      toaster.show({ kind: "done", title: `${channel.name} taken out`, action: { label: "Undo", run: () => void putBack(removed) } });
+      toaster.show({ kind: "done", title: `${channel.name} taken out`, action: { label: "Undo", run: () => void putBack(removed, order) } });
     } catch (err) {
       toaster.show({ kind: "problem", title: `${channel.name} was not taken out`, text: failureText(err, "change") });
     }

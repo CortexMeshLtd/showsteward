@@ -3,6 +3,7 @@
  * flag's plate, and what is in the bottom slot when there is nothing to read there, goes by the kind of alert.
  */
 import { css, html, type ThemeHtml } from "../theme-html.js";
+import { WISH, wish } from "../wish.js";
 import { ICONS, iconCss } from "./icons.js";
 import { COLOURS } from "./parts.js";
 
@@ -19,11 +20,12 @@ export const ALERT: ThemeHtml = {
   </svg>
   <div class="r1"><div class="main"><span data-fit dir="auto">{main}</span></div><i class="flag">${ICONS}</i></div>
   <div class="missed"><div class="column" each="missed"><b class="count" data-fit>{amount}</b><span class="what">{what}</span></div></div>
+  ${wish(ICONS)}
   <div class="title"><span data-fit dir="auto">{title}</span></div>
   <div class="second"><span class="brief" dir="auto">{second}</span><div class="room"><span class="whole" dir="auto">{second}</span></div></div>
 </div>
 </div>`,
-  css: css`${COLOURS}${iconCss("46px")}
+  css: css`${COLOURS}${iconCss("46px")}${WISH}
 html,
 body {
   overflow: visible;
@@ -294,6 +296,21 @@ body:not(.has-message) .second {
   }
 }
 
+/* A Wishlist gift: what it is on a plate of its own, in front of the name's. */
+.wishlist-gift .wish {
+  top: 102px;
+  right: auto;
+  width: 154px;
+  height: 154px;
+  border-radius: 12px;
+  color: var(--ink);
+  background: linear-gradient(#ffffff59 0 6px, transparent 6px 146px, #0003 146px), var(--plate);
+}
+
+.wishlist-gift .title {
+  left: 184px;
+}
+
 /* The Catch-up: a plate for each kind of thing that was missed. */
 .missed {
   top: 102px;
@@ -346,7 +363,7 @@ body:not(.has-message) .second {
   animation: plate calc(var(--alert-in) * 0.4) cubic-bezier(0.2, 0.9, 0.3, 1) calc(var(--alert-in) * 0.25) both;
 }
 
-.coming-in :is(.title, .missed) {
+.coming-in :is(.title, .missed, .wish) {
   animation: plate calc(var(--alert-in) * 0.4) cubic-bezier(0.2, 0.9, 0.3, 1) calc(var(--alert-in) * 0.42) both;
 }
 

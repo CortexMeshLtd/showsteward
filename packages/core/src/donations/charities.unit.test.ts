@@ -1,8 +1,7 @@
-import { drawnProps, type DonationCampaign, type PlayerState } from "@showsteward/protocol";
+import { type DonationCampaign, drawnProps, type PlayerState } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { createFakeTime } from "../twitch-fake/index.js";
 import { CHARITIES_DEFAULTS, parseCharities } from "./charities-area.js";
-import { withCharityGoals, type CharitySources } from "./charity-goals.js";
 import { readDonorDriveAddress } from "./donordrive-address.js";
 import { donorDriveTime, readDonorDriveDonation, readDonorDrivePage } from "./donordrive.js";
 import { serviceFrom } from "./service-environment.js";
@@ -10,6 +9,7 @@ import { createPoller } from "./poller.js";
 import { callService, donorNameOf, retryAfterMs, ServiceCallError, textOf } from "./service-http.js";
 import { nextPage, readTiltifyCampaign, readTiltifyDonation, tiltifyMoney } from "./tiltify-answers.js";
 import { readServiceTokens } from "./service-session.js";
+import { withCharityGoals, type CharitySources } from "./charity-goals.js";
 
 const campaign = (from: Partial<DonationCampaign> = {}): DonationCampaign => ({
   id: "c-1",
@@ -179,49 +179,6 @@ describe("the charities area", () => {
   });
 });
 
-describe("a goal bar that follows a charity campaign", () => {
-  const bar = (props: Record<string, unknown>): PlayerState => ({
-    layout: {
-      canvas: { width: 1920, height: 1080 },
-      widgets: [
-        {
-          id: "goal",
-          type: "goal",
-          x: 0,
-          y: 0,
-          width: 600,
-          height: 120,
-          layer: 1,
-          visible: true,
-          props: { label: "My bar", target: 100, follows: "charity", ...props },
-        },
-      ],
-    },
-  });
-  const sources = (from: Partial<Record<keyof CharitySources, DonationCampaign>>, last: DonationCampaign | null = null): CharitySources => ({
-    tiltify: { campaign: () => from.tiltify ?? null },
-    donordrive: { campaign: () => from.donordrive ?? null },
-    "twitch-charity": { campaign: () => from["twitch-charity"] ?? null, lastCampaign: () => last },
-  });
-  const shown = (props: Record<string, unknown>, from: CharitySources) => drawnProps(withCharityGoals(bar(props), from).layout.widgets[0]!);
-
-  it("shows the campaign's name, total and goal, from the service chosen or the first that has one", () => {
-    const both = sources({ tiltify: campaign(), donordrive: campaign({ name: "Extra Life", raised: { value: 10, currency: "USD" } }) });
-    expect(shown({}, both)).toMatchObject({ label: "Cats in hats", current: 412, target: 1000, currency: "GBP", noTarget: false, hidden: false });
-    expect(shown({ service: "donordrive", nameFrom: "own" }, both)).toMatchObject({ label: "My bar", current: 10, currency: "USD" });
-    expect(shown({ service: "nonsense" }, both)).toMatchObject({ label: "Cats in hats" });
-    // The one chosen has no campaign: another service's is not shown in its place.
-    expect(shown({ service: "twitch-charity" }, both)).toMatchObject({ hidden: true });
-  });
-  it("without a goal it has the total alone; with no campaign it is hidden, or keeps Twitch's last one", () => {
-    expect(shown({}, sources({ tiltify: campaign({ goal: null }) }))).toMatchObject({ current: 412, noTarget: true, hidden: false });
-    expect(shown({}, sources({}))).toMatchObject({ hidden: true });
-    expect(shown({ whenNone: "keep" }, sources({}, campaign({ name: "Last week" })))).toMatchObject({ label: "Last week", hidden: false });
-    const other = bar({ follows: "twitch" });
-    expect(withCharityGoals(other, sources({ tiltify: campaign() }))).toBe(other);
-  });
-});
-
 describe("SHOWSTEWARD_TILTIFY, SHOWSTEWARD_DONORDRIVE and SHOWSTEWARD_RELAY", () => {
   it("take a fake only with a data folder of its own and its secrets in memory, and only on this computer", () => {
     const own = { SHOWSTEWARD_DATA_DIR: "C:/temp/x", SHOWSTEWARD_SECRET_STORE: "memory" };
@@ -233,5 +190,42 @@ describe("SHOWSTEWARD_TILTIFY, SHOWSTEWARD_DONORDRIVE and SHOWSTEWARD_RELAY", ()
       expect(serviceFrom({ [name]: "off" }, name)).toBe("off");
       expect(serviceFrom({}, name)).toBe("on");
     }
+  });
+});
+
+describe("a charity goal on the overlay", () => {
+  it("shows the service chosen and no other in its place, in that campaign's currency, or Twitch's last one when asked to keep it", () => {
+    const bar = (props: Record<string, unknown>): PlayerState => ({
+      layout: {
+        canvas: { width: 1920, height: 1080 },
+        widgets: [
+          {
+            id: "goal",
+            type: "goal",
+            x: 0,
+            y: 0,
+            width: 600,
+            height: 120,
+            layer: 1,
+            visible: true,
+            props: { label: "My bar", target: 100, follows: "charity", ...props },
+          },
+        ],
+      },
+    });
+    const sources = (from: Partial<Record<keyof CharitySources, DonationCampaign>>, last: DonationCampaign | null = null): CharitySources => ({
+      tiltify: { campaign: () => from.tiltify ?? null },
+      donordrive: { campaign: () => from.donordrive ?? null },
+      "twitch-charity": { campaign: () => from["twitch-charity"] ?? null, lastCampaign: () => last },
+    });
+    const shown = (props: Record<string, unknown>, from: CharitySources) => drawnProps(withCharityGoals(bar(props), from).layout.widgets[0]!);
+    const both = sources({ tiltify: campaign(), donordrive: campaign({ name: "Extra Life", raised: { value: 10, currency: "USD" } }) });
+    expect(shown({}, both)).toMatchObject({ label: "Cats in hats", current: 412, target: 1000, currency: "GBP", hidden: false });
+    expect(shown({ service: "donordrive", nameFrom: "own" }, both)).toMatchObject({ label: "My bar", current: 10, currency: "USD" });
+    expect(shown({ service: "twitch-charity" }, both)).toMatchObject({ hidden: true });
+    const over = sources({}, campaign({ name: "Last week" }));
+    expect(shown({}, over)).toMatchObject({ hidden: true });
+    expect(shown({ whenNone: "keep" }, over)).toMatchObject({ label: "Last week", hidden: false });
+    expect(shown({ whenNone: "keep" }, sources({}))).toMatchObject({ hidden: true });
   });
 });

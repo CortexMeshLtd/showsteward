@@ -121,6 +121,8 @@ export const SIGN_IN_LOOK: Readonly<Record<BackupSignIn, SignInLook>> = {
   obs: { name: "OBS", icon: "obs", route: "#obs", how: "Type OBS's password again, if it has one." },
   plex: { name: "Plex", icon: "music", route: "#music/connect-plex", how: "Sign in on Plex's own page again." },
   kofi: { name: "Ko-fi", icon: "coin", route: "#integrations/kofi", how: "Make a new link and paste it into Ko-fi." },
+  throne: { name: "Throne", icon: "gift", route: "#integrations/throne", how: "Make a new link and paste it into Throne." },
+  bmac: { name: "Buy Me a Coffee", icon: "heart", route: "#integrations/bmac", how: "Make a new link and paste it into Buy Me a Coffee." },
   streamelements: { name: "StreamElements", icon: "plug", route: "#integrations/streamelements", how: "Paste your token again." },
   streamlabs: { name: "Streamlabs", icon: "plug", route: "#integrations/streamlabs", how: "Sign in on Streamlabs' own page again." },
   patreon: { name: "Patreon", icon: "heart", route: "#integrations/patreon", how: "Sign in on Patreon's own page again." },

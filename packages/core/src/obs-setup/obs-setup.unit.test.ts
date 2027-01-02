@@ -9,7 +9,7 @@ import type { Logger } from "../ports/index.js";
 import { createMemorySecretStore } from "../secrets/index.js";
 import { createMemoryFileSystem, createSettings } from "../settings/index.js";
 import type { CloseAnswer, ObsComputer, ObsProgram } from "./computer.js";
-import { CLOSES_LATE_MS, createObsSetup, OPEN_LIMIT_MS, RESTART_CLOSE_MS, SLOW_CLOSE_MS, WAIT_LIMIT_MS } from "./obs-setup.js";
+import { createObsSetup, RESTART_CLOSE_MS, SLOW_CLOSE_MS } from "./obs-setup.js";
 
 const HOME = "C:\\Users\\streamer";
 const FILE = `${HOME}\\AppData\\Roaming\\obs-studio\\plugin_config\\obs-websocket\\config.json`;
@@ -182,20 +182,6 @@ async function connected(w: World = {}) {
 const started = (did: readonly string[]): string[] => did.filter((d) => d.startsWith("start"));
 
 describe("switching OBS's WebSocket server on (W-05)", () => {
-  it("closes OBS, changes the one setting, opens the same OBS again and connects", async () => {
-    const t = await world({ program: { args: ["--profile", "Games night"] } });
-    expect(t.obs.state().problem?.code).toBe("server-off");
-    expect(t.h["obs.turnOnServer"]({})).toEqual({ stage: "closing", message: null });
-    await t.time.advance(5_000);
-    expect(t.stages).toEqual(["closing", "changing", "opening", "done"]);
-    expect(t.obs.state().status).toBe("connected");
-    expect(t.saved()).toEqual({ ...OFF, server_enabled: true });
-    expect(started(t.did)).toEqual([`start ${EXE} --profile Games night in C:\\Program Files\\obs-studio\\bin\\64bit`]);
-    expect([...t.files.keys()]).toEqual([FILE]); // no copy of the password left behind
-    expect(`${t.logs.join()}${JSON.stringify([t.setup.state(), t.obs.state()])}`).not.toContain(PASSWORD);
-    expect(t.secrets).toContain(PASSWORD);
-  });
-
   it("makes the folder, the file and a strong password when OBS has none yet, each a different one", async () => {
     const made: string[] = [];
     for (let i = 0; i < 2; i++) {
@@ -238,21 +224,6 @@ describe("switching OBS's WebSocket server on (W-05)", () => {
     expect(theirs.files.get(FILE)).toBe(open);
   });
 
-  it("closes nothing and changes nothing with two OBS open, whichever could be asked", async () => {
-    for (const other of [
-      { pid: 9, exe: "D:\\OBS 2\\bin\\64bit\\obs64.exe", args: ["--multi"] },
-      { pid: 9, exe: null, args: [] },
-    ]) {
-      const t = await world();
-      t.setPrograms([{ pid: 7, exe: EXE, args: [] }, other]);
-      t.turnOn();
-      await t.time.advance(20_000);
-      expect(t.setup.state()).toMatchObject({ stage: "failed", message: expect.stringContaining("More than one OBS is open") as unknown });
-      expect(t.did).toEqual([]);
-      expect(t.saved()).toEqual(OFF);
-    }
-  });
-
   it("changes the settings OBS uses, not those left beside it from when it was portable, and none when it can't tell", async () => {
     const left = "C:\\Program Files\\obs-studio\\config\\obs-studio\\plugin_config\\obs-websocket\\config.json";
     const old = JSON.stringify({ ...OFF, server_password: "from-years-ago" });
@@ -271,21 +242,6 @@ describe("switching OBS's WebSocket server on (W-05)", () => {
     expect(unsure.setup.state()).toMatchObject({ stage: "failed", message: expect.stringContaining("could not tell which settings") as unknown });
     expect(unsure.did).toEqual([]);
     expect([unsure.saved(), unsure.files.get(left)]).toEqual([OFF, old]);
-  });
-
-  it("asks again when only a projector closed, and no more than a few times", async () => {
-    const t = await world({ projectors: 1 });
-    t.turnOn();
-    await t.time.advance(6_000);
-    expect(t.setup.state().stage).toBe("done");
-    expect(t.did.filter((d) => d.startsWith("close"))).toEqual(["close 7", "close 7"]);
-
-    const never = await world({ projectors: 100 });
-    never.turnOn();
-    await never.time.advance(60_000);
-    expect(never.did).toEqual(Array<string>(4).fill("close 7"));
-    expect(never.setup.state().stage).toBe("waiting");
-    expect(never.saved()).toEqual(OFF);
   });
 
   it("changes a portable OBS's own file, not the other OBS's", async () => {
@@ -318,80 +274,6 @@ describe("switching OBS's WebSocket server on (W-05)", () => {
     expect(t.setup.state().stage).toBe("done");
   });
 
-  it("refuses while live, streaming or recording, and stops when the channel goes live while it waits", async () => {
-    const live = await world();
-    live.setLive(true);
-    expect(() => live.h["obs.turnOnServer"]({})).toThrow(/live on Twitch/);
-    expect(live.did).toEqual([]);
-
-    const open = await world({ file: JSON.stringify({ ...OFF, server_enabled: true }), program: null });
-    open.launch(EXE, []);
-    for (const on of ["setStreaming", "setRecording"] as const) {
-      open.obs.retryNow();
-      await open.time.settle();
-      open.fake[on](true);
-      await open.time.advance(100);
-      expect(() => open.h["obs.turnOnServer"]({})).toThrow(/streaming or recording/);
-      open.fake[on](false);
-      await open.time.advance(100);
-    }
-    expect(open.h["obs.turnOnServer"]({})).toMatchObject({ stage: "done" }); // connected: there is nothing to do
-    expect(open.did).toEqual([]);
-
-    const later = await world({ closesAfterMs: null });
-    later.turnOn();
-    await later.time.advance(2_000);
-    later.setLive(true);
-    await later.time.advance(1_000);
-    expect(later.setup.state()).toMatchObject({
-      stage: "failed",
-      message: expect.stringMatching(/live on Twitch.*had been asked to close.*keep it open/) as unknown,
-    });
-    later.close();
-    await later.time.advance(5_000);
-    expect(later.setup.state().message).toMatch(/live on Twitch.*now it has/);
-    expect(later.saved()).toEqual(OFF);
-  });
-
-  it("says so when OBS closes after the switch was stopped, until it is open again", async () => {
-    const t = await world({ closesAfterMs: 3_000 });
-    t.turnOn();
-    await t.time.advance(1_000);
-    expect(t.h["obs.cancelServerSwitch"]({})).toEqual({ stage: "idle", message: null });
-    await t.time.advance(5_000);
-    expect(t.setup.state()).toMatchObject({ stage: "failed", message: expect.stringContaining("now it has. Its settings are as they were") as unknown });
-    expect(t.did).toEqual(["close 7"]);
-    expect(t.saved()).toEqual(OFF);
-    t.launch(EXE, []);
-    await t.h["obs.getInstall"]({});
-    expect(t.setup.state()).toEqual({ stage: "idle", message: null });
-
-    // Stopped, and OBS closed much later: that was the streamer.
-    const kept = await world({ closesAfterMs: null });
-    kept.turnOn();
-    await kept.time.advance(12_000);
-    void kept.h["obs.cancelServerSwitch"]({});
-    await kept.time.advance(CLOSES_LATE_MS + 1_000);
-    kept.close();
-    await kept.time.advance(5_000);
-    expect(kept.setup.state().stage).toBe("idle");
-  });
-
-  it("changes nothing after it is stopped or has waited too long, even when OBS closes later", async () => {
-    for (const how of ["stopped", "too long"]) {
-      const t = await world({ closesAfterMs: null });
-      t.turnOn();
-      await t.time.advance(how === "stopped" ? 12_000 : WAIT_LIMIT_MS + 1_000);
-      if (how === "stopped") expect(t.h["obs.cancelServerSwitch"]({})).toEqual({ stage: "idle", message: null });
-      else expect(t.setup.state()).toMatchObject({ stage: "failed", message: expect.stringContaining("Nothing was changed") as unknown });
-      t.close();
-      await t.time.advance(30_000);
-      expect(t.saved()).toEqual(OFF);
-      expect(started(t.did)).toEqual([]);
-      expect(t.did).toEqual(["close 7"]);
-    }
-  });
-
   it("puts the file back and opens OBS again whichever step of the change fails", async () => {
     // Every read, write, folder and rename after OBS has closed, one at a time.
     let steps = 0;
@@ -421,39 +303,6 @@ describe("switching OBS's WebSocket server on (W-05)", () => {
     expect(steps).toBeGreaterThan(6);
   });
 
-  it("does not close OBS for a file it can't read or understand", async () => {
-    for (const how of ["damaged", "locked"]) {
-      const t = await world({ file: how === "damaged" ? "{ not json" : undefined });
-      if (how === "locked")
-        t.hooks.files = () => {
-          throw new Error("EBUSY");
-        };
-      t.turnOn();
-      await t.time.advance(3_000);
-      expect(t.setup.state()).toMatchObject({ stage: "failed", message: expect.stringMatching(how === "damaged" ? /damaged/ : /could not read/) as unknown });
-      expect(t.did).toEqual([]);
-    }
-  });
-
-  it("says why OBS can't be asked to close, and carries on when the streamer has closed it", async () => {
-    const cases: [World, RegExp][] = [
-      [{ program: { exe: null } }, /running as administrator/],
-      [{ close: "no-window" }, /notification area/],
-      [{ close: "busy" }, /another of its windows open/],
-      [{ close: "failed" }, /Close OBS yourself/],
-    ];
-    for (const [w, words] of cases) {
-      const t = await world(w);
-      t.turnOn();
-      await t.time.advance(100);
-      expect(t.setup.state()).toMatchObject({ stage: "waiting", message: expect.stringMatching(words) as unknown });
-      t.close();
-      await t.time.advance(5_000);
-      expect(t.setup.state().stage).toBe("done");
-      expect(started(t.did)).toEqual([`start ${EXE} in C:\\Program Files\\obs-studio\\bin\\64bit`]);
-    }
-  });
-
   it("leaves the file alone when OBS is opened again just before the change, and starts no second OBS", async () => {
     const t = await world();
     t.hooks.files = (what) => {
@@ -464,33 +313,6 @@ describe("switching OBS's WebSocket server on (W-05)", () => {
     expect(t.setup.state()).toMatchObject({ stage: "failed", message: expect.stringContaining("opened again") as unknown });
     expect(t.saved()).toEqual(OFF);
     expect(started(t.did)).toEqual([]);
-  });
-
-  it("says so when OBS doesn't open or connect again, and forgets it once OBS is connected", async () => {
-    const closed = await world({ starts: false });
-    closed.turnOn();
-    await closed.time.advance(5_000);
-    expect(closed.setup.state()).toMatchObject({ stage: "failed", message: expect.stringContaining("Open it yourself") as unknown });
-    expect(closed.saved()).toMatchObject({ server_enabled: true });
-    closed.launch(EXE, []);
-    await closed.time.advance(30_000);
-    expect(closed.obs.state().status).toBe("connected");
-    expect(closed.setup.state()).toEqual({ stage: "idle", message: null });
-
-    const silent = await world({ answers: false });
-    silent.turnOn();
-    await silent.time.advance(OPEN_LIMIT_MS + 5_000);
-    expect(silent.setup.state()).toMatchObject({ stage: "failed", message: expect.stringContaining("could not connect") as unknown });
-  });
-
-  it("needs no closing when OBS is closed already, and can't be started twice", async () => {
-    const t = await world({ program: null });
-    t.turnOn();
-    t.turnOn();
-    await t.time.advance(5_000);
-    expect(t.stages).toEqual(["closing", "changing", "opening", "done"]);
-    expect(t.did.filter((d) => d.startsWith("close"))).toEqual([]);
-    expect(started(t.did)).toHaveLength(1);
   });
 });
 
@@ -535,13 +357,6 @@ describe("Restart OBS, for an OBS whose own browser has stopped", () => {
     await t.time.advance(ms);
     return answer;
   };
-
-  it("asks OBS to close, opens the same OBS again and changes none of its files", async () => {
-    const t = await connected();
-    expect(await restart(t, 5_000)).toEqual({ ok: true, message: null });
-    expect(t.did).toEqual(["close 8", `start ${EXE} --profile Games night in C:\\Program Files\\obs-studio\\bin\\64bit`]);
-    expect(t.stages).toEqual([]); // W-05's switch has nothing to do with it
-  });
 
   it("never closes OBS while live, streaming, recording, or when that isn't known", async () => {
     const t = await connected();

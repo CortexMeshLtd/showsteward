@@ -1,4 +1,5 @@
 /** Settings areas that only make sense together, changed in one step: a theme and its HTML (decision 76). */
+import { KeptUnsavedError, SettingsError } from "./errors.js";
 import type { AreaRef, Settings } from "./store.js";
 
 /** One area's part of it. Made with `areaChange`. */
@@ -31,5 +32,8 @@ export async function setTogether(settings: Settings, changes: readonly AreaChan
   const failed = (await Promise.allSettled(made.map((m) => m.saved))).find((r) => r.status === "rejected");
   if (!failed) return;
   for (const { putBack } of made) await putBack().catch(() => undefined);
-  throw failed.reason;
+  const why: unknown = failed.reason;
+  // Not kept, as others are.
+  if (why instanceof KeptUnsavedError) throw new SettingsError("write-failed", `${why.message} Nothing was changed.`, why.details, why);
+  throw why;
 }

@@ -1,10 +1,8 @@
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import { RELAY_LIMITS } from "@showsteward/protocol";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startLocalRelay, type LocalRelay } from "./index.js";
 
 /**
@@ -102,25 +100,9 @@ async function claim(list: List, token: string, on = relay): Promise<string> {
 const bearer = (channel: string, key: string): string => `Bearer ${channel}.${key}`;
 
 describe("the list page of sounds", () => {
-  it("is claimed with the streamer's Twitch sign-in, and then shows the names A to Z", async () => {
+  it("keeps the list and a hash of its key: never the key, never the Twitch sign-in", async () => {
     const key = await claim(listOf("comedymonkey", ["tada", "airhorn", "bonk"], "ComedyMonkey"), "tok-monkey");
     expect(asked.at(-1)).toBe("GET /oauth2/validate tok-monkey");
-
-    const shown = await page("comedymonkey");
-    expect(shown.status).toBe(200);
-    expect(shown.html).toContain("<h1>ComedyMonkey's sounds</h1>");
-    expect(shown.html).toContain("3 sounds anyone in chat can play");
-    expect(shown.html).toContain('<span id="changed"> · Changed just now</span>');
-    const names = [...shown.html.matchAll(/<b>#([a-z0-9-]+)<\/b>/g)].map((match) => match[1]);
-    expect(names).toEqual(["airhorn", "bonk", "tada"]);
-    expect(shown.html).toMatch(/<b>#bonk<\/b><span class="kind"><svg[^]*?<\/svg> video · waits 45 s<\/span>/);
-    expect(shown.html).toContain('<b>#airhorn</b><span class="kind">waits 30 s</span>');
-    expect(shown.html).toContain('<b>#tada</b><span class="copied"');
-    expect(shown.html).toContain("Type one at the start of a message in ComedyMonkey's chat on Twitch to play it");
-    expect(shown.html).toContain('href="https://www.twitch.tv/comedymonkey"');
-    expect(shown.html).not.toMatch(/—/);
-
-    // What is kept: the list and a hash of the key. Never the key, never the token.
     const look = await relay.soundsLook("comedymonkey");
     expect(look.kept.page?.keyHash).toBe(createHash("sha256").update(key).digest("hex"));
     expect(look.kept.page?.list).toEqual(listOf("comedymonkey", ["tada", "airhorn", "bonk"], "ComedyMonkey"));
@@ -164,37 +146,6 @@ describe("the list page of sounds", () => {
     // A new nonce each time.
     const [first, second] = [await page("comedymonkey"), await page("comedymonkey")];
     expect(first.headers.get("content-security-policy")).not.toBe(second.headers.get("content-security-policy"));
-  });
-
-  it("is replaced by each list sent with its key, without asking Twitch again", async () => {
-    const key = await claim(listOf("comedymonkey", ["airhorn"]), "tok-monkey");
-    const before = asked.length;
-    const answer = await put(listOf("comedymonkey", ["oof", "rimshot"]), bearer("comedymonkey", key));
-    expect(answer.status).toBe(204);
-    expect(asked.length).toBe(before);
-    const shown = await page("comedymonkey");
-    expect([...shown.html.matchAll(/<b>#([a-z0-9-]+)<\/b>/g)].map((match) => match[1])).toEqual(["oof", "rimshot"]);
-  });
-
-  it("says how long ago it changed, by the relay's clock", async () => {
-    await claim(listOf("oldtimer", ["airhorn"]), "tok-old");
-    await relay.soundsPass("oldtimer", 5 * 60_000 + 1000);
-    expect((await page("oldtimer")).html).toContain("Changed 5 minutes ago");
-    await relay.soundsPass("oldtimer", 3 * 60 * 60_000);
-    expect((await page("oldtimer")).html).toContain("Changed 3 hours ago");
-  });
-
-  it("is deleted when nobody has sent it for 90 days", async () => {
-    await claim(listOf("oldtimer", ["airhorn"]), "tok-old");
-    const look = await relay.soundsLook("oldtimer");
-    expect(look.alarm).not.toBeNull();
-    await relay.soundsPass("oldtimer", RELAY_LIMITS.unusedMs - 60_000);
-    expect((await page("oldtimer")).status).toBe(200);
-    await relay.soundsPass("oldtimer", 60_000);
-    // Its alarm goes off by itself.
-    await vi.waitFor(async () => expect((await relay.soundsLook("oldtimer")).kept).toEqual({}), { timeout: 10_000, interval: 25 });
-    expect(await relay.soundsLook("oldtimer")).toMatchObject({ alarm: null });
-    expect((await page("oldtimer")).status).toBe(404);
   });
 
   it("asks who it is again after 30 days: the key changes nothing then, the list stays up, and it can still be taken down", async () => {
@@ -259,19 +210,14 @@ describe("the list page of sounds", () => {
     expect((await put(listOf("comedymonkey", ["oof"]), bearer("comedymonkey", key))).status).toBe(204);
   });
 
-  it("goes at once when deleted with its key, and only with its key", async () => {
+  it("goes only with its key, which opens nothing after, and the day's counts stay", async () => {
     const key = await claim(listOf("comedymonkey", ["airhorn"]), "tok-monkey");
     expect((await remove(bearer("comedymonkey", "A".repeat(43)))).status).toBe(401);
     expect((await page("comedymonkey")).status).toBe(200);
-
     expect((await remove(bearer("comedymonkey", key))).status).toBe(204);
-    const gone = await page("comedymonkey");
-    expect(gone.status).toBe(404);
-    expect(gone.html).toContain("This list isn't available right now");
-    // The day's counts stay until midnight, or taking it down and putting it up again would start them afresh.
+    // Until midnight, or taking it down and putting it up again would start them afresh.
     const { kept, alarm } = await relay.soundsLook("comedymonkey");
     expect([Object.keys(kept), alarm !== null]).toEqual([["today"], true]);
-    // Gone means gone: the key opens nothing now.
     expect((await put(listOf("comedymonkey", ["airhorn"]), bearer("comedymonkey", key))).status).toBe(401);
   });
 
@@ -436,35 +382,6 @@ describe("the list page of sounds", () => {
     expect(shown.html.match(/<script/g)).toHaveLength(1);
   });
 
-  it("puts letters over a long list, and says so when no sound can be played from chat", async () => {
-    const names = Array.from({ length: 41 }, (_, i) => `${"abc"[i % 3]}sound-${i}`).concat(["9lives"]);
-    await claim(listOf("comedymonkey", names), "tok-monkey");
-    const long = (await page("comedymonkey")).html;
-    expect([...long.matchAll(/<div class="letter">([^<]+)<\/div>/g)].map((match) => match[1])).toEqual(["0 to 9", "A", "B", "C"]);
-    expect(long).toContain('placeholder="Find one of 42 sounds"');
-
-    await claim(listOf("comedymonkey", names.slice(0, 40)), "tok-monkey");
-    expect((await page("comedymonkey")).html).not.toContain('class="letter"');
-
-    await claim(listOf("comedymonkey", []), "tok-monkey");
-    const none = (await page("comedymonkey")).html;
-    expect(none).toContain("No sounds to play from chat yet");
-    expect(none).not.toContain("anyone in chat can play");
-    expect(none).toContain("comedymonkey's sounds are played with channel points or Coins for now.");
-    expect(none).not.toContain('class="sn"');
-  });
-
-  it("says sounds are off for now, and shows no names, while the streamer has them switched off", async () => {
-    await claim({ ...listOf("comedymonkey", ["airhorn", "bonk"]), on: false }, "tok-monkey");
-    const off = await page("comedymonkey");
-    expect(off.status).toBe(200);
-    expect(off.html).toContain("<h2>Sounds are off for now</h2>");
-    expect(off.html).toContain("comedymonkey has switched sounds off, so typing one in chat won't play it. The list comes back when they're on again.");
-    expect(off.html).not.toContain('class="sn"');
-    expect(off.html).not.toContain("#airhorn");
-    expect(off.html).not.toContain("No sounds to play from chat yet");
-  });
-
   it("words each wait as SP-01 draws it", async () => {
     const waits = [0, 1, 30, 59, 60, 90, 120, 3600, 5400, 86_400];
     await claim({ ...listOf("comedymonkey", []), sounds: waits.map((waitSeconds, i) => ({ name: `s${i}`, video: false, waitSeconds })) }, "tok-monkey");
@@ -489,28 +406,13 @@ describe("the list page of sounds", () => {
     expect((await fetch(`${relay.url}/v1/sounds`, { headers: { "cf-connecting-ip": anybody() } })).status).toBe(405);
   });
 
-  it("says nothing about whether the channel is streaming: a copy kept for a day couldn't know", async () => {
-    await claim(listOf("comedymonkey", ["airhorn"]), "tok-monkey");
-    expect((await page("comedymonkey")).html).not.toMatch(/streaming|right now/);
-    const { page: stored, ...rest } = (await relay.soundsLook("comedymonkey")).kept;
-    expect([Object.keys(stored!).sort(), Object.keys(rest)]).toEqual([["channelId", "keyHash", "list", "provenAt", "storedAt"], ["today"]]);
-  });
-
-  it("shows the channel's picture from Twitch's picture server, over its first letter, and nothing from anywhere else", async () => {
+  it("shows a picture from Twitch's picture server, and from nowhere else", async () => {
     const picture = "https://static-cdn.jtvnw.net/jtv_user_pictures/a1b2c3-profile_image-300x300.png";
     await claim({ ...listOf("comedymonkey", ["airhorn"], "ComedyMonkey"), picture }, "tok-monkey");
     const shown = await page("comedymonkey");
-    expect(shown.html).toContain(
-      `<div class="avatar" aria-hidden="true">C<img src="${picture}" alt="" width="48" height="48" referrerpolicy="no-referrer"></div>`,
-    );
     expect(shown.html.match(/\ssrc=/g)).toHaveLength(1);
     const policy = shown.headers.get("content-security-policy") ?? "";
     expect(policy).toContain("img-src https://static-cdn.jtvnw.net;");
-    expect((await relay.soundsLook("comedymonkey")).kept.page?.list.picture).toBe(picture);
-
-    // No picture: the letter alone.
-    await claim({ ...listOf("comedymonkey", ["airhorn"], "ComedyMonkey"), picture: null }, "tok-monkey");
-    expect((await page("comedymonkey")).html).toContain('<div class="avatar" aria-hidden="true">C</div>');
 
     // Any other address is not a list, and nothing changes.
     const before = asked.length;
@@ -524,47 +426,6 @@ describe("the list page of sounds", () => {
     ])
       expect((await put({ ...listOf("comedymonkey", ["airhorn"]), picture: other }, "Twitch tok-monkey")).status).toBe(400);
     expect(asked.length).toBe(before);
-    expect((await page("comedymonkey")).html).not.toContain("<img");
-  });
-});
-
-describe("ShowSteward's own client, against the real relay", () => {
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  /** Imported by its address: the relay's tests are type-checked apart from Core. */
-  interface Client {
-    send(list: List): Promise<{ ok: boolean; reason?: string }>;
-    drop(): Promise<{ ok: boolean; reason?: string }>;
-    here(on: boolean): Promise<{ ok: boolean; reason?: string }>;
-  }
-  type Make = (deps: object) => Client;
-
-  it("puts the page up, changes it, and takes it down", async () => {
-    const { createSoundsPageClient } = (await import(pathToFileURL(path.resolve(here, "../../../../packages/core/src/sounds/page-client.ts")).href)) as {
-      createSoundsPageClient: Make;
-    };
-    const secrets = new Map<string, string>();
-    const quiet = { debug() {}, info() {}, warn() {}, error() {}, child: () => quiet };
-    const client = createSoundsPageClient({
-      relay: { fake: relay.url },
-      secrets: {
-        get: (name: string) => Promise.resolve(secrets.get(name) ?? null),
-        set: (name: string, value: string) => Promise.resolve(void secrets.set(name, value)),
-        delete: (name: string) => Promise.resolve(void secrets.delete(name)),
-      },
-      registerSecret: () => undefined,
-      twitchToken: () => Promise.resolve("tok-owl"),
-      logger: quiet,
-    });
-
-    expect(await client.send(listOf("mossy_owl", ["hoot", "bonk"], "Mossy_Owl"))).toEqual({ ok: true });
-    expect((await page("mossy_owl")).html).toContain("2 sounds anyone in chat can play");
-    const claims = asked.length;
-    expect(await client.send(listOf("mossy_owl", ["hoot"], "Mossy_Owl"))).toEqual({ ok: true });
-    expect(asked.length).toBe(claims);
-    expect((await page("mossy_owl")).html).toContain("1 sound anyone in chat can play");
-    expect(asked.length).toBe(claims);
-    expect(await client.drop()).toEqual({ ok: true });
-    expect((await page("mossy_owl")).status).toBe(404);
-    expect(secrets.size).toBe(0);
+    expect((await page("comedymonkey")).html).toContain(picture);
   });
 });

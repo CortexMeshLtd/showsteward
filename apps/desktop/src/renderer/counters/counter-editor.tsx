@@ -13,7 +13,7 @@
  *
  * Hotkeys (roadmap 11.2) are set here as on S-20 Hotkeys, and show there too: Add, Take away and
  * Reset, each with its status. Below them, the web deck's buttons for this counter (S-22) and "Add a
- * deck button", which puts one on the phone deck's first page of buttons and opens the deck editor.
+ * deck button", which puts one on the phone deck's first page of buttons with room and opens the deck editor.
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import {
@@ -711,10 +711,10 @@ export function CounterEditor({ counter, data, onCreated }: CounterEditorProps):
               </select>
               {onStream ? (
                 <a className={buttonClass({ size: "sm" })} href={layoutRoute({ counter: id })}>
-                  <Icon name="move" size="sm" /> Move it in the overlay editor
+                  <Icon name="move" size="sm" /> Move it in Overlay layouts
                 </a>
               ) : (
-                <Button label="Move it in the overlay editor" icon="move" size="sm" disabled title="Show it on stream first." />
+                <Button label="Move it in Overlay layouts" icon="move" size="sm" disabled title="Show it on stream first." />
               )}
             </>
           )}

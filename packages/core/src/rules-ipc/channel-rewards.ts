@@ -31,6 +31,8 @@ export interface ChannelRewardsDeps {
   /** The signed-in channel's Twitch user id, or null. */
   broadcasterId: () => string | null;
   rules: Pick<RuleStore, "list">;
+  /** The streamer's own order of them (../rewards/reward-order.ts). */
+  order: { arrange<T extends ChannelReward>(rewards: readonly T[]): T[] };
   logger: Logger;
 }
 
@@ -99,7 +101,7 @@ export function createChannelRewardsHandler(deps: ChannelRewardsDeps): Pick<AppM
         rule: rewardRuleFor(rules, r.id)?.id ?? null,
       });
     }
-    return { rewards, unavailable: null };
+    return { rewards: deps.order.arrange(rewards), unavailable: null };
   }
 
   return { "rules.channelRewards": () => list() };

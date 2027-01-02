@@ -2,8 +2,9 @@
  * End credits (O-26; S-O24; decision record 58): everybody who was part of the stream, by name, rolling
  * like a film's credits, then the last card ("See you on Wednesday", "19:00 UK time").
  *
- * - It rolls from when it comes on stream: when its layout comes on (the widget is mounted then), or
- *   when it is shown again after being hidden. It rolls once, then stays on the last card; with "Go
+ * - It rolls from when it comes on stream: when its scene comes on (OBS has had its page open since long
+ *   before), when its layout comes on in a page of all of them (the widget is mounted then), or when it is
+ *   shown again after being hidden. It rolls once, then stays on the last card; with "Go
  *   round again" the last card stays for a while and it rolls again.
  * - The roll itself is a CSS animation of the theme's, so it costs nothing per frame here; a timer says
  *   when it is over. New names during the roll join it where they belong.
@@ -149,6 +150,10 @@ function mountEndCredits(ctx: WidgetContext, first: EndCreditsProps) {
       const comesOn = wasHidden && !root.hidden;
       wasHidden = root.hidden;
       if (comesOn) start();
+    },
+    comesOnAir() {
+      start();
+      ctx.listsChanged();
     },
     shows: () => endCreditsNow(props, ctx.now(), { run: runs, rolled: rolledAt === null ? null : ctx.steady() - rolledAt, still }),
   };

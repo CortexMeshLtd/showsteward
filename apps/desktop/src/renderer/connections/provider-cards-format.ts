@@ -27,7 +27,7 @@ import {
 } from "@showsteward/protocol";
 import type { IconName } from "@showsteward/ui";
 import { timeOfDay } from "../clock.js";
-import { moneyWords, serviceRoute } from "../donations/donations-format.js";
+import { moneyWords, serviceRoute, thingsFrom } from "../donations/donations-format.js";
 import { dateLocale } from "../language.js";
 
 /** The dashboard's address that brings the Plex card up (S-M08's "Help me fix it", and Fix in D-04, S-23 and S-01). */
@@ -49,7 +49,7 @@ export type WorkingPart = "twitch" | "obs" | "overlays" | "music" | DonationProv
 
 /** A donation service's chip: "Ko-fi donations". Twitch charity says what it is already. */
 const workingName = (provider: DonationProviderId): string =>
-  provider === "twitch-charity" ? DONATION_PROVIDER_WORDS[provider] : `${DONATION_PROVIDER_WORDS[provider]} donations`;
+  provider === "twitch-charity" ? DONATION_PROVIDER_WORDS[provider] : `${DONATION_PROVIDER_WORDS[provider]} ${thingsFrom(provider)}`;
 
 /** Twitch's live events are coming in for the signed-in channel. */
 const twitchWorks = (facts: Pick<WorkingFacts, "live" | "auth">): boolean =>
@@ -101,16 +101,31 @@ const when = (at: number, now: number): string =>
     ? timeOfDay(at)
     : `${timeOfDay(at)}, ${new Date(at).toLocaleDateString(dateLocale(), { day: "numeric", month: "long" })}`;
 
+/** "needs-you" when it hasn't simply stopped (DonationService.arriving). */
+const ARRIVING_WORDS: Record<NonNullable<DonationService["arriving"]>, string> = {
+  yes: "still arriving, but it needs you",
+  "not-known": "some messages were ignored, and it needs you",
+};
+
 /** The Details line: what is known, never a key or an address the streamer can't use. */
 function donationDetails(service: DonationService, now: number): string {
   const name = DONATION_PROVIDER_WORDS[service.provider];
+  const standing =
+    service.status === "trouble"
+      ? "can't be reached, trying again by itself"
+      : service.arriving
+        ? ARRIVING_WORDS[service.arriving]
+        : service.needs === "campaign"
+          ? "waiting for you to choose another campaign"
+          : "stopped until you put it right";
+  const thing = thingsFrom(service.provider).slice(0, -1);
+  // A wishlist gift that is fully funded is from nobody, and has no price.
+  const what = service.last ? [moneyWords(service.last.amount), service.last.donorName].filter(Boolean).join(", ") : "";
   const parts = [
-    `${name}: ${service.status === "trouble" ? "can't be reached, trying again by itself" : "stopped until you put it right"}`,
+    `${name}: ${standing}`,
     service.account ? `connected to ${service.account}` : null,
     service.checkedAt !== null ? `last answered ${when(service.checkedAt, now)}` : null,
-    service.last
-      ? `last donation received ${when(service.last.at, now)} (${moneyWords(service.last.amount)}, ${service.last.donorName})`
-      : "no donations received yet",
+    service.last ? `last ${thing} received ${when(service.last.at, now)}${what && ` (${what})`}` : `no ${thing}s received yet`,
   ];
   return parts.filter((p): p is string => Boolean(p)).join(" · ");
 }
@@ -125,6 +140,8 @@ export function donationCards(state: DonationsState | null, facts: WorkingFacts,
   for (const service of state.services) {
     if (service.status !== "trouble" && service.status !== "needs-you") continue;
     if (service.provider === "twitch-charity" && facts.auth?.broadcaster.status === "needs-sign-in") continue;
+    // Twitch itself is out of reach, and has a card that says so.
+    if (service.provider === "twitch-charity" && service.status === "trouble" && facts.live?.state === "reconnecting") continue;
     const name = DONATION_PROVIDER_WORDS[service.provider];
     const works = stillWorking(facts, [service.provider]);
     if (service.status === "trouble") {
@@ -133,7 +150,7 @@ export function donationCards(state: DonationsState | null, facts: WorkingFacts,
         provider: service.provider,
         variant: "delayed",
         icon: "dollar",
-        title: `${name} donations are delayed`,
+        title: `${name} ${thingsFrom(service.provider)} are delayed`,
         // The Core's own words say why, and whether anything waits (lesson 51).
         text: service.problem ?? `ShowSteward can't reach ${name} just now. It keeps trying by itself.`,
         works,
@@ -148,13 +165,18 @@ export function donationCards(state: DonationsState | null, facts: WorkingFacts,
         : service.needs === "connect-again"
           ? { kind: "retry", label: "Connect again" }
           : { kind: "open", label: `Open ${name}`, route: serviceRoute(service.provider) };
+    // Nothing is cut off while donations still arrive (or may: that can't be told), or when the campaign they came from has ended: the Core's words say it all.
+    const cutOff = !service.arriving && service.needs !== "campaign";
+    const problem = service.problem ?? `${name} stopped working with ShowSteward.`;
     cards.push({
       key: `donation-${service.provider}`,
       provider: service.provider,
       variant: "disconnected",
       icon: "plug",
-      title: `${name} has disconnected`,
-      text: `${service.problem ?? `${name} stopped working with ShowSteward.`} Until then, donations through ${name} don't show as alerts. ${name} still takes them, so nothing is lost on their side.`,
+      title: cutOff ? `${name} has disconnected` : `${name} needs you`,
+      text: cutOff
+        ? `${problem} Until then, ${thingsFrom(service.provider)} through ${name} don't show as alerts. ${name} still takes them, so nothing is lost on their side.`
+        : problem,
       works,
       details: donationDetails(service, now),
       action,

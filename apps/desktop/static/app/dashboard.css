@@ -13,6 +13,18 @@
   flex-direction: column;
   padding: 0;
   overflow: hidden;
+  /* In the smallest window what is above the panels can take all the room: then it scrolls, under the top bar. */
+  min-height: 160px;
+}
+
+.main-col:has(> .dash-content) {
+  overflow: hidden auto;
+}
+
+.main-col:has(> .dash-content) > .topbar {
+  position: sticky;
+  z-index: 2;
+  top: 0;
 }
 
 .dash-board {
@@ -64,6 +76,15 @@
 /* A column whose height follows its content has nothing to scroll. */
 .dash-split[data-direction="column"][data-fit] {
   overflow: visible;
+}
+
+/*
+ * A panel has its new size at once: the next key measures it. With less movement on, base.css gives everything a
+ * transition of 0.01 ms, and a key pressed within the same frame was measured from the size before.
+ */
+.dash-cell,
+.dash-split {
+  transition: none;
 }
 
 .dash-cell {
@@ -494,6 +515,24 @@
 
 #topbar[data-fold~="close"] {
   column-gap: var(--space-2);
+}
+
+/* The smallest window with larger text: Panic is still all there. */
+#topbar[data-fold~="tight"] {
+  column-gap: var(--space-1);
+  padding-inline: var(--space-2);
+}
+
+#topbar[data-fold~="tight"] :is(.chip, .adchip) {
+  padding-inline: var(--space-2);
+}
+
+#topbar[data-fold~="tight"] .adchip > .i:last-child {
+  display: none;
+}
+
+#topbar[data-fold~="first-count"] > .stat {
+  display: none;
 }
 
 /* D-60: Windows, Edit layout and the question mark sit together. */

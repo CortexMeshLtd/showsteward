@@ -11,6 +11,7 @@ import type { ConnectionState } from "../../bridge/api.js";
 import { useBridge, useTopic } from "../bridge.js";
 import { failureText } from "../commands/commands-format.js";
 import { useLayouts } from "../overlays/overlay-frame.js";
+import { createPlaces } from "../shell/put-back.js";
 import { useSavedText } from "../shell/saved-text.js";
 import { studioCrumbs } from "../studio/studio-routes.js";
 import { MeterBar } from "./meter-bar.js";
@@ -18,9 +19,11 @@ import {
   addReminder,
   alertsLookText,
   canAddReminder,
+  REMINDERS_FULL,
   microphoneChoices,
   movedWords,
   moveReminder,
+  putReminderBack,
   reminderProblem,
   removeReminder,
   renameReminder,
@@ -141,6 +144,9 @@ function LooksAt({
 
 // ---------------------------------------------------------------- the reminders
 
+/** For Undo. Outside the page, as the toast with Undo stays when the page is left. */
+const places = createPlaces();
+
 const newReminder = (text: string): PreshowReminder => ({
   id: `rm-${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`,
   text,
@@ -191,17 +197,29 @@ function Reminders({ list, offline, save }: { list: readonly PreshowReminder[]; 
       move(from, at);
     },
   });
+  const undo = async (reminder: PreshowReminder, order: readonly string[]): Promise<void> => {
+    // Asked of the reminders the Core has by then: the list may have filled up since, here or in another window.
+    let there = true;
+    const problem = await save((settings) => {
+      const next = putReminderBack(reminder, order)(settings);
+      there = next.reminders.some((r) => r.id === reminder.id);
+      return next;
+    });
+    if (problem !== null || there) return;
+    toaster.show({ kind: "problem", title: "Reminder not put back", text: `${REMINDERS_FULL} Remove one, then add "${reminder.text}" again.` });
+  };
   const remove = async (reminder: PreshowReminder, at: number): Promise<void> => {
     const next = list[at + 1] ?? list[at - 1];
     if (next) setFocusGrip({ id: next.id });
     else add.current?.focus();
+    const order = places.order(list.map((r) => r.id));
     if ((await save(removeReminder(reminder.id))) !== null) return;
     toaster.show({
       kind: "done",
       title: "Reminder removed",
       text: reminder.text,
       lifetimeMs: 10_000,
-      action: { label: "Undo", run: () => void save(addReminder(reminder, at)) },
+      action: { label: "Undo", run: () => void undo(reminder, order) },
     });
   };
   const submit = async (event: FormEvent): Promise<void> => {
@@ -295,7 +313,7 @@ function Reminders({ list, offline, save }: { list: readonly PreshowReminder[]; 
           {problem}
         </p>
       )}
-      {full && <p className="small dim">There can be {PRESHOW_LIMITS.reminders} reminders. Remove one to add another.</p>}
+      {full && <p className="small dim">{REMINDERS_FULL} Remove one to add another.</p>}
     </section>
   );
 }

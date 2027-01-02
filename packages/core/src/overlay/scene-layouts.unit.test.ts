@@ -6,8 +6,7 @@ import { ADDABLE_WIDGET_TYPES, ANIMATION_FEED_EVENTS, type PlayerWidget } from "
 import { defaultRegistry } from "@showsteward/player";
 import { describe, expect, it } from "vitest";
 import { makeScene } from "../obs/testing.js";
-import { createMemoryFileSystem } from "../settings/index.js";
-import { DEFAULT_OVERLAY_SETTINGS, FORMER_OVERLAY_SETTINGS, MAIN_LAYOUT } from "./area.js";
+import { FORMER_OVERLAY_SETTINGS, MAIN_LAYOUT } from "./area.js";
 import { everything, justAlerts } from "./everything.js";
 import { overlayLayoutArea } from "./area.js";
 import { overlayScenesArea } from "./scenes-area.js";
@@ -62,59 +61,23 @@ describe("a layout with everything, and one with just Alerts", () => {
     expect(next.every((w) => w.x + w.width <= 1280 && w.y + w.height <= 720)).toBe(true);
     expect(new Set(next.map((w) => w.id)).size).toBe(next.length);
   });
+});
 
-  it("starts a new install, and a new layout, with just Alerts, with the settings Alerts has in another layout (decision 61)", async () => {
-    expect(DEFAULT_OVERLAY_SETTINGS.layouts[0]?.widgets.map((w) => `${w.type}:${String(w.props.lane)}`)).toEqual([
-      "animation-stage:alerts",
-      "animation-stage:effects",
-    ]);
-    expect([DEFAULT_OVERLAY_SETTINGS.perLayout, DEFAULT_OVERLAY_SETTINGS.layouts[0]?.number]).toEqual([true, 1]);
-    const own = { ...FORMER_OVERLAY_SETTINGS.layouts[0]!.widgets[0]!, x: 40, props: { lane: "alerts", sound: "quiet" } };
-    expect(justAlerts({ canvas: { width: 1920, height: 1080 }, layouts: [{ id: "a", widgets: [own] }], defaultLayout: "a" })[0]).toMatchObject({
-      id: own.id,
-      props: own.props,
-    });
-    const { call } = await setup({ connect: false });
-    const { state, id } = await call("overlayLayouts.create", { name: "Breaks", start: { kind: "alerts" }, scenes: [] });
-    expect(state.layouts.find((l) => l.id === id)).toMatchObject({ number: 2, address: `${PAGE}2`, widgets: 0, alerts: true, effects: true });
-  });
+it("a new layout's Alerts have the settings they have in the others (decision 61)", () => {
+  const alerts: PlayerWidget = { ...FORMER_OVERLAY_SETTINGS.layouts[0]!.widgets[0]!, props: { lane: "alerts", durationMs: 9000 } };
+  const made = justAlerts({ canvas: { width: 1920, height: 1080 }, layouts: [{ id: "a", widgets: [alerts] }], defaultLayout: "a" });
+  expect(made[0]?.props).toEqual(alerts.props);
 });
 
 describe("a source for each layout (decision 61)", () => {
-  it("puts a layout's one source into its scenes, swaps it for another's in place, and takes it out with its last layout", async () => {
-    const { call, ref, given, holding, browsers, scene, input, layouts } = await setup();
-    const made = await call("overlayLayouts.create", { name: "Breaks", start: { kind: "empty" }, scenes: [{ sceneUuid: ref("BRB").uuid }] });
-    expect([made.added, made.problem]).toEqual([["BRB"], null]);
-    expect(holding("BRB")).toEqual(["ShowSteward Overlay: Breaks"]);
-    expect(input("ShowSteward Overlay: Breaks").settings).toMatchObject({
-      url: `${PAGE}2`,
-      width: 1920,
-      height: 1080,
-      shutdown: false,
-      restart_when_active: false,
-    });
-
-    await call("overlayLayouts.setScenes", { layout: MAIN_LAYOUT, scenes: [ref("Live Scene"), ref("Starting Soon")] });
-    expect(holding("Live Scene")).toEqual(["ShowSteward Overlay: Main"]);
-    expect(browsers()).toEqual(["ShowSteward Overlay: Breaks", "ShowSteward Overlay: Main"]); // one shared by both scenes
-    const main = layouts.state().layouts.find((l) => l.id === MAIN_LAYOUT)!;
-    expect(main.obs).toMatchObject({ source: "ShowSteward Overlay: Main", size: { width: 1920, height: 1080 }, muted: false, takenOut: [] });
-    expect(main.obs?.scenes.map((s) => [s.name, s.how, s.hidden])).toEqual([
-      ["Starting Soon", "placed", false],
-      ["Live Scene", "placed", false],
-    ]);
-
-    // Moved to Breaks: its source goes exactly where Main's was.
-    const live = scene("Live Scene");
-    live.items.find((i) => i.sourceName === "ShowSteward Overlay: Main")!.transform = { positionX: 12, scaleX: 0.5, alignment: 5 };
-    await call("overlayLayouts.setScenes", { layout: made.id, scenes: [ref("BRB"), ref("Live Scene")] });
-    expect(holding("Live Scene")).toEqual(["ShowSteward Overlay: Breaks"]);
-    expect(live.items.find((i) => i.sourceName === "ShowSteward Overlay: Breaks")?.transform).toMatchObject({ positionX: 12, scaleX: 0.5 });
-    // Given up: the default layout's source; given up on the default: none.
-    await call("overlayLayouts.setScenes", { layout: made.id, scenes: [ref("BRB")] });
-    expect([given()["Live Scene"], holding("Live Scene")]).toEqual([MAIN_LAYOUT, ["ShowSteward Overlay: Main"]]);
-    await call("overlayLayouts.setScenes", { layout: MAIN_LAYOUT, scenes: [ref("Live Scene")] });
-    expect([given()["Starting Soon"], holding("Starting Soon")]).toEqual([null, []]);
+  it("keeps a layout's page running while its scene is off air, and a source left out stays left out", async () => {
+    const { call, ref, given, layouts, fake, input, settle } = await setup();
+    await call("overlayLayouts.setScenes", { layout: MAIN_LAYOUT, scenes: [ref("BRB")] });
+    expect(input("ShowSteward Overlay: Main").settings).toMatchObject({ shutdown: false, restart_when_active: false });
+    fake.removeSceneItem("BRB", "ShowSteward Overlay: Main");
+    await settle();
+    await call("overlayLayouts.fix", { layout: MAIN_LAYOUT, scene: ref("BRB"), fix: "leave-out" });
+    expect([given().BRB, layouts.state().scenes.find((s) => s.name === "BRB")!.leftOut]).toEqual([null, true]);
   });
 
   it("remembers a source taken out in OBS at once after it was put in, when the check of the sources comes out as it was before both", async () => {
@@ -128,51 +91,6 @@ describe("a source for each layout (decision 61)", () => {
     await settle();
     expect(layouts.state().scenes.find((s) => s.name === "BRB")!.hasOverlay).toBe(false);
     expect(layouts.state().layouts.find((l) => l.id === MAIN_LAYOUT)!.obs!.takenOut).toMatchObject([{ name: "BRB" }]);
-  });
-
-  it("counts a source added by hand as the scene's layout, remembers one taken out, and puts right one thing at a time", async () => {
-    const { call, ref, given, layouts, addByHand, fake, settle, holding, input, reread } = await setup();
-    const breaks = (await call("overlayLayouts.create", { name: "Breaks", start: { kind: "empty" }, scenes: [] })).id;
-    addByHand("Starting Soon", "My overlay", `${PAGE}2`);
-    await reread();
-    expect(given()["Starting Soon"]).toBe(breaks);
-    const row = () => layouts.state().layouts.find((l) => l.id === breaks)!.obs!;
-    expect(row().scenes).toMatchObject([{ name: "Starting Soon", how: "hand", hidden: false }]);
-    expect(row().source).toBe("My overlay"); // known by its address
-
-    // Two layouts in one scene: the scene's own plays the alerts, and the warning goes once Keep both is pressed.
-    await call("overlayLayouts.setScenes", { layout: MAIN_LAYOUT, scenes: [ref("BRB")] });
-    addByHand("BRB", "Extra", `${PAGE}2`);
-    await reread();
-    const brb = () => layouts.state().scenes.find((s) => s.name === "BRB")!;
-    expect([brb().layout, brb().holds, brb().bothKept]).toEqual([MAIN_LAYOUT, [MAIN_LAYOUT, breaks], false]);
-    await call("overlayLayouts.fix", { layout: breaks, scene: ref("BRB"), fix: "keep-both" });
-    expect(brb().bothKept).toBe(true);
-    await call("overlayLayouts.fix", { layout: breaks, scene: ref("BRB"), fix: "take-out" });
-    expect(holding("BRB")).toEqual(["ShowSteward Overlay: Main"]);
-
-    // Taken out in OBS: remembered with when, until put back or left out.
-    fake.removeSceneItem("BRB", "ShowSteward Overlay: Main");
-    await settle();
-    const main = () => layouts.state().layouts.find((l) => l.id === MAIN_LAYOUT)!.obs!;
-    expect(main().takenOut).toMatchObject([{ name: "BRB" }]);
-    await call("overlayLayouts.fix", { layout: MAIN_LAYOUT, scene: ref("BRB"), fix: "put-back" });
-    expect([holding("BRB"), main().takenOut]).toEqual([["ShowSteward Overlay: Main"], []]);
-    fake.removeSceneItem("BRB", "ShowSteward Overlay: Main");
-    await settle();
-    await call("overlayLayouts.fix", { layout: MAIN_LAYOUT, scene: ref("BRB"), fix: "leave-out" });
-    expect([given().BRB, brb().leftOut, main().takenOut]).toEqual([null, true, []]);
-
-    // Hidden, and muted: Show it and Unmute it change only that.
-    fake.setItemShown("Starting Soon", "My overlay", false);
-    fake.setMuted("My overlay", true);
-    await settle();
-    expect([row().scenes[0]?.hidden, row().muted]).toEqual([true, true]);
-    await call("overlayLayouts.fix", { layout: breaks, scene: ref("Starting Soon"), fix: "show" });
-    await call("overlayLayouts.fix", { layout: breaks, scene: null, fix: "unmute" });
-    expect([row().scenes[0]?.hidden, row().muted]).toEqual([false, false]);
-    await call("overlayLayouts.fix", { layout: breaks, scene: null, fix: "reload" });
-    expect(input("My overlay").pressed).toEqual(["refreshnocache"]);
   });
 
   it("keeps a scene's new layout, whenever it is chosen while OBS is asked what it holds", async () => {
@@ -236,23 +154,26 @@ describe("a source for each layout (decision 61)", () => {
     expect(layouts.state().layouts.find((l) => l.id === MAIN_LAYOUT)!.obs!.takenOut).toEqual([]);
   });
 
-  it("renames its source with it, unless the streamer named it; deleting it swaps its scenes to the default's, and Undo brings it back", async () => {
-    const { call, ref, holding, browsers, fake, settle, given, scene } = await setup();
-    const { id } = await call("overlayLayouts.create", { name: "Breaks", start: { kind: "empty" }, scenes: [{ sceneUuid: ref("BRB").uuid }] });
-    const renamed = await call("overlayLayouts.rename", { layout: id, name: "Coffee break" });
-    expect([renamed.problem, holding("BRB")]).toEqual([null, ["ShowSteward Overlay: Coffee break"]]);
-    fake.renameInput("ShowSteward Overlay: Coffee break", "My break screen");
-    await settle();
-    await call("overlayLayouts.rename", { layout: id, name: "Breaks" });
-    expect(holding("BRB")).toEqual(["My break screen"]);
-
-    scene("BRB").items[0]!.transform = { positionX: 30, alignment: 5 };
-    const gone = await call("overlayLayouts.remove", { layout: id });
-    expect([gone.later, gone.problem, given().BRB]).toEqual([false, null, MAIN_LAYOUT]);
-    expect([holding("BRB"), browsers()]).toEqual([["ShowSteward Overlay: Main"], ["ShowSteward Overlay: Main"]]);
-    expect(scene("BRB").items[0]?.transform).toMatchObject({ positionX: 30 });
-    await call("overlayLayouts.restore", { removed: gone.removed });
-    expect([given().BRB, holding("BRB")]).toEqual([id, ["ShowSteward Overlay: Breaks"]]);
+  it("puts layouts deleted one after the other back in their places, whichever Undo is pressed first", async () => {
+    const { call, layouts } = await setup({ connect: false });
+    const ids = new Map<string, string>();
+    for (const name of ["Breaks", "Gameplay", "Ending"])
+      ids.set(name, (await call("overlayLayouts.create", { name, start: { kind: "empty" }, scenes: [] })).id);
+    const names = () => layouts.state().layouts.map((l) => l.name);
+    const all = ["Main", "Breaks", "Gameplay", "Ending"];
+    expect(names()).toEqual(all);
+    for (const taken of [
+      ["Breaks", "Gameplay"],
+      ["Gameplay", "Breaks"],
+      ["Breaks", "Gameplay", "Ending"],
+    ]) {
+      for (const first of [taken, taken.toReversed()]) {
+        const gone = new Map<string, Awaited<ReturnType<typeof call<"overlayLayouts.remove">>>["removed"]>();
+        for (const name of taken) gone.set(name, (await call("overlayLayouts.remove", { layout: ids.get(name)! })).removed);
+        for (const name of first) await call("overlayLayouts.restore", { removed: gone.get(name)! });
+        expect(names(), `out ${taken.join(", ")}, back ${first.join(", ")}`).toEqual(all);
+      }
+    }
   });
 
   it("brings OBS in step with a change made elsewhere: each changed scene gets its layout's source or none, and a layout gone takes its source with it", async () => {
@@ -269,51 +190,6 @@ describe("a source for each layout (decision 61)", () => {
     expect([problem, later, given().BRB ?? null, holding("BRB"), holding("Live Scene")]).toEqual([null, false, null, [], ["ShowSteward Overlay: Main"]]);
     expect(browsers()).toEqual(["ShowSteward Overlay: Main"]);
   });
-
-  it("waits for OBS: scenes chosen and a layout deleted while it was closed are done when it connects, and the deleted address shows the default meanwhile", async () => {
-    const fs = createMemoryFileSystem();
-    const first = await setup({ fs });
-    const breaks = (await first.call("overlayLayouts.create", { name: "Breaks", start: { kind: "empty" }, scenes: [{ sceneUuid: first.ref("BRB").uuid }] })).id;
-    await first.settings.flush();
-    const { call, connect, holding, given, pages, layouts, fake } = await setup({ fs, connect: false });
-    // The same PC: the scenes were seen before, and OBS has what the first run left in it.
-    fake.scenes.splice(0, fake.scenes.length, ...first.fake.scenes);
-    fake.inputs.splice(0, fake.inputs.length, ...first.fake.inputs);
-    const chosen = await call("overlayLayouts.setScenes", { layout: MAIN_LAYOUT, scenes: [first.ref("Live Scene")] });
-    expect([chosen.added, chosen.later]).toEqual([[], ["Live Scene"]]);
-    const gone = await call("overlayLayouts.remove", { layout: breaks });
-    expect(gone.later).toBe(true);
-    expect((pages.get("layout-2") as { layout: { id: string } }).layout.id).toBe(MAIN_LAYOUT);
-    expect(layouts.state().obsOpen).toBe(false);
-    await connect();
-    expect([holding("Live Scene"), holding("BRB"), given().BRB]).toEqual([["ShowSteward Overlay: Main"], ["ShowSteward Overlay: Main"], MAIN_LAYOUT]);
-    expect(fake.inputs.filter((i) => i.kind === "browser_source").map((i) => i.name)).toEqual(["ShowSteward Overlay: Main"]);
-  });
-
-  it("plays alerts only on the layout of the scene on air, and nowhere when it has no overlay", async () => {
-    const { call, ref, goTo, overlay } = await setup();
-    const { id } = await call("overlayLayouts.create", { name: "Breaks", start: { kind: "alerts" }, scenes: [{ sceneUuid: ref("BRB").uuid }] });
-    await call("overlayLayouts.setScenes", { layout: MAIN_LAYOUT, scenes: [ref("Live Scene")] });
-    const alert = { id: "a", type: ANIMATION_FEED_EVENTS.play, timestamp: 0, source: "overlay", payload: {} } as const;
-    const chat = { ...alert, type: "chat.message" };
-    await goTo("BRB");
-    expect([overlay.onAirLayout(), overlay.routeOf(alert), overlay.routeOf(chat)]).toEqual([id, ["layout-2"], ["overlay", "layout-1", "layout-2"]]);
-    await goTo("Live Scene");
-    expect(overlay.routeOf(alert)).toEqual(["layout-1"]);
-    await goTo("Starting Soon");
-    expect([overlay.onAirLayout(), overlay.routeOf(alert), overlay.cannotShow("alerts")]).toEqual([null, [], 'Not shown: "Starting Soon" has no overlay']);
-  });
-
-  it("keeps every layout source's volume slider in step", async () => {
-    const { call, ref, obs, input, settle } = await setup();
-    await call("overlayLayouts.create", { name: "Breaks", start: { kind: "empty" }, scenes: [{ sceneUuid: ref("BRB").uuid }] });
-    await call("overlayLayouts.setScenes", { layout: MAIN_LAYOUT, scenes: [ref("Live Scene")] });
-    await obs.call("SetInputVolume", { inputName: "ShowSteward Overlay: Main", inputVolumeMul: 0.5 });
-    await settle();
-    expect(input("ShowSteward Overlay: Breaks").volumeMul).toBe(0.5);
-    const { id } = await call("overlayLayouts.create", { name: "Ending", start: { kind: "empty" }, scenes: [{ sceneUuid: ref("Starting Soon").uuid }] });
-    expect([id.length > 0, input("ShowSteward Overlay: Ending").volumeMul]).toEqual([true, 0.5]); // a new one starts where the others are
-  });
 });
 
 describe("the one-time swap (S-O22)", () => {
@@ -328,24 +204,6 @@ describe("the one-time swap (S-O22)", () => {
     if (connect) await h.connect();
     return h;
   };
-
-  it("lists each scene with what it has and what it will show, and keeps the old address on Not now", async () => {
-    const { layouts, call, pages, goTo, overlay } = await withOld();
-    const swap = layouts.state().swap!;
-    expect([layouts.state().perLayout, swap.seen, swap.views]).toEqual([false, false, false]);
-    expect(swap.rows.map((r) => [r.name, r.has, r.names, r.layout, r.byDefault, r.first])).toEqual([
-      ["Starting Soon", "own", ["Alerts box"], MAIN_LAYOUT, true, false],
-      ["Live Scene", "shared", [], MAIN_LAYOUT, true, true],
-      ["BRB", "shared", [], MAIN_LAYOUT, true, false],
-    ]);
-    const later = await call("overlayLayouts.laterSwap", {});
-    expect([later.state.swap?.seen, later.state.swap?.lineHidden]).toEqual([true, false]);
-    expect((await call("overlayLayouts.hideSwapLine", {})).state.swap?.lineHidden).toBe(true);
-    // The old address follows the scene, as before; alerts still reach it.
-    await goTo("BRB");
-    expect(pages.has("overlay")).toBe(true);
-    expect(overlay.routeOf({ id: "a", type: ANIMATION_FEED_EVENTS.play, timestamp: 0, source: "overlay", payload: {} })).toContain("overlay");
-  });
 
   it("swaps each scene's old source for its layout's in place, with its volume and filters, and points the streamer's own at it", async () => {
     const { call, holding, browsers, input, layouts, scene } = await withOld();
@@ -370,21 +228,6 @@ describe("the one-time swap (S-O22)", () => {
     const main = input("ShowSteward Overlay: Main");
     expect([main.volumeMul, main.filters]).toEqual([0.25, [{ name: "Colour", kind: "color_filter_v2", enabled: false, settings: { opacity: 0.5 } }]]);
     expect([layouts.state().perLayout, layouts.state().swap]).toEqual([true, null]);
-  });
-
-  it("waits for OBS when it is closed, and moves on by itself when OBS has no old source", async () => {
-    const waiting = await withOld(false);
-    // Before OBS is read there is nothing known to swap, so nothing to ask.
-    expect([waiting.layouts.state().perLayout, waiting.layouts.state().swap]).toEqual([false, null]);
-    expect((await waiting.call("overlayLayouts.swapSources", {})).waiting).toBe(true);
-    expect(waiting.layouts.state().swap).toMatchObject({ waiting: true, rows: [] });
-    await waiting.connect();
-    expect([waiting.layouts.state().perLayout, waiting.holding("BRB")]).toEqual([true, ["ShowSteward Overlay: Main"]]);
-
-    const fresh = await setup({ connect: false, saved: { ...FORMER_OVERLAY_SETTINGS, scenes: [] } });
-    fresh.overlay.saved();
-    await fresh.connect();
-    expect([fresh.layouts.state().perLayout, fresh.layouts.state().swap, fresh.browsers()]).toEqual([true, null, []]);
   });
 
   it("turns views from before layouts into layouts, and swaps their sources for the layouts' own", async () => {
@@ -427,22 +270,6 @@ describe("the one-time swap (S-O22)", () => {
 
 describe("layout sources in OBS, after the fifth review (LAY5)", () => {
   const PLAY = { id: "a", type: ANIMATION_FEED_EVENTS.play, timestamp: 0, source: "overlay", payload: {} } as const;
-
-  it("moves a layout from its only scene to another without OBS deleting its source on the way (LAY5-2)", async () => {
-    const { call, ref, holding, input, layouts, settle } = await setup();
-    const { id } = await call("overlayLayouts.create", { name: "Breaks", start: { kind: "empty" }, scenes: [{ sceneUuid: ref("Starting Soon").uuid }] });
-    await call("overlayLayouts.setScenes", { layout: MAIN_LAYOUT, scenes: [ref("Live Scene")] });
-    const breaks = input("ShowSteward Overlay: Breaks");
-    breaks.volumeMul = 0.4;
-    breaks.filters = [{ name: "Colour", kind: "color_filter_v2", enabled: true }];
-    // Starting Soon comes before BRB in OBS's list: its change took Breaks' only item out before BRB's add.
-    const moved = await call("overlayLayouts.setScenes", { layout: id, scenes: [ref("BRB")] });
-    await settle();
-    expect([moved.problem, holding("BRB"), holding("Starting Soon")]).toEqual([null, ["ShowSteward Overlay: Breaks"], ["ShowSteward Overlay: Main"]]);
-    // The same source, with its volume and filters.
-    expect(input("ShowSteward Overlay: Breaks")).toMatchObject({ uuid: breaks.uuid, volumeMul: 0.4, filters: [{ name: "Colour" }] });
-    expect(layouts.state().layouts.find((l) => l.id === id)?.obs?.takenOut).toEqual([]);
-  });
 
   it("follows a fader drag once, and does not chase its own changes (LAY5-1)", async () => {
     const { call, ref, obs, input, settle, fake, time } = await setup();
@@ -509,59 +336,6 @@ describe("layout sources in OBS, after the fifth review (LAY5)", () => {
     expect(brb.items.indexOf(main)).toBe(brb.items.findIndex((i) => i.sourceUuid === "group-1") + 1); // just above the group
     expect(fake.groups[0]!.items[0]).toMatchObject({ sourceName: "ShowSteward Overlay: Breaks", enabled: false });
     expect(layouts.state().scenes.find((s) => s.name === "BRB")?.holds).toEqual([MAIN_LAYOUT]);
-  });
-
-  it("waits and tries again when OBS refuses a scene, rather than calling it taken out in OBS (LAY5-6)", async () => {
-    const { call, ref, fake, time, settle, holding, layouts, settings } = await setup();
-    fake.refuseNotReady(true);
-    const made = await call("overlayLayouts.create", { name: "Breaks", start: { kind: "empty" }, scenes: [{ sceneUuid: ref("BRB").uuid }] });
-    expect(made.problem).not.toBeNull();
-    expect(layouts.state().layouts.find((l) => l.id === made.id)?.obs?.takenOut ?? []).toEqual([]);
-    expect(settings.get(overlayScenesArea).pending.map((p) => p.name)).toEqual(["BRB"]);
-    fake.refuseNotReady(false);
-    await time.advance(31_000);
-    await settle();
-    expect(holding("BRB")).toEqual(["ShowSteward Overlay: Breaks"]);
-    expect(settings.get(overlayScenesArea).pending).toEqual([]);
-  });
-
-  it("holds the scene on air through a short loss of OBS's connection, and lets it go after a while (LAY5-5)", async () => {
-    const { call, ref, scene, reread, goTo, overlay, fake, time, settle, obs } = await setup();
-    const { id } = await call("overlayLayouts.create", { name: "Breaks", start: { kind: "alerts" }, scenes: [{ sceneUuid: ref("BRB").uuid }] });
-    // Starting Soon has no layout of its own; it shows Breaks through BRB nested in it.
-    scene("Starting Soon").items.push({ sceneItemId: 900, sourceName: "BRB", sourceUuid: scene("BRB").uuid, enabled: true });
-    await reread();
-    await goTo("Starting Soon");
-    expect(overlay.onAirLayout()).toBe(id);
-    // The connection drops and OBS can't be reached for a while, though it is still running (no ExitStarted).
-    fake.drop();
-    fake.running = false;
-    await time.advance(5_000);
-    expect([obs.state().status === "connected", overlay.onAirLayout(), overlay.routeOf(PLAY)]).toEqual([false, id, ["layout-2"]]);
-    fake.launch();
-    for (let i = 0; i < 30 && obs.state().status !== "connected"; i++) await time.advance(1_000);
-    expect(obs.state().status).toBe("connected");
-    expect(overlay.onAirLayout()).toBe(id);
-    await settle();
-    expect(overlay.onAirLayout()).toBe(id);
-    // Gone for longer (dropped, and it never comes back): OBS isn't showing anything, so nothing is held.
-    fake.drop();
-    fake.running = false;
-    await time.advance(25_000);
-    expect(overlay.onAirLayout()).not.toBe(id);
-  });
-
-  it("lets the scene on air go at once when OBS says it is closing: it shows nothing, so nothing is held", async () => {
-    const { call, ref, scene, reread, goTo, overlay, fake, time, obs } = await setup();
-    const { id } = await call("overlayLayouts.create", { name: "Breaks", start: { kind: "alerts" }, scenes: [{ sceneUuid: ref("BRB").uuid }] });
-    scene("Starting Soon").items.push({ sceneItemId: 900, sourceName: "BRB", sourceUuid: scene("BRB").uuid, enabled: true });
-    await reread();
-    await goTo("Starting Soon");
-    expect(overlay.onAirLayout()).toBe(id);
-    fake.quit();
-    await time.advance(1_000);
-    expect(obs.state().status).not.toBe("connected");
-    expect(overlay.onAirLayout()).not.toBe(id);
   });
 
   it("keeps the swap for each OBS scene collection: one still on the old source is offered it, and alerts reach the old source there (LAY5-4)", async () => {

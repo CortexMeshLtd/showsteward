@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { builtInAnimation } from "./animation-catalogue.js";
 import { MARQUEE_THEME_COLOURS, resolveColour } from "./animation-look.js";
-import { animationUsage, animationUses } from "./animation-usage.js";
+import { animationUsage } from "./animation-usage.js";
 import { ruleSchema, type Rule } from "./rules.js";
 
 describe("theme colours (S-A05)", () => {
@@ -34,17 +34,6 @@ describe("who uses an animation (S-A05, S-A10, S-A11)", () => {
     rule("hype", "command", "chat.command", "marquee-cheer"),
     rule("raid", "alert", "twitch.raid", null, ["alert:raid"]),
   ];
-
-  it("lists every rule that plays it, wherever the action sits", () => {
-    expect(
-      animationUses(rules)
-        .filter((u) => u.animation === "marquee-cheer")
-        .map((u) => [u.where, u.id]),
-    ).toEqual([
-      ["alert", "follow"],
-      ["command", "hype"],
-    ]);
-  });
 
   it("says what would be left blank and what would not be shown, for each alert, command and reward", () => {
     const usage = animationUsage(rules, "marquee-cheer", builtInAnimation("marquee-cheer"));

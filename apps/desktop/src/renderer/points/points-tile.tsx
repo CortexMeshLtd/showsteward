@@ -8,6 +8,7 @@ import { placeWords, type PointsViewer } from "@showsteward/protocol";
 import { Icon, useToaster } from "@showsteward/ui";
 import { useBridge, useTopic } from "../bridge.js";
 import { changeProblem, count, readWhole, thisStreamCell } from "./points-format.js";
+import { whyNot } from "../shell/why-not.js";
 
 const NO_ANSWER = "ShowSteward's background service did not answer. Try again.";
 
@@ -141,8 +142,8 @@ function ChangeField({
         return onDone();
       }
       setError(answer.reason);
-    } catch {
-      setError(NO_ANSWER);
+    } catch (err) {
+      setError(whyNot(err, NO_ANSWER));
     }
     setBusy(false);
   };

@@ -38,6 +38,7 @@ import { bytesWords, importChip } from "../assets/assets-format.js";
 import { useSoundPlayer } from "../assets/media.js";
 import { barsFor, peaksBetween, useWave, WaveBars } from "../assets/wave.js";
 import { ErrorLine, invalidProps } from "../commands/commands-ui.js";
+import { possessive } from "../overlays/layouts-format.js";
 import { useLeaveGuard } from "../shell/leave-guard.js";
 import { createChangeQueue, type ChangeQueue } from "../shell/change-queue.js";
 import { useSavedText } from "../shell/saved-text.js";
@@ -68,6 +69,7 @@ import { ALERT_WORD_HELP } from "./sounds-settings.js";
 import { isTextBox } from "../shell/typing.js";
 import { studioCrumbs } from "../studio/studio-routes.js";
 import { useSoundsRun } from "./sounds-view.js";
+import { whyNot } from "../shell/why-not.js";
 
 const NO_ANSWER = "ShowSteward's background service did not answer. Try again.";
 const SAMPLE_VIEWER = "mossy_owl";
@@ -200,8 +202,8 @@ function EditSound({ id, state, connection }: { id: string; state: SoundsState; 
         markSent(fresh?.rewardSent ?? false);
         if (!result.ok) return report(result.reason);
         if (result.message) toaster.show({ kind: "done", title: result.message });
-      } catch {
-        report(NO_ANSWER);
+      } catch (err) {
+        report(whyNot(err, NO_ANSWER));
       } finally {
         setSending(false);
       }
@@ -361,9 +363,9 @@ function NewSound({ state, connection }: { state: SoundsState; connection: Conne
       toaster.show({ kind: "done", title: result.message || `#${sound.name} added` });
       location.hash = "#sounds";
       return true;
-    } catch {
-      setProblem(NO_ANSWER);
-      return NO_ANSWER;
+    } catch (err) {
+      setProblem(whyNot(err, NO_ANSWER));
+      return whyNot(err, NO_ANSWER);
     } finally {
       setBusy(false);
     }
@@ -636,8 +638,8 @@ function SoundForm({
       const f = await bridge.request("sounds.fileFacts", { asset });
       setChosen(f);
       if (!f.refused) set((s) => ({ ...s, ...fileParts(f) }));
-    } catch {
-      toaster.show({ kind: "problem", title: "That file could not be read", text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: "That file could not be read", text: whyNot(err, NO_ANSWER) });
     }
   };
 
@@ -650,8 +652,8 @@ function SoundForm({
     try {
       const result = await bridge.request("sounds.test", { id });
       toaster.show(result.ok ? { kind: "done", title: result.message } : { kind: "problem", title: `#${sound.name} did not play`, text: result.message });
-    } catch {
-      toaster.show({ kind: "problem", title: `#${sound.name} did not play`, text: NO_ANSWER });
+    } catch (err) {
+      toaster.show({ kind: "problem", title: `#${sound.name} did not play`, text: whyNot(err, NO_ANSWER) });
     } finally {
       setTesting(false);
     }
@@ -1041,7 +1043,7 @@ function SoundForm({
         </div>
       </div>
       <p className="small dim">
-        {onAir ? `The preview uses ${onAir.name}'s layout. ` : ""}Test plays it at once on your overlay in OBS, skips the wait and costs nothing.
+        {onAir ? `The preview uses ${possessive(onAir.name)} layout. ` : ""}Test plays it at once on your overlay in OBS, skips the wait and costs nothing.
       </p>
     </aside>
   );
@@ -1133,8 +1135,8 @@ function useNameBox({
       if (!keep) return null;
       if (live) from.current = null;
       return name === saved.current ? null : await change((s) => renamed(s, name));
-    } catch {
-      return NO_ANSWER;
+    } catch (err) {
+      return whyNot(err, NO_ANSWER);
     }
   };
   useEffect(() => () => clearTimeout(timer.current), []);

@@ -2,7 +2,8 @@
  * The words about "ShowSteward Music" in OBS, from `music.routing`: S-05's card (connections/music-source-card.tsx),
  * X-05's music dialog (music-put-back.tsx) and S-M13's tracks (music/setup/routing-page.tsx). Pure, so they are tested alone.
  */
-import type { MusicRouting } from "@showsteward/protocol";
+import type { MusicOutcome, MusicRouting, OverlayLayoutsState } from "@showsteward/protocol";
+import { stillWorking } from "./layout-overlay-format.js";
 
 export const MUSIC_NAME = "ShowSteward Music";
 
@@ -18,6 +19,31 @@ export function sceneList(names: readonly string[]): string {
   const q = names.map((n) => `"${n}"`);
   return q.length <= 1 ? (q[0] ?? "") : `${q.slice(0, -1).join(", ")} and ${q[q.length - 1]}`;
 }
+
+/** The scenes without it that the streamer hasn't left it out of on purpose: those a page names, and puts it in. */
+export function silentSceneNames(routing: Pick<MusicRouting, "missingScenes" | "leftOut">): string[] {
+  const leftOut = new Set(routing.leftOut ?? []);
+  return routing.missingScenes.filter((s) => !leftOut.has(s));
+}
+
+/** The source the streamer took out of OBS on S-05: true, and no fault. */
+export const REMOVED_TEXT = "You removed it from OBS. Music plays in ShowSteward, but viewers don't hear it.";
+
+/**
+ * X-05's "Still working" while the music is put back: the layouts whose source is in its scenes and answering, alerts when
+ * one can come (alertsCanCome) and a layout can show it, and chat while it works (chatWorks). Before the swap to a source
+ * for each layout (decision 61) nothing here says whether the overlay works, so neither it nor alerts are named.
+ */
+export function musicPutBackWorks(layouts: OverlayLayoutsState | null, { chat, alerts }: { chat: boolean; alerts: boolean }): string[] {
+  const all = layouts?.perLayout && layouts.obsOpen ? layouts.layouts.length : 0;
+  const working = layouts && all > 0 ? stillWorking(layouts, null).length : 0;
+  const overlays = working === 0 ? [] : [all === 1 ? "Your overlay layout" : `${working === all ? "Your" : `${working} of your`} ${all} overlay layouts`];
+  return [...overlays, ...(alerts && working > 0 ? ["Alerts"] : []), ...(chat ? ["Chat"] : [])];
+}
+
+/** Why X-05's Test didn't reach OBS. Its buttons are Audio routing's, not the dialog's, so it says where they are. */
+export const musicTestFailed = ({ message, onRouting }: MusicOutcome): string | undefined =>
+  message === null ? undefined : onRouting ? `${message} That is on Music, Audio routing.` : message;
 
 export type MusicSceneChip =
   | { kind: "heard"; scene: string; label: string; tone: "good" }
@@ -54,8 +80,7 @@ export function musicSourceChip(routing: MusicRouting | null): { tone: "good" | 
   if (!routing || routing.source === "unknown") return { tone: "neutral", label: "OBS not connected" };
   if (routing.source === "missing") return routing.removed ? { tone: "neutral", label: "Removed by you" } : { tone: "warn", label: "Not in OBS" };
   if (routing.problem) return { tone: "warn", label: "Needs repair" };
-  const leftOut = new Set(routing.leftOut ?? []);
-  const missing = routing.missingScenes.filter((s) => !leftOut.has(s)).length;
+  const missing = silentSceneNames(routing).length;
   if (missing > 0) return { tone: "warn", label: `Missing from ${missing} ${missing === 1 ? "scene" : "scenes"}` };
   return { tone: "good", label: "In every scene" };
 }

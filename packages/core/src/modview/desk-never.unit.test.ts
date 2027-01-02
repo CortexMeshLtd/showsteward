@@ -7,7 +7,7 @@
 import { deckButtonFor, type ActionNode, type DeckButton, type Wheel } from "@showsteward/protocol";
 import { describe, expect, it } from "vitest";
 import { deckPressNever, partNeverForMods, ruleNeverForMods, type RuleLookup, type ShowNow } from "./desk-never.js";
-import { gamesChangeWords, modWheelOf, wheelChangeWords, wheelVersion, withModWheel } from "./desk-parts.js";
+import { modWheelOf, wheelChangeWords, wheelVersion, withModWheel } from "./desk-parts.js";
 
 const step = (action: string, params: Record<string, unknown> = {}): ActionNode => ({ type: "action", action, params });
 const seq = (...steps: ActionNode[]): ActionNode => ({ type: "sequence", steps, stopOnError: false });
@@ -148,24 +148,5 @@ describe("a mod's wheel", () => {
   it("has a version only what mods see changes", () => {
     expect(wheelVersion({ ...wheel, command: { ...wheel.command, word: "spinny" } })).toBe(wheelVersion(wheel));
     expect(wheelVersion({ ...wheel, name: "Forfeits" })).not.toBe(wheelVersion(wheel));
-  });
-
-  it("words a games change as D-50 does", () => {
-    const before = {
-      slots: {
-        on: true,
-        bets: { min: 10, max: 100 },
-        waitSeconds: 30,
-        jackpot: { oneIn: 100, pays: 20 },
-        three: { oneIn: 20, pays: 5 },
-        two: { oneIn: 4, pays: 2 },
-      },
-      heist: { on: true, bets: { min: 10, max: 5000 }, gatherSeconds: 60, waitMinutes: 10, chances: { small: 5, medium: 5, large: 6 }, pays: 2 },
-      duel: { on: false, bets: { min: 10, max: 5000 }, waitSeconds: 120, acceptSeconds: 60 },
-    };
-    expect(gamesChangeWords(before, { ...before, heist: { ...before.heist, chances: { ...before.heist.chances, small: 3 } } })).toBe(
-      "Heist: crews of 1 to 4 get away 3 in 10, was half",
-    );
-    expect(gamesChangeWords(before, { ...before, duel: { ...before.duel, on: true } })).toBe("switched on Duel");
   });
 });

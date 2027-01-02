@@ -72,6 +72,7 @@ export const assetsArea = defineArea<AssetsIndex>({
 /** The ids of the streamer's own files: 32 hex digits of the content's hash and the format's extension. */
 export const USER_ASSET_ID = /^[0-9a-f]{32}\.(?:png|jpg|webp|gif|svg|webm|mp4|mp3|ogg|wav|ttf|otf|woff2)$/;
 const BUILT_IN_ID = /^[a-z0-9][a-z0-9._-]{0,127}$/;
+const NOT_SAVED = "ShowSteward could not save the media library. Check there is space on the disk, then try again.";
 /** Copies being made start with a dot, so the /media/ mount never serves them. */
 const TEMP_PREFIX = ".import-";
 /** Where the originals of converted files are kept (S-A04: "so it can be converted again later"). A dot folder: the /media/ mount never serves it. */
@@ -126,7 +127,7 @@ export const IMPORT_CANCELLED = "Cancelled. Nothing was added.";
 export interface ConversionOptions {
   signal?: AbortSignal;
   onProgress?: (progress: ConversionProgress) => void;
-  /** The streamer said to convert this one while live, or the caller does the waiting (the importer). */
+  /** The caller does the waiting (the importer). */
   whileLive?: boolean;
   /** It now waits for the stream to end (true), or no longer does (false). */
   onHold?: (held: boolean) => void;
@@ -458,7 +459,7 @@ export function createAssetStore(deps: AssetStoreDeps): AssetStore {
       // Unless something else (a restore) has replaced it since.
       if (changed !== before && index() === changed) await deps.settings.update(assetsArea, () => before).catch(() => undefined);
       log.error("could not save the media library's index", { error: err });
-      throw new AssetsError("write-failed", "ShowSteward could not save the media library. Check there is space on the disk, then try again.");
+      throw new AssetsError("write-failed", NOT_SAVED);
     }
   }
 
@@ -599,10 +600,15 @@ export function createAssetStore(deps: AssetStoreDeps): AssetStore {
     input: AssetImportInput,
     options: ConversionOptions,
   ): Promise<AssetImportResult> {
-    const originalName = `${copy.hash.slice(0, 32)}.${conversion.originalExtension}`;
-    // The same file converted before: kept once, without converting it again.
+    const content = copy.hash.slice(0, 32);
+    const originalName = `${content}.${conversion.originalExtension}`;
+    // The same file converted before, or one of a shared animation's that is here as it came: kept once, without converting it again.
     const size = conversion.size ?? null;
-    const before = index().items.find((i) => i.original?.file === originalName && (!size || (i.width === size.width && i.height === size.height)));
+    const before = index().items.find(
+      (i) =>
+        (i.original?.file === originalName || (input.resave && i.id.startsWith(`${content}.`))) &&
+        (!size || (i.width === size.width && i.height === size.height)),
+    );
     if (before) {
       log.info("file added again; kept once", { id: before.id });
       await serial(() => nowTheStreamers(before.id, input));
@@ -657,6 +663,7 @@ export function createAssetStore(deps: AssetStoreDeps): AssetStore {
       copy = await copyIn(source, sourceLimit, signal);
     } catch (err) {
       log.warn("could not copy a file in", { error: err instanceof Error ? err.message : String(err) });
+      if ((err as NodeJS.ErrnoException).code === "ENOSPC") return refused(NOT_SAVED);
       return refused("ShowSteward could not read that file. If another program has it open, close it and try again.");
     }
     if ("refused" in copy) return refused(copy.refused);
@@ -740,7 +747,11 @@ export function createAssetStore(deps: AssetStoreDeps): AssetStore {
         .filter((f) => !f.entry.onlyWhenUsed || (counts.get(f.entry.id) ?? 0) > 0)
         .map((f) => builtIn(f, counts.get(f.entry.id) ?? 0));
       const items = index().items;
-      const own = [...items].sort((x, y) => y.addedAt - x.addedAt).map((i) => mine(i, counts.get(i.id) ?? 0));
+      // Of two added in the same millisecond, the later one is further down the index.
+      const own = [...items]
+        .reverse()
+        .sort((x, y) => y.addedAt - x.addedAt)
+        .map((i) => mine(i, counts.get(i.id) ?? 0));
       return {
         assets: [...builtInList, ...own].filter(wanted),
         totalBytes: items.reduce((sum, i) => sum + i.bytes, 0),

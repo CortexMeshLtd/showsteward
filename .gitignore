@@ -13,6 +13,7 @@ apps/desktop/tts-staging/
 
 # The test-plan suite's results, report and screenshots (tests/plan)
 tests/plan/output/
+tests/features/output/
 
 # Rust build output (apps/tray-helper, spikes)
 target/

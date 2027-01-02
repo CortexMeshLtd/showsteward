@@ -10,7 +10,6 @@ function setup() {
   let now = 1_000_000;
   const attached: { client: PlaybackClient; reports: unknown[]; here: boolean }[] = [];
   const timers: (() => void)[] = [];
-  const web = { joined: [] as string[], said: [] as unknown[], left: 0 };
   const channel = createMusicChannel({
     player: {
       attachClient(client) {
@@ -28,11 +27,7 @@ function setup() {
       return () => undefined;
     },
     onChange: () => undefined,
-    joinWebSound: (kind, send) => {
-      web.joined.push(kind);
-      send({ kind: "live-end" });
-      return { say: (message) => void web.said.push(message), leave: () => void web.left++ };
-    },
+    joinWebSound: () => ({ say: () => undefined, leave: () => undefined }),
   });
   const join = (obs: boolean) => {
     const sent: { kind: string; id?: string; command?: { type: string } }[] = [];
@@ -52,37 +47,10 @@ function setup() {
       say({ kind: "ready", protocolVersion: PROTOCOL_VERSION, client: "stream", page: `the-page-called-${page}`, ...more });
     return { sent, say, ready, handle, closed: () => closed };
   };
-  return { channel, attached, timers, web, join, pass: (ms: number) => void (now += ms) };
+  return { channel, attached, timers, join, pass: (ms: number) => void (now += ms) };
 }
 
 describe("the music channel", () => {
-  it("makes a page a player's client once it has said who it is, and passes its reports on", () => {
-    const { attached, join, channel } = setup();
-    const page = join(true);
-    expect(page.sent).toEqual([{ kind: "hello", protocolVersion: PROTOCOL_VERSION, pageBuild: null }]);
-    page.ready("one");
-    expect(attached[0]!.client).toMatchObject({ id: "obs-music", kind: "stream" });
-    expect(page.sent.at(-2)).toEqual({ kind: "command", command: { type: "role", leader: true } });
-    page.say({ kind: "report", report: { type: "ended", seq: 4 } });
-    expect(attached[0]!.reports).toEqual([{ type: "ended", seq: 4 }]);
-    page.handle.closed();
-    expect([attached[0]!.here, channel.connected("stream")]).toEqual([false, false]);
-  });
-
-  it("gives a page with a place the web player's sound, passes on what it says about it, and takes it out when it goes", () => {
-    const { web, join } = setup();
-    const page = join(true);
-    expect(web.joined).toEqual([]);
-    page.ready("one");
-    expect(web.joined).toEqual(["stream"]);
-    expect(page.sent.at(-1)).toEqual({ kind: "live-end" });
-    const state = { kind: "live-state", key: "0f8fad5b-d9cb-469f-a165-70867728950e", state: "connected" };
-    page.say(state);
-    expect(web.said).toEqual([state]);
-    page.handle.closed();
-    expect(web.left).toBe(1);
-  });
-
   it("tells the page playing in OBS where its sound goes, at once and at each change, and no other page (decision 81)", () => {
     const { channel, join } = setup();
     const link = { url: "ws://127.0.0.1:1/sound/in/music?key=k" };

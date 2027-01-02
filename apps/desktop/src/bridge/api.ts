@@ -348,6 +348,7 @@ export const BRIDGE_METHODS = [
   "rewards.setEnabled",
   "rewards.remove",
   "rewards.recreate",
+  "rewards.move",
   "rewards.requests",
   "rewards.resolve",
   // S-17 "First time in your chat": how many viewers ShowSteward has seen in chat, and "Forget who
@@ -793,6 +794,10 @@ export const BRIDGE_METHODS = [
   "donations.disconnect",
   "donations.kofiLink",
   "donations.kofiNewLink",
+  "donations.throneLink",
+  "donations.throneNewLink",
+  "donations.bmacLink",
+  "donations.bmacNewLink",
   "donations.tiltifySignIn",
   "donations.tiltifyCancel",
   "donations.tiltifyCampaign",
@@ -871,6 +876,8 @@ export const LONG_BRIDGE_REQUESTS: Readonly<Partial<Record<BridgeMethodName, num
   // The same for a game's; before that its file is read and every widget's HTML in its theme checked.
   "gameLayouts.inspect": 2 * 60_000,
   "gameLayouts.import": 8 * 60 * 60_000,
+  // HTML that showed nothing for an alert is looked at first, for a minute at most (Core widget-looks/not-shown.ts, LOOK_OVER_MS).
+  "widgetLooks.tryAgain": 75_000,
   // Twitch's rate limit may hold a request for up to 15 seconds; a chatters list takes several pages.
   "chat.moderate": 45_000,
   "chat.getChatters": 45_000,
@@ -999,6 +1006,8 @@ export const BRIDGE_TOPICS = [
   "chat.settings",
   // D-30: the message ShowSteward pinned, and the chat highlight on stream.
   "chat.pinned",
+  // D-09: somebody was timed out or banned while their card is open.
+  "chat.userChanged",
   "chatHighlight.state",
   "overlayLayouts.state",
   "gameLayouts.state",

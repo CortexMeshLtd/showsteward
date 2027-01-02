@@ -577,6 +577,15 @@
   display: block;
 }
 
+.music-ducking {
+  margin-right: var(--space-2);
+  color: var(--info);
+}
+
+.music-ducking > .i {
+  vertical-align: text-bottom;
+}
+
 .music-notes {
   display: flex;
   flex-direction: column;
@@ -808,7 +817,7 @@
 .wp-address {
   gap: 8px;
   height: 30px;
-  min-width: 120px;
+  min-width: 190px;
 }
 
 /* The site itself is laid over this by the window process. */

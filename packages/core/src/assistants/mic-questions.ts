@@ -32,6 +32,7 @@ import {
   type ObsNow,
 } from "./mic-heard.js";
 import { listed, micKinds, micWords, named, openedBy, stepsIn, type ActionStep } from "./mic-guard.js";
+import { buildQuestion } from "./obs-build-tools.js";
 import { ToolFailure, type CallCore } from "./tools.js";
 
 export interface MicQuestion {
@@ -250,7 +251,9 @@ export function createMicQuestions(call: CallCore, mics: MicReader): MicQuestion
         if (devices.length === 0) return kind === "microphone" ? { device: "default" } : null;
         return devices.length === 1 ? { device: String(devices[0]!.value) } : null;
       };
-      return changed(`Build in OBS: ${listed(scenes.map((s) => named(s.name)))}`, (now) => withBuild(now, scenes, deviceOf));
+      const there = (await mics.read()).obs?.scenes.map((s) => s.name) ?? [];
+      const ownScenes = scenes.map((s) => s.name).filter((name) => there.includes(name));
+      return changed(buildQuestion(scenes, { ownScenes, shows: [] }), (now) => withBuild(now, scenes, deviceOf));
     },
     async device({ source, device }) {
       if (device === null) return null;

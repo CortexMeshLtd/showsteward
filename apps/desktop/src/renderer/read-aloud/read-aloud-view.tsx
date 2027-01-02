@@ -747,7 +747,7 @@ export function ReadAloudScreen({ connection }: { connection: ConnectionState | 
           text="At the last whole word before the limit"
           control={
             <>
-              {numberSetting("cutAt", cutAt, setCutAt, READ_ALOUD_LIMITS.minCutAt, READ_ALOUD_LIMITS.maxCutAt, "Most characters to read")}
+              {numberSetting("cutAt", cutAt, setCutAt, READ_ALOUD_LIMITS.minCutAt, READ_ALOUD_LIMITS.maxCutAt, "Cut long messages at")}
               <span className="small muted ra-unit">characters</span>
             </>
           }
@@ -812,7 +812,7 @@ export function ReadAloudScreen({ connection }: { connection: ConnectionState | 
             setMaxWaiting,
             READ_ALOUD_LIMITS.minMaxWaiting,
             READ_ALOUD_LIMITS.maxMaxWaiting,
-            "Most readings waiting",
+            "Most waiting at once",
           )}
         />
         <p className="small dim">To stop what is being read: Skip in the dashboard's Alerts strip, a hotkey or a deck button.</p>

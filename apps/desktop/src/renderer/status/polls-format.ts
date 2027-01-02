@@ -6,6 +6,7 @@ import {
   leaders,
   POLL_LIMITS,
   PREDICTION_LIMITS,
+  paidOutWords,
   shares,
   type Poll,
   type PollDraft,
@@ -133,14 +134,7 @@ export function lastPredictionLine(p: Prediction): string {
 
 /** D-33 "41 people shared 19,300 points. Biggest win: alexplays, 2,300 points." */
 export function paidOutLine(p: Prediction): string {
-  const winner = p.outcomes.find((o) => o.id === p.winnerId);
-  const total = predictionPoints(p);
-  const shared =
-    !winner || winner.people === 0
-      ? `Nobody chose "${winner?.title ?? "the winner"}", so nobody won points.`
-      : winner.people === 1
-        ? `1 person won all ${pointsText(total)}.`
-        : `${peopleText(winner.people)} shared ${pointsText(total)}.`;
+  const shared = paidOutWords(p);
   return p.biggestWin ? `${shared} Biggest win: ${p.biggestWin.name}, ${pointsText(p.biggestWin.points)}.` : shared;
 }
 
