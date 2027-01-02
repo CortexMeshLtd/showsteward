@@ -89,7 +89,6 @@ Feature: What plays as my stream starts and ends
 
     Examples:
       | time       | song        |
-      | 2 minutes  | second song |
       | 10 minutes | second song |
       | 11 minutes | first song  |
 

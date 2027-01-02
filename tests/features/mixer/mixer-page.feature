@@ -260,7 +260,7 @@ Feature: The Mixer page
     And I can press "Put it in them"
     And the page says "Mix for Blocks"
 
-  @screen @mixer/page-on-a-mac
+  @screen @mac @mixer/page-on-a-mac
   Scenario: The Mixer page on a Mac
     Given I use ShowSteward on a Mac
     And "Alert sounds" is set to "80"

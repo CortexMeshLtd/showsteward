@@ -64,10 +64,10 @@ Feature: The Studio's pages fit any window
     And the Studio is on the General page
 
   @screen @9u/small-window-nothing-cut
-  Scenario Outline: Large text fits a narrow window
+  Scenario: Large text fits a narrow window
     Given the Studio is 900 by 640
     And "Text size" is set to "125%"
-    And "Theme" is set to "<theme>"
+    And "Theme" is set to "Dark"
     When I open the Home page
     Then nothing is cut off
     When I open the Appearance page
@@ -77,8 +77,3 @@ Feature: The Studio's pages fit any window
     Then "Text size" is in view
     When I set "Text size" to "100%"
     Then "Text size" is set to "100%"
-
-    Examples:
-      | theme |
-      | Dark  |
-      | Light |

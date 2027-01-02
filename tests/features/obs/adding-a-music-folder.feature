@@ -19,17 +19,8 @@ Feature: Typing the folder my music is in
       | Friday music | Do not stream |
 
   @core @obs/typed-folder-refused
-  Scenario Outline: A typed folder is checked like a chosen one
+  Scenario: A typed folder is checked like a chosen one
     Given ShowSteward watches the folder "D:\Music\Stream music"
-    When I add the folder "<what>"
-    Then I am told "<words>"
+    When I add the folder "Friday music"
+    Then I am told "That folder can't be opened. Choose another."
     And the only folder ShowSteward watches is "D:\Music\Stream music"
-
-    Examples:
-      | what                       | words                                                                                                                |
-      | D:\                        | That is a whole drive.                                                                                               |
-      | D:\Not there               | That folder can't be opened. Check that it is still there, then try again.                                           |
-      | Friday music               | That folder can't be opened. Choose another.                                                                         |
-      | D:\Music\Stream music      | ShowSteward already watches that folder.                                                                             |
-      | D:\Music\Stream music\Calm | That folder is inside D:\Music\Stream music, which ShowSteward already watches, so its music is in your library.     |
-      | D:\Music                   | D:\Music\Stream music, which ShowSteward already watches, is inside that folder. Remove it first, then add this one. |

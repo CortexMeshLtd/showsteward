@@ -61,6 +61,10 @@ Feature: The panels behind the icons in the main window's bar
       | mixer                   | so                                | button     |
       | not set up              | The mixer is off.                 | Set it up  |
       | set up and switched off | The mixer is off.                 | Open it    |
+
+    @mac
+    Examples:
+      | mixer                   | so                                | button     |
       | not possible, on a Mac  | The mixer is for Windows for now. | Open mixer |
 
   @screen @1b/chatters-in-a-panel

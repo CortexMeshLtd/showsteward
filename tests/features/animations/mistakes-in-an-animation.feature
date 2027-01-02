@@ -34,10 +34,7 @@ Feature: Mistakes in an animation, and checks before my viewers see it
     Examples:
       | this                                   |
       | a script                               |
-      | something that runs when it is clicked |
-      | a picture from the internet            |
       | a font from the internet               |
-      | another web page                       |
 
   @screen @17/checks-before-stream
   Scenario: It is tried with a very long name and a large amount

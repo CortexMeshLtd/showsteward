@@ -23,8 +23,12 @@ Feature: The Now playing card for music in another app
     Examples:
       | computer                       | words                                                                                                   |
       | Windows, without its tray icon | ShowSteward's tray icon reads this, and it isn't running. Quit ShowSteward and open it again.           |
-      | a Mac                          | This works on Windows only. macOS has no public way for ShowSteward to ask what another app is playing. |
       | Linux                          | This works on Windows only. On Linux, ShowSteward doesn't ask other apps what they are playing.         |
+
+    @mac
+    Examples:
+      | computer                       | words                                                                                                   |
+      | a Mac                          | This works on Windows only. macOS has no public way for ShowSteward to ask what another app is playing. |
 
   @core @38/followed-app-song @38/own-music-first
   Scenario: A song in an app I follow shows while my own music doesn't play

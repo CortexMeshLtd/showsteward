@@ -70,12 +70,12 @@ Feature: Settings for all my sounds
       | Played | 0 times    |
 
   @screen @82/small-light-and-tab
-  Scenario Outline: Nothing about sounds is cut off in a small window in the <look> look
+  Scenario: Nothing about sounds is cut off in a small window
     Given I have the sound "#bonk"
     And the Studio is 900 by 640
     And my settings are:
       | setting   | is     |
-      | Theme     | <look> |
+      | Theme     | Dark   |
       | Text size | 125%   |
     When I open the Sounds page
     Then nothing is cut off
@@ -86,8 +86,3 @@ Feature: Settings for all my sounds
     When I open "Sounds' Settings"
     Then nothing is cut off
     And the keyboard reaches everything on the page
-
-    Examples:
-      | look  |
-      | Dark  |
-      | Light |

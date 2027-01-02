@@ -12,9 +12,13 @@ function failed(err: unknown, said: string): Error {
 
 /** Those of a whole app have a run of their own (`pnpm test:journeys`), and the rest are for a person. */
 const JOURNEYS = Boolean(process.env.SHOWSTEWARD_JOURNEYS);
-const RUN_HERE: readonly Level[] = JOURNEYS ? ["journey"] : ["core", "screen"];
+/** On GitHub only some are told (ci.yml): "core", those with no page, or "mac", those about a Mac. Anywhere else, all of them. */
+const ONLY = process.env.SHOWSTEWARD_SCENARIOS ?? "";
+if (!["", "core", "mac"].includes(ONLY)) throw new Error(`SHOWSTEWARD_SCENARIOS is "core" or "mac", not "${ONLY}"`);
+const RUN_HERE: readonly Level[] = JOURNEYS ? ["journey"] : ONLY === "core" ? ["core"] : ["core", "screen"];
 
-export function run({ file, name, scenarios }: Feature): void {
+export function run({ file, name, scenarios: all }: Feature): void {
+  const scenarios = ONLY === "mac" ? all.filter(({ mac }) => mac) : all;
   const at = (line: number): string => `${file}:${line}`;
   /** The rows of a story's table that haven't passed yet, by the line it is on: it is built once they all have. */
   const toPass = new Map<number, number>();

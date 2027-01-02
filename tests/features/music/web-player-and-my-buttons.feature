@@ -130,8 +130,12 @@ Feature: The web player and my own play buttons
 
     Examples:
       | computer | why                                                                           | words                                                                                     |
-      | a Mac    | On a Mac, ShowSteward has no way to reach them, so use the site's own buttons | ShowSteward can't reach Moonlit Music's own buttons on a Mac. Skip the track on its page. |
       | Linux    | On Linux, ShowSteward doesn't reach them yet, so use the site's own buttons   | ShowSteward can't reach Moonlit Music's own buttons on Linux. Skip the track on its page. |
+
+    @mac
+    Examples:
+      | computer | why                                                                           | words                                                                                     |
+      | a Mac    | On a Mac, ShowSteward has no way to reach them, so use the site's own buttons | ShowSteward can't reach Moonlit Music's own buttons on a Mac. Skip the track on its page. |
 
   @screen @78c/page-says-whats-missing @78c/media-keys-press-nothing
   Scenario: The page promises only what works while the tray icon isn't running

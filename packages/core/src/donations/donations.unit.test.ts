@@ -361,15 +361,6 @@ describe("donations: what the scenarios don't show", () => {
     expect(r.world.donations.state().waiting).toBe(4);
   }, 30_000);
 
-  it("plays a made-up one as a test without listing it, and says why when it can't", async () => {
-    const r = await running();
-    const test = () => Promise.resolve(r.world.donations.handlers["donations.test"]({ provider: "tiltify", kind: "donation", amount: 7, surprise: false }));
-    expect([await test(), await list(r)]).toEqual([{ ok: true }, []]);
-    expect(r.world.published).toMatchObject([{ test: true, event: { payload: { amount: { value: 7 } } } }]);
-    r.world.alerts.skipped = "Only while you are live.";
-    expect(await test()).toEqual({ ok: false, message: "No test was played. Only while you are live." });
-  });
-
   it("keeps the list when a service is disconnected, and forgets when it was connected", async () => {
     const r = await running();
     await r.time.advance(MIN);

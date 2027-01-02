@@ -72,7 +72,9 @@ export function read(text, file) {
     const ids = tags.flatMap((tag) => NAME.exec(tag)?.[1] ?? []);
     if (levels.length !== 1) throw wrong(location.line, `needs one level of @${LEVELS.join(", @")}`);
     if (ids.length === 0) throw wrong(location.line, "needs a name for ever, such as @music/starts-with-stream");
-    const other = tags.find((tag) => !levels.includes(tag) && !NAME.test(tag) && !["@to-build", "@real-sound", "@real-overlay", "@windows"].includes(tag));
+    const other = tags.find(
+      (tag) => !levels.includes(tag) && !NAME.test(tag) && !["@to-build", "@real-sound", "@real-overlay", "@windows", "@mac"].includes(tag),
+    );
     if (other) throw wrong(location.line, `has a tag nothing knows: ${other}`);
     for (const id of ids) {
       if ((names.get(id) ?? location.line) !== location.line) throw wrong(location.line, `has the name of the one on line ${names.get(id)}`);
@@ -90,6 +92,8 @@ export function read(text, file) {
       realOverlay: tags.includes("@real-overlay"),
       // About something only Windows has (a file on another computer, by its name on the network): left out on any other system.
       windows: tags.includes("@windows"),
+      // About ShowSteward on a Mac: told on every system, and the only ones GitHub's Mac tells (vitest.config.ts).
+      mac: tags.includes("@mac"),
       steps: pickle.steps.map((step) => ({
         text: step.text,
         // "And" and "But" carry on from the word above them.

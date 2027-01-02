@@ -1,8 +1,10 @@
 // What the @screen scenarios need once for a whole run (vitest.config.ts, globalSetup; half a second): a browser, and the windows' pages built from source.
 // The same source and settings as the app's own build (apps/desktop/scripts/build-window.mjs), left readable. With them the app's
 // preload, on what stands in for Electron in a page (electron-page.ts).
-import { cpSync, statSync } from "node:fs";
+import { cpSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
+import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { build } from "vite";
@@ -28,15 +30,27 @@ const output = { outDir: PAGES, emptyOutDir: false, target: "chrome140", minify:
  * One browser for the whole run, which every file's scenarios open windows of their own in. With one each, forty started and closed
  * at once, and Chrome told to close as it starts sometimes never does (2 of 96, 2026-12-30). Ended outright: nothing in it is kept.
  * Windows always has Edge; Chrome is what the test plan uses.
+ *
+ * Reached through a pipe (a socket file on a Mac) and not a port: a run makes thousands of connections, the system hands a port out
+ * again while an old one still holds it, and a file of scenarios whose way to the browser was never answered didn't begin (2027-01-02).
  */
-const startBrowser = () => chromium.launchServer({ channel: "chrome", args: FRAMES }).catch(() => chromium.launchServer({ channel: "msedge", args: FRAMES }));
+const startBrowser = () => {
+  const port = process.platform === "win32" ? `\\\\.\\pipe\\showsteward-browser-${process.pid}` : path.join(tmpdir(), `showsteward-${process.pid}.sock`);
+  const start = (channel) => chromium.launchServer({ channel, args: FRAMES, port });
+  return start("chrome").catch(() => start("msedge"));
+};
+/** What it says of itself is the pipe, "/" and the page to ask for; whoever connects wants the two apart. */
+const wayTo = (browser) => browser.wsEndpoint().replace(/^(.*)(\/[^/]+)$/, "ws+unix:$1:$2");
 /** A frame is drawn as soon as it is asked for, and not at the next sixtieth of a second: a page is looked at after each. */
 const FRAMES = ["--disable-frame-rate-limit", "--disable-gpu-vsync"];
 
 export default async function beforeTheRun(project) {
   const [browser] = await Promise.all([startBrowser(), makePages()]);
-  project.provide("browser", browser.wsEndpoint());
-  return () => browser.kill();
+  project.provide("browser", wayTo(browser));
+  return async () => {
+    await browser.kill();
+    if (process.platform !== "win32") rmSync(browser.wsEndpoint().replace(/\/[^/]+$/, ""), { force: true });
+  };
 }
 
 async function makePages() {

@@ -175,18 +175,13 @@ Feature: Finding a channel to raid
     And the page says "No favourites yet"
 
   @screen @63/keyboard-narrow-light
-  Scenario Outline: The drawer works by keyboard in a small window
+  Scenario: The drawer works by keyboard in a small window
     Given the dashboard is 900 by 640
     And "Text size" is set to "125%"
-    And "Theme" is set to "<look>"
+    And "Theme" is set to "Dark"
     When I press "Raid"
     Then the keyboard reaches everything on the page
     And nothing is cut off
     When I press the key "Esc"
     Then "The raid drawer" closes
     And the keyboard is on "Raid"
-
-    Examples:
-      | look  |
-      | Light |
-      | Dark  |

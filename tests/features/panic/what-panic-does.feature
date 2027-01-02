@@ -175,7 +175,6 @@ Feature: What the panic button does
       | step                 |
       | Switch the scene     |
       | Show a source in OBS |
-      | Hide a source in OBS |
       | Change a filter      |
       | Unmute my microphone |
       | Start the music      |

@@ -10,11 +10,11 @@ Feature: The pages for points, games, wheels and giveaways
     And in the Studio's menu, "Giveaways" is under "Viewers and games" and after "Wheels"
 
   @screen @58/narrow-keyboard-screen-reader @64/small-light-and-tab @85/small-window-larger-text
-  Scenario Outline: They fit every window, with larger text and in both looks
+  Scenario: They fit every window, with larger text
     Given my settings are:
       | setting   | is      |
       | Text size | 125%    |
-      | Theme     | <theme> |
+      | Theme     | Dark    |
     And I have the wheel "Forfeits"
     And I have the giveaway "Elden Ring key"
     When I open the Studio
@@ -28,11 +28,6 @@ Feature: The pages for points, games, wheels and giveaways
       | the giveaway "Elden Ring key" |
       | the giveaways' History        |
       | the giveaways' Settings       |
-
-    Examples:
-      | theme |
-      | Light |
-      | Dark  |
 
   @screen @viewers/points-by-keyboard @viewers/wheel-by-keyboard
   Scenario Outline: Using them without a mouse

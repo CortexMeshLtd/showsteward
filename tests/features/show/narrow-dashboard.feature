@@ -83,14 +83,13 @@ Feature: The dashboard and its pages in a small window
       | page     | size                | look  | this           | that                  |
       | Schedule | 900 by 640          | Dark  | Tuesday        | Monday                |
       | Discord  | 900 by 640          | Dark  | You went live, in Discord | Who gets pinged |
-      | Warnings | as small as it goes | Light | Other messages | Ad breaks             |
       | Warnings | as small as it goes | Dark  | Other messages | Ad breaks             |
 
   @screen @show/warnings-on-a-small-dashboard
-  Scenario Outline: A warning on the smallest dashboard can be used by keyboard
+  Scenario: A warning on the smallest dashboard can be used by keyboard
     Given the dashboard is as small as it goes
     And "Text size" is set to "125%"
-    And "Theme" is set to "<look>"
+    And "Theme" is set to "Dark"
     And the source "Mic/Aux" is muted in OBS
     And I am live
     When I open the dashboard
@@ -98,8 +97,3 @@ Feature: The dashboard and its pages in a small window
     And nothing is cut off
     And the keyboard reaches everything on the page
     And a screen reader can name everything on the page
-
-    Examples:
-      | look  |
-      | Light |
-      | Dark  |

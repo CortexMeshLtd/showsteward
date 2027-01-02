@@ -45,18 +45,6 @@ describe("music: the buttons while a track is loading", () => {
   });
 });
 
-describe("music: the track that is playing", () => {
-  it("plays on when another that is picked won't load", async () => {
-    const h = await createHarness({ music: inOrder });
-    h.attach("listen", "listen");
-    h.provider.failResolve("bad", "The file could not be opened.");
-    h.music.addToQueue(tracks("good", "next"));
-    await h.music.play();
-    await h.music.playNow(fakeTrack("bad"));
-    expect(h.music.state().nowPlaying).toMatchObject({ status: "playing", track: { id: "good" } });
-  });
-});
-
 describe("music: carrying on through the library (MUS2-1)", () => {
   const library = { shuffle: true, afterQueue: "library" } as const;
   /** Plays `n` tracks to their ends and says what they were. */

@@ -116,6 +116,10 @@ Feature: Switching the mixer on and off
       | what is so                      | words                                                                                                 |
       | OBS never loads ShowSteward Mix | OBS didn't load ShowSteward Mix, so nothing was changed. Try again, or start OBS again first.         |
       | OBS is closed                   | The mixer goes through OBS. OBS is not open. Open OBS. ShowSteward connects by itself when it starts. |
+
+    @mac
+    Examples:
+      | what is so                      | words                                                                                                 |
       | I use ShowSteward on a Mac      | The mixer is for Windows for now.                                                                     |
 
   @core @mixer/settings-file-switches-nothing

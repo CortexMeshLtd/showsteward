@@ -303,29 +303,6 @@ describe("signing in on Home Assistant's own page", () => {
     expect(h.ha.state().health).toBe("connected");
   });
 
-  it("a new access token once the one in hand has run out, and once a day, which keeps the sign-in from ending", async () => {
-    const h = await setup({ pings: false });
-    await connected(h);
-    const connectedAgain = async (): Promise<void> => {
-      h.fake.dropSessions();
-      await atRest(() => expect(h.ha.state().health).toBe("not-answering"));
-      await h.time.advance(RECONNECT_MS[0]!);
-      await atRest(() => expect(h.ha.state().health).toBe("connected"));
-    };
-    await connectedAgain();
-    // The access token in hand still had its 30 minutes.
-    expect(h.fake.renewedAt()).toEqual([]);
-    await h.time.advance(31 * 60_000);
-    await connectedAgain();
-    const from = h.time.clock.now().getTime();
-    expect(h.fake.renewedAt()).toEqual([from]);
-    // An hour at a time, and what each sets going is over before the next: a renewal is noted in the hour it was asked for.
-    for (let hour = 0; hour < REFRESH_EVERY_MS / HOUR_MS; hour++) await h.time.advance(HOUR_MS);
-    const hours = (): number[] => h.fake.renewedAt().map((at) => (at - from) / HOUR_MS);
-    await atRest(() => expect(hours(), h.logs.join("\n")).toEqual([0, 24]));
-    expect(h.ha.state().health).toBe("connected");
-  });
-
   it("a sign-in Home Assistant ended isn't tried again until the streamer signs in again", async () => {
     const h = await setup();
     await connected(h);

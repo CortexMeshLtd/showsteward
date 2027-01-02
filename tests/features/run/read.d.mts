@@ -23,6 +23,8 @@ export interface Scenario {
   realOverlay: boolean;
   /** Only Windows has what it is about: left out on any other system. */
   windows: boolean;
+  /** It is about ShowSteward on a Mac: GitHub's Mac tells these. */
+  mac: boolean;
   steps: Sentence[];
 }
 export interface Feature {

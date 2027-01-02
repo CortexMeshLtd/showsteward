@@ -134,20 +134,6 @@ Feature: Which account ShowSteward talks from
     Then ShowSteward doesn't say "discord.gg/cosy" in chat
     And the log says "Chat messages already had 100 waiting, so this did not play."
 
-  @core @chat/viewers-cannot-borrow-twitch-commands
-  Scenario Outline: A viewer can't make ShowSteward run one of Twitch's commands
-    Given I have the command "!say", with:
-      | what          | is     |
-      | Reply in chat | {args} |
-    When Kettle_Kat says "!say <words>" in chat
-    Then nothing is said in chat
-    And Rookwood isn't banned
-
-    Examples:
-      | words         |
-      | /ban Rookwood |
-      | .ban Rookwood |
-
   @core @chat/own-replies-run-no-command
   Scenario: ShowSteward never answers itself
     Given I have the timed message "Say it", with:

@@ -30,7 +30,7 @@ Feature: How ShowSteward starts, on the General page
       | Turned off in Windows                                                                                                |
       | ShowSteward is in Task Manager's Startup apps but switched off there, so it won't start. Switch it on there as well. |
 
-  @screen @shell/open-at-login-on-a-mac
+  @screen @mac @shell/open-at-login-on-a-mac
   Scenario: On a Mac the switch has the Mac's own words
     Given ShowSteward is on a Mac
     When I open the General page

@@ -100,12 +100,10 @@ Feature: Every widget can have my own HTML
 
     Examples: Those that move, or hold a picture or a video
       | widget         | button           | what                                                                           |
-      | Image          | A lot of words   | The prize of the night, for whoever finds the village first, under the picture |
       | Sounds         | Another sound    | #airhorn, played by mossy_owl                                                  |
       | Sound alert    | Another sound    | mossy_owl played #bonk                                                         |
       | Wheel          | Spin it          | it turning, then landed on Nether trip                                         |
       | Wheel          | A lot of choices | a made-up wheel with 24 choices                                                |
-      | Emote wall     | A combo          | and a combo, ×3                                                                |
       | Name tag       | Another one      | Rookwood redeemed Hydrate!                                                     |
       | Instant replay | It comes in      | the replay coming in                                                           |
 

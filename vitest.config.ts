@@ -63,11 +63,21 @@ const alias = [
   })),
 ];
 
-/** The features with a scenario of the whole app: the others would have nothing to run. */
-const withJourneys = (): string[] =>
+/** The features with a scenario that has this tag: the others would have nothing to run. */
+const withTag = (tag: string): string[] =>
   readdirSync(`${repoRoot}tests/features`, { recursive: true, encoding: "utf8" })
-    .filter((file) => file.endsWith(".feature") && readFileSync(`${repoRoot}tests/features/${file}`, "utf8").includes("@journey"))
+    .filter(
+      (file) =>
+        file.endsWith(".feature") && new RegExp(`^ *(?:@\\S+ +)*${tag}(?: |\\r?$)`, "m").test(readFileSync(`${repoRoot}tests/features/${file}`, "utf8")),
+    )
     .map((file) => file.replaceAll("\\", "/"));
+
+/**
+ * Which scenarios are told, when it isn't all of them: "core" or "mac" (tests/features/run/run.ts). Only GitHub's run sets it
+ * (ci.yml): each @screen one takes its small computers about five seconds, and they are told on the owner's PC before a release,
+ * which tools/release/public-copy.mjs sees to.
+ */
+const ONLY = process.env.SHOWSTEWARD_SCENARIOS;
 
 export default defineConfig(({ mode }) => {
   const journeys = mode === "journeys";
@@ -122,7 +132,8 @@ export default defineConfig(({ mode }) => {
       globalSetup: ["run/pages.mjs"],
       include: own.include,
       environment: "node" as const,
-      env: { SHOWSTEWARD_CONNECTION_DIR: testConnectionDir, ...own.env },
+      // The streamer in them is in the UK, wherever the computer is: GitHub's keep to UTC.
+      env: { TZ: "Europe/London", SHOWSTEWARD_CONNECTION_DIR: testConnectionDir, ...own.env },
       testTimeout: own.timeout,
       hookTimeout: own.timeout,
       maxWorkers: own.maxWorkers,
@@ -136,7 +147,9 @@ export default defineConfig(({ mode }) => {
   return {
     test: {
       // On GitHub the failures are also marked in the pull request, and every test is written down for the run's results (ci.yml).
-      ...(process.env.CI ? { reporters: ["default", "github-actions", ["junit", { outputFile: `test-results/${kind}.xml` }]] as const } : {}),
+      ...(process.env.CI
+        ? { reporters: ["default", "github-actions", ["junit", { outputFile: `test-results/${ONLY ? `${ONLY}-scenarios` : kind}.xml` }]] as const }
+        : {}),
       // Integration and end-to-end tests start Electron, the Core and Cloudflare's runtime: this stops what an earlier
       // run of this checkout left running, and after the run anything of it still running (tests/plan/support/processes.ts).
       globalSetup: kind === "unit" && !journeys ? [] : ["tests/plan/support/run-guard.ts"],
@@ -146,7 +159,7 @@ export default defineConfig(({ mode }) => {
           [
             scenarios({
               name: "journeys",
-              include: withJourneys(),
+              include: withTag("@journey"),
               maxWorkers: Math.max(1, Math.floor(availableParallelism() / 8)),
               env: { SHOWSTEWARD_JOURNEYS: "1" },
               timeout: timeouts.e2e,
@@ -169,7 +182,7 @@ export default defineConfig(({ mode }) => {
                   // (2026-12-30): 31 at once took 103 seconds and the slowest scenario 28, 14 at once 61 and 14. After the others for the same reason.
                   scenarios({
                     name: "features",
-                    include: ["**/*.feature"],
+                    include: ONLY ? withTag(`@${ONLY}`) : ["**/*.feature"],
                     maxWorkers: Math.max(2, Math.floor(availableParallelism() * 0.4)),
                     timeout: timeouts.int,
                   }),

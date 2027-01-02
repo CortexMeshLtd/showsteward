@@ -33,6 +33,7 @@ it("gives each scenario its name for ever, its level, and its sentences with the
       realSound: false,
       realOverlay: false,
       windows: false,
+      mac: false,
       steps: [
         { kind: "Given", text: "I am live", line: 3, table: null, words: null },
         { kind: "When", text: "b", line: 6, table: null, words: null },

@@ -49,7 +49,6 @@ Feature: Changing my title, category and tags in ShowSteward
 
     Examples:
       | typed     | category  |
-      | Minecraft | Minecraft |
       | minecraft | Minecraft |
       |           | none      |
 

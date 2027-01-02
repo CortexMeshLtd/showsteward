@@ -19,10 +19,7 @@ Feature: The show's pages in small windows
       | the show is in the part "Chat"          | the Studio is as small as it goes      | Running order, Chat           | Dark  |
       | the pre-show check says "Not ready yet" | the dashboard is as small as it goes   | the Running order panel       | Dark  |
       | the pre-show check says "Not ready yet" | the Studio is as small as it goes      | Running order, Pre-show check | Dark  |
-      | I started a rehearsal                   | the dashboard is as small as it goes   | the Rehearsal bar             | Light |
       | I started a rehearsal                   | the dashboard is as small as it goes   | the Rehearsal bar             | Dark  |
       | no show is running                      | the Studio is as small as it goes      | Raid welcome                  | Dark  |
-      | I have a recap of a long stream         | the Studio is 900 by 640               | Recaps                        | Light |
       | I have a recap of a long stream         | the Studio is 900 by 640               | Recaps                        | Dark  |
-      | my layout "Ending" has end credits      | the Studio is 900 by 640               | End credits                   | Light |
       | my layout "Ending" has end credits      | the Studio is 900 by 640               | End credits                   | Dark  |

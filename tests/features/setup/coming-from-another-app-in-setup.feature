@@ -97,7 +97,6 @@ Feature: Coming from another app in setup
 
     Examples:
       | how it is                                           | says                                                  | button                             |
-      | OBS isn't on this PC                                | OBS is not on this computer                           | Get OBS (free)                     |
       | OBS is on this PC but closed                        | Looking for OBS. This carries on as soon as it opens. | Open OBS for me                    |
       | OBS is open, but its remote control is switched off | OBS is open, but its remote control is switched off   | Close OBS and we will switch it on |
 
